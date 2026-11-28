@@ -5,6 +5,11 @@ built itself, or bridged with app CSS. Each is a proposal for
 [hypercerts-design](https://github.com/hypercerts-org/hypercerts-design); when
 one ships, the app code or CSS named beside it goes.
 
+> **Linear tracking (as of 2026-11-28):** The `0.3.3`–`0.3.4` batch shipped
+> under [`TECH-968`](https://linear.app/hypercerts/issue/TECH-968) (Done).
+> None of the remaining 6 CSS bridges or 11 app components below currently have
+> an open Linear issue.
+
 The rule for app CSS: never select a toolkit component's internal classes
 (`.rounded-full`, `.text-hc-*`) or style `*` inside one. The only exceptions
 are the rules in the "Toolkit bridges" section at the end of
