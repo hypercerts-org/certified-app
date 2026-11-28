@@ -20,11 +20,8 @@ import { api, chunks, type Did, notFound, placeOf, publicData, read, withHandles
 
 /**
  * An account as the API has it: its profile and organization records, read
- * in one or two API calls, with `handle` and `place` still null. Those two
- * need lookups outside the API (the handle checked against its DID document
- * and domain, the place's name from a geocoder), which can take a second;
- * pages show this first and stream them in (getActor, getHandle,
- * getActorPlace).
+ * via `getActor` (with best-effort handle from the API's resolver) while
+ * `place` stays null (geocoding runs separately in `getActorPlace`).
  */
 export async function getActorCore(actor: string): Promise<ActorDetail | null> {
   "use cache";
@@ -35,41 +32,31 @@ export async function getActorCore(actor: string): Promise<ActorDetail | null> {
   const isDid = actor.startsWith("did:");
   cacheTag(isDid ? tags.actor(actor) : tags.handle(actor.toLowerCase()));
 
-  // getProfile accepts a handle or DID; getOrganization needs the DID and
-  // fails for accounts without an organization record (people). An
-  // organization can exist without a profile, so a DID gets the organization
-  // lookup either way. Given a DID, both lookups run at once; given a
-  // handle, the profile names the DID first.
-  const organizationOf = (did: Did) =>
-    api.xrpcSafe(app.certified.actor.getOrganization, { params: { actor: did }, ...read() });
-  const byDid = isDid ? organizationOf(actor as Did) : null;
+  if (isDid) {
+    // getActor always returns a projection (empty sidecars when unindexed), so
+    // links from followers and endorsements still reach an account page.
+    const { actor: view } = await api.call(
+      app.certified.actor.getActor,
+      { actor: actor as Did },
+      read(),
+    );
+    return toActorDetail(view);
+  }
+
+  // getActor requires a DID; resolve handles via the API's indexed profile
+  // first, falling back to direct ATProto resolution for unindexed accounts.
   const profile = await api.xrpcSafe(app.certified.actor.getProfile, {
     params: { actor: actor as l.AtIdentifierString },
     ...read(),
   });
   if (!profile.success && !notFound(profile)) throw profile;
-  // An account without a profile still has a page (others follow and endorse
-  // it), so a handle the API doesn't know is resolved on its own.
-  const did = profile.success
-    ? profile.body.profile.did
-    : isDid
-      ? (actor as Did)
-      : ((await getDid(actor)) as Did | null);
+  const did = profile.success ? profile.body.profile.did : ((await getDid(actor)) as Did | null);
   if (!did) return null;
   // Always tag by DID so a profile save (which expires tags.actor(did)) clears
   // pages opened by handle too.
-  if (!isDid) cacheTag(tags.actor(did));
-  const organization = await (byDid ?? organizationOf(did));
-
-  if (organization.success) return toActorDetail(organization.body.actor);
-  if (!notFound(organization)) throw organization;
-  if (profile.success) {
-    return toActorDetail({ did, profile: profile.body.profile, organization: null });
-  }
-  // No Certified records at all: the account all the same (shown by its
-  // handle, nameOf), so links from followers and endorsements don't lead to
-  // "not found".
-  return toActorDetail({ did, profile: null, organization: null });
+  cacheTag(tags.actor(did));
+  const { actor: view } = await api.call(app.certified.actor.getActor, { actor: did }, read());
+  return toActorDetail(view);
 }
 
 /**
@@ -100,8 +87,8 @@ export async function getActorPlace(did: string): Promise<Place | null> {
 export async function getActorWithHandle(actor: string): Promise<ActorDetail | null> {
   const core = await getActorCore(actor);
   if (!core) return null;
-  const handle = await getHandle(core.did);
-  return { ...core, handle };
+  const handle = core.handle ?? (await getHandle(core.did));
+  return handle === core.handle ? core : { ...core, handle };
 }
 
 /**
@@ -112,9 +99,9 @@ export async function getActorWithHandle(actor: string): Promise<ActorDetail | n
 export async function getActor(actor: string): Promise<ActorDetail | null> {
   const core = await getActorCore(actor);
   if (!core) return null;
-  // Both outside the API, and independent: at once.
+  // Fall back to direct handle lookup only when getActor omitted it.
   const [handle, place] = await Promise.all([
-    getHandle(core.did),
+    core.handle ?? getHandle(core.did),
     core.isOrganization ? getActorPlace(core.did) : null,
   ]);
   return { ...core, handle, place };
@@ -157,34 +144,19 @@ export async function getActorCards(dids: string[]): Promise<ActorCard[]> {
   return dids.flatMap((did) => cards.get(did) ?? []);
 }
 
-// Organizations come with their profile; accounts without an organization
-// record (people) need a second lookup for theirs.
+// One batched getActors call per hundred DIDs returns profile + organization
+// together. Unknown DIDs come back with both sidecars null and are omitted.
 export async function actorCards(dids: string[]): Promise<Map<string, ActorCard>> {
   const cards = new Map<string, ActorCard>();
   for (const batch of chunks(dids)) {
-    const { organizations } = await api.call(
-      app.certified.actor.getOrganizations,
+    const { actors } = await api.call(
+      app.certified.actor.getActors,
       { actors: batch as Did[] },
       read(),
     );
-    for (const result of organizations)
-      if (result.organization) cards.set(result.actor, toActorCard(result.organization));
-    const people = batch.filter((did) => !cards.has(did));
-    if (people.length === 0) continue;
-    const { profiles } = await api.call(
-      app.certified.actor.getProfiles,
-      { actors: people as Did[] },
-      read(),
-    );
-    for (const result of profiles)
-      cards.set(
-        result.actor,
-        toActorCard({
-          did: result.actor,
-          profile: result.profile,
-          organization: null,
-        }),
-      );
+    for (const actor of actors) {
+      if (actor.profile || actor.organization) cards.set(actor.did, toActorCard(actor));
+    }
   }
   const named = await withHandles([...cards.values()]);
   return new Map(named.map((card) => [card.did, card]));

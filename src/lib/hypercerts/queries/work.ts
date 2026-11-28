@@ -130,10 +130,10 @@ export async function listProjectActivitiesPage(options: {
   };
 }
 
-// The overview's counts and latest rows, all public, indexed data. Badge
-// awards and follows come with a total from the API; activities and
-// collections don't, so their counts page through the records, up to
-// MAX_COUNTED, and say "1,000+" beyond it.
+// The overview's counts and latest rows, all public, indexed data. Activities,
+// collections, badge awards, and follows support `includeTotal: true`; profiles
+// and organizations still don't, so their network counts page through up to
+// MAX_COUNTED and say "1,000+" beyond it.
 
 const MAX_COUNTED = 1_000;
 
@@ -160,24 +160,22 @@ export async function getRecordCounts(did: string): Promise<RecordCounts> {
   publicData(tags.activities(did));
   cacheTag(tags.projects(did));
 
-  const collections = (types: string[]) =>
-    countPages(async (cursor) => {
-      const page = await api.call(
-        org.hypercerts.collection.listCollections,
-        { authors: [did as Did], types, limit: 100, cursor },
-        read(),
-      );
-      return { count: page.collections.length, cursor: page.cursor };
-    });
+  const collections = async (types: string[]): Promise<Count> => {
+    const page = await api.call(
+      org.hypercerts.collection.listCollections,
+      { authors: [did as Did], types, includeTotal: true, limit: 1 },
+      read(),
+    );
+    return { value: page.totalCount ?? page.collections.length, capped: false };
+  };
   const [activities, projects, lists] = await Promise.all([
-    countPages(async (cursor) => {
-      const page = await api.call(
+    api
+      .call(
         org.hypercerts.claim.listActivities,
-        { authors: [did as Did], limit: 100, cursor },
+        { authors: [did as Did], includeTotal: true, limit: 1 },
         read(),
-      );
-      return { count: page.activities.length, cursor: page.cursor };
-    }),
+      )
+      .then((page): Count => ({ value: page.totalCount ?? page.activities.length, capped: false })),
     collections(["project"]),
     collections(LIST_TYPES),
   ]);
@@ -230,8 +228,8 @@ type NetworkKind = keyof NetworkCounts;
  * One kind's size across the network: cached for hours, or null cached for
  * minutes when it can't be had (one bad record fails a whole page's
  * validation), so a failure is asked again soon and never fails the page.
- * The API has no count endpoint except badge awards' includeTotal, so the
- * other kinds page through, capped at MAX_COUNTED.
+ * Projects, activities, and endorsements use `includeTotal: true`; profiles
+ * and organizations still page through, capped at MAX_COUNTED.
  */
 async function countNetwork(kind: NetworkKind): Promise<Count | null> {
   "use cache";
@@ -263,20 +261,22 @@ async function fetchNetworkCount(kind: NetworkKind): Promise<Count> {
         );
         return { count: r.actors.length, cursor: r.cursor };
       });
-    case "projects":
-      return countPages(async (cursor) => {
-        const r = await api.call(
-          org.hypercerts.collection.listCollections,
-          { ...page, types: ["project"], cursor },
-          read(),
-        );
-        return { count: r.collections.length, cursor: r.cursor };
-      });
-    case "activities":
-      return countPages(async (cursor) => {
-        const r = await api.call(org.hypercerts.claim.listActivities, { ...page, cursor }, read());
-        return { count: r.activities.length, cursor: r.cursor };
-      });
+    case "projects": {
+      const r = await api.call(
+        org.hypercerts.collection.listCollections,
+        { types: ["project"], includeTotal: true, limit: 1 },
+        read(),
+      );
+      return { value: r.totalCount ?? r.collections.length, capped: false };
+    }
+    case "activities": {
+      const r = await api.call(
+        org.hypercerts.claim.listActivities,
+        { includeTotal: true, limit: 1 },
+        read(),
+      );
+      return { value: r.totalCount ?? r.activities.length, capped: false };
+    }
     case "endorsements": {
       const r = await api.call(
         app.certified.badge.listBadgeAwards,

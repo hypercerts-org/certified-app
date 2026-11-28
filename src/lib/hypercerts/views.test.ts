@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emailAddress, imageUrl, safeUrl } from "./views";
+import { emailAddress, imageUrl, safeUrl, toActorCard } from "./views";
 
 // Records are written by anyone, so a URL in one is untrusted. These guard
 // what reaches an href or an <img src>.
@@ -47,5 +47,20 @@ describe("emailAddress", () => {
     expect(emailAddress("Name <a@b.org>")).toBeNull();
     expect(emailAddress("a b@c.org")).toBeNull();
     expect(emailAddress(42)).toBeNull();
+  });
+});
+
+// getActor populates a best-effort handle via Slingshot; handle.invalid must never leak into links.
+describe("toActorCard", () => {
+  const did = "did:plc:ewvi7nxzyoun6zhxrhs64oiz" as const;
+
+  it("preserves a resolved handle from getActor and drops handle.invalid", () => {
+    expect(
+      toActorCard({ did, handle: "alice.example.org", profile: null, organization: null }).handle,
+    ).toBe("alice.example.org");
+    expect(
+      toActorCard({ did, handle: "handle.invalid", profile: null, organization: null }).handle,
+    ).toBeNull();
+    expect(toActorCard({ did, profile: null, organization: null }).handle).toBeNull();
   });
 });

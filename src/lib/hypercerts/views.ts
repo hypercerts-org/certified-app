@@ -23,7 +23,6 @@ type BadgeAwardView = app.certified.badge.getBadgeAward.BadgeAwardView;
 type BadgeDefinitionView = app.certified.badge.getBadgeDefinition.BadgeDefinitionView;
 type CollectionActorView = org.hypercerts.collection.getCollection.CollectionActorView;
 type CollectionView = org.hypercerts.collection.getCollection.CollectionView;
-type OrganizationActorView = app.certified.actor.getOrganization.OrganizationActorView;
 type ProfileView = org.hypercerts.api.defs.ProfileView;
 
 /** The profile fields this app edits. */
@@ -283,7 +282,7 @@ export function rkeyOf(uri: string): string {
 // from the lexicons (descriptions, blob references), they read defensively.
 /** A contributor's account: its profile, but not whether it is an organization. */
 type ContributorActorView = org.hypercerts.claim.getActivity.ContributorActorView;
-type AnyActorView = ActorView | OrganizationActorView | CollectionActorView;
+type AnyActorView = ActorView | CollectionActorView;
 
 /**
  * An account's name, as every page shows it. One without a Certified profile
@@ -297,9 +296,10 @@ export function nameOf(
 
 export function toActorCard(actor: AnyActorView | ContributorActorView): ActorCard {
   const profile = actor.profile?.record;
+  const rawHandle = "handle" in actor ? asString(actor.handle) : null;
   return {
     did: actor.did,
-    handle: null,
+    handle: rawHandle && rawHandle !== "handle.invalid" ? rawHandle : null,
     displayName: profile?.displayName || actor.did,
     description: profile?.description || null,
     avatarUrl: avatarUrl(actor.did, profile?.avatar),

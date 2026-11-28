@@ -105,19 +105,18 @@ export async function exploreProjects(options: {
 }
 
 /** An organization asked not to be listed: its page stays reachable, Explore leaves it out. */
-type OrganizationView = app.certified.actor.getOrganization.OrganizationActorView;
-const unlisted = (view: OrganizationView | null | undefined) =>
+type ActorView = org.hypercerts.api.defs.ActorView;
+const unlisted = (view: ActorView | null | undefined) =>
   view?.organization?.record.visibility === "unlisted";
 
 /** An account, dated by its profile (or, without one, its organization record). */
-function toExploreAccount(view: OrganizationView | ActorCardInput, now: number): ExploreAccount {
+function toExploreAccount(view: ActorView, now: number): ExploreAccount {
   const created = view.profile?.record.createdAt ?? view.organization?.record.createdAt;
   return { ...toActorCard(view), age: toAge(created, now) };
 }
-type ActorCardInput = org.hypercerts.api.defs.ActorView;
 
 /** The organization records of these accounts, those that have one. */
-async function organizationsOf(dids: string[]): Promise<Map<string, OrganizationView>> {
+async function organizationsOf(dids: string[]): Promise<Map<string, ActorView>> {
   if (dids.length === 0) return new Map();
   const { organizations } = await api.call(
     app.certified.actor.getOrganizations,
