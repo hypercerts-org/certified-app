@@ -20,7 +20,7 @@ import { queryKeys } from "@/lib/query-keys";
 import { updateOwnHandle } from "@/lib/settings/account-actions";
 import type { SimpleResult } from "@/lib/settings/types";
 import { isHandle, isHandleLabel } from "@/lib/validate";
-import { SettingsAction, SettingsRow } from "./settings-frame";
+import { SettingsAction, SettingsFormActions, SettingsRow } from "./settings-frame";
 
 function isSubdomainOfPds(handle: string | null, pdsDomain: string): boolean {
   if (!handle) return false;
@@ -196,23 +196,13 @@ export function HandleRow({
                 </InputGroup>
               )}
             </Field>
-            <div className="settings-form-actions">
-              <Button type="submit" variant="primary" size="sm" loading={saving}>
-                Save
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={saving}
-                onClick={() => {
-                  setEditing(false);
-                  setError(null);
-                }}
-              >
-                Cancel
-              </Button>
-            </div>
+            <SettingsFormActions
+              saving={saving}
+              onCancel={() => {
+                setEditing(false);
+                setError(null);
+              }}
+            />
           </form>
         ) : handle ? (
           <CopyableId value={handle} displayValue={`@${handle}`} label="Handle" wrap />

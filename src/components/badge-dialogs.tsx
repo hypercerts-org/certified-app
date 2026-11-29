@@ -6,7 +6,6 @@
 // badges, and awarding opens Awarded, where the result shows.
 
 import {
-  Banner,
   Button,
   CharacterCount,
   DatePicker,
@@ -15,7 +14,6 @@ import {
   formatFileSize,
   fromISODate,
   Input,
-  ResponsiveDialog,
   SegmentedControl,
   Select,
   Text,
@@ -24,8 +22,9 @@ import {
 } from "@hypercerts-org/ui-react";
 import { Award, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { FormDialog } from "@/components/action-dialogs";
 import { ActorPicker } from "@/components/actor-picker";
 import { ROW_ACTION, SECTION_ACTION } from "@/lib/button-roles";
 import * as badgeActions from "@/lib/hypercerts/badge-actions";
@@ -109,7 +108,6 @@ export function BadgeResponseButtons({
 /** "Create badge": creates an `app.certified.badge.definition` via the Hypercerts SDK. */
 export function NewBadgeDialog({ repo }: { repo: string }) {
   const router = useRouter();
-  const formId = useId();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [preset, setPreset] = useState<string>("certification");
@@ -130,11 +128,6 @@ export function NewBadgeDialog({ repo }: { repo: string }) {
     setIcon(null);
     setIconError(null);
     setError(null);
-  };
-
-  const close = () => {
-    if (submitting) return;
-    setOpen(false);
   };
 
   const submit = async () => {
@@ -188,142 +181,121 @@ export function NewBadgeDialog({ repo }: { repo: string }) {
         <Plus size={16} aria-hidden />
         Create badge
       </Button>
-      <ResponsiveDialog
+      <FormDialog
         open={open}
-        onClose={close}
+        onClose={() => setOpen(false)}
         title="Create badge"
         description="A badge you can award to accounts, projects, or activities. Each recipient chooses whether to accept it."
-        footer={
-          <>
-            <Button variant="secondary" disabled={submitting} onClick={close}>
-              Cancel
-            </Button>
-            <Button type="submit" form={formId} variant="primary" loading={submitting}>
-              Create badge
-            </Button>
-          </>
-        }
+        submitLabel="Create badge"
+        submitting={submitting}
+        error={error}
+        onSubmit={() => void submit()}
       >
-        <form
-          id={formId}
-          className="stack"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
-        >
-          {error && (
-            <Banner tone="danger" role="alert">
-              {error}
-            </Banner>
+        <Field label="Title">
+          {(field) => (
+            <Input
+              {...field}
+              value={title}
+              onChange={(e) => setTitle(e.currentTarget.value)}
+              placeholder="e.g. Verified Steward"
+              maxLength={256}
+              required
+            />
           )}
-          <Field label="Title">
+        </Field>
+        <Field label="Type">
+          {(field) => (
+            <Select {...field} value={preset} onChange={(e) => setPreset(e.currentTarget.value)}>
+              {BADGE_TYPES.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        {preset === "custom" && (
+          <Field label="Custom type">
             {(field) => (
               <Input
                 {...field}
-                value={title}
-                onChange={(e) => setTitle(e.currentTarget.value)}
-                placeholder="e.g. Verified Steward"
-                maxLength={256}
+                value={customType}
+                onChange={(e) => setCustomType(e.currentTarget.value)}
+                placeholder="e.g. grantee"
+                maxLength={100}
                 required
               />
             )}
           </Field>
-          <Field label="Type">
-            {(field) => (
-              <Select {...field} value={preset} onChange={(e) => setPreset(e.currentTarget.value)}>
-                {BADGE_TYPES.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          {preset === "custom" && (
-            <Field label="Custom type">
-              {(field) => (
-                <Input
-                  {...field}
-                  value={customType}
-                  onChange={(e) => setCustomType(e.currentTarget.value)}
-                  placeholder="e.g. grantee"
-                  maxLength={100}
-                  required
-                />
-              )}
-            </Field>
+        )}
+        <Field label="Description" description="Optional. What earning this badge represents.">
+          {(field) => (
+            <>
+              <Textarea
+                {...field}
+                value={description}
+                onChange={(e) => setDescription(e.currentTarget.value)}
+                rows={3}
+              />
+              <CharacterCount value={description} max={500} />
+            </>
           )}
-          <Field label="Description" description="Optional. What earning this badge represents.">
-            {(field) => (
-              <>
-                <Textarea
-                  {...field}
-                  value={description}
-                  onChange={(e) => setDescription(e.currentTarget.value)}
-                  rows={3}
-                />
-                <CharacterCount value={description} max={500} />
-              </>
-            )}
-          </Field>
-          <Field
-            label="Icon"
-            description="Optional. PNG, JPEG, WebP, or SVG up to 1 MB."
-            error={iconError ?? undefined}
-          >
-            {() =>
-              icon ? (
-                <div className="manage-list-bar">
-                  <Text size="body-sm">
-                    {icon.name} ({formatFileSize(icon.size)})
-                  </Text>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setIcon(null);
-                      setIconError(null);
-                    }}
-                  >
-                    <X size={16} aria-hidden />
-                    Remove
-                  </Button>
-                </div>
-              ) : (
-                <FileDropzone
-                  accept="image/png,image/jpeg,image/webp"
-                  maxSize={MAX_ICON_BYTES}
-                  label="Choose an icon or drop one here"
-                  hint="PNG, JPEG, or WebP · up to 1 MB"
-                  onSelect={(files) => {
+        </Field>
+        <Field
+          label="Icon"
+          description="Optional. PNG, JPEG, WebP, or SVG up to 1 MB."
+          error={iconError ?? undefined}
+        >
+          {() =>
+            icon ? (
+              <div className="manage-list-bar">
+                <Text size="body-sm">
+                  {icon.name} ({formatFileSize(icon.size)})
+                </Text>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setIcon(null);
                     setIconError(null);
-                    setIcon(files[0] ?? null);
                   }}
-                  onReject={(rejections) => {
-                    const reason = rejections[0]?.reason;
-                    setIconError(
-                      reason === "size"
-                        ? "Icon must be 1 MB or smaller."
-                        : "Icon must be a PNG, JPEG, or WebP image.",
-                    );
-                  }}
-                />
-              )
-            }
-          </Field>
-          <SegmentedControl
-            label="Who can award this badge"
-            options={[
-              { value: "self", label: "Only this account" },
-              { value: "anyone", label: "Anyone" },
-            ]}
-            value={issuerPolicy}
-            onChange={(next) => setIssuerPolicy(next as "self" | "anyone")}
-          />
-        </form>
-      </ResponsiveDialog>
+                >
+                  <X size={16} aria-hidden />
+                  Remove
+                </Button>
+              </div>
+            ) : (
+              <FileDropzone
+                accept="image/png,image/jpeg,image/webp"
+                maxSize={MAX_ICON_BYTES}
+                label="Choose an icon or drop one here"
+                hint="PNG, JPEG, or WebP · up to 1 MB"
+                onSelect={(files) => {
+                  setIconError(null);
+                  setIcon(files[0] ?? null);
+                }}
+                onReject={(rejections) => {
+                  const reason = rejections[0]?.reason;
+                  setIconError(
+                    reason === "size"
+                      ? "Icon must be 1 MB or smaller."
+                      : "Icon must be a PNG, JPEG, or WebP image.",
+                  );
+                }}
+              />
+            )
+          }
+        </Field>
+        <SegmentedControl
+          label="Who can award this badge"
+          options={[
+            { value: "self", label: "Only this account" },
+            { value: "anyone", label: "Anyone" },
+          ]}
+          value={issuerPolicy}
+          onChange={(next) => setIssuerPolicy(next as "self" | "anyone")}
+        />
+      </FormDialog>
     </>
   );
 }
@@ -339,7 +311,6 @@ export function AwardBadgeDialog({
   badgeTitle: string;
 }) {
   const router = useRouter();
-  const formId = useId();
   const [open, setOpen] = useState(false);
   const [subject, setSubject] = useState("");
   const [note, setNote] = useState("");
@@ -354,11 +325,6 @@ export function AwardBadgeDialog({
     setUrl("");
     setValidUntil("");
     setError(null);
-  };
-
-  const close = () => {
-    if (submitting) return;
-    setOpen(false);
   };
 
   const submit = async () => {
@@ -407,104 +373,83 @@ export function AwardBadgeDialog({
         <Award size={16} aria-hidden />
         Award
       </Button>
-      <ResponsiveDialog
+      <FormDialog
         open={open}
-        onClose={close}
+        onClose={() => setOpen(false)}
         title={`Award "${badgeTitle}"`}
         description="Award this badge to an account, project, or activity. The recipient decides whether to accept it."
-        footer={
-          <>
-            <Button variant="secondary" disabled={submitting} onClick={close}>
-              Cancel
-            </Button>
-            <Button type="submit" form={formId} variant="primary" loading={submitting}>
-              Award badge
-            </Button>
-          </>
-        }
+        submitLabel="Award badge"
+        submitting={submitting}
+        error={error}
+        onSubmit={() => void submit()}
       >
-        <form
-          id={formId}
-          className="stack"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
+        <Field
+          label="Recipient"
+          description="Search by name or handle, or paste a DID, Certified link, or AT-URI."
         >
-          {error && (
-            <Banner tone="danger" role="alert">
-              {error}
-            </Banner>
+          {(field) => (
+            <ActorPicker
+              {...field}
+              label="Recipient"
+              value={subject}
+              onChange={setSubject}
+              placeholder="@hypercerts.org or https://certified.app/…"
+              required
+            />
           )}
-          <Field
-            label="Recipient"
-            description="Search by name or handle, or paste a DID, Certified link, or AT-URI."
-          >
-            {(field) => (
-              <ActorPicker
+        </Field>
+        <Field label="Note" description="Optional. Why this badge is being awarded.">
+          {(field) => (
+            <>
+              <Textarea
                 {...field}
-                label="Recipient"
-                value={subject}
-                onChange={setSubject}
-                placeholder="@hypercerts.org or https://certified.app/…"
-                required
+                value={note}
+                onChange={(e) => setNote(e.currentTarget.value)}
+                rows={3}
+                maxLength={500}
               />
-            )}
-          </Field>
-          <Field label="Note" description="Optional. Why this badge is being awarded.">
-            {(field) => (
-              <>
-                <Textarea
-                  {...field}
-                  value={note}
-                  onChange={(e) => setNote(e.currentTarget.value)}
-                  rows={3}
-                  maxLength={500}
-                />
-                <CharacterCount value={note} max={500} />
-              </>
-            )}
-          </Field>
-          <Field label="Reference link" description="Optional URL with supporting context.">
-            {(field) => (
-              <Input
-                {...field}
-                type="url"
-                value={url}
-                onChange={(e) => setUrl(e.currentTarget.value)}
-                placeholder="https://…"
+              <CharacterCount value={note} max={500} />
+            </>
+          )}
+        </Field>
+        <Field label="Reference link" description="Optional URL with supporting context.">
+          {(field) => (
+            <Input
+              {...field}
+              type="url"
+              value={url}
+              onChange={(e) => setUrl(e.currentTarget.value)}
+              placeholder="https://…"
+            />
+          )}
+        </Field>
+        <Field label="Valid until" description="Optional expiration date.">
+          {(wiring) => (
+            <div className="date-field">
+              <DatePicker
+                fullWidth
+                className="date-field-picker"
+                id={wiring.id}
+                aria-describedby={wiring["aria-describedby"]}
+                invalid={wiring.invalid}
+                label="Valid until"
+                value={fromISODate(validUntil)}
+                onChange={(date) => setValidUntil(toISODate(date))}
               />
-            )}
-          </Field>
-          <Field label="Valid until" description="Optional expiration date.">
-            {(wiring) => (
-              <div className="date-field">
-                <DatePicker
-                  fullWidth
-                  className="date-field-picker"
-                  id={wiring.id}
-                  aria-describedby={wiring["aria-describedby"]}
-                  invalid={wiring.invalid}
-                  label="Valid until"
-                  value={fromISODate(validUntil)}
-                  onChange={(date) => setValidUntil(toISODate(date))}
-                />
-                {validUntil && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Clear the expiration date"
-                    onClick={() => setValidUntil("")}
-                  >
-                    <X size={16} aria-hidden />
-                  </Button>
-                )}
-              </div>
-            )}
-          </Field>
-        </form>
-      </ResponsiveDialog>
+              {validUntil && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Clear the expiration date"
+                  onClick={() => setValidUntil("")}
+                >
+                  <X size={16} aria-hidden />
+                </Button>
+              )}
+            </div>
+          )}
+        </Field>
+      </FormDialog>
     </>
   );
 }

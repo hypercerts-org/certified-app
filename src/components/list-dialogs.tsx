@@ -5,40 +5,53 @@
 // list-actions.ts (SDK createCollection for new lists; signed writes for
 // updates and deletes).
 
-import {
-  Banner,
-  Button,
-  Field,
-  Input,
-  ResponsiveDialog,
-  SegmentedControl,
-  Text,
-  Textarea,
-} from "@hypercerts-org/ui-react";
+import { Button, Field, Input, SegmentedControl, Text, Textarea } from "@hypercerts-org/ui-react";
 import { ListPlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { LIST_KINDS, type ListKind } from "@/components/workspace-lists";
+import { ConfirmDialog, FormDialog } from "@/components/action-dialogs";
 import { ROW_ACTION, SECTION_ACTION } from "@/lib/button-roles";
 import * as listActions from "@/lib/hypercerts/list-actions";
+import { LIST_KINDS, type ListKind } from "@/lib/lists";
 
-/** A dialog's two buttons: Cancel, and its primary/destructive action. */
-function Footer({
-  onCancel,
-  disabled,
-  action,
+/** Shared Name + Description fields for NewListDialog and EditListDialog. */
+function ListDetailsFields({
+  title,
+  onTitleChange,
+  description,
+  onDescriptionChange,
 }: {
-  onCancel: () => void;
-  disabled?: boolean;
-  action: ReactNode;
+  title: string;
+  onTitleChange: (value: string) => void;
+  description: string;
+  onDescriptionChange: (value: string) => void;
 }) {
   return (
     <>
-      <Button variant="secondary" disabled={disabled} onClick={onCancel}>
-        Cancel
-      </Button>
-      {action}
+      <Field label="Name">
+        {(field) => (
+          <Input
+            {...field}
+            name="title"
+            value={title}
+            onChange={(e) => onTitleChange(e.currentTarget.value)}
+            maxLength={256}
+            required
+          />
+        )}
+      </Field>
+      <Field label="Description" description="Optional. Shown under the name on the profile.">
+        {(field) => (
+          <Textarea
+            {...field}
+            name="description"
+            value={description}
+            onChange={(e) => onDescriptionChange(e.currentTarget.value)}
+            rows={4}
+          />
+        )}
+      </Field>
     </>
   );
 }
@@ -66,7 +79,6 @@ function Opener({
 
 /** "New list": what it holds, then its name and description. */
 export function NewListDialog({ repo }: { repo: string }) {
-  const formId = useId();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<ListKind["label"]>(LIST_KINDS[0].label);
@@ -80,11 +92,6 @@ export function NewListDialog({ repo }: { repo: string }) {
     setTitle("");
     setDescription("");
     setError(null);
-  };
-
-  const close = () => {
-    if (submitting) return;
-    setOpen(false);
   };
 
   const submit = async () => {
@@ -130,68 +137,29 @@ export function NewListDialog({ repo }: { repo: string }) {
           setOpen(true);
         }}
       />
-      <ResponsiveDialog
+      <FormDialog
         open={open}
-        onClose={close}
+        onClose={() => setOpen(false)}
         title="New list"
         description="A list gathers items to show together on the profile. Add items once it exists."
-        footer={
-          <Footer
-            onCancel={close}
-            disabled={submitting}
-            action={
-              <Button type="submit" form={formId} variant="primary" loading={submitting}>
-                Create list
-              </Button>
-            }
-          />
-        }
+        submitLabel="Create list"
+        submitting={submitting}
+        error={error}
+        onSubmit={() => void submit()}
       >
-        <form
-          id={formId}
-          className="stack"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
-        >
-          {error && (
-            <Banner tone="danger" role="alert">
-              {error}
-            </Banner>
-          )}
-          <SegmentedControl
-            label="What the list holds"
-            options={LIST_KINDS.map((k) => ({ value: k.label, label: k.label }))}
-            value={kind}
-            onChange={(next) => setKind(next as ListKind["label"])}
-          />
-          <Field label="Name">
-            {(field) => (
-              <Input
-                {...field}
-                name="title"
-                value={title}
-                onChange={(e) => setTitle(e.currentTarget.value)}
-                maxLength={256}
-                required
-              />
-            )}
-          </Field>
-          <Field label="Description" description="Optional. Shown under the name on the profile.">
-            {(field) => (
-              <Textarea
-                {...field}
-                name="description"
-                value={description}
-                onChange={(e) => setDescription(e.currentTarget.value)}
-                rows={4}
-              />
-            )}
-          </Field>
-        </form>
-      </ResponsiveDialog>
+        <SegmentedControl
+          label="What the list holds"
+          options={LIST_KINDS.map((k) => ({ value: k.label, label: k.label }))}
+          value={kind}
+          onChange={(next) => setKind(next as ListKind["label"])}
+        />
+        <ListDetailsFields
+          title={title}
+          onTitleChange={setTitle}
+          description={description}
+          onDescriptionChange={setDescription}
+        />
+      </FormDialog>
     </>
   );
 }
@@ -208,7 +176,6 @@ export function EditListDialog({
   title: string;
   description: string;
 }) {
-  const formId = useId();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState(initialTitle);
   const [description, setDescription] = useState(initialDescription);
@@ -220,11 +187,6 @@ export function EditListDialog({
     setDescription(initialDescription);
     setError(null);
     setOpen(true);
-  };
-
-  const close = () => {
-    if (submitting) return;
-    setOpen(false);
   };
 
   const submit = async () => {
@@ -256,61 +218,22 @@ export function EditListDialog({
   return (
     <>
       <Opener icon={<Pencil size={16} aria-hidden />} label="Edit details" onOpen={openDialog} />
-      <ResponsiveDialog
+      <FormDialog
         open={open}
-        onClose={close}
+        onClose={() => setOpen(false)}
         title="Edit details"
-        footer={
-          <Footer
-            onCancel={close}
-            disabled={submitting}
-            action={
-              <Button type="submit" form={formId} variant="primary" loading={submitting}>
-                Save
-              </Button>
-            }
-          />
-        }
+        submitLabel="Save"
+        submitting={submitting}
+        error={error}
+        onSubmit={() => void submit()}
       >
-        <form
-          id={formId}
-          className="stack"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
-        >
-          {error && (
-            <Banner tone="danger" role="alert">
-              {error}
-            </Banner>
-          )}
-          <Field label="Name">
-            {(field) => (
-              <Input
-                {...field}
-                name="title"
-                value={title}
-                onChange={(e) => setTitle(e.currentTarget.value)}
-                maxLength={256}
-                required
-              />
-            )}
-          </Field>
-          <Field label="Description" description="Optional. Shown under the name on the profile.">
-            {(field) => (
-              <Textarea
-                {...field}
-                name="description"
-                value={description}
-                onChange={(e) => setDescription(e.currentTarget.value)}
-                rows={4}
-              />
-            )}
-          </Field>
-        </form>
-      </ResponsiveDialog>
+        <ListDetailsFields
+          title={title}
+          onTitleChange={setTitle}
+          description={description}
+          onDescriptionChange={setDescription}
+        />
+      </FormDialog>
     </>
   );
 }
@@ -324,7 +247,6 @@ const lines = (text: string) =>
 
 /** "Add items": one or many, pasted one per line. */
 export function AddItemsDialog({ repo, rkey, noun }: { repo: string; rkey: string; noun: string }) {
-  const formId = useId();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -332,11 +254,6 @@ export function AddItemsDialog({ repo, rkey, noun }: { repo: string; rkey: strin
 
   const entries = lines(text);
   const count = entries.length;
-
-  const close = () => {
-    if (submitting) return;
-    setOpen(false);
-  };
 
   const submit = async () => {
     if (submitting) return;
@@ -402,66 +319,39 @@ export function AddItemsDialog({ repo, rkey, noun }: { repo: string; rkey: strin
           setOpen(true);
         }}
       />
-      <ResponsiveDialog
+      <FormDialog
         open={open}
-        onClose={close}
+        onClose={() => setOpen(false)}
         title="Add items"
         description={`Paste one or many, one per line: links to ${noun === "account" ? "profiles, handles or DIDs" : `${noun}s on Certified, or their record addresses (at://…)`}.`}
-        footer={
-          <Footer
-            onCancel={close}
-            disabled={submitting}
-            action={
-              <Button
-                type="submit"
-                form={formId}
-                variant="primary"
-                loading={submitting}
-                disabled={count === 0}
-              >
-                {count > 1 ? `Add ${count} items` : "Add"}
-              </Button>
-            }
-          />
-        }
+        submitLabel={count > 1 ? `Add ${count} items` : "Add"}
+        submitting={submitting}
+        submitDisabled={count === 0}
+        error={error}
+        onSubmit={() => void submit()}
       >
-        <form
-          id={formId}
-          className="stack"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
-        >
-          {error && (
-            <Banner tone="danger" role="alert">
-              {error}
-            </Banner>
+        <Field label="Items">
+          {(field) => (
+            <Textarea
+              {...field}
+              name="items"
+              rows={8}
+              value={text}
+              onChange={(event) => setText(event.currentTarget.value)}
+              placeholder={
+                noun === "account"
+                  ? "@hypercerts.org\nhttps://certified.app/maearth.com\ndid:plc:…"
+                  : "https://certified.app/…\nat://did:plc:…/…"
+              }
+            />
           )}
-          <Field label="Items">
-            {(field) => (
-              <Textarea
-                {...field}
-                name="items"
-                rows={8}
-                value={text}
-                onChange={(event) => setText(event.currentTarget.value)}
-                placeholder={
-                  noun === "account"
-                    ? "@hypercerts.org\nhttps://certified.app/maearth.com\ndid:plc:…"
-                    : "https://certified.app/…\nat://did:plc:…/…"
-                }
-              />
-            )}
-          </Field>
-          <Text size="body-sm" tone="muted" aria-live="polite">
-            {count === 0
-              ? "Nothing pasted yet."
-              : `${count} ${count === 1 ? "line" : "lines"} to add.`}
-          </Text>
-        </form>
-      </ResponsiveDialog>
+        </Field>
+        <Text size="body-sm" tone="muted" aria-live="polite">
+          {count === 0
+            ? "Nothing pasted yet."
+            : `${count} ${count === 1 ? "line" : "lines"} to add.`}
+        </Text>
+      </FormDialog>
     </>
   );
 }
@@ -482,11 +372,6 @@ export function DeleteListDialog({
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-
-  const close = () => {
-    if (submitting) return;
-    setOpen(false);
-  };
 
   const confirm = async () => {
     if (submitting) return;
@@ -519,36 +404,21 @@ export function DeleteListDialog({
           setOpen(true);
         }}
       />
-      <ResponsiveDialog
+      <ConfirmDialog
         open={open}
-        onClose={close}
+        onClose={() => setOpen(false)}
         title={`Delete "${title}"?`}
-        size="sm"
-        footer={
-          <Footer
-            onCancel={close}
-            disabled={submitting}
-            action={
-              <Button variant="destructive" loading={submitting} onClick={confirm}>
-                Delete list
-              </Button>
-            }
-          />
-        }
+        confirmLabel="Delete list"
+        loading={submitting}
+        error={error}
+        onConfirm={() => void confirm()}
       >
-        <div className="stack">
-          {error && (
-            <Banner tone="danger" role="alert">
-              {error}
-            </Banner>
-          )}
-          <Text>
-            {itemCount === 0
-              ? "The list leaves the profile. This can't be undone."
-              : `The list and its ${itemCount === 1 ? "one item" : `${itemCount} items`} leave the profile. The accounts and records it lists aren't touched. This can't be undone.`}
-          </Text>
-        </div>
-      </ResponsiveDialog>
+        <Text>
+          {itemCount === 0
+            ? "The list leaves the profile. This can't be undone."
+            : `The list and its ${itemCount === 1 ? "one item" : `${itemCount} items`} leave the profile. The accounts and records it lists aren't touched. This can't be undone.`}
+        </Text>
+      </ConfirmDialog>
     </>
   );
 }

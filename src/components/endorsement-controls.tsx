@@ -4,26 +4,19 @@
 // endorsements on the profile, revoking given endorsements, and endorsing
 // someone by handle, DID, or Certified profile link.
 
-import {
-  Banner,
-  Button,
-  CharacterCount,
-  Field,
-  ResponsiveDialog,
-  Textarea,
-} from "@hypercerts-org/ui-react";
+import { Button, CharacterCount, Field, Textarea } from "@hypercerts-org/ui-react";
 import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
   createContext,
   type ReactNode,
   useContext,
-  useId,
   useOptimistic,
   useState,
   useTransition,
 } from "react";
 import { toast } from "sonner";
+import { ConfirmDialog, FormDialog } from "@/components/action-dialogs";
 import { ActorPicker } from "@/components/actor-picker";
 import { ROW_ACTION, SECTION_ACTION } from "@/lib/button-roles";
 import { respondToBadge } from "@/lib/hypercerts/badge-actions";
@@ -141,22 +134,14 @@ export function RevokeEndorsementButton({
       <Button {...ROW_ACTION} onClick={() => setConfirming(true)}>
         Revoke
       </Button>
-      <ResponsiveDialog
+      <ConfirmDialog
         open={confirming}
-        onClose={() => !pending && setConfirming(false)}
+        onClose={() => setConfirming(false)}
         title="Revoke endorsement?"
         description={`Your endorsement of ${subjectName} will be removed from their profile. You can endorse them again later.`}
-        size="sm"
-        footer={
-          <>
-            <Button variant="secondary" disabled={pending} onClick={() => setConfirming(false)}>
-              Cancel
-            </Button>
-            <Button variant="destructive" loading={pending} onClick={confirm}>
-              Revoke endorsement
-            </Button>
-          </>
-        }
+        confirmLabel="Revoke endorsement"
+        loading={pending}
+        onConfirm={confirm}
       />
     </>
   );
@@ -169,7 +154,6 @@ export function RevokeEndorsementButton({
  */
 export function EndorseSomeoneDialog({ repo }: { repo: string }) {
   const router = useRouter();
-  const formId = useId();
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState("");
   const [note, setNote] = useState("");
@@ -180,11 +164,6 @@ export function EndorseSomeoneDialog({ repo }: { repo: string }) {
     setTarget("");
     setNote("");
     setError(null);
-  };
-
-  const close = () => {
-    if (submitting) return;
-    setOpen(false);
   };
 
   const submit = async () => {
@@ -230,66 +209,45 @@ export function EndorseSomeoneDialog({ repo }: { repo: string }) {
         <Plus size={16} aria-hidden />
         Endorse someone
       </Button>
-      <ResponsiveDialog
+      <FormDialog
         open={open}
-        onClose={close}
+        onClose={() => setOpen(false)}
         title="Endorse someone"
         description="Endorse an account you trust. It shows on their profile unless they hide it."
-        footer={
-          <>
-            <Button variant="secondary" disabled={submitting} onClick={close}>
-              Cancel
-            </Button>
-            <Button type="submit" form={formId} variant="primary" loading={submitting}>
-              Endorse
-            </Button>
-          </>
-        }
+        submitLabel="Endorse"
+        submitting={submitting}
+        error={error}
+        onSubmit={() => void submit()}
       >
-        <form
-          id={formId}
-          className="stack"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
+        <Field
+          label="Account"
+          description="Search by name or handle, or paste a DID or Certified link."
         >
-          {error && (
-            <Banner tone="danger" role="alert">
-              {error}
-            </Banner>
+          {(field) => (
+            <ActorPicker
+              {...field}
+              value={target}
+              onChange={setTarget}
+              placeholder="@hypercerts.org or https://certified.app/maearth.com"
+              required
+            />
           )}
-          <Field
-            label="Account"
-            description="Search by name or handle, or paste a DID or Certified link."
-          >
-            {(field) => (
-              <ActorPicker
+        </Field>
+        <Field label="Note" description="Optional. Why you endorse this account.">
+          {(field) => (
+            <>
+              <Textarea
                 {...field}
-                value={target}
-                onChange={setTarget}
-                placeholder="@hypercerts.org or https://certified.app/maearth.com"
-                required
+                value={note}
+                onChange={(e) => setNote(e.currentTarget.value)}
+                rows={3}
+                maxLength={500}
               />
-            )}
-          </Field>
-          <Field label="Note" description="Optional. Why you endorse this account.">
-            {(field) => (
-              <>
-                <Textarea
-                  {...field}
-                  value={note}
-                  onChange={(e) => setNote(e.currentTarget.value)}
-                  rows={3}
-                  maxLength={500}
-                />
-                <CharacterCount value={note} max={500} />
-              </>
-            )}
-          </Field>
-        </form>
-      </ResponsiveDialog>
+              <CharacterCount value={note} max={500} />
+            </>
+          )}
+        </Field>
+      </FormDialog>
     </>
   );
 }

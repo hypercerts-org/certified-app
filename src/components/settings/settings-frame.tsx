@@ -1,6 +1,7 @@
-import { Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Button, Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
 import Link from "next/link";
 import { type ButtonHTMLAttributes, type ReactNode, useId } from "react";
+import { skeletonSlots } from "@/components/cards";
 
 /** Full-width settings sub-page wrapper. */
 export function SettingsSection({
@@ -126,14 +127,49 @@ export function SettingsAction({
   );
 }
 
-const SKELETON_KEYS = ["row-1", "row-2", "row-3", "row-4", "row-5", "row-6"] as const;
+/** Standard Save / Cancel button row inside an inline settings form. */
+export function SettingsFormActions({
+  saveLabel = "Save",
+  saving = false,
+  saveDisabled = false,
+  onSave,
+  onCancel,
+  extra,
+}: {
+  saveLabel?: string;
+  saving?: boolean;
+  saveDisabled?: boolean;
+  /** Omit for `type="submit"` inside a `<form>`; pass a handler for non-form actions. */
+  onSave?: () => void;
+  onCancel: () => void;
+  extra?: ReactNode;
+}) {
+  return (
+    <div className="settings-form-actions">
+      <Button
+        type={onSave ? "button" : "submit"}
+        variant="primary"
+        size="sm"
+        loading={saving}
+        disabled={saveDisabled}
+        onClick={onSave}
+      >
+        {saveLabel}
+      </Button>
+      {extra}
+      <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={onCancel}>
+        Cancel
+      </Button>
+    </div>
+  );
+}
 
 /** Row-shaped loading placeholders matching `SettingsRow` geometry. */
 export function SettingsRowsSkeleton({ rows = 4 }: { rows?: number }) {
   return (
     <div className="settings-rows" aria-hidden>
-      {SKELETON_KEYS.slice(0, rows).map((key) => (
-        <div key={key} className="settings-row">
+      {skeletonSlots(rows).map((slot) => (
+        <div key={slot} className="settings-row">
           <div className="settings-row-label">
             <Skeleton variant="line" className="skeleton-label" />
             <Skeleton variant="line" className="skeleton-meta" />

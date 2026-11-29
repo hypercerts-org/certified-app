@@ -26,7 +26,12 @@ import type { OrganizationDetails, OrganizationUrlItem } from "@/lib/hypercerts/
 import type { LocationChoice } from "@/lib/location-choice";
 import { queryKeys } from "@/lib/query-keys";
 import { safeUrl } from "@/lib/safe-url";
-import { NotSet, ProfileMediaRow, parseTags } from "./profile-media-row";
+import {
+  EditableSettingsRow,
+  LanguagesSettingsRow,
+  NotSet,
+  ProfileMediaRow,
+} from "./profile-media-row";
 import { SettingsAction, SettingsGroup, SettingsRow } from "./settings-frame";
 
 const COMMON_ORG_TYPES = [
@@ -196,17 +201,6 @@ export function OrganizationProfileSection({
     }
   };
 
-  const renderEditAction = (row: OrgEditableRow) =>
-    editing === row ? (
-      <SettingsAction tone="muted" onClick={cancelEdit} disabled={saving}>
-        Cancel
-      </SettingsAction>
-    ) : (
-      <SettingsAction onClick={() => openEdit(row)} disabled={saving}>
-        Edit
-      </SettingsAction>
-    );
-
   const resolvedLocationLabel =
     org.locationUri &&
     (locationName ??
@@ -257,111 +251,84 @@ export function OrganizationProfileSection({
             )}
           </ProfileMediaRow>
 
-          <SettingsRow
+          <EditableSettingsRow
             label="Legal name"
             description="Registered or formal organization name."
-            actions={renderEditAction("legalName")}
+            editing={editing === "legalName"}
+            saving={saving}
+            onEdit={() => openEdit("legalName")}
+            onCancel={cancelEdit}
+            onSubmit={() => void submitOrgPatch({ legalName: textDraft }, "Legal name saved.")}
+            editor={
+              <Field label="Legal name" error={rowError ?? undefined}>
+                {(field) => (
+                  <Input
+                    {...field}
+                    value={textDraft}
+                    onChange={(e) => setTextDraft(e.currentTarget.value)}
+                    placeholder="Registered entity name"
+                    autoFocus
+                  />
+                )}
+              </Field>
+            }
           >
-            {editing === "legalName" ? (
-              <form
-                className="settings-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void submitOrgPatch({ legalName: textDraft }, "Legal name saved.");
-                }}
-              >
-                <Field label="Legal name" error={rowError ?? undefined}>
-                  {(field) => (
-                    <Input
-                      {...field}
-                      value={textDraft}
-                      onChange={(e) => setTextDraft(e.currentTarget.value)}
-                      placeholder="Registered entity name"
-                      autoFocus
-                    />
-                  )}
-                </Field>
-                <div className="settings-form-actions">
-                  <Button type="submit" variant="primary" size="sm" loading={saving}>
-                    Save
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={cancelEdit} disabled={saving}>
-                    Cancel
-                  </Button>
-                </div>
-              </form>
-            ) : org.legalName ? (
-              <Text dir="auto">{org.legalName}</Text>
-            ) : (
-              <NotSet />
-            )}
-          </SettingsRow>
+            {org.legalName ? <Text dir="auto">{org.legalName}</Text> : <NotSet />}
+          </EditableSettingsRow>
 
-          <SettingsRow
+          <EditableSettingsRow
             label="Public email"
             description="Shown publicly on your profile for inquiries."
-            actions={renderEditAction("publicEmail")}
-          >
-            {editing === "publicEmail" ? (
-              <form
-                className="settings-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void submitOrgPatch({ publicEmail: textDraft }, "Public email saved.");
-                }}
+            editing={editing === "publicEmail"}
+            saving={saving}
+            onEdit={() => openEdit("publicEmail")}
+            onCancel={cancelEdit}
+            onSubmit={() => void submitOrgPatch({ publicEmail: textDraft }, "Public email saved.")}
+            editor={
+              <Field
+                label="Public contact email"
+                description="Visible to everyone — different from your private sign-in email."
+                error={rowError ?? undefined}
               >
-                <Field
-                  label="Public contact email"
-                  description="Visible to everyone — different from your private sign-in email."
-                  error={rowError ?? undefined}
-                >
-                  {(field) => (
-                    <Input
-                      {...field}
-                      type="email"
-                      value={textDraft}
-                      onChange={(e) => setTextDraft(e.currentTarget.value)}
-                      placeholder="hello@example.org"
-                      autoFocus
-                    />
-                  )}
-                </Field>
-                <div className="settings-form-actions">
-                  <Button type="submit" variant="primary" size="sm" loading={saving}>
-                    Save
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={cancelEdit} disabled={saving}>
-                    Cancel
-                  </Button>
-                </div>
-              </form>
-            ) : org.publicEmail ? (
+                {(field) => (
+                  <Input
+                    {...field}
+                    type="email"
+                    value={textDraft}
+                    onChange={(e) => setTextDraft(e.currentTarget.value)}
+                    placeholder="hello@example.org"
+                    autoFocus
+                  />
+                )}
+              </Field>
+            }
+          >
+            {org.publicEmail ? (
               <a href={`mailto:${org.publicEmail}`} className="break-anywhere">
                 {org.publicEmail}
               </a>
             ) : (
               <NotSet />
             )}
-          </SettingsRow>
+          </EditableSettingsRow>
 
-          <SettingsRow
+          <EditableSettingsRow
             label="Organization type"
             description="How this organization is structured."
-            actions={renderEditAction("organizationType")}
-          >
-            {editing === "organizationType" ? (
-              <form
-                className="settings-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const custom = customOrgTypes
-                    .split(",")
-                    .map((s) => s.trim())
-                    .filter(Boolean);
-                  const combined = [...new Set([...selectedOrgTypes, ...custom])];
-                  void submitOrgPatch({ organizationType: combined }, "Organization type saved.");
-                }}
-              >
+            editing={editing === "organizationType"}
+            saving={saving}
+            onEdit={() => openEdit("organizationType")}
+            onCancel={cancelEdit}
+            onSubmit={() => {
+              const custom = customOrgTypes
+                .split(",")
+                .map((s) => s.trim())
+                .filter(Boolean);
+              const combined = [...new Set([...selectedOrgTypes, ...custom])];
+              void submitOrgPatch({ organizationType: combined }, "Organization type saved.");
+            }}
+            editor={
+              <>
                 <div className="settings-checkbox-grid">
                   {COMMON_ORG_TYPES.map((type) => (
                     <Checkbox
@@ -393,16 +360,10 @@ export function OrganizationProfileSection({
                     />
                   )}
                 </Field>
-                <div className="settings-form-actions">
-                  <Button type="submit" variant="primary" size="sm" loading={saving}>
-                    Save
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={cancelEdit} disabled={saving}>
-                    Cancel
-                  </Button>
-                </div>
-              </form>
-            ) : org.organizationType.length > 0 ? (
+              </>
+            }
+          >
+            {org.organizationType.length > 0 ? (
               <div className="settings-tag-list">
                 {org.organizationType.map((type) => (
                   <Badge key={type} variant="neutral">
@@ -413,117 +374,88 @@ export function OrganizationProfileSection({
             ) : (
               <NotSet />
             )}
-          </SettingsRow>
+          </EditableSettingsRow>
 
-          <SettingsRow
+          <EditableSettingsRow
             label="Founded date"
             description="When the organization was founded."
-            actions={renderEditAction("foundedDate")}
+            editing={editing === "foundedDate"}
+            saving={saving}
+            onEdit={() => openEdit("foundedDate")}
+            onCancel={cancelEdit}
+            onSubmit={() => void submitOrgPatch({ foundedDate: dateDraft }, "Founded date saved.")}
+            editor={
+              <Field label="Founded date" error={rowError ?? undefined}>
+                {(wiring) => (
+                  <div className="date-field">
+                    <DatePicker
+                      id={wiring.id}
+                      aria-describedby={wiring["aria-describedby"]}
+                      invalid={wiring.invalid}
+                      label="Founded date"
+                      value={fromISODate(dateDraft)}
+                      onChange={(date) => setDateDraft(toISODate(date))}
+                    />
+                    {dateDraft && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Clear founded date"
+                        onClick={() => setDateDraft("")}
+                      >
+                        <X size={16} aria-hidden />
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </Field>
+            }
           >
-            {editing === "foundedDate" ? (
-              <form
-                className="settings-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void submitOrgPatch({ foundedDate: dateDraft }, "Founded date saved.");
-                }}
-              >
-                <Field label="Founded date" error={rowError ?? undefined}>
-                  {(wiring) => (
-                    <div className="date-field">
-                      <DatePicker
-                        id={wiring.id}
-                        aria-describedby={wiring["aria-describedby"]}
-                        invalid={wiring.invalid}
-                        label="Founded date"
-                        value={fromISODate(dateDraft)}
-                        onChange={(date) => setDateDraft(toISODate(date))}
-                      />
-                      {dateDraft && (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label="Clear founded date"
-                          onClick={() => setDateDraft("")}
-                        >
-                          <X size={16} aria-hidden />
-                        </Button>
-                      )}
-                    </div>
-                  )}
-                </Field>
-                <div className="settings-form-actions">
-                  <Button type="submit" variant="primary" size="sm" loading={saving}>
-                    Save
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={cancelEdit} disabled={saving}>
-                    Cancel
-                  </Button>
-                </div>
-              </form>
-            ) : org.foundedDate ? (
-              <Text>{formatDateDisplay(org.foundedDate)}</Text>
-            ) : (
-              <NotSet />
-            )}
-          </SettingsRow>
+            {org.foundedDate ? <Text>{formatDateDisplay(org.foundedDate)}</Text> : <NotSet />}
+          </EditableSettingsRow>
 
-          <SettingsRow
+          <EditableSettingsRow
             label="Primary location"
             description="Where the organization is based."
-            actions={renderEditAction("location")}
+            editing={editing === "location"}
+            saving={saving}
+            onEdit={() => openEdit("location")}
+            onCancel={cancelEdit}
+            onSubmit={() =>
+              void submitOrgPatch(
+                { locationChoice: locationDraft },
+                locationDraft ? "Primary location saved." : "Primary location removed.",
+                locationDraft ? locationDraft.name : null,
+              )
+            }
+            editor={
+              <LocationField
+                label="Primary location"
+                value={locationDraft}
+                onChange={setLocationDraft}
+                saved={savedLocations}
+                error={rowError ?? undefined}
+              />
+            }
           >
-            {editing === "location" ? (
-              <form
-                className="settings-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void submitOrgPatch(
-                    { locationChoice: locationDraft },
-                    locationDraft ? "Primary location saved." : "Primary location removed.",
-                    locationDraft ? locationDraft.name : null,
-                  );
-                }}
-              >
-                <LocationField
-                  label="Primary location"
-                  value={locationDraft}
-                  onChange={setLocationDraft}
-                  saved={savedLocations}
-                  error={rowError ?? undefined}
-                />
-                <div className="settings-form-actions">
-                  <Button type="submit" variant="primary" size="sm" loading={saving}>
-                    Save
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={cancelEdit} disabled={saving}>
-                    Cancel
-                  </Button>
-                </div>
-              </form>
-            ) : resolvedLocationLabel ? (
-              <Text dir="auto">{resolvedLocationLabel}</Text>
-            ) : (
-              <NotSet />
-            )}
-          </SettingsRow>
+            {resolvedLocationLabel ? <Text dir="auto">{resolvedLocationLabel}</Text> : <NotSet />}
+          </EditableSettingsRow>
 
-          <SettingsRow
+          <EditableSettingsRow
             label="Links"
             description="Additional websites, social profiles, or donation pages."
-            actions={renderEditAction("urls")}
-          >
-            {editing === "urls" ? (
-              <form
-                className="settings-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const cleaned = urlsDraft
-                    .map(({ url, label }) => ({ url: url.trim(), label: label.trim() }))
-                    .filter((item) => item.url.length > 0);
-                  void submitOrgPatch({ urls: cleaned }, "Links saved.");
-                }}
-              >
+            editing={editing === "urls"}
+            saving={saving}
+            onEdit={() => openEdit("urls")}
+            onCancel={cancelEdit}
+            onSubmit={() => {
+              const cleaned = urlsDraft
+                .map(({ url, label }) => ({ url: url.trim(), label: label.trim() }))
+                .filter((item) => item.url.length > 0);
+              void submitOrgPatch({ urls: cleaned }, "Links saved.");
+            }}
+            editor={
+              <>
                 {urlsDraft.map((item, idx) => (
                   <div key={item.key} className="settings-url-editor-row">
                     <Field label={idx === 0 ? "Label" : undefined}>
@@ -591,16 +523,10 @@ export function OrganizationProfileSection({
                   </Button>
                 </div>
                 {rowError && <ErrorMessage live>{rowError}</ErrorMessage>}
-                <div className="settings-form-actions">
-                  <Button type="submit" variant="primary" size="sm" loading={saving}>
-                    Save
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={cancelEdit} disabled={saving}>
-                    Cancel
-                  </Button>
-                </div>
-              </form>
-            ) : org.urls.length > 0 ? (
+              </>
+            }
+          >
+            {org.urls.length > 0 ? (
               <ul className="settings-url-list">
                 {org.urls.map((item) => {
                   const safe = safeUrl(item.url);
@@ -627,47 +553,37 @@ export function OrganizationProfileSection({
             ) : (
               <NotSet />
             )}
-          </SettingsRow>
+          </EditableSettingsRow>
 
-          <SettingsRow
+          <EditableSettingsRow
             label="About"
             description="Extended description shown on your profile."
-            actions={org.longDescriptionReadOnly ? undefined : renderEditAction("longDescription")}
+            editing={editing === "longDescription"}
+            saving={saving}
+            readOnly={org.longDescriptionReadOnly}
+            onEdit={() => openEdit("longDescription")}
+            onCancel={cancelEdit}
+            onSubmit={() => void submitOrgPatch({ longDescription: textDraft }, "About saved.")}
+            editor={
+              <Field label="About" error={rowError ?? undefined}>
+                {(field) => (
+                  <Textarea
+                    {...field}
+                    value={textDraft}
+                    onChange={(e) => setTextDraft(e.currentTarget.value)}
+                    rows={6}
+                    placeholder="Describe your organization's mission and work…"
+                    autoFocus
+                  />
+                )}
+              </Field>
+            }
           >
             {org.longDescriptionReadOnly ? (
               <Text size="body-sm" tone="muted">
                 Managed as a rich Leaflet document in another app; editing here is disabled to
                 preserve its formatting.
               </Text>
-            ) : editing === "longDescription" ? (
-              <form
-                className="settings-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void submitOrgPatch({ longDescription: textDraft }, "About saved.");
-                }}
-              >
-                <Field label="About" error={rowError ?? undefined}>
-                  {(field) => (
-                    <Textarea
-                      {...field}
-                      value={textDraft}
-                      onChange={(e) => setTextDraft(e.currentTarget.value)}
-                      rows={6}
-                      placeholder="Describe your organization's mission and work…"
-                      autoFocus
-                    />
-                  )}
-                </Field>
-                <div className="settings-form-actions">
-                  <Button type="submit" variant="primary" size="sm" loading={saving}>
-                    Save
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={cancelEdit} disabled={saving}>
-                    Cancel
-                  </Button>
-                </div>
-              </form>
             ) : org.longDescription ? (
               <Text className="settings-multiline" dir="auto">
                 {org.longDescription}
@@ -675,21 +591,20 @@ export function OrganizationProfileSection({
             ) : (
               <NotSet />
             )}
-          </SettingsRow>
+          </EditableSettingsRow>
 
-          <SettingsRow
+          <EditableSettingsRow
             label="Visibility"
             description="Whether this organization appears in public directories."
-            actions={renderEditAction("visibility")}
-          >
-            {editing === "visibility" ? (
-              <form
-                className="settings-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void submitOrgPatch({ visibility: visibilityDraft }, "Visibility saved.");
-                }}
-              >
+            editing={editing === "visibility"}
+            saving={saving}
+            onEdit={() => openEdit("visibility")}
+            onCancel={cancelEdit}
+            onSubmit={() =>
+              void submitOrgPatch({ visibility: visibilityDraft }, "Visibility saved.")
+            }
+            editor={
+              <>
                 <SegmentedControl
                   label="Directory visibility"
                   value={visibilityDraft}
@@ -700,74 +615,26 @@ export function OrganizationProfileSection({
                   ]}
                 />
                 {rowError && <ErrorMessage live>{rowError}</ErrorMessage>}
-                <div className="settings-form-actions">
-                  <Button type="submit" variant="primary" size="sm" loading={saving}>
-                    Save
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={cancelEdit} disabled={saving}>
-                    Cancel
-                  </Button>
-                </div>
-              </form>
-            ) : (
-              <Text>{org.visibility === "unlisted" ? "Unlisted" : "Public"}</Text>
-            )}
-          </SettingsRow>
+              </>
+            }
+          >
+            <Text>{org.visibility === "unlisted" ? "Unlisted" : "Public"}</Text>
+          </EditableSettingsRow>
 
-          <SettingsRow
+          <LanguagesSettingsRow
             label="Organization languages"
             description="Up to 3 language codes (BCP-47) for these organization details."
-            actions={renderEditAction("orgLangs")}
-          >
-            {editing === "orgLangs" ? (
-              <form
-                className="settings-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const tags = parseTags(textDraft);
-                  if (tags.length > 3) {
-                    setRowError("Choose at most 3 language codes.");
-                    return;
-                  }
-                  void submitOrgPatch({ langs: tags }, "Organization languages saved.");
-                }}
-              >
-                <Field
-                  label="Language codes"
-                  description="Separate codes with commas (up to 3)."
-                  error={rowError ?? undefined}
-                >
-                  {(field) => (
-                    <Input
-                      {...field}
-                      value={textDraft}
-                      onChange={(e) => setTextDraft(e.currentTarget.value)}
-                      placeholder="en, es, fr"
-                      autoFocus
-                    />
-                  )}
-                </Field>
-                <div className="settings-form-actions">
-                  <Button type="submit" variant="primary" size="sm" loading={saving}>
-                    Save
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={cancelEdit} disabled={saving}>
-                    Cancel
-                  </Button>
-                </div>
-              </form>
-            ) : org.langs.length > 0 ? (
-              <div className="settings-tag-list">
-                {org.langs.map((tag) => (
-                  <Badge key={tag} variant="neutral">
-                    {tag}
-                  </Badge>
-                ))}
-              </div>
-            ) : (
-              <NotSet />
-            )}
-          </SettingsRow>
+            langs={org.langs}
+            editing={editing === "orgLangs"}
+            saving={saving}
+            draft={textDraft}
+            error={rowError}
+            onDraftChange={setTextDraft}
+            onEdit={() => openEdit("orgLangs")}
+            onCancel={cancelEdit}
+            onError={setRowError}
+            onSave={(tags) => void submitOrgPatch({ langs: tags }, "Organization languages saved.")}
+          />
         </>
       )}
     </SettingsGroup>

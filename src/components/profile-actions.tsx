@@ -21,6 +21,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
+import type { ReactNode } from "react";
 import { Suspense, use, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { AddToListDialog } from "@/components/add-to-list-dialog";
@@ -90,65 +91,6 @@ const lost = (action: "follow" | "unfollow" | "endorse" | "unendorse") =>
   }) as const;
 
 /**
- * Follow, or Following (a click unfollows), as the account you act as:
- * `subject` is an account's DID or a project's URI. The
- * click shows the new state at once; the action returns with the page
- * refreshed from the index, which then shows it. If the index was slower than
- * the action waited, the button keeps what was written until the page shows
- * something new.
- */
-function FollowButton({
-  repo,
-  subject,
-  rendered,
-}: {
-  repo: string;
-  subject: string;
-  rendered: FollowRef | null;
-}) {
-  const [written, setWritten] = useState<{
-    follow: FollowRef | null;
-    over: FollowRef | null;
-  } | null>(null);
-  // Kept only while the page still shows what it showed when it was written.
-  const current = written && written.over?.uri === rendered?.uri ? written.follow : rendered;
-  const [following, setFollowing] = useOptimistic(current !== null);
-  const [pending, startTransition] = useTransition();
-
-  const toggle = () => {
-    if (pending) return;
-    const next = !following;
-    startTransition(async () => {
-      setFollowing(next);
-      const result = next
-        ? await followActions.follow({ repo, subject }).catch(() => lost("follow"))
-        : await followActions
-            .unfollow({ repo, subject, uris: current ? [current.uri] : [] })
-            .catch(() => lost("unfollow"));
-      if (!result.ok) {
-        toast.error(result.message);
-        return;
-      }
-      if (!result.indexed) {
-        startTransition(() => setWritten({ follow: result.follow, over: rendered }));
-      }
-    });
-  };
-
-  return following ? (
-    <Button variant="secondary" size="sm" onClick={toggle} title="Unfollow">
-      <Check size={16} aria-hidden />
-      Following
-    </Button>
-  ) : (
-    <Button variant="primary" size="sm" onClick={toggle}>
-      <UserPlus size={16} aria-hidden />
-      Follow
-    </Button>
-  );
-}
-
-/**
  * A record the page passes as it is, or still on its way (a promise the
  * server streams in, so the button doesn't wait for it).
  */
@@ -157,25 +99,111 @@ type Streamed<T> = T | Promise<T>;
 const isPromise = <T,>(value: Streamed<T>): value is Promise<T> =>
   typeof (value as Promise<T> | null)?.then === "function";
 
-/** Follow, before it is known who is viewing or whether they follow: shown, inert. */
-function FollowShape() {
-  return (
-    <Button variant="primary" size="sm">
-      <UserPlus size={16} aria-hidden />
-      Follow
+type ToggleConfig<T extends { uri: string }> = {
+  inactiveVariant: "primary" | "secondary";
+  inactiveIcon: ReactNode;
+  inactiveLabel: string;
+  activeLabel: string;
+  activeTitle: string;
+  activePressed?: boolean;
+  onToggle: (
+    next: boolean,
+    current: T | null,
+  ) => Promise<{ ok: true; record: T | null; indexed: boolean } | { ok: false; message: string }>;
+};
+
+function OptimisticToggleButton<T extends { uri: string }>({
+  rendered,
+  config,
+}: {
+  rendered: T | null;
+  config: ToggleConfig<T>;
+}) {
+  const [written, setWritten] = useState<{ record: T | null; over: T | null } | null>(null);
+  // Kept only while the page still shows what it showed when it was written.
+  const current = written && written.over?.uri === rendered?.uri ? written.record : rendered;
+  const [active, setActive] = useOptimistic(current !== null);
+  const [pending, startTransition] = useTransition();
+
+  const toggle = () => {
+    if (pending) return;
+    const next = !active;
+    startTransition(async () => {
+      setActive(next);
+      const result = await config.onToggle(next, current);
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      if (!result.indexed) {
+        startTransition(() => setWritten({ record: result.record, over: rendered }));
+      }
+    });
+  };
+
+  return active ? (
+    <Button
+      variant="secondary"
+      size="sm"
+      pressed={config.activePressed}
+      onClick={toggle}
+      title={config.activeTitle}
+    >
+      <Check size={16} aria-hidden />
+      {config.activeLabel}
+    </Button>
+  ) : (
+    <Button variant={config.inactiveVariant} size="sm" onClick={toggle}>
+      {config.inactiveIcon}
+      {config.inactiveLabel}
     </Button>
   );
 }
 
-function StreamedFollowButton({
-  follow,
-  ...props
+function StreamedToggleButton<T extends { uri: string }>({
+  record,
+  config,
 }: {
-  repo: string;
-  subject: string;
-  follow: Promise<FollowRef | null>;
+  record: Promise<T | null>;
+  config: ToggleConfig<T>;
 }) {
-  return <FollowButton {...props} rendered={use(follow)} />;
+  return <OptimisticToggleButton rendered={use(record)} config={config} />;
+}
+
+function StreamedToggleControl<T extends { uri: string }>({
+  path,
+  actor,
+  record,
+  config,
+}: {
+  path: string;
+  actor: string | null | undefined;
+  record: Streamed<T | null>;
+  config: ToggleConfig<T>;
+}) {
+  const inert = (
+    <Button variant={config.inactiveVariant} size="sm">
+      {config.inactiveIcon}
+      {config.inactiveLabel}
+    </Button>
+  );
+  if (actor === undefined) return inert;
+  if (actor && isPromise(record)) {
+    return (
+      <Suspense fallback={inert}>
+        <StreamedToggleButton key={actor} record={record} config={config} />
+      </Suspense>
+    );
+  }
+  if (actor && !isPromise(record)) {
+    return <OptimisticToggleButton key={actor} rendered={record} config={config} />;
+  }
+  return (
+    <Button href={signInHref(path)} variant={config.inactiveVariant} size="sm">
+      {config.inactiveIcon}
+      {config.inactiveLabel}
+    </Button>
+  );
 }
 
 /**
@@ -195,100 +223,29 @@ export function FollowControl({
   actor: string | null | undefined;
   follow: Streamed<FollowRef | null>;
 }) {
-  if (actor === undefined) return <FollowShape />;
-  if (actor && isPromise(follow)) {
-    return (
-      <Suspense fallback={<FollowShape />}>
-        <StreamedFollowButton key={actor} repo={actor} subject={subject} follow={follow} />
-      </Suspense>
-    );
-  }
-  if (actor && !isPromise(follow)) {
-    return <FollowButton key={actor} repo={actor} subject={subject} rendered={follow} />;
-  }
   return (
-    <Button href={signInHref(path)} variant="primary" size="sm">
-      <UserPlus size={16} aria-hidden />
-      Follow
-    </Button>
+    <StreamedToggleControl
+      path={path}
+      actor={actor}
+      record={follow}
+      config={{
+        inactiveVariant: "primary",
+        inactiveIcon: <UserPlus size={16} aria-hidden />,
+        inactiveLabel: "Follow",
+        activeLabel: "Following",
+        activeTitle: "Unfollow",
+        onToggle: async (next, current) => {
+          const repo = actor ?? "";
+          const result = next
+            ? await followActions.follow({ repo, subject }).catch(() => lost("follow"))
+            : await followActions
+                .unfollow({ repo, subject, uris: current ? [current.uri] : [] })
+                .catch(() => lost("unfollow"));
+          return result.ok ? { ok: true, record: result.follow, indexed: result.indexed } : result;
+        },
+      }}
+    />
   );
-}
-
-/**
- * Endorse, or Endorsed (a click revokes), as the account you act as. Mirrors
- * FollowButton: optimistic on click, refreshed from the index on return, and
- * holds what was written if the index is slower than the action's wait.
- */
-function EndorseButton({
-  repo,
-  subject,
-  rendered,
-}: {
-  repo: string;
-  subject: string;
-  rendered: EndorsementRef | null;
-}) {
-  const [written, setWritten] = useState<{
-    endorsement: EndorsementRef | null;
-    over: EndorsementRef | null;
-  } | null>(null);
-  // Kept only while the page still shows what it showed when it was written.
-  const current = written && written.over?.uri === rendered?.uri ? written.endorsement : rendered;
-  const [endorsed, setEndorsed] = useOptimistic(current !== null);
-  const [pending, startTransition] = useTransition();
-
-  const toggle = () => {
-    if (pending) return;
-    const next = !endorsed;
-    startTransition(async () => {
-      setEndorsed(next);
-      const result = next
-        ? await endorsementActions.endorse({ repo, subject }).catch(() => lost("endorse"))
-        : await endorsementActions
-            .unendorse({ repo, subject, uris: current ? [current.uri] : [] })
-            .catch(() => lost("unendorse"));
-      if (!result.ok) {
-        toast.error(result.message);
-        return;
-      }
-      if (!result.indexed) {
-        startTransition(() => setWritten({ endorsement: result.endorsement, over: rendered }));
-      }
-    });
-  };
-
-  return endorsed ? (
-    <Button variant="secondary" size="sm" pressed onClick={toggle} title="Revoke endorsement">
-      <Check size={16} aria-hidden />
-      Endorsed
-    </Button>
-  ) : (
-    <Button variant="secondary" size="sm" onClick={toggle}>
-      <ThumbsUp size={16} aria-hidden />
-      Endorse
-    </Button>
-  );
-}
-
-/** Endorse, before it is known who is viewing or whether they endorsed: shown, inert. */
-function EndorseShape() {
-  return (
-    <Button variant="secondary" size="sm">
-      <ThumbsUp size={16} aria-hidden />
-      Endorse
-    </Button>
-  );
-}
-
-function StreamedEndorseButton({
-  endorsement,
-  ...props
-}: {
-  repo: string;
-  subject: string;
-  endorsement: Promise<EndorsementRef | null>;
-}) {
-  return <EndorseButton {...props} rendered={use(endorsement)} />;
 }
 
 /**
@@ -307,27 +264,31 @@ export function EndorseControl({
   actor: string | null | undefined;
   endorsement: Streamed<EndorsementRef | null>;
 }) {
-  if (actor === undefined) return <EndorseShape />;
-  if (actor && isPromise(endorsement)) {
-    return (
-      <Suspense fallback={<EndorseShape />}>
-        <StreamedEndorseButton
-          key={actor}
-          repo={actor}
-          subject={subject}
-          endorsement={endorsement}
-        />
-      </Suspense>
-    );
-  }
-  if (actor && !isPromise(endorsement)) {
-    return <EndorseButton key={actor} repo={actor} subject={subject} rendered={endorsement} />;
-  }
   return (
-    <Button href={signInHref(path)} variant="secondary" size="sm">
-      <ThumbsUp size={16} aria-hidden />
-      Endorse
-    </Button>
+    <StreamedToggleControl
+      path={path}
+      actor={actor}
+      record={endorsement}
+      config={{
+        inactiveVariant: "secondary",
+        inactiveIcon: <ThumbsUp size={16} aria-hidden />,
+        inactiveLabel: "Endorse",
+        activeLabel: "Endorsed",
+        activeTitle: "Revoke endorsement",
+        activePressed: true,
+        onToggle: async (next, current) => {
+          const repo = actor ?? "";
+          const result = next
+            ? await endorsementActions.endorse({ repo, subject }).catch(() => lost("endorse"))
+            : await endorsementActions
+                .unendorse({ repo, subject, uris: current ? [current.uri] : [] })
+                .catch(() => lost("unendorse"));
+          return result.ok
+            ? { ok: true, record: result.endorsement, indexed: result.indexed }
+            : result;
+        },
+      }}
+    />
   );
 }
 

@@ -1,12 +1,12 @@
 "use client";
 
-import { Banner, Button, Field, Input, Text } from "@hypercerts-org/ui-react";
+import { Banner, Field, Input, Text } from "@hypercerts-org/ui-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { confirmOwnPasswordReset, requestOwnPasswordReset } from "@/lib/settings/account-actions";
 import type { SimpleResult } from "@/lib/settings/types";
 import { isEmail } from "@/lib/validate";
-import { SettingsAction, SettingsRow } from "./settings-frame";
+import { SettingsAction, SettingsFormActions, SettingsRow } from "./settings-frame";
 
 /**
  * Password reset row shared by personal settings and non-self group settings
@@ -178,23 +178,14 @@ export function PasswordResetRow({
               {error}
             </Banner>
           )}
-          <div className="settings-form-actions">
-            <Button type="submit" variant="primary" size="sm" loading={busy}>
-              {submitLabel}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={busy}
-              onClick={() => {
-                setStep("idle");
-                setError(null);
-              }}
-            >
-              Cancel
-            </Button>
-          </div>
+          <SettingsFormActions
+            saveLabel={submitLabel}
+            saving={busy}
+            onCancel={() => {
+              setStep("idle");
+              setError(null);
+            }}
+          />
         </form>
       ) : (
         <>
@@ -230,23 +221,14 @@ export function PasswordResetRow({
                   )}
                 </Field>
               )}
-              <div className="settings-form-actions">
-                <Button type="submit" variant="primary" size="sm" loading={busy}>
-                  {sendCodeLabel}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => {
-                    setStep("idle");
-                    setError(null);
-                  }}
-                >
-                  Cancel
-                </Button>
-              </div>
+              <SettingsFormActions
+                saveLabel={sendCodeLabel}
+                saving={busy}
+                onCancel={() => {
+                  setStep("idle");
+                  setError(null);
+                }}
+              />
             </form>
           )}
           {step === "done" && <Banner tone="success">{doneMessage}</Banner>}

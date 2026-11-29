@@ -1,15 +1,16 @@
 "use client";
 
-import { Banner, Button, ResponsiveDialog, Text } from "@hypercerts-org/ui-react";
+import { Banner, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/action-dialogs";
 import { NewGroupDialog } from "@/components/group-dialogs";
 import { queryKeys } from "@/lib/query-keys";
 import { groupSettingsHref } from "@/lib/routes";
 import { promotePersonalAccountToGroup } from "@/lib/settings/group-import-action";
-import { SettingsAction, SettingsGroup, SettingsRow } from "./settings-frame";
+import { SettingsAction, SettingsFormActions, SettingsGroup, SettingsRow } from "./settings-frame";
 import { UnlockFields, useUnlockSession } from "./unlock-session";
 
 /**
@@ -106,31 +107,17 @@ export function ImportAsGroupSection({
                   {promotedError}
                 </Banner>
               )}
-              <div className="settings-form-actions">
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="sm"
-                  loading={unlock.submitting}
-                  disabled={!unlock.canSubmit}
-                >
-                  Turn into a group
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={unlock.submitting}
-                  onClick={() => {
-                    unlock.reset();
-                    setConverting(false);
-                    setConfirmed(false);
-                    setPromotedError(null);
-                  }}
-                >
-                  Cancel
-                </Button>
-              </div>
+              <SettingsFormActions
+                saveLabel="Turn into a group"
+                saving={unlock.submitting}
+                saveDisabled={!unlock.canSubmit}
+                onCancel={() => {
+                  unlock.reset();
+                  setConverting(false);
+                  setConfirmed(false);
+                  setPromotedError(null);
+                }}
+              />
             </form>
           ) : (
             <Text size="body-sm" tone="muted">
@@ -140,35 +127,24 @@ export function ImportAsGroupSection({
         </SettingsRow>
       </SettingsGroup>
 
-      <ResponsiveDialog
+      <ConfirmDialog
         open={asking}
         onClose={() => setAsking(false)}
         title={`Turn ${accountLabel} into a group?`}
-        size="sm"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setAsking(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => {
-                setAsking(false);
-                setConfirmed(true);
-                void unlock.submit();
-              }}
-            >
-              Turn into a group
-            </Button>
-          </>
-        }
+        confirmLabel="Turn into a group"
+        confirmVariant="primary"
+        onConfirm={() => {
+          setAsking(false);
+          setConfirmed(true);
+          void unlock.submit();
+        }}
       >
         <Text>
           This account becomes a group with you as its owner, and you can add people to act for it.
           Its handle, profile and records stay as they are, and you can turn it back into a regular
           account any time from its settings.
         </Text>
-      </ResponsiveDialog>
+      </ConfirmDialog>
 
       <NewGroupDialog pdsDomain={pdsDomain} open={newGroupOpen} onOpenChange={setNewGroupOpen} />
     </>

@@ -1,9 +1,5 @@
-import { Suspense } from "react";
-import { workspaceHref } from "@/components/cards";
-import { ProfileTabs, ProfileTabsSkeleton } from "@/components/profile-actions";
-import { workspaceDid } from "@/components/workspace-access";
 import { EndorseSomeone } from "@/components/workspace-endorsements";
-import { WorkspaceSectionHead } from "@/components/workspace-section-head";
+import { WorkspaceTabbedLayout, type WorkspaceTabSpec } from "@/components/workspace-section-head";
 import { getEndorsements, listLists } from "@/lib/hypercerts/queries";
 
 // Workspace → Endorsements: received, given and the endorsement lists, each
@@ -12,47 +8,25 @@ import { getEndorsements, listLists } from "@/lib/hypercerts/queries";
 
 const numberFormat = new Intl.NumberFormat("en");
 
-function tabs(base: string, counts?: { received: string; given: string; lists: string }) {
-  return [
-    { label: "Received", href: base, count: counts?.received },
-    { label: "Given", href: `${base}/given`, count: counts?.given },
-    { label: "Endorsement lists", href: `${base}/lists`, count: counts?.lists },
-  ];
-}
+const TABS: readonly WorkspaceTabSpec[] = [
+  { label: "Received", path: "" },
+  { label: "Given", path: "/given" },
+  { label: "Endorsement lists", path: "/lists" },
+];
 
-async function Tabs({ params }: { params: Promise<{ actor: string }> }) {
-  const did = await workspaceDid(params);
-  if (!did) return null;
-  const base = `${workspaceHref(did)}/endorsements`;
-  return (
-    <Suspense fallback={<ProfileTabs label="Endorsements" tabs={tabs(base)} />}>
-      <TabsWithCounts did={did} base={base} />
-    </Suspense>
-  );
-}
-
-async function TabsWithCounts({ did, base }: { did: string; base: string }) {
-  const [endorsements, { lists }] = await Promise.all([getEndorsements(did), listLists(did)]);
-  const { receivedCount, hiddenCount, given } = endorsements;
+async function loadCounts(did: string) {
+  const [{ receivedCount, hiddenCount, given }, { lists }] = await Promise.all([
+    getEndorsements(did),
+    listLists(did),
+  ]);
   const shown = numberFormat.format(receivedCount);
-  return (
-    <ProfileTabs
-      label="Endorsements"
-      tabs={tabs(base, {
-        // The API's totals, the numbers the profile and the Overview give,
-        // with the hidden ones beside them.
-        received: hiddenCount > 0 ? `${shown} · ${numberFormat.format(hiddenCount)} hidden` : shown,
-        given: numberFormat.format(given),
-        lists: numberFormat.format(lists.filter((list) => list.kind === "Endorsements").length),
-      })}
-    />
-  );
-}
-
-async function EndorseSomeoneAction({ params }: { params: Promise<{ actor: string }> }) {
-  const did = await workspaceDid(params);
-  if (!did) return null;
-  return <EndorseSomeone repo={did} />;
+  return [
+    // The API's totals, the numbers the profile and the Overview give,
+    // with the hidden ones beside them.
+    hiddenCount > 0 ? `${shown} · ${numberFormat.format(hiddenCount)} hidden` : shown,
+    numberFormat.format(given),
+    numberFormat.format(lists.filter((list) => list.kind === "Endorsements").length),
+  ];
 }
 
 export default function EndorsementsLayout({
@@ -60,24 +34,15 @@ export default function EndorsementsLayout({
   params,
 }: LayoutProps<"/[actor]/workspace/endorsements">) {
   return (
-    <>
-      <WorkspaceSectionHead
-        title="Endorsements"
-        tabs={
-          <Suspense
-            fallback={<ProfileTabsSkeleton labels={["Received", "Given", "Endorsement lists"]} />}
-          >
-            <Tabs params={params} />
-          </Suspense>
-        }
-        action={
-          <Suspense fallback={null}>
-            <EndorseSomeoneAction params={params} />
-          </Suspense>
-        }
-      />
-      {/* Each page shows its own skeleton while it loads, so a tab switches at once. */}
+    <WorkspaceTabbedLayout
+      title="Endorsements"
+      section="/endorsements"
+      tabs={TABS}
+      params={params}
+      loadCounts={loadCounts}
+      renderAction={(did) => <EndorseSomeone repo={did} />}
+    >
       {children}
-    </>
+    </WorkspaceTabbedLayout>
   );
 }

@@ -8,18 +8,10 @@
 // only. The row opens inline, like Email and Password; managing them asks for
 // the account's password first (a short PDS session, closed again on Done).
 
-import {
-  Banner,
-  Button,
-  CopyableId,
-  Field,
-  Input,
-  ResponsiveDialog,
-  Skeleton,
-  Text,
-} from "@hypercerts-org/ui-react";
+import { Banner, Button, CopyableId, Field, Input, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/action-dialogs";
 import { lockPersonalSession, unlockPersonalSession } from "@/lib/settings/account-actions";
 import {
   createPersonalAppPassword,
@@ -293,30 +285,18 @@ export function AppPasswordsRow() {
         description="To see and change your app passwords, confirm your own Certified password first. It's used once and not stored."
       />
 
-      <ResponsiveDialog
+      <ConfirmDialog
         open={confirmRevoke !== null}
-        onClose={() => !revoking && setConfirmRevoke(null)}
+        onClose={() => setConfirmRevoke(null)}
         title={confirmRevoke ? `Revoke "${confirmRevoke}"?` : "Revoke app password?"}
-        size="sm"
-        footer={
-          <>
-            <Button variant="secondary" disabled={revoking} onClick={() => setConfirmRevoke(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              loading={revoking}
-              onClick={() => confirmRevoke && void revoke(confirmRevoke)}
-            >
-              Revoke
-            </Button>
-          </>
-        }
+        confirmLabel="Revoke"
+        loading={revoking}
+        onConfirm={() => confirmRevoke && void revoke(confirmRevoke)}
       >
         <Text>
           The app using this password is signed out at once and can&apos;t sign in with it again.
         </Text>
-      </ResponsiveDialog>
+      </ConfirmDialog>
     </>
   );
 }

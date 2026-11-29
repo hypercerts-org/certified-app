@@ -4,16 +4,12 @@ import { Banner, CopyableId, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
-  confirmGroupAccountEmail,
   confirmGroupAccountPasswordReset,
   getGroupAccountStatus,
   lockGroupSession,
   readGroupAccountEmail,
-  requestGroupAccountEmailConfirmation,
-  requestGroupAccountEmailUpdate,
   requestGroupAccountPasswordReset,
   unlockGroupSession,
-  updateGroupAccountEmail,
   updateGroupAccountHandle,
 } from "@/lib/settings/account-actions";
 import { EmailRow } from "./email-row";
@@ -205,18 +201,13 @@ export function GroupAccountManager({
           initialEmail={email}
           initialConfirmed={emailConfirmed}
           description="Used to sign in directly to this group's PDS account and recover its password."
+          groupDid={groupDid}
+          onLocked={relock}
           extraAction={
             <SettingsAction tone="muted" disabled={locking} onClick={() => void handleLock()}>
               Lock
             </SettingsAction>
           }
-          callbacks={{
-            requestUpdate: () => requestGroupAccountEmailUpdate(groupDid),
-            updateEmail: (input) => updateGroupAccountEmail(groupDid, input),
-            requestConfirmation: () => requestGroupAccountEmailConfirmation(groupDid),
-            confirmEmail: (input) => confirmGroupAccountEmail(groupDid, input),
-            onLocked: relock,
-          }}
         />
       )}
     </>

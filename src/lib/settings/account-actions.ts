@@ -32,57 +32,228 @@ import {
 import type { ActionFailure, EmailInfoResult, SimpleResult, UnlockActionResult } from "./types";
 
 // ---------------------------------------------------------------------------
-// Shared elevated-PDS email helpers (used by both personal and group actions)
+// Shared personal/group helpers (keep exported personal & group action names)
 // ---------------------------------------------------------------------------
 
-async function runRequestEmailUpdate(
-  scope: ElevatedScope,
-): Promise<{ ok: true; tokenRequired: boolean } | ActionFailure> {
-  const r = await callElevated(
-    scope,
-    "com.atproto.server.requestEmailUpdate",
-    "Couldn't start the email change.",
-    { method: "POST" },
+async function resolveScope(groupDid?: string) {
+  return groupDid ? groupAdminScope(groupDid) : personalScope();
+}
+
+async function runWithScope<T>(
+  groupDid: string | undefined,
+  logName: string,
+  fallbackError: string,
+  work: (scope: ElevatedScope) => Promise<T | ActionFailure>,
+): Promise<T | ActionFailure> {
+  try {
+    const resolved = await resolveScope(groupDid);
+    if (!resolved.ok) return resolved;
+    return await work(resolved.scope);
+  } catch (err) {
+    logError(`[settings] ${logName} failed`, err, groupDid ? { groupDid } : undefined);
+    return { ok: false, message: fallbackError };
+  }
+}
+
+async function runUnlock(
+  input: { password: string; authFactorToken?: string },
+  groupDid?: string,
+): Promise<UnlockActionResult> {
+  const password = typeof input?.password === "string" ? input.password : "";
+  const authFactorToken =
+    typeof input?.authFactorToken === "string" ? input.authFactorToken.trim() : undefined;
+  if (!password) {
+    return {
+      ok: false,
+      message: groupDid ? "Enter the group's password." : "Enter your account password.",
+    };
+  }
+  if (authFactorToken && authFactorToken.length > 256) {
+    return { ok: false, message: "Invalid verification code." };
+  }
+  return runWithScope(
+    groupDid,
+    groupDid ? "unlockGroupSession" : "unlockPersonalSession",
+    groupDid
+      ? "Couldn't verify the group's password right now."
+      : "Couldn't verify your password right now. Please try again.",
+    async (scope) => {
+      const result = await establishElevatedSession(scope, password, authFactorToken || undefined);
+      return { ok: true, status: result.status, message: unlockMessage(result.status) };
+    },
   );
-  if (!r.ok) return r;
-  const data = (await r.response.json()) as { tokenRequired?: boolean };
-  return { ok: true, tokenRequired: Boolean(data.tokenRequired) };
+}
+
+async function runRequestEmailUpdate(groupDid?: string) {
+  return runWithScope(
+    groupDid,
+    groupDid ? "requestGroupAccountEmailUpdate" : "requestPersonalEmailUpdate",
+    "Couldn't start the email change right now.",
+    async (scope) => {
+      const r = await callElevated(
+        scope,
+        "com.atproto.server.requestEmailUpdate",
+        "Couldn't start the email change.",
+        { method: "POST" },
+      );
+      if (!r.ok) return r;
+      const data = (await r.response.json()) as { tokenRequired?: boolean };
+      return { ok: true as const, tokenRequired: Boolean(data.tokenRequired) };
+    },
+  );
 }
 
 async function runUpdateEmail(
-  scope: ElevatedScope,
-  email: string,
-  token: string,
-  fallbackError: string,
+  input: { email: string; token?: string },
+  groupDid?: string,
 ): Promise<SimpleResult> {
-  const r = await callElevated(scope, "com.atproto.server.updateEmail", fallbackError, {
-    method: "POST",
-    body: token ? { email, token } : { email },
-  });
-  return r.ok ? { ok: true } : r;
+  const email = cleanEmail(input?.email);
+  if (!email) return { ok: false, message: "Enter a valid email address." };
+  const token = typeof input?.token === "string" ? input.token.trim() : "";
+  const subject = groupDid ? "the group's email" : "your email address";
+  return runWithScope(
+    groupDid,
+    groupDid ? "updateGroupAccountEmail" : "updatePersonalEmail",
+    `Couldn't update ${subject} right now.`,
+    async (scope) => {
+      const r = await callElevated(
+        scope,
+        "com.atproto.server.updateEmail",
+        `Couldn't update ${subject}.`,
+        {
+          method: "POST",
+          body: token ? { email, token } : { email },
+        },
+      );
+      return r.ok ? { ok: true } : r;
+    },
+  );
 }
 
-async function runRequestEmailConfirmation(scope: ElevatedScope): Promise<SimpleResult> {
-  const r = await callElevated(
-    scope,
-    "com.atproto.server.requestEmailConfirmation",
-    "Couldn't send the confirmation code.",
-    { method: "POST" },
+async function runRequestEmailConfirmation(groupDid?: string): Promise<SimpleResult> {
+  return runWithScope(
+    groupDid,
+    groupDid ? "requestGroupAccountEmailConfirmation" : "requestPersonalEmailConfirmation",
+    "Couldn't send the confirmation code right now.",
+    async (scope) => {
+      const r = await callElevated(
+        scope,
+        "com.atproto.server.requestEmailConfirmation",
+        "Couldn't send the confirmation code.",
+        { method: "POST" },
+      );
+      return r.ok ? { ok: true } : r;
+    },
   );
-  return r.ok ? { ok: true } : r;
 }
 
 async function runConfirmEmail(
-  scope: ElevatedScope,
-  email: string,
-  token: string,
-  fallbackError: string,
+  input: { email: string; token: string },
+  groupDid?: string,
 ): Promise<SimpleResult> {
-  const r = await callElevated(scope, "com.atproto.server.confirmEmail", fallbackError, {
-    method: "POST",
-    body: { email, token },
-  });
-  return r.ok ? { ok: true } : r;
+  const email = cleanEmail(input?.email);
+  const token = typeof input?.token === "string" ? input.token.trim() : "";
+  if (!email || !token) {
+    return {
+      ok: false,
+      message: groupDid
+        ? "Enter the email and confirmation code."
+        : "Enter your email and confirmation code.",
+    };
+  }
+  const subject = groupDid ? "the group's email" : "your email address";
+  return runWithScope(
+    groupDid,
+    groupDid ? "confirmGroupAccountEmail" : "confirmPersonalEmail",
+    `Couldn't confirm ${subject} right now.`,
+    async (scope) => {
+      const r = await callElevated(
+        scope,
+        "com.atproto.server.confirmEmail",
+        `Couldn't confirm ${subject}.`,
+        { method: "POST", body: { email, token } },
+      );
+      return r.ok ? { ok: true } : r;
+    },
+  );
+}
+
+async function runRequestPasswordReset(rawEmail: string, groupDid?: string): Promise<SimpleResult> {
+  const email = cleanEmail(rawEmail);
+  if (!email) return { ok: false, message: "Enter a valid email address." };
+  return runWithScope(
+    groupDid,
+    groupDid ? "requestGroupAccountPasswordReset" : "requestOwnPasswordReset",
+    groupDid
+      ? "Couldn't send the reset code right now."
+      : "Couldn't send the reset code right now. Please try again.",
+    async (scope) => {
+      const targetDid = scope.kind === "group" ? scope.groupDid : scope.callerDid;
+      const res = await callPublicPds(targetDid, "com.atproto.server.requestPasswordReset", {
+        email,
+      });
+      if (!res.ok) {
+        return { ok: false, message: await readPdsError(res, "Couldn't send the reset code.") };
+      }
+      return { ok: true };
+    },
+  );
+}
+
+async function runConfirmPasswordReset(
+  input: { token: string; password: string },
+  groupDid?: string,
+): Promise<SimpleResult> {
+  const token = typeof input?.token === "string" ? input.token.trim() : "";
+  const password = typeof input?.password === "string" ? input.password : "";
+  if (!token) {
+    return {
+      ok: false,
+      message: groupDid
+        ? "Enter the reset code from the email."
+        : "Enter the reset code from your email.",
+    };
+  }
+  if (password.length < 8) {
+    return { ok: false, message: "Password must be at least 8 characters." };
+  }
+  const subject = groupDid ? "the group's password" : "your password";
+  return runWithScope(
+    groupDid,
+    groupDid ? "confirmGroupAccountPasswordReset" : "confirmOwnPasswordReset",
+    groupDid
+      ? `Couldn't reset ${subject} right now.`
+      : `Couldn't reset ${subject} right now. Please try again.`,
+    async (scope) => {
+      const targetDid = scope.kind === "group" ? scope.groupDid : scope.callerDid;
+      const res = await callPublicPds(targetDid, "com.atproto.server.resetPassword", {
+        token,
+        password,
+      });
+      if (!res.ok) {
+        return { ok: false, message: await readPdsError(res, `Couldn't reset ${subject}.`) };
+      }
+      if (groupDid) {
+        const appliedToGroup = await verifyGroupPassword(groupDid, password).catch(() => true);
+        if (!appliedToGroup) {
+          return {
+            ok: false,
+            message:
+              "That reset code belonged to a different account, not this group — so that account's password changed, but this group's password did not. Enter the group's own sign-in email.",
+          };
+        }
+      }
+      return { ok: true };
+    },
+  );
+}
+
+async function expireHandleTags(did: string, handle: string) {
+  await waitForIndex(async () => (await resolveHandleFresh(did)) === handle, 5_000);
+  updateTag(tags.actor(did));
+  updateTag(tags.identity(did));
+  updateTag(tags.handle(handle));
+  updateTag(tags.explore());
 }
 
 // ---------------------------------------------------------------------------
@@ -115,11 +286,7 @@ export async function updateOwnHandle(rawHandle: string): Promise<SimpleResult> 
       }
       return { ok: false, message: pdsMessage };
     }
-    await waitForIndex(async () => (await resolveHandleFresh(session.did)) === handle, 5_000);
-    updateTag(tags.actor(session.did));
-    updateTag(tags.identity(session.did));
-    updateTag(tags.handle(handle));
-    updateTag(tags.explore());
+    await expireHandleTags(session.did, handle);
     return { ok: true };
   } catch (err) {
     if (!(err instanceof SessionUnavailableError)) {
@@ -131,23 +298,7 @@ export async function updateOwnHandle(rawHandle: string): Promise<SimpleResult> 
 
 /** Sends a password reset code to the signed-in user's email via their PDS. */
 export async function requestOwnPasswordReset(rawEmail: string): Promise<SimpleResult> {
-  const email = cleanEmail(rawEmail);
-  if (!email) return { ok: false, message: "Enter a valid email address." };
-  try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
-
-    const res = await callPublicPds(session.did, "com.atproto.server.requestPasswordReset", {
-      email,
-    });
-    if (!res.ok) {
-      return { ok: false, message: await readPdsError(res, "Couldn't send the reset code.") };
-    }
-    return { ok: true };
-  } catch (err) {
-    logError("[settings] requestOwnPasswordReset failed", err);
-    return { ok: false, message: "Couldn't send the reset code right now. Please try again." };
-  }
+  return runRequestPasswordReset(rawEmail);
 }
 
 /** Completes a personal password reset using the emailed code and a new password. */
@@ -155,28 +306,7 @@ export async function confirmOwnPasswordReset(input: {
   token: string;
   password: string;
 }): Promise<SimpleResult> {
-  const token = typeof input?.token === "string" ? input.token.trim() : "";
-  const password = typeof input?.password === "string" ? input.password : "";
-  if (!token) return { ok: false, message: "Enter the reset code from your email." };
-  if (password.length < 8) {
-    return { ok: false, message: "Password must be at least 8 characters." };
-  }
-  try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
-
-    const res = await callPublicPds(session.did, "com.atproto.server.resetPassword", {
-      token,
-      password,
-    });
-    if (!res.ok) {
-      return { ok: false, message: await readPdsError(res, "Couldn't reset your password.") };
-    }
-    return { ok: true };
-  } catch (err) {
-    logError("[settings] confirmOwnPasswordReset failed", err);
-    return { ok: false, message: "Couldn't reset your password right now. Please try again." };
-  }
+  return runConfirmPasswordReset(input);
 }
 
 /** Opens the short-lived elevated PDS password session for the signed-in user. */
@@ -184,27 +314,7 @@ export async function unlockPersonalSession(input: {
   password: string;
   authFactorToken?: string;
 }): Promise<UnlockActionResult> {
-  const password = typeof input?.password === "string" ? input.password : "";
-  const authFactorToken =
-    typeof input?.authFactorToken === "string" ? input.authFactorToken.trim() : undefined;
-  if (!password) return { ok: false, message: "Enter your account password." };
-  if (authFactorToken && authFactorToken.length > 256) {
-    return { ok: false, message: "Invalid verification code." };
-  }
-  try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
-
-    const result = await establishElevatedSession(
-      { kind: "personal", callerDid: session.did },
-      password,
-      authFactorToken || undefined,
-    );
-    return { ok: true, status: result.status, message: unlockMessage(result.status) };
-  } catch (err) {
-    logError("[settings] unlockPersonalSession failed", err);
-    return { ok: false, message: "Couldn't verify your password right now. Please try again." };
-  }
+  return runUnlock(input);
 }
 
 /** Closes and revokes the caller's personal elevated PDS session. */
@@ -224,14 +334,7 @@ export async function lockPersonalSession(): Promise<SimpleResult> {
 export async function requestPersonalEmailUpdate(): Promise<
   { ok: true; tokenRequired: boolean } | ActionFailure
 > {
-  try {
-    const s = await personalScope();
-    if (!s.ok) return s;
-    return await runRequestEmailUpdate(s.scope);
-  } catch (err) {
-    logError("[settings] requestPersonalEmailUpdate failed", err);
-    return { ok: false, message: "Couldn't start the email change right now." };
-  }
+  return runRequestEmailUpdate();
 }
 
 /** Saves a new email address on the personal PDS. */
@@ -239,29 +342,12 @@ export async function updatePersonalEmail(input: {
   email: string;
   token?: string;
 }): Promise<SimpleResult> {
-  const email = cleanEmail(input?.email);
-  if (!email) return { ok: false, message: "Enter a valid email address." };
-  const token = typeof input?.token === "string" ? input.token.trim() : "";
-  try {
-    const s = await personalScope();
-    if (!s.ok) return s;
-    return await runUpdateEmail(s.scope, email, token, "Couldn't update your email address.");
-  } catch (err) {
-    logError("[settings] updatePersonalEmail failed", err);
-    return { ok: false, message: "Couldn't update your email address right now." };
-  }
+  return runUpdateEmail(input);
 }
 
 /** Sends a confirmation code to the signed-in account's current email address. */
 export async function requestPersonalEmailConfirmation(): Promise<SimpleResult> {
-  try {
-    const s = await personalScope();
-    if (!s.ok) return s;
-    return await runRequestEmailConfirmation(s.scope);
-  } catch (err) {
-    logError("[settings] requestPersonalEmailConfirmation failed", err);
-    return { ok: false, message: "Couldn't send the confirmation code right now." };
-  }
+  return runRequestEmailConfirmation();
 }
 
 /** Confirms the signed-in account's email address with the emailed code. */
@@ -269,17 +355,7 @@ export async function confirmPersonalEmail(input: {
   email: string;
   token: string;
 }): Promise<SimpleResult> {
-  const email = cleanEmail(input?.email);
-  const token = typeof input?.token === "string" ? input.token.trim() : "";
-  if (!email || !token) return { ok: false, message: "Enter your email and confirmation code." };
-  try {
-    const s = await personalScope();
-    if (!s.ok) return s;
-    return await runConfirmEmail(s.scope, email, token, "Couldn't confirm your email address.");
-  } catch (err) {
-    logError("[settings] confirmPersonalEmail failed", err);
-    return { ok: false, message: "Couldn't confirm your email address right now." };
-  }
+  return runConfirmEmail(input);
 }
 
 // ---------------------------------------------------------------------------
@@ -290,14 +366,12 @@ export async function confirmPersonalEmail(input: {
 export async function getGroupAccountStatus(
   groupDid: string,
 ): Promise<{ ok: true; unlocked: boolean } | ActionFailure> {
-  try {
-    const g = await groupAdminScope(groupDid);
-    if (!g.ok) return g;
-    return { ok: true, unlocked: await hasElevatedSession(g.scope) };
-  } catch (err) {
-    logError("[settings] getGroupAccountStatus failed", err, { groupDid });
-    return { ok: false, message: "Couldn't check group unlock status." };
-  }
+  return runWithScope(
+    groupDid,
+    "getGroupAccountStatus",
+    "Couldn't check group unlock status.",
+    async (scope) => ({ ok: true, unlocked: await hasElevatedSession(scope) }),
+  );
 }
 
 /** Opens an elevated PDS session against `groupDid` with the group's password (admin/owner). */
@@ -305,58 +379,43 @@ export async function unlockGroupSession(
   groupDid: string,
   input: { password: string; authFactorToken?: string },
 ): Promise<UnlockActionResult> {
-  const password = typeof input?.password === "string" ? input.password : "";
-  const authFactorToken =
-    typeof input?.authFactorToken === "string" ? input.authFactorToken.trim() : undefined;
-  if (!password) return { ok: false, message: "Enter the group's password." };
-  if (authFactorToken && authFactorToken.length > 256) {
-    return { ok: false, message: "Invalid verification code." };
-  }
-  try {
-    const g = await groupAdminScope(groupDid);
-    if (!g.ok) return g;
-    const result = await establishElevatedSession(g.scope, password, authFactorToken || undefined);
-    return { ok: true, status: result.status, message: unlockMessage(result.status) };
-  } catch (err) {
-    logError("[settings] unlockGroupSession failed", err, { groupDid });
-    return { ok: false, message: "Couldn't verify the group's password right now." };
-  }
+  return runUnlock(input, groupDid);
 }
 
 /** Closes and revokes the elevated PDS session for `groupDid`. */
 export async function lockGroupSession(groupDid: string): Promise<SimpleResult> {
-  try {
-    const g = await groupAdminScope(groupDid);
-    if (!g.ok) return g;
-    await endElevatedSession(g.scope);
-    return { ok: true };
-  } catch (err) {
-    logError("[settings] lockGroupSession failed", err, { groupDid });
-    return { ok: false, message: "Couldn't lock the group session right now." };
-  }
+  return runWithScope(
+    groupDid,
+    "lockGroupSession",
+    "Couldn't lock the group session right now.",
+    async (scope) => {
+      await endElevatedSession(scope);
+      return { ok: true };
+    },
+  );
 }
 
 /** Reads the group account's sign-in email via the unlocked group session. */
 export async function readGroupAccountEmail(groupDid: string): Promise<EmailInfoResult> {
-  try {
-    const g = await groupAdminScope(groupDid);
-    if (!g.ok) return g;
-    const r = await callElevated(
-      g.scope,
-      "com.atproto.server.getSession",
-      "Couldn't read the group's email.",
-    );
-    if (!r.ok) return r;
-    const data = (await r.response.json()) as { email?: string; emailConfirmed?: boolean };
-    return {
-      ok: true,
-      email: typeof data.email === "string" ? data.email : null,
-      emailConfirmed: Boolean(data.emailConfirmed),
-    };
-  } catch (err) {
-    logError("[settings] readGroupAccountEmail failed", err, { groupDid });
-    return { ok: false, message: "Couldn't read the group's email right now." };
-  }
+  return runWithScope(
+    groupDid,
+    "readGroupAccountEmail",
+    "Couldn't read the group's email right now.",
+    async (scope) => {
+      const r = await callElevated(
+        scope,
+        "com.atproto.server.getSession",
+        "Couldn't read the group's email.",
+      );
+      if (!r.ok) return r;
+      const data = (await r.response.json()) as { email?: string; emailConfirmed?: boolean };
+      return {
+        ok: true,
+        email: typeof data.email === "string" ? data.email : null,
+        emailConfirmed: Boolean(data.emailConfirmed),
+      };
+    },
+  );
 }
 
 /** Updates a non-self group's handle via its unlocked PDS session. */
@@ -366,40 +425,29 @@ export async function updateGroupAccountHandle(
 ): Promise<SimpleResult> {
   const handle = cleanHandle(rawHandle);
   if (!handle) return { ok: false, message: "Enter a valid handle or domain name." };
-  try {
-    const g = await groupAdminScope(groupDid);
-    if (!g.ok) return g;
-    const r = await callElevated(
-      g.scope,
-      "com.atproto.identity.updateHandle",
-      "Couldn't update the group's handle.",
-      { method: "POST", body: { handle } },
-    );
-    if (!r.ok) return r;
-    await waitForIndex(async () => (await resolveHandleFresh(groupDid)) === handle, 5_000);
-    updateTag(tags.actor(groupDid));
-    updateTag(tags.identity(groupDid));
-    updateTag(tags.handle(handle));
-    updateTag(tags.explore());
-    return { ok: true };
-  } catch (err) {
-    logError("[settings] updateGroupAccountHandle failed", err, { groupDid });
-    return { ok: false, message: "Couldn't update the group's handle right now." };
-  }
+  return runWithScope(
+    groupDid,
+    "updateGroupAccountHandle",
+    "Couldn't update the group's handle right now.",
+    async (scope) => {
+      const r = await callElevated(
+        scope,
+        "com.atproto.identity.updateHandle",
+        "Couldn't update the group's handle.",
+        { method: "POST", body: { handle } },
+      );
+      if (!r.ok) return r;
+      await expireHandleTags(groupDid, handle);
+      return { ok: true };
+    },
+  );
 }
 
 /** Requests an email update for a non-self group via its unlocked PDS session. */
 export async function requestGroupAccountEmailUpdate(
   groupDid: string,
 ): Promise<{ ok: true; tokenRequired: boolean } | ActionFailure> {
-  try {
-    const g = await groupAdminScope(groupDid);
-    if (!g.ok) return g;
-    return await runRequestEmailUpdate(g.scope);
-  } catch (err) {
-    logError("[settings] requestGroupAccountEmailUpdate failed", err, { groupDid });
-    return { ok: false, message: "Couldn't start the email change right now." };
-  }
+  return runRequestEmailUpdate(groupDid);
 }
 
 /** Saves a new email address for a non-self group via its unlocked PDS session. */
@@ -407,31 +455,14 @@ export async function updateGroupAccountEmail(
   groupDid: string,
   input: { email: string; token?: string },
 ): Promise<SimpleResult> {
-  const email = cleanEmail(input?.email);
-  if (!email) return { ok: false, message: "Enter a valid email address." };
-  const token = typeof input?.token === "string" ? input.token.trim() : "";
-  try {
-    const g = await groupAdminScope(groupDid);
-    if (!g.ok) return g;
-    return await runUpdateEmail(g.scope, email, token, "Couldn't update the group's email.");
-  } catch (err) {
-    logError("[settings] updateGroupAccountEmail failed", err, { groupDid });
-    return { ok: false, message: "Couldn't update the group's email right now." };
-  }
+  return runUpdateEmail(input, groupDid);
 }
 
 /** Requests email confirmation for a non-self group's current email. */
 export async function requestGroupAccountEmailConfirmation(
   groupDid: string,
 ): Promise<SimpleResult> {
-  try {
-    const g = await groupAdminScope(groupDid);
-    if (!g.ok) return g;
-    return await runRequestEmailConfirmation(g.scope);
-  } catch (err) {
-    logError("[settings] requestGroupAccountEmailConfirmation failed", err, { groupDid });
-    return { ok: false, message: "Couldn't send the confirmation code right now." };
-  }
+  return runRequestEmailConfirmation(groupDid);
 }
 
 /** Confirms a non-self group's email with the emailed code. */
@@ -439,17 +470,7 @@ export async function confirmGroupAccountEmail(
   groupDid: string,
   input: { email: string; token: string },
 ): Promise<SimpleResult> {
-  const email = cleanEmail(input?.email);
-  const token = typeof input?.token === "string" ? input.token.trim() : "";
-  if (!email || !token) return { ok: false, message: "Enter the email and confirmation code." };
-  try {
-    const g = await groupAdminScope(groupDid);
-    if (!g.ok) return g;
-    return await runConfirmEmail(g.scope, email, token, "Couldn't confirm the group's email.");
-  } catch (err) {
-    logError("[settings] confirmGroupAccountEmail failed", err, { groupDid });
-    return { ok: false, message: "Couldn't confirm the group's email right now." };
-  }
+  return runConfirmEmail(input, groupDid);
 }
 
 /** Requests a password reset code for a non-self group's mailbox (admin/owner). */
@@ -457,20 +478,7 @@ export async function requestGroupAccountPasswordReset(
   groupDid: string,
   rawEmail: string,
 ): Promise<SimpleResult> {
-  const email = cleanEmail(rawEmail);
-  if (!email) return { ok: false, message: "Enter a valid email address." };
-  try {
-    const g = await groupAdminScope(groupDid);
-    if (!g.ok) return g;
-    const res = await callPublicPds(groupDid, "com.atproto.server.requestPasswordReset", { email });
-    if (!res.ok) {
-      return { ok: false, message: await readPdsError(res, "Couldn't send the reset code.") };
-    }
-    return { ok: true };
-  } catch (err) {
-    logError("[settings] requestGroupAccountPasswordReset failed", err, { groupDid });
-    return { ok: false, message: "Couldn't send the reset code right now." };
-  }
+  return runRequestPasswordReset(rawEmail, groupDid);
 }
 
 /**
@@ -482,38 +490,5 @@ export async function confirmGroupAccountPasswordReset(
   groupDid: string,
   input: { token: string; password: string },
 ): Promise<SimpleResult> {
-  const token = typeof input?.token === "string" ? input.token.trim() : "";
-  const password = typeof input?.password === "string" ? input.password : "";
-  if (!token) return { ok: false, message: "Enter the reset code from the email." };
-  if (password.length < 8) {
-    return { ok: false, message: "Password must be at least 8 characters." };
-  }
-  try {
-    const g = await groupAdminScope(groupDid);
-    if (!g.ok) return g;
-
-    const res = await callPublicPds(groupDid, "com.atproto.server.resetPassword", {
-      token,
-      password,
-    });
-    if (!res.ok) {
-      return {
-        ok: false,
-        message: await readPdsError(res, "Couldn't reset the group's password."),
-      };
-    }
-
-    const appliedToGroup = await verifyGroupPassword(groupDid, password).catch(() => true);
-    if (!appliedToGroup) {
-      return {
-        ok: false,
-        message:
-          "That reset code belonged to a different account, not this group — so that account's password changed, but this group's password did not. Enter the group's own sign-in email.",
-      };
-    }
-    return { ok: true };
-  } catch (err) {
-    logError("[settings] confirmGroupAccountPasswordReset failed", err, { groupDid });
-    return { ok: false, message: "Couldn't reset the group's password right now." };
-  }
+  return runConfirmPasswordReset(input, groupDid);
 }

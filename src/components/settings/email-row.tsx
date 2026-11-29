@@ -4,38 +4,35 @@ import { Banner, Button, Field, Input, Text } from "@hypercerts-org/ui-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import {
+  confirmGroupAccountEmail,
   confirmPersonalEmail,
+  requestGroupAccountEmailConfirmation,
+  requestGroupAccountEmailUpdate,
   requestPersonalEmailConfirmation,
   requestPersonalEmailUpdate,
   unlockPersonalSession,
+  updateGroupAccountEmail,
   updatePersonalEmail,
 } from "@/lib/settings/account-actions";
-import type { ActionFailure, SimpleResult } from "@/lib/settings/types";
 import { isEmail } from "@/lib/validate";
-import { SettingsAction, SettingsRow } from "./settings-frame";
+import { SettingsAction, SettingsFormActions, SettingsRow } from "./settings-frame";
 import { UnlockDialog, useUnlockSession } from "./unlock-session";
 
-export type EmailCallbacks = {
-  requestUpdate: () => Promise<{ ok: true; tokenRequired: boolean } | ActionFailure>;
-  updateEmail: (input: { email: string; token?: string }) => Promise<SimpleResult>;
-  requestConfirmation: () => Promise<SimpleResult>;
-  confirmEmail: (input: { email: string; token: string }) => Promise<SimpleResult>;
-  onLocked?: () => void;
-};
-
-/** Sign-in email row: personal (elevated session) or group (via callbacks). */
+/** Sign-in email row: personal (elevated session) or group (`groupDid`). */
 export function EmailRow({
   initialEmail,
   initialConfirmed = true,
   description = "Used to sign in and to recover your account.",
   extraAction,
-  callbacks,
+  groupDid,
+  onLocked,
 }: {
   initialEmail: string | null;
   initialConfirmed?: boolean;
   description?: string;
   extraAction?: ReactNode;
-  callbacks?: EmailCallbacks;
+  groupDid?: string;
+  onLocked?: () => void;
 }) {
   const [currentEmail, setCurrentEmail] = useState(initialEmail ?? "");
   const [confirmed, setConfirmed] = useState(initialConfirmed);
@@ -51,16 +48,9 @@ export function EmailRow({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const ops: EmailCallbacks = callbacks ?? {
-    requestUpdate: requestPersonalEmailUpdate,
-    updateEmail: updatePersonalEmail,
-    requestConfirmation: requestPersonalEmailConfirmation,
-    confirmEmail: confirmPersonalEmail,
-  };
-
   const handleLocked = (action: "change" | "confirm") => {
-    if (ops.onLocked) {
-      ops.onLocked();
+    if (onLocked) {
+      onLocked();
       return;
     }
     setPendingAction(action);
@@ -71,7 +61,9 @@ export function EmailRow({
     setBusy(true);
     setError(null);
     try {
-      const res = await ops.requestUpdate();
+      const res = groupDid
+        ? await requestGroupAccountEmailUpdate(groupDid)
+        : await requestPersonalEmailUpdate();
       if (!res.ok) {
         if (res.locked) {
           handleLocked("change");
@@ -94,7 +86,9 @@ export function EmailRow({
     setBusy(true);
     setError(null);
     try {
-      const res = await ops.requestConfirmation();
+      const res = groupDid
+        ? await requestGroupAccountEmailConfirmation(groupDid)
+        : await requestPersonalEmailConfirmation();
       if (!res.ok) {
         if (res.locked) {
           handleLocked("confirm");
@@ -135,10 +129,10 @@ export function EmailRow({
     setBusy(true);
     setError(null);
     try {
-      const res = await ops.updateEmail({
-        email: trimmed,
-        token: tokenRequired ? token.trim() : undefined,
-      });
+      const payload = { email: trimmed, token: tokenRequired ? token.trim() : undefined };
+      const res = groupDid
+        ? await updateGroupAccountEmail(groupDid, payload)
+        : await updatePersonalEmail(payload);
       if (!res.ok) {
         if (res.locked) {
           handleLocked("change");
@@ -164,7 +158,10 @@ export function EmailRow({
     setBusy(true);
     setError(null);
     try {
-      const res = await ops.confirmEmail({ email: currentEmail, token: confirmCode.trim() });
+      const payload = { email: currentEmail, token: confirmCode.trim() };
+      const res = groupDid
+        ? await confirmGroupAccountEmail(groupDid, payload)
+        : await confirmPersonalEmail(payload);
       if (!res.ok) {
         if (res.locked) {
           handleLocked("confirm");
@@ -268,23 +265,13 @@ export function EmailRow({
                 {error}
               </Banner>
             )}
-            <div className="settings-form-actions">
-              <Button type="submit" variant="primary" size="sm" loading={busy}>
-                Save
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={busy}
-                onClick={() => {
-                  setStep("idle");
-                  setError(null);
-                }}
-              >
-                Cancel
-              </Button>
-            </div>
+            <SettingsFormActions
+              saving={busy}
+              onCancel={() => {
+                setStep("idle");
+                setError(null);
+              }}
+            />
           </form>
         ) : step === "confirm" ? (
           <form
@@ -316,32 +303,25 @@ export function EmailRow({
                 {error}
               </Banner>
             )}
-            <div className="settings-form-actions">
-              <Button type="submit" variant="primary" size="sm" loading={busy}>
-                Verify email
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={busy}
-                onClick={() => void startConfirm()}
-              >
-                Resend code
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={busy}
-                onClick={() => {
-                  setStep("idle");
-                  setError(null);
-                }}
-              >
-                Cancel
-              </Button>
-            </div>
+            <SettingsFormActions
+              saveLabel="Verify email"
+              saving={busy}
+              onCancel={() => {
+                setStep("idle");
+                setError(null);
+              }}
+              extra={
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void startConfirm()}
+                >
+                  Resend code
+                </Button>
+              }
+            />
           </form>
         ) : (
           <>
@@ -355,27 +335,15 @@ export function EmailRow({
                     ? `If ${currentEmail} is confirmed, we'll send a verification code there before saving the new address.`
                     : "Continue to set a new email address for this account."}
                 </Text>
-                <div className="settings-form-actions">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    loading={busy}
-                    onClick={() => void beginChange()}
-                  >
-                    Continue
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => {
-                      setStep("idle");
-                      setError(null);
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                </div>
+                <SettingsFormActions
+                  saveLabel="Continue"
+                  saving={busy}
+                  onSave={() => void beginChange()}
+                  onCancel={() => {
+                    setStep("idle");
+                    setError(null);
+                  }}
+                />
               </div>
             )}
             {step === "success" && (
@@ -393,7 +361,7 @@ export function EmailRow({
         )}
       </SettingsRow>
 
-      {!callbacks && (
+      {!groupDid && (
         <UnlockDialog
           open={unlockOpen}
           onClose={() => {

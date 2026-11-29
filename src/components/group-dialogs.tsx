@@ -23,6 +23,7 @@ import { Plus, UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { ConfirmDialog, FormDialog } from "@/components/action-dialogs";
 import { ActorPicker } from "@/components/actor-picker";
 import { switchActingAs } from "@/lib/acting-as-actions";
 import { ROW_ACTION } from "@/lib/button-roles";
@@ -290,7 +291,6 @@ export function NewGroupDialog({
 
 /** "Add member": invites an account into a group with member or admin role. */
 export function AddMemberDialog({ groupDid }: { groupDid: string }) {
-  const formId = useId();
   const router = useRouter();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -303,11 +303,6 @@ export function AddMemberDialog({ groupDid }: { groupDid: string }) {
     setTarget("");
     setRole("member");
     setError(null);
-  };
-
-  const close = () => {
-    if (submitting) return;
-    setOpen(false);
   };
 
   const submit = async () => {
@@ -352,61 +347,40 @@ export function AddMemberDialog({ groupDid }: { groupDid: string }) {
         <UserPlus size={16} aria-hidden />
         Add member
       </Button>
-      <ResponsiveDialog
+      <FormDialog
         open={open}
-        onClose={close}
+        onClose={() => setOpen(false)}
         title="Add member"
         description="Members can publish and endorse as this group. Admins can also edit the profile and manage members."
-        footer={
-          <>
-            <Button variant="secondary" disabled={submitting} onClick={close}>
-              Cancel
-            </Button>
-            <Button type="submit" form={formId} variant="primary" loading={submitting}>
-              Add member
-            </Button>
-          </>
-        }
+        submitLabel="Add member"
+        submitting={submitting}
+        error={error}
+        onSubmit={() => void submit()}
       >
-        <form
-          id={formId}
-          className="stack"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
+        <Field
+          label="Account"
+          description="Search by name or handle, or paste a DID or Certified link."
         >
-          {error && (
-            <Banner tone="danger" role="alert">
-              {error}
-            </Banner>
+          {(field) => (
+            <ActorPicker
+              {...field}
+              value={target}
+              onChange={setTarget}
+              placeholder="@alice.bsky.social"
+              required
+            />
           )}
-          <Field
-            label="Account"
-            description="Search by name or handle, or paste a DID or Certified link."
-          >
-            {(field) => (
-              <ActorPicker
-                {...field}
-                value={target}
-                onChange={setTarget}
-                placeholder="@alice.bsky.social"
-                required
-              />
-            )}
-          </Field>
-          <SegmentedControl
-            label="Role"
-            options={[
-              { value: "member", label: "Member" },
-              { value: "admin", label: "Admin" },
-            ]}
-            value={role}
-            onChange={(next) => setRole(next as "member" | "admin")}
-          />
-        </form>
-      </ResponsiveDialog>
+        </Field>
+        <SegmentedControl
+          label="Role"
+          options={[
+            { value: "member", label: "Member" },
+            { value: "admin", label: "Admin" },
+          ]}
+          value={role}
+          onChange={(next) => setRole(next as "member" | "admin")}
+        />
+      </FormDialog>
     </>
   );
 }
@@ -485,27 +459,19 @@ export function MemberActions({
           Remove
         </Button>
       )}
-      <ResponsiveDialog
+      <ConfirmDialog
         open={confirming}
-        onClose={() => !pending && setConfirming(false)}
+        onClose={() => setConfirming(false)}
         title={`Remove ${memberName}?`}
-        size="sm"
-        footer={
-          <>
-            <Button variant="secondary" disabled={pending} onClick={() => setConfirming(false)}>
-              Cancel
-            </Button>
-            <Button variant="destructive" loading={pending} onClick={confirmRemove}>
-              Remove
-            </Button>
-          </>
-        }
+        confirmLabel="Remove"
+        loading={pending}
+        onConfirm={confirmRemove}
       >
         <Text>
           {memberName} will no longer be able to act or publish on behalf of this group. Records
           they already published stay.
         </Text>
-      </ResponsiveDialog>
+      </ConfirmDialog>
     </span>
   );
 }

@@ -1,20 +1,12 @@
 "use client";
 
-import {
-  Badge,
-  Banner,
-  Button,
-  Field,
-  IdentityRow,
-  ResponsiveDialog,
-  Select,
-  Text,
-} from "@hypercerts-org/ui-react";
+import { Badge, Banner, Button, Field, IdentityRow, Select, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/action-dialogs";
 import { identityOf } from "@/components/actor";
 import { actorHref } from "@/components/cards";
 import type { OwnershipTransferStatus } from "@/lib/cgs";
@@ -246,21 +238,14 @@ export function GroupOwnershipSection({
         )}
       </SettingsGroup>
 
-      <ResponsiveDialog
+      <ConfirmDialog
         open={confirmPropose}
-        onClose={() => !busy && setConfirmPropose(false)}
+        onClose={() => setConfirmPropose(false)}
         title="Propose new owner"
-        size="sm"
-        footer={
-          <>
-            <Button variant="secondary" disabled={busy} onClick={() => setConfirmPropose(false)}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={busy} onClick={() => void handlePropose()}>
-              Propose transfer
-            </Button>
-          </>
-        }
+        confirmLabel="Propose transfer"
+        confirmVariant="primary"
+        loading={busy}
+        onConfirm={() => void handlePropose()}
       >
         <Text>
           Propose{" "}
@@ -274,30 +259,23 @@ export function GroupOwnershipSection({
           as the owner of <strong>{groupHandle ? `@${groupHandle}` : groupName}</strong>? They
           become the owner once they accept — and you become an admin. You can cancel until then.
         </Text>
-      </ResponsiveDialog>
+      </ConfirmDialog>
 
-      <ResponsiveDialog
+      <ConfirmDialog
         open={confirmAccept}
-        onClose={() => !busy && setConfirmAccept(false)}
+        onClose={() => setConfirmAccept(false)}
         title="Accept ownership"
-        size="sm"
-        footer={
-          <>
-            <Button variant="secondary" disabled={busy} onClick={() => setConfirmAccept(false)}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={busy} onClick={() => void handleAccept()}>
-              Accept ownership
-            </Button>
-          </>
-        }
+        confirmLabel="Accept ownership"
+        confirmVariant="primary"
+        loading={busy}
+        onConfirm={() => void handleAccept()}
       >
         <Text>
           Become the owner of <strong>{groupHandle ? `@${groupHandle}` : groupName}</strong>? The
           current owner becomes an admin. Only the new owner can undo this, by transferring
           ownership back.
         </Text>
-      </ResponsiveDialog>
+      </ConfirmDialog>
     </>
   );
 }
@@ -467,27 +445,20 @@ export function GroupStatusSection({
         </SettingsRow>
       </SettingsGroup>
 
-      <ResponsiveDialog
+      <ConfirmDialog
         open={confirmOpen}
-        onClose={() => !destroying && setConfirmOpen(false)}
+        onClose={() => setConfirmOpen(false)}
         title={`Turn ${groupHandle ? `@${groupHandle}` : groupName} back into a regular account?`}
-        size="sm"
-        footer={
-          <>
-            <Button variant="secondary" disabled={destroying} onClick={() => setConfirmOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={destroying} onClick={() => void handleDestroy()}>
-              Turn back
-            </Button>
-          </>
-        }
+        confirmLabel="Turn back"
+        confirmVariant="primary"
+        loading={destroying}
+        onConfirm={() => void handleDestroy()}
       >
         <Text>
           Members can no longer act for it and the group features go away. The account, its handle
           and everything it published stay, and you can make it a group again later.
         </Text>
-      </ResponsiveDialog>
+      </ConfirmDialog>
     </>
   );
 }

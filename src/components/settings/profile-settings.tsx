@@ -1,6 +1,6 @@
 "use client";
 
-import { Avatar, Badge, Button, Field, Input, Text, Textarea } from "@hypercerts-org/ui-react";
+import { Avatar, Field, Input, Text, Textarea } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -12,8 +12,13 @@ import type { OrganizationDetails, ProfileDetails } from "@/lib/hypercerts/write
 import { queryKeys } from "@/lib/query-keys";
 import { safeUrl } from "@/lib/safe-url";
 import { OrganizationProfileSection } from "./organization-profile-section";
-import { NotSet, ProfileMediaRow, parseTags } from "./profile-media-row";
-import { SettingsAction, SettingsGroup, SettingsRow } from "./settings-frame";
+import {
+  EditableSettingsRow,
+  LanguagesSettingsRow,
+  NotSet,
+  ProfileMediaRow,
+} from "./profile-media-row";
+import { SettingsGroup } from "./settings-frame";
 
 type ProfileEditableRow = "displayName" | "pronouns" | "description" | "website" | "langs";
 
@@ -98,17 +103,6 @@ export function ProfileSettings({
     }
   };
 
-  const renderEditAction = (row: ProfileEditableRow) =>
-    editing === row ? (
-      <SettingsAction tone="muted" onClick={cancelEdit} disabled={saving}>
-        Cancel
-      </SettingsAction>
-    ) : (
-      <SettingsAction onClick={() => openEdit(row)} disabled={saving}>
-        Edit
-      </SettingsAction>
-    );
-
   const safeWebsite = profile.website ? safeUrl(profile.website) : null;
 
   return (
@@ -173,166 +167,116 @@ export function ProfileSettings({
           )}
         </ProfileMediaRow>
 
-        <SettingsRow
+        <EditableSettingsRow
           label="Display name"
           description="How your name appears across Certified."
-          actions={renderEditAction("displayName")}
+          editing={editing === "displayName"}
+          saving={saving}
+          onEdit={() => openEdit("displayName")}
+          onCancel={cancelEdit}
+          onSubmit={() =>
+            void submitProfilePatch({ displayName: textDraft }, "Display name saved.")
+          }
+          editor={
+            <Field label="Display name" error={rowError ?? undefined}>
+              {(field) => (
+                <Input
+                  {...field}
+                  value={textDraft}
+                  onChange={(e) => setTextDraft(e.currentTarget.value)}
+                  maxLength={640}
+                  placeholder="Your name"
+                  autoFocus
+                />
+              )}
+            </Field>
+          }
         >
-          {editing === "displayName" ? (
-            <form
-              className="settings-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void submitProfilePatch({ displayName: textDraft }, "Display name saved.");
-              }}
-            >
-              <Field label="Display name" error={rowError ?? undefined}>
-                {(field) => (
-                  <Input
-                    {...field}
-                    value={textDraft}
-                    onChange={(e) => setTextDraft(e.currentTarget.value)}
-                    maxLength={640}
-                    placeholder="Your name"
-                    autoFocus
-                  />
-                )}
-              </Field>
-              <div className="settings-form-actions">
-                <Button type="submit" variant="primary" size="sm" loading={saving}>
-                  Save
-                </Button>
-                <Button variant="ghost" size="sm" onClick={cancelEdit} disabled={saving}>
-                  Cancel
-                </Button>
-              </div>
-            </form>
-          ) : profile.displayName ? (
-            <Text dir="auto">{profile.displayName}</Text>
-          ) : (
-            <NotSet />
-          )}
-        </SettingsRow>
+          {profile.displayName ? <Text dir="auto">{profile.displayName}</Text> : <NotSet />}
+        </EditableSettingsRow>
 
-        <SettingsRow
+        <EditableSettingsRow
           label="Pronouns"
           description="Optional pronouns shown on your profile."
-          actions={renderEditAction("pronouns")}
+          editing={editing === "pronouns"}
+          saving={saving}
+          onEdit={() => openEdit("pronouns")}
+          onCancel={cancelEdit}
+          onSubmit={() => void submitProfilePatch({ pronouns: textDraft }, "Pronouns saved.")}
+          editor={
+            <Field label="Pronouns" error={rowError ?? undefined}>
+              {(field) => (
+                <Input
+                  {...field}
+                  value={textDraft}
+                  onChange={(e) => setTextDraft(e.currentTarget.value)}
+                  maxLength={200}
+                  placeholder="she/her, they/them…"
+                  autoFocus
+                />
+              )}
+            </Field>
+          }
         >
-          {editing === "pronouns" ? (
-            <form
-              className="settings-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void submitProfilePatch({ pronouns: textDraft }, "Pronouns saved.");
-              }}
-            >
-              <Field label="Pronouns" error={rowError ?? undefined}>
-                {(field) => (
-                  <Input
-                    {...field}
-                    value={textDraft}
-                    onChange={(e) => setTextDraft(e.currentTarget.value)}
-                    maxLength={200}
-                    placeholder="she/her, they/them…"
-                    autoFocus
-                  />
-                )}
-              </Field>
-              <div className="settings-form-actions">
-                <Button type="submit" variant="primary" size="sm" loading={saving}>
-                  Save
-                </Button>
-                <Button variant="ghost" size="sm" onClick={cancelEdit} disabled={saving}>
-                  Cancel
-                </Button>
-              </div>
-            </form>
-          ) : profile.pronouns ? (
-            <Text dir="auto">{profile.pronouns}</Text>
-          ) : (
-            <NotSet />
-          )}
-        </SettingsRow>
+          {profile.pronouns ? <Text dir="auto">{profile.pronouns}</Text> : <NotSet />}
+        </EditableSettingsRow>
 
-        <SettingsRow
+        <EditableSettingsRow
           label="Bio"
           description="A short summary shown at the top of your profile."
-          actions={renderEditAction("description")}
+          editing={editing === "description"}
+          saving={saving}
+          onEdit={() => openEdit("description")}
+          onCancel={cancelEdit}
+          onSubmit={() => void submitProfilePatch({ description: textDraft }, "Bio saved.")}
+          editor={
+            <Field label="Bio" description="Up to 256 characters." error={rowError ?? undefined}>
+              {(field) => (
+                <Textarea
+                  {...field}
+                  value={textDraft}
+                  onChange={(e) => setTextDraft(e.currentTarget.value)}
+                  rows={4}
+                  placeholder="What you work on…"
+                  autoFocus
+                />
+              )}
+            </Field>
+          }
         >
-          {editing === "description" ? (
-            <form
-              className="settings-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void submitProfilePatch({ description: textDraft }, "Bio saved.");
-              }}
-            >
-              <Field label="Bio" description="Up to 256 characters." error={rowError ?? undefined}>
-                {(field) => (
-                  <Textarea
-                    {...field}
-                    value={textDraft}
-                    onChange={(e) => setTextDraft(e.currentTarget.value)}
-                    rows={4}
-                    placeholder="What you work on…"
-                    autoFocus
-                  />
-                )}
-              </Field>
-              <div className="settings-form-actions">
-                <Button type="submit" variant="primary" size="sm" loading={saving}>
-                  Save
-                </Button>
-                <Button variant="ghost" size="sm" onClick={cancelEdit} disabled={saving}>
-                  Cancel
-                </Button>
-              </div>
-            </form>
-          ) : profile.description ? (
+          {profile.description ? (
             <Text className="settings-multiline" dir="auto">
               {profile.description}
             </Text>
           ) : (
             <NotSet />
           )}
-        </SettingsRow>
+        </EditableSettingsRow>
 
-        <SettingsRow
+        <EditableSettingsRow
           label="Website"
           description="Your main website or homepage."
-          actions={renderEditAction("website")}
+          editing={editing === "website"}
+          saving={saving}
+          onEdit={() => openEdit("website")}
+          onCancel={cancelEdit}
+          onSubmit={() => void submitProfilePatch({ website: textDraft }, "Website saved.")}
+          editor={
+            <Field label="Website URL" error={rowError ?? undefined}>
+              {(field) => (
+                <Input
+                  {...field}
+                  type="url"
+                  value={textDraft}
+                  onChange={(e) => setTextDraft(e.currentTarget.value)}
+                  placeholder="https://example.org"
+                  autoFocus
+                />
+              )}
+            </Field>
+          }
         >
-          {editing === "website" ? (
-            <form
-              className="settings-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void submitProfilePatch({ website: textDraft }, "Website saved.");
-              }}
-            >
-              <Field label="Website URL" error={rowError ?? undefined}>
-                {(field) => (
-                  <Input
-                    {...field}
-                    type="url"
-                    value={textDraft}
-                    onChange={(e) => setTextDraft(e.currentTarget.value)}
-                    placeholder="https://example.org"
-                    autoFocus
-                  />
-                )}
-              </Field>
-              <div className="settings-form-actions">
-                <Button type="submit" variant="primary" size="sm" loading={saving}>
-                  Save
-                </Button>
-                <Button variant="ghost" size="sm" onClick={cancelEdit} disabled={saving}>
-                  Cancel
-                </Button>
-              </div>
-            </form>
-          ) : safeWebsite ? (
+          {safeWebsite ? (
             <a
               href={safeWebsite}
               target="_blank"
@@ -346,62 +290,22 @@ export function ProfileSettings({
           ) : (
             <NotSet />
           )}
-        </SettingsRow>
+        </EditableSettingsRow>
 
-        <SettingsRow
+        <LanguagesSettingsRow
           label="Languages"
           description="Up to 3 language codes (BCP-47, for example en, es, pt-BR)."
-          actions={renderEditAction("langs")}
-        >
-          {editing === "langs" ? (
-            <form
-              className="settings-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const tags = parseTags(textDraft);
-                if (tags.length > 3) {
-                  setRowError("Choose at most 3 language codes.");
-                  return;
-                }
-                void submitProfilePatch({ langs: tags }, "Languages saved.");
-              }}
-            >
-              <Field
-                label="Language codes"
-                description="Separate codes with commas (up to 3)."
-                error={rowError ?? undefined}
-              >
-                {(field) => (
-                  <Input
-                    {...field}
-                    value={textDraft}
-                    onChange={(e) => setTextDraft(e.currentTarget.value)}
-                    placeholder="en, es, fr"
-                    autoFocus
-                  />
-                )}
-              </Field>
-              <div className="settings-form-actions">
-                <Button type="submit" variant="primary" size="sm" loading={saving}>
-                  Save
-                </Button>
-                <Button variant="ghost" size="sm" onClick={cancelEdit} disabled={saving}>
-                  Cancel
-                </Button>
-              </div>
-            </form>
-          ) : profile.langs.length > 0 ? (
-            <div className="settings-tag-list">
-              {profile.langs.map((tag) => (
-                <Badge key={tag} variant="neutral">
-                  {tag}
-                </Badge>
-              ))}
-            </div>
-          ) : (
-            <NotSet />
-          )}
-        </SettingsRow>
+          langs={profile.langs}
+          editing={editing === "langs"}
+          saving={saving}
+          draft={textDraft}
+          error={rowError}
+          onDraftChange={setTextDraft}
+          onEdit={() => openEdit("langs")}
+          onCancel={cancelEdit}
+          onError={setRowError}
+          onSave={(tags) => void submitProfilePatch({ langs: tags }, "Languages saved.")}
+        />
       </SettingsGroup>
 
       <OrganizationProfileSection

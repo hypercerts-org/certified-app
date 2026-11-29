@@ -1,13 +1,13 @@
 "use client";
 
-import { ErrorMessage, Text } from "@hypercerts-org/ui-react";
+import { Badge, ErrorMessage, Field, Input, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { type ChangeEvent, type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { saveProfileMedia } from "@/lib/hypercerts/profile-actions";
 import { queryKeys } from "@/lib/query-keys";
-import { SettingsAction, SettingsRow } from "./settings-frame";
+import { SettingsAction, SettingsFormActions, SettingsRow } from "./settings-frame";
 
 const MAX_SMALL_IMAGE = 5_000_000;
 const MAX_LARGE_IMAGE = 10_000_000;
@@ -29,6 +29,141 @@ export function parseTags(raw: string): string[] {
         .filter(Boolean),
     ),
   ];
+}
+
+/** Inline-editable settings row with Edit/Cancel toggle and Save/Cancel form footer. */
+export function EditableSettingsRow({
+  label,
+  description,
+  editing,
+  saving,
+  readOnly = false,
+  onEdit,
+  onCancel,
+  onSubmit,
+  editor,
+  children,
+}: {
+  label: string;
+  description: string;
+  editing: boolean;
+  saving: boolean;
+  readOnly?: boolean;
+  onEdit: () => void;
+  onCancel: () => void;
+  onSubmit: () => void;
+  editor: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <SettingsRow
+      label={label}
+      description={description}
+      actions={
+        readOnly ? undefined : editing ? (
+          <SettingsAction tone="muted" onClick={onCancel} disabled={saving}>
+            Cancel
+          </SettingsAction>
+        ) : (
+          <SettingsAction onClick={onEdit} disabled={saving}>
+            Edit
+          </SettingsAction>
+        )
+      }
+    >
+      {!readOnly && editing ? (
+        <form
+          className="settings-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSubmit();
+          }}
+        >
+          {editor}
+          <SettingsFormActions saving={saving} onCancel={onCancel} />
+        </form>
+      ) : (
+        children
+      )}
+    </SettingsRow>
+  );
+}
+
+/** Shared BCP-47 languages row used in both Profile and Organization settings. */
+export function LanguagesSettingsRow({
+  label,
+  description,
+  langs,
+  editing,
+  saving,
+  draft,
+  error,
+  onDraftChange,
+  onEdit,
+  onCancel,
+  onError,
+  onSave,
+}: {
+  label: string;
+  description: string;
+  langs: string[];
+  editing: boolean;
+  saving: boolean;
+  draft: string;
+  error: string | null;
+  onDraftChange: (value: string) => void;
+  onEdit: () => void;
+  onCancel: () => void;
+  onError: (message: string) => void;
+  onSave: (tags: string[]) => void;
+}) {
+  return (
+    <EditableSettingsRow
+      label={label}
+      description={description}
+      editing={editing}
+      saving={saving}
+      onEdit={onEdit}
+      onCancel={onCancel}
+      onSubmit={() => {
+        const tags = parseTags(draft);
+        if (tags.length > 3) {
+          onError("Choose at most 3 language codes.");
+          return;
+        }
+        onSave(tags);
+      }}
+      editor={
+        <Field
+          label="Language codes"
+          description="Separate codes with commas (up to 3)."
+          error={error ?? undefined}
+        >
+          {(field) => (
+            <Input
+              {...field}
+              value={draft}
+              onChange={(e) => onDraftChange(e.currentTarget.value)}
+              placeholder="en, es, fr"
+              autoFocus
+            />
+          )}
+        </Field>
+      }
+    >
+      {langs.length > 0 ? (
+        <div className="settings-tag-list">
+          {langs.map((tag) => (
+            <Badge key={tag} variant="neutral">
+              {tag}
+            </Badge>
+          ))}
+        </div>
+      ) : (
+        <NotSet />
+      )}
+    </EditableSettingsRow>
+  );
 }
 
 /** Upload / delete row for profile `avatar`, `banner`, or organization `logo`. */
