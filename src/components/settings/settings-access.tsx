@@ -14,7 +14,7 @@ import {
   type Membership,
   type OwnershipTransferStatus,
 } from "@/lib/cgs";
-import { getActorCards, getActorCore } from "@/lib/hypercerts/queries";
+import { getActorCards, getActor } from "@/lib/hypercerts/queries";
 import { type ActorCard, nameOf } from "@/lib/hypercerts/views";
 import { getDid, getHandle } from "@/lib/identity";
 import { logError } from "@/lib/log";
@@ -254,7 +254,7 @@ export async function requireGroupSettings(
 /** Group display name, verified handle, and actor detail, cached per request. */
 export const loadGroupIdentity = cache(async (groupDid: l.DidString) => {
   const [actor, handle] = await Promise.all([
-    getActorCore(groupDid).catch(() => null),
+    getActor(groupDid).catch(() => null),
     getHandle(groupDid),
   ]);
   const name = actor ? nameOf({ ...actor, handle }) : handle ? `@${handle}` : groupDid;

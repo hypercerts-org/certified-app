@@ -4,7 +4,7 @@ import "server-only";
 import { l } from "@atproto/lex";
 import { app } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
-import { getDid, getHandle } from "@/lib/identity";
+import { getDid } from "@/lib/identity";
 import { isDid as isDidParam } from "@/lib/validate";
 import { tags } from "../cache";
 import {
@@ -20,10 +20,10 @@ import { api, chunks, type Did, notFound, placeOf, publicData, read, withHandles
 
 /**
  * An account as the API has it: its profile and organization records, read
- * via `getActor` (with best-effort handle from the API's resolver) while
- * `place` stays null (geocoding runs separately in `getActorPlace`).
+ * via `getActor` (with best-effort handle from the API's resolver). Geocoded
+ * places are fetched separately via `getActorPlace`.
  */
-export async function getActorCore(actor: string): Promise<ActorDetail | null> {
+export async function getActor(actor: string): Promise<ActorDetail | null> {
   "use cache";
   // Anything else in the URL (a stray /favicon.png, a probe) is no account:
   // answered without an API call or cache tag pollution.
@@ -80,22 +80,6 @@ export async function getActorPlace(did: string): Promise<Place | null> {
 }
 
 /**
- * The account in full: getActorCore with its verified handle and its place.
- * Only call when `place` is actually needed (e.g. profile edit forms); every
- * other caller should use `getActorCore`.
- */
-export async function getActor(actor: string): Promise<ActorDetail | null> {
-  const core = await getActorCore(actor);
-  if (!core) return null;
-  // Fall back to direct handle lookup only when getActor omitted it.
-  const [handle, place] = await Promise.all([
-    core.handle ?? getHandle(core.did),
-    core.isOrganization ? getActorPlace(core.did) : null,
-  ]);
-  return { ...core, handle, place };
-}
-
-/**
  * The indexed version of an account's profile, read past every cache. Save
  * actions poll this via `waitForIndex` to confirm the index has caught up
  * before expiring tags; a cached answer could confirm nothing.
@@ -112,12 +96,12 @@ export async function getIndexedProfile(did: string): Promise<ProfileVersion | n
 
 /**
  * The DID a route's account segment names: itself when it is one; for a
- * handle, from the API's profile lookup (getActorCore), without checking the
- * handle both ways. For record pages, whose records are found by DID.
+ * handle, from the API's lookup (`getActor`), without checking the handle
+ * both ways. For record pages, whose records are found by DID.
  */
 export async function didOfSegment(segment: string): Promise<string | null> {
   if (isDidParam(segment)) return segment;
-  return (await getActorCore(segment))?.did ?? null;
+  return (await getActor(segment))?.did ?? null;
 }
 
 /**

@@ -10,7 +10,6 @@ export {
   didOfSegment,
   getActor,
   getActorCards,
-  getActorCore,
   getActorPlace,
   getIndexedProfile,
 } from "./actors";

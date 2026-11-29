@@ -185,7 +185,7 @@ async function PlaceFact({ did, after }: { did: string; after: boolean }) {
 }
 
 /**
- * The header from the account as the API has it (getActorCore): its handle
+ * The header from the account as the API has it (getActor): its handle
  * and its place need outside lookups, so the parts that show them stream in.
  */
 export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: string }) {

@@ -5,7 +5,7 @@ import { workspaceHref } from "@/components/cards";
 import { PageHeader } from "@/components/page-title";
 import { RecordFormSkeleton } from "@/components/record-form";
 import { workspaceDid } from "@/components/workspace-access";
-import { getActorCore, listSavedPlaces } from "@/lib/hypercerts/queries";
+import { getActor, listSavedPlaces } from "@/lib/hypercerts/queries";
 import { nameOf } from "@/lib/hypercerts/views";
 import { getHandle } from "@/lib/identity";
 
@@ -19,7 +19,7 @@ async function NewActivity({ params }: { params: Promise<{ actor: string }> }) {
   const did = await workspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
   const [actor, handle, places] = await Promise.all([
-    getActorCore(did),
+    getActor(did),
     getHandle(did),
     listSavedPlaces(did),
   ]);

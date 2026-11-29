@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/page-title";
 import { RecordEditor } from "@/components/record-editor";
 import { RecordFormSkeleton } from "@/components/record-form";
 import { workspaceDid } from "@/components/workspace-access";
-import { getActorCore, listSavedPlaces } from "@/lib/hypercerts/queries";
+import { getActor, listSavedPlaces } from "@/lib/hypercerts/queries";
 import { activityForEditing } from "@/lib/hypercerts/record-drafts";
 import { nameOf } from "@/lib/hypercerts/views";
 import { getHandle } from "@/lib/identity";
@@ -33,7 +33,7 @@ async function EditActivity({ params }: { params: Promise<{ actor: string; rkey:
       {async (repository) => {
         const [editing, actor, handle, places] = await Promise.all([
           activityForEditing(repository, rkey),
-          getActorCore(did),
+          getActor(did),
           getHandle(did),
           listSavedPlaces(did),
         ]);

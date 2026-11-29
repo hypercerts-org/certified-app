@@ -141,7 +141,7 @@ function HandleFactSkeleton() {
 }
 
 /**
- * From the account as the API has it (getActorCore); the place and the
+ * From the account as the API has it (getActor); the place and the
  * handle need outside lookups and stream in.
  */
 export function ProfileRail({ actor, base }: { actor: ActorDetail; base: string }) {

@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   exploreAccounts: vi.fn(),
   exploreActivities: vi.fn(),
   exploreProjects: vi.fn(),
-  getActorCore: vi.fn(),
+  getActor: vi.fn(),
   logError: vi.fn(),
 }));
 
@@ -13,7 +13,7 @@ vi.mock("@/lib/hypercerts/queries", () => ({
   exploreAccounts: mocks.exploreAccounts,
   exploreActivities: mocks.exploreActivities,
   exploreProjects: mocks.exploreProjects,
-  getActorCore: mocks.getActorCore,
+  getActor: mocks.getActor,
 }));
 vi.mock("@/lib/log", () => ({ logError: mocks.logError }));
 
@@ -26,7 +26,7 @@ beforeEach(() => {
   mocks.exploreActivities.mockResolvedValue({ items: [] });
   mocks.exploreProjects.mockResolvedValue({ items: [] });
   mocks.exploreAccounts.mockResolvedValue({ items: [], cursor: null });
-  mocks.getActorCore.mockResolvedValue(null);
+  mocks.getActor.mockResolvedValue(null);
 });
 
 afterEach(() => {
@@ -48,7 +48,7 @@ describe("GET /api/search", () => {
   it("handles scope=actors by deduping direct/Certified/Bluesky hits and sanitizing Bluesky avatars", async () => {
     const aliceDid = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
     const bskyDid = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb";
-    mocks.getActorCore.mockResolvedValueOnce({
+    mocks.getActor.mockResolvedValueOnce({
       did: aliceDid,
       handle: "alice.certified.one",
       displayName: "Alice",

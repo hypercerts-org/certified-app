@@ -5,7 +5,7 @@ import { ProfileTabsSkeleton, RouteTabs } from "@/components/profile-actions";
 import { ProfileAddress } from "@/components/profile-address";
 import { ProfileHeader, ProfileHeaderSkeleton } from "@/components/profile-header";
 import { ProfileRail, ProfileRailSkeleton } from "@/components/profile-rail";
-import { getActorCore } from "@/lib/hypercerts/queries";
+import { getActor } from "@/lib/hypercerts/queries";
 import { canonicalProfileBase, profileBase } from "@/lib/profile-route";
 
 // A public profile: the header, then its pages as tabs beside its facts. Each tab is its own
@@ -13,7 +13,7 @@ import { canonicalProfileBase, profileBase } from "@/lib/profile-route";
 // actions depend on who is viewing. Profiles live at their handle; a page
 // opened by DID moves there (src/lib/profile-route.ts).
 //
-// Everything here starts from the account as the API has it (getActorCore,
+// Everything here starts from the account as the API has it (getActor,
 // one or two API calls), not from its checked handle: checking a handle takes
 // outside lookups, up to a second for an account nobody opened lately. The
 // parts that show the handle or the place stream in on their own.
@@ -37,7 +37,7 @@ export async function generateStaticParams() {
 
 async function Header({ params }: { params: Promise<{ actor: string }> }) {
   const id = (await params).actor;
-  const actor = await getActorCore(decodeURIComponent(id));
+  const actor = await getActor(decodeURIComponent(id));
   if (!actor) notFound();
   return <ProfileHeader actor={actor} base={profileBase(id)} />;
 }
@@ -45,7 +45,7 @@ async function Header({ params }: { params: Promise<{ actor: string }> }) {
 /** The right column, the same on every tab. */
 async function Rail({ params }: { params: Promise<{ actor: string }> }) {
   const id = (await params).actor;
-  const actor = await getActorCore(decodeURIComponent(id));
+  const actor = await getActor(decodeURIComponent(id));
   if (!actor) return null;
   return <ProfileRail actor={actor} base={profileBase(id)} />;
 }

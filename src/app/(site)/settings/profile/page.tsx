@@ -10,7 +10,7 @@ import {
   SettingsRowsSkeleton,
 } from "@/components/settings/settings-access";
 import { SettingsSection } from "@/components/settings/settings-frame";
-import { getActor, listSavedPlaces } from "@/lib/hypercerts/queries";
+import { getActorPlace, listSavedPlaces } from "@/lib/hypercerts/queries";
 import {
   editableRepository,
   getOrganizationDetails,
@@ -37,11 +37,11 @@ async function PersonalProfileSettings() {
       );
     }
 
-    const [profile, organization, savedLocations, actor, account] = await Promise.all([
+    const [profile, organization, savedLocations, place, account] = await Promise.all([
       getProfileDetails(repository),
       getOrganizationDetails(repository),
       listSavedPlaces(did).catch(() => []),
-      getActor(did).catch(() => null),
+      getActorPlace(did).catch(() => null),
       readPersonalAccountDetails(session, did),
     ]);
 
@@ -49,12 +49,12 @@ async function PersonalProfileSettings() {
       <SettingsSection>
         <ProfileSettings
           repo={did}
-          handle={account.handle ?? actor?.handle ?? null}
+          handle={account.handle ?? null}
           isGroup={false}
           initialProfile={profile}
           initialOrganization={organization}
           savedLocations={savedLocations}
-          initialLocationName={actor?.place?.short ?? null}
+          initialLocationName={place?.short ?? null}
         />
       </SettingsSection>
     );

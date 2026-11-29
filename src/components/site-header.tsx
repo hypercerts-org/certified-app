@@ -9,7 +9,7 @@ import { Wordmark } from "@/components/wordmark";
 import { getActingAs } from "@/lib/acting-as";
 import { CERTIFIED_PDS_URL } from "@/lib/auth/config";
 import { getUser } from "@/lib/auth/dal";
-import { getActorCore } from "@/lib/hypercerts/queries";
+import { getActor } from "@/lib/hypercerts/queries";
 import { getHandle } from "@/lib/identity";
 import { logError } from "@/lib/log";
 
@@ -131,13 +131,13 @@ async function readAccount(): Promise<Account | null> {
   // An account that has never written a Certified profile has no API view.
   // Skip getActorPlace (geocoding): navigation chrome never displays a place.
   const [actor, handle, actingAs] = await Promise.all([
-    getActorCore(user.did),
+    getActor(user.did),
     getHandle(user.did),
     getActingAs(),
   ]);
   const [organization, orgHandle] =
     actingAs && actingAs !== user.did
-      ? await Promise.all([getActorCore(actingAs), getHandle(actingAs)])
+      ? await Promise.all([getActor(actingAs), getHandle(actingAs)])
       : [undefined, null];
   return {
     did: user.did,

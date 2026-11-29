@@ -3,7 +3,7 @@ import "server-only";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { getActorCore } from "@/lib/hypercerts/queries";
+import { getActor } from "@/lib/hypercerts/queries";
 import { type ActorDetail, nameOf } from "@/lib/hypercerts/views";
 import { checkHandle } from "@/lib/identity";
 
@@ -24,7 +24,7 @@ export function profileBase(param: string): string {
 }
 
 /**
- * The account a profile tab shows, as the API has it (getActorCore: without
+ * The account a profile tab shows, as the API has it (getActor: without
  * its handle and place), or a 404. A tab's content (lists, the timeline,
  * handle checks) renders on each visit, not in the profile's cached page,
  * so that page stays quick to prerender (see the profile layout).
@@ -34,7 +34,7 @@ export async function profileActor(
 ): Promise<{ actor: ActorDetail; base: string }> {
   const id = decodeURIComponent((await params).actor);
   await connection();
-  const actor = await getActorCore(id);
+  const actor = await getActor(id);
   if (!actor) notFound();
   return { actor, base: profileBase(id) };
 }
@@ -42,14 +42,14 @@ export async function profileActor(
 /**
  * Page metadata for a profile sub-tab (`"{name}: {section}"`). Calls
  * `connection()` so metadata stays out of the cached page, and uses
- * `getActorCore` (never geocoding).
+ * `getActor` (never geocoding).
  */
 export async function profileTabMetadata(
   params: Promise<{ actor: string }>,
   section: string,
 ): Promise<Metadata> {
   await connection();
-  const actor = await getActorCore(decodeURIComponent((await params).actor));
+  const actor = await getActor(decodeURIComponent((await params).actor));
   return { title: actor ? `${nameOf(actor)}: ${section}` : "Not found" };
 }
 
@@ -61,7 +61,7 @@ export async function profileTabMetadata(
  */
 export async function canonicalProfileBase(param: string): Promise<string | null> {
   const id = decodeURIComponent(param);
-  const actor = await getActorCore(id);
+  const actor = await getActor(id);
   if (!actor) return null;
   // A check that failed or timed out says nothing: the page stays where it is.
   const handle = await checkHandle(actor.did).catch(() => undefined);

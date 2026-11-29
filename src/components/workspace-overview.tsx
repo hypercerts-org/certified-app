@@ -43,7 +43,7 @@ import { StatRow } from "@/components/stat-row";
 import { WorkspaceTitle } from "@/components/workspace-nav";
 import { APPS } from "@/lib/apps";
 import {
-  getActorCore,
+  getActor,
   getEndorsements,
   getFollowCounts,
   getRecordCounts,
@@ -382,7 +382,7 @@ async function IdentityHandleFact({ did }: { did: string }) {
 }
 
 async function IdentityBox({ did }: { did: string }) {
-  return <IdentityView did={did} actor={await getActorCore(did)} />;
+  return <IdentityView did={did} actor={await getActor(did)} />;
 }
 
 function IdentityView({ did, actor }: { did: string; actor: ActorDetail | null }) {
