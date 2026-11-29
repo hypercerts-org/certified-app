@@ -685,8 +685,12 @@ function assertIsList(record: { value: LexMap }) {
   }
 }
 
-async function requireListRecord(repo: Repository, rkey: string) {
-  const current = await repo.getRecord(collection.$type, rkey);
+async function requireListRecord(
+  repo: Repository,
+  rkey: string,
+  preloaded?: { cid: string; value: LexMap },
+) {
+  const current = preloaded ?? (await repo.getRecord(collection.$type, rkey));
   if (!current) throw new WriteError("invalid", "This list no longer exists.");
   assertIsList(current);
   return current;
@@ -717,8 +721,9 @@ export async function addItemsToList(
   repo: Repository,
   rkey: string,
   refs: StoredRecord[],
+  preloaded?: { cid: string; value: LexMap },
 ): Promise<{ stored: StoredRecord; added: number; skipped: number }> {
-  const current = await requireListRecord(repo, rkey);
+  const current = await requireListRecord(repo, rkey, preloaded);
   const uri = `at://${repo.did}/${collection.$type}/${rkey}`;
 
   const existingItems = Array.isArray(current.value.items) ? current.value.items : [];
@@ -756,8 +761,9 @@ export async function removeItemsFromList(
   repo: Repository,
   rkey: string,
   urisToRemove: ReadonlySet<string>,
+  preloaded?: { cid: string; value: LexMap },
 ): Promise<{ stored: StoredRecord; removed: number }> {
-  const current = await requireListRecord(repo, rkey);
+  const current = await requireListRecord(repo, rkey, preloaded);
   const uri = `at://${repo.did}/${collection.$type}/${rkey}`;
 
   const existingItems = Array.isArray(current.value.items) ? current.value.items : [];

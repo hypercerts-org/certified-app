@@ -24,15 +24,15 @@ function Stat({ value, label }: { value: string; label: string }) {
 
 /** The figures: the total in each currency, gifts and donors ("+" when not all were counted). */
 async function FundingStats({
-  filter,
+  summary: summaryPromise,
   label,
   omit,
 }: {
-  filter: ReceiptFilter;
+  summary: ReturnType<typeof getFundingSummary>;
   label: string;
   omit: LedgerOmit[];
 }) {
-  const summary = await getFundingSummary(filter);
+  const summary = await summaryPromise;
   if (summary.gifts === 0) return null;
   const [main, ...others] = summary.totals;
   const plus = summary.capped ? "+" : "";
@@ -85,12 +85,16 @@ export async function Funding({
   omit: LedgerOmit[];
   empty: string;
 }) {
+  // Start the summary in parallel with the first page so cached/fast summaries
+  // don't wait on a sequential round trip; slow ones still stream via Suspense.
+  const summary = getFundingSummary(filter);
+  summary.catch(() => {});
   const first = await listReceiptsPage(filter);
   return (
     <div className="funding">
       {first.items.length > 0 && (
         <Suspense fallback={<FundingStatsSkeleton />}>
-          <FundingStats filter={filter} label={label} omit={omit} />
+          <FundingStats summary={summary} label={label} omit={omit} />
         </Suspense>
       )}
       <Ledger filter={filter} initial={first} omit={omit} empty={empty} />

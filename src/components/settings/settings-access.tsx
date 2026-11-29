@@ -57,26 +57,30 @@ export const personalSettingsAccess = cache(async (): Promise<PersonalAccess> =>
   const user = await getUser();
   if (!user) return { status: "signed-out" };
 
-  let session: Awaited<ReturnType<typeof readOAuthSession>>;
-  try {
-    session = await readOAuthSession();
-  } catch (err) {
-    unstable_rethrow(err);
-    if (!(err instanceof SessionUnavailableError)) {
-      logError("[settings] session restore failed", err);
-    }
-    return { status: "unavailable" };
-  }
+  const [sessionResult, memberships] = await Promise.all([
+    readOAuthSession().then(
+      (value) => ({ ok: true as const, value }),
+      (err) => {
+        unstable_rethrow(err);
+        if (!(err instanceof SessionUnavailableError)) {
+          logError("[settings] session restore failed", err);
+        }
+        return { ok: false as const };
+      },
+    ),
+    getMemberships().catch((err) => {
+      unstable_rethrow(err);
+      if (!(err instanceof SessionUnavailableError)) {
+        logError("[settings] memberships failed", err);
+      }
+      return null;
+    }),
+  ]);
+  if (!sessionResult.ok) return { status: "unavailable" };
+  const session = sessionResult.value;
   if (!session) return { status: "signed-out" };
   if (session === "expired") return { status: "expired" };
 
-  const memberships = await getMemberships().catch((err) => {
-    unstable_rethrow(err);
-    if (!(err instanceof SessionUnavailableError)) {
-      logError("[settings] memberships failed", err);
-    }
-    return null;
-  });
   if (Array.isArray(memberships) && memberships.some((m) => m.groupDid === user.did)) {
     return { status: "self-group", did: user.did };
   }
@@ -177,29 +181,35 @@ export const groupSettingsAccess = cache(async (groupDid: l.DidString): Promise<
   const user = await getUser();
   if (!user) return { status: "signed-out", groupDid };
 
-  let session: Awaited<ReturnType<typeof readOAuthSession>>;
-  try {
-    session = await readOAuthSession();
-  } catch (err) {
-    unstable_rethrow(err);
-    if (!(err instanceof SessionUnavailableError)) {
-      logError("[group-settings] session restore failed", err, { groupDid });
-    }
-    return { status: "unavailable", groupDid };
-  }
+  const [sessionResult, membershipsResult] = await Promise.all([
+    readOAuthSession().then(
+      (value) => ({ ok: true as const, value }),
+      (err) => {
+        unstable_rethrow(err);
+        if (!(err instanceof SessionUnavailableError)) {
+          logError("[group-settings] session restore failed", err, { groupDid });
+        }
+        return { ok: false as const };
+      },
+    ),
+    getMemberships().then(
+      (value) => ({ ok: true as const, value }),
+      (err) => {
+        unstable_rethrow(err);
+        if (!(err instanceof SessionUnavailableError)) {
+          logError("[group-settings] memberships failed", err, { groupDid });
+        }
+        return { ok: false as const };
+      },
+    ),
+  ]);
+  if (!sessionResult.ok) return { status: "unavailable", groupDid };
+  const session = sessionResult.value;
   if (!session) return { status: "signed-out", groupDid };
   if (session === "expired") return { status: "expired", groupDid };
 
-  let memberships: Awaited<ReturnType<typeof getMemberships>>;
-  try {
-    memberships = await getMemberships();
-  } catch (err) {
-    unstable_rethrow(err);
-    if (!(err instanceof SessionUnavailableError)) {
-      logError("[group-settings] memberships failed", err, { groupDid });
-    }
-    return { status: "unavailable", groupDid };
-  }
+  if (!membershipsResult.ok) return { status: "unavailable", groupDid };
+  const memberships = membershipsResult.value;
   if (memberships === "expired") return { status: "expired", groupDid };
 
   const membership = Array.isArray(memberships)

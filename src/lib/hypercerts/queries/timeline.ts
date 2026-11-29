@@ -54,6 +54,19 @@ function subjectsFor(uri: string | string[]): AtUri[] {
   return uris as AtUri[];
 }
 
+/** Whether `content` contains a non-image blob that requires a PDS `getBlob` URL. */
+function needsBlobBase(content: unknown): boolean {
+  if (!Array.isArray(content)) return false;
+  for (const entry of content) {
+    if (!entry || typeof entry !== "object") continue;
+    const blob = (entry as { blob?: unknown }).blob;
+    if (!blob || typeof blob !== "object") continue;
+    const mime = (blob as { mimeType?: unknown }).mimeType;
+    if (typeof mime !== "string" || !mime.startsWith("image/")) return true;
+  }
+  return false;
+}
+
 /** The evaluations of record `uri` (or of several records), newest first. */
 async function getEvaluations(uri: string | string[]): Promise<EvaluationWithEvaluators[]> {
   "use cache";
@@ -64,13 +77,23 @@ async function getEvaluations(uri: string | string[]): Promise<EvaluationWithEva
     { subjects: subjectsFor(uri), sortDirection: "desc", limit: 50 },
     read(),
   );
-  const bases = await blobBases(evaluations.map((view) => view.did));
-  const items = evaluations.map((view) => toEvaluation(view, bases.get(view.did) ?? null));
-  const cards = await actorCards([...new Set(items.flatMap((item) => item.evaluatorDids))]);
-  return items.map((item) => ({
-    ...item,
-    evaluators: item.evaluatorDids.flatMap((did) => cards.get(did) ?? []),
-  }));
+  const blobDids = evaluations
+    .filter((view) => needsBlobBase(view.record.content))
+    .map((view) => view.did);
+  const evaluatorDids = [
+    ...new Set(evaluations.flatMap((view) => toEvaluation(view, null).evaluatorDids)),
+  ];
+  const [bases, cards] = await Promise.all([
+    blobDids.length > 0 ? blobBases(blobDids) : Promise.resolve(new Map<string, string>()),
+    actorCards(evaluatorDids),
+  ]);
+  return evaluations.map((view) => {
+    const item = toEvaluation(view, bases.get(view.did) ?? null);
+    return {
+      ...item,
+      evaluators: item.evaluatorDids.flatMap((did) => cards.get(did) ?? []),
+    };
+  });
 }
 
 /** The measurements of record `uri` (or of several records), newest first. */
@@ -104,11 +127,23 @@ async function getAttachments(
     { subjects: subjectsFor(uri), sortDirection: "desc", limit: 100 },
     read(),
   );
-  const bases = await blobBases(attachments.map((view) => view.did));
-  const items = await withHandlesIn(
-    attachments.map((view) => toAttachment(view, bases.get(view.did) ?? null)),
-    "author",
-  );
+  const blobDids = attachments
+    .filter((view) => needsBlobBase(view.record.content))
+    .map((view) => view.did);
+  const [bases, itemsWithoutBlobs] = await Promise.all([
+    blobDids.length > 0 ? blobBases(blobDids) : Promise.resolve(new Map<string, string>()),
+    withHandlesIn(
+      attachments.map((view) => toAttachment(view, null)),
+      "author",
+    ),
+  ]);
+  const items =
+    bases.size === 0
+      ? itemsWithoutBlobs
+      : attachments.map((view, i) => ({
+          ...toAttachment(view, bases.get(view.did) ?? null),
+          author: itemsWithoutBlobs[i].author,
+        }));
   return {
     updates: items.filter((item) => item.kind === "update"),
     files: items.filter((item) => item.kind !== "update" && item.kind !== "comment"),

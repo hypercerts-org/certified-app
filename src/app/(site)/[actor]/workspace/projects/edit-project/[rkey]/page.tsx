@@ -7,7 +7,7 @@ import { type ActivityChoice, ProjectForm } from "@/components/project-form";
 import { RecordEditor } from "@/components/record-editor";
 import { RecordFormSkeleton } from "@/components/record-form";
 import { workspaceDid } from "@/components/workspace-access";
-import { getWork, listSavedPlaces } from "@/lib/hypercerts/queries";
+import { listOwnActivities, listSavedPlaces } from "@/lib/hypercerts/queries";
 import { projectForEditing } from "@/lib/hypercerts/record-drafts";
 import { isRkey } from "@/lib/validate";
 
@@ -29,13 +29,13 @@ async function EditProject({ params }: { params: Promise<{ actor: string; rkey: 
       what="project"
     >
       {async (repository) => {
-        const [editing, work, places] = await Promise.all([
+        const [editing, ownActivities, places] = await Promise.all([
           projectForEditing(repository, rkey),
-          getWork(did),
+          listOwnActivities(did),
           listSavedPlaces(did),
         ]);
         if (!editing) notFound();
-        const activities: ActivityChoice[] = work.activities.map((activity) => ({
+        const activities: ActivityChoice[] = ownActivities.map((activity) => ({
           uri: activity.uri,
           title: activity.title,
           meta: activity.period ?? (activity.createdAt ? `Created ${activity.createdAt}` : ""),

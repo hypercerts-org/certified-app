@@ -12,7 +12,13 @@ import { Plus, Trash2, UserPlus } from "lucide-react";
 import { ActorPicker } from "@/components/actor-picker";
 import { LocationField } from "@/components/location-picker";
 import { KeptField, useRecordForm } from "@/components/record-form";
-import { checkField, datesInOrder, fieldSchemas, imageLimits, isShare } from "@/lib/activity-rules";
+import {
+  activityFieldLimits,
+  checkField,
+  datesInOrder,
+  imageLimits,
+  isShare,
+} from "@/lib/activity-rules";
 import { TITLE_MIN, titleProblem } from "@/lib/form-rules";
 import {
   type ActivityDraft,
@@ -22,10 +28,9 @@ import {
 import type { SavedPlace } from "@/lib/hypercerts/queries";
 import type { Kept } from "@/lib/hypercerts/record-drafts";
 import { imageProblem } from "@/lib/image-choice";
-import { textLimit } from "@/lib/lexicon-fields";
 import { locationProblem } from "@/lib/location-choice";
 
-const summaryLimit = textLimit(fieldSchemas.shortDescription)?.max;
+const summaryLimit = activityFieldLimits.shortDescription.maxGraphemes;
 
 const EMPTY: ActivityDraft = {
   title: "",

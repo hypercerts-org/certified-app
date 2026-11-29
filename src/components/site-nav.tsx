@@ -29,13 +29,13 @@ import {
   UserRound,
   X,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { type ActorLike, ActorName, avatarOf } from "@/components/actor";
 import { actorHref, WORKSPACE_PATH, workspaceHref, workspaceSection } from "@/components/cards";
-import { NewGroupDialog } from "@/components/group-dialogs";
 import { LinkPending } from "@/components/link-pending";
 import { SignInButton } from "@/components/sign-in-button";
 import { SignOutForm } from "@/components/sign-out-form";
@@ -43,6 +43,10 @@ import { switchActingAs } from "@/lib/acting-as-actions";
 import { nameOf, type ProfileFields } from "@/lib/hypercerts/views";
 import { myOrganizationsQuery, queryKeys } from "@/lib/query-keys";
 import { groupSettingsHref } from "@/lib/routes";
+
+const NewGroupDialog = dynamic(() =>
+  import("@/components/group-dialogs").then((m) => m.NewGroupDialog),
+);
 
 /** The signed-in account, as the header shows it. */
 export type Account = Identity & {
@@ -159,10 +163,18 @@ export function Destinations({
 
 /** The top bar's account menu (and, on phones, its sheet). */
 export function HeaderAccountMenus({ account }: { account: Account }) {
+  const [newGroupOpen, setNewGroupOpen] = useState(false);
   return (
     <>
-      <DesktopAccountMenu account={account} />
-      <PhoneAccountMenu account={account} />
+      <DesktopAccountMenu account={account} onNewGroup={() => setNewGroupOpen(true)} />
+      <PhoneAccountMenu account={account} onNewGroup={() => setNewGroupOpen(true)} />
+      {newGroupOpen && (
+        <NewGroupDialog
+          pdsDomain={account.pdsDomain}
+          open={newGroupOpen}
+          onOpenChange={setNewGroupOpen}
+        />
+      )}
     </>
   );
 }
@@ -170,12 +182,11 @@ export function HeaderAccountMenus({ account }: { account: Account }) {
 // Account -------------------------------------------------------------------
 
 /**
- * Your organizations, loaded as soon as the header shows (not when the menu
- * opens), so the list is complete by the time it does. Kept for five minutes,
- * like the server's cache of them.
+ * Your organizations, loaded on first menu open (not on every page load), then
+ * kept for five minutes like the server's cache of them.
  */
-function useOrganizations() {
-  return useQuery(myOrganizationsQuery());
+function useOrganizations(enabled: boolean) {
+  return useQuery({ ...myOrganizationsQuery(), enabled });
 }
 
 /** An identity you can act as: you, or an organization you belong to. */
@@ -352,17 +363,19 @@ function ActAsRow({
 /** You, then every organization you belong to; the current one checked. */
 function ActAsList({
   account,
+  enabled,
   onSwitch,
   onNavigate,
   onNewGroup,
 }: {
   account: Account;
+  enabled: boolean;
   onSwitch: (target: Identity) => void;
   onNavigate: () => void;
   onNewGroup: () => void;
 }) {
   const labelId = useId();
-  const organizations = useOrganizations();
+  const organizations = useOrganizations(enabled);
   const activeDid = current(account).did;
   const you: Identity = account;
   return (
@@ -417,11 +430,13 @@ function ActAsList({
 
 function AccountMenuContent({
   account,
+  open,
   onNavigate,
   onSwitch,
   onNewGroup,
 }: {
   account: Account;
+  open: boolean;
   onNavigate: () => void;
   onSwitch: (target: Identity) => void;
   onNewGroup: () => void;
@@ -433,6 +448,7 @@ function AccountMenuContent({
     <div className="menu-list">
       <ActAsList
         account={account}
+        enabled={open}
         onNavigate={onNavigate}
         onNewGroup={() => {
           onNavigate();
@@ -505,46 +521,35 @@ function AccountAvatar({ identity }: { identity: Identity }) {
   );
 }
 
-function DesktopAccountMenu({ account }: { account: Account }) {
+function DesktopAccountMenu({ account, onNewGroup }: { account: Account; onNewGroup: () => void }) {
   const [open, setOpen] = useState(false);
-  const [newGroupOpen, setNewGroupOpen] = useState(false);
-  // Loaded with the header, so the menu opens complete.
-  useOrganizations();
   // Here, not in the menu, which closes before the switch completes.
   const switchTo = useSwitchActingAs(account);
   const identity = current(account);
   return (
-    <>
-      <Popover kind="navigation" open={open} onOpenChange={setOpen} className="desktop-only">
-        <PopoverTrigger
-          className="account-button"
-          data-organization={identity.isOrganization || undefined}
-          aria-label={`${nameOf(identity)}, account menu`}
-        >
-          <AccountAvatar identity={identity} />
-        </PopoverTrigger>
-        <PopoverContent label="Account" align="end" className="menu-panel">
-          <AccountMenuContent
-            account={account}
-            onNavigate={() => setOpen(false)}
-            onSwitch={switchTo}
-            onNewGroup={() => setNewGroupOpen(true)}
-          />
-        </PopoverContent>
-      </Popover>
-      <NewGroupDialog
-        pdsDomain={account.pdsDomain}
-        open={newGroupOpen}
-        onOpenChange={setNewGroupOpen}
-      />
-    </>
+    <Popover kind="navigation" open={open} onOpenChange={setOpen} className="desktop-only">
+      <PopoverTrigger
+        className="account-button"
+        data-organization={identity.isOrganization || undefined}
+        aria-label={`${nameOf(identity)}, account menu`}
+      >
+        <AccountAvatar identity={identity} />
+      </PopoverTrigger>
+      <PopoverContent label="Account" align="end" className="menu-panel">
+        <AccountMenuContent
+          account={account}
+          open={open}
+          onNavigate={() => setOpen(false)}
+          onSwitch={switchTo}
+          onNewGroup={onNewGroup}
+        />
+      </PopoverContent>
+    </Popover>
   );
 }
 
-function PhoneAccountMenu({ account }: { account: Account }) {
+function PhoneAccountMenu({ account, onNewGroup }: { account: Account; onNewGroup: () => void }) {
   const [open, setOpen] = useState(false);
-  const [newGroupOpen, setNewGroupOpen] = useState(false);
-  useOrganizations();
   const switchTo = useSwitchActingAs(account);
   const identity = current(account);
   return (
@@ -563,16 +568,12 @@ function PhoneAccountMenu({ account }: { account: Account }) {
       <BottomSheet open={open} onClose={() => setOpen(false)} title="Account">
         <AccountMenuContent
           account={account}
+          open={open}
           onNavigate={() => setOpen(false)}
           onSwitch={switchTo}
-          onNewGroup={() => setNewGroupOpen(true)}
+          onNewGroup={onNewGroup}
         />
       </BottomSheet>
-      <NewGroupDialog
-        pdsDomain={account.pdsDomain}
-        open={newGroupOpen}
-        onOpenChange={setNewGroupOpen}
-      />
     </>
   );
 }
@@ -584,7 +585,6 @@ function PhoneAccountMenu({ account }: { account: Account }) {
 export function SidebarAccountMenu({ account }: { account: Account }) {
   const [open, setOpen] = useState(false);
   const [newGroupOpen, setNewGroupOpen] = useState(false);
-  useOrganizations();
   const switchTo = useSwitchActingAs(account);
   const identity = current(account);
   const subline = byline(account);
@@ -610,17 +610,20 @@ export function SidebarAccountMenu({ account }: { account: Account }) {
         <PopoverContent label="Account" align="start" className="menu-panel">
           <AccountMenuContent
             account={account}
+            open={open}
             onNavigate={() => setOpen(false)}
             onSwitch={switchTo}
             onNewGroup={() => setNewGroupOpen(true)}
           />
         </PopoverContent>
       </Popover>
-      <NewGroupDialog
-        pdsDomain={account.pdsDomain}
-        open={newGroupOpen}
-        onOpenChange={setNewGroupOpen}
-      />
+      {newGroupOpen && (
+        <NewGroupDialog
+          pdsDomain={account.pdsDomain}
+          open={newGroupOpen}
+          onOpenChange={setNewGroupOpen}
+        />
+      )}
     </>
   );
 }

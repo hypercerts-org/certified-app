@@ -364,6 +364,35 @@ export type Work = {
 
 const MAX_WORK = 500;
 
+async function collectPages<T>(
+  load: (cursor?: string) => Promise<{ items: T[]; cursor?: string }>,
+): Promise<{ items: T[]; more: boolean }> {
+  const items: T[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await load(cursor);
+    items.push(...page.items);
+    cursor = page.cursor;
+  } while (cursor && items.length < MAX_WORK);
+  return { items, more: Boolean(cursor) };
+}
+
+/** An account's own activities (newest first), without projects or foreign activities. */
+export async function listOwnActivities(did: string): Promise<ActivityCard[]> {
+  "use cache";
+  publicData(tags.activities(did));
+
+  const { items } = await collectPages(async (cursor) => {
+    const page = await api.call(
+      org.hypercerts.claim.listActivities,
+      { authors: [did as Did], limit: 100, cursor },
+      read(),
+    );
+    return { items: page.activities.map(toActivityCard), cursor: page.cursor };
+  });
+  return items;
+}
+
 /**
  * An account's projects and activities, for its workspace: every activity
  * it published, every project, and the activities other accounts published
@@ -374,21 +403,8 @@ export async function getWork(did: string): Promise<Work> {
   publicData(tags.activities(did));
   cacheTag(tags.projects(did));
 
-  async function all<T>(
-    load: (cursor?: string) => Promise<{ items: T[]; cursor?: string }>,
-  ): Promise<{ items: T[]; more: boolean }> {
-    const items: T[] = [];
-    let cursor: string | undefined;
-    do {
-      const page = await load(cursor);
-      items.push(...page.items);
-      cursor = page.cursor;
-    } while (cursor && items.length < MAX_WORK);
-    return { items, more: Boolean(cursor) };
-  }
-
   const [activities, projects] = await Promise.all([
-    all(async (cursor) => {
+    collectPages(async (cursor) => {
       const page = await api.call(
         org.hypercerts.claim.listActivities,
         { authors: [did as Did], limit: 100, cursor },
@@ -396,7 +412,7 @@ export async function getWork(did: string): Promise<Work> {
       );
       return { items: page.activities.map(toActivityCard), cursor: page.cursor };
     }),
-    all(async (cursor) => {
+    collectPages(async (cursor) => {
       const page = await api.call(
         org.hypercerts.collection.listCollections,
         { authors: [did as Did], types: ["project"], limit: 100, cursor },

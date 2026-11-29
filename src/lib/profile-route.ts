@@ -40,15 +40,13 @@ export async function profileActor(
 }
 
 /**
- * Page metadata for a profile sub-tab (`"{name}: {section}"`). Calls
- * `connection()` so metadata stays out of the cached page, and uses
+ * Page metadata for a profile sub-tab (`"{name}: {section}"`), using cached
  * `getActor` (never geocoding).
  */
 export async function profileTabMetadata(
   params: Promise<{ actor: string }>,
   section: string,
 ): Promise<Metadata> {
-  await connection();
   const actor = await getActor(decodeURIComponent((await params).actor));
   return { title: actor ? `${nameOf(actor)}: ${section}` : "Not found" };
 }

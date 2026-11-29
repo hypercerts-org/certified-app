@@ -361,11 +361,20 @@ export async function getProfileFeed(did: string, cursor?: string): Promise<Page
     const at = state[newest.source];
     if (at && at !== "done") at.o += 1;
   }
-  // A kind whose page is used up and has no next one is done.
-  await Promise.all(FEED_SOURCES.map(next));
+  // Advance any source whose current page is exhausted without eagerly fetching
+  // its next page solely to check `more`.
+  for (const source of FEED_SOURCES) {
+    const at = state[source];
+    const page = pages.get(source);
+    if (!at || at === "done" || !page) continue;
+    if (at.o >= page.events.length) {
+      state[source] = page.cursor ? { c: page.cursor, o: 0 } : "done";
+    }
+  }
   const more = FEED_SOURCES.some((source) => state[source] && state[source] !== "done");
 
-  // Cards for the accounts the events name by DID.
+  // Cards for the accounts the events name by DID. Handles are resolved once
+  // after `groupFeed` collapses large groups (e.g. gifts) to GROUP_NAMED rows.
   const dids = new Set<string>();
   const recordUris = new Set<string>();
   for (const event of taken) {
@@ -376,7 +385,10 @@ export async function getProfileFeed(did: string, cursor?: string): Promise<Page
       else recordUris.add(event.counterpart);
     }
   }
-  const [cards, records] = await Promise.all([actorCards([...dids]), feedRecords([...recordUris])]);
+  const [cards, records] = await Promise.all([
+    actorCards([...dids], false),
+    feedRecords([...recordUris]),
+  ]);
 
   // An activity its own same-titled project holds: the project's row stands
   // for both (an organization often makes one of each for the same work).

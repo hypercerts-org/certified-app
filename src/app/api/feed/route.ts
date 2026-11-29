@@ -10,7 +10,7 @@ import {
   type OrgQualityTier,
 } from "@/lib/feed-grouping";
 import { isDid } from "@/lib/validate";
-import { FeedServiceError, getNetworkFeed, getTrustedEvaluators } from "@/lib/views-service";
+import { FeedServiceError, getNetworkFeed, getTrustedEvaluatorDids } from "@/lib/views-service";
 
 const VALID_KINDS = new Set<string>(FEED_EVENT_KINDS);
 const VALID_ORG_TIERS = new Set<string>(ORG_QUALITY_TIERS);
@@ -57,9 +57,7 @@ export async function GET(request: NextRequest) {
         );
       }
       const off = new Set(excluded);
-      trustedEvaluators = (await getTrustedEvaluators())
-        .map((e) => e.did)
-        .filter((did) => !off.has(did));
+      trustedEvaluators = (await getTrustedEvaluatorDids()).filter((did) => !off.has(did));
     } else if (rawEvaluators === "" || rawEvaluators === "none") {
       trustedEvaluators = [];
     } else {

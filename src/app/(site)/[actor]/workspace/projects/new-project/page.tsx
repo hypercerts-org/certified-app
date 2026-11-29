@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/page-title";
 import { type ActivityChoice, ProjectForm } from "@/components/project-form";
 import { RecordFormSkeleton } from "@/components/record-form";
 import { workspaceDid } from "@/components/workspace-access";
-import { getWork, listSavedPlaces } from "@/lib/hypercerts/queries";
+import { listOwnActivities, listSavedPlaces } from "@/lib/hypercerts/queries";
 
 export const metadata: Metadata = { title: "New project", robots: { index: false } };
 
@@ -16,8 +16,8 @@ export const metadata: Metadata = { title: "New project", robots: { index: false
 async function NewProject({ params }: { params: Promise<{ actor: string }> }) {
   const did = await workspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
-  const [work, places] = await Promise.all([getWork(did), listSavedPlaces(did)]);
-  const activities: ActivityChoice[] = work.activities.map((activity) => ({
+  const [ownActivities, places] = await Promise.all([listOwnActivities(did), listSavedPlaces(did)]);
+  const activities: ActivityChoice[] = ownActivities.map((activity) => ({
     uri: activity.uri,
     title: activity.title,
     meta: activity.period ?? (activity.createdAt ? `Created ${activity.createdAt}` : ""),

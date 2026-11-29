@@ -6,6 +6,7 @@ import "server-only";
 import { isExpectedSessionError, type OAuthSession } from "@atproto/oauth-client-node";
 import { cacheLife, cacheTag } from "next/cache";
 import { connection } from "next/server";
+import { cache } from "react";
 import { tags } from "@/lib/hypercerts/cache";
 import { logError } from "@/lib/log";
 import { getOAuthClient } from "./oauth-client";
@@ -64,13 +65,14 @@ export async function getOAuthSession(): Promise<OAuthSession | null> {
 /**
  * The same for Server Components, which must not end sessions (a mutation is
  * never a side effect of rendering): a gone OAuth session reads as "expired"
- * and the page offers to sign in again.
+ * and the page offers to sign in again. Deduplicated per request with React
+ * `cache()` so concurrent Server Components don't restore the session twice.
  */
-export async function readOAuthSession(): Promise<OAuthSession | "expired" | null> {
+export const readOAuthSession = cache(async (): Promise<OAuthSession | "expired" | null> => {
   const user = await getUser();
   if (!user) return null;
   // Restoring may refresh tokens and take a lock: never during prerendering.
   await connection();
   const session = await restore(user.did);
   return session === "gone" ? "expired" : session;
-}
+});

@@ -112,7 +112,10 @@ export async function getActorCards(dids: string[]): Promise<ActorCard[]> {
 
 // One batched getActors call per hundred DIDs returns profile + organization
 // together. Unknown DIDs come back with both sidecars null and are omitted.
-export async function actorCards(dids: string[]): Promise<Map<string, ActorCard>> {
+export async function actorCards(
+  dids: string[],
+  resolveHandles = true,
+): Promise<Map<string, ActorCard>> {
   const cards = new Map<string, ActorCard>();
   const pages = await Promise.all(
     chunks(dids).map((batch) =>
@@ -124,6 +127,7 @@ export async function actorCards(dids: string[]): Promise<Map<string, ActorCard>
       if (actor.profile || actor.organization) cards.set(actor.did, toActorCard(actor));
     }
   }
+  if (!resolveHandles) return cards;
   const named = await withHandles([...cards.values()]);
   return new Map(named.map((card) => [card.did, card]));
 }

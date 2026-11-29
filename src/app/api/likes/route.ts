@@ -22,13 +22,15 @@ export async function GET(request: NextRequest) {
     .sort();
 
   try {
-    const actor = await getActingAs();
     if (subjects.length === 0) {
+      const actor = await getActingAs();
       return Response.json({ actor, likes: {} }, { headers: PRIVATE_NO_STORE_HEADERS });
     }
 
+    const countsPromise = getLikeCounts(subjects);
+    const actor = await getActingAs();
     const [counts, actorLikes] = await Promise.all([
-      getLikeCounts(subjects),
+      countsPromise,
       actor
         ? getActorLikesForSubjects(actor, subjects)
         : Promise.resolve({} as Record<string, string | null>),

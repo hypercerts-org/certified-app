@@ -255,6 +255,15 @@ const byCreated = <T extends { uri: string; record: { createdAt?: unknown } }>(v
     )
     .map((view) => view.uri);
 
+/** Cached featured project collections, shared across all Featured tabs. */
+async function featuredProjects() {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(tags.badge(FEATURED_BADGE));
+  const projectUris = await featuredProjectUris();
+  return fetchCollectionsByUris(projectUris);
+}
+
 /**
  * The featured records of one kind, by URI (accounts by DID), each once and
  * newest first: projects and activities by their own createdAt, accounts by
@@ -264,8 +273,7 @@ async function featuredUris(kind: FeaturedKind): Promise<string[]> {
   "use cache";
   cacheLife("hours");
   cacheTag(tags.badge(FEATURED_BADGE));
-  const projectUris = await featuredProjectUris();
-  const projects = await fetchCollectionsByUris(projectUris);
+  const projects = await featuredProjects();
   const newestProjects = byCreated(projects);
   if (kind === "projects") return newestProjects;
   if (kind === "accounts") return [...new Set(newestProjects.map(didOf))];

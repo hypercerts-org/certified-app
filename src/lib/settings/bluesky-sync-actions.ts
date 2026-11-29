@@ -89,14 +89,10 @@ export async function compareSocialGraph(
       if (!certified.subjects.has(did)) onlyBlueskyDids.push(did);
     }
 
-    // Resolve actor cards in bounded chunks for display in the pick modal.
+    // Resolve actor cards in one batched call (`getActorCards` chunks internally in parallel).
     const allCandidateDids = [...new Set([...onlyBlueskyDids, ...onlyCertifiedDids])];
-    const cardsByDid = new Map<string, ActorCard>();
-    for (let i = 0; i < allCandidateDids.length; i += 100) {
-      const slice = allCandidateDids.slice(i, i + 100);
-      const cards = await getActorCards(slice);
-      for (const card of cards) cardsByDid.set(card.did, card);
-    }
+    const cards = allCandidateDids.length > 0 ? await getActorCards(allCandidateDids) : [];
+    const cardsByDid = new Map<string, ActorCard>(cards.map((card) => [card.did, card]));
     const toCard = (did: string): ActorCard =>
       cardsByDid.get(did) ?? {
         did,

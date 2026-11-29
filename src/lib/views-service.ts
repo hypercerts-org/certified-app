@@ -413,7 +413,7 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
   return { items, cursor };
 }
 
-async function cachedTrustedEvaluators(): Promise<ActorCard[]> {
+async function cachedTrustedEvaluatorDids(): Promise<string[]> {
   "use cache";
   cacheLife("public");
   const listUri = `at://${TRUSTED_EVALUATORS_DID}/org.hypercerts.collection/${TRUSTED_EVALUATORS_RKEY}`;
@@ -430,9 +430,32 @@ async function cachedTrustedEvaluators(): Promise<ActorCard[]> {
       dids.push(did);
     }
   }
+  return dids;
+}
+
+async function cachedTrustedEvaluators(): Promise<ActorCard[]> {
+  "use cache";
+  cacheLife("public");
+  const listUri = `at://${TRUSTED_EVALUATORS_DID}/org.hypercerts.collection/${TRUSTED_EVALUATORS_RKEY}`;
+  cacheTag(tags.list(listUri));
+
+  const dids = await cachedTrustedEvaluatorDids();
   if (dids.length === 0) return [];
   for (const did of dids) cacheTag(tags.actor(did));
   return await getActorCards(dids);
+}
+
+/**
+ * DIDs of the default trusted endorsers (`list:accounts`), cached publicly
+ * without hydrating actor cards or handles.
+ */
+export async function getTrustedEvaluatorDids(): Promise<string[]> {
+  try {
+    return await cachedTrustedEvaluatorDids();
+  } catch (err) {
+    logError("[feed] trusted evaluator DIDs load failed", err);
+    return [];
+  }
 }
 
 /**

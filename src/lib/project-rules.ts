@@ -1,28 +1,29 @@
 // The new-project form's checks, shared by the form and the action that
-// publishes it: each field's schema from the lexicon (a project is an
-// org.hypercerts.collection of type "project"), and the rules beyond it
-// (lib/form-rules).
+// publishes it. The numeric limits mirror @hypercerts-org/lexicon
+// (org.hypercerts.collection + org.hypercerts.defs, verified by
+// activity-rules.test.ts) so the client form doesn't bundle @atproto/lex.
 
-import * as collection from "@hypercerts-org/lexicon/org/hypercerts/collection";
-import * as defs from "@hypercerts-org/lexicon/org/hypercerts/defs";
-import { blobLimits, fieldOf, lexiconValidator } from "@/lib/lexicon-fields";
+import { type StringFieldLimit, stringFieldValidator } from "@/lib/form-rules";
 
-/** The lexicon's schema for each text field of the form. */
-export const projectSchemas = {
-  title: fieldOf(collection.main.schema, "title"),
-  shortDescription: fieldOf(collection.main.schema, "shortDescription"),
-  description: fieldOf(defs.descriptionString.schema, "value"),
-};
+/** The lexicon's limits for each text field of the form (verified against @hypercerts-org/lexicon). */
+export const projectFieldLimits = {
+  title: { maxLength: 800, maxGraphemes: 80 },
+  shortDescription: { optional: true, maxLength: 3000, maxGraphemes: 300 },
+  description: { maxLength: 250000, maxGraphemes: 25000 },
+} as const satisfies Record<string, StringFieldLimit>;
 
-/** Each text field's check against its schema: undefined, or what is wrong. */
+/** Each text field's check against its lexicon limits: undefined, or what is wrong. */
 export const checkProjectField = {
-  title: lexiconValidator(projectSchemas.title),
-  shortDescription: lexiconValidator(projectSchemas.shortDescription),
-  description: lexiconValidator(projectSchemas.description),
+  title: stringFieldValidator(projectFieldLimits.title),
+  shortDescription: stringFieldValidator(projectFieldLimits.shortDescription),
+  description: stringFieldValidator(projectFieldLimits.description),
 };
 
-/** The banner's accepted types and largest size. */
-export const bannerLimits = blobLimits(fieldOf(defs.largeImage.schema, "image"));
+/** The banner's accepted types and largest size (`org.hypercerts.defs#largeImage`). */
+export const bannerLimits: { accept: string[]; maxSize: number | null } = {
+  accept: ["image/jpeg", "image/jpg", "image/png", "image/webp"],
+  maxSize: 10_485_760,
+};
 
 /**
  * What is wrong with the short description. A project published with none of

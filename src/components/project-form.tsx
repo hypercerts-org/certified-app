@@ -17,17 +17,16 @@ import { TITLE_MIN, titleProblem } from "@/lib/form-rules";
 import { type ProjectDraft, publishProject } from "@/lib/hypercerts/project-actions";
 import type { SavedPlace } from "@/lib/hypercerts/queries";
 import { imageProblem } from "@/lib/image-choice";
-import { textLimit } from "@/lib/lexicon-fields";
 import { locationProblem } from "@/lib/location-choice";
 import {
   bannerLimits,
   checkProjectField,
-  projectSchemas,
+  projectFieldLimits,
   shortDescriptionProblem,
 } from "@/lib/project-rules";
 
-const titleLimit = textLimit(projectSchemas.title);
-const summaryLimit = textLimit(projectSchemas.shortDescription)?.max;
+const titleLimit = projectFieldLimits.title.maxGraphemes;
+const summaryLimit = projectFieldLimits.shortDescription.maxGraphemes;
 
 const EMPTY: ProjectDraft = {
   title: "",
@@ -111,7 +110,7 @@ export function ProjectForm({
                 <field.TextField
                   label="Title"
                   description={`At least ${TITLE_MIN} characters.`}
-                  limit={titleLimit?.unit === "graphemes" ? titleLimit.max : undefined}
+                  limit={titleLimit}
                 />
               )}
             </form.AppField>

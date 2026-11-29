@@ -15,7 +15,6 @@
 // the place's name.
 
 import { Skeleton } from "@hypercerts-org/ui-react";
-import "maplibre-gl/dist/maplibre-gl.css";
 import type { Map as MapLibreMap, Marker } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 
@@ -57,7 +56,12 @@ export function LocationMap({
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const library = await import("maplibre-gl");
+      const [library] = await Promise.all([
+        import("maplibre-gl"),
+        // Load MapLibre's stylesheet only when a map actually mounts, keeping it
+        // out of the initial render-blocking CSS on every route.
+        import("maplibre-gl/dist/maplibre-gl.css"),
+      ]);
       if (cancelled || !container.current) return;
       // MapLibre 6 looks for its worker beside its own module, which the
       // bundler moves: point it at the worker's place in the build.

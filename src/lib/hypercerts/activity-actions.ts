@@ -193,9 +193,14 @@ const date = (value: string) => (value ? `${value}T00:00:00Z` : undefined);
 
 /** The contributor rows as stored (DIDs resolved from handles), or the rows at fault. */
 async function contributorRows(draft: ActivityDraft) {
+  const resolved = await Promise.all(
+    draft.contributors.map(async (row) => ({
+      row,
+      identity: await identityOf(row.identity.trim()),
+    })),
+  );
   const rows = [];
-  for (const [i, row] of draft.contributors.entries()) {
-    const identity = await identityOf(row.identity.trim());
+  for (const [i, { row, identity }] of resolved.entries()) {
     if (!identity) {
       return {
         ok: false as const,

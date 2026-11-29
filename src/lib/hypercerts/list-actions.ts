@@ -272,7 +272,7 @@ export async function addListItems(
       return { ok: true, added: 0, skipped: 0, unresolved, wrongKind, indexed: true };
     }
 
-    const { stored, added, skipped } = await addItemsToList(repository, rkey, refs);
+    const { stored, added, skipped } = await addItemsToList(repository, rkey, refs, list);
     const indexed =
       added === 0 ? true : await waitAndExpireList(listUri(repo, rkey), stored.cid, repo);
     return { ok: true, added, skipped, unresolved, wrongKind, indexed };
@@ -441,7 +441,7 @@ export async function setListMembership(
         "add to the list",
       );
       if (!target.ok) return target;
-      const { stored, added } = await addItemsToList(repository, rkey, [target.ref]);
+      const { stored, added } = await addItemsToList(repository, rkey, [target.ref], existing);
       const indexed = added === 0 ? true : await waitAndExpireList(uri, stored.cid, repo);
       return { ok: true, included: true, indexed };
     }
@@ -454,7 +454,12 @@ export async function setListMembership(
       );
     if (matchingUris.length === 0) return { ok: true, included: false, indexed: true };
 
-    const { stored, removed } = await removeItemsFromList(repository, rkey, new Set(matchingUris));
+    const { stored, removed } = await removeItemsFromList(
+      repository,
+      rkey,
+      new Set(matchingUris),
+      existing,
+    );
     const indexed = removed === 0 ? true : await waitAndExpireList(uri, stored.cid, repo);
     return { ok: true, included: false, indexed };
   } catch (err) {

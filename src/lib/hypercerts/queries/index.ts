@@ -121,6 +121,7 @@ export {
   getWork,
   listActivitiesPage,
   listLatestRecords,
+  listOwnActivities,
   listProjectActivitiesPage,
   listProjectsPage,
   type NetworkCounts,

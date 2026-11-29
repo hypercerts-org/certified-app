@@ -9,7 +9,7 @@ import { DEFAULT_ORG_QUALITY, type NetworkFeedEntry } from "@/lib/feed-grouping"
 import type { Page } from "@/lib/hypercerts/views";
 import { logError } from "@/lib/log";
 import { signInHref } from "@/lib/validate";
-import { getNetworkFeed, getTrustedEvaluators } from "@/lib/views-service";
+import { getNetworkFeed, getTrustedEvaluatorDids, getTrustedEvaluators } from "@/lib/views-service";
 
 // The network feed. The page renders its frame at once and hands the client
 // three promises it waits on where they are shown: the viewer (the header's
@@ -42,14 +42,13 @@ async function loadViewer(): Promise<FeedViewer | null> {
 /** The first page for the default filters; null when the service fails (the client retries). */
 async function loadFirstPage(
   viewer: Promise<FeedViewer | null>,
-  evaluatorsPromise: ReturnType<typeof getTrustedEvaluators>,
 ): Promise<Page<NetworkFeedEntry> | null> {
-  const [v, evaluators] = await Promise.all([viewer, evaluatorsPromise]);
+  const [v, trustedEvaluators] = await Promise.all([viewer, getTrustedEvaluatorDids()]);
   if (!v) return null;
   try {
     return await getNetworkFeed({
       viewerDid: v.viewerDid,
-      trustedEvaluators: evaluators.map((e) => e.did),
+      trustedEvaluators,
       organizationQuality: DEFAULT_ORG_QUALITY,
     });
   } catch (err) {
@@ -73,11 +72,7 @@ export default function FeedPage() {
       <Suspense fallback={null}>
         <SignedInOnly />
       </Suspense>
-      <NetworkFeed
-        viewer={viewer}
-        evaluators={evaluators}
-        firstPage={loadFirstPage(viewer, evaluators)}
-      />
+      <NetworkFeed viewer={viewer} evaluators={evaluators} firstPage={loadFirstPage(viewer)} />
     </>
   );
 }

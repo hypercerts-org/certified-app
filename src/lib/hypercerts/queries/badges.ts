@@ -24,20 +24,19 @@ import {
 import { actorCards } from "./actors";
 import {
   type AtUri,
-  activityHrefOf,
   api,
   type BadgeAwardView,
   chunks,
   type Did,
   notFound,
   PEOPLE_PAGE,
-  projectHrefOf,
   publicData,
   read,
   withHandles,
   withHandlesIn,
 } from "./client";
 import { resolveListItems } from "./lists";
+import { resolveRecordTitles } from "./work";
 
 // Badges
 //
@@ -319,22 +318,12 @@ export async function getAwardedBadges(
   const recordUris = [
     ...new Set(cards.flatMap(({ subject }) => (subject.startsWith("at://") ? subject : []))),
   ];
-  const [actors, records] = await Promise.all([
-    actorCards(dids),
-    recordUris.length > 0 ? resolveListItems(recordUris) : [],
-  ]);
-  const recordsByUri = new Map(records.map((item) => [item.uri, item]));
+  const [actors, records] = await Promise.all([actorCards(dids), resolveRecordTitles(recordUris)]);
   const recipientOf = (subject: string): BadgeRecipient | null => {
     const actor = actors.get(subject);
     if (actor) return { kind: "account", actor };
-    const item = recordsByUri.get(subject);
-    if (item?.kind === "project") {
-      return { kind: "record", title: item.project.title, href: projectHrefOf(item.project) };
-    }
-    if (item?.kind === "activity") {
-      return { kind: "record", title: item.activity.title, href: activityHrefOf(item.uri) };
-    }
-    return null;
+    const record = records.get(subject);
+    return record ? { kind: "record", title: record.title, href: record.href } : null;
   };
   const badges = cards.flatMap(({ card, subject }): AwardedBadge[] => {
     const recipient = recipientOf(subject);

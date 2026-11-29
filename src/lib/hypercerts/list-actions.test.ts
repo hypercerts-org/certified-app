@@ -193,9 +193,12 @@ describe("addListItems & removeListItems", () => {
       unresolved: ["not-a-valid-entry"],
       wrongKind: ["@alice.bsky.social", `at://${OTHER}/org.hypercerts.collection/p1`],
     });
-    expect(mocks.addItemsToList).toHaveBeenCalledWith(FAKE_REPO, "list1", [
-      { uri: `at://${OTHER}/org.hypercerts.claim.activity/a1`, cid: "bafyact" },
-    ]);
+    expect(mocks.addItemsToList).toHaveBeenCalledWith(
+      FAKE_REPO,
+      "list1",
+      [{ uri: `at://${OTHER}/org.hypercerts.claim.activity/a1`, cid: "bafyact" }],
+      expect.objectContaining({ cid: "bafylist" }),
+    );
   });
 
   it("writes nothing when no line fits the list", async () => {
@@ -296,9 +299,12 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
         include: true,
       }),
     ).toEqual({ ok: true, included: true, indexed: true });
-    expect(mocks.addItemsToList).toHaveBeenCalledWith(FAKE_REPO, "list1", [
-      { uri: activityUri, cid: "bafyact" },
-    ]);
+    expect(mocks.addItemsToList).toHaveBeenCalledWith(
+      FAKE_REPO,
+      "list1",
+      [{ uri: activityUri, cid: "bafyact" }],
+      expect.objectContaining({ cid: "bafylist" }),
+    );
 
     FAKE_REPO.getRecord.mockResolvedValueOnce({
       cid: "bafylist",
@@ -315,6 +321,7 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
       FAKE_REPO,
       "list1",
       new Set([activityUri]),
+      expect.objectContaining({ cid: "bafylist" }),
     );
   });
 

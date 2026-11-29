@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   connection: vi.fn(async () => {}),
   getUser: vi.fn(),
   getActingAs: vi.fn(),
-  getTrustedEvaluators: vi.fn(),
+  getTrustedEvaluatorDids: vi.fn(),
   getNetworkFeed: vi.fn(),
   logError: vi.fn(),
 }));
@@ -31,7 +31,7 @@ vi.mock("@/lib/auth/dal", () => ({
 vi.mock("@/lib/acting-as", () => ({ getActingAs: mocks.getActingAs }));
 vi.mock("@/lib/views-service", () => ({
   FeedServiceError: MockFeedServiceError,
-  getTrustedEvaluators: mocks.getTrustedEvaluators,
+  getTrustedEvaluatorDids: mocks.getTrustedEvaluatorDids,
   getNetworkFeed: mocks.getNetworkFeed,
 }));
 vi.mock("@/lib/log", () => ({ logError: mocks.logError }));
@@ -47,7 +47,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.getUser.mockResolvedValue({ did: userDid });
   mocks.getActingAs.mockResolvedValue(orgDid);
-  mocks.getTrustedEvaluators.mockResolvedValue([{ did: evalA }, { did: evalB }]);
+  mocks.getTrustedEvaluatorDids.mockResolvedValue([evalA, evalB]);
   mocks.getNetworkFeed.mockResolvedValue({ items: [], cursor: null });
 });
 
