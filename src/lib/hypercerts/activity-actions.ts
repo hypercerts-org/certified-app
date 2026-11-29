@@ -18,7 +18,7 @@ import { getOAuthSession } from "@/lib/auth/dal";
 import { titleProblem } from "@/lib/form-rules";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
-import { mayPublish } from "@/lib/hypercerts/publish-access";
+import { isMember } from "@/lib/cgs";
 import { activityIndexed } from "@/lib/hypercerts/queries";
 import { sdkContext, type WriteFailure, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import { getDid } from "@/lib/identity";
@@ -144,7 +144,7 @@ export async function publishActivity(
   try {
     const session = await getOAuthSession();
     if (!session) return fail("signed-out");
-    if (!(await mayPublish(session, repo))) return fail("forbidden");
+    if (!(await isMember(session, repo))) return fail("forbidden");
 
     const rows = await contributorRows(draft);
     if (!rows.ok) return fail("invalid", rows.fields);

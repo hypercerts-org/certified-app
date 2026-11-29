@@ -9,7 +9,7 @@ import { updateTag } from "next/cache";
 import { getOAuthSession } from "@/lib/auth/dal";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
-import { mayPublish } from "@/lib/hypercerts/publish-access";
+import { isMember } from "@/lib/cgs";
 import { getIndexedActorLike } from "@/lib/hypercerts/queries";
 import { sdkContext, type WriteFailure, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import { logError } from "@/lib/log";
@@ -64,7 +64,7 @@ export async function likeRecord(input: { repo: string; subject: string }): Prom
     const session = await getOAuthSession();
     if (!session) return fail("signed-out", "like");
     asOrg = repo !== session.did;
-    if (!(await mayPublish(session, repo))) return fail("forbidden", "like", asOrg);
+    if (!(await isMember(session, repo))) return fail("forbidden", "like", asOrg);
 
     const existing = await getIndexedActorLike(repo, subject).catch((err) => {
       logError("[like] index check failed", err, { repo, subject });
@@ -113,7 +113,7 @@ export async function unlikeRecord(input: {
     const session = await getOAuthSession();
     if (!session) return fail("signed-out", "unlike");
     asOrg = repo !== session.did;
-    if (!(await mayPublish(session, repo))) return fail("forbidden", "unlike", asOrg);
+    if (!(await isMember(session, repo))) return fail("forbidden", "unlike", asOrg);
 
     const shown = await getIndexedActorLike(repo, subject).catch((err) => {
       logError("[unlike] index check failed", err, { repo, subject });

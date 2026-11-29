@@ -44,54 +44,49 @@ type ProfileActionFailure = {
 
 export type ProfileActionResult<T> = { ok: true; data: T } | ProfileActionFailure;
 
+const FAILURE_MESSAGES: Record<NonNullable<ProfileActionFailure["reason"]>, string> = {
+  "signed-out": "Sign in again to edit this profile.",
+  conflict: "This profile was changed somewhere else. Reload to see the latest version.",
+  forbidden: "You don't have permission to edit this profile.",
+  invalid: "Invalid profile update.",
+  unknown: "We couldn't confirm whether the change was saved. Reload to check.",
+  unavailable: "Couldn't save right now. Please try again.",
+};
+
 function mapError(err: unknown, label: string): ProfileActionFailure {
   if (err instanceof WriteError) {
-    switch (err.reason) {
-      case "conflict":
-        return {
-          ok: false,
-          reason: "conflict",
-          message: "This profile was changed somewhere else. Reload to see the latest version.",
-        };
-      case "forbidden":
-        return {
-          ok: false,
-          reason: "forbidden",
-          message: "You don't have permission to edit this profile.",
-        };
-      case "invalid":
-        return { ok: false, reason: "invalid", message: err.message };
-      case "unknown":
-        return {
-          ok: false,
-          reason: "unknown",
-          message: "We couldn't confirm whether the change was saved. Reload to check.",
-        };
-    }
-  }
-  const reason = writeFailure(err, `profile ${label}`);
-  if (reason === "unknown") {
     return {
       ok: false,
-      reason: "unknown",
-      message: "We couldn't confirm whether the change was saved. Reload to check.",
+      reason: err.reason,
+      message: err.reason === "invalid" ? err.message : FAILURE_MESSAGES[err.reason],
     };
   }
-  if (reason === "forbidden") {
+  const reason = writeFailure(err, `profile ${label}`);
+  return { ok: false, reason, message: FAILURE_MESSAGES[reason] };
+}
+
+async function requireEditableRepo(
+  repo: l.DidString,
+  signedOutMessage: string,
+): Promise<
+  | {
+      ok: true;
+      session: NonNullable<Awaited<ReturnType<typeof getOAuthSession>>>;
+      repository: NonNullable<Awaited<ReturnType<typeof editableRepository>>>;
+    }
+  | ProfileActionFailure
+> {
+  const session = await getOAuthSession();
+  if (!session) return { ok: false, reason: "signed-out", message: signedOutMessage };
+  const repository = await editableRepository(session, repo);
+  if (!repository) {
     return {
       ok: false,
       reason: "forbidden",
-      message: "You don't have permission to edit this profile.",
+      message: "Only the account itself and a group's admins and owners can edit this profile.",
     };
   }
-  if (reason === "invalid") {
-    return { ok: false, reason: "invalid", message: "Invalid profile update." };
-  }
-  return {
-    ok: false,
-    reason: "unavailable",
-    message: "Couldn't save right now. Please try again.",
-  };
+  return { ok: true, session, repository };
 }
 
 /** Updates one or more text/list fields on `app.certified.actor.profile/self`. */
@@ -126,20 +121,13 @@ export async function saveProfileField(input: {
   }
 
   try {
-    const session = await getOAuthSession();
-    if (!session) {
-      return { ok: false, reason: "signed-out", message: "Sign in again to edit this profile." };
-    }
-    const repository = await editableRepository(session, repo as l.DidString);
-    if (!repository) {
-      return {
-        ok: false,
-        reason: "forbidden",
-        message: "Only the account itself and a group's admins and owners can edit this profile.",
-      };
-    }
+    const access = await requireEditableRepo(
+      repo as l.DidString,
+      "Sign in again to edit this profile.",
+    );
+    if (!access.ok) return access;
 
-    const saved = await patchProfile(repository, patch, expectedCid);
+    const saved = await patchProfile(access.repository, patch, expectedCid);
     await waitForIndex(async () => (await getIndexedProfile(repo))?.cid === saved.cid, 5_000);
     updateTag(tags.actor(repo));
     updateTag(tags.explore());
@@ -175,18 +163,12 @@ export async function saveProfileMedia(
   const expectedCid = typeof expectedCidRaw === "string" && expectedCidRaw ? expectedCidRaw : null;
 
   try {
-    const session = await getOAuthSession();
-    if (!session) {
-      return { ok: false, reason: "signed-out", message: "Sign in again to update images." };
-    }
-    const repository = await editableRepository(session, repo as l.DidString);
-    if (!repository) {
-      return {
-        ok: false,
-        reason: "forbidden",
-        message: "Only the account itself and a group's admins and owners can edit this profile.",
-      };
-    }
+    const access = await requireEditableRepo(
+      repo as l.DidString,
+      "Sign in again to update images.",
+    );
+    if (!access.ok) return access;
+    const { session, repository } = access;
 
     let uploadedRef: Awaited<ReturnType<typeof uploadBlob>> | null = null;
     if (!remove) {
@@ -306,18 +288,12 @@ export async function saveOrganizationField(input: {
   }
 
   try {
-    const session = await getOAuthSession();
-    if (!session) {
-      return { ok: false, reason: "signed-out", message: "Sign in again to edit this profile." };
-    }
-    const repository = await editableRepository(session, repo as l.DidString);
-    if (!repository) {
-      return {
-        ok: false,
-        reason: "forbidden",
-        message: "Only the account itself and a group's admins and owners can edit this profile.",
-      };
-    }
+    const access = await requireEditableRepo(
+      repo as l.DidString,
+      "Sign in again to edit this profile.",
+    );
+    if (!access.ok) return access;
+    const { session, repository } = access;
 
     const orgPatch: OrganizationPatch = {
       legalName: patch.legalName,

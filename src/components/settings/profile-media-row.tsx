@@ -199,6 +199,33 @@ export function ProfileMediaRow({
   const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const submitMedia = async (file: File | null) => {
+    setBusy(file ? "upload" : "remove");
+    setError(null);
+    try {
+      const formData = new FormData();
+      formData.set("repo", repo);
+      formData.set("slot", slot);
+      formData.set("expectedCid", expectedCid ?? "");
+      if (file) formData.set("file", file);
+      else formData.set("remove", "true");
+
+      const result = await saveProfileMedia(formData).catch(() => ({
+        ok: false as const,
+        message: "We couldn't confirm whether the image change was saved. Reload to check.",
+      }));
+      if (!result.ok) {
+        setError(result.message);
+        return;
+      }
+      onChange({ cid: result.cid, url: file ? result.url : null });
+      toast.success(file ? updatedToast : removedToast);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const handleUpload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -209,51 +236,10 @@ export function ProfileMediaRow({
       setError(`Image must be under ${maxSize === MAX_LARGE_IMAGE ? "10 MB" : "5 MB"}.`);
       return;
     }
-
-    setBusy("upload");
-    setError(null);
-    try {
-      const formData = new FormData();
-      formData.set("repo", repo);
-      formData.set("slot", slot);
-      formData.set("expectedCid", expectedCid ?? "");
-      formData.set("file", file);
-
-      const result = await saveProfileMedia(formData);
-      if (!result.ok) {
-        setError(result.message);
-        return;
-      }
-      onChange({ cid: result.cid, url: result.url });
-      toast.success(updatedToast);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
-    } finally {
-      setBusy(null);
-    }
+    await submitMedia(file);
   };
 
-  const handleRemove = async () => {
-    setBusy("remove");
-    setError(null);
-    try {
-      const formData = new FormData();
-      formData.set("repo", repo);
-      formData.set("slot", slot);
-      formData.set("expectedCid", expectedCid ?? "");
-      formData.set("remove", "true");
-
-      const result = await saveProfileMedia(formData);
-      if (!result.ok) {
-        setError(result.message);
-        return;
-      }
-      onChange({ cid: result.cid, url: null });
-      toast.success(removedToast);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
-    } finally {
-      setBusy(null);
-    }
-  };
+  const handleRemove = () => submitMedia(null);
 
   return (
     <SettingsRow

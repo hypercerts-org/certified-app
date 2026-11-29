@@ -19,7 +19,7 @@ import { updateTag } from "next/cache";
 import { getOAuthSession } from "@/lib/auth/dal";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
-import { mayPublish } from "@/lib/hypercerts/publish-access";
+import { isMember } from "@/lib/cgs";
 import { getIndexedEntityFollow, getIndexedFollow } from "@/lib/hypercerts/queries";
 import { sdkContext, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import { collectionOf, didOf, type FollowRef } from "@/lib/hypercerts/views";
@@ -140,7 +140,7 @@ async function writer(
   if (repo === (kind === "account" ? target : didOf(target))) {
     return failure("invalid", action, { kind, asOrganization });
   }
-  if (!(await mayPublish(session, repo))) {
+  if (!(await isMember(session, repo))) {
     return failure("forbidden", action, { kind, asOrganization });
   }
   return {

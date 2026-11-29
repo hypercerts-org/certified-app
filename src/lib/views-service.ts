@@ -23,6 +23,7 @@ import {
   avatarUrl,
   type FeedLink,
   formatDate,
+  formatPeriod,
   imageUrl,
   type Page,
 } from "@/lib/hypercerts/views";
@@ -151,15 +152,6 @@ function resolveMediaUrl(did: string, raw: unknown): string | null {
     return imageUrl(did, { image: rec.blob }, "card");
   }
   return imageUrl(did, rec, "card");
-}
-
-function formatPeriod(startDate: string | null, endDate: string | null): string | null {
-  const start = startDate ? formatDate(startDate) : null;
-  const end = endDate ? formatDate(endDate) : null;
-  if (start && end) return start === end ? start : `${start} – ${end}`;
-  if (start) return `${start} (ongoing)`;
-  if (end) return `Until ${end}`;
-  return null;
 }
 
 function toActor(

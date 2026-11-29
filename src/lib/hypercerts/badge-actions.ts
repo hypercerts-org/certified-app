@@ -5,13 +5,13 @@
 // written with @hypercerts-org/sdk/badge (personal PDS, or CGS for an
 // organization). Each waits briefly for the index, then expires affected tags.
 
-import * as badgeDefinition from "@hypercerts-org/lexicon/app/certified/badge/definition";
 import { awardBadge, createBadgeDefinition, respondToBadgeAward } from "@hypercerts-org/sdk/badge";
 import { updateTag } from "next/cache";
 import { getOAuthSession } from "@/lib/auth/dal";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
-import { mayPublish } from "@/lib/hypercerts/publish-access";
+import { isMember } from "@/lib/cgs";
+import { stringFieldValidator } from "@/lib/form-rules";
 import {
   badgeAwardIndexed,
   badgeDefinitionIndexed,
@@ -21,7 +21,6 @@ import { resolveAwardSubject } from "@/lib/hypercerts/resolve-target";
 import { sdkContext, type WriteFailure, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import { collectionOf, didOf, safeUrl } from "@/lib/hypercerts/views";
 import { detectImageMime } from "@/lib/image-mime";
-import { fieldOf, lexiconValidator } from "@/lib/lexicon-fields";
 import { badgeHref } from "@/lib/routes";
 import { isAtUri, isDid } from "@/lib/validate";
 
@@ -46,10 +45,12 @@ export type AwardBadgeActionResult =
 const ALLOWED_ICON_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const MAX_ICON_BYTES = 1_048_576; // 1 MiB, per app.certified.badge.definition lexicon
 
+// Limits mirrored from @hypercerts-org/lexicon app.certified.badge.definition
+// (verified against the schema in src/lib/activity-rules.test.ts).
 const checkBadge = {
-  title: lexiconValidator(fieldOf(badgeDefinition.main.schema, "title")),
-  badgeType: lexiconValidator(fieldOf(badgeDefinition.main.schema, "badgeType")),
-  description: lexiconValidator(fieldOf(badgeDefinition.main.schema, "description")),
+  title: stringFieldValidator({ maxLength: 256 }),
+  badgeType: stringFieldValidator({ maxLength: 100 }),
+  description: stringFieldValidator({ optional: true, maxLength: 5000, maxGraphemes: 500 }),
 };
 
 const MESSAGES: Record<
@@ -110,7 +111,7 @@ export async function respondToBadge(
   try {
     const session = await getOAuthSession();
     if (!session) return fail("respond", "signed-out");
-    if (!(await mayPublish(session, repo))) return fail("respond", "forbidden");
+    if (!(await isMember(session, repo))) return fail("respond", "forbidden");
 
     await respondToBadgeAward(
       await sdkContext(session),
@@ -174,7 +175,7 @@ export async function createBadge(repo: string, formData: FormData): Promise<Cre
   try {
     const session = await getOAuthSession();
     if (!session) return fail("create", "signed-out");
-    if (!(await mayPublish(session, repo))) return fail("create", "forbidden");
+    if (!(await isMember(session, repo))) return fail("create", "forbidden");
 
     const created = await createBadgeDefinition(
       await sdkContext(session),
@@ -243,7 +244,7 @@ export async function awardBadgeToSubject(
   try {
     const session = await getOAuthSession();
     if (!session) return fail("award", "signed-out");
-    if (!(await mayPublish(session, repo))) return fail("award", "forbidden");
+    if (!(await isMember(session, repo))) return fail("award", "forbidden");
 
     const subject = await resolveAwardSubject(input.subject);
     if (!subject) {

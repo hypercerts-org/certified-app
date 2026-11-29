@@ -23,7 +23,10 @@ const {
 vi.mock("next/cache", () => ({ updateTag }));
 vi.mock("@hypercerts-org/sdk/social", () => ({ like, unlike }));
 vi.mock("@/lib/auth/dal", () => ({ getOAuthSession }));
-vi.mock("@/lib/hypercerts/publish-access", () => ({ mayPublish }));
+vi.mock("@/lib/cgs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/cgs")>()),
+  isMember: mayPublish,
+}));
 vi.mock("@/lib/hypercerts/queries", () => ({ getIndexedActorLike }));
 vi.mock("@/lib/hypercerts/sdk", () => ({
   sdkContext,

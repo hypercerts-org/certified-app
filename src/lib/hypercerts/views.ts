@@ -454,7 +454,7 @@ export function toActivityCard(activity: ActivityView): ActivityCard {
 }
 
 /** The work's dates, as the staging redesign words them. */
-function formatPeriod(start: unknown, end: unknown): string | null {
+export function formatPeriod(start: unknown, end: unknown): string | null {
   const from = formatDate(start);
   const to = formatDate(end);
   if (from && to) return from === to ? from : `${from} – ${to}`;
@@ -821,7 +821,7 @@ export function formatMoney(amount: string, currency: string | null): string {
       // Not a currency Intl knows: shown as a token.
     }
   }
-  const number = new Intl.NumberFormat("en", { maximumFractionDigits: 6 }).format(value);
+  const number = numberFormat.format(value);
   return currency ? `${number} ${currency}` : number;
 }
 

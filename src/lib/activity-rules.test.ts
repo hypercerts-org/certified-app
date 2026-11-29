@@ -1,3 +1,5 @@
+import type { l } from "@atproto/lex";
+import * as badgeDefinition from "@hypercerts-org/lexicon/app/certified/badge/definition";
 import * as activity from "@hypercerts-org/lexicon/org/hypercerts/claim/activity";
 import * as collection from "@hypercerts-org/lexicon/org/hypercerts/collection";
 import * as defs from "@hypercerts-org/lexicon/org/hypercerts/defs";
@@ -11,17 +13,42 @@ import {
   looksLikeHandle,
 } from "./activity-rules";
 import { characters, type StringFieldLimit } from "./form-rules";
-import { blobLimits, fieldOf, type LexSchema } from "./lexicon-fields";
 import { bannerLimits, checkProjectField, projectFieldLimits } from "./project-rules";
 
-function readLexiconStringLimit(schema: LexSchema): StringFieldLimit {
+type LexField = {
+  type: string;
+  options?: Record<string, unknown>;
+  validator?: LexField;
+  unwrap?: () => LexField;
+};
+
+function fieldOf<T>(schema: l.Validator<T>, key: Extract<keyof T, string>): LexField {
+  const field = (schema as { shape?: Record<string, LexField> }).shape?.[key];
+  if (!field) throw new Error(`Missing lexicon field ${key}`);
+  return field;
+}
+
+function unwrap(schema: LexField): LexField {
+  const inner = schema.type === "optional" ? schema.validator : schema.unwrap?.();
+  return inner ? unwrap(inner) : schema;
+}
+
+function readLexiconStringLimit(schema: LexField): StringFieldLimit {
   const optional = schema.type === "optional";
-  const inner = optional && schema.validator ? schema.validator : schema;
+  const inner = unwrap(schema);
   const { maxLength, maxGraphemes } = inner.options ?? {};
   return {
     ...(optional ? { optional: true } : {}),
     ...(typeof maxLength === "number" ? { maxLength } : {}),
     ...(typeof maxGraphemes === "number" ? { maxGraphemes } : {}),
+  };
+}
+
+function readLexiconBlobLimits(schema: LexField) {
+  const { accept, maxSize } = unwrap(schema).options ?? {};
+  return {
+    accept: Array.isArray(accept) ? accept.filter((t): t is string => typeof t === "string") : [],
+    maxSize: typeof maxSize === "number" ? maxSize : null,
   };
 }
 
@@ -62,14 +89,24 @@ describe("activity rules", () => {
       role: readLexiconStringLimit(fieldOf(activity.contributorRole.schema, "role")),
       share: readLexiconStringLimit(fieldOf(activity.contributor.schema, "contributionWeight")),
     });
-    expect(imageLimits).toEqual(blobLimits(fieldOf(defs.smallImage.schema, "image")));
+    expect(imageLimits).toEqual(readLexiconBlobLimits(fieldOf(defs.smallImage.schema, "image")));
 
     expect(projectFieldLimits).toEqual({
       title: readLexiconStringLimit(fieldOf(collection.main.schema, "title")),
       shortDescription: readLexiconStringLimit(fieldOf(collection.main.schema, "shortDescription")),
       description: readLexiconStringLimit(fieldOf(defs.descriptionString.schema, "value")),
     });
-    expect(bannerLimits).toEqual(blobLimits(fieldOf(defs.largeImage.schema, "image")));
+    expect(bannerLimits).toEqual(readLexiconBlobLimits(fieldOf(defs.largeImage.schema, "image")));
+
+    expect({
+      title: readLexiconStringLimit(fieldOf(badgeDefinition.main.schema, "title")),
+      badgeType: readLexiconStringLimit(fieldOf(badgeDefinition.main.schema, "badgeType")),
+      description: readLexiconStringLimit(fieldOf(badgeDefinition.main.schema, "description")),
+    }).toEqual({
+      title: { maxLength: 256 },
+      badgeType: { maxLength: 100 },
+      description: { optional: true, maxLength: 5000, maxGraphemes: 500 },
+    });
 
     expect(checkField.shortDescription({ value: "a".repeat(301) })).toBe(
       "Use at most 300 characters.",

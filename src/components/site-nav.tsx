@@ -163,10 +163,19 @@ export function Destinations({
 /** The top bar's account menu (and, on phones, its sheet). */
 export function HeaderAccountMenus({ account }: { account: Account }) {
   const [newGroupOpen, setNewGroupOpen] = useState(false);
+  const switchTo = useSwitchActingAs(account);
   return (
     <>
-      <DesktopAccountMenu account={account} onNewGroup={() => setNewGroupOpen(true)} />
-      <PhoneAccountMenu account={account} onNewGroup={() => setNewGroupOpen(true)} />
+      <DesktopAccountMenu
+        account={account}
+        onSwitch={switchTo}
+        onNewGroup={() => setNewGroupOpen(true)}
+      />
+      <PhoneAccountMenu
+        account={account}
+        onSwitch={switchTo}
+        onNewGroup={() => setNewGroupOpen(true)}
+      />
       {newGroupOpen && (
         <NewGroupDialog
           pdsDomain={account.pdsDomain}
@@ -521,10 +530,16 @@ function AccountAvatar({ identity }: { identity: Identity }) {
   );
 }
 
-function DesktopAccountMenu({ account, onNewGroup }: { account: Account; onNewGroup: () => void }) {
+function DesktopAccountMenu({
+  account,
+  onSwitch,
+  onNewGroup,
+}: {
+  account: Account;
+  onSwitch: (target: Identity) => void;
+  onNewGroup: () => void;
+}) {
   const [open, setOpen] = useState(false);
-  // Here, not in the menu, which closes before the switch completes.
-  const switchTo = useSwitchActingAs(account);
   const identity = current(account);
   return (
     <Popover kind="navigation" open={open} onOpenChange={setOpen} className="desktop-only">
@@ -540,7 +555,7 @@ function DesktopAccountMenu({ account, onNewGroup }: { account: Account; onNewGr
           account={account}
           open={open}
           onNavigate={() => setOpen(false)}
-          onSwitch={switchTo}
+          onSwitch={onSwitch}
           onNewGroup={onNewGroup}
         />
       </PopoverContent>
@@ -548,9 +563,16 @@ function DesktopAccountMenu({ account, onNewGroup }: { account: Account; onNewGr
   );
 }
 
-function PhoneAccountMenu({ account, onNewGroup }: { account: Account; onNewGroup: () => void }) {
+function PhoneAccountMenu({
+  account,
+  onSwitch,
+  onNewGroup,
+}: {
+  account: Account;
+  onSwitch: (target: Identity) => void;
+  onNewGroup: () => void;
+}) {
   const [open, setOpen] = useState(false);
-  const switchTo = useSwitchActingAs(account);
   const identity = current(account);
   return (
     <>
@@ -570,7 +592,7 @@ function PhoneAccountMenu({ account, onNewGroup }: { account: Account; onNewGrou
           account={account}
           open={open}
           onNavigate={() => setOpen(false)}
-          onSwitch={switchTo}
+          onSwitch={onSwitch}
           onNewGroup={onNewGroup}
         />
       </BottomSheet>

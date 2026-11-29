@@ -16,7 +16,7 @@ import { updateTag } from "next/cache";
 import { getOAuthSession } from "@/lib/auth/dal";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
-import { mayPublish } from "@/lib/hypercerts/publish-access";
+import { isMember } from "@/lib/cgs";
 import {
   badgeAwardIndexed,
   getIndexedEndorsement,
@@ -114,7 +114,7 @@ async function writer(
   if (!session) return failure("signed-out", action);
   const asOrganization = repo !== session.did;
   if (repo === subject) return failure("invalid", action, { asOrganization });
-  if (!(await mayPublish(session, repo))) {
+  if (!(await isMember(session, repo))) {
     return failure("forbidden", action, { asOrganization });
   }
   return {
@@ -267,7 +267,7 @@ export async function endorseFromWorkspace(
     const session = await getOAuthSession();
     if (!session) return failure("signed-out", "endorse");
     asOrganization = repo !== session.did;
-    if (!(await mayPublish(session, repo))) {
+    if (!(await isMember(session, repo))) {
       return failure("forbidden", "endorse", { asOrganization });
     }
     const target = await resolveAccountDid(input.target);
@@ -327,7 +327,7 @@ export async function revokeEndorsement(
     const session = await getOAuthSession();
     if (!session) return failure("signed-out", "unendorse");
     asOrganization = repo !== session.did;
-    if (!(await mayPublish(session, repo))) {
+    if (!(await isMember(session, repo))) {
       return failure("forbidden", "unendorse", { asOrganization });
     }
     const repository = await repositoryFor(session, repo);

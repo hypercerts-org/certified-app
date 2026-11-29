@@ -8,25 +8,13 @@ import {
   type ActorCard,
   type Page,
   type Receipt,
-  toActivityCard,
   toActorCard,
-  toProjectCard,
   toReceipt,
   totalsByCurrency,
 } from "../views";
 import { actorCards } from "./actors";
-import {
-  type AtUri,
-  activityHrefOf,
-  api,
-  type Did,
-  fetchActivitiesByUris,
-  fetchCollectionsByUris,
-  projectHrefOf,
-  publicData,
-  read,
-  withHandles,
-} from "./client";
+import { type AtUri, api, type Did, publicData, read, withHandles } from "./client";
+import { resolveRecordTitles } from "./work";
 
 // with its accounts (sender, recipient, platform, recorder) and what it is
 // for resolved. Summaries page through the receipts (the API gives no
@@ -91,21 +79,11 @@ export async function listReceiptsPage(
     for (const p of [receipt.from, receipt.to]) if (p.kind === "account") dids.add(p.did);
     if (receipt.forUri) forUris.push(receipt.forUri);
   }
-  const subjects = new Map<string, { title: string; href: string }>();
-  const [collections, activities, actors, recorders] = await Promise.all([
-    fetchCollectionsByUris(forUris.filter((uri) => uri.includes("/org.hypercerts.collection/"))),
-    fetchActivitiesByUris(forUris.filter((uri) => uri.includes("/org.hypercerts.claim.activity/"))),
+  const [subjects, actors, recorders] = await Promise.all([
+    resolveRecordTitles(forUris),
     actorCards([...dids]),
     withHandles(receipts.map((r) => r.recorder)),
   ]);
-  for (const view of collections) {
-    const project = toProjectCard(view);
-    subjects.set(view.uri, { title: project.title, href: projectHrefOf(project) });
-  }
-  for (const view of activities) {
-    const activity = toActivityCard(view);
-    subjects.set(view.uri, { title: activity.title, href: activityHrefOf(activity.uri) });
-  }
 
   return {
     items: receipts.map(({ receipt }, i) => {

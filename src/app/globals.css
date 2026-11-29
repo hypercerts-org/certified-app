@@ -1625,7 +1625,8 @@ a.post-amount:hover {
   outline-offset: 2px;
 }
 
-.feed-layout {
+.feed-layout,
+.record-form-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-8);
@@ -3437,8 +3438,9 @@ a.attachment-title:hover {
   translate: 1px -1px;
 }
 
-/* A project's page: its details, with Follow at the top right. */
-.project-head {
+/* A project's or activity's title block and actions, side by side. */
+.project-head,
+.activity-head-top {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -3446,7 +3448,8 @@ a.attachment-title:hover {
   gap: var(--space-4) var(--space-8);
 }
 
-.project-head > .stack {
+.project-head > .stack,
+.activity-head-top > .stack {
   flex: 1 1 32rem;
   min-inline-size: 0;
 }
@@ -4124,13 +4127,6 @@ a.badge-title:hover {
   gap: var(--space-6);
 }
 
-.record-form-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-8);
-  align-items: start;
-}
-
 @container workspace (inline-size >= 52rem) {
   .record-form-columns {
     grid-template-columns: minmax(0, 40rem) minmax(0, 18rem);
@@ -4354,20 +4350,6 @@ a.badge-title:hover {
   align-items: center;
   gap: var(--space-2);
   min-block-size: 2.25rem;
-}
-
-/* An activity's title block and its actions, side by side above the picture. */
-.activity-head-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-4) var(--space-8);
-}
-
-.activity-head-top > .stack {
-  flex: 1 1 32rem;
-  min-inline-size: 0;
 }
 
 /* A stored value an edit form keeps as it is (record-form, KeptField). */

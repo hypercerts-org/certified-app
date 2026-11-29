@@ -11,7 +11,7 @@ import { updateTag } from "next/cache";
 import { getOAuthSession } from "@/lib/auth/dal";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
-import { mayPublish } from "@/lib/hypercerts/publish-access";
+import { isMember } from "@/lib/cgs";
 import { getIndexedList, getIndexedListsByType } from "@/lib/hypercerts/queries";
 import { parseTarget } from "@/lib/hypercerts/resolve-target";
 import { sdkContext, type WriteFailure, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
@@ -119,7 +119,7 @@ export async function createList(
   try {
     const session = await getOAuthSession();
     if (!session) return fail("signed-out", "create the list");
-    if (!(await mayPublish(session, repo))) return fail("forbidden", "create the list");
+    if (!(await isMember(session, repo))) return fail("forbidden", "create the list");
 
     const created = await createCollection(
       await sdkContext(session),
@@ -191,7 +191,7 @@ export async function editList(
   try {
     const session = await getOAuthSession();
     if (!session) return fail("signed-out", "update the list");
-    if (!(await mayPublish(session, repo))) return fail("forbidden", "update the list");
+    if (!(await isMember(session, repo))) return fail("forbidden", "update the list");
 
     const repository = await repositoryFor(session, repo);
     const saved = await updateListDetails(repository, rkey, { title, description });
@@ -244,7 +244,7 @@ export async function addListItems(
   try {
     const session = await getOAuthSession();
     if (!session) return fail("signed-out", "add items");
-    if (!(await mayPublish(session, repo))) return fail("forbidden", "add items");
+    if (!(await isMember(session, repo))) return fail("forbidden", "add items");
 
     const cleaned = [...new Set(rawLines.map((line) => line.trim()).filter(Boolean))];
     if (cleaned.length === 0) return fail("invalid", "add items", "Paste at least one item.");
@@ -304,7 +304,7 @@ export async function removeListItems(
   try {
     const session = await getOAuthSession();
     if (!session) return fail("signed-out", "remove items");
-    if (!(await mayPublish(session, repo))) return fail("forbidden", "remove items");
+    if (!(await isMember(session, repo))) return fail("forbidden", "remove items");
 
     const repository = await repositoryFor(session, repo);
     const { stored, removed } = await removeItemsFromList(repository, rkey, new Set(uris));
@@ -326,7 +326,7 @@ export async function deleteList(repo: string, rkey: string): Promise<DeleteList
   try {
     const session = await getOAuthSession();
     if (!session) return fail("signed-out", "delete the list");
-    if (!(await mayPublish(session, repo))) return fail("forbidden", "delete the list");
+    if (!(await isMember(session, repo))) return fail("forbidden", "delete the list");
 
     const repository = await repositoryFor(session, repo);
     await deleteCollectionRecord(repository, rkey);
@@ -380,7 +380,7 @@ export async function getListsForItem(
   try {
     const session = await getOAuthSession();
     if (!session) return fail("signed-out", "load lists");
-    if (!(await mayPublish(session, repo))) return fail("forbidden", "load lists");
+    if (!(await isMember(session, repo))) return fail("forbidden", "load lists");
 
     const lists = await getIndexedListsByType(repo, collectionType);
     return {
@@ -422,7 +422,7 @@ export async function setListMembership(
   try {
     const session = await getOAuthSession();
     if (!session) return fail("signed-out", "update the list");
-    if (!(await mayPublish(session, repo))) return fail("forbidden", "update the list");
+    if (!(await isMember(session, repo))) return fail("forbidden", "update the list");
 
     const repository = await repositoryFor(session, repo);
     const uri = listUri(repo, rkey);
@@ -488,7 +488,7 @@ export async function createListWithItem(
   try {
     const session = await getOAuthSession();
     if (!session) return fail("signed-out", "create the list");
-    if (!(await mayPublish(session, repo))) return fail("forbidden", "create the list");
+    if (!(await isMember(session, repo))) return fail("forbidden", "create the list");
 
     const target = await resolveTargetForList(
       input.kind,
