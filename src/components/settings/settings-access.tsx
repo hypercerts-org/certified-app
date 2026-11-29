@@ -2,7 +2,7 @@ import type { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { Button, Text } from "@hypercerts-org/ui-react";
 import { notFound, redirect, unstable_rethrow } from "next/navigation";
-import { cache } from "react";
+import { cache, type ReactNode } from "react";
 import { actorHref } from "@/components/cards";
 import { PageHeader } from "@/components/page-title";
 import { SignInAgain } from "@/components/sign-out-form";
@@ -47,6 +47,32 @@ export type PersonalAccess =
   | { status: "signed-out" }
   | { status: "expired" }
   | { status: "unavailable" };
+
+/**
+ * Lightweight layout gate for `/settings/*`: checks app session + cached
+ * memberships without restoring OAuth tokens, so sidebar prefetches and
+ * non-PDS tabs (`/settings/appearance`, `/settings/groups`) never pay an OAuth
+ * restore or lock. Leaf pages that touch PDS/CGS call `requirePersonalSettings`.
+ */
+export const personalSettingsLayoutAccess = cache(
+  async (): Promise<
+    { status: "ok"; user: User } | { status: "self-group"; did: string } | { status: "signed-out" }
+  > => {
+    const user = await getUser();
+    if (!user) return { status: "signed-out" };
+    const memberships = await getMemberships().catch((err) => {
+      unstable_rethrow(err);
+      if (!(err instanceof SessionUnavailableError)) {
+        logError("[settings] memberships failed", err);
+      }
+      return null;
+    });
+    if (Array.isArray(memberships) && memberships.some((m) => m.groupDid === user.did)) {
+      return { status: "self-group", did: user.did };
+    }
+    return { status: "ok", user };
+  },
+);
 
 /**
  * Access decision for `/settings/*`, cached per request so layout and leaf
@@ -94,13 +120,15 @@ export const personalSettingsAccess = cache(async (): Promise<PersonalAccess> =>
 });
 
 /**
- * Gate for `/settings/*` leaf pages: redirects signed-out or self-owned-group
- * callers, and returns `null` when the layout already renders the expired or
- * unavailable state.
+ * Gate for `/settings/*` leaf pages that need a live OAuth session (PDS/CGS).
+ * Redirects signed-out or self-owned-group callers; returns `{ ok: false, fallback }`
+ * when the session is expired or temporarily unavailable.
  */
 export async function requirePersonalSettings(
   path = "/settings",
-): Promise<Extract<PersonalAccess, { status: "ok" }> | null> {
+): Promise<
+  (Extract<PersonalAccess, { status: "ok" }> & { ok: true }) | { ok: false; fallback: ReactNode }
+> {
   const access = await personalSettingsAccess();
   if (access.status === "signed-out") redirect(signInHref(path));
   if (access.status === "self-group") {
@@ -111,7 +139,28 @@ export async function requirePersonalSettings(
         : groupSettingsHref(access.did);
     redirect(groupTarget);
   }
-  return access.status === "ok" ? access : null;
+  if (access.status !== "ok") {
+    return { ok: false, fallback: <SettingsAccessFallback kind={access.status} path={path} /> };
+  }
+  return { ...access, ok: true };
+}
+
+/**
+ * Lightweight gate for `/settings/*` leaf pages that don't call PDS/CGS during
+ * SSR (Appearance, Groups, Bluesky sync): avoids restoring OAuth tokens.
+ */
+export async function requirePersonalPage(path = "/settings") {
+  const access = await personalSettingsLayoutAccess();
+  if (access.status === "signed-out") redirect(signInHref(path));
+  if (access.status === "self-group") {
+    const suffix = path === "/settings" ? "" : path.slice("/settings".length);
+    const groupTarget =
+      suffix === "/profile" || suffix === "/appearance" || suffix === "/bluesky-sync"
+        ? `${groupSettingsHref(access.did)}${suffix}`
+        : groupSettingsHref(access.did);
+    redirect(groupTarget);
+  }
+  return { user: access.user, pdsDomain: new URL(CERTIFIED_PDS_URL).hostname };
 }
 
 /** Reads the signed-in account's verified handle and PDS session email (best-effort). */
@@ -172,6 +221,60 @@ export type GroupAccess =
   | { status: "expired"; groupDid: l.DidString }
   | { status: "not-member"; groupDid: l.DidString }
   | { status: "unavailable"; groupDid: l.DidString };
+
+/**
+ * Lightweight layout gate for `/[actor]/settings/*`: checks app session +
+ * cached memberships without restoring OAuth tokens on sidebar prefetch.
+ * Leaf pages that touch PDS/CGS call `requireGroupSettings`.
+ */
+export const groupSettingsLayoutAccess = cache(
+  async (
+    groupDid: l.DidString,
+  ): Promise<
+    | {
+        status: "ok";
+        groupDid: l.DidString;
+        user: User;
+        role: Membership["role"];
+        isAdmin: boolean;
+        isSelfOwned: boolean;
+      }
+    | { status: "personal-account" }
+    | { status: "signed-out"; groupDid: l.DidString }
+    | { status: "expired"; groupDid: l.DidString }
+    | { status: "not-member"; groupDid: l.DidString }
+    | { status: "unavailable"; groupDid: l.DidString }
+  > => {
+    const user = await getUser();
+    if (!user) return { status: "signed-out", groupDid };
+    let memberships: Awaited<ReturnType<typeof getMemberships>>;
+    try {
+      memberships = await getMemberships();
+    } catch (err) {
+      unstable_rethrow(err);
+      if (!(err instanceof SessionUnavailableError)) {
+        logError("[group-settings] memberships failed", err, { groupDid });
+      }
+      return { status: "unavailable", groupDid };
+    }
+    if (memberships === "expired") return { status: "expired", groupDid };
+    const membership = Array.isArray(memberships)
+      ? memberships.find((m) => m.groupDid === groupDid)
+      : undefined;
+    const isSelfOwned = groupDid === user.did;
+    if (!membership) {
+      return isSelfOwned ? { status: "personal-account" } : { status: "not-member", groupDid };
+    }
+    return {
+      status: "ok",
+      groupDid,
+      user,
+      role: membership.role,
+      isAdmin: membership.role === "owner" || membership.role === "admin",
+      isSelfOwned,
+    };
+  },
+);
 
 /**
  * Access decision for `/[actor]/settings/*`, cached per request so the layout
@@ -235,18 +338,37 @@ export const groupSettingsAccess = cache(async (groupDid: l.DidString): Promise<
 });
 
 /**
- * Gate for `/[actor]/settings/*` leaf pages: verifies membership independently
- * of the layout (layouts never stop leaf data from rendering into a response).
+ * Gate for `/[actor]/settings/*` leaf pages that need a live OAuth session.
  */
 export async function requireGroupSettings(
   params: Promise<{ actor: string }>,
   subpath = "",
-): Promise<Extract<GroupAccess, { status: "ok" }> | null> {
+): Promise<
+  (Extract<GroupAccess, { status: "ok" }> & { ok: true }) | { ok: false; fallback: ReactNode }
+> {
   const groupDid = await resolveGroupParam((await params).actor);
+  const path = `${groupSettingsHref(groupDid)}${subpath}`;
   const access = await groupSettingsAccess(groupDid);
-  if (access.status === "signed-out") {
-    redirect(signInHref(`${groupSettingsHref(groupDid)}${subpath}`));
+  if (access.status === "signed-out") redirect(signInHref(path));
+  if (access.status === "personal-account") redirect("/settings");
+  if (access.status !== "ok") {
+    return {
+      ok: false,
+      fallback: <SettingsAccessFallback kind={access.status} path={path} groupDid={groupDid} />,
+    };
   }
+  return { ...access, ok: true };
+}
+
+/**
+ * Lightweight gate for `/[actor]/settings/*` leaf pages that don't need a live
+ * OAuth session during SSR (Appearance, Bluesky sync).
+ */
+export async function requireGroupPage(params: Promise<{ actor: string }>, subpath = "") {
+  const groupDid = await resolveGroupParam((await params).actor);
+  const path = `${groupSettingsHref(groupDid)}${subpath}`;
+  const access = await groupSettingsLayoutAccess(groupDid);
+  if (access.status === "signed-out") redirect(signInHref(path));
   if (access.status === "personal-account") redirect("/settings");
   return access.status === "ok" ? access : null;
 }

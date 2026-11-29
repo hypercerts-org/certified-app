@@ -1,17 +1,13 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BlueskySyncSection } from "@/components/settings/bluesky-sync-section";
-import {
-  requirePersonalSettings,
-  SettingsRowsSkeleton,
-} from "@/components/settings/settings-access";
+import { requirePersonalPage, SettingsRowsSkeleton } from "@/components/settings/settings-access";
 import { SettingsSection } from "@/components/settings/settings-frame";
 
 export const metadata: Metadata = { title: "Bluesky sync" };
 
 async function PersonalBlueskySync() {
-  const access = await requirePersonalSettings("/settings/bluesky-sync");
-  if (!access) return null;
+  const access = await requirePersonalPage("/settings/bluesky-sync");
   return (
     <SettingsSection>
       <BlueskySyncSection repoDid={access.user.did} allowExport />

@@ -2,7 +2,7 @@ import { ThumbsUp } from "lucide-react";
 import { Suspense } from "react";
 import { FollowingLists } from "@/components/follow-lists";
 import { PeopleList, PeopleListSkeleton } from "@/components/people-list";
-import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/profile-actions";
+import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/route-tabs";
 import {
   getEndorsements,
   getFollowCounts,

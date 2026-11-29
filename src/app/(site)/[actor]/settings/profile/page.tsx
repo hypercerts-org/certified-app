@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Profile" };
 
 async function GroupProfileSettings({ params }: { params: Promise<{ actor: string }> }) {
   const access = await requireGroupSettings(params, "/profile");
-  if (!access) return null;
+  if (!access.ok) return access.fallback;
 
   const { groupDid, session, isAdmin, isSelfOwned } = access;
   if (!isAdmin && !isSelfOwned) {

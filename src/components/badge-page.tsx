@@ -13,7 +13,7 @@ import { BadgeHolderList } from "@/components/badge-holders";
 import { BadgeIcon } from "@/components/badges";
 import { PageTitle } from "@/components/page-title";
 import { PeopleListSkeleton } from "@/components/people-list";
-import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/profile-actions";
+import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/route-tabs";
 import { formatCount } from "@/lib/format";
 import {
   didOfSegment,

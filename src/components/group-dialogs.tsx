@@ -74,10 +74,8 @@ export function NewGroupDialog({
 
   const close = () => {
     if (submitting || openingWorkspace) return;
-    const wasCreated = created !== null;
     setOpen(false);
     reset();
-    if (wasCreated) router.refresh();
   };
 
   const submit = async () => {
@@ -160,7 +158,6 @@ export function NewGroupDialog({
                   setOpen(false);
                   reset();
                   router.push(href);
-                  router.refresh();
                 }}
               >
                 Open workspace
@@ -291,7 +288,6 @@ export function NewGroupDialog({
 
 /** "Add member": invites an account into a group with member or admin role. */
 export function AddMemberDialog({ groupDid }: { groupDid: string }) {
-  const router = useRouter();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState("");
@@ -328,7 +324,6 @@ export function AddMemberDialog({ groupDid }: { groupDid: string }) {
       reset();
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
       toast("Member added");
-      router.refresh();
     } finally {
       setSubmitting(false);
     }
@@ -401,7 +396,6 @@ export function MemberActions({
   canChangeRole: boolean;
   canRemove: boolean;
 }) {
-  const router = useRouter();
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -425,7 +419,6 @@ export function MemberActions({
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
       toast(`${memberName} is now ${nextRole === "admin" ? "an admin" : "a member"}`);
-      router.refresh();
     });
   };
 
@@ -443,7 +436,6 @@ export function MemberActions({
       setConfirming(false);
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
       toast(`Removed ${memberName}`);
-      router.refresh();
     });
   };
 

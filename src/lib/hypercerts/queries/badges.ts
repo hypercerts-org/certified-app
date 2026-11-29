@@ -54,8 +54,12 @@ export type Badges = {
   more: boolean;
 };
 
-async function badgeAwards(did: string, response: "accepted" | "unanswered" | "rejected") {
-  const awards: BadgeAwardView[] = [];
+async function cachedBadgeCards(did: string, response: "accepted" | "unanswered" | "rejected") {
+  "use cache";
+  publicData(tags.badges(did));
+  const cards: BadgeCard[] = [];
+  const withRejected = response === "rejected";
+  const now = Date.now();
   let cursor: string | undefined;
   for (let page = 0; page < BADGE_PAGES; page++) {
     const out = await api.call(
@@ -63,11 +67,14 @@ async function badgeAwards(did: string, response: "accepted" | "unanswered" | "r
       { subjects: [did], responses: [response], limit: 100, cursor },
       read(),
     );
-    awards.push(...out.badgeAwards);
+    for (const award of out.badgeAwards) {
+      const card = toBadgeCard(award, now, withRejected ? { withRejected: true } : undefined);
+      if (card) cards.push(card);
+    }
     cursor = out.cursor;
-    if (!cursor) return { awards, more: false };
+    if (!cursor) return { cards, more: false };
   }
-  return { awards, more: true };
+  return { cards, more: true };
 }
 
 /** The badges awarded to `did`, each list in force first, then newest; expired last. */
@@ -76,19 +83,12 @@ export async function getBadges(did: string): Promise<Badges> {
   publicData(tags.badges(did));
 
   const [accepted, awaiting] = await Promise.all([
-    badgeAwards(did, "accepted"),
-    badgeAwards(did, "unanswered"),
+    cachedBadgeCards(did, "accepted"),
+    cachedBadgeCards(did, "unanswered"),
   ]);
-  const cards = async (awards: BadgeAwardView[]) =>
-    sortBadges(
-      await withHandlesIn(
-        awards.flatMap((award) => toBadgeCard(award) ?? []),
-        "issuer",
-      ),
-    );
   const [acceptedCards, awaitingCards] = await Promise.all([
-    cards(accepted.awards),
-    cards(awaiting.awards),
+    withHandlesIn(accepted.cards, "issuer").then(sortBadges),
+    withHandlesIn(awaiting.cards, "issuer").then(sortBadges),
   ]);
   return {
     accepted: acceptedCards,
@@ -99,30 +99,17 @@ export async function getBadges(did: string): Promise<Badges> {
 
 /** Count of accepted badges on `did`, without handle resolution or unanswered pagination. */
 export async function getAcceptedBadgeCount(did: string): Promise<number> {
-  "use cache";
-  publicData(tags.badges(did));
-
-  const { awards } = await badgeAwards(did, "accepted");
-  return awards.filter((award) => toBadgeCard(award) !== null).length;
+  return (await cachedBadgeCards(did, "accepted")).cards.length;
 }
 
 /** Count of unclaimed (awaiting response) badges on `did`, without handle resolution. */
 export async function getUnclaimedBadgeCount(did: string): Promise<number> {
-  "use cache";
-  publicData(tags.badges(did));
-
-  const { awards } = await badgeAwards(did, "unanswered");
-  return awards.filter((award) => toBadgeCard(award) !== null).length;
+  return (await cachedBadgeCards(did, "unanswered")).cards.length;
 }
 
 /** Count of rejected badges on `did`, without handle resolution. */
 export async function getRejectedBadgeCount(did: string): Promise<number> {
-  "use cache";
-  publicData(tags.badges(did));
-
-  const { awards } = await badgeAwards(did, "rejected");
-  const now = Date.now();
-  return awards.filter((award) => toBadgeCard(award, now, { withRejected: true }) !== null).length;
+  return (await cachedBadgeCards(did, "rejected")).cards.length;
 }
 
 /**
@@ -133,13 +120,8 @@ export async function getRejectedBadges(did: string): Promise<BadgeCard[]> {
   "use cache";
   publicData(tags.badges(did));
 
-  const { awards } = await badgeAwards(did, "rejected");
-  return sortBadges(
-    await withHandlesIn(
-      awards.flatMap((award) => toBadgeCard(award, Date.now(), { withRejected: true }) ?? []),
-      "issuer",
-    ),
-  );
+  const { cards } = await cachedBadgeCards(did, "rejected");
+  return sortBadges(await withHandlesIn(cards, "issuer"));
 }
 
 /** The badges awarded to record `uri` (a project, an activity), not rejected: in force first, then newest. */
@@ -204,6 +186,9 @@ export type ProjectBadge = BadgeCard & { project: ProjectCard };
 const PROJECT_BADGE_PAGES = 3;
 
 async function projectBadgeAwards(did: string) {
+  "use cache";
+  publicData(tags.badges(did));
+  cacheTag(tags.projects(did));
   const projects = new Map<string, ProjectCard>();
   let cursor: string | undefined;
   let more = false;

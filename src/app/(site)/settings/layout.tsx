@@ -3,10 +3,9 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
 import { actorHref } from "@/components/cards";
-import { ProfileTabs, ProfileTabsSkeleton } from "@/components/profile-actions";
+import { ProfileTabs, ProfileTabsSkeleton } from "@/components/route-tabs";
 import {
-  personalSettingsAccess,
-  SettingsAccessFallback,
+  personalSettingsLayoutAccess,
   SettingsRowsSkeleton,
 } from "@/components/settings/settings-access";
 import { SettingsHashRedirect } from "@/components/settings/settings-hash-redirect";
@@ -65,12 +64,9 @@ async function PersonalSettingsHeader({ did }: { did: string }) {
 }
 
 async function PersonalSettingsGate({ children }: { children: ReactNode }) {
-  const access = await personalSettingsAccess();
+  const access = await personalSettingsLayoutAccess();
   if (access.status === "signed-out") redirect(signInHref("/settings"));
   if (access.status === "self-group") redirect(groupSettingsHref(access.did));
-  if (access.status !== "ok") {
-    return <SettingsAccessFallback kind={access.status} path="/settings" />;
-  }
 
   return (
     <div className="page">

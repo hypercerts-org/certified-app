@@ -17,14 +17,18 @@ import {
   ResponsiveDialog,
 } from "@hypercerts-org/ui-react";
 import { Copy, ListPlus, Pencil, Trash2 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AddToListDialog } from "@/components/add-to-list-dialog";
 import { ComingSoonButton } from "@/components/coming-soon";
 import { LikeButton } from "@/components/like-button";
 import { copyToClipboard, ShareButton } from "@/components/profile-actions";
 import type { ListKind } from "@/lib/lists";
 import { signInHref } from "@/lib/validate";
+
+const AddToListDialog = dynamic(() =>
+  import("@/components/add-to-list-dialog").then((m) => m.AddToListDialog),
+);
 
 export function RecordMenu({
   uri,
@@ -112,7 +116,7 @@ export function RecordMenu({
           )}
         </MenuContent>
       </Menu>
-      {actor && (
+      {actor && listOpen && (
         <AddToListDialog
           open={listOpen}
           onClose={() => setListOpen(false)}

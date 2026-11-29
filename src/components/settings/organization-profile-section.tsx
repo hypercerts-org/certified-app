@@ -16,7 +16,6 @@ import {
 } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2, X } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { LocationField } from "@/components/location-picker";
@@ -92,7 +91,6 @@ export function OrganizationProfileSection({
   initialLocationName: string | null;
   onOrganizationCreated: () => void;
 }) {
-  const router = useRouter();
   const queryClient = useQueryClient();
   const [org, setOrg] = useState(initialOrganization);
   const [expanded, setExpanded] = useState(initialOrganization.exists || isGroup);
@@ -195,7 +193,6 @@ export function OrganizationProfileSection({
       setEditing(null);
       toast.success(successMessage);
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
-      router.refresh();
     } finally {
       setSaving(false);
     }

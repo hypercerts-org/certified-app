@@ -47,7 +47,6 @@ export function ImportAsGroupSection({
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
       toast(`@${res.handle || handle || did} is now a group`);
       router.push(groupSettingsHref(res.groupDid));
-      router.refresh();
       return { ok: true, status: "ok" };
     }
     return { ok: true, status: res.status, message: res.message };

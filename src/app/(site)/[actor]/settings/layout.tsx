@@ -4,9 +4,9 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
 import { actorHref, workspaceHref } from "@/components/cards";
-import { type ProfileTab, ProfileTabs, ProfileTabsSkeleton } from "@/components/profile-actions";
+import { type ProfileTab, ProfileTabs, ProfileTabsSkeleton } from "@/components/route-tabs";
 import {
-  groupSettingsAccess,
+  groupSettingsLayoutAccess,
   loadGroupIdentity,
   ROLE_PHRASE,
   resolveGroupParam,
@@ -64,7 +64,7 @@ async function GroupSettingsGate({
   // The tabs under the address this page was opened at (its DID, or its
   // handle), so the open tab shows as selected either way.
   const base = `/${address}/settings`;
-  const access = await groupSettingsAccess(groupDid);
+  const access = await groupSettingsLayoutAccess(groupDid);
 
   if (access.status === "signed-out") redirect(signInHref(base));
   if (access.status === "personal-account") redirect("/settings");

@@ -100,9 +100,11 @@ function SearchBox({
     setShortcut(/mac|iphone|ipad|ipod/i.test(platform) ? "⌘K" : "Ctrl K");
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        // Only handle when the sidebar search input is actually visible (>= 64rem).
+        if (!input.current || input.current.offsetParent === null) return;
         event.preventDefault();
-        input.current?.focus();
-        input.current?.select();
+        input.current.focus();
+        input.current.select();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -212,9 +214,25 @@ export function SidebarSearch() {
 /** On narrow screens (no sidebar): a search button in the header, opening the search in a dialog. */
 export function MobileSearchButton() {
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        // Only handle when the header button is visible (< 64rem, sidebar hidden).
+        if (!triggerRef.current || triggerRef.current.offsetParent === null) return;
+        event.preventDefault();
+        setOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
     <>
       <Button
+        ref={triggerRef}
         variant="ghost"
         size="icon"
         aria-label="Search Certified"

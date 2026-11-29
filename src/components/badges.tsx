@@ -13,7 +13,7 @@ import { actorHref, identityOf } from "@/components/actor";
 import { badgeHref, skeletonSlots } from "@/components/cards";
 import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
-import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/profile-actions";
+import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/route-tabs";
 import { ProjectRow, RecordRowSkeleton } from "@/components/records";
 import { formatCount } from "@/lib/format";
 import {

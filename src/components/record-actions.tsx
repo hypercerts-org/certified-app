@@ -66,12 +66,16 @@ export async function RecordActions({
   const [, , did, nsid, rkey] = uri.split("/");
   const kind = KINDS[nsid];
   if (!kind || !did || !rkey) return null;
-  const [actor, canEdit, counts] = await Promise.all([
-    getActingAs(),
+  const actorPromise = getActingAs();
+  const actorLikesPromise = actorPromise.then((a) =>
+    a ? getActorLikesForSubjects(a, [uri]) : ({} as Record<string, string | null>),
+  );
+  const [actor, canEdit, counts, actorLikes] = await Promise.all([
+    actorPromise,
     mayEditAccount(did),
     getLikeCounts([uri]),
+    actorLikesPromise,
   ]);
-  const actorLikes = actor ? await getActorLikesForSubjects(actor, [uri]) : {};
   return (
     <RecordMenu
       uri={uri}

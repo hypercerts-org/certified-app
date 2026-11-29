@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Activity log" };
 
 async function GroupActivityLog({ params }: { params: Promise<{ actor: string }> }) {
   const access = await requireGroupSettings(params, "/activity");
-  if (!access) return null;
+  if (!access.ok) return access.fallback;
 
   if (!access.isAdmin) {
     return (

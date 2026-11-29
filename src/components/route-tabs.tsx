@@ -1,0 +1,143 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
+import { IntentLink } from "@/components/intent-link";
+import { LinkPending } from "@/components/link-pending";
+
+export type ProfileTab = {
+  label: string;
+  href: string;
+  count?: string;
+  /** Other paths this tab is current on (Following under Followers). */
+  also?: string[];
+  /** Also current on the pages below it (a list under Lists). */
+  nested?: boolean;
+};
+
+/**
+ * Links styled as tabs, each its own URL, so they are navigation
+ * (aria-current), not an in-page tab list: the profile's pages, and
+ * (`variant="segmented"`) the two lists within one (Followers / Following).
+ */
+export function ProfileTabs({
+  label,
+  tabs,
+  variant = "tabs",
+}: {
+  label: string;
+  tabs: ProfileTab[];
+  variant?: "tabs" | "segmented";
+}) {
+  const pathname = decodeURIComponent(usePathname()).toLowerCase();
+  const current = (tab: ProfileTab) =>
+    [tab.href, ...(tab.also ?? [])].some((href) => href.toLowerCase() === pathname) ||
+    Boolean(tab.nested && pathname.startsWith(`${tab.href.toLowerCase()}/`));
+  const nav = useRef<HTMLElement>(null);
+  // On a narrow screen the row scrolls sideways: keep the current tab in view
+  // (opened from a link, a tab further along would be off-screen).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the page changes
+  useEffect(() => {
+    const row = nav.current;
+    const tab = row?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!row || !tab || row.scrollWidth <= row.clientWidth) return;
+    const start =
+      tab.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft;
+    const end = start + tab.offsetWidth;
+    if (start < row.scrollLeft) row.scrollLeft = start;
+    else if (end > row.scrollLeft + row.clientWidth) row.scrollLeft = end - row.clientWidth;
+  }, [pathname]);
+  return (
+    <nav
+      ref={nav}
+      aria-label={label}
+      className={variant === "tabs" ? "profile-tabs" : "segmented-links"}
+    >
+      {/* A tab's page loads when the pointer or focus is on it, not with
+          this one: eight tabs' worth of lists would compete with the page. */}
+      {tabs.map((tab) => (
+        <IntentLink
+          key={tab.href}
+          href={tab.href}
+          className={variant === "tabs" ? "profile-tab" : "segmented-link"}
+          aria-current={current(tab) ? "page" : undefined}
+        >
+          {tab.label}
+          {tab.count !== undefined && <span className="profile-tab-count">{tab.count}</span>}
+          <LinkPending />
+        </IntentLink>
+      ))}
+    </nav>
+  );
+}
+
+/**
+ * Segmented links while their page loads: the same control, with the labels
+ * (the current one marked) but no links yet, so it doesn't move or flicker.
+ */
+export function SegmentedLinksSkeleton({ labels, current }: { labels: string[]; current: string }) {
+  return (
+    <div className="segmented-links" aria-hidden>
+      {labels.map((label) => (
+        <span
+          key={label}
+          className="segmented-link"
+          aria-current={label === current ? "page" : undefined}
+        >
+          {label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+type RouteTabDef = {
+  readonly label: string;
+  readonly path: string;
+  readonly also?: readonly string[];
+  readonly nested?: boolean;
+};
+
+/**
+ * Tabs whose links are built from the URL's leading `baseSegments` segments
+ * (1 for `/[actor]`, 3 for `/[actor]/project/[rkey]` or `/[actor]/activity/[rkey]`).
+ * Reading `usePathname()` on the client lets clickable tabs render immediately
+ * in the App Shell before the server responds, and keeps their links in sync
+ * after `ProfileAddress` updates the URL via `history.replaceState`.
+ */
+export function RouteTabs({
+  label,
+  baseSegments,
+  tabs,
+}: {
+  label: string;
+  baseSegments: number;
+  tabs: readonly RouteTabDef[];
+}) {
+  const pathname = decodeURIComponent(usePathname());
+  const base = `/${pathname.split("/").filter(Boolean).slice(0, baseSegments).join("/")}`;
+  return (
+    <ProfileTabs
+      label={label}
+      tabs={tabs.map((tab) => ({
+        label: tab.label,
+        href: `${base}${tab.path}`,
+        also: tab.also?.map((sub) => `${base}${sub}`),
+        nested: tab.nested,
+      }))}
+    />
+  );
+}
+
+/** Tabs while their links load: the labels in place, no links yet. */
+export function ProfileTabsSkeleton({ labels }: { labels: string[] }) {
+  return (
+    <div className="profile-tabs" aria-hidden>
+      {labels.map((label) => (
+        <span key={label} className="profile-tab">
+          {label}
+        </span>
+      ))}
+    </div>
+  );
+}

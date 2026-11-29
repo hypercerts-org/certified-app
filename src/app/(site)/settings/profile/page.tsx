@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Profile" };
 
 async function PersonalProfileSettings() {
   const access = await requirePersonalSettings("/settings/profile");
-  if (!access) return null;
+  if (!access.ok) return access.fallback;
 
   const did = access.user.did as l.DidString;
   return (

@@ -5,10 +5,7 @@ import { Suspense } from "react";
 import { identityOf } from "@/components/actor";
 import { actorHref, workspaceHref } from "@/components/cards";
 import { ImportAsGroupSection } from "@/components/settings/import-as-group-section";
-import {
-  requirePersonalSettings,
-  SettingsRowsSkeleton,
-} from "@/components/settings/settings-access";
+import { requirePersonalPage, SettingsRowsSkeleton } from "@/components/settings/settings-access";
 import {
   SettingsAction,
   SettingsGroup,
@@ -25,8 +22,7 @@ import { groupSettingsHref } from "@/lib/routes";
 export const metadata: Metadata = { title: "Groups" };
 
 async function PersonalGroups() {
-  const access = await requirePersonalSettings("/settings/groups");
-  if (!access) return null;
+  const access = await requirePersonalPage("/settings/groups");
 
   const [actor, memberships] = await Promise.all([
     getActor(access.user.did).catch(() => null),

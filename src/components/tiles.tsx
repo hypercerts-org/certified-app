@@ -20,7 +20,7 @@ export async function ActivitiesTile({ did }: { did: string }) {
 }
 
 export async function ProjectsTile({ did }: { did: string }) {
-  const page = await listProjectsPage({ author: did });
+  const page = await listProjectsPage({ author: did, limit: 50 });
   return (
     <Tile title="Projects">
       {page.items.length === 0 ? (

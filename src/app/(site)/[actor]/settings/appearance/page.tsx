@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { requireGroupSettings, SettingsRowsSkeleton } from "@/components/settings/settings-access";
+import { requireGroupPage, SettingsRowsSkeleton } from "@/components/settings/settings-access";
 import { SettingsGroup, SettingsRow, SettingsSection } from "@/components/settings/settings-frame";
 import { ThemeModeControl } from "@/components/theme-control";
 import { groupSettingsHref } from "@/lib/routes";
@@ -9,7 +9,7 @@ import { groupSettingsHref } from "@/lib/routes";
 export const metadata: Metadata = { title: "Appearance" };
 
 async function GroupAppearance({ params }: { params: Promise<{ actor: string }> }) {
-  const access = await requireGroupSettings(params, "/appearance");
+  const access = await requireGroupPage(params, "/appearance");
   if (!access) return null;
   if (!access.isSelfOwned) redirect(groupSettingsHref(access.groupDid));
   return (

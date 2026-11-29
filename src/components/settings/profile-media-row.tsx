@@ -2,7 +2,6 @@
 
 import { Badge, ErrorMessage, Field, Input, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
 import { type ChangeEvent, type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { saveProfileMedia } from "@/lib/hypercerts/profile-actions";
@@ -195,7 +194,6 @@ export function ProfileMediaRow({
   onChange: (next: { cid: string | null; url: string | null }) => void;
   children: ReactNode;
 }) {
-  const router = useRouter();
   const queryClient = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
@@ -229,7 +227,6 @@ export function ProfileMediaRow({
       onChange({ cid: result.cid, url: result.url });
       toast.success(updatedToast);
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
-      router.refresh();
     } finally {
       setBusy(null);
     }
@@ -253,7 +250,6 @@ export function ProfileMediaRow({
       onChange({ cid: result.cid, url: null });
       toast.success(removedToast);
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
-      router.refresh();
     } finally {
       setBusy(null);
     }

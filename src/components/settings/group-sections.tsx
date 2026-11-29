@@ -114,7 +114,6 @@ export function GroupOwnershipSection({
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
       toast(`You are now the owner of ${groupName}`);
       setTransfer({ groupDid, pending: false });
-      router.refresh();
     } finally {
       setBusy(false);
     }
@@ -421,7 +420,6 @@ export function GroupStatusSection({
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
       toast(`${groupHandle ? `@${groupHandle}` : groupName} is now a regular account`);
       router.push(isSelfOwned ? "/settings" : "/workspace");
-      router.refresh();
     } finally {
       setDestroying(false);
     }

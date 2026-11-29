@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BlueskySyncSection } from "@/components/settings/bluesky-sync-section";
-import { requireGroupSettings, SettingsRowsSkeleton } from "@/components/settings/settings-access";
+import { requireGroupPage, SettingsRowsSkeleton } from "@/components/settings/settings-access";
 import { SettingsSection } from "@/components/settings/settings-frame";
 
 export const metadata: Metadata = { title: "Bluesky sync" };
 
 async function GroupBlueskySync({ params }: { params: Promise<{ actor: string }> }) {
-  const access = await requireGroupSettings(params, "/bluesky-sync");
+  const access = await requireGroupPage(params, "/bluesky-sync");
   if (!access) return null;
   return (
     <SettingsSection>

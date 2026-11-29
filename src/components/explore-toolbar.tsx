@@ -19,7 +19,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTransition } from "react";
 import { LinkPending } from "@/components/link-pending";
-import { ProfileTabsSkeleton } from "@/components/profile-actions";
+import { ProfileTabsSkeleton } from "@/components/route-tabs";
 import {
   type ExploreKind,
   type ExploreState,

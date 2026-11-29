@@ -13,7 +13,7 @@ import { AuthorLink } from "@/components/author-link";
 import { actorHref } from "@/components/cards";
 import { PageTitle } from "@/components/page-title";
 import { ViewablePicture } from "@/components/picture-viewer";
-import { ProfileTabsSkeleton, RouteTabs } from "@/components/profile-actions";
+import { ProfileTabsSkeleton, RouteTabs } from "@/components/route-tabs";
 import { RecordActions, RecordActionsFallback } from "@/components/record-actions";
 import { PartOf } from "@/components/record-context";
 import { RecordFacts, RecordFigures } from "@/components/record-rail";

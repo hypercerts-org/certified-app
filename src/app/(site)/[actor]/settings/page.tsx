@@ -23,7 +23,7 @@ import { SignOutForm } from "@/components/sign-out-form";
 
 async function GroupAccountSettings({ params }: { params: Promise<{ actor: string }> }) {
   const access = await requireGroupSettings(params);
-  if (!access) return null;
+  if (!access.ok) return access.fallback;
 
   const { groupDid, session, isAdmin, isSelfOwned, pdsDomain } = access;
   const [{ handle: groupHandle }, ownDetails] = await Promise.all([

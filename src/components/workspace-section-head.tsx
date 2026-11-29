@@ -1,6 +1,6 @@
 import { type ReactNode, Suspense } from "react";
 import { workspaceHref } from "@/components/cards";
-import { ProfileTabs, ProfileTabsSkeleton } from "@/components/profile-actions";
+import { ProfileTabs, ProfileTabsSkeleton } from "@/components/route-tabs";
 import { workspaceDid } from "@/components/workspace-access";
 import { WorkspaceTitle } from "@/components/workspace-nav";
 

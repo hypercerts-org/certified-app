@@ -13,7 +13,6 @@ import {
   Text,
 } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { queryKeys } from "@/lib/query-keys";
@@ -52,7 +51,6 @@ export function HandleRow({
   description?: string;
   onSave?: (handle: string) => Promise<SimpleResult>;
 }) {
-  const router = useRouter();
   const queryClient = useQueryClient();
   const domainFormId = useId();
   const [handle, setHandle] = useState(initialHandle);
@@ -99,7 +97,6 @@ export function HandleRow({
       setEditing(false);
       toast(`Handle updated to @${next}`);
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
-      router.refresh();
     } finally {
       setSaving(false);
     }
@@ -131,7 +128,6 @@ export function HandleRow({
       setDomainStep("done");
       toast(`Handle updated to @${normalizedDomain}`);
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
-      router.refresh();
     } finally {
       setVerifying(false);
     }

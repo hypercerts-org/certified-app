@@ -8,7 +8,6 @@ import {
   Checkbox,
   ErrorMessage,
   Eyebrow,
-  IdentityLink,
   LoadMoreSentinel,
   ResponsiveDialog,
   Skeleton,
@@ -17,7 +16,7 @@ import {
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { AlertCircle, Filter, Inbox, Newspaper, RotateCcw } from "lucide-react";
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { actorHref, avatarOf, identityOf } from "@/components/actor";
+import { avatarOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
 import { Empty } from "@/components/empty";
 import { LikeScope, PostLikeButton } from "@/components/like-button";
@@ -31,6 +30,7 @@ import {
   ProfileFeedSkeleton,
   RecordText,
 } from "@/components/profile-feed";
+import { fetchJson } from "@/lib/query-keys";
 import {
   DEFAULT_ORG_QUALITY,
   FEED_KIND_GROUPS,
@@ -330,12 +330,6 @@ function EvaluatorRow({
           </span>
         }
       />
-      <IdentityLink
-        {...identityOf(evaluator)}
-        href={actorHref(evaluator)}
-        avatar={false}
-        className="visually-hidden"
-      />
     </li>
   );
 }
@@ -553,17 +547,13 @@ function FeedList({
       includeUnrated,
       kindsParam,
     ],
-    queryFn: async ({ pageParam, signal }) => {
-      const res = await fetch(buildUrl(pageParam as string | undefined), { signal });
-      if (!res.ok) throw new Error(`Couldn't load the feed (${res.status}).`);
-      return (await res.json()) as Page<NetworkFeedEntry>;
-    },
+    queryFn: ({ pageParam, signal }) =>
+      fetchJson<Page<NetworkFeedEntry>>(buildUrl(pageParam as string | undefined), { signal }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.cursor ?? undefined,
     initialData: isDefault && first ? { pages: [first], pageParams: [undefined] } : undefined,
     enabled: Boolean(v),
     staleTime: 60_000,
-    retry: 1,
   });
 
   const entries = useMemo(() => {

@@ -14,7 +14,7 @@ import { SignOutForm } from "@/components/sign-out-form";
 
 async function AccountSettings() {
   const access = await requirePersonalSettings("/settings");
-  if (!access) return null;
+  if (!access.ok) return access.fallback;
 
   const { user, session, pdsDomain } = access;
   const { handle, email, emailConfirmed } = await readPersonalAccountDetails(session, user.did);

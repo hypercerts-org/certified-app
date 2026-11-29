@@ -2,7 +2,6 @@
 
 import { Avatar, Field, Input, Text, Textarea } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { avatarOf } from "@/components/actor";
@@ -39,7 +38,6 @@ export function ProfileSettings({
   savedLocations: SavedPlace[];
   initialLocationName: string | null;
 }) {
-  const router = useRouter();
   const queryClient = useQueryClient();
   const [profile, setProfile] = useState(initialProfile);
   const [orgExists, setOrgExists] = useState(initialOrganization.exists);
@@ -97,7 +95,6 @@ export function ProfileSettings({
       setEditing(null);
       toast.success(successMessage);
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
-      router.refresh();
     } finally {
       setSaving(false);
     }

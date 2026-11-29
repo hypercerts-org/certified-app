@@ -62,6 +62,7 @@ export async function listActivitiesPage(options: {
 export async function listProjectsPage(options: {
   author: string;
   cursor?: string;
+  limit?: number;
 }): Promise<Page<ProjectCard>> {
   "use cache";
   publicData(tags.projects(options.author));
@@ -72,7 +73,7 @@ export async function listProjectsPage(options: {
       authors: [options.author as Did],
       types: ["project"],
       cursor: options.cursor,
-      limit: 10,
+      limit: options.limit ?? 10,
     },
     read(),
   );
