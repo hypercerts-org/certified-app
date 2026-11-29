@@ -2,7 +2,7 @@ import "server-only";
 
 import { cacheLife } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
-import { getBadges, getRecordBadges } from "@/lib/hypercerts/queries";
+import { getIssuerBadgesForSubject } from "@/lib/hypercerts/queries";
 import { didOf } from "@/lib/hypercerts/views";
 import { logError } from "@/lib/log";
 import gainforestIcon from "./icons/gainforest.png";
@@ -128,7 +128,7 @@ async function forProject(uri: string): Promise<(AlsoOnLink | null)[]> {
       if (own) return link("maearth", own);
       const organization = maearth.accounts[did];
       if (!organization) return null;
-      const badges = await getRecordBadges(uri);
+      const badges = await getIssuerBadgesForSubject(uri, APPS.maearth.did);
       const round3 = badges.some(
         (badge) => badge.issuer.did === APPS.maearth.did && badge.title === "Ma Earth Round 3",
       );
@@ -156,8 +156,8 @@ async function forAccount(did: string): Promise<(AlsoOnLink | null)[]> {
         : null;
     }),
     source("Good Market", async () => {
-      const { accepted, awaiting } = await getBadges(did);
-      const approved = [...accepted, ...awaiting].find(
+      const badges = await getIssuerBadgesForSubject(did, APPS.goodmarket.did);
+      const approved = badges.find(
         (badge) =>
           badge.issuer.did === APPS.goodmarket.did &&
           badge.title === "Good Market Approved" &&

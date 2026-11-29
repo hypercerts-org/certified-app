@@ -173,10 +173,10 @@ export async function importBlueskyFollows(
 
     if (importedDids.length > 0) {
       updateTag(tags.follows(repoDid));
-      updateTag(tags.actor(repoDid));
+      updateTag(tags.feed(repoDid));
       for (const subjectDid of importedDids) {
         updateTag(tags.follows(subjectDid));
-        updateTag(tags.actor(subjectDid));
+        updateTag(tags.feed(subjectDid));
       }
     }
     return { ok: true, imported: importedDids.length, failed: errors.length, errors };

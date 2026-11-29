@@ -146,6 +146,7 @@ describe("account actions (personal)", () => {
     );
     expect(mocks.updateTag.mock.calls.flat()).toEqual([
       `actor:${alice}`,
+      `identity:${alice}`,
       "handle:alice.certified.one",
       "explore",
     ]);
@@ -261,6 +262,7 @@ describe("account actions (group)", () => {
     expect(await updateGroupAccountHandle(group, "team.certified.one")).toEqual({ ok: true });
     expect(mocks.updateTag.mock.calls.flat()).toEqual([
       `actor:${group}`,
+      `identity:${group}`,
       "handle:team.certified.one",
       "explore",
     ]);
@@ -470,9 +472,9 @@ describe("bluesky sync actions", () => {
     // Both the acting account and the followed subject's caches are expired.
     expect(mocks.updateTag.mock.calls.flat()).toEqual([
       `follows:${group}`,
-      `actor:${group}`,
+      `feed:${group}`,
       `follows:${bob}`,
-      `actor:${bob}`,
+      `feed:${bob}`,
     ]);
   });
 

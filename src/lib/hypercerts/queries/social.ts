@@ -377,6 +377,29 @@ async function endorsementPage(
 }
 
 /**
+ * How many distinct accounts `did` endorses (first page, matching `listEndorsements`),
+ * without hydrating actor cards or handles.
+ */
+export async function getGivenEndorsementCount(
+  did: string,
+): Promise<{ count: number; more: boolean }> {
+  "use cache";
+  publicData(tags.endorsements(did));
+
+  const { badgeAwards, cursor } = await api.call(
+    app.certified.badge.listBadgeAwards,
+    { authors: [did as Did], badgeTypes: ["endorsement"], limit: PEOPLE_PAGE },
+    read(),
+  );
+  const subjects = new Set(
+    badgeAwards
+      .map((award) => awardSubject(award.record.subject))
+      .filter((subject): subject is string => Boolean(subject?.startsWith("did:"))),
+  );
+  return { count: subjects.size, more: Boolean(cursor) };
+}
+
+/**
  * The distinct accounts that endorsed `did`, most recent first, from its
  * latest endorsements: for the header's "Endorsed by" line.
  */

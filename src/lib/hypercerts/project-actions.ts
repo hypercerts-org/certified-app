@@ -129,7 +129,7 @@ export async function publishProject(
     // its profile feed, and Explore's lists.
     updateTag(tags.projects(repo));
     updateTag(tags.activities(repo));
-    updateTag(tags.actor(repo));
+    updateTag(tags.feed(repo));
     updateTag(tags.explore());
     if (draft.location?.kind === "new") updateTag(tags.locations(repo));
     const [, , , , rkey] = created.uri.split("/");

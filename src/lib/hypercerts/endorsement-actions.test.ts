@@ -120,9 +120,9 @@ describe("endorse", () => {
     expect(mocks.updateTag.mock.calls.flat()).toEqual([
       `badges:${USER}`,
       `endorsements:${USER}`,
-      `actor:${USER}`,
+      `feed:${USER}`,
       `endorsements:${SUBJECT}`,
-      `actor:${SUBJECT}`,
+      `feed:${SUBJECT}`,
     ]);
   });
 
@@ -232,9 +232,9 @@ describe("unendorse", () => {
     expect(mocks.updateTag.mock.calls.flat()).toEqual([
       `badges:${USER}`,
       `endorsements:${USER}`,
-      `actor:${USER}`,
+      `feed:${USER}`,
       `endorsements:${SUBJECT}`,
-      `actor:${SUBJECT}`,
+      `feed:${SUBJECT}`,
     ]);
   });
 

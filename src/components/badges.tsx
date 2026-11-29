@@ -16,10 +16,14 @@ import { IntentLink } from "@/components/intent-link";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/profile-actions";
 import { ProjectRow, RecordRowSkeleton } from "@/components/records";
 import {
+  getAcceptedBadgeCount,
   getBadges,
+  getIssuedBadgeCount,
   getIssuedBadges,
+  getProjectBadgeCount,
   getProjectBadges,
   getRecordBadges,
+  getUnclaimedBadgeCount,
   type IssuedBadge,
   type ProjectBadge,
 } from "@/lib/hypercerts/queries";
@@ -252,23 +256,64 @@ export async function ProfileBadges({
   which: Which;
 }) {
   const { actor, base } = await profileActor(params);
-  const [received, issued, projects] = await Promise.all([
-    getBadges(actor.did),
-    getIssuedBadges(actor.did),
-    getProjectBadges(actor.did),
-  ]);
-  const counts: Record<Which, number> = {
-    accepted: received.accepted.length,
-    awaiting: received.awaiting.length,
-    projects: projects.badges.length,
-    issued: issued.badges.length,
-  };
+  let acceptedBadges: BadgeCard[] = [];
+  let awaitingBadges: BadgeCard[] = [];
+  let issuedBadges: IssuedBadge[] = [];
+  let projectBadges: ProjectBadge[] = [];
+  let counts: Record<Which, number>;
+  let more = false;
+
+  if (which === "issued") {
+    const [acceptedCount, awaitingCount, issued, projectCount] = await Promise.all([
+      getAcceptedBadgeCount(actor.did),
+      getUnclaimedBadgeCount(actor.did),
+      getIssuedBadges(actor.did),
+      getProjectBadgeCount(actor.did),
+    ]);
+    issuedBadges = issued.badges;
+    more = issued.more;
+    counts = {
+      accepted: acceptedCount,
+      awaiting: awaitingCount,
+      projects: projectCount,
+      issued: issued.badges.length,
+    };
+  } else if (which === "projects") {
+    const [acceptedCount, awaitingCount, issuedCount, projects] = await Promise.all([
+      getAcceptedBadgeCount(actor.did),
+      getUnclaimedBadgeCount(actor.did),
+      getIssuedBadgeCount(actor.did),
+      getProjectBadges(actor.did),
+    ]);
+    projectBadges = projects.badges;
+    more = projects.more;
+    counts = {
+      accepted: acceptedCount,
+      awaiting: awaitingCount,
+      projects: projects.badges.length,
+      issued: issuedCount.count,
+    };
+  } else {
+    const [received, issuedCount, projectCount] = await Promise.all([
+      getBadges(actor.did),
+      getIssuedBadgeCount(actor.did),
+      getProjectBadgeCount(actor.did),
+    ]);
+    acceptedBadges = received.accepted;
+    awaitingBadges = received.awaiting;
+    more = received.more;
+    counts = {
+      accepted: received.accepted.length,
+      awaiting: received.awaiting.length,
+      projects: projectCount,
+      issued: issuedCount.count,
+    };
+  }
+
   // "For projects" only for an account whose projects hold a badge.
   const shown = (Object.keys(BADGE_TABS) as Which[]).filter(
     (key) => key !== "projects" || which === "projects" || counts.projects > 0,
   );
-  const more =
-    which === "issued" ? issued.more : which === "projects" ? projects.more : received.more;
   return (
     <div className="profile-list-page">
       <ProfileTabs
@@ -281,12 +326,12 @@ export async function ProfileBadges({
         }))}
       />
       {which === "issued" ? (
-        <IssuedBadgeList badges={issued.badges} />
+        <IssuedBadgeList badges={issuedBadges} />
       ) : which === "projects" ? (
-        <ProjectBadgeList badges={projects.badges} />
+        <ProjectBadgeList badges={projectBadges} />
       ) : (
         <BadgeList
-          badges={received[which]}
+          badges={which === "accepted" ? acceptedBadges : awaitingBadges}
           empty={which === "accepted" ? "No badges accepted yet" : "No badges awaiting a response"}
         />
       )}

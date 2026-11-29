@@ -141,7 +141,7 @@ function expire(actor: string, subject: string, definitions: (string | null | un
   for (const uri of new Set(definitions)) if (uri) updateTag(tags.badge(uri));
   for (const did of [actor, subject]) {
     updateTag(tags.endorsements(did));
-    updateTag(tags.actor(did));
+    updateTag(tags.feed(did));
   }
 }
 

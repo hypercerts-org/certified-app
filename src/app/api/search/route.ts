@@ -7,6 +7,7 @@ import {
   getActor,
 } from "@/lib/hypercerts/queries";
 import { nameOf } from "@/lib/hypercerts/views";
+import { getHandle } from "@/lib/identity";
 import { logError } from "@/lib/log";
 import { activityHref, actorHref, projectHref } from "@/lib/routes";
 import { safeUrl } from "@/lib/safe-url";
@@ -152,11 +153,11 @@ export async function GET(request: NextRequest) {
 
   const options = { query, sort: "newest", limit: SEARCH_CANDIDATES } as const;
   const [activities, projects, accounts, bluesky] = await Promise.all([
-    exploreActivities(options).catch((err) => {
+    exploreActivities({ ...options, resolveHandles: false }).catch((err) => {
       logError("[search] activities failed", err);
       return { items: [] };
     }),
-    exploreProjects(options).catch((err) => {
+    exploreProjects({ ...options, resolveHandles: false }).catch((err) => {
       logError("[search] projects failed", err);
       return { items: [] };
     }),
@@ -167,40 +168,56 @@ export async function GET(request: NextRequest) {
     fetchBlueskyActors("searchActors", query, ACCOUNT_CANDIDATES),
   ]);
 
+  const topActivities = rank(query, activities.items, (a) => ({
+    primary: a.title,
+    secondary: a.summary ?? "",
+  })).slice(0, SEARCH_GROUP_ROWS);
+  const topProjects = rank(query, projects.items, (p) => ({
+    primary: p.title,
+    secondary: p.summary ?? "",
+  })).slice(0, SEARCH_GROUP_ROWS);
+
+  // Only resolve handles for the rare kept row whose author has no displayName.
+  const unresolvedDids = [
+    ...new Set(
+      [...topActivities, ...topProjects]
+        .map((item) => item.author)
+        .filter((author) => !author.handle && author.displayName === author.did)
+        .map((author) => author.did),
+    ),
+  ];
+  const resolvedHandles = new Map<string, string | null>(
+    await Promise.all(
+      unresolvedDids.map(async (did) => [did, await getHandle(did).catch(() => null)] as const),
+    ),
+  );
+  const authorMeta = (author: { did: string; handle: string | null; displayName: string }) =>
+    nameOf({ ...author, handle: author.handle ?? resolvedHandles.get(author.did) ?? null });
+
   const results: SearchResults = {
     go: goRow(query),
-    activities: rank(query, activities.items, (a) => ({
-      primary: a.title,
-      secondary: a.summary ?? "",
-    }))
-      .slice(0, SEARCH_GROUP_ROWS)
-      .map(
-        (a): SearchRow => ({
-          id: a.uri,
-          kind: "activity",
-          href: activityHref(a.uri),
-          title: a.title,
-          meta: nameOf(a.author),
-          imageUrl: a.imageUrl,
-          round: false,
-        }),
-      ),
-    projects: rank(query, projects.items, (p) => ({
-      primary: p.title,
-      secondary: p.summary ?? "",
-    }))
-      .slice(0, SEARCH_GROUP_ROWS)
-      .map(
-        (p): SearchRow => ({
-          id: p.uri,
-          kind: "project",
-          href: projectHref(p),
-          title: p.title,
-          meta: nameOf(p.author),
-          imageUrl: p.imageUrl,
-          round: false,
-        }),
-      ),
+    activities: topActivities.map(
+      (a): SearchRow => ({
+        id: a.uri,
+        kind: "activity",
+        href: activityHref(a.uri),
+        title: a.title,
+        meta: authorMeta(a.author),
+        imageUrl: a.imageUrl,
+        round: false,
+      }),
+    ),
+    projects: topProjects.map(
+      (p): SearchRow => ({
+        id: p.uri,
+        kind: "project",
+        href: projectHref(p),
+        title: p.title,
+        meta: authorMeta(p.author),
+        imageUrl: p.imageUrl,
+        round: false,
+      }),
+    ),
     accounts: mergeAccounts(
       rank(query, accounts.items, (a) => ({
         primary: `${a.displayName} ${a.handle ?? ""}`,

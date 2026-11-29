@@ -95,7 +95,7 @@ describe("respondToBadge", () => {
     expect(mocks.updateTag.mock.calls.flat()).toEqual([
       `badges:${USER}`,
       `endorsements:${USER}`,
-      `actor:${USER}`,
+      `feed:${USER}`,
       `badge:${DEF_URI}`,
     ]);
   });

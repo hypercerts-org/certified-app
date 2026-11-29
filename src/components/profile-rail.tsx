@@ -10,13 +10,13 @@ import { LocationCard } from "@/components/location-card";
 import { type Stat, StatRow } from "@/components/stat-row";
 import { TileSlot } from "@/components/tile-slot";
 import {
+  getAcceptedBadgeCount,
   getActorPlace,
-  getBadges,
   getFundingSummary,
-  getIssuedBadges,
+  getGivenEndorsementCount,
+  getIssuedBadgeCount,
+  getRecordCounts,
   hasFunding,
-  listEndorsements,
-  listLists,
 } from "@/lib/hypercerts/queries";
 import type { ActorDetail } from "@/lib/hypercerts/views";
 import { nameOf } from "@/lib/hypercerts/views";
@@ -32,38 +32,35 @@ const countLabel = (count: number, more: boolean) =>
  */
 async function Figures({ did, base }: { did: string; base: string }) {
   await connection(); // per visit: not in the cached page (profile layout)
-  const [given, { accepted }, issued, { lists, more: moreLists }, { received }] = await Promise.all(
-    [
-      listEndorsements(did, "given"),
-      getBadges(did),
-      getIssuedBadges(did),
-      listLists(did),
-      hasFunding(did),
-    ],
-  );
-  const endorsed = new Set(given.rows.map((row) => row.actor.did)).size;
+  const [endorsed, acceptedCount, issued, records, { received }] = await Promise.all([
+    getGivenEndorsementCount(did),
+    getAcceptedBadgeCount(did),
+    getIssuedBadgeCount(did),
+    getRecordCounts(did),
+    hasFunding(did),
+  ]);
   const stats: Stat[] = [];
-  if (endorsed > 0) {
+  if (endorsed.count > 0) {
     stats.push({
       label: "Endorses",
-      value: countLabel(endorsed, given.more),
+      value: countLabel(endorsed.count, endorsed.more),
       href: `${base}/endorsements/given`,
     });
   }
-  if (accepted.length > 0) {
-    stats.push({ label: "Badges", value: accepted.length, href: `${base}/badges` });
+  if (acceptedCount > 0) {
+    stats.push({ label: "Badges", value: acceptedCount, href: `${base}/badges` });
   }
-  if (issued.badges.length > 0) {
+  if (issued.count > 0) {
     stats.push({
       label: "Badges issued",
-      value: countLabel(issued.badges.length, issued.more),
+      value: countLabel(issued.count, issued.more),
       href: `${base}/badges/issued`,
     });
   }
-  if (lists.length > 0) {
+  if (records.lists.value > 0) {
     stats.push({
       label: "Lists",
-      value: countLabel(lists.length, moreLists),
+      value: countLabel(records.lists.value, records.lists.capped),
       href: `${base}/lists`,
     });
   }

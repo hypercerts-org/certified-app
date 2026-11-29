@@ -122,7 +122,7 @@ export async function respondToBadge(
     );
     updateTag(tags.badges(repo));
     updateTag(tags.endorsements(repo));
-    updateTag(tags.actor(repo));
+    updateTag(tags.feed(repo));
     if (input.badgeUri && isAtUri(input.badgeUri)) {
       updateTag(tags.badge(input.badgeUri));
       const owner = didOf(input.badgeUri);
@@ -189,7 +189,7 @@ export async function createBadge(repo: string, formData: FormData): Promise<Cre
     );
     const indexed = await waitForIndex(() => badgeDefinitionIndexed(created.uri));
     updateTag(tags.badges(repo));
-    updateTag(tags.actor(repo));
+    updateTag(tags.feed(repo));
     const rkey = created.uri.split("/").pop() ?? "";
     return {
       ok: true,
@@ -270,7 +270,7 @@ export async function awardBadgeToSubject(
     updateTag(tags.badge(input.definitionUri));
     updateTag(tags.badges(repo));
     updateTag(tags.endorsements(repo));
-    updateTag(tags.actor(repo));
+    updateTag(tags.feed(repo));
     const definitionOwner = didOf(input.definitionUri);
     if (definitionOwner && definitionOwner !== repo) {
       updateTag(tags.badges(definitionOwner));
@@ -278,14 +278,14 @@ export async function awardBadgeToSubject(
     if ("did" in subject) {
       updateTag(tags.badges(subject.did));
       updateTag(tags.endorsements(subject.did));
-      updateTag(tags.actor(subject.did));
+      updateTag(tags.feed(subject.did));
     } else {
       updateTag(tags.badges(subject.uri));
       updateTag(tags.project(subject.uri));
       const owner = didOf(subject.uri);
       if (owner) {
         updateTag(tags.badges(owner));
-        updateTag(tags.actor(owner));
+        updateTag(tags.feed(owner));
       }
     }
     return { ok: true, uri: created.uri, indexed };

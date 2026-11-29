@@ -86,9 +86,9 @@ describe("follow", () => {
     );
     expect(mocks.updateTag.mock.calls.flat()).toEqual([
       `follows:${USER}`,
-      `actor:${USER}`,
+      `feed:${USER}`,
       `follows:${TARGET}`,
-      `actor:${TARGET}`,
+      `feed:${TARGET}`,
     ]);
   });
 
@@ -102,7 +102,7 @@ describe("follow", () => {
     );
     expect(mocks.updateTag.mock.calls.flat()).toEqual([
       `follows:${ORG}`,
-      `actor:${ORG}`,
+      `feed:${ORG}`,
       `project:${PROJECT_URI}`,
     ]);
   });

@@ -14,7 +14,12 @@ import { BadgeIcon } from "@/components/badges";
 import { PageTitle } from "@/components/page-title";
 import { PeopleListSkeleton } from "@/components/people-list";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/profile-actions";
-import { didOfSegment, getBadge, listBadgeHolders } from "@/lib/hypercerts/queries";
+import {
+  didOfSegment,
+  getBadge,
+  getBadgeHolderCount,
+  listBadgeHolders,
+} from "@/lib/hypercerts/queries";
 import type { BadgeDetail } from "@/lib/hypercerts/views";
 import { isRkey } from "@/lib/validate";
 
@@ -72,11 +77,14 @@ export async function BadgePage({ params, which }: { params: BadgeParams; which:
 /** Who holds the badge, by their response: Accepted, or Awaiting response. */
 async function Holders({ badge, base, which }: { badge: BadgeDetail; base: string; which: Which }) {
   await connection(); // per visit: not in the cached page
-  const [accepted, awaiting] = await Promise.all([
-    listBadgeHolders(badge.uri, "accepted", badge.allowedIssuers),
-    listBadgeHolders(badge.uri, "unanswered", badge.allowedIssuers),
+  const activeResponse = which === "accepted" ? "accepted" : "unanswered";
+  const otherResponse = which === "accepted" ? "unanswered" : "accepted";
+  const [shown, otherTotal] = await Promise.all([
+    listBadgeHolders(badge.uri, activeResponse, badge.allowedIssuers),
+    getBadgeHolderCount(badge.uri, otherResponse, badge.allowedIssuers),
   ]);
-  const shown = which === "accepted" ? accepted : awaiting;
+  const acceptedTotal = which === "accepted" ? shown.total : otherTotal;
+  const awaitingTotal = which === "accepted" ? otherTotal : shown.total;
   const count = (n: number) => (n > 0 ? numberFormat.format(n) : undefined);
   return (
     <div className="profile-list-page">
@@ -84,15 +92,15 @@ async function Holders({ badge, base, which }: { badge: BadgeDetail; base: strin
         label="Holders"
         variant="segmented"
         tabs={[
-          { label: "Accepted", href: base, count: count(accepted.total) },
-          { label: "Awaiting response", href: `${base}/awaiting`, count: count(awaiting.total) },
+          { label: "Accepted", href: base, count: count(acceptedTotal) },
+          { label: "Awaiting response", href: `${base}/awaiting`, count: count(awaitingTotal) },
         ]}
       />
       <BadgeHolderList
         // A new list per tab: each keeps its own pages.
         key={which}
         badge={badge.uri}
-        response={which === "accepted" ? "accepted" : "unanswered"}
+        response={activeResponse}
         initial={{ items: shown.items, cursor: shown.cursor }}
         empty={which === "accepted" ? "No holders yet" : "No holders awaiting a response"}
       />

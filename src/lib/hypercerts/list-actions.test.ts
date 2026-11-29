@@ -130,7 +130,7 @@ describe("createList", () => {
       { title: "Round 3", type: "list:certs", description: "Finalists" },
       { repo: ORG },
     );
-    expect(mocks.updateTag.mock.calls.flat()).toEqual([`projects:${ORG}`, `actor:${ORG}`]);
+    expect(mocks.updateTag.mock.calls.flat()).toEqual([`projects:${ORG}`, `feed:${ORG}`]);
   });
 
   it("maps Endorsements lists to list:endorsements", async () => {
@@ -154,7 +154,7 @@ describe("editList & deleteList", () => {
     expect(mocks.updateTag.mock.calls.flat()).toEqual([
       `list:${LIST_URI}`,
       `projects:${USER}`,
-      `actor:${USER}`,
+      `feed:${USER}`,
     ]);
   });
 
@@ -361,7 +361,7 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
     expect(mocks.updateTag.mock.calls.flat()).toEqual([
       `list:${LIST_URI}`,
       `projects:${USER}`,
-      `actor:${USER}`,
+      `feed:${USER}`,
     ]);
   });
 });

@@ -47,6 +47,7 @@ export async function exploreActivities(options: {
   sort: ExploreSort;
   cursor?: string;
   limit: number;
+  resolveHandles?: boolean;
 }): Promise<Page<ExploreActivity>> {
   "use cache";
   publicData(tags.explore());
@@ -64,11 +65,9 @@ export async function exploreActivities(options: {
       )
     : await api.call(org.hypercerts.claim.listActivities, params, read());
   const now = Date.now();
+  const mapped = activities.map((activity) => toExploreActivity(activity, now));
   return {
-    items: await withHandlesIn(
-      activities.map((activity) => toExploreActivity(activity, now)),
-      "author",
-    ),
+    items: options.resolveHandles === false ? mapped : await withHandlesIn(mapped, "author"),
     cursor: cursor ?? null,
   };
 }
@@ -78,6 +77,7 @@ export async function exploreProjects(options: {
   sort: ExploreSort;
   cursor?: string;
   limit: number;
+  resolveHandles?: boolean;
 }): Promise<Page<ExploreProject>> {
   "use cache";
   publicData(tags.explore());
@@ -96,11 +96,9 @@ export async function exploreProjects(options: {
       )
     : await api.call(org.hypercerts.collection.listCollections, params, read());
   const now = Date.now();
+  const mapped = collections.map((collection) => toExploreProject(collection, now));
   return {
-    items: await withHandlesIn(
-      collections.map((collection) => toExploreProject(collection, now)),
-      "author",
-    ),
+    items: options.resolveHandles === false ? mapped : await withHandlesIn(mapped, "author"),
     cursor: cursor ?? null,
   };
 }

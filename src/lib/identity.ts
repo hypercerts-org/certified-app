@@ -40,14 +40,14 @@ const resolver = createIdentityResolver({ fetch, handleResolver }) as AtprotoIde
 async function didDocument(did: string) {
   "use cache: remote";
   cacheLife("hours");
-  cacheTag(tags.actor(did));
+  cacheTag(tags.identity(did));
   return resolver.getDocumentFromDid(did as AtprotoDid, { noCache: true });
 }
 
 async function resolveHandle(did: string): Promise<string | null> {
   "use cache: remote";
   cacheLife("hours");
-  cacheTag(tags.actor(did));
+  cacheTag(tags.identity(did));
   // The handle the document claims, only if that handle points back to the
   // DID (as the resolver's own resolveFromDid checks it).
   const handle = extractNormalizedHandle(await didDocument(did));
@@ -64,7 +64,7 @@ async function resolveDidOf(handle: string): Promise<string | null> {
   cacheTag(tags.handle(handle));
   // Resolving a handle also checks that the DID claims it back.
   const { did, handle: verified } = await resolver.resolve(handle, { noCache: true });
-  if (verified !== "handle.invalid") cacheTag(tags.actor(did));
+  if (verified !== "handle.invalid") cacheTag(tags.identity(did));
   return verified === "handle.invalid" ? null : did;
 }
 
@@ -129,6 +129,6 @@ export async function getHandle(did: string): Promise<string | null> {
 export async function getPdsUrl(did: string): Promise<string> {
   "use cache: remote";
   cacheLife("hours");
-  cacheTag(tags.actor(did));
+  cacheTag(tags.identity(did));
   return extractPdsUrl(await didDocument(did)).origin;
 }

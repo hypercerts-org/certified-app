@@ -175,6 +175,19 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
   };
 }
 
+/** Whether record `uri` (a project or an activity) has any funding receipts. */
+export async function hasRecordFunding(uri: string): Promise<boolean> {
+  "use cache";
+  publicData(tags.funding(uri));
+
+  const { receipts } = await api.call(
+    org.hypercerts.funding.listReceipts,
+    { forUris: [uri as AtUri], limit: 1 },
+    read(),
+  );
+  return receipts.length > 0;
+}
+
 /** Whether an account received, gave or confirmed any funding: its profile's Funding tab. */
 export async function hasFunding(
   did: string,

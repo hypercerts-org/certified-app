@@ -5,6 +5,10 @@ export const tags = {
   /** Signed-in browser session read via `"use cache: private"` (`getUser()`). */
   session: () => "session",
   actor: (did: string) => `actor:${did}`,
+  /** Remote DID document, verified handle, and PDS URL (`src/lib/identity.ts`). */
+  identity: (did: string) => `identity:${did}`,
+  /** Chronological profile activity feed (`queries/profile-feed.ts`). */
+  feed: (did: string) => `feed:${did}`,
   handle: (handle: string) => `handle:${handle.toLowerCase()}`,
   activities: (author: string) => `activities:${author}`,
   projects: (author: string) => `projects:${author}`,

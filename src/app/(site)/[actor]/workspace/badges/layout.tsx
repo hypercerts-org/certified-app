@@ -5,10 +5,11 @@ import { workspaceDid } from "@/components/workspace-access";
 import { NewBadge } from "@/components/workspace-badges";
 import { WorkspaceSectionHead } from "@/components/workspace-section-head";
 import {
-  getAwardedBadges,
-  getBadges,
-  getRejectedBadges,
-  getYourBadges,
+  getAcceptedBadgeCount,
+  getAwardedBadgeCount,
+  getRejectedBadgeCount,
+  getUnclaimedBadgeCount,
+  getYourBadgeCount,
 } from "@/lib/hypercerts/queries";
 
 // Workspace → Badges: those others awarded the account (Received), those it
@@ -39,17 +40,14 @@ async function Tabs({ params }: { params: Promise<{ actor: string }> }) {
 }
 
 async function TabsWithCounts({ did, base }: { did: string; base: string }) {
-  const [received, rejected, awarded, yours] = await Promise.all([
-    getBadges(did),
-    getRejectedBadges(did),
-    getAwardedBadges(did),
-    getYourBadges(did),
+  const [accepted, unclaimed, rejected, awarded, yours] = await Promise.all([
+    getAcceptedBadgeCount(did),
+    getUnclaimedBadgeCount(did),
+    getRejectedBadgeCount(did),
+    getAwardedBadgeCount(did),
+    getYourBadgeCount(did),
   ]);
-  const counts = [
-    received.awaiting.length + received.accepted.length + rejected.length,
-    awarded.badges.length,
-    yours.length,
-  ];
+  const counts = [accepted + unclaimed + rejected, awarded, yours];
   return <ProfileTabs label="Badges" tabs={tabs(base, counts)} />;
 }
 

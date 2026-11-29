@@ -157,6 +157,8 @@ export async function createGroup(input: {
     }
 
     updateTag(tags.actor(registered.groupDid));
+    updateTag(tags.identity(registered.groupDid));
+    updateTag(tags.handle(registered.handle));
     updateTag(tags.explore());
     updateTag(tags.memberships(session.did));
     return {

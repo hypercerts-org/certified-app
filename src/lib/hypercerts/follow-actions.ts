@@ -64,14 +64,14 @@ const KINDS: Record<
     create: (context, did, repo) => followAccount(context, { subject: { did } }, repo),
     remove: (context, uri, repo) => unfollowAccount(context, { follow: { uri } }, repo),
     // Both accounts' follows (counts, lists, the button) and feeds.
-    expire: (actor, did) => [actor, did].flatMap((d) => [tags.follows(d), tags.actor(d)]),
+    expire: (actor, did) => [actor, did].flatMap((d) => [tags.follows(d), tags.feed(d)]),
   },
   project: {
     indexed: getIndexedEntityFollow,
     create: (context, uri, repo) => followEntity(context, { subject: { uri } }, repo),
     remove: (context, uri, repo) => unfollowEntity(context, { follow: { uri } }, repo),
     // The follower's follows (the button) and feed; the project's followers.
-    expire: (actor, uri) => [tags.follows(actor), tags.actor(actor), tags.project(uri)],
+    expire: (actor, uri) => [tags.follows(actor), tags.feed(actor), tags.project(uri)],
   },
 };
 

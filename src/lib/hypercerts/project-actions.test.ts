@@ -107,7 +107,7 @@ describe("publishProject", () => {
     expect(mocks.updateTag.mock.calls.flat()).toEqual([
       `projects:${ORG}`,
       `activities:${ORG}`,
-      `actor:${ORG}`,
+      `feed:${ORG}`,
       "explore",
       `locations:${ORG}`,
     ]);

@@ -87,7 +87,7 @@ async function feedSourcePage(
   cursor: string | undefined,
 ): Promise<{ events: FeedEvent[]; cursor: string | null }> {
   "use cache";
-  publicData(tags.actor(did));
+  publicData(tags.feed(did));
 
   const limit = FEED_SOURCE_PAGE;
   const author = [did as Did];
@@ -317,7 +317,7 @@ function coveredByProject(activity: ActivityCard, projects: ProjectCard[]): bool
 /** A page of an account's feed: rows, newest first, and where the next page starts. */
 export async function getProfileFeed(did: string, cursor?: string): Promise<Page<FeedRow>> {
   "use cache";
-  publicData(tags.actor(did));
+  publicData(tags.feed(did));
 
   const state: FeedState =
     decodeFeedCursor(cursor) ??

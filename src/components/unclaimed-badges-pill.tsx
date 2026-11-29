@@ -1,5 +1,5 @@
 import { unstable_rethrow } from "next/navigation";
-import { getBadges } from "@/lib/hypercerts/queries";
+import { getUnclaimedBadgeCount } from "@/lib/hypercerts/queries";
 import { logError } from "@/lib/log";
 
 /**
@@ -10,7 +10,7 @@ import { logError } from "@/lib/log";
 export async function UnclaimedBadgesPill({ did }: { did: string }) {
   let count = 0;
   try {
-    count = (await getBadges(did)).awaiting.length;
+    count = await getUnclaimedBadgeCount(did);
   } catch (err) {
     unstable_rethrow(err);
     logError("[badges] unclaimed nav count failed", err, { did });

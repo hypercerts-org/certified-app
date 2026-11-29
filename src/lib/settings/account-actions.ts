@@ -117,6 +117,7 @@ export async function updateOwnHandle(rawHandle: string): Promise<SimpleResult> 
     }
     await waitForIndex(async () => (await resolveHandleFresh(session.did)) === handle, 5_000);
     updateTag(tags.actor(session.did));
+    updateTag(tags.identity(session.did));
     updateTag(tags.handle(handle));
     updateTag(tags.explore());
     return { ok: true };
@@ -377,6 +378,7 @@ export async function updateGroupAccountHandle(
     if (!r.ok) return r;
     await waitForIndex(async () => (await resolveHandleFresh(groupDid)) === handle, 5_000);
     updateTag(tags.actor(groupDid));
+    updateTag(tags.identity(groupDid));
     updateTag(tags.handle(handle));
     updateTag(tags.explore());
     return { ok: true };

@@ -132,7 +132,7 @@ export async function createList(
     );
     const indexed = await waitForIndex(async () => (await getIndexedList(created.uri)) !== null);
     updateTag(tags.projects(repo));
-    updateTag(tags.actor(repo));
+    updateTag(tags.feed(repo));
     const rkey = created.uri.split("/").pop() ?? "";
     return { ok: true, href: `${workspaceHref(repo)}/lists/${rkey}`, indexed };
   } catch (err) {
@@ -145,7 +145,7 @@ async function waitAndExpireList(uri: string, cid: string, repo: string, expireA
   const indexed = await waitForIndex(async () => (await getIndexedList(uri))?.cid === cid);
   updateTag(tags.list(uri));
   updateTag(tags.projects(repo));
-  if (expireActor) updateTag(tags.actor(repo));
+  if (expireActor) updateTag(tags.feed(repo));
   return indexed;
 }
 
@@ -334,7 +334,7 @@ export async function deleteList(repo: string, rkey: string): Promise<DeleteList
     const indexed = await waitForIndex(async () => (await getIndexedList(uri)) === null);
     updateTag(tags.list(uri));
     updateTag(tags.projects(repo));
-    updateTag(tags.actor(repo));
+    updateTag(tags.feed(repo));
     return { ok: true, href: `${workspaceHref(repo)}/lists`, indexed };
   } catch (err) {
     const mapped = mapError(err, "delete list");
@@ -507,7 +507,7 @@ export async function createListWithItem(
     } catch (addErr) {
       updateTag(tags.list(created.uri));
       updateTag(tags.projects(repo));
-      updateTag(tags.actor(repo));
+      updateTag(tags.feed(repo));
       const mapped = mapError(addErr, "add initial list item");
       return fail(
         mapped.reason,
@@ -520,7 +520,7 @@ export async function createListWithItem(
     );
     updateTag(tags.list(created.uri));
     updateTag(tags.projects(repo));
-    updateTag(tags.actor(repo));
+    updateTag(tags.feed(repo));
     return {
       ok: true,
       list: { uri: created.uri, rkey, title, itemCount: 1, included: true },

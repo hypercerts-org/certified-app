@@ -149,6 +149,7 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
   if (isProject && !project) return [];
   const activityUris = project?.activityUris ?? [];
   const subjects = [uri, ...activityUris].slice(0, SUBJECTS) as AtUri[];
+  for (const subject of subjects) cacheTag(tags.badges(subject));
 
   const [activityViews, evaluations, measurements, attachments, awards, receipts] =
     await Promise.all([
