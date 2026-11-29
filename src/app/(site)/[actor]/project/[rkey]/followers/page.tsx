@@ -3,9 +3,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { PeopleList, PeopleListSkeleton } from "@/components/people-list";
 import { projectFrom } from "@/components/project-page";
+import { formatCount } from "@/lib/format";
 import { getProjectFollowers } from "@/lib/hypercerts/queries";
-
-const numberFormat = new Intl.NumberFormat("en");
 
 async function Followers({
   params,
@@ -19,7 +18,7 @@ async function Followers({
       <PeopleList page={{ ...page, more: false }} empty="No followers yet" />
       {page.more && (
         <Text size="body-sm" tone="muted">
-          Showing the latest {page.rows.length} of {numberFormat.format(page.total)}.
+          Showing the latest {page.rows.length} of {formatCount(page.total)}.
         </Text>
       )}
     </div>

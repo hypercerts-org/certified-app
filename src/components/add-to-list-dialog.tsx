@@ -14,19 +14,15 @@ import {
   Text,
 } from "@hypercerts-org/ui-react";
 import { Plus } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { skeletonSlots } from "@/components/cards";
 import type { ListMembershipRow } from "@/lib/hypercerts/list-actions";
 import * as listActions from "@/lib/hypercerts/list-actions";
-import type { ListKind } from "@/lib/lists";
+import { LIST_KINDS, type ListKind } from "@/lib/lists";
 
-const NOUN: Record<ListKind["label"], string> = {
-  Accounts: "account",
-  Activities: "activity",
-  Projects: "project",
-  Endorsements: "endorsement",
-};
+const nounOf = (kind: ListKind["label"]) =>
+  LIST_KINDS.find((k) => k.label === kind)?.noun ?? "item";
 
 export function AddToListDialog({
   open,
@@ -45,7 +41,6 @@ export function AddToListDialog({
   target: string;
   targetLabel: string;
 }) {
-  const newFormId = useId();
   const [lists, setLists] = useState<ListMembershipRow[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busyRkey, setBusyRkey] = useState<string | null>(null);
@@ -139,7 +134,7 @@ export function AddToListDialog({
     }
   };
 
-  const noun = NOUN[kind];
+  const noun = nounOf(kind);
 
   return (
     <ResponsiveDialog
@@ -192,7 +187,6 @@ export function AddToListDialog({
         )}
 
         <form
-          id={newFormId}
           className="add-to-list-create"
           noValidate
           onSubmit={(event) => {

@@ -35,7 +35,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { type ReactNode, Suspense, useId } from "react";
 import { ActorHandle, avatarOf, identityOf } from "@/components/actor";
-import { actorHref, workspaceHref } from "@/components/cards";
+import { actorHref, skeletonSlots, workspaceHref } from "@/components/cards";
 import { Empty } from "@/components/empty";
 import { AddMemberDialog, MemberActions, NewGroupDialog } from "@/components/group-dialogs";
 import { ActivityRow, ProjectRow, RecordRowSkeleton } from "@/components/records";
@@ -133,9 +133,8 @@ function Section({
 function RowsSkeleton({ rows }: { rows: number }) {
   return (
     <div className="overview-rows divided" aria-hidden>
-      {Array.from({ length: rows }, (_, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: identical placeholders
-        <RecordRowSkeleton key={i} />
+      {skeletonSlots(rows).map((slot) => (
+        <RecordRowSkeleton key={slot} />
       ))}
     </div>
   );
@@ -146,9 +145,8 @@ function StatsSkeleton({ title, stats, rows }: { title: string; stats: number; r
   return (
     <Section title={title}>
       <div className="stat-row" aria-hidden>
-        {Array.from({ length: stats }, (_, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: identical placeholders
-          <Skeleton key={i} variant="box" className="skeleton-stat" />
+        {skeletonSlots(stats).map((slot) => (
+          <Skeleton key={slot} variant="box" className="skeleton-stat" />
         ))}
       </div>
       <RowsSkeleton rows={rows} />
@@ -561,16 +559,16 @@ function AppsSection() {
               href={app.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="overview-row overview-row-link"
+              className="record-row record-row-linked"
             >
-              <span className="overview-thumb">
+              <span className="record-thumb">
                 <Image src={app.logo} alt="" width={32} height={32} />
               </span>
-              <span className="overview-row-text">
-                <span className="overview-row-title">{app.name}</span>
-                <span className="overview-row-meta">{app.tagline}</span>
+              <span className="record-row-text">
+                <span className="record-row-title">{app.name}</span>
+                <span className="record-row-meta">{app.tagline}</span>
               </span>
-              <ArrowUpRight size={16} aria-hidden className="overview-row-arrow" />
+              <ArrowUpRight size={16} aria-hidden className="record-row-arrow" />
               <span className="visually-hidden"> (opens in a new tab)</span>
             </a>
           </li>

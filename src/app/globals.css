@@ -473,7 +473,9 @@ button.menu-row:disabled:not([aria-current]) {
   inline-size: 14rem;
 }
 
-.settings-header-actions {
+.settings-header-actions,
+.settings-form-actions,
+.settings-inline-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -662,20 +664,6 @@ button.menu-row:disabled:not([aria-current]) {
   gap: var(--space-4);
   inline-size: 100%;
   max-inline-size: 32rem;
-}
-
-.settings-form-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.settings-inline-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
 }
 
 .settings-tag-list {
@@ -1125,89 +1113,11 @@ button.menu-row:disabled:not([aria-current]) {
   padding-block: var(--space-2);
 }
 
-/* An endorsement in an Overview list: the account and what kind of
-   endorsement, the date on the right (as on the Endorsements pages). */
-.overview-row-dated {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.overview-row-dated > :first-child {
-  min-inline-size: 0;
-}
-
 .overview-row-date {
   flex: none;
   color: var(--hc-text-muted);
   font-size: var(--hc-type-body-sm);
   white-space: nowrap;
-}
-
-.overview-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-block-size: 3.5rem;
-  padding: var(--space-2) var(--space-2);
-  border-radius: var(--hc-radius-control);
-  color: inherit;
-  text-decoration: none;
-}
-
-.overview-row-link:hover {
-  background: var(--hc-fill-subtle);
-}
-
-.overview-thumb {
-  display: grid;
-  flex: none;
-  place-items: center;
-  inline-size: 2.5rem;
-  block-size: 2.5rem;
-  overflow: hidden;
-  border-radius: var(--hc-radius-tag);
-  background: var(--hc-surface-tint);
-  color: var(--hc-text-muted);
-}
-
-.overview-thumb img {
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: cover;
-}
-
-.overview-row-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-inline-size: 0;
-}
-
-.overview-row-title {
-  overflow: hidden;
-  color: var(--hc-text-ink);
-  font-size: var(--hc-type-body);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.overview-row-meta {
-  overflow: hidden;
-  color: var(--hc-text-muted);
-  font-size: var(--hc-type-body-sm);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.overview-row-arrow {
-  flex: none;
-  color: var(--hc-text-muted);
-}
-
-.overview-row-link:hover .overview-row-arrow {
-  color: var(--hc-text-ink);
 }
 
 .overview-see-all {
@@ -2077,11 +1987,15 @@ a.post-amount:hover {
   list-style: none;
 }
 
-.people-row {
+.people-row,
+.overview-row-dated {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
+}
+
+.people-row {
   padding-block: var(--space-3);
 }
 
@@ -2106,7 +2020,8 @@ a.post-amount:hover {
   gap: var(--space-3);
 }
 
-.people-row > :first-child {
+.people-row > :first-child,
+.overview-row-dated > :first-child {
   min-inline-size: 0;
 }
 
@@ -3672,12 +3587,6 @@ a.badge-title:hover {
   max-inline-size: 36rem;
 }
 
-/* The Handle row's value while it is checked (profile rail): one line of text. */
-.skeleton-handle {
-  inline-size: min(12rem, 80%);
-  block-size: 1lh;
-}
-
 .skeleton-heading {
   inline-size: 9rem;
   block-size: 1.5rem;
@@ -3741,10 +3650,21 @@ a.badge-title:hover {
   margin-inline: calc(-1 * var(--space-2));
   padding: var(--space-2);
   border-radius: var(--hc-radius-control);
+  color: inherit;
+  text-decoration: none;
 }
 
 .record-row-linked:hover {
   background: var(--hc-fill-subtle);
+}
+
+.record-row-arrow {
+  flex: none;
+  color: var(--hc-text-muted);
+}
+
+.record-row-linked:hover .record-row-arrow {
+  color: var(--hc-text-ink);
 }
 
 .record-row-link {
@@ -3898,12 +3818,7 @@ a.badge-title:hover {
   max-inline-size: 20rem;
 }
 
-.skeleton-account-avatar {
-  inline-size: 2.5rem;
-  block-size: 2.5rem;
-  border-radius: 50%;
-}
-
+.skeleton-account-avatar,
 .skeleton-person-avatar {
   flex: none;
   inline-size: 2.5rem;

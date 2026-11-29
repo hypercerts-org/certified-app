@@ -14,6 +14,7 @@ import { BadgeIcon } from "@/components/badges";
 import { PageTitle } from "@/components/page-title";
 import { PeopleListSkeleton } from "@/components/people-list";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/profile-actions";
+import { formatCount } from "@/lib/format";
 import {
   didOfSegment,
   getBadge,
@@ -25,8 +26,6 @@ import { isRkey } from "@/lib/validate";
 
 export type BadgeParams = Promise<{ actor: string; rkey: string }>;
 type Which = "accepted" | "awaiting";
-
-const numberFormat = new Intl.NumberFormat("en");
 
 /** The badge at these params, or a 404. Shared with the pages' titles. */
 export async function badgeFrom(params: BadgeParams) {
@@ -85,7 +84,7 @@ async function Holders({ badge, base, which }: { badge: BadgeDetail; base: strin
   ]);
   const acceptedTotal = which === "accepted" ? shown.total : otherTotal;
   const awaitingTotal = which === "accepted" ? otherTotal : shown.total;
-  const count = (n: number) => (n > 0 ? numberFormat.format(n) : undefined);
+  const count = (n: number) => (n > 0 ? formatCount(n) : undefined);
   return (
     <div className="profile-list-page">
       <ProfileTabs

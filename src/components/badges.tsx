@@ -15,6 +15,7 @@ import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/profile-actions";
 import { ProjectRow, RecordRowSkeleton } from "@/components/records";
+import { formatCount } from "@/lib/format";
 import {
   getAcceptedBadgeCount,
   getBadges,
@@ -189,8 +190,7 @@ export function BadgeListSkeleton({ rows = 4 }: { rows?: number }) {
   );
 }
 
-const numberFormat = new Intl.NumberFormat("en");
-const holdersLabel = (n: number) => `${numberFormat.format(n)} ${n === 1 ? "holder" : "holders"}`;
+const holdersLabel = (n: number) => `${formatCount(n)} ${n === 1 ? "holder" : "holders"}`;
 
 /** The badges an account defined, as rows: with their description. */
 export function IssuedBadgeList({

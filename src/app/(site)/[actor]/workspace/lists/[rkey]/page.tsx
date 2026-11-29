@@ -10,8 +10,8 @@ import { ListItemsSkeleton } from "@/components/list-items";
 import { ManageListItems } from "@/components/manage-list-items";
 import { PageTitle } from "@/components/page-title";
 import { workspaceDid } from "@/components/workspace-access";
-import { LIST_KINDS } from "@/components/workspace-lists";
 import { getList, getListItems } from "@/lib/hypercerts/queries";
+import { LIST_KINDS } from "@/lib/lists";
 import { isRkey } from "@/lib/validate";
 
 export const metadata: Metadata = { title: "List", robots: { index: false } };

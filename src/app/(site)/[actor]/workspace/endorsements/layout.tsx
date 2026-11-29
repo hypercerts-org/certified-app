@@ -1,12 +1,11 @@
 import { EndorseSomeone } from "@/components/workspace-endorsements";
 import { WorkspaceTabbedLayout, type WorkspaceTabSpec } from "@/components/workspace-section-head";
+import { formatCount } from "@/lib/format";
 import { getEndorsements, listLists } from "@/lib/hypercerts/queries";
 
 // Workspace → Endorsements: received, given and the endorsement lists, each
 // its own page under the tab bar. Every count and row is public data about
 // the account, cached, so the tabs' links prefetch their pages.
-
-const numberFormat = new Intl.NumberFormat("en");
 
 const TABS: readonly WorkspaceTabSpec[] = [
   { label: "Received", path: "" },
@@ -19,13 +18,13 @@ async function loadCounts(did: string) {
     getEndorsements(did),
     listLists(did),
   ]);
-  const shown = numberFormat.format(receivedCount);
+  const shown = formatCount(receivedCount);
   return [
     // The API's totals, the numbers the profile and the Overview give,
     // with the hidden ones beside them.
-    hiddenCount > 0 ? `${shown} · ${numberFormat.format(hiddenCount)} hidden` : shown,
-    numberFormat.format(given),
-    numberFormat.format(lists.filter((list) => list.kind === "Endorsements").length),
+    hiddenCount > 0 ? `${shown} · ${formatCount(hiddenCount)} hidden` : shown,
+    formatCount(given),
+    formatCount(lists.filter((list) => list.kind === "Endorsements").length),
   ];
 }
 

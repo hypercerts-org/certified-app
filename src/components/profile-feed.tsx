@@ -18,12 +18,12 @@ import { IntentLink } from "@/components/intent-link";
 import { LikeScope, PostLikeButton } from "@/components/like-button";
 import { LoadMoreFooter } from "@/components/load-more-footer";
 import { activityMeta, projectMeta } from "@/components/records";
+import { formatCount } from "@/lib/format";
 import type { ActorCard, FeedLink, FeedRow, FeedTarget, Page } from "@/lib/hypercerts/views";
 import { useCursorPages } from "@/lib/use-cursor-pages";
 
-const numberFormat = new Intl.NumberFormat("en");
 const plural = (n: number, one: string, many: string) =>
-  `${numberFormat.format(n)} ${n === 1 ? one : many}`;
+  `${formatCount(n)} ${n === 1 ? one : many}`;
 
 export function Name({ actor }: { actor: ActorCard }) {
   return (
@@ -64,8 +64,7 @@ export function Names({
           {item}
         </span>
       ))}
-      {rest > 0 &&
-        ` and ${numberFormat.format(rest)} ${rest === 1 ? others.replace(/s$/, "") : others}`}
+      {rest > 0 && ` and ${formatCount(rest)} ${rest === 1 ? others.replace(/s$/, "") : others}`}
     </>
   );
 }

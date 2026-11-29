@@ -173,7 +173,7 @@ export function ExploreRowsSkeleton({ rows = 8, kind }: { rows?: number; kind: E
             <>
               <div className="skeleton-identity list-item-main">
                 <Skeleton variant="box" className="skeleton-person-avatar" />
-                <Skeleton variant="text" lines={2} className="overview-row-text" />
+                <Skeleton variant="text" lines={2} className="record-row-text" />
               </div>
               <Skeleton variant="line" className="explore-row-who-skeleton" />
             </>

@@ -20,6 +20,7 @@ import {
   useTransition,
 } from "react";
 import { toast } from "sonner";
+import { formatCount } from "@/lib/format";
 import * as likeActions from "@/lib/hypercerts/like-actions";
 import {
   type LikeEntry,
@@ -31,7 +32,6 @@ import { signInHref } from "@/lib/validate";
 
 export type { LikeEntry };
 
-const numberFormat = new Intl.NumberFormat("en");
 const BATCH_SIZE = 50;
 
 const lost = (action: "like" | "unlike") =>
@@ -138,7 +138,7 @@ export function LikeButton({
     });
   };
 
-  const countText = optimistic.count > 0 ? numberFormat.format(optimistic.count) : null;
+  const countText = optimistic.count > 0 ? formatCount(optimistic.count) : null;
   const label = liked ? "Unlike" : "Like";
 
   if (variant === "post") {

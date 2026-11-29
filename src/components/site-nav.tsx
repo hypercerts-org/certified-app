@@ -40,7 +40,7 @@ import { LinkPending } from "@/components/link-pending";
 import { SignInButton } from "@/components/sign-in-button";
 import { SignOutForm } from "@/components/sign-out-form";
 import { switchActingAs } from "@/lib/acting-as-actions";
-import { nameOf, type ProfileFields } from "@/lib/hypercerts/views";
+import { nameOf } from "@/lib/hypercerts/views";
 import { myOrganizationsQuery, queryKeys } from "@/lib/query-keys";
 import { groupSettingsHref } from "@/lib/routes";
 
@@ -50,7 +50,6 @@ const NewGroupDialog = dynamic(() =>
 
 /** The signed-in account, as the header shows it. */
 export type Account = Identity & {
-  profile: ProfileFields;
   /** The organization this browser acts as, or null for the account itself. */
   actingAs: Identity | null;
   /** Default domain for new group handles created from the account menu. */

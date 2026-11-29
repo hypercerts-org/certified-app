@@ -137,7 +137,6 @@ async function readAccount(): Promise<Account | null> {
     avatarUrl: actor?.avatarUrl ?? null,
     isOrganization: actor?.isOrganization,
     pdsDomain: new URL(CERTIFIED_PDS_URL).hostname,
-    profile: actor?.profile ?? { displayName: "", description: "" },
     actingAs:
       actingAs && actingAs !== user.did
         ? {

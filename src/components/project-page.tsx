@@ -18,6 +18,7 @@ import { RecordFacts, RecordFigures } from "@/components/record-rail";
 import { RichText } from "@/components/rich-text";
 import { TileSlot } from "@/components/tile-slot";
 import { getActingAs } from "@/lib/acting-as";
+import { formatCount } from "@/lib/format";
 import {
   didOfSegment,
   getEntityFollow,
@@ -29,8 +30,6 @@ import { leadOf } from "@/lib/rich-text";
 import { isRkey } from "@/lib/validate";
 
 export type ProjectParams = Promise<{ actor: string; rkey: string }>;
-
-const numberFormat = new Intl.NumberFormat("en");
 
 /**
  * The project these params name and its pages' base address; else a 404. As
@@ -57,7 +56,7 @@ async function FollowerCount({ uri }: { uri: string }) {
   if (total === 0) return null;
   return (
     <Text as="span" size="body-sm" tone="muted">
-      {numberFormat.format(total)} {total === 1 ? "follower" : "followers"}
+      {formatCount(total)} {total === 1 ? "follower" : "followers"}
     </Text>
   );
 }

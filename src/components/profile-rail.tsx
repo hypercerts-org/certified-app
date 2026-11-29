@@ -9,6 +9,7 @@ import { skeletonSlots } from "@/components/cards";
 import { LocationCard } from "@/components/location-card";
 import { type Stat, StatRow } from "@/components/stat-row";
 import { TileSlot } from "@/components/tile-slot";
+import { formatCount } from "@/lib/format";
 import {
   getAcceptedBadgeCount,
   getActorPlace,
@@ -21,9 +22,7 @@ import {
 import type { ActorDetail } from "@/lib/hypercerts/views";
 import { nameOf } from "@/lib/hypercerts/views";
 
-const numberFormat = new Intl.NumberFormat("en");
-const countLabel = (count: number, more: boolean) =>
-  `${numberFormat.format(count)}${more ? "+" : ""}`;
+const countLabel = (count: number, more: boolean) => `${formatCount(count)}${more ? "+" : ""}`;
 
 /**
  * The account's figures: the accounts it endorses, the badges it holds and

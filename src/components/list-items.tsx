@@ -111,7 +111,7 @@ export function ListItemsSkeleton({ rows = 6 }: { rows?: number }) {
         <div key={slot} className="list-item">
           <div className="skeleton-identity">
             <Skeleton variant="box" className="skeleton-person-avatar" />
-            <Skeleton variant="text" lines={2} className="overview-row-text" />
+            <Skeleton variant="text" lines={2} className="record-row-text" />
           </div>
         </div>
       ))}

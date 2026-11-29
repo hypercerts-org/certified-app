@@ -1,11 +1,10 @@
 import { WorkspaceTabbedLayout, type WorkspaceTabSpec } from "@/components/workspace-section-head";
+import { formatCount } from "@/lib/format";
 import { getFollowCounts } from "@/lib/hypercerts/queries";
 
 // Workspace → Followers: who follows the account, and whom it follows
 // (accounts and projects), each its own page under the tab bar. Following
 // counts both kinds, as the profile does.
-
-const numberFormat = new Intl.NumberFormat("en");
 
 const TABS: readonly WorkspaceTabSpec[] = [
   { label: "Followers", path: "" },
@@ -15,8 +14,8 @@ const TABS: readonly WorkspaceTabSpec[] = [
 async function loadCounts(did: string) {
   const counts = await getFollowCounts(did);
   return [
-    numberFormat.format(counts.followers),
-    `${numberFormat.format(counts.following)}${counts.followingMore ? "+" : ""}`,
+    formatCount(counts.followers),
+    `${formatCount(counts.following)}${counts.followingMore ? "+" : ""}`,
   ];
 }
 

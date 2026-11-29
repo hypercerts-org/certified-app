@@ -6,10 +6,9 @@ import { Suspense } from "react";
 import { skeletonSlots } from "@/components/cards";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/profile-actions";
 import { Ledger, type LedgerOmit } from "@/components/receipts";
+import { formatCount } from "@/lib/format";
 import { getFundingSummary, listReceiptsPage, type ReceiptFilter } from "@/lib/hypercerts/queries";
 import { profileActor } from "@/lib/profile-route";
-
-const numberFormat = new Intl.NumberFormat("en");
 
 function Stat({ value, label }: { value: string; label: string }) {
   return (
@@ -36,7 +35,7 @@ async function FundingStats({
   if (summary.gifts === 0) return null;
   const [main, ...others] = summary.totals;
   const plus = summary.capped ? "+" : "";
-  const count = (n: number) => `${numberFormat.format(n)}${plus}`;
+  const count = (n: number) => `${formatCount(n)}${plus}`;
   return (
     <div className="funding-stats">
       <Stat value={main ? `${main.amount}${plus}` : "—"} label={label} />

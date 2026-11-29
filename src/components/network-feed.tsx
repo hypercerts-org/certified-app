@@ -66,6 +66,13 @@ function setsEqual<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): boolean {
   return true;
 }
 
+function toggleInSet<T>(prev: ReadonlySet<T>, value: T): Set<T> {
+  const next = new Set(prev);
+  if (next.has(value)) next.delete(value);
+  else next.add(value);
+  return next;
+}
+
 function setDiffCount<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): number {
   let count = 0;
   for (const item of a) if (!b.has(item)) count++;
@@ -724,30 +731,15 @@ export function NetworkFeed({
   }, []);
 
   const toggleEvaluator = useCallback((did: string) => {
-    setExcluded((prev) => {
-      const next = new Set(prev);
-      if (next.has(did)) next.delete(did);
-      else next.add(did);
-      return next;
-    });
+    setExcluded((prev) => toggleInSet(prev, did));
   }, []);
 
   const toggleOrgTier = useCallback((tier: OrgQualityTier) => {
-    setOrgTiers((prev) => {
-      const next = new Set(prev);
-      if (next.has(tier)) next.delete(tier);
-      else next.add(tier);
-      return next;
-    });
+    setOrgTiers((prev) => toggleInSet(prev, tier));
   }, []);
 
   const toggleKindGroup = useCallback((id: FeedKindGroupId) => {
-    setKindGroups((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    setKindGroups((prev) => toggleInSet(prev, id));
   }, []);
 
   const filters: FeedFilters = {

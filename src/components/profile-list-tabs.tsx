@@ -10,11 +10,11 @@ import {
   listFollows,
   listProjectsFollowed,
 } from "@/lib/hypercerts/queries";
+import { formatCount } from "@/lib/format";
 import { profileActor } from "@/lib/profile-route";
 
-const numberFormat = new Intl.NumberFormat("en");
 /** A sub-tab's count, as the Badges tabs show theirs; none when there are none. */
-const tabCount = (n: number) => (n > 0 ? numberFormat.format(n) : undefined);
+const tabCount = (n: number) => (n > 0 ? formatCount(n) : undefined);
 
 async function EndorsementsContent({
   params,

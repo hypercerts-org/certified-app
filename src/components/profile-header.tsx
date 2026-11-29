@@ -13,10 +13,10 @@ import { AlsoOnRow } from "@/components/also-on";
 import { IntentLink } from "@/components/intent-link";
 import { PageTitle } from "@/components/page-title";
 import { OwnerActions, VisitorActions } from "@/components/profile-actions";
-import { ProfileDescription, ProfileName } from "@/components/profile-text";
 import { getActingAs } from "@/lib/acting-as";
 import { getAlsoOn } from "@/lib/also-on";
 import { getUser } from "@/lib/auth/dal";
+import { formatCount } from "@/lib/format";
 import {
   getActorPlace,
   getEndorsement,
@@ -207,9 +207,7 @@ export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: strin
         <Avatar {...avatarOf(actor)} size="lg" className="profile-avatar" />
         <div className="profile-identity">
           <PageTitle className="profile-name">
-            <span dir="auto">
-              <ProfileName did={actor.did} rendered={actor.profile} fallback={nameOf(actor)} />
-            </span>
+            <span dir="auto">{actor.profile.displayName || nameOf(actor)}</span>
           </PageTitle>
           {(facts.length > 0 || actor.hasLocation) && (
             <p className="profile-meta">
@@ -231,14 +229,9 @@ export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: strin
         <div className="profile-about">
           {lead && (
             <ExpandableText lines={4} className="profile-lead expandable-fade">
-              {bio ? (
-                // The bio as this browser should show it, saves included.
-                <ProfileDescription rendered={actor.profile} />
-              ) : (
-                <Text relaxed className="prewrap" dir="auto">
-                  {lead}
-                </Text>
-              )}
+              <Text relaxed className="prewrap" dir="auto">
+                {lead}
+              </Text>
             </ExpandableText>
           )}
           <Suspense fallback={<LinkList links={accountLinks} />}>
@@ -324,7 +317,6 @@ function BlueskyIcon() {
 }
 
 const NAMED = 2;
-const numberFormat = new Intl.NumberFormat("en");
 
 /** "A", "A and B", "A, B and 3 others" (or "and others" past the latest page). */
 function endorserNames(endorsers: ActorCard[], more: boolean): ReactNode {
@@ -338,9 +330,7 @@ function endorserNames(endorsers: ActorCard[], more: boolean): ReactNode {
         {name(first)} and {name(second)}
       </>
     );
-  const others = more
-    ? "others"
-    : `${numberFormat.format(rest)} ${rest === 1 ? "other" : "others"}`;
+  const others = more ? "others" : `${formatCount(rest)} ${rest === 1 ? "other" : "others"}`;
   return (
     <>
       {name(first)}, {name(second)} and <span className="trust-name">{others}</span>
@@ -390,14 +380,14 @@ async function FollowCounts({ did, base }: { did: string; base: string }) {
     <p className="trust-counts">
       {followers > 0 && (
         <IntentLink href={`${base}/followers`} className="trust-count">
-          <strong>{numberFormat.format(followers)}</strong>
+          <strong>{formatCount(followers)}</strong>
           {followers === 1 ? " follower" : " followers"}
         </IntentLink>
       )}
       {followers > 0 && following > 0 && <span aria-hidden> · </span>}
       {following > 0 && (
         <IntentLink href={`${base}/following`} className="trust-count">
-          <strong>{numberFormat.format(following)}</strong> following
+          <strong>{formatCount(following)}</strong> following
         </IntentLink>
       )}
     </p>

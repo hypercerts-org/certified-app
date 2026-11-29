@@ -4,15 +4,15 @@ import type { Count } from "@/lib/hypercerts/queries";
 // Figures in a row, each a large number over its label, and a link to where
 // the figure comes from: the workspace's and a profile's Overview.
 
-const numberFormat = new Intl.NumberFormat("en");
+import { formatCount } from "@/lib/format";
 
 /** A count ("1,000+" when it stopped counting), or a figure already written ("$21,503"). */
 const formatValue = (value: Count | number | string) =>
   typeof value === "string"
     ? value
     : typeof value === "number"
-      ? numberFormat.format(value)
-      : `${numberFormat.format(value.value)}${value.capped ? "+" : ""}`;
+      ? formatCount(value)
+      : `${formatCount(value.value)}${value.capped ? "+" : ""}`;
 
 export type Stat = { label: string; value: Count | number | string; href?: string };
 
