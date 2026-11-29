@@ -12,10 +12,12 @@ import { isDid, isEmail, isHandle } from "@/lib/validate";
 import type { ActionFailure } from "./types";
 
 const LOCKED: ActionFailure = { ok: false, locked: true, message: "Unlock to continue." };
+const UNKNOWN_OUTCOME = "We couldn't confirm whether the change succeeded. Reload to check.";
 
 /**
  * Calls `nsid` on the elevated PDS session, translating `"locked"` and non-2xx
- * HTTP answers into standard `ActionFailure` results.
+ * HTTP answers into standard `ActionFailure` results. 5xx answers on mutating
+ * POST calls are reported as an unknown outcome, never a definitive failure.
  */
 export async function callElevated(
   scope: ElevatedScope,
@@ -26,6 +28,9 @@ export async function callElevated(
   const r = await callElevatedPds(scope, nsid, options);
   if (r.kind === "locked") return LOCKED;
   if (!r.response.ok) {
+    if (options?.method === "POST" && r.response.status >= 500) {
+      return { ok: false, message: UNKNOWN_OUTCOME };
+    }
     return { ok: false, message: await readPdsError(r.response, fallbackError) };
   }
   return { ok: true, response: r.response };

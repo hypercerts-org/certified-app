@@ -69,14 +69,18 @@ export function GroupAccountManager({
 
   useEffect(() => {
     let cancelled = false;
-    void getGroupAccountStatus(groupDid).then((res) => {
-      if (cancelled) return;
-      setChecking(false);
-      if (res.ok && res.unlocked) {
-        setUnlocked(true);
-        void loadEmail();
-      }
-    });
+    void getGroupAccountStatus(groupDid)
+      .then((res) => {
+        if (cancelled) return;
+        setChecking(false);
+        if (res.ok && res.unlocked) {
+          setUnlocked(true);
+          void loadEmail();
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setChecking(false);
+      });
     return () => {
       cancelled = true;
     };

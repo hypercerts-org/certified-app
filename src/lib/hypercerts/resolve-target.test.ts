@@ -34,12 +34,14 @@ describe("parseTarget", () => {
     expect(parseTarget("https://certified.app/did:plc:abc/project/3k2a")).toEqual({
       kind: "record-path",
       actor: "did:plc:abc",
+      segment: "project",
       collection: "org.hypercerts.collection",
       rkey: "3k2a",
     });
     expect(parseTarget("https://certified.app/alice.bsky.social/activity/3k2b")).toEqual({
       kind: "record-path",
       actor: "alice.bsky.social",
+      segment: "activity",
       collection: "org.hypercerts.claim.activity",
       rkey: "3k2b",
     });

@@ -303,6 +303,7 @@ export async function exploreFeatured<K extends FeaturedKind>(
   const all = sort === "oldest" ? [...listed].reverse() : listed;
   const uris = all.slice(offset, offset + limit);
   const cursor = offset + limit < all.length ? String(offset + limit) : null;
+  if (uris.length === 0) return { items: [] as ExploreItem<K>[], cursor: null };
   const now = Date.now();
   const inOrder = <T extends { uri: string }>(items: T[]) => {
     const byUri = new Map(items.map((item) => [item.uri, item]));
@@ -315,22 +316,14 @@ export async function exploreFeatured<K extends FeaturedKind>(
     return { items: items as ExploreItem<K>[], cursor };
   }
   if (kind === "projects") {
-    const { collections } = await api.call(
-      org.hypercerts.collection.listCollections,
-      { uris: uris as AtUri[], limit: 100 },
-      read(),
-    );
+    const collections = await fetchCollectionsByUris(uris);
     const items = await withHandlesIn(
       inOrder(collections.map((collection) => toExploreProject(collection, now))),
       "author",
     );
     return { items: items as ExploreItem<K>[], cursor };
   }
-  const { activities } = await api.call(
-    org.hypercerts.claim.listActivities,
-    { uris: uris as AtUri[], limit: 100 },
-    read(),
-  );
+  const activities = await fetchActivitiesByUris(uris);
   const items = await withHandlesIn(
     inOrder(activities.map((activity) => toExploreActivity(activity, now))),
     "author",

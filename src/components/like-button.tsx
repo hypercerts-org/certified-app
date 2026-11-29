@@ -179,10 +179,12 @@ export function LikeButton({
 }
 
 type LikeScopeValue = {
-  /** `undefined` until `/api/likes` resolves, then DID or `null`. */
-  actor: string | null | undefined;
-  entries: Record<string, LikeEntry>;
-  loadFailed: boolean;
+  /** Resolves per-subject batch state so paginated batches don't appear hydrated early. */
+  stateOf: (subject: string) => {
+    actor: string | null | undefined;
+    entry: LikeEntry | undefined;
+    loadFailed: boolean;
+  };
   retry: () => void;
   sync: (subject: string, next: LikeEntry) => void;
 };
@@ -228,23 +230,26 @@ export function LikeScope({ subjects, children }: { subjects: string[]; children
     queries: batches.map((batch) => likesBatchQuery(batch)),
   });
 
-  const actor = useMemo(() => {
-    if (batches.length === 0) return null;
-    for (const res of results) {
-      if (res.data !== undefined) return res.data.actor;
-    }
-    return undefined;
-  }, [batches.length, results]);
+  const subjectBatch = useMemo(() => {
+    const map = new Map<string, number>();
+    batches.forEach((batch, i) => {
+      for (const s of batch) map.set(s, i);
+    });
+    return map;
+  }, [batches]);
 
-  const entries = useMemo(() => {
-    const merged: Record<string, LikeEntry> = {};
-    for (const res of results) {
-      if (res.data) Object.assign(merged, res.data.likes);
-    }
-    return merged;
-  }, [results]);
-
-  const loadFailed = results.some((res) => res.isError && res.data === undefined);
+  const stateOf = useCallback(
+    (subject: string) => {
+      const idx = subjectBatch.get(subject);
+      const res = idx === undefined ? undefined : results[idx];
+      if (!res) return { actor: undefined, entry: undefined, loadFailed: false };
+      if (res.data !== undefined) {
+        return { actor: res.data.actor, entry: res.data.likes[subject], loadFailed: false };
+      }
+      return { actor: undefined, entry: undefined, loadFailed: res.isError };
+    },
+    [subjectBatch, results],
+  );
 
   const sync = useCallback(
     (subject: string, next: LikeEntry) => {
@@ -266,10 +271,7 @@ export function LikeScope({ subjects, children }: { subjects: string[]; children
     void queryClient.refetchQueries({ queryKey: queryKeys.likesAll });
   }, [queryClient]);
 
-  const value = useMemo(
-    () => ({ actor, entries, loadFailed, retry, sync }),
-    [actor, entries, loadFailed, retry, sync],
-  );
+  const value = useMemo(() => ({ stateOf, retry, sync }), [stateOf, retry, sync]);
 
   return <LikeScopeContext value={value}>{children}</LikeScopeContext>;
 }
@@ -277,16 +279,16 @@ export function LikeScope({ subjects, children }: { subjects: string[]; children
 /** Compact Like button inside a `<LikeScope>` timeline/feed post. */
 export function PostLikeButton({ subject }: { subject: string }) {
   const ctx = useContext(LikeScopeContext);
-  const entry = ctx?.entries[subject];
+  const state = ctx?.stateOf(subject);
   return (
     <LikeButton
       subject={subject}
-      actor={ctx ? ctx.actor : null}
-      initialCount={entry?.count ?? 0}
-      initialLikeUri={entry?.likeUri ?? null}
+      actor={ctx ? state?.actor : null}
+      initialCount={state?.entry?.count ?? 0}
+      initialLikeUri={state?.entry?.likeUri ?? null}
       variant="post"
       onSync={ctx?.sync}
-      loadFailed={ctx?.loadFailed ?? false}
+      loadFailed={state?.loadFailed ?? false}
       onRetryLoad={ctx?.retry}
     />
   );

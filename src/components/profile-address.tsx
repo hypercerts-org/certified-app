@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import { suppressNextScrollToTop } from "@/components/scroll-to-top";
 
 /**
  * Moves a profile page from `from` (the address it was opened at) to `to`
@@ -19,6 +20,8 @@ export function ProfileAddress({ from, to }: { from: string; to: string }) {
     const rest = path.slice(from.length);
     if (rest && !rest.startsWith("/")) return;
     const next = `${to}${rest}${window.location.search}${window.location.hash}`;
+    // Canonicalizing the URL in place should not reset the reader's scroll position.
+    suppressNextScrollToTop();
     // Pass `null` (not `window.history.state`, which carries Next's internal
     // `__NA` marker): Next.js copies its internal state and syncs `usePathname()`.
     window.history.replaceState(null, "", next);

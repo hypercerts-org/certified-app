@@ -589,7 +589,14 @@ function FeedList({
     if (autoLoadsRef.current.key !== filterKey) {
       autoLoadsRef.current = { key: filterKey, count: 0 };
     }
-    if (query.isPending || query.isFetchingNextPage || !query.hasNextPage) return;
+    if (
+      query.isPending ||
+      query.isFetchingNextPage ||
+      query.isFetchNextPageError ||
+      !query.hasNextPage
+    ) {
+      return;
+    }
     if (grouped.length >= MIN_VISIBLE_ITEMS) return;
     if (autoLoadsRef.current.count >= MAX_AUTO_LOADS) return;
     autoLoadsRef.current.count += 1;
@@ -599,6 +606,7 @@ function FeedList({
     grouped.length,
     query.isPending,
     query.isFetchingNextPage,
+    query.isFetchNextPageError,
     query.hasNextPage,
     query.fetchNextPage,
   ]);

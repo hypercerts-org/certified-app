@@ -292,10 +292,36 @@ type FeedState = Partial<Record<FeedSource, { c: string | null; o: number } | "d
 const encodeFeedCursor = (state: FeedState) =>
   Buffer.from(JSON.stringify(state)).toString("base64url");
 
+const MAX_SOURCE_PAGES_PER_REQUEST = 5;
+
 function decodeFeedCursor(cursor: string | undefined): FeedState | null {
   if (!cursor) return null;
   try {
-    return JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as FeedState;
+    const parsed: unknown = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    const raw = parsed as Record<string, unknown>;
+    const out: FeedState = {};
+    for (const source of FEED_SOURCES) {
+      const entry = raw[source];
+      if (entry === undefined) continue;
+      if (entry === "done") {
+        out[source] = "done";
+      } else if (
+        entry &&
+        typeof entry === "object" &&
+        !Array.isArray(entry) &&
+        ((entry as { c?: unknown }).c === null ||
+          typeof (entry as { c?: unknown }).c === "string") &&
+        typeof (entry as { o?: unknown }).o === "number" &&
+        Number.isInteger((entry as { o: number }).o) &&
+        (entry as { o: number }).o >= 0
+      ) {
+        out[source] = { c: (entry as { c: string | null }).c, o: (entry as { o: number }).o };
+      } else {
+        return null;
+      }
+    }
+    return Object.keys(out).length > 0 ? out : null;
   } catch {
     return null;
   }
@@ -331,15 +357,18 @@ export async function getProfileFeed(did: string, cursor?: string): Promise<Page
   await Promise.all(FEED_SOURCES.map(load));
 
   // The next event of a kind, reading its next page when this one is used up.
+  const reads = new Map<FeedSource, number>();
   const next = async (source: FeedSource): Promise<FeedEvent | null> => {
     const at = state[source];
     const page = pages.get(source);
     if (!at || at === "done" || !page) return null;
     if (at.o < page.events.length) return page.events[at.o];
-    if (!page.cursor) {
-      state[source] = "done";
+    const used = reads.get(source) ?? 0;
+    if (!page.cursor || page.cursor === at.c || used >= MAX_SOURCE_PAGES_PER_REQUEST) {
+      if (!page.cursor || page.cursor === at.c) state[source] = "done";
       return null;
     }
+    reads.set(source, used + 1);
     state[source] = { c: page.cursor, o: 0 };
     await load(source);
     return next(source);

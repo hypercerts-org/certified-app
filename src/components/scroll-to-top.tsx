@@ -12,6 +12,13 @@ import { useEffect, useRef } from "react";
  * changes only the query (Explore's filters, `scroll={false}`) or the hash
  * doesn't move the page.
  */
+let skipNextScroll = false;
+
+/** Marks the next pathname change (e.g. `ProfileAddress` replaceState) as in-place so scroll stays put. */
+export function suppressNextScrollToTop() {
+  skipNextScroll = true;
+}
+
 export function ScrollToTop() {
   const pathname = usePathname();
   const first = useRef(true);
@@ -29,6 +36,10 @@ export function ScrollToTop() {
   useEffect(() => {
     if (first.current) {
       first.current = false;
+      return;
+    }
+    if (skipNextScroll) {
+      skipNextScroll = false;
       return;
     }
     if (fromHistory.current) {

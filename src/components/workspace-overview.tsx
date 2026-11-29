@@ -254,7 +254,7 @@ async function RecordsSection({ did }: { did: string }) {
               {
                 label: byCount(counts.activities.value, "Activity", "Activities"),
                 value: counts.activities,
-                href: work,
+                href: `${work}/activities`,
               },
               {
                 label: byCount(counts.projects.value, "Project", "Projects"),

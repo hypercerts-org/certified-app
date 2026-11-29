@@ -14,7 +14,7 @@ import {
   Text,
 } from "@hypercerts-org/ui-react";
 import { Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { skeletonSlots } from "@/components/cards";
 import type { ListMembershipRow } from "@/lib/hypercerts/list-actions";
@@ -73,8 +73,15 @@ export function AddToListDialog({
     };
   }, [open, repo, kind, target]);
 
+  const targetKey = `${repo}|${kind}|${target}`;
+  const targetKeyRef = useRef(targetKey);
+  targetKeyRef.current = targetKey;
+
+  const busy = busyRkey !== null || creating;
+
   const toggle = async (row: ListMembershipRow, next: boolean) => {
-    if (busyRkey) return;
+    if (busy) return;
+    const keyAtStart = targetKey;
     setBusyRkey(row.rkey);
     setLists(
       (prev) =>
@@ -95,6 +102,7 @@ export function AddToListDialog({
           ok: false as const,
           message: "We couldn't confirm whether the list was updated. Reload to check.",
         }));
+      if (targetKeyRef.current !== keyAtStart) return;
       if (!res.ok) {
         setLists((prev) => prev?.map((item) => (item.rkey === row.rkey ? row : item)) ?? null);
         toast.error(res.message);
@@ -108,11 +116,12 @@ export function AddToListDialog({
 
   const createAndAdd = async () => {
     const trimmed = newTitle.trim();
-    if (creating) return;
+    if (busy) return;
     if (!trimmed) {
       setCreateError("Add a name for the new list.");
       return;
     }
+    const keyAtStart = targetKey;
     setCreating(true);
     setCreateError(null);
     try {
@@ -122,6 +131,7 @@ export function AddToListDialog({
           ok: false as const,
           message: "We couldn't confirm whether the list was created. Reload to check.",
         }));
+      if (targetKeyRef.current !== keyAtStart) return;
       if (!res.ok) {
         setCreateError(res.message);
         return;
@@ -135,16 +145,19 @@ export function AddToListDialog({
   };
 
   const noun = nounOf(kind);
+  const safeClose = () => {
+    if (!busy) onClose();
+  };
 
   return (
     <ResponsiveDialog
       open={open}
-      onClose={onClose}
+      onClose={safeClose}
       title="Add to list"
       description={`Choose which of your ${kind.toLowerCase()} lists hold ${targetLabel}.`}
       size="sm"
       footer={
-        <Button variant="secondary" onClick={onClose}>
+        <Button variant="secondary" disabled={busy} onClick={safeClose}>
           Done
         </Button>
       }

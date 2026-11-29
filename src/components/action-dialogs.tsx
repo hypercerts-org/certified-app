@@ -125,6 +125,7 @@ export function FormDialog({
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
+          if (submitting || submitDisabled) return;
           onSubmit();
         }}
       >

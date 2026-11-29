@@ -234,6 +234,14 @@ describe("account actions (group)", () => {
     expect(mocks.callElevatedPds).not.toHaveBeenCalled();
   });
 
+  it("never falls back to personal scope when groupDid is empty", async () => {
+    expect(await updateGroupAccountHandle("", "team.certified.one")).toMatchObject({ ok: false });
+    expect(await updateGroupAccountEmail("", { email: "team@example.org" })).toMatchObject({
+      ok: false,
+    });
+    expect(mocks.callElevatedPds).not.toHaveBeenCalled();
+  });
+
   it("reads group unlock status, email, and updates group handle/email via elevated session", async () => {
     mocks.canEdit.mockResolvedValue(true);
     mocks.hasElevatedSession.mockResolvedValueOnce(true);

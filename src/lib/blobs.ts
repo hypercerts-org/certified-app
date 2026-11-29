@@ -24,9 +24,32 @@ async function fetchBlobText(did: string, cid: string): Promise<string> {
   if (!response.ok) throw new Error(`getBlob answered ${response.status}`);
   const length = Number(response.headers.get("content-length") ?? 0);
   if (length > MAX_BYTES) throw new Error(`blob of ${length} bytes is too large`);
-  const text = await response.text();
-  if (text.length > MAX_BYTES) throw new Error("blob is too large");
-  return text;
+  // Stream with a hard byte cap so chunked responses without Content-Length can't buffer unboundedly.
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BYTES) {
+        await reader.cancel();
+        throw new Error("blob is too large");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(merged);
 }
 
 /** A small blob's text, or null if it can't be read now (not cached: retried). */

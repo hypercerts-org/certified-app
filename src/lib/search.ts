@@ -130,11 +130,10 @@ export function goRow(query: string): SearchRow | null {
     case "did":
       return row(`/${parsed.did}`, parsed.did);
     case "record-path": {
-      const seg = parsed.collection === "org.hypercerts.claim.activity" ? "activity" : "project";
       const actorSeg = parsed.actor.startsWith("did:")
         ? parsed.actor
         : encodeURIComponent(parsed.actor);
-      return row(`/${actorSeg}/${seg}/${encodeURIComponent(parsed.rkey)}`, query.trim());
+      return row(`/${actorSeg}/${parsed.segment}/${encodeURIComponent(parsed.rkey)}`, query.trim());
     }
     case "uri": {
       const [, , did, collection, rkey] = parsed.uri.split("/");
@@ -144,6 +143,9 @@ export function goRow(query: string): SearchRow | null {
       }
       if (collection === "org.hypercerts.collection") {
         return row(`/${did}/project/${encodeURIComponent(rkey)}`, `Project ${rkey}`);
+      }
+      if (collection === "app.certified.badge.definition") {
+        return row(`/${did}/badge/${encodeURIComponent(rkey)}`, `Badge ${rkey}`);
       }
       return null;
     }

@@ -8,12 +8,16 @@ import "server-only";
 import { getDid } from "@/lib/identity";
 import { isAtUri, isDid, isHandle, isRkey } from "@/lib/validate";
 
-const PATH_COLLECTIONS: Record<string, string> = {
+export type RecordSegment = "project" | "activity" | "badge" | "lists";
+
+const PATH_COLLECTIONS: Record<RecordSegment, string> = {
   project: "org.hypercerts.collection",
   activity: "org.hypercerts.claim.activity",
   badge: "app.certified.badge.definition",
   lists: "org.hypercerts.collection",
 };
+
+const isRecordSegment = (s: string): s is RecordSegment => s in PATH_COLLECTIONS;
 
 /** Non-actor top-level routes on Certified, never treated as a handle. */
 const RESERVED_SEGMENTS = new Set([
@@ -31,7 +35,13 @@ export type ParsedTarget =
   | { kind: "did"; did: string }
   | { kind: "handle"; handle: string }
   | { kind: "uri"; uri: string }
-  | { kind: "record-path"; actor: string; collection: string; rkey: string };
+  | {
+      kind: "record-path";
+      actor: string;
+      segment: RecordSegment;
+      collection: string;
+      rkey: string;
+    };
 
 /**
  * Parses a single pasted line or field value without making network calls.
@@ -67,10 +77,11 @@ export function parseTarget(raw: string): ParsedTarget | null {
     const actor = first.replace(/^@/, "");
     if (!isDid(actor) && !isHandle(actor)) return null;
 
-    if (second && third && PATH_COLLECTIONS[second] && isRkey(third)) {
+    if (second && third && isRecordSegment(second) && isRkey(third)) {
       return {
         kind: "record-path",
         actor,
+        segment: second,
         collection: PATH_COLLECTIONS[second],
         rkey: third,
       };

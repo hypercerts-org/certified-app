@@ -27,8 +27,7 @@ function isSubdomainOfPds(handle: string | null, pdsDomain: string): boolean {
   return (
     handle.endsWith(`.${pdsDomain}`) ||
     handle.endsWith(".certified.app") ||
-    handle.endsWith(".certs.social") ||
-    handle.split(".").length >= 3
+    handle.endsWith(".certs.social")
   );
 }
 

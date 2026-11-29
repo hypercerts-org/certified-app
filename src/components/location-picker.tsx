@@ -185,7 +185,12 @@ function LocationPicker({
               ))}
             </fieldset>
             {chosenSaved?.point && (
-              <LocationMap point={chosenSaved.point} label={chosenSaved.name} imageUrl={null} />
+              <LocationMap
+                key={chosenSaved.uri}
+                point={chosenSaved.point}
+                label={chosenSaved.name}
+                imageUrl={null}
+              />
             )}
           </>
         ) : (

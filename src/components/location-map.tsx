@@ -106,25 +106,30 @@ export function LocationMap({
     };
   }, [picker]);
 
+  const lat = point?.lat;
+  const lng = point?.lng;
+  const labelRef = useRef(label);
+  labelRef.current = label;
+
   // The pin, wherever `point` is now; the picker's map follows it there.
   useEffect(() => {
     const current = map.current;
     if (!maplibre || !current) return;
-    if (!point) {
+    if (lat === undefined || lng === undefined) {
       marker.current?.remove();
       marker.current = null;
       return;
     }
-    const at: [number, number] = [point.lng, point.lat];
+    const at: [number, number] = [lng, lat];
     if (!marker.current) {
       const created = imageUrl
         ? new maplibre.Marker({ element: pinElement(imageUrl), draggable: picker })
         : new maplibre.Marker({ color: "#111111", draggable: picker });
-      created.getElement().setAttribute("aria-label", label);
+      created.getElement().setAttribute("aria-label", labelRef.current);
       if (picker) {
         created.on("dragend", () => pick.current?.(created.getLngLat()));
       } else {
-        hoverLabel(maplibre, current, created, label);
+        hoverLabel(maplibre, current, created, labelRef.current);
       }
       created.setLngLat(at).addTo(current);
       marker.current = created;
@@ -132,7 +137,11 @@ export function LocationMap({
       marker.current.setLngLat(at);
     }
     if (picker) current.easeTo({ center: at, zoom: Math.max(current.getZoom(), ZOOM) });
-  }, [maplibre, point, picker, imageUrl, label]);
+  }, [maplibre, lat, lng, picker, imageUrl]);
+
+  useEffect(() => {
+    marker.current?.getElement().setAttribute("aria-label", label);
+  }, [label]);
 
   if (state === "failed") return null;
   return (

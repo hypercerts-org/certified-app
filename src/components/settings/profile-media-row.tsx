@@ -76,6 +76,7 @@ export function EditableSettingsRow({
           className="settings-form"
           onSubmit={(e) => {
             e.preventDefault();
+            if (saving) return;
             onSubmit();
           }}
         >

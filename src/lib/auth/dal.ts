@@ -5,6 +5,7 @@ import "server-only";
 
 import { isExpectedSessionError, type OAuthSession } from "@atproto/oauth-client-node";
 import { cacheLife, cacheTag } from "next/cache";
+import { revalidateTag } from "next/cache";
 import { connection } from "next/server";
 import { cache } from "react";
 import { tags } from "@/lib/hypercerts/cache";
@@ -59,6 +60,7 @@ export async function getOAuthSession(): Promise<OAuthSession | null> {
   const session = await restore(user.did);
   if (session !== "gone") return session;
   await endAppSession({ revokeIfLast: false });
+  revalidateTag(tags.session(), "max");
   return null;
 }
 

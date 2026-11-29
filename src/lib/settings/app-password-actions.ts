@@ -51,7 +51,10 @@ export async function createPersonalAppPassword(
     return { ok: true, created };
   } catch (err) {
     logError("[settings] createPersonalAppPassword failed", err);
-    return { ok: false, message: "Couldn't create the app password right now." };
+    return {
+      ok: false,
+      message: "We couldn't confirm whether the app password was created. Reload to check.",
+    };
   }
 }
 
@@ -74,6 +77,9 @@ export async function revokePersonalAppPassword(rawName: string): Promise<Simple
     return { ok: true };
   } catch (err) {
     logError("[settings] revokePersonalAppPassword failed", err);
-    return { ok: false, message: "Couldn't revoke the app password right now." };
+    return {
+      ok: false,
+      message: "We couldn't confirm whether the app password was revoked. Reload to check.",
+    };
   }
 }

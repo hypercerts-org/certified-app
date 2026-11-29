@@ -54,9 +54,9 @@ export function EndorsementVisibilityButton({
         toast.error(result.message);
         return;
       }
-      if (!result.indexed) {
-        startTransition(() => setWritten({ hidden: next, over: renderedHidden }));
-      }
+      startTransition(() =>
+        setWritten(result.indexed ? null : { hidden: next, over: renderedHidden }),
+      );
       toast(next ? "Endorsement hidden from profile" : "Endorsement shown on profile");
     });
   };

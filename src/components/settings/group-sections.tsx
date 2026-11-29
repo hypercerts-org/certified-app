@@ -23,17 +23,22 @@ import { queryKeys } from "@/lib/query-keys";
 import type { GroupMemberRow } from "./settings-access";
 import { SettingsAction, SettingsGroup, SettingsRow } from "./settings-frame";
 
+const shortDateFmt = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+const dateTimeFmt = new Intl.DateTimeFormat("en", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "UTC",
+});
+
 function formatShortDate(iso?: string): string {
   if (!iso) return "";
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(date);
+  return Number.isNaN(date.getTime()) ? iso : shortDateFmt.format(date);
 }
 
 function formatDateTime(iso: string): string {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(date);
+  return Number.isNaN(date.getTime()) ? iso : `${dateTimeFmt.format(date)} UTC`;
 }
 
 // ---------------------------------------------------------------------------

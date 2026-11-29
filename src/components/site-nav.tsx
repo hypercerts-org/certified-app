@@ -210,12 +210,13 @@ function byline(account: Account): string | null {
 function useSwitchActingAs(account: Account) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const pathname = useDecodedPathname();
   const [, startTransition] = useTransition();
+
+  const livePathname = () => decodeURIComponent(window.location.pathname);
 
   // To the same section of the other workspace.
   const toWorkspace = (did: string) =>
-    router.push(`${workspaceHref(did)}${workspaceSection(pathname)}`);
+    router.push(`${workspaceHref(did)}${workspaceSection(livePathname())}`);
 
   const switchTo = (target: Identity, previous: Identity | null) =>
     startTransition(async () => {
@@ -225,7 +226,7 @@ function useSwitchActingAs(account: Account) {
         return;
       }
       void queryClient.resetQueries({ queryKey: queryKeys.likesAll });
-      if (WORKSPACE_PATH.test(pathname)) toWorkspace(target.did);
+      if (WORKSPACE_PATH.test(livePathname())) toWorkspace(target.did);
       if (!previous) {
         toast(`Switched back to ${nameOf(target)}`);
         return;

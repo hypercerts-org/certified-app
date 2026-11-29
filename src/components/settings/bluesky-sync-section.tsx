@@ -23,7 +23,8 @@ import {
 import type { SocialGraphComparison } from "@/lib/settings/types";
 import { SettingsAction, SettingsGroup, SettingsRow, SettingsRowsSkeleton } from "./settings-frame";
 
-const CHUNK_SIZE = 50;
+// Must match MAX_SYNC_BATCH in src/lib/settings/bluesky-sync-actions.ts so no DIDs are truncated.
+const CHUNK_SIZE = 25;
 
 type Direction = "import" | "export";
 
@@ -57,23 +58,33 @@ export function BlueskySyncSection({
   } | null>(null);
   const cancelRef = useRef(false);
 
+  const loadSeqRef = useRef(0);
+
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      const res = await compareSocialGraph(repoDid);
+      const res = await compareSocialGraph(repoDid).catch(() => ({
+        ok: false as const,
+        message: "Couldn't compare follows right now. Try again.",
+      }));
+      if (seq !== loadSeqRef.current) return;
       if (!res.ok) {
         setError(res.message);
         return;
       }
       setData(res);
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, [repoDid]);
 
   useEffect(() => {
     void load();
+    return () => {
+      loadSeqRef.current += 1;
+    };
   }, [load]);
 
   const candidates: ActorCard[] = useMemo(() => {
@@ -134,10 +145,13 @@ export function BlueskySyncSection({
       for (let i = 0; i < dids.length; i += CHUNK_SIZE) {
         if (cancelRef.current) break;
         const batch = dids.slice(i, i + CHUNK_SIZE);
-        const res =
-          direction === "import"
-            ? await importBlueskyFollows(repoDid, batch)
-            : await exportCertifiedFollowsToBluesky(batch);
+        const res = await (direction === "import"
+          ? importBlueskyFollows(repoDid, batch)
+          : exportCertifiedFollowsToBluesky(batch)
+        ).catch(() => ({
+          ok: false as const,
+          message: "We couldn't confirm whether this batch synced. Refresh to check.",
+        }));
         if (!res.ok) {
           failed += batch.length;
           toast.error(res.message);

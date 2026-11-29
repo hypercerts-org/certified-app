@@ -63,6 +63,15 @@ describe("goRow", () => {
     expect(goRow("https://certified.app/maearth.com/project/3k2a")?.href).toBe(
       "/maearth.com/project/3k2a",
     );
+    expect(goRow("https://certified.app/maearth.com/badge/3k2a")?.href).toBe(
+      "/maearth.com/badge/3k2a",
+    );
+    expect(goRow("https://certified.app/maearth.com/lists/3k2a")?.href).toBe(
+      "/maearth.com/lists/3k2a",
+    );
+    expect(goRow("at://did:plc:abc123/app.certified.badge.definition/3k2a")?.href).toBe(
+      "/did:plc:abc123/badge/3k2a",
+    );
   });
 
   it("leaves plain words alone", () => {
