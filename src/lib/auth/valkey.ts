@@ -15,9 +15,10 @@ function createValkey(url: string) {
   return createClient({
     url,
     // Fail a command at once while disconnected instead of queueing it, so an
-    // outage fails the request rather than hanging it.
+    // outage fails the request rather than hanging it. Dual-stack (family: 0)
+    // supports both IPv4 hosts and Railway's IPv6-only *.railway.internal DNS.
     disableOfflineQueue: true,
-    socket: { connectTimeout: 5_000 },
+    socket: { connectTimeout: 5_000, family: 0 },
   }).on("error", (err) => logError("[valkey]", err));
 }
 

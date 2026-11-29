@@ -25,8 +25,13 @@ export function signInErrorHref(reason: SignInError, returnTo: string): string {
 // Starting a sign-in costs DNS, DID and metadata lookups and a Valkey write,
 // on behalf of an anonymous visitor: at most 10 per IP address per minute.
 // A plain fixed window; @upstash/ratelimit would need Upstash-hosted Redis.
+function clientIp(h: Headers): string {
+  const raw = ipAddress(h) ?? h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return raw || "unknown";
+}
+
 async function allowSignIn(): Promise<boolean> {
-  const ip = ipAddress(await headers()) ?? "unknown";
+  const ip = clientIp(await headers());
   const key = storeKey(`ratelimit:sign-in:${ip}:${Math.floor(Date.now() / 60_000)}`);
   const [count] = await store((r) => r.multi().incr(key).expire(key, 60).exec());
   return Number(count) <= 10;
