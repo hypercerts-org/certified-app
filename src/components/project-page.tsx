@@ -145,7 +145,7 @@ export async function ProjectHeader({ params }: { params: ProjectParams }) {
       {project.bannerUrl && (
         <div className="profile-banner">
           {/* biome-ignore lint/performance/noImgElement: indexed images come from many hosts */}
-          <img src={project.bannerUrl} alt="" />
+          <img src={project.bannerUrl} alt="" fetchPriority="high" />
         </div>
       )}
       <div className="project-head">

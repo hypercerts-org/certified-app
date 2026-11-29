@@ -201,7 +201,7 @@ export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: strin
       {actor.bannerUrl && (
         <div className="profile-banner">
           {/* biome-ignore lint/performance/noImgElement: Bluesky's CDN, already sized */}
-          <img src={actor.bannerUrl} alt="" />
+          <img src={actor.bannerUrl} alt="" fetchPriority="high" />
         </div>
       )}
       <div className="profile-head">

@@ -46,14 +46,37 @@ export function LocationMap({
   const marker = useRef<Marker | null>(null);
   const [maplibre, setMaplibre] = useState<typeof import("maplibre-gl") | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  // Non-picker maps live in the right rail (below the fold on mobile): wait
+  // until the map approaches the viewport before downloading ~1 MB of MapLibre.
+  const [visible, setVisible] = useState(Boolean(onPick));
   // The latest callback, so the map isn't rebuilt when the parent re-renders.
   const pick = useRef(onPick);
   pick.current = onPick;
   const picker = Boolean(onPick);
   const first = useRef(point);
 
-  // The map itself, once.
   useEffect(() => {
+    if (visible || !container.current) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "150px" },
+    );
+    observer.observe(container.current);
+    return () => observer.disconnect();
+  }, [visible]);
+
+  // The map itself, once visible.
+  useEffect(() => {
+    if (!visible) return;
     let cancelled = false;
     (async () => {
       const [library] = await Promise.all([
@@ -104,7 +127,7 @@ export function LocationMap({
       map.current?.remove();
       map.current = null;
     };
-  }, [picker]);
+  }, [picker, visible]);
 
   const lat = point?.lat;
   const lng = point?.lng;

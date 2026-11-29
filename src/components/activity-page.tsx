@@ -119,7 +119,7 @@ export async function ActivityHeader({ params }: { params: ActivityParams }) {
       {activity.imageUrl && (
         <ViewablePicture src={activity.imageUrl} className="activity-hero">
           {/* biome-ignore lint/performance/noImgElement: indexed images come from many hosts */}
-          <img src={activity.imageUrl} alt="" />
+          <img src={activity.imageUrl} alt="" fetchPriority="high" />
         </ViewablePicture>
       )}
     </header>

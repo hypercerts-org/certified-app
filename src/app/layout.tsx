@@ -52,6 +52,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       className={`${inter.variable} ${notoSerif.variable}`}
     >
       <head>
+        <link rel="preconnect" href="https://cdn.bsky.app" />
+        <link rel="dns-prefetch" href="https://cdn.bsky.app" />
         {/* biome-ignore lint/security/noDangerouslySetInnerHtml: static theme bootstrap prevents dark-mode flash */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>

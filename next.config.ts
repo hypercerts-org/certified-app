@@ -17,6 +17,7 @@ const nextConfig: NextConfig = {
   // up to 5 MB, a project's banner up to 10 MB (the lexicon's limits). The
   // default limit is 1 MB.
   experimental: {
+    inlineCss: true,
     serverActions: { bodySizeLimit: "11mb" },
   },
   images: {
