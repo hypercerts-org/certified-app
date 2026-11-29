@@ -4,15 +4,11 @@ import { Banner, Button, Field, Input, Text } from "@hypercerts-org/ui-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import {
-  confirmGroupAccountEmail,
-  confirmPersonalEmail,
-  requestGroupAccountEmailConfirmation,
-  requestGroupAccountEmailUpdate,
-  requestPersonalEmailConfirmation,
-  requestPersonalEmailUpdate,
-  unlockPersonalSession,
-  updateGroupAccountEmail,
-  updatePersonalEmail,
+  confirmAccountEmail,
+  requestEmailConfirmation,
+  requestEmailUpdate,
+  unlockAccountSession,
+  updateAccountEmail,
 } from "@/lib/settings/account-actions";
 import { isEmail } from "@/lib/validate";
 import { SettingsAction, SettingsFormActions, SettingsRow } from "./settings-frame";
@@ -61,9 +57,7 @@ export function EmailRow({
     setBusy(true);
     setError(null);
     try {
-      const res = groupDid
-        ? await requestGroupAccountEmailUpdate(groupDid)
-        : await requestPersonalEmailUpdate();
+      const res = await requestEmailUpdate(groupDid);
       if (!res.ok) {
         if (res.locked) {
           handleLocked("change");
@@ -88,9 +82,7 @@ export function EmailRow({
     setBusy(true);
     setError(null);
     try {
-      const res = groupDid
-        ? await requestGroupAccountEmailConfirmation(groupDid)
-        : await requestPersonalEmailConfirmation();
+      const res = await requestEmailConfirmation(groupDid);
       if (!res.ok) {
         if (res.locked) {
           handleLocked("confirm");
@@ -108,7 +100,7 @@ export function EmailRow({
     }
   };
 
-  const unlock = useUnlockSession(unlockPersonalSession, () => {
+  const unlock = useUnlockSession(unlockAccountSession, () => {
     setUnlockOpen(false);
     const next = pendingAction;
     setPendingAction(null);
@@ -134,9 +126,7 @@ export function EmailRow({
     setError(null);
     try {
       const payload = { email: trimmed, token: tokenRequired ? token.trim() : undefined };
-      const res = groupDid
-        ? await updateGroupAccountEmail(groupDid, payload)
-        : await updatePersonalEmail(payload);
+      const res = await updateAccountEmail(payload, groupDid);
       if (!res.ok) {
         if (res.locked) {
           handleLocked("change");
@@ -165,9 +155,7 @@ export function EmailRow({
     setError(null);
     try {
       const payload = { email: currentEmail, token: confirmCode.trim() };
-      const res = groupDid
-        ? await confirmGroupAccountEmail(groupDid, payload)
-        : await confirmPersonalEmail(payload);
+      const res = await confirmAccountEmail(payload, groupDid);
       if (!res.ok) {
         if (res.locked) {
           handleLocked("confirm");

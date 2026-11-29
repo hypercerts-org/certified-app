@@ -12,7 +12,7 @@ import { Banner, Button, CopyableId, Field, Input, Skeleton, Text } from "@hyper
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/action-dialogs";
-import { lockPersonalSession, unlockPersonalSession } from "@/lib/settings/account-actions";
+import { lockAccountSession, unlockAccountSession } from "@/lib/settings/account-actions";
 import {
   createPersonalAppPassword,
   listPersonalAppPasswords,
@@ -86,7 +86,7 @@ export function AppPasswordsRow() {
     void refresh();
   }, [refresh]);
 
-  const unlock = useUnlockSession(unlockPersonalSession, () => {
+  const unlock = useUnlockSession(unlockAccountSession, () => {
     setUnlockOpen(false);
     setOpen(true);
     void refresh();
@@ -105,7 +105,7 @@ export function AppPasswordsRow() {
   const done = async () => {
     setClosing(true);
     try {
-      await lockPersonalSession();
+      await lockAccountSession();
       setOpen(false);
       setUnlocked(false);
       setCreated(null);

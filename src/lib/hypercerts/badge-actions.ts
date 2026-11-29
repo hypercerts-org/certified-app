@@ -19,7 +19,7 @@ import {
 } from "@/lib/hypercerts/queries";
 import { resolveAwardSubject } from "@/lib/hypercerts/resolve-target";
 import { sdkContext, type WriteFailure, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
-import { collectionOf, didOf, safeUrl } from "@/lib/hypercerts/views";
+import { collectionOf, didOf, rkeyOf, safeUrl } from "@/lib/hypercerts/views";
 import { detectImageMime } from "@/lib/image-mime";
 import { badgeHref } from "@/lib/routes";
 import { isAtUri, isDid } from "@/lib/validate";
@@ -191,7 +191,7 @@ export async function createBadge(repo: string, formData: FormData): Promise<Cre
     const indexed = await waitForIndex(() => badgeDefinitionIndexed(created.uri));
     updateTag(tags.badges(repo));
     updateTag(tags.feed(repo));
-    const rkey = created.uri.split("/").pop() ?? "";
+    const rkey = rkeyOf(created.uri);
     return {
       ok: true,
       uri: created.uri,

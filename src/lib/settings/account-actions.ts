@@ -2,8 +2,8 @@
 
 // Server Actions for Personal & Group Account Settings:
 // handle updates, password resets, elevated PDS sessions (Valkey-backed, 10m TTL),
-// and email management (personal and non-self group accounts share the same
-// elevated PDS helpers).
+// and email management. Pass `groupDid` to act on a non-self group (verified live
+// against CGS as admin/owner); omit `groupDid` for the signed-in personal account.
 
 import { updateTag } from "next/cache";
 import { getOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
@@ -31,17 +31,13 @@ import {
 } from "./scope";
 import type { ActionFailure, EmailInfoResult, SimpleResult, UnlockActionResult } from "./types";
 
-// ---------------------------------------------------------------------------
-// Shared personal/group helpers (keep exported personal & group action names)
-// ---------------------------------------------------------------------------
-
 type ScopeTarget = { kind: "personal" } | { kind: "group"; groupDid: string };
 
 const UNKNOWN_OUTCOME = "We couldn't confirm whether the change succeeded. Reload to check.";
 
-async function resolveScope(target: ScopeTarget) {
-  return target.kind === "group" ? groupAdminScope(target.groupDid) : personalScope();
-}
+/** Explicit scope resolution: `undefined` → personal; any string (even `""`) → group. */
+const scopeTarget = (groupDid?: string): ScopeTarget =>
+  groupDid === undefined ? { kind: "personal" } : { kind: "group", groupDid };
 
 async function runWithScope<T>(
   target: ScopeTarget,
@@ -50,7 +46,8 @@ async function runWithScope<T>(
   work: (scope: ElevatedScope) => Promise<T | ActionFailure>,
 ): Promise<T | ActionFailure> {
   try {
-    const resolved = await resolveScope(target);
+    const resolved =
+      target.kind === "group" ? await groupAdminScope(target.groupDid) : await personalScope();
     if (!resolved.ok) return resolved;
     return await work(resolved.scope);
   } catch (err) {
@@ -63,10 +60,91 @@ async function runWithScope<T>(
   }
 }
 
-async function runUnlock(
+async function expireHandleTags(did: string, handle: string) {
+  await waitForIndex(async () => (await resolveHandleFresh(did)) === handle, 5_000);
+  updateTag(tags.actor(did));
+  updateTag(tags.identity(did));
+  updateTag(tags.handle(handle));
+  updateTag(tags.explore());
+}
+
+// ---------------------------------------------------------------------------
+// Handle updates
+// ---------------------------------------------------------------------------
+
+/** Updates the signed-in account's handle (subdomain or verified custom domain). */
+export async function updateOwnHandle(rawHandle: string): Promise<SimpleResult> {
+  const handle = cleanHandle(rawHandle);
+  if (!handle) return { ok: false, message: "Enter a valid handle or domain name." };
+  try {
+    const session = await getOAuthSession();
+    if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
+
+    const res = await callOAuthPds(session, "com.atproto.identity.updateHandle", {
+      method: "POST",
+      body: { handle },
+    });
+    if (!res.ok) {
+      if (res.status >= 500) return { ok: false, message: UNKNOWN_OUTCOME };
+      const pdsMessage = await readPdsError(
+        res,
+        "Couldn't update your handle. Check that it's available or that the DNS record has propagated.",
+      );
+      if (/missing required scope/i.test(pdsMessage)) {
+        return {
+          ok: false,
+          message:
+            "Your current sign-in doesn't have permission to change your handle. Sign out and sign back in, then try again.",
+        };
+      }
+      return { ok: false, message: pdsMessage };
+    }
+    await expireHandleTags(session.did, handle);
+    return { ok: true };
+  } catch (err) {
+    if (err instanceof SessionUnavailableError) {
+      return { ok: false, message: "Couldn't verify your session right now. Please try again." };
+    }
+    logError("[settings] updateOwnHandle failed", err);
+    return { ok: false, message: UNKNOWN_OUTCOME };
+  }
+}
+
+/** Updates a non-self group's handle via its unlocked PDS session. */
+export async function updateGroupAccountHandle(
+  groupDid: string,
+  rawHandle: string,
+): Promise<SimpleResult> {
+  const handle = cleanHandle(rawHandle);
+  if (!handle) return { ok: false, message: "Enter a valid handle or domain name." };
+  return runWithScope(
+    { kind: "group", groupDid },
+    "updateGroupAccountHandle",
+    UNKNOWN_OUTCOME,
+    async (scope) => {
+      const r = await callElevated(
+        scope,
+        "com.atproto.identity.updateHandle",
+        "Couldn't update the group's handle.",
+        { method: "POST", body: { handle } },
+      );
+      if (!r.ok) return r;
+      await expireHandleTags(groupDid, handle);
+      return { ok: true };
+    },
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Elevated PDS sessions (personal when `groupDid` omitted, group when provided)
+// ---------------------------------------------------------------------------
+
+/** Opens a short-lived elevated PDS password session (personal or group). */
+export async function unlockAccountSession(
   input: { password: string; authFactorToken?: string },
-  target: ScopeTarget,
+  groupDid?: string,
 ): Promise<UnlockActionResult> {
+  const target = scopeTarget(groupDid);
   const isGroup = target.kind === "group";
   const password = typeof input?.password === "string" ? input.password : "";
   const authFactorToken =
@@ -93,10 +171,74 @@ async function runUnlock(
   );
 }
 
-const PERSONAL: ScopeTarget = { kind: "personal" };
-const groupTarget = (groupDid: string): ScopeTarget => ({ kind: "group", groupDid });
+/** Closes and revokes the caller's elevated PDS session (personal or group). */
+export async function lockAccountSession(groupDid?: string): Promise<SimpleResult> {
+  if (groupDid === undefined) {
+    try {
+      const session = await getOAuthSession();
+      if (!session) return { ok: true };
+      await endElevatedSession({ kind: "personal", callerDid: session.did });
+      return { ok: true };
+    } catch (err) {
+      logError("[settings] lockPersonalSession failed", err);
+      return { ok: false, message: "Couldn't lock the session right now." };
+    }
+  }
+  return runWithScope(
+    { kind: "group", groupDid },
+    "lockGroupSession",
+    "Couldn't lock the group session right now.",
+    async (scope) => {
+      await endElevatedSession(scope);
+      return { ok: true };
+    },
+  );
+}
 
-async function runRequestEmailUpdate(target: ScopeTarget) {
+/** Whether the caller already has an unlocked elevated session for `groupDid`. */
+export async function getGroupAccountStatus(
+  groupDid: string,
+): Promise<{ ok: true; unlocked: boolean } | ActionFailure> {
+  return runWithScope(
+    { kind: "group", groupDid },
+    "getGroupAccountStatus",
+    "Couldn't check group unlock status.",
+    async (scope) => ({ ok: true, unlocked: await hasElevatedSession(scope) }),
+  );
+}
+
+/** Reads the group account's sign-in email via the unlocked group session. */
+export async function readGroupAccountEmail(groupDid: string): Promise<EmailInfoResult> {
+  return runWithScope(
+    { kind: "group", groupDid },
+    "readGroupAccountEmail",
+    "Couldn't read the group's email right now.",
+    async (scope) => {
+      const r = await callElevated(
+        scope,
+        "com.atproto.server.getSession",
+        "Couldn't read the group's email.",
+      );
+      if (!r.ok) return r;
+      const data = (await r.response.json()) as { email?: string; emailConfirmed?: boolean };
+      return {
+        ok: true,
+        email: typeof data.email === "string" ? data.email : null,
+        emailConfirmed: Boolean(data.emailConfirmed),
+      };
+    },
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Email management & password resets (personal or group)
+// ---------------------------------------------------------------------------
+
+/** Requests an email update on the PDS (sends confirmation code if required). */
+export async function requestEmailUpdate(
+  groupDid?: string,
+): Promise<{ ok: true; tokenRequired: boolean } | ActionFailure> {
+  const target = scopeTarget(groupDid);
   return runWithScope(
     target,
     target.kind === "group" ? "requestGroupAccountEmailUpdate" : "requestPersonalEmailUpdate",
@@ -115,13 +257,15 @@ async function runRequestEmailUpdate(target: ScopeTarget) {
   );
 }
 
-async function runUpdateEmail(
+/** Saves a new email address via the unlocked PDS session. */
+export async function updateAccountEmail(
   input: { email: string; token?: string },
-  target: ScopeTarget,
+  groupDid?: string,
 ): Promise<SimpleResult> {
   const email = cleanEmail(input?.email);
   if (!email) return { ok: false, message: "Enter a valid email address." };
   const token = typeof input?.token === "string" ? input.token.trim() : "";
+  const target = scopeTarget(groupDid);
   const isGroup = target.kind === "group";
   const subject = isGroup ? "the group's email" : "your email address";
   return runWithScope(
@@ -133,17 +277,16 @@ async function runUpdateEmail(
         scope,
         "com.atproto.server.updateEmail",
         `Couldn't update ${subject}.`,
-        {
-          method: "POST",
-          body: token ? { email, token } : { email },
-        },
+        { method: "POST", body: token ? { email, token } : { email } },
       );
       return r.ok ? { ok: true } : r;
     },
   );
 }
 
-async function runRequestEmailConfirmation(target: ScopeTarget): Promise<SimpleResult> {
+/** Sends a confirmation code to the account's current email address. */
+export async function requestEmailConfirmation(groupDid?: string): Promise<SimpleResult> {
+  const target = scopeTarget(groupDid);
   return runWithScope(
     target,
     target.kind === "group"
@@ -162,12 +305,14 @@ async function runRequestEmailConfirmation(target: ScopeTarget): Promise<SimpleR
   );
 }
 
-async function runConfirmEmail(
+/** Confirms the account's email address with the emailed code. */
+export async function confirmAccountEmail(
   input: { email: string; token: string },
-  target: ScopeTarget,
+  groupDid?: string,
 ): Promise<SimpleResult> {
   const email = cleanEmail(input?.email);
   const token = typeof input?.token === "string" ? input.token.trim() : "";
+  const target = scopeTarget(groupDid);
   const isGroup = target.kind === "group";
   if (!email || !token) {
     return {
@@ -194,12 +339,14 @@ async function runConfirmEmail(
   );
 }
 
-async function runRequestPasswordReset(
+/** Sends a password reset code via the account's PDS. */
+export async function requestPasswordReset(
   rawEmail: string,
-  target: ScopeTarget,
+  groupDid?: string,
 ): Promise<SimpleResult> {
   const email = cleanEmail(rawEmail);
   if (!email) return { ok: false, message: "Enter a valid email address." };
+  const target = scopeTarget(groupDid);
   return runWithScope(
     target,
     target.kind === "group" ? "requestGroupAccountPasswordReset" : "requestOwnPasswordReset",
@@ -218,12 +365,18 @@ async function runRequestPasswordReset(
   );
 }
 
-async function runConfirmPasswordReset(
+/**
+ * Completes a password reset with the emailed code and a new password. For
+ * groups, verifies the reset actually applied to `groupDid` (not another
+ * account whose email was entered by mistake).
+ */
+export async function confirmPasswordReset(
   input: { token: string; password: string },
-  target: ScopeTarget,
+  groupDid?: string,
 ): Promise<SimpleResult> {
   const token = typeof input?.token === "string" ? input.token.trim() : "";
   const password = typeof input?.password === "string" ? input.password : "";
+  const target = scopeTarget(groupDid);
   const isGroup = target.kind === "group";
   if (!token) {
     return {
@@ -266,251 +419,4 @@ async function runConfirmPasswordReset(
       return { ok: true };
     },
   );
-}
-
-async function expireHandleTags(did: string, handle: string) {
-  await waitForIndex(async () => (await resolveHandleFresh(did)) === handle, 5_000);
-  updateTag(tags.actor(did));
-  updateTag(tags.identity(did));
-  updateTag(tags.handle(handle));
-  updateTag(tags.explore());
-}
-
-// ---------------------------------------------------------------------------
-// Personal Account: Handle, Password Reset, Unlock / Lock, Email
-// ---------------------------------------------------------------------------
-
-/** Updates the signed-in account's handle (subdomain or verified custom domain). */
-export async function updateOwnHandle(rawHandle: string): Promise<SimpleResult> {
-  const handle = cleanHandle(rawHandle);
-  if (!handle) return { ok: false, message: "Enter a valid handle or domain name." };
-  try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
-
-    const res = await callOAuthPds(session, "com.atproto.identity.updateHandle", {
-      method: "POST",
-      body: { handle },
-    });
-    if (!res.ok) {
-      if (res.status >= 500) return { ok: false, message: UNKNOWN_OUTCOME };
-      const pdsMessage = await readPdsError(
-        res,
-        "Couldn't update your handle. Check that it's available or that the DNS record has propagated.",
-      );
-      if (/missing required scope/i.test(pdsMessage)) {
-        return {
-          ok: false,
-          message:
-            "Your current sign-in doesn't have permission to change your handle. Sign out and sign back in, then try again.",
-        };
-      }
-      return { ok: false, message: pdsMessage };
-    }
-    await expireHandleTags(session.did, handle);
-    return { ok: true };
-  } catch (err) {
-    if (err instanceof SessionUnavailableError) {
-      return { ok: false, message: "Couldn't verify your session right now. Please try again." };
-    }
-    logError("[settings] updateOwnHandle failed", err);
-    return { ok: false, message: UNKNOWN_OUTCOME };
-  }
-}
-
-/** Sends a password reset code to the signed-in user's email via their PDS. */
-export async function requestOwnPasswordReset(rawEmail: string): Promise<SimpleResult> {
-  return runRequestPasswordReset(rawEmail, PERSONAL);
-}
-
-/** Completes a personal password reset using the emailed code and a new password. */
-export async function confirmOwnPasswordReset(input: {
-  token: string;
-  password: string;
-}): Promise<SimpleResult> {
-  return runConfirmPasswordReset(input, PERSONAL);
-}
-
-/** Opens the short-lived elevated PDS password session for the signed-in user. */
-export async function unlockPersonalSession(input: {
-  password: string;
-  authFactorToken?: string;
-}): Promise<UnlockActionResult> {
-  return runUnlock(input, PERSONAL);
-}
-
-/** Closes and revokes the caller's personal elevated PDS session. */
-export async function lockPersonalSession(): Promise<SimpleResult> {
-  try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: true };
-    await endElevatedSession({ kind: "personal", callerDid: session.did });
-    return { ok: true };
-  } catch (err) {
-    logError("[settings] lockPersonalSession failed", err);
-    return { ok: false, message: "Couldn't lock the session right now." };
-  }
-}
-
-/** Requests an email update on the personal PDS (sends confirmation code if required). */
-export async function requestPersonalEmailUpdate(): Promise<
-  { ok: true; tokenRequired: boolean } | ActionFailure
-> {
-  return runRequestEmailUpdate(PERSONAL);
-}
-
-/** Saves a new email address on the personal PDS. */
-export async function updatePersonalEmail(input: {
-  email: string;
-  token?: string;
-}): Promise<SimpleResult> {
-  return runUpdateEmail(input, PERSONAL);
-}
-
-/** Sends a confirmation code to the signed-in account's current email address. */
-export async function requestPersonalEmailConfirmation(): Promise<SimpleResult> {
-  return runRequestEmailConfirmation(PERSONAL);
-}
-
-/** Confirms the signed-in account's email address with the emailed code. */
-export async function confirmPersonalEmail(input: {
-  email: string;
-  token: string;
-}): Promise<SimpleResult> {
-  return runConfirmEmail(input, PERSONAL);
-}
-
-// ---------------------------------------------------------------------------
-// Group Account PDS Management (Admin / Owner only, verified live against CGS)
-// ---------------------------------------------------------------------------
-
-/** Whether the caller already has an unlocked elevated session for `groupDid`. */
-export async function getGroupAccountStatus(
-  groupDid: string,
-): Promise<{ ok: true; unlocked: boolean } | ActionFailure> {
-  return runWithScope(
-    groupTarget(groupDid),
-    "getGroupAccountStatus",
-    "Couldn't check group unlock status.",
-    async (scope) => ({ ok: true, unlocked: await hasElevatedSession(scope) }),
-  );
-}
-
-/** Opens an elevated PDS session against `groupDid` with the group's password (admin/owner). */
-export async function unlockGroupSession(
-  groupDid: string,
-  input: { password: string; authFactorToken?: string },
-): Promise<UnlockActionResult> {
-  return runUnlock(input, groupTarget(groupDid));
-}
-
-/** Closes and revokes the elevated PDS session for `groupDid`. */
-export async function lockGroupSession(groupDid: string): Promise<SimpleResult> {
-  return runWithScope(
-    groupTarget(groupDid),
-    "lockGroupSession",
-    "Couldn't lock the group session right now.",
-    async (scope) => {
-      await endElevatedSession(scope);
-      return { ok: true };
-    },
-  );
-}
-
-/** Reads the group account's sign-in email via the unlocked group session. */
-export async function readGroupAccountEmail(groupDid: string): Promise<EmailInfoResult> {
-  return runWithScope(
-    groupTarget(groupDid),
-    "readGroupAccountEmail",
-    "Couldn't read the group's email right now.",
-    async (scope) => {
-      const r = await callElevated(
-        scope,
-        "com.atproto.server.getSession",
-        "Couldn't read the group's email.",
-      );
-      if (!r.ok) return r;
-      const data = (await r.response.json()) as { email?: string; emailConfirmed?: boolean };
-      return {
-        ok: true,
-        email: typeof data.email === "string" ? data.email : null,
-        emailConfirmed: Boolean(data.emailConfirmed),
-      };
-    },
-  );
-}
-
-/** Updates a non-self group's handle via its unlocked PDS session. */
-export async function updateGroupAccountHandle(
-  groupDid: string,
-  rawHandle: string,
-): Promise<SimpleResult> {
-  const handle = cleanHandle(rawHandle);
-  if (!handle) return { ok: false, message: "Enter a valid handle or domain name." };
-  return runWithScope(
-    groupTarget(groupDid),
-    "updateGroupAccountHandle",
-    UNKNOWN_OUTCOME,
-    async (scope) => {
-      const r = await callElevated(
-        scope,
-        "com.atproto.identity.updateHandle",
-        "Couldn't update the group's handle.",
-        { method: "POST", body: { handle } },
-      );
-      if (!r.ok) return r;
-      await expireHandleTags(groupDid, handle);
-      return { ok: true };
-    },
-  );
-}
-
-/** Requests an email update for a non-self group via its unlocked PDS session. */
-export async function requestGroupAccountEmailUpdate(
-  groupDid: string,
-): Promise<{ ok: true; tokenRequired: boolean } | ActionFailure> {
-  return runRequestEmailUpdate(groupTarget(groupDid));
-}
-
-/** Saves a new email address for a non-self group via its unlocked PDS session. */
-export async function updateGroupAccountEmail(
-  groupDid: string,
-  input: { email: string; token?: string },
-): Promise<SimpleResult> {
-  return runUpdateEmail(input, groupTarget(groupDid));
-}
-
-/** Requests email confirmation for a non-self group's current email. */
-export async function requestGroupAccountEmailConfirmation(
-  groupDid: string,
-): Promise<SimpleResult> {
-  return runRequestEmailConfirmation(groupTarget(groupDid));
-}
-
-/** Confirms a non-self group's email with the emailed code. */
-export async function confirmGroupAccountEmail(
-  groupDid: string,
-  input: { email: string; token: string },
-): Promise<SimpleResult> {
-  return runConfirmEmail(input, groupTarget(groupDid));
-}
-
-/** Requests a password reset code for a non-self group's mailbox (admin/owner). */
-export async function requestGroupAccountPasswordReset(
-  groupDid: string,
-  rawEmail: string,
-): Promise<SimpleResult> {
-  return runRequestPasswordReset(rawEmail, groupTarget(groupDid));
-}
-
-/**
- * Resets a non-self group's password with the emailed code, then verifies that
- * the reset actually applied to `groupDid` (not a different account whose email
- * was entered by mistake).
- */
-export async function confirmGroupAccountPasswordReset(
-  groupDid: string,
-  input: { token: string; password: string },
-): Promise<SimpleResult> {
-  return runConfirmPasswordReset(input, groupTarget(groupDid));
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge, ErrorMessage, Field, Input, Text } from "@hypercerts-org/ui-react";
+import { Badge, ErrorMessage, Field, Input, Text, Textarea } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ChangeEvent, type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -86,6 +86,88 @@ export function EditableSettingsRow({
         children
       )}
     </SettingsRow>
+  );
+}
+
+/** Inline-editable single-line or multi-line text row for profile/organization settings. */
+export function TextSettingsRow({
+  label,
+  description,
+  fieldLabel = label,
+  fieldDescription,
+  type,
+  placeholder,
+  maxLength,
+  rows,
+  editing,
+  saving,
+  readOnly,
+  draft,
+  error,
+  onDraftChange,
+  onEdit,
+  onCancel,
+  onSubmit,
+  children,
+}: {
+  label: string;
+  description: string;
+  fieldLabel?: string;
+  fieldDescription?: string;
+  type?: "text" | "email" | "url";
+  placeholder?: string;
+  maxLength?: number;
+  rows?: number;
+  editing: boolean;
+  saving: boolean;
+  readOnly?: boolean;
+  draft: string;
+  error: string | null;
+  onDraftChange: (value: string) => void;
+  onEdit: () => void;
+  onCancel: () => void;
+  onSubmit: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <EditableSettingsRow
+      label={label}
+      description={description}
+      editing={editing}
+      saving={saving}
+      readOnly={readOnly}
+      onEdit={onEdit}
+      onCancel={onCancel}
+      onSubmit={onSubmit}
+      editor={
+        <Field label={fieldLabel} description={fieldDescription} error={error ?? undefined}>
+          {(field) =>
+            rows ? (
+              <Textarea
+                {...field}
+                value={draft}
+                onChange={(e) => onDraftChange(e.currentTarget.value)}
+                rows={rows}
+                placeholder={placeholder}
+                autoFocus
+              />
+            ) : (
+              <Input
+                {...field}
+                type={type}
+                value={draft}
+                onChange={(e) => onDraftChange(e.currentTarget.value)}
+                maxLength={maxLength}
+                placeholder={placeholder}
+                autoFocus
+              />
+            )
+          }
+        </Field>
+      }
+    >
+      {children}
+    </EditableSettingsRow>
   );
 }
 

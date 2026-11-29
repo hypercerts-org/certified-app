@@ -6,6 +6,7 @@
 // member roles.
 
 import type { l } from "@atproto/lex";
+import type { OAuthSession } from "@atproto/oauth-client-node";
 import { createOrganization } from "@hypercerts-org/sdk/organization";
 import { updateTag } from "next/cache";
 import { CERTIFIED_PDS_URL } from "@/lib/auth/config";
@@ -51,6 +52,13 @@ export type CreateGroupResult =
   | GroupActionFailure;
 
 export type MemberActionResult = { ok: true } | GroupActionFailure;
+export type { AuditEntryView };
+export type AuditLogResult =
+  | { ok: true; entries: AuditEntryView[]; cursor?: string }
+  | GroupActionFailure;
+export type OwnershipTransferResult =
+  | { ok: true; transfer: OwnershipTransferStatus }
+  | GroupActionFailure;
 
 function defaultGroupDomain(): string {
   return new URL(CERTIFIED_PDS_URL).hostname;
@@ -86,6 +94,25 @@ async function invalidateGroupCaches(groupDid: string, memberDids: string[]) {
   updateTag(tags.groupMembers(groupDid));
 }
 
+async function runGroupAction<T>(
+  groupDid: string,
+  invalidMessage: string,
+  fallbackError: string,
+  knownErrors: Record<string, string>,
+  work: (session: OAuthSession, group: l.DidString) => Promise<T | GroupActionFailure>,
+): Promise<T | GroupActionFailure> {
+  if (typeof groupDid !== "string" || !isDid(groupDid)) {
+    return { ok: false, message: invalidMessage };
+  }
+  try {
+    const session = await getOAuthSession();
+    if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
+    return await work(session, groupDid as l.DidString);
+  } catch (err) {
+    return { ok: false, message: cgsErrorMessage(err, fallbackError, knownErrors) };
+  }
+}
+
 /**
  * Registers a new group on CGS with the signed-in user as owner, and creates
  * its initial organization & profile records via `@hypercerts-org/sdk/organization`.
@@ -115,8 +142,9 @@ export async function createGroup(input: {
 
   try {
     const session = await getOAuthSession();
-    if (!session)
+    if (!session) {
       return { ok: false, message: "Your session has ended. Sign in again to continue." };
+    }
 
     const registered = await registerGroup(session, {
       handle,
@@ -185,41 +213,33 @@ export async function addMember(
   groupDid: string,
   input: { target: string; role: "member" | "admin" },
 ): Promise<MemberActionResult> {
-  if (
-    typeof groupDid !== "string" ||
-    !isDid(groupDid) ||
-    typeof input?.target !== "string" ||
-    (input.role !== "member" && input.role !== "admin")
-  ) {
+  if (typeof input?.target !== "string" || (input.role !== "member" && input.role !== "admin")) {
     return { ok: false, message: "Check the member handle and role." };
   }
-  try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
-
-    const memberDid = await resolveAccountDid(input.target);
-    if (!memberDid || !isDid(memberDid)) {
-      return {
-        ok: false,
-        message: "Couldn't find that account. Enter a handle, DID, or Certified profile link.",
-      };
-    }
-    if (memberDid === groupDid) {
-      return { ok: false, message: "A group can't be added as its own member." };
-    }
-
-    await addGroupMember(session, groupDid, memberDid, input.role);
-    await invalidateGroupCaches(groupDid, [memberDid]);
-    return { ok: true };
-  } catch (err) {
-    return {
-      ok: false,
-      message: cgsErrorMessage(err, "Couldn't add that member right now. Please try again.", {
-        MemberAlreadyExists: "That account is already a member of this group.",
-        Forbidden: "Only admins and owners can add members.",
-      }),
-    };
-  }
+  return runGroupAction(
+    groupDid,
+    "Check the member handle and role.",
+    "Couldn't add that member right now. Please try again.",
+    {
+      MemberAlreadyExists: "That account is already a member of this group.",
+      Forbidden: "Only admins and owners can add members.",
+    },
+    async (session, group) => {
+      const memberDid = await resolveAccountDid(input.target);
+      if (!memberDid || !isDid(memberDid)) {
+        return {
+          ok: false,
+          message: "Couldn't find that account. Enter a handle, DID, or Certified profile link.",
+        };
+      }
+      if (memberDid === group) {
+        return { ok: false, message: "A group can't be added as its own member." };
+      }
+      await addGroupMember(session, group, memberDid, input.role);
+      await invalidateGroupCaches(group, [memberDid]);
+      return { ok: true };
+    },
+  );
 }
 
 /** Removes `memberDid` from group `groupDid` on CGS (admin or owner). */
@@ -227,31 +247,24 @@ export async function removeMember(
   groupDid: string,
   memberDid: string,
 ): Promise<MemberActionResult> {
-  if (
-    typeof groupDid !== "string" ||
-    !isDid(groupDid) ||
-    typeof memberDid !== "string" ||
-    !isDid(memberDid)
-  ) {
+  if (typeof memberDid !== "string" || !isDid(memberDid)) {
     return { ok: false, message: "Invalid member or group." };
   }
-  try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
-
-    await removeGroupMember(session, groupDid as l.DidString, memberDid as l.DidString);
-    await invalidateGroupCaches(groupDid, [memberDid]);
-    return { ok: true };
-  } catch (err) {
-    return {
-      ok: false,
-      message: cgsErrorMessage(err, "Couldn't remove that member right now. Please try again.", {
-        CannotRemoveOwner: "The group's owner can't be removed.",
-        MemberNotFound: "That account is no longer a member.",
-        Forbidden: "Only admins and owners can remove members.",
-      }),
-    };
-  }
+  return runGroupAction(
+    groupDid,
+    "Invalid member or group.",
+    "Couldn't remove that member right now. Please try again.",
+    {
+      CannotRemoveOwner: "The group's owner can't be removed.",
+      MemberNotFound: "That account is no longer a member.",
+      Forbidden: "Only admins and owners can remove members.",
+    },
+    async (session, group) => {
+      await removeGroupMember(session, group, memberDid as l.DidString);
+      await invalidateGroupCaches(group, [memberDid]);
+      return { ok: true };
+    },
+  );
 }
 
 /** Changes `memberDid`'s role between member and admin on CGS (owner only). */
@@ -260,161 +273,109 @@ export async function changeMemberRole(
   input: { memberDid: string; role: "member" | "admin" },
 ): Promise<MemberActionResult> {
   if (
-    typeof groupDid !== "string" ||
-    !isDid(groupDid) ||
     typeof input?.memberDid !== "string" ||
     !isDid(input.memberDid) ||
     (input.role !== "member" && input.role !== "admin")
   ) {
     return { ok: false, message: "Invalid member or role." };
   }
-  try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
-
-    await setGroupMemberRole(
-      session,
-      groupDid as l.DidString,
-      input.memberDid as l.DidString,
-      input.role,
-    );
-    await invalidateGroupCaches(groupDid, [input.memberDid]);
-    return { ok: true };
-  } catch (err) {
-    return {
-      ok: false,
-      message: cgsErrorMessage(err, "Couldn't update that role right now. Please try again.", {
-        CannotModifyOwner: "The owner's role can't be changed here.",
-        Forbidden: "Only the group's owner can change member roles.",
-      }),
-    };
-  }
+  return runGroupAction(
+    groupDid,
+    "Invalid member or role.",
+    "Couldn't update that role right now. Please try again.",
+    {
+      CannotModifyOwner: "The owner's role can't be changed here.",
+      Forbidden: "Only the group's owner can change member roles.",
+    },
+    async (session, group) => {
+      await setGroupMemberRole(session, group, input.memberDid as l.DidString, input.role);
+      await invalidateGroupCaches(group, [input.memberDid]);
+      return { ok: true };
+    },
+  );
 }
-
-export type { AuditEntryView };
-
-export type AuditLogResult =
-  | { ok: true; entries: AuditEntryView[]; cursor?: string }
-  | GroupActionFailure;
 
 /** Queries a page of a group's CGS audit log (admin or owner), resolving actor handles. */
 export async function getGroupAuditLog(groupDid: string, cursor?: string): Promise<AuditLogResult> {
-  if (typeof groupDid !== "string" || !isDid(groupDid)) {
-    return { ok: false, message: "Invalid group." };
-  }
-  try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
-    const { entries, cursor: nextCursor } = await queryGroupAuditLog(
-      session,
-      groupDid as l.DidString,
-      { limit: 50, cursor },
-    );
-    return {
-      ok: true,
-      cursor: nextCursor,
-      entries: await hydrateAuditEntries(entries),
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      message: cgsErrorMessage(err, "Couldn't load the activity log right now.", {
-        Forbidden: "Only admins and owners can view the activity log.",
-      }),
-    };
-  }
+  return runGroupAction(
+    groupDid,
+    "Invalid group.",
+    "Couldn't load the activity log right now.",
+    { Forbidden: "Only admins and owners can view the activity log." },
+    async (session, group) => {
+      const { entries, cursor: nextCursor } = await queryGroupAuditLog(session, group, {
+        limit: 50,
+        cursor,
+      });
+      return { ok: true, cursor: nextCursor, entries: await hydrateAuditEntries(entries) };
+    },
+  );
 }
-
-export type OwnershipTransferResult =
-  | { ok: true; transfer: OwnershipTransferStatus }
-  | GroupActionFailure;
 
 /** Proposes transferring group ownership to an existing non-owner member (owner only). */
 export async function proposeGroupOwnershipTransfer(
   groupDid: string,
   newOwnerDid: string,
 ): Promise<OwnershipTransferResult> {
-  if (
-    typeof groupDid !== "string" ||
-    !isDid(groupDid) ||
-    typeof newOwnerDid !== "string" ||
-    !isDid(newOwnerDid)
-  ) {
+  if (typeof newOwnerDid !== "string" || !isDid(newOwnerDid)) {
     return { ok: false, message: "Choose a valid member." };
   }
-  try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
-    const result = await proposeOwnershipTransfer(
-      session,
-      groupDid as l.DidString,
-      newOwnerDid as l.DidString,
-    );
-    return {
-      ok: true,
-      transfer: {
-        groupDid: result.groupDid,
-        pending: true,
-        proposedOwner: result.proposedOwner,
-        proposedBy: result.proposedBy,
-        createdAt: result.createdAt,
-        expiresAt: result.expiresAt,
-      },
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      message: cgsErrorMessage(err, "Couldn't propose the ownership transfer right now.", {
-        NotAMember: "The proposed owner must already be a member of this group.",
-        AlreadyOwner: "That account is already the owner of this group.",
-        Forbidden: "Only the current owner can propose a transfer.",
-      }),
-    };
-  }
+  return runGroupAction(
+    groupDid,
+    "Choose a valid member.",
+    "Couldn't propose the ownership transfer right now.",
+    {
+      NotAMember: "The proposed owner must already be a member of this group.",
+      AlreadyOwner: "That account is already the owner of this group.",
+      Forbidden: "Only the current owner can propose a transfer.",
+    },
+    async (session, group) => {
+      const result = await proposeOwnershipTransfer(session, group, newOwnerDid as l.DidString);
+      return {
+        ok: true,
+        transfer: {
+          groupDid: result.groupDid,
+          pending: true,
+          proposedOwner: result.proposedOwner,
+          proposedBy: result.proposedBy,
+          createdAt: result.createdAt,
+          expiresAt: result.expiresAt,
+        },
+      };
+    },
+  );
 }
 
 /** Accepts a pending ownership transfer, promoting the caller to owner and previous owner to admin. */
 export async function acceptGroupOwnershipTransfer(groupDid: string): Promise<MemberActionResult> {
-  if (typeof groupDid !== "string" || !isDid(groupDid)) {
-    return { ok: false, message: "Invalid group." };
-  }
-  try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
-    const result = await acceptOwnershipTransfer(session, groupDid as l.DidString);
-    await invalidateGroupCaches(groupDid, [
-      session.did,
-      ...(result.previousOwner ? [result.previousOwner] : []),
-    ]);
-    return { ok: true };
-  } catch (err) {
-    return {
-      ok: false,
-      message: cgsErrorMessage(err, "Couldn't accept the ownership transfer right now.", {
-        NoPendingTransfer: "There is no pending ownership transfer for you to accept.",
-      }),
-    };
-  }
+  return runGroupAction(
+    groupDid,
+    "Invalid group.",
+    "Couldn't accept the ownership transfer right now.",
+    { NoPendingTransfer: "There is no pending ownership transfer for you to accept." },
+    async (session, group) => {
+      const result = await acceptOwnershipTransfer(session, group);
+      await invalidateGroupCaches(group, [
+        session.did,
+        ...(result.previousOwner ? [result.previousOwner] : []),
+      ]);
+      return { ok: true };
+    },
+  );
 }
 
 /** Cancels (owner) or declines (proposed recipient) a pending ownership transfer. */
 export async function cancelGroupOwnershipTransfer(groupDid: string): Promise<MemberActionResult> {
-  if (typeof groupDid !== "string" || !isDid(groupDid)) {
-    return { ok: false, message: "Invalid group." };
-  }
-  try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
-    await cancelOwnershipTransfer(session, groupDid as l.DidString);
-    return { ok: true };
-  } catch (err) {
-    return {
-      ok: false,
-      message: cgsErrorMessage(err, "Couldn't cancel the ownership transfer right now.", {
-        NoPendingTransfer: "There is no pending ownership transfer to cancel.",
-      }),
-    };
-  }
+  return runGroupAction(
+    groupDid,
+    "Invalid group.",
+    "Couldn't cancel the ownership transfer right now.",
+    { NoPendingTransfer: "There is no pending ownership transfer to cancel." },
+    async (session, group) => {
+      await cancelOwnershipTransfer(session, group);
+      return { ok: true };
+    },
+  );
 }
 
 /**
@@ -423,38 +384,26 @@ export async function cancelGroupOwnershipTransfer(groupDid: string): Promise<Me
  * caches for every former member.
  */
 export async function destroyGroupAccount(groupDid: string): Promise<MemberActionResult> {
-  if (typeof groupDid !== "string" || !isDid(groupDid)) {
-    return { ok: false, message: "Invalid group." };
-  }
-  try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
-
-    // Read current members best-effort before destroy so we can clear their caches too.
-    const formerMembers = await listGroupMembers(session, groupDid as l.DidString).catch(() => [
-      { did: session.did },
-    ]);
-
-    await destroyGroup(session, groupDid as l.DidString);
-
-    if ((await readActingAs()) === groupDid) {
-      await setActingAs(null);
-    }
-
-    await invalidateGroupCaches(groupDid, [session.did, ...formerMembers.map((m) => m.did)]);
-    updateTag(tags.actor(groupDid));
-    return { ok: true };
-  } catch (err) {
-    return {
-      ok: false,
-      message: cgsErrorMessage(
-        err,
-        "Couldn't turn this group back into a regular account right now.",
-        {
-          GroupNotFound: "This account is no longer registered as a group.",
-          Forbidden: "Only the group's owner can change its group status.",
-        },
-      ),
-    };
-  }
+  return runGroupAction(
+    groupDid,
+    "Invalid group.",
+    "Couldn't turn this group back into a regular account right now.",
+    {
+      GroupNotFound: "This account is no longer registered as a group.",
+      Forbidden: "Only the group's owner can change its group status.",
+    },
+    async (session, group) => {
+      // Read current members best-effort before destroy so we can clear their caches too.
+      const formerMembers = await listGroupMembers(session, group).catch(() => [
+        { did: session.did },
+      ]);
+      await destroyGroup(session, group);
+      if ((await readActingAs()) === group) {
+        await setActingAs(null);
+      }
+      await invalidateGroupCaches(group, [session.did, ...formerMembers.map((m) => m.did)]);
+      updateTag(tags.actor(group));
+      return { ok: true };
+    },
+  );
 }

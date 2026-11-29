@@ -3,7 +3,7 @@ import "server-only";
 import { cacheLife } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { getIssuerBadgesForSubject } from "@/lib/hypercerts/queries";
-import { didOf } from "@/lib/hypercerts/views";
+import { didOf, rkeyOf } from "@/lib/hypercerts/views";
 import { logError } from "@/lib/log";
 import gainforestIcon from "./icons/gainforest.png";
 import goodmarketIcon from "./icons/goodmarket.png";
@@ -121,7 +121,7 @@ async function source(name: string, read: () => Promise<AlsoOnLink | null>) {
 
 async function forProject(uri: string): Promise<(AlsoOnLink | null)[]> {
   const did = didOf(uri);
-  const rkey = uri.split("/").pop() ?? "";
+  const rkey = rkeyOf(uri);
   return Promise.all([
     source("Ma Earth", async () => {
       const own = maearth.projects[uri];

@@ -15,6 +15,7 @@ import {
   formatMoney,
   type Page,
   type ProjectCard,
+  rkeyOf,
   toActivityCard,
   toActorCard,
   toBadgeCard,
@@ -28,14 +29,12 @@ import {
   api,
   type BadgeAwardView,
   type CollectionViewLike,
-  collectionOf,
   type Did,
-  fetchActivitiesByUris,
-  fetchCollectionsByUris,
   publicData,
   read,
   withHandles,
 } from "./client";
+import { resolveRecordTitles } from "./work";
 
 // Profile feed
 //
@@ -76,7 +75,7 @@ const badgeLink = (award: BadgeAwardView) => {
   const uri = award.badge?.uri ?? "";
   return {
     title: String(award.badge?.record.title ?? "").trim() || "A badge",
-    href: `/${didOf(uri)}/badge/${uri.split("/").pop()}`,
+    href: `/${didOf(uri)}/badge/${rkeyOf(uri)}`,
   };
 };
 
@@ -414,10 +413,13 @@ export async function getProfileFeed(did: string, cursor?: string): Promise<Page
       else recordUris.add(event.counterpart);
     }
   }
-  const [cards, records] = await Promise.all([
+  const [cards, resolvedRecords] = await Promise.all([
     actorCards([...dids], false),
-    feedRecords([...recordUris]),
+    resolveRecordTitles([...recordUris]),
   ]);
+  const records = new Map<string, FeedTarget>(
+    [...resolvedRecords.entries()].map(([uri, item]) => [uri, { kind: "record", uri, ...item }]),
+  );
 
   // An activity its own same-titled project holds: the project's row stands
   // for both (an organization often makes one of each for the same work).
@@ -430,41 +432,6 @@ export async function getProfileFeed(did: string, cursor?: string): Promise<Page
     items: await withFeedHandles(groupFeed(shown, cards, records)),
     cursor: more ? encodeFeedCursor(state) : null,
   };
-}
-
-/**
- * The projects and activities gifts were for, by URI: their titles, pages and
- * pictures, read a hundred at a time.
- */
-async function feedRecords(uris: string[]): Promise<Map<string, FeedTarget>> {
-  const out = new Map<string, FeedTarget>();
-  const projects = uris.filter((uri) => collectionOf(uri) === "org.hypercerts.collection");
-  const activities = uris.filter((uri) => collectionOf(uri) === "org.hypercerts.claim.activity");
-  const [collectionViews, activityViews] = await Promise.all([
-    fetchCollectionsByUris(projects),
-    fetchActivitiesByUris(activities),
-  ]);
-  for (const view of collectionViews) {
-    const project = toProjectCard(view);
-    out.set(view.uri, {
-      kind: "record",
-      uri: view.uri,
-      title: project.title,
-      href: `/${project.authorDid}/project/${project.rkey}`,
-      imageUrl: project.imageUrl,
-    });
-  }
-  for (const view of activityViews) {
-    const activity = toActivityCard(view);
-    out.set(view.uri, {
-      kind: "record",
-      uri: view.uri,
-      title: activity.title,
-      href: `/${didOf(view.uri)}/activity/${view.uri.split("/").pop()}`,
-      imageUrl: activity.imageUrl,
-    });
-  }
-  return out;
 }
 
 /** How many accounts a grouped row names; the rest it counts. */

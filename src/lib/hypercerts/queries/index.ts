@@ -16,8 +16,6 @@ export {
 export {
   type AwardedBadge,
   type BadgeHolder,
-  type BadgeHolders,
-  type BadgeRecipient,
   type Badges,
   badgeAwardIndexed,
   badgeDefinitionIndexed,
@@ -53,10 +51,8 @@ export {
   exploreActivities,
   exploreFeatured,
   exploreProjects,
-  type FeaturedKind,
 } from "./explore";
 export {
-  type FundingSummary,
   getFundingSummary,
   hasFunding,
   hasRecordFunding,
@@ -69,10 +65,7 @@ export {
   getIndexedListsByType,
   getList,
   getListItems,
-  LIST_ITEMS_PAGE,
-  type ListDetail,
   listLists,
-  resolveListItems,
 } from "./lists";
 export { getPlace, listSavedPlaces, type SavedPlace } from "./locations";
 export { getProfileFeed } from "./profile-feed";
@@ -108,7 +101,6 @@ export {
   type TimelineOn,
 } from "./timeline";
 export {
-  type ActivityDetail,
   activityIndexed,
   type Count,
   getActivityContributors,
@@ -124,9 +116,7 @@ export {
   listOwnActivities,
   listProjectActivitiesPage,
   listProjectsPage,
-  type NetworkCounts,
   projectIndexed,
-  type RecordCounts,
   resolveRecordTitles,
   type Work,
 } from "./work";

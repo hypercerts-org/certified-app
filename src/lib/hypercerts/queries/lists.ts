@@ -7,6 +7,7 @@ import { tags } from "../cache";
 import {
   type ActivityCard,
   awardSubject,
+  collectionOf,
   didOf,
   formatDate,
   type ListCard,
@@ -14,6 +15,7 @@ import {
   type Page,
   type ProjectCard,
   plainText,
+  rkeyOf,
   toActivityCard,
   toActorCard,
   toProjectCard,
@@ -23,7 +25,6 @@ import {
   type AtUri,
   api,
   type BadgeAwardView,
-  collectionOf,
   type Did,
   fetchActivitiesByUris,
   fetchCollectionsByUris,
@@ -55,7 +56,7 @@ export async function listLists(did: string): Promise<{ lists: ListCard[]; more:
   return {
     lists: collections.map((collection) => ({
       uri: collection.uri,
-      rkey: collection.uri.split("/").pop() ?? "",
+      rkey: rkeyOf(collection.uri),
       title: collection.record.title || "Untitled list",
       kind: LIST_KIND[collection.record.type ?? ""] ?? "List",
       itemCount: collection.record.items?.length ?? 0,
@@ -142,7 +143,7 @@ export async function getIndexedListsByType(
     );
     return {
       uri: collection.uri,
-      rkey: collection.uri.split("/").pop() ?? "",
+      rkey: rkeyOf(collection.uri),
       title: collection.record.title || "Untitled list",
       itemCount: itemUris.length,
       itemUris,
@@ -159,7 +160,7 @@ export async function resolveListItems(uris: string[], listUri?: string): Promis
   cacheLife("public");
   if (listUri) cacheTag(tags.list(listUri));
 
-  const of = (...nsids: string[]) => uris.filter((uri) => nsids.includes(collectionOf(uri)));
+  const of = (...nsids: string[]) => uris.filter((uri) => nsids.includes(collectionOf(uri) ?? ""));
   const accountUris = of("app.certified.actor.profile", "app.bsky.actor.profile");
   const projectUris = of("org.hypercerts.collection");
   const activityUris = of("org.hypercerts.claim.activity");

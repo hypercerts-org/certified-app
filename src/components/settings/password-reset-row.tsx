@@ -3,7 +3,7 @@
 import { Banner, Field, Input, Text } from "@hypercerts-org/ui-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { confirmOwnPasswordReset, requestOwnPasswordReset } from "@/lib/settings/account-actions";
+import { confirmPasswordReset, requestPasswordReset } from "@/lib/settings/account-actions";
 import type { SimpleResult } from "@/lib/settings/types";
 import { isEmail } from "@/lib/validate";
 import { SettingsAction, SettingsFormActions, SettingsRow } from "./settings-frame";
@@ -25,8 +25,8 @@ export function PasswordResetRow({
   submitLabel = "Save password",
   doneMessage = "Password updated successfully.",
   toastMessage = "Password updated",
-  onRequest = requestOwnPasswordReset,
-  onConfirm = confirmOwnPasswordReset,
+  onRequest = requestPasswordReset,
+  onConfirm = confirmPasswordReset,
 }: {
   email: string | null;
   description?: string;

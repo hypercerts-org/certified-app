@@ -1,6 +1,6 @@
 "use client";
 
-import { Avatar, Field, Input, Text, Textarea } from "@hypercerts-org/ui-react";
+import { Avatar, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -12,10 +12,10 @@ import { queryKeys } from "@/lib/query-keys";
 import { safeUrl } from "@/lib/safe-url";
 import { OrganizationProfileSection } from "./organization-profile-section";
 import {
-  EditableSettingsRow,
   LanguagesSettingsRow,
   NotSet,
   ProfileMediaRow,
+  TextSettingsRow,
 } from "./profile-media-row";
 import { SettingsGroup } from "./settings-frame";
 
@@ -166,82 +166,56 @@ export function ProfileSettings({
           )}
         </ProfileMediaRow>
 
-        <EditableSettingsRow
+        <TextSettingsRow
           label="Display name"
           description="How your name appears across Certified."
+          maxLength={640}
+          placeholder="Your name"
           editing={editing === "displayName"}
           saving={saving}
+          draft={textDraft}
+          error={rowError}
+          onDraftChange={setTextDraft}
           onEdit={() => openEdit("displayName")}
           onCancel={cancelEdit}
           onSubmit={() =>
             void submitProfilePatch({ displayName: textDraft }, "Display name saved.")
           }
-          editor={
-            <Field label="Display name" error={rowError ?? undefined}>
-              {(field) => (
-                <Input
-                  {...field}
-                  value={textDraft}
-                  onChange={(e) => setTextDraft(e.currentTarget.value)}
-                  maxLength={640}
-                  placeholder="Your name"
-                  autoFocus
-                />
-              )}
-            </Field>
-          }
         >
           {profile.displayName ? <Text dir="auto">{profile.displayName}</Text> : <NotSet />}
-        </EditableSettingsRow>
+        </TextSettingsRow>
 
-        <EditableSettingsRow
+        <TextSettingsRow
           label="Pronouns"
           description="Optional pronouns shown on your profile."
+          maxLength={200}
+          placeholder="she/her, they/them…"
           editing={editing === "pronouns"}
           saving={saving}
+          draft={textDraft}
+          error={rowError}
+          onDraftChange={setTextDraft}
           onEdit={() => openEdit("pronouns")}
           onCancel={cancelEdit}
           onSubmit={() => void submitProfilePatch({ pronouns: textDraft }, "Pronouns saved.")}
-          editor={
-            <Field label="Pronouns" error={rowError ?? undefined}>
-              {(field) => (
-                <Input
-                  {...field}
-                  value={textDraft}
-                  onChange={(e) => setTextDraft(e.currentTarget.value)}
-                  maxLength={200}
-                  placeholder="she/her, they/them…"
-                  autoFocus
-                />
-              )}
-            </Field>
-          }
         >
           {profile.pronouns ? <Text dir="auto">{profile.pronouns}</Text> : <NotSet />}
-        </EditableSettingsRow>
+        </TextSettingsRow>
 
-        <EditableSettingsRow
+        <TextSettingsRow
           label="Bio"
           description="A short summary shown at the top of your profile."
+          fieldDescription="Up to 256 characters."
+          rows={4}
+          placeholder="What you work on…"
           editing={editing === "description"}
           saving={saving}
+          draft={textDraft}
+          error={rowError}
+          onDraftChange={setTextDraft}
           onEdit={() => openEdit("description")}
           onCancel={cancelEdit}
           onSubmit={() => void submitProfilePatch({ description: textDraft }, "Bio saved.")}
-          editor={
-            <Field label="Bio" description="Up to 256 characters." error={rowError ?? undefined}>
-              {(field) => (
-                <Textarea
-                  {...field}
-                  value={textDraft}
-                  onChange={(e) => setTextDraft(e.currentTarget.value)}
-                  rows={4}
-                  placeholder="What you work on…"
-                  autoFocus
-                />
-              )}
-            </Field>
-          }
         >
           {profile.description ? (
             <Text className="settings-multiline" dir="auto">
@@ -250,30 +224,22 @@ export function ProfileSettings({
           ) : (
             <NotSet />
           )}
-        </EditableSettingsRow>
+        </TextSettingsRow>
 
-        <EditableSettingsRow
+        <TextSettingsRow
           label="Website"
           description="Your main website or homepage."
+          fieldLabel="Website URL"
+          type="url"
+          placeholder="https://example.org"
           editing={editing === "website"}
           saving={saving}
+          draft={textDraft}
+          error={rowError}
+          onDraftChange={setTextDraft}
           onEdit={() => openEdit("website")}
           onCancel={cancelEdit}
           onSubmit={() => void submitProfilePatch({ website: textDraft }, "Website saved.")}
-          editor={
-            <Field label="Website URL" error={rowError ?? undefined}>
-              {(field) => (
-                <Input
-                  {...field}
-                  type="url"
-                  value={textDraft}
-                  onChange={(e) => setTextDraft(e.currentTarget.value)}
-                  placeholder="https://example.org"
-                  autoFocus
-                />
-              )}
-            </Field>
-          }
         >
           {safeWebsite ? (
             <a
@@ -289,7 +255,7 @@ export function ProfileSettings({
           ) : (
             <NotSet />
           )}
-        </EditableSettingsRow>
+        </TextSettingsRow>
 
         <LanguagesSettingsRow
           label="Languages"

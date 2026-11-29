@@ -6,6 +6,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { tags } from "../cache";
 import {
   awardSubject,
+  collectionOf,
   didOf,
   type ExploreAccount,
   type ExploreActivity,
@@ -20,7 +21,6 @@ import { getActorCards } from "./actors";
 import {
   type AtUri,
   api,
-  collectionOf,
   type Did,
   fetchActivitiesByUris,
   fetchCollectionsByUris,

@@ -10,6 +10,7 @@ import { tags } from "../cache";
 import {
   type ActivityCard,
   type Contributor,
+  collectionOf,
   didOf,
   type LatestRecord,
   type Page,
@@ -17,6 +18,7 @@ import {
   type ProjectCard,
   type ProjectDetail,
   plainLocation,
+  rkeyOf,
   toActivityCard,
   toContributors,
   toProjectCard,
@@ -26,7 +28,6 @@ import {
   type ActivityView,
   type AtUri,
   api,
-  collectionOf,
   type Did,
   fetchActivitiesByUris,
   fetchCollectionsByUris,
@@ -132,13 +133,13 @@ export async function getProjectPlace(uri: string): Promise<Place | null> {
 }
 
 /**
- * Lightweight title + href resolution for project and activity URIs without
- * hydrating author cards or handles (used by feed target links).
+ * Lightweight title + href + image resolution for project and activity URIs
+ * without hydrating author cards or handles (used by feeds and badge lists).
  */
 export async function resolveRecordTitles(
   uris: string[],
-): Promise<Map<string, { title: string; href: string }>> {
-  const out = new Map<string, { title: string; href: string }>();
+): Promise<Map<string, { title: string; href: string; imageUrl: string | null }>> {
+  const out = new Map<string, { title: string; href: string; imageUrl: string | null }>();
   if (uris.length === 0) return out;
   const projectUris = uris.filter((uri) => collectionOf(uri) === "org.hypercerts.collection");
   const activityUris = uris.filter((uri) => collectionOf(uri) === "org.hypercerts.claim.activity");
@@ -151,13 +152,15 @@ export async function resolveRecordTitles(
     out.set(view.uri, {
       title: project.title,
       href: `/${project.authorDid}/project/${project.rkey}`,
+      imageUrl: project.imageUrl,
     });
   }
   for (const view of activities) {
     const activity = toActivityCard(view);
     out.set(view.uri, {
       title: activity.title,
-      href: `/${didOf(activity.uri)}/activity/${activity.uri.split("/").pop()}`,
+      href: `/${didOf(activity.uri)}/activity/${rkeyOf(activity.uri)}`,
+      imageUrl: activity.imageUrl,
     });
   }
   return out;
@@ -391,12 +394,11 @@ async function collectPages<T>(
   return { items, more: Boolean(cursor) };
 }
 
-/** An account's own activities (newest first), without projects or foreign activities. */
-export async function listOwnActivities(did: string): Promise<ActivityCard[]> {
+async function ownActivities(did: string): Promise<{ items: ActivityCard[]; more: boolean }> {
   "use cache";
   publicData(tags.activities(did));
 
-  const { items } = await collectPages(async (cursor) => {
+  return collectPages(async (cursor) => {
     const page = await api.call(
       org.hypercerts.claim.listActivities,
       { authors: [did as Did], limit: 100, cursor },
@@ -404,7 +406,11 @@ export async function listOwnActivities(did: string): Promise<ActivityCard[]> {
     );
     return { items: page.activities.map(toActivityCard), cursor: page.cursor };
   });
-  return items;
+}
+
+/** An account's own activities (newest first), without projects or foreign activities. */
+export async function listOwnActivities(did: string): Promise<ActivityCard[]> {
+  return (await ownActivities(did)).items;
 }
 
 /**
@@ -418,14 +424,7 @@ export async function getWork(did: string): Promise<Work> {
   cacheTag(tags.projects(did));
 
   const [activities, projects] = await Promise.all([
-    collectPages(async (cursor) => {
-      const page = await api.call(
-        org.hypercerts.claim.listActivities,
-        { authors: [did as Did], limit: 100, cursor },
-        read(),
-      );
-      return { items: page.activities.map(toActivityCard), cursor: page.cursor };
-    }),
+    ownActivities(did),
     collectPages(async (cursor) => {
       const page = await api.call(
         org.hypercerts.collection.listCollections,

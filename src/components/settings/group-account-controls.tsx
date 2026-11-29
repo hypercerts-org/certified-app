@@ -4,12 +4,12 @@ import { Banner, CopyableId, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
-  confirmGroupAccountPasswordReset,
+  confirmPasswordReset,
   getGroupAccountStatus,
-  lockGroupSession,
+  lockAccountSession,
   readGroupAccountEmail,
-  requestGroupAccountPasswordReset,
-  unlockGroupSession,
+  requestPasswordReset,
+  unlockAccountSession,
   updateGroupAccountHandle,
 } from "@/lib/settings/account-actions";
 import { EmailRow } from "./email-row";
@@ -89,7 +89,7 @@ export function GroupAccountManager({
   }, [groupDid, loadEmail]);
 
   const unlock = useUnlockSession(
-    useCallback((input) => unlockGroupSession(groupDid, input), [groupDid]),
+    useCallback((input) => unlockAccountSession(input, groupDid), [groupDid]),
     useCallback(() => {
       setUnlockOpen(false);
       setUnlocked(true);
@@ -100,7 +100,7 @@ export function GroupAccountManager({
   const handleLock = async () => {
     setLocking(true);
     try {
-      await lockGroupSession(groupDid);
+      await lockAccountSession(groupDid);
       relock();
       toast("Group account locked");
     } catch {
@@ -238,8 +238,8 @@ export function GroupPasswordResetRow({ groupDid }: { groupDid: string }) {
       submitLabel="Reset password"
       doneMessage="The group's password has been reset."
       toastMessage="Group password reset"
-      onRequest={(addr) => requestGroupAccountPasswordReset(groupDid, addr)}
-      onConfirm={(input) => confirmGroupAccountPasswordReset(groupDid, input)}
+      onRequest={(addr) => requestPasswordReset(addr, groupDid)}
+      onConfirm={(input) => confirmPasswordReset(input, groupDid)}
     />
   );
 }

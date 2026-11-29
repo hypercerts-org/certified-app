@@ -50,8 +50,8 @@ import {
   getRecordCounts,
   listLatestRecords,
 } from "@/lib/hypercerts/queries";
-import type { ActorCard, ActorDetail } from "@/lib/hypercerts/views";
-import type { Organization } from "@/lib/organizations";
+import type { ActorDetail } from "@/lib/hypercerts/views";
+import type { GroupMemberRow, Organization } from "@/lib/organizations";
 import { actorHref, groupSettingsHref, workspaceHref } from "@/lib/routes";
 
 const LATEST_RECORDS = 4;
@@ -477,12 +477,6 @@ export function OrganizationsSection({
   );
 }
 
-export type GroupMemberView = {
-  actor: ActorCard;
-  role: string;
-  roleLabel: string;
-};
-
 /** Members of an organization workspace, with CGS team management for admins & owners. */
 export function GroupMembersSection({
   groupDid,
@@ -492,7 +486,7 @@ export function GroupMembersSection({
 }: {
   groupDid: string;
   callerDid?: string;
-  members: GroupMemberView[] | "unavailable" | "expired";
+  members: GroupMemberRow[] | "unavailable" | "expired";
   viewerRole: string | null;
 }) {
   const isAdmin = viewerRole === "admin" || viewerRole === "owner";

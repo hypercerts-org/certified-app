@@ -2,23 +2,18 @@ import { XrpcResponseError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  confirmGroupAccountEmail,
-  confirmGroupAccountPasswordReset,
-  confirmOwnPasswordReset,
-  confirmPersonalEmail,
+  confirmAccountEmail,
+  confirmPasswordReset,
   getGroupAccountStatus,
-  lockPersonalSession,
+  lockAccountSession,
   readGroupAccountEmail,
-  requestGroupAccountEmailUpdate,
-  requestOwnPasswordReset,
-  requestPersonalEmailConfirmation,
-  requestPersonalEmailUpdate,
-  unlockGroupSession,
-  unlockPersonalSession,
-  updateGroupAccountEmail,
+  requestEmailConfirmation,
+  requestEmailUpdate,
+  requestPasswordReset,
+  unlockAccountSession,
+  updateAccountEmail,
   updateGroupAccountHandle,
   updateOwnHandle,
-  updatePersonalEmail,
 } from "./account-actions";
 import {
   createPersonalAppPassword,
@@ -153,21 +148,21 @@ describe("account actions (personal)", () => {
   });
 
   it("validates inputs and forwards personal password reset requests and confirmations", async () => {
-    expect(await requestOwnPasswordReset("bad-email")).toMatchObject({ ok: false });
-    expect(await confirmOwnPasswordReset({ token: "", password: "long-password" })).toMatchObject({
+    expect(await requestPasswordReset("bad-email")).toMatchObject({ ok: false });
+    expect(await confirmPasswordReset({ token: "", password: "long-password" })).toMatchObject({
       ok: false,
     });
-    expect(await confirmOwnPasswordReset({ token: "code", password: "short" })).toMatchObject({
+    expect(await confirmPasswordReset({ token: "code", password: "short" })).toMatchObject({
       ok: false,
     });
 
     mocks.callPublicPds.mockResolvedValueOnce(new Response(null, { status: 200 }));
-    expect(await requestOwnPasswordReset("alice@example.org")).toEqual({ ok: true });
+    expect(await requestPasswordReset("alice@example.org")).toEqual({ ok: true });
 
     mocks.callPublicPds.mockResolvedValueOnce(new Response(null, { status: 200 }));
-    expect(
-      await confirmOwnPasswordReset({ token: " 123456 ", password: "new-password-123" }),
-    ).toEqual({ ok: true });
+    expect(await confirmPasswordReset({ token: " 123456 ", password: "new-password-123" })).toEqual(
+      { ok: true },
+    );
     expect(mocks.callPublicPds).toHaveBeenLastCalledWith(
       alice,
       "com.atproto.server.resetPassword",
@@ -177,30 +172,30 @@ describe("account actions (personal)", () => {
 
   it("opens and closes personal elevated sessions and maps rate limits", async () => {
     mocks.establishElevatedSession.mockResolvedValueOnce({ status: "rateLimited" });
-    const limited = await unlockPersonalSession({ password: "secret" });
+    const limited = await unlockAccountSession({ password: "secret" });
     expect(limited).toMatchObject({ ok: true, status: "rateLimited" });
     if (limited.ok) expect(limited.message).toMatch(/too many attempts/i);
 
-    expect(await lockPersonalSession()).toEqual({ ok: true });
+    expect(await lockAccountSession()).toEqual({ ok: true });
     expect(mocks.endElevatedSession).toHaveBeenCalledWith({ kind: "personal", callerDid: alice });
   });
 
   it("surfaces locked=true for personal email mutations until unlocked, then succeeds", async () => {
     mocks.callElevatedPds.mockResolvedValueOnce({ kind: "locked" });
-    expect(await requestPersonalEmailUpdate()).toMatchObject({ ok: false, locked: true });
+    expect(await requestEmailUpdate()).toMatchObject({ ok: false, locked: true });
 
     mocks.callElevatedPds.mockResolvedValueOnce({
       kind: "ok",
       response: Response.json({ tokenRequired: true }),
     });
-    expect(await requestPersonalEmailUpdate()).toEqual({ ok: true, tokenRequired: true });
+    expect(await requestEmailUpdate()).toEqual({ ok: true, tokenRequired: true });
 
-    expect(await updatePersonalEmail({ email: "not-an-email" })).toMatchObject({ ok: false });
+    expect(await updateAccountEmail({ email: "not-an-email" })).toMatchObject({ ok: false });
     mocks.callElevatedPds.mockResolvedValueOnce({
       kind: "ok",
       response: new Response(null, { status: 200 }),
     });
-    expect(await updatePersonalEmail({ email: "new@example.org", token: "999" })).toEqual({
+    expect(await updateAccountEmail({ email: "new@example.org", token: "999" })).toEqual({
       ok: true,
     });
 
@@ -208,13 +203,13 @@ describe("account actions (personal)", () => {
       kind: "ok",
       response: new Response(null, { status: 200 }),
     });
-    expect(await requestPersonalEmailConfirmation()).toEqual({ ok: true });
+    expect(await requestEmailConfirmation()).toEqual({ ok: true });
 
     mocks.callElevatedPds.mockResolvedValueOnce({
       kind: "ok",
       response: new Response(null, { status: 200 }),
     });
-    expect(await confirmPersonalEmail({ email: "new@example.org", token: "abc" })).toEqual({
+    expect(await confirmAccountEmail({ email: "new@example.org", token: "abc" })).toEqual({
       ok: true,
     });
   });
@@ -223,11 +218,11 @@ describe("account actions (personal)", () => {
 describe("account actions (group)", () => {
   it("rejects group management actions when caller is not an admin or owner on CGS", async () => {
     mocks.canEdit.mockResolvedValue(false);
-    expect(await unlockGroupSession(group, { password: "secret" })).toMatchObject({ ok: false });
+    expect(await unlockAccountSession({ password: "secret" }, group)).toMatchObject({ ok: false });
     expect(await updateGroupAccountHandle(group, "team.certified.one")).toMatchObject({
       ok: false,
     });
-    expect(await updateGroupAccountEmail(group, { email: "team@example.org" })).toMatchObject({
+    expect(await updateAccountEmail({ email: "team@example.org" }, group)).toMatchObject({
       ok: false,
     });
     expect(mocks.establishElevatedSession).not.toHaveBeenCalled();
@@ -236,7 +231,7 @@ describe("account actions (group)", () => {
 
   it("never falls back to personal scope when groupDid is empty", async () => {
     expect(await updateGroupAccountHandle("", "team.certified.one")).toMatchObject({ ok: false });
-    expect(await updateGroupAccountEmail("", { email: "team@example.org" })).toMatchObject({
+    expect(await updateAccountEmail({ email: "team@example.org" }, "")).toMatchObject({
       ok: false,
     });
     expect(mocks.callElevatedPds).not.toHaveBeenCalled();
@@ -279,15 +274,15 @@ describe("account actions (group)", () => {
       kind: "ok",
       response: Response.json({ tokenRequired: false }),
     });
-    expect(await requestGroupAccountEmailUpdate(group)).toEqual({ ok: true, tokenRequired: false });
+    expect(await requestEmailUpdate(group)).toEqual({ ok: true, tokenRequired: false });
 
     mocks.callElevatedPds.mockResolvedValueOnce({
       kind: "ok",
       response: new Response(null, { status: 200 }),
     });
-    expect(
-      await confirmGroupAccountEmail(group, { email: "team@example.org", token: "111" }),
-    ).toEqual({ ok: true });
+    expect(await confirmAccountEmail({ email: "team@example.org", token: "111" }, group)).toEqual({
+      ok: true,
+    });
   });
 
   it("surfaces a clear error if a group password reset applied to a different account", async () => {
@@ -295,10 +290,13 @@ describe("account actions (group)", () => {
     mocks.callPublicPds.mockResolvedValue(new Response(null, { status: 200 }));
     mocks.verifyGroupPassword.mockResolvedValue(false);
 
-    const res = await confirmGroupAccountPasswordReset(group, {
-      token: "123456",
-      password: "new-password-123",
-    });
+    const res = await confirmPasswordReset(
+      {
+        token: "123456",
+        password: "new-password-123",
+      },
+      group,
+    );
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.message).toMatch(/different account/i);
   });

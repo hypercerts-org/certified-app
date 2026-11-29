@@ -638,7 +638,7 @@ export function toBadgeCard(
     type: badgeTypeLabel(type),
     description: asString(definition.description)?.trim() || null,
     ownerDid: award.badge.did,
-    rkey: award.badge.uri.split("/").pop() ?? "",
+    rkey: rkeyOf(award.badge.uri),
     iconUrl: badgeIconUrl(award.badge.did, definition.icon),
     issuer: toActorCard(award.author),
     awarded: formatDate(award.record.createdAt),
@@ -694,7 +694,7 @@ export function toBadgeDetail(view: BadgeDefinitionView): BadgeDetail | null {
   return {
     uri: view.uri,
     ownerDid: view.did,
-    rkey: view.uri.split("/").pop() ?? "",
+    rkey: rkeyOf(view.uri),
     title,
     type: badgeTypeLabel(asString(definition.badgeType)),
     description: asString(definition.description)?.trim() || null,

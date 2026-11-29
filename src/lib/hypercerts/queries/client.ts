@@ -9,14 +9,7 @@ import { unstable_rethrow } from "next/navigation";
 import { getBlobText } from "@/lib/blobs";
 import { getPlaceLabel } from "@/lib/geocode";
 import { getHandle, getPdsUrl } from "@/lib/identity";
-import {
-  type ActorCard,
-  didOf,
-  locationBlobCid,
-  type Place,
-  type ProjectCard,
-  toPlace,
-} from "../views";
+import { type ActorCard, locationBlobCid, type Place, toPlace } from "../views";
 
 // Response validation is off for reads. Indexed records come from many authors,
 // and some older ones do not match their lexicon (for example a description
@@ -41,11 +34,6 @@ export const read = () => ({ signal: AbortSignal.timeout(8_000) });
 export const LIST_TYPES = ["list:endorsements", "list:certs", "list:projects", "list:accounts"];
 export const PEOPLE_PAGE = 100;
 export type CollectionViewLike = Record<string, unknown>;
-
-export const projectHrefOf = (project: ProjectCard) =>
-  `/${project.authorDid}/project/${project.rkey}`;
-export const activityHrefOf = (uri: string) => `/${didOf(uri)}/activity/${uri.split("/").pop()}`;
-export const collectionOf = (uri: string) => uri.split("/")[3] ?? "";
 
 /**
  * Whether a failed read means the record doesn't exist. Any other failure is

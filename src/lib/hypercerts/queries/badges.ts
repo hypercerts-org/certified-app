@@ -124,35 +124,29 @@ export async function getRejectedBadges(did: string): Promise<BadgeCard[]> {
   return sortBadges(await withHandlesIn(cards, "issuer"));
 }
 
+async function recordBadgeCards(uri: string): Promise<BadgeCard[]> {
+  "use cache";
+  publicData(tags.badges(uri));
+
+  const { badgeAwards } = await api.call(
+    app.certified.badge.listBadgeAwards,
+    { subjects: [uri], responses: ["accepted", "unanswered"], limit: 100 },
+    read(),
+  );
+  return badgeAwards.flatMap((award) => toBadgeCard(award) ?? []);
+}
+
 /** The badges awarded to record `uri` (a project, an activity), not rejected: in force first, then newest. */
 export async function getRecordBadges(uri: string): Promise<BadgeCard[]> {
   "use cache";
   publicData(tags.badges(uri));
 
-  const { badgeAwards } = await api.call(
-    app.certified.badge.listBadgeAwards,
-    { subjects: [uri], responses: ["accepted", "unanswered"], limit: 100 },
-    read(),
-  );
-  return sortBadges(
-    await withHandlesIn(
-      badgeAwards.flatMap((award) => toBadgeCard(award) ?? []),
-      "issuer",
-    ),
-  );
+  return sortBadges(await withHandlesIn(await recordBadgeCards(uri), "issuer"));
 }
 
 /** Count of non-rejected badges on record `uri`, without handle resolution. */
 export async function getRecordBadgeCount(uri: string): Promise<number> {
-  "use cache";
-  publicData(tags.badges(uri));
-
-  const { badgeAwards } = await api.call(
-    app.certified.badge.listBadgeAwards,
-    { subjects: [uri], responses: ["accepted", "unanswered"], limit: 100 },
-    read(),
-  );
-  return badgeAwards.filter((award) => toBadgeCard(award) !== null).length;
+  return (await recordBadgeCards(uri)).length;
 }
 
 /**
@@ -258,15 +252,7 @@ export type BadgeRecipient =
 /** A badge an account awarded, with who it went to and their response. */
 export type AwardedBadge = BadgeCard & { recipient: BadgeRecipient };
 
-/**
- * The badges `did` awarded to others, newest first, whatever the recipient
- * answered (BadgeCard.status). Plain endorsements are left out: the
- * workspace's Endorsements list them. Each badge's page tag is on the entry
- * too, so a recipient's answer (which refreshes that tag) shows here.
- */
-export async function getAwardedBadges(
-  did: string,
-): Promise<{ badges: AwardedBadge[]; more: boolean }> {
+async function awardedBadgeCards(did: string) {
   "use cache";
   publicData(tags.badges(did));
 
@@ -289,11 +275,28 @@ export async function getAwardedBadges(
     more = Boolean(cursor);
     if (!cursor) break;
   }
+  const now = Date.now();
   const cards = awards.flatMap((award) => {
-    const card = toBadgeCard(award, Date.now(), { withRejected: true });
+    const card = toBadgeCard(award, now, { withRejected: true });
     const subject = awardSubject(award.record.subject);
     return card && subject ? [{ card, subject }] : [];
   });
+  return { cards, more };
+}
+
+/**
+ * The badges `did` awarded to others, newest first, whatever the recipient
+ * answered (BadgeCard.status). Plain endorsements are left out: the
+ * workspace's Endorsements list them. Each badge's page tag is on the entry
+ * too, so a recipient's answer (which refreshes that tag) shows here.
+ */
+export async function getAwardedBadges(
+  did: string,
+): Promise<{ badges: AwardedBadge[]; more: boolean }> {
+  "use cache";
+  publicData(tags.badges(did));
+
+  const { cards, more } = await awardedBadgeCards(did);
   // Deduplicate definition URIs and stay within Next.js's 128-tag cache ceiling.
   const badgeTagUris = [
     ...new Set(
@@ -325,32 +328,7 @@ export async function getAwardedBadges(
 
 /** Count of non-endorsement badges `did` awarded to others, without hydrating recipients. */
 export async function getAwardedBadgeCount(did: string): Promise<number> {
-  "use cache";
-  publicData(tags.badges(did));
-
-  let count = 0;
-  let cursor: string | undefined;
-  const now = Date.now();
-  for (let page = 0; page < BADGE_PAGES; page++) {
-    const out = await api.call(
-      app.certified.badge.listBadgeAwards,
-      {
-        authors: [did as Did],
-        responses: ["unanswered", "accepted", "rejected"],
-        limit: 100,
-        cursor,
-      },
-      read(),
-    );
-    for (const award of out.badgeAwards) {
-      if (toBadgeCard(award, now, { withRejected: true }) && awardSubject(award.record.subject)) {
-        count++;
-      }
-    }
-    cursor = out.cursor;
-    if (!cursor) break;
-  }
-  return count;
+  return (await awardedBadgeCards(did)).cards.length;
 }
 
 /** A badge an account defined, with how many hold it. */

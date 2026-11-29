@@ -3,6 +3,7 @@ import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import { activityHref } from "@/lib/routes";
 import { tags } from "../cache";
 import {
   type ActivityCard,
@@ -10,6 +11,7 @@ import {
   type Attachment,
   awardSubject,
   type BadgeCard,
+  collectionOf,
   didOf,
   type Evaluation,
   type FeedLink,
@@ -24,10 +26,8 @@ import {
 import { actorCards } from "./actors";
 import {
   type AtUri,
-  activityHrefOf,
   api,
   blobBases,
-  collectionOf,
   fetchActivitiesByUris,
   publicData,
   read,
@@ -227,7 +227,7 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
   const activityLinks = new Map(
     activities.map((activity) => [
       activity.uri,
-      { title: activity.title, href: activityHrefOf(activity.uri) },
+      { title: activity.title, href: activityHref(activity.uri) },
     ]),
   );
   // The activity it is about, unless it is (also) about the project.

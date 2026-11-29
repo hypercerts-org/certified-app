@@ -101,6 +101,20 @@ const failure = (reason: EndorseFailure, action: Action, w?: Partial<Writer>): E
   message: message(reason, action, w?.asOrganization ?? false),
 });
 
+/** Authenticates the session and verifies membership in `repo`. */
+async function requireMember(
+  repo: l.DidString,
+  action: Action,
+): Promise<{ session: OAuthSession; asOrganization: boolean } | EndorseFailed> {
+  const session = await getOAuthSession();
+  if (!session) return failure("signed-out", action);
+  const asOrganization = repo !== session.did;
+  if (!(await isMember(session, repo))) {
+    return failure("forbidden", action, { asOrganization });
+  }
+  return { session, asOrganization };
+}
+
 /** The session, and the explicit repository `repo`, when it may endorse `subject`. */
 async function writer(
   repo: unknown,
@@ -110,18 +124,13 @@ async function writer(
   if (typeof repo !== "string" || !isDid(repo) || typeof subject !== "string" || !isDid(subject)) {
     return failure("invalid", action);
   }
-  const session = await getOAuthSession();
-  if (!session) return failure("signed-out", action);
-  const asOrganization = repo !== session.did;
-  if (repo === subject) return failure("invalid", action, { asOrganization });
-  if (!(await isMember(session, repo))) {
-    return failure("forbidden", action, { asOrganization });
-  }
+  const auth = await requireMember(repo as l.DidString, action);
+  if ("ok" in auth) return auth;
+  if (repo === subject) return failure("invalid", action, { asOrganization: auth.asOrganization });
   return {
-    session,
+    ...auth,
     actor: repo as l.DidString,
     subject: subject as l.DidString,
-    asOrganization,
   };
 }
 
@@ -264,12 +273,10 @@ export async function endorseFromWorkspace(
   }
   let asOrganization = false;
   try {
-    const session = await getOAuthSession();
-    if (!session) return failure("signed-out", "endorse");
-    asOrganization = repo !== session.did;
-    if (!(await isMember(session, repo))) {
-      return failure("forbidden", "endorse", { asOrganization });
-    }
+    const auth = await requireMember(repo as l.DidString, "endorse");
+    if ("ok" in auth) return auth;
+    const { session } = auth;
+    asOrganization = auth.asOrganization;
     const target = await resolveAccountDid(input.target);
     if (!target) {
       return {
@@ -324,12 +331,10 @@ export async function revokeEndorsement(
 
   let asOrganization = false;
   try {
-    const session = await getOAuthSession();
-    if (!session) return failure("signed-out", "unendorse");
-    asOrganization = repo !== session.did;
-    if (!(await isMember(session, repo))) {
-      return failure("forbidden", "unendorse", { asOrganization });
-    }
+    const auth = await requireMember(repo as l.DidString, "unendorse");
+    if ("ok" in auth) return auth;
+    const { session } = auth;
+    asOrganization = auth.asOrganization;
     const repository = await repositoryFor(session, repo);
     const definition = await deleteBadgeAward(repository, rkey);
     const indexed = await waitForIndex(async () => !(await badgeAwardIndexed(input.awardUri)));

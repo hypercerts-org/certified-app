@@ -122,40 +122,21 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
   const { entry } = item;
   switch (entry.kind) {
     case "cert.create":
-      return (
-        <Post
-          who={entry.actor}
-          date={entry.date}
-          line={
-            <>
-              <Name actor={entry.actor} /> published an activity
-            </>
-          }
-          body={
-            <RecordText
-              href={entry.href}
-              title={entry.title}
-              meta={entry.meta}
-              text={entry.summary}
-            />
-          }
-          media={<Media href={entry.href} src={entry.imageUrl} />}
-          actions={<PostLikeButton subject={entry.uri} />}
-        />
-      );
-
     case "collection.create":
-    case "project.created_with_cert":
+    case "project.created_with_cert": {
+      const verb =
+        entry.kind === "cert.create"
+          ? "published an activity"
+          : entry.kind === "project.created_with_cert"
+            ? "started a project with an activity"
+            : "started a project";
       return (
         <Post
           who={entry.actor}
           date={entry.date}
           line={
             <>
-              <Name actor={entry.actor} />{" "}
-              {entry.kind === "project.created_with_cert"
-                ? "started a project with an activity"
-                : "started a project"}
+              <Name actor={entry.actor} /> {verb}
             </>
           }
           body={
@@ -170,6 +151,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
           actions={<PostLikeButton subject={entry.uri} />}
         />
       );
+    }
 
     case "update.create": {
       const targetHref = entry.target?.href ?? null;
@@ -659,12 +641,8 @@ function FeedList({
       key={filterKey}
       subjects={grouped.flatMap((item) =>
         item.type === "entry" &&
-        (item.entry.kind === "cert.create" ||
-          item.entry.kind === "collection.create" ||
-          item.entry.kind === "project.created_with_cert" ||
-          item.entry.kind === "update.create" ||
-          item.entry.kind === "evaluation.create" ||
-          item.entry.kind === "measurement.create")
+        item.entry.kind !== "endorsement.award" &&
+        item.entry.kind !== "unknown"
           ? [item.entry.uri]
           : [],
       )}

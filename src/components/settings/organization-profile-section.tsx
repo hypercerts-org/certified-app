@@ -11,7 +11,6 @@ import {
   Input,
   SegmentedControl,
   Text,
-  Textarea,
   toISODate,
 } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -30,6 +29,7 @@ import {
   LanguagesSettingsRow,
   NotSet,
   ProfileMediaRow,
+  TextSettingsRow,
 } from "./profile-media-row";
 import { SettingsAction, SettingsGroup, SettingsRow } from "./settings-frame";
 
@@ -250,57 +250,37 @@ export function OrganizationProfileSection({
             )}
           </ProfileMediaRow>
 
-          <EditableSettingsRow
+          <TextSettingsRow
             label="Legal name"
             description="Registered or formal organization name."
+            placeholder="Registered entity name"
             editing={editing === "legalName"}
             saving={saving}
+            draft={textDraft}
+            error={rowError}
+            onDraftChange={setTextDraft}
             onEdit={() => openEdit("legalName")}
             onCancel={cancelEdit}
             onSubmit={() => void submitOrgPatch({ legalName: textDraft }, "Legal name saved.")}
-            editor={
-              <Field label="Legal name" error={rowError ?? undefined}>
-                {(field) => (
-                  <Input
-                    {...field}
-                    value={textDraft}
-                    onChange={(e) => setTextDraft(e.currentTarget.value)}
-                    placeholder="Registered entity name"
-                    autoFocus
-                  />
-                )}
-              </Field>
-            }
           >
             {org.legalName ? <Text dir="auto">{org.legalName}</Text> : <NotSet />}
-          </EditableSettingsRow>
+          </TextSettingsRow>
 
-          <EditableSettingsRow
+          <TextSettingsRow
             label="Public email"
             description="Shown publicly on your profile for inquiries."
+            fieldLabel="Public contact email"
+            fieldDescription="Visible to everyone — different from your private sign-in email."
+            type="email"
+            placeholder="hello@example.org"
             editing={editing === "publicEmail"}
             saving={saving}
+            draft={textDraft}
+            error={rowError}
+            onDraftChange={setTextDraft}
             onEdit={() => openEdit("publicEmail")}
             onCancel={cancelEdit}
             onSubmit={() => void submitOrgPatch({ publicEmail: textDraft }, "Public email saved.")}
-            editor={
-              <Field
-                label="Public contact email"
-                description="Visible to everyone — different from your private sign-in email."
-                error={rowError ?? undefined}
-              >
-                {(field) => (
-                  <Input
-                    {...field}
-                    type="email"
-                    value={textDraft}
-                    onChange={(e) => setTextDraft(e.currentTarget.value)}
-                    placeholder="hello@example.org"
-                    autoFocus
-                  />
-                )}
-              </Field>
-            }
           >
             {org.publicEmail ? (
               <a href={`mailto:${org.publicEmail}`} className="break-anywhere">
@@ -309,7 +289,7 @@ export function OrganizationProfileSection({
             ) : (
               <NotSet />
             )}
-          </EditableSettingsRow>
+          </TextSettingsRow>
 
           <EditableSettingsRow
             label="Organization type"
@@ -554,29 +534,20 @@ export function OrganizationProfileSection({
             )}
           </EditableSettingsRow>
 
-          <EditableSettingsRow
+          <TextSettingsRow
             label="About"
             description="Extended description shown on your profile."
+            rows={6}
+            placeholder="Describe your organization's mission and work…"
             editing={editing === "longDescription"}
             saving={saving}
             readOnly={org.longDescriptionReadOnly}
+            draft={textDraft}
+            error={rowError}
+            onDraftChange={setTextDraft}
             onEdit={() => openEdit("longDescription")}
             onCancel={cancelEdit}
             onSubmit={() => void submitOrgPatch({ longDescription: textDraft }, "About saved.")}
-            editor={
-              <Field label="About" error={rowError ?? undefined}>
-                {(field) => (
-                  <Textarea
-                    {...field}
-                    value={textDraft}
-                    onChange={(e) => setTextDraft(e.currentTarget.value)}
-                    rows={6}
-                    placeholder="Describe your organization's mission and work…"
-                    autoFocus
-                  />
-                )}
-              </Field>
-            }
           >
             {org.longDescriptionReadOnly ? (
               <Text size="body-sm" tone="muted">
@@ -590,7 +561,7 @@ export function OrganizationProfileSection({
             ) : (
               <NotSet />
             )}
-          </EditableSettingsRow>
+          </TextSettingsRow>
 
           <EditableSettingsRow
             label="Visibility"

@@ -18,17 +18,12 @@ import { getActor } from "@/lib/hypercerts/queries";
 import { getDid, getHandle } from "@/lib/identity";
 import { logError } from "@/lib/log";
 import { getGroupMembers, getMemberships } from "@/lib/memberships";
-import {
-  type GroupMemberRow,
-  hydrateGroupMembers,
-  ROLE_LABEL,
-  ROLE_ORDER,
-} from "@/lib/organizations";
+import { type GroupMemberRow, hydrateGroupMembers } from "@/lib/organizations";
 import { actorHref, groupSettingsHref } from "@/lib/routes";
-import { isDid, signInHref } from "@/lib/validate";
+import { isDid, safeDecode, signInHref } from "@/lib/validate";
 import { SettingsRowsSkeleton, SettingsSection } from "./settings-frame";
 
-export { type GroupMemberRow, ROLE_LABEL, ROLE_ORDER };
+export { type GroupMemberRow, SettingsRowsSkeleton };
 
 export const ROLE_PHRASE: Record<string, string> = {
   owner: "You're the owner.",
@@ -36,13 +31,34 @@ export const ROLE_PHRASE: Record<string, string> = {
   member: "You're a member.",
 };
 
-export type PersonalAccess =
-  | {
-      status: "ok";
-      user: User;
-      session: OAuthSession;
-      pdsDomain: string;
-    }
+const PDS_DOMAIN = () => new URL(CERTIFIED_PDS_URL).hostname;
+
+function safeCall<T>(
+  promise: Promise<T>,
+  label: string,
+  meta?: Record<string, unknown>,
+): Promise<{ ok: true; value: T } | { ok: false }> {
+  return promise.then(
+    (value) => ({ ok: true as const, value }),
+    (err) => {
+      unstable_rethrow(err);
+      if (!(err instanceof SessionUnavailableError)) logError(label, err, meta);
+      return { ok: false as const };
+    },
+  );
+}
+
+function redirectSelfGroup(did: string, path: string): never {
+  const suffix = path === "/settings" ? "" : path.slice("/settings".length);
+  const target =
+    suffix === "/profile" || suffix === "/appearance" || suffix === "/bluesky-sync"
+      ? `${groupSettingsHref(did)}${suffix}`
+      : groupSettingsHref(did);
+  redirect(target);
+}
+
+type PersonalAccess =
+  | { status: "ok"; user: User; session: OAuthSession; pdsDomain: string }
   | { status: "self-group"; did: string }
   | { status: "signed-out" }
   | { status: "expired" }
@@ -60,13 +76,8 @@ export const personalSettingsLayoutAccess = cache(
   > => {
     const user = await getUser();
     if (!user) return { status: "signed-out" };
-    const memberships = await getMemberships().catch((err) => {
-      unstable_rethrow(err);
-      if (!(err instanceof SessionUnavailableError)) {
-        logError("[settings] memberships failed", err);
-      }
-      return null;
-    });
+    const result = await safeCall(getMemberships(), "[settings] memberships failed");
+    const memberships = result.ok ? result.value : null;
     if (Array.isArray(memberships) && memberships.some((m) => m.groupDid === user.did)) {
       return { status: "self-group", did: user.did };
     }
@@ -74,49 +85,25 @@ export const personalSettingsLayoutAccess = cache(
   },
 );
 
-/**
- * Access decision for `/settings/*`, cached per request so layout and leaf
- * pages share one check. If the signed-in account is itself a CGS group,
- * returns `self-group` so callers redirect to `/{did}/settings`.
- */
-export const personalSettingsAccess = cache(async (): Promise<PersonalAccess> => {
+const personalSettingsAccess = cache(async (): Promise<PersonalAccess> => {
   const user = await getUser();
   if (!user) return { status: "signed-out" };
 
-  const [sessionResult, memberships] = await Promise.all([
-    readOAuthSession().then(
-      (value) => ({ ok: true as const, value }),
-      (err) => {
-        unstable_rethrow(err);
-        if (!(err instanceof SessionUnavailableError)) {
-          logError("[settings] session restore failed", err);
-        }
-        return { ok: false as const };
-      },
-    ),
-    getMemberships().catch((err) => {
-      unstable_rethrow(err);
-      if (!(err instanceof SessionUnavailableError)) {
-        logError("[settings] memberships failed", err);
-      }
-      return null;
-    }),
+  const [sessionResult, membershipsResult] = await Promise.all([
+    safeCall(readOAuthSession(), "[settings] session restore failed"),
+    safeCall(getMemberships(), "[settings] memberships failed"),
   ]);
   if (!sessionResult.ok) return { status: "unavailable" };
   const session = sessionResult.value;
   if (!session) return { status: "signed-out" };
   if (session === "expired") return { status: "expired" };
 
+  const memberships = membershipsResult.ok ? membershipsResult.value : null;
   if (Array.isArray(memberships) && memberships.some((m) => m.groupDid === user.did)) {
     return { status: "self-group", did: user.did };
   }
 
-  return {
-    status: "ok",
-    user,
-    session,
-    pdsDomain: new URL(CERTIFIED_PDS_URL).hostname,
-  };
+  return { status: "ok", user, session, pdsDomain: PDS_DOMAIN() };
 });
 
 /**
@@ -131,14 +118,7 @@ export async function requirePersonalSettings(
 > {
   const access = await personalSettingsAccess();
   if (access.status === "signed-out") redirect(signInHref(path));
-  if (access.status === "self-group") {
-    const suffix = path === "/settings" ? "" : path.slice("/settings".length);
-    const groupTarget =
-      suffix === "/profile" || suffix === "/appearance" || suffix === "/bluesky-sync"
-        ? `${groupSettingsHref(access.did)}${suffix}`
-        : groupSettingsHref(access.did);
-    redirect(groupTarget);
-  }
+  if (access.status === "self-group") redirectSelfGroup(access.did, path);
   if (access.status !== "ok") {
     return {
       ok: false,
@@ -155,15 +135,8 @@ export async function requirePersonalSettings(
 export async function requirePersonalPage(path = "/settings") {
   const access = await personalSettingsLayoutAccess();
   if (access.status === "signed-out") redirect(signInHref(path));
-  if (access.status === "self-group") {
-    const suffix = path === "/settings" ? "" : path.slice("/settings".length);
-    const groupTarget =
-      suffix === "/profile" || suffix === "/appearance" || suffix === "/bluesky-sync"
-        ? `${groupSettingsHref(access.did)}${suffix}`
-        : groupSettingsHref(access.did);
-    redirect(groupTarget);
-  }
-  return { user: access.user, pdsDomain: new URL(CERTIFIED_PDS_URL).hostname };
+  if (access.status === "self-group") redirectSelfGroup(access.did, path);
+  return { user: access.user, pdsDomain: PDS_DOMAIN() };
 }
 
 /** Reads the signed-in account's verified handle and PDS session email (best-effort). */
@@ -194,17 +167,20 @@ export const readPersonalAccountDetails = cache(async (session: OAuthSession, di
 // ---------------------------------------------------------------------------
 
 export async function resolveGroupParam(rawParam: string): Promise<l.DidString> {
-  let decoded: string;
-  try {
-    decoded = decodeURIComponent(rawParam);
-  } catch {
-    notFound();
-  }
+  const decoded = safeDecode(rawParam);
+  if (!decoded) notFound();
   if (isDid(decoded)) return decoded as l.DidString;
   const resolved = await getDid(decoded);
   if (!resolved || !isDid(resolved)) notFound();
   return resolved as l.DidString;
 }
+
+type GroupAccessDenied =
+  | { status: "personal-account" }
+  | { status: "signed-out"; groupDid: l.DidString }
+  | { status: "expired"; groupDid: l.DidString }
+  | { status: "not-member"; groupDid: l.DidString }
+  | { status: "unavailable"; groupDid: l.DidString };
 
 export type GroupAccess =
   | {
@@ -219,101 +195,26 @@ export type GroupAccess =
       isSelfOwned: boolean;
       pdsDomain: string;
     }
-  | { status: "personal-account" }
-  | { status: "signed-out"; groupDid: l.DidString }
-  | { status: "expired"; groupDid: l.DidString }
-  | { status: "not-member"; groupDid: l.DidString }
-  | { status: "unavailable"; groupDid: l.DidString };
+  | GroupAccessDenied;
 
-/**
- * Lightweight layout gate for `/[actor]/settings/*`: checks app session +
- * cached memberships without restoring OAuth tokens on sidebar prefetch.
- * Leaf pages that touch PDS/CGS call `requireGroupSettings`.
- */
-export const groupSettingsLayoutAccess = cache(
-  async (
-    groupDid: l.DidString,
-  ): Promise<
-    | {
-        status: "ok";
-        groupDid: l.DidString;
-        user: User;
-        role: Membership["role"];
-        isAdmin: boolean;
-        isSelfOwned: boolean;
-      }
-    | { status: "personal-account" }
-    | { status: "signed-out"; groupDid: l.DidString }
-    | { status: "expired"; groupDid: l.DidString }
-    | { status: "not-member"; groupDid: l.DidString }
-    | { status: "unavailable"; groupDid: l.DidString }
-  > => {
-    const user = await getUser();
-    if (!user) return { status: "signed-out", groupDid };
-    let memberships: Awaited<ReturnType<typeof getMemberships>>;
-    try {
-      memberships = await getMemberships();
-    } catch (err) {
-      unstable_rethrow(err);
-      if (!(err instanceof SessionUnavailableError)) {
-        logError("[group-settings] memberships failed", err, { groupDid });
-      }
-      return { status: "unavailable", groupDid };
+function resolveGroupMembership(
+  groupDid: l.DidString,
+  user: User,
+  membershipsResult:
+    | { ok: true; value: Awaited<ReturnType<typeof getMemberships>> }
+    | { ok: false },
+):
+  | {
+      status: "ok";
+      groupDid: l.DidString;
+      user: User;
+      membership: Membership;
+      role: Membership["role"];
+      isOwner: boolean;
+      isAdmin: boolean;
+      isSelfOwned: boolean;
     }
-    if (memberships === "expired") return { status: "expired", groupDid };
-    const membership = Array.isArray(memberships)
-      ? memberships.find((m) => m.groupDid === groupDid)
-      : undefined;
-    const isSelfOwned = groupDid === user.did;
-    if (!membership) {
-      return isSelfOwned ? { status: "personal-account" } : { status: "not-member", groupDid };
-    }
-    return {
-      status: "ok",
-      groupDid,
-      user,
-      role: membership.role,
-      isAdmin: membership.role === "owner" || membership.role === "admin",
-      isSelfOwned,
-    };
-  },
-);
-
-/**
- * Access decision for `/[actor]/settings/*`, cached per request so the layout
- * and every sub-page share one membership/session check.
- */
-export const groupSettingsAccess = cache(async (groupDid: l.DidString): Promise<GroupAccess> => {
-  const user = await getUser();
-  if (!user) return { status: "signed-out", groupDid };
-
-  const [sessionResult, membershipsResult] = await Promise.all([
-    readOAuthSession().then(
-      (value) => ({ ok: true as const, value }),
-      (err) => {
-        unstable_rethrow(err);
-        if (!(err instanceof SessionUnavailableError)) {
-          logError("[group-settings] session restore failed", err, { groupDid });
-        }
-        return { ok: false as const };
-      },
-    ),
-    getMemberships().then(
-      (value) => ({ ok: true as const, value }),
-      (err) => {
-        unstable_rethrow(err);
-        if (!(err instanceof SessionUnavailableError)) {
-          logError("[group-settings] memberships failed", err, { groupDid });
-        }
-        return { ok: false as const };
-      },
-    ),
-  ]);
-  if (!sessionResult.ok) return { status: "unavailable", groupDid };
-  const session = sessionResult.value;
-  if (!session) return { status: "signed-out", groupDid };
-  if (session === "expired") return { status: "expired", groupDid };
-
+  | GroupAccessDenied {
   if (!membershipsResult.ok) return { status: "unavailable", groupDid };
   const memberships = membershipsResult.value;
   if (memberships === "expired") return { status: "expired", groupDid };
@@ -325,24 +226,53 @@ export const groupSettingsAccess = cache(async (groupDid: l.DidString): Promise<
   if (!membership) {
     return isSelfOwned ? { status: "personal-account" } : { status: "not-member", groupDid };
   }
-
   return {
     status: "ok",
     groupDid,
     user,
-    session,
     membership,
     role: membership.role,
     isOwner: membership.role === "owner",
     isAdmin: membership.role === "owner" || membership.role === "admin",
     isSelfOwned,
-    pdsDomain: new URL(CERTIFIED_PDS_URL).hostname,
   };
-});
+}
 
 /**
- * Gate for `/[actor]/settings/*` leaf pages that need a live OAuth session.
+ * Lightweight layout gate for `/[actor]/settings/*`: checks app session +
+ * cached memberships without restoring OAuth tokens on sidebar prefetch.
+ * Leaf pages that touch PDS/CGS call `requireGroupSettings`.
  */
+export const groupSettingsLayoutAccess = cache(async (groupDid: l.DidString) => {
+  const user = await getUser();
+  if (!user) return { status: "signed-out" as const, groupDid };
+  const membershipsResult = await safeCall(
+    getMemberships(),
+    "[group-settings] memberships failed",
+    { groupDid },
+  );
+  return resolveGroupMembership(groupDid, user, membershipsResult);
+});
+
+const groupSettingsAccess = cache(async (groupDid: l.DidString): Promise<GroupAccess> => {
+  const user = await getUser();
+  if (!user) return { status: "signed-out", groupDid };
+
+  const [sessionResult, membershipsResult] = await Promise.all([
+    safeCall(readOAuthSession(), "[group-settings] session restore failed", { groupDid }),
+    safeCall(getMemberships(), "[group-settings] memberships failed", { groupDid }),
+  ]);
+  if (!sessionResult.ok) return { status: "unavailable", groupDid };
+  const session = sessionResult.value;
+  if (!session) return { status: "signed-out", groupDid };
+  if (session === "expired") return { status: "expired", groupDid };
+
+  const member = resolveGroupMembership(groupDid, user, membershipsResult);
+  if (member.status !== "ok") return member;
+  return { ...member, session, pdsDomain: PDS_DOMAIN() };
+});
+
+/** Gate for `/[actor]/settings/*` leaf pages that need a live OAuth session. */
 export async function requireGroupSettings(
   params: Promise<{ actor: string }>,
   subpath = "",
@@ -422,45 +352,24 @@ export function SettingsAccessFallback({
   groupDid?: string;
   inline?: boolean;
 }) {
-  const title = groupDid ? "Group settings" : "Settings";
-  if (inline) {
-    if (kind === "expired") {
-      return (
-        <SettingsSection>
-          <SignInAgain path={path}>
-            Your sign-in has expired. Sign in again to open settings.
-          </SignInAgain>
-        </SettingsSection>
-      );
-    }
-    if (kind === "not-member" && groupDid) {
-      return (
-        <SettingsSection>
-          <Text tone="muted">
-            You don&apos;t belong to this group, so you can&apos;t view or change its settings.
-          </Text>
-        </SettingsSection>
-      );
-    }
-    return (
-      <SettingsSection>
-        <Text tone="muted">Settings can&apos;t be loaded right now. Please try again shortly.</Text>
-      </SettingsSection>
+  const body =
+    kind === "expired" ? (
+      <SignInAgain path={path}>
+        Your sign-in has expired. Sign in again to open settings.
+      </SignInAgain>
+    ) : kind === "not-member" && groupDid ? (
+      <Text tone="muted">
+        You don&apos;t belong to this group, so you can&apos;t view or change its settings.
+      </Text>
+    ) : (
+      <Text tone="muted">Settings can&apos;t be loaded right now. Please try again shortly.</Text>
     );
-  }
-  if (kind === "expired") {
-    return (
-      <div className="page">
-        <PageHeader title={title} />
-        <SignInAgain path={path}>
-          Your sign-in has expired. Sign in again to open settings.
-        </SignInAgain>
-      </div>
-    );
-  }
-  if (kind === "not-member" && groupDid) {
-    return (
-      <div className="page">
+
+  if (inline) return <SettingsSection>{body}</SettingsSection>;
+
+  return (
+    <div className="page">
+      {kind === "not-member" && groupDid ? (
         <PageHeader
           title="Group settings"
           description="Group settings are open to this group's members."
@@ -470,18 +379,10 @@ export function SettingsAccessFallback({
             </Button>
           }
         />
-        <Text tone="muted">
-          You don&apos;t belong to this group, so you can&apos;t view or change its settings.
-        </Text>
-      </div>
-    );
-  }
-  return (
-    <div className="page">
-      <PageHeader title={title} />
-      <Text tone="muted">Settings can&apos;t be loaded right now. Please try again shortly.</Text>
+      ) : (
+        <PageHeader title={groupDid ? "Group settings" : "Settings"} />
+      )}
+      {body}
     </div>
   );
 }
-
-export { SettingsRowsSkeleton };
