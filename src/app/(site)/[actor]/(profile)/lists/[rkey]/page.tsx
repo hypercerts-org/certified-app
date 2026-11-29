@@ -9,14 +9,16 @@ import { ListItemsSkeleton } from "@/components/list-items";
 import { getActor, getList, getListItems } from "@/lib/hypercerts/queries";
 import { nameOf } from "@/lib/hypercerts/views";
 import { profileActor } from "@/lib/profile-route";
+import { actorSegment } from "@/lib/routes";
 import { pageMetadata, trimMetaDescription } from "@/lib/seo";
-import { isRkey } from "@/lib/validate";
+import { isRkey, safeDecode } from "@/lib/validate";
 
 export async function generateMetadata({
   params,
 }: PageProps<"/[actor]/lists/[rkey]">): Promise<Metadata> {
-  const { actor: id, rkey } = await params;
-  const actor = await getActor(decodeURIComponent(id));
+  const { actor: rawId, rkey } = await params;
+  const id = safeDecode(rawId);
+  const actor = id ? await getActor(id) : null;
   const list = actor && isRkey(rkey) ? await getList(actor.did, rkey) : null;
   if (!actor || !list) return { title: "Not found", robots: { index: false } };
   const owner = nameOf(actor);
@@ -27,7 +29,7 @@ export async function generateMetadata({
       list.description ?? list.summary,
       `${list.kind} list curated by ${owner} on Certified.`,
     ),
-    path: `/${encodeURIComponent(slug)}/lists/${encodeURIComponent(rkey)}`,
+    path: `/${actorSegment(slug)}/lists/${encodeURIComponent(rkey)}`,
   });
 }
 

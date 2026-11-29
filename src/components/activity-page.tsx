@@ -20,7 +20,7 @@ import { RecordFacts, RecordFigures } from "@/components/record-rail";
 import { TileSlot } from "@/components/tile-slot";
 import { didOfSegment, getActivityRecord } from "@/lib/hypercerts/queries";
 import type { Contributor } from "@/lib/hypercerts/views";
-import { isRkey } from "@/lib/validate";
+import { isRkey, safeDecode } from "@/lib/validate";
 
 export type ActivityParams = Promise<{ actor: string; rkey: string }>;
 
@@ -31,16 +31,17 @@ export type ActivityParams = Promise<{ actor: string; rkey: string }>;
  * add them).
  */
 export async function activityFrom(params: ActivityParams) {
-  const { actor: id, rkey } = await params;
-  if (!isRkey(rkey)) notFound();
+  const { actor: rawId, rkey } = await params;
+  const id = safeDecode(rawId);
+  if (!id || !isRkey(rkey)) notFound();
   // The route accepts a handle or DID; the record's URI needs the DID, which
   // a DID in the URL already is.
-  const did = await didOfSegment(decodeURIComponent(id));
+  const did = await didOfSegment(id);
   if (!did) notFound();
   const uri = `at://${did}/org.hypercerts.claim.activity/${rkey}`;
   const activity = await getActivityRecord(uri);
   if (!activity) notFound();
-  return { activity, uri, base: `/${decodeURIComponent(id)}/activity/${rkey}` };
+  return { activity, uri, base: `/${id}/activity/${rkey}` };
 }
 
 const TABS = [

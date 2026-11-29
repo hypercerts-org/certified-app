@@ -8,7 +8,9 @@ import { ProfileFeed, ProfileFeedSkeleton } from "@/components/profile-feed";
 import { getActor, getProfileFeed } from "@/lib/hypercerts/queries";
 import type { ActorCard } from "@/lib/hypercerts/views";
 import { nameOf } from "@/lib/hypercerts/views";
+import { actorSegment } from "@/lib/routes";
 import { pageMetadata, profileJsonLd, trimMetaDescription } from "@/lib/seo";
+import { safeDecode } from "@/lib/validate";
 
 // The profile's Overview, the left column under the tabs: About (an
 // organization's long description) as the first card, then the feed of what
@@ -17,7 +19,8 @@ import { pageMetadata, profileJsonLd, trimMetaDescription } from "@/lib/seo";
 // header, so nothing here repeats them.
 
 export async function generateMetadata({ params }: PageProps<"/[actor]">): Promise<Metadata> {
-  const actor = await getActor(decodeURIComponent((await params).actor));
+  const id = safeDecode((await params).actor);
+  const actor = id ? await getActor(id) : null;
   if (!actor) return { title: "Not found", robots: { index: false } };
   const name = nameOf(actor);
   const slug = actor.handle ?? actor.did;
@@ -29,7 +32,7 @@ export async function generateMetadata({ params }: PageProps<"/[actor]">): Promi
   return pageMetadata({
     title: actor.handle && name !== `@${actor.handle}` ? `${name} (@${actor.handle})` : name,
     description: trimMetaDescription(bio, fallback),
-    path: `/${encodeURIComponent(slug)}`,
+    path: `/${actorSegment(slug)}`,
     image,
     card: actor.bannerUrl
       ? "summary_large_image"
@@ -48,7 +51,8 @@ async function Feed({ owner }: { owner: ActorCard }) {
 }
 
 async function Overview({ params }: Pick<PageProps<"/[actor]">, "params">) {
-  const actor = await getActor(decodeURIComponent((await params).actor));
+  const id = safeDecode((await params).actor);
+  const actor = id ? await getActor(id) : null;
   if (!actor) notFound();
   // The header's lead is the bio, so an organization's longer description
   // gets a card of its own.

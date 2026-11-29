@@ -2,6 +2,11 @@
 // (src/lib/*) and UI components (src/components/*), keeping src/lib free of
 // UI imports.
 
+/** Path segment for an actor: DIDs keep their colons (RFC 3986 pchar); handles are encoded. */
+export function actorSegment(slug: string): string {
+  return slug.startsWith("did:") ? slug : encodeURIComponent(slug);
+}
+
 /**
  * An account's profile: at its handle when known (the address people share),
  * otherwise at its DID, which redirects to the handle.

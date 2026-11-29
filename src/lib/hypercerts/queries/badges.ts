@@ -294,8 +294,14 @@ export async function getAwardedBadges(
     const subject = awardSubject(award.record.subject);
     return card && subject ? [{ card, subject }] : [];
   });
-  for (const { card } of cards) {
-    cacheTag(tags.badge(`at://${card.ownerDid}/app.certified.badge.definition/${card.rkey}`));
+  // Deduplicate definition URIs and stay within Next.js's 128-tag cache ceiling.
+  const badgeTagUris = [
+    ...new Set(
+      cards.map(({ card }) => `at://${card.ownerDid}/app.certified.badge.definition/${card.rkey}`),
+    ),
+  ].slice(0, 100);
+  for (const uri of badgeTagUris) {
+    cacheTag(tags.badge(uri));
   }
   const dids = [
     ...new Set(cards.flatMap(({ subject }) => (subject.startsWith("did:") ? subject : []))),

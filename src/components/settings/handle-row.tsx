@@ -97,6 +97,8 @@ export function HandleRow({
       setEditing(false);
       toast(`Handle updated to @${next}`);
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
+    } catch {
+      setError("Couldn't confirm whether your handle was updated. Reload to check.");
     } finally {
       setSaving(false);
     }
@@ -128,6 +130,8 @@ export function HandleRow({
       setDomainStep("done");
       toast(`Handle updated to @${normalizedDomain}`);
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
+    } catch {
+      setDomainError("Couldn't confirm whether your handle was updated. Reload to check.");
     } finally {
       setVerifying(false);
     }

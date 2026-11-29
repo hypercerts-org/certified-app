@@ -16,6 +16,7 @@ import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense, useId } from "react";
 import { WORKSPACE_OVERVIEW_PATH } from "@/components/cards";
 import { LinkPending } from "@/components/link-pending";
+import { safeDecodePathname } from "@/lib/validate";
 import { WORKSPACE_SECTIONS } from "@/components/workspace-sections";
 
 // The sidebar's pieces, after the staging redesign: the search, then the
@@ -102,7 +103,7 @@ function RowsView({ items, pathname }: { items: readonly Item[]; pathname: strin
 }
 
 function RowsHere({ items }: { items: readonly Item[] }) {
-  return <RowsView items={items} pathname={decodeURIComponent(usePathname())} />;
+  return <RowsView items={items} pathname={safeDecodePathname(usePathname())} />;
 }
 
 /**

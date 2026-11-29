@@ -114,6 +114,7 @@ describe("structured data builders", () => {
       website: "https://trees.example",
       longDescription: null,
       foundedDate: "Jan 2024",
+      foundedDateIso: "2024-01-15",
       hasLocation: false,
       pronouns: null,
       joined: null,
@@ -129,6 +130,7 @@ describe("structured data builders", () => {
       image: "https://cdn.bsky.app/img/avatar/plain/did:plc:org1/cid@jpeg",
       sameAs: ["https://trees.example"],
       email: "hi@trees.example",
+      foundingDate: "2024-01-15",
     });
   });
 });

@@ -60,7 +60,7 @@ export async function getOAuthSession(): Promise<OAuthSession | null> {
   const session = await restore(user.did);
   if (session !== "gone") return session;
   await endAppSession({ revokeIfLast: false });
-  revalidateTag(tags.session(), "max");
+  revalidateTag(tags.session(), { expire: 0 });
   return null;
 }
 

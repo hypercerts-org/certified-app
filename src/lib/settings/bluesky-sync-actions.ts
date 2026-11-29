@@ -9,7 +9,7 @@ import { updateTag } from "next/cache";
 import { getOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
 import { isMember } from "@/lib/cgs";
 import { tags } from "@/lib/hypercerts/cache";
-import { getActorCards } from "@/lib/hypercerts/queries";
+import { actorCards } from "@/lib/hypercerts/queries/actors";
 import { sdkContext, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import type { ActorCard } from "@/lib/hypercerts/views";
 import { createBlueskyFollow, repositoryFor, WriteError } from "@/lib/hypercerts/writes";
@@ -89,10 +89,13 @@ export async function compareSocialGraph(
       if (!certified.subjects.has(did)) onlyBlueskyDids.push(did);
     }
 
-    // Resolve actor cards in one batched call (`getActorCards` chunks internally in parallel).
+    // Resolve actor cards uncached: follow diffs are user-specific and can
+    // exceed Next.js's 128-tag cache ceiling.
     const allCandidateDids = [...new Set([...onlyBlueskyDids, ...onlyCertifiedDids])];
-    const cards = allCandidateDids.length > 0 ? await getActorCards(allCandidateDids) : [];
-    const cardsByDid = new Map<string, ActorCard>(cards.map((card) => [card.did, card]));
+    const cardsByDid =
+      allCandidateDids.length > 0
+        ? await actorCards(allCandidateDids)
+        : new Map<string, ActorCard>();
     const toCard = (did: string): ActorCard =>
       cardsByDid.get(did) ?? {
         did,

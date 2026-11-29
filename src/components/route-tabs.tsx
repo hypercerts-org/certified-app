@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { IntentLink } from "@/components/intent-link";
 import { LinkPending } from "@/components/link-pending";
+import { safeDecodePathname } from "@/lib/validate";
 
 export type ProfileTab = {
   label: string;
@@ -29,7 +30,7 @@ export function ProfileTabs({
   tabs: ProfileTab[];
   variant?: "tabs" | "segmented";
 }) {
-  const pathname = decodeURIComponent(usePathname()).toLowerCase();
+  const pathname = safeDecodePathname(usePathname()).toLowerCase();
   const current = (tab: ProfileTab) =>
     [tab.href, ...(tab.also ?? [])].some((href) => href.toLowerCase() === pathname) ||
     Boolean(tab.nested && pathname.startsWith(`${tab.href.toLowerCase()}/`));
@@ -114,7 +115,7 @@ export function RouteTabs({
   baseSegments: number;
   tabs: readonly RouteTabDef[];
 }) {
-  const pathname = decodeURIComponent(usePathname());
+  const pathname = safeDecodePathname(usePathname());
   const base = `/${pathname.split("/").filter(Boolean).slice(0, baseSegments).join("/")}`;
   return (
     <ProfileTabs

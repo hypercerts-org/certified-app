@@ -248,20 +248,30 @@ async function featuredProjectUris(): Promise<string[]> {
   return [...uris];
 }
 
-const byCreated = <T extends { uri: string; record: { createdAt?: unknown } }>(views: T[]) =>
+const byCreated = <T extends { uri: string; createdAt?: string }>(views: T[]) =>
   [...views]
-    .sort((a, b) =>
-      String(b.record.createdAt ?? "").localeCompare(String(a.record.createdAt ?? "")),
-    )
+    .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
     .map((view) => view.uri);
 
-/** Cached featured project collections, shared across all Featured tabs. */
-async function featuredProjects() {
+/**
+ * Cached featured project collections, mapped to plain JSON inside `"use cache"`
+ * so no raw `@atproto/lex` CID class instances cross the cache boundary.
+ */
+async function featuredProjects(): Promise<
+  { uri: string; createdAt: string; activityUris: string[] }[]
+> {
   "use cache";
   cacheLife("hours");
   cacheTag(tags.badge(FEATURED_BADGE));
   const projectUris = await featuredProjectUris();
-  return fetchCollectionsByUris(projectUris);
+  const collections = await fetchCollectionsByUris(projectUris);
+  return collections.map((project) => ({
+    uri: project.uri,
+    createdAt: String(project.record.createdAt ?? ""),
+    activityUris: (project.record.items ?? [])
+      .map((item) => item.itemIdentifier.uri)
+      .filter((uri) => collectionOf(uri) === "org.hypercerts.claim.activity"),
+  }));
 }
 
 /**
@@ -277,17 +287,11 @@ async function featuredUris(kind: FeaturedKind): Promise<string[]> {
   const newestProjects = byCreated(projects);
   if (kind === "projects") return newestProjects;
   if (kind === "accounts") return [...new Set(newestProjects.map(didOf))];
-  const activityUris = [
-    ...new Set(
-      projects.flatMap((project) =>
-        (project.record.items ?? [])
-          .map((item) => item.itemIdentifier.uri)
-          .filter((uri) => collectionOf(uri) === "org.hypercerts.claim.activity"),
-      ),
-    ),
-  ];
+  const activityUris = [...new Set(projects.flatMap((project) => project.activityUris))];
   const activities = await fetchActivitiesByUris(activityUris);
-  return byCreated(activities);
+  return byCreated(
+    activities.map((a) => ({ uri: a.uri, createdAt: String(a.record.createdAt ?? "") })),
+  );
 }
 
 /** A page of Featured, from `offset` (its cursor), newest or oldest first. */

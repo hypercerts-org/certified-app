@@ -28,7 +28,7 @@ import {
   getProjectRecord,
 } from "@/lib/hypercerts/queries";
 import { leadOf } from "@/lib/rich-text";
-import { isRkey } from "@/lib/validate";
+import { isRkey, safeDecode } from "@/lib/validate";
 
 export type ProjectParams = Promise<{ actor: string; rkey: string }>;
 
@@ -38,16 +38,17 @@ export type ProjectParams = Promise<{ actor: string; rkey: string }>;
  * handle, which takes outside lookups (AuthorLink streams it in).
  */
 export async function projectFrom(params: ProjectParams) {
-  const { actor: id, rkey } = await params;
-  if (!isRkey(rkey)) notFound();
+  const { actor: rawId, rkey } = await params;
+  const id = safeDecode(rawId);
+  if (!id || !isRkey(rkey)) notFound();
   // The route accepts a handle or DID; the collection URI needs the DID,
   // which a DID in the URL already is.
-  const did = await didOfSegment(decodeURIComponent(id));
+  const did = await didOfSegment(id);
   if (!did) notFound();
   const uri = `at://${did}/org.hypercerts.collection/${rkey}`;
   const project = await getProjectRecord(uri);
   if (!project) notFound();
-  return { project, uri, base: `/${decodeURIComponent(id)}/project/${rkey}` };
+  return { project, uri, base: `/${id}/project/${rkey}` };
 }
 
 /** "158 followers", beside the author. */

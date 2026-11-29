@@ -1,10 +1,12 @@
 import { OAuthCallbackError } from "@atproto/oauth-client-node";
+import { revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { connection, type NextRequest } from "next/server";
 import { getOAuthClient } from "@/lib/auth/oauth-client";
 import { createAppSession, endAppSession } from "@/lib/auth/session";
 import { completeSignIn, returnPathFromState } from "@/lib/auth/sign-in-state";
 import { signInErrorHref } from "@/lib/auth/start-sign-in";
+import { tags } from "@/lib/hypercerts/cache";
 import { logError } from "@/lib/log";
 
 function backToSignIn(reason: "denied" | "failed", returnTo: string): never {
@@ -43,5 +45,6 @@ export async function GET(request: NextRequest) {
   // browsers on this account keep their sessions.
   await endAppSession({ revokeIfLast: false });
   await createAppSession(did);
+  revalidateTag(tags.session(), { expire: 0 });
   redirect(returnTo);
 }

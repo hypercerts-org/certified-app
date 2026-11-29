@@ -53,7 +53,7 @@ const mocks = vi.hoisted(() => ({
   writeTo: vi.fn(),
   createBlueskyFollow: vi.fn(),
   repositoryFor: vi.fn(),
-  getActorCards: vi.fn(async () => []),
+  actorCards: vi.fn(async () => new Map()),
   updateTag: vi.fn(),
 }));
 
@@ -95,7 +95,7 @@ vi.mock("@/lib/hypercerts/sdk", () => ({
   writeTo: mocks.writeTo,
 }));
 vi.mock("@/lib/hypercerts/index-wait", () => ({ waitForIndex: vi.fn(async () => true) }));
-vi.mock("@/lib/hypercerts/queries", () => ({ getActorCards: mocks.getActorCards }));
+vi.mock("@/lib/hypercerts/queries/actors", () => ({ actorCards: mocks.actorCards }));
 vi.mock("@/lib/hypercerts/writes", () => ({
   createBlueskyFollow: mocks.createBlueskyFollow,
   repositoryFor: mocks.repositoryFor,

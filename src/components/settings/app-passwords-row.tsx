@@ -62,18 +62,23 @@ export function AppPasswordsRow() {
 
   const refresh = useCallback(async () => {
     setLoadError(null);
-    const res = await listPersonalAppPasswords();
-    if (!res.ok) {
-      if (res.locked) {
-        goLocked();
+    try {
+      const res = await listPersonalAppPasswords();
+      if (!res.ok) {
+        if (res.locked) {
+          goLocked();
+          return;
+        }
+        setUnlocked(true);
+        setLoadError(res.message);
         return;
       }
+      setItems(res.passwords);
       setUnlocked(true);
-      setLoadError(res.message);
-      return;
+    } catch {
+      setLoadError("Couldn't reach the server. Please try again.");
+      setUnlocked((prev) => prev ?? false);
     }
-    setItems(res.passwords);
-    setUnlocked(true);
   }, [goLocked]);
 
   // A session still open from before shows the count at once.
@@ -106,6 +111,8 @@ export function AppPasswordsRow() {
       setCreated(null);
       setName("");
       setCreateError(null);
+    } catch {
+      toast.error("Couldn't lock the session right now. Please try again.");
     } finally {
       setClosing(false);
     }
@@ -129,6 +136,8 @@ export function AppPasswordsRow() {
       setCreated(res.created);
       setName("");
       await refresh();
+    } catch {
+      setCreateError("Couldn't confirm whether the app password was created. Reload to check.");
     } finally {
       setCreating(false);
     }
@@ -151,6 +160,8 @@ export function AppPasswordsRow() {
       if (created?.name === pwName) setCreated(null);
       toast(`Revoked "${pwName}"`);
       await refresh();
+    } catch {
+      toast.error("Couldn't confirm whether the app password was revoked. Reload to check.");
     } finally {
       setRevoking(false);
     }

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ActivityCard, ActorDetail, BadgeDetail, ProjectDetail } from "@/lib/hypercerts/views";
 import { nameOf } from "@/lib/hypercerts/views";
+import { actorSegment } from "@/lib/routes";
 
 export const SITE_URL = "https://certified.app";
 export const SITE_NAME = "Certified";
@@ -184,7 +185,7 @@ export function welcomeJsonLd(
 /** Public profile structured data (`ProfilePage` wrapping `Person` or `Organization`). */
 export function profileJsonLd(actor: ActorDetail): Record<string, unknown> {
   const slug = actor.handle ?? actor.did;
-  const url = absoluteUrl(`/${encodeURIComponent(slug)}`);
+  const url = absoluteUrl(`/${actorSegment(slug)}`);
   const name = actor.profile.displayName || nameOf(actor);
   const description =
     (actor.profile.description || actor.longDescription || "").trim() || undefined;
@@ -205,7 +206,7 @@ export function profileJsonLd(actor: ActorDetail): Record<string, unknown> {
     ...(sameAs.length > 0 ? { sameAs: [...new Set(sameAs)] } : {}),
     ...(actor.isOrganization && actor.legalName ? { legalName: actor.legalName } : {}),
     ...(actor.isOrganization && actor.publicEmail ? { email: actor.publicEmail } : {}),
-    ...(actor.isOrganization && actor.foundedDate ? { foundingDate: actor.foundedDate } : {}),
+    ...(actor.isOrganization && actor.foundedDateIso ? { foundingDate: actor.foundedDateIso } : {}),
   };
 
   return {
@@ -227,7 +228,7 @@ function creatorEntity(author: {
     "@type": author.isOrganization ? "Organization" : "Person",
     name: nameOf(author),
     identifier: author.did,
-    url: absoluteUrl(`/${encodeURIComponent(slug)}`),
+    url: absoluteUrl(`/${actorSegment(slug)}`),
   };
 }
 
@@ -250,11 +251,11 @@ export function projectJsonLd(
         creator: creatorEntity(project.author),
         ...(project.summary ? { description: project.summary } : {}),
         ...(image ? { image } : {}),
-        ...(project.createdAt ? { datePublished: project.createdAt } : {}),
+        ...(project.createdAtIso ? { datePublished: project.createdAtIso } : {}),
       },
       breadcrumbs([
         { name: SITE_NAME, path: "/explore" },
-        { name: nameOf(project.author), path: `/${encodeURIComponent(authorSlug)}` },
+        { name: nameOf(project.author), path: `/${actorSegment(authorSlug)}` },
         { name: project.title, path: canonicalPath },
       ]),
     ],
@@ -280,12 +281,12 @@ export function activityJsonLd(
         publisher: { "@type": "Organization", name: SITE_NAME, url: SITE_URL },
         ...(activity.summary ? { description: activity.summary } : {}),
         ...(activity.imageUrl ? { image: activity.imageUrl } : {}),
-        ...(activity.createdAt ? { datePublished: activity.createdAt } : {}),
+        ...(activity.createdAtIso ? { datePublished: activity.createdAtIso } : {}),
         ...(activity.scope ? { keywords: activity.scope } : {}),
       },
       breadcrumbs([
         { name: SITE_NAME, path: "/explore" },
-        { name: nameOf(activity.author), path: `/${encodeURIComponent(authorSlug)}` },
+        { name: nameOf(activity.author), path: `/${actorSegment(authorSlug)}` },
         { name: activity.title, path: canonicalPath },
       ]),
     ],
@@ -311,7 +312,7 @@ export function badgeJsonLd(badge: BadgeDetail, canonicalPath: string): Record<s
       },
       breadcrumbs([
         { name: SITE_NAME, path: "/explore" },
-        { name: nameOf(badge.issuer), path: `/${encodeURIComponent(issuerSlug)}` },
+        { name: nameOf(badge.issuer), path: `/${actorSegment(issuerSlug)}` },
         { name: badge.title, path: canonicalPath },
       ]),
     ],

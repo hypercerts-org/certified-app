@@ -4,6 +4,7 @@ import "server-only";
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { logError } from "@/lib/log";
+import { actorSegment } from "@/lib/routes";
 import { tags } from "../cache";
 import { rkeyOf } from "../views";
 import { api, read } from "./client";
@@ -38,7 +39,7 @@ async function cachedSitemapRecords(): Promise<SitemapRecord[]> {
   cacheLife("public");
   cacheTag(tags.explore());
 
-  const [profiles, organizations, projects, activities, badges] = await Promise.all([
+  const [profilesRes, orgsRes, projectsRes, activitiesRes, badgesRes] = await Promise.allSettled([
     paginate((cursor) =>
       api
         .call(
@@ -84,6 +85,18 @@ async function cachedSitemapRecords(): Promise<SitemapRecord[]> {
     ),
   ]);
 
+  const settled = <T>(res: PromiseSettledResult<T[]>, label: string): T[] => {
+    if (res.status === "fulfilled") return res.value;
+    logError(`[sitemap] ${label} failed`, res.reason);
+    return [];
+  };
+
+  const profiles = settled(profilesRes, "profiles");
+  const organizations = settled(orgsRes, "organizations");
+  const projects = settled(projectsRes, "projects");
+  const activities = settled(activitiesRes, "activities");
+  const badges = settled(badgesRes, "badges");
+
   const unlistedDids = new Set(
     organizations
       .filter((orgView) => orgView.organization?.record.visibility === "unlisted")
@@ -97,7 +110,7 @@ async function cachedSitemapRecords(): Promise<SitemapRecord[]> {
     if (unlistedDids.has(orgView.did) || seenActors.has(orgView.did)) continue;
     seenActors.add(orgView.did);
     records.push({
-      path: `/${encodeURIComponent(orgView.did)}`,
+      path: `/${actorSegment(orgView.did)}`,
       lastModified: orgView.organization?.indexedAt ?? orgView.profile?.indexedAt ?? undefined,
       changeFrequency: "weekly",
       priority: 0.8,
@@ -108,7 +121,7 @@ async function cachedSitemapRecords(): Promise<SitemapRecord[]> {
     if (unlistedDids.has(profile.did) || seenActors.has(profile.did)) continue;
     seenActors.add(profile.did);
     records.push({
-      path: `/${encodeURIComponent(profile.did)}`,
+      path: `/${actorSegment(profile.did)}`,
       lastModified: profile.indexedAt ?? undefined,
       changeFrequency: "weekly",
       priority: 0.7,
@@ -118,7 +131,7 @@ async function cachedSitemapRecords(): Promise<SitemapRecord[]> {
   for (const project of projects) {
     if (unlistedDids.has(project.did)) continue;
     records.push({
-      path: `/${encodeURIComponent(project.did)}/project/${encodeURIComponent(rkeyOf(project.uri))}`,
+      path: `/${actorSegment(project.did)}/project/${encodeURIComponent(rkeyOf(project.uri))}`,
       lastModified: project.indexedAt ?? undefined,
       changeFrequency: "weekly",
       priority: 0.75,
@@ -128,7 +141,7 @@ async function cachedSitemapRecords(): Promise<SitemapRecord[]> {
   for (const activity of activities) {
     if (unlistedDids.has(activity.did)) continue;
     records.push({
-      path: `/${encodeURIComponent(activity.did)}/activity/${encodeURIComponent(rkeyOf(activity.uri))}`,
+      path: `/${actorSegment(activity.did)}/activity/${encodeURIComponent(rkeyOf(activity.uri))}`,
       lastModified: activity.indexedAt ?? undefined,
       changeFrequency: "weekly",
       priority: 0.7,
@@ -138,7 +151,7 @@ async function cachedSitemapRecords(): Promise<SitemapRecord[]> {
   for (const badge of badges) {
     if (unlistedDids.has(badge.did)) continue;
     records.push({
-      path: `/${encodeURIComponent(badge.did)}/badge/${encodeURIComponent(rkeyOf(badge.uri))}`,
+      path: `/${actorSegment(badge.did)}/badge/${encodeURIComponent(rkeyOf(badge.uri))}`,
       lastModified: badge.indexedAt ?? undefined,
       changeFrequency: "weekly",
       priority: 0.6,

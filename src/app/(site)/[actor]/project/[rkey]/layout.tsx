@@ -10,6 +10,7 @@ import {
   projectFrom,
 } from "@/components/project-page";
 import { nameOf } from "@/lib/hypercerts/views";
+import { actorSegment } from "@/lib/routes";
 import { pageMetadata, trimMetaDescription } from "@/lib/seo";
 
 // A project: its header across the top, then (as on a profile) the tabs and
@@ -41,7 +42,7 @@ export async function generateMetadata({
   return pageMetadata({
     title: project.title,
     description: trimMetaDescription(project.summary, fallback),
-    path: `/${encodeURIComponent(slug)}/project/${project.rkey}`,
+    path: `/${actorSegment(slug)}/project/${project.rkey}`,
     image: project.bannerUrl ?? project.imageUrl,
     type: "website",
   });

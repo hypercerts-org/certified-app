@@ -43,6 +43,7 @@ import { switchActingAs } from "@/lib/acting-as-actions";
 import { nameOf } from "@/lib/hypercerts/views";
 import { myOrganizationsQuery, queryKeys } from "@/lib/query-keys";
 import { groupSettingsHref } from "@/lib/routes";
+import { safeDecodePathname } from "@/lib/validate";
 
 const NewGroupDialog = dynamic(() =>
   import("@/components/group-dialogs").then((m) => m.NewGroupDialog),
@@ -105,7 +106,7 @@ const DESTINATIONS: readonly Destination[] = [
 ];
 
 function useDecodedPathname() {
-  return decodeURIComponent(usePathname());
+  return safeDecodePathname(usePathname());
 }
 
 type Variant = "top" | "bottom";
@@ -221,7 +222,7 @@ function useSwitchActingAs(account: Account) {
   const queryClient = useQueryClient();
   const [, startTransition] = useTransition();
 
-  const livePathname = () => decodeURIComponent(window.location.pathname);
+  const livePathname = () => safeDecodePathname(window.location.pathname);
 
   // To the same section of the other workspace.
   const toWorkspace = (did: string) =>

@@ -7,6 +7,7 @@ import { ProfileHeader, ProfileHeaderSkeleton } from "@/components/profile-heade
 import { ProfileRail, ProfileRailSkeleton } from "@/components/profile-rail";
 import { getActor } from "@/lib/hypercerts/queries";
 import { canonicalProfileBase, profileBase } from "@/lib/profile-route";
+import { safeDecode } from "@/lib/validate";
 
 // A public profile: the header, then its pages as tabs beside its facts. Each tab is its own
 // URL, prerendered and cached like the rest of the profile; only the header's
@@ -36,18 +37,20 @@ export async function generateStaticParams() {
 }
 
 async function Header({ params }: { params: Promise<{ actor: string }> }) {
-  const id = (await params).actor;
-  const actor = await getActor(decodeURIComponent(id));
+  const id = safeDecode((await params).actor);
+  if (!id) notFound();
+  const actor = await getActor(id);
   if (!actor) notFound();
-  return <ProfileHeader actor={actor} base={profileBase(id)} />;
+  return <ProfileHeader actor={actor} base={`/${id}`} />;
 }
 
 /** The right column, the same on every tab. */
 async function Rail({ params }: { params: Promise<{ actor: string }> }) {
-  const id = (await params).actor;
-  const actor = await getActor(decodeURIComponent(id));
+  const id = safeDecode((await params).actor);
+  if (!id) return null;
+  const actor = await getActor(id);
   if (!actor) return null;
-  return <ProfileRail actor={actor} base={profileBase(id)} />;
+  return <ProfileRail actor={actor} base={`/${id}`} />;
 }
 
 /** Moves the page to the profile's own address, once its handle is checked. */

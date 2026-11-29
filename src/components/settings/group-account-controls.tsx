@@ -62,6 +62,8 @@ export function GroupAccountManager({
       }
       setEmail(res.email);
       setEmailConfirmed(res.emailConfirmed);
+    } catch {
+      setEmailError("Couldn't reach the server. Please try again.");
     } finally {
       setEmailLoading(false);
     }
@@ -101,6 +103,8 @@ export function GroupAccountManager({
       await lockGroupSession(groupDid);
       relock();
       toast("Group account locked");
+    } catch {
+      toast.error("Couldn't lock the group account right now. Please try again.");
     } finally {
       setLocking(false);
     }

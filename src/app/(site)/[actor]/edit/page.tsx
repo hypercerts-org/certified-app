@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { SettingsRowsSkeleton } from "@/components/settings/settings-access";
 import { getUser } from "@/lib/auth/dal";
 import { groupSettingsHref } from "@/lib/routes";
-import { isDid, signInHref } from "@/lib/validate";
+import { isDid, safeDecode, signInHref } from "@/lib/validate";
 
 export const ensureStatic = "shell";
 
@@ -13,8 +13,8 @@ export const metadata: Metadata = { title: "Edit profile", robots: { index: fals
 async function RedirectToProfileSettings({
   params,
 }: Pick<PageProps<"/[actor]/edit">, "params">): Promise<never> {
-  const did = decodeURIComponent((await params).actor);
-  if (!isDid(did)) notFound();
+  const did = safeDecode((await params).actor);
+  if (!did || !isDid(did)) notFound();
   const user = await getUser();
   if (!user) redirect(signInHref(`/${did}/edit`));
   if (did === user.did) redirect("/settings/profile");

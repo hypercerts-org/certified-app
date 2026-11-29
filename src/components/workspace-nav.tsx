@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, type ReactNode, use, useMemo, useState } from "react";
 import { LinkPending } from "@/components/link-pending";
+import { safeDecodePathname } from "@/lib/validate";
 import { PageTitle } from "@/components/page-title";
 import { WORKSPACE_SECTIONS } from "@/components/workspace-sections";
 
@@ -75,7 +76,7 @@ export function WorkspaceNav({
   return (
     <WorkspaceNavView
       overview={overview}
-      pathname={decodeURIComponent(usePathname())}
+      pathname={safeDecodePathname(usePathname())}
       badgesBadge={badgesBadge}
     />
   );

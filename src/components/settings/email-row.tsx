@@ -77,6 +77,8 @@ export function EmailRow({
       setConfirmNewEmail("");
       setToken("");
       setStep("form");
+    } catch {
+      setError("Couldn't reach the server. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -99,6 +101,8 @@ export function EmailRow({
       }
       setConfirmCode("");
       setStep("confirm");
+    } catch {
+      setError("Couldn't reach the server. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -145,6 +149,8 @@ export function EmailRow({
       setConfirmed(false);
       setStep("success");
       toast("Email updated");
+    } catch {
+      setError("Couldn't confirm whether your email was updated. Reload to check.");
     } finally {
       setBusy(false);
     }
@@ -173,6 +179,8 @@ export function EmailRow({
       setConfirmed(true);
       setStep("idle");
       toast("Email confirmed");
+    } catch {
+      setError("Couldn't confirm whether your email was verified. Reload to check.");
     } finally {
       setBusy(false);
     }

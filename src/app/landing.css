@@ -44,7 +44,7 @@
 }
 
 /* Lift eyebrows off the muted floor in dark mode so they clear AA. */
-:root[data-theme="dark"] .lp-eyebrow {
+:root[data-hc-mode="dark"] .lp-eyebrow {
   color: var(--fg-secondary);
 }
 
@@ -407,16 +407,6 @@
   }
   .lp-topbar__actions > * {
     pointer-events: auto;
-  }
-}
-
-/* Legal pages (/terms, /privacy, /imprint, /dsa) also mount the app's mobile
-   navbar below 800px (it only steps aside on /welcome). Keep exactly one top
-   bar there: the navbar wins on phones, the landing chrome on desktop. */
-@media (max-width: 799px) {
-  .legal-page .lp-topbar,
-  .legal-page .lp-topbar__actions {
-    display: none;
   }
 }
 
@@ -1006,7 +996,7 @@
 
 /* Partner logos read as muted ghosts on the dark canvas at full
    grayscale; lift them so they stay legible (full color on hover). */
-:root[data-theme="dark"] .lp-apps__logo {
+:root[data-hc-mode="dark"] .lp-apps__logo {
   filter: grayscale(45%);
   opacity: 0.95;
 }
@@ -1309,7 +1299,7 @@
 
 /* In dark mode the band flips the other way (light panel on the dark
    canvas), so its rules flip to black-on-light. */
-:root[data-theme="dark"] .lp-band {
+:root[data-hc-mode="dark"] .lp-band {
   --band-rule: rgba(0, 0, 0, 0.16);
 }
 
@@ -1337,13 +1327,13 @@
 
 /* Dark mode: the band is the light panel, where 0.55 left the eyebrow at
    3.9:1; 0.65 brings it to 5.3:1 (AA for its 11px text). */
-:root[data-theme="dark"] .lp-band__eyebrow {
+:root[data-hc-mode="dark"] .lp-band__eyebrow {
   opacity: 0.65;
 }
 
 /* The eyebrow inherits the band's flipped ink — undo the global
    dark-mode eyebrow lift, which would read against the light panel. */
-:root[data-theme="dark"] .lp-band .lp-eyebrow {
+:root[data-hc-mode="dark"] .lp-band .lp-eyebrow {
   color: inherit;
 }
 
@@ -1554,8 +1544,6 @@
   --color-light-gray: var(--hc-line-hairline);
   --color-off-white: var(--hc-surface-page);
   --color-surface-container-low: var(--hc-surface-tint);
-  --color-accent: var(--hc-text-ink);
-  --color-accent-hover: var(--hc-text-muted);
   --fg-primary: var(--hc-text-ink);
   --fg-secondary: var(--hc-text-muted);
   --fg-muted: var(--hc-text-muted);
@@ -1566,13 +1554,10 @@
   --font-headline: var(--font-noto-serif);
   --font-mono: ui-monospace, monospace;
   --transition-fast: 150ms ease;
-  --transition-base: 250ms ease;
   --control-h-md: 2.5rem;
   --navbar-height: 0px;
-  --bottom-nav-height: 0px;
   --z-local-raise: 1;
   --z-navbar: 50;
-  --shadow-navbar-hairline: 0 1px 0 var(--hc-line-hairline);
 
   background: var(--hc-surface-page);
   color: var(--hc-text-ink);

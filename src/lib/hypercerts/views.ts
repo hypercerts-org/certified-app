@@ -69,6 +69,8 @@ export interface ActorDetail extends ActorCard {
   website: string | null;
   longDescription: string | null;
   foundedDate: string | null;
+  /** Raw ISO 8601 founding date for structured data (JSON-LD). */
+  foundedDateIso: string | null;
   /** Whether the actor's indexed view carries a primary location record. */
   hasLocation: boolean;
   /** Full-size avatar for the picture viewer (1000px CDN preset or original URI). */
@@ -86,6 +88,8 @@ export type ActivityCard = {
   summary: string | null;
   author: ActorCard;
   createdAt: string | null;
+  /** Raw ISO 8601 timestamp for structured data (JSON-LD). */
+  createdAtIso: string | null;
   indexedAt: string | null;
   imageUrl: string | null;
   /** When the work happened: "1 Jun 2026 – 3 Jun 2026", "1 Jun 2026 (ongoing)", "Until …". */
@@ -121,6 +125,8 @@ export interface ProjectDetail extends ProjectCard {
   bannerUrl: string | null;
   author: ActorCard;
   createdAt: string | null;
+  /** Raw ISO 8601 timestamp for structured data (JSON-LD). */
+  createdAtIso: string | null;
 }
 
 /** A badge award of type "endorsement" that an account received. */
@@ -184,6 +190,14 @@ const monthFormat = new Intl.DateTimeFormat("en-GB", {
 });
 
 /** "Jun 2026". */
+function isoDate(value: unknown): string | null {
+  const raw = asString(value)?.trim();
+  if (!raw) return null;
+  if (/^\d{4}(-\d{2}(-\d{2})?)?$/.test(raw)) return raw;
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
 export function formatMonth(value: unknown): string | null {
   const text = asString(value);
   if (!text) return null;
@@ -333,6 +347,7 @@ export function toActorDetail(actor: AnyActorView): ActorDetail {
     longDescription: plainText(organization?.longDescription),
     // "Feb 2023", as the staging redesign shows it.
     foundedDate: formatMonth(organization?.foundedDate),
+    foundedDateIso: isoDate(organization?.foundedDate),
     hasLocation: "location" in actor && Boolean(actor.location?.record),
   };
 }
@@ -446,6 +461,7 @@ export function toActivityCard(activity: ActivityView): ActivityCard {
     summary: record.shortDescription || plainText(record.description),
     author: toActorCard(activity.author),
     createdAt: formatDate(record.createdAt),
+    createdAtIso: isoDate(record.createdAt),
     indexedAt: activity.indexedAt,
     imageUrl: imageUrl(activity.did, record.image, "card"),
     period: formatPeriod(record.startDate, record.endDate),
@@ -542,6 +558,7 @@ export function toProjectDetail(collection: CollectionView): ProjectDetail {
     bannerUrl: imageUrl(collection.did, collection.record.banner, "banner"),
     author: toActorCard(collection.author),
     createdAt: formatDate(collection.record.createdAt),
+    createdAtIso: isoDate(collection.record.createdAt),
   };
 }
 

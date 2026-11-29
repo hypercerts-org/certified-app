@@ -10,6 +10,7 @@ import {
 } from "@/components/activity-page";
 import { ProfileRailSkeleton } from "@/components/profile-rail";
 import { nameOf, rkeyOf } from "@/lib/hypercerts/views";
+import { actorSegment } from "@/lib/routes";
 import { pageMetadata, trimMetaDescription } from "@/lib/seo";
 
 // An activity: its header across the top, then (as on a project) the tabs
@@ -41,7 +42,7 @@ export async function generateMetadata({
   return pageMetadata({
     title: activity.title,
     description: trimMetaDescription(activity.summary, fallback),
-    path: `/${encodeURIComponent(slug)}/activity/${rkeyOf(activity.uri)}`,
+    path: `/${actorSegment(slug)}/activity/${rkeyOf(activity.uri)}`,
     image: activity.imageUrl,
     type: "article",
   });

@@ -94,6 +94,9 @@ export function GroupOwnershipSection({
       setConfirmPropose(false);
       toast("Ownership transfer proposed");
       router.refresh();
+    } catch {
+      setConfirmPropose(false);
+      setError("Couldn't confirm whether the transfer was proposed. Reload to check.");
     } finally {
       setBusy(false);
     }
@@ -114,6 +117,9 @@ export function GroupOwnershipSection({
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
       toast(`You are now the owner of ${groupName}`);
       setTransfer({ groupDid, pending: false });
+    } catch {
+      setConfirmAccept(false);
+      setError("Couldn't confirm whether ownership transferred. Reload to check.");
     } finally {
       setBusy(false);
     }
@@ -132,6 +138,8 @@ export function GroupOwnershipSection({
       setTransfer({ groupDid, pending: false });
       toast(isRecipient ? "Ownership transfer declined" : "Transfer cancelled");
       router.refresh();
+    } catch {
+      setError("Couldn't confirm whether the transfer was cancelled. Reload to check.");
     } finally {
       setBusy(false);
     }
@@ -314,6 +322,8 @@ export function GroupAuditLogSection({
       }
       setEntries((prev) => [...prev, ...res.entries]);
       setCursor(res.cursor);
+    } catch {
+      setError("Couldn't load more activity right now. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -420,6 +430,9 @@ export function GroupStatusSection({
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
       toast(`${groupHandle ? `@${groupHandle}` : groupName} is now a regular account`);
       router.push(isSelfOwned ? "/settings" : "/workspace");
+    } catch {
+      setConfirmOpen(false);
+      setError("Couldn't confirm whether the group was updated. Reload to check.");
     } finally {
       setDestroying(false);
     }

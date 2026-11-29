@@ -50,6 +50,20 @@ export function returnPath(value: unknown): string {
   return /^\/(?![/\\])[^\s\\]*$/.test(value) ? value : "/";
 }
 
+/** Decodes a URL segment safely, returning null on malformed percent-encoding. */
+export function safeDecode(value: string): string | null {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+}
+
+/** Decodes a pathname for display/matching, falling back to the raw string if malformed. */
+export function safeDecodePathname(value: string): string {
+  return safeDecode(value) ?? value;
+}
+
 /** The sign-in page, returning to `path` afterwards. */
 export function signInHref(path: string): string {
   return `/sign-in?returnTo=${encodeURIComponent(path)}`;

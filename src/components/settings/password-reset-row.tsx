@@ -69,6 +69,8 @@ export function PasswordResetRow({
       setPassword("");
       setConfirm("");
       setStep("form");
+    } catch {
+      setError("Couldn't reach the server. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -100,6 +102,8 @@ export function PasswordResetRow({
       setConfirm("");
       setToken("");
       toast(toastMessage);
+    } catch {
+      setError("Couldn't confirm whether the password was updated. Reload to check.");
     } finally {
       setBusy(false);
     }

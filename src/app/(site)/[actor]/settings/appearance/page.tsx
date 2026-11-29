@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Appearance" };
 
 async function GroupAppearance({ params }: { params: Promise<{ actor: string }> }) {
   const access = await requireGroupPage(params, "/appearance");
-  if (!access) return null;
+  if (!access.ok) return access.fallback;
   if (!access.isSelfOwned) redirect(groupSettingsHref(access.groupDid));
   return (
     <SettingsSection>

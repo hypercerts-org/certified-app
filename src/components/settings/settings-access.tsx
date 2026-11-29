@@ -27,6 +27,7 @@ import {
 } from "@/lib/organizations";
 import { groupSettingsHref } from "@/lib/routes";
 import { isDid, signInHref } from "@/lib/validate";
+import { SettingsRowsSkeleton, SettingsSection } from "./settings-frame";
 
 export { type GroupMemberRow, ROLE_LABEL, ROLE_ORDER };
 
@@ -140,7 +141,10 @@ export async function requirePersonalSettings(
     redirect(groupTarget);
   }
   if (access.status !== "ok") {
-    return { ok: false, fallback: <SettingsAccessFallback kind={access.status} path={path} /> };
+    return {
+      ok: false,
+      fallback: <SettingsAccessFallback kind={access.status} path={path} inline />,
+    };
   }
   return { ...access, ok: true };
 }
@@ -354,7 +358,9 @@ export async function requireGroupSettings(
   if (access.status !== "ok") {
     return {
       ok: false,
-      fallback: <SettingsAccessFallback kind={access.status} path={path} groupDid={groupDid} />,
+      fallback: (
+        <SettingsAccessFallback kind={access.status} path={path} groupDid={groupDid} inline />
+      ),
     };
   }
   return { ...access, ok: true };
@@ -370,7 +376,15 @@ export async function requireGroupPage(params: Promise<{ actor: string }>, subpa
   const access = await groupSettingsLayoutAccess(groupDid);
   if (access.status === "signed-out") redirect(signInHref(path));
   if (access.status === "personal-account") redirect("/settings");
-  return access.status === "ok" ? access : null;
+  if (access.status !== "ok") {
+    return {
+      ok: false as const,
+      fallback: (
+        <SettingsAccessFallback kind={access.status} path={path} groupDid={groupDid} inline />
+      ),
+    };
+  }
+  return { ...access, ok: true as const };
 }
 
 /** Group display name, handle, and actor detail, cached per request. */
@@ -397,17 +411,44 @@ export const loadOwnershipTransfer = cache(
     getOwnershipTransferStatus(session, groupDid).catch(() => null),
 );
 
-/** Shared fallback view for expired, unavailable, or non-member states in settings layouts. */
+/** Shared fallback view for expired, unavailable, or non-member states in settings layouts/pages. */
 export function SettingsAccessFallback({
   kind,
   path,
   groupDid,
+  inline = false,
 }: {
   kind: "expired" | "unavailable" | "not-member";
   path: string;
   groupDid?: string;
+  inline?: boolean;
 }) {
   const title = groupDid ? "Group settings" : "Settings";
+  if (inline) {
+    if (kind === "expired") {
+      return (
+        <SettingsSection>
+          <SignInAgain path={path}>
+            Your sign-in has expired. Sign in again to open settings.
+          </SignInAgain>
+        </SettingsSection>
+      );
+    }
+    if (kind === "not-member" && groupDid) {
+      return (
+        <SettingsSection>
+          <Text tone="muted">
+            You don&apos;t belong to this group, so you can&apos;t view or change its settings.
+          </Text>
+        </SettingsSection>
+      );
+    }
+    return (
+      <SettingsSection>
+        <Text tone="muted">Settings can&apos;t be loaded right now. Please try again shortly.</Text>
+      </SettingsSection>
+    );
+  }
   if (kind === "expired") {
     return (
       <div className="page">
@@ -444,4 +485,4 @@ export function SettingsAccessFallback({
   );
 }
 
-export { SettingsRowsSkeleton } from "./settings-frame";
+export { SettingsRowsSkeleton };

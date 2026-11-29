@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Bluesky sync" };
 
 async function GroupBlueskySync({ params }: { params: Promise<{ actor: string }> }) {
   const access = await requireGroupPage(params, "/bluesky-sync");
-  if (!access) return null;
+  if (!access.ok) return access.fallback;
   return (
     <SettingsSection>
       <BlueskySyncSection

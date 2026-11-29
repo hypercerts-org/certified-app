@@ -22,22 +22,23 @@ import {
   listBadgeHolders,
 } from "@/lib/hypercerts/queries";
 import type { BadgeDetail } from "@/lib/hypercerts/views";
-import { isRkey } from "@/lib/validate";
+import { isRkey, safeDecode } from "@/lib/validate";
 
 export type BadgeParams = Promise<{ actor: string; rkey: string }>;
 type Which = "accepted" | "awaiting";
 
 /** The badge at these params, or a 404. Shared with the pages' titles. */
 export async function badgeFrom(params: BadgeParams) {
-  const { actor: id, rkey } = await params;
-  if (!isRkey(rkey)) notFound();
+  const { actor: rawId, rkey } = await params;
+  const id = safeDecode(rawId);
+  if (!id || !isRkey(rkey)) notFound();
   // A handle or DID in the URL; the definition's URI needs the DID.
-  const did = await didOfSegment(decodeURIComponent(id));
+  const did = await didOfSegment(id);
   if (!did) notFound();
   const badge = await getBadge(`at://${did}/app.certified.badge.definition/${rkey}`);
   if (!badge) notFound();
   // The tabs link within the address the page was opened at (handle or DID).
-  return { badge, base: `/${decodeURIComponent(id)}/badge/${rkey}` };
+  return { badge, base: `/${id}/badge/${rkey}` };
 }
 
 /**

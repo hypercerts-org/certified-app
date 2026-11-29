@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { BadgePage, BadgePageSkeleton, badgeFrom } from "@/components/badge-page";
 import { JsonLd } from "@/components/json-ld";
 import { nameOf } from "@/lib/hypercerts/views";
+import { actorSegment } from "@/lib/routes";
 import { badgeJsonLd, pageMetadata, trimMetaDescription } from "@/lib/seo";
 
 // Keep App Shell and hover per-link prefetches static (see the profile layout).
@@ -25,7 +26,7 @@ export async function generateMetadata({
   return pageMetadata({
     title: badge.title,
     description: trimMetaDescription(badge.description, `Badge issued by ${issuer} on Certified.`),
-    path: `/${encodeURIComponent(slug)}/badge/${badge.rkey}`,
+    path: `/${actorSegment(slug)}/badge/${badge.rkey}`,
     image: badge.iconUrl,
     card: badge.iconUrl ? "summary" : "summary_large_image",
   });
@@ -34,7 +35,7 @@ export async function generateMetadata({
 async function BadgeStructuredData({ params }: Pick<PageProps<"/[actor]/badge/[rkey]">, "params">) {
   const { badge } = await badgeFrom(params);
   const slug = badge.issuer.handle ?? badge.issuer.did;
-  return <JsonLd data={badgeJsonLd(badge, `/${encodeURIComponent(slug)}/badge/${badge.rkey}`)} />;
+  return <JsonLd data={badgeJsonLd(badge, `/${actorSegment(slug)}/badge/${badge.rkey}`)} />;
 }
 
 /** A badge, and the accounts that accepted it. */

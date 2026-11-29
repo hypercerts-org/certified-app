@@ -193,6 +193,8 @@ export function OrganizationProfileSection({
       setEditing(null);
       toast.success(successMessage);
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
+    } catch {
+      setRowError("Couldn't confirm whether your changes were saved. Reload to check.");
     } finally {
       setSaving(false);
     }

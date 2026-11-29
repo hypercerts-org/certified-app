@@ -6,22 +6,13 @@ import { connection } from "next/server";
 import { getActor } from "@/lib/hypercerts/queries";
 import { type ActorDetail, nameOf } from "@/lib/hypercerts/views";
 import { checkHandle } from "@/lib/identity";
+import { actorSegment } from "@/lib/routes";
 import { pageMetadata } from "@/lib/seo";
-
-// Profiles live at their handle (`/hypercerts.org`), the address people share.
-// The app's own links go there directly (account cards carry verified
-// handles, see queries.ts). A DID in the URL, from a link elsewhere, moves to
-// the handle; an account without a valid handle stays at its DID. A handle
-// that doesn't point back to the account moves too (canonicalProfileBase).
-//
-// Checking a handle takes outside lookups (its DID document and its domain),
-// up to a second for an account nobody has opened lately. A profile's pages
-// don't wait for it: they need only the account (profileActor), and the
-// layout moves the page once the check is done (ProfileAddress).
+import { safeDecode, safeDecodePathname } from "@/lib/validate";
 
 /** The profile's base path for links within it: the URL's handle, or the DID. */
 export function profileBase(param: string): string {
-  return `/${decodeURIComponent(param)}`;
+  return `/${safeDecodePathname(param)}`;
 }
 
 /**
@@ -33,11 +24,12 @@ export function profileBase(param: string): string {
 export async function profileActor(
   params: Promise<{ actor: string }>,
 ): Promise<{ actor: ActorDetail; base: string }> {
-  const id = decodeURIComponent((await params).actor);
+  const id = safeDecode((await params).actor);
+  if (!id) notFound();
   await connection();
   const actor = await getActor(id);
   if (!actor) notFound();
-  return { actor, base: profileBase(id) };
+  return { actor, base: `/${id}` };
 }
 
 /**
@@ -49,14 +41,15 @@ export async function profileTabMetadata(
   section: string,
   subpath?: string,
 ): Promise<Metadata> {
-  const actor = await getActor(decodeURIComponent((await params).actor));
+  const id = safeDecode((await params).actor);
+  const actor = id ? await getActor(id) : null;
   if (!actor) return { title: "Not found", robots: { index: false } };
   const name = nameOf(actor);
   const slug = actor.handle ?? actor.did;
   return pageMetadata({
     title: `${name}: ${section}`,
     description: `${section} for ${name} on Certified.`,
-    path: subpath ? `/${encodeURIComponent(slug)}${subpath}` : undefined,
+    path: subpath ? `/${actorSegment(slug)}${subpath}` : undefined,
     image: actor.bannerUrl ?? actor.avatarFullUrl,
     card: actor.bannerUrl
       ? "summary_large_image"
@@ -74,7 +67,8 @@ export async function profileTabMetadata(
  * address is right, or there is no such account (the page says so).
  */
 export async function canonicalProfileBase(param: string): Promise<string | null> {
-  const id = decodeURIComponent(param);
+  const id = safeDecode(param);
+  if (!id) return null;
   const actor = await getActor(id);
   if (!actor) return null;
   // A check that failed or timed out says nothing: the page stays where it is.
