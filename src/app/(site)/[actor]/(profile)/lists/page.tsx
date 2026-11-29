@@ -8,7 +8,7 @@ import { listLists } from "@/lib/hypercerts/queries";
 import { profileActor, profileTabMetadata } from "@/lib/profile-route";
 
 export function generateMetadata({ params }: PageProps<"/[actor]/lists">): Promise<Metadata> {
-  return profileTabMetadata(params, "Lists");
+  return profileTabMetadata(params, "Lists", "/lists");
 }
 
 async function Content({ params }: Pick<PageProps<"/[actor]/lists">, "params">) {

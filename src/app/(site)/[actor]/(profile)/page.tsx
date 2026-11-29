@@ -3,11 +3,12 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { JsonLd } from "@/components/json-ld";
 import { ProfileFeed, ProfileFeedSkeleton } from "@/components/profile-feed";
 import { getActor, getProfileFeed } from "@/lib/hypercerts/queries";
 import type { ActorCard } from "@/lib/hypercerts/views";
 import { nameOf } from "@/lib/hypercerts/views";
-import { pageMetadata, trimMetaDescription } from "@/lib/seo";
+import { pageMetadata, profileJsonLd, trimMetaDescription } from "@/lib/seo";
 
 // The profile's Overview, the left column under the tabs: About (an
 // organization's long description) as the first card, then the feed of what
@@ -24,14 +25,15 @@ export async function generateMetadata({ params }: PageProps<"/[actor]">): Promi
   const fallback = actor.handle
     ? `${name} (@${actor.handle}) on Certified — projects, activities, badges and endorsements.`
     : `${name} on Certified — projects, activities, badges and endorsements.`;
+  const image = actor.bannerUrl ?? actor.avatarFullUrl;
   return pageMetadata({
     title: actor.handle && name !== `@${actor.handle}` ? `${name} (@${actor.handle})` : name,
     description: trimMetaDescription(bio, fallback),
     path: `/${encodeURIComponent(slug)}`,
-    image: actor.bannerUrl ?? actor.avatarUrl,
+    image,
     card: actor.bannerUrl
       ? "summary_large_image"
-      : actor.avatarUrl
+      : actor.avatarFullUrl
         ? "summary"
         : "summary_large_image",
     type: "profile",
@@ -61,6 +63,7 @@ async function Overview({ params }: Pick<PageProps<"/[actor]">, "params">) {
   };
   return (
     <div className="profile-overview">
+      <JsonLd data={profileJsonLd(actor)} />
       {about && (
         <section className="about-card" aria-labelledby="about-heading">
           <Heading level={2} size="heading" id="about-heading">

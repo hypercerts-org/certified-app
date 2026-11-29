@@ -6,7 +6,7 @@ import { profileTabMetadata } from "@/lib/profile-route";
 export function generateMetadata({
   params,
 }: PageProps<"/[actor]/funding/confirmed">): Promise<Metadata> {
-  return profileTabMetadata(params, "Funding confirmed");
+  return profileTabMetadata(params, "Funding confirmed", "/funding/confirmed");
 }
 
 /** The funding the account confirmed (receipts it recorded): figures and receipts. */

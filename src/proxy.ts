@@ -9,8 +9,11 @@ import { logError } from "@/lib/log";
 // from before a store change) goes to the landing page and is cleared. If
 // Valkey can't answer, src/app/(site)/page.tsx decides instead.
 
-const to = (path: string, request: NextRequest) =>
-  NextResponse.redirect(new URL(path, request.url), 307);
+const to = (path: string, request: NextRequest) => {
+  const response = NextResponse.redirect(new URL(path, request.url), 307);
+  response.headers.set("Vary", "Cookie");
+  return response;
+};
 
 export async function proxy(request: NextRequest) {
   try {

@@ -5,7 +5,7 @@ import { profileTabMetadata } from "@/lib/profile-route";
 export function generateMetadata({
   params,
 }: PageProps<"/[actor]/endorsements">): Promise<Metadata> {
-  return profileTabMetadata(params, "Endorsements");
+  return profileTabMetadata(params, "Endorsements", "/endorsements");
 }
 
 /** Endorsements the account received (badge awards of type "endorsement"). */

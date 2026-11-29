@@ -1,8 +1,9 @@
 import { Suspense } from "react";
+import { JsonLd } from "@/components/json-ld";
 import AiWorld from "@/components/landing/ai-world";
 import ClosingCta from "@/components/landing/closing-cta";
 import ExploreProfiles from "@/components/landing/explore-profiles";
-import FaqSection from "@/components/landing/faq-content";
+import FaqSection, { FAQ_ITEMS } from "@/components/landing/faq-content";
 import Hero from "@/components/landing/hero";
 import LandingTopBar from "@/components/landing/landing-topbar";
 import MayaWalkthrough from "@/components/landing/maya-walkthrough";
@@ -12,7 +13,7 @@ import PartnerApps from "@/components/landing/partner-apps";
 import Trust from "@/components/landing/trust";
 import WhatLivesHere from "@/components/landing/what-lives-here";
 import { SiteFooter } from "@/components/site-footer";
-import { pageMetadata } from "@/lib/seo";
+import { pageMetadata, welcomeJsonLd } from "@/lib/seo";
 import "../landing.css";
 
 const TITLE = "Certified — One account. Your work. Recognized everywhere.";
@@ -36,6 +37,7 @@ export const metadata = pageMetadata({
 export default function WelcomePage() {
   return (
     <div className="lp">
+      <JsonLd data={welcomeJsonLd(FAQ_ITEMS)} />
       <LandingTopBar />
       <Hero />
       <WhatLivesHere />

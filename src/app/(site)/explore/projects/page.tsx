@@ -1,7 +1,11 @@
-import type { Metadata } from "next";
 import { ExploreKindPage } from "@/components/explore-page";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Projects · Explore" };
+export const metadata = pageMetadata({
+  title: "Projects · Explore",
+  description: "Public impact projects and initiatives tracked across the Certified network.",
+  path: "/explore/projects",
+});
 
 export default function ExploreProjectsPage(props: PageProps<"/explore/projects">) {
   return <ExploreKindPage kind="projects" searchParams={props.searchParams} />;

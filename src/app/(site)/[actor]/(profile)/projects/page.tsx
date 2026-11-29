@@ -4,7 +4,7 @@ import { ProjectsTile, ProjectsTileSkeleton } from "@/components/tiles";
 import { profileActor, profileTabMetadata } from "@/lib/profile-route";
 
 export function generateMetadata({ params }: PageProps<"/[actor]/projects">): Promise<Metadata> {
-  return profileTabMetadata(params, "Projects");
+  return profileTabMetadata(params, "Projects", "/projects");
 }
 
 async function Content({ params }: Pick<PageProps<"/[actor]/projects">, "params">) {

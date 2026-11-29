@@ -6,7 +6,7 @@ import { profileTabMetadata } from "@/lib/profile-route";
 export function generateMetadata({
   params,
 }: PageProps<"/[actor]/badges/awaiting">): Promise<Metadata> {
-  return profileTabMetadata(params, "Badges awaiting response");
+  return profileTabMetadata(params, "Badges awaiting response", "/badges/awaiting");
 }
 
 /** Badges awarded to the account that it hasn't answered yet. */

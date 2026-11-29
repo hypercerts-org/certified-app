@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BadgePage, BadgePageSkeleton, badgeFrom } from "@/components/badge-page";
+import { JsonLd } from "@/components/json-ld";
 import { nameOf } from "@/lib/hypercerts/views";
-import { pageMetadata, trimMetaDescription } from "@/lib/seo";
+import { badgeJsonLd, pageMetadata, trimMetaDescription } from "@/lib/seo";
 
 // Keep App Shell and hover per-link prefetches static (see the profile layout).
 export const ensureStatic = "prefetch";
@@ -18,21 +19,31 @@ export async function generateStaticParams() {
 export async function generateMetadata({
   params,
 }: PageProps<"/[actor]/badge/[rkey]">): Promise<Metadata> {
-  const { badge, base } = await badgeFrom(params);
+  const { badge } = await badgeFrom(params);
   const issuer = nameOf(badge.issuer);
+  const slug = badge.issuer.handle ?? badge.issuer.did;
   return pageMetadata({
     title: badge.title,
     description: trimMetaDescription(badge.description, `Badge issued by ${issuer} on Certified.`),
-    path: base,
+    path: `/${encodeURIComponent(slug)}/badge/${badge.rkey}`,
     image: badge.iconUrl,
     card: badge.iconUrl ? "summary" : "summary_large_image",
   });
+}
+
+async function BadgeStructuredData({ params }: Pick<PageProps<"/[actor]/badge/[rkey]">, "params">) {
+  const { badge } = await badgeFrom(params);
+  const slug = badge.issuer.handle ?? badge.issuer.did;
+  return <JsonLd data={badgeJsonLd(badge, `/${encodeURIComponent(slug)}/badge/${badge.rkey}`)} />;
 }
 
 /** A badge, and the accounts that accepted it. */
 export default function Page(props: PageProps<"/[actor]/badge/[rkey]">) {
   return (
     <div className="page">
+      <Suspense fallback={null}>
+        <BadgeStructuredData params={props.params} />
+      </Suspense>
       <Suspense fallback={<BadgePageSkeleton which="accepted" />}>
         <BadgePage params={props.params} which="accepted" />
       </Suspense>

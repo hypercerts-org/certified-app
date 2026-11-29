@@ -34,13 +34,14 @@ export async function generateStaticParams() {
 export async function generateMetadata({
   params,
 }: LayoutProps<"/[actor]/project/[rkey]">): Promise<Metadata> {
-  const { project, base } = await projectFrom(params);
+  const { project } = await projectFrom(params);
   const author = nameOf(project.author);
+  const slug = project.author.handle ?? project.author.did;
   const fallback = `Project by ${author} on Certified.`;
   return pageMetadata({
     title: project.title,
     description: trimMetaDescription(project.summary, fallback),
-    path: base,
+    path: `/${encodeURIComponent(slug)}/project/${project.rkey}`,
     image: project.bannerUrl ?? project.imageUrl,
     type: "website",
   });

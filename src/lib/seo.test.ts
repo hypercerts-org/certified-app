@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_OG_IMAGE, pageMetadata, trimMetaDescription } from "./seo";
+import robots from "@/app/robots";
+import {
+  DEFAULT_OG_IMAGE,
+  jsonLdScript,
+  pageMetadata,
+  profileJsonLd,
+  SITE_URL,
+  trimMetaDescription,
+  welcomeJsonLd,
+} from "./seo";
 
 describe("trimMetaDescription", () => {
   it("falls back when text is blank", () => {
@@ -63,5 +72,75 @@ describe("pageMetadata", () => {
       card: "summary",
       images: ["https://cdn.bsky.app/img/avatar/plain/did:plc:abc/cid@jpeg"],
     });
+  });
+});
+
+describe("jsonLdScript", () => {
+  it("escapes HTML/script-breaking characters in user-authored strings", () => {
+    const out = jsonLdScript({ description: "</script><script>alert('xss')&</script>" });
+    expect(out).not.toContain("</script>");
+    expect(out).not.toContain("<");
+    expect(out).toContain("\\u003c/script\\u003e");
+  });
+});
+
+describe("structured data builders", () => {
+  it("builds welcomeJsonLd with Organization, WebSite SearchAction, SoftwareApplication, and FAQPage", () => {
+    const data = welcomeJsonLd([{ question: "What is Certified?", answer: "Open identity." }]);
+    const graph = data["@graph"] as Record<string, unknown>[];
+    expect(graph.map((n) => n["@type"])).toEqual([
+      "Organization",
+      "WebSite",
+      "SoftwareApplication",
+      "FAQPage",
+    ]);
+  });
+
+  it("builds ProfilePage wrapping Organization vs Person with canonical URL and sameAs", () => {
+    const org = profileJsonLd({
+      did: "did:plc:org1",
+      handle: "trees.example",
+      displayName: "Trees Org",
+      description: "Planting trees",
+      avatarUrl: "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:org1/cid@jpeg",
+      avatarFullUrl: "https://cdn.bsky.app/img/avatar/plain/did:plc:org1/cid@jpeg",
+      bannerUrl: null,
+      isOrganization: true,
+      profile: { displayName: "Trees Org", description: "Planting trees" },
+      organizationTypes: ["nonprofit"],
+      urls: [{ url: "https://trees.example", label: "Site" }],
+      legalName: "Trees Foundation",
+      publicEmail: "hi@trees.example",
+      website: "https://trees.example",
+      longDescription: null,
+      foundedDate: "Jan 2024",
+      hasLocation: false,
+      pronouns: null,
+      joined: null,
+    });
+    expect(org["@type"]).toBe("ProfilePage");
+    expect(org.mainEntity).toMatchObject({
+      "@type": "Organization",
+      name: "Trees Org",
+      legalName: "Trees Foundation",
+      alternateName: "@trees.example",
+      identifier: "did:plc:org1",
+      url: `${SITE_URL}/trees.example`,
+      image: "https://cdn.bsky.app/img/avatar/plain/did:plc:org1/cid@jpeg",
+      sameAs: ["https://trees.example"],
+      email: "hi@trees.example",
+    });
+  });
+});
+
+describe("robots.ts", () => {
+  it("points to sitemap.xml, allows public pages, and disallows signed-in app paths", () => {
+    const config = robots();
+    expect(config.sitemap).toBe(`${SITE_URL}/sitemap.xml`);
+    const rules = Array.isArray(config.rules) ? config.rules[0] : config.rules;
+    expect(rules.allow).toBe("/");
+    expect(rules.disallow).toEqual(
+      expect.arrayContaining(["/api/", "/oauth/", "/workspace", "/settings", "/*/workspace"]),
+    );
   });
 });

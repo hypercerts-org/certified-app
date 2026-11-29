@@ -6,6 +6,7 @@ import { connection } from "next/server";
 import { getActor } from "@/lib/hypercerts/queries";
 import { type ActorDetail, nameOf } from "@/lib/hypercerts/views";
 import { checkHandle } from "@/lib/identity";
+import { pageMetadata } from "@/lib/seo";
 
 // Profiles live at their handle (`/hypercerts.org`), the address people share.
 // The app's own links go there directly (account cards carry verified
@@ -41,14 +42,29 @@ export async function profileActor(
 
 /**
  * Page metadata for a profile sub-tab (`"{name}: {section}"`), using cached
- * `getActor` (never geocoding).
+ * `getActor` (never geocoding) with a canonical URL and social preview image.
  */
 export async function profileTabMetadata(
   params: Promise<{ actor: string }>,
   section: string,
+  subpath?: string,
 ): Promise<Metadata> {
   const actor = await getActor(decodeURIComponent((await params).actor));
-  return { title: actor ? `${nameOf(actor)}: ${section}` : "Not found" };
+  if (!actor) return { title: "Not found", robots: { index: false } };
+  const name = nameOf(actor);
+  const slug = actor.handle ?? actor.did;
+  return pageMetadata({
+    title: `${name}: ${section}`,
+    description: `${section} for ${name} on Certified.`,
+    path: subpath ? `/${encodeURIComponent(slug)}${subpath}` : undefined,
+    image: actor.bannerUrl ?? actor.avatarFullUrl,
+    card: actor.bannerUrl
+      ? "summary_large_image"
+      : actor.avatarFullUrl
+        ? "summary"
+        : "summary_large_image",
+    type: "profile",
+  });
 }
 
 /**

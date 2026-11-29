@@ -4,7 +4,7 @@ import { ProfileFunding, ProfileFundingSkeleton } from "@/components/funding";
 import { profileTabMetadata } from "@/lib/profile-route";
 
 export function generateMetadata({ params }: PageProps<"/[actor]/funding">): Promise<Metadata> {
-  return profileTabMetadata(params, "Funding received");
+  return profileTabMetadata(params, "Funding received", "/funding");
 }
 
 /** The funding the account received: figures and receipts. */

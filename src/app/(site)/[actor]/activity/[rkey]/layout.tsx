@@ -9,7 +9,7 @@ import {
   activityFrom,
 } from "@/components/activity-page";
 import { ProfileRailSkeleton } from "@/components/profile-rail";
-import { nameOf } from "@/lib/hypercerts/views";
+import { nameOf, rkeyOf } from "@/lib/hypercerts/views";
 import { pageMetadata, trimMetaDescription } from "@/lib/seo";
 
 // An activity: its header across the top, then (as on a project) the tabs
@@ -34,13 +34,14 @@ export async function generateStaticParams() {
 export async function generateMetadata({
   params,
 }: LayoutProps<"/[actor]/activity/[rkey]">): Promise<Metadata> {
-  const { activity, base } = await activityFrom(params);
+  const { activity } = await activityFrom(params);
   const author = nameOf(activity.author);
+  const slug = activity.author.handle ?? activity.author.did;
   const fallback = `Activity by ${author} on Certified.`;
   return pageMetadata({
     title: activity.title,
     description: trimMetaDescription(activity.summary, fallback),
-    path: base,
+    path: `/${encodeURIComponent(slug)}/activity/${rkeyOf(activity.uri)}`,
     image: activity.imageUrl,
     type: "article",
   });

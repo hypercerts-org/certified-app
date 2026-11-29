@@ -1,0 +1,12 @@
+import { jsonLdScript } from "@/lib/seo";
+
+/** Renders a safely-escaped JSON-LD script block for search engines and AI crawlers. */
+export function JsonLd({ data }: { data: Record<string, unknown> }) {
+  return (
+    <script
+      type="application/ld+json"
+      // biome-ignore lint/security/noDangerouslySetInnerHtml: jsonLdScript escapes <, >, &, and line separators
+      dangerouslySetInnerHTML={{ __html: jsonLdScript(data) }}
+    />
+  );
+}

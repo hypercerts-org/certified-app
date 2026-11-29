@@ -1,0 +1,34 @@
+# Certified
+
+> Certified (https://certified.app) is an open identity and impact-record platform built on AT Protocol, operated by the Hypercerts Foundation. People and organizations publish portable profiles, projects, activities, badges, funding receipts, and endorsements that stay verifiable across partner applications with no platform lock-in.
+
+## Public Pages
+
+- [Welcome](https://certified.app/welcome): Overview of Certified, how portable AT Protocol accounts work, partner apps, live network stats, and FAQ
+- [Explore](https://certified.app/explore): Browse recent activities, projects, and accounts across the Certified / Hypercerts network
+- [Explore Projects](https://certified.app/explore/projects): Public directory of projects
+- [Explore Activities](https://certified.app/explore/activities): Public directory of impact activities and work claims
+- [Explore Accounts](https://certified.app/explore/accounts): Public directory of people and organizations
+- [Apps](https://certified.app/apps): Partner applications connected to the Certified & Hypercerts ecosystem
+
+## Public URL Structure
+
+- Account profile: `https://certified.app/{handle}` (or `https://certified.app/{did}` redirecting to canonical handle)
+- Profile sections: `/{handle}/activities`, `/{handle}/projects`, `/{handle}/endorsements`, `/{handle}/badges`, `/{handle}/followers`, `/{handle}/lists`, `/{handle}/funding`
+- Project record: `https://certified.app/{handle}/project/{rkey}`
+- Activity record: `https://certified.app/{handle}/activity/{rkey}`
+- Badge definition: `https://certified.app/{handle}/badge/{rkey}`
+- Sitemap: `https://certified.app/sitemap.xml`
+
+## Open Data & Standards
+
+- Protocol: AT Protocol (`app.certified.*` and `org.hypercerts.*` lexicons)
+- Organization: Hypercerts Foundation (https://hypercerts.org)
+- Source code: https://github.com/hypercerts-org/certified-app
+
+## Legal
+
+- [Terms of Service](https://certified.app/terms)
+- [Privacy Policy](https://certified.app/privacy)
+- [Imprint](https://certified.app/imprint)
+- [DSA Transparency Notice](https://certified.app/dsa)

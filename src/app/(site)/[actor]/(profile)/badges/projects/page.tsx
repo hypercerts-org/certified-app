@@ -6,7 +6,7 @@ import { profileTabMetadata } from "@/lib/profile-route";
 export function generateMetadata({
   params,
 }: PageProps<"/[actor]/badges/projects">): Promise<Metadata> {
-  return profileTabMetadata(params, "Badges for projects");
+  return profileTabMetadata(params, "Badges for projects", "/badges/projects");
 }
 
 /** The badges the account's projects received, each with its project. */

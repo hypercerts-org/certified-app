@@ -1,11 +1,20 @@
 import { Suspense } from "react";
+import { JsonLd } from "@/components/json-ld";
 import { ProfileFeedSkeleton } from "@/components/profile-feed";
 import { projectFrom } from "@/components/project-page";
 import { RecordTimeline } from "@/components/record-timeline";
+import { projectJsonLd } from "@/lib/seo";
 
 async function Overview({ params }: Pick<PageProps<"/[actor]/project/[rkey]">, "params">) {
   const { project, uri, base } = await projectFrom(params);
-  return <RecordTimeline uri={uri} owner={project.author} href={base} noun="project" />;
+  const slug = project.author.handle ?? project.author.did;
+  const canonicalPath = `/${encodeURIComponent(slug)}/project/${project.rkey}`;
+  return (
+    <>
+      <JsonLd data={projectJsonLd(project, canonicalPath)} />
+      <RecordTimeline uri={uri} owner={project.author} href={base} noun="project" />
+    </>
+  );
 }
 
 /** What happened in the project, newest first: its default tab. */
