@@ -26,6 +26,7 @@ import {
 import { toast } from "sonner";
 import { ActorPicker } from "@/components/actor-picker";
 import { ROW_ACTION, SECTION_ACTION } from "@/lib/button-roles";
+import { respondToBadge } from "@/lib/hypercerts/badge-actions";
 import * as endorsementActions from "@/lib/hypercerts/endorsement-actions";
 import { workspaceHref } from "@/lib/routes";
 
@@ -49,18 +50,19 @@ export function EndorsementVisibilityButton({
     const next = !hidden;
     startTransition(async () => {
       setHidden(next);
-      const result = await endorsementActions
-        .setEndorsementVisibility(repo, { awardUri, hidden: next })
-        .catch(() => ({
-          ok: false as const,
-          message: "We couldn't confirm whether the change was saved. Reload to check.",
-        }));
+      const result = await respondToBadge(repo, {
+        awardUri,
+        response: next ? "rejected" : "accepted",
+      }).catch(() => ({
+        ok: false as const,
+        message: "We couldn't confirm whether the change was saved. Reload to check.",
+      }));
       if (!result.ok) {
         toast.error(result.message);
         return;
       }
       if (!result.indexed) {
-        startTransition(() => setWritten({ hidden: result.hidden, over: renderedHidden }));
+        startTransition(() => setWritten({ hidden: next, over: renderedHidden }));
       }
       toast(next ? "Endorsement hidden from profile" : "Endorsement shown on profile");
     });

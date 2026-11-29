@@ -1,10 +1,35 @@
 import "server-only";
 
 import { getOAuthSession } from "@/lib/auth/dal";
-import type { ElevatedScope, EstablishResult } from "@/lib/auth/elevated-session";
+import {
+  callElevatedPds,
+  type ElevatedScope,
+  type EstablishResult,
+  readPdsError,
+} from "@/lib/auth/elevated-session";
 import { canEdit } from "@/lib/cgs";
 import { isDid, isEmail, isHandle } from "@/lib/validate";
 import type { ActionFailure } from "./types";
+
+const LOCKED: ActionFailure = { ok: false, locked: true, message: "Unlock to continue." };
+
+/**
+ * Calls `nsid` on the elevated PDS session, translating `"locked"` and non-2xx
+ * HTTP answers into standard `ActionFailure` results.
+ */
+export async function callElevated(
+  scope: ElevatedScope,
+  nsid: string,
+  fallbackError: string,
+  options?: { method?: "GET" | "POST"; body?: Record<string, unknown> },
+): Promise<{ ok: true; response: Response } | ActionFailure> {
+  const r = await callElevatedPds(scope, nsid, options);
+  if (r.kind === "locked") return LOCKED;
+  if (!r.response.ok) {
+    return { ok: false, message: await readPdsError(r.response, fallbackError) };
+  }
+  return { ok: true, response: r.response };
+}
 
 export function cleanHandle(raw: unknown): string | null {
   if (typeof raw !== "string") return null;

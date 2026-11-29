@@ -64,8 +64,9 @@ vi.mock("@/lib/hypercerts/writes", async (importOriginal) => {
   };
 });
 
-const { endorse, unendorse, endorseFromWorkspace, revokeEndorsement, setEndorsementVisibility } =
-  await import("./endorsement-actions");
+const { endorse, unendorse, endorseFromWorkspace, revokeEndorsement } = await import(
+  "./endorsement-actions"
+);
 
 const USER = "did:plc:user11111111111111111111";
 const ORG = "did:plc:org111111111111111111111";
@@ -302,30 +303,5 @@ describe("workspace endorsement actions", () => {
     const res = await revokeEndorsement(USER, { awardUri, subjectDid: SUBJECT });
     expect(res).toEqual({ ok: true, endorsement: null, indexed: true });
     expect(mocks.deleteBadgeAward).toHaveBeenCalledWith(FAKE_REPO, "awd9");
-  });
-
-  it("hides and shows received endorsements via respondToBadgeAward", async () => {
-    const awardUri = `at://${SUBJECT}/app.certified.badge.award/in1`;
-    expect(await setEndorsementVisibility(USER, { awardUri, hidden: true })).toEqual({
-      ok: true,
-      hidden: true,
-      indexed: true,
-    });
-    expect(mocks.respondToBadgeAward).toHaveBeenCalledWith(
-      expect.anything(),
-      { award: { uri: awardUri }, response: "rejected" },
-      undefined,
-    );
-
-    expect(await setEndorsementVisibility(ORG, { awardUri, hidden: false })).toEqual({
-      ok: true,
-      hidden: false,
-      indexed: true,
-    });
-    expect(mocks.respondToBadgeAward).toHaveBeenLastCalledWith(
-      expect.anything(),
-      { award: { uri: awardUri }, response: "accepted" },
-      { repo: ORG },
-    );
   });
 });

@@ -23,14 +23,15 @@ import {
   toReceipt,
   toWalletTarget,
 } from "../views";
-import { getActorCards } from "./actors";
+import { actorCards } from "./actors";
 import {
-  type AtUri,
   api,
   type BadgeAwardView,
-  chunks,
+  type CollectionViewLike,
   collectionOf,
   type Did,
+  fetchActivitiesByUris,
+  fetchCollectionsByUris,
   publicData,
   read,
   withHandles,
@@ -248,8 +249,6 @@ async function feedSourcePage(
     }
   }
 }
-type CollectionViewLike = Record<string, unknown>;
-
 type ReceiptView = org.hypercerts.funding.listReceipts.$OutputBody["receipts"][number];
 
 /**
@@ -377,10 +376,7 @@ export async function getProfileFeed(did: string, cursor?: string): Promise<Page
       else recordUris.add(event.counterpart);
     }
   }
-  const [cards, records] = await Promise.all([
-    getActorCards([...dids]).then((list) => new Map(list.map((card) => [card.did, card]))),
-    feedRecords([...recordUris]),
-  ]);
+  const [cards, records] = await Promise.all([actorCards([...dids]), feedRecords([...recordUris])]);
 
   // An activity its own same-titled project holds: the project's row stands
   // for both (an organization often makes one of each for the same work).
@@ -403,42 +399,30 @@ async function feedRecords(uris: string[]): Promise<Map<string, FeedTarget>> {
   const out = new Map<string, FeedTarget>();
   const projects = uris.filter((uri) => collectionOf(uri) === "org.hypercerts.collection");
   const activities = uris.filter((uri) => collectionOf(uri) === "org.hypercerts.claim.activity");
-  await Promise.all([
-    ...chunks(projects).map(async (batch) => {
-      const page = await api.call(
-        org.hypercerts.collection.listCollections,
-        { uris: batch as AtUri[], limit: 100 },
-        read(),
-      );
-      for (const view of page.collections) {
-        const project = toProjectCard(view);
-        out.set(view.uri, {
-          kind: "record",
-          uri: view.uri,
-          title: project.title,
-          href: `/${project.authorDid}/project/${project.rkey}`,
-          imageUrl: project.imageUrl,
-        });
-      }
-    }),
-    ...chunks(activities).map(async (batch) => {
-      const page = await api.call(
-        org.hypercerts.claim.listActivities,
-        { uris: batch as AtUri[], limit: 100 },
-        read(),
-      );
-      for (const view of page.activities) {
-        const activity = toActivityCard(view);
-        out.set(view.uri, {
-          kind: "record",
-          uri: view.uri,
-          title: activity.title,
-          href: `/${didOf(view.uri)}/activity/${view.uri.split("/").pop()}`,
-          imageUrl: activity.imageUrl,
-        });
-      }
-    }),
+  const [collectionViews, activityViews] = await Promise.all([
+    fetchCollectionsByUris(projects),
+    fetchActivitiesByUris(activities),
   ]);
+  for (const view of collectionViews) {
+    const project = toProjectCard(view);
+    out.set(view.uri, {
+      kind: "record",
+      uri: view.uri,
+      title: project.title,
+      href: `/${project.authorDid}/project/${project.rkey}`,
+      imageUrl: project.imageUrl,
+    });
+  }
+  for (const view of activityViews) {
+    const activity = toActivityCard(view);
+    out.set(view.uri, {
+      kind: "record",
+      uri: view.uri,
+      title: activity.title,
+      href: `/${didOf(view.uri)}/activity/${view.uri.split("/").pop()}`,
+      imageUrl: activity.imageUrl,
+    });
+  }
   return out;
 }
 

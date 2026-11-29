@@ -22,6 +22,12 @@ const privateHeaders = PRIVATE_NO_STORE_HEADERS;
  * Derives `viewerDid` from the active `actingAs` identity server-side so
  * personal accounts and groups each load their own follow graph safely.
  */
+const parseCsv = (raw: string) =>
+  raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
 export async function GET(request: NextRequest) {
   await connection();
   try {
@@ -43,10 +49,7 @@ export async function GET(request: NextRequest) {
     const rawEvaluators = params.get("evaluators");
     let trustedEvaluators: string[];
     if (rawEvaluators === null) {
-      const excluded = (params.get("excludeEvaluators") ?? "")
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
+      const excluded = parseCsv(params.get("excludeEvaluators") ?? "");
       if (excluded.length > 128 || excluded.some((did) => !isDid(did))) {
         return Response.json(
           { error: "InvalidEvaluators" },
@@ -60,10 +63,7 @@ export async function GET(request: NextRequest) {
     } else if (rawEvaluators === "" || rawEvaluators === "none") {
       trustedEvaluators = [];
     } else {
-      const parsed = rawEvaluators
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
+      const parsed = parseCsv(rawEvaluators);
       if (parsed.length > 128 || parsed.some((did) => !isDid(did))) {
         return Response.json(
           { error: "InvalidEvaluators" },
@@ -81,10 +81,7 @@ export async function GET(request: NextRequest) {
     } else if (rawQuality === "" || rawQuality === "none") {
       allowed = [];
     } else {
-      const parsed = rawQuality
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
+      const parsed = parseCsv(rawQuality);
       if (parsed.some((tier) => !VALID_ORG_TIERS.has(tier))) {
         return Response.json(
           { error: "InvalidOrgQuality" },
@@ -102,10 +99,7 @@ export async function GET(request: NextRequest) {
     const rawKinds = params.get("kinds");
     let kinds: FeedEventKind[] | undefined;
     if (rawKinds) {
-      const parsed = rawKinds
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
+      const parsed = parseCsv(rawKinds);
       if (parsed.some((k) => !VALID_KINDS.has(k))) {
         return Response.json({ error: "InvalidKinds" }, { status: 400, headers: privateHeaders });
       }

@@ -70,7 +70,6 @@ function nextSlot(): Promise<void> {
 async function reverse(lat: number, lng: number): Promise<string | null> {
   "use cache: remote";
   cacheLife("max");
-  await nextSlot();
   const url = new URL(`${NOMINATIM}/reverse`);
   url.search = new URLSearchParams({
     lat: String(lat),
@@ -80,12 +79,7 @@ async function reverse(lat: number, lng: number): Promise<string | null> {
     addressdetails: "1",
     "accept-language": "en",
   }).toString();
-  const response = await fetch(url, {
-    headers: { "User-Agent": USER_AGENT },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  if (!response.ok) throw new Error(`Nominatim answered ${response.status}`);
-  const body = (await response.json()) as { address?: NominatimAddress };
+  const body = await ask<{ address?: NominatimAddress }>(url);
   return body.address ? placeLabel(body.address) : null;
 }
 

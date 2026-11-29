@@ -10,7 +10,8 @@
 // page it affects.
 
 import type { l } from "@atproto/lex";
-import { awardBadge, respondToBadgeAward } from "@hypercerts-org/sdk/badge";
+import type { OAuthSession } from "@atproto/oauth-client-node";
+import { awardBadge } from "@hypercerts-org/sdk/badge";
 import { updateTag } from "next/cache";
 import { getOAuthSession } from "@/lib/auth/dal";
 import { tags } from "@/lib/hypercerts/cache";
@@ -18,7 +19,6 @@ import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import { mayPublish } from "@/lib/hypercerts/publish-access";
 import {
   badgeAwardIndexed,
-  getIndexedBadgeAwardResponse,
   getIndexedEndorsement,
   getIndexedEndorsements,
 } from "@/lib/hypercerts/queries";
@@ -35,7 +35,6 @@ import {
   deleteBadgeAward,
   findEndorsementDefinition,
   repositoryFor,
-  WriteError,
 } from "@/lib/hypercerts/writes";
 import { logError } from "@/lib/log";
 import { isAtUri, isDid } from "@/lib/validate";
@@ -146,11 +145,29 @@ function expire(actor: string, subject: string, definitions: (string | null | un
   }
 }
 
-function failureReason(err: unknown, what: string): EndorseFailure {
-  if (err instanceof WriteError) {
-    return err.reason === "conflict" ? "unavailable" : err.reason;
-  }
-  return writeFailure(err, what);
+async function issueEndorsement(
+  session: OAuthSession,
+  actor: l.DidString,
+  target: l.DidString,
+  note: string | undefined,
+  waitUntilIndexed: (uri: string) => Promise<boolean>,
+): Promise<EndorseResult> {
+  const repository = await repositoryFor(session, actor);
+  const definitionUri = await findEndorsementDefinition(repository);
+  const made = await awardBadge(
+    await sdkContext(session),
+    {
+      definition: definitionUri
+        ? { uri: definitionUri }
+        : { title: PLAIN_ENDORSEMENT, badgeType: ENDORSEMENT_BADGE_TYPE },
+      subject: { did: target },
+      ...(note && { note }),
+    },
+    writeTo(session, actor),
+  );
+  const indexed = await waitForIndex(() => waitUntilIndexed(made.uri));
+  expire(actor, target, [definitionUri]);
+  return { ok: true, endorsement: { uri: made.uri, cid: made.cid }, indexed };
 }
 
 /**
@@ -170,25 +187,15 @@ export async function endorse(input: { repo: string; subject: string }): Promise
     });
     if (existing) return { ok: true, endorsement: existing, indexed: true };
 
-    const repo = await repositoryFor(session, actor);
-    const definitionUri = await findEndorsementDefinition(repo);
-    const made = await awardBadge(
-      await sdkContext(session),
-      {
-        definition: definitionUri
-          ? { uri: definitionUri }
-          : { title: PLAIN_ENDORSEMENT, badgeType: ENDORSEMENT_BADGE_TYPE },
-        subject: { did: target },
-      },
-      writeTo(session, actor),
-    );
-    const indexed = await waitForIndex(
+    return await issueEndorsement(
+      session,
+      actor,
+      target,
+      undefined,
       async () => (await getIndexedEndorsement(actor, target)) !== null,
     );
-    expire(actor, target, [definitionUri]);
-    return { ok: true, endorsement: { uri: made.uri, cid: made.cid }, indexed };
   } catch (err) {
-    return failure(failureReason(err, "endorse"), "endorse", w && !("ok" in w) ? w : undefined);
+    return failure(writeFailure(err, "endorse"), "endorse", w && !("ok" in w) ? w : undefined);
   }
 }
 
@@ -235,7 +242,7 @@ export async function unendorse(input: {
     expire(actor, target, definitions);
     return { ok: true, endorsement: null, indexed };
   } catch (err) {
-    return failure(failureReason(err, "unendorse"), "unendorse", w && !("ok" in w) ? w : undefined);
+    return failure(writeFailure(err, "unendorse"), "unendorse", w && !("ok" in w) ? w : undefined);
   }
 }
 
@@ -286,24 +293,15 @@ export async function endorseFromWorkspace(
       return { ok: false, reason: "invalid", message: "This account is already endorsed." };
     }
 
-    const repository = await repositoryFor(session, repo);
-    const definitionUri = await findEndorsementDefinition(repository);
-    const made = await awardBadge(
-      await sdkContext(session),
-      {
-        definition: definitionUri
-          ? { uri: definitionUri }
-          : { title: PLAIN_ENDORSEMENT, badgeType: ENDORSEMENT_BADGE_TYPE },
-        subject: { did: target },
-        note: note || undefined,
-      },
-      writeTo(session, repo),
+    return await issueEndorsement(
+      session,
+      repo as l.DidString,
+      target as l.DidString,
+      note || undefined,
+      (uri) => badgeAwardIndexed(uri),
     );
-    const indexed = await waitForIndex(() => badgeAwardIndexed(made.uri));
-    expire(repo, target, [definitionUri]);
-    return { ok: true, endorsement: { uri: made.uri, cid: made.cid }, indexed };
   } catch (err) {
-    return failure(failureReason(err, "endorse"), "endorse", { asOrganization });
+    return failure(writeFailure(err, "endorse"), "endorse", { asOrganization });
   }
 }
 
@@ -338,72 +336,6 @@ export async function revokeEndorsement(
     expire(repo, input.subjectDid, [definition]);
     return { ok: true, endorsement: null, indexed };
   } catch (err) {
-    return failure(failureReason(err, "unendorse"), "unendorse", { asOrganization });
-  }
-}
-
-export type EndorsementVisibilityResult =
-  | { ok: true; hidden: boolean; indexed: boolean }
-  | EndorseFailed;
-
-/**
- * Hides (`hidden: true`, "rejected" response) or shows (`hidden: false`,
- * "accepted" response) a received endorsement on `repo`'s public profile.
- */
-export async function setEndorsementVisibility(
-  repo: string,
-  input: { awardUri: string; hidden: boolean },
-): Promise<EndorsementVisibilityResult> {
-  if (
-    typeof repo !== "string" ||
-    !isDid(repo) ||
-    typeof input?.awardUri !== "string" ||
-    !isAtUri(input.awardUri) ||
-    collectionOf(input.awardUri) !== AWARD_COLLECTION ||
-    typeof input.hidden !== "boolean"
-  ) {
-    return { ok: false, reason: "invalid", message: "Couldn't update that endorsement." };
-  }
-  const response = input.hidden ? "rejected" : "accepted";
-  try {
-    const session = await getOAuthSession();
-    if (!session) {
-      return {
-        ok: false,
-        reason: "signed-out",
-        message: "Your session has ended. Sign in again to update endorsements.",
-      };
-    }
-    if (!(await mayPublish(session, repo))) {
-      return {
-        ok: false,
-        reason: "forbidden",
-        message: "You can't change endorsements for this account.",
-      };
-    }
-    await respondToBadgeAward(
-      await sdkContext(session),
-      { award: { uri: input.awardUri }, response },
-      writeTo(session, repo),
-    );
-    const indexed = await waitForIndex(
-      async () => (await getIndexedBadgeAwardResponse(input.awardUri)) === response,
-    );
-    updateTag(tags.endorsements(repo));
-    updateTag(tags.badges(repo));
-    updateTag(tags.actor(repo));
-    return { ok: true, hidden: input.hidden, indexed };
-  } catch (err) {
-    const reason = failureReason(err, "endorsement visibility");
-    return {
-      ok: false,
-      reason,
-      message:
-        reason === "unknown"
-          ? "We couldn't confirm whether the change was saved. Reload to check."
-          : reason === "forbidden"
-            ? "You can't change endorsements for this account."
-            : "Couldn't update the endorsement right now. Please try again.",
-    };
+    return failure(writeFailure(err, "unendorse"), "unendorse", { asOrganization });
   }
 }

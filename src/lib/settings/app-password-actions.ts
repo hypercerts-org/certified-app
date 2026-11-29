@@ -2,9 +2,8 @@
 
 // Server Actions for ATProto App Passwords (personal elevated PDS session).
 
-import { callElevatedPds, readPdsError } from "@/lib/auth/elevated-session";
 import { logError } from "@/lib/log";
-import { personalScope } from "./scope";
+import { callElevated, personalScope } from "./scope";
 import type { ActionFailure, AppPasswordInfo, CreatedAppPassword, SimpleResult } from "./types";
 
 const MAX_APP_PW_NAME = 100;
@@ -16,14 +15,12 @@ export async function listPersonalAppPasswords(): Promise<
   try {
     const s = await personalScope();
     if (!s.ok) return s;
-    const r = await callElevatedPds(s.scope, "com.atproto.server.listAppPasswords");
-    if (r.kind === "locked") return { ok: false, locked: true, message: "Unlock to continue." };
-    if (!r.response.ok) {
-      return {
-        ok: false,
-        message: await readPdsError(r.response, "Couldn't load your app passwords."),
-      };
-    }
+    const r = await callElevated(
+      s.scope,
+      "com.atproto.server.listAppPasswords",
+      "Couldn't load your app passwords.",
+    );
+    if (!r.ok) return r;
     const data = (await r.response.json()) as { passwords?: AppPasswordInfo[] };
     return { ok: true, passwords: Array.isArray(data.passwords) ? data.passwords : [] };
   } catch (err) {
@@ -43,17 +40,13 @@ export async function createPersonalAppPassword(
   try {
     const s = await personalScope();
     if (!s.ok) return s;
-    const r = await callElevatedPds(s.scope, "com.atproto.server.createAppPassword", {
-      method: "POST",
-      body: { name },
-    });
-    if (r.kind === "locked") return { ok: false, locked: true, message: "Unlock to continue." };
-    if (!r.response.ok) {
-      return {
-        ok: false,
-        message: await readPdsError(r.response, "Couldn't create the app password."),
-      };
-    }
+    const r = await callElevated(
+      s.scope,
+      "com.atproto.server.createAppPassword",
+      "Couldn't create the app password.",
+      { method: "POST", body: { name } },
+    );
+    if (!r.ok) return r;
     const created = (await r.response.json()) as CreatedAppPassword;
     return { ok: true, created };
   } catch (err) {
@@ -71,17 +64,13 @@ export async function revokePersonalAppPassword(rawName: string): Promise<Simple
   try {
     const s = await personalScope();
     if (!s.ok) return s;
-    const r = await callElevatedPds(s.scope, "com.atproto.server.revokeAppPassword", {
-      method: "POST",
-      body: { name },
-    });
-    if (r.kind === "locked") return { ok: false, locked: true, message: "Unlock to continue." };
-    if (!r.response.ok) {
-      return {
-        ok: false,
-        message: await readPdsError(r.response, "Couldn't revoke the app password."),
-      };
-    }
+    const r = await callElevated(
+      s.scope,
+      "com.atproto.server.revokeAppPassword",
+      "Couldn't revoke the app password.",
+      { method: "POST", body: { name } },
+    );
+    if (!r.ok) return r;
     return { ok: true };
   } catch (err) {
     logError("[settings] revokePersonalAppPassword failed", err);

@@ -25,8 +25,10 @@ import { actorCards } from "./actors";
 import {
   type AtUri,
   api,
+  chunks,
   type CollectionViewLike,
   type Did,
+  PEOPLE_PAGE,
   publicData,
   read,
   withHandlesIn,
@@ -304,8 +306,6 @@ export async function getProjectFollowers(uri: string): Promise<PeoplePage & { t
 //
 // One page each (up to PEOPLE_PAGE rows); the pages say when there are more.
 
-const PEOPLE_PAGE = 100;
-
 export type PeoplePage = { rows: PersonRow[]; more: boolean };
 
 /** Endorsements received (leaving out rejected ones) or given, newest first. */
@@ -429,12 +429,8 @@ async function cachedLikeCounts(unique: string[]): Promise<Record<string, number
   for (const uri of unique) cacheTag(tags.likes(uri));
 
   const counts: Record<string, number> = {};
-  const batches: string[][] = [];
-  for (let i = 0; i < unique.length; i += REACTION_BATCH) {
-    batches.push(unique.slice(i, i + REACTION_BATCH));
-  }
   await Promise.all(
-    batches.map(async (batch) => {
+    chunks(unique, REACTION_BATCH).map(async (batch) => {
       const res = await api.call(
         app.certified.feed.getReactionCounts,
         { subjects: batch as AtUri[] },
@@ -473,12 +469,8 @@ async function cachedActorLikesForSubjects(
   cacheTag(tags.actorLikes(actor));
 
   const likes: Record<string, string | null> = {};
-  const batches: string[][] = [];
-  for (let i = 0; i < unique.length; i += REACTION_BATCH) {
-    batches.push(unique.slice(i, i + REACTION_BATCH));
-  }
   await Promise.all(
-    batches.map(async (batch) => {
+    chunks(unique, REACTION_BATCH).map(async (batch) => {
       const res = await api.call(
         app.certified.feed.getActorReactions,
         { actor: actor as Did, subjects: batch as AtUri[] },

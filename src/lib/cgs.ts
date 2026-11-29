@@ -6,9 +6,10 @@
 // the organization is named by `repo` in the call itself.
 import "server-only";
 
-import { Client, type l, XrpcError } from "@atproto/lex";
+import { Client, type l, XrpcError, XrpcResponseError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app, com } from "@hypercerts-org/certified-group-service";
+import { SessionUnavailableError } from "@/lib/auth/dal";
 import { jsonStore } from "@/lib/auth/stores";
 import { logError } from "@/lib/log";
 
@@ -24,8 +25,8 @@ if (
 // of its hostname, without a port (CGS src/config.ts). Tokens must match it.
 export const CGS_DID = process.env.CGS_DID || `did:web:${CGS_URL.hostname}`;
 
-/** Unauthenticated: each call passes its own token (see cgsAuth). */
-export const cgs = new Client({
+/** Unauthenticated: each call passes its own token (see cgsCall). */
+const cgs = new Client({
   service: CGS_URL,
   // Looked up per call, and bounded: a hung CGS must not hold a Server Action.
   fetch: (input, init) =>
@@ -53,20 +54,44 @@ export class CgsAuthError extends Error {
  * Headers authorizing one call to `method` on CGS as the session's user. Pass
  * the same lexicon namespace as to `cgs.call`, so the token's `lxm` matches.
  */
-export async function cgsAuth(session: OAuthSession, method: { $lxm: l.NsidString }) {
+async function cgsAuth(session: OAuthSession, lxm: l.NsidString) {
   try {
     // CGS verifies service-level methods (membership.list, register, import)
     // against the bare service DID without a `#service_id` fragment, and
     // accepts the bare service DID on all group-scoped methods too.
     const { token } = await new Client(session).call(com.atproto.server.getServiceAuth, {
       aud: CGS_DID,
-      lxm: method.$lxm,
+      lxm,
     });
     return { authorization: `Bearer ${token}` };
   } catch (err) {
     throw new CgsAuthError(err);
   }
 }
+
+/** Calls `method` on CGS with a fresh single-use service-auth token minted for that method. */
+export const cgsCall: {
+  <const M extends l.Query>(
+    session: OAuthSession,
+    method: l.Main<M>,
+    params?: l.InferMethodParams<M>,
+  ): Promise<l.InferMethodOutputBody<M, Uint8Array>>;
+  <const M extends l.Procedure>(
+    session: OAuthSession,
+    method: l.Main<M>,
+    body?: l.InferMethodInputBody<M, Uint8Array>,
+    options?: { params?: l.InferMethodParams<M> },
+  ): Promise<l.InferMethodOutputBody<M, Uint8Array>>;
+} = async (
+  session: OAuthSession,
+  method: l.Main<l.Query> | l.Main<l.Procedure>,
+  input?: unknown,
+  options?: { params?: unknown },
+) => {
+  const lxm = "main" in method ? method.main.nsid : method.nsid;
+  const headers = await cgsAuth(session, lxm);
+  return cgs.call(method as never, input as never, { ...options, headers } as never);
+};
 
 export type Membership = Pick<
   app.certified.groups.membership.list.GroupMembership,
@@ -81,15 +106,13 @@ const MAX_PAGES = 10;
 
 /** Every organization the session's user belongs to on CGS, with their role. */
 export async function listMemberships(session: OAuthSession): Promise<Membership[]> {
-  const list = app.certified.groups.membership.list;
   const memberships: Membership[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < MAX_PAGES; page++) {
-    const result = await cgs.call(
-      list,
-      { limit: 100, cursor },
-      { headers: await cgsAuth(session, list) },
-    );
+    const result = await cgsCall(session, app.certified.groups.membership.list, {
+      limit: 100,
+      cursor,
+    });
     memberships.push(...result.groups.map(({ groupDid, role }) => ({ groupDid, role })));
     if (!result.cursor || result.cursor === cursor) break;
     cursor = result.cursor;
@@ -164,16 +187,11 @@ export async function registerGroup(
   session: OAuthSession,
   input: { handle: string; email?: string },
 ) {
-  const register = app.certified.group.register;
-  return cgs.call(
-    register,
-    {
-      handle: input.handle,
-      ownerDid: session.did,
-      ...(input.email && { email: input.email }),
-    },
-    { headers: await cgsAuth(session, register) },
-  );
+  return cgsCall(session, app.certified.group.register, {
+    handle: input.handle,
+    ownerDid: session.did,
+    ...(input.email && { email: input.email }),
+  });
 }
 
 /** Lists every member of group `groupDid` (requires membership). */
@@ -181,15 +199,14 @@ export async function listGroupMembers(
   session: OAuthSession,
   groupDid: l.DidString,
 ): Promise<GroupMember[]> {
-  const list = app.certified.group.member.list;
   const members: GroupMember[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < MAX_PAGES; page++) {
-    const result = await cgs.call(
-      list,
-      { repo: groupDid, limit: 100, cursor },
-      { headers: await cgsAuth(session, list) },
-    );
+    const result = await cgsCall(session, app.certified.group.member.list, {
+      repo: groupDid,
+      limit: 100,
+      cursor,
+    });
     members.push(
       ...result.members.map(({ did, role, addedBy, addedAt }) => ({
         did,
@@ -240,12 +257,7 @@ export async function addGroupMember(
   memberDid: l.DidString,
   role: "member" | "admin",
 ) {
-  const add = app.certified.group.member.add;
-  return cgs.call(
-    add,
-    { repo: groupDid, memberDid, role },
-    { headers: await cgsAuth(session, add) },
-  );
+  return cgsCall(session, app.certified.group.member.add, { repo: groupDid, memberDid, role });
 }
 
 /** Removes `memberDid` from group `groupDid` (requires admin or owner). */
@@ -254,12 +266,7 @@ export async function removeGroupMember(
   groupDid: l.DidString,
   memberDid: l.DidString,
 ) {
-  const remove = app.certified.group.member.remove;
-  await cgs.call(
-    remove,
-    { repo: groupDid, memberDid },
-    { headers: await cgsAuth(session, remove) },
-  );
+  await cgsCall(session, app.certified.group.member.remove, { repo: groupDid, memberDid });
 }
 
 /** Changes `memberDid`'s role in group `groupDid` (owner only). */
@@ -269,12 +276,7 @@ export async function setGroupMemberRole(
   memberDid: l.DidString,
   role: "member" | "admin",
 ) {
-  const setRole = app.certified.group.role.set;
-  return cgs.call(
-    setRole,
-    { repo: groupDid, memberDid, role },
-    { headers: await cgsAuth(session, setRole) },
-  );
+  return cgsCall(session, app.certified.group.role.set, { repo: groupDid, memberDid, role });
 }
 
 export type GroupAuditEntry = {
@@ -307,25 +309,16 @@ export async function importGroup(
   session: OAuthSession,
   input: { appPassword: string; ownerDid?: l.DidString },
 ) {
-  const method = app.certified.group.import;
-  return cgs.call(
-    method,
-    {
-      groupDid: session.did,
-      appPassword: input.appPassword,
-      ownerDid: input.ownerDid ?? session.did,
-    },
-    { headers: await cgsAuth(session, method) },
-  );
+  return cgsCall(session, app.certified.group.import, {
+    groupDid: session.did,
+    appPassword: input.appPassword,
+    ownerDid: input.ownerDid ?? session.did,
+  });
 }
 
 /** Removes a group from CGS (owner only). The underlying PDS account stays intact. */
 export async function destroyGroup(session: OAuthSession, groupDid: l.DidString) {
-  const method = app.certified.group.destroy;
-  return cgs.call(method, undefined, {
-    params: { repo: groupDid },
-    headers: await cgsAuth(session, method),
-  });
+  return cgsCall(session, app.certified.group.destroy, undefined, { params: { repo: groupDid } });
 }
 
 /** Queries a page of a group's audit log on CGS (admin or owner). */
@@ -334,16 +327,11 @@ export async function queryGroupAuditLog(
   groupDid: l.DidString,
   options?: { limit?: number; cursor?: string },
 ): Promise<{ entries: GroupAuditEntry[]; cursor?: string }> {
-  const query = app.certified.group.audit.query;
-  const result = await cgs.call(
-    query,
-    {
-      repo: groupDid,
-      limit: options?.limit ?? 50,
-      ...(options?.cursor && { cursor: options.cursor }),
-    },
-    { headers: await cgsAuth(session, query) },
-  );
+  const result = await cgsCall(session, app.certified.group.audit.query, {
+    repo: groupDid,
+    limit: options?.limit ?? 50,
+    ...(options?.cursor && { cursor: options.cursor }),
+  });
   return {
     cursor: result.cursor,
     entries: result.entries.map((entry) => ({
@@ -365,12 +353,9 @@ export async function getOwnershipTransferStatus(
   session: OAuthSession,
   groupDid: l.DidString,
 ): Promise<OwnershipTransferStatus> {
-  const status = app.certified.group.ownershipTransfer.status;
-  const result = await cgs.call(
-    status,
-    { repo: groupDid },
-    { headers: await cgsAuth(session, status) },
-  );
+  const result = await cgsCall(session, app.certified.group.ownershipTransfer.status, {
+    repo: groupDid,
+  });
   return {
     groupDid: result.groupDid,
     pending: result.pending,
@@ -387,22 +372,43 @@ export async function proposeOwnershipTransfer(
   groupDid: l.DidString,
   newOwner: l.DidString,
 ) {
-  const propose = app.certified.group.ownershipTransfer.propose;
-  return cgs.call(
-    propose,
-    { repo: groupDid, newOwner },
-    { headers: await cgsAuth(session, propose) },
-  );
+  return cgsCall(session, app.certified.group.ownershipTransfer.propose, {
+    repo: groupDid,
+    newOwner,
+  });
 }
 
 /** Accepts a pending ownership transfer (proposed owner only). */
 export async function acceptOwnershipTransfer(session: OAuthSession, groupDid: l.DidString) {
-  const accept = app.certified.group.ownershipTransfer.accept;
-  return cgs.call(accept, { repo: groupDid }, { headers: await cgsAuth(session, accept) });
+  return cgsCall(session, app.certified.group.ownershipTransfer.accept, { repo: groupDid });
+}
+
+/** Maps a CGS XRPC/auth failure to a user-facing message, preserving unknown-outcome wording on 5xx/network errors. */
+export function cgsErrorMessage(
+  err: unknown,
+  fallback: string,
+  specific?: Record<string, string>,
+  unknownMessage = "We couldn't confirm whether the change succeeded. Reload to check.",
+): string {
+  if (err instanceof XrpcResponseError) {
+    if (err.error && specific?.[err.error]) return specific[err.error];
+    if (err.status === 401 || err.status === 403) {
+      return "You don't have permission to do that for this group.";
+    }
+    if (err.status >= 500) return unknownMessage;
+    if (err.status >= 400 && err.status < 500 && err.message?.trim()) {
+      return err.message.trim();
+    }
+  } else if (err instanceof XrpcError) {
+    return unknownMessage;
+  }
+  if (!(err instanceof SessionUnavailableError) && !(err instanceof CgsAuthError)) {
+    logError(`[groups] ${fallback}`, err);
+  }
+  return fallback;
 }
 
 /** Cancels or declines a pending ownership transfer (owner or proposed owner). */
 export async function cancelOwnershipTransfer(session: OAuthSession, groupDid: l.DidString) {
-  const cancel = app.certified.group.ownershipTransfer.cancel;
-  return cgs.call(cancel, { repo: groupDid }, { headers: await cgsAuth(session, cancel) });
+  return cgsCall(session, app.certified.group.ownershipTransfer.cancel, { repo: groupDid });
 }

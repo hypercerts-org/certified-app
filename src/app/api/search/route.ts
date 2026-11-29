@@ -113,19 +113,7 @@ async function searchActors(q: string, limit: number): Promise<SearchActorHit[]>
     merged.push(hit);
   };
 
-  if (direct) {
-    push({
-      did: direct.did,
-      handle: direct.handle,
-      displayName: nameOf(direct),
-      avatarUrl: direct.avatarUrl,
-      isOrganization: direct.isOrganization,
-      certified: true,
-      href: actorHref(direct),
-    });
-  }
-
-  for (const account of certifiedPage.items) {
+  for (const account of [...(direct ? [direct] : []), ...certifiedPage.items]) {
     push({
       did: account.did,
       handle: account.handle,

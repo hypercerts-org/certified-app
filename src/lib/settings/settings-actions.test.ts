@@ -73,13 +73,16 @@ vi.mock("@/lib/auth/elevated-session", () => ({
   readPdsError: mocks.readPdsError,
   verifyGroupPassword: mocks.verifyGroupPassword,
 }));
-vi.mock("@/lib/cgs", () => ({
-  CgsAuthError: class CgsAuthError extends Error {},
-  canEdit: mocks.canEdit,
-  forgetMemberships: mocks.forgetMemberships,
-  importGroup: mocks.importGroup,
-  isMember: mocks.isMember,
-}));
+vi.mock("@/lib/cgs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/cgs")>();
+  return {
+    ...actual,
+    canEdit: mocks.canEdit,
+    forgetMemberships: mocks.forgetMemberships,
+    importGroup: mocks.importGroup,
+    isMember: mocks.isMember,
+  };
+});
 vi.mock("@hypercerts-org/sdk/organization", () => ({
   createOrganization: mocks.createOrganization,
 }));

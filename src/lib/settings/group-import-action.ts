@@ -3,7 +3,7 @@
 // Server Action for promoting the signed-in personal account into a CGS group
 // (`app.certified.group.import`).
 
-import { XrpcError, XrpcResponseError } from "@atproto/lex";
+import { XrpcResponseError } from "@atproto/lex";
 import { createOrganization } from "@hypercerts-org/sdk/organization";
 import { updateTag } from "next/cache";
 import { getOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
@@ -14,7 +14,7 @@ import {
   establishElevatedSession,
   readPdsError,
 } from "@/lib/auth/elevated-session";
-import { CgsAuthError, forgetMemberships, importGroup } from "@/lib/cgs";
+import { CgsAuthError, cgsErrorMessage, forgetMemberships, importGroup } from "@/lib/cgs";
 import { tags } from "@/lib/hypercerts/cache";
 import { sdkContext } from "@/lib/hypercerts/sdk";
 import { logError } from "@/lib/log";
@@ -95,34 +95,17 @@ export async function promotePersonalAccountToGroup(input: {
           body: { name: mintedName },
         }).catch((revokeErr) => logError("[settings] import rollback revoke failed", revokeErr));
       }
-      if (err instanceof XrpcResponseError) {
-        if (err.error === "GroupAlreadyRegistered") {
-          return { ok: false, message: "This account is already registered as a group." };
-        }
-        if (err.error === "InvalidAppPassword") {
-          return {
-            ok: false,
-            message: "The group service couldn't verify the account credentials.",
-          };
-        }
-        if (err.status >= 500) {
-          return {
-            ok: false,
-            message: "We couldn't confirm whether the account became a group. Reload to check.",
-          };
-        }
-      } else if (err instanceof XrpcError) {
-        return {
-          ok: false,
-          message: "We couldn't confirm whether the account became a group. Reload to check.",
-        };
-      }
-      if (!(err instanceof CgsAuthError)) {
-        logError("[settings] promotePersonalAccountToGroup failed", err);
-      }
       return {
         ok: false,
-        message: "Couldn't turn this account into a group right now. Please try again.",
+        message: cgsErrorMessage(
+          err,
+          "Couldn't turn this account into a group right now. Please try again.",
+          {
+            GroupAlreadyRegistered: "This account is already registered as a group.",
+            InvalidAppPassword: "The group service couldn't verify the account credentials.",
+          },
+          "We couldn't confirm whether the account became a group. Reload to check.",
+        ),
       };
     } finally {
       // Close the elevated password session so it doesn't linger after import.

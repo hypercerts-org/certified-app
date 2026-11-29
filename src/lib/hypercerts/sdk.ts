@@ -15,6 +15,7 @@ import {
 import { SessionUnavailableError } from "@/lib/auth/dal";
 import { getOAuthClient } from "@/lib/auth/oauth-client";
 import { CGS_DID, CGS_URL } from "@/lib/cgs";
+import { WriteError } from "@/lib/hypercerts/writes";
 import { logError } from "@/lib/log";
 
 export async function sdkContext(session: OAuthSession): Promise<SDKContext> {
@@ -39,8 +40,12 @@ export function writeTo(session: OAuthSession, actor: string): WriteOptions | un
  */
 export type WriteFailure = "forbidden" | "invalid" | "unknown" | "unavailable";
 
-/** Sorts a failed SDK write; logs what isn't the user's to fix. */
+/** Sorts a failed SDK or writes.ts write; logs what isn't the user's to fix. */
 export function writeFailure(err: unknown, what: string): WriteFailure {
+  if (err instanceof WriteError) {
+    if (err.reason === "unknown") logError(`[write] ${what} outcome unknown`, err);
+    return err.reason === "conflict" ? "unavailable" : err.reason;
+  }
   if (
     err instanceof WriteOutcomeUnknownError ||
     err instanceof PartialWriteError ||

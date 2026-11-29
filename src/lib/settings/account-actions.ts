@@ -8,7 +8,6 @@
 import { updateTag } from "next/cache";
 import { getOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
 import {
-  callElevatedPds,
   callOAuthPds,
   callPublicPds,
   type ElevatedScope,
@@ -22,10 +21,15 @@ import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import { resolveHandleFresh } from "@/lib/identity";
 import { logError } from "@/lib/log";
-import { cleanEmail, cleanHandle, groupAdminScope, personalScope, unlockMessage } from "./scope";
+import {
+  callElevated,
+  cleanEmail,
+  cleanHandle,
+  groupAdminScope,
+  personalScope,
+  unlockMessage,
+} from "./scope";
 import type { ActionFailure, EmailInfoResult, SimpleResult, UnlockActionResult } from "./types";
-
-const LOCKED: ActionFailure = { ok: false, locked: true, message: "Unlock to continue." };
 
 // ---------------------------------------------------------------------------
 // Shared elevated-PDS email helpers (used by both personal and group actions)
@@ -34,16 +38,13 @@ const LOCKED: ActionFailure = { ok: false, locked: true, message: "Unlock to con
 async function runRequestEmailUpdate(
   scope: ElevatedScope,
 ): Promise<{ ok: true; tokenRequired: boolean } | ActionFailure> {
-  const r = await callElevatedPds(scope, "com.atproto.server.requestEmailUpdate", {
-    method: "POST",
-  });
-  if (r.kind === "locked") return LOCKED;
-  if (!r.response.ok) {
-    return {
-      ok: false,
-      message: await readPdsError(r.response, "Couldn't start the email change."),
-    };
-  }
+  const r = await callElevated(
+    scope,
+    "com.atproto.server.requestEmailUpdate",
+    "Couldn't start the email change.",
+    { method: "POST" },
+  );
+  if (!r.ok) return r;
   const data = (await r.response.json()) as { tokenRequired?: boolean };
   return { ok: true, tokenRequired: Boolean(data.tokenRequired) };
 }
@@ -54,29 +55,21 @@ async function runUpdateEmail(
   token: string,
   fallbackError: string,
 ): Promise<SimpleResult> {
-  const r = await callElevatedPds(scope, "com.atproto.server.updateEmail", {
+  const r = await callElevated(scope, "com.atproto.server.updateEmail", fallbackError, {
     method: "POST",
     body: token ? { email, token } : { email },
   });
-  if (r.kind === "locked") return LOCKED;
-  if (!r.response.ok) {
-    return { ok: false, message: await readPdsError(r.response, fallbackError) };
-  }
-  return { ok: true };
+  return r.ok ? { ok: true } : r;
 }
 
 async function runRequestEmailConfirmation(scope: ElevatedScope): Promise<SimpleResult> {
-  const r = await callElevatedPds(scope, "com.atproto.server.requestEmailConfirmation", {
-    method: "POST",
-  });
-  if (r.kind === "locked") return LOCKED;
-  if (!r.response.ok) {
-    return {
-      ok: false,
-      message: await readPdsError(r.response, "Couldn't send the confirmation code."),
-    };
-  }
-  return { ok: true };
+  const r = await callElevated(
+    scope,
+    "com.atproto.server.requestEmailConfirmation",
+    "Couldn't send the confirmation code.",
+    { method: "POST" },
+  );
+  return r.ok ? { ok: true } : r;
 }
 
 async function runConfirmEmail(
@@ -85,15 +78,11 @@ async function runConfirmEmail(
   token: string,
   fallbackError: string,
 ): Promise<SimpleResult> {
-  const r = await callElevatedPds(scope, "com.atproto.server.confirmEmail", {
+  const r = await callElevated(scope, "com.atproto.server.confirmEmail", fallbackError, {
     method: "POST",
     body: { email, token },
   });
-  if (r.kind === "locked") return LOCKED;
-  if (!r.response.ok) {
-    return { ok: false, message: await readPdsError(r.response, fallbackError) };
-  }
-  return { ok: true };
+  return r.ok ? { ok: true } : r;
 }
 
 // ---------------------------------------------------------------------------
@@ -351,14 +340,12 @@ export async function readGroupAccountEmail(groupDid: string): Promise<EmailInfo
   try {
     const g = await groupAdminScope(groupDid);
     if (!g.ok) return g;
-    const r = await callElevatedPds(g.scope, "com.atproto.server.getSession");
-    if (r.kind === "locked") return LOCKED;
-    if (!r.response.ok) {
-      return {
-        ok: false,
-        message: await readPdsError(r.response, "Couldn't read the group's email."),
-      };
-    }
+    const r = await callElevated(
+      g.scope,
+      "com.atproto.server.getSession",
+      "Couldn't read the group's email.",
+    );
+    if (!r.ok) return r;
     const data = (await r.response.json()) as { email?: string; emailConfirmed?: boolean };
     return {
       ok: true,
@@ -381,17 +368,13 @@ export async function updateGroupAccountHandle(
   try {
     const g = await groupAdminScope(groupDid);
     if (!g.ok) return g;
-    const r = await callElevatedPds(g.scope, "com.atproto.identity.updateHandle", {
-      method: "POST",
-      body: { handle },
-    });
-    if (r.kind === "locked") return LOCKED;
-    if (!r.response.ok) {
-      return {
-        ok: false,
-        message: await readPdsError(r.response, "Couldn't update the group's handle."),
-      };
-    }
+    const r = await callElevated(
+      g.scope,
+      "com.atproto.identity.updateHandle",
+      "Couldn't update the group's handle.",
+      { method: "POST", body: { handle } },
+    );
+    if (!r.ok) return r;
     await waitForIndex(async () => (await resolveHandleFresh(groupDid)) === handle, 5_000);
     updateTag(tags.actor(groupDid));
     updateTag(tags.handle(handle));

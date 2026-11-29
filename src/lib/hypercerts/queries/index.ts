@@ -99,7 +99,7 @@ export {
   type ActivityDetail,
   activityIndexed,
   type Count,
-  getActivity,
+  getActivityContributors,
   getActivityRecord,
   getNetworkCounts,
   getProjectPlace,

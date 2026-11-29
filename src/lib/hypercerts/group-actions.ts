@@ -5,17 +5,17 @@
 // @hypercerts-org/sdk/organization), plus adding/removing members and updating
 // member roles.
 
-import { type l, XrpcError, XrpcResponseError } from "@atproto/lex";
+import type { l } from "@atproto/lex";
 import { createOrganization } from "@hypercerts-org/sdk/organization";
 import { updateTag } from "next/cache";
 import { CERTIFIED_PDS_URL } from "@/lib/auth/config";
-import { getOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
+import { getOAuthSession } from "@/lib/auth/dal";
 import { readActingAs, setActingAs } from "@/lib/auth/session";
 import {
   acceptOwnershipTransfer,
   addGroupMember,
-  CgsAuthError,
   cancelOwnershipTransfer,
+  cgsErrorMessage,
   destroyGroup,
   forgetGroupMembers,
   forgetMemberships,
@@ -70,25 +70,20 @@ function normalizeHandle(raw: string): string | null {
   return label;
 }
 
-function cgsErrorMessage(err: unknown, fallback: string, specific?: Record<string, string>) {
-  if (err instanceof XrpcResponseError) {
-    if (err.error && specific?.[err.error]) return specific[err.error];
-    if (err.status === 401 || err.status === 403) {
-      return "You don't have permission to do that for this group.";
-    }
-    if (err.status >= 500) {
-      return "We couldn't confirm whether the change succeeded. Reload to check.";
-    }
-    if (err.status >= 400 && err.status < 500 && err.message?.trim()) {
-      return err.message.trim();
-    }
-  } else if (err instanceof XrpcError) {
-    return "We couldn't confirm whether the change succeeded. Reload to check.";
-  }
-  if (!(err instanceof SessionUnavailableError) && !(err instanceof CgsAuthError)) {
-    logError(`[groups] ${fallback}`, err);
-  }
-  return fallback;
+async function invalidateGroupCaches(groupDid: string, memberDids: string[]) {
+  const unique = [...new Set(memberDids)];
+  await Promise.all([
+    ...unique.map((did) =>
+      forgetMemberships(did).catch((err) =>
+        logError("[groups] failed to clear membership cache", err, { did }),
+      ),
+    ),
+    forgetGroupMembers(groupDid).catch((err) =>
+      logError("[groups] failed to clear group members cache", err, { groupDid }),
+    ),
+  ]);
+  for (const did of unique) updateTag(tags.memberships(did));
+  updateTag(tags.groupMembers(groupDid));
 }
 
 /**
@@ -212,16 +207,7 @@ export async function addMember(
     }
 
     await addGroupMember(session, groupDid, memberDid, input.role);
-    await Promise.all([
-      forgetMemberships(memberDid).catch((err) =>
-        logError("[groups] failed to clear membership cache", err, { memberDid }),
-      ),
-      forgetGroupMembers(groupDid).catch((err) =>
-        logError("[groups] failed to clear group members cache", err, { groupDid }),
-      ),
-    ]);
-    updateTag(tags.memberships(memberDid));
-    updateTag(tags.groupMembers(groupDid));
+    await invalidateGroupCaches(groupDid, [memberDid]);
     return { ok: true };
   } catch (err) {
     return {
@@ -252,16 +238,7 @@ export async function removeMember(
     if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
 
     await removeGroupMember(session, groupDid as l.DidString, memberDid as l.DidString);
-    await Promise.all([
-      forgetMemberships(memberDid).catch((err) =>
-        logError("[groups] failed to clear membership cache", err, { memberDid }),
-      ),
-      forgetGroupMembers(groupDid).catch((err) =>
-        logError("[groups] failed to clear group members cache", err, { groupDid }),
-      ),
-    ]);
-    updateTag(tags.memberships(memberDid));
-    updateTag(tags.groupMembers(groupDid));
+    await invalidateGroupCaches(groupDid, [memberDid]);
     return { ok: true };
   } catch (err) {
     return {
@@ -299,16 +276,7 @@ export async function changeMemberRole(
       input.memberDid as l.DidString,
       input.role,
     );
-    await Promise.all([
-      forgetMemberships(input.memberDid).catch((err) =>
-        logError("[groups] failed to clear membership cache", err, { memberDid: input.memberDid }),
-      ),
-      forgetGroupMembers(groupDid).catch((err) =>
-        logError("[groups] failed to clear group members cache", err, { groupDid }),
-      ),
-    ]);
-    updateTag(tags.memberships(input.memberDid));
-    updateTag(tags.groupMembers(groupDid));
+    await invalidateGroupCaches(groupDid, [input.memberDid]);
     return { ok: true };
   } catch (err) {
     return {
@@ -424,19 +392,10 @@ export async function acceptGroupOwnershipTransfer(groupDid: string): Promise<Me
     const session = await getOAuthSession();
     if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
     const result = await acceptOwnershipTransfer(session, groupDid as l.DidString);
-    const affectedDids = [session.did, ...(result.previousOwner ? [result.previousOwner] : [])];
-    await Promise.all([
-      ...affectedDids.map((did) =>
-        forgetMemberships(did).catch((err) =>
-          logError("[groups] failed to clear membership cache", err, { did }),
-        ),
-      ),
-      forgetGroupMembers(groupDid).catch((err) =>
-        logError("[groups] failed to clear group members cache", err, { groupDid }),
-      ),
+    await invalidateGroupCaches(groupDid, [
+      session.did,
+      ...(result.previousOwner ? [result.previousOwner] : []),
     ]);
-    for (const did of affectedDids) updateTag(tags.memberships(did));
-    updateTag(tags.groupMembers(groupDid));
     return { ok: true };
   } catch (err) {
     return {
@@ -492,19 +451,7 @@ export async function destroyGroupAccount(groupDid: string): Promise<MemberActio
       await setActingAs(null);
     }
 
-    const memberDids = [...new Set([session.did, ...formerMembers.map((m) => m.did)])];
-    await Promise.all([
-      ...memberDids.map((did) =>
-        forgetMemberships(did).catch((err) =>
-          logError("[groups] failed to clear membership cache", err, { did }),
-        ),
-      ),
-      forgetGroupMembers(groupDid).catch((err) =>
-        logError("[groups] failed to clear group members cache", err, { groupDid }),
-      ),
-    ]);
-    for (const did of memberDids) updateTag(tags.memberships(did));
-    updateTag(tags.groupMembers(groupDid));
+    await invalidateGroupCaches(groupDid, [session.did, ...formerMembers.map((m) => m.did)]);
     updateTag(tags.actor(groupDid));
     return { ok: true };
   } catch (err) {

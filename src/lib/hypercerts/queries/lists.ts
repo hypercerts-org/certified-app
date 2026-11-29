@@ -23,9 +23,10 @@ import {
   type AtUri,
   api,
   type BadgeAwardView,
-  chunks,
   collectionOf,
   type Did,
+  fetchActivitiesByUris,
+  fetchCollectionsByUris,
   LIST_TYPES,
   notFound,
   PEOPLE_PAGE,
@@ -174,23 +175,9 @@ export async function resolveListItems(uris: string[], listUri?: string): Promis
   const projects = new Map<string, ProjectCard>();
   const activities = new Map<string, ActivityCard>();
   const awards = new Map<string, BadgeAwardView>();
-  await Promise.all([
-    ...chunks(projectUris).map(async (batch) => {
-      const page = await api.call(
-        org.hypercerts.collection.listCollections,
-        { uris: batch as AtUri[], limit: 100 },
-        read(),
-      );
-      for (const view of page.collections) projects.set(view.uri, toProjectCard(view));
-    }),
-    ...chunks(activityUris).map(async (batch) => {
-      const page = await api.call(
-        org.hypercerts.claim.listActivities,
-        { uris: batch as AtUri[], limit: 100 },
-        read(),
-      );
-      for (const view of page.activities) activities.set(view.uri, toActivityCard(view));
-    }),
+  const [collectionViews, activityViews] = await Promise.all([
+    fetchCollectionsByUris(projectUris),
+    fetchActivitiesByUris(activityUris),
     ...awardUris.map(async (uri) => {
       const result = await api.xrpcSafe(app.certified.badge.getBadgeAward, {
         params: { uri: uri as AtUri },
@@ -199,6 +186,8 @@ export async function resolveListItems(uris: string[], listUri?: string): Promis
       if (result.success) awards.set(uri, result.body.badgeAward);
     }),
   ]);
+  for (const view of collectionViews) projects.set(view.uri, toProjectCard(view));
+  for (const view of activityViews) activities.set(view.uri, toActivityCard(view));
 
   // Every account the items name: listed accounts, project/activity authors,
   // and endorsement issuers + subjects (resolved with handles in one batch).

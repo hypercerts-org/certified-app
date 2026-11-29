@@ -141,6 +141,34 @@ export async function createList(
   }
 }
 
+async function waitAndExpireList(uri: string, cid: string, repo: string, expireActor = false) {
+  const indexed = await waitForIndex(async () => (await getIndexedList(uri))?.cid === cid);
+  updateTag(tags.list(uri));
+  updateTag(tags.projects(repo));
+  if (expireActor) updateTag(tags.actor(repo));
+  return indexed;
+}
+
+async function resolveTargetForList(
+  kind: ListKind["label"],
+  collectionType: string,
+  target: string,
+  action: string,
+): Promise<{ ok: true; ref: { uri: string; cid: string } } | ListActionFailed> {
+  const resolved =
+    kind === "Accounts"
+      ? await resolveAccountProfileRef(target as l.DidString)
+      : await resolvePublicRecord(target);
+  if (!resolved) {
+    return fail("invalid", action, "This item couldn't be resolved.");
+  }
+  const resolvedValue = "value" in resolved ? resolved.value : null;
+  if (!fitsList(collectionType, resolved.uri, resolvedValue)) {
+    return fail("invalid", action, "This item doesn't belong in this list.");
+  }
+  return { ok: true, ref: { uri: resolved.uri, cid: resolved.cid } };
+}
+
 /** Updates a list's title and description. */
 export async function editList(
   repo: string,
@@ -167,11 +195,7 @@ export async function editList(
 
     const repository = await repositoryFor(session, repo);
     const saved = await updateListDetails(repository, rkey, { title, description });
-    const uri = listUri(repo, rkey);
-    const indexed = await waitForIndex(async () => (await getIndexedList(uri))?.cid === saved.cid);
-    updateTag(tags.list(uri));
-    updateTag(tags.projects(repo));
-    updateTag(tags.actor(repo));
+    const indexed = await waitAndExpireList(listUri(repo, rkey), saved.cid, repo, true);
     return { ok: true, indexed };
   } catch (err) {
     const mapped = mapError(err, "edit list");
@@ -249,15 +273,8 @@ export async function addListItems(
     }
 
     const { stored, added, skipped } = await addItemsToList(repository, rkey, refs);
-    const uri = listUri(repo, rkey);
     const indexed =
-      added === 0
-        ? true
-        : await waitForIndex(async () => (await getIndexedList(uri))?.cid === stored.cid);
-    if (added > 0) {
-      updateTag(tags.list(uri));
-      updateTag(tags.projects(repo));
-    }
+      added === 0 ? true : await waitAndExpireList(listUri(repo, rkey), stored.cid, repo);
     return { ok: true, added, skipped, unresolved, wrongKind, indexed };
   } catch (err) {
     const mapped = mapError(err, "add list items");
@@ -291,15 +308,8 @@ export async function removeListItems(
 
     const repository = await repositoryFor(session, repo);
     const { stored, removed } = await removeItemsFromList(repository, rkey, new Set(uris));
-    const uri = listUri(repo, rkey);
     const indexed =
-      removed === 0
-        ? true
-        : await waitForIndex(async () => (await getIndexedList(uri))?.cid === stored.cid);
-    if (removed > 0) {
-      updateTag(tags.list(uri));
-      updateTag(tags.projects(repo));
-    }
+      removed === 0 ? true : await waitAndExpireList(listUri(repo, rkey), stored.cid, repo);
     return { ok: true, removed, indexed };
   } catch (err) {
     const mapped = mapError(err, "remove list items");
@@ -424,28 +434,15 @@ export async function setListMembership(
     }
 
     if (input.include) {
-      const resolved =
-        input.kind === "Accounts"
-          ? await resolveAccountProfileRef(input.target as l.DidString)
-          : await resolvePublicRecord(input.target);
-      if (!resolved) {
-        return fail("invalid", "add to the list", "This item couldn't be resolved.");
-      }
-      const resolvedValue = "value" in resolved ? resolved.value : null;
-      if (!fitsList(expectedType, resolved.uri, resolvedValue)) {
-        return fail("invalid", "add to the list", "This item doesn't belong in this list.");
-      }
-      const { stored, added } = await addItemsToList(repository, rkey, [
-        { uri: resolved.uri, cid: resolved.cid },
-      ]);
-      const indexed =
-        added === 0
-          ? true
-          : await waitForIndex(async () => (await getIndexedList(uri))?.cid === stored.cid);
-      if (added > 0) {
-        updateTag(tags.list(uri));
-        updateTag(tags.projects(repo));
-      }
+      const target = await resolveTargetForList(
+        input.kind,
+        expectedType,
+        input.target,
+        "add to the list",
+      );
+      if (!target.ok) return target;
+      const { stored, added } = await addItemsToList(repository, rkey, [target.ref]);
+      const indexed = added === 0 ? true : await waitAndExpireList(uri, stored.cid, repo);
       return { ok: true, included: true, indexed };
     }
 
@@ -458,14 +455,7 @@ export async function setListMembership(
     if (matchingUris.length === 0) return { ok: true, included: false, indexed: true };
 
     const { stored, removed } = await removeItemsFromList(repository, rkey, new Set(matchingUris));
-    const indexed =
-      removed === 0
-        ? true
-        : await waitForIndex(async () => (await getIndexedList(uri))?.cid === stored.cid);
-    if (removed > 0) {
-      updateTag(tags.list(uri));
-      updateTag(tags.projects(repo));
-    }
+    const indexed = removed === 0 ? true : await waitAndExpireList(uri, stored.cid, repo);
     return { ok: true, included: false, indexed };
   } catch (err) {
     const mapped = mapError(err, "toggle list item");
@@ -495,17 +485,13 @@ export async function createListWithItem(
     if (!session) return fail("signed-out", "create the list");
     if (!(await mayPublish(session, repo))) return fail("forbidden", "create the list");
 
-    const resolved =
-      input.kind === "Accounts"
-        ? await resolveAccountProfileRef(input.target as l.DidString)
-        : await resolvePublicRecord(input.target);
-    if (!resolved) {
-      return fail("invalid", "create the list", "This item couldn't be resolved.");
-    }
-    const resolvedValue = "value" in resolved ? resolved.value : null;
-    if (!fitsList(collectionType, resolved.uri, resolvedValue)) {
-      return fail("invalid", "create the list", "This item doesn't belong in this list.");
-    }
+    const target = await resolveTargetForList(
+      input.kind,
+      collectionType,
+      input.target,
+      "create the list",
+    );
+    if (!target.ok) return target;
 
     const created = await createCollection(
       await sdkContext(session),
@@ -516,9 +502,7 @@ export async function createListWithItem(
     let storedCid = created.cid;
     try {
       const repository = await repositoryFor(session, repo);
-      const { stored } = await addItemsToList(repository, rkey, [
-        { uri: resolved.uri, cid: resolved.cid },
-      ]);
+      const { stored } = await addItemsToList(repository, rkey, [target.ref]);
       storedCid = stored.cid;
     } catch (addErr) {
       updateTag(tags.list(created.uri));

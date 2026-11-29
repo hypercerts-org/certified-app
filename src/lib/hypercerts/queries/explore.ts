@@ -20,9 +20,10 @@ import { getActorCards } from "./actors";
 import {
   type AtUri,
   api,
-  chunks,
   collectionOf,
   type Did,
+  fetchActivitiesByUris,
+  fetchCollectionsByUris,
   publicData,
   read,
   withHandles,
@@ -266,20 +267,7 @@ async function featuredUris(kind: FeaturedKind): Promise<string[]> {
   cacheLife("hours");
   cacheTag(tags.badge(FEATURED_BADGE));
   const projectUris = await featuredProjectUris();
-  const projects = (
-    await Promise.all(
-      chunks(projectUris).map(
-        async (batch) =>
-          (
-            await api.call(
-              org.hypercerts.collection.listCollections,
-              { uris: batch as AtUri[], limit: 100 },
-              read(),
-            )
-          ).collections,
-      ),
-    )
-  ).flat();
+  const projects = await fetchCollectionsByUris(projectUris);
   const newestProjects = byCreated(projects);
   if (kind === "projects") return newestProjects;
   if (kind === "accounts") return [...new Set(newestProjects.map(didOf))];
@@ -292,20 +280,7 @@ async function featuredUris(kind: FeaturedKind): Promise<string[]> {
       ),
     ),
   ];
-  const activities = (
-    await Promise.all(
-      chunks(activityUris).map(
-        async (batch) =>
-          (
-            await api.call(
-              org.hypercerts.claim.listActivities,
-              { uris: batch as AtUri[], limit: 100 },
-              read(),
-            )
-          ).activities,
-      ),
-    )
-  ).flat();
+  const activities = await fetchActivitiesByUris(activityUris);
   return byCreated(activities);
 }
 

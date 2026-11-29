@@ -476,23 +476,16 @@ export async function getActivityRecord(uri: string): Promise<ActivityDetail | n
   };
 }
 
-/** The activity with its author's and contributors' verified handles, for links. */
-export async function getActivity(uri: string): Promise<ActivityDetail | null> {
+/** An activity's contributors with their verified handles, for links. */
+export async function getActivityContributors(uri: string): Promise<Contributor[] | null> {
   "use cache";
   publicData(tags.activities(didOf(uri)));
   const activity = await getActivityRecord(uri);
   if (!activity) return null;
   const { contributors } = activity;
-  const [[card], actors] = await Promise.all([
-    withHandlesIn([activity], "author"),
-    withHandles(contributors.flatMap((c) => (c.actor ? [c.actor] : []))),
-  ]);
-  // The accounts, with their handles for links, back in their places.
+  const actors = await withHandles(contributors.flatMap((c) => (c.actor ? [c.actor] : [])));
   let next = 0;
-  return {
-    ...card,
-    contributors: contributors.map((c) => (c.actor ? { ...c, actor: actors[next++] } : c)),
-  };
+  return contributors.map((c) => (c.actor ? { ...c, actor: actors[next++] } : c));
 }
 
 // What others add to an activity or a project

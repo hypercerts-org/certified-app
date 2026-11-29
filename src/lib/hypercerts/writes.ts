@@ -19,7 +19,7 @@ import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app as cgsLexicons } from "@hypercerts-org/certified-group-service";
 import { app, org } from "@hypercerts-org/lexicon";
 import { getOAuthClient } from "@/lib/auth/oauth-client";
-import { canEdit, cgs, cgsAuth } from "@/lib/cgs";
+import { canEdit, cgsCall } from "@/lib/cgs";
 import { isListType } from "@/lib/lists";
 import { logError } from "@/lib/log";
 import { avatarUrl, ENDORSEMENT_BADGE_TYPE, imageUrl, PLAIN_ENDORSEMENT } from "./views";
@@ -125,6 +125,13 @@ export function ownRepository(session: OAuthSession): Repository {
   };
 }
 
+/** Unauthenticated PDS client for reading `did`'s public records (SSRF-safe). */
+async function pdsClientFor(did: string): Promise<Client> {
+  const oauthClient = await getOAuthClient();
+  const { didDoc } = await oauthClient.identityResolver.resolve(did);
+  return new Client({ service: extractPdsUrl(didDoc), fetch: oauthClient.fetch });
+}
+
 /**
  * An organization's repository, written through CGS as the session's user.
  * CGS checks their role on every write and records it in the audit log.
@@ -135,34 +142,34 @@ export async function organizationRepository(
 ): Promise<Repository> {
   // Read from the organization's own PDS, through the OAuth client's resolver
   // and SSRF-safe fetch: anyone can point a DID document anywhere.
-  const oauthClient = await getOAuthClient();
-  const { didDoc } = await oauthClient.identityResolver.resolve(did);
-  const pds = new Client({ service: extractPdsUrl(didDoc), fetch: oauthClient.fetch });
+  const pds = await pdsClientFor(did);
   const { createRecord, deleteRecord, putRecord } = cgsLexicons.certified.group.repo;
   return {
     did,
     getRecord: (collection, rkey) => getRecordFrom(pds, did, collection, rkey),
     listRecords: (collection, options) => listRecordsFrom(pds, did, collection, options),
-    putRecord: async (record, rkey, swapRecord) => {
-      return cgs.call(
-        putRecord,
-        { repo: did, collection: record.$type, rkey, record, ...(swapRecord && { swapRecord }) },
-        { headers: await cgsAuth(session, putRecord) },
-      );
-    },
-    createRecord: async (record, rkey) => {
-      return cgs.call(
-        createRecord,
-        { repo: did, collection: record.$type, ...(rkey && { rkey }), record },
-        { headers: await cgsAuth(session, createRecord) },
-      );
-    },
+    putRecord: (record, rkey, swapRecord) =>
+      cgsCall(session, putRecord, {
+        repo: did,
+        collection: record.$type,
+        rkey,
+        record,
+        ...(swapRecord && { swapRecord }),
+      }) as Promise<StoredRecord>,
+    createRecord: (record, rkey) =>
+      cgsCall(session, createRecord, {
+        repo: did,
+        collection: record.$type,
+        ...(rkey && { rkey }),
+        record,
+      }) as Promise<StoredRecord>,
     deleteRecord: async (collection, rkey, swapRecord) => {
-      await cgs.call(
-        deleteRecord,
-        { repo: did, collection, rkey, ...(swapRecord && { swapRecord }) },
-        { headers: await cgsAuth(session, deleteRecord) },
-      );
+      await cgsCall(session, deleteRecord, {
+        repo: did,
+        collection,
+        rkey,
+        ...(swapRecord && { swapRecord }),
+      });
     },
   };
 }
@@ -181,7 +188,7 @@ export async function editableRepository(
   did: l.DidString,
 ): Promise<Repository | null> {
   if (!(await canEdit(session, did))) return null;
-  return did === session.did ? ownRepository(session) : organizationRepository(session, did);
+  return repositoryFor(session, did);
 }
 
 /**
@@ -313,7 +320,32 @@ export async function patchProfile(
     else record.banner = { $type: largeImage.$type, image: patch.banner };
   }
 
-  const checked = profile.$safeValidate(record);
+  const { stored, value } = await saveSelfRecord(repo, profile, record, current, "profile");
+  return toProfileDetails(repo.did, stored.cid, value);
+}
+
+async function verifyStoredCid(stored: StoredRecord, value: LexMap, label: string) {
+  const expected = (await cidForLex(value)).toString();
+  if (expected !== stored.cid) {
+    logError(`[writes] stored CID differs from the written ${label}'s`, null, {
+      uri: stored.uri,
+      stored: stored.cid,
+      expected,
+    });
+  }
+}
+
+async function saveSelfRecord<T extends LexMap & { $type: l.NsidString }>(
+  repo: Repository,
+  schema: {
+    $type: l.NsidString;
+    $safeValidate: (v: unknown) => { success: true; value: T } | { success: false; reason: Error };
+  },
+  record: LexMap,
+  current: { cid: string } | null,
+  label: string,
+): Promise<{ stored: StoredRecord; value: T }> {
+  const checked = schema.$safeValidate(record);
   if (!checked.success) throw new WriteError("invalid", checked.reason.message);
 
   let stored: StoredRecord;
@@ -324,20 +356,13 @@ export async function patchProfile(
   } catch (err) {
     const failure = writeFailure(err);
     if (!current && failure instanceof XrpcResponseError) {
-      if (await repo.getRecord(profile.$type, "self")) throw conflict();
+      if (await repo.getRecord(schema.$type, "self")) throw conflict();
     }
     throw failure;
   }
 
-  const expected = (await cidForLex(checked.value)).toString();
-  if (expected !== stored.cid) {
-    logError("[writes] stored CID differs from the written profile's", null, {
-      uri: stored.uri,
-      stored: stored.cid,
-      expected,
-    });
-  }
-  return toProfileDetails(repo.did, stored.cid, checked.value);
+  await verifyStoredCid(stored, checked.value, label);
+  return { stored, value: checked.value };
 }
 
 export type OrganizationUrlItem = { url: string; label: string };
@@ -503,31 +528,14 @@ export async function patchOrganization(
     else delete record.langs;
   }
 
-  const checked = organization.$safeValidate(record);
-  if (!checked.success) throw new WriteError("invalid", checked.reason.message);
-
-  let stored: StoredRecord;
-  try {
-    stored = current
-      ? await repo.putRecord(checked.value, "self", current.cid)
-      : await repo.createRecord(checked.value, "self");
-  } catch (err) {
-    const failure = writeFailure(err);
-    if (!current && failure instanceof XrpcResponseError) {
-      if (await repo.getRecord(organization.$type, "self")) throw conflict();
-    }
-    throw failure;
-  }
-
-  const expected = (await cidForLex(checked.value)).toString();
-  if (expected !== stored.cid) {
-    logError("[writes] stored CID differs from the written organization's", null, {
-      uri: stored.uri,
-      stored: stored.cid,
-      expected,
-    });
-  }
-  return toOrganizationDetails(repo.did, stored.cid, checked.value);
+  const { stored, value } = await saveSelfRecord(
+    repo,
+    organization,
+    record,
+    current,
+    "organization",
+  );
+  return toOrganizationDetails(repo.did, stored.cid, value);
 }
 
 /** More badge definitions than an account plausibly keeps; guards against looping cursors. */
@@ -621,9 +629,7 @@ export async function resolvePublicRecord(
   const [did, collectionNsid, rkey] = parts;
   if (!did || !collectionNsid || !rkey) return null;
   try {
-    const oauthClient = await getOAuthClient();
-    const { didDoc } = await oauthClient.identityResolver.resolve(did);
-    const pds = new Client({ service: extractPdsUrl(didDoc), fetch: oauthClient.fetch });
+    const pds = await pdsClientFor(did);
     const found = await getRecordFrom(
       pds,
       did as l.DidString,
@@ -640,12 +646,20 @@ export async function resolvePublicRecord(
 /**
  * Resolves an account's profile record strong reference for `list:accounts`:
  * tries `app.certified.actor.profile/self`, falling back to
- * `app.bsky.actor.profile/self`.
+ * `app.bsky.actor.profile/self` using a single PDS resolution.
  */
 export async function resolveAccountProfileRef(did: l.DidString): Promise<StoredRecord | null> {
-  const certified = await resolvePublicRecordRef(`at://${did}/app.certified.actor.profile/self`);
-  if (certified) return certified;
-  return resolvePublicRecordRef(`at://${did}/app.bsky.actor.profile/self`);
+  try {
+    const pds = await pdsClientFor(did);
+    for (const nsid of ["app.certified.actor.profile", "app.bsky.actor.profile"] as const) {
+      const found = await getRecordFrom(pds, did, nsid as l.NsidString, "self");
+      if (found) return { uri: `at://${did}/${nsid}/self`, cid: found.cid };
+    }
+    return null;
+  } catch (err) {
+    logError("[writes] account profile ref lookup failed", err, { did });
+    return null;
+  }
 }
 
 async function putCollectionRecord(
@@ -658,14 +672,7 @@ async function putCollectionRecord(
   if (!checked.success) throw new WriteError("invalid", checked.reason.message);
   try {
     const stored = await repo.putRecord(checked.value, rkey, swapRecord);
-    const expected = (await cidForLex(checked.value)).toString();
-    if (expected !== stored.cid) {
-      logError("[writes] stored CID differs from the written collection's", null, {
-        uri: stored.uri,
-        stored: stored.cid,
-        expected,
-      });
-    }
+    await verifyStoredCid(stored, checked.value, "collection");
     return stored;
   } catch (err) {
     throw writeFailure(err);
@@ -678,15 +685,20 @@ function assertIsList(record: { value: LexMap }) {
   }
 }
 
+async function requireListRecord(repo: Repository, rkey: string) {
+  const current = await repo.getRecord(collection.$type, rkey);
+  if (!current) throw new WriteError("invalid", "This list no longer exists.");
+  assertIsList(current);
+  return current;
+}
+
 /** Updates a list's title and description, keeping its type, items, and other fields intact. */
 export async function updateListDetails(
   repo: Repository,
   rkey: string,
   fields: { title: string; description: string },
 ): Promise<StoredRecord> {
-  const current = await repo.getRecord(collection.$type, rkey);
-  if (!current) throw new WriteError("invalid", "This list no longer exists.");
-  assertIsList(current);
+  const current = await requireListRecord(repo, rkey);
 
   const record: LexMap = { ...current.value, title: fields.title };
   if (fields.description) {
@@ -706,9 +718,7 @@ export async function addItemsToList(
   rkey: string,
   refs: StoredRecord[],
 ): Promise<{ stored: StoredRecord; added: number; skipped: number }> {
-  const current = await repo.getRecord(collection.$type, rkey);
-  if (!current) throw new WriteError("invalid", "This list no longer exists.");
-  assertIsList(current);
+  const current = await requireListRecord(repo, rkey);
   const uri = `at://${repo.did}/${collection.$type}/${rkey}`;
 
   const existingItems = Array.isArray(current.value.items) ? current.value.items : [];
@@ -747,9 +757,7 @@ export async function removeItemsFromList(
   rkey: string,
   urisToRemove: ReadonlySet<string>,
 ): Promise<{ stored: StoredRecord; removed: number }> {
-  const current = await repo.getRecord(collection.$type, rkey);
-  if (!current) throw new WriteError("invalid", "This list no longer exists.");
-  assertIsList(current);
+  const current = await requireListRecord(repo, rkey);
   const uri = `at://${repo.did}/${collection.$type}/${rkey}`;
 
   const existingItems = Array.isArray(current.value.items) ? current.value.items : [];
