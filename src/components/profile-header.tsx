@@ -12,6 +12,7 @@ import { ActorName, avatarOf } from "@/components/actor";
 import { AlsoOnRow } from "@/components/also-on";
 import { IntentLink } from "@/components/intent-link";
 import { PageTitle } from "@/components/page-title";
+import { ViewablePicture } from "@/components/picture-viewer";
 import { OwnerActions, VisitorActions } from "@/components/profile-actions";
 import { getActingAs } from "@/lib/acting-as";
 import { getAlsoOn } from "@/lib/also-on";
@@ -204,7 +205,17 @@ export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: strin
         </div>
       )}
       <div className="profile-head">
-        <Avatar {...avatarOf(actor)} size="lg" className="profile-avatar" />
+        {actor.avatarFullUrl ? (
+          <ViewablePicture
+            src={actor.avatarFullUrl}
+            label={`View ${nameOf(actor)}'s profile picture full size`}
+            className={`profile-avatar-trigger${actor.isOrganization ? " profile-avatar-trigger-org" : ""}`}
+          >
+            <Avatar {...avatarOf(actor)} size="lg" className="profile-avatar" />
+          </ViewablePicture>
+        ) : (
+          <Avatar {...avatarOf(actor)} size="lg" className="profile-avatar" />
+        )}
         <div className="profile-identity">
           <PageTitle className="profile-name">
             <span dir="auto">{actor.profile.displayName || nameOf(actor)}</span>

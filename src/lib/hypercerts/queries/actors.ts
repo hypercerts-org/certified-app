@@ -12,17 +12,23 @@ import {
   type ActorDetail,
   type Place,
   type ProfileVersion,
+  plainLocation,
   toActorCard,
   toActorDetail,
   toProfileVersion,
 } from "../views";
 import { api, chunks, type Did, notFound, placeOf, publicData, read, withHandles } from "./client";
 
-async function fetchActorView(did: Did) {
+async function fetchActor(did: Did) {
   "use cache";
   publicData(tags.actor(did));
   const { actor } = await api.call(app.certified.actor.getActor, { actor: did }, read());
-  return actor;
+  // Map inside `"use cache"`: raw @atproto/lex views contain CID instances
+  // whose prototypes are stripped on cache serialization, breaking blobCid().
+  return {
+    detail: toActorDetail(actor),
+    location: actor.location?.record ? plainLocation(actor.location.record) : null,
+  };
 }
 
 /**
@@ -42,7 +48,7 @@ export async function getActor(actor: string): Promise<ActorDetail | null> {
   if (isDid) {
     // getActor always returns a projection (empty sidecars when unindexed), so
     // links from followers and endorsements still reach an account page.
-    return toActorDetail(await fetchActorView(actor as Did));
+    return (await fetchActor(actor as Did)).detail;
   }
 
   // getActor requires a DID; resolve handles via the API's indexed profile
@@ -57,7 +63,7 @@ export async function getActor(actor: string): Promise<ActorDetail | null> {
   // Always tag by DID so a profile save (which expires tags.actor(did)) clears
   // pages opened by handle too.
   cacheTag(tags.actor(did));
-  return toActorDetail(await fetchActorView(did));
+  return (await fetchActor(did)).detail;
 }
 
 /**
@@ -68,9 +74,8 @@ export async function getActor(actor: string): Promise<ActorDetail | null> {
 export async function getActorPlace(did: string): Promise<Place | null> {
   "use cache";
   publicData(tags.actor(did));
-  const view = await fetchActorView(did as Did);
-  const record = view.location?.record;
-  return record ? placeOf(record, did) : null;
+  const { location } = await fetchActor(did as Did);
+  return location ? placeOf(location, did) : null;
 }
 
 /**

@@ -16,6 +16,7 @@ import {
   type Place,
   type ProjectCard,
   type ProjectDetail,
+  plainLocation,
   toActivityCard,
   toContributors,
   toProjectCard,
@@ -78,7 +79,7 @@ export async function listProjectsPage(options: {
   return { items: collections.map(toProjectCard), cursor: cursor ?? null };
 }
 
-async function fetchCollectionView(uri: string) {
+async function fetchCollection(uri: string) {
   "use cache";
   publicData(tags.project(uri));
 
@@ -86,7 +87,20 @@ async function fetchCollectionView(uri: string) {
     params: { uri: uri as AtUri },
     ...read(),
   });
-  if (result.success) return result.body.collection;
+  if (result.success) {
+    const view = result.body.collection;
+    const hydrated = view.location?.record;
+    // Map inside `"use cache"`: raw @atproto/lex views contain CID instances
+    // whose prototypes are stripped on cache serialization, breaking blobCid().
+    return {
+      detail: toProjectDetail(view),
+      location: hydrated
+        ? { kind: "record" as const, did: hydrated.did, record: plainLocation(hydrated.record) }
+        : view.location?.uri
+          ? { kind: "uri" as const, uri: view.location.uri }
+          : null,
+    };
+  }
   if (notFound(result)) return null;
   throw result;
 }
@@ -98,8 +112,7 @@ async function fetchCollectionView(uri: string) {
 export async function getProjectRecord(uri: string): Promise<ProjectDetail | null> {
   "use cache";
   publicData(tags.project(uri));
-  const collection = await fetchCollectionView(uri);
-  return collection ? toProjectDetail(collection) : null;
+  return (await fetchCollection(uri))?.detail ?? null;
 }
 
 /**
@@ -110,11 +123,11 @@ export async function getProjectRecord(uri: string): Promise<ProjectDetail | nul
 export async function getProjectPlace(uri: string): Promise<Place | null> {
   "use cache";
   publicData(tags.project(uri));
-  const collection = await fetchCollectionView(uri);
-  const hydrated = collection?.location?.record;
-  if (hydrated) return placeOf(hydrated.record, hydrated.did);
-  const fallbackUri = collection?.location?.uri;
-  return fallbackUri ? getPlace(fallbackUri) : null;
+  const location = (await fetchCollection(uri))?.location;
+  if (!location) return null;
+  return location.kind === "record"
+    ? placeOf(location.record, location.did)
+    : getPlace(location.uri);
 }
 
 /**

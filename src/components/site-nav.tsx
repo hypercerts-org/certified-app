@@ -512,7 +512,7 @@ function AccountMenuContent({
 function AccountAvatar({ identity }: { identity: Identity }) {
   return (
     <span className="account-avatar">
-      <Avatar {...avatarOf(identity)} />
+      <Avatar key={identity.avatarUrl ?? identity.did} {...avatarOf(identity)} />
       <span className="account-avatar-marker" aria-hidden>
         <ChevronDown size={12} strokeWidth={2.5} />
       </span>
@@ -599,7 +599,7 @@ export function SidebarAccountMenu({ account }: { account: Account }) {
           className="sidebar-account"
           aria-label={`${nameOf(identity)}, account menu`}
         >
-          <Avatar {...avatarOf(identity)} />
+          <Avatar key={identity.avatarUrl ?? identity.did} {...avatarOf(identity)} />
           <span className="sidebar-account-text">
             <ActorName actor={identity} className="sidebar-account-name" />
             {subline && <span className="sidebar-account-handle">{subline}</span>}

@@ -206,10 +206,12 @@ export function PictureGrid({ pictures }: { pictures: Picture[] }) {
 /** One picture that opens full size in the viewer: `children` is what shows on the page. */
 export function ViewablePicture({
   src,
+  label = "View the picture full size",
   className,
   children,
 }: {
   src: string;
+  label?: string;
   className?: string;
   children: ReactNode;
 }) {
@@ -222,7 +224,7 @@ export function ViewablePicture({
         onClick={() => setOpen(0)}
       >
         {children}
-        <span className="visually-hidden">View the picture full size</span>
+        <span className="visually-hidden">{label}</span>
       </button>
       <PictureViewer
         pictures={[{ src, thumbnail: src }]}

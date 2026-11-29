@@ -71,6 +71,8 @@ export interface ActorDetail extends ActorCard {
   foundedDate: string | null;
   /** Whether the actor's indexed view carries a primary location record. */
   hasLocation: boolean;
+  /** Full-size avatar for the picture viewer (1000px CDN preset or original URI). */
+  avatarFullUrl: string | null;
   bannerUrl: string | null;
   pronouns: string | null;
   /** When the profile was created, as "Jun 2026". */
@@ -215,9 +217,11 @@ export function plainText(value: unknown): string | null {
 
 function blobCid(image: unknown): string | null {
   const ref = asRecord(image)?.ref;
-  const link = asRecord(ref)?.$link;
-  // A string, a { $link }, or a parsed CID (which stringifies to its base32
-  // form). Some records hold junk ("[object Object]"): only a CID's shape passes.
+  const refRecord = asRecord(ref);
+  const link = refRecord?.$link ?? refRecord?.["/"];
+  // A string, a { $link }, a DAG-JSON { "/" }, or a parsed CID (which
+  // stringifies to its base32 form). Some records hold junk ("[object Object]"):
+  // only a CID's shape passes.
   const cid =
     typeof ref === "string" ? ref : typeof link === "string" ? link : ref ? String(ref) : "";
   return /^(?:b[a-z2-7]{20,}|Qm[1-9A-HJ-NP-Za-km-z]{44})$/.test(cid) ? cid : null;
@@ -231,10 +235,11 @@ function blobCid(image: unknown): string | null {
 // once the API returns image URLs of its own.
 //
 // Each use asks for the size it shows: a 128px square for avatars and row
-// thumbnails (about 6 KB; the 1000px `avatar` preset is often larger than the
-// original), 1000px wide for card images, and the banner preset for banners.
+// thumbnails (about 6 KB), 1000px for the full-size avatar viewer and card
+// images, and the banner preset for banners.
 const IMAGE_PRESET = {
   thumbnail: "avatar_thumbnail",
+  avatar: "avatar",
   card: "feed_thumbnail",
   banner: "banner",
 } as const;
@@ -321,6 +326,7 @@ export function toActorDetail(actor: AnyActorView): ActorDetail {
     legalName: asString(organization?.legalName)?.trim() || null,
     publicEmail: emailAddress(organization?.publicEmail),
     website: safeUrl(profile?.website),
+    avatarFullUrl: imageUrl(actor.did, profile?.avatar, "avatar"),
     bannerUrl: imageUrl(actor.did, profile?.banner, "banner"),
     pronouns: asString(profile?.pronouns),
     joined: formatMonth(profile?.createdAt),
@@ -367,6 +373,24 @@ type LocationRecord = { name?: unknown; locationType?: unknown; location?: unkno
 export function locationBlobCid(record: LocationRecord): string | null {
   const location = asRecord(record.location);
   return location?.$type === "org.hypercerts.defs#smallBlob" ? blobCid(location.blob) : null;
+}
+
+/**
+ * Plain-JSON subset of a location record, safe to return from `"use cache"`
+ * where `@atproto/lex` CID instances lose their prototype on serialization.
+ */
+export function plainLocation(record: LocationRecord): LocationRecord {
+  const cid = locationBlobCid(record);
+  const inline = asString(asRecord(record.location)?.string);
+  return {
+    name: asString(record.name) ?? undefined,
+    locationType: asString(record.locationType) ?? undefined,
+    location: cid
+      ? { $type: "org.hypercerts.defs#smallBlob", blob: { ref: cid } }
+      : inline !== null
+        ? { string: inline }
+        : undefined,
+  };
 }
 
 /**
