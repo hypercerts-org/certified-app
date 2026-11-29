@@ -78,14 +78,17 @@ export function LikeButton({
   const pathname = usePathname();
   const returnPath = path ?? pathname ?? "/";
 
-  const [committed, setCommitted] = useState<LikeEntry>({
-    count: initialCount,
-    likeUri: initialLikeUri,
-  });
-  // Sync committed state when server/batch props arrive or refresh.
-  useEffect(() => {
-    setCommitted({ count: initialCount, likeUri: initialLikeUri });
-  }, [initialCount, initialLikeUri]);
+  // Local write override tied to the prop pair it started from, so refreshed
+  // server/batch props or actor switches automatically replace stale state.
+  const [override, setOverride] = useState<{
+    baseCount: number;
+    baseLikeUri: string | null;
+    entry: LikeEntry;
+  } | null>(null);
+  const committed: LikeEntry =
+    override && override.baseCount === initialCount && override.baseLikeUri === initialLikeUri
+      ? override.entry
+      : { count: initialCount, likeUri: initialLikeUri };
 
   const [optimistic, setOptimistic] = useOptimistic(committed);
   const [pending, startTransition] = useTransition();
@@ -106,6 +109,8 @@ export function LikeButton({
     }
 
     const before = committed;
+    const baseCount = initialCount;
+    const baseLikeUri = initialLikeUri;
     const nextLiked = before.likeUri === null;
     const nextOptimistic: LikeEntry = {
       count: Math.max(0, before.count + (nextLiked ? 1 : -1)),
@@ -133,7 +138,7 @@ export function LikeButton({
         count: nextOptimistic.count,
         likeUri: result.likeUri,
       };
-      setCommitted(settled);
+      setOverride({ baseCount, baseLikeUri, entry: settled });
       onSync?.(subject, settled);
     });
   };
@@ -222,21 +227,29 @@ export function LikeScope({ subjects, children }: { subjects: string[]; children
 
   const seen = useMemo(() => new Set(batches.flat()), [batches]);
   const extra = useMemo(() => chunkNewSubjects(subjects, seen), [subjects, seen]);
-  if (extra.length > 0) {
-    setBatches((prev) => [...prev, ...extra]);
-  }
+  const activeBatches = useMemo(
+    () => (extra.length > 0 ? [...batches, ...extra] : batches),
+    [batches, extra],
+  );
+  useEffect(() => {
+    if (extra.length === 0) return;
+    setBatches((prev) => {
+      const added = chunkNewSubjects(subjects, new Set(prev.flat()));
+      return added.length > 0 ? [...prev, ...added] : prev;
+    });
+  }, [subjects, extra.length]);
 
   const results = useQueries({
-    queries: batches.map((batch) => likesBatchQuery(batch)),
+    queries: activeBatches.map((batch) => likesBatchQuery(batch)),
   });
 
   const subjectBatch = useMemo(() => {
     const map = new Map<string, number>();
-    batches.forEach((batch, i) => {
+    activeBatches.forEach((batch, i) => {
       for (const s of batch) map.set(s, i);
     });
     return map;
-  }, [batches]);
+  }, [activeBatches]);
 
   const stateOf = useCallback(
     (subject: string) => {

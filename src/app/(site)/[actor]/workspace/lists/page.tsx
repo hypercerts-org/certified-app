@@ -2,13 +2,13 @@ import { Text } from "@hypercerts-org/ui-react";
 import { ListChecks } from "lucide-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { workspaceHref } from "@/components/cards";
 import { Empty } from "@/components/empty";
 import { NewListDialog } from "@/components/list-dialogs";
 import { ListGroups, ListGroupsSkeleton } from "@/components/profile-lists";
 import { workspaceDid } from "@/components/workspace-access";
 import { WorkspaceSectionHead } from "@/components/workspace-section-head";
 import { listLists } from "@/lib/hypercerts/queries";
+import { workspaceHref } from "@/lib/routes";
 
 // Workspace → Lists: the account's lists as its profile shows them, grouped by
 // what they hold, each leading to the page where it is managed. New list asks

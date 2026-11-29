@@ -8,10 +8,10 @@
 import { awardBadge, createBadgeDefinition, respondToBadgeAward } from "@hypercerts-org/sdk/badge";
 import { updateTag } from "next/cache";
 import { getOAuthSession } from "@/lib/auth/dal";
-import { tags } from "@/lib/hypercerts/cache";
-import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import { isMember } from "@/lib/cgs";
 import { stringFieldValidator } from "@/lib/form-rules";
+import { tags } from "@/lib/hypercerts/cache";
+import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import {
   badgeAwardIndexed,
   badgeDefinitionIndexed,

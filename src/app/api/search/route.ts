@@ -1,12 +1,12 @@
 import type { NextRequest } from "next/server";
 import { PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
+import { nameOf } from "@/lib/format";
 import {
   exploreAccounts,
   exploreActivities,
   exploreProjects,
   getActor,
 } from "@/lib/hypercerts/queries";
-import { nameOf } from "@/lib/hypercerts/views";
 import { getHandle } from "@/lib/identity";
 import { logError } from "@/lib/log";
 import { activityHref, actorHref, projectHref } from "@/lib/routes";

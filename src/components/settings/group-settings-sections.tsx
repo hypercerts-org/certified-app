@@ -5,7 +5,6 @@
 
 import { Badge, IdentityRow } from "@hypercerts-org/ui-react";
 import { identityOf } from "@/components/actor";
-import { actorHref } from "@/components/cards";
 import { AddMemberDialog, MemberActions } from "@/components/group-dialogs";
 import { GroupOwnershipSection, GroupStatusSection } from "@/components/settings/group-sections";
 import {
@@ -15,7 +14,8 @@ import {
   loadOwnershipTransfer,
 } from "@/components/settings/settings-access";
 import { SettingsGroup } from "@/components/settings/settings-frame";
-import { nameOf } from "@/lib/hypercerts/views";
+import { nameOf } from "@/lib/format";
+import { actorHref } from "@/lib/routes";
 
 type Access = Extract<GroupAccess, { status: "ok" }>;
 

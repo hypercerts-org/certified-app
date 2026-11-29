@@ -8,7 +8,6 @@
 import { CalendarClock } from "lucide-react";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
-import { badgeHref } from "@/components/cards";
 import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
 import { LikeScope, PostLikeButton } from "@/components/like-button";
@@ -20,9 +19,11 @@ import {
   MeasurementBody,
   UpdateBody,
 } from "@/components/record-context";
+import { humanize } from "@/lib/format";
 import { getTimeline, type TimelineItem, type TimelineOn } from "@/lib/hypercerts/queries";
-import { type ActorCard, humanize } from "@/lib/hypercerts/views";
+import type { ActorCard } from "@/lib/hypercerts/views";
 import { getHandle } from "@/lib/identity";
+import { badgeHref } from "@/lib/routes";
 
 /** Posts shown before the rest fold away. */
 const SHOWN = 10;

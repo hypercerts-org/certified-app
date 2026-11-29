@@ -8,13 +8,14 @@
 import { IdentityLink } from "@hypercerts-org/ui-react";
 import { Award } from "lucide-react";
 import { useCallback } from "react";
-import { actorHref, identityOf } from "@/components/actor";
+import { identityOf } from "@/components/actor";
 import { Empty } from "@/components/empty";
 import { LoadMoreFooter } from "@/components/load-more-footer";
 import { PersonRowItem, RowDate } from "@/components/people-list";
 import { ActivityRow, ProjectRow } from "@/components/records";
 import type { BadgeHolder } from "@/lib/hypercerts/queries";
 import type { Page } from "@/lib/hypercerts/views";
+import { actorHref } from "@/lib/routes";
 import { useCursorPages } from "@/lib/use-cursor-pages";
 
 const rowKey = (holder: BadgeHolder) => holder.uri;

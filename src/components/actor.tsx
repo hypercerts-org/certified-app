@@ -10,9 +10,8 @@
 //   <IdentityRow {...identityOf(actor)} href={actorHref(actor)} secondary="…" />
 //   <AvatarStack avatars={actors.map(avatarOf)} total={count} />
 
-import { type ActorCard, nameOf } from "@/lib/hypercerts/views";
-
-export { actorHref } from "@/lib/routes";
+import { nameOf } from "@/lib/format";
+import type { ActorCard } from "@/lib/hypercerts/views";
 
 /**
  * What these need of an account: an ActorCard, or as much of one as a caller

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BadgePage, BadgePageSkeleton, badgeFrom } from "@/components/badge-page";
-import { nameOf } from "@/lib/hypercerts/views";
+import { nameOf } from "@/lib/format";
 import { actorSegment } from "@/lib/routes";
 import { pageMetadata, trimMetaDescription } from "@/lib/seo";
 

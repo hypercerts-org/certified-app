@@ -1,9 +1,10 @@
 import { IdentityLink } from "@hypercerts-org/ui-react";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { actorHref, identityOf } from "@/components/actor";
+import { identityOf } from "@/components/actor";
 import type { ActorCard } from "@/lib/hypercerts/views";
 import { getHandle } from "@/lib/identity";
+import { actorHref } from "@/lib/routes";
 
 // A record's author on its page, from the card the record came with (as the
 // API has it, without a handle). The page doesn't wait for the handle, which

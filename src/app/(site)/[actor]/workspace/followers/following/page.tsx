@@ -1,12 +1,12 @@
 import { Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { workspaceHref } from "@/components/cards";
 import { FollowingLists } from "@/components/follow-lists";
 import { PeopleListSkeleton } from "@/components/people-list";
 import { workspaceDid } from "@/components/workspace-access";
 import { getActingAs } from "@/lib/acting-as";
 import { listFollows, listProjectsFollowed } from "@/lib/hypercerts/queries";
+import { workspaceHref } from "@/lib/routes";
 
 export const metadata: Metadata = { title: "Following", robots: { index: false } };
 

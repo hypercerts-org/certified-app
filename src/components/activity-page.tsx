@@ -10,16 +10,16 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { identityOf } from "@/components/actor";
 import { AuthorLink } from "@/components/author-link";
-import { actorHref } from "@/components/cards";
 import { PageTitle } from "@/components/page-title";
 import { ViewablePicture } from "@/components/picture-viewer";
-import { ProfileTabsSkeleton, RouteTabs } from "@/components/route-tabs";
 import { RecordActions, RecordActionsFallback } from "@/components/record-actions";
 import { PartOf } from "@/components/record-context";
 import { RecordFacts, RecordFigures } from "@/components/record-rail";
+import { ProfileTabsSkeleton, RouteTabs } from "@/components/route-tabs";
 import { TileSlot } from "@/components/tile-slot";
 import { didOfSegment, getActivityRecord } from "@/lib/hypercerts/queries";
 import type { Contributor } from "@/lib/hypercerts/views";
+import { actorHref } from "@/lib/routes";
 import { isRkey, safeDecode } from "@/lib/validate";
 
 export type ActivityParams = Promise<{ actor: string; rkey: string }>;

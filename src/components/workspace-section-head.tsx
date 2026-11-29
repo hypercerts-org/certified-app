@@ -1,8 +1,8 @@
 import { type ReactNode, Suspense } from "react";
-import { workspaceHref } from "@/components/cards";
 import { ProfileTabs, ProfileTabsSkeleton } from "@/components/route-tabs";
 import { workspaceDid } from "@/components/workspace-access";
 import { WorkspaceTitle } from "@/components/workspace-nav";
+import { workspaceHref } from "@/lib/routes";
 
 /**
  * A workspace section's head: its title (below 64rem, the switcher to the

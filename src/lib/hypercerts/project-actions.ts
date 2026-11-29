@@ -9,10 +9,10 @@
 import { createProject } from "@hypercerts-org/sdk/project";
 import { updateTag } from "next/cache";
 import { getOAuthSession } from "@/lib/auth/dal";
+import { isMember } from "@/lib/cgs";
 import { titleProblem } from "@/lib/form-rules";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
-import { isMember } from "@/lib/cgs";
 import { projectIndexed } from "@/lib/hypercerts/queries";
 import { sdkContext, type WriteFailure, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import { type ImageChoice, imageProblem, isImageChoice } from "@/lib/image-choice";

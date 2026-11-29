@@ -8,9 +8,9 @@
 import { Skeleton } from "@hypercerts-org/ui-react";
 import { Folder, SquareCheckBig } from "lucide-react";
 import type { ReactNode } from "react";
-import { activityHref, projectHref } from "@/components/cards";
 import { IntentLink } from "@/components/intent-link";
 import type { ActivityCard, ProjectCard } from "@/lib/hypercerts/views";
+import { activityHref, projectHref } from "@/lib/routes";
 
 type Kind = "activity" | "project";
 

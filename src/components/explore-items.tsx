@@ -4,11 +4,12 @@
 
 import { Avatar, Card, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { ActorHandle, ActorName, avatarOf, identityOf } from "@/components/actor";
-import { ActivityPost, actorHref, ProjectCardView, skeletonSlots } from "@/components/cards";
+import { ActivityPost, ProjectCardView, skeletonSlots } from "@/components/cards";
 import { IntentLink } from "@/components/intent-link";
 import { ActivityRow, ProjectRow, RecordRowSkeleton } from "@/components/records";
 import type { ExploreKind, ExploreView } from "@/lib/explore-state";
 import type { Age, ExploreAccount, ExploreActivity, ExploreProject } from "@/lib/hypercerts/views";
+import { actorHref } from "@/lib/routes";
 
 export type ExploreItem = ExploreActivity | ExploreProject | ExploreAccount;
 

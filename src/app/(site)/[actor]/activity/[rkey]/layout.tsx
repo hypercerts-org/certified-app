@@ -9,7 +9,8 @@ import {
   activityFrom,
 } from "@/components/activity-page";
 import { ProfileRailSkeleton } from "@/components/profile-rail";
-import { nameOf, rkeyOf } from "@/lib/hypercerts/views";
+import { nameOf } from "@/lib/format";
+import { rkeyOf } from "@/lib/hypercerts/views";
 import { actorSegment } from "@/lib/routes";
 import { pageMetadata, trimMetaDescription } from "@/lib/seo";
 

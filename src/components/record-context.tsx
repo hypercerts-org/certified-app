@@ -14,12 +14,13 @@ import {
   Newspaper,
   Paperclip,
 } from "lucide-react";
-import { actorHref, identityOf } from "@/components/actor";
+import { identityOf } from "@/components/actor";
 import { PictureGrid } from "@/components/picture-viewer";
 import { ProjectRow } from "@/components/records";
 import { RichText } from "@/components/rich-text";
 import { type EvaluationWithEvaluators, getProjectsWith } from "@/lib/hypercerts/queries";
 import type { Attachment, Evaluation, FileLink, Measurement } from "@/lib/hypercerts/views";
+import { actorHref } from "@/lib/routes";
 
 /**
  * A record's files: pictures as a grid of thumbnails (each opens the

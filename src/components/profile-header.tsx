@@ -17,7 +17,7 @@ import { OwnerActions, VisitorActions } from "@/components/profile-actions";
 import { getActingAs } from "@/lib/acting-as";
 import { getAlsoOn } from "@/lib/also-on";
 import { getUser } from "@/lib/auth/dal";
-import { formatCount } from "@/lib/format";
+import { formatCount, nameOf } from "@/lib/format";
 import {
   getActorPlace,
   getEndorsement,
@@ -25,7 +25,7 @@ import {
   getFollow,
   getFollowCounts,
 } from "@/lib/hypercerts/queries";
-import { type ActorCard, type ActorDetail, nameOf } from "@/lib/hypercerts/views";
+import type { ActorCard, ActorDetail } from "@/lib/hypercerts/views";
 import { mayEditAccount } from "@/lib/memberships";
 import { groupSettingsHref } from "@/lib/routes";
 

@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { actorHref } from "@/components/cards";
 import { workspaceDid } from "@/components/workspace-access";
 import { EndorsementRowsSkeleton, ReceivedEndorsements } from "@/components/workspace-endorsements";
 import { listEndorsements } from "@/lib/hypercerts/queries";
 import { getHandle } from "@/lib/identity";
+import { actorHref } from "@/lib/routes";
 
 export const metadata: Metadata = { title: "Endorsements", robots: { index: false } };
 

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { projectHref, workspaceHref } from "@/components/cards";
 import { PageHeader } from "@/components/page-title";
 import { type ActivityChoice, ProjectForm } from "@/components/project-form";
 import { RecordEditor } from "@/components/record-editor";
@@ -9,6 +8,7 @@ import { RecordFormSkeleton } from "@/components/record-form";
 import { workspaceDid } from "@/components/workspace-access";
 import { listOwnActivities, listSavedPlaces } from "@/lib/hypercerts/queries";
 import { projectForEditing } from "@/lib/hypercerts/record-drafts";
+import { projectHref, workspaceHref } from "@/lib/routes";
 import { isRkey } from "@/lib/validate";
 
 export const metadata: Metadata = { title: "Edit project", robots: { index: false } };

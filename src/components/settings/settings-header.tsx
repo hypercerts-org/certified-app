@@ -7,7 +7,7 @@ import { Avatar, Skeleton, Text } from "@hypercerts-org/ui-react";
 import type { ReactNode } from "react";
 import { type ActorLike, avatarOf } from "@/components/actor";
 import { PageTitle } from "@/components/page-title";
-import { nameOf } from "@/lib/hypercerts/views";
+import { nameOf } from "@/lib/format";
 
 export function SettingsHeader({
   title,

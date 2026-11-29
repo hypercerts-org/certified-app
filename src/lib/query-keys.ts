@@ -43,6 +43,24 @@ export const queryKeys = {
   sidebarSearch: (query: string) => ["sidebar-search", query] as const,
   actorPicker: (query: string) => ["actor-picker", query] as const,
   placeSearch: (query: string) => ["place-search", query] as const,
+  placeName: (lat: number, lng: number) => ["place-name", lat, lng] as const,
+  cursorPages: (baseUrl: string, initialCursor: string | null, revision: string | null) =>
+    ["pages", baseUrl, initialCursor, revision] as const,
+  networkFeed: (
+    viewerDid: string,
+    excludedParam: string,
+    orgQualityParam: string,
+    includeUnrated: boolean,
+    kindsParam: string,
+  ) =>
+    [
+      "network-feed",
+      viewerDid,
+      excludedParam,
+      orgQualityParam,
+      includeUnrated,
+      kindsParam,
+    ] as const,
 };
 
 /** The signed-in user's organizations, kept fresh for 5 minutes like the server cache. */
@@ -115,5 +133,20 @@ export function placeSearchQuery(query: string, enabled: boolean) {
     enabled,
     staleTime: 5 * 60_000,
     placeholderData: keepPreviousData,
+  });
+}
+
+/** Reverse-geocode a pinned coordinate into a short place name via `/api/places`. */
+export function placeNameQuery(lat: number, lng: number) {
+  return queryOptions({
+    queryKey: queryKeys.placeName(lat, lng),
+    queryFn: async ({ signal }): Promise<string | null> => {
+      const data = await fetchJson<{ name: string | null }>(
+        `/api/places?${new URLSearchParams({ lat: String(lat), lng: String(lng) })}`,
+        { signal },
+      );
+      return data.name;
+    },
+    staleTime: 5 * 60_000,
   });
 }

@@ -9,7 +9,7 @@ import { skeletonSlots } from "@/components/cards";
 import { LocationCard } from "@/components/location-card";
 import { type Stat, StatRow } from "@/components/stat-row";
 import { TileSlot } from "@/components/tile-slot";
-import { formatCount } from "@/lib/format";
+import { formatCount, nameOf } from "@/lib/format";
 import {
   getAcceptedBadgeCount,
   getActorPlace,
@@ -20,7 +20,6 @@ import {
   hasFunding,
 } from "@/lib/hypercerts/queries";
 import type { ActorDetail } from "@/lib/hypercerts/views";
-import { nameOf } from "@/lib/hypercerts/views";
 
 const countLabel = (count: number, more: boolean) => `${formatCount(count)}${more ? "+" : ""}`;
 

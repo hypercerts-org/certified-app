@@ -7,8 +7,8 @@ import { Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { ChevronRight } from "lucide-react";
 import { skeletonSlots } from "@/components/cards";
 import { IntentLink } from "@/components/intent-link";
-import { LIST_KINDS } from "@/lib/lists";
 import type { ListCard } from "@/lib/hypercerts/views";
+import { LIST_KINDS } from "@/lib/lists";
 
 export function ListGroups({ lists, base }: { lists: ListCard[]; base: string }) {
   return (

@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ActivityForm } from "@/components/activity-form";
-import { workspaceHref } from "@/components/cards";
 import { PageHeader } from "@/components/page-title";
 import { RecordFormSkeleton } from "@/components/record-form";
 import { workspaceDid } from "@/components/workspace-access";
+import { nameOf } from "@/lib/format";
 import { getActor, listSavedPlaces } from "@/lib/hypercerts/queries";
-import { nameOf } from "@/lib/hypercerts/views";
+import { workspaceHref } from "@/lib/routes";
 
 export const metadata: Metadata = { title: "New activity", robots: { index: false } };
 

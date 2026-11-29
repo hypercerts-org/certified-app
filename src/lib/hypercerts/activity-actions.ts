@@ -15,10 +15,10 @@ import {
   looksLikeHandle,
 } from "@/lib/activity-rules";
 import { getOAuthSession } from "@/lib/auth/dal";
+import { isMember } from "@/lib/cgs";
 import { titleProblem } from "@/lib/form-rules";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
-import { isMember } from "@/lib/cgs";
 import { activityIndexed } from "@/lib/hypercerts/queries";
 import { sdkContext, type WriteFailure, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import { getDid } from "@/lib/identity";

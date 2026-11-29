@@ -23,21 +23,10 @@ const ORG_PDS = "https://org-pds.example";
 const CURRENT_CID = "bafyreicuwa5tbxixg3bh5r32w7kve4r4cuzdg6xtf5zqr3ovhm7m7psm44";
 const NEW = { displayName: "New", description: "" };
 
-// The organization's DID document, resolved through the OAuth client.
-vi.mock("@/lib/auth/oauth-client", () => ({
-  getOAuthClient: async () => ({
-    identityResolver: {
-      resolve: async () => ({
-        didDoc: {
-          id: org,
-          service: [
-            { id: "#atproto_pds", type: "AtprotoPersonalDataServer", serviceEndpoint: ORG_PDS },
-          ],
-        },
-      }),
-    },
-    fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init),
-  }),
+// The organization's PDS address, resolved through the cached identity helper.
+vi.mock("@/lib/identity", () => ({
+  getPdsUrl: async () => ORG_PDS,
+  safeFetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init),
 }));
 
 const storedProfile = (did: string) => ({

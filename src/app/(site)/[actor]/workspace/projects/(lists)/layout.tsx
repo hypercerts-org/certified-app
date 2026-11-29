@@ -1,7 +1,7 @@
-import { workspaceHref } from "@/components/cards";
 import { NewWorkButton } from "@/components/new-work-button";
 import { WorkspaceTabbedLayout, type WorkspaceTabSpec } from "@/components/workspace-section-head";
 import { getWork } from "@/lib/hypercerts/queries";
+import { workspaceHref } from "@/lib/routes";
 
 // Workspace → Projects and activities: the account's projects, and its
 // activities, each a tab under the section's head (as Badges and

@@ -6,7 +6,6 @@ import { Badge, Button, IdentityRow, Text } from "@hypercerts-org/ui-react";
 import { ListChecks, ThumbsUp } from "lucide-react";
 import type { ReactNode } from "react";
 import { identityOf } from "@/components/actor";
-import { actorHref } from "@/components/cards";
 import { Empty } from "@/components/empty";
 import {
   EndorsementVisibilityButton,
@@ -16,8 +15,10 @@ import {
 } from "@/components/endorsement-controls";
 import { PeopleListSkeleton } from "@/components/people-list";
 import { ListGroups } from "@/components/profile-lists";
+import { endorsementLine, nameOf } from "@/lib/format";
 import type { PeoplePage } from "@/lib/hypercerts/queries";
-import { endorsementLine, type ListCard, nameOf, type PersonRow } from "@/lib/hypercerts/views";
+import type { ListCard, PersonRow } from "@/lib/hypercerts/views";
+import { actorHref } from "@/lib/routes";
 
 function Row({ row, action }: { row: PersonRow; action: ReactNode }) {
   const { actor } = row;

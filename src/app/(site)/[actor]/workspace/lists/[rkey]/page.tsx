@@ -3,7 +3,6 @@ import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { workspaceHref } from "@/components/cards";
 import { IntentLink } from "@/components/intent-link";
 import { AddItemsDialog, DeleteListDialog, EditListDialog } from "@/components/list-dialogs";
 import { ListItemsSkeleton } from "@/components/list-items";
@@ -12,6 +11,7 @@ import { PageTitle } from "@/components/page-title";
 import { workspaceDid } from "@/components/workspace-access";
 import { getList, getListItems } from "@/lib/hypercerts/queries";
 import { LIST_KINDS } from "@/lib/lists";
+import { workspaceHref } from "@/lib/routes";
 import { isRkey } from "@/lib/validate";
 
 export const metadata: Metadata = { title: "List", robots: { index: false } };

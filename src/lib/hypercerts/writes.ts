@@ -4,7 +4,6 @@
 // SDK ships its full update/delete layer, these bodies will be removed.
 import "server-only";
 
-import { extractPdsUrl } from "@atproto/did";
 import {
   Client,
   currentDatetimeString,
@@ -18,8 +17,8 @@ import { cidForLex } from "@atproto/lex-cbor";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app as cgsLexicons } from "@hypercerts-org/certified-group-service";
 import { app, org } from "@hypercerts-org/lexicon";
-import { getOAuthClient } from "@/lib/auth/oauth-client";
 import { canEdit, cgsCall } from "@/lib/cgs";
+import { getPdsUrl, safeFetch } from "@/lib/identity";
 import { isListType } from "@/lib/lists";
 import { logError } from "@/lib/log";
 import { avatarUrl, ENDORSEMENT_BADGE_TYPE, imageUrl, PLAIN_ENDORSEMENT } from "./views";
@@ -127,9 +126,7 @@ export function ownRepository(session: OAuthSession): Repository {
 
 /** Unauthenticated PDS client for reading `did`'s public records (SSRF-safe). */
 async function pdsClientFor(did: string): Promise<Client> {
-  const oauthClient = await getOAuthClient();
-  const { didDoc } = await oauthClient.identityResolver.resolve(did);
-  return new Client({ service: extractPdsUrl(didDoc), fetch: oauthClient.fetch });
+  return new Client({ service: await getPdsUrl(did), fetch: safeFetch });
 }
 
 /**

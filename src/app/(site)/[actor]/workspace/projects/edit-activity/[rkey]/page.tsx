@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActivityForm } from "@/components/activity-form";
-import { activityHref, workspaceHref } from "@/components/cards";
 import { PageHeader } from "@/components/page-title";
 import { RecordEditor } from "@/components/record-editor";
 import { RecordFormSkeleton } from "@/components/record-form";
 import { workspaceDid } from "@/components/workspace-access";
+import { nameOf } from "@/lib/format";
 import { getActor, listSavedPlaces } from "@/lib/hypercerts/queries";
 import { activityForEditing } from "@/lib/hypercerts/record-drafts";
-import { nameOf } from "@/lib/hypercerts/views";
+import { activityHref, workspaceHref } from "@/lib/routes";
 import { isRkey } from "@/lib/validate";
 
 export const metadata: Metadata = { title: "Edit activity", robots: { index: false } };

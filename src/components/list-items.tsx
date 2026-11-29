@@ -7,10 +7,11 @@ import { Avatar, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { ArrowRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { ActorHandle, ActorName, avatarOf, identityOf } from "@/components/actor";
-import { actorHref, skeletonSlots } from "@/components/cards";
+import { skeletonSlots } from "@/components/cards";
 import { IntentLink } from "@/components/intent-link";
 import { ActivityRow, ProjectRow } from "@/components/records";
 import type { ListItem } from "@/lib/hypercerts/views";
+import { actorHref } from "@/lib/routes";
 
 /** One item's content (no row of its own: the caller adds the row and a checkbox). */
 export function ListItemContent({ item }: { item: ListItem }) {

@@ -1,11 +1,11 @@
 import { Skeleton, Text } from "@hypercerts-org/ui-react";
 import { notFound, redirect, unstable_rethrow } from "next/navigation";
 import { cache, type ReactNode } from "react";
-import { workspaceHref } from "@/components/cards";
 import { SignInAgain } from "@/components/sign-out-form";
 import { getUser, SessionUnavailableError } from "@/lib/auth/dal";
 import { logError } from "@/lib/log";
 import { getMemberships } from "@/lib/memberships";
+import { workspaceHref } from "@/lib/routes";
 import { isDid, signInHref } from "@/lib/validate";
 
 // Who may open a workspace: your own, or an organization's you belong to.

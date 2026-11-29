@@ -1,27 +1,14 @@
 import { Heading, IdentityLink, IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { Folder } from "lucide-react";
 import type { ReactNode } from "react";
-import { ActorHandle, actorHref, identityOf } from "@/components/actor";
+import { ActorHandle, identityOf } from "@/components/actor";
 import { IntentLink } from "@/components/intent-link";
 import { activityMeta, projectMeta } from "@/components/records";
 import type { ActivityCard, ActorCard, ProjectCard } from "@/lib/hypercerts/views";
-import { activityHref, projectHref } from "@/lib/routes";
+import { activityHref, actorHref, projectHref } from "@/lib/routes";
 
 // Presentational cards. They render the same on the server (first page) and on
 // the client (pages loaded later), so they take only plain view models.
-
-// An account's profile address lives with the account components; pure route
-// helpers live in src/lib/routes.ts so Server Actions don't import UI modules.
-export { actorHref } from "@/components/actor";
-export {
-  activityHref,
-  badgeHref,
-  projectHref,
-  WORKSPACE_OVERVIEW_PATH,
-  WORKSPACE_PATH,
-  workspaceHref,
-  workspaceSection,
-} from "@/lib/routes";
 
 /**
  * A project as a card: its picture (or a folder), its title, its short

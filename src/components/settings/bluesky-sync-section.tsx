@@ -14,7 +14,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ActorName, avatarOf } from "@/components/actor";
 import { StatRow } from "@/components/stat-row";
-import { type ActorCard, nameOf } from "@/lib/hypercerts/views";
+import { nameOf } from "@/lib/format";
+import type { ActorCard } from "@/lib/hypercerts/views";
 import {
   compareSocialGraph,
   exportCertifiedFollowsToBluesky,

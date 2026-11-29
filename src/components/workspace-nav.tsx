@@ -6,9 +6,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, type ReactNode, use, useMemo, useState } from "react";
 import { LinkPending } from "@/components/link-pending";
-import { safeDecodePathname } from "@/lib/validate";
 import { PageTitle } from "@/components/page-title";
 import { WORKSPACE_SECTIONS } from "@/components/workspace-sections";
+import { safeDecodePathname } from "@/lib/validate";
 
 // The workspace's sections below 64rem, where the app sidebar (which lists
 // them from 64rem) gives way to the top bar and, on phones, the tab bar. The

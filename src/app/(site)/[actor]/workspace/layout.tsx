@@ -1,8 +1,8 @@
 import { Suspense } from "react";
-import { workspaceHref } from "@/components/cards";
 import { UnclaimedBadgesPill } from "@/components/unclaimed-badges-pill";
 import { WorkspaceAccess, WorkspaceContentSkeleton } from "@/components/workspace-access";
 import { WorkspaceNav, WorkspaceNavProvider, WorkspaceNavView } from "@/components/workspace-nav";
+import { workspaceHref } from "@/lib/routes";
 import { isDid } from "@/lib/validate";
 
 // Keep the App Shell static so default links never trigger runtime server

@@ -25,8 +25,8 @@ import { actorCards } from "./actors";
 import {
   type AtUri,
   api,
-  chunks,
   type CollectionViewLike,
+  chunks,
   type Did,
   PEOPLE_PAGE,
   publicData,

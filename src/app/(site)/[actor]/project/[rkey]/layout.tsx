@@ -9,7 +9,7 @@ import {
   ProjectTabsSkeleton,
   projectFrom,
 } from "@/components/project-page";
-import { nameOf } from "@/lib/hypercerts/views";
+import { nameOf } from "@/lib/format";
 import { actorSegment } from "@/lib/routes";
 import { pageMetadata, trimMetaDescription } from "@/lib/seo";
 

@@ -5,12 +5,13 @@
 // in Endorsements, not here.
 
 import { IdentityLink } from "@hypercerts-org/ui-react";
-import { actorHref, identityOf } from "@/components/actor";
+import { identityOf } from "@/components/actor";
 import { AwardBadgeDialog, BadgeResponseButtons, NewBadgeDialog } from "@/components/badge-dialogs";
 import { BadgeList, IssuedBadgeList } from "@/components/badges";
 import { IntentLink } from "@/components/intent-link";
 import type { AwardedBadge, IssuedBadge } from "@/lib/hypercerts/queries";
 import type { BadgeCard } from "@/lib/hypercerts/views";
+import { actorHref } from "@/lib/routes";
 
 const RESPONSE_KIND = {
   unanswered: "awaiting",

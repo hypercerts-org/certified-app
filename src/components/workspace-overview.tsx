@@ -35,13 +35,14 @@ import Image from "next/image";
 import Link from "next/link";
 import { type ReactNode, Suspense, useId } from "react";
 import { ActorHandle, avatarOf, identityOf } from "@/components/actor";
-import { actorHref, skeletonSlots, workspaceHref } from "@/components/cards";
+import { skeletonSlots } from "@/components/cards";
 import { Empty } from "@/components/empty";
 import { AddMemberDialog, MemberActions, NewGroupDialog } from "@/components/group-dialogs";
 import { ActivityRow, ProjectRow, RecordRowSkeleton } from "@/components/records";
 import { StatRow } from "@/components/stat-row";
 import { WorkspaceTitle } from "@/components/workspace-nav";
 import { APPS } from "@/lib/apps";
+import { endorsementLine, nameOf } from "@/lib/format";
 import {
   getActor,
   getEndorsements,
@@ -49,9 +50,9 @@ import {
   getRecordCounts,
   listLatestRecords,
 } from "@/lib/hypercerts/queries";
-import { type ActorCard, type ActorDetail, endorsementLine, nameOf } from "@/lib/hypercerts/views";
+import type { ActorCard, ActorDetail } from "@/lib/hypercerts/views";
 import type { Organization } from "@/lib/organizations";
-import { groupSettingsHref } from "@/lib/routes";
+import { actorHref, groupSettingsHref, workspaceHref } from "@/lib/routes";
 
 const LATEST_RECORDS = 4;
 

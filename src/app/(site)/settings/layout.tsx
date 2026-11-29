@@ -2,7 +2,6 @@ import { Button } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
-import { actorHref } from "@/components/cards";
 import { ProfileTabs, ProfileTabsSkeleton } from "@/components/route-tabs";
 import {
   personalSettingsLayoutAccess,
@@ -11,7 +10,7 @@ import {
 import { SettingsHashRedirect } from "@/components/settings/settings-hash-redirect";
 import { SettingsHeader, SettingsHeaderSkeleton } from "@/components/settings/settings-header";
 import { getActor } from "@/lib/hypercerts/queries";
-import { groupSettingsHref } from "@/lib/routes";
+import { actorHref, groupSettingsHref } from "@/lib/routes";
 import { signInHref } from "@/lib/validate";
 
 export const ensureStatic = "shell";

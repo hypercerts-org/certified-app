@@ -2,10 +2,12 @@ import { IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { type LucideIcon, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { identityOf } from "@/components/actor";
-import { actorHref, skeletonSlots } from "@/components/cards";
+import { skeletonSlots } from "@/components/cards";
 import { Empty } from "@/components/empty";
+import { endorsementLine } from "@/lib/format";
 import type { PeoplePage } from "@/lib/hypercerts/queries";
-import { endorsementLine, type PersonRow } from "@/lib/hypercerts/views";
+import type { PersonRow } from "@/lib/hypercerts/views";
+import { actorHref } from "@/lib/routes";
 
 /** One account's row: avatar, name and a line under it; its date and `action` at the end. */
 export function PersonRowItem({ row, action }: { row: PersonRow; action?: ReactNode }) {

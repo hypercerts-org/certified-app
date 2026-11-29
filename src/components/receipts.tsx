@@ -10,12 +10,13 @@
 import { IdentityLink } from "@hypercerts-org/ui-react";
 import { ExternalLink, HandCoins } from "lucide-react";
 import { useCallback } from "react";
-import { actorHref, identityOf } from "@/components/actor";
+import { identityOf } from "@/components/actor";
 import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
 import { LoadMoreFooter } from "@/components/load-more-footer";
 import type { ReceiptFilter, ReceiptRow } from "@/lib/hypercerts/queries";
 import type { ActorCard, Page, ReceiptParty } from "@/lib/hypercerts/views";
+import { actorHref } from "@/lib/routes";
 import { useCursorPages } from "@/lib/use-cursor-pages";
 
 /** What a ledger leaves out: what every row would repeat (a project's page: to and for). */

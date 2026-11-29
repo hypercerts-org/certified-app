@@ -3,7 +3,6 @@ import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { identityOf } from "@/components/actor";
-import { actorHref, workspaceHref } from "@/components/cards";
 import { ImportAsGroupSection } from "@/components/settings/import-as-group-section";
 import { requirePersonalPage, SettingsRowsSkeleton } from "@/components/settings/settings-access";
 import {
@@ -17,7 +16,7 @@ import { getActor } from "@/lib/hypercerts/queries";
 import { logError } from "@/lib/log";
 import { getMemberships } from "@/lib/memberships";
 import { toOrganizations } from "@/lib/organizations";
-import { groupSettingsHref } from "@/lib/routes";
+import { actorHref, groupSettingsHref, workspaceHref } from "@/lib/routes";
 
 export const metadata: Metadata = { title: "Groups" };
 

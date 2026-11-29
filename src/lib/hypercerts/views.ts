@@ -4,8 +4,10 @@
 // awkward to pass across the server/client boundary. Pages and tiles only see
 // these shapes, so swapping the data source (@hypercerts-org/api today, the
 // Hypercerts SDK later) does not touch any component.
+import "server-only";
 
 import type { app, org } from "@hypercerts-org/api";
+import { humanize } from "@/lib/format";
 import { type RichText, richTextOf } from "@/lib/rich-text";
 import { safeUrl } from "@/lib/safe-url";
 
@@ -304,12 +306,6 @@ type AnyActorView = ActorView | CollectionActorView;
  * An account's name, as every page shows it. One without a Certified profile
  * has only its DID for a name: its handle reads better.
  */
-export function nameOf(
-  actor: Pick<ActorCard, "handle" | "displayName"> & { did?: string },
-): string {
-  return actor.displayName === actor.did && actor.handle ? `@${actor.handle}` : actor.displayName;
-}
-
 export function toActorCard(actor: AnyActorView | ContributorActorView): ActorCard {
   const profile = actor.profile?.record;
   const rawHandle = "handle" in actor ? asString(actor.handle) : null;
@@ -733,13 +729,6 @@ export type ListItem =
  * The line under an endorsement's account, the same wherever one is listed:
  * what kind of endorsement it is (its badge's title), then the endorser's note.
  */
-export function endorsementLine(row: {
-  badge?: string | null;
-  note: string | null;
-}): string | undefined {
-  return [row.badge, row.note].filter(Boolean).join(" · ") || undefined;
-}
-
 // Funding receipts ------------------------------------------------------------
 //
 // A payment from a sender to a recipient (org.hypercerts.funding.receipt),
@@ -1149,12 +1138,6 @@ export type Attachment = {
 const numberFormat = new Intl.NumberFormat("en", { maximumFractionDigits: 6 });
 
 /** "items_described", "forest-area" → "Items described", "Forest area". */
-export function humanize(token: string): string {
-  const plain = token.trim().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
-  if (!plain) return plain;
-  return /[A-Z]/.test(plain) ? plain : plain[0].toUpperCase() + plain.slice(1);
-}
-
 /** A numeric string grouped for reading ("1250.5" → "1,250.5"); anything else as written. */
 function formatValue(value: string): string {
   const text = value.trim();

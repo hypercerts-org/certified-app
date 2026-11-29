@@ -1,7 +1,6 @@
 import { Skeleton } from "@hypercerts-org/ui-react";
 import Link from "next/link";
 import { Suspense } from "react";
-import { workspaceHref } from "@/components/cards";
 import { HelpMenu } from "@/components/help-menu";
 import { SidebarGroup, SidebarRows } from "@/components/sidebar-nav";
 import { getAccount, getNavigationIdentity, SignedIn } from "@/components/site-header";
@@ -9,7 +8,7 @@ import { SidebarAccountMenu } from "@/components/site-nav";
 import { SidebarSearch } from "@/components/site-search";
 import { UnclaimedBadgesPill } from "@/components/unclaimed-badges-pill";
 import { Wordmark } from "@/components/wordmark";
-import { groupSettingsHref } from "@/lib/routes";
+import { groupSettingsHref, workspaceHref } from "@/lib/routes";
 
 // The app's navigation from 64rem, after the staging redesign: a sidebar on
 // the left, full height, in place of the top bar (site-header.tsx), which

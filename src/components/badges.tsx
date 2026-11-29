@@ -9,12 +9,12 @@
 import { Badge, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { Award, ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
-import { actorHref, identityOf } from "@/components/actor";
-import { badgeHref, skeletonSlots } from "@/components/cards";
+import { identityOf } from "@/components/actor";
+import { skeletonSlots } from "@/components/cards";
 import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
-import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/route-tabs";
 import { ProjectRow, RecordRowSkeleton } from "@/components/records";
+import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/route-tabs";
 import { formatCount } from "@/lib/format";
 import {
   getAcceptedBadgeCount,
@@ -30,6 +30,7 @@ import {
 } from "@/lib/hypercerts/queries";
 import type { BadgeCard } from "@/lib/hypercerts/views";
 import { profileActor } from "@/lib/profile-route";
+import { actorHref, badgeHref } from "@/lib/routes";
 
 /** A badge's icon, or a generic one. `large` on the badge's own page. */
 export function BadgeIcon({

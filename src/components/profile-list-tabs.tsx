@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { FollowingLists } from "@/components/follow-lists";
 import { PeopleList, PeopleListSkeleton } from "@/components/people-list";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/route-tabs";
+import { formatCount } from "@/lib/format";
 import {
   getEndorsements,
   getFollowCounts,
@@ -10,7 +11,6 @@ import {
   listFollows,
   listProjectsFollowed,
 } from "@/lib/hypercerts/queries";
-import { formatCount } from "@/lib/format";
 import { profileActor } from "@/lib/profile-route";
 
 /** A sub-tab's count, as the Badges tabs show theirs; none when there are none. */

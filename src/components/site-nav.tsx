@@ -35,14 +35,19 @@ import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { type ActorLike, ActorName, avatarOf } from "@/components/actor";
-import { actorHref, WORKSPACE_PATH, workspaceHref, workspaceSection } from "@/components/cards";
 import { LinkPending } from "@/components/link-pending";
 import { SignInButton } from "@/components/sign-in-button";
 import { SignOutForm } from "@/components/sign-out-form";
 import { switchActingAs } from "@/lib/acting-as-actions";
-import { nameOf } from "@/lib/hypercerts/views";
+import { nameOf } from "@/lib/format";
 import { myOrganizationsQuery, queryKeys } from "@/lib/query-keys";
-import { groupSettingsHref } from "@/lib/routes";
+import {
+  actorHref,
+  groupSettingsHref,
+  WORKSPACE_PATH,
+  workspaceHref,
+  workspaceSection,
+} from "@/lib/routes";
 import { safeDecodePathname } from "@/lib/validate";
 
 const NewGroupDialog = dynamic(() =>

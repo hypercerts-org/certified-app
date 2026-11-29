@@ -3,7 +3,6 @@ import type { OAuthSession } from "@atproto/oauth-client-node";
 import { Button, Text } from "@hypercerts-org/ui-react";
 import { notFound, redirect, unstable_rethrow } from "next/navigation";
 import { cache, type ReactNode } from "react";
-import { actorHref } from "@/components/cards";
 import { PageHeader } from "@/components/page-title";
 import { SignInAgain } from "@/components/sign-out-form";
 import { CERTIFIED_PDS_URL } from "@/lib/auth/config";
@@ -14,8 +13,8 @@ import {
   type Membership,
   type OwnershipTransferStatus,
 } from "@/lib/cgs";
+import { nameOf } from "@/lib/format";
 import { getActor } from "@/lib/hypercerts/queries";
-import { nameOf } from "@/lib/hypercerts/views";
 import { getDid, getHandle } from "@/lib/identity";
 import { logError } from "@/lib/log";
 import { getGroupMembers, getMemberships } from "@/lib/memberships";
@@ -25,7 +24,7 @@ import {
   ROLE_LABEL,
   ROLE_ORDER,
 } from "@/lib/organizations";
-import { groupSettingsHref } from "@/lib/routes";
+import { actorHref, groupSettingsHref } from "@/lib/routes";
 import { isDid, signInHref } from "@/lib/validate";
 import { SettingsRowsSkeleton, SettingsSection } from "./settings-frame";
 

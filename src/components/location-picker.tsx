@@ -20,13 +20,13 @@ import {
   SegmentedControl,
   Text,
 } from "@hypercerts-org/ui-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MapPin, Pencil, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { LocationMap } from "@/components/location-map";
 import type { SavedPlace } from "@/lib/hypercerts/queries";
 import { LOCATION_NAME_MAX, type LocationChoice, type Point } from "@/lib/location-choice";
-import { type PlaceHit, placeSearchQuery } from "@/lib/query-keys";
+import { type PlaceHit, placeNameQuery, placeSearchQuery } from "@/lib/query-keys";
 import { useSettled } from "@/lib/use-settled";
 
 /** How long typing must pause before a search, in milliseconds. */
@@ -213,10 +213,11 @@ function NewPlace({
   onPoint: (point: Point) => void;
   onName: (name: string) => void;
 }) {
+  const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [naming, setNaming] = useState(false);
-  const dropAbortRef = useRef<AbortController | null>(null);
+  const dropSeqRef = useRef(0);
 
   const settled = useSettled(query.trim(), SEARCH_PAUSE);
   const canSearch = settled.length >= 3;
@@ -227,39 +228,32 @@ function NewPlace({
       ? "Places can't be searched right now. Click the map instead."
       : null;
 
-  useEffect(() => () => dropAbortRef.current?.abort(), []);
-
   const choose = (hit: PlaceHit) => {
+    dropSeqRef.current += 1;
+    setNaming(false);
     onPoint({ lat: hit.lat, lng: hit.lng });
     onName(hit.name.slice(0, LOCATION_NAME_MAX));
     setQuery(hit.name);
     setOpen(false);
   };
 
-  // A dropped pin is named after what is there; rapid clicks abort stale lookups.
+  // A dropped pin is named after what is there; rapid clicks supersede stale lookups.
   const drop = async (at: Point) => {
-    dropAbortRef.current?.abort();
-    const controller = new AbortController();
-    dropAbortRef.current = controller;
+    const seq = ++dropSeqRef.current;
     const next = { lat: round(at.lat), lng: round(at.lng) };
     onPoint(next);
     setNaming(true);
     try {
-      const response = await fetch(
-        `/api/places?${new URLSearchParams({ lat: String(next.lat), lng: String(next.lng) })}`,
-        { signal: controller.signal },
-      );
-      const body = response.ok ? ((await response.json()) as { name: string | null }) : null;
-      if (!controller.signal.aborted) {
-        onName((body?.name ?? `${next.lat}, ${next.lng}`).slice(0, LOCATION_NAME_MAX));
+      const resolved = await queryClient.fetchQuery(placeNameQuery(next.lat, next.lng));
+      if (dropSeqRef.current === seq) {
+        onName((resolved ?? `${next.lat}, ${next.lng}`).slice(0, LOCATION_NAME_MAX));
       }
     } catch {
-      if (!controller.signal.aborted) {
+      if (dropSeqRef.current === seq) {
         onName(`${next.lat}, ${next.lng}`.slice(0, LOCATION_NAME_MAX));
       }
     } finally {
-      if (dropAbortRef.current === controller) {
-        dropAbortRef.current = null;
+      if (dropSeqRef.current === seq) {
         setNaming(false);
       }
     }

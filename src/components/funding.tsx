@@ -4,8 +4,8 @@
 import { Skeleton, Text } from "@hypercerts-org/ui-react";
 import { Suspense } from "react";
 import { skeletonSlots } from "@/components/cards";
-import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/route-tabs";
 import { Ledger, type LedgerOmit } from "@/components/receipts";
+import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/route-tabs";
 import { formatCount } from "@/lib/format";
 import { getFundingSummary, listReceiptsPage, type ReceiptFilter } from "@/lib/hypercerts/queries";
 import { profileActor } from "@/lib/profile-route";

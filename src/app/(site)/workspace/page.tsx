@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { workspaceHref } from "@/components/cards";
 import { OverviewSkeleton } from "@/components/workspace-overview";
 import { getActingAs } from "@/lib/acting-as";
+import { workspaceHref } from "@/lib/routes";
 import { signInHref } from "@/lib/validate";
 
 export const ensureStatic = "shell";

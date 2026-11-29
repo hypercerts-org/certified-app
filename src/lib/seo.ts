@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
+import { nameOf } from "@/lib/format";
 import type { ActivityCard, ActorDetail, BadgeDetail, ProjectDetail } from "@/lib/hypercerts/views";
-import { nameOf } from "@/lib/hypercerts/views";
 import { actorSegment } from "@/lib/routes";
 
 export const SITE_URL = "https://certified.app";

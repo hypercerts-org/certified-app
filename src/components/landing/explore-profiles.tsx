@@ -2,10 +2,10 @@ import { Avatar } from "@hypercerts-org/ui-react";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { ActorName, avatarOf } from "@/components/actor";
-import { actorHref } from "@/components/cards";
 import LpArrow from "@/components/landing/lp-arrow";
 import { getActor } from "@/lib/hypercerts/queries";
 import { logError } from "@/lib/log";
+import { actorHref } from "@/lib/routes";
 
 /** Three profiles from the founding community, as on staging. */
 const FEATURED = [

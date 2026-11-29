@@ -14,10 +14,10 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense, useId } from "react";
-import { WORKSPACE_OVERVIEW_PATH } from "@/components/cards";
 import { LinkPending } from "@/components/link-pending";
-import { safeDecodePathname } from "@/lib/validate";
 import { WORKSPACE_SECTIONS } from "@/components/workspace-sections";
+import { WORKSPACE_OVERVIEW_PATH } from "@/lib/routes";
+import { safeDecodePathname } from "@/lib/validate";
 
 // The sidebar's pieces, after the staging redesign: the search, then the
 // app's pages in groups (Workspace, Network, Ecosystem), with Help and

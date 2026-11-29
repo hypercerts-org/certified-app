@@ -30,7 +30,6 @@ import {
   ProfileFeedSkeleton,
   RecordText,
 } from "@/components/profile-feed";
-import { fetchJson } from "@/lib/query-keys";
 import {
   DEFAULT_ORG_QUALITY,
   FEED_KIND_GROUPS,
@@ -43,7 +42,9 @@ import {
   ORG_QUALITY_TIERS,
   type OrgQualityTier,
 } from "@/lib/feed-grouping";
-import { type ActorCard, nameOf, type Page } from "@/lib/hypercerts/views";
+import { nameOf } from "@/lib/format";
+import type { ActorCard, Page } from "@/lib/hypercerts/views";
+import { fetchJson, queryKeys } from "@/lib/query-keys";
 import { groupSettingsHref } from "@/lib/routes";
 
 /** Whose feed it is: the signed-in account, or the group it acts as. */
@@ -539,14 +540,13 @@ function FeedList({
   );
 
   const query = useInfiniteQuery<Page<NetworkFeedEntry>, Error>({
-    queryKey: [
-      "network-feed",
+    queryKey: queryKeys.networkFeed(
       viewerDid,
       excludedParam,
       orgQualityParam,
       includeUnrated,
       kindsParam,
-    ],
+    ),
     queryFn: ({ pageParam, signal }) =>
       fetchJson<Page<NetworkFeedEntry>>(buildUrl(pageParam as string | undefined), { signal }),
     initialPageParam: undefined as string | undefined,
@@ -653,8 +653,10 @@ function FeedList({
     );
   }
   return (
-    // Likes for every post that can be liked, fetched in one batch.
+    // Likes for every post that can be liked, fetched in one batch. Keyed by
+    // filter combination so changing filters drops prior batches.
     <LikeScope
+      key={filterKey}
       subjects={grouped.flatMap((item) =>
         item.type === "entry" &&
         (item.entry.kind === "cert.create" ||

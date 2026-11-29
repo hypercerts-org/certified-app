@@ -12,7 +12,7 @@ import { Avatar, AvatarStack, IdentityLink, Skeleton, Text } from "@hypercerts-o
 import { SquareCheckBig } from "lucide-react";
 import { type ReactNode, useCallback } from "react";
 import { avatarOf, identityOf } from "@/components/actor";
-import { activityHref, actorHref, badgeHref, projectHref, skeletonSlots } from "@/components/cards";
+import { skeletonSlots } from "@/components/cards";
 import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
 import { LikeScope, PostLikeButton } from "@/components/like-button";
@@ -20,6 +20,7 @@ import { LoadMoreFooter } from "@/components/load-more-footer";
 import { activityMeta, projectMeta } from "@/components/records";
 import { formatCount } from "@/lib/format";
 import type { ActorCard, FeedLink, FeedRow, FeedTarget, Page } from "@/lib/hypercerts/views";
+import { activityHref, actorHref, badgeHref, projectHref } from "@/lib/routes";
 import { useCursorPages } from "@/lib/use-cursor-pages";
 
 const plural = (n: number, one: string, many: string) =>

@@ -1,12 +1,12 @@
 // A published record's actions on its page: Like, Share, Add to list, Copy
 // Permanent ID for every visitor, plus Edit and Delete for whoever may change
 // it (the account itself, or an organization's admins and owners).
-import { workspaceHref } from "@/components/cards";
 import { RecordMenu } from "@/components/record-menu";
 import { getActingAs } from "@/lib/acting-as";
 import { getActorLikesForSubjects, getLikeCounts } from "@/lib/hypercerts/queries";
 import type { ListKind } from "@/lib/lists";
 import { mayEditAccount } from "@/lib/memberships";
+import { workspaceHref } from "@/lib/routes";
 
 /** Each kind of record this app handles: what it is called, its list kind, where its form is. */
 const KINDS: Record<

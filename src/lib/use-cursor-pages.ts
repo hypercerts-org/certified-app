@@ -3,7 +3,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 
 import type { Page } from "@/lib/hypercerts/views";
-import { fetchJson } from "@/lib/query-keys";
+import { fetchJson, queryKeys } from "@/lib/query-keys";
 
 // Cursor pagination on the client. The first page is the server's: it comes in
 // as `initial`, so when the page is refreshed (after a write, say) the list
@@ -20,7 +20,7 @@ export function useCursorPages<T>(
   revision?: string,
 ) {
   const query = useInfiniteQuery({
-    queryKey: ["pages", pageUrl(""), initial.cursor, revision ?? null],
+    queryKey: queryKeys.cursorPages(pageUrl(""), initial.cursor, revision ?? null),
     queryFn: ({ pageParam, signal }) => fetchJson<Page<T>>(pageUrl(pageParam), { signal }),
     initialPageParam: initial.cursor ?? "",
     getNextPageParam: (last) => last.cursor ?? undefined,

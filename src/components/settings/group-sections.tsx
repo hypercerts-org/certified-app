@@ -8,8 +8,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/action-dialogs";
 import { identityOf } from "@/components/actor";
-import { actorHref } from "@/components/cards";
 import type { OwnershipTransferStatus } from "@/lib/cgs";
+import { nameOf } from "@/lib/format";
 import {
   type AuditEntryView,
   acceptGroupOwnershipTransfer,
@@ -18,8 +18,8 @@ import {
   getGroupAuditLog,
   proposeGroupOwnershipTransfer,
 } from "@/lib/hypercerts/group-actions";
-import { nameOf } from "@/lib/hypercerts/views";
 import { queryKeys } from "@/lib/query-keys";
+import { actorHref } from "@/lib/routes";
 import type { GroupMemberRow } from "./settings-access";
 import { SettingsAction, SettingsGroup, SettingsRow } from "./settings-frame";
 

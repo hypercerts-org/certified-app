@@ -6,12 +6,13 @@
 
 import { Heading, IdentityLink } from "@hypercerts-org/ui-react";
 import { Users } from "lucide-react";
-import { actorHref, identityOf } from "@/components/actor";
+import { identityOf } from "@/components/actor";
 import { Empty } from "@/components/empty";
 import { PeopleList, PeopleRows } from "@/components/people-list";
 import { FollowControl } from "@/components/profile-actions";
 import { ProjectRow } from "@/components/records";
 import type { PeoplePage, ProjectFollowRow } from "@/lib/hypercerts/queries";
+import { actorHref } from "@/lib/routes";
 
 /** The projects an account follows, as rows: each with its author, and Following to unfollow. */
 export function FollowedProjects({
