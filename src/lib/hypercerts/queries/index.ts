@@ -12,7 +12,6 @@ export {
   getActorCards,
   getActorCore,
   getActorPlace,
-  getActorWithHandle,
   getIndexedProfile,
 } from "./actors";
 export {

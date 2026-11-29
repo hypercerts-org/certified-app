@@ -4,7 +4,7 @@ import {
   exploreAccounts,
   exploreActivities,
   exploreProjects,
-  getActorWithHandle,
+  getActorCore,
 } from "@/lib/hypercerts/queries";
 import { nameOf } from "@/lib/hypercerts/views";
 import { logError } from "@/lib/log";
@@ -92,7 +92,7 @@ async function searchActors(q: string, limit: number): Promise<SearchActorHit[]>
   const cleaned = q.replace(/^@/, "").trim();
   const [direct, certifiedPage, bsky] = await Promise.all([
     isDid(cleaned) || isHandle(cleaned)
-      ? getActorWithHandle(cleaned).catch((err) => {
+      ? getActorCore(cleaned).catch((err) => {
           logError("[search] direct actor lookup failed", err);
           return null;
         })

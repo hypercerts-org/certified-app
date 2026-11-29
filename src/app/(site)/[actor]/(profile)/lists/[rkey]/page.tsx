@@ -7,7 +7,7 @@ import { Suspense } from "react";
 import { IntentLink } from "@/components/intent-link";
 import { ListItemList } from "@/components/list-item-list";
 import { ListItemsSkeleton } from "@/components/list-items";
-import { getActorWithHandle, getList, getListItems } from "@/lib/hypercerts/queries";
+import { getActorCore, getList, getListItems } from "@/lib/hypercerts/queries";
 import { nameOf } from "@/lib/hypercerts/views";
 import { profileActor } from "@/lib/profile-route";
 import { pageMetadata, trimMetaDescription } from "@/lib/seo";
@@ -19,7 +19,7 @@ export async function generateMetadata({
   // The title needs the checked handle: on each visit, not in the cached page.
   await connection();
   const { actor: id, rkey } = await params;
-  const actor = await getActorWithHandle(decodeURIComponent(id));
+  const actor = await getActorCore(decodeURIComponent(id));
   const list = actor && isRkey(rkey) ? await getList(actor.did, rkey) : null;
   if (!actor || !list) return { title: "Not found", robots: { index: false } };
   const owner = nameOf(actor);

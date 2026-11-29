@@ -80,21 +80,9 @@ export async function getActorPlace(did: string): Promise<Place | null> {
 }
 
 /**
- * The account with its verified handle, skipping geocoding (`getActorPlace`).
- * Prefer this over `getActor()` whenever `place` is not displayed (metadata,
- * search, headers, settings, forms).
- */
-export async function getActorWithHandle(actor: string): Promise<ActorDetail | null> {
-  const core = await getActorCore(actor);
-  if (!core) return null;
-  const handle = core.handle ?? (await getHandle(core.did));
-  return handle === core.handle ? core : { ...core, handle };
-}
-
-/**
  * The account in full: getActorCore with its verified handle and its place.
  * Only call when `place` is actually needed (e.g. profile edit forms); every
- * other caller should use `getActorCore` or `getActorWithHandle`.
+ * other caller should use `getActorCore`.
  */
 export async function getActor(actor: string): Promise<ActorDetail | null> {
   const core = await getActorCore(actor);

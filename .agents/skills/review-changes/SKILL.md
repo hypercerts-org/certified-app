@@ -246,7 +246,7 @@ Before judging a Next.js API, read its guide in
   `window.history.replaceState(null, "", url)`, not `router.replace`.
 - C11. Headers, layouts, metadata (`profileTabMetadata`), and non-location
   views never call `getActor()` (which also geocodes an organization's place):
-  use `getActorCore()` (and `getActorWithHandle()` for metadata/search),
+  use `getActorCore()`,
   stream slow/per-viewer pieces behind `await connection()` and static
   fallbacks (`VisitorActions`, `RecordActionsFallback`, `RouteTabs`), and
   start independent queries in parallel (`Promise.all`). Do not replace
