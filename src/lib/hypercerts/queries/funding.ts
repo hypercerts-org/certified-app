@@ -166,21 +166,15 @@ export async function hasRecordFunding(uri: string): Promise<boolean> {
   return receipts.length > 0;
 }
 
-/** Whether an account received, gave or confirmed any funding: its profile's Funding tab. */
-export async function hasFunding(
-  did: string,
-): Promise<{ received: boolean; given: boolean; confirmed: boolean }> {
+/** Whether account `did` has received any funding receipts (1 call, for the profile rail). */
+export async function hasReceivedFunding(did: string): Promise<boolean> {
   "use cache";
   publicData(tags.funding(did));
 
-  const [received, given, confirmed] = await Promise.all([
-    api.call(org.hypercerts.funding.listReceipts, { to: [did], limit: 1 }, read()),
-    api.call(org.hypercerts.funding.listReceipts, { from: [did], limit: 1 }, read()),
-    api.call(org.hypercerts.funding.listReceipts, { authors: [did as Did], limit: 1 }, read()),
-  ]);
-  return {
-    received: received.receipts.length > 0,
-    given: given.receipts.length > 0,
-    confirmed: confirmed.receipts.length > 0,
-  };
+  const { receipts } = await api.call(
+    org.hypercerts.funding.listReceipts,
+    { to: [did], limit: 1 },
+    read(),
+  );
+  return receipts.length > 0;
 }

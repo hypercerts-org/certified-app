@@ -54,7 +54,7 @@ export {
 } from "./explore";
 export {
   getFundingSummary,
-  hasFunding,
+  hasReceivedFunding,
   hasRecordFunding,
   listReceiptsPage,
   type ReceiptFilter,
@@ -105,6 +105,7 @@ export {
   type Count,
   getActivityContributors,
   getActivityRecord,
+  getListCount,
   getNetworkCounts,
   getProjectPlace,
   getProjectRecord,

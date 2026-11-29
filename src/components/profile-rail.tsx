@@ -16,8 +16,8 @@ import {
   getFundingSummary,
   getGivenEndorsementCount,
   getIssuedBadgeCount,
-  getRecordCounts,
-  hasFunding,
+  getListCount,
+  hasReceivedFunding,
 } from "@/lib/hypercerts/queries";
 import type { ActorDetail } from "@/lib/hypercerts/views";
 
@@ -30,12 +30,12 @@ const countLabel = (count: number, more: boolean) => `${formatCount(count)}${mor
  */
 async function Figures({ did, base }: { did: string; base: string }) {
   await connection(); // per visit: not in the cached page (profile layout)
-  const [endorsed, acceptedCount, issued, records, { received }] = await Promise.all([
+  const [endorsed, acceptedCount, issued, lists, received] = await Promise.all([
     getGivenEndorsementCount(did),
     getAcceptedBadgeCount(did),
     getIssuedBadgeCount(did),
-    getRecordCounts(did),
-    hasFunding(did),
+    getListCount(did),
+    hasReceivedFunding(did),
   ]);
   const stats: Stat[] = [];
   if (endorsed.count > 0) {
@@ -55,10 +55,10 @@ async function Figures({ did, base }: { did: string; base: string }) {
       href: `${base}/badges/issued`,
     });
   }
-  if (records.lists.value > 0) {
+  if (lists.value > 0) {
     stats.push({
       label: "Lists",
-      value: countLabel(records.lists.value, records.lists.capped),
+      value: countLabel(lists.value, lists.capped),
       href: `${base}/lists`,
     });
   }

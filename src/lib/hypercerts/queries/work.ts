@@ -221,19 +221,24 @@ async function countPages(
 
 export type RecordCounts = { activities: Count; projects: Count; lists: Count };
 
+/** Count of curated lists published by `did` (1 call, for the profile rail). */
+export async function getListCount(did: string): Promise<Count> {
+  "use cache";
+  publicData(tags.projects(did));
+
+  const page = await api.call(
+    org.hypercerts.collection.listCollections,
+    { authors: [did as Did], types: LIST_TYPES, includeTotal: true, limit: 1 },
+    read(),
+  );
+  return { value: page.totalCount ?? page.collections.length, capped: false };
+}
+
 export async function getRecordCounts(did: string): Promise<RecordCounts> {
   "use cache";
   publicData(tags.activities(did));
   cacheTag(tags.projects(did));
 
-  const collections = async (types: string[]): Promise<Count> => {
-    const page = await api.call(
-      org.hypercerts.collection.listCollections,
-      { authors: [did as Did], types, includeTotal: true, limit: 1 },
-      read(),
-    );
-    return { value: page.totalCount ?? page.collections.length, capped: false };
-  };
   const [activities, projects, lists] = await Promise.all([
     api
       .call(
@@ -242,8 +247,16 @@ export async function getRecordCounts(did: string): Promise<RecordCounts> {
         read(),
       )
       .then((page): Count => ({ value: page.totalCount ?? page.activities.length, capped: false })),
-    collections(["project"]),
-    collections(LIST_TYPES),
+    api
+      .call(
+        org.hypercerts.collection.listCollections,
+        { authors: [did as Did], types: ["project"], includeTotal: true, limit: 1 },
+        read(),
+      )
+      .then(
+        (page): Count => ({ value: page.totalCount ?? page.collections.length, capped: false }),
+      ),
+    getListCount(did),
   ]);
   return { activities, projects, lists };
 }

@@ -32,6 +32,28 @@ async function fetchActor(did: Did) {
 }
 
 /**
+ * Resolves a lowercased handle to its DID via the API's indexed profile first,
+ * falling back to direct ATProto resolution for unindexed accounts. Cached for
+ * hours (unlike 60s profile data) so handle visits don't repeat a 2-step
+ * waterfall every minute; invalidated on handle changes via `tags.handle` and
+ * `tags.identity`.
+ */
+async function resolveHandleToDid(handle: string): Promise<Did | null> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(tags.handle(handle));
+
+  const profile = await api.xrpcSafe(app.certified.actor.getProfile, {
+    params: { actor: handle as l.AtIdentifierString },
+    ...read(),
+  });
+  if (!profile.success && !notFound(profile)) throw profile;
+  const did = profile.success ? profile.body.profile.did : ((await getDid(handle)) as Did | null);
+  if (did) cacheTag(tags.identity(did));
+  return did;
+}
+
+/**
  * An account as the API has it: its profile and organization records, read
  * via `getActor` (with best-effort handle from the API's resolver). Geocoded
  * places are fetched separately via `getActorPlace`.
@@ -51,14 +73,9 @@ export async function getActor(actor: string): Promise<ActorDetail | null> {
     return (await fetchActor(actor as Did)).detail;
   }
 
-  // getActor requires a DID; resolve handles via the API's indexed profile
-  // first, falling back to direct ATProto resolution for unindexed accounts.
-  const profile = await api.xrpcSafe(app.certified.actor.getProfile, {
-    params: { actor: actor as l.AtIdentifierString },
-    ...read(),
-  });
-  if (!profile.success && !notFound(profile)) throw profile;
-  const did = profile.success ? profile.body.profile.did : ((await getDid(actor)) as Did | null);
+  // getActor requires a DID; reuse the hours-cached handle → DID lookup so
+  // 60s profile revalidations and edits pay only 1 API call instead of 2.
+  const did = await resolveHandleToDid(actor.toLowerCase());
   if (!did) return null;
   // Always tag by DID so a profile save (which expires tags.actor(did)) clears
   // pages opened by handle too.
@@ -95,12 +112,13 @@ export async function getIndexedProfile(did: string): Promise<ProfileVersion | n
 
 /**
  * The DID a route's account segment names: itself when it is one; for a
- * handle, from the API's lookup (`getActor`), without checking the handle
- * both ways. For record pages, whose records are found by DID.
+ * handle, from the hours-cached handle → DID lookup without fetching the full
+ * actor projection. For record pages, whose records are found by DID.
  */
 export async function didOfSegment(segment: string): Promise<string | null> {
   if (isDidParam(segment)) return segment;
-  return (await getActor(segment))?.did ?? null;
+  if (!l.isHandleString(segment)) return null;
+  return resolveHandleToDid(segment.toLowerCase());
 }
 
 /**
