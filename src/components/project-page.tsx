@@ -21,8 +21,8 @@ import { getActingAs } from "@/lib/acting-as";
 import {
   didOfSegment,
   getEntityFollow,
-  getPlace,
-  getProjectFollowers,
+  getProjectFollowerCount,
+  getProjectPlace,
   getProjectRecord,
 } from "@/lib/hypercerts/queries";
 import { leadOf } from "@/lib/rich-text";
@@ -53,7 +53,7 @@ export async function projectFrom(params: ProjectParams) {
 /** "158 followers", beside the author. */
 async function FollowerCount({ uri }: { uri: string }) {
   await connection(); // per visit: not in the cached page
-  const { total } = await getProjectFollowers(uri);
+  const total = await getProjectFollowerCount(uri);
   if (total === 0) return null;
   return (
     <Text as="span" size="body-sm" tone="muted">
@@ -99,16 +99,16 @@ export function ProjectTabsSkeleton() {
 
 /** Where the project is, as a map with its name, when it says. */
 async function ProjectLocation({
-  locationUri,
+  uri,
   title,
   imageUrl,
 }: {
-  locationUri: string;
+  uri: string;
   title: string;
   imageUrl: string | null;
 }) {
   await connection(); // per visit: not in the cached page
-  const place = await getPlace(locationUri);
+  const place = await getProjectPlace(uri);
   if (!place) return null;
   return <LocationCard place={place} who={title} imageUrl={imageUrl} />;
 }
@@ -125,7 +125,7 @@ export async function ProjectRail({ params }: { params: ProjectParams }) {
       {project.locationUri && (
         <TileSlot title="Location" skeleton={null}>
           <ProjectLocation
-            locationUri={project.locationUri}
+            uri={uri}
             title={project.title}
             imageUrl={project.imageUrl ?? project.author.avatarUrl}
           />

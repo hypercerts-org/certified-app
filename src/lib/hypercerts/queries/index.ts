@@ -81,6 +81,7 @@ export {
   getIndexedEntityFollow,
   getIndexedFollow,
   getLikeCounts,
+  getProjectFollowerCount,
   getProjectFollowers,
   listEndorsements,
   listFollows,
@@ -101,6 +102,7 @@ export {
   getActivity,
   getActivityRecord,
   getNetworkCounts,
+  getProjectPlace,
   getProjectRecord,
   getProjectsWith,
   getRecordCounts,
@@ -112,5 +114,6 @@ export {
   type NetworkCounts,
   projectIndexed,
   type RecordCounts,
+  resolveRecordTitles,
   type Work,
 } from "./work";

@@ -7,7 +7,6 @@ import { ProfileFeed, ProfileFeedSkeleton } from "@/components/profile-feed";
 import { getActor, getProfileFeed } from "@/lib/hypercerts/queries";
 import type { ActorCard } from "@/lib/hypercerts/views";
 import { nameOf } from "@/lib/hypercerts/views";
-import { getHandle } from "@/lib/identity";
 import { pageMetadata, trimMetaDescription } from "@/lib/seo";
 
 // The profile's Overview, the left column under the tabs: About (an
@@ -41,11 +40,11 @@ export async function generateMetadata({ params }: PageProps<"/[actor]">): Promi
   });
 }
 
-/** The feed, and its owner's handle for the links in it: both at once. */
+/** The profile's activity feed, streamed in per visit. */
 async function Feed({ owner }: { owner: ActorCard }) {
   await connection(); // per visit: not in the cached page (profile layout)
-  const [initial, handle] = await Promise.all([getProfileFeed(owner.did), getHandle(owner.did)]);
-  return <ProfileFeed owner={{ ...owner, handle }} initial={initial} />;
+  const initial = await getProfileFeed(owner.did);
+  return <ProfileFeed owner={owner} initial={initial} />;
 }
 
 async function Overview({ params }: Pick<PageProps<"/[actor]">, "params">) {
@@ -56,7 +55,7 @@ async function Overview({ params }: Pick<PageProps<"/[actor]">, "params">) {
   const about = actor.profile.description.trim() ? actor.longDescription : null;
   const owner: ActorCard = {
     did: actor.did,
-    handle: null,
+    handle: actor.handle,
     displayName: actor.displayName,
     description: null,
     avatarUrl: actor.avatarUrl,

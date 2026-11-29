@@ -12,7 +12,6 @@ import {
 import { SettingsHashRedirect } from "@/components/settings/settings-hash-redirect";
 import { SettingsHeader, SettingsHeaderSkeleton } from "@/components/settings/settings-header";
 import { getActor } from "@/lib/hypercerts/queries";
-import { getHandle } from "@/lib/identity";
 import { groupSettingsHref } from "@/lib/routes";
 import { signInHref } from "@/lib/validate";
 
@@ -43,7 +42,8 @@ const LEGACY_HASHES: Readonly<Record<string, string>> = {
 };
 
 async function PersonalSettingsHeader({ did }: { did: string }) {
-  const [actor, handle] = await Promise.all([getActor(did).catch(() => null), getHandle(did)]);
+  const actor = await getActor(did).catch(() => null);
+  const handle = actor?.handle ?? null;
   const avatarActor = {
     did,
     handle,

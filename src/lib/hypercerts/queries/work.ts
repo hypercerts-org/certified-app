@@ -13,6 +13,7 @@ import {
   didOf,
   type LatestRecord,
   type Page,
+  type Place,
   type ProjectCard,
   type ProjectDetail,
   toActivityCard,
@@ -24,15 +25,19 @@ import {
   type ActivityView,
   type AtUri,
   api,
-  chunks,
+  collectionOf,
   type Did,
+  fetchActivitiesByUris,
+  fetchCollectionsByUris,
   LIST_TYPES,
   notFound,
+  placeOf,
   publicData,
   read,
   withHandles,
   withHandlesIn,
 } from "./client";
+import { getPlace } from "./locations";
 
 export async function listActivitiesPage(options: {
   author: string;
@@ -73,11 +78,7 @@ export async function listProjectsPage(options: {
   return { items: collections.map(toProjectCard), cursor: cursor ?? null };
 }
 
-/**
- * The project as the API has it: its author's card without a handle (the
- * handle needs outside lookups). A project's page shows this first.
- */
-export async function getProjectRecord(uri: string): Promise<ProjectDetail | null> {
+async function fetchCollectionView(uri: string) {
   "use cache";
   publicData(tags.project(uri));
 
@@ -85,19 +86,67 @@ export async function getProjectRecord(uri: string): Promise<ProjectDetail | nul
     params: { uri: uri as AtUri },
     ...read(),
   });
-  if (result.success) return toProjectDetail(result.body.collection);
+  if (result.success) return result.body.collection;
   if (notFound(result)) return null;
   throw result;
 }
 
-/** The project with its author's verified handle. */
-export async function getProject(uri: string): Promise<ProjectDetail | null> {
+/**
+ * The project as the API has it: its author's card without a handle (the
+ * handle needs outside lookups). A project's page shows this first.
+ */
+export async function getProjectRecord(uri: string): Promise<ProjectDetail | null> {
   "use cache";
   publicData(tags.project(uri));
-  const project = await getProjectRecord(uri);
-  if (!project) return null;
-  const [withHandle] = await withHandlesIn([project], "author");
-  return withHandle;
+  const collection = await fetchCollectionView(uri);
+  return collection ? toProjectDetail(collection) : null;
+}
+
+/**
+ * Where a project is, reusing `getCollection`'s hydrated location record
+ * when available and falling back to `getPlace(uri)` only when the pinned
+ * CID version wasn't hydrated.
+ */
+export async function getProjectPlace(uri: string): Promise<Place | null> {
+  "use cache";
+  publicData(tags.project(uri));
+  const collection = await fetchCollectionView(uri);
+  const hydrated = collection?.location?.record;
+  if (hydrated) return placeOf(hydrated.record, hydrated.did);
+  const fallbackUri = collection?.location?.uri;
+  return fallbackUri ? getPlace(fallbackUri) : null;
+}
+
+/**
+ * Lightweight title + href resolution for project and activity URIs without
+ * hydrating author cards or handles (used by feed target links).
+ */
+export async function resolveRecordTitles(
+  uris: string[],
+): Promise<Map<string, { title: string; href: string }>> {
+  const out = new Map<string, { title: string; href: string }>();
+  if (uris.length === 0) return out;
+  const projectUris = uris.filter((uri) => collectionOf(uri) === "org.hypercerts.collection");
+  const activityUris = uris.filter((uri) => collectionOf(uri) === "org.hypercerts.claim.activity");
+  const [collections, activities] = await Promise.all([
+    fetchCollectionsByUris(projectUris),
+    fetchActivitiesByUris(activityUris),
+  ]);
+  for (const view of collections) {
+    const project = toProjectCard(view);
+    out.set(view.uri, {
+      title: project.title,
+      href: `/${project.authorDid}/project/${project.rkey}`,
+    });
+  }
+  for (const view of activities) {
+    const activity = toActivityCard(view);
+    out.set(view.uri, {
+      title: activity.title,
+      href: `/${didOf(activity.uri)}/activity/${activity.uri.split("/").pop()}`,
+    });
+  }
+  return out;
 }
 
 export async function listProjectActivitiesPage(options: {
@@ -361,12 +410,7 @@ export async function getWork(did: string): Promise<Work> {
   const foreign = [...new Set(projects.items.flatMap((project) => project.activityUris))].filter(
     (uri) => !own.has(uri) && didOf(uri) !== did,
   );
-  const pages = await Promise.all(
-    chunks(foreign).map((batch) =>
-      api.call(org.hypercerts.claim.listActivities, { uris: batch as AtUri[], limit: 100 }, read()),
-    ),
-  );
-  const others = pages.flatMap((page) => page.activities.map(toActivityCard));
+  const others = (await fetchActivitiesByUris(foreign)).map(toActivityCard);
 
   return {
     projects: projects.items,

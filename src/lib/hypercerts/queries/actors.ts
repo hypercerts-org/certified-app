@@ -18,6 +18,13 @@ import {
 } from "../views";
 import { api, chunks, type Did, notFound, placeOf, publicData, read, withHandles } from "./client";
 
+async function fetchActorView(did: Did) {
+  "use cache";
+  publicData(tags.actor(did));
+  const { actor } = await api.call(app.certified.actor.getActor, { actor: did }, read());
+  return actor;
+}
+
 /**
  * An account as the API has it: its profile and organization records, read
  * via `getActor` (with best-effort handle from the API's resolver). Geocoded
@@ -35,12 +42,7 @@ export async function getActor(actor: string): Promise<ActorDetail | null> {
   if (isDid) {
     // getActor always returns a projection (empty sidecars when unindexed), so
     // links from followers and endorsements still reach an account page.
-    const { actor: view } = await api.call(
-      app.certified.actor.getActor,
-      { actor: actor as Did },
-      read(),
-    );
-    return toActorDetail(view);
+    return toActorDetail(await fetchActorView(actor as Did));
   }
 
   // getActor requires a DID; resolve handles via the API's indexed profile
@@ -55,27 +57,19 @@ export async function getActor(actor: string): Promise<ActorDetail | null> {
   // Always tag by DID so a profile save (which expires tags.actor(did)) clears
   // pages opened by handle too.
   cacheTag(tags.actor(did));
-  const { actor: view } = await api.call(app.certified.actor.getActor, { actor: did }, read());
-  return toActorDetail(view);
+  return toActorDetail(await fetchActorView(did));
 }
 
 /**
  * Where an organization is, as a place with a short name: its location
- * record (the organization view carries it), coordinates from a blob when the
- * record keeps them there, and the name from the geocoder.
+ * record (reusing `getActor`'s cached view), coordinates from a blob when
+ * the record keeps them there, and the name from the geocoder.
  */
 export async function getActorPlace(did: string): Promise<Place | null> {
   "use cache";
   publicData(tags.actor(did));
-  const organization = await api.xrpcSafe(app.certified.actor.getOrganization, {
-    params: { actor: did as Did },
-    ...read(),
-  });
-  if (!organization.success) {
-    if (notFound(organization)) return null;
-    throw organization;
-  }
-  const record = organization.body.actor.location?.record;
+  const view = await fetchActorView(did as Did);
+  const record = view.location?.record;
   return record ? placeOf(record, did) : null;
 }
 
@@ -120,12 +114,12 @@ export async function getActorCards(dids: string[]): Promise<ActorCard[]> {
 // together. Unknown DIDs come back with both sidecars null and are omitted.
 export async function actorCards(dids: string[]): Promise<Map<string, ActorCard>> {
   const cards = new Map<string, ActorCard>();
-  for (const batch of chunks(dids)) {
-    const { actors } = await api.call(
-      app.certified.actor.getActors,
-      { actors: batch as Did[] },
-      read(),
-    );
+  const pages = await Promise.all(
+    chunks(dids).map((batch) =>
+      api.call(app.certified.actor.getActors, { actors: batch as Did[] }, read()),
+    ),
+  );
+  for (const { actors } of pages) {
     for (const actor of actors) {
       if (actor.profile || actor.organization) cards.set(actor.did, toActorCard(actor));
     }

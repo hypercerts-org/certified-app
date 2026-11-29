@@ -7,7 +7,6 @@ import { RecordFormSkeleton } from "@/components/record-form";
 import { workspaceDid } from "@/components/workspace-access";
 import { getActor, listSavedPlaces } from "@/lib/hypercerts/queries";
 import { nameOf } from "@/lib/hypercerts/views";
-import { getHandle } from "@/lib/identity";
 
 export const metadata: Metadata = { title: "New activity", robots: { index: false } };
 
@@ -18,16 +17,12 @@ export const metadata: Metadata = { title: "New activity", robots: { index: fals
 async function NewActivity({ params }: { params: Promise<{ actor: string }> }) {
   const did = await workspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
-  const [actor, handle, places] = await Promise.all([
-    getActor(did),
-    getHandle(did),
-    listSavedPlaces(did),
-  ]);
+  const [actor, places] = await Promise.all([getActor(did), listSavedPlaces(did)]);
   return (
     <ActivityForm
       repo={did}
-      self={handle ?? did}
-      selfName={actor?.isOrganization ? nameOf({ ...actor, handle }) : null}
+      self={actor?.handle ?? did}
+      selfName={actor?.isOrganization ? nameOf(actor) : null}
       places={places}
       cancelHref={`${workspaceHref(did)}/projects`}
     />

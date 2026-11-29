@@ -10,11 +10,11 @@ import type { l } from "@atproto/lex";
 import { uploadBlob } from "@hypercerts-org/sdk/blob";
 import { createLocation } from "@hypercerts-org/sdk/location";
 import { updateTag } from "next/cache";
-import { getOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
+import { getOAuthSession } from "@/lib/auth/dal";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import { getIndexedProfile } from "@/lib/hypercerts/queries";
-import { sdkContext, writeTo } from "@/lib/hypercerts/sdk";
+import { sdkContext, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import {
   editableRepository,
   type OrganizationDetails,
@@ -29,7 +29,6 @@ import {
 } from "@/lib/hypercerts/writes";
 import { detectImageMime } from "@/lib/image-mime";
 import { type LocationChoice, locationProblem, newLocationRecord } from "@/lib/location-choice";
-import { logError } from "@/lib/log";
 import { safeUrl } from "@/lib/safe-url";
 import { isDid, isEmail } from "@/lib/validate";
 
@@ -70,8 +69,23 @@ function mapError(err: unknown, label: string): ProfileActionFailure {
         };
     }
   }
-  if (!(err instanceof SessionUnavailableError)) {
-    logError(`[profile] ${label} failed`, err);
+  const reason = writeFailure(err, `profile ${label}`);
+  if (reason === "unknown") {
+    return {
+      ok: false,
+      reason: "unknown",
+      message: "We couldn't confirm whether the change was saved. Reload to check.",
+    };
+  }
+  if (reason === "forbidden") {
+    return {
+      ok: false,
+      reason: "forbidden",
+      message: "You don't have permission to edit this profile.",
+    };
+  }
+  if (reason === "invalid") {
+    return { ok: false, reason: "invalid", message: "Invalid profile update." };
   }
   return {
     ok: false,
@@ -198,7 +212,7 @@ export async function saveProfileMedia(
       }
       uploadedRef = await uploadBlob(await sdkContext(session), bytes, {
         mimeType,
-        ...(repo !== session.did ? { repo: repo as l.DidString } : {}),
+        ...writeTo(session, repo),
       });
     }
 

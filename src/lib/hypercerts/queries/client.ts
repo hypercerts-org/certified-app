@@ -3,7 +3,7 @@
 import "server-only";
 
 import { Client, type l } from "@atproto/lex";
-import type { app, org } from "@hypercerts-org/api";
+import { type app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { getBlobText } from "@/lib/blobs";
@@ -79,14 +79,43 @@ export function chunks<T>(items: T[], size = 100): T[][] {
 /**
  * The cards with their verified handles (each cached for hours), so profile
  * links go straight to the handle's address instead of through a redirect
- * from the DID. The API's views don't carry handles yet (TECH-896).
+ * from the DID. Cards that already carry a handle are left as-is.
  */
 export async function withHandles<T extends ActorCard>(cards: T[]): Promise<T[]> {
-  const dids = [...new Set(cards.map((card) => card.did))];
+  const dids = [...new Set(cards.filter((card) => !card.handle).map((card) => card.did))];
+  if (dids.length === 0) return cards;
   const handles = new Map(
     await Promise.all(dids.map(async (did) => [did, await getHandle(did)] as const)),
   );
-  return cards.map((card) => ({ ...card, handle: handles.get(card.did) ?? null }));
+  return cards.map((card) =>
+    card.handle ? card : { ...card, handle: handles.get(card.did) ?? null },
+  );
+}
+
+/** Fetches indexed collections by AT-URI in parallel 100-URI chunks. */
+export async function fetchCollectionsByUris(uris: string[]) {
+  if (uris.length === 0) return [];
+  const pages = await Promise.all(
+    chunks([...new Set(uris)]).map((batch) =>
+      api.call(
+        org.hypercerts.collection.listCollections,
+        { uris: batch as AtUri[], limit: 100 },
+        read(),
+      ),
+    ),
+  );
+  return pages.flatMap((page) => page.collections);
+}
+
+/** Fetches indexed activities by AT-URI in parallel 100-URI chunks. */
+export async function fetchActivitiesByUris(uris: string[]) {
+  if (uris.length === 0) return [];
+  const pages = await Promise.all(
+    chunks([...new Set(uris)]).map((batch) =>
+      api.call(org.hypercerts.claim.listActivities, { uris: batch as AtUri[], limit: 100 }, read()),
+    ),
+  );
+  return pages.flatMap((page) => page.activities);
 }
 
 /** The same for the cards inside other views (an activity's author, an award's issuer). */

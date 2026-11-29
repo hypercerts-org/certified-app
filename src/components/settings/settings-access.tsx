@@ -251,14 +251,12 @@ export async function requireGroupSettings(
   return access.status === "ok" ? access : null;
 }
 
-/** Group display name, verified handle, and actor detail, cached per request. */
+/** Group display name, handle, and actor detail, cached per request. */
 export const loadGroupIdentity = cache(async (groupDid: l.DidString) => {
-  const [actor, handle] = await Promise.all([
-    getActor(groupDid).catch(() => null),
-    getHandle(groupDid),
-  ]);
-  const name = actor ? nameOf({ ...actor, handle }) : handle ? `@${handle}` : groupDid;
-  return { name, handle, actor: actor ? { ...actor, handle } : null };
+  const actor = await getActor(groupDid).catch(() => null);
+  const handle = actor?.handle ?? null;
+  const name = actor ? nameOf(actor) : groupDid;
+  return { name, handle, actor };
 });
 
 /** Group members with resolved actor cards, sorted Owner → Admin → Member. */

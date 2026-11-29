@@ -10,7 +10,6 @@ import { workspaceDid } from "@/components/workspace-access";
 import { getActor, listSavedPlaces } from "@/lib/hypercerts/queries";
 import { activityForEditing } from "@/lib/hypercerts/record-drafts";
 import { nameOf } from "@/lib/hypercerts/views";
-import { getHandle } from "@/lib/identity";
 import { isRkey } from "@/lib/validate";
 
 export const metadata: Metadata = { title: "Edit activity", robots: { index: false } };
@@ -31,18 +30,17 @@ async function EditActivity({ params }: { params: Promise<{ actor: string; rkey:
       what="activity"
     >
       {async (repository) => {
-        const [editing, actor, handle, places] = await Promise.all([
+        const [editing, actor, places] = await Promise.all([
           activityForEditing(repository, rkey),
           getActor(did),
-          getHandle(did),
           listSavedPlaces(did),
         ]);
         if (!editing) notFound();
         return (
           <ActivityForm
             repo={did}
-            self={handle ?? did}
-            selfName={actor?.isOrganization ? nameOf({ ...actor, handle }) : null}
+            self={actor?.handle ?? did}
+            selfName={actor?.isOrganization ? nameOf(actor) : null}
             places={places}
             cancelHref={activityHref(editing.uri)}
             editing={editing}

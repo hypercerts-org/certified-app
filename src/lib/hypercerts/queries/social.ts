@@ -265,6 +265,19 @@ async function projectsFollowed(did: string): Promise<{ rows: ProjectFollowRow[]
   return { rows, more: Boolean(cursor) };
 }
 
+/** How many accounts follow a project, without fetching or resolving follower cards. */
+export async function getProjectFollowerCount(uri: string): Promise<number> {
+  "use cache";
+  publicData(tags.project(uri));
+
+  const { totalCount } = await api.call(
+    app.certified.graph.listEntityFollowers,
+    { entity: uri as AtUri, limit: 1 },
+    read(),
+  );
+  return totalCount;
+}
+
 /**
  * Who follows a project (an entity follow, app.certified.graph.entityFollow),
  * newest first (one page), and how many do in all.

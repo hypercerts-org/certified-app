@@ -1,5 +1,6 @@
 import { parseCid, type TypedBlobRef } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
+import { WriteOutcomeUnknownError } from "@hypercerts-org/sdk/social";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WriteError } from "./writes";
 
@@ -30,11 +31,15 @@ vi.mock("@/lib/hypercerts/index-wait", () => ({
 vi.mock("@/lib/hypercerts/queries", () => ({
   getIndexedProfile: (...args: unknown[]) => mocks.getIndexedProfile(...args),
 }));
-vi.mock("@/lib/hypercerts/sdk", () => ({
-  sdkContext: (...args: unknown[]) => mocks.sdkContext(...args),
-  writeTo: (session: { did: string }, repo: string) =>
-    repo === session.did ? undefined : { repo },
-}));
+vi.mock("@/lib/hypercerts/sdk", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./sdk")>();
+  return {
+    ...actual,
+    sdkContext: (...args: unknown[]) => mocks.sdkContext(...args),
+    writeTo: (session: { did: string }, repo: string) =>
+      repo === session.did ? undefined : { repo },
+  };
+});
 vi.mock("@hypercerts-org/sdk/blob", () => ({
   uploadBlob: (...args: unknown[]) => mocks.uploadBlob(...args),
 }));
@@ -251,5 +256,17 @@ describe("saveOrganizationField", () => {
       patch: { legalName: "Updated" },
     });
     expect(res).toMatchObject({ ok: false, reason: "conflict" });
+  });
+
+  it("reports SDK WriteOutcomeUnknownError from createLocation as unknown, never unavailable", async () => {
+    mocks.createLocation.mockRejectedValueOnce(new WriteOutcomeUnknownError("timeout", []));
+    const res = await saveOrganizationField({
+      repo: USER,
+      expectedCid: null,
+      patch: {
+        locationChoice: { kind: "new", name: "Stockholm", point: { lat: 59.33, lng: 18.07 } },
+      },
+    });
+    expect(res).toMatchObject({ ok: false, reason: "unknown" });
   });
 });

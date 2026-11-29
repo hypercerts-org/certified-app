@@ -25,7 +25,6 @@ import {
   getFollowCounts,
 } from "@/lib/hypercerts/queries";
 import { type ActorCard, type ActorDetail, nameOf } from "@/lib/hypercerts/views";
-import { getHandle } from "@/lib/identity";
 import { mayEditAccount } from "@/lib/memberships";
 import { groupSettingsHref } from "@/lib/routes";
 
@@ -162,15 +161,6 @@ async function AppsAndLinks({
   );
 }
 
-/** The name, when the profile gives none: the handle, once it is checked; the DID until then. */
-async function HandleName({ actor }: { actor: ActorDetail }) {
-  await connection(); // per visit: not in the cached page (profile layout)
-  const handle = await getHandle(actor.did);
-  return (
-    <ProfileName did={actor.did} rendered={actor.profile} fallback={nameOf({ ...actor, handle })} />
-  );
-}
-
 /** An organization's place, last on the meta line: it takes a geocoder (getActorPlace). */
 async function PlaceFact({ did, after }: { did: string; after: boolean }) {
   await connection(); // per visit: not in the cached page (profile layout)
@@ -185,8 +175,8 @@ async function PlaceFact({ did, after }: { did: string; after: boolean }) {
 }
 
 /**
- * The header from the account as the API has it (getActor): its handle
- * and its place need outside lookups, so the parts that show them stream in.
+ * The header from the account as the API has it (getActor); its place needs
+ * a geocoder and streams in.
  */
 export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: string }) {
   const meta = actor.isOrganization
@@ -198,7 +188,6 @@ export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: strin
       ]
     : [actor.pronouns, actor.joined && `Joined ${actor.joined}`];
   const facts = meta.filter((item): item is string => Boolean(item));
-  const named = actor.displayName !== actor.did;
   const bio = actor.profile.description.trim() || null;
   const lead = bio ?? (actor.isOrganization ? actor.longDescription : null);
   const accountLinks = links(actor);
@@ -219,20 +208,10 @@ export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: strin
         <div className="profile-identity">
           <PageTitle className="profile-name">
             <span dir="auto">
-              {named ? (
-                <ProfileName did={actor.did} rendered={actor.profile} fallback={nameOf(actor)} />
-              ) : (
-                <Suspense
-                  fallback={
-                    <ProfileName did={actor.did} rendered={actor.profile} fallback={actor.did} />
-                  }
-                >
-                  <HandleName actor={actor} />
-                </Suspense>
-              )}
+              <ProfileName did={actor.did} rendered={actor.profile} fallback={nameOf(actor)} />
             </span>
           </PageTitle>
-          {(facts.length > 0 || actor.isOrganization) && (
+          {(facts.length > 0 || actor.hasLocation) && (
             <p className="profile-meta">
               {facts.map((fact, i) => (
                 <Fragment key={fact}>
@@ -240,7 +219,7 @@ export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: strin
                   <span className="profile-meta-item">{fact}</span>
                 </Fragment>
               ))}
-              {actor.isOrganization && (
+              {actor.hasLocation && (
                 <Suspense fallback={null}>
                   <PlaceFact did={actor.did} after={facts.length > 0} />
                 </Suspense>

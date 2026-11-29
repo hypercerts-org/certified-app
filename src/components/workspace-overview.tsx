@@ -50,7 +50,6 @@ import {
   listLatestRecords,
 } from "@/lib/hypercerts/queries";
 import { type ActorCard, type ActorDetail, endorsementLine, nameOf } from "@/lib/hypercerts/views";
-import { getHandle } from "@/lib/identity";
 import type { Organization } from "@/lib/organizations";
 import { groupSettingsHref } from "@/lib/routes";
 
@@ -368,19 +367,6 @@ function firstLine(text: string | null): string | null {
   );
 }
 
-async function IdentityHandleFact({ did }: { did: string }) {
-  const handle = await getHandle(did);
-  if (!handle) return null;
-  return (
-    <div className="fact">
-      <dt>Handle</dt>
-      <dd>
-        <CopyableId value={handle} displayValue={`@${handle}`} label="Handle" wrap />
-      </dd>
-    </div>
-  );
-}
-
 async function IdentityBox({ did }: { did: string }) {
   return <IdentityView did={did} actor={await getActor(did)} />;
 }
@@ -423,9 +409,19 @@ function IdentityView({ did, actor }: { did: string; actor: ActorDetail | null }
         </div>
       </div>
       <dl className="facts">
-        <Suspense fallback={null}>
-          <IdentityHandleFact did={did} />
-        </Suspense>
+        {account.handle && (
+          <div className="fact">
+            <dt>Handle</dt>
+            <dd>
+              <CopyableId
+                value={account.handle}
+                displayValue={`@${account.handle}`}
+                label="Handle"
+                wrap
+              />
+            </dd>
+          </div>
+        )}
         <div className="fact">
           <dt>Permanent ID</dt>
           <dd>

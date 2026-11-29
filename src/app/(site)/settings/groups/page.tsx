@@ -6,7 +6,6 @@ import { identityOf } from "@/components/actor";
 import { actorHref, workspaceHref } from "@/components/cards";
 import { ImportAsGroupSection } from "@/components/settings/import-as-group-section";
 import {
-  readPersonalAccountDetails,
   requirePersonalSettings,
   SettingsRowsSkeleton,
 } from "@/components/settings/settings-access";
@@ -17,6 +16,7 @@ import {
   SettingsSection,
 } from "@/components/settings/settings-frame";
 import { SessionUnavailableError } from "@/lib/auth/dal";
+import { getActor } from "@/lib/hypercerts/queries";
 import { logError } from "@/lib/log";
 import { getMemberships } from "@/lib/memberships";
 import { toOrganizations } from "@/lib/organizations";
@@ -28,8 +28,8 @@ async function PersonalGroups() {
   const access = await requirePersonalSettings("/settings/groups");
   if (!access) return null;
 
-  const [{ handle }, memberships] = await Promise.all([
-    readPersonalAccountDetails(access.session, access.user.did),
+  const [actor, memberships] = await Promise.all([
+    getActor(access.user.did).catch(() => null),
     getMemberships().catch((err) => {
       unstable_rethrow(err);
       if (!(err instanceof SessionUnavailableError)) {
@@ -38,6 +38,7 @@ async function PersonalGroups() {
       return null;
     }),
   ]);
+  const handle = actor?.handle ?? null;
 
   const groups = Array.isArray(memberships) ? await toOrganizations(memberships) : null;
 

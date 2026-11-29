@@ -6,7 +6,7 @@ const mocks = {
   getHandle: vi.fn<(did: string) => Promise<string | null>>(),
   getList: vi.fn(),
   getActorCards: vi.fn(),
-  resolveListItems: vi.fn(),
+  resolveRecordTitles: vi.fn(),
   logError: vi.fn(),
 };
 
@@ -15,7 +15,7 @@ vi.mock("@/lib/identity", () => ({ getHandle: (did: string) => mocks.getHandle(d
 vi.mock("@/lib/hypercerts/queries", () => ({
   getList: (...args: unknown[]) => mocks.getList(...args),
   getActorCards: (...args: unknown[]) => mocks.getActorCards(...args),
-  resolveListItems: (...args: unknown[]) => mocks.resolveListItems(...args),
+  resolveRecordTitles: (...args: unknown[]) => mocks.resolveRecordTitles(...args),
 }));
 vi.mock("@/lib/log", () => ({ logError: (...args: unknown[]) => mocks.logError(...args) }));
 
@@ -33,7 +33,7 @@ beforeEach(() => {
   mocks.getHandle.mockImplementation(async (did) =>
     did === AUTHOR ? "author.certified.one" : null,
   );
-  mocks.resolveListItems.mockResolvedValue([]);
+  mocks.resolveRecordTitles.mockResolvedValue(new Map());
 });
 
 afterEach(() => {
@@ -43,13 +43,9 @@ afterEach(() => {
 describe("getNetworkFeed", () => {
   it("posts the hypercertsFeed request, maps known content views, tolerates unknown kinds, and enriches handles and target titles", async () => {
     const targetUri = `at://${AUTHOR}/org.hypercerts.claim.activity/act1`;
-    mocks.resolveListItems.mockResolvedValueOnce([
-      {
-        kind: "activity",
-        uri: targetUri,
-        activity: { title: "Tree Planting" },
-      },
-    ]);
+    mocks.resolveRecordTitles.mockResolvedValueOnce(
+      new Map([[targetUri, { title: "Tree Planting", href: `/${AUTHOR}/activity/act1` }]]),
+    );
 
     const requests: { url: string; body: unknown }[] = [];
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {

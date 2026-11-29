@@ -20,7 +20,6 @@ import {
 } from "@/lib/hypercerts/queries";
 import type { ActorDetail } from "@/lib/hypercerts/views";
 import { nameOf } from "@/lib/hypercerts/views";
-import { getHandle } from "@/lib/identity";
 
 const numberFormat = new Intl.NumberFormat("en");
 const countLabel = (count: number, more: boolean) =>
@@ -113,36 +112,9 @@ async function Location({ actor }: { actor: ActorDetail }) {
   ) : null;
 }
 
-/** The handle, once it is checked both ways (its DID document and its domain). */
-async function HandleFact({ did }: { did: string }) {
-  await connection(); // per visit: not in the cached page (profile layout)
-  const handle = await getHandle(did);
-  if (!handle) return null;
-  return (
-    <div className="fact">
-      <dt>Handle</dt>
-      <dd>
-        <CopyableId value={handle} displayValue={`@${handle}`} label="Handle" wrap />
-      </dd>
-    </div>
-  );
-}
-
-/** The Handle row while it is checked: its label, and a line where it goes. */
-function HandleFactSkeleton() {
-  return (
-    <div className="fact">
-      <dt>Handle</dt>
-      <dd>
-        <Skeleton variant="line" className="skeleton-handle" />
-      </dd>
-    </div>
-  );
-}
-
 /**
- * From the account as the API has it (getActor); the place and the
- * handle need outside lookups and stream in.
+ * From the account as the API has it (getActor); its place needs a geocoder
+ * and streams in.
  */
 export function ProfileRail({ actor, base }: { actor: ActorDetail; base: string }) {
   const { did } = actor;
@@ -151,7 +123,7 @@ export function ProfileRail({ actor, base }: { actor: ActorDetail; base: string 
       <TileSlot title="In numbers" skeleton={null}>
         <Figures did={did} base={base} />
       </TileSlot>
-      {actor.isOrganization && (
+      {actor.hasLocation && (
         <TileSlot title="Location" skeleton={null}>
           <Location actor={actor} />
         </TileSlot>
@@ -175,9 +147,19 @@ export function ProfileRail({ actor, base }: { actor: ActorDetail; base: string 
               <dd>{actor.joined}</dd>
             </div>
           )}
-          <Suspense fallback={<HandleFactSkeleton />}>
-            <HandleFact did={did} />
-          </Suspense>
+          {actor.handle && (
+            <div className="fact">
+              <dt>Handle</dt>
+              <dd>
+                <CopyableId
+                  value={actor.handle}
+                  displayValue={`@${actor.handle}`}
+                  label="Handle"
+                  wrap
+                />
+              </dd>
+            </div>
+          )}
           <div className="fact">
             <dt>Permanent ID</dt>
             <dd>

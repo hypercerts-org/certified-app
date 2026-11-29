@@ -17,7 +17,7 @@ import {
   type OrgQualityTier,
 } from "@/lib/feed-grouping";
 import { tags } from "@/lib/hypercerts/cache";
-import { getActorCards, getList, resolveListItems } from "@/lib/hypercerts/queries";
+import { getActorCards, getList, resolveRecordTitles } from "@/lib/hypercerts/queries";
 import {
   type ActorCard,
   avatarUrl,
@@ -234,18 +234,8 @@ async function resolveTargetLinks(uris: string[]): Promise<Map<string, FeedLink>
   if (uris.length === 0) return links;
 
   try {
-    const resolved = await resolveListItems(uris);
-    for (const item of resolved) {
-      if (item.kind === "activity") {
-        const href = hrefForAtUri(item.uri);
-        if (href) links.set(item.uri, { title: item.activity.title, href });
-      } else if (item.kind === "project") {
-        links.set(item.uri, {
-          title: item.project.title,
-          href: projectHref(item.project),
-        });
-      }
-    }
+    const resolved = await resolveRecordTitles(uris);
+    for (const [uri, entry] of resolved) links.set(uri, entry);
   } catch (err) {
     logError("[feed] target link resolution failed", err);
   }

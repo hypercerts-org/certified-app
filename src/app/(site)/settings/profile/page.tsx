@@ -5,12 +5,11 @@ import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { ProfileSettings } from "@/components/settings/profile-settings";
 import {
-  readPersonalAccountDetails,
   requirePersonalSettings,
   SettingsRowsSkeleton,
 } from "@/components/settings/settings-access";
 import { SettingsSection } from "@/components/settings/settings-frame";
-import { getActorPlace, listSavedPlaces } from "@/lib/hypercerts/queries";
+import { getActor, getActorPlace, listSavedPlaces } from "@/lib/hypercerts/queries";
 import {
   editableRepository,
   getOrganizationDetails,
@@ -37,19 +36,19 @@ async function PersonalProfileSettings() {
       );
     }
 
-    const [profile, organization, savedLocations, place, account] = await Promise.all([
+    const [profile, organization, savedLocations, place, actor] = await Promise.all([
       getProfileDetails(repository),
       getOrganizationDetails(repository),
       listSavedPlaces(did).catch(() => []),
       getActorPlace(did).catch(() => null),
-      readPersonalAccountDetails(session, did),
+      getActor(did).catch(() => null),
     ]);
 
     return (
       <SettingsSection>
         <ProfileSettings
           repo={did}
-          handle={account.handle ?? null}
+          handle={actor?.handle ?? null}
           isGroup={false}
           initialProfile={profile}
           initialOrganization={organization}

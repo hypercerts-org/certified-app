@@ -72,6 +72,8 @@ export interface ActorDetail extends ActorCard {
   website: string | null;
   longDescription: string | null;
   foundedDate: string | null;
+  /** Whether the actor's indexed view carries a primary location record. */
+  hasLocation: boolean;
   bannerUrl: string | null;
   pronouns: string | null;
   /** When the profile was created, as "Jun 2026". */
@@ -328,6 +330,7 @@ export function toActorDetail(actor: AnyActorView): ActorDetail {
     longDescription: plainText(organization?.longDescription),
     // "Feb 2023", as the staging redesign shows it.
     foundedDate: formatMonth(organization?.foundedDate),
+    hasLocation: "location" in actor && Boolean(actor.location?.record),
   };
 }
 

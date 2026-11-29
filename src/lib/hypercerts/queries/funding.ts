@@ -14,13 +14,14 @@ import {
   toReceipt,
   totalsByCurrency,
 } from "../views";
-import { getActorCards } from "./actors";
+import { actorCards } from "./actors";
 import {
   type AtUri,
   activityHrefOf,
   api,
-  chunks,
   type Did,
+  fetchActivitiesByUris,
+  fetchCollectionsByUris,
   projectHrefOf,
   publicData,
   read,
@@ -91,38 +92,20 @@ export async function listReceiptsPage(
     if (receipt.forUri) forUris.push(receipt.forUri);
   }
   const subjects = new Map<string, { title: string; href: string }>();
-  await Promise.all([
-    ...chunks([
-      ...new Set(forUris.filter((uri) => uri.includes("/org.hypercerts.collection/"))),
-    ]).map(async (batch) => {
-      const page = await api.call(
-        org.hypercerts.collection.listCollections,
-        { uris: batch as AtUri[], limit: 100 },
-        read(),
-      );
-      for (const view of page.collections) {
-        const project = toProjectCard(view);
-        subjects.set(view.uri, { title: project.title, href: projectHrefOf(project) });
-      }
-    }),
-    ...chunks([
-      ...new Set(forUris.filter((uri) => uri.includes("/org.hypercerts.claim.activity/"))),
-    ]).map(async (batch) => {
-      const page = await api.call(
-        org.hypercerts.claim.listActivities,
-        { uris: batch as AtUri[], limit: 100 },
-        read(),
-      );
-      for (const view of page.activities) {
-        const activity = toActivityCard(view);
-        subjects.set(view.uri, { title: activity.title, href: activityHrefOf(activity.uri) });
-      }
-    }),
+  const [collections, activities, actors, recorders] = await Promise.all([
+    fetchCollectionsByUris(forUris.filter((uri) => uri.includes("/org.hypercerts.collection/"))),
+    fetchActivitiesByUris(forUris.filter((uri) => uri.includes("/org.hypercerts.claim.activity/"))),
+    actorCards([...dids]),
+    withHandles(receipts.map((r) => r.recorder)),
   ]);
-  const actors = new Map(
-    (await withHandles(await getActorCards([...dids]))).map((actor) => [actor.did, actor]),
-  );
-  const [recorders] = [await withHandles(receipts.map((r) => r.recorder))];
+  for (const view of collections) {
+    const project = toProjectCard(view);
+    subjects.set(view.uri, { title: project.title, href: projectHrefOf(project) });
+  }
+  for (const view of activities) {
+    const activity = toActivityCard(view);
+    subjects.set(view.uri, { title: activity.title, href: activityHrefOf(activity.uri) });
+  }
 
   return {
     items: receipts.map(({ receipt }, i) => {

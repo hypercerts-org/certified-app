@@ -21,20 +21,20 @@ import {
   toEvaluation,
   toMeasurement,
 } from "../views";
-import { getActorCards } from "./actors";
+import { actorCards } from "./actors";
 import {
   type AtUri,
   activityHrefOf,
   api,
   blobBases,
-  chunks,
   collectionOf,
+  fetchActivitiesByUris,
   publicData,
   read,
   withHandlesIn,
 } from "./client";
-import { giftEvent, groupFeed, withFeedHandles } from "./profile-feed";
-import { getProject } from "./work";
+import { giftEvent, groupFeed } from "./profile-feed";
+import { getProjectRecord } from "./work";
 
 // Evaluations, measurements and attachments (updates among them) name the
 // records they are about; each kind is one call filtered by the record, so a
@@ -66,12 +66,7 @@ async function getEvaluations(uri: string | string[]): Promise<EvaluationWithEva
   );
   const bases = await blobBases(evaluations.map((view) => view.did));
   const items = evaluations.map((view) => toEvaluation(view, bases.get(view.did) ?? null));
-  const cards = new Map(
-    (await getActorCards([...new Set(items.flatMap((item) => item.evaluatorDids))])).map((card) => [
-      card.did,
-      card,
-    ]),
-  );
+  const cards = await actorCards([...new Set(items.flatMap((item) => item.evaluatorDids))]);
   return items.map((item) => ({
     ...item,
     evaluators: item.evaluatorDids.flatMap((did) => cards.get(did) ?? []),
@@ -150,25 +145,14 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
   cacheTag(tags.activities(didOf(uri)));
 
   const isProject = collectionOf(uri) === "org.hypercerts.collection";
-  const project = isProject ? await getProject(uri) : null;
+  const project = isProject ? await getProjectRecord(uri) : null;
   if (isProject && !project) return [];
   const activityUris = project?.activityUris ?? [];
   const subjects = [uri, ...activityUris].slice(0, SUBJECTS) as AtUri[];
 
   const [activityViews, evaluations, measurements, attachments, awards, receipts] =
     await Promise.all([
-      Promise.all(
-        chunks(activityUris).map(
-          async (batch) =>
-            (
-              await api.call(
-                org.hypercerts.claim.listActivities,
-                { uris: batch as AtUri[], limit: 100 },
-                read(),
-              )
-            ).activities,
-        ),
-      ).then((pages) => pages.flat()),
+      fetchActivitiesByUris(activityUris),
       getEvaluations(subjects),
       getMeasurements(subjects),
       getAttachments(subjects),
@@ -187,19 +171,23 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
 
   // Gifts as the account feed shows them: a day's in one post, naming donors.
   const gifts = receipts.map((view) => giftEvent(view, "received"));
-  const donors = new Map(
-    (
-      await getActorCards([
-        ...new Set(gifts.flatMap((gift) => (gift.counterpart ? [gift.counterpart] : []))),
-      ])
-    ).map((card) => [card.did, card]),
-  );
+  const [donors, activities, badges] = await Promise.all([
+    actorCards([...new Set(gifts.flatMap((gift) => (gift.counterpart ? [gift.counterpart] : [])))]),
+    withHandlesIn(activityViews.map(toActivityCard), "author"),
+    withHandlesIn(
+      awards.flatMap((award) => {
+        const card = toBadgeCard(award);
+        const subject = awardSubject(award.record.subject);
+        return card && subject ? [{ ...card, subject }] : [];
+      }),
+      "issuer",
+    ),
+  ]);
   const giftTimes = new Map(gifts.map((gift) => [gift.key, gift.time]));
-  const giftRows = (await withFeedHandles(groupFeed(gifts, donors, new Map()))).flatMap((row) =>
+  const giftRows = groupFeed(gifts, donors, new Map()).flatMap((row) =>
     row.kind === "gifts" ? [row] : [],
   );
 
-  const activities = await withHandlesIn(activityViews.map(toActivityCard), "author");
   const activityLinks = new Map(
     activities.map((activity) => [
       activity.uri,
@@ -216,15 +204,6 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
       view.uri,
       new Date(String(view.record.createdAt ?? "")).getTime(),
     ]),
-  );
-
-  const badges = await withHandlesIn(
-    awards.flatMap((award) => {
-      const card = toBadgeCard(award);
-      const subject = awardSubject(award.record.subject);
-      return card && subject ? [{ ...card, subject }] : [];
-    }),
-    "issuer",
   );
 
   const items: TimelineItem[] = [
