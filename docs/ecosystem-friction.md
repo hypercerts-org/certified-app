@@ -6,13 +6,13 @@ Use this document alongside [`docs/toolkit-gaps.md`](toolkit-gaps.md) to priorit
 
 ---
 
-## Ready to Adopt Now (Already Shipped Upstream)
+## Recently Adopted Upstream Releases
 
-Before opening new upstream work, this release already shipped on npm while `certified.app` is still on `@hypercerts-org/ui-react@0.3.4`:
+Already upgraded and adopted in `certified.app` (`v2`):
 
-- **`@hypercerts-org/ui-react@0.3.5`**: steady bottom sheet and overlay tap-through fix (the 6 bridges and 11 components in `docs/toolkit-gaps.md` remain open).
-
-_(Adopted in `certified.app`: `@hypercerts-org/certified-group-service@0.2.0` (`getServiceAuth`) and `@hypercerts-org/api@0.6.0` (`getActor`, `getActors`, and `includeTotal` on `listActivities`, `listCollections`, and `listReceipts`).)_
+- **`@hypercerts-org/certified-group-service@0.2.0`** ([`TECH-939`](https://linear.app/hypercerts/issue/TECH-939)) — exports `com.atproto.server.getServiceAuth`; deleted `lexicons.json`, `lexicons/`, `src/lexicons/`, and `lex:*` scripts.
+- **`@hypercerts-org/api@0.6.0`** ([`TECH-897`](https://linear.app/hypercerts/issue/TECH-897), [`TECH-913`](https://linear.app/hypercerts/issue/TECH-913)) — adopted `getActor` (Slingshot handle), `getActors`, and `includeTotal` on `listActivities` & `listCollections`.
+- **`@hypercerts-org/ui-react@0.3.5`** — steady bottom sheet and overlay tap-through fix (the 6 CSS bridges and 11 components in `docs/toolkit-gaps.md` remain open).
 
 ---
 
@@ -119,7 +119,7 @@ Ranked by latency saved + workaround complexity deleted for both `certified.app`
 
 ---
 
-## 8. UI Toolkit (`@hypercerts-org/ui-react` `0.3.4`, latest `0.3.5`)
+## 8. UI Toolkit (`@hypercerts-org/ui-react` `0.3.5`)
 
 Tracked in detail in [`docs/toolkit-gaps.md`](toolkit-gaps.md). Previous batch shipped in [`TECH-968`](https://linear.app/hypercerts/issue/TECH-968) (**Done**, `0.3.3`–`0.3.4`); **no open Linear issue exists yet** for the remaining items:
 
