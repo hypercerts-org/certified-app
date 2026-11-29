@@ -7,12 +7,13 @@
 // it. Columns every row would repeat are left out (`omit`). An onchain
 // payment links to its transaction. A page loads at a time ("Load more").
 
-import { Button, ErrorMessage, IdentityLink } from "@hypercerts-org/ui-react";
+import { IdentityLink } from "@hypercerts-org/ui-react";
 import { ExternalLink, HandCoins } from "lucide-react";
 import { useCallback } from "react";
 import { actorHref, identityOf } from "@/components/actor";
 import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
+import { LoadMoreFooter } from "@/components/load-more-footer";
 import type { ReceiptFilter, ReceiptRow } from "@/lib/hypercerts/queries";
 import type { ActorCard, Page, ReceiptParty } from "@/lib/hypercerts/views";
 import { useCursorPages } from "@/lib/use-cursor-pages";
@@ -153,12 +154,7 @@ export function Ledger({
           </tbody>
         </table>
       </section>
-      {error && <ErrorMessage live>{error}</ErrorMessage>}
-      {hasMore && (
-        <Button variant="secondary" loading={loading} onClick={loadMore}>
-          Load more
-        </Button>
-      )}
+      <LoadMoreFooter error={error} hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
     </div>
   );
 }

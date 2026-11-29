@@ -1,11 +1,11 @@
 "use client";
 
-import { Button, ErrorMessage } from "@hypercerts-org/ui-react";
 import { Folder, SearchX, SquareCheckBig, Users } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 import { Empty } from "@/components/empty";
 import { type ExploreItem, ExploreItems, exploreKey } from "@/components/explore-items";
+import { LoadMoreFooter } from "@/components/load-more-footer";
 import { type ExploreKind, type ExploreState, exploreSearch } from "@/lib/explore-state";
 import type { Page } from "@/lib/hypercerts/views";
 import { useCursorPages } from "@/lib/use-cursor-pages";
@@ -52,12 +52,7 @@ export function ExploreList({
   return (
     <div className="stack">
       <ExploreItems kind={kind} items={items} view={view} />
-      {error && <ErrorMessage live>{error}</ErrorMessage>}
-      {hasMore && (
-        <Button variant="secondary" loading={loading} onClick={loadMore}>
-          Load more
-        </Button>
-      )}
+      <LoadMoreFooter error={error} hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
     </div>
   );
 }

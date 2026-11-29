@@ -5,7 +5,6 @@ import { Suspense } from "react";
 import { isOwnWorkspace, workspaceDid } from "@/components/workspace-access";
 import {
   GroupMembersSection,
-  type GroupMemberView,
   OrganizationsSection,
   OrganizationsSkeleton,
   OverviewSkeleton,
@@ -13,15 +12,11 @@ import {
 } from "@/components/workspace-overview";
 import { CERTIFIED_PDS_URL } from "@/lib/auth/config";
 import { getUser, SessionUnavailableError } from "@/lib/auth/dal";
-import { getActorCards } from "@/lib/hypercerts/queries";
 import { logError } from "@/lib/log";
 import { getGroupMembers, getMemberships } from "@/lib/memberships";
-import { toOrganizations } from "@/lib/organizations";
+import { hydrateGroupMembers, toOrganizations } from "@/lib/organizations";
 
 export const metadata: Metadata = { title: "Workspace", robots: { index: false } };
-
-const ROLE_LABEL: Record<string, string> = { owner: "Owner", admin: "Admin", member: "Member" };
-const ROLE_ORDER: Record<string, number> = { owner: 0, admin: 1, member: 2 };
 
 /**
  * Your organizations, from your memberships, remembered per session
@@ -59,24 +54,8 @@ async function GroupMembers({ did }: { did: string }) {
     if (raw === "expired") {
       return <GroupMembersSection groupDid={did} members="expired" viewerRole={null} />;
     }
-    const cards = new Map(
-      (await getActorCards(raw.map((member) => member.did))).map((card) => [card.did, card]),
-    );
     const viewerRole = raw.find((member) => member.did === user.did)?.role ?? null;
-    const members: GroupMemberView[] = raw
-      .map((member) => ({
-        actor: cards.get(member.did) ?? {
-          did: member.did,
-          handle: null,
-          displayName: member.did,
-          description: null,
-          avatarUrl: null,
-          isOrganization: false,
-        },
-        role: member.role,
-        roleLabel: ROLE_LABEL[member.role] ?? member.role,
-      }))
-      .sort((a, b) => (ROLE_ORDER[a.role] ?? 9) - (ROLE_ORDER[b.role] ?? 9));
+    const members = await hydrateGroupMembers(raw);
     return (
       <GroupMembersSection
         groupDid={did}

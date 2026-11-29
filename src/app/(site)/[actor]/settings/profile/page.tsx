@@ -1,21 +1,13 @@
 import { Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
-import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
-import { ProfileSettings } from "@/components/settings/profile-settings";
+import { ProfileSettingsLoader } from "@/components/settings/profile-settings-loader";
 import {
   loadGroupIdentity,
   requireGroupSettings,
   SettingsRowsSkeleton,
 } from "@/components/settings/settings-access";
 import { SettingsGroup, SettingsRow, SettingsSection } from "@/components/settings/settings-frame";
-import { getActorPlace, listSavedPlaces } from "@/lib/hypercerts/queries";
-import {
-  editableRepository,
-  getOrganizationDetails,
-  getProfileDetails,
-} from "@/lib/hypercerts/writes";
-import { logError } from "@/lib/log";
 
 export const metadata: Metadata = { title: "Profile" };
 
@@ -41,50 +33,14 @@ async function GroupProfileSettings({ params }: { params: Promise<{ actor: strin
     );
   }
 
-  try {
-    const repository = await editableRepository(session, groupDid);
-    if (!repository) {
-      return (
-        <SettingsSection>
-          <Text tone="muted">
-            Only group admins and the owner can edit this group&apos;s profile.
-          </Text>
-        </SettingsSection>
-      );
-    }
-
-    const [profile, organization, savedLocations, place, identity] = await Promise.all([
-      getProfileDetails(repository),
-      getOrganizationDetails(repository),
-      listSavedPlaces(groupDid).catch(() => []),
-      getActorPlace(groupDid).catch(() => null),
-      loadGroupIdentity(groupDid),
-    ]);
-
-    return (
-      <SettingsSection>
-        <ProfileSettings
-          repo={groupDid}
-          handle={identity.handle ?? null}
-          isGroup
-          initialProfile={profile}
-          initialOrganization={organization}
-          savedLocations={savedLocations}
-          initialLocationName={place?.short ?? null}
-        />
-      </SettingsSection>
-    );
-  } catch (err) {
-    unstable_rethrow(err);
-    logError("[group-settings] profile load failed", err, { groupDid });
-    return (
-      <SettingsSection>
-        <Text tone="muted">
-          This group&apos;s profile can&apos;t be loaded right now. Please try again shortly.
-        </Text>
-      </SettingsSection>
-    );
-  }
+  return (
+    <ProfileSettingsLoader
+      session={session}
+      repo={groupDid}
+      isGroup
+      handlePromise={loadGroupIdentity(groupDid).then((identity) => identity.handle)}
+    />
+  );
 }
 
 export default function GroupProfileSettingsPage({

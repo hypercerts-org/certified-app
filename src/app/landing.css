@@ -375,10 +375,6 @@
   padding-left: 8px;
 }
 
-.lp-topbar__avatar {
-  flex: none;
-}
-
 /* Touch size: on phones this fixed button is the page's only control in
    the chrome, so lift it to the 44px tap target. */
 @media (max-width: 799px) {
@@ -411,12 +407,6 @@
   }
   .lp-topbar__actions > * {
     pointer-events: auto;
-  }
-  .lp-topbar__actions--bar {
-    background-color: color-mix(in srgb, var(--color-off-white) 80%, transparent);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
-    box-shadow: var(--shadow-navbar-hairline);
   }
 }
 
@@ -1497,48 +1487,9 @@
   transform-origin: center;
 }
 
-.lp-faq__icon--open .lp-faq__icon-v {
-  transform: scaleY(0);
-}
-
-/* visibility rides along with the 0fr collapse (delayed until the
-   close animation ends) so closed answers leave the accessibility
-   tree and find-in-page, matching aria-expanded. */
-.lp-faq__answer {
-  display: grid;
-  grid-template-rows: 0fr;
-  visibility: hidden;
-  transition:
-    grid-template-rows var(--transition-base),
-    visibility 0s var(--transition-base);
-}
-
-.lp-faq__answer--open {
-  grid-template-rows: 1fr;
-  visibility: visible;
-  transition:
-    grid-template-rows var(--transition-base),
-    visibility 0s;
-}
-
 .lp-faq__answer-inner {
   overflow: hidden;
   min-height: 0;
-}
-
-/* A button/link at the end of an answer (e.g. open the endorsement graph) —
-   matches the answer paragraphs' bottom rhythm. */
-.lp-faq__answer-cta {
-  padding-bottom: 24px;
-}
-
-.lp-faq__answer p {
-  padding: 0 0 24px;
-  font-size: 1rem;
-  line-height: 1.7;
-  color: var(--color-mid-gray);
-  max-width: 60ch;
-  margin: 0;
 }
 
 /* "get in touch" inside an answer opens the contact modal */

@@ -8,15 +8,7 @@
 // worth in one post. Plain view models: the first page renders on the
 // server, later pages here, for Load more.
 
-import {
-  Avatar,
-  AvatarStack,
-  Button,
-  ErrorMessage,
-  IdentityLink,
-  Skeleton,
-  Text,
-} from "@hypercerts-org/ui-react";
+import { Avatar, AvatarStack, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { SquareCheckBig } from "lucide-react";
 import { type ReactNode, useCallback } from "react";
 import { avatarOf, identityOf } from "@/components/actor";
@@ -24,6 +16,7 @@ import { activityHref, actorHref, badgeHref, projectHref, skeletonSlots } from "
 import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
 import { LikeScope, PostLikeButton } from "@/components/like-button";
+import { LoadMoreFooter } from "@/components/load-more-footer";
 import { activityMeta, projectMeta } from "@/components/records";
 import type { ActorCard, FeedLink, FeedRow, FeedTarget, Page } from "@/lib/hypercerts/views";
 import { useCursorPages } from "@/lib/use-cursor-pages";
@@ -504,12 +497,7 @@ export function ProfileFeed({ owner, initial }: { owner: ActorCard; initial: Pag
             <FeedPost key={row.key} row={row} owner={owner} />
           ))}
         </ul>
-        {error && <ErrorMessage live>{error}</ErrorMessage>}
-        {hasMore && (
-          <Button variant="secondary" loading={loading} onClick={loadMore}>
-            Load more
-          </Button>
-        )}
+        <LoadMoreFooter error={error} hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
       </div>
     </LikeScope>
   );

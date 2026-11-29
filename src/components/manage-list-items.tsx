@@ -4,12 +4,13 @@
 // per item, Select all, and Remove selected. More items load a page at a time,
 // as on the profile.
 
-import { Button, Checkbox, ErrorMessage } from "@hypercerts-org/ui-react";
+import { Button, Checkbox } from "@hypercerts-org/ui-react";
 import { ListChecks } from "lucide-react";
 import { useCallback, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Empty } from "@/components/empty";
 import { ListItemRows } from "@/components/list-items";
+import { LoadMoreFooter } from "@/components/load-more-footer";
 import * as listActions from "@/lib/hypercerts/list-actions";
 import type { ListItem, Page } from "@/lib/hypercerts/views";
 import { nameOf } from "@/lib/hypercerts/views";
@@ -131,12 +132,7 @@ export function ManageListItems({
           />
         )}
       />
-      {error && <ErrorMessage live>{error}</ErrorMessage>}
-      {hasMore && (
-        <Button variant="secondary" loading={loading} onClick={loadMore}>
-          Load more
-        </Button>
-      )}
+      <LoadMoreFooter error={error} hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
     </div>
   );
 }

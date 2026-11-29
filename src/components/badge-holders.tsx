@@ -5,11 +5,12 @@
 // account, or a record the badge went to (a project, an activity), each as
 // the app shows it everywhere, with the award's date at the end.
 
-import { Button, ErrorMessage, IdentityLink } from "@hypercerts-org/ui-react";
+import { IdentityLink } from "@hypercerts-org/ui-react";
 import { Award } from "lucide-react";
 import { useCallback } from "react";
 import { actorHref, identityOf } from "@/components/actor";
 import { Empty } from "@/components/empty";
+import { LoadMoreFooter } from "@/components/load-more-footer";
 import { PersonRowItem, RowDate } from "@/components/people-list";
 import { ActivityRow, ProjectRow } from "@/components/records";
 import type { BadgeHolder } from "@/lib/hypercerts/queries";
@@ -65,12 +66,7 @@ export function BadgeHolderList({
           <HolderRow key={holder.uri} holder={holder} />
         ))}
       </ul>
-      {error && <ErrorMessage live>{error}</ErrorMessage>}
-      {hasMore && (
-        <Button variant="secondary" loading={loading} onClick={loadMore}>
-          Load more
-        </Button>
-      )}
+      <LoadMoreFooter error={error} hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
     </div>
   );
 }

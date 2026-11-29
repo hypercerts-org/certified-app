@@ -3,7 +3,7 @@ import { Empty } from "@/components/empty";
 import { listActivitiesPage, listProjectsPage } from "@/lib/hypercerts/queries";
 import { ActivityList } from "./activity-list";
 import { ActivityPostsSkeleton, ProjectCardsSkeleton, ProjectCardView } from "./cards";
-import { Tile, TileSkeleton } from "./tile";
+import { Tile } from "./tile";
 
 // Profile tiles. Each tile fetches its own data, so a page can show, hide or
 // reorder tiles without the others knowing. That is the separability the
@@ -38,16 +38,16 @@ export async function ProjectsTile({ did }: { did: string }) {
 
 export function ActivitiesTileSkeleton() {
   return (
-    <TileSkeleton title="Activities">
+    <Tile title="Activities">
       <ActivityPostsSkeleton />
-    </TileSkeleton>
+    </Tile>
   );
 }
 
 export function ProjectsTileSkeleton() {
   return (
-    <TileSkeleton title="Projects">
+    <Tile title="Projects">
       <ProjectCardsSkeleton />
-    </TileSkeleton>
+    </Tile>
   );
 }

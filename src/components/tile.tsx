@@ -13,8 +13,3 @@ export function Tile({ title, children }: { title: string; children: ReactNode }
     </section>
   );
 }
-
-/** A tile on its way: its title, and its content's own skeleton. */
-export function TileSkeleton({ title, children }: { title: string; children: ReactNode }) {
-  return <Tile title={title}>{children}</Tile>;
-}

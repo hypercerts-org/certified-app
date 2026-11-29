@@ -3,7 +3,7 @@
 import { Banner, Button } from "@hypercerts-org/ui-react";
 import { catchError, type ErrorInfo } from "next/error";
 import { type ReactNode, Suspense } from "react";
-import { Tile, TileSkeleton } from "./tile";
+import { Tile } from "./tile";
 
 function TileError({ title }: { title: string }, { retry }: ErrorInfo) {
   return (
@@ -40,9 +40,7 @@ export function TileSlot({
 }) {
   return (
     <TileBoundary title={title}>
-      <Suspense
-        fallback={skeleton === null ? null : <TileSkeleton title={title}>{skeleton}</TileSkeleton>}
-      >
+      <Suspense fallback={skeleton === null ? null : <Tile title={title}>{skeleton}</Tile>}>
         {children}
       </Suspense>
     </TileBoundary>

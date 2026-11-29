@@ -1,9 +1,9 @@
 "use client";
 
-import { Button, ErrorMessage } from "@hypercerts-org/ui-react";
 import { SquareCheckBig } from "lucide-react";
 import { useCallback } from "react";
 import { Empty } from "@/components/empty";
+import { LoadMoreFooter } from "@/components/load-more-footer";
 import type { ActivityCard, Page } from "@/lib/hypercerts/views";
 import { useCursorPages } from "@/lib/use-cursor-pages";
 import { ActivityPost } from "./cards";
@@ -52,12 +52,7 @@ export function ActivityList({
           ))}
         </ul>
       )}
-      {error && <ErrorMessage live>{error}</ErrorMessage>}
-      {hasMore && (
-        <Button variant="secondary" loading={loading} onClick={loadMore}>
-          Load more
-        </Button>
-      )}
+      <LoadMoreFooter error={error} hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
     </div>
   );
 }

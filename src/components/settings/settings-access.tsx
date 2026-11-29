@@ -14,36 +14,26 @@ import {
   type Membership,
   type OwnershipTransferStatus,
 } from "@/lib/cgs";
-import { getActorCards, getActor } from "@/lib/hypercerts/queries";
-import { type ActorCard, nameOf } from "@/lib/hypercerts/views";
+import { getActor } from "@/lib/hypercerts/queries";
+import { nameOf } from "@/lib/hypercerts/views";
 import { getDid, getHandle } from "@/lib/identity";
 import { logError } from "@/lib/log";
 import { getGroupMembers, getMemberships } from "@/lib/memberships";
+import {
+  type GroupMemberRow,
+  hydrateGroupMembers,
+  ROLE_LABEL,
+  ROLE_ORDER,
+} from "@/lib/organizations";
 import { groupSettingsHref } from "@/lib/routes";
 import { isDid, signInHref } from "@/lib/validate";
 
-export const ROLE_LABEL: Record<string, string> = {
-  owner: "Owner",
-  admin: "Admin",
-  member: "Member",
-};
-
-export const ROLE_ORDER: Record<string, number> = {
-  owner: 0,
-  admin: 1,
-  member: 2,
-};
+export { type GroupMemberRow, ROLE_LABEL, ROLE_ORDER };
 
 export const ROLE_PHRASE: Record<string, string> = {
   owner: "You're the owner.",
   admin: "You're an admin.",
   member: "You're a member.",
-};
-
-export type GroupMemberRow = {
-  actor: ActorCard;
-  role: string;
-  roleLabel: string;
 };
 
 export type PersonalAccess =
@@ -266,22 +256,7 @@ export const loadGroupMembers = cache(async (groupDid: l.DidString): Promise<Gro
     logError("[group-settings] members failed", err, { groupDid });
     return null;
   });
-  const list = Array.isArray(raw) ? raw : [];
-  const cards = new Map((await getActorCards(list.map((m) => m.did))).map((c) => [c.did, c]));
-  return list
-    .map((member) => ({
-      actor: cards.get(member.did) ?? {
-        did: member.did,
-        handle: null,
-        displayName: member.did,
-        description: null,
-        avatarUrl: null,
-        isOrganization: false,
-      },
-      role: member.role,
-      roleLabel: ROLE_LABEL[member.role] ?? member.role,
-    }))
-    .sort((a, b) => (ROLE_ORDER[a.role] ?? 9) - (ROLE_ORDER[b.role] ?? 9));
+  return hydrateGroupMembers(Array.isArray(raw) ? raw : []);
 });
 
 /** Pending ownership transfer status for `groupDid`, cached per request. */

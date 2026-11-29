@@ -882,19 +882,6 @@ button.menu-row:disabled:not([aria-current]) {
   gap: var(--rhythm-section);
 }
 
-.tiles {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  gap: var(--space-10);
-  align-items: start;
-}
-
-@media (max-width: 799px) {
-  .tiles {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 .tile {
   display: flex;
   flex-direction: column;

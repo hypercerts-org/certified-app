@@ -292,9 +292,7 @@ function SwitchedToast({
 
 // The account menu, after the staging redesign: "Act as" (you, then every
 // organization you belong to, each with a gear to its settings, then New
-// group) and "Signed in as" (your profile, another sign-in, feedback, sign
-// out). New group and the organizations' settings are placeholders until
-// this app has them.
+// group) and "Signed in as" (your profile, another sign-in, feedback, sign out).
 
 const FEEDBACK_URL = "https://github.com/hypercerts-org/certified-app/issues/new";
 

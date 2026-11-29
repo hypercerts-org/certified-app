@@ -19,7 +19,6 @@ import {
   destroyGroup,
   forgetGroupMembers,
   forgetMemberships,
-  type GroupAuditEntry,
   listGroupMembers,
   type OwnershipTransferStatus,
   proposeOwnershipTransfer,
@@ -30,10 +29,11 @@ import {
 } from "@/lib/cgs";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
-import { getActorCards, getIndexedProfile } from "@/lib/hypercerts/queries";
+import { getIndexedProfile } from "@/lib/hypercerts/queries";
 import { resolveAccountDid } from "@/lib/hypercerts/resolve-target";
 import { sdkContext } from "@/lib/hypercerts/sdk";
 import { logError } from "@/lib/log";
+import { type AuditEntryView, hydrateAuditEntries } from "@/lib/organizations";
 import { workspaceHref } from "@/lib/routes";
 import { isDid, isEmail, isHandleLabel } from "@/lib/validate";
 
@@ -289,10 +289,7 @@ export async function changeMemberRole(
   }
 }
 
-export type AuditEntryView = GroupAuditEntry & {
-  actorHandle: string | null;
-  actorDisplayName: string;
-};
+export type { AuditEntryView };
 
 export type AuditLogResult =
   | { ok: true; entries: AuditEntryView[]; cursor?: string }
@@ -311,19 +308,10 @@ export async function getGroupAuditLog(groupDid: string, cursor?: string): Promi
       groupDid as l.DidString,
       { limit: 50, cursor },
     );
-    const uniqueActors = [...new Set(entries.map((entry) => entry.actorDid))];
-    const cards = new Map((await getActorCards(uniqueActors)).map((card) => [card.did, card]));
     return {
       ok: true,
       cursor: nextCursor,
-      entries: entries.map((entry) => {
-        const card = cards.get(entry.actorDid);
-        return {
-          ...entry,
-          actorHandle: card?.handle ?? null,
-          actorDisplayName: card?.displayName ?? entry.actorDid,
-        };
-      }),
+      entries: await hydrateAuditEntries(entries),
     };
   } catch (err) {
     return {

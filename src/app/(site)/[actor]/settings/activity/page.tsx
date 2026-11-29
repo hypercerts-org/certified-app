@@ -6,9 +6,8 @@ import { GroupAuditLogSection } from "@/components/settings/group-sections";
 import { requireGroupSettings, SettingsRowsSkeleton } from "@/components/settings/settings-access";
 import { SettingsGroup, SettingsRow, SettingsSection } from "@/components/settings/settings-frame";
 import { queryGroupAuditLog } from "@/lib/cgs";
-import type { AuditEntryView } from "@/lib/hypercerts/group-actions";
-import { getActorCards } from "@/lib/hypercerts/queries";
 import { logError } from "@/lib/log";
+import { type AuditEntryView, hydrateAuditEntries } from "@/lib/organizations";
 
 export const metadata: Metadata = { title: "Activity log" };
 
@@ -37,16 +36,7 @@ async function GroupActivityLog({ params }: { params: Promise<{ actor: string }>
   try {
     const result = await queryGroupAuditLog(access.session, access.groupDid, { limit: 50 });
     cursor = result.cursor;
-    const uniqueActors = [...new Set(result.entries.map((entry) => entry.actorDid))];
-    const cards = new Map((await getActorCards(uniqueActors)).map((c) => [c.did, c]));
-    entries = result.entries.map((entry) => {
-      const card = cards.get(entry.actorDid);
-      return {
-        ...entry,
-        actorHandle: card?.handle ?? null,
-        actorDisplayName: card?.displayName ?? entry.actorDid,
-      };
-    });
+    entries = await hydrateAuditEntries(result.entries);
   } catch (err) {
     unstable_rethrow(err);
     logError("[group-settings] audit log failed", err, { groupDid: access.groupDid });
