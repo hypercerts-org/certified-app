@@ -67,7 +67,9 @@ describe("organization writes through CGS", () => {
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init);
       requests.push(request);
-      return request.url.startsWith(ORG_PDS) ? Response.json(storedProfile(org)) : cgsAnswer();
+      return new URL(request.url).origin === ORG_PDS
+        ? Response.json(storedProfile(org))
+        : cgsAnswer();
     });
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -281,7 +283,7 @@ describe("deleteBadgeAward", () => {
     const badge = `at://${org}/app.certified.badge.definition/def1`;
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init);
-      return request.url.startsWith(ORG_PDS)
+      return new URL(request.url).origin === ORG_PDS
         ? Response.json({
             uri: `at://${org}/app.certified.badge.award/3k2a4b5c`,
             cid: CURRENT_CID,
@@ -317,7 +319,7 @@ describe("deleteBadgeAward", () => {
   it("treats CGS 403 as a no-op when the record is already absent on the org PDS", async () => {
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init);
-      return request.url.startsWith(ORG_PDS)
+      return new URL(request.url).origin === ORG_PDS
         ? Response.json({ error: "RecordNotFound" }, { status: 400 })
         : Response.json({ error: "Forbidden" }, { status: 403 });
     });
