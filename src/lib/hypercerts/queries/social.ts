@@ -13,6 +13,7 @@ import {
   type EndorsementRef,
   type FollowRef,
   formatDate,
+  type Page,
   type PersonRow,
   PLAIN_ENDORSEMENT,
   type ProjectCard,
@@ -221,24 +222,51 @@ export async function getFollowCounts(did: string): Promise<FollowCounts> {
 /** A project an account follows, with the follow record that unfollowing deletes. */
 export type ProjectFollowRow = { follow: FollowRef; project: ProjectCard; author: ActorCard };
 
-/** Followed projects read, at most: the API gives no total for entity follows (TECH-944). */
+/** Rows per page for paginated follow lists (accounts and followed projects). */
+const FOLLOWS_PAGE = 30;
+
+/** Followed projects read when counting: the API gives no total for entity follows (TECH-944). */
 const PROJECTS_FOLLOWED_CAP = 500;
 
+function toProjectFollowRow(item: {
+  follow: { uri: string; cid: string };
+  entity: unknown;
+}): ProjectFollowRow | null {
+  // Null when the followed project is gone (deleted, or not indexed): skip it.
+  const entity = item.entity as ({ $type?: string } & CollectionViewLike) | null;
+  if (entity?.$type !== "org.hypercerts.collection.getCollection#collectionView") return null;
+  const view = entity as unknown as Parameters<typeof toProjectDetail>[0];
+  return {
+    follow: { uri: item.follow.uri, cid: item.follow.cid },
+    project: toProjectCard(view),
+    author: toActorCard(view.author),
+  };
+}
+
 /**
- * The projects `did` follows (entity follows of org.hypercerts.collection),
- * newest first. The API has no total for these, so they are read in pages up
- * to PROJECTS_FOLLOWED_CAP; `more` says there are more than that.
+ * One page of the projects `did` follows (entity follows of org.hypercerts.collection),
+ * newest first, with handles resolved for its authors.
  */
 export async function listProjectsFollowed(
   did: string,
-): Promise<{ rows: ProjectFollowRow[]; more: boolean }> {
+  cursor?: string,
+): Promise<Page<ProjectFollowRow>> {
   "use cache";
   publicData(tags.follows(did));
-  const { rows, more } = await projectsFollowed(did);
-  return { rows: await withHandlesIn(rows, "author"), more };
+
+  const out = await api.call(
+    app.certified.graph.listEntityFollowing,
+    { actor: did as Did, limit: FOLLOWS_PAGE, cursor },
+    read(),
+  );
+  const rows = out.entities.flatMap((item) => toProjectFollowRow(item) ?? []);
+  return {
+    items: await withHandlesIn(rows, "author"),
+    cursor: out.cursor ?? null,
+  };
 }
 
-/** The same, the authors without handles: for counting, which needs none. */
+/** All followed projects (up to PROJECTS_FOLLOWED_CAP), without handles: for counting only. */
 async function projectsFollowed(did: string): Promise<{ rows: ProjectFollowRow[]; more: boolean }> {
   "use cache";
   publicData(tags.follows(did));
@@ -252,15 +280,8 @@ async function projectsFollowed(did: string): Promise<{ rows: ProjectFollowRow[]
       read(),
     );
     for (const item of out.entities) {
-      // Null when the followed project is gone (deleted, or not indexed): skip it.
-      const entity = item.entity as ({ $type?: string } & CollectionViewLike) | null;
-      if (entity?.$type !== "org.hypercerts.collection.getCollection#collectionView") continue;
-      const view = entity as unknown as Parameters<typeof toProjectDetail>[0];
-      rows.push({
-        follow: { uri: item.follow.uri, cid: item.follow.cid },
-        project: toProjectCard(view),
-        author: toActorCard(view.author),
-      });
+      const row = toProjectFollowRow(item);
+      if (row) rows.push(row);
     }
     cursor = out.cursor ?? undefined;
   } while (cursor && rows.length < PROJECTS_FOLLOWED_CAP);
@@ -282,15 +303,22 @@ export async function getProjectFollowerCount(uri: string): Promise<number> {
 
 /**
  * Who follows a project (an entity follow, app.certified.graph.entityFollow),
- * newest first (one page), and how many do in all.
+ * newest first (one page of FOLLOWS_PAGE), and how many do in all.
  */
-export async function getProjectFollowers(uri: string): Promise<PeoplePage & { total: number }> {
+export async function getProjectFollowers(
+  uri: string,
+  cursor?: string,
+): Promise<Page<PersonRow> & { total: number }> {
   "use cache";
   publicData(tags.project(uri));
 
-  const { followers, totalCount, cursor } = await api.call(
+  const {
+    followers,
+    totalCount,
+    cursor: nextCursor,
+  } = await api.call(
     app.certified.graph.listEntityFollowers,
-    { entity: uri as AtUri, limit: PEOPLE_PAGE },
+    { entity: uri as AtUri, limit: FOLLOWS_PAGE, cursor },
     read(),
   );
   const rows = followers.map((view) => ({
@@ -299,7 +327,11 @@ export async function getProjectFollowers(uri: string): Promise<PeoplePage & { t
     note: null,
     date: formatDate(view.follow.record.createdAt),
   }));
-  return { rows: await withHandlesIn(rows, "actor"), more: Boolean(cursor), total: totalCount };
+  return {
+    items: await withHandlesIn(rows, "actor"),
+    cursor: nextCursor ?? null,
+    total: totalCount,
+  };
 }
 
 // Profile tabs: endorsements, followers and lists
@@ -417,23 +449,24 @@ export async function getEndorsers(
   return { endorsers, more };
 }
 
-/** Who follows `did` ("followers") or whom it follows ("following"), newest first. */
+/** Who follows `did` ("followers") or whom it follows ("following"), newest first, one page of FOLLOWS_PAGE. */
 export async function listFollows(
   did: string,
   direction: "followers" | "following",
-): Promise<PeoplePage> {
+  cursor?: string,
+): Promise<Page<PersonRow>> {
   "use cache";
   publicData(tags.follows(did));
 
-  const params = { actor: did as Did, limit: PEOPLE_PAGE };
-  const { views, cursor } =
+  const params = { actor: did as Did, limit: FOLLOWS_PAGE, cursor };
+  const { views, nextCursor } =
     direction === "followers"
       ? await api
           .call(app.certified.graph.listActorFollowers, params, read())
-          .then((out) => ({ views: out.followers, cursor: out.cursor }))
+          .then((out) => ({ views: out.followers, nextCursor: out.cursor }))
       : await api
           .call(app.certified.graph.listActorFollowing, params, read())
-          .then((out) => ({ views: out.following, cursor: out.cursor }));
+          .then((out) => ({ views: out.following, nextCursor: out.cursor }));
   const rows = views.map((view) => ({
     uri: view.follow.uri,
     actor: toActorCard({ did: view.did, profile: view.profile, organization: view.organization }),
@@ -441,7 +474,7 @@ export async function listFollows(
     date: formatDate(view.follow.record.createdAt),
     follow: { uri: view.follow.uri, cid: view.follow.cid },
   }));
-  return { rows: await withHandlesIn(rows, "actor"), more: Boolean(cursor) };
+  return { items: await withHandlesIn(rows, "actor"), cursor: nextCursor ?? null };
 }
 
 const REACTION_BATCH = 50;

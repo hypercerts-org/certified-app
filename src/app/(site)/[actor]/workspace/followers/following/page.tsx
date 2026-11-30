@@ -22,12 +22,13 @@ async function Following({ params }: { params: Promise<{ actor: string }> }) {
   const asThis = actingAs === did;
   return (
     <>
-      {!asThis && (accounts.rows.length > 0 || projects.rows.length > 0) && (
+      {!asThis && (accounts.items.length > 0 || projects.items.length > 0) && (
         <Text size="body-sm" tone="muted">
           To unfollow, act as this account (in the account menu).
         </Text>
       )}
       <FollowingLists
+        did={did}
         accounts={accounts}
         projects={projects}
         actingAs={asThis ? did : null}

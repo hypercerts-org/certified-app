@@ -1,9 +1,8 @@
-import { Text } from "@hypercerts-org/ui-react";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { PeopleList, PeopleListSkeleton } from "@/components/people-list";
+import { FollowAccountsList } from "@/components/follow-lists";
+import { PeopleListSkeleton } from "@/components/people-list";
 import { projectFrom } from "@/components/project-page";
-import { formatCount } from "@/lib/format";
 import { getProjectFollowers } from "@/lib/hypercerts/queries";
 
 async function Followers({
@@ -11,17 +10,13 @@ async function Followers({
 }: Pick<PageProps<"/[actor]/project/[rkey]/followers">, "params">) {
   await connection(); // per visit: not in the cached page
   const { uri } = await projectFrom(params);
-  const page = await getProjectFollowers(uri);
+  const { items, cursor } = await getProjectFollowers(uri);
   return (
-    <div className="stack">
-      {/* Its own "more" line, below, gives the total. */}
-      <PeopleList page={{ ...page, more: false }} empty="No followers yet" />
-      {page.more && (
-        <Text size="body-sm" tone="muted">
-          Showing the latest {page.rows.length} of {formatCount(page.total)}.
-        </Text>
-      )}
-    </div>
+    <FollowAccountsList
+      initial={{ items, cursor }}
+      target={{ kind: "project-followers", entity: uri }}
+      empty="No followers yet"
+    />
   );
 }
 
