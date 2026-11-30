@@ -75,7 +75,10 @@ const maearth = maearthPages as {
 
 const GAINFOREST = "https://www.gainforest.app";
 
-/** The pages GainForest lists in its sitemap: projects as "did/rkey", accounts as DIDs. */
+/**
+ * The pages GainForest lists in its sitemap: projects as "did/rkey", accounts
+ * as DIDs (from organization accounts and observation authors).
+ */
 async function gainforestPages(): Promise<{ projects: string[]; accounts: string[] }> {
   "use cache: remote";
   cacheLife("days");
@@ -85,7 +88,9 @@ async function gainforestPages(): Promise<{ projects: string[]; accounts: string
     return response.text();
   };
   const index = await read(`${GAINFOREST}/sitemap.xml`);
-  const maps = [...index.matchAll(/<loc>([^<]+\/(?:projects|organizations)-\d+\.xml)<\/loc>/g)]
+  const maps = [
+    ...index.matchAll(/<loc>([^<]+\/(?:projects|organizations|observations)-\d+\.xml)<\/loc>/g),
+  ]
     .map((m) => m[1])
     .filter((url) => url.startsWith(`${GAINFOREST}/`));
   const projects = new Set<string>();
@@ -103,6 +108,9 @@ async function gainforestPages(): Promise<{ projects: string[]; accounts: string
       const [kind, ...rest] = decoded.split("/");
       if (kind === "projects" && rest.length === 2) projects.add(rest.join("/"));
       if (kind === "account" && rest.length === 1) accounts.add(rest[0]);
+      if (kind === "observations" && rest.length === 2 && rest[0].startsWith("did:")) {
+        accounts.add(rest[0]);
+      }
     }
   }
   return { projects: [...projects], accounts: [...accounts] };
