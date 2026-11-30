@@ -16,7 +16,7 @@ function readStoredMode(): ThemeMode {
   try {
     return parseThemeMode(window.localStorage.getItem(THEME_STORAGE_KEY));
   } catch {
-    return "system";
+    return "light";
   }
 }
 
@@ -38,7 +38,7 @@ export function ThemeSync() {
 
 /** Light / dark / system radio group using the Hypercerts UI toolkit's ThemeToggle. */
 export function ThemeModeControl() {
-  const [mode, setMode] = useState<ThemeMode>("system");
+  const [mode, setMode] = useState<ThemeMode>("light");
 
   useEffect(() => {
     setMode(readStoredMode());
