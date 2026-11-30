@@ -60,12 +60,16 @@ async function resolveHandle(did: string): Promise<string | null> {
 
 async function resolveDidOf(handle: string): Promise<string | null> {
   "use cache: remote";
-  cacheLife("hours");
   cacheTag(tags.handle(handle));
   // Resolving a handle also checks that the DID claims it back.
   const { did, handle: verified } = await resolver.resolve(handle, { noCache: true });
-  if (verified !== "handle.invalid") cacheTag(tags.identity(did));
-  return verified === "handle.invalid" ? null : did;
+  if (verified === "handle.invalid") {
+    cacheLife({ stale: 0, revalidate: 30, expire: 60 });
+    return null;
+  }
+  cacheLife("hours");
+  cacheTag(tags.identity(did));
+  return did;
 }
 
 /**

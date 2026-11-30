@@ -33,14 +33,13 @@ async function fetchActor(did: Did) {
 
 /**
  * Resolves a lowercased handle to its DID via the API's indexed profile first,
- * falling back to direct ATProto resolution for unindexed accounts. Cached for
- * hours (unlike 60s profile data) so handle visits don't repeat a 2-step
- * waterfall every minute; invalidated on handle changes via `tags.handle` and
- * `tags.identity`.
+ * falling back to direct ATProto resolution for unindexed accounts. Resolved
+ * DIDs are cached for hours so handle visits don't repeat a 2-step waterfall
+ * every minute; unresolved handles use a short non-stale lifetime so a
+ * transient Slingshot/DNS hiccup never caches a 404/noindex for hours.
  */
 async function resolveHandleToDid(handle: string): Promise<Did | null> {
   "use cache";
-  cacheLife("hours");
   cacheTag(tags.handle(handle));
 
   const profile = await api.xrpcSafe(app.certified.actor.getProfile, {
@@ -49,7 +48,12 @@ async function resolveHandleToDid(handle: string): Promise<Did | null> {
   });
   if (!profile.success && !notFound(profile)) throw profile;
   const did = profile.success ? profile.body.profile.did : ((await getDid(handle)) as Did | null);
-  if (did) cacheTag(tags.identity(did));
+  if (!did) {
+    cacheLife({ stale: 0, revalidate: 10, expire: 30 });
+    return null;
+  }
+  cacheLife("hours");
+  cacheTag(tags.identity(did));
   return did;
 }
 
@@ -62,12 +66,15 @@ export async function getActor(actor: string): Promise<ActorDetail | null> {
   "use cache";
   // Anything else in the URL (a stray /favicon.png, a probe) is no account:
   // answered without an API call or cache tag pollution.
-  if (!isDidParam(actor) && !l.isHandleString(actor)) return null;
-  cacheLife("public");
+  if (!isDidParam(actor) && !l.isHandleString(actor)) {
+    cacheLife("hours");
+    return null;
+  }
   const isDid = actor.startsWith("did:");
   cacheTag(isDid ? tags.actor(actor) : tags.handle(actor.toLowerCase()));
 
   if (isDid) {
+    cacheLife("public");
     // getActor always returns a projection (empty sidecars when unindexed), so
     // links from followers and endorsements still reach an account page.
     return (await fetchActor(actor as Did)).detail;
@@ -76,7 +83,13 @@ export async function getActor(actor: string): Promise<ActorDetail | null> {
   // getActor requires a DID; reuse the hours-cached handle → DID lookup so
   // 60s profile revalidations and edits pay only 1 API call instead of 2.
   const did = await resolveHandleToDid(actor.toLowerCase());
-  if (!did) return null;
+  if (!did) {
+    // Keep failed handle lookups brief and non-stale so a transient Slingshot
+    // or DNS blip cannot serve a cached 404 / noindex to crawlers.
+    cacheLife({ stale: 0, revalidate: 10, expire: 30 });
+    return null;
+  }
+  cacheLife("public");
   // Always tag by DID so a profile save (which expires tags.actor(did)) clears
   // pages opened by handle too.
   cacheTag(tags.actor(did));
