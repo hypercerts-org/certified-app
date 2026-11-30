@@ -147,14 +147,13 @@ export function NewGroupDialog({
                 onClick={async () => {
                   const { groupDid, href } = created;
                   setOpeningWorkspace(true);
-                  try {
-                    const switched = await switchActingAs(groupDid);
-                    if (switched.ok) {
-                      void queryClient.resetQueries({ queryKey: queryKeys.likesAll });
-                    }
-                  } finally {
-                    setOpeningWorkspace(false);
+                  // Opening the workspace doesn't depend on the switch: a
+                  // switch that fails or never answers still opens it.
+                  const switched = await switchActingAs(groupDid).catch(() => null);
+                  if (switched?.ok) {
+                    void queryClient.resetQueries({ queryKey: queryKeys.likesAll });
                   }
+                  setOpeningWorkspace(false);
                   setOpen(false);
                   reset();
                   router.push(href);

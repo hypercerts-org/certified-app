@@ -13,7 +13,7 @@ import { updateTag } from "next/cache";
 import { getOAuthSession } from "@/lib/auth/dal";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
-import { getIndexedProfile } from "@/lib/hypercerts/queries";
+import { getIndexedOrganizationCid, getIndexedProfile } from "@/lib/hypercerts/queries";
 import { sdkContext, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import {
   editableRepository,
@@ -204,6 +204,7 @@ export async function saveProfileMedia(
         { logo: remove ? null : uploadedRef },
         expectedCid,
       );
+      await waitForIndex(async () => (await getIndexedOrganizationCid(repo)) === saved.cid, 5_000);
       updateTag(tags.actor(repo));
       updateTag(tags.explore());
       return { ok: true, cid: saved.cid, url: saved.logoUrl };
@@ -332,6 +333,7 @@ export async function saveOrganizationField(input: {
     }
 
     const saved = await patchOrganization(repository, orgPatch, expectedCid);
+    await waitForIndex(async () => (await getIndexedOrganizationCid(repo)) === saved.cid, 5_000);
     updateTag(tags.actor(repo));
     updateTag(tags.explore());
     if (createdNewLocation) updateTag(tags.locations(repo));

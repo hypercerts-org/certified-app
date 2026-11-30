@@ -13,9 +13,13 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
       <AppSidebar />
       <div className="app-body">
         <SiteHeader />
-        <Suspense fallback={null}>
-          <SignedOutBar />
-        </Suspense>
+        {/* In the shell for everyone, so the page never moves when the
+            session answers; only Sign in streams into it. */}
+        <Container className="signed-out-bar">
+          <Suspense fallback={null}>
+            <SignedOutBar />
+          </Suspense>
+        </Container>
         <Container as="main" className="site-main">
           {children}
         </Container>

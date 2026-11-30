@@ -111,6 +111,21 @@ export async function getIndexedProfile(did: string): Promise<ProfileVersion | n
 }
 
 /**
+ * The CID of an account's indexed organization record, read past every cache,
+ * or null when none is indexed. Organization saves poll this via
+ * `waitForIndex`, as profile saves poll `getIndexedProfile`.
+ */
+export async function getIndexedOrganizationCid(did: string): Promise<string | null> {
+  const result = await api.xrpcSafe(app.certified.actor.getOrganization, {
+    params: { actor: did as Did },
+    ...read(),
+  });
+  if (result.success) return result.body.actor.organization?.cid ?? null;
+  if (notFound(result)) return null;
+  throw result;
+}
+
+/**
  * The DID a route's account segment names: itself when it is one; for a
  * handle, from the hours-cached handle → DID lookup without fetching the full
  * actor projection. For record pages, whose records are found by DID.

@@ -1,4 +1,4 @@
-import { Container, Skeleton } from "@hypercerts-org/ui-react";
+import { Skeleton } from "@hypercerts-org/ui-react";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { cache, type ReactNode, Suspense } from "react";
@@ -74,15 +74,12 @@ export async function SignedIn({ children }: { children: ReactNode }) {
 /**
  * From 64rem, signed out: Sign in at the top right of the page, where people
  * look for it (as on the landing page), not in the sidebar among the
- * navigation. Below 64rem the top bar has it.
+ * navigation. Below 64rem the top bar has it. The site layout holds its
+ * place (`.signed-out-bar`), signed in or not.
  */
 export async function SignedOutBar() {
   if (await getNavigationIdentity()) return null;
-  return (
-    <Container className="signed-out-bar">
-      <SignInButton variant="secondary" />
-    </Container>
-  );
+  return <SignInButton variant="secondary" />;
 }
 
 /**

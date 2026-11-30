@@ -11,6 +11,7 @@ export {
   getActor,
   getActorCards,
   getActorPlace,
+  getIndexedOrganizationCid,
   getIndexedProfile,
 } from "./actors";
 export {

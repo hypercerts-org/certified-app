@@ -235,8 +235,9 @@ function useSwitchActingAs(account: Account) {
 
   const switchTo = (target: Identity, previous: Identity | null) =>
     startTransition(async () => {
-      const result = await switchActingAs(target.did);
-      if (!result.ok) {
+      // A dropped connection rejects: the same toast, not the error page.
+      const result = await switchActingAs(target.did).catch(() => null);
+      if (!result?.ok) {
         toast.error(`Couldn't switch to ${nameOf(target)}. Try again.`);
         return;
       }
