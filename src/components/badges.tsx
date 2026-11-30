@@ -6,7 +6,7 @@
 // (who, when, until when, the note). An expired badge stays, marked and
 // dimmed, after the ones in force.
 
-import { Badge, Button, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Badge, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { Award, ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
 import { identityOf } from "@/components/actor";
@@ -112,7 +112,6 @@ export function BadgeList<T extends BadgeCard>({
   badges,
   empty,
   emptyDescription,
-  emptyAction,
   actions,
   state,
   who,
@@ -121,7 +120,6 @@ export function BadgeList<T extends BadgeCard>({
   /** The empty list's title ("No badges accepted yet"), and in the workspace a line on how it fills. */
   empty: string;
   emptyDescription?: string;
-  emptyAction?: ReactNode;
   /** Buttons at a row's end: the workspace's responses. */
   actions?: (badge: T) => ReactNode;
   /** The award's state as a tag ("Awaiting your response"), or null for none. */
@@ -130,7 +128,7 @@ export function BadgeList<T extends BadgeCard>({
   who?: (badge: T) => ReactNode;
 }) {
   if (badges.length === 0)
-    return <Empty icon={Award} title={empty} description={emptyDescription} action={emptyAction} />;
+    return <Empty icon={Award} title={empty} description={emptyDescription} />;
   return (
     <ul className="badge-list divided">
       {badges.map((badge) => (
@@ -336,20 +334,6 @@ export async function ProfileBadges({
         <BadgeList
           badges={which === "accepted" ? acceptedBadges : awaitingBadges}
           empty={which === "accepted" ? "No badges accepted yet" : "No badges awaiting a response"}
-          emptyDescription={
-            which === "accepted" && counts.awaiting > 0
-              ? counts.awaiting === 1
-                ? "1 badge is awaiting a response."
-                : `${formatCount(counts.awaiting)} badges are awaiting a response.`
-              : undefined
-          }
-          emptyAction={
-            which === "accepted" && counts.awaiting > 0 ? (
-              <Button href={`${base}/badges/awaiting`} variant="secondary" size="sm">
-                View awaiting badges
-              </Button>
-            ) : undefined
-          }
         />
       )}
       {more && (

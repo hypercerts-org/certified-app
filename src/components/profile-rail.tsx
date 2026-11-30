@@ -17,7 +17,6 @@ import {
   getGivenEndorsementCount,
   getIssuedBadgeCount,
   getListCount,
-  getUnclaimedBadgeCount,
   hasReceivedFunding,
 } from "@/lib/hypercerts/queries";
 import type { ActorDetail } from "@/lib/hypercerts/views";
@@ -38,7 +37,6 @@ async function Figures({ did, base }: { did: string; base: string }) {
     getListCount(did),
     hasReceivedFunding(did),
   ]);
-  const awaitingCount = acceptedCount === 0 ? await getUnclaimedBadgeCount(did) : 0;
   const stats: Stat[] = [];
   if (endorsed.count > 0) {
     stats.push({
@@ -49,12 +47,6 @@ async function Figures({ did, base }: { did: string; base: string }) {
   }
   if (acceptedCount > 0) {
     stats.push({ label: "Badges", value: acceptedCount, href: `${base}/badges` });
-  } else if (awaitingCount > 0) {
-    stats.push({
-      label: "Badges awaiting",
-      value: awaitingCount,
-      href: `${base}/badges/awaiting`,
-    });
   }
   if (issued.count > 0) {
     stats.push({
