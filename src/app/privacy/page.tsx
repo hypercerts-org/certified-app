@@ -124,7 +124,7 @@ export default function PrivacyPage() {
             <ul className="list-disc pl-6 mt-2 space-y-2">
               <li>
                 <strong>certified.app</strong> – a web application used to create and manage AT
-                Protocol identities and configure related services
+                Protocol identities, browse public records and configure related services
               </li>
               <li>
                 <strong>certified.one</strong> – infrastructure operating AT Protocol Personal Data
@@ -260,11 +260,14 @@ export default function PrivacyPage() {
               <li>system logs</li>
               <li>device or browser information</li>
               <li>timestamps of service interactions</li>
+              <li>sign-in history and audit logs</li>
+              <li>page views, including the profile URLs you visit</li>
               <li>security and abuse-prevention signals</li>
             </ul>
             <p className="mt-4">
-              System logs and security-related operational data may be retained for limited periods
-              necessary to detect abuse, investigate incidents, and maintain service reliability.
+              System logs and security-related operational data are kept for up to 90 days (see
+              Section 10), to detect abuse, investigate incidents, and maintain service
+              reliability.
             </p>
           </section>
 
@@ -284,6 +287,7 @@ export default function PrivacyPage() {
                 communications
               </li>
               <li>operate AT Protocol Personal Data Servers</li>
+              <li>run feeds, indexes and labels over public profiles and records</li>
               <li>ensure the stability and security of the infrastructure</li>
               <li>detect and prevent abuse or malicious activity</li>
               <li>comply with legal obligations</li>
@@ -373,6 +377,10 @@ export default function PrivacyPage() {
               many cases they will themselves be <strong>data controllers</strong> for their own
               processing.
             </p>
+            <p className="mt-4">
+              We also run our own indexes, feeds and labelers over public records, as described in
+              Section 4.
+            </p>
           </section>
 
           <section>
@@ -389,6 +397,8 @@ export default function PrivacyPage() {
                   <li>Vercel Inc. (web application hosting and web analytics)</li>
                   <li>Railway Corporation (application and database hosting infrastructure)</li>
                   <li>Upstash, Inc. (session and authentication data storage)</li>
+                  <li>Neon (database hosting)</li>
+                  <li>Cloudflare, Inc. (network and security services)</li>
                   <li>
                     Plus Five Five, Inc. (d/b/a Resend) (transactional email delivery for account,
                     security, and operational notifications)
@@ -442,7 +452,7 @@ export default function PrivacyPage() {
             </p>
             <p className="mt-4">
               The legal basis for this processing is our legitimate interest under Article 6(1)(f)
-              GDPR in understanding aggregate usage of the service to maintain, secure, and improve
+              GDPR in understanding usage of the service to maintain, secure, and improve
               it. You have the right to object to this processing on grounds relating to your
               particular situation (see Section 13).
             </p>
@@ -478,6 +488,10 @@ export default function PrivacyPage() {
                 <tr>
                   <td>Sign-in history and audit logs</td>
                   <td>12 months (sign-in history: after last use)</td>
+                </tr>
+                <tr>
+                  <td>Emails and messages you send us, and our replies</td>
+                  <td>As long as needed to deal with your request</td>
                 </tr>
                 <tr>
                   <td>Web analytics page views, including profile URLs</td>

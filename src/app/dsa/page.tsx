@@ -218,7 +218,7 @@ export default function DsaPage() {
               Certified operates as infrastructure within a federated network architecture.
               Content stored through Personal Data Servers may be replicated, cached, indexed, or
               displayed by independent servers or applications outside the control of the
-              Hypercerts Foundation.
+              Hypercerts Foundation. We also operate certified.app as a front end for the network.
             </p>
             <p className="mt-4">
               We run feeds and label public profiles and records. certified.app uses them to decide
