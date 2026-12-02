@@ -1,7 +1,7 @@
 "use client";
 
-// Workspace → Badges interactive controls: accepting/rejecting received badges,
-// creating a badge (a definition, with optional icon upload), and awarding one
+// Workspace → Badges interactive controls: accepting/rejecting received badges
+// (on a profile too, for its memberships), creating a badge (a definition, with optional icon upload), and awarding one
 // of the account's badges to an account or record. Creating opens Your
 // badges, and awarding opens Awarded, where the result shows.
 
@@ -42,17 +42,32 @@ const BADGE_TYPES = [
 
 const MAX_ICON_BYTES = 1_048_576;
 
-/** Accept / Reject buttons on a received badge row in Workspace → Badges. */
+/** What the response buttons say, and the toast once each answer is saved. */
+export type ResponseWords = { accept: string; reject: string; accepted: string; rejected: string };
+
+const BADGE_WORDS: ResponseWords = {
+  accept: "Accept",
+  reject: "Reject",
+  accepted: "Badge accepted",
+  rejected: "Badge rejected",
+};
+
+/**
+ * Accept / Reject buttons for a received badge: a row in Workspace → Badges,
+ * or a membership on the account's profile (`words`).
+ */
 export function BadgeResponseButtons({
   repo,
   awardUri,
   badgeUri,
   kind,
+  words = BADGE_WORDS,
 }: {
   repo: string;
   awardUri: string;
   badgeUri: string;
   kind: "awaiting" | "accepted" | "rejected";
+  words?: ResponseWords;
 }) {
   const [acting, setActing] = useState<"accepted" | "rejected" | null>(null);
   const [pending, startTransition] = useTransition();
@@ -72,7 +87,7 @@ export function BadgeResponseButtons({
           toast.error(result.message);
           return;
         }
-        toast(response === "accepted" ? "Badge accepted" : "Badge rejected");
+        toast(words[response]);
       } finally {
         setActing(null);
       }
@@ -88,7 +103,7 @@ export function BadgeResponseButtons({
           disabled={pending}
           onClick={() => respond("accepted")}
         >
-          Accept
+          {words.accept}
         </Button>
       )}
       {kind !== "rejected" && (
@@ -98,7 +113,7 @@ export function BadgeResponseButtons({
           disabled={pending}
           onClick={() => respond("rejected")}
         >
-          Reject
+          {words.reject}
         </Button>
       )}
     </>

@@ -1416,7 +1416,7 @@ button.menu-row:disabled:not([aria-current]) {
   padding-inline: var(--space-2);
 }
 
-/* Overview: About, then the feed, card after card. */
+/* Overview: About, then Member of, then the feed, card after card. */
 .profile-overview {
   display: flex;
   flex-direction: column;
@@ -1424,18 +1424,28 @@ button.menu-row:disabled:not([aria-current]) {
 }
 
 .about-card,
+.member-of-card,
 .post-card {
   border: 1px solid var(--hc-line-hairline);
   border-radius: var(--hc-radius-control);
   background: var(--hc-surface-panel);
 }
 
-.about-card {
+.about-card,
+.member-of-card {
   overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: var(--rhythm-block);
   padding: var(--space-5);
+}
+
+/* Member of (profile-memberships.tsx): an organization, then its projects. */
+.member-of-org {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-block-end: var(--space-3);
 }
 
 .rail-card {
@@ -3969,8 +3979,10 @@ a.badge-title:hover {
   inline-size: auto;
 }
 
-/* Featured, said in a grey bar above the results, with the way back. */
-.explore-note {
+/* Featured, said in a grey bar above the results, with the way back; on a
+   profile, an organization asking whether to show a membership. */
+.explore-note,
+.membership-prompt {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -3999,7 +4011,8 @@ a.badge-title:hover {
   gap: var(--space-4);
 }
 
-.explore-more {
+.explore-more,
+.member-of-more {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -4009,8 +4022,14 @@ a.badge-title:hover {
   text-decoration: none;
 }
 
-.explore-more:hover {
+.explore-more:hover,
+.member-of-more:hover {
   color: var(--hc-text-ink);
+}
+
+/* Under an organization's projects (profile-memberships.tsx), its own width. */
+.member-of-more {
+  align-self: flex-start;
 }
 
 /* A row: the record, its author's column, how long ago. */
