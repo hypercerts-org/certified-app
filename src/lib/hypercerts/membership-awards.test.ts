@@ -1,14 +1,10 @@
 import { describe, expect, it } from "vitest";
-import {
-  evaluateMemberships,
-  type MembershipAward,
-  type MembershipResponse,
-} from "./membership-awards";
+import { evaluateMemberships, type MembershipAward, parseDate } from "./membership-awards";
 
 // A membership shows on a profile only when the organization said so itself,
-// under its own membership definition, while it is current, and the person
-// agreed. Each test changes one thing about a membership that would show, so
-// it fails for that one reason.
+// under its own membership definition, while it is current, and the person's
+// latest answer is yes. Each test changes one thing about a membership that
+// would show, so it fails for that one reason.
 
 const PERSON = "did:plc:person";
 const ORG = "did:plc:org";
@@ -51,31 +47,37 @@ function award(
               ...options.definition,
             },
           },
+    recipientResponse: null,
   };
 }
 
-function response(
-  awardUri: string,
+/** The award with the person's response joined to it, as the API returns it. */
+function answered(
+  target: MembershipAward,
   answer: string,
-  options: { repo?: string; rkey?: string; createdAt?: string; cid?: string } = {},
-): MembershipResponse {
+  options: {
+    repo?: string;
+    rkey?: string;
+    createdAt?: unknown;
+    awardUri?: string;
+    cid?: string;
+  } = {},
+): MembershipAward {
   return {
-    uri: `at://${options.repo ?? PERSON}/app.certified.badge.response/${options.rkey ?? "r1"}`,
-    record: {
-      badgeAward: { uri: awardUri, cid: options.cid ?? "bafyaward" },
-      response: answer,
-      createdAt: options.createdAt ?? "2026-06-02T00:00:00Z",
+    ...target,
+    recipientResponse: {
+      uri: `at://${options.repo ?? PERSON}/app.certified.badge.response/${options.rkey ?? "r1"}`,
+      record: {
+        badgeAward: { uri: options.awardUri ?? target.uri, cid: options.cid ?? "bafyaward" },
+        response: answer,
+        createdAt: options.createdAt ?? "2026-06-02T00:00:00Z",
+      },
     },
   };
 }
 
-function evaluate(awards: MembershipAward[], responses: MembershipResponse[] = []) {
-  const { shown, pending, hidden } = evaluateMemberships({
-    account: PERSON,
-    awards,
-    responses,
-    now: NOW,
-  });
+function evaluate(awards: MembershipAward[]) {
+  const { shown, pending, hidden } = evaluateMemberships({ account: PERSON, awards, now: NOW });
   return {
     shown: shown.map((m) => ({ uri: m.award.uri, organization: m.organization, role: m.role })),
     pending: pending.map((m) => m.award.uri),
@@ -83,23 +85,22 @@ function evaluate(awards: MembershipAward[], responses: MembershipResponse[] = [
   };
 }
 
-/** Whether the award shows once accepted, is asked about, and can be shown again once rejected. */
+/** Whether the award shows once accepted, is asked about, and is hidden once rejected. */
 function verdict(target: MembershipAward) {
-  const accepted = evaluate([target], [response(target.uri, "accepted")]);
-  const rejected = evaluate([target], [response(target.uri, "rejected")]);
   return {
-    shown: accepted.shown.length > 0,
+    shown: evaluate([answered(target, "accepted")]).shown.length > 0,
     asked: evaluate([target]).pending.length > 0,
-    hidden: rejected.hidden.length > 0,
+    hidden: evaluate([answered(target, "rejected")]).hidden.length > 0,
   };
 }
 
 const NEITHER = { shown: false, asked: false, hidden: false };
+const HOLDS = { shown: true, asked: true, hidden: true };
 
 describe("a membership that holds", () => {
   it("shows once accepted, with the organization and its role", () => {
     const a = award({ record: { note: "  Board member  " } });
-    expect(evaluate([a], [response(a.uri, "accepted")]).shown).toEqual([
+    expect(evaluate([answered(a, "accepted")]).shown).toEqual([
       { uri: a.uri, organization: ORG, role: "Board member" },
     ]);
   });
@@ -111,7 +112,7 @@ describe("a membership that holds", () => {
 
   it("stays off the profile once rejected, and isn't asked again: it is hidden", () => {
     const a = award();
-    expect(evaluate([a], [response(a.uri, "rejected")])).toEqual({
+    expect(evaluate([answered(a, "rejected")])).toEqual({
       shown: [],
       pending: [],
       hidden: [a.uri],
@@ -120,37 +121,36 @@ describe("a membership that holds", () => {
 
   it("shows no role when the note is empty", () => {
     const a = award({ record: { note: "   " } });
-    expect(evaluate([a], [response(a.uri, "accepted")]).shown[0].role).toBeNull();
+    expect(evaluate([answered(a, "accepted")]).shown[0].role).toBeNull();
   });
 });
 
 describe("who may say someone is a member", () => {
-  it("ignores a forged award: someone the definition doesn't allow, using the organization's definition", () => {
+  it("ignores a forged award: someone else, using the organization's definition", () => {
     expect(verdict(award({ repo: STRANGER }))).toEqual(NEITHER);
   });
 
   it("ignores an award by an allowed issuer that isn't the definition's owner (not self-issued)", () => {
-    const allowedBoth = {
-      allowedIssuers: [{ did: ORG }, { did: STRANGER }],
-    };
+    const allowedBoth = { allowedIssuers: [{ did: ORG }, { did: STRANGER }] };
     expect(verdict(award({ repo: STRANGER, definition: allowedBoth }))).toEqual(NEITHER);
     // The same definition, self-issued, holds.
-    expect(verdict(award({ definition: allowedBoth }))).toEqual({
-      shown: true,
-      asked: true,
-      hidden: true,
-    });
+    expect(verdict(award({ definition: allowedBoth }))).toEqual(HOLDS);
   });
 
-  it("enforces allowedIssuers: a definition without the list allows nobody", () => {
-    expect(verdict(award({ definition: { allowedIssuers: undefined } }))).toEqual(NEITHER);
+  it("holds without allowedIssuers: anyone may issue it, and it is self-issued", () => {
+    expect(verdict(award({ definition: { allowedIssuers: undefined } }))).toEqual(HOLDS);
+  });
+
+  it("enforces allowedIssuers when the list is there, even empty", () => {
     expect(verdict(award({ definition: { allowedIssuers: [] } }))).toEqual(NEITHER);
-  });
-
-  it("enforces allowedIssuers: a list naming someone else", () => {
     expect(verdict(award({ definition: { allowedIssuers: [{ did: OTHER_ORG }] } }))).toEqual(
       NEITHER,
     );
+  });
+
+  it("fails closed on an allowedIssuers that isn't a list", () => {
+    expect(verdict(award({ definition: { allowedIssuers: ORG } }))).toEqual(NEITHER);
+    expect(verdict(award({ definition: { allowedIssuers: null } }))).toEqual(NEITHER);
   });
 
   it("ignores an award whose reported author isn't the repository it lives in", () => {
@@ -208,7 +208,7 @@ describe("when it applies", () => {
   });
 
   it("shows a membership that ends later", () => {
-    expect(verdict(award({ record: { validUntil: "2027-01-01T00:00:00Z" } })).shown).toBe(true);
+    expect(verdict(award({ record: { validUntil: "2027-01-01T00:00:00Z" } }))).toEqual(HOLDS);
   });
 
   it("hides a membership that hasn't started (validFrom future) and doesn't ask about it", () => {
@@ -216,109 +216,159 @@ describe("when it applies", () => {
   });
 
   it("shows a membership from validFrom on", () => {
-    expect(verdict(award({ record: { validFrom: "2026-01-01T00:00:00Z" } })).shown).toBe(true);
+    expect(verdict(award({ record: { validFrom: "2026-01-01T00:00:00Z" } }))).toEqual(HOLDS);
   });
 
-  it("fails closed on a date it can't read", () => {
-    expect(verdict(award({ record: { validFrom: "soon" } }))).toEqual(NEITHER);
-    expect(verdict(award({ record: { validUntil: "" } }))).toEqual(NEITHER);
+  it("starts a membership without validFrom when it was made (createdAt)", () => {
+    expect(verdict(award({ record: { createdAt: "2026-12-02T00:00:00Z" } }))).toEqual(NEITHER);
+  });
+
+  it("reads the time zone of a date", () => {
+    // 13:30 at +02:00 is 11:30 UTC, before now (12:00 UTC): ended.
+    expect(verdict(award({ record: { validUntil: "2026-12-01T13:30:00+02:00" } }))).toEqual(
+      NEITHER,
+    );
+    // 11:30 at -02:00 is 13:30 UTC, after now: still current.
+    expect(verdict(award({ record: { validUntil: "2026-12-01T11:30:00-02:00" } }))).toEqual(HOLDS);
+  });
+
+  it("fails closed on any date that isn't RFC 3339 with a time zone", () => {
+    for (const date of [
+      "soon",
+      "",
+      "1",
+      "2030",
+      "Tue, 01 Jan 2030 00:00:00 GMT",
+      "2030-02-30T00:00:00Z",
+      "2030-01-01T00:00:00",
+      "2030-01-01t00:00:00z",
+      null,
+    ]) {
+      expect(verdict(award({ record: { validUntil: date } })), String(date)).toEqual(NEITHER);
+      expect(verdict(award({ record: { validFrom: date } })), String(date)).toEqual(NEITHER);
+      expect(verdict(award({ record: { createdAt: date } })), String(date)).toEqual(NEITHER);
+    }
+  });
+});
+
+describe("parseDate", () => {
+  it("reads RFC 3339 dates with a time zone, to the millisecond", () => {
+    expect(parseDate("2026-12-01T12:00:00Z")).toBe(Date.UTC(2026, 11, 1, 12));
+    expect(parseDate("2026-12-01T12:00:00.123456789Z")).toBe(Date.UTC(2026, 11, 1, 12, 0, 0, 123));
+    expect(parseDate("2026-12-01T14:00:00+02:00")).toBe(Date.UTC(2026, 11, 1, 12));
+    expect(parseDate("2028-02-29T00:00:00Z")).toBe(Date.UTC(2028, 1, 29));
+  });
+
+  it("refuses dates that don't exist", () => {
+    expect(parseDate("2026-02-29T00:00:00Z")).toBeNull();
+    expect(parseDate("2026-13-01T00:00:00Z")).toBeNull();
+    expect(parseDate("2026-12-01T24:00:00Z")).toBeNull();
+    expect(parseDate("2026-12-01T12:00:00+24:00")).toBeNull();
   });
 });
 
 describe("the person's answer", () => {
-  it("counts only responses in the person's own repository", () => {
+  it("counts only a response in the person's own repository", () => {
     const a = award();
-    const forged = response(a.uri, "accepted", { repo: STRANGER });
-    expect(evaluate([a], [forged])).toEqual({ shown: [], pending: [a.uri], hidden: [] });
-  });
-
-  it("matches a response to the award by URI, even when it pinned an older CID", () => {
-    const a = award();
-    const pinnedOld = response(a.uri, "accepted", { cid: "bafy-before-the-org-edited-the-role" });
-    expect(evaluate([a], [pinnedOld]).shown).toHaveLength(1);
-  });
-
-  it("ignores responses to other awards", () => {
-    const a = award();
-    const other = response(`at://${ORG}/app.certified.badge.award/other`, "accepted");
-    expect(evaluate([a], [other])).toEqual({ shown: [], pending: [a.uri], hidden: [] });
-  });
-
-  it("goes by the latest response: accepted, then rejected, hides it", () => {
-    const a = award();
-    const answers = [
-      response(a.uri, "accepted", { rkey: "r1", createdAt: "2026-06-02T00:00:00Z" }),
-      response(a.uri, "rejected", { rkey: "r2", createdAt: "2026-07-01T00:00:00Z" }),
-    ];
-    expect(evaluate([a], answers)).toEqual({ shown: [], pending: [], hidden: [a.uri] });
-  });
-
-  it("goes by the latest response: rejected, then accepted, shows it", () => {
-    const a = award();
-    const answers = [
-      response(a.uri, "accepted", { rkey: "r2", createdAt: "2026-07-01T00:00:00Z" }),
-      response(a.uri, "rejected", { rkey: "r1", createdAt: "2026-06-02T00:00:00Z" }),
-    ];
-    expect(evaluate([a], answers).shown).toHaveLength(1);
-  });
-
-  it("breaks a createdAt tie by record key (TIDs sort by time)", () => {
-    const a = award();
-    const at = "2026-06-02T00:00:00Z";
-    const answers = [
-      response(a.uri, "rejected", { rkey: "3kaaa", createdAt: at }),
-      response(a.uri, "accepted", { rkey: "3kbbb", createdAt: at }),
-    ];
-    expect(evaluate([a], answers).shown).toHaveLength(1);
-  });
-
-  it("ignores an answer it doesn't know, so the person is still asked", () => {
-    const a = award();
-    expect(evaluate([a], [response(a.uri, "maybe")])).toEqual({
+    expect(evaluate([answered(a, "accepted", { repo: STRANGER })])).toEqual({
       shown: [],
       pending: [a.uri],
       hidden: [],
     });
   });
-});
 
-describe("several awards", () => {
-  it("shows an organization once, with its newest accepted award", () => {
-    const old = award({ rkey: "a1", record: { note: "Volunteer" } });
-    const recent = award({
-      rkey: "a2",
-      record: { note: "Board member", createdAt: "2026-09-01T00:00:00Z" },
-    });
-    const both = [
-      response(old.uri, "accepted", { rkey: "r1" }),
-      response(recent.uri, "accepted", { rkey: "r2" }),
-    ];
-    expect(evaluate([old, recent], both).shown).toEqual([
-      { uri: recent.uri, organization: ORG, role: "Board member" },
+  it("matches a response to its award by URI, whatever CID it pinned", () => {
+    const pinnedOld = answered(award(), "accepted", { cid: "bafy-before-the-org-edited-the-role" });
+    expect(evaluate([pinnedOld]).shown).toHaveLength(1);
+  });
+
+  it("ignores a response to another award", () => {
+    const a = award();
+    const other = `at://${ORG}/app.certified.badge.award/other`;
+    expect(evaluate([answered(a, "accepted", { awardUri: other })]).pending).toEqual([a.uri]);
+  });
+
+  it("ignores an answer it doesn't know, or an undated one, so the person is still asked", () => {
+    const a = award();
+    expect(evaluate([answered(a, "maybe")]).pending).toEqual([a.uri]);
+    expect(evaluate([answered(a, "accepted", { createdAt: "yesterday" })]).pending).toEqual([
+      a.uri,
     ]);
   });
+});
 
-  it("doesn't ask about an organization already shown", () => {
-    const old = award({ rkey: "a1" });
-    const recent = award({ rkey: "a2", record: { createdAt: "2026-09-01T00:00:00Z" } });
-    const result = evaluate([old, recent], [response(old.uri, "accepted")]);
-    expect(result.shown.map((m) => m.uri)).toEqual([old.uri]);
-    expect(result.pending).toEqual([]);
+describe("the person's latest answer decides, for each organization", () => {
+  const old = award({ rkey: "a1", record: { note: "Volunteer" } });
+  const recent = award({
+    rkey: "a2",
+    record: { note: "Board member", createdAt: "2026-09-01T00:00:00Z" },
   });
 
-  it("asks about a newer award after an older one was declined, but not the other way round", () => {
-    const old = award({ rkey: "a1" });
-    const recent = award({ rkey: "a2", record: { createdAt: "2026-09-01T00:00:00Z" } });
-    expect(evaluate([old, recent], [response(old.uri, "rejected")])).toMatchObject({
+  it("shows an organization once, with the role of its newest accepted award", () => {
+    const result = evaluate([
+      answered(old, "accepted", { rkey: "r1", createdAt: "2026-06-02T00:00:00Z" }),
+      answered(recent, "accepted", { rkey: "r2", createdAt: "2026-09-02T00:00:00Z" }),
+    ]);
+    expect(result.shown).toEqual([{ uri: recent.uri, organization: ORG, role: "Board member" }]);
+  });
+
+  it("hides the organization when the person hides it, though an older award stays accepted", () => {
+    const result = evaluate([
+      answered(old, "accepted", { rkey: "r1", createdAt: "2026-06-02T00:00:00Z" }),
+      answered(recent, "rejected", { rkey: "r3", createdAt: "2026-11-30T00:00:00Z" }),
+    ]);
+    expect(result).toEqual({ shown: [], pending: [], hidden: [recent.uri] });
+  });
+
+  it("shows it again when the person accepts after hiding it", () => {
+    const result = evaluate([
+      answered(old, "rejected", { rkey: "r1", createdAt: "2026-06-02T00:00:00Z" }),
+      answered(recent, "accepted", { rkey: "r2", createdAt: "2026-11-30T00:00:00Z" }),
+    ]);
+    expect(result.shown.map((m) => m.uri)).toEqual([recent.uri]);
+    expect(result.hidden).toEqual([]);
+  });
+
+  it("asks about a newer award, a new role, and keeps the membership shown meanwhile", () => {
+    const result = evaluate([
+      answered(old, "accepted", { createdAt: "2026-06-02T00:00:00Z" }),
+      recent,
+    ]);
+    expect(result).toEqual({
+      shown: [{ uri: old.uri, organization: ORG, role: "Volunteer" }],
       pending: [recent.uri],
       hidden: [],
     });
-    expect(evaluate([old, recent], [response(recent.uri, "rejected")])).toMatchObject({
-      pending: [],
-      hidden: [recent.uri],
-    });
   });
 
+  it("asks about a newer award after a rejection, and keeps the membership off meanwhile", () => {
+    const result = evaluate([
+      answered(old, "rejected", { createdAt: "2026-06-02T00:00:00Z" }),
+      recent,
+    ]);
+    expect(result).toEqual({ shown: [], pending: [recent.uri], hidden: [] });
+  });
+
+  it("doesn't ask about an award older than the latest answer", () => {
+    // `recent` was made in September; the person rejected `old` in October.
+    const result = evaluate([
+      answered(old, "rejected", { createdAt: "2026-10-01T00:00:00Z" }),
+      recent,
+    ]);
+    expect(result).toEqual({ shown: [], pending: [], hidden: [recent.uri] });
+  });
+
+  it("breaks a tie between two answers by the response's record key (TIDs sort by time)", () => {
+    const at = "2026-10-01T00:00:00Z";
+    const result = evaluate([
+      answered(old, "rejected", { rkey: "3kaaa", createdAt: at }),
+      answered(recent, "accepted", { rkey: "3kbbb", createdAt: at }),
+    ]);
+    expect(result.shown.map((m) => m.uri)).toEqual([recent.uri]);
+  });
+});
+
+describe("several organizations", () => {
   it("keeps organizations apart, newest first", () => {
     const first = award({ repo: ORG, rkey: "a1" });
     const second = award({
@@ -330,14 +380,11 @@ describe("several awards", () => {
       },
       definition: { allowedIssuers: [{ did: OTHER_ORG }] },
     });
-    const accepted = [
-      response(first.uri, "accepted", { rkey: "r1" }),
-      response(second.uri, "accepted", { rkey: "r2" }),
-    ];
-    expect(evaluate([first, second], accepted).shown.map((m) => m.organization)).toEqual([
-      OTHER_ORG,
-      ORG,
+    const result = evaluate([
+      answered(first, "accepted", { rkey: "r1" }),
+      answered(second, "accepted", { rkey: "r2" }),
     ]);
+    expect(result.shown.map((m) => m.organization)).toEqual([OTHER_ORG, ORG]);
   });
 
   it("counts an award listed twice once", () => {
@@ -348,10 +395,10 @@ describe("several awards", () => {
   it("keeps a real membership when a forged one sits beside it", () => {
     const real = award();
     const forged = award({ repo: STRANGER, rkey: "f1" });
-    const result = evaluate(
-      [real, forged],
-      [response(real.uri, "accepted"), response(forged.uri, "accepted", { rkey: "r2" })],
-    );
+    const result = evaluate([
+      answered(real, "accepted"),
+      answered(forged, "accepted", { rkey: "r2" }),
+    ]);
     expect(result.shown.map((m) => m.uri)).toEqual([real.uri]);
   });
 });

@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { JsonLd } from "@/components/json-ld";
 import { ProfileFeed, ProfileFeedSkeleton } from "@/components/profile-feed";
-import { MemberOfSection, MembershipPrompts } from "@/components/profile-memberships";
+import { ForAccount, MemberOfSection, MembershipPrompts } from "@/components/profile-memberships";
 import { TileSlot } from "@/components/tile-slot";
 import { nameOf } from "@/lib/format";
 import { getActor, getProfileFeed } from "@/lib/hypercerts/queries";
@@ -17,9 +17,9 @@ import { safeDecode } from "@/lib/validate";
 // The profile's Overview, the left column under the tabs: About (an
 // organization's long description) as the first card, then the organizations
 // the account is a member of, then the feed of what the account did, newest
-// first. The figures and facts are in the right
-// column (the layout's), and who endorsed and follows the account in the
-// header, so nothing here repeats them.
+// first. The figures and facts are in the right column (the layout's), and
+// who endorsed and follows the account in the header, so nothing here
+// repeats them.
 
 export async function generateMetadata({ params }: PageProps<"/[actor]">): Promise<Metadata> {
   const id = safeDecode((await params).actor);
@@ -84,9 +84,9 @@ async function Overview({ params }: Pick<PageProps<"/[actor]">, "params">) {
         </section>
       )}
       <TileSlot title="Member of" skeleton={null}>
-        <Suspense fallback={null}>
+        <ForAccount did={actor.did}>
           <MembershipPrompts did={actor.did} />
-        </Suspense>
+        </ForAccount>
         <MemberOfSection did={actor.did} />
       </TileSlot>
       <Suspense fallback={<ProfileFeedSkeleton />}>

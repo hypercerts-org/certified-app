@@ -1,7 +1,7 @@
 // Which organizations list an account as a member, and which of those the
-// account agreed to show (TECH-959). Pure: no I/O and no clock. The query
-// (getMemberOf, queries/badges.ts) reads the records and passes the time, and
-// these rules hold whatever the API already filtered.
+// account agreed to show (TECH-959). Pure: no I/O and no clock. The queries
+// (getMemberOf and getOwnMemberships, queries/badges.ts) read the records and
+// pass the time, and these rules hold whatever the API already filtered.
 //
 // A membership is an app.certified.badge.award in the organization's own
 // repository, about the account, under a definition of badgeType
@@ -12,18 +12,21 @@
 // 2. It is self-issued: it lives in the repository that holds its
 //    definition, so the organization speaks for itself.
 // 3. The definition is a membership.
-// 4. The organization is in the definition's allowedIssuers. The lexicon only
-//    declares the list; this enforces it, and a definition without one allows
-//    nobody.
-// 5. It is current: validFrom, when set, has come, and validUntil, when set,
-//    has not passed. A date that can't be read fails closed.
+// 4. The definition's allowedIssuers, when it has the list, names the
+//    organization. Without the list anyone may issue it (the lexicon), and
+//    rule 2 already makes the issuer the organization.
+// 5. It is current: it has started (validFrom, else its createdAt) and has
+//    not ended (validUntil, when set). Dates are RFC 3339 with a time zone;
+//    any other date fails closed.
 //
 // The account answers with an app.certified.badge.response in its own
-// repository. A response belongs to an award by the award's URI alone, never
-// its CID, so an organization can edit an award (the role) without losing the
-// answer. Only responses the account wrote count, and its latest wins.
-// Accepted shows; no answer yet is pending; rejected is hidden. Only the
-// account itself sees the last two, to answer or change its answer.
+// repository: the one the API joined to the award (recipientResponse), and
+// only when the account wrote it. For each organization the account's latest
+// answer, by its createdAt, decides: accepted shows the organization, with the
+// role of its newest accepted award; rejected hides it. An award newer than
+// that answer, and not answered, asks the account again; meanwhile the answer
+// stands, so a new role doesn't take a shown membership down. Only the
+// account itself sees what is asked and what it hid.
 
 export const MEMBERSHIP_BADGE_TYPE = "membership";
 
@@ -51,60 +54,78 @@ export type MembershipAward = {
   };
   /** The definition the award refers to, or null when it can't be read. */
   badge: { uri: string; record: { badgeType?: unknown; allowedIssuers?: unknown } } | null;
-};
-
-/** What the rules read of a response. */
-export type MembershipResponse = {
-  uri: string;
-  record: { badgeAward?: unknown; response?: unknown; createdAt?: unknown };
+  /** The recipient's response the API joined to the award, if any. */
+  recipientResponse?: {
+    uri: string;
+    record: { badgeAward?: unknown; response?: unknown; createdAt?: unknown };
+  } | null;
 };
 
 /** An award that passed the rules; the organization is the repository it lives in. */
 export type CheckedMembership<A> = { award: A; organization: string; role: string | null };
 
-/** Each list newest first, each organization in one list at most. */
+/** Each list newest first. */
 export type MembershipVerdict<A> = {
-  /** Accepted: the organization's newest accepted award. */
+  /** Shown: each organization whose latest answer is accepted, with its newest accepted award. */
   shown: CheckedMembership<A>[];
-  /** For the account alone: the organization's newest award, not answered yet. */
+  /** For the account alone: an organization's newest unanswered award, newer than its latest answer. */
   pending: CheckedMembership<A>[];
-  /** For the account alone: the organization's newest award, rejected. */
+  /**
+   * For the account alone: each organization whose latest answer is rejected
+   * and that asks nothing new, with its newest award (to show again).
+   */
   hidden: CheckedMembership<A>[];
 };
 
-type Answer = "accepted" | "rejected" | null;
+const RFC3339 =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(?:Z|([+-])(\d{2}):(\d{2}))$/;
 
-function parseUri(uri: unknown): { repo: string; collection: string; rkey: string } | null {
+const daysIn = (year: number, month: number) =>
+  month === 2
+    ? year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+      ? 29
+      : 28
+    : [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+
+/**
+ * A date written as RFC 3339 with a time zone ("2026-01-01T00:00:00Z",
+ * "2026-01-01T02:00:00+02:00"), in milliseconds; null for anything else,
+ * including dates that don't exist ("2026-02-30").
+ */
+export function parseDate(value: unknown): number | null {
+  if (typeof value !== "string") return null;
+  const match = RFC3339.exec(value);
+  if (!match) return null;
+  const [year, month, day, hour, minute, second] = match.slice(1, 7).map(Number);
+  const [fraction, sign, offsetHours, offsetMinutes] = match.slice(7);
+  if (month < 1 || month > 12 || day < 1 || day > daysIn(year, month)) return null;
+  if (hour > 23 || minute > 59 || second > 59) return null;
+  const offset = sign ? Number(offsetHours) * 60 + Number(offsetMinutes) : 0;
+  if (sign && (Number(offsetHours) > 23 || Number(offsetMinutes) > 59)) return null;
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day); // years before 100 too, unlike Date.UTC
+  date.setUTCHours(hour, minute, second, fraction ? Math.floor(Number(`0.${fraction}`) * 1000) : 0);
+  return date.getTime() - (sign === "-" ? -offset : offset) * 60_000;
+}
+
+function parseUri(uri: unknown): { repo: string; collection: string } | null {
   if (typeof uri !== "string") return null;
-  const match = /^at:\/\/(did:[^/]+)\/([^/]+)\/([^/]+)$/.exec(uri);
-  return match ? { repo: match[1], collection: match[2], rkey: match[3] } : null;
+  const match = /^at:\/\/(did:[^/]+)\/([^/]+)\/[^/]+$/.exec(uri);
+  return match ? { repo: match[1], collection: match[2] } : null;
 }
 
 const field = (value: unknown, key: string): unknown =>
   value !== null && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined;
 
-/** A validity bound: null when the award sets none, NaN when it can't be read. */
-function bound(value: unknown): number | null {
-  if (value === undefined || value === null) return null;
-  return typeof value === "string" ? Date.parse(value) : Number.NaN;
-}
-
-/** A record's createdAt for ordering; a missing or unreadable one sorts oldest. */
-function createdAt(record: { createdAt?: unknown }): number {
-  const time = typeof record.createdAt === "string" ? Date.parse(record.createdAt) : Number.NaN;
-  return Number.isNaN(time) ? Number.NEGATIVE_INFINITY : time;
-}
-
-/** Newest first, by createdAt, then by URI so the order is stable. */
-function newestFirst(a: MembershipAward, b: MembershipAward): number {
-  const ta = createdAt(a.record);
-  const tb = createdAt(b.record);
-  if (ta !== tb) return tb > ta ? 1 : -1;
-  return a.uri === b.uri ? 0 : a.uri < b.uri ? 1 : -1;
-}
-
-/** The organization an award speaks for, or null when it isn't a current membership of `account`. */
-function organizationOf(award: MembershipAward, account: string, now: number): string | null {
+/**
+ * The organization an award speaks for and when it was made, or null when it
+ * isn't a current membership of `account`.
+ */
+function checkAward(
+  award: MembershipAward,
+  account: string,
+  now: number,
+): { organization: string; created: number } | null {
   const uri = parseUri(award.uri);
   if (!uri || uri.collection !== AWARD || award.author.did !== uri.repo) return null;
   const organization = uri.repo;
@@ -120,34 +141,52 @@ function organizationOf(award: MembershipAward, account: string, now: number): s
 
   const { badgeType, allowedIssuers } = award.badge.record;
   if (badgeType !== MEMBERSHIP_BADGE_TYPE) return null;
-  const allowed = Array.isArray(allowedIssuers) ? allowedIssuers : [];
-  if (!allowed.some((issuer) => field(issuer, "did") === organization)) return null;
-
-  const from = bound(award.record.validFrom);
-  const until = bound(award.record.validUntil);
-  if (from !== null && (Number.isNaN(from) || from > now)) return null; // not started
-  if (until !== null && (Number.isNaN(until) || until < now)) return null; // ended
-  return organization;
-}
-
-/** The account's latest answer to each award, by the award's URI; only its own responses count. */
-function answers(account: string, responses: readonly MembershipResponse[]): Map<string, Answer> {
-  const latest = new Map<string, { answer: Answer; time: number; rkey: string }>();
-  for (const { uri, record } of responses) {
-    const where = parseUri(uri);
-    if (!where || where.repo !== account || where.collection !== RESPONSE) continue;
-    const awardUri = field(record.badgeAward, "uri");
-    const answer = record.response;
-    if (typeof awardUri !== "string" || (answer !== "accepted" && answer !== "rejected")) continue;
-    const time = createdAt(record);
-    const seen = latest.get(awardUri);
-    // On a tie, the later record key: TIDs sort by time.
-    if (!seen || time > seen.time || (time === seen.time && where.rkey > seen.rkey)) {
-      latest.set(awardUri, { answer, time, rkey: where.rkey });
-    }
+  if (
+    allowedIssuers !== undefined &&
+    !(
+      Array.isArray(allowedIssuers) &&
+      allowedIssuers.some((issuer) => field(issuer, "did") === organization)
+    )
+  ) {
+    return null;
   }
-  return new Map([...latest].map(([uri, { answer }]) => [uri, answer]));
+
+  const created = parseDate(award.record.createdAt);
+  if (created === null) return null;
+  const { validFrom, validUntil } = award.record;
+  const from = validFrom === undefined ? created : parseDate(validFrom);
+  const until = validUntil === undefined ? Number.POSITIVE_INFINITY : parseDate(validUntil);
+  if (from === null || from > now) return null; // not started, or unreadable
+  if (until === null || until < now) return null; // ended, or unreadable
+  return { organization, created };
 }
+
+type Answer = { answer: "accepted" | "rejected"; time: number; uri: string };
+
+/** The account's answer to an award: the response joined to it, when the account wrote it. */
+function answerTo(award: MembershipAward, account: string): Answer | null {
+  const response = award.recipientResponse;
+  if (!response) return null;
+  const where = parseUri(response.uri);
+  if (!where || where.repo !== account || where.collection !== RESPONSE) return null;
+  if (field(response.record.badgeAward, "uri") !== award.uri) return null;
+  const answer = response.record.response;
+  const time = parseDate(response.record.createdAt);
+  if ((answer !== "accepted" && answer !== "rejected") || time === null) return null;
+  return { answer, time, uri: response.uri };
+}
+
+type Entry<A> = { checked: CheckedMembership<A>; created: number; answer: Answer | null };
+
+/** Newer first: by createdAt, then by URI so the order is stable. */
+const newer = (a: { time: number; uri: string }, b: { time: number; uri: string }) =>
+  a.time !== b.time ? b.time - a.time : a.uri === b.uri ? 0 : a.uri < b.uri ? 1 : -1;
+
+const byAward = <A extends MembershipAward>(a: Entry<A>, b: Entry<A>) =>
+  newer(
+    { time: a.created, uri: a.checked.award.uri },
+    { time: b.created, uri: b.checked.award.uri },
+  );
 
 /**
  * Sorts an account's membership awards into what its profile shows, and what
@@ -156,45 +195,44 @@ function answers(account: string, responses: readonly MembershipResponse[]): Map
 export function evaluateMemberships<A extends MembershipAward>({
   account,
   awards,
-  responses,
   now,
 }: {
   account: string;
   awards: readonly A[];
-  responses: readonly MembershipResponse[];
   now: number;
 }): MembershipVerdict<A> {
-  const answerOf = answers(account, responses);
-  // Each organization's current awards, newest first.
-  const byOrganization = new Map<string, { checked: CheckedMembership<A>; answer: Answer }[]>();
-  for (const award of [...awards].sort(newestFirst)) {
-    const organization = organizationOf(award, account, now);
-    if (!organization) continue;
+  // Each organization's current awards.
+  const byOrganization = new Map<string, Entry<A>[]>();
+  for (const award of awards) {
+    const checked = checkAward(award, account, now);
+    if (!checked) continue;
+    const { organization, created } = checked;
     const note = typeof award.record.note === "string" ? award.record.note.trim() : "";
     const list = byOrganization.get(organization) ?? [];
     list.push({
       checked: { award, organization, role: note || null },
-      answer: answerOf.get(award.uri) ?? null,
+      created,
+      answer: answerTo(award, account),
     });
     byOrganization.set(organization, list);
   }
 
-  const shown: CheckedMembership<A>[] = [];
-  const pending: CheckedMembership<A>[] = [];
-  const hidden: CheckedMembership<A>[] = [];
+  const shown: Entry<A>[] = [];
+  const pending: Entry<A>[] = [];
+  const hidden: Entry<A>[] = [];
   for (const list of byOrganization.values()) {
-    const accepted = list.find(({ answer }) => answer === "accepted");
-    // Otherwise the organization's newest award decides: once that is
-    // answered, an older unanswered one isn't asked about again.
-    if (accepted) shown.push(accepted.checked);
-    else if (list[0].answer === null) pending.push(list[0].checked);
-    else hidden.push(list[0].checked);
+    list.sort(byAward); // newest award first
+    const answers = list.flatMap((entry) => entry.answer ?? []).sort(newer);
+    const latest = answers[0] ?? null;
+    const asked = list.find((entry) => !entry.answer && (!latest || entry.created > latest.time));
+    if (asked) pending.push(asked);
+    if (latest?.answer === "accepted") {
+      const accepted = list.find((entry) => entry.answer?.answer === "accepted");
+      if (accepted) shown.push(accepted);
+    } else if (latest?.answer === "rejected" && !asked) {
+      hidden.push(list[0]);
+    }
   }
-  const byAward = (a: CheckedMembership<A>, b: CheckedMembership<A>) =>
-    newestFirst(a.award, b.award);
-  return {
-    shown: shown.sort(byAward),
-    pending: pending.sort(byAward),
-    hidden: hidden.sort(byAward),
-  };
+  const checked = (list: Entry<A>[]) => list.sort(byAward).map((entry) => entry.checked);
+  return { shown: checked(shown), pending: checked(pending), hidden: checked(hidden) };
 }

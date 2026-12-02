@@ -135,8 +135,9 @@ export async function getRejectedBadges(did: string): Promise<BadgeCard[]> {
 // Memberships
 //
 // The organizations that list an account as a member: membership awards,
-// judged by membership-awards.ts. Public data, as the records are; that only
-// the account sees its pending and hidden ones is the page's decision.
+// judged by membership-awards.ts. What a profile shows comes from the awards
+// the account answered, so awards it never answered (anyone can write one)
+// can't crowd them out; only the account itself is shown the rest.
 
 /** An organization that lists an account as a member. */
 export type MemberOf = {
@@ -149,17 +150,24 @@ export type MemberOf = {
   role: string | null;
 };
 
+type AwardResponse = "accepted" | "rejected" | "unanswered";
+
+/** The responses that decide what a profile shows. Only the subject writes them. */
+const ANSWERED: AwardResponse[] = ["accepted", "rejected"];
+
 /**
- * Every award to `did` under a membership definition, with the account's
- * response the API joined to each: the one call that depends on what the API
- * can filter and join, so the rules (membership-awards.ts) don't.
+ * The awards to `did` under a membership definition with one of these
+ * responses, each with the account's response the API joined to it, and
+ * whether there were more than BADGE_PAGES pages. The one call that depends
+ * on what the API can filter and join, so the rules (membership-awards.ts)
+ * don't.
  *
  * @hypercerts-org/api 0.6.0 joins an award to the definition version and the
  * response that pin its exact CID. So once an organization edits a definition
  * its awards drop out, and once it edits an award (the role, an end date) the
  * account's answer no longer joins: the membership leaves the profile and the
  * account is asked again. Nor can the API leave out awards that aren't
- * self-issued, which take room in the pages read here.
+ * self-issued, which can crowd the unanswered ones the account is asked about.
  *
  * 0.7.0 adds opt-in parameters for exactly this. Add them here once the
  * deployed API has them (its modules 0.9.0); older servers reject parameters
@@ -167,53 +175,77 @@ export type MemberOf = {
  *   issuedByDefinitionAuthor: true, responseMatch: "uri", definitionMatch: "uri"
  * The rules stay as they are: the API doesn't check allowedIssuers.
  */
-async function membershipRecords(did: string) {
+async function membershipAwards(
+  did: string,
+  responses: AwardResponse[],
+): Promise<{ awards: BadgeAwardView[]; more: boolean }> {
   const awards: BadgeAwardView[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < BADGE_PAGES; page++) {
     const out = await api.call(
       app.certified.badge.listBadgeAwards,
-      { subjects: [did], badgeTypes: [MEMBERSHIP_BADGE_TYPE], limit: 100, cursor },
+      { subjects: [did], badgeTypes: [MEMBERSHIP_BADGE_TYPE], responses, limit: 100, cursor },
       read(),
     );
     awards.push(...out.badgeAwards);
     cursor = out.cursor;
     if (!cursor) break;
   }
-  return { awards, responses: awards.flatMap((award) => award.recipientResponse ?? []) };
+  return { awards, more: Boolean(cursor) };
 }
 
+const memberOfCards = (list: CheckedMembership<BadgeAwardView>[]) =>
+  withHandlesIn(
+    list.map(
+      ({ award, role }): MemberOf => ({
+        awardUri: award.uri,
+        badgeUri: award.record.badge.uri,
+        organization: toActorCard(award.author),
+        role,
+      }),
+    ),
+    "organization",
+  );
+
 /**
- * The organizations that list `did` as a member, each in one list, newest
- * first: those it accepted (`shown`, on its profile), and for it alone, those
- * it hasn't answered (`pending`) and those it rejected (`hidden`).
+ * The organizations `did` is a member of, on its profile: those whose listing
+ * it accepted last, newest first. `more` when there were more answered awards
+ * than were read.
  */
-export async function getMemberOf(
-  did: string,
-): Promise<{ shown: MemberOf[]; pending: MemberOf[]; hidden: MemberOf[] }> {
+export async function getMemberOf(did: string): Promise<{ shown: MemberOf[]; more: boolean }> {
   "use cache";
   publicData(tags.badges(did));
 
-  const { awards, responses } = await membershipRecords(did);
-  const verdict = evaluateMemberships({ account: did, awards, responses, now: Date.now() });
-  const cards = (list: CheckedMembership<BadgeAwardView>[]) =>
-    withHandlesIn(
-      list.map(
-        ({ award, role }): MemberOf => ({
-          awardUri: award.uri,
-          badgeUri: award.record.badge.uri,
-          organization: toActorCard(award.author),
-          role,
-        }),
-      ),
-      "organization",
-    );
-  const [shown, pending, hidden] = await Promise.all([
-    cards(verdict.shown),
-    cards(verdict.pending),
-    cards(verdict.hidden),
+  const { awards, more } = await membershipAwards(did, ANSWERED);
+  const { shown } = evaluateMemberships({ account: did, awards, now: Date.now() });
+  return { shown: await memberOfCards(shown), more };
+}
+
+/**
+ * What only the account itself is shown of its memberships: the
+ * organizations waiting for its answer (`pending`) and those it hid
+ * (`hidden`), newest first. `more` when there were more awards than were
+ * read, so some may be missing.
+ */
+export async function getOwnMemberships(
+  did: string,
+): Promise<{ pending: MemberOf[]; hidden: MemberOf[]; more: boolean }> {
+  "use cache";
+  publicData(tags.badges(did));
+
+  const [answered, unanswered] = await Promise.all([
+    membershipAwards(did, ANSWERED),
+    membershipAwards(did, ["unanswered"]),
   ]);
-  return { shown, pending, hidden };
+  // The account's answers decide what it is asked again, so both are judged together.
+  const seen = new Set(answered.awards.map((award) => award.uri));
+  const awards = [...answered.awards, ...unanswered.awards.filter((award) => !seen.has(award.uri))];
+  const verdict = evaluateMemberships({ account: did, awards, now: Date.now() });
+  const [pending, hidden] = await Promise.all([
+    memberOfCards(verdict.pending),
+    memberOfCards(verdict.hidden),
+  ]);
+  return { pending, hidden, more: answered.more || unanswered.more };
 }
 
 async function recordBadgeCards(uri: string): Promise<BadgeCard[]> {

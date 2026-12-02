@@ -31,6 +31,7 @@ export {
   getIssuedBadges,
   getIssuerBadgesForSubject,
   getMemberOf,
+  getOwnMemberships,
   getProjectBadgeCount,
   getProjectBadges,
   getRecordBadgeCount,
