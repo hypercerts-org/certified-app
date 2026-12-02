@@ -34,7 +34,6 @@ import {
 import { X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ComingSoonButton } from "@/components/coming-soon";
 import { type ImageChoice, isKept } from "@/lib/image-choice";
 
 const { fieldContext, useFieldContext, formContext, useFormContext } = createFormHookContexts();
@@ -201,10 +200,8 @@ function DateField({ label }: { label: string }) {
 }
 
 /**
- * The form's foot: what went wrong, if anything, then Cancel and Publish.
- * `editing` an existing record, Save stands in its place, disabled until the
- * Hypercerts SDK can edit records (TECH-956). Cancel asks before changes are
- * discarded, as does closing the tab.
+ * The form's foot: what went wrong, if anything, then Cancel and Publish/Save.
+ * Cancel asks before changes are discarded, as does closing the tab.
  */
 function PublishBar({
   label,
@@ -239,19 +236,14 @@ function PublishBar({
       <div className="form-action-bar">
         <Button
           variant="ghost"
+          disabled={submitting}
           onClick={() => (dirty ? setConfirmLeave(true) : router.push(cancelHref))}
         >
           Cancel
         </Button>
-        {editing ? (
-          <ComingSoonButton variant="primary" size="md">
-            {label}
-          </ComingSoonButton>
-        ) : (
-          <Button type="submit" variant="primary" loading={submitting}>
-            {label}
-          </Button>
-        )}
+        <Button type="submit" variant="primary" loading={submitting}>
+          {label}
+        </Button>
       </div>
       <ConfirmDialog
         open={confirmLeave}
@@ -321,9 +313,10 @@ export function useRecordForm<T extends object>({
         (): PublishResult => ({ ok: false, message: lost }),
       );
       if (result.ok) {
-        // Published: nothing left to lose by leaving.
+        // Published or saved: nothing left to lose by leaving.
         formApi.reset();
         router.push(result.href);
+        router.refresh();
         return;
       }
       for (const [name, message] of Object.entries(result.fields ?? {})) {

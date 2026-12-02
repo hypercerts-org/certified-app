@@ -9,7 +9,15 @@ const mocks = {
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   mayPublish: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
   createActivity: vi.fn(),
+  uploadBlob: vi.fn(),
+  createLocation: vi.fn(),
   activityIndexed: vi.fn(),
+  getIndexedActivityCid: vi.fn(),
+  getProjectsWith: vi.fn(),
+  editableRepository: vi.fn(),
+  updateActivityRecord: vi.fn(),
+  deleteActivityRecord: vi.fn(),
+  resolvePublicRecordRef: vi.fn(),
   getDid: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
@@ -29,16 +37,36 @@ vi.mock("@/lib/hypercerts/index-wait", () => ({
 }));
 vi.mock("@/lib/hypercerts/queries", () => ({
   activityIndexed: (...args: unknown[]) => mocks.activityIndexed(...args),
+  getIndexedActivityCid: (...args: unknown[]) => mocks.getIndexedActivityCid(...args),
+  getProjectsWith: (...args: unknown[]) => mocks.getProjectsWith(...args),
 }));
+vi.mock("@/lib/hypercerts/writes", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/hypercerts/writes")>();
+  return {
+    WriteError: actual.WriteError,
+    editableRepository: (...args: unknown[]) => mocks.editableRepository(...args),
+    updateActivityRecord: (...args: unknown[]) => mocks.updateActivityRecord(...args),
+    deleteActivityRecord: (...args: unknown[]) => mocks.deleteActivityRecord(...args),
+    resolvePublicRecordRef: (...args: unknown[]) => mocks.resolvePublicRecordRef(...args),
+  };
+});
 vi.mock("@/lib/identity", () => ({
   getDid: (...args: unknown[]) => mocks.getDid(...args),
 }));
+vi.mock("@/lib/log", () => ({ logError: vi.fn() }));
 vi.mock("@hypercerts-org/sdk/activity", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@hypercerts-org/sdk/activity")>();
   return { ...actual, createActivity: (...args: unknown[]) => mocks.createActivity(...args) };
 });
+vi.mock("@hypercerts-org/sdk/blob", () => ({
+  uploadBlob: (...args: unknown[]) => mocks.uploadBlob(...args),
+}));
+vi.mock("@hypercerts-org/sdk/location", () => ({
+  createLocation: (...args: unknown[]) => mocks.createLocation(...args),
+}));
 
-const { publishActivity } = await import("./activity-actions");
+const { WriteError } = await import("@/lib/hypercerts/writes");
+const { deleteActivity, publishActivity, updateActivity } = await import("./activity-actions");
 
 const USER = "did:plc:user11111111111111111111";
 const ORG = "did:plc:org111111111111111111111";
@@ -68,6 +96,13 @@ beforeEach(() => {
     uri: `at://${ORG}/org.hypercerts.claim.activity/act1`,
     cid: "bafyact",
   });
+  mocks.editableRepository.mockResolvedValue({ did: ORG });
+  mocks.getProjectsWith.mockResolvedValue([]);
+  mocks.updateActivityRecord.mockResolvedValue({
+    uri: `at://${ORG}/org.hypercerts.claim.activity/act1`,
+    cid: "bafyact2",
+  });
+  mocks.deleteActivityRecord.mockResolvedValue(undefined);
 });
 
 describe("publishActivity", () => {
@@ -133,5 +168,64 @@ describe("publishActivity", () => {
     const unknown = await publishActivity(USER, baseDraft());
     expect(unknown.ok).toBe(false);
     if (!unknown.ok) expect(unknown.message).toContain("couldn't confirm");
+  });
+});
+
+describe("updateActivity & deleteActivity", () => {
+  const PROJ_URI = `at://${ORG}/org.hypercerts.collection/proj1`;
+
+  it("enforces editableRepository authorization and reports CAS conflicts on updateActivity", async () => {
+    mocks.editableRepository.mockResolvedValueOnce(null);
+    const forbidden = await updateActivity(ORG, "act1", "bafy1", baseDraft(), {
+      description: false,
+      workScope: false,
+    });
+    expect(forbidden.ok).toBe(false);
+    if (!forbidden.ok) expect(forbidden.message).toContain("admins and owners");
+    expect(mocks.updateActivityRecord).not.toHaveBeenCalled();
+
+    mocks.updateActivityRecord.mockRejectedValueOnce(new WriteError("conflict", "stale"));
+    const conflict = await updateActivity(ORG, "act1", "bafy1", baseDraft(), {
+      description: false,
+      workScope: false,
+    });
+    expect(conflict.ok).toBe(false);
+    if (!conflict.ok) expect(conflict.message).toContain("changed somewhere else");
+  });
+
+  it("updates an activity, skips kept fields, and expires containing project tags", async () => {
+    mocks.getProjectsWith.mockResolvedValueOnce([{ uri: PROJ_URI }]);
+    const res = await updateActivity(
+      ORG,
+      "act1",
+      "bafy1",
+      baseDraft({ image: { kept: "https://cdn.bsky.app/existing.jpg" } }),
+      { description: true, workScope: true },
+    );
+
+    expect(res).toEqual({ ok: true, href: `/${ORG}/activity/act1`, indexed: true });
+    expect(mocks.updateActivityRecord).toHaveBeenCalledWith(
+      { did: ORG },
+      "act1",
+      "bafy1",
+      expect.not.objectContaining({
+        description: expect.anything(),
+        workScope: expect.anything(),
+      }),
+    );
+    expect(mocks.updateTag).toHaveBeenCalledWith(`project:${PROJ_URI}`);
+  });
+
+  it("deletes an activity and expires activity, feed, explore, and containing project tags", async () => {
+    mocks.getProjectsWith.mockResolvedValueOnce([{ uri: PROJ_URI }]);
+    const res = await deleteActivity(ORG, "act1");
+    expect(res).toEqual({
+      ok: true,
+      href: `/${ORG}/workspace/projects/activities`,
+      indexed: true,
+    });
+    expect(mocks.deleteActivityRecord).toHaveBeenCalledWith({ did: ORG }, "act1");
+    expect(mocks.updateTag).toHaveBeenCalledWith(`activities:${ORG}`);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`project:${PROJ_URI}`);
   });
 });

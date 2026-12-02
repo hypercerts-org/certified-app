@@ -1,11 +1,9 @@
 "use client";
 
 // A published record's header actions: Share, plus the three-dot menu with
-// Add to list, Copy Permanent ID, and (for whoever may change the record: the
-// account itself, or an organization's admins and owners) Edit and Delete.
-//
-// Deleting waits for the Hypercerts SDK (TECH-956): the confirmation opens,
-// and its Delete is disabled.
+// Add to list, Copy Permanent ID, Post update, and (for whoever may change
+// the record: the account itself, or an organization's admins and owners)
+// Edit and Delete.
 
 import {
   Button,
@@ -20,9 +18,11 @@ import { Copy, ListPlus, MessageSquarePlus, Pencil, Trash2 } from "lucide-react"
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ComingSoonButton } from "@/components/coming-soon";
+import { toast } from "sonner";
 import { LikeButton } from "@/components/like-button";
 import { copyToClipboard, ShareButton } from "@/components/profile-actions";
+import { deleteActivity } from "@/lib/hypercerts/activity-actions";
+import { deleteProject } from "@/lib/hypercerts/project-actions";
 import type { ListKind } from "@/lib/lists";
 import { signInHref } from "@/lib/validate";
 
@@ -71,9 +71,35 @@ export function RecordMenu({
 }) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [updateOpen, setUpdateOpen] = useState(false);
   const shareWhat = `${what.charAt(0).toUpperCase()}${what.slice(1)} link`;
+
+  const handleDelete = async () => {
+    if (deleting) return;
+    const [, , did, , rkey] = uri.split("/");
+    if (!did || !rkey) return;
+    setDeleting(true);
+    try {
+      const action = what === "project" ? deleteProject : deleteActivity;
+      const res = await action(did, rkey).catch(() => ({
+        ok: false as const,
+        message: `We couldn't confirm whether the ${what} was deleted. Reload to check.`,
+      }));
+      if (!res.ok) {
+        toast.error(res.message);
+        return;
+      }
+      setConfirming(false);
+      const label = `${what.charAt(0).toUpperCase()}${what.slice(1)}`;
+      toast(res.indexed ? `${label} deleted` : `${label} deleted — it may take a moment to clear`);
+      router.push(res.href);
+      router.refresh();
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
     <>
@@ -152,7 +178,9 @@ export function RecordMenu({
       {editHref && (
         <ResponsiveDialog
           open={confirming}
-          onClose={() => setConfirming(false)}
+          onClose={() => {
+            if (!deleting) setConfirming(false);
+          }}
           title={`Delete this ${what}?`}
           description={
             <>
@@ -163,12 +191,12 @@ export function RecordMenu({
           size="sm"
           footer={
             <>
-              <Button variant="secondary" onClick={() => setConfirming(false)}>
+              <Button variant="secondary" disabled={deleting} onClick={() => setConfirming(false)}>
                 Cancel
               </Button>
-              <ComingSoonButton variant="destructive" size="md">
+              <Button variant="destructive" loading={deleting} onClick={() => void handleDelete()}>
                 Delete {what}
-              </ComingSoonButton>
+              </Button>
             </>
           }
         />

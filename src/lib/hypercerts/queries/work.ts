@@ -464,23 +464,33 @@ export async function getWork(did: string): Promise<Work> {
 
 /** Whether the index shows project (collection) `uri` yet. Never cached: actions ask it after a write. */
 export async function projectIndexed(uri: string): Promise<boolean> {
+  return (await getIndexedProjectCid(uri)) !== null;
+}
+
+/** Uncached: the indexed CID of project (collection) `uri`, or null when absent. */
+export async function getIndexedProjectCid(uri: string): Promise<string | null> {
   const result = await api.xrpcSafe(org.hypercerts.collection.getCollection, {
     params: { uri: uri as AtUri },
     ...read(),
   });
-  if (result.success) return true;
-  if (notFound(result)) return false;
+  if (result.success) return result.body.collection.cid;
+  if (notFound(result)) return null;
   throw result;
 }
 
 /** Whether the index shows activity `uri` yet. Never cached: actions ask it after a write. */
 export async function activityIndexed(uri: string): Promise<boolean> {
+  return (await getIndexedActivityCid(uri)) !== null;
+}
+
+/** Uncached: the indexed CID of activity `uri`, or null when absent. */
+export async function getIndexedActivityCid(uri: string): Promise<string | null> {
   const result = await api.xrpcSafe(org.hypercerts.claim.getActivity, {
     params: { uri: uri as AtUri },
     ...read(),
   });
-  if (result.success) return true;
-  if (notFound(result)) return false;
+  if (result.success) return result.body.activity.cid;
+  if (notFound(result)) return null;
   throw result;
 }
 

@@ -4,9 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CgsAuthError } from "@/lib/cgs";
 import {
   addItemsToList,
+  deleteActivityRecord,
   deleteAttachmentRecord,
   deleteBadgeAward,
   deleteCollectionRecord,
+  deleteProjectRecord,
   findEndorsementDefinition,
   getAttachmentForEditing,
   organizationRepository,
@@ -15,8 +17,10 @@ import {
   patchProfile,
   type Repository,
   removeItemsFromList,
+  updateActivityRecord,
   updateAttachmentRecord,
   updateListDetails,
+  updateProjectRecord,
   WriteError,
 } from "./writes";
 
@@ -711,5 +715,240 @@ describe("attachment (update) record mutations", () => {
     const { repo, deleteRecord } = mockAttachmentRepo(null);
     await deleteAttachmentRecord(repo, "upd1");
     expect(deleteRecord).toHaveBeenCalledWith("org.hypercerts.context.attachment", "upd1");
+  });
+});
+
+describe("activity & project record mutations", () => {
+  const BLOB: TypedBlobRef = {
+    $type: "blob",
+    ref: parseCid("bafkreibme22gw2h7y2h7tg2fhqotaqjucnbc24deqo72b6mkl2egezxhvy"),
+    mimeType: "image/jpeg",
+    size: 1234,
+  };
+
+  function mockWorkRepo(
+    collectionNsid: string,
+    rkey: string,
+    current: { cid: string; value: LexMap } | null,
+  ) {
+    const putRecord = vi.fn(async () => ({
+      uri: `at://${user}/${collectionNsid}/${rkey}`,
+      cid: "bafyupdated",
+    }));
+    const deleteRecord = vi.fn(async () => {});
+    const repo: Repository = {
+      did: user,
+      getRecord: async () => current,
+      listRecords: async () => ({ records: [] }),
+      putRecord,
+      createRecord: async () => ({ uri: "", cid: "" }),
+      deleteRecord,
+    };
+    return { repo, putRecord, deleteRecord };
+  }
+
+  it("updates an activity with CAS while preserving CEL scope, Leaflet description, linked contributors, extra locations, and rights", async () => {
+    const linkedContributor = {
+      contributorIdentity: {
+        $type: "com.atproto.repo.strongRef",
+        uri: `at://${user}/org.hypercerts.claim.contributorInformation/c1`,
+        cid: CURRENT_CID,
+      },
+      contributionWeight: "2",
+    };
+    const loc1 = { uri: `at://${user}/app.certified.location/l1`, cid: CURRENT_CID };
+    const loc2 = { uri: `at://${user}/app.certified.location/l2`, cid: CURRENT_CID };
+    const newLoc = { uri: `at://${user}/app.certified.location/l3`, cid: CURRENT_CID };
+    const rights = { uri: `at://${user}/org.hypercerts.claim.rights/r1`, cid: CURRENT_CID };
+    const celScope = {
+      $type: "org.hypercerts.workscope.cel",
+      expression: "true",
+      usedTags: [],
+      version: "v1",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    };
+    const leaflet = { $type: "pub.leaflet.pages.linearDocument", blocks: [] };
+
+    const { repo, putRecord } = mockWorkRepo("org.hypercerts.claim.activity", "act1", {
+      cid: CURRENT_CID,
+      value: {
+        $type: "org.hypercerts.claim.activity",
+        title: "Old title",
+        shortDescription: "Old summary",
+        description: leaflet,
+        workScope: celScope,
+        startDate: "2026-03-01T12:34:56Z",
+        endDate: "2026-03-10T00:00:00Z",
+        contributors: [
+          {
+            contributorIdentity: {
+              $type: "org.hypercerts.claim.activity#contributorIdentity",
+              identity: user,
+            },
+          },
+          linkedContributor,
+        ],
+        locations: [loc1, loc2],
+        rights,
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    });
+
+    await updateActivityRecord(repo, "act1", CURRENT_CID, {
+      title: "New title",
+      shortDescription: "New summary",
+      startDate: "2026-03-01",
+      endDate: "2026-03-15",
+      contributors: [{ identity: org, role: "Lead", share: "1" }],
+      image: BLOB,
+      location: newLoc,
+    });
+
+    expect(putRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "New title",
+        shortDescription: "New summary",
+        description: leaflet,
+        workScope: celScope,
+        startDate: "2026-03-01T12:34:56Z",
+        endDate: "2026-03-15T00:00:00Z",
+        rights,
+        image: { $type: "org.hypercerts.defs#smallImage", image: BLOB },
+        contributors: [
+          {
+            contributorIdentity: {
+              $type: "org.hypercerts.claim.activity#contributorIdentity",
+              identity: org,
+            },
+            contributionDetails: {
+              $type: "org.hypercerts.claim.activity#contributorRole",
+              role: "Lead",
+            },
+            contributionWeight: "1",
+          },
+          linkedContributor,
+        ],
+        locations: [newLoc, loc2],
+      }),
+      "act1",
+      CURRENT_CID,
+    );
+  });
+
+  it("rejects stale CID on updateActivityRecord and updateProjectRecord", async () => {
+    const { repo: actRepo, putRecord: actPut } = mockWorkRepo(
+      "org.hypercerts.claim.activity",
+      "act1",
+      {
+        cid: CURRENT_CID,
+        value: {
+          $type: "org.hypercerts.claim.activity",
+          title: "Old",
+          shortDescription: "Old",
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
+      },
+    );
+    expect(
+      await failureOf(
+        updateActivityRecord(actRepo, "act1", "bafystale", {
+          title: "New title",
+          shortDescription: "New summary",
+          startDate: "",
+          endDate: "",
+          contributors: [],
+        }),
+      ),
+    ).toMatchObject({ name: "WriteError", reason: "conflict" });
+    expect(actPut).not.toHaveBeenCalled();
+
+    const { repo: projRepo, putRecord: projPut } = mockWorkRepo(
+      "org.hypercerts.collection",
+      "proj1",
+      {
+        cid: CURRENT_CID,
+        value: {
+          $type: "org.hypercerts.collection",
+          type: "project",
+          title: "Old project",
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
+      },
+    );
+    expect(
+      await failureOf(
+        updateProjectRecord(projRepo, "proj1", "bafystale", {
+          title: "New project",
+          shortDescription: "",
+          activities: [],
+        }),
+      ),
+    ).toMatchObject({ name: "WriteError", reason: "conflict" });
+    expect(projPut).not.toHaveBeenCalled();
+  });
+
+  it("updates a project preserving non-activity items and existing activity weights, and rejects lists", async () => {
+    const actUri = `at://${user}/org.hypercerts.claim.activity/a1`;
+    const featureItem = {
+      itemIdentifier: { uri: `at://${user}/org.hypercerts.entity.feature/f1`, cid: CURRENT_CID },
+    };
+    const { repo, putRecord } = mockWorkRepo("org.hypercerts.collection", "proj1", {
+      cid: CURRENT_CID,
+      value: {
+        $type: "org.hypercerts.collection",
+        type: "project",
+        title: "Old project",
+        items: [{ itemIdentifier: { uri: actUri, cid: "bafyold" }, itemWeight: "3" }, featureItem],
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    });
+
+    await updateProjectRecord(repo, "proj1", CURRENT_CID, {
+      title: "Updated project",
+      shortDescription: "Summary",
+      description: "Details",
+      banner: BLOB,
+      activities: [{ uri: actUri, cid: CURRENT_CID }],
+      location: null,
+    });
+
+    expect(putRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Updated project",
+        type: "project",
+        shortDescription: "Summary",
+        description: { $type: "org.hypercerts.defs#descriptionString", value: "Details" },
+        banner: { $type: "org.hypercerts.defs#largeImage", image: BLOB },
+        items: [
+          { itemIdentifier: { uri: actUri, cid: CURRENT_CID }, itemWeight: "3" },
+          featureItem,
+        ],
+      }),
+      "proj1",
+      CURRENT_CID,
+    );
+
+    const { repo: listRepo, deleteRecord } = mockWorkRepo("org.hypercerts.collection", "list1", {
+      cid: CURRENT_CID,
+      value: {
+        $type: "org.hypercerts.collection",
+        type: "list:projects",
+        title: "My list",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    });
+    expect(await failureOf(deleteProjectRecord(listRepo, "list1"))).toMatchObject({
+      name: "WriteError",
+      reason: "invalid",
+    });
+    expect(deleteRecord).not.toHaveBeenCalled();
+
+    const { repo: actDelRepo, deleteRecord: actDel } = mockWorkRepo(
+      "org.hypercerts.claim.activity",
+      "act1",
+      null,
+    );
+    await deleteActivityRecord(actDelRepo, "act1");
+    expect(actDel).toHaveBeenCalledWith("org.hypercerts.claim.activity", "act1");
   });
 });

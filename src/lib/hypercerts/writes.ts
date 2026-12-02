@@ -27,6 +27,7 @@ const profile = app.certified.actor.profile;
 const organization = app.certified.actor.organization;
 const badgeDefinition = app.certified.badge.definition;
 const badgeAward = app.certified.badge.award;
+const activity = org.hypercerts.claim.activity;
 const collection = org.hypercerts.collection;
 const attachment = org.hypercerts.context.attachment;
 const descriptionString = org.hypercerts.defs.descriptionString;
@@ -951,4 +952,281 @@ export async function updateAttachmentRecord(
 /** Deletes an `org.hypercerts.context.attachment` record from `repo` (updates or comments). */
 export async function deleteAttachmentRecord(repo: Repository, rkey: string): Promise<void> {
   return deleteRecordIdempotent(repo, attachment.$type, rkey);
+}
+
+// ---------------------------------------------------------------------------
+// Activity & Project edits and deletes (stopgap until SDK ships TECH-956)
+// ---------------------------------------------------------------------------
+
+export type InlineContributorInput = {
+  identity: string;
+  role: string;
+  share: string;
+};
+
+export type UpdateActivityPatch = {
+  title: string;
+  shortDescription: string;
+  /** Omit to leave a non-plain description (Leaflet/strongRef) untouched. */
+  description?: string;
+  /** Omit to leave a non-text workScope (CEL expression) untouched. */
+  workScope?: string;
+  /** `YYYY-MM-DD` or empty string to clear. */
+  startDate: string;
+  /** `YYYY-MM-DD` or empty string to clear. */
+  endDate: string;
+  contributors: InlineContributorInput[];
+  /** New uploaded image, `null` to remove, or `undefined` to keep existing. */
+  image?: TypedBlobRef | null;
+  /** New/selected primary location ref, `null` to clear, or `undefined` to keep existing. */
+  location?: StoredRecord | null;
+};
+
+function isInlineActivityContributor(entry: unknown): boolean {
+  if (!entry || typeof entry !== "object") return false;
+  const e = entry as { contributorIdentity?: unknown; contributionDetails?: unknown };
+  const idType =
+    typeof e.contributorIdentity === "object" && e.contributorIdentity !== null
+      ? (e.contributorIdentity as { $type?: unknown }).$type
+      : undefined;
+  if (idType !== activity.contributorIdentity.$type) return false;
+  if (e.contributionDetails !== undefined) {
+    const detType =
+      typeof e.contributionDetails === "object" && e.contributionDetails !== null
+        ? (e.contributionDetails as { $type?: unknown }).$type
+        : undefined;
+    if (detType !== activity.contributorRole.$type) return false;
+  }
+  return true;
+}
+
+function isStrongRefValue(value: unknown): value is StoredRecord {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as StoredRecord).uri === "string" &&
+    typeof (value as StoredRecord).cid === "string"
+  );
+}
+
+function nextDateValue(existing: unknown, day: string): string | undefined {
+  if (!day) return undefined;
+  // Preserve the original timestamp suffix if the calendar day didn't change.
+  if (typeof existing === "string" && existing.startsWith(day)) return existing;
+  return `${day}T00:00:00Z`;
+}
+
+/**
+ * Updates an `org.hypercerts.claim.activity` record with compare-and-swap on
+ * `expectedCid`, preserving untouched fields (rights, langs, signatures),
+ * non-plain descriptions, CEL work scopes, linked contributor records, and
+ * additional locations beyond the first.
+ */
+export async function updateActivityRecord(
+  repo: Repository,
+  rkey: string,
+  expectedCid: string,
+  patch: UpdateActivityPatch,
+): Promise<StoredRecord> {
+  const current = await repo.getRecord(activity.$type, rkey);
+  if (!current) throw new WriteError("invalid", "This activity no longer exists.");
+  if (current.cid !== expectedCid) throw conflict();
+
+  const record: LexMap = {
+    ...current.value,
+    $type: activity.$type,
+    title: patch.title.trim(),
+    shortDescription: patch.shortDescription.trim(),
+    createdAt: current.value.createdAt ?? currentDatetimeString(),
+  };
+
+  const prevShort =
+    typeof current.value.shortDescription === "string" ? current.value.shortDescription : "";
+  if (record.shortDescription !== prevShort) delete record.shortDescriptionFacets;
+
+  if (patch.description !== undefined) {
+    const nextDesc = patch.description.trim();
+    if (nextDesc) record.description = { $type: descriptionString.$type, value: nextDesc };
+    else delete record.description;
+  }
+
+  if (patch.workScope !== undefined) {
+    const nextScope = patch.workScope.trim();
+    if (nextScope) {
+      record.workScope = { $type: activity.workScopeString.$type, scope: nextScope };
+    } else {
+      delete record.workScope;
+    }
+  }
+
+  const nextStart = nextDateValue(current.value.startDate, patch.startDate);
+  if (nextStart) record.startDate = nextStart;
+  else delete record.startDate;
+
+  const nextEnd = nextDateValue(current.value.endDate, patch.endDate);
+  if (nextEnd) record.endDate = nextEnd;
+  else delete record.endDate;
+
+  if (patch.image !== undefined) {
+    if (patch.image === null) delete record.image;
+    else record.image = { $type: smallImage.$type, image: patch.image };
+  }
+
+  // Keep linked (non-inline) contributor records intact and replace inline ones.
+  const existingContributors = Array.isArray(current.value.contributors)
+    ? current.value.contributors
+    : [];
+  const keptContributors = existingContributors.filter(
+    (entry) => !isInlineActivityContributor(entry),
+  );
+  const inlineContributors: LexMap[] = patch.contributors.map(({ identity, role, share }) => ({
+    contributorIdentity: { $type: activity.contributorIdentity.$type, identity },
+    ...(role && { contributionDetails: { $type: activity.contributorRole.$type, role } }),
+    ...(share && { contributionWeight: share }),
+  }));
+  const allContributors = [...inlineContributors, ...keptContributors];
+  if (allContributors.length > 0) record.contributors = allContributors;
+  else delete record.contributors;
+
+  // Replace the primary location while keeping any extra locations beyond the first.
+  if (patch.location !== undefined) {
+    const existingLocations = Array.isArray(current.value.locations)
+      ? current.value.locations.filter(isStrongRefValue)
+      : [];
+    const restLocations = existingLocations.slice(1);
+    const nextLocations = patch.location
+      ? [{ uri: patch.location.uri, cid: patch.location.cid }, ...restLocations]
+      : restLocations;
+    if (nextLocations.length > 0) record.locations = nextLocations;
+    else delete record.locations;
+  }
+
+  const checked = activity.$safeValidate(record);
+  if (!checked.success) throw new WriteError("invalid", checked.reason.message);
+
+  try {
+    const stored = await repo.putRecord(checked.value, rkey, current.cid);
+    await verifyStoredCid(stored, checked.value, "activity");
+    return stored;
+  } catch (err) {
+    throw writeFailure(err);
+  }
+}
+
+/** Deletes an `org.hypercerts.claim.activity` record from `repo`. */
+export async function deleteActivityRecord(repo: Repository, rkey: string): Promise<void> {
+  return deleteRecordIdempotent(repo, activity.$type, rkey);
+}
+
+export type UpdateProjectPatch = {
+  title: string;
+  shortDescription: string;
+  /** Omit to leave a non-plain description (Leaflet/strongRef) untouched. */
+  description?: string;
+  /** New uploaded banner, `null` to remove, or `undefined` to keep existing. */
+  banner?: TypedBlobRef | null;
+  /** Resolved strongRefs for the chosen activity items, in order. */
+  activities: StoredRecord[];
+  /** New/selected location ref, `null` to clear, or `undefined` to keep existing. */
+  location?: StoredRecord | null;
+};
+
+/**
+ * Updates a project (`org.hypercerts.collection` that is not a typed list)
+ * with compare-and-swap on `expectedCid`, preserving untouched fields,
+ * non-plain descriptions, non-activity collection items, and existing item weights.
+ */
+export async function updateProjectRecord(
+  repo: Repository,
+  rkey: string,
+  expectedCid: string,
+  patch: UpdateProjectPatch,
+): Promise<StoredRecord> {
+  const current = await repo.getRecord(collection.$type, rkey);
+  if (!current) throw new WriteError("invalid", "This project no longer exists.");
+  if (isListType(current.value.type)) {
+    throw new WriteError("invalid", "This collection is a list, not a project.");
+  }
+  if (current.cid !== expectedCid) throw conflict();
+
+  const record: LexMap = {
+    ...current.value,
+    $type: collection.$type,
+    type:
+      typeof current.value.type === "string" && current.value.type ? current.value.type : "project",
+    title: patch.title.trim(),
+    createdAt: current.value.createdAt ?? currentDatetimeString(),
+  };
+
+  const nextShort = patch.shortDescription.trim();
+  const prevShort =
+    typeof current.value.shortDescription === "string" ? current.value.shortDescription : "";
+  if (nextShort !== prevShort) delete record.shortDescriptionFacets;
+  if (nextShort) record.shortDescription = nextShort;
+  else delete record.shortDescription;
+
+  if (patch.description !== undefined) {
+    const nextDesc = patch.description.trim();
+    if (nextDesc) record.description = { $type: descriptionString.$type, value: nextDesc };
+    else delete record.description;
+  }
+
+  if (patch.banner !== undefined) {
+    if (patch.banner === null) delete record.banner;
+    else record.banner = { $type: largeImage.$type, image: patch.banner };
+  }
+
+  if (patch.location !== undefined) {
+    if (patch.location === null) delete record.location;
+    else record.location = { uri: patch.location.uri, cid: patch.location.cid };
+  }
+
+  // Keep any non-activity items (features, nested collections) and existing weights.
+  const activitySegment = `/${activity.$type}/`;
+  const existingItems = Array.isArray(current.value.items) ? current.value.items : [];
+  const weightsByUri = new Map<string, string>();
+  const nonActivityItems: LexMap[] = [];
+  for (const item of existingItems) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as { itemIdentifier?: unknown; itemWeight?: unknown };
+    const uri = isStrongRefValue(obj.itemIdentifier) ? obj.itemIdentifier.uri : null;
+    if (uri?.includes(activitySegment)) {
+      if (typeof obj.itemWeight === "string" && obj.itemWeight) {
+        weightsByUri.set(uri, obj.itemWeight);
+      }
+    } else {
+      nonActivityItems.push(item as LexMap);
+    }
+  }
+
+  const seenUris = new Set<string>();
+  const activityItems: LexMap[] = [];
+  for (const ref of patch.activities) {
+    if (seenUris.has(ref.uri)) continue;
+    seenUris.add(ref.uri);
+    const weight = weightsByUri.get(ref.uri);
+    activityItems.push({
+      itemIdentifier: { uri: ref.uri, cid: ref.cid },
+      ...(weight && { itemWeight: weight }),
+    });
+  }
+
+  const nextItems = [...activityItems, ...nonActivityItems];
+  if (nextItems.length > MAX_LIST_ITEMS) {
+    throw new WriteError("invalid", `A project can hold at most ${MAX_LIST_ITEMS} items.`);
+  }
+  if (nextItems.length > 0) record.items = nextItems;
+  else delete record.items;
+
+  return putCollectionRecord(repo, rkey, record, current.cid);
+}
+
+/** Deletes a project (`org.hypercerts.collection` that is not a typed list) from `repo`. */
+export async function deleteProjectRecord(repo: Repository, rkey: string): Promise<void> {
+  const current = await repo.getRecord(collection.$type, rkey);
+  if (!current) return;
+  if (isListType(current.value.type)) {
+    throw new WriteError("invalid", "This collection is a list, not a project.");
+  }
+  return deleteRecordIdempotent(repo, collection.$type, rkey);
 }

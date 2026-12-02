@@ -1,7 +1,7 @@
 // An existing activity or project as its edit form starts: the record read
 // from its repository (the authoritative copy, not the index's), turned into
-// the form's values. Editing and deleting themselves wait for the Hypercerts
-// SDK (TECH-956): the forms open filled in, and Save stays disabled.
+// the form's values. Edits and deletes go through `writes.ts` (CAS on CID)
+// until the Hypercerts SDK ships its update/delete layer (TECH-956).
 //
 // Some stored values are in a shape the forms can't show (a description
 // written as a Leaflet document, a work scope as a CEL expression, a

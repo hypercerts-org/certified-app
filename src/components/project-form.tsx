@@ -14,7 +14,7 @@ import { useState } from "react";
 import { LocationField } from "@/components/location-picker";
 import { KeptField, useRecordForm } from "@/components/record-form";
 import { TITLE_MIN, titleProblem } from "@/lib/form-rules";
-import { type ProjectDraft, publishProject } from "@/lib/hypercerts/project-actions";
+import { type ProjectDraft, publishProject, updateProject } from "@/lib/hypercerts/project-actions";
 import type { SavedPlace } from "@/lib/hypercerts/queries";
 import { imageProblem } from "@/lib/image-choice";
 import { locationProblem } from "@/lib/location-choice";
@@ -81,15 +81,17 @@ export function ProjectForm({
   cancelHref: string;
   editing?: ProjectEditing;
 }) {
+  const rkey = editing?.uri.split("/")[4] ?? "";
   const { form, formProps, failure } = useRecordForm({
     defaultValues: editing?.initial ?? EMPTY,
-    // Editing can't save yet (its Save is disabled): Enter in a field lands here.
     publish: (values) =>
       editing
-        ? Promise.resolve({ ok: false as const, message: "Saving changes is coming soon." })
+        ? updateProject(repo, rkey, editing.cid, values, editing.keptDescription)
         : publishProject(repo, values),
     labelOf,
-    lost: "We couldn't confirm whether the project was published. Check your workspace before trying again.",
+    lost: editing
+      ? "We couldn't confirm whether your changes were saved. Reload the project before trying again."
+      : "We couldn't confirm whether the project was published. Check your workspace before trying again.",
   });
   // An existing project gets no default activity: its short description stays optional.
   const activityCount = (chosen: number) => (editing ? 1 : chosen);

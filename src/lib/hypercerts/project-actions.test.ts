@@ -9,7 +9,14 @@ const mocks = {
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   mayPublish: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
   createProject: vi.fn(),
+  uploadBlob: vi.fn(),
+  createLocation: vi.fn(),
   projectIndexed: vi.fn(),
+  getIndexedProjectCid: vi.fn(),
+  editableRepository: vi.fn(),
+  updateProjectRecord: vi.fn(),
+  deleteProjectRecord: vi.fn(),
+  resolvePublicRecordRef: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
 };
@@ -28,13 +35,31 @@ vi.mock("@/lib/hypercerts/index-wait", () => ({
 }));
 vi.mock("@/lib/hypercerts/queries", () => ({
   projectIndexed: (...args: unknown[]) => mocks.projectIndexed(...args),
+  getIndexedProjectCid: (...args: unknown[]) => mocks.getIndexedProjectCid(...args),
 }));
+vi.mock("@/lib/hypercerts/writes", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/hypercerts/writes")>();
+  return {
+    WriteError: actual.WriteError,
+    editableRepository: (...args: unknown[]) => mocks.editableRepository(...args),
+    updateProjectRecord: (...args: unknown[]) => mocks.updateProjectRecord(...args),
+    deleteProjectRecord: (...args: unknown[]) => mocks.deleteProjectRecord(...args),
+    resolvePublicRecordRef: (...args: unknown[]) => mocks.resolvePublicRecordRef(...args),
+  };
+});
 vi.mock("@hypercerts-org/sdk/project", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@hypercerts-org/sdk/project")>();
   return { ...actual, createProject: (...args: unknown[]) => mocks.createProject(...args) };
 });
+vi.mock("@hypercerts-org/sdk/blob", () => ({
+  uploadBlob: (...args: unknown[]) => mocks.uploadBlob(...args),
+}));
+vi.mock("@hypercerts-org/sdk/location", () => ({
+  createLocation: (...args: unknown[]) => mocks.createLocation(...args),
+}));
 
-const { publishProject } = await import("./project-actions");
+const { WriteError } = await import("@/lib/hypercerts/writes");
+const { deleteProject, publishProject, updateProject } = await import("./project-actions");
 
 const USER = "did:plc:user11111111111111111111";
 const ORG = "did:plc:org111111111111111111111";
@@ -60,6 +85,15 @@ beforeEach(() => {
     uri: `at://${ORG}/org.hypercerts.collection/proj1`,
     cid: "bafyproj",
   });
+  mocks.editableRepository.mockResolvedValue({
+    did: ORG,
+    getRecord: vi.fn(async () => ({ cid: "bafyact1", value: {} })),
+  });
+  mocks.updateProjectRecord.mockResolvedValue({
+    uri: `at://${ORG}/org.hypercerts.collection/proj1`,
+    cid: "bafyproj2",
+  });
+  mocks.deleteProjectRecord.mockResolvedValue(undefined);
 });
 
 describe("publishProject", () => {
@@ -124,5 +158,70 @@ describe("publishProject", () => {
     const unknown = await publishProject(USER, baseDraft());
     expect(unknown.ok).toBe(false);
     if (!unknown.ok) expect(unknown.message).toContain("couldn't confirm");
+  });
+});
+
+describe("updateProject & deleteProject", () => {
+  it("resolves chosen activity CIDs from PDS and updates a project with CAS", async () => {
+    const ownActivity = `at://${ORG}/org.hypercerts.claim.activity/a1`;
+    const res = await updateProject(
+      ORG,
+      "proj1",
+      "bafy1",
+      baseDraft({
+        shortDescription: "",
+        activities: [ownActivity],
+        banner: { kept: "https://cdn.bsky.app/banner.jpg" },
+      }),
+      true,
+    );
+
+    expect(res).toEqual({ ok: true, href: `/${ORG}/project/proj1`, indexed: true });
+    expect(mocks.updateProjectRecord).toHaveBeenCalledWith(
+      expect.objectContaining({ did: ORG }),
+      "proj1",
+      "bafy1",
+      expect.objectContaining({
+        title: "Watershed restoration",
+        activities: [{ uri: ownActivity, cid: "bafyact1" }],
+      }),
+    );
+    expect(mocks.updateTag).toHaveBeenCalledWith(
+      `project:at://${ORG}/org.hypercerts.collection/proj1`,
+    );
+  });
+
+  it("reports missing activity and CAS conflict errors cleanly on updateProject", async () => {
+    mocks.editableRepository.mockResolvedValueOnce({
+      did: ORG,
+      getRecord: vi.fn(async () => null),
+    });
+    const missing = await updateProject(
+      ORG,
+      "proj1",
+      "bafy1",
+      baseDraft({ activities: [`at://${ORG}/org.hypercerts.claim.activity/gone`] }),
+      false,
+    );
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(missing.fields?.activities).toBeDefined();
+
+    mocks.updateProjectRecord.mockRejectedValueOnce(new WriteError("conflict", "stale"));
+    const conflict = await updateProject(ORG, "proj1", "bafy1", baseDraft(), false);
+    expect(conflict.ok).toBe(false);
+    if (!conflict.ok) expect(conflict.message).toContain("changed somewhere else");
+  });
+
+  it("deletes a project and expires project, feed, and explore tags", async () => {
+    const res = await deleteProject(ORG, "proj1");
+    expect(res).toEqual({ ok: true, href: `/${ORG}/workspace/projects`, indexed: true });
+    expect(mocks.deleteProjectRecord).toHaveBeenCalledWith(
+      expect.objectContaining({ did: ORG }),
+      "proj1",
+    );
+    expect(mocks.updateTag).toHaveBeenCalledWith(`projects:${ORG}`);
+    expect(mocks.updateTag).toHaveBeenCalledWith(
+      `project:at://${ORG}/org.hypercerts.collection/proj1`,
+    );
   });
 });

@@ -24,6 +24,7 @@ import {
   type ActivityDraft,
   type ContributorDraft,
   publishActivity,
+  updateActivity,
 } from "@/lib/hypercerts/activity-actions";
 import type { SavedPlace } from "@/lib/hypercerts/queries";
 import type { Kept } from "@/lib/hypercerts/record-drafts";
@@ -92,15 +93,20 @@ export function ActivityForm({
   editing?: ActivityEditing;
 }) {
   const kept = editing?.kept;
+  const rkey = editing?.uri.split("/")[4] ?? "";
   const { form, formProps, failure } = useRecordForm({
     defaultValues: editing?.initial ?? EMPTY,
-    // Editing can't save yet (its Save is disabled): Enter in a field lands here.
     publish: (values) =>
       editing
-        ? Promise.resolve({ ok: false as const, message: "Saving changes is coming soon." })
+        ? updateActivity(repo, rkey, editing.cid, values, {
+            description: editing.kept.description,
+            workScope: editing.kept.workScope,
+          })
         : publishActivity(repo, values),
     labelOf,
-    lost: "We couldn't confirm whether the activity was published. Check your workspace before trying again.",
+    lost: editing
+      ? "We couldn't confirm whether your changes were saved. Reload the activity before trying again."
+      : "We couldn't confirm whether the activity was published. Check your workspace before trying again.",
   });
 
   return (
