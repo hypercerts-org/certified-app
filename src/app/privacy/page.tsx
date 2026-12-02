@@ -397,7 +397,7 @@ export default function PrivacyPage() {
                   <li>Vercel Inc. (web application hosting and web analytics)</li>
                   <li>Railway Corporation (application and database hosting infrastructure)</li>
                   <li>Upstash, Inc. (session and authentication data storage)</li>
-                  <li>Neon (database hosting)</li>
+                  <li>Databricks, Inc. (Neon database hosting)</li>
                   <li>Cloudflare, Inc. (network and security services)</li>
                   <li>
                     Plus Five Five, Inc. (d/b/a Resend) (transactional email delivery for account,
