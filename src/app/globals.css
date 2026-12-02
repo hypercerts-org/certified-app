@@ -2096,22 +2096,6 @@ a.post-amount:hover {
   .workspace-title-text {
     display: inline;
   }
-
-  /* The workspace uses the width beside the sidebar, not the Container's:
-     it steps out of <main> to the app body's left edge (100cqi is the app
-     body's width). Set here, not on <main> with :has(): visited pages stay
-     mounted, hidden, so <main> would keep matching after you leave
-     (Next.js, "Preserving UI state"). */
-  .workspace-layout {
-    inline-size: 100cqi;
-    margin-inline-start: calc((100% - 100cqi) / 2);
-  }
-
-  .workspace-content {
-    inline-size: 100%;
-    max-inline-size: 80rem;
-    padding-inline: var(--space-10);
-  }
 }
 
 /* The app sidebar (src/components/app-sidebar.tsx), from 64rem: on the left,
@@ -2127,12 +2111,9 @@ a.post-amount:hover {
     grid-template-columns: 15.5rem minmax(0, 1fr);
   }
 
-  /* Its width is what the workspace measures (100cqi) to span it. Pages
-     use it up to 80rem (the theme's container stops at 64rem, which left a
-     wide empty margin beside the sidebar), 2rem in from the sidebar, as on
-     staging. */
+  /* Pages use up to 80rem beside the sidebar (the theme's container stops at
+     64rem, which left a wide empty margin), 2rem in from the sidebar. */
   .app-body {
-    container-type: inline-size;
     --hc-container-max: 80rem;
   }
 
