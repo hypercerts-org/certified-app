@@ -8,6 +8,7 @@ import {
 import {
   GroupMembersGroup,
   GroupOwnershipGroup,
+  GroupPublicMembershipGroup,
   GroupStatusGroup,
 } from "@/components/settings/group-settings-sections";
 import { HandleRow } from "@/components/settings/handle-row";
@@ -101,6 +102,9 @@ async function GroupAccountSettings({ params }: { params: Promise<{ actor: strin
       {/* Each streams in on its own, under the account's rows. */}
       <Suspense fallback={<SettingsRowsSkeleton rows={3} />}>
         <GroupMembersGroup access={access} />
+      </Suspense>
+      <Suspense fallback={<SettingsRowsSkeleton rows={1} />}>
+        <GroupPublicMembershipGroup access={access} />
       </Suspense>
       <Suspense fallback={null}>
         <GroupOwnershipGroup access={access} />

@@ -530,7 +530,8 @@ button.menu-row:disabled:not([aria-current]) {
   border-block-end: none;
 }
 
-.settings-row-label {
+.settings-row-label,
+.membership-visibility-value {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -4233,7 +4234,8 @@ a.badge-title:hover {
   color: var(--hc-text-body);
 }
 
-.record-form-period {
+.record-form-period,
+.membership-visibility-options {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);

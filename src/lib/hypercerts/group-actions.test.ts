@@ -11,6 +11,7 @@ const mocks = {
   addGroupMember: vi.fn(),
   removeGroupMember: vi.fn(),
   setGroupMemberRole: vi.fn(),
+  setGroupSettings: vi.fn(),
   createOrganization: vi.fn(),
   resolveAccountDid: vi.fn(),
   updateTag: vi.fn(),
@@ -31,6 +32,7 @@ vi.mock("@/lib/cgs", async (importOriginal) => {
     addGroupMember: (...args: unknown[]) => mocks.addGroupMember(...args),
     removeGroupMember: (...args: unknown[]) => mocks.removeGroupMember(...args),
     setGroupMemberRole: (...args: unknown[]) => mocks.setGroupMemberRole(...args),
+    setGroupSettings: (...args: unknown[]) => mocks.setGroupSettings(...args),
   };
 });
 vi.mock("@hypercerts-org/sdk/organization", async (importOriginal) => {
@@ -49,7 +51,8 @@ vi.mock("@/lib/hypercerts/resolve-target", () => ({
   resolveAccountDid: (...args: unknown[]) => mocks.resolveAccountDid(...args),
 }));
 
-const { createGroup, addMember, removeMember, changeMemberRole } = await import("./group-actions");
+const { createGroup, addMember, removeMember, changeMemberRole, setMembershipVisibility } =
+  await import("./group-actions");
 const { XrpcResponseError } = await import("@atproto/lex");
 
 /** CGS's answer with this status and error name. */
@@ -189,5 +192,59 @@ describe("group member management", () => {
     mocks.resolveAccountDid.mockResolvedValueOnce(ORG);
     expect(await addMember(ORG, { target: ORG, role: "member" })).toMatchObject({ ok: false });
     expect(mocks.addGroupMember).not.toHaveBeenCalled();
+  });
+});
+
+describe("setMembershipVisibility", () => {
+  it("saves one of the three values and returns what CGS queued", async () => {
+    mocks.setGroupSettings.mockResolvedValueOnce({
+      membershipVisibility: "memberChoice",
+      membershipAwards: { backfilled: 2, queued: 3 },
+    });
+    expect(await setMembershipVisibility(ORG, "memberChoice")).toEqual({
+      ok: true,
+      membershipVisibility: "memberChoice",
+      membershipAwards: { backfilled: 2, queued: 3 },
+    });
+    expect(mocks.setGroupSettings).toHaveBeenCalledWith(FAKE_SESSION, ORG, "memberChoice");
+
+    mocks.setGroupSettings.mockResolvedValueOnce({ membershipVisibility: "none" });
+    expect(await setMembershipVisibility(ORG, "none")).toEqual({
+      ok: true,
+      membershipVisibility: "none",
+    });
+  });
+
+  it("refuses anything else, and a bad group, before calling CGS", async () => {
+    for (const value of ["", "Public", "everyone", 1, null]) {
+      expect(await setMembershipVisibility(ORG, value as string)).toMatchObject({ ok: false });
+    }
+    expect(await setMembershipVisibility("not-a-did", "public")).toMatchObject({ ok: false });
+    expect(mocks.setGroupSettings).not.toHaveBeenCalled();
+  });
+
+  it("asks for a session first", async () => {
+    mocks.getOAuthSession.mockResolvedValueOnce(null);
+    expect(await setMembershipVisibility(ORG, "public")).toMatchObject({ ok: false });
+    expect(mocks.setGroupSettings).not.toHaveBeenCalled();
+  });
+
+  it("tells a member only admins may change it, and reports a lost answer as unknown", async () => {
+    mocks.setGroupSettings.mockRejectedValueOnce(cgsError(403, "Forbidden"));
+    expect(await setMembershipVisibility(ORG, "none")).toEqual({
+      ok: false,
+      message: "Only admins and the owner can change this setting.",
+    });
+
+    mocks.setGroupSettings.mockRejectedValueOnce(cgsError(502, "UpstreamFailure"));
+    const unknown = await setMembershipVisibility(ORG, "public");
+    expect(unknown.ok === false && unknown.message).toMatch(/couldn't confirm/i);
+    expect(mocks.setGroupSettings).toHaveBeenCalledTimes(2); // never retried
+  });
+
+  it("doesn't claim a value CGS didn't confirm", async () => {
+    mocks.setGroupSettings.mockResolvedValueOnce({ membershipVisibility: "public" });
+    const result = await setMembershipVisibility(ORG, "none");
+    expect(result.ok === false && result.message).toMatch(/couldn't confirm/i);
   });
 });

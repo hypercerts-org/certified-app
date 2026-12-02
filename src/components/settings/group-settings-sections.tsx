@@ -1,12 +1,15 @@
 // Group settings → Account, below the account's own rows: the group's
-// members and their roles, a transfer of its ownership (for the owner, or the
-// member it is offered to), and its group status (the owner only). They were
-// tabs of their own; on one page, a group's settings are read top to bottom.
+// members and their roles, whether it publishes them ("Public membership"), a
+// transfer of its ownership (for the owner, or the member it is offered to),
+// and its group status (the owner only). They were tabs of their own; on one
+// page, a group's settings are read top to bottom.
 
 import { Badge, IdentityRow } from "@hypercerts-org/ui-react";
+import { unstable_rethrow } from "next/navigation";
 import { identityOf } from "@/components/actor";
 import { AddMemberDialog, MemberActions } from "@/components/group-dialogs";
 import { GroupOwnershipSection, GroupStatusSection } from "@/components/settings/group-sections";
+import { MembershipVisibilityRow } from "@/components/settings/membership-visibility-row";
 import {
   type GroupAccess,
   loadGroupIdentity,
@@ -14,7 +17,10 @@ import {
   loadOwnershipTransfer,
 } from "@/components/settings/settings-access";
 import { SettingsGroup } from "@/components/settings/settings-frame";
+import { getGroupSettings } from "@/lib/cgs";
 import { nameOf } from "@/lib/format";
+import { logError } from "@/lib/log";
+import { isMembershipVisibility, type MembershipVisibility } from "@/lib/membership-visibility";
 import { actorHref } from "@/lib/routes";
 
 type Access = Extract<GroupAccess, { status: "ok" }>;
@@ -65,6 +71,39 @@ export async function GroupMembersGroup({ access }: { access: Access }) {
           );
         })}
       </ul>
+    </SettingsGroup>
+  );
+}
+
+/**
+ * Whether the group publishes a public record of each membership: admins and
+ * the owner choose, every member sees the choice (CGS, read live).
+ */
+export async function GroupPublicMembershipGroup({ access }: { access: Access }) {
+  let visibility: MembershipVisibility | null = null;
+  try {
+    const { membershipVisibility } = await getGroupSettings(access.session, access.groupDid);
+    if (isMembershipVisibility(membershipVisibility)) visibility = membershipVisibility;
+    else {
+      logError("[group-settings] unknown membership visibility", null, {
+        groupDid: access.groupDid,
+        membershipVisibility,
+      });
+    }
+  } catch (err) {
+    unstable_rethrow(err);
+    logError("[group-settings] settings failed", err, { groupDid: access.groupDid });
+  }
+  return (
+    <SettingsGroup
+      title="Public membership"
+      description="The group can publish a record of each membership in its own account. Records are public under both options that publish them: anyone can read them. A membership shows on someone's profile only after they accept it, and they can hide it again."
+    >
+      <MembershipVisibilityRow
+        groupDid={access.groupDid}
+        initial={visibility}
+        canChange={access.isAdmin}
+      />
     </SettingsGroup>
   );
 }

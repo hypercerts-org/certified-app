@@ -9,6 +9,7 @@ import {
   destroyGroup,
   forgetGroupMembers,
   forgetMemberships,
+  getGroupSettings,
   getOwnershipTransferStatus,
   importGroup,
   isMember,
@@ -21,6 +22,7 @@ import {
   registerGroup,
   removeGroupMember,
   setGroupMemberRole,
+  setGroupSettings,
 } from "./cgs";
 
 // Valkey, as an in-memory map that can be made to fail.
@@ -247,6 +249,43 @@ describe("CGS calls", () => {
       expect(minted.map((url) => url.searchParams.get("lxm"))).toEqual([
         "app.certified.group.member.remove",
         "app.certified.group.member.remove",
+      ]);
+    });
+
+    it("reads and sets the group's public membership setting", async () => {
+      vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = new Request(input, init);
+        requests.push(request.clone());
+        if (new URL(request.url).pathname.endsWith("settings.get")) {
+          return Response.json({ groupDid: org, membershipVisibility: "memberChoice" });
+        }
+        const { membershipVisibility } = await request.json();
+        return Response.json({
+          groupDid: org,
+          membershipVisibility,
+          ...(membershipVisibility !== "none" && {
+            membershipAwards: { backfilled: 2, queued: 3 },
+          }),
+        });
+      });
+
+      const { session, minted } = fakeSession();
+      expect(await getGroupSettings(session, org)).toEqual({
+        membershipVisibility: "memberChoice",
+      });
+      expect(new URL(requests[0].url).searchParams.get("repo")).toBe(org);
+      expect(await setGroupSettings(session, org, "public")).toEqual({
+        membershipVisibility: "public",
+        membershipAwards: { backfilled: 2, queued: 3 },
+      });
+      expect(await setGroupSettings(session, org, "none")).toEqual({
+        membershipVisibility: "none",
+      });
+      expect(await requests[1].json()).toEqual({ repo: org, membershipVisibility: "public" });
+      expect(minted.map((url) => url.searchParams.get("lxm"))).toEqual([
+        "app.certified.group.settings.get",
+        "app.certified.group.settings.set",
+        "app.certified.group.settings.set",
       ]);
     });
 

@@ -2,8 +2,8 @@
 
 // Workspace group actions: registering a new group on the Certified Group
 // Service (and initializing its organization & profile records with
-// @hypercerts-org/sdk/organization), plus adding/removing members and updating
-// member roles.
+// @hypercerts-org/sdk/organization), plus adding/removing members, updating
+// member roles and the group's "Public membership" setting.
 
 import type { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
@@ -27,6 +27,7 @@ import {
   registerGroup,
   removeGroupMember,
   setGroupMemberRole,
+  setGroupSettings,
 } from "@/lib/cgs";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
@@ -34,6 +35,11 @@ import { getIndexedProfile } from "@/lib/hypercerts/queries";
 import { resolveAccountDid } from "@/lib/hypercerts/resolve-target";
 import { sdkContext } from "@/lib/hypercerts/sdk";
 import { logError } from "@/lib/log";
+import {
+  type AwardSync,
+  isMembershipVisibility,
+  type MembershipVisibility,
+} from "@/lib/membership-visibility";
 import { type AuditEntryView, hydrateAuditEntries } from "@/lib/organizations";
 import { workspaceHref } from "@/lib/routes";
 import { isDid, isEmail, isHandleLabel } from "@/lib/validate";
@@ -52,6 +58,9 @@ export type CreateGroupResult =
   | GroupActionFailure;
 
 export type MemberActionResult = { ok: true } | GroupActionFailure;
+export type MembershipVisibilityResult =
+  | { ok: true; membershipVisibility: MembershipVisibility; membershipAwards?: AwardSync }
+  | GroupActionFailure;
 export type { AuditEntryView };
 export type AuditLogResult =
   | { ok: true; entries: AuditEntryView[]; cursor?: string }
@@ -279,6 +288,41 @@ export async function removeMember(
       await removeGroupMember(session, group, memberDid as l.DidString, { eraseHistory });
       await invalidateGroupCaches(group, [memberDid]);
       return { ok: true };
+    },
+  );
+}
+
+/**
+ * Changes the group's "Public membership" setting on CGS (admin or owner;
+ * CGS checks the role). Returns what CGS queued: the records are written in
+ * the background, after it answers.
+ */
+export async function setMembershipVisibility(
+  groupDid: string,
+  membershipVisibility: string,
+): Promise<MembershipVisibilityResult> {
+  if (!isMembershipVisibility(membershipVisibility)) {
+    return { ok: false, message: "Choose one of the options." };
+  }
+  return runGroupAction(
+    groupDid,
+    "Invalid group.",
+    "Couldn't save this setting right now. Please try again.",
+    {
+      Forbidden: "Only admins and the owner can change this setting.",
+      InvalidMembershipVisibility: "Choose one of the options.",
+    },
+    async (session, group) => {
+      const saved = await setGroupSettings(session, group, membershipVisibility);
+      if (saved.membershipVisibility !== membershipVisibility) {
+        // CGS saved something else than it was asked to: don't guess which.
+        return { ok: false, message: "We couldn't confirm the change. Reload to check." };
+      }
+      return {
+        ok: true,
+        membershipVisibility,
+        ...(saved.membershipAwards && { membershipAwards: saved.membershipAwards }),
+      };
     },
   );
 }

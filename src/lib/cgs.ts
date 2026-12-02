@@ -12,6 +12,7 @@ import { app, com } from "@hypercerts-org/certified-group-service";
 import { SessionUnavailableError } from "@/lib/auth/dal";
 import { jsonStore } from "@/lib/auth/stores";
 import { logError } from "@/lib/log";
+import type { AwardSync } from "@/lib/membership-visibility";
 
 export const CGS_URL = new URL(process.env.CGS_URL || "https://groups.certified.app");
 if (
@@ -279,6 +280,42 @@ export async function removeGroupMember(
     // Only when asked, so a plain removal reads the same to any CGS.
     ...(eraseHistory && { eraseHistory: true }),
   });
+}
+
+/** The group's "Public membership" setting, as CGS has it (any member may read it). */
+export async function getGroupSettings(
+  session: OAuthSession,
+  groupDid: l.DidString,
+): Promise<{ membershipVisibility: string }> {
+  const { membershipVisibility } = await cgsCall(session, app.certified.group.settings.get, {
+    repo: groupDid,
+  });
+  return { membershipVisibility };
+}
+
+/**
+ * Changes the group's "Public membership" setting (admin or owner). For
+ * "public" and "memberChoice", CGS also queues the group's membership
+ * records (`membershipAwards`) and returns before writing them.
+ */
+export async function setGroupSettings(
+  session: OAuthSession,
+  groupDid: l.DidString,
+  membershipVisibility: string,
+): Promise<{ membershipVisibility: string; membershipAwards?: AwardSync }> {
+  const result = await cgsCall(session, app.certified.group.settings.set, {
+    repo: groupDid,
+    membershipVisibility,
+  });
+  return {
+    membershipVisibility: result.membershipVisibility,
+    ...(result.membershipAwards && {
+      membershipAwards: {
+        backfilled: result.membershipAwards.backfilled,
+        queued: result.membershipAwards.queued,
+      },
+    }),
+  };
 }
 
 /** Changes `memberDid`'s role in group `groupDid` (owner only). */
