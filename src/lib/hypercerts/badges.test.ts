@@ -68,6 +68,13 @@ describe("toBadgeCard", () => {
     expect(toBadgeCard(award({ allowedIssuers: [{ did: ISSUER }] }), NOW)).not.toBeNull();
   });
 
+  it("reads allowedIssuers as the badge's page does: a list names only the DIDs in it", () => {
+    expect(toBadgeCard(award({}), NOW)).not.toBeNull(); // no list: anyone
+    for (const allowedIssuers of [[], [{}], [{ did: 42 }], "did:plc:issuer", { did: ISSUER }]) {
+      expect(toBadgeCard(award({ allowedIssuers }), NOW)).toBeNull();
+    }
+  });
+
   it("marks a badge past its validity as expired", () => {
     const card = toBadgeCard(award({}, { record: { validUntil: "2025-03-01T00:00:00Z" } }), NOW);
     expect(card).toMatchObject({ expired: true, validUntil: "Mar 2025" });

@@ -26,6 +26,7 @@ import {
   toWalletTarget,
 } from "../views";
 import { actorCards } from "./actors";
+import { membersShown } from "./badges";
 import {
   api,
   type BadgeAwardView,
@@ -130,12 +131,25 @@ async function feedSourcePage(
         { authors: author, limit, cursor },
         read(),
       );
+      // Whom an organization lists as a member shows while they show it on
+      // their own profile: accepted, and not hidden since (membersShown).
+      const accepted = (award: BadgeAwardView) =>
+        isMembershipAward(award) && award.responseStatus === "accepted";
+      const members = await membersShown(did, [
+        ...new Set(
+          out.badgeAwards
+            .filter(accepted)
+            .flatMap((award) => awardSubject(award.record.subject) ?? [])
+            .filter((subject) => subject.startsWith("did:")),
+        ),
+      ]);
       return {
         events: out.badgeAwards.flatMap((award): FeedEvent[] => {
-          // Whom an organization lists as a member shows once they accept.
-          if (isMembershipAward(award) && award.responseStatus !== "accepted") return [];
-          const base = { key: award.uri, time: timeOf(award.record.createdAt) };
           const subject = awardSubject(award.record.subject);
+          if (isMembershipAward(award) && !(accepted(award) && members.has(subject ?? ""))) {
+            return [];
+          }
+          const base = { key: award.uri, time: timeOf(award.record.createdAt) };
           if (isEndorsement(award)) {
             const card = toEndorsementCard(award);
             return [{ ...base, kind: "endorsed", subject, badge: card.badge, note: card.note }];

@@ -151,6 +151,7 @@ describe("toBadgeDetail and holderQuery", () => {
     expect(definition([])?.allowedIssuers).toEqual([]);
     expect(definition([{ did: "did:plc:org" }])?.allowedIssuers).toEqual(["did:plc:org"]);
     expect(definition(null)?.allowedIssuers).toEqual([]);
+    expect(definition([{}, { did: "did:plc:org" }])?.allowedIssuers).toEqual(["did:plc:org"]);
   });
 
   it("keys holders by the badge, its kind and its list only", () => {

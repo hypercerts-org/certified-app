@@ -101,6 +101,14 @@ describe("respondToBadge", () => {
     ]);
   });
 
+  it("expires the badge's owner's badges and feed, which list the account only while it shows them", async () => {
+    const membership = `at://${ORG}/app.certified.badge.definition/member`;
+    await respondToBadge(USER, { awardUri: AWARD_URI, badgeUri: membership, response: "rejected" });
+    expect(mocks.updateTag.mock.calls.flat()).toEqual(
+      expect.arrayContaining([`badge:${membership}`, `badges:${ORG}`, `feed:${ORG}`]),
+    );
+  });
+
   it("routes organization responses through CGS with WriteOptions.repo", async () => {
     await respondToBadge(ORG, { awardUri: AWARD_URI, response: "rejected" });
     expect(mocks.respondToBadgeAward).toHaveBeenCalledWith(

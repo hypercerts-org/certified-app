@@ -5,6 +5,7 @@ import {
   type MembershipAward,
   membershipIssuers,
   parseDate,
+  shownMembers,
 } from "./membership-awards";
 
 // A membership shows on a profile only when the organization said so itself,
@@ -455,5 +456,106 @@ describe("membershipIssuers", () => {
   it("is no one for what isn't a definition's address", () => {
     expect(membershipIssuers(`at://${org}/app.certified.badge.award/a1`, undefined)).toEqual([]);
     expect(membershipIssuers("not a uri", undefined)).toEqual([]);
+  });
+});
+
+describe("shownMembers: an organization's members, a definition's holders", () => {
+  const SECOND = "did:plc:second";
+  const D1 = definitionUri();
+  const D2 = `at://${ORG}/app.certified.badge.definition/board`;
+  /** ORG's award to `account` under `definition`, answered `answer` a day later. */
+  const given = (
+    rkey: string,
+    day: string,
+    answer: "accepted" | "rejected",
+    { account = PERSON, definition = D1 } = {},
+  ) =>
+    answered(
+      award({
+        rkey,
+        record: {
+          subject: { $type: "app.certified.defs#did", did: account },
+          badge: { uri: definition, cid: "bafydefinition" },
+          createdAt: `2026-${day}T00:00:00Z`,
+        },
+      }),
+      answer,
+      { repo: account, rkey: `r-${rkey}`, createdAt: `2026-${day}T12:00:00Z` },
+    );
+  const members = (awards: MembershipAward[], definition?: string) =>
+    shownMembers({ organization: ORG, definitionUri: definition, awards, now: NOW }).map(
+      (member) => [member.account, member.award.uri],
+    );
+
+  it("lists an account once, with its newest accepted award", () => {
+    const first = given("a1", "06-01", "accepted");
+    const second = given("a2", "07-01", "accepted");
+    expect(members([first, second])).toEqual([[PERSON, second.uri]]);
+  });
+
+  it("leaves out an account that hid the organization, though an older award stays accepted", () => {
+    const awards = [given("a1", "06-01", "accepted"), given("a2", "07-01", "rejected")];
+    expect(members(awards)).toEqual([]);
+    expect(members(awards, D1)).toEqual([]);
+  });
+
+  it("leaves out an ended membership", () => {
+    const ended = given("a1", "06-01", "accepted");
+    ended.record.validUntil = "2026-09-01T00:00:00Z";
+    expect(members([ended], D1)).toEqual([]);
+  });
+
+  it("lists only the organization's members, not those of another it awards beside", () => {
+    const other = answered(
+      award({
+        repo: OTHER_ORG,
+        record: { badge: { uri: definitionUri(OTHER_ORG), cid: "c" } },
+        definition: { allowedIssuers: [{ did: OTHER_ORG }] },
+      }),
+      "accepted",
+    );
+    expect(members([other])).toEqual([]);
+    expect(
+      shownMembers({ organization: OTHER_ORG, awards: [other], now: NOW }).map((m) => m.account),
+    ).toEqual([PERSON]);
+  });
+
+  it("leaves out a stranger's award, though the account accepted it", () => {
+    const stranger = answered(award({ repo: STRANGER }), "accepted");
+    expect(members([stranger], D1)).toEqual([]);
+  });
+
+  it("judges each account apart, newest award first", () => {
+    const person = given("a1", "06-01", "accepted");
+    const second = given("b1", "07-01", "accepted", { account: SECOND });
+    const hid = given("b2", "08-01", "rejected", { account: "did:plc:hid" });
+    expect(members([person, hid, second])).toEqual([
+      [SECOND, second.uri],
+      [PERSON, person.uri],
+    ]);
+  });
+
+  it("lists a definition's holders only while the organization shows, each with that definition's award", () => {
+    const onBoard = given("b1", "05-01", "accepted", { definition: D2 });
+    const member = given("a1", "06-01", "accepted");
+    const second = given("c1", "06-01", "accepted", { account: SECOND, definition: D2 });
+    expect(members([onBoard, member, second], D1)).toEqual([[PERSON, member.uri]]);
+    expect(members([onBoard, member, second], D2)).toEqual([
+      [SECOND, second.uri],
+      [PERSON, onBoard.uri],
+    ]);
+    // Hiding the organization, through any of its definitions, takes both down.
+    const hidden = given("b2", "07-01", "rejected", { definition: D2 });
+    expect(members([onBoard, member, hidden], D1)).toEqual([]);
+  });
+
+  it("leaves out a definition whose own latest answer is rejected while another shows", () => {
+    const awards = [
+      given("a1", "06-01", "accepted"),
+      given("a2", "07-01", "rejected"),
+      given("b1", "08-01", "accepted", { definition: D2 }),
+    ];
+    expect(members(awards, D1)).toEqual([]);
+    expect(members(awards, D2)).toEqual([[PERSON, awards[2].uri]]);
   });
 });

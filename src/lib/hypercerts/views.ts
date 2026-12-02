@@ -606,6 +606,17 @@ export const PLAIN_ENDORSEMENT = "Endorsement";
 export const ENDORSEMENT_BADGE_TYPE = "endorsement";
 
 /**
+ * A definition's allowedIssuers as DIDs, or undefined when it has no list:
+ * then anyone may issue it (the lexicon). A list names only the DIDs in it,
+ * so an empty one, one that isn't a list, or entries without a DID name no one.
+ */
+export function allowedIssuerDids(value: unknown): string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((issuer) => asString(asRecord(issuer)?.did) ?? []);
+}
+
+/**
  * An award as a badge card, or null when it isn't shown as a badge:
  * - rejected by the recipient (unless `withRejected`: its workspace), or its
  *   definition can't be read;
@@ -624,10 +635,8 @@ export function toBadgeCard(
   const title = asString(definition.title)?.trim();
   if (!title) return null;
   if (definition.badgeType === ENDORSEMENT_BADGE_TYPE && title === PLAIN_ENDORSEMENT) return null;
-  const allowed = (definition.allowedIssuers ?? []).map((issuer) =>
-    asString(asRecord(issuer)?.did),
-  );
-  if (allowed.length > 0 && !allowed.includes(award.author.did)) return null;
+  const allowed = allowedIssuerDids(definition.allowedIssuers);
+  if (allowed && !allowed.includes(award.author.did)) return null;
 
   const until = asString(award.record.validUntil);
   const untilTime = until ? new Date(until).getTime() : Number.NaN;
@@ -684,11 +693,7 @@ export type BadgeDetail = {
   iconUrl: string | null;
   /** The account that defined it. */
   issuer: ActorCard;
-  /**
-   * Who may award it, when the definition has the list (allowedIssuers);
-   * undefined when it hasn't. Holders read an empty list as anyone, but a
-   * membership's as no one (membership-awards.ts).
-   */
+  /** Who may award it (allowedIssuerDids): undefined for anyone, else only those named. */
   allowedIssuers?: string[];
   /** A membership: whom it lists shows only once they accept (membership-awards.ts). */
   membership: boolean;
@@ -717,11 +722,8 @@ export function toBadgeDetail(view: BadgeDefinitionView): BadgeDetail | null {
     description: asString(definition.description)?.trim() || null,
     iconUrl: badgeIconUrl(view.did, definition.icon),
     issuer: toActorCard(view.author),
-    // A list that isn't one names no one, as in membership-awards.ts.
     ...(definition.allowedIssuers !== undefined && {
-      allowedIssuers: Array.isArray(definition.allowedIssuers)
-        ? definition.allowedIssuers.flatMap((issuer) => asString(asRecord(issuer)?.did) ?? [])
-        : [],
+      allowedIssuers: allowedIssuerDids(definition.allowedIssuers),
     }),
     membership: definition.badgeType === MEMBERSHIP_BADGE_TYPE,
   };

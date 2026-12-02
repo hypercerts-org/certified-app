@@ -1,7 +1,8 @@
 // Which organizations list an account as a member, and which of those the
 // account agreed to show (TECH-959). Pure: no I/O and no clock. The queries
-// (getMemberOf and getOwnMemberships, queries/badges.ts) read the records and
-// pass the time, and these rules hold whatever the API already filtered.
+// (queries/badges.ts: an account's memberships, a membership's holders; and
+// an organization's feed) read the records and pass the time, and these rules
+// hold whatever the API already filtered.
 //
 // A membership is an app.certified.badge.award in the organization's own
 // repository, about the account, under a definition of badgeType
@@ -79,6 +80,9 @@ export type MembershipAward = {
 
 /** An award that passed the rules; the organization is the repository it lives in. */
 export type CheckedMembership<A> = { award: A; organization: string; role: string | null };
+
+/** An account whose membership shows, with the award its listing shows. */
+export type ShownMember<A> = CheckedMembership<A> & { account: string };
 
 /** Each list newest first. */
 export type MembershipVerdict<A> = {
@@ -268,4 +272,53 @@ export function evaluateMemberships<A extends MembershipAward>({
   }
   const checked = (list: Entry<A>[]) => list.sort(byAward).map((entry) => entry.checked);
   return { shown: checked(shown), pending: checked(pending), hidden: checked(hidden) };
+}
+
+/**
+ * The accounts whose membership of `organization` shows, by the rules above,
+ * as each account's own profile shows it: the account's latest answer to the
+ * organization is accepted, and it has a current award. Each account once,
+ * with its newest accepted award; newest first. With `definitionUri`, the
+ * definition's holders: of those, the accounts whose answers to that
+ * definition's awards show it too, each with that definition's award.
+ *
+ * `awards` are the organization's awards with the accounts' answers, any
+ * number of accounts at once; awards about others are judged per account.
+ */
+export function shownMembers<A extends MembershipAward>({
+  organization,
+  definitionUri,
+  awards,
+  now,
+}: {
+  organization: string;
+  definitionUri?: string;
+  awards: readonly A[];
+  now: number;
+}): ShownMember<A>[] {
+  const byAccount = new Map<string, A[]>();
+  for (const award of awards) {
+    const account = field(award.record.subject, "did");
+    if (typeof account !== "string") continue;
+    byAccount.set(account, [...(byAccount.get(account) ?? []), award]);
+  }
+  const shows = (account: string, list: readonly A[]) =>
+    evaluateMemberships({ account, awards: list, now }).shown.find(
+      (membership) => membership.organization === organization,
+    );
+
+  const members: ShownMember<A>[] = [];
+  for (const [account, list] of byAccount) {
+    let shown = shows(account, list);
+    if (shown && definitionUri !== undefined) {
+      const own = list.filter((award) => field(award.record.badge, "uri") === definitionUri);
+      shown = shows(account, own);
+    }
+    if (shown) members.push({ ...shown, account });
+  }
+  const time = (member: ShownMember<A>) => ({
+    time: parseDate(member.award.record.createdAt) ?? 0,
+    uri: member.award.uri,
+  });
+  return members.sort((a, b) => newer(time(a), time(b)));
 }

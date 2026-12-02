@@ -10,6 +10,7 @@ import {
   isMembershipAward,
   MEMBERSHIP_BADGE_TYPE,
   membershipIssuers,
+  shownMembers,
 } from "../membership-awards";
 import {
   type ActorCard,
@@ -17,7 +18,9 @@ import {
   type BadgeCard,
   type BadgeDetail,
   ENDORSEMENT_BADGE_TYPE,
+  formatDate,
   type HolderQuery,
+  holderQuery,
   type ListItem,
   type Page,
   type PersonRow,
@@ -157,12 +160,15 @@ type AwardResponse = "accepted" | "rejected" | "unanswered";
 /** The responses that decide what a profile shows. Only the subject writes them. */
 const ANSWERED: AwardResponse[] = ["accepted", "rejected"];
 
+/** Pages of an organization's answered membership awards read for its holders, a hundred each. */
+const MEMBER_PAGES = 10;
+
 /**
- * The awards to `did` under a membership definition with one of these
- * responses, each with the account's response the API joined to it, and
- * whether there were more than BADGE_PAGES pages. The one call that depends
- * on what the API can filter and join, so the rules (membership-awards.ts)
- * don't.
+ * The awards under a membership definition about `subjects` (the account's
+ * own), or by `authors` (an organization's), with one of these responses,
+ * each with the account's response the API joined to it, and whether there
+ * were more than `pages` pages. The one call that depends on what the API can
+ * filter and join, so the rules (membership-awards.ts) don't.
  *
  * @hypercerts-org/api 0.6.0 joins an award to the definition version and the
  * response that pin its exact CID. So once an organization edits a definition
@@ -178,15 +184,23 @@ const ANSWERED: AwardResponse[] = ["accepted", "rejected"];
  * The rules stay as they are: the API doesn't check allowedIssuers.
  */
 async function membershipAwards(
-  did: string,
+  of: { subjects?: string[]; authors?: string[] },
   responses: AwardResponse[],
+  pages = BADGE_PAGES,
 ): Promise<{ awards: BadgeAwardView[]; more: boolean }> {
   const awards: BadgeAwardView[] = [];
   let cursor: string | undefined;
-  for (let page = 0; page < BADGE_PAGES; page++) {
+  for (let page = 0; page < pages; page++) {
     const out = await api.call(
       app.certified.badge.listBadgeAwards,
-      { subjects: [did], badgeTypes: [MEMBERSHIP_BADGE_TYPE], responses, limit: 100, cursor },
+      {
+        ...(of.subjects && { subjects: of.subjects }),
+        ...(of.authors && { authors: of.authors as Did[] }),
+        badgeTypes: [MEMBERSHIP_BADGE_TYPE],
+        responses,
+        limit: 100,
+        cursor,
+      },
       read(),
     );
     awards.push(...out.badgeAwards);
@@ -218,7 +232,7 @@ export async function getMemberOf(did: string): Promise<{ shown: MemberOf[]; mor
   "use cache";
   publicData(tags.badges(did));
 
-  const { awards, more } = await membershipAwards(did, ANSWERED);
+  const { awards, more } = await membershipAwards({ subjects: [did] }, ANSWERED);
   const { shown } = evaluateMemberships({ account: did, awards, now: Date.now() });
   return { shown: await memberOfCards(shown), more };
 }
@@ -236,8 +250,8 @@ export async function getOwnMemberships(
   publicData(tags.badges(did));
 
   const [answered, unanswered] = await Promise.all([
-    membershipAwards(did, ANSWERED),
-    membershipAwards(did, ["unanswered"]),
+    membershipAwards({ subjects: [did] }, ANSWERED),
+    membershipAwards({ subjects: [did] }, ["unanswered"]),
   ]);
   // The account's answers decide what it is asked again, so both are judged together.
   const seen = new Set(answered.awards.map((award) => award.uri));
@@ -248,6 +262,21 @@ export async function getOwnMemberships(
     memberOfCards(verdict.hidden),
   ]);
   return { pending, hidden, more: answered.more || unanswered.more };
+}
+
+/**
+ * Which of `accounts` show as members of `organization`, as their own
+ * profiles would show it (shownMembers): for its feed, which lists whom it
+ * awarded a membership.
+ */
+export async function membersShown(organization: string, accounts: string[]): Promise<Set<string>> {
+  if (accounts.length === 0) return new Set();
+  const { awards } = await membershipAwards(
+    { subjects: accounts, authors: [organization] },
+    ANSWERED,
+  );
+  const members = shownMembers({ organization, awards, now: Date.now() });
+  return new Set(members.map((member) => member.account));
 }
 
 async function recordBadgeCards(uri: string): Promise<BadgeCard[]> {
@@ -518,6 +547,9 @@ export async function getIssuedBadges(
   const [badges, [issuer]] = await Promise.all([
     Promise.all(
       details.map(async (badge) => {
+        if (badge.membership) {
+          return { ...badge, holders: (await membershipHolders(holderQuery(badge))).length };
+        }
         const issuers = holderIssuers(badge);
         if (issuers?.length === 0) return { ...badge, holders: 0 };
         const { totalCount } = await api.call(
@@ -525,7 +557,7 @@ export async function getIssuedBadges(
           {
             badgeUris: [badge.uri as AtUri],
             ...(issuers && { authors: issuers as Did[] }),
-            responses: badge.membership ? ["accepted"] : ["accepted", "unanswered"],
+            responses: ["accepted", "unanswered"],
             limit: 1,
             includeTotal: true,
           },
@@ -622,19 +654,78 @@ export type BadgeHolder =
     };
 
 /**
- * Whose awards of a badge list its holders, null for anyone. A membership's
- * only its own account's, and none when its allowedIssuers leaves that out
- * (membership-awards.ts); another badge's, those its allowedIssuers names,
- * or anyone's when the list is missing or empty.
+ * Whose awards of a badge that isn't a membership list its holders: those its
+ * allowedIssuers names, or anyone's (null) without the list.
  */
-function holderIssuers(badge: HolderQuery): string[] | null {
-  if (badge.membership) return membershipIssuers(badge.uri, badge.allowedIssuers);
-  return badge.allowedIssuers?.length ? badge.allowedIssuers : null;
+const holderIssuers = (badge: HolderQuery): string[] | null => badge.allowedIssuers ?? null;
+
+/** A membership's holder, as its page lists them. */
+type MembershipHolder = { account: string; awardUri: string; role: string | null; date: string };
+
+/** Holders listed a page at a time. */
+const HOLDERS_PAGE = 30;
+
+/**
+ * A membership's holders: the accounts whose membership of its organization
+ * shows, as their own profiles show it, and who hold it (shownMembers), each
+ * once, newest award first. Read from the organization's answered membership
+ * awards, all of its definitions, since hiding the organization through any
+ * of them takes it off; past MEMBER_PAGES pages (newest first), only those
+ * read. An answer refreshes the organization's badges (respondToBadge).
+ */
+async function membershipHolders(badge: HolderQuery): Promise<MembershipHolder[]> {
+  "use cache";
+  publicData(tags.badge(badge.uri));
+
+  const [organization] = membershipIssuers(badge.uri, badge.allowedIssuers);
+  if (!organization) return [];
+  cacheTag(tags.badges(organization));
+  const { awards } = await membershipAwards({ authors: [organization] }, ANSWERED, MEMBER_PAGES);
+  const members = shownMembers({
+    organization,
+    definitionUri: badge.uri,
+    awards,
+    now: Date.now(),
+  });
+  return members.map(({ account, award, role }) => ({
+    account,
+    awardUri: award.uri,
+    role,
+    date: award.record.createdAt,
+  }));
+}
+
+/** One page of a membership's holders (membershipHolders); `cursor` is where it starts. */
+async function membershipHolderPage(
+  badge: HolderQuery,
+  cursor: string | undefined,
+): Promise<BadgeHolders> {
+  const holders = await membershipHolders(badge);
+  const start = cursor === undefined ? 0 : Number(cursor);
+  if (!Number.isSafeInteger(start) || start < 0) {
+    return { items: [], cursor: null, total: holders.length };
+  }
+  const page = holders.slice(start, start + HOLDERS_PAGE);
+  const cards = await actorCards(page.map((holder) => holder.account));
+  const end = start + page.length;
+  return {
+    items: page.flatMap((holder): BadgeHolder[] => {
+      const actor = cards.get(holder.account);
+      if (!actor) return [];
+      const row = { uri: holder.awardUri, actor, note: holder.role, date: formatDate(holder.date) };
+      return [{ kind: "account", uri: holder.awardUri, row }];
+    }),
+    cursor: end < holders.length ? String(end) : null,
+    total: holders.length,
+  };
 }
 
 /** One page of a badge's holders, newest award first. */
 export type BadgeHolders = Page<BadgeHolder> & {
-  /** Every award with this response, as the API counts them. */
+  /**
+   * Every holder with this response: as the API counts the awards, or a
+   * membership's holders (membershipHolders).
+   */
   total: number;
 };
 
@@ -646,6 +737,10 @@ export async function getBadgeHolderCount(
   "use cache";
   publicData(tags.badge(badge.uri));
 
+  // Whom a membership awaits is for that account alone to see.
+  if (badge.membership) {
+    return response === "accepted" ? (await membershipHolders(badge)).length : 0;
+  }
   const issuers = holderIssuers(badge);
   if (issuers?.length === 0) return 0;
   const { totalCount } = await api.call(
@@ -664,9 +759,9 @@ export async function getBadgeHolderCount(
 
 /**
  * Who holds `badge`, by the recipient's response: accepted, or still
- * unanswered. Awards from issuers that don't count are left out
- * (holderIssuers); a membership's holders are the accounts the badge's own
- * account listed, itself, in its own repository.
+ * unanswered. Awards from issuers its allowedIssuers leaves out don't count
+ * (holderIssuers). A membership lists only those who show it
+ * (membershipHolders), and never whom it awaits.
  */
 export async function listBadgeHolders(
   badge: HolderQuery,
@@ -676,6 +771,11 @@ export async function listBadgeHolders(
   "use cache";
   publicData(tags.badge(badge.uri));
 
+  if (badge.membership) {
+    return response === "accepted"
+      ? membershipHolderPage(badge, cursor)
+      : { items: [], cursor: null, total: 0 };
+  }
   const issuers = holderIssuers(badge);
   if (issuers?.length === 0) return { items: [], cursor: null, total: 0 };
   const out = await api.call(
@@ -684,25 +784,17 @@ export async function listBadgeHolders(
       badgeUris: [badge.uri as AtUri],
       ...(issuers && { authors: issuers as Did[] }),
       responses: [response],
-      limit: 30,
+      limit: HOLDERS_PAGE,
       includeTotal: true,
       cursor,
     },
     read(),
   );
   const { badgeAwards, totalCount } = out;
-  // The API filters by author already; the rules hold whatever it returns.
-  const counts = (award: BadgeAwardView) => {
-    if (issuers === null) return true;
-    if (!issuers.includes(award.author.did)) return false;
-    // A membership's: in the organization's own repository, about an account.
-    return (
-      !badge.membership ||
-      (award.did === award.author.did &&
-        Boolean(awardSubject(award.record.subject)?.startsWith("did:")))
-    );
-  };
-  const awards = badgeAwards.filter(counts);
+  // The API filters by author already; this holds whatever it returns.
+  const awards = badgeAwards.filter(
+    (award) => issuers === null || issuers.includes(award.author.did),
+  );
   const subjects = awards.flatMap((award) => awardSubject(award.record.subject) ?? []);
   const dids = [...new Set(subjects.filter((subject) => subject.startsWith("did:")))];
   const recordUris = [...new Set(subjects.filter((subject) => subject.startsWith("at://")))];

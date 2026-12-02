@@ -133,7 +133,11 @@ export async function respondToBadge(
     if (input.badgeUri && isAtUri(input.badgeUri)) {
       updateTag(tags.badge(input.badgeUri));
       const owner = didOf(input.badgeUri);
-      if (owner && owner !== repo) updateTag(tags.badges(owner));
+      if (owner && owner !== repo) {
+        // Its holders and its feed list the account only while it shows them.
+        updateTag(tags.badges(owner));
+        updateTag(tags.feed(owner));
+      }
     }
     return { ok: true, response: input.response, indexed };
   } catch (err) {

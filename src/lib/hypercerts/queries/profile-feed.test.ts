@@ -10,7 +10,8 @@ const { getProfileFeed } = await import("./profile-feed");
 
 // Whom an organization lists as a member stays between them until they
 // accept: the organization's feed doesn't say it awarded the membership
-// before then, and the member's feed leaves it to the Overview's own section.
+// before then, nor once they hid it, and the member's feed leaves it to the
+// Overview's own section.
 
 const ORG = "did:plc:org";
 const ISSUER = "did:plc:issuer";
@@ -21,7 +22,8 @@ function view(options: {
   subject: string;
   badgeType: string;
   title: string;
-  response?: "accepted";
+  response?: "accepted" | "rejected";
+  createdAt?: string;
 }) {
   const uri = `at://${options.repo}/app.certified.badge.award/${options.rkey}`;
   const definition = `at://${options.repo}/app.certified.badge.definition/d-${options.rkey}`;
@@ -34,7 +36,7 @@ function view(options: {
     record: {
       subject: { $type: "app.certified.defs#did", did: options.subject },
       badge: { uri: definition, cid: "bafydef" },
-      createdAt: "2026-06-01T00:00:00Z",
+      createdAt: options.createdAt ?? "2026-06-01T00:00:00Z",
     },
     badge: {
       uri: definition,
@@ -44,7 +46,19 @@ function view(options: {
       record: { title: options.title, badgeType: options.badgeType },
     },
     responseStatus: options.response ?? "unanswered",
-    recipientResponse: null,
+    recipientResponse: options.response
+      ? {
+          uri: `at://${options.subject}/app.certified.badge.response/r-${options.rkey}`,
+          cid: "bafyresponse",
+          did: options.subject,
+          indexedAt: null,
+          record: {
+            badgeAward: { uri, cid: "bafyaward" },
+            response: options.response,
+            createdAt: options.createdAt ?? "2026-06-02T00:00:00Z",
+          },
+        }
+      : null,
   };
 }
 
@@ -106,6 +120,31 @@ describe("getProfileFeed", () => {
       ["Certified", 1],
       ["Member", 1],
     ]);
+  });
+
+  it("leaves out a membership its member accepted and then hid", async () => {
+    const member = { repo: ORG, subject: "did:plc:member", badgeType: "membership" };
+    serve({
+      given: [
+        view({ ...member, rkey: "m2", title: "Member", response: "accepted" }),
+        view({
+          ...member,
+          rkey: "m3",
+          title: "Board",
+          response: "rejected",
+          createdAt: "2026-07-01T00:00:00Z",
+        }),
+      ],
+    });
+
+    const { items } = await getProfileFeed(ORG);
+
+    expect(items.filter((row) => row.kind === "awarded")).toEqual([]);
+    expect(call).toHaveBeenCalledWith(
+      app.certified.badge.listBadgeAwards,
+      expect.objectContaining({ subjects: ["did:plc:member"], authors: [ORG] }),
+      expect.anything(),
+    );
   });
 
   it("leaves a member's accepted memberships out of its badges: the Overview shows them", async () => {

@@ -1,3 +1,4 @@
+import { app } from "@hypercerts-org/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -13,11 +14,6 @@ vi.mock("./actors", async (importOriginal) => ({
         { did, handle: null, displayName: did, description: null, avatarUrl: null },
       ]),
     ),
-}));
-vi.mock("./lists", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./lists")>()),
-  resolveListItems: async (uris: string[]) =>
-    uris.map((uri) => ({ kind: "project", uri, title: "A project" })),
 }));
 
 const { api } = await import("./client");
@@ -209,88 +205,64 @@ describe("getBadges", () => {
   });
 });
 
-describe("a membership's holders", () => {
-  const definition = `at://${ORG}/app.certified.badge.definition/d-a1`;
-  const own = view({ repo: ORG, rkey: "a1", badgeType: "membership", response: "accepted" });
-  /** A stranger's award of the organization's membership, accepted by its subject. */
-  const stranger = view({
-    repo: "did:plc:stranger",
-    rkey: "x1",
-    badgeType: "membership",
-    response: "accepted",
-    definitionRepo: ORG,
-  });
+// A membership's holders, its count among the organization's badges and the
+// organization's feed list an account only as its own profile shows the
+// organization (shownMembers): its latest answer accepted, the award current.
 
-  /** The API returns every award of the badge, whatever it was asked to filter. */
-  const serveAll = () =>
-    call.mockImplementation((async () => ({
-      badgeAwards: [stranger, own],
-      totalCount: 2,
-    })) as never);
+/** A definition of ORG's: a membership unless said, with allowedIssuers only when given. */
+const DEFINITION = `at://${ORG}/app.certified.badge.definition/3aaaaaaaaaaaa`;
 
-  it("lists only the organization's own awards when the definition names no issuers", async () => {
-    serveAll();
-    const holders = await listBadgeHolders({ uri: definition, membership: true }, "accepted");
-    expect(holders.items.map((holder) => holder.uri)).toEqual([own.uri]);
-    expect(call.mock.calls[0][1]).toMatchObject({ authors: [ORG] });
-  });
+/** ORG's award of DEFINITION to `account`, answered as said a day later. */
+function given(options: {
+  rkey: string;
+  day: string;
+  response: "accepted" | "rejected";
+  account?: string;
+  validUntil?: string;
+  subject?: unknown;
+  definition?: string;
+}) {
+  const uri = `at://${ORG}/app.certified.badge.award/${options.rkey}`;
+  const definition = options.definition ?? DEFINITION;
+  const account = options.account ?? PERSON;
+  return {
+    uri,
+    cid: `bafy${options.rkey}`,
+    did: ORG,
+    indexedAt: null,
+    author: { did: ORG, organization: { record: {} } },
+    record: {
+      subject: options.subject ?? { $type: "app.certified.defs#did", did: account },
+      badge: { uri: definition, cid: "bafydef" },
+      createdAt: `2026-${options.day}T00:00:00Z`,
+      ...(options.validUntil && { validUntil: options.validUntil }),
+    },
+    badge: {
+      uri: definition,
+      cid: "bafydef",
+      did: ORG,
+      indexedAt: null,
+      record: { title: "Member", badgeType: "membership" },
+    },
+    responseStatus: options.response,
+    recipientResponse: {
+      uri: `at://${account}/app.certified.badge.response/r-${options.rkey}`,
+      cid: "bafyresponse",
+      did: account,
+      indexedAt: null,
+      record: {
+        badgeAward: { uri, cid: `bafy${options.rkey}` },
+        response: options.response,
+        createdAt: `2026-${options.day}T12:00:00Z`,
+      },
+    },
+  };
+}
+type Given = ReturnType<typeof given>;
 
-  it("lists accounts only, from awards in the organization's own repository", async () => {
-    const aboutProject = {
-      ...own,
-      uri: `at://${ORG}/app.certified.badge.award/p1`,
-      record: { ...own.record, subject: { uri: PROJECT, cid: "bafyproject" } },
-    };
-    const elsewhere = {
-      ...own,
-      uri: `at://did:plc:elsewhere/app.certified.badge.award/e1`,
-      did: "did:plc:elsewhere",
-    };
-    call.mockImplementation((async () => ({
-      badgeAwards: [aboutProject, elsewhere, own],
-      totalCount: 3,
-    })) as never);
-    const holders = await listBadgeHolders({ uri: definition, membership: true }, "accepted");
-    expect(holders.items.map((holder) => holder.uri)).toEqual([own.uri]);
-  });
-
-  it("never lists a stranger's award, even accepted, nor one the list leaves out", async () => {
-    serveAll();
-    const named = await listBadgeHolders(
-      { uri: definition, membership: true, allowedIssuers: ["did:plc:stranger", ORG] },
-      "accepted",
-    );
-    expect(named.items.map((holder) => holder.uri)).toEqual([own.uri]);
-  });
-
-  it("lists no one when its allowedIssuers is empty, or leaves the organization out", async () => {
-    serveAll();
-    for (const allowedIssuers of [[], ["did:plc:stranger"]]) {
-      const query = { uri: definition, membership: true, allowedIssuers };
-      expect(await listBadgeHolders(query, "accepted")).toEqual({
-        items: [],
-        cursor: null,
-        total: 0,
-      });
-      expect(await getBadgeHolderCount(query, "accepted")).toBe(0);
-    }
-    expect(call).not.toHaveBeenCalled();
-  });
-
-  it("leaves another badge's empty list meaning anyone", async () => {
-    serveAll();
-    const holders = await listBadgeHolders(
-      { uri: definition, membership: false, allowedIssuers: [] },
-      "accepted",
-    );
-    expect(holders.items).toHaveLength(2);
-    expect(call.mock.calls[0][1]).not.toHaveProperty("authors");
-  });
-});
-
-describe("an organization's issued badges", () => {
-  /** Definitions of membership by ORG: without the list, with an empty one. */
-  const definitionView = (rkey: string, allowedIssuers?: { did: string }[]) => ({
+/** The definitions ORG lists: DEFINITION, and one more with an empty allowedIssuers. */
+const definitions = [{ rkey: "3aaaaaaaaaaaa" }, { rkey: "closed", allowedIssuers: [] }].map(
+  ({ rkey, allowedIssuers }) => ({
     uri: `at://${ORG}/app.certified.badge.definition/${rkey}`,
     cid: "bafydef",
     did: ORG,
@@ -302,25 +274,203 @@ describe("an organization's issued badges", () => {
       ...(allowedIssuers && { allowedIssuers }),
       createdAt: "2026-01-01T00:00:00Z",
     },
+  }),
+);
+
+/** The API over these awards, filtering as asked, newest first, `limit` a page. */
+function serveAwards(awards: Given[]) {
+  call.mockImplementation((async (
+    method: unknown,
+    params: Record<string, string[] | undefined>,
+  ) => {
+    if (method === app.certified.badge.listBadgeDefinitions) {
+      return { badgeDefinitions: definitions };
+    }
+    const subject = (award: Given) => (award.record.subject as { did?: string }).did ?? "";
+    const matching = awards
+      .filter(
+        (award) =>
+          (!params.responses || params.responses.includes(award.responseStatus)) &&
+          (!params.authors || params.authors.includes(award.author.did)) &&
+          (!params.subjects || params.subjects.includes(subject(award))) &&
+          (!params.badgeUris || params.badgeUris.includes(award.record.badge.uri)),
+      )
+      .sort((a, b) => b.record.createdAt.localeCompare(a.record.createdAt));
+    const start = Number(params.cursor ?? 0);
+    const size = Number(params.limit ?? 25);
+    return {
+      badgeAwards: matching.slice(start, start + size),
+      cursor: start + size < matching.length ? String(start + size) : undefined,
+      totalCount: matching.length,
+    };
+  }) as never);
+}
+
+const membership = { uri: DEFINITION, membership: true };
+const holderUris = async (cursor?: string) =>
+  (await listBadgeHolders(membership, "accepted", cursor)).items.map((holder) => holder.uri);
+
+describe("a membership's holders", () => {
+  it("leaves out an account that hid the organization, as its profile does", async () => {
+    const a1 = given({ rkey: "a1", day: "06-01", response: "accepted" });
+    const a2 = given({ rkey: "a2", day: "07-01", response: "rejected" });
+    serveAwards([a1, a2]);
+
+    expect((await getMemberOf(PERSON)).shown).toEqual([]);
+    expect(await listBadgeHolders(membership, "accepted")).toEqual({
+      items: [],
+      cursor: null,
+      total: 0,
+    });
+    expect(await getBadgeHolderCount(membership, "accepted")).toBe(0);
   });
 
-  it("counts a membership's holders by the organization's own awards, and none for an empty list", async () => {
-    const counted: unknown[] = [];
-    call.mockImplementation((async (_method: unknown, params: { badgeUris?: string[] }) => {
-      // Listing the definitions, then one count per definition.
-      if (!params.badgeUris) {
-        return { badgeDefinitions: [definitionView("open"), definitionView("closed", [])] };
-      }
-      counted.push(params);
-      return { badgeAwards: [], totalCount: 4 };
-    }) as never);
+  it("leaves out an ended membership", async () => {
+    serveAwards([
+      given({ rkey: "e1", day: "01-01", response: "accepted", validUntil: "2026-06-01T00:00:00Z" }),
+    ]);
+    expect(await listBadgeHolders(membership, "accepted")).toMatchObject({ items: [], total: 0 });
+  });
+
+  it("lists each account once, with its newest accepted award, and counts what it lists", async () => {
+    const older = given({ rkey: "o1", day: "05-01", response: "accepted" });
+    const newer = given({ rkey: "o2", day: "06-01", response: "accepted" });
+    const aboutRecord = given({
+      rkey: "p1",
+      day: "06-01",
+      response: "accepted",
+      subject: { uri: PROJECT, cid: "bafyproject" },
+    });
+    serveAwards([older, newer, aboutRecord]);
+
+    const holders = await listBadgeHolders(membership, "accepted");
+    expect(holders.items.map((holder) => holder.uri)).toEqual([newer.uri]);
+    expect(holders.total).toBe(1);
+    expect(await getBadgeHolderCount(membership, "accepted")).toBe(1);
+    const { badges } = await getIssuedBadges(ORG);
+    expect(badges.find((badge) => badge.uri === DEFINITION)?.holders).toBe(1);
+  });
+
+  it("lists those who hold this definition, not another of the organization's", async () => {
+    const own = given({ rkey: "a1", day: "06-01", response: "accepted" });
+    const board = given({
+      rkey: "b1",
+      day: "07-01",
+      response: "accepted",
+      account: "did:plc:board",
+      definition: `at://${ORG}/app.certified.badge.definition/board`,
+    });
+    serveAwards([own, board]);
+    expect(await holderUris()).toEqual([own.uri]);
+  });
+
+  it("reads only the organization's awards when the definition names no issuers", async () => {
+    serveAwards([given({ rkey: "a1", day: "06-01", response: "accepted" })]);
+    expect(await holderUris()).toEqual([`at://${ORG}/app.certified.badge.award/a1`]);
+    for (const [, params] of call.mock.calls) {
+      expect(params).toMatchObject({ authors: [ORG], responses: ["accepted", "rejected"] });
+    }
+  });
+
+  it("never lists a stranger's award, though its subject accepted it", async () => {
+    const own = given({ rkey: "a1", day: "06-01", response: "accepted" });
+    const stranger = {
+      ...given({ rkey: "x1", day: "07-01", response: "accepted", account: "did:plc:other" }),
+      uri: "at://did:plc:stranger/app.certified.badge.award/x1",
+      did: "did:plc:stranger",
+      author: { did: "did:plc:stranger", organization: { record: {} } },
+    };
+    // An API that ignores what it was asked to filter: the rules still hold.
+    call.mockImplementation((async () => ({ badgeAwards: [stranger, own] })) as never);
+    expect(await holderUris()).toEqual([own.uri]);
+    const named = { ...membership, allowedIssuers: ["did:plc:stranger", ORG] };
+    expect((await listBadgeHolders(named, "accepted")).items.map((h) => h.uri)).toEqual([own.uri]);
+  });
+
+  it("lists no one when its allowedIssuers is empty, or leaves the organization out", async () => {
+    serveAwards([given({ rkey: "a1", day: "06-01", response: "accepted" })]);
+    for (const allowedIssuers of [[], ["did:plc:stranger"]]) {
+      const query = { ...membership, allowedIssuers };
+      expect(await listBadgeHolders(query, "accepted")).toEqual({
+        items: [],
+        cursor: null,
+        total: 0,
+      });
+      expect(await getBadgeHolderCount(query, "accepted")).toBe(0);
+    }
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it("never lists or counts whom it awaits", async () => {
+    serveAwards([given({ rkey: "a1", day: "06-01", response: "accepted" })]);
+    expect(await listBadgeHolders(membership, "unanswered")).toMatchObject({ items: [], total: 0 });
+    expect(await getBadgeHolderCount(membership, "unanswered")).toBe(0);
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it("pages through its holders, and refuses a cursor it didn't give", async () => {
+    const members = Array.from({ length: 31 }, (_, i) =>
+      given({
+        rkey: `m${String(i).padStart(2, "0")}`,
+        day: `06-${String((i % 28) + 1).padStart(2, "0")}`,
+        response: "accepted",
+        account: `did:plc:member${i}`,
+      }),
+    );
+    serveAwards(members);
+
+    const first = await listBadgeHolders(membership, "accepted");
+    expect(first).toMatchObject({ cursor: "30", total: 31 });
+    expect(first.items).toHaveLength(30);
+    const second = await listBadgeHolders(membership, "accepted", "30");
+    expect(second).toMatchObject({ cursor: null, total: 31 });
+    const all = [...first.items, ...second.items].map((holder) => holder.uri);
+    expect(new Set(all).size).toBe(31);
+    for (const cursor of ["abc", "1.5", "-1"]) {
+      expect(await listBadgeHolders(membership, "accepted", cursor)).toMatchObject({ items: [] });
+    }
+  });
+});
+
+describe("another badge's holders", () => {
+  const badge = { uri: `at://${ISSUER}/app.certified.badge.definition/c1`, membership: false };
+  const awards = [
+    view({ repo: ISSUER, rkey: "c1", badgeType: "certification", response: "accepted" }),
+    view({ repo: "did:plc:anyone", rkey: "c2", badgeType: "certification", response: "accepted" }),
+  ];
+
+  it("lists anyone's awards without allowedIssuers", async () => {
+    call.mockImplementation((async () => ({ badgeAwards: awards, totalCount: 2 })) as never);
+    expect((await listBadgeHolders(badge, "accepted")).items).toHaveLength(2);
+    expect(call.mock.calls[0][1]).not.toHaveProperty("authors");
+  });
+
+  it("lists only those its allowedIssuers names, and no one for an empty list", async () => {
+    call.mockImplementation((async () => ({ badgeAwards: awards, totalCount: 2 })) as never);
+    const named = await listBadgeHolders({ ...badge, allowedIssuers: [ISSUER] }, "accepted");
+    expect(named.items.map((holder) => holder.uri)).toEqual([awards[0].uri]);
+    call.mockClear();
+    const empty = { ...badge, allowedIssuers: [] };
+    expect(await listBadgeHolders(empty, "accepted")).toMatchObject({ items: [], total: 0 });
+    expect(await getBadgeHolderCount(empty, "accepted")).toBe(0);
+    expect(call).not.toHaveBeenCalled();
+  });
+});
+
+describe("an organization's issued badges", () => {
+  it("counts a membership's holders as its page lists them, and none for an empty list", async () => {
+    serveAwards([
+      given({ rkey: "a1", day: "06-01", response: "accepted" }),
+      given({ rkey: "a2", day: "07-01", response: "accepted" }),
+      given({ rkey: "b1", day: "06-01", response: "accepted", account: "did:plc:hid" }),
+      given({ rkey: "b2", day: "07-01", response: "rejected", account: "did:plc:hid" }),
+    ]);
 
     const { badges } = await getIssuedBadges(ORG);
 
     expect(Object.fromEntries(badges.map((badge) => [badge.rkey, badge.holders]))).toEqual({
-      open: 4,
+      "3aaaaaaaaaaaa": 1,
       closed: 0,
     });
-    expect(counted).toEqual([expect.objectContaining({ authors: [ORG] })]);
   });
 });
