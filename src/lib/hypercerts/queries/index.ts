@@ -43,6 +43,7 @@ export {
   listBadgeHolders,
   type ProjectBadge,
 } from "./badges";
+export { getCommentCounts, listComments } from "./comments";
 export {
   type AccountType,
   EXPLORE_PAGE,
@@ -96,7 +97,9 @@ export {
   type ProjectFollowRow,
 } from "./social";
 export {
+  attachmentIndexed,
   type EvaluationWithEvaluators,
+  getIndexedAttachmentCid,
   getTimeline,
   type TimelineItem,
   type TimelineOn,

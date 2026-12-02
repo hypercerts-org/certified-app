@@ -13,6 +13,7 @@ import { SquareCheckBig } from "lucide-react";
 import { type ReactNode, useCallback } from "react";
 import { avatarOf, identityOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
+import { CommentScope, PostCommentButton, PostCommentThread } from "@/components/comments";
 import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
 import { LikeScope, PostLikeButton } from "@/components/like-button";
@@ -207,9 +208,11 @@ const GIFTS: Record<"received" | "given" | "recorded", string> = {
 type Parts = {
   who: ActorCard;
   line: ReactNode;
+  headAction?: ReactNode;
   body?: ReactNode;
   media?: ReactNode;
   actions?: ReactNode;
+  footer?: ReactNode;
 };
 
 /**
@@ -237,7 +240,13 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
           />
         ),
         media: <Media href={href} src={row.activity.imageUrl} />,
-        actions: <PostLikeButton subject={row.activity.uri} />,
+        actions: (
+          <>
+            <PostLikeButton subject={row.activity.uri} />
+            <PostCommentButton subject={row.activity.uri} />
+          </>
+        ),
+        footer: <PostCommentThread subject={row.activity.uri} />,
       };
     }
     case "project": {
@@ -254,7 +263,13 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
           />
         ),
         media: <Media href={href} src={row.project.imageUrl} />,
-        actions: <PostLikeButton subject={row.project.uri} />,
+        actions: (
+          <>
+            <PostLikeButton subject={row.project.uri} />
+            <PostCommentButton subject={row.project.uri} />
+          </>
+        ),
+        footer: <PostCommentThread subject={row.project.uri} />,
       };
     }
     case "endorsed":
@@ -426,7 +441,16 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
  * the date under it, then what it was about. The account feed's posts and a
  * project's timeline are all this.
  */
-export function Post({ who, line, date, body, media, actions }: Parts & { date: string | null }) {
+export function Post({
+  who,
+  line,
+  headAction,
+  date,
+  body,
+  media,
+  actions,
+  footer,
+}: Parts & { date: string | null }) {
   return (
     <li className="post-card">
       <div className="post-main">
@@ -438,11 +462,13 @@ export function Post({ who, line, date, body, media, actions }: Parts & { date: 
             <p className="post-line">{line}</p>
             {date && <span className="post-date">{date}</span>}
           </div>
+          {headAction && <div className="post-head-action">{headAction}</div>}
         </div>
         {body}
       </div>
       {media}
       {actions && <div className="post-actions">{actions}</div>}
+      {footer}
     </li>
   );
 }
@@ -491,14 +517,16 @@ export function ProfileFeed({ owner, initial }: { owner: ActorCard; initial: Pag
   });
   return (
     <LikeScope subjects={likeSubjects}>
-      <div className="stack">
-        <ul className="post-feed">
-          {items.map((row) => (
-            <FeedPost key={row.key} row={row} owner={owner} />
-          ))}
-        </ul>
-        <LoadMoreFooter error={error} hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
-      </div>
+      <CommentScope subjects={likeSubjects}>
+        <div className="stack">
+          <ul className="post-feed">
+            {items.map((row) => (
+              <FeedPost key={row.key} row={row} owner={owner} />
+            ))}
+          </ul>
+          <LoadMoreFooter error={error} hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
+        </div>
+      </CommentScope>
     </LikeScope>
   );
 }

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { RecordComments } from "@/components/comments";
 import { JsonLd } from "@/components/json-ld";
 import { ProfileFeedSkeleton } from "@/components/profile-feed";
 import { projectFrom } from "@/components/project-page";
@@ -11,10 +12,17 @@ async function Overview({ params }: Pick<PageProps<"/[actor]/project/[rkey]">, "
   const slug = project.author.handle ?? project.author.did;
   const canonicalPath = `/${actorSegment(slug)}/project/${project.rkey}`;
   return (
-    <>
+    <div className="stack">
       <JsonLd data={projectJsonLd(project, canonicalPath)} />
-      <RecordTimeline uri={uri} owner={project.author} href={base} noun="project" />
-    </>
+      <RecordTimeline
+        uri={uri}
+        owner={project.author}
+        href={base}
+        noun="project"
+        title={project.title}
+      />
+      <RecordComments subject={uri} />
+    </div>
   );
 }
 

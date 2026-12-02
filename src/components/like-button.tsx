@@ -23,6 +23,7 @@ import { toast } from "sonner";
 import { formatCount } from "@/lib/format";
 import * as likeActions from "@/lib/hypercerts/like-actions";
 import {
+  chunkNewSubjects,
   type LikeEntry,
   type LikesBatchResponse,
   likesBatchQuery,
@@ -31,8 +32,6 @@ import {
 import { signInHref } from "@/lib/validate";
 
 export type { LikeEntry };
-
-const BATCH_SIZE = 50;
 
 const lost = (action: "like" | "unlike") =>
   ({
@@ -195,24 +194,6 @@ type LikeScopeValue = {
 };
 
 const LikeScopeContext = createContext<LikeScopeValue | null>(null);
-
-/** Groups unseen subject AT-URIs into sorted batches of 50 so prior batches stay cache hits. */
-function chunkNewSubjects(subjects: string[], seen: ReadonlySet<string>): string[][] {
-  const added: string[] = [];
-  const local = new Set(seen);
-  for (const uri of subjects) {
-    if (!uri || local.has(uri)) continue;
-    local.add(uri);
-    added.push(uri);
-  }
-  if (added.length === 0) return [];
-  added.sort();
-  const batches: string[][] = [];
-  for (let i = 0; i < added.length; i += BATCH_SIZE) {
-    batches.push(added.slice(i, i + BATCH_SIZE));
-  }
-  return batches;
-}
 
 /**
  * Batches like counts and viewer state for every `subjects` AT-URI rendered

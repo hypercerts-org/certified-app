@@ -3,7 +3,9 @@
 // ensures every request forwards `AbortSignal`, and attaches HTTP status codes
 // (`HttpError`) so `QueryClient` can skip retrying 4xx responses.
 
-import { keepPreviousData, queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
+import type { CommentItem } from "@/lib/comments";
+import type { Page } from "@/lib/hypercerts/views";
 import type { Organization } from "@/lib/organizations";
 import type { SearchActorHit, SearchResults } from "@/lib/search";
 
@@ -32,6 +34,10 @@ export type LikesBatchResponse = {
   actor: string | null;
   likes: Record<string, LikeEntry>;
 };
+export type CommentsBatchResponse = {
+  actor: string | null;
+  counts: Record<string, number>;
+};
 export type PlaceHit = { id: string; name: string; lat: number; lng: number };
 export type ActorPickerItem = SearchActorHit & { id: string };
 
@@ -40,6 +46,9 @@ export const queryKeys = {
   myOrganizations: ["me", "organizations"] as const,
   likesAll: ["likes"] as const,
   likesBatch: (subjects: readonly string[]) => ["likes", ...subjects] as const,
+  commentsAll: ["comments"] as const,
+  commentsBatch: (subjects: readonly string[]) => ["comments", "counts", ...subjects] as const,
+  commentThread: (subject: string) => ["comments", "thread", subject] as const,
   sidebarSearch: (query: string) => ["sidebar-search", query] as const,
   actorPicker: (query: string) => ["actor-picker", query] as const,
   placeSearch: (query: string) => ["place-search", query] as const,
@@ -86,6 +95,56 @@ export function likesBatchQuery(subjects: readonly string[]) {
       for (const uri of subjects) params.append("subjects", uri);
       return fetchJson<LikesBatchResponse>(`/api/likes?${params.toString()}`, { signal });
     },
+    staleTime: 60_000,
+  });
+}
+
+/** Groups unseen subject AT-URIs into sorted immutable batches so prior pages stay cache hits. */
+export function chunkNewSubjects(
+  subjects: readonly string[],
+  seen: ReadonlySet<string>,
+  batchSize = 50,
+): string[][] {
+  const added: string[] = [];
+  const local = new Set(seen);
+  for (const uri of subjects) {
+    if (!uri || local.has(uri)) continue;
+    local.add(uri);
+    added.push(uri);
+  }
+  if (added.length === 0) return [];
+  added.sort();
+  const batches: string[][] = [];
+  for (let i = 0; i < added.length; i += batchSize) {
+    batches.push(added.slice(i, i + batchSize));
+  }
+  return batches;
+}
+
+/** One batched `/api/comments?counts=1` fetch for up to 50 sorted subject AT-URIs. */
+export function commentsBatchQuery(subjects: readonly string[]) {
+  return queryOptions({
+    queryKey: queryKeys.commentsBatch(subjects),
+    queryFn: async ({ signal }): Promise<CommentsBatchResponse> => {
+      const params = new URLSearchParams({ counts: "1" });
+      for (const uri of subjects) params.append("subjects", uri);
+      return fetchJson<CommentsBatchResponse>(`/api/comments?${params.toString()}`, { signal });
+    },
+    staleTime: 60_000,
+  });
+}
+
+/** Paginated comment thread for a single subject AT-URI via `/api/comments`. */
+export function commentThreadQuery(subject: string) {
+  return infiniteQueryOptions<Page<CommentItem>, Error>({
+    queryKey: queryKeys.commentThread(subject),
+    queryFn: ({ pageParam, signal }) => {
+      const params = new URLSearchParams({ subject });
+      if (typeof pageParam === "string" && pageParam) params.set("cursor", pageParam);
+      return fetchJson<Page<CommentItem>>(`/api/comments?${params.toString()}`, { signal });
+    },
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.cursor ?? undefined,
     staleTime: 60_000,
   });
 }

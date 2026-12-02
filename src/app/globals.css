@@ -1425,13 +1425,13 @@ button.menu-row:disabled:not([aria-current]) {
 
 .about-card,
 .post-card {
-  overflow: hidden;
   border: 1px solid var(--hc-line-hairline);
   border-radius: var(--hc-radius-control);
   background: var(--hc-surface-panel);
 }
 
 .about-card {
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: var(--rhythm-block);
@@ -1562,9 +1562,15 @@ a.post-amount:hover {
 
 .post-media {
   display: block;
+  overflow: hidden;
   aspect-ratio: 16 / 9;
   border-block-start: var(--divider);
   background: var(--hc-surface-tint);
+}
+
+.post-media:last-child {
+  border-end-start-radius: calc(var(--hc-radius-control) - 1px);
+  border-end-end-radius: calc(var(--hc-radius-control) - 1px);
 }
 
 .post-media img {
@@ -4548,6 +4554,35 @@ a.badge-title:hover {
   text-decoration-color: var(--hc-text-ink);
 }
 
+.legal-table-wrap {
+  overflow-x: auto;
+}
+
+.legal-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--hc-type-body-sm);
+  line-height: var(--hc-type-body-sm-lh);
+}
+
+.legal-table-wrap .legal-table th,
+.legal-table-wrap .legal-table td {
+  padding: var(--space-2) var(--space-4) var(--space-2) 0;
+  text-align: left;
+  vertical-align: top;
+  border-block-end: 1px solid var(--hc-line-hairline);
+  color: var(--hc-text-body);
+}
+
+.legal-table-wrap .legal-table th {
+  color: var(--hc-text-ink);
+  font-weight: var(--hc-weight-strong);
+}
+
+.legal-table-wrap .legal-table td:first-child {
+  inline-size: 50%;
+}
+
 /* Add-to-list dialog (src/components/add-to-list-dialog.tsx). */
 .add-to-list-rows {
   display: flex;
@@ -4636,6 +4671,194 @@ a.badge-title:hover {
   outline-offset: 2px;
 }
 
+.post-head-action {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.timeline-toolbar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Update composer & editor dialog (update-dialog.tsx). */
+.update-media-section,
+.update-links-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.update-field-label {
+  color: var(--hc-text-ink);
+  font-size: var(--hc-type-body-sm);
+  font-weight: var(--hc-weight-strong);
+}
+
+.update-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  gap: var(--space-2);
+}
+
+.update-photo-tile {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 1;
+  border: var(--divider);
+  border-radius: var(--hc-radius-control);
+  background: var(--hc-fill-subtle);
+}
+
+.update-photo-tile img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.update-photo-remove {
+  position: absolute;
+  inset-block-start: var(--space-1);
+  inset-inline-end: var(--space-1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border: var(--divider);
+  border-radius: 999px;
+  background: var(--hc-surface-panel);
+  color: var(--hc-text-ink);
+  cursor: pointer;
+}
+
+.update-photo-remove:hover {
+  background: var(--hc-fill-subtle);
+}
+
+.update-links-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.update-link-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Inline post comments drawer & standalone record comments card (comments.tsx). */
+.post-comments-drawer {
+  padding: var(--space-4) var(--space-5);
+  border-block-start: var(--divider);
+  border-end-start-radius: calc(var(--hc-radius-control) - 1px);
+  border-end-end-radius: calc(var(--hc-radius-control) - 1px);
+  background: var(--hc-surface-canvas);
+}
+
+.record-comments-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.record-comments-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.comment-thread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.comment-composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.comment-composer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.comment-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comment-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.comment-avatar {
+  flex: none;
+}
+
+.comment-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.comment-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.comment-text {
+  overflow-wrap: anywhere;
+}
+
+.comment-delete-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-inline-start: auto;
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--hc-radius-control);
+  background: transparent;
+  color: var(--hc-text-muted);
+  cursor: pointer;
+}
+
+.comment-delete-button:hover {
+  background: var(--hc-fill-subtle);
+  color: var(--hc-status-danger-text);
+}
+
+.comment-delete-button:focus-visible {
+  outline: 2px solid var(--hc-focus-ring);
+  outline-offset: 2px;
+}
+
+.comment-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 /* The account picker's "Certified" mark (actor-picker.tsx); its rows are
    the site search's (.search-row). */
 .actor-picker-tag {
@@ -4650,11 +4873,16 @@ a.badge-title:hover {
 
 @media (pointer: coarse) {
   .post-like-button,
+  .comment-delete-button,
   .settings-action,
   .feed-filter-link,
   .feed-kind-chip,
   .site-footer-link {
     min-block-size: 2.75rem;
+  }
+
+  .comment-delete-button {
+    min-inline-size: 2.75rem;
   }
 }
 

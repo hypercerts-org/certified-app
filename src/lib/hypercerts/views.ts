@@ -231,7 +231,7 @@ export function plainText(value: unknown): string | null {
   return null;
 }
 
-function blobCid(image: unknown): string | null {
+export function blobCid(image: unknown): string | null {
   const ref = asRecord(image)?.ref;
   const refRecord = asRecord(ref);
   const link = refRecord?.$link ?? refRecord?.["/"];

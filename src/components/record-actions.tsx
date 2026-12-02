@@ -5,7 +5,7 @@ import { RecordMenu } from "@/components/record-menu";
 import { getActingAs } from "@/lib/acting-as";
 import { getActorLikesForSubjects, getLikeCounts } from "@/lib/hypercerts/queries";
 import type { ListKind } from "@/lib/lists";
-import { mayEditAccount } from "@/lib/memberships";
+import { mayEditAccount, mayPublishForAccount } from "@/lib/memberships";
 import { workspaceHref } from "@/lib/routes";
 
 /** Each kind of record this app handles: what it is called, its list kind, where its form is. */
@@ -70,9 +70,10 @@ export async function RecordActions({
   const actorLikesPromise = actorPromise.then((a) =>
     a ? getActorLikesForSubjects(a, [uri]) : ({} as Record<string, string | null>),
   );
-  const [actor, canEdit, counts, actorLikes] = await Promise.all([
+  const [actor, canEdit, canPostUpdate, counts, actorLikes] = await Promise.all([
     actorPromise,
     mayEditAccount(did),
+    mayPublishForAccount(did),
     getLikeCounts([uri]),
     actorLikesPromise,
   ]);
@@ -87,6 +88,7 @@ export async function RecordActions({
       likeCount={counts[uri] ?? 0}
       likeUri={actorLikes[uri] ?? null}
       editHref={canEdit ? `${workspaceHref(did)}/projects/${kind.form}/${rkey}` : null}
+      postUpdateRepo={canPostUpdate ? did : null}
       consequence={kind.consequence}
     />
   );

@@ -131,3 +131,21 @@ export const mayEditAccount = cache(async (did: string): Promise<boolean> => {
   });
   return Array.isArray(memberships) && memberships.some((m) => m.groupDid === did && manages(m));
 });
+
+/**
+ * Whether the signed-in user may publish new records (such as updates) to
+ * account `did`'s repository: their own, or any organization they belong to.
+ */
+export const mayPublishForAccount = cache(async (did: string): Promise<boolean> => {
+  const user = await getUser();
+  if (!user) return false;
+  if (user.did === did) return true;
+  const memberships = await getMemberships().catch((err) => {
+    unstable_rethrow(err);
+    if (!(err instanceof SessionUnavailableError)) {
+      logError("[memberships] mayPublishForAccount check failed", err, { did });
+    }
+    return null;
+  });
+  return Array.isArray(memberships) && memberships.some((m) => m.groupDid === did);
+});

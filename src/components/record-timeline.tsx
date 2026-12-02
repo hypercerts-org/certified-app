@@ -8,6 +8,7 @@
 import { CalendarClock } from "lucide-react";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
+import { CommentScope, PostCommentButton, PostCommentThread } from "@/components/comments";
 import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
 import { LikeScope, PostLikeButton } from "@/components/like-button";
@@ -19,10 +20,12 @@ import {
   MeasurementBody,
   UpdateBody,
 } from "@/components/record-context";
+import { PostUpdateButton, UpdateOwnerMenu } from "@/components/update-post-controls";
 import { humanize } from "@/lib/format";
 import { getTimeline, type TimelineItem, type TimelineOn } from "@/lib/hypercerts/queries";
-import type { ActorCard } from "@/lib/hypercerts/views";
+import { type ActorCard, didOf, rkeyOf } from "@/lib/hypercerts/views";
 import { getHandle } from "@/lib/identity";
+import { mayEditAccount, mayPublishForAccount } from "@/lib/memberships";
 import { badgeHref } from "@/lib/routes";
 
 /** Posts shown before the rest fold away. */
@@ -56,12 +59,16 @@ function TimelinePost({
   owner,
   href,
   noun,
+  recordUri,
+  editableDids,
 }: {
   item: TimelineItem;
   /** The record's author, and the record's page. */
   owner: ActorCard;
   href: string;
   noun: TimelineNoun;
+  recordUri: string;
+  editableDids: ReadonlySet<string>;
 }): ReactNode {
   switch (item.kind) {
     case "gifts":
@@ -78,7 +85,11 @@ function TimelinePost({
           owner={item.activity.author}
         />
       );
-    case "update":
+    case "update": {
+      const updateRepo = didOf(item.update.uri);
+      const updateRkey = rkeyOf(item.update.uri);
+      const canEdit = editableDids.has(updateRepo);
+      const subjectUri = item.update.subjects[0] ?? recordUri;
       return (
         <Post
           who={item.update.author}
@@ -88,11 +99,28 @@ function TimelinePost({
               <On on={item.on} />
             </>
           }
+          headAction={
+            canEdit && updateRkey ? (
+              <UpdateOwnerMenu
+                repo={updateRepo}
+                rkey={updateRkey}
+                subjectUri={subjectUri}
+                title={item.update.title}
+              />
+            ) : undefined
+          }
           date={item.update.date}
           body={<UpdateBody update={item.update} />}
-          actions={<PostLikeButton subject={item.update.uri} />}
+          actions={
+            <>
+              <PostLikeButton subject={item.update.uri} />
+              <PostCommentButton subject={item.update.uri} />
+            </>
+          }
+          footer={<PostCommentThread subject={item.update.uri} />}
         />
       );
+    }
     case "attachment":
       return (
         <Post
@@ -182,30 +210,60 @@ export async function RecordTimeline({
   owner,
   href,
   noun,
+  title,
   emptyless = false,
 }: {
   uri: string;
   owner: ActorCard;
   href: string;
   noun: TimelineNoun;
+  /** Record title, shown in the "Post an update" dialog when the viewer may post updates. */
+  title: string;
   /** Nothing at all when empty: the page already shows something (an activity's text). */
   emptyless?: boolean;
 }) {
   await connection(); // per visit: not in the cached page
   // The owner's handle (for the links to it) alongside the timeline: a card
   // as the API has it comes without one.
-  const [items, ownerHandle] = await Promise.all([
+  const [items, ownerHandle, canPostUpdate] = await Promise.all([
     getTimeline(uri),
     owner.handle ? owner.handle : getHandle(owner.did),
+    mayPublishForAccount(owner.did),
   ]);
   owner = { ...owner, handle: ownerHandle };
+
+  const updateAuthorDids = [
+    ...new Set(items.flatMap((item) => (item.kind === "update" ? [didOf(item.update.uri)] : []))),
+  ];
+  const editableFlags = await Promise.all(
+    updateAuthorDids.map(async (did) => [did, await mayEditAccount(did)] as const),
+  );
+  const editableDids = new Set(editableFlags.flatMap(([did, ok]) => (ok ? [did] : [])));
+
   if (items.length === 0) {
-    if (emptyless) return null;
+    if (emptyless) {
+      if (!canPostUpdate) return null;
+      return (
+        <div className="timeline-toolbar">
+          <PostUpdateButton repo={owner.did} subjectUri={uri} subjectTitle={title} />
+        </div>
+      );
+    }
     return (
       <Empty
         icon={CalendarClock}
         title="Nothing here yet"
         description="Activities, updates, evaluations, badges and gifts show here as they come in."
+        action={
+          canPostUpdate ? (
+            <PostUpdateButton
+              repo={owner.did}
+              subjectUri={uri}
+              subjectTitle={title}
+              variant="primary"
+            />
+          ) : undefined
+        }
       />
     );
   }
@@ -213,28 +271,58 @@ export async function RecordTimeline({
     const subject = timelineLikeSubject(item);
     return subject ? [subject] : [];
   });
+  const commentSubjects = items.flatMap((item) =>
+    item.kind === "activity"
+      ? [item.activity.uri]
+      : item.kind === "update"
+        ? [item.update.uri]
+        : [],
+  );
   const shown = items.slice(0, SHOWN);
   const rest = items.slice(SHOWN);
   return (
     <LikeScope subjects={likeSubjects}>
-      <div className="stack">
-        <ul className="post-feed">
-          {shown.map((item) => (
-            <TimelinePost key={item.key} item={item} owner={owner} href={href} noun={noun} />
-          ))}
-        </ul>
-        {rest.length > 0 && (
-          // A disclosure: opens without JavaScript, and its posts stay in the page for find.
-          <details className="updates-more">
-            <summary>Show {rest.length} older</summary>
-            <ul className="post-feed">
-              {rest.map((item) => (
-                <TimelinePost key={item.key} item={item} owner={owner} href={href} noun={noun} />
-              ))}
-            </ul>
-          </details>
-        )}
-      </div>
+      <CommentScope subjects={commentSubjects}>
+        <div className="stack">
+          {canPostUpdate && (
+            <div className="timeline-toolbar">
+              <PostUpdateButton repo={owner.did} subjectUri={uri} subjectTitle={title} />
+            </div>
+          )}
+          <ul className="post-feed">
+            {shown.map((item) => (
+              <TimelinePost
+                key={item.key}
+                item={item}
+                owner={owner}
+                href={href}
+                noun={noun}
+                recordUri={uri}
+                editableDids={editableDids}
+              />
+            ))}
+          </ul>
+          {rest.length > 0 && (
+            // A disclosure: opens without JavaScript, and its posts stay in the page for find.
+            <details className="updates-more">
+              <summary>Show {rest.length} older</summary>
+              <ul className="post-feed">
+                {rest.map((item) => (
+                  <TimelinePost
+                    key={item.key}
+                    item={item}
+                    owner={owner}
+                    href={href}
+                    noun={noun}
+                    recordUri={uri}
+                    editableDids={editableDids}
+                  />
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      </CommentScope>
     </LikeScope>
   );
 }

@@ -21,14 +21,17 @@ import { canEdit, cgsCall } from "@/lib/cgs";
 import { getPdsUrl, safeFetch } from "@/lib/identity";
 import { isListType } from "@/lib/lists";
 import { logError } from "@/lib/log";
-import { avatarUrl, ENDORSEMENT_BADGE_TYPE, imageUrl, PLAIN_ENDORSEMENT } from "./views";
+import { avatarUrl, blobCid, ENDORSEMENT_BADGE_TYPE, imageUrl, PLAIN_ENDORSEMENT } from "./views";
 
 const profile = app.certified.actor.profile;
 const organization = app.certified.actor.organization;
 const badgeDefinition = app.certified.badge.definition;
 const badgeAward = app.certified.badge.award;
 const collection = org.hypercerts.collection;
+const attachment = org.hypercerts.context.attachment;
 const descriptionString = org.hypercerts.defs.descriptionString;
+const smallBlob = org.hypercerts.defs.smallBlob;
+const uriDef = org.hypercerts.defs.uri;
 const smallImage = org.hypercerts.defs.smallImage;
 const largeImage = org.hypercerts.defs.largeImage;
 
@@ -786,4 +789,166 @@ export async function deleteCollectionRecord(repo: Repository, rkey: string): Pr
   if (!current) return;
   assertIsList(current);
   return deleteRecordIdempotent(repo, collection.$type, rkey);
+}
+
+// ---------------------------------------------------------------------------
+// Attachment (update & comment) edits and deletes
+// ---------------------------------------------------------------------------
+
+export type EditableUpdateImage = {
+  /** Blob CID identifying this existing image when saving edits. */
+  cid: string;
+  thumbnailUrl: string;
+};
+
+export type EditableUpdate = {
+  cid: string;
+  title: string;
+  shortDescription: string;
+  description: string;
+  /** True when the record stores a Leaflet document or external ref rather than inline text. */
+  descriptionReadOnly: boolean;
+  images: EditableUpdateImage[];
+  links: string[];
+};
+
+export type UpdateAttachmentPatch = {
+  title: string;
+  shortDescription: string;
+  /** Omit to leave a non-plain description (Leaflet/strongRef) untouched. */
+  description?: string;
+  keptImageCids: ReadonlySet<string>;
+  addedImages: TypedBlobRef[];
+  links: string[];
+};
+
+function readAttachmentContentEntry(
+  did: string,
+  entry: unknown,
+):
+  | { kind: "image"; cid: string; thumbnailUrl: string }
+  | { kind: "link"; uri: string }
+  | { kind: "other" } {
+  if (!entry || typeof entry !== "object") return { kind: "other" };
+  const obj = entry as { uri?: unknown; blob?: unknown };
+  if (typeof obj.uri === "string" && obj.uri.trim()) {
+    return { kind: "link", uri: obj.uri.trim() };
+  }
+  if (obj.blob && typeof obj.blob === "object") {
+    const mime = (obj.blob as { mimeType?: unknown }).mimeType;
+    const cid = blobCid(obj.blob);
+    const thumbnailUrl = cid ? imageUrl(did, { image: obj.blob }, "card") : null;
+    if (typeof mime === "string" && mime.startsWith("image/") && cid && thumbnailUrl) {
+      return { kind: "image", cid, thumbnailUrl };
+    }
+  }
+  return { kind: "other" };
+}
+
+/** Reads an `org.hypercerts.context.attachment` record from `repo`'s PDS for editing. */
+export async function getAttachmentForEditing(
+  repo: Repository,
+  rkey: string,
+): Promise<EditableUpdate | null> {
+  const current = await repo.getRecord(attachment.$type, rkey);
+  if (!current) return null;
+  const val = current.value;
+  const desc = readLongDescription(val.description);
+  const images: EditableUpdateImage[] = [];
+  const links: string[] = [];
+  if (Array.isArray(val.content)) {
+    for (const entry of val.content) {
+      const parsed = readAttachmentContentEntry(repo.did, entry);
+      if (parsed.kind === "image") {
+        images.push({ cid: parsed.cid, thumbnailUrl: parsed.thumbnailUrl });
+      } else if (parsed.kind === "link") {
+        links.push(parsed.uri);
+      }
+    }
+  }
+  return {
+    cid: current.cid,
+    title: typeof val.title === "string" ? val.title : "",
+    shortDescription: typeof val.shortDescription === "string" ? val.shortDescription : "",
+    description: desc.text,
+    descriptionReadOnly: desc.readOnly,
+    images,
+    links,
+  };
+}
+
+/**
+ * Updates an `org.hypercerts.context.attachment` record with compare-and-swap
+ * on `expectedCid`, preserving subjects, contentType, createdAt, non-image
+ * blobs, and any untouched fields.
+ */
+export async function updateAttachmentRecord(
+  repo: Repository,
+  rkey: string,
+  expectedCid: string,
+  patch: UpdateAttachmentPatch,
+): Promise<StoredRecord> {
+  const current = await repo.getRecord(attachment.$type, rkey);
+  if (!current) throw new WriteError("invalid", "This update no longer exists.");
+  if (current.cid !== expectedCid) throw conflict();
+
+  const record: LexMap = {
+    ...current.value,
+    $type: attachment.$type,
+    title: patch.title.trim(),
+    createdAt: current.value.createdAt ?? currentDatetimeString(),
+  };
+
+  const nextShort = patch.shortDescription.trim();
+  const prevShort =
+    typeof current.value.shortDescription === "string" ? current.value.shortDescription : "";
+  if (nextShort !== prevShort) delete record.shortDescriptionFacets;
+  if (nextShort) record.shortDescription = nextShort;
+  else delete record.shortDescription;
+
+  if (patch.description !== undefined) {
+    const nextDesc = patch.description.trim();
+    if (nextDesc) record.description = { $type: descriptionString.$type, value: nextDesc };
+    else delete record.description;
+  }
+
+  // Keep selected existing images and any non-image/non-link entries untouched.
+  const preserved: LexMap[] = [];
+  if (Array.isArray(current.value.content)) {
+    for (const entry of current.value.content) {
+      const parsed = readAttachmentContentEntry(repo.did, entry);
+      if (parsed.kind === "image") {
+        if (patch.keptImageCids.has(parsed.cid)) preserved.push(entry as LexMap);
+      } else if (parsed.kind === "other") {
+        preserved.push(entry as LexMap);
+      }
+    }
+  }
+  const addedBlobs: LexMap[] = patch.addedImages.map((blob) => ({
+    $type: smallBlob.$type,
+    blob,
+  }));
+  const linkItems: LexMap[] = patch.links
+    .map((u) => u.trim())
+    .filter(Boolean)
+    .map((uri) => ({ $type: uriDef.$type, uri }));
+  const content = [...preserved, ...addedBlobs, ...linkItems];
+  if (content.length > 0) record.content = content;
+  else delete record.content;
+
+  const checked = attachment.$safeValidate(record);
+  if (!checked.success) throw new WriteError("invalid", checked.reason.message);
+
+  try {
+    const stored = await repo.putRecord(checked.value, rkey, current.cid);
+    await verifyStoredCid(stored, checked.value, "attachment");
+    return stored;
+  } catch (err) {
+    throw writeFailure(err);
+  }
+}
+
+/** Deletes an `org.hypercerts.context.attachment` record from `repo` (updates or comments). */
+export async function deleteAttachmentRecord(repo: Repository, rkey: string): Promise<void> {
+  return deleteRecordIdempotent(repo, attachment.$type, rkey);
 }

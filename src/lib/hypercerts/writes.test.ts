@@ -4,15 +4,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CgsAuthError } from "@/lib/cgs";
 import {
   addItemsToList,
+  deleteAttachmentRecord,
   deleteBadgeAward,
   deleteCollectionRecord,
   findEndorsementDefinition,
+  getAttachmentForEditing,
   organizationRepository,
   ownRepository,
   patchOrganization,
   patchProfile,
   type Repository,
   removeItemsFromList,
+  updateAttachmentRecord,
   updateListDetails,
   WriteError,
 } from "./writes";
@@ -557,5 +560,156 @@ describe("patchProfile and patchOrganization", () => {
       }),
       "self",
     );
+  });
+});
+
+describe("attachment (update) record mutations", () => {
+  const IMAGE_BLOB_1: TypedBlobRef = {
+    $type: "blob",
+    ref: parseCid("bafkreibme22gw2h7y2h7tg2fhqotaqjucnbc24deqo72b6mkl2egezxhvy"),
+    mimeType: "image/jpeg",
+    size: 1234,
+  };
+  const IMAGE_BLOB_2: TypedBlobRef = {
+    $type: "blob",
+    ref: parseCid("bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku"),
+    mimeType: "image/png",
+    size: 2048,
+  };
+  const PDF_BLOB: TypedBlobRef = {
+    $type: "blob",
+    ref: parseCid("bafkreigaknpexyvxt76zgkitavbwx6ejgfheup5oybpm77f3pxzrvwpfdi"),
+    mimeType: "application/pdf",
+    size: 4096,
+  };
+
+  function mockAttachmentRepo(current: { cid: string; value: LexMap } | null) {
+    const putRecord = vi.fn(async () => ({
+      uri: `at://${user}/org.hypercerts.context.attachment/upd1`,
+      cid: "bafyupdated",
+    }));
+    const deleteRecord = vi.fn(async () => {});
+    const repo: Repository = {
+      did: user,
+      getRecord: async () => current,
+      listRecords: async () => ({ records: [] }),
+      putRecord,
+      createRecord: async () => ({ uri: "", cid: "" }),
+      deleteRecord,
+    };
+    return { repo, putRecord, deleteRecord };
+  }
+
+  it("extracts editable fields, images, links, and flags non-plain descriptions as read-only", async () => {
+    const { repo } = mockAttachmentRepo({
+      cid: CURRENT_CID,
+      value: {
+        $type: "org.hypercerts.context.attachment",
+        title: "Field report",
+        contentType: "update",
+        shortDescription: "Short summary",
+        description: { $type: "pub.leaflet.pages.linearDocument", blocks: [] },
+        content: [
+          { $type: "org.hypercerts.defs#smallBlob", blob: IMAGE_BLOB_1 },
+          { $type: "org.hypercerts.defs#smallBlob", blob: PDF_BLOB },
+          { $type: "org.hypercerts.defs#uri", uri: "https://example.org/data" },
+        ],
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    });
+
+    const editable = await getAttachmentForEditing(repo, "upd1");
+    expect(editable).toEqual({
+      cid: CURRENT_CID,
+      title: "Field report",
+      shortDescription: "Short summary",
+      description: "",
+      descriptionReadOnly: true,
+      images: [
+        {
+          cid: "bafkreibme22gw2h7y2h7tg2fhqotaqjucnbc24deqo72b6mkl2egezxhvy",
+          thumbnailUrl: `https://cdn.bsky.app/img/feed_thumbnail/plain/${user}/bafkreibme22gw2h7y2h7tg2fhqotaqjucnbc24deqo72b6mkl2egezxhvy@jpeg`,
+        },
+      ],
+      links: ["https://example.org/data"],
+    });
+  });
+
+  it("rejects stale CIDs with WriteError('conflict') before writing", async () => {
+    const { repo, putRecord } = mockAttachmentRepo({
+      cid: CURRENT_CID,
+      value: {
+        $type: "org.hypercerts.context.attachment",
+        title: "Old",
+        contentType: "update",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    });
+
+    const err = await failureOf(
+      updateAttachmentRecord(repo, "upd1", "bafystale", {
+        title: "New",
+        shortDescription: "",
+        description: "",
+        keptImageCids: new Set(),
+        addedImages: [],
+        links: [],
+      }),
+    );
+    expect(err).toMatchObject({ name: "WriteError", reason: "conflict" });
+    expect(putRecord).not.toHaveBeenCalled();
+  });
+
+  it("preserves subjects, read-only descriptions, and non-image blobs when saving edits", async () => {
+    const subjects = [{ uri: `at://${user}/org.hypercerts.collection/proj1`, cid: CURRENT_CID }];
+    const leafletDoc = { $type: "pub.leaflet.pages.linearDocument", blocks: [] };
+    const { repo, putRecord } = mockAttachmentRepo({
+      cid: CURRENT_CID,
+      value: {
+        $type: "org.hypercerts.context.attachment",
+        title: "Old title",
+        contentType: "update",
+        subjects,
+        description: leafletDoc,
+        content: [
+          { $type: "org.hypercerts.defs#smallBlob", blob: IMAGE_BLOB_1 },
+          { $type: "org.hypercerts.defs#smallBlob", blob: PDF_BLOB },
+          { $type: "org.hypercerts.defs#uri", uri: "https://example.org/old" },
+        ],
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    });
+
+    await updateAttachmentRecord(repo, "upd1", CURRENT_CID, {
+      title: "Updated title",
+      shortDescription: "New summary",
+      // Omitting description keeps read-only Leaflet doc intact.
+      keptImageCids: new Set(),
+      addedImages: [IMAGE_BLOB_2],
+      links: ["https://example.org/new"],
+    });
+
+    expect(putRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Updated title",
+        contentType: "update",
+        shortDescription: "New summary",
+        subjects,
+        description: leafletDoc,
+        content: [
+          { $type: "org.hypercerts.defs#smallBlob", blob: PDF_BLOB },
+          { $type: "org.hypercerts.defs#smallBlob", blob: IMAGE_BLOB_2 },
+          { $type: "org.hypercerts.defs#uri", uri: "https://example.org/new" },
+        ],
+      }),
+      "upd1",
+      CURRENT_CID,
+    );
+  });
+
+  it("deletes an attachment record by rkey", async () => {
+    const { repo, deleteRecord } = mockAttachmentRepo(null);
+    await deleteAttachmentRecord(repo, "upd1");
+    expect(deleteRecord).toHaveBeenCalledWith("org.hypercerts.context.attachment", "upd1");
   });
 });

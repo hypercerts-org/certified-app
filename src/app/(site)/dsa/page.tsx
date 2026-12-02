@@ -16,7 +16,7 @@ export default function DsaPage() {
     <article className="page legal-page">
       <PageHeader
         title="Digital Services Act — Compliance Information"
-        description="Last updated: May 6, 2026"
+        description="Last updated: December 2, 2026"
       />
 
       <nav aria-label="Contents" className="legal-toc">
@@ -234,12 +234,12 @@ export default function DsaPage() {
           <p>
             Certified operates as infrastructure within a federated network architecture. Content
             stored through Personal Data Servers may be replicated, cached, indexed, or displayed by
-            independent servers or applications outside the control of the Hypercerts Foundation.
+            independent servers or applications outside the control of the Hypercerts Foundation. We
+            also operate certified.app as a front end for the network.
           </p>
           <p>
-            The Hypercerts Foundation does not apply editorial content policies, operate
-            recommendation systems, or curate user content. Certified is infrastructure, not a
-            social media platform.
+            We run feeds and label public profiles and records. certified.app uses them to decide
+            what it shows by default, and other apps can use them too.
           </p>
         </section>
 

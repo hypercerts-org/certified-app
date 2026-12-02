@@ -16,7 +16,7 @@ import {
   MenuTrigger,
   ResponsiveDialog,
 } from "@hypercerts-org/ui-react";
-import { Copy, ListPlus, Pencil, Trash2 } from "lucide-react";
+import { Copy, ListPlus, MessageSquarePlus, Pencil, Trash2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -29,6 +29,9 @@ import { signInHref } from "@/lib/validate";
 const AddToListDialog = dynamic(() =>
   import("@/components/add-to-list-dialog").then((m) => m.AddToListDialog),
 );
+const UpdateDialog = dynamic(() =>
+  import("@/components/update-dialog").then((m) => m.UpdateDialog),
+);
 
 export function RecordMenu({
   uri,
@@ -40,6 +43,7 @@ export function RecordMenu({
   likeCount = 0,
   likeUri = null,
   editHref,
+  postUpdateRepo = null,
   consequence,
 }: {
   /** Record AT-URI, for Like, Copy Permanent ID and Add to list. */
@@ -60,12 +64,15 @@ export function RecordMenu({
   likeUri?: string | null;
   /** Its edit form when the viewer may edit it, else null. */
   editHref: string | null;
+  /** Repository DID when the viewer may post updates on this record, else null. */
+  postUpdateRepo?: string | null;
   /** What deleting it does beyond itself ("Its activities stay."), for the confirmation. */
   consequence?: string;
 }) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [listOpen, setListOpen] = useState(false);
+  const [updateOpen, setUpdateOpen] = useState(false);
   const shareWhat = `${what.charAt(0).toUpperCase()}${what.slice(1)} link`;
 
   return (
@@ -102,6 +109,12 @@ export function RecordMenu({
             <Copy size={16} aria-hidden />
             Copy Permanent ID
           </MenuItem>
+          {postUpdateRepo && (
+            <MenuItem onClick={() => setUpdateOpen(true)}>
+              <MessageSquarePlus size={16} aria-hidden />
+              Post update
+            </MenuItem>
+          )}
           {editHref && (
             <>
               <MenuItem onClick={() => router.push(editHref)}>
@@ -124,6 +137,16 @@ export function RecordMenu({
           kind={listKind}
           target={uri}
           targetLabel={title}
+        />
+      )}
+      {postUpdateRepo && updateOpen && (
+        <UpdateDialog
+          mode="create"
+          open={updateOpen}
+          onClose={() => setUpdateOpen(false)}
+          repo={postUpdateRepo}
+          subjectUri={uri}
+          subjectTitle={title}
         />
       )}
       {editHref && (

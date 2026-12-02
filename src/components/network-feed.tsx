@@ -18,6 +18,7 @@ import { AlertCircle, Filter, Inbox, Newspaper, RotateCcw } from "lucide-react";
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { avatarOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
+import { CommentScope, PostCommentButton, PostCommentThread } from "@/components/comments";
 import { Empty } from "@/components/empty";
 import { LikeScope, PostLikeButton } from "@/components/like-button";
 import { PageHeader } from "@/components/page-title";
@@ -148,7 +149,13 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
             />
           }
           media={<Media href={entry.href} src={entry.imageUrl} />}
-          actions={<PostLikeButton subject={entry.uri} />}
+          actions={
+            <>
+              <PostLikeButton subject={entry.uri} />
+              <PostCommentButton subject={entry.uri} />
+            </>
+          }
+          footer={<PostCommentThread subject={entry.uri} />}
         />
       );
     }
@@ -196,7 +203,13 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
             ) : undefined
           }
           media={targetHref ? <Media href={targetHref} src={entry.imageUrl} /> : undefined}
-          actions={<PostLikeButton subject={entry.uri} />}
+          actions={
+            <>
+              <PostLikeButton subject={entry.uri} />
+              <PostCommentButton subject={entry.uri} />
+            </>
+          }
+          footer={<PostCommentThread subject={entry.uri} />}
         />
       );
     }
@@ -634,9 +647,18 @@ function FeedList({
       />
     );
   }
+  const commentSubjects = grouped.flatMap((item) =>
+    item.type === "entry" &&
+    (item.entry.kind === "cert.create" ||
+      item.entry.kind === "collection.create" ||
+      item.entry.kind === "project.created_with_cert" ||
+      item.entry.kind === "update.create")
+      ? [item.entry.uri]
+      : [],
+  );
   return (
-    // Likes for every post that can be liked, fetched in one batch. Keyed by
-    // filter combination so changing filters drops prior batches.
+    // Likes and comments for every post that supports them, fetched in batches.
+    // Keyed by filter combination so changing filters drops prior batches.
     <LikeScope
       key={filterKey}
       subjects={grouped.flatMap((item) =>
@@ -647,22 +669,24 @@ function FeedList({
           : [],
       )}
     >
-      <div className="stack">
-        <ul className="post-feed">
-          {grouped.map((item) => (
-            <NetworkFeedPost key={item.key} item={item} />
-          ))}
-        </ul>
-        {query.isFetchNextPageError && (
-          <ErrorMessage live>Couldn&apos;t load more items. Try again.</ErrorMessage>
-        )}
-        <LoadMoreSentinel
-          onLoadMore={() => void query.fetchNextPage()}
-          loading={query.isFetchingNextPage}
-          hasMore={query.hasNextPage}
-          label="Load more"
-        />
-      </div>
+      <CommentScope subjects={commentSubjects}>
+        <div className="stack">
+          <ul className="post-feed">
+            {grouped.map((item) => (
+              <NetworkFeedPost key={item.key} item={item} />
+            ))}
+          </ul>
+          {query.isFetchNextPageError && (
+            <ErrorMessage live>Couldn&apos;t load more items. Try again.</ErrorMessage>
+          )}
+          <LoadMoreSentinel
+            onLoadMore={() => void query.fetchNextPage()}
+            loading={query.isFetchingNextPage}
+            hasMore={query.hasNextPage}
+            label="Load more"
+          />
+        </div>
+      </CommentScope>
     </LikeScope>
   );
 }

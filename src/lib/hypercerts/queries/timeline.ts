@@ -29,6 +29,7 @@ import {
   api,
   blobBases,
   fetchActivitiesByUris,
+  notFound,
   publicData,
   read,
   withHandlesIn,
@@ -292,4 +293,26 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
     })),
   ];
   return items.sort((a, b) => b.time - a.time);
+}
+
+/** Uncached: whether attachment `uri` is indexed by the Hypercerts API. */
+export async function attachmentIndexed(uri: string): Promise<boolean> {
+  const result = await api.xrpcSafe(org.hypercerts.context.getAttachment, {
+    params: { uri: uri as AtUri },
+    ...read(),
+  });
+  if (result.success) return true;
+  if (notFound(result)) return false;
+  throw result;
+}
+
+/** Uncached: the indexed CID of attachment `uri`, or null when not yet indexed. */
+export async function getIndexedAttachmentCid(uri: string): Promise<string | null> {
+  const result = await api.xrpcSafe(org.hypercerts.context.getAttachment, {
+    params: { uri: uri as AtUri },
+    ...read(),
+  });
+  if (result.success) return result.body.attachment.cid;
+  if (notFound(result)) return null;
+  throw result;
 }

@@ -152,6 +152,7 @@ export function NewGroupDialog({
                   const switched = await switchActingAs(groupDid).catch(() => null);
                   if (switched?.ok) {
                     void queryClient.resetQueries({ queryKey: queryKeys.likesAll });
+                    void queryClient.resetQueries({ queryKey: queryKeys.commentsAll });
                   }
                   setOpeningWorkspace(false);
                   setOpen(false);

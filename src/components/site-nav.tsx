@@ -242,6 +242,7 @@ function useSwitchActingAs(account: Account) {
         return;
       }
       void queryClient.resetQueries({ queryKey: queryKeys.likesAll });
+      void queryClient.resetQueries({ queryKey: queryKeys.commentsAll });
       if (WORKSPACE_PATH.test(livePathname())) toWorkspace(target.did);
       if (!previous) {
         toast(`Switched back to ${nameOf(target)}`);

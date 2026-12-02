@@ -1,6 +1,7 @@
 import { Text } from "@hypercerts-org/ui-react";
 import { Suspense } from "react";
 import { activityFrom } from "@/components/activity-page";
+import { RecordComments } from "@/components/comments";
 import { JsonLd } from "@/components/json-ld";
 import { ProfileFeedSkeleton } from "@/components/profile-feed";
 import { RecordTimeline } from "@/components/record-timeline";
@@ -36,9 +37,11 @@ async function Overview({ params }: Pick<PageProps<"/[actor]/activity/[rkey]">, 
           owner={activity.author}
           href={base}
           noun="activity"
+          title={activity.title}
           emptyless={Boolean(text)}
         />
       </Suspense>
+      <RecordComments subject={uri} />
     </div>
   );
 }

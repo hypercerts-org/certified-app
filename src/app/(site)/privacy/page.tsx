@@ -13,7 +13,7 @@ export const metadata = pageMetadata({
 export default function PrivacyPage() {
   return (
     <article className="page legal-page">
-      <PageHeader title="Privacy Policy" description="Last updated: November 10, 2026" />
+      <PageHeader title="Privacy Policy" description="Last updated: December 2, 2026" />
 
       <nav aria-label="Contents" className="legal-toc">
         <ol>
@@ -112,7 +112,7 @@ export default function PrivacyPage() {
           <ul>
             <li>
               <strong>certified.app</strong> – a web application used to create and manage AT
-              Protocol identities and configure related services
+              Protocol identities, browse public records and configure related services
             </li>
             <li>
               <strong>certified.one</strong> – infrastructure operating AT Protocol Personal Data
@@ -154,14 +154,6 @@ export default function PrivacyPage() {
             <a href="mailto:legal@hypercerts.org" className="legal-link">
               legal@hypercerts.org
             </a>
-          </p>
-          <p>
-            For data stored on Personal Data Servers, the Hypercerts Foundation acts as an{" "}
-            <strong>
-              infrastructure provider operating the server environment in which user-controlled data
-              is stored
-            </strong>
-            .
           </p>
 
           <h3>EU representative</h3>
@@ -238,17 +230,19 @@ export default function PrivacyPage() {
             <li>system logs</li>
             <li>device or browser information</li>
             <li>timestamps of service interactions</li>
+            <li>sign-in history and audit logs</li>
+            <li>page views, including the profile URLs you visit</li>
             <li>security and abuse-prevention signals</li>
           </ul>
           <p>
-            System logs and security-related operational data may be retained for limited periods
-            necessary to detect abuse, investigate incidents, and maintain service reliability.
+            System logs and security-related operational data are kept for up to 90 days (see
+            Section 10), to detect abuse, investigate incidents, and maintain service reliability.
           </p>
         </section>
 
         <section>
           <h2 id="how-we-use-personal-data">4. How we use personal data</h2>
-          <p>We process personal data only where necessary for the operation of the services.</p>
+          <p>We process personal data where necessary for the operation of the services.</p>
           <p>This may include processing necessary to:</p>
           <ul>
             <li>operate and maintain certified.app and certified.one</li>
@@ -258,6 +252,7 @@ export default function PrivacyPage() {
               communications
             </li>
             <li>operate AT Protocol Personal Data Servers</li>
+            <li>run feeds, indexes and labels over public profiles and records</li>
             <li>ensure the stability and security of the infrastructure</li>
             <li>detect and prevent abuse or malicious activity</li>
             <li>comply with legal obligations</li>
@@ -269,7 +264,10 @@ export default function PrivacyPage() {
           <p>Where the GDPR applies, personal data is processed on the following legal bases:</p>
 
           <h3>Contractual necessity</h3>
-          <p>Processing necessary to provide the services requested by the user.</p>
+          <p>
+            Processing necessary to provide the services requested by the user. You need an email
+            address to create an account.
+          </p>
 
           <h3>Legitimate interests</h3>
           <p>Processing necessary to:</p>
@@ -278,6 +276,9 @@ export default function PrivacyPage() {
             <li>prevent abuse</li>
             <li>operate and improve infrastructure</li>
             <li>ensure reliable system performance</li>
+            <li>
+              answer your messages, monitor email delivery and label public profiles and records
+            </li>
           </ul>
 
           <h3>Legal obligations</h3>
@@ -299,12 +300,12 @@ export default function PrivacyPage() {
             <strong>European Union</strong>.
           </p>
           <p>
-            Some operational service providers process limited data outside the European Union.
-            Specifically, transactional email delivery is handled by a US-based provider (see
-            Section 8), and certain corporate operations of our hosting providers may take place in
-            the United States. Where personal data is transferred outside the European Union,
-            transfers are protected by Standard Contractual Clauses (SCCs) approved by the European
-            Commission, in accordance with Article 46 GDPR.
+            Some operational service providers process limited data outside the European Union. For
+            example, transactional email delivery is handled by a US-based provider (see Section 8),
+            and certain corporate operations of our hosting providers may take place in the United
+            States. Transfers to providers acting on our behalf are protected by Standard
+            Contractual Clauses (SCCs) approved by the European Commission, in accordance with
+            Article 46 GDPR. Ask us for a copy.
           </p>
         </section>
 
@@ -331,6 +332,10 @@ export default function PrivacyPage() {
             cases they will themselves be <strong>data controllers</strong> for their own
             processing.
           </p>
+          <p>
+            We also run our own indexes, feeds and labelers over public records, as described in
+            Section 4.
+          </p>
         </section>
 
         <section>
@@ -342,15 +347,18 @@ export default function PrivacyPage() {
               with service providers that support the operation of the services and process data on
               our behalf, including:
               <ul>
-                <li>Vercel Inc. (web application hosting and anonymous web analytics)</li>
+                <li>Vercel Inc. (web application hosting and web analytics)</li>
                 <li>Railway Corporation (application and database hosting infrastructure)</li>
                 <li>Upstash, Inc. (session and authentication data storage)</li>
+                <li>Databricks, Inc. (Neon database hosting)</li>
+                <li>Cloudflare, Inc. (network and security services)</li>
                 <li>
                   Plus Five Five, Inc. (d/b/a Resend) (transactional email delivery for account,
                   security, and operational notifications)
                 </li>
               </ul>
             </li>
+            <li>with map, search, wallet and embedded video or image providers</li>
             <li>with third-party services that users choose to connect to their accounts</li>
             <li>
               with Google LLC, if you choose to sign in with Google. Google then learns that you are
@@ -374,7 +382,7 @@ export default function PrivacyPage() {
         <section>
           <h2 id="cookies-and-tracking-technologies">9. Cookies and tracking technologies</h2>
           <p>
-            certified.app uses only cookies that are strictly necessary for the operation of the
+            certified.app sets only cookies that are strictly necessary for the operation of the
             service, such as session management and authentication.
           </p>
           <p>
@@ -382,18 +390,18 @@ export default function PrivacyPage() {
             that track individual users across websites.
           </p>
           <p>
-            We use Vercel Web Analytics to collect aggregated usage data such as page views,
-            referrer information, and general device or browser type. Vercel Web Analytics does not
-            use cookies and does not store persistent identifiers in your browser. Instead, it
-            derives an ephemeral session identifier by hashing request metadata (including the IP
-            address and user agent). These hashes are retained for no longer than 24 hours and are
-            not used to track individuals across sessions, websites, or applications.
+            We use Vercel Web Analytics to collect usage data such as page views, referrer
+            information, and general device or browser type. Vercel Web Analytics does not use
+            cookies and does not store persistent identifiers in your browser. Instead, it derives
+            an ephemeral session identifier by hashing request metadata (including the IP address
+            and user agent). These hashes are retained for no longer than 24 hours and are not used
+            to track individuals across sessions, websites, or applications.
           </p>
           <p>
             The legal basis for this processing is our legitimate interest under Article 6(1)(f)
-            GDPR in understanding aggregate usage of the service to maintain, secure, and improve
-            it. You have the right to object to this processing on grounds relating to your
-            particular situation (see Section 13).
+            GDPR in understanding usage of the service to maintain, secure, and improve it. You have
+            the right to object to this processing on grounds relating to your particular situation
+            (see Section 13).
           </p>
           <p>
             This data is processed by Vercel Inc. (United States) under Standard Contractual Clauses
@@ -407,30 +415,48 @@ export default function PrivacyPage() {
 
         <section>
           <h2 id="data-retention">10. Data retention</h2>
+          <div className="legal-table-wrap">
+            <table className="legal-table">
+              <thead>
+                <tr>
+                  <th scope="col">Data</th>
+                  <th scope="col">How long</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Account data, records and files</td>
+                  <td>Until the account holding them is deleted</td>
+                </tr>
+                <tr>
+                  <td>Logs, security data and backups</td>
+                  <td>Up to 90 days</td>
+                </tr>
+                <tr>
+                  <td>Sign-in history and audit logs</td>
+                  <td>12 months (sign-in history: after last use)</td>
+                </tr>
+                <tr>
+                  <td>Emails and messages you send us, and our replies</td>
+                  <td>As long as needed to deal with your request</td>
+                </tr>
+                <tr>
+                  <td>Web analytics page views, including profile URLs</td>
+                  <td>Set by Vercel, at least 12 months</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
           <p>
-            We retain personal data only for as long as necessary to operate the services and
-            fulfill legal obligations.
-          </p>
-          <p>
-            Retention periods may vary depending on the type of data and applicable legal
-            obligations.
-          </p>
-          <p>
-            To delete your account, contact us at{" "}
+            To delete your account, email{" "}
             <a href="mailto:support@hypercerts.org" className="legal-link">
               support@hypercerts.org
             </a>
-            . We will delete account-related data from our infrastructure within a reasonable
-            period, subject to:
-          </p>
-          <ul>
-            <li>legal retention requirements</li>
-            <li>system backups</li>
-            <li>technical limitations related to federated data replication</li>
-          </ul>
-          <p>
-            As described above, data previously shared through the AT Protocol network may continue
-            to exist on third-party systems.
+            . We delete your account data, records and files within one month of confirming your
+            request, or tell you why not. Other data in this table, including backups, ends on the
+            schedule above. A legal duty or claim can extend these periods. Your account ID, past
+            and current handles and server addresses stay permanently public at plc.directory. Your
+            account ID and handle also stay in our network records.
           </p>
         </section>
 
@@ -502,6 +528,7 @@ export default function PrivacyPage() {
             We will respond to requests within one month, or inform you if an extension is necessary
             in accordance with applicable law.
           </p>
+          <p>You can object at any time to processing based on our legitimate interests.</p>
         </section>
 
         <section>

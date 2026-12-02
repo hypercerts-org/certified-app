@@ -14,7 +14,7 @@ export const metadata = pageMetadata({
 export default function TermsPage() {
   return (
     <article className="page legal-page">
-      <PageHeader title="Terms of Service" description="Last updated: May 6, 2026" />
+      <PageHeader title="Terms of Service" description="Last updated: December 2, 2026" />
 
       <nav aria-label="Contents" className="legal-toc">
         <ol>
@@ -164,7 +164,7 @@ export default function TermsPage() {
           <ul>
             <li>
               <strong>certified.app</strong> – a web application used to create and manage AT
-              Protocol identities and configure related services.
+              Protocol identities, browse public records and configure related services.
             </li>
             <li>
               <strong>certified.one</strong> – infrastructure that operates AT Protocol Personal
@@ -176,9 +176,9 @@ export default function TermsPage() {
             ecosystem.
           </p>
           <p>
-            Certified is not a social media platform. We do not operate feeds, rank content,
-            recommend posts, or curate speech. Applications that display or process user data are
-            operated independently by third parties.
+            We run feeds and label public profiles and records. certified.app uses them to decide
+            what it shows by default, and other apps can use them too. Other applications that
+            display or process user data are operated independently by third parties.
           </p>
         </section>
 
@@ -258,7 +258,7 @@ export default function TermsPage() {
             content created by other users; however, content published under a shared account is
             attributed to that account, and those who control the account may share responsibility
             for its use. Certified (operated by Hypercerts Foundation) provides hosting
-            infrastructure only and is not the publisher of user content, but may remove or restrict
+            infrastructure and is not the publisher of user content, but may remove or restrict
             content to comply with legal obligations or these Terms.
           </p>
         </section>
@@ -506,9 +506,8 @@ export default function TermsPage() {
 
           <h3>Effect of termination</h3>
           <p>
-            Upon termination, your access to the services will cease. The Hypercerts Foundation will
-            delete your account data from its infrastructure within a reasonable period, subject to
-            any legal retention obligations.
+            Upon termination, your access to the services will cease. The Hypercerts Foundation
+            deletes your account data as set out in Section 10 of the Privacy Policy.
           </p>
           <p>
             As described in Section 13, data previously published through the AT Protocol may
