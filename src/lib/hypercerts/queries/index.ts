@@ -92,6 +92,7 @@ export {
   getProjectFollowers,
   listEndorsements,
   listFollows,
+  listLikes,
   listProjectsFollowed,
   type PeoplePage,
   type ProjectFollowRow,

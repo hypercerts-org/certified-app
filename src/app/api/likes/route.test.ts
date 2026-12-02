@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   getActingAs: vi.fn(),
   getLikeCounts: vi.fn(),
   getActorLikesForSubjects: vi.fn(),
+  listLikes: vi.fn(),
   logError: vi.fn(),
 }));
 
@@ -20,6 +21,7 @@ vi.mock("@/lib/auth/dal", () => ({
 vi.mock("@/lib/hypercerts/queries", () => ({
   getLikeCounts: mocks.getLikeCounts,
   getActorLikesForSubjects: mocks.getActorLikesForSubjects,
+  listLikes: mocks.listLikes,
 }));
 vi.mock("@/lib/log", () => ({ logError: mocks.logError }));
 
@@ -34,6 +36,7 @@ beforeEach(() => {
   mocks.getActingAs.mockResolvedValue(actorDid);
   mocks.getLikeCounts.mockResolvedValue({});
   mocks.getActorLikesForSubjects.mockResolvedValue({});
+  mocks.listLikes.mockResolvedValue({ items: [], total: 0, cursor: null });
 });
 
 describe("GET /api/likes", () => {
@@ -99,5 +102,36 @@ describe("GET /api/likes", () => {
     expect(res.status).toBe(503);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(await res.json()).toEqual({ error: "LikesUnavailable" });
+  });
+
+  it("lists likers for a single valid subject with public cache headers and rejects invalid URIs", async () => {
+    const bad = await GET(new NextRequest("http://localhost:3000/api/likes?subject=not-a-uri"));
+    expect(bad.status).toBe(400);
+    expect(mocks.listLikes).not.toHaveBeenCalled();
+
+    mocks.listLikes.mockResolvedValueOnce({
+      items: [
+        {
+          did: actorDid,
+          handle: "alice.bsky.social",
+          displayName: "Alice",
+          description: null,
+          avatarUrl: null,
+          isOrganization: false,
+        },
+      ],
+      total: 1,
+      cursor: "next-cursor",
+    });
+
+    const res = await GET(
+      new NextRequest(
+        `http://localhost:3000/api/likes?subject=${encodeURIComponent(uriA)}&cursor=c0`,
+      ),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toContain("public");
+    expect(mocks.listLikes).toHaveBeenCalledWith(uriA, "c0");
+    expect(await res.json()).toMatchObject({ total: 1, cursor: "next-cursor" });
   });
 });

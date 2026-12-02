@@ -20,6 +20,7 @@ import {
   useTransition,
 } from "react";
 import { toast } from "sonner";
+import { LikesDialog } from "@/components/likes-dialog";
 import { formatCount } from "@/lib/format";
 import * as likeActions from "@/lib/hypercerts/like-actions";
 import {
@@ -75,7 +76,9 @@ export function LikeButton({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const queryClient = useQueryClient();
   const returnPath = path ?? pathname ?? "/";
+  const [likesOpen, setLikesOpen] = useState(false);
 
   // Local write override tied to the prop pair it started from, so refreshed
   // server/batch props or actor switches automatically replace stale state.
@@ -139,46 +142,87 @@ export function LikeButton({
       };
       setOverride({ baseCount, baseLikeUri, entry: settled });
       onSync?.(subject, settled);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.likesList(subject) });
     });
   };
 
   const countText = optimistic.count > 0 ? formatCount(optimistic.count) : null;
   const label = liked ? "Unlike" : "Like";
+  const likesCountLabel =
+    optimistic.count === 1 ? "View 1 like" : `View ${formatCount(optimistic.count)} likes`;
 
   if (variant === "post") {
     return (
-      <button
-        type="button"
-        className="post-like-button"
-        aria-pressed={liked}
-        aria-label={countText ? `${label} (${countText})` : label}
-        disabled={pending || hydrating}
-        onClick={toggle}
-      >
-        <Heart
-          size={15}
-          strokeWidth={1.75}
-          aria-hidden
-          className={liked ? "like-heart like-heart--on" : "like-heart"}
-        />
-        <span>{countText ?? "Like"}</span>
-      </button>
+      <>
+        <span className="post-like-group">
+          <button
+            type="button"
+            className="post-like-button"
+            aria-pressed={liked}
+            aria-label={label}
+            disabled={pending || hydrating}
+            onClick={toggle}
+          >
+            <Heart
+              size={15}
+              strokeWidth={1.75}
+              aria-hidden
+              className={liked ? "like-heart like-heart--on" : "like-heart"}
+            />
+            {!countText && <span>Like</span>}
+          </button>
+          {countText && (
+            <button
+              type="button"
+              className="post-like-count"
+              aria-label={likesCountLabel}
+              onClick={() => setLikesOpen(true)}
+            >
+              {countText}
+            </button>
+          )}
+        </span>
+        {likesOpen && (
+          <LikesDialog open={likesOpen} onClose={() => setLikesOpen(false)} subject={subject} />
+        )}
+      </>
     );
   }
 
   return (
-    <Button
-      variant="secondary"
-      size="sm"
-      pressed={liked}
-      disabled={pending || hydrating}
-      onClick={toggle}
-      aria-label={countText ? `${label} (${countText})` : label}
-    >
-      <Heart size={16} aria-hidden className={liked ? "like-heart like-heart--on" : "like-heart"} />
-      <span>{liked ? "Liked" : "Like"}</span>
-      {countText && <span className="like-count">{countText}</span>}
-    </Button>
+    <>
+      <span className="header-like-group">
+        <Button
+          variant="secondary"
+          size="sm"
+          pressed={liked}
+          disabled={pending || hydrating}
+          onClick={toggle}
+          aria-label={label}
+        >
+          <Heart
+            size={16}
+            aria-hidden
+            className={liked ? "like-heart like-heart--on" : "like-heart"}
+          />
+          <span>{liked ? "Liked" : "Like"}</span>
+        </Button>
+        {countText && (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setLikesOpen(true)}
+            aria-label={likesCountLabel}
+            className="header-like-count"
+          >
+            {countText}
+          </Button>
+        )}
+      </span>
+      {likesOpen && (
+        <LikesDialog open={likesOpen} onClose={() => setLikesOpen(false)} subject={subject} />
+      )}
+    </>
   );
 }
 
@@ -248,9 +292,9 @@ export function LikeScope({ subjects, children }: { subjects: string[]; children
   const sync = useCallback(
     (subject: string, next: LikeEntry) => {
       queryClient.setQueriesData<LikesBatchResponse>(
-        { queryKey: queryKeys.likesAll },
+        { queryKey: queryKeys.likesBatchAll },
         (previous) => {
-          if (!previous || !(subject in previous.likes)) return previous;
+          if (!previous?.likes || !(subject in previous.likes)) return previous;
           return {
             ...previous,
             likes: { ...previous.likes, [subject]: next },
@@ -262,7 +306,7 @@ export function LikeScope({ subjects, children }: { subjects: string[]; children
   );
 
   const retry = useCallback(() => {
-    void queryClient.refetchQueries({ queryKey: queryKeys.likesAll });
+    void queryClient.refetchQueries({ queryKey: queryKeys.likesBatchAll });
   }, [queryClient]);
 
   const value = useMemo(() => ({ stateOf, retry, sync }), [stateOf, retry, sync]);

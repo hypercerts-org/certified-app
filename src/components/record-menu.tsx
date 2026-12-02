@@ -26,11 +26,13 @@ import { deleteProject } from "@/lib/hypercerts/project-actions";
 import type { ListKind } from "@/lib/lists";
 import { signInHref } from "@/lib/validate";
 
-const AddToListDialog = dynamic(() =>
-  import("@/components/add-to-list-dialog").then((m) => m.AddToListDialog),
+const AddToListDialog = dynamic(
+  () => import("@/components/add-to-list-dialog").then((m) => m.AddToListDialog),
+  { ssr: false },
 );
-const UpdateDialog = dynamic(() =>
-  import("@/components/update-dialog").then((m) => m.UpdateDialog),
+const UpdateDialog = dynamic(
+  () => import("@/components/update-dialog").then((m) => m.UpdateDialog),
+  { ssr: false },
 );
 
 export function RecordMenu({

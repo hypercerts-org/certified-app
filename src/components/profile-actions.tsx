@@ -30,8 +30,9 @@ import * as followActions from "@/lib/hypercerts/follow-actions";
 import type { EndorsementRef, FollowRef } from "@/lib/hypercerts/views";
 import { signInHref } from "@/lib/validate";
 
-const AddToListDialog = dynamic(() =>
-  import("@/components/add-to-list-dialog").then((m) => m.AddToListDialog),
+const AddToListDialog = dynamic(
+  () => import("@/components/add-to-list-dialog").then((m) => m.AddToListDialog),
+  { ssr: false },
 );
 
 /** Copies `text`, and says so (or that it failed) in a toast. */

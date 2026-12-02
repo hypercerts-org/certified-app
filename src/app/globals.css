@@ -4627,11 +4627,6 @@ a.badge-title:hover {
   fill: currentColor;
 }
 
-.like-count {
-  font-variant-numeric: tabular-nums;
-  color: var(--hc-text-muted);
-}
-
 .post-actions {
   display: flex;
   align-items: center;
@@ -4640,9 +4635,16 @@ a.badge-title:hover {
   border-block-start: var(--divider);
 }
 
-.post-like-button {
+.post-like-group {
   display: inline-flex;
   align-items: center;
+}
+
+.post-like-button,
+.post-like-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   gap: var(--space-1);
   min-block-size: 1.75rem;
   padding: var(--space-1) var(--space-2);
@@ -4656,7 +4658,12 @@ a.badge-title:hover {
   cursor: pointer;
 }
 
-.post-like-button:hover {
+.post-like-count {
+  min-inline-size: 1.75rem;
+}
+
+.post-like-button:hover,
+.post-like-count:hover {
   background: var(--hc-fill-subtle);
   color: var(--hc-text-ink);
 }
@@ -4666,9 +4673,53 @@ a.badge-title:hover {
   color: var(--hc-text-ink);
 }
 
-.post-like-button:focus-visible {
+.post-like-button:focus-visible,
+.post-like-count:focus-visible {
   outline: 2px solid var(--hc-focus-ring);
   outline-offset: 2px;
+}
+
+.header-like-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.header-like-count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* "Liked by" dialog (likes-dialog.tsx). */
+.likes-dialog-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.likes-dialog-row {
+  padding-block: var(--space-2);
+}
+
+.likes-dialog-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+}
+
+.likes-dialog-avatar-skeleton {
+  flex: none;
+  inline-size: 2rem;
+  block-size: 2rem;
+}
+
+.likes-dialog-text-skeleton {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
 }
 
 .post-head-action {
@@ -4873,12 +4924,17 @@ a.badge-title:hover {
 
 @media (pointer: coarse) {
   .post-like-button,
+  .post-like-count,
   .comment-delete-button,
   .settings-action,
   .feed-filter-link,
   .feed-kind-chip,
   .site-footer-link {
     min-block-size: 2.75rem;
+  }
+
+  .post-like-count {
+    min-inline-size: 2.5rem;
   }
 
   .comment-delete-button {

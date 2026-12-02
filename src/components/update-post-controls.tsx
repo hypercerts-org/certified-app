@@ -19,8 +19,9 @@ import { useState } from "react";
 import { toast } from "sonner";
 import * as updateActions from "@/lib/hypercerts/update-actions";
 
-const UpdateDialog = dynamic(() =>
-  import("@/components/update-dialog").then((m) => m.UpdateDialog),
+const UpdateDialog = dynamic(
+  () => import("@/components/update-dialog").then((m) => m.UpdateDialog),
+  { ssr: false },
 );
 
 /** Button that opens the "Post an update" dialog for a project or activity. */

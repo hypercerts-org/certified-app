@@ -32,6 +32,7 @@ import {
   PEOPLE_PAGE,
   publicData,
   read,
+  withHandles,
   withHandlesIn,
 } from "./client";
 
@@ -570,4 +571,30 @@ export async function getIndexedActorLike(
   if (!result.success) return null;
   const hit = result.body.results[0]?.like;
   return hit ? { uri: hit.uri, cid: hit.cid } : null;
+}
+
+const LIKES_PAGE = 30;
+
+/** One page of distinct actors who liked `subject`, newest first. */
+export async function listLikes(
+  subject: string,
+  cursor?: string,
+  limit = LIKES_PAGE,
+): Promise<Page<ActorCard> & { total: number }> {
+  "use cache";
+  publicData(tags.likes(subject));
+
+  const res = await api.call(
+    app.certified.feed.getLikes,
+    { subject: subject as AtUri, sortDirection: "desc", limit, cursor },
+    read(),
+  );
+  const actors = res.likes.map((view) =>
+    toActorCard({ did: view.did, profile: view.profile, organization: view.organization }),
+  );
+  return {
+    items: await withHandles(actors),
+    total: res.likeCount,
+    cursor: res.cursor ?? null,
+  };
 }

@@ -50,8 +50,9 @@ import {
 } from "@/lib/routes";
 import { safeDecodePathname } from "@/lib/validate";
 
-const NewGroupDialog = dynamic(() =>
-  import("@/components/group-dialogs").then((m) => m.NewGroupDialog),
+const NewGroupDialog = dynamic(
+  () => import("@/components/group-dialogs").then((m) => m.NewGroupDialog),
+  { ssr: false },
 );
 
 /** The signed-in account, as the header shows it. */

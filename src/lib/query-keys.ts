@@ -5,7 +5,7 @@
 
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
 import type { CommentItem } from "@/lib/comments";
-import type { Page } from "@/lib/hypercerts/views";
+import type { ActorCard, Page } from "@/lib/hypercerts/views";
 import type { Organization } from "@/lib/organizations";
 import type { SearchActorHit, SearchResults } from "@/lib/search";
 
@@ -34,6 +34,7 @@ export type LikesBatchResponse = {
   actor: string | null;
   likes: Record<string, LikeEntry>;
 };
+export type LikesListPage = Page<ActorCard> & { total: number };
 export type CommentsBatchResponse = {
   actor: string | null;
   counts: Record<string, number>;
@@ -45,7 +46,9 @@ export type ActorPickerItem = SearchActorHit & { id: string };
 export const queryKeys = {
   myOrganizations: ["me", "organizations"] as const,
   likesAll: ["likes"] as const,
-  likesBatch: (subjects: readonly string[]) => ["likes", ...subjects] as const,
+  likesBatchAll: ["likes", "batch"] as const,
+  likesBatch: (subjects: readonly string[]) => ["likes", "batch", ...subjects] as const,
+  likesList: (subject: string) => ["likes", "list", subject] as const,
   commentsAll: ["comments"] as const,
   commentsBatch: (subjects: readonly string[]) => ["comments", "counts", ...subjects] as const,
   commentThread: (subject: string) => ["comments", "thread", subject] as const,
@@ -95,6 +98,21 @@ export function likesBatchQuery(subjects: readonly string[]) {
       for (const uri of subjects) params.append("subjects", uri);
       return fetchJson<LikesBatchResponse>(`/api/likes?${params.toString()}`, { signal });
     },
+    staleTime: 60_000,
+  });
+}
+
+/** Paginated list of actors who liked a single subject AT-URI via `/api/likes?subject=`. */
+export function likesListQuery(subject: string) {
+  return infiniteQueryOptions<LikesListPage, Error>({
+    queryKey: queryKeys.likesList(subject),
+    queryFn: ({ pageParam, signal }) => {
+      const params = new URLSearchParams({ subject });
+      if (typeof pageParam === "string" && pageParam) params.set("cursor", pageParam);
+      return fetchJson<LikesListPage>(`/api/likes?${params.toString()}`, { signal });
+    },
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.cursor ?? undefined,
     staleTime: 60_000,
   });
 }
