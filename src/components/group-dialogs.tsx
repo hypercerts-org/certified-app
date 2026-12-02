@@ -447,7 +447,7 @@ export function MemberActions({
       // The group service deletes the records after it answers.
       toast(
         eraseHistory
-          ? `Removed ${memberName}. Their membership records are being deleted.`
+          ? `Removed ${memberName}. Any membership records of theirs are being deleted.`
           : `Removed ${memberName}`,
       );
     });
@@ -499,9 +499,8 @@ export function MemberActions({
         onConfirm={() => confirmRemove(true)}
       >
         <Text>
-          This deletes every public record of {memberName}&apos;s membership from the group&apos;s
-          account, earlier memberships included, so the group no longer lists them, not even as a
-          past member.
+          This deletes every membership record the group service published for {memberName}, earlier
+          memberships included, so the group no longer lists them, not even as a past member.
         </Text>
         <Text>
           Copies made elsewhere, by relays, indexers or archives, may remain. This can&apos;t be

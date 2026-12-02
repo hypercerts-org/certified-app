@@ -5039,3 +5039,23 @@ a.badge-title:hover {
     white-space: nowrap;
   }
 }
+
+/* ConfirmDialog's Cancel and confirm, side by side while both fit on one
+   line. In the mobile sheet (the toolkit's ResponsiveDialog below 800px) a
+   label never wraps: buttons that don't fit each take a full-width line, the
+   confirm on top (gap: ResponsiveDialog stacking its footer actions). */
+.dialog-actions {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap-reverse;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+@media (width < 50rem) {
+  .dialog-actions > button {
+    flex: 1 0 auto;
+    justify-content: center;
+    white-space: nowrap;
+  }
+}

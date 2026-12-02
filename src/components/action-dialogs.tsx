@@ -41,14 +41,14 @@ export function ConfirmDialog({
       description={description}
       size="sm"
       footer={
-        <>
+        <div className="dialog-actions">
           <Button variant="secondary" disabled={loading} onClick={close}>
             Cancel
           </Button>
           <Button variant={confirmVariant} loading={loading} onClick={onConfirm}>
             {confirmLabel}
           </Button>
-        </>
+        </div>
       }
     >
       {(error || children) && (

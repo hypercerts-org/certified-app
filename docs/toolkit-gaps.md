@@ -7,7 +7,7 @@ one ships, the app code or CSS named beside it goes.
 
 > **Linear tracking (as of 2026-11-28):** The `0.3.3`–`0.3.4` batch shipped
 > under [`TECH-968`](https://linear.app/hypercerts/issue/TECH-968) (Done).
-> None of the remaining 6 CSS bridges or 11 app components below currently have
+> None of the remaining 7 CSS bridges or 11 app components below currently have
 > an open Linear issue.
 
 The rule for app CSS: never select a toolkit component's internal classes
@@ -25,6 +25,7 @@ are the rules in the "Toolkit bridges" section at the end of
 | Touch font on Textarea and Select   | `Textarea` and `Select` step up to `field-touch` on touch screens, as inputs do since 0.3.4                                                                      | `@media (pointer: coarse)` `textarea, select` rule in `globals.css`                         |
 | App density                         | A compact Certified type scale for applications (14px body, 28px page titles), and a body font size in `base.css`, which sets none                               | the type tokens and `body` rule in the theme block of `globals.css`                         |
 | Tooltips at the edge                | Button tooltips stay inside the viewport (align to the edge or flip), and add no width while hidden (today a hidden tooltip near the right edge widens the page) | a short `tooltip` on the profile's "More actions" button; `.site-main { overflow-x: clip }` |
+| Stacked dialog actions              | `ResponsiveDialog`'s sheet stacks its footer buttons full-width when they don't fit on one line, so a label never wraps onto two                                 | `.dialog-actions` (`ConfirmDialog`, `action-dialogs.tsx`)                                   |
 
 ## Built in the app
 
