@@ -1,0 +1,119 @@
+import { NextRequest } from "next/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  connection: vi.fn(async () => {}),
+  getUser: vi.fn(),
+  mayPublishForAccount: vi.fn(),
+  getWorkspaceTrail: vi.fn(),
+  logError: vi.fn(),
+}));
+
+vi.mock("next/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/server")>();
+  return { ...actual, connection: mocks.connection };
+});
+vi.mock("@/lib/auth/dal", () => ({
+  getUser: mocks.getUser,
+  SessionUnavailableError: class SessionUnavailableError extends Error {},
+}));
+vi.mock("@/lib/memberships", () => ({ mayPublishForAccount: mocks.mayPublishForAccount }));
+vi.mock("@/lib/hypercerts/queries", () => ({ getWorkspaceTrail: mocks.getWorkspaceTrail }));
+vi.mock("@/lib/log", () => ({ logError: mocks.logError }));
+
+const { GET } = await import("./route");
+
+const userDid = "did:plc:user11111111111111111111";
+const orgDid = "did:plc:org111111111111111111111";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.getUser.mockResolvedValue({ did: userDid });
+  mocks.mayPublishForAccount.mockResolvedValue(true);
+  mocks.getWorkspaceTrail.mockResolvedValue({ items: [], cursor: null });
+});
+
+describe("GET /api/workspace-trail", () => {
+  it("rejects missing or invalid DIDs with 400 before touching auth or queries", async () => {
+    const res = await GET(
+      new NextRequest("http://localhost:3000/api/workspace-trail?did=not-a-did"),
+    );
+    expect(res.status).toBe(400);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(mocks.getUser).not.toHaveBeenCalled();
+    expect(mocks.getWorkspaceTrail).not.toHaveBeenCalled();
+  });
+
+  it("returns 401 when signed out so private activity trails stay unexposed", async () => {
+    mocks.getUser.mockResolvedValueOnce(null);
+    const res = await GET(
+      new NextRequest(
+        `http://localhost:3000/api/workspace-trail?did=${encodeURIComponent(userDid)}`,
+      ),
+    );
+    expect(res.status).toBe(401);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(mocks.mayPublishForAccount).not.toHaveBeenCalled();
+    expect(mocks.getWorkspaceTrail).not.toHaveBeenCalled();
+  });
+
+  it("returns 403 when the signed-in user does not have workspace access to the account", async () => {
+    mocks.mayPublishForAccount.mockResolvedValueOnce(false);
+    const res = await GET(
+      new NextRequest(
+        `http://localhost:3000/api/workspace-trail?did=${encodeURIComponent(orgDid)}`,
+      ),
+    );
+    expect(res.status).toBe(403);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(mocks.getWorkspaceTrail).not.toHaveBeenCalled();
+  });
+
+  it("returns trail items with private no-store headers and drops oversized cursors", async () => {
+    mocks.getWorkspaceTrail.mockResolvedValueOnce({
+      items: [
+        {
+          key: "at://did:plc:user11111111111111111111/org.hypercerts.claim.activity/a1",
+          kind: "activity",
+          action: "Published activity",
+          target: { label: "Field work", href: "/did:plc:user11111111111111111111/activity/a1" },
+          context: null,
+          snippet: null,
+          date: "Dec 2, 2026",
+          time: 1_796_210_000_000,
+        },
+      ],
+      cursor: "next-cursor",
+    });
+
+    const res = await GET(
+      new NextRequest(
+        `http://localhost:3000/api/workspace-trail?did=${encodeURIComponent(userDid)}&cursor=c1`,
+      ),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(mocks.getWorkspaceTrail).toHaveBeenCalledWith(userDid, "c1");
+    expect(await res.json()).toMatchObject({ cursor: "next-cursor" });
+
+    const hugeCursor = "a".repeat(2500);
+    await GET(
+      new NextRequest(
+        `http://localhost:3000/api/workspace-trail?did=${encodeURIComponent(userDid)}&cursor=${hugeCursor}`,
+      ),
+    );
+    expect(mocks.getWorkspaceTrail).toHaveBeenLastCalledWith(userDid, undefined);
+  });
+
+  it("returns 503 with private no-store when upstream fails", async () => {
+    mocks.getWorkspaceTrail.mockRejectedValueOnce(new Error("indexer unavailable"));
+    const res = await GET(
+      new NextRequest(
+        `http://localhost:3000/api/workspace-trail?did=${encodeURIComponent(userDid)}`,
+      ),
+    );
+    expect(res.status).toBe(503);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(await res.json()).toEqual({ error: "WorkspaceTrailUnavailable" });
+  });
+});

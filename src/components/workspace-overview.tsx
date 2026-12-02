@@ -1,83 +1,95 @@
-// The workspace overview: what an account holds (its records, endorsements
-// and followers), its identity and ID, its organizations (your own workspace
-// only) and the apps it can sign in to. After the staging redesign's
-// Workspace → Overview, with its data from the Hypercerts API.
+// The workspace overview: all of the account's key stats in one section, a
+// chronological trail of everything this account has done (published, updated,
+// commented, liked, endorsed, followed), plus its identity/ID and groups (or
+// members on an organization workspace) in the side column.
 //
-//   ≥ 1100px                                 < 1100px (one column)
-//   ┌──────────────────────┐ ┌───────────┐   Your records
-//   │ Your records         │ │ identity, │   Endorsements and followers
-//   │ Endorsements and     │ │ ID        │   identity, ID (box)
-//   │   followers          │ └───────────┘   Your organizations (box)
-//   │ Apps                 │ ┌───────────┐   Apps
+//   ≥ 52rem                                  < 52rem (one column)
+//   ┌──────────────────────┐ ┌───────────┐   At a glance (stats)
+//   │ At a glance (stats)  │ │ identity, │   Your activity (trail)
+//   │ Your activity (trail)│ │ ID        │   identity, ID (box)
+//   │                      │ └───────────┘   Your groups / Members (box)
+//   │                      │ ┌───────────┐
 //   │                      │ │ Your orgs │
 //   └──────────────────────┘ └───────────┘
-//
-// The DOM is the one-column order at every width, so the keyboard follows the
-// page; from 1100px a grid moves the boxes to the right (globals.css). Each
-// section reads its own data behind its own Suspense boundary, with a
-// skeleton shaped like it. All but the organizations are cached public data
-// about the account, so a prefetching link brings them along.
 
 import {
   Avatar,
   Button,
   Card,
   CopyableId,
-  Eyebrow,
   Heading,
   IdentityLink,
   IdentityRow,
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { ArrowUpRight, FileBadge, Link2, Plus, Search } from "lucide-react";
-import Image from "next/image";
+import { Link2, Plus } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, Suspense, useId } from "react";
 import { ActorHandle, avatarOf, identityOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
-import { Empty } from "@/components/empty";
 import { AddMemberDialog, MemberActions, NewGroupDialog } from "@/components/group-dialogs";
-import { ActivityRow, ProjectRow, RecordRowSkeleton } from "@/components/records";
+import { RecordRowSkeleton } from "@/components/records";
 import { StatRow } from "@/components/stat-row";
 import { WorkspaceTitle } from "@/components/workspace-nav";
-import { APPS } from "@/lib/apps";
-import { endorsementLine, nameOf } from "@/lib/format";
+import { WorkspaceTrail, WorkspaceTrailSkeleton } from "@/components/workspace-trail";
+import { nameOf } from "@/lib/format";
 import {
   getActor,
   getEndorsements,
   getFollowCounts,
   getRecordCounts,
-  listLatestRecords,
+  getWorkspaceTrail,
+  getYourBadgeCount,
 } from "@/lib/hypercerts/queries";
 import type { ActorDetail } from "@/lib/hypercerts/views";
 import type { GroupMemberRow, Organization } from "@/lib/organizations";
 import { actorHref, groupSettingsHref, workspaceHref } from "@/lib/routes";
-
-const LATEST_RECORDS = 4;
 
 export function WorkspaceOverview({
   did,
   organizations,
 }: {
   did: string;
-  /** Your organizations, on your own workspace; null on an organization's. */
+  /** Your groups (personal workspace) or group members (organization workspace). */
   organizations: ReactNode | null;
 }) {
+  const work = `${workspaceHref(did)}/projects`;
   return (
     <>
       <WorkspaceTitle>Overview</WorkspaceTitle>
       <div className="overview">
         <div className="overview-main">
-          <Suspense fallback={<StatsSkeleton title="Your records" stats={3} rows={3} />}>
-            <RecordsSection did={did} />
-          </Suspense>
-          <Suspense
-            fallback={<StatsSkeleton title="Endorsements and followers" stats={4} rows={2} />}
+          <Section
+            title="At a glance"
+            action={
+              <div className="overview-quick-actions">
+                <Button href={`${work}/new-activity`} variant="primary" size="sm">
+                  <Plus size={15} aria-hidden />
+                  New activity
+                </Button>
+                <Button href={`${work}/new-project`} variant="secondary" size="sm">
+                  <Plus size={15} aria-hidden />
+                  New project
+                </Button>
+              </div>
+            }
           >
-            <EndorsementsSection did={did} />
-          </Suspense>
+            <Suspense fallback={<StatsGridSkeleton />}>
+              <StatsSection did={did} />
+            </Suspense>
+          </Section>
+
+          <Section
+            title="Your activity"
+            description="Your trail of everything you've published, updated, commented on, liked, endorsed, or followed."
+          >
+            <Suspense fallback={<WorkspaceTrailSkeleton />}>
+              <TrailSection did={did} />
+            </Suspense>
+          </Section>
         </div>
+
         <div className="overview-side">
           <Card variant="panel" className="overview-box">
             <Suspense fallback={<IdentitySkeleton />}>
@@ -89,9 +101,6 @@ export function WorkspaceOverview({
               {organizations}
             </Card>
           )}
-        </div>
-        <div className="overview-apps">
-          <AppsSection />
         </div>
       </div>
     </>
@@ -141,17 +150,15 @@ function RowsSkeleton({ rows }: { rows: number }) {
   );
 }
 
-/** A section of counts and latest rows. Its title is known, so it shows. */
-function StatsSkeleton({ title, stats, rows }: { title: string; stats: number; rows: number }) {
+function StatsGridSkeleton() {
   return (
-    <Section title={title}>
+    <Card variant="panel" className="overview-stats-card">
       <div className="stat-row" aria-hidden>
-        {skeletonSlots(stats).map((slot) => (
+        {skeletonSlots(8).map((slot) => (
           <Skeleton key={slot} variant="box" className="skeleton-stat" />
         ))}
       </div>
-      <RowsSkeleton rows={rows} />
-    </Section>
+    </Card>
   );
 }
 
@@ -182,8 +189,12 @@ export function OverviewSkeleton() {
       <WorkspaceTitle>Overview</WorkspaceTitle>
       <div className="overview">
         <div className="overview-main">
-          <StatsSkeleton title="Your records" stats={3} rows={3} />
-          <StatsSkeleton title="Endorsements and followers" stats={4} rows={2} />
+          <Section title="At a glance">
+            <StatsGridSkeleton />
+          </Section>
+          <Section title="Your activity">
+            <WorkspaceTrailSkeleton />
+          </Section>
         </div>
         <div className="overview-side">
           <Card variant="panel" className="overview-box">
@@ -198,160 +209,72 @@ export function OverviewSkeleton() {
 /** "1 Activity", "3 Activities". */
 const byCount = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
-function ListLabel({ children }: { children: ReactNode }) {
-  // A heading for the outline, an eyebrow to look at (Eyebrow can't be a
-  // heading itself: toolkit gap).
-  return (
-    <h3 className="overview-list-label">
-      <Eyebrow as="span">{children}</Eyebrow>
-    </h3>
-  );
-}
+// Consolidated Stats ---------------------------------------------------------
 
-// Records --------------------------------------------------------------------
-
-async function RecordsSection({ did }: { did: string }) {
-  const [counts, latest] = await Promise.all([
+async function StatsSection({ did }: { did: string }) {
+  const [records, endorsements, follows, badges] = await Promise.all([
     getRecordCounts(did),
-    listLatestRecords(did, LATEST_RECORDS),
+    getEndorsements(did),
+    getFollowCounts(did),
+    getYourBadgeCount(did),
   ]);
-  const work = `${workspaceHref(did)}/projects`;
-  const empty =
-    latest.length === 0 &&
-    counts.activities.value === 0 &&
-    counts.projects.value === 0 &&
-    counts.lists.value === 0;
-
+  const base = workspaceHref(did);
   return (
-    <Section title="Your records" description="What you have published, here or in other apps.">
-      {empty ? (
-        <Empty
-          icon={FileBadge}
-          title="No records yet"
-          description="Activities and projects you publish, here or in other apps, show up here."
-          action={
-            <div className="empty-actions">
-              {/* Without records, a way to start; the projects page has these too. */}
-              <Button href={`${work}/new-activity`} variant="primary" size="sm">
-                <Plus size={16} aria-hidden />
-                New activity
-              </Button>
-              <Button href={`${work}/new-project`} variant="secondary" size="sm">
-                <Plus size={16} aria-hidden />
-                New project
-              </Button>
-              <Button href="/explore" variant="secondary" size="sm">
-                <Search size={16} aria-hidden />
-                Find accounts
-              </Button>
-            </div>
-          }
-        />
-      ) : (
-        <>
-          <StatRow
-            label="Records by kind"
-            stats={[
-              {
-                label: byCount(counts.activities.value, "Activity", "Activities"),
-                value: counts.activities,
-                href: `${work}/activities`,
-              },
-              {
-                label: byCount(counts.projects.value, "Project", "Projects"),
-                value: counts.projects,
-                href: work,
-              },
-              {
-                label: byCount(counts.lists.value, "List", "Lists"),
-                value: counts.lists,
-                href: `${workspaceHref(did)}/lists`,
-              },
-            ]}
-          />
-          {latest.length > 0 && (
-            <div className="overview-list">
-              <ListLabel>Latest</ListLabel>
-              <ul className="overview-rows divided">
-                {latest.map((record) =>
-                  record.kind === "activity" ? (
-                    <li key={record.activity.uri}>
-                      <ActivityRow activity={record.activity} />
-                    </li>
-                  ) : (
-                    <li key={record.project.uri}>
-                      <ProjectRow project={record.project} />
-                    </li>
-                  ),
-                )}
-              </ul>
-            </div>
-          )}
-        </>
-      )}
-    </Section>
-  );
-}
-
-// Endorsements and followers ---------------------------------------------------
-
-async function EndorsementsSection({ did }: { did: string }) {
-  const [endorsements, follows] = await Promise.all([getEndorsements(did), getFollowCounts(did)]);
-  return (
-    <Section
-      title="Endorsements and followers"
-      description="Received, given, who follows you and who you follow."
-    >
+    <Card variant="panel" className="overview-stats-card">
       <StatRow
-        label="Endorsements and followers"
+        label="Workspace stats"
         stats={[
           {
-            label: byCount(
-              endorsements.receivedCount,
-              "Endorsement received",
-              "Endorsements received",
-            ),
-            value: endorsements.receivedCount,
-            href: `${workspaceHref(did)}/endorsements`,
+            label: byCount(records.projects.value, "Project", "Projects"),
+            value: records.projects,
+            href: `${base}/projects`,
           },
           {
-            label: byCount(endorsements.given, "Endorsement given", "Endorsements given"),
+            label: byCount(records.activities.value, "Activity", "Activities"),
+            value: records.activities,
+            href: `${base}/projects/activities`,
+          },
+          {
+            label: byCount(records.lists.value, "List", "Lists"),
+            value: records.lists,
+            href: `${base}/lists`,
+          },
+          {
+            label: byCount(badges, "Badge", "Badges"),
+            value: badges,
+            href: `${base}/badges`,
+          },
+          {
+            label: byCount(endorsements.receivedCount, "Endorsement", "Endorsements"),
+            value: endorsements.receivedCount,
+            href: `${base}/endorsements`,
+          },
+          {
+            label: "Given",
             value: endorsements.given,
-            href: `${workspaceHref(did)}/endorsements/given`,
+            href: `${base}/endorsements/given`,
           },
           {
             label: byCount(follows.followers, "Follower", "Followers"),
             value: follows.followers,
-            href: `${workspaceHref(did)}/followers`,
+            href: `${base}/followers`,
           },
           {
             label: "Following",
             value: follows.following,
-            href: `${workspaceHref(did)}/followers/following`,
+            href: `${base}/followers/following`,
           },
         ]}
       />
-      {endorsements.latestReceived.length > 0 && (
-        <div className="overview-list">
-          <ListLabel>Latest endorsements received</ListLabel>
-          <ul className="overview-rows divided">
-            {endorsements.latestReceived.map((endorsement) => (
-              <li key={endorsement.uri} className="overview-row-dated">
-                <IdentityRow
-                  {...identityOf(endorsement.issuer)}
-                  href={actorHref(endorsement.issuer)}
-                  secondary={endorsementLine(endorsement)}
-                />
-                {endorsement.createdAt && (
-                  <span className="overview-row-date">{endorsement.createdAt}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </Section>
+    </Card>
   );
+}
+
+// Personal Activity Trail ----------------------------------------------------
+
+async function TrailSection({ did }: { did: string }) {
+  const initial = await getWorkspaceTrail(did);
+  return <WorkspaceTrail did={did} initial={initial} />;
 }
 
 // Identity and ID ------------------------------------------------------------
@@ -453,7 +376,7 @@ export function OrganizationsSection({
         </Text>
       ) : organizations.length === 0 ? (
         <Text size="body-sm" tone="muted">
-          You don't belong to any group yet.
+          You don&apos;t belong to any group yet.
         </Text>
       ) : (
         <ul className="overview-rows divided">
@@ -537,40 +460,6 @@ export function GroupMembersSection({
       )}
       <Link href={groupSettingsHref(groupDid)} className="overview-see-all">
         Group settings
-      </Link>
-    </Section>
-  );
-}
-
-// Apps -----------------------------------------------------------------------
-
-function AppsSection() {
-  return (
-    <Section title="Apps" description="Sign in to each of these with your Certified account.">
-      <ul className="overview-rows divided">
-        {APPS.map((app) => (
-          <li key={app.name}>
-            <a
-              href={app.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="record-row record-row-linked"
-            >
-              <span className="record-thumb">
-                <Image src={app.logo} alt="" width={32} height={32} />
-              </span>
-              <span className="record-row-text">
-                <span className="record-row-title">{app.name}</span>
-                <span className="record-row-meta">{app.tagline}</span>
-              </span>
-              <ArrowUpRight size={16} aria-hidden className="record-row-arrow" />
-              <span className="visually-hidden"> (opens in a new tab)</span>
-            </a>
-          </li>
-        ))}
-      </ul>
-      <Link href="/apps" className="overview-see-all">
-        All apps
       </Link>
     </Section>
   );

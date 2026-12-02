@@ -1005,10 +1005,7 @@ button.menu-row:disabled:not([aria-current]) {
 @container workspace (inline-size > 52rem) {
   .overview {
     grid-template-columns: minmax(0, 1fr) 22rem;
-    grid-template-rows: auto 1fr;
-    grid-template-areas:
-      "main side"
-      "apps side";
+    grid-template-areas: "main side";
     column-gap: var(--space-16);
     align-items: start;
   }
@@ -1020,10 +1017,6 @@ button.menu-row:disabled:not([aria-current]) {
   .overview-side {
     grid-area: side;
     gap: var(--space-6);
-  }
-
-  .overview-apps {
-    grid-area: apps;
   }
 }
 
@@ -1044,13 +1037,6 @@ button.menu-row:disabled:not([aria-current]) {
   flex-direction: column;
   gap: var(--rhythm-caption);
   min-inline-size: 0;
-}
-
-.overview-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin-block-start: var(--space-3);
 }
 
 /* Counts: a large number over its label, in a row that wraps on phones. */
@@ -1102,7 +1088,7 @@ button.menu-row:disabled:not([aria-current]) {
   color: var(--hc-text-ink);
 }
 
-/* Rows with lines between (.divided): latest records, endorsements, organizations, apps. */
+/* Rows with lines between (.divided): groups and members on the overview. */
 .overview-rows {
   margin: 0;
   padding: 0;
@@ -1111,13 +1097,6 @@ button.menu-row:disabled:not([aria-current]) {
 
 .overview-rows > li {
   padding-block: var(--space-2);
-}
-
-.overview-row-date {
-  flex: none;
-  color: var(--hc-text-muted);
-  font-size: var(--hc-type-body-sm);
-  white-space: nowrap;
 }
 
 .overview-see-all {
@@ -3904,19 +3883,119 @@ a.badge-title:hover {
   font-weight: inherit;
 }
 
-/* Workspace overview: a section's title with its action on the right, the
-   identity box's avatar, and its IDs in tinted fields. */
+/* Workspace overview: section head, consolidated stats panel, personal trail,
+   identity box avatar. */
 .overview-section-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-4);
+  gap: var(--space-3) var(--space-4);
 }
 
-/* The h3 around a list's Eyebrow label: no type of its own. */
-.overview-list-label {
+.overview-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.overview-stats-card {
+  padding: var(--space-4);
+}
+
+.overview-stats-card .stat-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
   margin: 0;
-  font: inherit;
+}
+
+@container workspace (inline-size > 34rem) {
+  .overview-stats-card .stat-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.overview-stats-card .stat {
+  min-inline-size: 0;
+}
+
+.trail-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trail-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+}
+
+.trail-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  inline-size: 2rem;
+  block-size: 2rem;
+  margin-block-start: 0.1rem;
+  border-radius: var(--hc-radius-pill);
+  background: var(--hc-fill-subtle);
+  color: var(--hc-text-muted);
+}
+
+.trail-icon-skeleton {
+  flex: none;
+  inline-size: 2rem;
+  block-size: 2rem;
+}
+
+.trail-body {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.trail-line {
+  margin: 0;
+  font-size: var(--hc-type-body-sm);
+  line-height: var(--hc-type-body-sm-lh);
+  color: var(--hc-text-ink);
+  overflow-wrap: anywhere;
+}
+
+.trail-action {
+  color: var(--hc-text-muted);
+}
+
+.trail-target {
+  color: var(--hc-text-ink);
+  font-weight: var(--hc-weight-strong);
+  text-decoration: none;
+  text-underline-offset: 0.2em;
+}
+
+.trail-target:hover,
+.trail-target:focus-visible {
+  text-decoration: underline;
+}
+
+.trail-snippet {
+  --clamp-lines: 2;
+}
+
+.trail-date {
+  flex: none;
+  color: var(--hc-text-muted);
+  font-size: var(--hc-type-caption);
+  line-height: var(--hc-type-body-sm-lh);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .overview-avatar {

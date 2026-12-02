@@ -12,7 +12,6 @@ import {
   type Contributor,
   collectionOf,
   didOf,
-  type LatestRecord,
   type Page,
   type Place,
   type ProjectCard,
@@ -259,37 +258,6 @@ export async function getRecordCounts(did: string): Promise<RecordCounts> {
     getListCount(did),
   ]);
   return { activities, projects, lists };
-}
-
-/** The account's newest activities and projects together, newest first. */
-export async function listLatestRecords(did: string, limit: number): Promise<LatestRecord[]> {
-  "use cache";
-  publicData(tags.activities(did));
-  cacheTag(tags.projects(did));
-
-  const [{ activities }, { collections }] = await Promise.all([
-    api.call(org.hypercerts.claim.listActivities, { authors: [did as Did], limit }, read()),
-    api.call(
-      org.hypercerts.collection.listCollections,
-      { authors: [did as Did], types: ["project"], limit },
-      read(),
-    ),
-  ]);
-  const latest: LatestRecord[] = [
-    ...activities.map((view) => ({
-      kind: "activity" as const,
-      activity: toActivityCard(view),
-      createdAt: view.record.createdAt,
-    })),
-    ...collections.map((view) => ({
-      kind: "project" as const,
-      project: toProjectCard(view),
-      createdAt: view.record.createdAt,
-    })),
-  ];
-  return latest
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
-    .slice(0, limit);
 }
 
 /** The network's size, for the landing page: each kind counted up to MAX_COUNTED. */

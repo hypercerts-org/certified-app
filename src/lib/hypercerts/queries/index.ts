@@ -106,6 +106,12 @@ export {
   type TimelineOn,
 } from "./timeline";
 export {
+  getWorkspaceTrail,
+  type TrailLink,
+  type WorkspaceTrailItem,
+  type WorkspaceTrailKind,
+} from "./workspace-trail";
+export {
   activityIndexed,
   type Count,
   getActivityContributors,
@@ -120,7 +126,6 @@ export {
   getRecordCounts,
   getWork,
   listActivitiesPage,
-  listLatestRecords,
   listOwnActivities,
   listProjectActivitiesPage,
   listProjectsPage,

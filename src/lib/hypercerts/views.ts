@@ -113,11 +113,6 @@ export type ProjectCard = {
   imageUrl: string | null;
 };
 
-/** One of an account's latest records (its workspace's Latest), with when it was created, for ordering. */
-export type LatestRecord =
-  | { kind: "activity"; activity: ActivityCard; createdAt: string }
-  | { kind: "project"; project: ProjectCard; createdAt: string };
-
 export interface ProjectDetail extends ProjectCard {
   /** Its long description, as rich text (rich-text). */
   description: RichText | null;
@@ -1139,7 +1134,7 @@ const numberFormat = new Intl.NumberFormat("en", { maximumFractionDigits: 6 });
 
 /** "items_described", "forest-area" → "Items described", "Forest area". */
 /** A numeric string grouped for reading ("1250.5" → "1,250.5"); anything else as written. */
-function formatValue(value: string): string {
+export function formatValue(value: string): string {
   const text = value.trim();
   return /^-?\d+(\.\d+)?$/.test(text) ? numberFormat.format(Number(text)) : text;
 }
