@@ -5,6 +5,11 @@ import { app, org } from "@hypercerts-org/api";
 import { cacheTag } from "next/cache";
 import { tags } from "../cache";
 import {
+  type CheckedMembership,
+  evaluateMemberships,
+  MEMBERSHIP_BADGE_TYPE,
+} from "../membership-awards";
+import {
   type ActorCard,
   awardSubject,
   type BadgeCard,
@@ -16,6 +21,7 @@ import {
   PLAIN_ENDORSEMENT,
   type ProjectCard,
   sortBadges,
+  toActorCard,
   toBadgeCard,
   toBadgeDetail,
   toEndorsementCard,
@@ -40,8 +46,9 @@ import { resolveRecordTitles } from "./work";
 // Badges
 //
 // Every badge awarded to an account, apart from the ones a profile shows as
-// endorsements (views.ts, toBadgeCard): accepted by the recipient, or still
-// awaiting its response. Rejected ones never show.
+// endorsements (views.ts, toBadgeCard) and memberships (getMemberOf):
+// accepted by the recipient, or still awaiting its response. Rejected ones
+// never show.
 
 /** Pages of awards read per response, a hundred each. */
 const BADGE_PAGES = 3;
@@ -67,6 +74,7 @@ async function cachedBadgeCards(did: string, response: "accepted" | "unanswered"
       read(),
     );
     for (const award of out.badgeAwards) {
+      if (award.badge?.record.badgeType === MEMBERSHIP_BADGE_TYPE) continue;
       const card = toBadgeCard(award, now, withRejected ? { withRejected: true } : undefined);
       if (card) cards.push(card);
     }
@@ -121,6 +129,81 @@ export async function getRejectedBadges(did: string): Promise<BadgeCard[]> {
 
   const { cards } = await cachedBadgeCards(did, "rejected");
   return sortBadges(await withHandlesIn(cards, "issuer"));
+}
+
+// Memberships
+//
+// The organizations that list an account as a member: membership awards,
+// judged by membership-awards.ts. Public data; whom a page asks about the
+// pending ones is the page's decision.
+
+/** An organization that lists an account as a member. */
+export type MemberOf = {
+  /** The membership award, which the account's answer refers to. */
+  awardUri: string;
+  /** Its definition, whose page an answer refreshes. */
+  badgeUri: string;
+  organization: ActorCard;
+  /** The award's note, as the organization wrote it: display text only. */
+  role: string | null;
+};
+
+/**
+ * Every award to `did` under a membership definition, with the responses the
+ * API joined to them. The one place that knows what @hypercerts-org/api 0.6.0
+ * answers: listBadgeAwards filters by subject and badge type, but joins each
+ * award to the definition version and the responses that pin its exact CID,
+ * and to one response at most. So once an organization edits a definition its
+ * awards drop out, and once it edits an award (the role) the account's answer
+ * no longer counts. Nor can it leave out awards that aren't self-issued or
+ * whose author the definition doesn't allow, so those take room in the pages
+ * read here. The rules (membership-awards.ts) don't depend on any of it.
+ */
+async function membershipRecords(did: string) {
+  const awards: BadgeAwardView[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < BADGE_PAGES; page++) {
+    const out = await api.call(
+      app.certified.badge.listBadgeAwards,
+      { subjects: [did], badgeTypes: [MEMBERSHIP_BADGE_TYPE], limit: 100, cursor },
+      read(),
+    );
+    awards.push(...out.badgeAwards);
+    cursor = out.cursor;
+    if (!cursor) break;
+  }
+  return { awards, responses: awards.flatMap((award) => award.recipientResponse ?? []) };
+}
+
+/**
+ * The organizations that list `did` as a member: those it accepted (`shown`,
+ * on its profile) and those it hasn't answered (`pending`, to ask it alone),
+ * each organization once, newest first.
+ */
+export async function getMemberOf(
+  did: string,
+): Promise<{ shown: MemberOf[]; pending: MemberOf[] }> {
+  "use cache";
+  publicData(tags.badges(did));
+
+  const { awards, responses } = await membershipRecords(did);
+  const { shown, pending } = evaluateMemberships({
+    account: did,
+    awards,
+    responses,
+    now: Date.now(),
+  });
+  const toMemberOf = ({ award, role }: CheckedMembership<BadgeAwardView>): MemberOf => ({
+    awardUri: award.uri,
+    badgeUri: award.record.badge.uri,
+    organization: toActorCard(award.author),
+    role,
+  });
+  const [shownCards, pendingCards] = await Promise.all([
+    withHandlesIn(shown.map(toMemberOf), "organization"),
+    withHandlesIn(pending.map(toMemberOf), "organization"),
+  ]);
+  return { shown: shownCards, pending: pendingCards };
 }
 
 async function recordBadgeCards(uri: string): Promise<BadgeCard[]> {

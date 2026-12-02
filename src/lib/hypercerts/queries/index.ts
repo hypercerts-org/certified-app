@@ -30,6 +30,7 @@ export {
   getIssuedBadgeCount,
   getIssuedBadges,
   getIssuerBadgesForSubject,
+  getMemberOf,
   getProjectBadgeCount,
   getProjectBadges,
   getRecordBadgeCount,
@@ -41,6 +42,7 @@ export {
   getYourBadges,
   type IssuedBadge,
   listBadgeHolders,
+  type MemberOf,
   type ProjectBadge,
 } from "./badges";
 export { getCommentCounts, listComments } from "./comments";
