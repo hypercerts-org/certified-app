@@ -260,13 +260,25 @@ export async function addGroupMember(
   return cgsCall(session, app.certified.group.member.add, { repo: groupDid, memberDid, role });
 }
 
-/** Removes `memberDid` from group `groupDid` (requires admin or owner). */
+/**
+ * Removes `memberDid` from group `groupDid` (requires admin or owner). Their
+ * membership record in the group's account is ended and stays, listing them
+ * as a past member; with `eraseHistory` (admin or owner) every membership
+ * record of theirs is deleted instead. CGS does either in the background,
+ * after it answers.
+ */
 export async function removeGroupMember(
   session: OAuthSession,
   groupDid: l.DidString,
   memberDid: l.DidString,
+  { eraseHistory = false }: { eraseHistory?: boolean } = {},
 ) {
-  await cgsCall(session, app.certified.group.member.remove, { repo: groupDid, memberDid });
+  await cgsCall(session, app.certified.group.member.remove, {
+    repo: groupDid,
+    memberDid,
+    // Only when asked, so a plain removal reads the same to any CGS.
+    ...(eraseHistory && { eraseHistory: true }),
+  });
 }
 
 /** Changes `memberDid`'s role in group `groupDid` (owner only). */

@@ -231,6 +231,25 @@ describe("CGS calls", () => {
       ]);
     });
 
+    it("asks CGS to erase a member's history only when told to", async () => {
+      vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+        requests.push(new Request(input, init));
+        return Response.json({});
+      });
+
+      const { session, minted } = fakeSession();
+      await removeGroupMember(session, org, memberOf);
+      await removeGroupMember(session, org, memberOf, { eraseHistory: true });
+      expect(await Promise.all(requests.map((r) => r.json()))).toEqual([
+        { repo: org, memberDid: memberOf },
+        { repo: org, memberDid: memberOf, eraseHistory: true },
+      ]);
+      expect(minted.map((url) => url.searchParams.get("lxm"))).toEqual([
+        "app.certified.group.member.remove",
+        "app.certified.group.member.remove",
+      ]);
+    });
+
     it("caches group members for display and refreshes after forgetGroupMembers", async () => {
       vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
         requests.push(new Request(input, init));

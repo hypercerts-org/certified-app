@@ -50,6 +50,14 @@ vi.mock("@/lib/hypercerts/resolve-target", () => ({
 }));
 
 const { createGroup, addMember, removeMember, changeMemberRole } = await import("./group-actions");
+const { XrpcResponseError } = await import("@atproto/lex");
+
+/** CGS's answer with this status and error name. */
+const cgsError = (status: number, error: string) =>
+  new XrpcResponseError({} as never, new Response(null, { status }), {
+    encoding: "application/json",
+    body: { error, message: error },
+  });
 
 const USER = "did:plc:user11111111111111111111";
 const ORG = "did:plc:org111111111111111111111";
@@ -149,7 +157,32 @@ describe("group member management", () => {
     expect(mocks.setGroupMemberRole).toHaveBeenCalledWith(FAKE_SESSION, ORG, MEMBER, "member");
 
     expect(await removeMember(ORG, MEMBER)).toEqual({ ok: true });
-    expect(mocks.removeGroupMember).toHaveBeenCalledWith(FAKE_SESSION, ORG, MEMBER);
+    expect(mocks.removeGroupMember).toHaveBeenCalledWith(FAKE_SESSION, ORG, MEMBER, {
+      eraseHistory: false,
+    });
+  });
+
+  it("erases a member's history only when asked to, with a boolean", async () => {
+    expect(await removeMember(ORG, MEMBER, { eraseHistory: true })).toEqual({ ok: true });
+    expect(mocks.removeGroupMember).toHaveBeenCalledWith(FAKE_SESSION, ORG, MEMBER, {
+      eraseHistory: true,
+    });
+
+    // From the browser: anything but a boolean is refused before CGS is called.
+    mocks.removeGroupMember.mockClear();
+    for (const eraseHistory of ["true", 1, null]) {
+      expect(
+        await removeMember(ORG, MEMBER, { eraseHistory } as unknown as { eraseHistory: boolean }),
+      ).toMatchObject({ ok: false });
+    }
+    expect(mocks.removeGroupMember).not.toHaveBeenCalled();
+  });
+
+  it("says who may erase history when CGS refuses it", async () => {
+    mocks.removeGroupMember.mockRejectedValueOnce(cgsError(403, "Forbidden"));
+    const result = await removeMember(ORG, MEMBER, { eraseHistory: true });
+    expect(result).toMatchObject({ ok: false });
+    expect(result.ok === false && result.message).toMatch(/only the owner can erase an admin/);
   });
 
   it("refuses adding a group as its own member", async () => {

@@ -242,25 +242,41 @@ export async function addMember(
   );
 }
 
-/** Removes `memberDid` from group `groupDid` on CGS (admin or owner). */
+/**
+ * Removes `memberDid` from group `groupDid` on CGS (admin or owner). By
+ * default the group's public records keep them as a past member; with
+ * `eraseHistory` CGS deletes every membership record of theirs instead.
+ */
 export async function removeMember(
   groupDid: string,
   memberDid: string,
+  options?: { eraseHistory?: boolean },
 ): Promise<MemberActionResult> {
-  if (typeof memberDid !== "string" || !isDid(memberDid)) {
+  // From the browser: only a real `true` erases.
+  const erase = options?.eraseHistory;
+  if (
+    typeof memberDid !== "string" ||
+    !isDid(memberDid) ||
+    (erase !== undefined && typeof erase !== "boolean")
+  ) {
     return { ok: false, message: "Invalid member or group." };
   }
+  const eraseHistory = erase === true;
   return runGroupAction(
     groupDid,
     "Invalid member or group.",
-    "Couldn't remove that member right now. Please try again.",
+    eraseHistory
+      ? "Couldn't remove that member and erase their history right now. Please try again."
+      : "Couldn't remove that member right now. Please try again.",
     {
       CannotRemoveOwner: "The group's owner can't be removed.",
       MemberNotFound: "That account is no longer a member.",
-      Forbidden: "Only admins and owners can remove members.",
+      Forbidden: eraseHistory
+        ? "Only admins and the owner can erase membership history, and only the owner can erase an admin's."
+        : "Only admins and owners can remove members.",
     },
     async (session, group) => {
-      await removeGroupMember(session, group, memberDid as l.DidString);
+      await removeGroupMember(session, group, memberDid as l.DidString, { eraseHistory });
       await invalidateGroupCaches(group, [memberDid]);
       return { ok: true };
     },

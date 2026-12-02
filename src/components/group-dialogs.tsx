@@ -2,7 +2,7 @@
 
 // Workspace group controls: creating a new group on CGS (with one-time
 // recovery password handoff) and managing an organization's members (add,
-// remove, change role).
+// remove, remove and erase their membership history, change role).
 
 import {
   Banner,
@@ -380,7 +380,13 @@ export function AddMemberDialog({ groupDid }: { groupDid: string }) {
   );
 }
 
-/** Role switch (owner) and Remove (admin/owner) controls for a non-owner group member. */
+/**
+ * Role switch (owner) and Remove (admin/owner) controls for a non-owner group
+ * member. Removing keeps them in the group's public records as a past member;
+ * erasing that history is a second, deliberate step of the same dialog. Only
+ * admins and the owner may remove someone here, and only they may erase, so
+ * the two show together.
+ */
 export function MemberActions({
   groupDid,
   memberDid,
@@ -397,7 +403,8 @@ export function MemberActions({
   canRemove: boolean;
 }) {
   const queryClient = useQueryClient();
-  const [confirming, setConfirming] = useState(false);
+  // Which removal the dialog asks to confirm, when open.
+  const [confirming, setConfirming] = useState<"remove" | "erase" | null>(null);
   const [pending, startTransition] = useTransition();
 
   if (!canChangeRole && !canRemove) return null;
@@ -422,20 +429,27 @@ export function MemberActions({
     });
   };
 
-  const confirmRemove = () => {
+  const confirmRemove = (eraseHistory: boolean) => {
     if (pending) return;
     startTransition(async () => {
-      const result = await groupActions.removeMember(groupDid, memberDid).catch(() => ({
-        ok: false as const,
-        message: "We couldn't confirm removing the member. Reload to check.",
-      }));
+      const result = await groupActions
+        .removeMember(groupDid, memberDid, { eraseHistory })
+        .catch(() => ({
+          ok: false as const,
+          message: "We couldn't confirm removing the member. Reload to check.",
+        }));
       if (!result.ok) {
         toast.error(result.message);
         return;
       }
-      setConfirming(false);
+      setConfirming(null);
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
-      toast(`Removed ${memberName}`);
+      // The group service deletes the records after it answers.
+      toast(
+        eraseHistory
+          ? `Removed ${memberName}. Their membership records are being deleted.`
+          : `Removed ${memberName}`,
+      );
     });
   };
 
@@ -447,21 +461,51 @@ export function MemberActions({
         </Button>
       )}
       {canRemove && (
-        <Button variant="ghost" size="sm" disabled={pending} onClick={() => setConfirming(true)}>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={pending}
+          onClick={() => setConfirming("remove")}
+        >
           Remove
         </Button>
       )}
       <ConfirmDialog
-        open={confirming}
-        onClose={() => setConfirming(false)}
+        open={confirming === "remove"}
+        onClose={() => setConfirming(null)}
         title={`Remove ${memberName}?`}
         confirmLabel="Remove"
         loading={pending}
-        onConfirm={confirmRemove}
+        onConfirm={() => confirmRemove(false)}
       >
         <Text>
           {memberName} will no longer be able to act or publish on behalf of this group. Records
           they already published stay.
+        </Text>
+        <Text>
+          If the group published their membership, its public records keep them as a past member,
+          with the date their membership ended.
+        </Text>
+        <Button variant="ghost" size="sm" disabled={pending} onClick={() => setConfirming("erase")}>
+          Remove and erase history…
+        </Button>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={confirming === "erase"}
+        onClose={() => setConfirming(null)}
+        title={`Remove ${memberName} and erase their history?`}
+        confirmLabel="Remove and erase history"
+        loading={pending}
+        onConfirm={() => confirmRemove(true)}
+      >
+        <Text>
+          This deletes every public record of {memberName}&apos;s membership from the group&apos;s
+          account, earlier memberships included, so the group no longer lists them, not even as a
+          past member.
+        </Text>
+        <Text>
+          Copies made elsewhere, by relays, indexers or archives, may remain. This can&apos;t be
+          undone.
         </Text>
       </ConfirmDialog>
     </span>
