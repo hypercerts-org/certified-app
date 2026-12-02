@@ -22,8 +22,8 @@
 // repository. A response belongs to an award by the award's URI alone, never
 // its CID, so an organization can edit an award (the role) without losing the
 // answer. Only responses the account wrote count, and its latest wins.
-// Accepted shows; rejected hides; no answer yet is pending, which only the
-// account itself is asked about.
+// Accepted shows; no answer yet is pending; rejected is hidden. Only the
+// account itself sees the last two, to answer or change its answer.
 
 export const MEMBERSHIP_BADGE_TYPE = "membership";
 
@@ -57,11 +57,14 @@ export type MembershipResponse = {
 /** An award that passed the rules; the organization is the repository it lives in. */
 export type CheckedMembership<A> = { award: A; organization: string; role: string | null };
 
+/** Each list newest first, each organization in one list at most. */
 export type MembershipVerdict<A> = {
-  /** Accepted: each organization once, with its newest accepted award; newest first. */
+  /** Accepted: the organization's newest accepted award. */
   shown: CheckedMembership<A>[];
-  /** Not answered yet, for the account alone: one per organization not shown; newest first. */
+  /** For the account alone: the organization's newest award, not answered yet. */
   pending: CheckedMembership<A>[];
+  /** For the account alone: the organization's newest award, rejected. */
+  hidden: CheckedMembership<A>[];
 };
 
 type Answer = "accepted" | "rejected" | null;
@@ -142,8 +145,8 @@ function answers(account: string, responses: readonly MembershipResponse[]): Map
 }
 
 /**
- * Sorts an account's membership awards into what its profile shows and what
- * the account alone is asked about. See the rules above.
+ * Sorts an account's membership awards into what its profile shows, and what
+ * the account alone is asked about or has hidden. See the rules above.
  */
 export function evaluateMemberships<A extends MembershipAward>({
   account,
@@ -173,14 +176,20 @@ export function evaluateMemberships<A extends MembershipAward>({
 
   const shown: CheckedMembership<A>[] = [];
   const pending: CheckedMembership<A>[] = [];
+  const hidden: CheckedMembership<A>[] = [];
   for (const list of byOrganization.values()) {
     const accepted = list.find(({ answer }) => answer === "accepted");
-    // Asked only about the organization's newest award: once that is answered
-    // either way, an older unanswered one isn't asked again.
+    // Otherwise the organization's newest award decides: once that is
+    // answered, an older unanswered one isn't asked about again.
     if (accepted) shown.push(accepted.checked);
     else if (list[0].answer === null) pending.push(list[0].checked);
+    else hidden.push(list[0].checked);
   }
   const byAward = (a: CheckedMembership<A>, b: CheckedMembership<A>) =>
     newestFirst(a.award, b.award);
-  return { shown: shown.sort(byAward), pending: pending.sort(byAward) };
+  return {
+    shown: shown.sort(byAward),
+    pending: pending.sort(byAward),
+    hidden: hidden.sort(byAward),
+  };
 }

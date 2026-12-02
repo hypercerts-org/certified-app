@@ -70,21 +70,31 @@ function response(
 }
 
 function evaluate(awards: MembershipAward[], responses: MembershipResponse[] = []) {
-  const { shown, pending } = evaluateMemberships({ account: PERSON, awards, responses, now: NOW });
+  const { shown, pending, hidden } = evaluateMemberships({
+    account: PERSON,
+    awards,
+    responses,
+    now: NOW,
+  });
   return {
     shown: shown.map((m) => ({ uri: m.award.uri, organization: m.organization, role: m.role })),
     pending: pending.map((m) => m.award.uri),
+    hidden: hidden.map((m) => m.award.uri),
   };
 }
 
-/** Accepted: whether the award shows. Unanswered: whether the person is asked. */
-function verdict(target: MembershipAward, extra: MembershipResponse[] = []) {
-  const accepted = evaluate([target], [response(target.uri, "accepted"), ...extra]);
-  const unanswered = evaluate([target]);
-  return { shown: accepted.shown.length > 0, asked: unanswered.pending.length > 0 };
+/** Whether the award shows once accepted, is asked about, and can be shown again once rejected. */
+function verdict(target: MembershipAward) {
+  const accepted = evaluate([target], [response(target.uri, "accepted")]);
+  const rejected = evaluate([target], [response(target.uri, "rejected")]);
+  return {
+    shown: accepted.shown.length > 0,
+    asked: evaluate([target]).pending.length > 0,
+    hidden: rejected.hidden.length > 0,
+  };
 }
 
-const NEITHER = { shown: false, asked: false };
+const NEITHER = { shown: false, asked: false, hidden: false };
 
 describe("a membership that holds", () => {
   it("shows once accepted, with the organization and its role", () => {
@@ -96,12 +106,16 @@ describe("a membership that holds", () => {
 
   it("is only asked about until the person answers", () => {
     const a = award();
-    expect(evaluate([a])).toEqual({ shown: [], pending: [a.uri] });
+    expect(evaluate([a])).toEqual({ shown: [], pending: [a.uri], hidden: [] });
   });
 
-  it("stays off the profile once rejected, and isn't asked again", () => {
+  it("stays off the profile once rejected, and isn't asked again: it is hidden", () => {
     const a = award();
-    expect(evaluate([a], [response(a.uri, "rejected")])).toEqual({ shown: [], pending: [] });
+    expect(evaluate([a], [response(a.uri, "rejected")])).toEqual({
+      shown: [],
+      pending: [],
+      hidden: [a.uri],
+    });
   });
 
   it("shows no role when the note is empty", () => {
@@ -121,7 +135,11 @@ describe("who may say someone is a member", () => {
     };
     expect(verdict(award({ repo: STRANGER, definition: allowedBoth }))).toEqual(NEITHER);
     // The same definition, self-issued, holds.
-    expect(verdict(award({ definition: allowedBoth }))).toEqual({ shown: true, asked: true });
+    expect(verdict(award({ definition: allowedBoth }))).toEqual({
+      shown: true,
+      asked: true,
+      hidden: true,
+    });
   });
 
   it("enforces allowedIssuers: a definition without the list allows nobody", () => {
@@ -211,7 +229,7 @@ describe("the person's answer", () => {
   it("counts only responses in the person's own repository", () => {
     const a = award();
     const forged = response(a.uri, "accepted", { repo: STRANGER });
-    expect(evaluate([a], [forged])).toEqual({ shown: [], pending: [a.uri] });
+    expect(evaluate([a], [forged])).toEqual({ shown: [], pending: [a.uri], hidden: [] });
   });
 
   it("matches a response to the award by URI, even when it pinned an older CID", () => {
@@ -223,7 +241,7 @@ describe("the person's answer", () => {
   it("ignores responses to other awards", () => {
     const a = award();
     const other = response(`at://${ORG}/app.certified.badge.award/other`, "accepted");
-    expect(evaluate([a], [other])).toEqual({ shown: [], pending: [a.uri] });
+    expect(evaluate([a], [other])).toEqual({ shown: [], pending: [a.uri], hidden: [] });
   });
 
   it("goes by the latest response: accepted, then rejected, hides it", () => {
@@ -232,7 +250,7 @@ describe("the person's answer", () => {
       response(a.uri, "accepted", { rkey: "r1", createdAt: "2026-06-02T00:00:00Z" }),
       response(a.uri, "rejected", { rkey: "r2", createdAt: "2026-07-01T00:00:00Z" }),
     ];
-    expect(evaluate([a], answers)).toEqual({ shown: [], pending: [] });
+    expect(evaluate([a], answers)).toEqual({ shown: [], pending: [], hidden: [a.uri] });
   });
 
   it("goes by the latest response: rejected, then accepted, shows it", () => {
@@ -256,7 +274,11 @@ describe("the person's answer", () => {
 
   it("ignores an answer it doesn't know, so the person is still asked", () => {
     const a = award();
-    expect(evaluate([a], [response(a.uri, "maybe")])).toEqual({ shown: [], pending: [a.uri] });
+    expect(evaluate([a], [response(a.uri, "maybe")])).toEqual({
+      shown: [],
+      pending: [a.uri],
+      hidden: [],
+    });
   });
 });
 
@@ -287,8 +309,14 @@ describe("several awards", () => {
   it("asks about a newer award after an older one was declined, but not the other way round", () => {
     const old = award({ rkey: "a1" });
     const recent = award({ rkey: "a2", record: { createdAt: "2026-09-01T00:00:00Z" } });
-    expect(evaluate([old, recent], [response(old.uri, "rejected")]).pending).toEqual([recent.uri]);
-    expect(evaluate([old, recent], [response(recent.uri, "rejected")]).pending).toEqual([]);
+    expect(evaluate([old, recent], [response(old.uri, "rejected")])).toMatchObject({
+      pending: [recent.uri],
+      hidden: [],
+    });
+    expect(evaluate([old, recent], [response(recent.uri, "rejected")])).toMatchObject({
+      pending: [],
+      hidden: [recent.uri],
+    });
   });
 
   it("keeps organizations apart, newest first", () => {

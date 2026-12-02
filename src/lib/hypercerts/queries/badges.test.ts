@@ -95,7 +95,7 @@ describe("getMemberOf", () => {
       ],
     } as never);
 
-    const { shown, pending } = await getMemberOf(PERSON);
+    const { shown, pending, hidden } = await getMemberOf(PERSON);
 
     expect(call.mock.calls[0][1]).toMatchObject({
       subjects: [PERSON],
@@ -114,6 +114,7 @@ describe("getMemberOf", () => {
       },
     ]);
     expect(pending.map((m) => m.organization.did)).toEqual(["did:plc:asking"]);
+    expect(hidden.map((m) => m.organization.did)).toEqual(["did:plc:declined"]);
   });
 });
 
