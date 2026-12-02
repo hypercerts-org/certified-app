@@ -10,6 +10,7 @@ import type { app, org } from "@hypercerts-org/api";
 import { humanize } from "@/lib/format";
 import { type RichText, richTextOf } from "@/lib/rich-text";
 import { safeUrl } from "@/lib/safe-url";
+import { MEMBERSHIP_BADGE_TYPE } from "./membership-awards";
 
 export { safeUrl };
 
@@ -685,6 +686,8 @@ export type BadgeDetail = {
   issuer: ActorCard;
   /** Who may award it, when the definition says (allowedIssuers); empty: anyone. */
   allowedIssuers: string[];
+  /** A membership: whom it lists shows only once they accept (membership-awards.ts). */
+  membership: boolean;
 };
 
 export function toBadgeDetail(view: BadgeDefinitionView): BadgeDetail | null {
@@ -703,6 +706,7 @@ export function toBadgeDetail(view: BadgeDefinitionView): BadgeDetail | null {
     allowedIssuers: (definition.allowedIssuers ?? []).flatMap(
       (issuer) => asString(asRecord(issuer)?.did) ?? [],
     ),
+    membership: definition.badgeType === MEMBERSHIP_BADGE_TYPE,
   };
 }
 

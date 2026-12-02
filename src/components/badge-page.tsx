@@ -48,6 +48,8 @@ export async function badgeFrom(params: BadgeParams) {
  */
 export async function BadgePage({ params, which }: { params: BadgeParams; which: Which }) {
   const { badge, base } = await badgeFrom(params);
+  // A membership lists only those who accepted it (membership-awards.ts).
+  if (which === "awaiting" && badge.membership) notFound();
   return (
     <>
       <header className="badge-hero">
@@ -74,14 +76,18 @@ export async function BadgePage({ params, which }: { params: BadgeParams; which:
   );
 }
 
-/** Who holds the badge, by their response: Accepted, or Awaiting response. */
+/**
+ * Who holds the badge, by their response: Accepted, or Awaiting response. A
+ * membership has no Awaiting response: whom an organization lists shows once
+ * they accept.
+ */
 async function Holders({ badge, base, which }: { badge: BadgeDetail; base: string; which: Which }) {
   await connection(); // per visit: not in the cached page
   const activeResponse = which === "accepted" ? "accepted" : "unanswered";
   const otherResponse = which === "accepted" ? "unanswered" : "accepted";
   const [shown, otherTotal] = await Promise.all([
     listBadgeHolders(badge.uri, activeResponse, badge.allowedIssuers),
-    getBadgeHolderCount(badge.uri, otherResponse, badge.allowedIssuers),
+    badge.membership ? 0 : getBadgeHolderCount(badge.uri, otherResponse, badge.allowedIssuers),
   ]);
   const acceptedTotal = which === "accepted" ? shown.total : otherTotal;
   const awaitingTotal = which === "accepted" ? otherTotal : shown.total;
@@ -93,7 +99,15 @@ async function Holders({ badge, base, which }: { badge: BadgeDetail; base: strin
         variant="segmented"
         tabs={[
           { label: "Accepted", href: base, count: count(acceptedTotal) },
-          { label: "Awaiting response", href: `${base}/awaiting`, count: count(awaitingTotal) },
+          ...(badge.membership
+            ? []
+            : [
+                {
+                  label: "Awaiting response",
+                  href: `${base}/awaiting`,
+                  count: count(awaitingTotal),
+                },
+              ]),
         ]}
       />
       <BadgeHolderList

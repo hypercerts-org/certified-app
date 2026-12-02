@@ -3,6 +3,7 @@ import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
 import { tags } from "../cache";
+import { isMembershipAward } from "../membership-awards";
 import {
   type ActivityCard,
   type ActorCard,
@@ -130,14 +131,16 @@ async function feedSourcePage(
         read(),
       );
       return {
-        events: out.badgeAwards.map((award): FeedEvent => {
+        events: out.badgeAwards.flatMap((award): FeedEvent[] => {
+          // Whom an organization lists as a member shows once they accept.
+          if (isMembershipAward(award) && award.responseStatus !== "accepted") return [];
           const base = { key: award.uri, time: timeOf(award.record.createdAt) };
           const subject = awardSubject(award.record.subject);
           if (isEndorsement(award)) {
             const card = toEndorsementCard(award);
-            return { ...base, kind: "endorsed", subject, badge: card.badge, note: card.note };
+            return [{ ...base, kind: "endorsed", subject, badge: card.badge, note: card.note }];
           }
-          return { ...base, kind: "awarded", badge: badgeLink(award), recipient: subject };
+          return [{ ...base, kind: "awarded", badge: badgeLink(award), recipient: subject }];
         }),
         cursor: out.cursor ?? null,
       };
@@ -151,6 +154,8 @@ async function feedSourcePage(
       const now = Date.now();
       return {
         events: out.badgeAwards.flatMap((award): FeedEvent[] => {
+          // A membership has its own section on the Overview (profile-memberships.tsx).
+          if (isMembershipAward(award)) return [];
           const base = { key: award.uri, time: timeOf(award.record.createdAt) };
           if (isEndorsement(award)) {
             const card = toEndorsementCard(award);

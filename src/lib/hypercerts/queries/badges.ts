@@ -7,6 +7,7 @@ import { tags } from "../cache";
 import {
   type CheckedMembership,
   evaluateMemberships,
+  isMembershipAward,
   MEMBERSHIP_BADGE_TYPE,
 } from "../membership-awards";
 import {
@@ -74,7 +75,7 @@ async function cachedBadgeCards(did: string, response: "accepted" | "unanswered"
       read(),
     );
     for (const award of out.badgeAwards) {
-      if (award.badge?.record.badgeType === MEMBERSHIP_BADGE_TYPE) continue;
+      if (isMembershipAward(award)) continue;
       const card = toBadgeCard(award, now, withRejected ? { withRejected: true } : undefined);
       if (card) cards.push(card);
     }
@@ -424,7 +425,7 @@ export async function getAwardedBadgeCount(did: string): Promise<number> {
 
 /** A badge an account defined, with how many hold it. */
 export type IssuedBadge = BadgeDetail & {
-  /** Awards accepted or awaiting a response (not rejected). */
+  /** Awards accepted or awaiting a response (not rejected); a membership's only accepted. */
   holders: number;
 };
 
@@ -490,7 +491,7 @@ export async function getIssuedBadges(
             ...(badge.allowedIssuers.length > 0 && {
               authors: badge.allowedIssuers as Did[],
             }),
-            responses: ["accepted", "unanswered"],
+            responses: badge.membership ? ["accepted"] : ["accepted", "unanswered"],
             limit: 1,
             includeTotal: true,
           },

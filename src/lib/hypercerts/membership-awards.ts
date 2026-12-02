@@ -32,6 +32,11 @@ const DEFINITION = "app.certified.badge.definition";
 const RESPONSE = "app.certified.badge.response";
 const ACCOUNT_SUBJECT = "app.certified.defs#did";
 
+/** Whether an award is under a membership definition, as far as the API joined one. */
+export const isMembershipAward = (award: {
+  badge?: { record: { badgeType?: unknown } } | null;
+}): boolean => award.badge?.record.badgeType === MEMBERSHIP_BADGE_TYPE;
+
 /** What the rules read of an award, as `listBadgeAwards` returns it. */
 export type MembershipAward = {
   uri: string;

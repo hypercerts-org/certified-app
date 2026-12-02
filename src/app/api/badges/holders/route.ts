@@ -19,6 +19,10 @@ export async function GET(request: NextRequest) {
     // The definition says who may issue it: the same filter as the page's.
     const badge = await getBadge(uri);
     if (!badge) return Response.json({ error: "BadgeNotFound" }, { status: 404 });
+    // A membership lists only those who accepted it, as its page does.
+    if (badge.membership && response !== "accepted") {
+      return Response.json({ error: "InvalidResponse" }, { status: 400 });
+    }
     const page = await listBadgeHolders(
       uri,
       response,
