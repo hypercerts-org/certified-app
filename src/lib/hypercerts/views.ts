@@ -606,14 +606,28 @@ export const PLAIN_ENDORSEMENT = "Endorsement";
 export const ENDORSEMENT_BADGE_TYPE = "endorsement";
 
 /**
- * A definition's allowedIssuers as DIDs, or undefined when it has no list:
- * then anyone may issue it (the lexicon). A list names only the DIDs in it,
- * so an empty one, one that isn't a list, or entries without a DID name no one.
+ * A definition's allowedIssuers as DIDs, or undefined when it has no list.
+ * A list gives only the DIDs in it, so one that isn't a list, or entries
+ * without a DID, give none. What that means: permittedIssuers.
  */
 export function allowedIssuerDids(value: unknown): string[] | undefined {
   if (value === undefined) return undefined;
   if (!Array.isArray(value)) return [];
   return value.flatMap((issuer) => asString(asRecord(issuer)?.did) ?? []);
+}
+
+/**
+ * Who may issue a badge with these allowedIssuers (allowedIssuerDids): null
+ * for anyone, else only those named. Without the list, anyone. An empty list
+ * names no one for a membership (the lexicon, hypercerts-lexicon#287) and
+ * anyone for other badges.
+ */
+export function permittedIssuers(
+  allowed: string[] | undefined,
+  membership: boolean,
+): string[] | null {
+  if (allowed === undefined) return null;
+  return allowed.length > 0 || membership ? allowed : null;
 }
 
 /**
@@ -635,8 +649,11 @@ export function toBadgeCard(
   const title = asString(definition.title)?.trim();
   if (!title) return null;
   if (definition.badgeType === ENDORSEMENT_BADGE_TYPE && title === PLAIN_ENDORSEMENT) return null;
-  const allowed = allowedIssuerDids(definition.allowedIssuers);
-  if (allowed && !allowed.includes(award.author.did)) return null;
+  const issuers = permittedIssuers(
+    allowedIssuerDids(definition.allowedIssuers),
+    definition.badgeType === MEMBERSHIP_BADGE_TYPE,
+  );
+  if (issuers && !issuers.includes(award.author.did)) return null;
 
   const until = asString(award.record.validUntil);
   const untilTime = until ? new Date(until).getTime() : Number.NaN;
@@ -693,7 +710,10 @@ export type BadgeDetail = {
   iconUrl: string | null;
   /** The account that defined it. */
   issuer: ActorCard;
-  /** Who may award it (allowedIssuerDids): undefined for anyone, else only those named. */
+  /**
+   * Its allowedIssuers (allowedIssuerDids), undefined when it has none; what
+   * an empty list means depends on whether it is a membership (permittedIssuers).
+   */
   allowedIssuers?: string[];
   /** A membership: whom it lists shows only once they accept (membership-awards.ts). */
   membership: boolean;

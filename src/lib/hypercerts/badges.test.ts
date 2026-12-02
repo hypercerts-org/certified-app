@@ -68,11 +68,21 @@ describe("toBadgeCard", () => {
     expect(toBadgeCard(award({ allowedIssuers: [{ did: ISSUER }] }), NOW)).not.toBeNull();
   });
 
-  it("reads allowedIssuers as the badge's page does: a list names only the DIDs in it", () => {
-    expect(toBadgeCard(award({}), NOW)).not.toBeNull(); // no list: anyone
-    for (const allowedIssuers of [[], [{}], [{ did: 42 }], "did:plc:issuer", { did: ISSUER }]) {
-      expect(toBadgeCard(award({ allowedIssuers }), NOW)).toBeNull();
+  it("reads an empty allowedIssuers as anyone, as the badge's page does, and never throws", () => {
+    for (const allowedIssuers of [undefined, [], [{}], [{ did: 42 }], "did:plc:issuer", {}]) {
+      expect(toBadgeCard(award({ allowedIssuers }), NOW)).not.toBeNull();
     }
+  });
+
+  it("reads a membership's empty allowedIssuers as no one (hypercerts-lexicon#287)", () => {
+    const membership = { badgeType: "membership" };
+    for (const allowedIssuers of [[], [{}], "did:plc:issuer"]) {
+      expect(toBadgeCard(award({ ...membership, allowedIssuers }), NOW)).toBeNull();
+    }
+    expect(toBadgeCard(award({ ...membership }), NOW)).not.toBeNull();
+    expect(
+      toBadgeCard(award({ ...membership, allowedIssuers: [{ did: ISSUER }] }), NOW),
+    ).not.toBeNull();
   });
 
   it("marks a badge past its validity as expired", () => {

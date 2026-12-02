@@ -4,6 +4,7 @@ import {
   holderQuery,
   imageUrl,
   locationBlobCid,
+  permittedIssuers,
   plainLocation,
   safeUrl,
   toActorCard,
@@ -166,5 +167,23 @@ describe("toBadgeDetail and holderQuery", () => {
       uri: "at://did:plc:org/app.certified.badge.definition/2222222222222",
       membership: true,
     });
+  });
+});
+
+describe("permittedIssuers", () => {
+  it("is anyone without the list, for any badge", () => {
+    expect(permittedIssuers(undefined, false)).toBeNull();
+    expect(permittedIssuers(undefined, true)).toBeNull();
+  });
+
+  it("is those named in a list, for any badge", () => {
+    expect(permittedIssuers(["did:plc:a"], false)).toEqual(["did:plc:a"]);
+    expect(permittedIssuers(["did:plc:a"], true)).toEqual(["did:plc:a"]);
+  });
+
+  // hypercerts-lexicon#287 scopes "an empty list: no one" to memberships.
+  it("reads an empty list as anyone for a badge, and no one for a membership", () => {
+    expect(permittedIssuers([], false)).toBeNull();
+    expect(permittedIssuers([], true)).toEqual([]);
   });
 });

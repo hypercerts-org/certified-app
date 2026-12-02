@@ -26,6 +26,7 @@ import {
   type PersonRow,
   PLAIN_ENDORSEMENT,
   type ProjectCard,
+  permittedIssuers,
   sortBadges,
   toActorCard,
   toBadgeCard,
@@ -655,9 +656,11 @@ export type BadgeHolder =
 
 /**
  * Whose awards of a badge that isn't a membership list its holders: those its
- * allowedIssuers names, or anyone's (null) without the list.
+ * allowedIssuers names, or anyone's (null) without the list or with an empty
+ * one (permittedIssuers).
  */
-const holderIssuers = (badge: HolderQuery): string[] | null => badge.allowedIssuers ?? null;
+const holderIssuers = (badge: HolderQuery): string[] | null =>
+  permittedIssuers(badge.allowedIssuers, badge.membership);
 
 /** A membership's holder, as its page lists them. */
 type MembershipHolder = { account: string; awardUri: string; role: string | null; date: string };

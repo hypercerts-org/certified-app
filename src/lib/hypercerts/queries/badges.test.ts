@@ -445,15 +445,20 @@ describe("another badge's holders", () => {
     expect(call.mock.calls[0][1]).not.toHaveProperty("authors");
   });
 
-  it("lists only those its allowedIssuers names, and no one for an empty list", async () => {
+  it("lists only those its allowedIssuers names", async () => {
     call.mockImplementation((async () => ({ badgeAwards: awards, totalCount: 2 })) as never);
     const named = await listBadgeHolders({ ...badge, allowedIssuers: [ISSUER] }, "accepted");
     expect(named.items.map((holder) => holder.uri)).toEqual([awards[0].uri]);
-    call.mockClear();
+    expect(call.mock.calls[0][1]).toMatchObject({ authors: [ISSUER] });
+  });
+
+  // Unlike a membership's, which names no one (hypercerts-lexicon#287).
+  it("reads an empty allowedIssuers as anyone", async () => {
+    call.mockImplementation((async () => ({ badgeAwards: awards, totalCount: 2 })) as never);
     const empty = { ...badge, allowedIssuers: [] };
-    expect(await listBadgeHolders(empty, "accepted")).toMatchObject({ items: [], total: 0 });
-    expect(await getBadgeHolderCount(empty, "accepted")).toBe(0);
-    expect(call).not.toHaveBeenCalled();
+    expect((await listBadgeHolders(empty, "accepted")).items).toHaveLength(2);
+    expect(await getBadgeHolderCount(empty, "accepted")).toBe(2);
+    for (const [, params] of call.mock.calls) expect(params).not.toHaveProperty("authors");
   });
 });
 
