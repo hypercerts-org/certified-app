@@ -127,7 +127,8 @@ export async function listMemberships(session: OAuthSession): Promise<Membership
 // read it: canEdit asks CGS, and CGS checks the role again on every write. A
 // change made elsewhere shows within five minutes; signing out clears it.
 const membershipCache = jsonStore<Membership[]>("cgs:memberships:", 5 * 60);
-const groupMembersCache = jsonStore<GroupMember[]>("cgs:group-members:", 5 * 60);
+// v2: entries carry membershipAward; an older entry would read as "no record".
+const groupMembersCache = jsonStore<GroupMember[]>("cgs:group-members:v2:", 5 * 60);
 
 /**
  * The memberships cached for `did`, without asking CGS (no OAuth session
@@ -181,6 +182,13 @@ export type GroupMember = {
   role: "member" | "admin" | "owner" | string;
   addedBy?: string;
   addedAt: string;
+  /**
+   * The member's public membership record (a badge award in the group's
+   * account), when CGS has published one: absent under "none", for members
+   * who joined before the group published records, and while a write is
+   * still pending.
+   */
+  membershipAward?: { uri: string; cid: string };
 };
 
 /** Registers a new group account on CGS with the signed-in user as owner. */
@@ -209,11 +217,14 @@ export async function listGroupMembers(
       cursor,
     });
     members.push(
-      ...result.members.map(({ did, role, addedBy, addedAt }) => ({
+      ...result.members.map(({ did, role, addedBy, addedAt, membershipAward }) => ({
         did,
         role,
         addedBy,
         addedAt,
+        ...(membershipAward && {
+          membershipAward: { uri: membershipAward.uri, cid: membershipAward.cid },
+        }),
       })),
     );
     if (!result.cursor || result.cursor === cursor) break;

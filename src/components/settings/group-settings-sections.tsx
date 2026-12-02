@@ -21,6 +21,7 @@ import { getGroupSettings } from "@/lib/cgs";
 import { nameOf } from "@/lib/format";
 import { logError } from "@/lib/log";
 import { isMembershipVisibility, type MembershipVisibility } from "@/lib/membership-visibility";
+import { getGroupMembers } from "@/lib/memberships";
 import { actorHref } from "@/lib/routes";
 
 type Access = Extract<GroupAccess, { status: "ok" }>;
@@ -76,10 +77,27 @@ export async function GroupMembersGroup({ access }: { access: Access }) {
 }
 
 /**
+ * Members (of the cached list, up to five minutes old) without a public
+ * membership record; 0 when the list can't be read, since it's only a hint.
+ * The Members group logs that failure: it reads the same list.
+ */
+async function membersWithoutRecord(groupDid: Access["groupDid"]): Promise<number> {
+  try {
+    const members = await getGroupMembers(groupDid);
+    return Array.isArray(members) ? members.filter((m) => !m.membershipAward).length : 0;
+  } catch (err) {
+    unstable_rethrow(err);
+    return 0;
+  }
+}
+
+/**
  * Whether the group publishes a public record of each membership: admins and
- * the owner choose, every member sees the choice (CGS, read live).
+ * the owner choose, every member sees the choice (CGS, read live). Admins are
+ * also told how many members have no record yet.
  */
 export async function GroupPublicMembershipGroup({ access }: { access: Access }) {
+  const withoutRecord = access.isAdmin ? membersWithoutRecord(access.groupDid) : 0;
   let visibility: MembershipVisibility | null = null;
   try {
     const { membershipVisibility } = await getGroupSettings(access.session, access.groupDid);
@@ -97,12 +115,13 @@ export async function GroupPublicMembershipGroup({ access }: { access: Access })
   return (
     <SettingsGroup
       title="Public membership"
-      description="The group can publish a record of each membership in its own account. Records are public under both options that publish them: anyone can read them. A membership shows on someone's profile only after they accept it, and they can hide it again."
+      description="The group can publish a record of each membership in its own account, which anyone can read. The two options that publish write the same records and ask members the same way; they differ only in what the group says it intends. A membership shows on someone's profile only after they accept it, and they can hide it again."
     >
       <MembershipVisibilityRow
         groupDid={access.groupDid}
         initial={visibility}
         canChange={access.isAdmin}
+        withoutRecord={await withoutRecord}
       />
     </SettingsGroup>
   );

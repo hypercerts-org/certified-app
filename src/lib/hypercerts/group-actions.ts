@@ -314,6 +314,8 @@ export async function setMembershipVisibility(
     },
     async (session, group) => {
       const saved = await setGroupSettings(session, group, membershipVisibility);
+      // The member list carries each member's record: read it again next time.
+      await invalidateGroupCaches(group, []);
       if (saved.membershipVisibility !== membershipVisibility) {
         // CGS saved something else than it was asked to: don't guess which.
         return { ok: false, message: "We couldn't confirm the change. Reload to check." };

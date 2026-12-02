@@ -53,6 +53,8 @@ vi.mock("@/lib/log", () => ({ logError: () => {} }));
 const user = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
 const org = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
 const memberOf = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb";
+const AWARD_URI = `at://${org}/app.certified.badge.award/3m3revaaaa22a`;
+const AWARD_CID = "bafyreihhopy4vdub4wqsmensujrj34grz2jsu7rn465hmfpbokopog3pi4";
 
 /** A session whose PDS mints numbered service-auth tokens, recording each request. */
 function fakeSession({ refuse = false } = {}) {
@@ -191,7 +193,15 @@ describe("CGS calls", () => {
         }
         if (path.endsWith("member.list")) {
           return Response.json({
-            members: [{ did: user, role: "owner", addedAt: "2026-11-01T00:00:00.000Z" }],
+            members: [
+              { did: user, role: "owner", addedAt: "2026-11-01T00:00:00.000Z" },
+              {
+                did: memberOf,
+                role: "member",
+                addedAt: "2026-11-02T00:00:00.000Z",
+                membershipAward: { uri: AWARD_URI, cid: AWARD_CID },
+              },
+            ],
           });
         }
         if (path.endsWith("member.add")) {
@@ -217,9 +227,19 @@ describe("CGS calls", () => {
         groupDid: org,
         handle: "forest.certified.one",
       });
-      expect(await listGroupMembers(session, org)).toEqual([
+      const members = await listGroupMembers(session, org);
+      expect(members).toEqual([
         { did: user, role: "owner", addedBy: undefined, addedAt: "2026-11-01T00:00:00.000Z" },
+        {
+          did: memberOf,
+          role: "member",
+          addedBy: undefined,
+          addedAt: "2026-11-02T00:00:00.000Z",
+          membershipAward: { uri: AWARD_URI, cid: AWARD_CID },
+        },
       ]);
+      // A member without a published record has no membershipAward at all.
+      expect("membershipAward" in members[0]).toBe(false);
       await addGroupMember(session, org, memberOf, "admin");
       await setGroupMemberRole(session, org, memberOf, "member");
       await removeGroupMember(session, org, memberOf);
@@ -259,7 +279,9 @@ describe("CGS calls", () => {
         if (new URL(request.url).pathname.endsWith("settings.get")) {
           return Response.json({ groupDid: org, membershipVisibility: "memberChoice" });
         }
-        const { membershipVisibility } = await request.json();
+        const { membershipVisibility: asked } = await request.json();
+        // Once, CGS answers with another value than it was asked to save.
+        const membershipVisibility = asked === "memberChoice" ? "public" : asked;
         return Response.json({
           groupDid: org,
           membershipVisibility,
@@ -281,9 +303,17 @@ describe("CGS calls", () => {
       expect(await setGroupSettings(session, org, "none")).toEqual({
         membershipVisibility: "none",
       });
+      // CGS's answer is passed through as it is, not the value asked for:
+      // setMembershipVisibility compares the two (group-actions.test.ts).
+      expect(await setGroupSettings(session, org, "memberChoice")).toEqual({
+        membershipVisibility: "public",
+        membershipAwards: { backfilled: 2, queued: 3 },
+      });
       expect(await requests[1].json()).toEqual({ repo: org, membershipVisibility: "public" });
+      expect(await requests[3].json()).toEqual({ repo: org, membershipVisibility: "memberChoice" });
       expect(minted.map((url) => url.searchParams.get("lxm"))).toEqual([
         "app.certified.group.settings.get",
+        "app.certified.group.settings.set",
         "app.certified.group.settings.set",
         "app.certified.group.settings.set",
       ]);

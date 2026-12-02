@@ -167,6 +167,7 @@ describe("group member management", () => {
 
   it("erases a member's history only when asked to, with a boolean", async () => {
     expect(await removeMember(ORG, MEMBER, { eraseHistory: true })).toEqual({ ok: true });
+    expect(mocks.removeGroupMember).toHaveBeenCalledTimes(1);
     expect(mocks.removeGroupMember).toHaveBeenCalledWith(FAKE_SESSION, ORG, MEMBER, {
       eraseHistory: true,
     });
@@ -242,9 +243,21 @@ describe("setMembershipVisibility", () => {
     expect(mocks.setGroupSettings).toHaveBeenCalledTimes(2); // never retried
   });
 
-  it("doesn't claim a value CGS didn't confirm", async () => {
+  it("reports a value CGS didn't confirm as unknown, and nothing it queued", async () => {
+    mocks.setGroupSettings.mockResolvedValueOnce({
+      membershipVisibility: "public",
+      membershipAwards: { backfilled: 2, queued: 2 },
+    });
+    expect(await setMembershipVisibility(ORG, "memberChoice")).toEqual({
+      ok: false,
+      message: "We couldn't confirm the change. Reload to check.",
+    });
+    expect(mocks.setGroupSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("forgets the cached member list once saved, so their records are read again", async () => {
     mocks.setGroupSettings.mockResolvedValueOnce({ membershipVisibility: "public" });
-    const result = await setMembershipVisibility(ORG, "none");
-    expect(result.ok === false && result.message).toMatch(/couldn't confirm/i);
+    await setMembershipVisibility(ORG, "public");
+    expect(mocks.forgetGroupMembers).toHaveBeenCalledWith(ORG);
   });
 });
