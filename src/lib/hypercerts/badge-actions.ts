@@ -308,7 +308,7 @@ export async function awardBadgeToSubject(
       return fail(
         "award",
         "forbidden",
-        "The group service awards its membership badge when someone joins. Add them in Group settings instead.",
+        "Only the group service can award a group's membership badge. Members are added in Group settings.",
       );
     }
     return fail("award", writeFailure(err, "award badge"));

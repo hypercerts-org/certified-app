@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { evaluateMemberships, type MembershipAward, parseDate } from "./membership-awards";
+import {
+  evaluateMemberships,
+  isGroupMembershipDefinition,
+  type MembershipAward,
+  parseDate,
+} from "./membership-awards";
 
 // A membership shows on a profile only when the organization said so itself,
 // under its own membership definition, while it is current, and the person's
@@ -400,5 +405,31 @@ describe("several organizations", () => {
       answered(forged, "accepted", { rkey: "r2" }),
     ]);
     expect(result.shown.map((m) => m.uri)).toEqual([real.uri]);
+  });
+});
+
+describe("isGroupMembershipDefinition", () => {
+  const group = { isOrganization: true };
+  const person = { isOrganization: false };
+
+  it("is the group service's definition, at its key or of its type in a group", () => {
+    expect(
+      isGroupMembershipDefinition({ rkey: "2222222222222", membership: true, issuer: group }),
+    ).toBe(true);
+    expect(
+      isGroupMembershipDefinition({ rkey: "2222222222222", membership: false, issuer: person }),
+    ).toBe(true);
+    expect(isGroupMembershipDefinition({ rkey: "3m3rev", membership: true, issuer: group })).toBe(
+      true,
+    );
+  });
+
+  it("leaves other badges, and a person's own, to be awarded as usual", () => {
+    expect(isGroupMembershipDefinition({ rkey: "3m3rev", membership: false, issuer: group })).toBe(
+      false,
+    );
+    expect(isGroupMembershipDefinition({ rkey: "3m3rev", membership: true, issuer: person })).toBe(
+      false,
+    );
   });
 });

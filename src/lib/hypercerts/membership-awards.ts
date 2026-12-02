@@ -30,6 +30,22 @@
 
 export const MEMBERSHIP_BADGE_TYPE = "membership";
 
+/** Where the Certified Group Service keeps a group's membership badge definition. */
+export const GROUP_MEMBERSHIP_DEFINITION_RKEY = "2222222222222";
+
+/**
+ * Whether a definition is a group's membership badge, which only the group
+ * service writes and awards: CGS refuses anyone else's award of it (403
+ * ReservedRecord), whatever the group's Public membership setting.
+ */
+export const isGroupMembershipDefinition = (definition: {
+  rkey: string;
+  membership: boolean;
+  issuer: { isOrganization: boolean };
+}): boolean =>
+  definition.rkey === GROUP_MEMBERSHIP_DEFINITION_RKEY ||
+  (definition.membership && definition.issuer.isOrganization);
+
 const AWARD = "app.certified.badge.award";
 const DEFINITION = "app.certified.badge.definition";
 const RESPONSE = "app.certified.badge.response";

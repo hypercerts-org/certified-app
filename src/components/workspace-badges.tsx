@@ -9,6 +9,7 @@ import { identityOf } from "@/components/actor";
 import { AwardBadgeDialog, BadgeResponseButtons, NewBadgeDialog } from "@/components/badge-dialogs";
 import { BadgeList, IssuedBadgeList } from "@/components/badges";
 import { IntentLink } from "@/components/intent-link";
+import { isGroupMembershipDefinition } from "@/lib/hypercerts/membership-awards";
 import type { AwardedBadge, IssuedBadge } from "@/lib/hypercerts/queries";
 import type { BadgeCard } from "@/lib/hypercerts/views";
 import { actorHref } from "@/lib/routes";
@@ -83,16 +84,21 @@ export function AwardedBadges({ badges }: { badges: AwardedBadge[] }) {
   );
 }
 
-/** The badges the account created, each with an Award action. */
+/**
+ * The badges the account created, each with an Award action; but a group's
+ * membership badge, which only the group service awards.
+ */
 export function YourBadges({ repo, badges }: { repo: string; badges: IssuedBadge[] }) {
   return (
     <IssuedBadgeList
       badges={badges}
       empty="No badges yet"
       emptyDescription="Create a badge to award to accounts, projects or activities, such as a certification or a thank-you."
-      actions={(badge) => (
-        <AwardBadgeDialog repo={repo} definitionUri={badge.uri} badgeTitle={badge.title} />
-      )}
+      actions={(badge) =>
+        isGroupMembershipDefinition(badge) ? null : (
+          <AwardBadgeDialog repo={repo} definitionUri={badge.uri} badgeTitle={badge.title} />
+        )
+      }
     />
   );
 }
