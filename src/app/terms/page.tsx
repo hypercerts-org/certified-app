@@ -26,7 +26,7 @@ export default function TermsPage() {
           Terms of Service
         </h1>
 
-        <p className="text-sm text-[var(--fg-muted)] mb-8">Last updated: November 18, 2026</p>
+        <p className="text-sm text-[var(--fg-muted)] mb-8">Last updated: December 2, 2026</p>
 
         <nav aria-label="Contents" className="legal-toc mb-8">
           <ol>
