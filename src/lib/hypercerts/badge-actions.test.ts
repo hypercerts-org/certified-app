@@ -158,6 +158,18 @@ describe("createBadge", () => {
     );
   });
 
+  it("says a group's membership badge is the group service's to make", async () => {
+    mocks.createBadgeDefinition.mockRejectedValueOnce(
+      new WriteRejectedError("createBadgeDefinition", [], { status: 403, code: "ReservedRecord" }),
+    );
+    const form = new FormData();
+    form.set("title", "Member");
+    form.set("badgeType", "membership");
+    const result = await createBadge(ORG, form);
+    expect(result).toMatchObject({ ok: false, reason: "forbidden" });
+    expect(result.ok === false && result.message).toMatch(/group service/);
+  });
+
   it("rejects SVG, spoofed MIME headers, and oversized icons before calling SDK", async () => {
     const svg = new FormData();
     svg.set("title", "Test");
@@ -236,5 +248,14 @@ describe("awardBadgeToSubject", () => {
     expect(
       await awardBadgeToSubject(USER, { definitionUri: DEF_URI, subject: SUBJECT }),
     ).toMatchObject({ ok: false, reason: "forbidden" });
+  });
+
+  it("says a group's membership badge is the group service's to award", async () => {
+    mocks.awardBadge.mockRejectedValueOnce(
+      new WriteRejectedError("awardBadge", [], { status: 403, code: "ReservedRecord" }),
+    );
+    const result = await awardBadgeToSubject(ORG, { definitionUri: DEF_URI, subject: SUBJECT });
+    expect(result).toMatchObject({ ok: false, reason: "forbidden" });
+    expect(result.ok === false && result.message).toMatch(/Group settings/);
   });
 });

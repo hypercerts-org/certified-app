@@ -40,6 +40,14 @@ export function writeTo(session: OAuthSession, actor: string): WriteOptions | un
  */
 export type WriteFailure = "forbidden" | "invalid" | "unknown" | "unavailable";
 
+/**
+ * Whether CGS refused the write because it touches a group's membership badge
+ * records (403 ReservedRecord): only the group service writes those, as
+ * members are added and removed.
+ */
+export const isReservedRecord = (err: unknown): boolean =>
+  err instanceof WriteRejectedError && err.code === "ReservedRecord";
+
 /** Sorts a failed SDK or writes.ts write; logs what isn't the user's to fix. */
 export function writeFailure(err: unknown, what: string): WriteFailure {
   if (err instanceof WriteError) {

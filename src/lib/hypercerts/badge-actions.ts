@@ -18,7 +18,13 @@ import {
   getIndexedBadgeAwardResponse,
 } from "@/lib/hypercerts/queries";
 import { resolveAwardSubject } from "@/lib/hypercerts/resolve-target";
-import { sdkContext, type WriteFailure, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
+import {
+  isReservedRecord,
+  sdkContext,
+  type WriteFailure,
+  writeFailure,
+  writeTo,
+} from "@/lib/hypercerts/sdk";
 import { collectionOf, didOf, rkeyOf, safeUrl } from "@/lib/hypercerts/views";
 import { detectImageMime } from "@/lib/image-mime";
 import { badgeHref } from "@/lib/routes";
@@ -199,6 +205,13 @@ export async function createBadge(repo: string, formData: FormData): Promise<Cre
       indexed,
     };
   } catch (err) {
+    if (isReservedRecord(err)) {
+      return fail(
+        "create",
+        "forbidden",
+        "A group's membership badge comes from the group service. Choose another badge type.",
+      );
+    }
     return fail("create", writeFailure(err, "create badge definition"));
   }
 }
@@ -291,6 +304,13 @@ export async function awardBadgeToSubject(
     }
     return { ok: true, uri: created.uri, indexed };
   } catch (err) {
+    if (isReservedRecord(err)) {
+      return fail(
+        "award",
+        "forbidden",
+        "The group service awards its membership badge when someone joins. Add them in Group settings instead.",
+      );
+    }
     return fail("award", writeFailure(err, "award badge"));
   }
 }
