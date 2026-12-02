@@ -1,9 +1,10 @@
 "use client";
 
-// Workspace → Badges interactive controls: accepting/rejecting received badges
-// (on a profile too, for its memberships), creating a badge (a definition, with optional icon upload), and awarding one
-// of the account's badges to an account or record. Creating opens Your
-// badges, and awarding opens Awarded, where the result shows.
+// Workspace → Badges interactive controls: accepting/rejecting received
+// badges (memberships too, on a profile), creating a badge (a definition,
+// with optional icon upload), and awarding one of the account's badges to an
+// account or record. Creating opens Your badges, and awarding opens Awarded,
+// where the result shows.
 
 import {
   Button,
@@ -52,9 +53,16 @@ const BADGE_WORDS: ResponseWords = {
   rejected: "Badge rejected",
 };
 
+type Answer = "accepted" | "rejected";
+type Kind = "awaiting" | "accepted" | "rejected";
+
+const NOT_YET_SHOWN = "Saved. It can take a moment to appear.";
+
 /**
  * Accept / Reject buttons for a received badge: a row in Workspace → Badges,
- * or a membership on the account's profile (`words`).
+ * or a membership (`words`, and `about` for the organization). Once an
+ * answer is saved they stay off until the page shows it, so it isn't sent
+ * twice.
  */
 export function BadgeResponseButtons({
   repo,
@@ -62,18 +70,25 @@ export function BadgeResponseButtons({
   badgeUri,
   kind,
   words = BADGE_WORDS,
+  about,
 }: {
   repo: string;
   awardUri: string;
   badgeUri: string;
-  kind: "awaiting" | "accepted" | "rejected";
+  kind: Kind;
   words?: ResponseWords;
+  /** What the answer is about, for the buttons' accessible names. */
+  about?: string;
 }) {
-  const [acting, setActing] = useState<"accepted" | "rejected" | null>(null);
+  const [acting, setActing] = useState<Answer | null>(null);
+  // The answer saved from this state of the page. Once the page shows the new
+  // state (another kind), it no longer applies.
+  const [saved, setSaved] = useState<{ from: Kind; indexed: boolean } | null>(null);
   const [pending, startTransition] = useTransition();
+  const done = saved?.from === kind ? saved : null;
 
-  const respond = (response: "accepted" | "rejected") => {
-    if (pending) return;
+  const respond = (response: Answer) => {
+    if (pending || done) return;
     setActing(response);
     startTransition(async () => {
       try {
@@ -87,34 +102,43 @@ export function BadgeResponseButtons({
           toast.error(result.message);
           return;
         }
-        toast(words[response]);
+        setSaved({ from: kind, indexed: result.indexed });
+        toast(words[response], result.indexed ? undefined : { description: NOT_YET_SHOWN });
       } finally {
         setActing(null);
       }
     });
   };
 
+  const named = about ? <span className="visually-hidden">, {about}</span> : null;
   return (
     <>
       {kind !== "accepted" && (
         <Button
           {...ROW_ACTION}
           loading={pending && acting === "accepted"}
-          disabled={pending}
+          disabled={pending || done !== null}
           onClick={() => respond("accepted")}
         >
           {words.accept}
+          {named}
         </Button>
       )}
       {kind !== "rejected" && (
         <Button
           {...ROW_ACTION}
           loading={pending && acting === "rejected"}
-          disabled={pending}
+          disabled={pending || done !== null}
           onClick={() => respond("rejected")}
         >
           {words.reject}
+          {named}
         </Button>
+      )}
+      {done && !done.indexed && (
+        <Text as="span" size="body-sm" tone="muted" role="status">
+          {NOT_YET_SHOWN}
+        </Text>
       )}
     </>
   );
