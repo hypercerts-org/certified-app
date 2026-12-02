@@ -684,11 +684,25 @@ export type BadgeDetail = {
   iconUrl: string | null;
   /** The account that defined it. */
   issuer: ActorCard;
-  /** Who may award it, when the definition says (allowedIssuers); empty: anyone. */
-  allowedIssuers: string[];
+  /**
+   * Who may award it, when the definition has the list (allowedIssuers);
+   * undefined when it hasn't. Holders read an empty list as anyone, but a
+   * membership's as no one (membership-awards.ts).
+   */
+  allowedIssuers?: string[];
   /** A membership: whom it lists shows only once they accept (membership-awards.ts). */
   membership: boolean;
 };
+
+/** What deciding whose awards of a badge count needs: a BadgeDetail's part. */
+export type HolderQuery = Pick<BadgeDetail, "uri" | "membership" | "allowedIssuers">;
+
+/** A badge's HolderQuery, small enough to key a cache with. */
+export const holderQuery = ({ uri, membership, allowedIssuers }: BadgeDetail): HolderQuery => ({
+  uri,
+  membership,
+  ...(allowedIssuers !== undefined && { allowedIssuers }),
+});
 
 export function toBadgeDetail(view: BadgeDefinitionView): BadgeDetail | null {
   const definition = view.record;
@@ -703,9 +717,12 @@ export function toBadgeDetail(view: BadgeDefinitionView): BadgeDetail | null {
     description: asString(definition.description)?.trim() || null,
     iconUrl: badgeIconUrl(view.did, definition.icon),
     issuer: toActorCard(view.author),
-    allowedIssuers: (definition.allowedIssuers ?? []).flatMap(
-      (issuer) => asString(asRecord(issuer)?.did) ?? [],
-    ),
+    // A list that isn't one names no one, as in membership-awards.ts.
+    ...(definition.allowedIssuers !== undefined && {
+      allowedIssuers: Array.isArray(definition.allowedIssuers)
+        ? definition.allowedIssuers.flatMap((issuer) => asString(asRecord(issuer)?.did) ?? [])
+        : [],
+    }),
     membership: definition.badgeType === MEMBERSHIP_BADGE_TYPE,
   };
 }

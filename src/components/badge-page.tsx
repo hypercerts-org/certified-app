@@ -21,7 +21,7 @@ import {
   getBadgeHolderCount,
   listBadgeHolders,
 } from "@/lib/hypercerts/queries";
-import type { BadgeDetail } from "@/lib/hypercerts/views";
+import { type BadgeDetail, holderQuery } from "@/lib/hypercerts/views";
 import { isRkey, safeDecode } from "@/lib/validate";
 
 export type BadgeParams = Promise<{ actor: string; rkey: string }>;
@@ -85,9 +85,10 @@ async function Holders({ badge, base, which }: { badge: BadgeDetail; base: strin
   await connection(); // per visit: not in the cached page
   const activeResponse = which === "accepted" ? "accepted" : "unanswered";
   const otherResponse = which === "accepted" ? "unanswered" : "accepted";
+  const query = holderQuery(badge);
   const [shown, otherTotal] = await Promise.all([
-    listBadgeHolders(badge.uri, activeResponse, badge.allowedIssuers),
-    badge.membership ? 0 : getBadgeHolderCount(badge.uri, otherResponse, badge.allowedIssuers),
+    listBadgeHolders(query, activeResponse),
+    badge.membership ? 0 : getBadgeHolderCount(query, otherResponse),
   ]);
   const acceptedTotal = which === "accepted" ? shown.total : otherTotal;
   const awaitingTotal = which === "accepted" ? otherTotal : shown.total;

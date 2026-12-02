@@ -3,6 +3,7 @@ import {
   evaluateMemberships,
   isGroupMembershipDefinition,
   type MembershipAward,
+  membershipIssuers,
   parseDate,
 } from "./membership-awards";
 
@@ -431,5 +432,28 @@ describe("isGroupMembershipDefinition", () => {
     expect(isGroupMembershipDefinition({ rkey: "3m3rev", membership: true, issuer: person })).toBe(
       false,
     );
+  });
+});
+
+describe("membershipIssuers", () => {
+  const org = "did:plc:org";
+  const definition = `at://${org}/app.certified.badge.definition/2222222222222`;
+
+  it("is the definition's own account when it has no allowedIssuers list", () => {
+    expect(membershipIssuers(definition, undefined)).toEqual([org]);
+  });
+
+  it("is that account when the list names it, and no one else on the list", () => {
+    expect(membershipIssuers(definition, ["did:plc:other", org])).toEqual([org]);
+  });
+
+  it("is no one when the list is empty or leaves the account out", () => {
+    expect(membershipIssuers(definition, [])).toEqual([]);
+    expect(membershipIssuers(definition, ["did:plc:other"])).toEqual([]);
+  });
+
+  it("is no one for what isn't a definition's address", () => {
+    expect(membershipIssuers(`at://${org}/app.certified.badge.award/a1`, undefined)).toEqual([]);
+    expect(membershipIssuers("not a uri", undefined)).toEqual([]);
   });
 });

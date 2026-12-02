@@ -124,6 +124,23 @@ export function parseDate(value: unknown): number | null {
   return date.getTime() - (sign === "-" ? -offset : offset) * 60_000;
 }
 
+/**
+ * Whose awards of the membership definition at `definitionUri` can count, by
+ * rules 2 and 4: the account that holds the definition (self-issued), when
+ * its allowedIssuers, if it has the list (undefined: it hasn't), names that
+ * account; otherwise no one ([]). For lists of a membership's holders, which
+ * read awards by their definition rather than by their subject.
+ */
+export function membershipIssuers(
+  definitionUri: string,
+  allowedIssuers: string[] | undefined,
+): string[] {
+  const definition = parseUri(definitionUri);
+  if (!definition || definition.collection !== DEFINITION) return [];
+  const owner = definition.repo;
+  return allowedIssuers === undefined || allowedIssuers.includes(owner) ? [owner] : [];
+}
+
 function parseUri(uri: unknown): { repo: string; collection: string } | null {
   if (typeof uri !== "string") return null;
   const match = /^at:\/\/(did:[^/]+)\/([^/]+)\/[^/]+$/.exec(uri);

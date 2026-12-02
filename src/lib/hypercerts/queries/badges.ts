@@ -9,6 +9,7 @@ import {
   evaluateMemberships,
   isMembershipAward,
   MEMBERSHIP_BADGE_TYPE,
+  membershipIssuers,
 } from "../membership-awards";
 import {
   type ActorCard,
@@ -16,6 +17,7 @@ import {
   type BadgeCard,
   type BadgeDetail,
   ENDORSEMENT_BADGE_TYPE,
+  type HolderQuery,
   type ListItem,
   type Page,
   type PersonRow,
@@ -516,13 +518,13 @@ export async function getIssuedBadges(
   const [badges, [issuer]] = await Promise.all([
     Promise.all(
       details.map(async (badge) => {
+        const issuers = holderIssuers(badge);
+        if (issuers?.length === 0) return { ...badge, holders: 0 };
         const { totalCount } = await api.call(
           app.certified.badge.listBadgeAwards,
           {
             badgeUris: [badge.uri as AtUri],
-            ...(badge.allowedIssuers.length > 0 && {
-              authors: badge.allowedIssuers as Did[],
-            }),
+            ...(issuers && { authors: issuers as Did[] }),
             responses: badge.membership ? ["accepted"] : ["accepted", "unanswered"],
             limit: 1,
             includeTotal: true,
@@ -619,26 +621,38 @@ export type BadgeHolder =
       date: string | null;
     };
 
+/**
+ * Whose awards of a badge list its holders, null for anyone. A membership's
+ * only its own account's, and none when its allowedIssuers leaves that out
+ * (membership-awards.ts); another badge's, those its allowedIssuers names,
+ * or anyone's when the list is missing or empty.
+ */
+function holderIssuers(badge: HolderQuery): string[] | null {
+  if (badge.membership) return membershipIssuers(badge.uri, badge.allowedIssuers);
+  return badge.allowedIssuers?.length ? badge.allowedIssuers : null;
+}
+
 /** One page of a badge's holders, newest award first. */
 export type BadgeHolders = Page<BadgeHolder> & {
   /** Every award with this response, as the API counts them. */
   total: number;
 };
 
-/** Total holders of badge `uri` for `response`, without hydrating actors or records. */
+/** Total holders of `badge` for `response`, without hydrating actors or records. */
 export async function getBadgeHolderCount(
-  uri: string,
+  badge: HolderQuery,
   response: "accepted" | "unanswered",
-  allowedIssuers: string[],
 ): Promise<number> {
   "use cache";
-  publicData(tags.badge(uri));
+  publicData(tags.badge(badge.uri));
 
+  const issuers = holderIssuers(badge);
+  if (issuers?.length === 0) return 0;
   const { totalCount } = await api.call(
     app.certified.badge.listBadgeAwards,
     {
-      badgeUris: [uri as AtUri],
-      ...(allowedIssuers.length > 0 && { authors: allowedIssuers as Did[] }),
+      badgeUris: [badge.uri as AtUri],
+      ...(issuers && { authors: issuers as Did[] }),
       responses: [response],
       limit: 1,
       includeTotal: true,
@@ -649,24 +663,26 @@ export async function getBadgeHolderCount(
 }
 
 /**
- * Who holds the badge at `uri`, by the recipient's response: accepted, or
- * still unanswered. Awards from issuers the definition doesn't allow are left
- * out (`allowedIssuers`, empty for anyone).
+ * Who holds `badge`, by the recipient's response: accepted, or still
+ * unanswered. Awards from issuers that don't count are left out
+ * (holderIssuers); a membership's holders are the accounts the badge's own
+ * account listed, itself, in its own repository.
  */
 export async function listBadgeHolders(
-  uri: string,
+  badge: HolderQuery,
   response: "accepted" | "unanswered",
-  allowedIssuers: string[],
   cursor?: string,
 ): Promise<BadgeHolders> {
   "use cache";
-  publicData(tags.badge(uri));
+  publicData(tags.badge(badge.uri));
 
+  const issuers = holderIssuers(badge);
+  if (issuers?.length === 0) return { items: [], cursor: null, total: 0 };
   const out = await api.call(
     app.certified.badge.listBadgeAwards,
     {
-      badgeUris: [uri as AtUri],
-      ...(allowedIssuers.length > 0 && { authors: allowedIssuers as Did[] }),
+      badgeUris: [badge.uri as AtUri],
+      ...(issuers && { authors: issuers as Did[] }),
       responses: [response],
       limit: 30,
       includeTotal: true,
@@ -675,9 +691,18 @@ export async function listBadgeHolders(
     read(),
   );
   const { badgeAwards, totalCount } = out;
-  const awards = badgeAwards.filter(
-    (award) => allowedIssuers.length === 0 || allowedIssuers.includes(award.author.did),
-  );
+  // The API filters by author already; the rules hold whatever it returns.
+  const counts = (award: BadgeAwardView) => {
+    if (issuers === null) return true;
+    if (!issuers.includes(award.author.did)) return false;
+    // A membership's: in the organization's own repository, about an account.
+    return (
+      !badge.membership ||
+      (award.did === award.author.did &&
+        Boolean(awardSubject(award.record.subject)?.startsWith("did:")))
+    );
+  };
+  const awards = badgeAwards.filter(counts);
   const subjects = awards.flatMap((award) => awardSubject(award.record.subject) ?? []);
   const dids = [...new Set(subjects.filter((subject) => subject.startsWith("did:")))];
   const recordUris = [...new Set(subjects.filter((subject) => subject.startsWith("at://")))];

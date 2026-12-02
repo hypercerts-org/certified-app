@@ -30,7 +30,11 @@ describe("GET /api/badges/holders", () => {
   it("lists a badge's holders awaiting a response", async () => {
     mocks.getBadge.mockResolvedValue({ uri: badge, allowedIssuers: [], membership: false });
     expect((await GET(request("unanswered"))).status).toBe(200);
-    expect(mocks.listBadgeHolders).toHaveBeenCalledWith(badge, "unanswered", [], undefined);
+    expect(mocks.listBadgeHolders).toHaveBeenCalledWith(
+      { uri: badge, membership: false, allowedIssuers: [] },
+      "unanswered",
+      undefined,
+    );
   });
 
   it("never lists whom a membership awaits: only those who accepted it", async () => {

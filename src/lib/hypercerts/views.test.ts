@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   emailAddress,
+  holderQuery,
   imageUrl,
   locationBlobCid,
   plainLocation,
   safeUrl,
   toActorCard,
   toActorDetail,
+  toBadgeDetail,
 } from "./views";
 
 // Records are written by anyone, so a URL in one is untrusted. These guard
@@ -122,5 +124,46 @@ describe("toActorCard", () => {
       toActorCard({ did, handle: "handle.invalid", profile: null, organization: null }).handle,
     ).toBeNull();
     expect(toActorCard({ did, profile: null, organization: null }).handle).toBeNull();
+  });
+});
+
+describe("toBadgeDetail and holderQuery", () => {
+  const definition = (allowedIssuers?: unknown) =>
+    toBadgeDetail({
+      uri: "at://did:plc:org/app.certified.badge.definition/2222222222222",
+      cid: "bafydef",
+      did: "did:plc:org",
+      indexedAt: null,
+      author: { did: "did:plc:org" },
+      record: {
+        $type: "app.certified.badge.definition",
+        title: "Member",
+        badgeType: "membership",
+        ...(allowedIssuers !== undefined ? { allowedIssuers } : {}),
+        createdAt: "2026-01-01T00:00:00Z",
+      },
+    } as never);
+
+  // A membership without the list counts its own account's awards; with an
+  // empty one, no one's (membership-awards.ts): the two must stay apart.
+  it("keeps a missing allowedIssuers apart from an empty one", () => {
+    expect(definition()?.allowedIssuers).toBeUndefined();
+    expect(definition([])?.allowedIssuers).toEqual([]);
+    expect(definition([{ did: "did:plc:org" }])?.allowedIssuers).toEqual(["did:plc:org"]);
+    expect(definition(null)?.allowedIssuers).toEqual([]);
+  });
+
+  it("keys holders by the badge, its kind and its list only", () => {
+    const detail = definition([]);
+    expect(detail && holderQuery(detail)).toEqual({
+      uri: "at://did:plc:org/app.certified.badge.definition/2222222222222",
+      membership: true,
+      allowedIssuers: [],
+    });
+    const open = definition();
+    expect(open && holderQuery(open)).toEqual({
+      uri: "at://did:plc:org/app.certified.badge.definition/2222222222222",
+      membership: true,
+    });
   });
 });
