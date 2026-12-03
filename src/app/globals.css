@@ -1358,6 +1358,7 @@ button.menu-row:disabled:not([aria-current]) {
   inline-size: 100%;
   block-size: 100%;
   object-fit: cover;
+  object-position: 50% 25%;
 }
 
 /* Avatar, identity (name and meta), about (bio, links, trust) and actions.
