@@ -51,8 +51,14 @@ export async function GET(request: NextRequest) {
     }
 
     let page: Awaited<ReturnType<typeof getWorkspaceTrail>>;
-    if (did === user.did) {
-      const memberships = await getMemberships().catch(() => null);
+    if (did === user.did && scope !== "personal") {
+      const memberships = await getMemberships();
+      if (memberships === "expired") {
+        return Response.json(
+          { error: "SessionExpired" },
+          { status: 401, headers: PRIVATE_NO_STORE_HEADERS },
+        );
+      }
       const groupDids = Array.isArray(memberships) ? memberships.map((m) => m.groupDid) : [];
       page = await getCombinedWorkspaceTrail(did, groupDids, cursor, scope);
     } else {

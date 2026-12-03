@@ -3,7 +3,7 @@ import { Badge, IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { Users } from "lucide-react";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import { identityOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
 import { Empty } from "@/components/empty";
@@ -19,7 +19,7 @@ import { actorHref } from "@/lib/routes";
 
 export const metadata: Metadata = { title: "Members", robots: { index: false } };
 
-async function loadMembersState(did: string) {
+const loadMembersState = cache(async (did: string) => {
   try {
     const user = await getUser();
     if (!user) return { status: "signed-out" as const };
@@ -41,7 +41,7 @@ async function loadMembersState(did: string) {
     }
     return { status: "unavailable" as const };
   }
-}
+});
 
 async function AddMemberAction({ params }: { params: Promise<{ actor: string }> }) {
   const did = await workspaceDid(params);

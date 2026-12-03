@@ -30,7 +30,7 @@ import { getPreviousHref } from "@/components/scroll-to-top";
 import * as endorsementActions from "@/lib/hypercerts/endorsement-actions";
 import * as followActions from "@/lib/hypercerts/follow-actions";
 import type { EndorsementRef, FollowRef } from "@/lib/hypercerts/views";
-import { signInHref } from "@/lib/validate";
+import { returnPath, signInHref } from "@/lib/validate";
 
 const AddToListDialog = dynamic(
   () => import("@/components/add-to-list-dialog").then((m) => m.AddToListDialog),
@@ -389,7 +389,8 @@ export function ProfileBackButton({ fallbackHref }: { fallbackHref: string }) {
         try {
           const ref = new URL(document.referrer);
           if (ref.origin === window.location.origin && ref.pathname !== pathname) {
-            origin = `${ref.pathname}${ref.search}`;
+            const candidate = `${ref.pathname}${ref.search}`;
+            if (returnPath(candidate) === candidate) origin = candidate;
           }
         } catch {
           // Ignore malformed referrer URLs.

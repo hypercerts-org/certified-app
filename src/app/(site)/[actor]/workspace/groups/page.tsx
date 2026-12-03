@@ -81,10 +81,19 @@ async function WorkspaceGroups({ params }: { params: Promise<{ actor: string }> 
     sorted.map(async (group) => {
       const rawMembers = await getGroupMembers(group.did as l.DidString).catch((err) => {
         unstable_rethrow(err);
+        if (!(err instanceof SessionUnavailableError)) {
+          logError("[workspace/groups] group members lookup failed", err, { groupDid: group.did });
+        }
         return null;
       });
       const members = Array.isArray(rawMembers)
-        ? await hydrateGroupMembers(rawMembers).catch(() => null)
+        ? await hydrateGroupMembers(rawMembers).catch((err) => {
+            unstable_rethrow(err);
+            logError("[workspace/groups] group members hydration failed", err, {
+              groupDid: group.did,
+            });
+            return null;
+          })
         : null;
       return { group, members };
     }),

@@ -89,18 +89,16 @@ function AccountControlSkeleton() {
 async function SettingsRow() {
   const identity = await getNavigationIdentity();
   if (!identity) return null;
-  const isGroup = identity.actingAs !== identity.did;
-  return <SidebarRows group="settings" did={identity.actingAs} isGroup={isGroup} />;
+  return <SidebarRows group="settings" did={identity.actingAs} isGroup={identity.isGroup} />;
 }
 
 /** Signed in, the workspace of whomever you act as. */
 async function WorkspaceGroup() {
   const identity = await getNavigationIdentity();
   if (!identity) return null;
-  const isGroup = identity.actingAs !== identity.did;
   return (
     <SidebarGroup label="Workspace">
-      <SidebarRows group="workspace" did={identity.actingAs} isGroup={isGroup} />
+      <SidebarRows group="workspace" did={identity.actingAs} isGroup={identity.isGroup} />
     </SidebarGroup>
   );
 }

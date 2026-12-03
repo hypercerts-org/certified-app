@@ -20,7 +20,11 @@ export const metadata: Metadata = { title: "Profile", robots: { index: false } }
 async function ViewPublicProfileAction({ params }: { params: Promise<{ actor: string }> }) {
   const did = await workspaceDid(params);
   if (!did) return null;
-  const actor = await getActor(did).catch(() => null);
+  const actor = await getActor(did).catch((err) => {
+    unstable_rethrow(err);
+    logError("[workspace/profile] actor lookup failed", err, { did });
+    return null;
+  });
   const href = actorHref({ did, handle: actor?.handle ?? null });
   return (
     <Button href={href} variant="secondary" size="sm">
@@ -36,9 +40,16 @@ async function ProfileEditor({ params }: { params: Promise<{ actor: string }> })
   const [own, canEdit, actor, memberships] = await Promise.all([
     isOwnWorkspace(did),
     mayEditAccount(did),
-    getActor(did).catch(() => null),
+    getActor(did).catch((err) => {
+      unstable_rethrow(err);
+      logError("[workspace/profile] actor lookup failed", err, { did });
+      return null;
+    }),
     getMemberships().catch((err) => {
       unstable_rethrow(err);
+      if (!(err instanceof SessionUnavailableError)) {
+        logError("[workspace/profile] membership lookup failed", err, { did });
+      }
       return null;
     }),
   ]);

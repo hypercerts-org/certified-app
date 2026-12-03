@@ -8,9 +8,10 @@ import { MobileSearchButton } from "@/components/site-search";
 import { Wordmark } from "@/components/wordmark";
 import { getActingAs } from "@/lib/acting-as";
 import { CERTIFIED_PDS_URL } from "@/lib/auth/config";
-import { getUser } from "@/lib/auth/dal";
+import { getUser, SessionUnavailableError } from "@/lib/auth/dal";
 import { getActor } from "@/lib/hypercerts/queries";
 import { logError } from "@/lib/log";
+import { getMemberships } from "@/lib/memberships";
 
 // The site's top bar, full width (and, on phones, its bottom tab bar), below
 // 64rem; wider, the sidebar (app-sidebar.tsx) takes its place. As there, what
@@ -107,11 +108,24 @@ export const getAccount = cache(async (): Promise<Account | null> => {
  * signed-out navigation rather than failing the page.
  */
 export const getNavigationIdentity = cache(
-  async (): Promise<{ did: string; actingAs: string } | null> => {
+  async (): Promise<{ did: string; actingAs: string; isGroup: boolean } | null> => {
     try {
       const user = await getUser();
       if (!user) return null;
-      return { did: user.did, actingAs: (await getActingAs()) ?? user.did };
+      const actingAs = (await getActingAs()) ?? user.did;
+      let isGroup = actingAs !== user.did;
+      if (!isGroup) {
+        try {
+          const memberships = await getMemberships();
+          isGroup = Array.isArray(memberships) && memberships.some((m) => m.groupDid === actingAs);
+        } catch (err) {
+          unstable_rethrow(err);
+          if (!(err instanceof SessionUnavailableError)) {
+            logError("[account] navigation membership check failed", err);
+          }
+        }
+      }
+      return { did: user.did, actingAs, isGroup };
     } catch (err) {
       unstable_rethrow(err); // Next's own signals (prerendering, redirects) pass through
       logError("[account] navigation identity failed", err);

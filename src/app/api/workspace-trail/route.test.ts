@@ -142,4 +142,32 @@ describe("GET /api/workspace-trail", () => {
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(await res.json()).toEqual({ error: "WorkspaceTrailUnavailable" });
   });
+
+  it("surfaces membership outages and expiry instead of silently dropping groups", async () => {
+    mocks.getMemberships.mockRejectedValueOnce(new Error("cgs down"));
+    const errRes = await GET(
+      new NextRequest(
+        `http://localhost:3000/api/workspace-trail?did=${encodeURIComponent(userDid)}&scope=groups`,
+      ),
+    );
+    expect(errRes.status).toBe(503);
+    expect(mocks.getCombinedWorkspaceTrail).not.toHaveBeenCalled();
+
+    mocks.getMemberships.mockResolvedValueOnce("expired");
+    const expiredRes = await GET(
+      new NextRequest(
+        `http://localhost:3000/api/workspace-trail?did=${encodeURIComponent(userDid)}&scope=all`,
+      ),
+    );
+    expect(expiredRes.status).toBe(401);
+    expect(await expiredRes.json()).toEqual({ error: "SessionExpired" });
+
+    const personalRes = await GET(
+      new NextRequest(
+        `http://localhost:3000/api/workspace-trail?did=${encodeURIComponent(userDid)}&scope=personal&cursor=p1`,
+      ),
+    );
+    expect(personalRes.status).toBe(200);
+    expect(mocks.getWorkspaceTrail).toHaveBeenCalledWith(userDid, "p1");
+  });
 });

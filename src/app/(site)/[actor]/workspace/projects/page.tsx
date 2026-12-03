@@ -7,7 +7,9 @@ import { WorkLanes, WorkLanesSkeleton } from "@/components/work-lists";
 import { isOwnWorkspace, workspaceDid } from "@/components/workspace-access";
 import { WorkspaceTitle } from "@/components/workspace-nav";
 import { SECTION_ACTION } from "@/lib/button-roles";
+import { SessionUnavailableError } from "@/lib/auth/dal";
 import { getWorkspaceProjects } from "@/lib/hypercerts/queries";
+import { logError } from "@/lib/log";
 import { getMemberships } from "@/lib/memberships";
 import { workspaceHref } from "@/lib/routes";
 
@@ -35,6 +37,9 @@ async function Content({ params }: { params: Promise<{ actor: string }> }) {
       if (Array.isArray(memberships)) groupDids = memberships.map((m) => m.groupDid);
     } catch (err) {
       unstable_rethrow(err);
+      if (!(err instanceof SessionUnavailableError)) {
+        logError("[workspace/projects] membership lookup failed", err, { did });
+      }
     }
   }
   const { entries, hasGroups, truncated } = await getWorkspaceProjects(did, groupDids);

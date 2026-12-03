@@ -1,20 +1,28 @@
+import { ipAddress } from "@vercel/functions";
+import { unstable_rethrow } from "next/navigation";
 import { connection, type NextRequest } from "next/server";
 import { PRIVATE_NO_STORE_HEADERS } from "@/lib/api-response";
-import { getUser } from "@/lib/auth/dal";
+import { getUser, SessionUnavailableError } from "@/lib/auth/dal";
+import { store, storeKey } from "@/lib/auth/valkey";
 import { logError } from "@/lib/log";
+import { isEmail, returnPath } from "@/lib/validate";
 
 const VALID_KINDS = new Set(["bug", "idea", "other"]);
+const MAX_BODY_BYTES = 16_384;
 const MAX_MESSAGE = 4_000;
 const MIN_MESSAGE = 5;
-const MAX_EMAIL = 254;
 const MAX_PAGE = 500;
+const MAX_PER_MINUTE = 5;
 const WEBHOOK_TIMEOUT_MS = 6_000;
 
 function validWebhookUrl(raw: string | undefined): URL | null {
   if (!raw?.trim()) return null;
   try {
     const url = new URL(raw.trim());
-    if (url.protocol === "https:" || ["127.0.0.1", "[::1]", "localhost"].includes(url.hostname)) {
+    if (
+      url.protocol === "https:" ||
+      (url.protocol === "http:" && ["127.0.0.1", "[::1]", "localhost"].includes(url.hostname))
+    ) {
       return url;
     }
     return null;
@@ -23,16 +31,65 @@ function validWebhookUrl(raw: string | undefined): URL | null {
   }
 }
 
+function isSameOrigin(request: NextRequest): boolean {
+  const origin = request.headers.get("origin");
+  if (origin) return origin === request.nextUrl.origin;
+  const fetchSite = request.headers.get("sec-fetch-site");
+  return !fetchSite || fetchSite === "same-origin" || fetchSite === "none";
+}
+
+function clientIp(request: NextRequest): string {
+  const raw =
+    ipAddress(request) ??
+    request.headers.get("x-real-ip") ??
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return raw || "unknown";
+}
+
+async function allowFeedback(subject: string): Promise<boolean> {
+  try {
+    const key = storeKey(`ratelimit:feedback:${subject}:${Math.floor(Date.now() / 60_000)}`);
+    const [count] = await store((r) => r.multi().incr(key).expire(key, 60).exec());
+    return Number(count) <= MAX_PER_MINUTE;
+  } catch (err) {
+    logError("[feedback] rate limit check failed", err);
+    return false;
+  }
+}
+
 /**
  * Receives in-app feedback submissions from the Send feedback dialog.
- * Attaches the signed-in account DID when present, logs the structured payload,
- * and forwards it to `FEEDBACK_WEBHOOK_URL` when configured.
+ * Allows both signed-in and public `/help` visitors with same-origin and
+ * Valkey rate-limit guards, attaches the signed-in account DID when present,
+ * and forwards submissions to `FEEDBACK_WEBHOOK_URL` when configured.
  */
 export async function POST(request: NextRequest) {
   await connection();
+  if (!isSameOrigin(request)) {
+    return Response.json(
+      { error: "Forbidden", message: "Cross-origin feedback requests are not allowed." },
+      { status: 403, headers: PRIVATE_NO_STORE_HEADERS },
+    );
+  }
+
+  const contentLength = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
+    return Response.json(
+      { error: "PayloadTooLarge", message: "Feedback payload is too large." },
+      { status: 413, headers: PRIVATE_NO_STORE_HEADERS },
+    );
+  }
+
   let body: unknown;
   try {
-    body = await request.json();
+    const raw = await request.text();
+    if (Buffer.byteLength(raw, "utf8") > MAX_BODY_BYTES) {
+      return Response.json(
+        { error: "PayloadTooLarge", message: "Feedback payload is too large." },
+        { status: 413, headers: PRIVATE_NO_STORE_HEADERS },
+      );
+    }
+    body = JSON.parse(raw);
   } catch {
     return Response.json(
       { error: "InvalidBody", message: "Invalid feedback payload." },
@@ -45,7 +102,7 @@ export async function POST(request: NextRequest) {
     typeof record?.kind === "string" && VALID_KINDS.has(record.kind) ? record.kind : null;
   const message = typeof record?.message === "string" ? record.message.trim() : "";
   const email = typeof record?.email === "string" ? record.email.trim() : "";
-  const page = typeof record?.page === "string" ? record.page.trim() : "";
+  const rawPage = typeof record?.page === "string" ? record.page.trim() : "";
 
   if (!kind) {
     return Response.json(
@@ -65,7 +122,7 @@ export async function POST(request: NextRequest) {
       { status: 400, headers: PRIVATE_NO_STORE_HEADERS },
     );
   }
-  if (email && (email.length > MAX_EMAIL || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+  if (email && !isEmail(email)) {
     return Response.json(
       { error: "InvalidEmail", message: "Enter a valid email address or leave it blank." },
       { status: 400, headers: PRIVATE_NO_STORE_HEADERS },
@@ -75,15 +132,31 @@ export async function POST(request: NextRequest) {
   let actorDid: string | null = null;
   try {
     actorDid = (await getUser())?.did ?? null;
-  } catch {
-    // Feedback still works if session lookup is unavailable.
+  } catch (err) {
+    unstable_rethrow(err);
+    if (!(err instanceof SessionUnavailableError)) {
+      logError("[feedback] session lookup failed", err);
+    }
   }
+
+  const rateLimitSubject = actorDid ?? `ip:${clientIp(request)}`;
+  if (!(await allowFeedback(rateLimitSubject))) {
+    return Response.json(
+      {
+        error: "RateLimited",
+        message: "Too many submissions. Please wait a minute and try again.",
+      },
+      { status: 429, headers: PRIVATE_NO_STORE_HEADERS },
+    );
+  }
+
+  const safePage = rawPage && returnPath(rawPage) === rawPage ? rawPage.slice(0, MAX_PAGE) : null;
 
   const payload = {
     kind,
     message,
     email: email || null,
-    page: page?.startsWith("/") ? page.slice(0, MAX_PAGE) : null,
+    page: safePage,
     actorDid,
     submittedAt: new Date().toISOString(),
   };
@@ -121,7 +194,15 @@ export async function POST(request: NextRequest) {
       );
     }
   } else {
-    console.info("[feedback] submission", JSON.stringify(payload));
+    logError(
+      "[feedback] FEEDBACK_WEBHOOK_URL is not configured",
+      new Error("Webhook unconfigured"),
+      {
+        kind,
+        hasPage: Boolean(payload.page),
+        signedIn: Boolean(actorDid),
+      },
+    );
   }
 
   return Response.json({ ok: true }, { status: 201, headers: PRIVATE_NO_STORE_HEADERS });

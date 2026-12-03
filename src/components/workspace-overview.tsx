@@ -37,6 +37,7 @@ import {
   WorkspaceOverviewMain,
 } from "@/components/workspace-overview-main";
 import { WorkspaceTrail, WorkspaceTrailSkeleton } from "@/components/workspace-trail";
+import { SessionUnavailableError } from "@/lib/auth/dal";
 import { nameOf } from "@/lib/format";
 import {
   type Count,
@@ -50,6 +51,7 @@ import {
   getYourBadgeCount,
 } from "@/lib/hypercerts/queries";
 import type { ActorDetail } from "@/lib/hypercerts/views";
+import { logError } from "@/lib/log";
 import { getMemberships } from "@/lib/memberships";
 import type { GroupMemberRow, Organization } from "@/lib/organizations";
 import { actorHref, groupSettingsHref, workspaceHref } from "@/lib/routes";
@@ -212,7 +214,7 @@ export function OverviewSkeleton() {
           <Section title="At a glance">
             <StatsGridSkeleton />
           </Section>
-          <Section title="Your activity">
+          <Section title="Recent activity">
             <WorkspaceTrailSkeleton />
           </Section>
         </div>
@@ -339,16 +341,21 @@ async function PersonalOverviewMain({ did }: { did: string }) {
     }
   } catch (err) {
     unstable_rethrow(err);
+    if (!(err instanceof SessionUnavailableError)) {
+      logError("[workspace/overview] membership lookup failed", err, { did });
+    }
   }
 
-  const [personalStats, groupStats, allTrail, groupsTrail, personalTrail] = await Promise.all([
+  const [personalStats, groupStats, personalTrail, allTrail, groupsTrail] = await Promise.all([
     loadAccountStats(did),
     Promise.all(groupDids.map(loadAccountStats)),
-    getCombinedWorkspaceTrail(did, groupDids, undefined, "all"),
+    getWorkspaceTrail(did),
+    groupDids.length > 0
+      ? getCombinedWorkspaceTrail(did, groupDids, undefined, "all")
+      : Promise.resolve(null),
     groupDids.length > 0
       ? getCombinedWorkspaceTrail(did, groupDids, undefined, "groups")
       : Promise.resolve({ items: [], cursor: null }),
-    getWorkspaceTrail(did),
   ]);
 
   const combinedGroupsStats = sumRawStats(groupStats);
@@ -364,7 +371,7 @@ async function PersonalOverviewMain({ did }: { did: string }) {
         personal: toOverviewFigures(did, personalStats),
       }}
       trailsByScope={{
-        all: allTrail,
+        all: allTrail ?? personalTrail,
         groups: groupsTrail,
         personal: personalTrail,
       }}

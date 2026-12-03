@@ -1,3 +1,4 @@
+import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import {
   isOwnWorkspace,
@@ -5,6 +6,9 @@ import {
   WorkspaceContentSkeleton,
 } from "@/components/workspace-access";
 import { WorkspaceNav, WorkspaceNavProvider, WorkspaceNavView } from "@/components/workspace-nav";
+import { SessionUnavailableError } from "@/lib/auth/dal";
+import { logError } from "@/lib/log";
+import { getMemberships } from "@/lib/memberships";
 import { isDid } from "@/lib/validate";
 
 // Keep the App Shell static so default links never trigger runtime server
@@ -20,7 +24,18 @@ async function Nav({ params }: { params: Promise<{ actor: string }> }) {
     return <WorkspaceNavView />;
   }
   if (!isDid(did)) return <WorkspaceNav />;
-  const isGroup = !(await isOwnWorkspace(did));
+  let isGroup = !(await isOwnWorkspace(did));
+  if (!isGroup) {
+    try {
+      const memberships = await getMemberships();
+      isGroup = Array.isArray(memberships) && memberships.some((m) => m.groupDid === did);
+    } catch (err) {
+      unstable_rethrow(err);
+      if (!(err instanceof SessionUnavailableError)) {
+        logError("[workspace/layout] membership check failed", err, { did });
+      }
+    }
+  }
   return <WorkspaceNav did={did} isGroup={isGroup} />;
 }
 
