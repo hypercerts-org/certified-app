@@ -1349,7 +1349,8 @@ button.menu-row:disabled:not([aria-current]) {
   overflow: hidden;
   aspect-ratio: 3 / 1;
   max-block-size: 18rem;
-  border-radius: var(--hc-radius-control);
+  border: var(--divider);
+  border-radius: var(--hc-radius-card);
   background: var(--hc-surface-tint);
 }
 
@@ -4553,7 +4554,7 @@ a.badge-title:hover {
   max-inline-size: 14rem;
   padding: var(--space-0-5) var(--space-2);
   border: var(--divider);
-  border-radius: var(--hc-radius-pill);
+  border-radius: var(--hc-radius-chip);
   background: var(--hc-surface-tint);
   color: var(--hc-text-muted);
   font-family: var(--hc-font-body);
