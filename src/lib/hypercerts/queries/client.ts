@@ -2,7 +2,14 @@
 // read queries. Nothing outside `src/lib/hypercerts/queries/` talks to the API.
 import "server-only";
 
-import { Client, type l } from "@atproto/lex";
+import {
+  Client,
+  type l,
+  type Main,
+  type Query,
+  type XrpcOptions,
+  type XrpcResponseBody,
+} from "@atproto/lex";
 import { type app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
@@ -33,7 +40,6 @@ export const read = () => ({ signal: AbortSignal.timeout(8_000) });
 
 export const LIST_TYPES = ["list:endorsements", "list:certs", "list:projects", "list:accounts"];
 export const PEOPLE_PAGE = 100;
-export type CollectionViewLike = Record<string, unknown>;
 
 /**
  * Whether a failed read means the record doesn't exist. Any other failure is
@@ -41,7 +47,7 @@ export type CollectionViewLike = Record<string, unknown>;
  * 404. The API currently reports a missing record as an HTTP 500 script_error
  * naming RecordNotFound in its message (TECH-858); the check covers both forms.
  */
-export function notFound(failure: { error: string; message: string }): boolean {
+function notFound(failure: { error: string; message: string }): boolean {
   return (
     failure.error === "RecordNotFound" ||
     failure.message.includes("RecordNotFound:") ||
@@ -50,11 +56,64 @@ export function notFound(failure: { error: string; message: string }): boolean {
   );
 }
 
+/**
+ * One record read by `method` (`options` gives its params), or null when it
+ * doesn't exist (`notFound`). Any other failure is thrown, so an outage is
+ * never cached as absent.
+ */
+export async function readOrNull<const M extends Query>(
+  method: Main<M>,
+  options: XrpcOptions<M>,
+): Promise<XrpcResponseBody<M> | null> {
+  const result = await api.xrpcSafe(method, { ...options, ...read() });
+  if (result.success) return result.body;
+  if (notFound(result)) return null;
+  throw result;
+}
+
+/**
+ * Pages from `load`, each from the previous page's cursor, until there are no
+ * more or a limit is reached (`pages` read, or `items` gathered). `more` says
+ * a limit stopped it with more to read. A cursor that comes back unchanged
+ * ends it, so a repeating cursor can't read the same page again.
+ */
+export async function readPages<T>(
+  load: (cursor: string | undefined) => Promise<{ items: T[]; cursor?: string }>,
+  limits: { pages?: number; items?: number },
+): Promise<{ items: T[]; more: boolean }> {
+  const items: T[] = [];
+  let cursor: string | undefined;
+  for (let pages = 1; ; pages++) {
+    const page = await load(cursor);
+    items.push(...page.items);
+    if (!page.cursor || page.cursor === cursor) return { items, more: false };
+    cursor = page.cursor;
+    if (pages >= (limits.pages ?? Infinity) || items.length >= (limits.items ?? Infinity)) {
+      return { items, more: true };
+    }
+  }
+}
+
+/** Distinct subjects in a stable order, so one set of subjects is one cache entry. */
+export function uniqueSubjects(subjects: string[]): string[] {
+  return [...new Set(subjects)].filter(Boolean).sort();
+}
+
 // Public, indexed data: shared by every visitor, refreshed within about a minute.
 // Next.js uses the same profile for the prerendered page and its ISR upgrade.
 export function publicData(tag: string) {
   cacheLife("public");
   cacheTag(tag);
+}
+
+/**
+ * Whether an entity follow's target is a project (a collection view): not
+ * when the followed record is gone (deleted, or not indexed), nor another kind.
+ */
+export function isCollectionView(
+  entity: app.certified.graph.listEntityFollowing.EntityFollowingItem["entity"],
+): entity is l.$Typed<org.hypercerts.collection.getCollection.CollectionView> {
+  return entity?.$type === "org.hypercerts.collection.getCollection#collectionView";
 }
 
 /** Splits `items` into slices of at most `size` for batched XRPC calls. */

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { formatMoney, toReceipt, totalsByCurrency } from "./views";
 
-const view = (record: Record<string, unknown>) => ({
-  uri: "at://did:plc:maearth/org.hypercerts.funding.receipt/1",
-  did: "did:plc:maearth",
-  record: { createdAt: "2026-11-19T08:50:13Z", to: { did: "did:plc:org" }, ...record },
-});
+const view = (record: Record<string, unknown>) =>
+  ({
+    uri: "at://did:plc:maearth/org.hypercerts.funding.receipt/1",
+    did: "did:plc:maearth",
+    record: { createdAt: "2026-11-19T08:50:13Z", to: { did: "did:plc:org" }, ...record },
+  }) as unknown as Parameters<typeof toReceipt>[0];
 
 describe("formatMoney", () => {
   it("shows ISO currencies as money and tokens by ticker", () => {

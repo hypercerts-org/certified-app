@@ -221,6 +221,380 @@ describe("getWorkspaceTrail", () => {
     });
   });
 
+  it("words and links every kind of event exactly", async () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 11, 3, 12, 59 - minute)).toISOString();
+    const evaluatedUri = `at://${peerDid}/org.hypercerts.claim.activity/eval1`;
+    const followedProjectUri = `at://${peerDid}/org.hypercerts.collection/fp1`;
+    const goneUri = `at://${peerDid}/org.hypercerts.claim.activity/gone`;
+    const badgeUri = `at://${userDid}/app.certified.badge.definition/b1`;
+
+    mocks.apiCall.mockImplementation(async (endpoint: unknown, params: Record<string, unknown>) => {
+      if (endpoint === org.hypercerts.claim.listActivities) {
+        return { activities: [{ uri: activityUri, record: { title: "", createdAt: at(0) } }] };
+      }
+      if (endpoint === org.hypercerts.collection.listCollections) {
+        return {
+          collections: [
+            {
+              uri: `at://${userDid}/org.hypercerts.collection/prj1`,
+              record: { title: "Mangroves", type: "project", createdAt: at(1) },
+            },
+            {
+              uri: `at://${userDid}/org.hypercerts.collection/lst1`,
+              record: { type: "list:accounts", createdAt: at(2) },
+            },
+          ],
+        };
+      }
+      if (endpoint === org.hypercerts.context.listAttachments) {
+        if (params.uris) return { attachments: [] };
+        return {
+          attachments: [
+            {
+              uri: `at://${userDid}/org.hypercerts.context.attachment/u1`,
+              record: {
+                title: "Planting done",
+                contentType: "update",
+                shortDescription: "All 500 trees",
+                subjects: [{ uri: projectUri }],
+                createdAt: at(3),
+              },
+            },
+            {
+              uri: `at://${userDid}/org.hypercerts.context.attachment/u2`,
+              record: { title: "Loose update", contentType: "update", createdAt: at(4) },
+            },
+            {
+              uri: `at://${userDid}/org.hypercerts.context.attachment/c1`,
+              record: {
+                title: "Comment",
+                contentType: "comment",
+                description: "  Lovely   work  ",
+                createdAt: at(5),
+              },
+            },
+            {
+              uri: `at://${userDid}/org.hypercerts.context.attachment/r1`,
+              record: {
+                title: "Field report",
+                contentType: "field_report",
+                subjects: [{ uri: projectUri }],
+                createdAt: at(6),
+              },
+            },
+            {
+              uri: `at://${userDid}/org.hypercerts.context.attachment/r2`,
+              record: { contentType: "", createdAt: at(7) },
+            },
+          ],
+        };
+      }
+      if (endpoint === app.certified.feed.getActorLikes) {
+        return {
+          likes: [
+            {
+              uri: `at://${userDid}/app.certified.feed.like/l1`,
+              record: { subject: { uri: projectUri }, createdAt: at(8) },
+            },
+            {
+              uri: `at://${userDid}/app.certified.feed.like/l2`,
+              record: { subject: { uri: goneUri }, createdAt: at(9) },
+            },
+          ],
+        };
+      }
+      if (endpoint === app.certified.badge.listBadgeAwards) {
+        return {
+          badgeAwards: [
+            {
+              uri: `at://${userDid}/app.certified.badge.award/e1`,
+              record: { subject: { uri: projectUri }, createdAt: at(10) },
+              badge: { uri: badgeUri, record: { badgeType: "endorsement", title: "Endorsement" } },
+            },
+            {
+              uri: `at://${userDid}/app.certified.badge.award/e2`,
+              record: { subject: { uri: goneUri }, note: "Solid", createdAt: at(11) },
+              badge: { uri: badgeUri, record: { badgeType: "endorsement", title: "Endorsement" } },
+            },
+            {
+              uri: `at://${userDid}/app.certified.badge.award/a1`,
+              record: { subject: { did: peerDid }, createdAt: at(12) },
+              badge: {
+                uri: badgeUri,
+                record: { badgeType: "recognition", title: "Reef Guardian" },
+              },
+            },
+            {
+              uri: `at://${userDid}/app.certified.badge.award/a2`,
+              record: { subject: { did: "did:plc:unknown" }, createdAt: at(13) },
+              badge: null,
+            },
+          ],
+        };
+      }
+      if (endpoint === org.hypercerts.context.listEvaluations) {
+        return {
+          evaluations: [
+            {
+              uri: `at://${userDid}/org.hypercerts.context.evaluation/v1`,
+              record: {
+                subject: { uri: evaluatedUri },
+                summary: "Sound method",
+                createdAt: at(14),
+              },
+            },
+            {
+              uri: `at://${userDid}/org.hypercerts.context.evaluation/v2`,
+              record: { createdAt: at(15) },
+            },
+          ],
+        };
+      }
+      if (endpoint === org.hypercerts.context.listMeasurements) {
+        return {
+          measurements: [
+            {
+              uri: `at://${userDid}/org.hypercerts.context.measurement/m1`,
+              record: {
+                metric: "area_restored",
+                value: "25",
+                unit: "ha",
+                subjects: [{ uri: projectUri }],
+                createdAt: at(16),
+              },
+            },
+            {
+              uri: `at://${userDid}/org.hypercerts.context.measurement/m2`,
+              record: { metric: "trees", value: "500", createdAt: at(17) },
+            },
+          ],
+        };
+      }
+      if (endpoint === app.certified.graph.listActorFollowing) {
+        return {
+          following: [
+            {
+              did: peerDid,
+              follow: {
+                uri: `at://${userDid}/app.certified.graph.follow/f1`,
+                record: { createdAt: at(18) },
+              },
+              profile: { record: { displayName: "Peer Org" } },
+              organization: null,
+            },
+          ],
+        };
+      }
+      if (endpoint === app.certified.graph.listEntityFollowing) {
+        return {
+          entities: [
+            {
+              uri: followedProjectUri,
+              entity: null,
+              follow: {
+                uri: `at://${userDid}/app.certified.graph.entityFollow/pf1`,
+                record: { createdAt: at(19) },
+              },
+            },
+            {
+              uri: goneUri,
+              entity: null,
+              follow: {
+                uri: `at://${userDid}/app.certified.graph.entityFollow/pf2`,
+                record: { createdAt: at(20) },
+              },
+            },
+          ],
+        };
+      }
+      throw new Error("Unexpected API call");
+    });
+    const peer = { did: peerDid, handle: "peer.org", displayName: "Peer Org", avatarUrl: null };
+    mocks.actorCards.mockResolvedValueOnce(new Map([[peerDid, peer]]));
+    mocks.withHandles.mockResolvedValueOnce([peer]);
+    mocks.resolveRecordTitles.mockResolvedValueOnce(
+      new Map([
+        [projectUri, { title: "Coral Restoration", href: `/${peerDid}/project/proj1` }],
+        [evaluatedUri, { title: "Reef survey", href: `/${peerDid}/activity/eval1` }],
+        [followedProjectUri, { title: "Kelp Forests", href: `/${peerDid}/project/fp1` }],
+      ]),
+    );
+
+    const page = await getWorkspaceTrail(userDid);
+
+    expect(page.cursor).toBeNull();
+    expect(page.items.map(({ key, time, ...item }) => item)).toEqual([
+      {
+        kind: "activity",
+        action: "Published activity",
+        target: { label: "Untitled activity", href: `/${userDid}/activity/act1` },
+        context: null,
+        snippet: null,
+        date: "3 Dec 2026",
+      },
+      {
+        kind: "project",
+        action: "Started project",
+        target: { label: "Mangroves", href: `/${userDid}/project/prj1` },
+        context: null,
+        snippet: null,
+        date: "3 Dec 2026",
+      },
+      {
+        kind: "list",
+        action: "Created list",
+        target: { label: "Untitled list", href: `/${userDid}/workspace/lists/lst1` },
+        context: null,
+        snippet: null,
+        date: "3 Dec 2026",
+      },
+      {
+        kind: "update",
+        action: "Posted update on",
+        target: { label: "Coral Restoration", href: `/${peerDid}/project/proj1` },
+        context: null,
+        snippet: "Planting done",
+        date: "3 Dec 2026",
+      },
+      {
+        kind: "update",
+        action: "Posted update",
+        target: null,
+        context: null,
+        snippet: "Loose update",
+        date: "3 Dec 2026",
+      },
+      {
+        kind: "comment",
+        action: "Commented",
+        target: null,
+        context: null,
+        snippet: "Lovely work",
+        date: "3 Dec 2026",
+      },
+      {
+        kind: "attachment",
+        action: "Added field report on",
+        target: { label: "Coral Restoration", href: `/${peerDid}/project/proj1` },
+        context: null,
+        snippet: "Field report",
+        date: "3 Dec 2026",
+      },
+      {
+        kind: "attachment",
+        action: "Added attachment",
+        target: null,
+        context: null,
+        snippet: "Untitled",
+        date: "3 Dec 2026",
+      },
+      {
+        kind: "like",
+        action: "Liked",
+        target: { label: "Coral Restoration", href: `/${peerDid}/project/proj1` },
+        context: null,
+        snippet: null,
+        date: "3 Dec 2026",
+      },
+      {
+        kind: "like",
+        action: "Liked a record",
+        target: null,
+        context: null,
+        snippet: null,
+        date: "3 Dec 2026",
+      },
+      {
+        kind: "endorsement",
+        action: "Endorsed",
+        target: { label: "Coral Restoration", href: `/${peerDid}/project/proj1` },
+        context: null,
+        snippet: null,
+        date: "3 Dec 2026",
+      },
+      {
+        kind: "endorsement",
+        action: "Endorsed a record",
+        target: null,
+        context: null,
+        snippet: "Solid",
+        date: "3 Dec 2026",
+      },
+      {
+        kind: "badge",
+        action: "Awarded badge",
+        target: { label: "Reef Guardian", href: `/${userDid}/badge/b1` },
+        context: { label: "Peer Org", href: "/peer.org" },
+        snippet: null,
+        date: "3 Dec 2026",
+      },
+      {
+        kind: "badge",
+        action: "Awarded badge",
+        target: null,
+        context: null,
+        snippet: null,
+        date: "3 Dec 2026",
+      },
+      {
+        kind: "evaluation",
+        action: "Evaluated",
+        target: { label: "Reef survey", href: `/${peerDid}/activity/eval1` },
+        context: null,
+        snippet: "Sound method",
+        date: "3 Dec 2026",
+      },
+      {
+        kind: "evaluation",
+        action: "Evaluated a record",
+        target: null,
+        context: null,
+        snippet: null,
+        date: "3 Dec 2026",
+      },
+      {
+        kind: "measurement",
+        action: "Recorded measurement on",
+        target: { label: "Coral Restoration", href: `/${peerDid}/project/proj1` },
+        context: null,
+        snippet: "Area restored: 25 ha",
+        date: "3 Dec 2026",
+      },
+      {
+        kind: "measurement",
+        action: "Recorded measurement",
+        target: null,
+        context: null,
+        snippet: "Trees: 500",
+        date: "3 Dec 2026",
+      },
+      {
+        kind: "follow",
+        action: "Followed",
+        target: { label: "Peer Org", href: "/peer.org" },
+        context: null,
+        snippet: null,
+        date: "3 Dec 2026",
+      },
+      {
+        kind: "follow",
+        action: "Followed project",
+        target: { label: "Kelp Forests", href: `/${peerDid}/project/fp1` },
+        context: null,
+        snippet: null,
+        date: "3 Dec 2026",
+      },
+      {
+        kind: "follow",
+        action: "Followed a project",
+        target: null,
+        context: null,
+        snippet: null,
+        date: "3 Dec 2026",
+      },
+    ]);
+  });
+
   it("paginates across 25-item pages without duplicating or dropping events", async () => {
     const page1Activities = Array.from({ length: 20 }, (_, i) => ({
       uri: `at://${userDid}/org.hypercerts.claim.activity/p1-${i}`,
