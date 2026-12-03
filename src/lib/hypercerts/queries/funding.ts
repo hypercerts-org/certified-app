@@ -3,6 +3,7 @@ import "server-only";
 
 import { org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import { readPages } from "@/lib/read-pages";
 import { tags } from "../cache";
 import {
   type ActorCard,
@@ -13,7 +14,7 @@ import {
   totalsByCurrency,
 } from "../views";
 import { actorCards } from "./actors";
-import { type AtUri, api, type Did, publicData, read, readPages, withHandles } from "./client";
+import { type AtUri, api, type Did, publicData, read, withHandles } from "./client";
 import { resolveRecordTitles } from "./work";
 
 // with its accounts (sender, recipient, platform, recorder) and what it is

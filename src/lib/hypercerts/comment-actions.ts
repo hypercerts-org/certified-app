@@ -14,7 +14,7 @@ import {
   commentTitle,
   MAX_COMMENT_LENGTH,
 } from "@/lib/comments";
-import { atUri, did, parseInput } from "@/lib/hypercerts/action-input";
+import { atUri, did, parseInput, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
@@ -35,7 +35,7 @@ export type PostCommentResult =
   | CommentActionFailed;
 export type DeleteCommentResult = { ok: true; indexed: boolean } | CommentActionFailed;
 
-const POST_INPUT = l.object({ repo: did, subject: atUri, text: l.string() });
+const POST_INPUT = l.object({ repo: did, subject: atUri, text });
 const DELETE_INPUT = l.object({ commentUri: atUri, subject: atUri });
 
 /** `forbidden`: what a group's refusal says; refused for a personal account, the sign-in is at fault. */

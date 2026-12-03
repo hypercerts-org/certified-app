@@ -3,6 +3,7 @@ import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import { readPages } from "@/lib/read-pages";
 import { tags } from "../cache";
 import {
   awardSubject,
@@ -26,7 +27,6 @@ import {
   fetchCollectionsByUris,
   publicData,
   read,
-  readPages,
   withHandles,
   withHandlesIn,
 } from "./client";

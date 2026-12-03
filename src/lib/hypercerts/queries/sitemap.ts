@@ -4,10 +4,11 @@ import "server-only";
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { logError } from "@/lib/log";
+import { readPages } from "@/lib/read-pages";
 import { actorSegment } from "@/lib/routes";
 import { tags } from "../cache";
 import { rkeyOf } from "../views";
-import { api, read, readPages } from "./client";
+import { api, read } from "./client";
 
 export type SitemapRecord = {
   path: string;

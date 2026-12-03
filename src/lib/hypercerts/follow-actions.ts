@@ -129,14 +129,14 @@ async function writer(
 ): Promise<Writer | FollowFailed> {
   const kind = kindOf(subject);
   if (!kind || typeof repo !== "string" || !isDid(repo)) return failure("invalid", action);
-  const access = await authorizeWrite(repo, "member");
-  const asOrganization = access.asOrg;
-  if (!access.ok) return failure(access.reason, action, { kind, asOrganization });
   const target = subject as string;
   // Not yourself, nor your own project.
   if (repo === (kind === "account" ? target : didOf(target))) {
-    return failure("invalid", action, { kind, asOrganization });
+    return failure("invalid", action, { kind });
   }
+  const access = await authorizeWrite(repo, "member");
+  const asOrganization = access.asOrg;
+  if (!access.ok) return failure(access.reason, action, { kind, asOrganization });
   const { session } = access;
   return {
     session,

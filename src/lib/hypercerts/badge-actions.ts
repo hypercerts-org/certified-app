@@ -8,7 +8,7 @@
 import { l } from "@atproto/lex";
 import { awardBadge, createBadgeDefinition, respondToBadgeAward } from "@hypercerts-org/sdk/badge";
 import { stringFieldValidator } from "@/lib/form-rules";
-import { atUri, parseInput } from "@/lib/hypercerts/action-input";
+import { atUri, parseInput, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import {
@@ -44,7 +44,7 @@ export type AwardBadgeActionResult =
   | BadgeActionFailure;
 
 const RESPOND_INPUT = l.object({ awardUri: atUri, response: l.enum(["accepted", "rejected"]) });
-const AWARD_INPUT = l.object({ definitionUri: atUri, subject: l.string() });
+const AWARD_INPUT = l.object({ definitionUri: atUri, subject: text });
 
 const ALLOWED_ICON_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const MAX_ICON_BYTES = 1_048_576; // 1 MiB, per app.certified.badge.definition lexicon

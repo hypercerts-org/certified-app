@@ -8,6 +8,9 @@ import { isAtUri, isDid, isRkey } from "@/lib/validate";
 
 export const isText = (value: unknown): value is string => typeof value === "string";
 
+/** A string as sent: unlike `l.string()`, nothing (a Date, a URL) is coerced into one. */
+export const text = l.custom(isText, "string");
+
 export const did = l.custom((value): value is l.DidString => isText(value) && isDid(value), "DID");
 export const atUri = l.custom(
   (value): value is string => isText(value) && isAtUri(value),

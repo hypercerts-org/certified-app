@@ -4,6 +4,7 @@ import "server-only";
 import { app } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { logError } from "@/lib/log";
+import { readPages } from "@/lib/read-pages";
 import { tags } from "../cache";
 import {
   type ActorCard,
@@ -31,7 +32,6 @@ import {
   PEOPLE_PAGE,
   publicData,
   read,
-  readPages,
   uniqueSubjects,
   withHandles,
   withHandlesIn,

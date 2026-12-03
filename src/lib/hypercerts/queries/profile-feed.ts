@@ -547,6 +547,18 @@ export function groupFeed(
   return rows;
 }
 
+/** Every account the row names. */
+function rowActors(row: FeedRow): ActorCard[] {
+  if (row.kind === "endorsed") return row.subjects;
+  if (row.kind === "endorsedBy") return [row.issuer];
+  if (row.kind === "awarded") return row.recipients;
+  if (row.kind === "followers" || row.kind === "following") return row.actors;
+  if (row.kind === "gifts") {
+    return row.targets.flatMap((target) => (target.kind === "account" ? [target.actor] : []));
+  }
+  return [];
+}
+
 /** The row with every account it names passed through `card`. */
 function mapRowActors(row: FeedRow, card: (actor: ActorCard) => ActorCard): FeedRow {
   if (row.kind === "endorsed") return { ...row, subjects: row.subjects.map(card) };
@@ -568,13 +580,8 @@ function mapRowActors(row: FeedRow, card: (actor: ActorCard) => ActorCard): Feed
 
 /** The rows' accounts with their verified handles, for links. */
 export async function withFeedHandles(rows: FeedRow[]): Promise<FeedRow[]> {
-  const all: ActorCard[] = [];
-  for (const row of rows) {
-    mapRowActors(row, (actor) => {
-      all.push(actor);
-      return actor;
-    });
-  }
-  const named = new Map((await withHandles(all)).map((card) => [card.did, card]));
+  const named = new Map(
+    (await withHandles(rows.flatMap(rowActors))).map((card) => [card.did, card]),
+  );
   return rows.map((row) => mapRowActors(row, (actor) => named.get(actor.did) ?? actor));
 }

@@ -12,6 +12,7 @@ import { app, com } from "@hypercerts-org/certified-group-service";
 import { SessionUnavailableError } from "@/lib/auth/dal";
 import { jsonStore } from "@/lib/auth/stores";
 import { logError } from "@/lib/log";
+import { readPages } from "@/lib/read-pages";
 
 export const CGS_URL = new URL(process.env.CGS_URL || "https://groups.certified.app");
 if (
@@ -104,33 +105,22 @@ export const manages = ({ role }: Membership) => role === "admin" || role === "o
 /** More than anyone plausibly belongs to; a guard against a looping cursor. */
 const MAX_PAGES = 10;
 
-/** Every item of a paged CGS list: `page` reads the one at `cursor`. */
-async function allPages<T>(
-  page: (cursor: string | undefined) => Promise<{ items: T[]; cursor?: string }>,
-): Promise<T[]> {
-  const items: T[] = [];
-  let cursor: string | undefined;
-  for (let count = 0; count < MAX_PAGES; count++) {
-    const result = await page(cursor);
-    items.push(...result.items);
-    if (!result.cursor || result.cursor === cursor) break;
-    cursor = result.cursor;
-  }
-  return items;
-}
-
 /** Every organization the session's user belongs to on CGS, with their role. */
 export async function listMemberships(session: OAuthSession): Promise<Membership[]> {
-  return allPages(async (cursor) => {
-    const result = await cgsCall(session, app.certified.groups.membership.list, {
-      limit: 100,
-      cursor,
-    });
-    return {
-      items: result.groups.map(({ groupDid, role }) => ({ groupDid, role })),
-      cursor: result.cursor,
-    };
-  });
+  const { items } = await readPages(
+    async (cursor) => {
+      const result = await cgsCall(session, app.certified.groups.membership.list, {
+        limit: 100,
+        cursor,
+      });
+      return {
+        items: result.groups.map(({ groupDid, role }) => ({ groupDid, role })),
+        cursor: result.cursor,
+      };
+    },
+    { pages: MAX_PAGES },
+  );
+  return items;
 }
 
 // Memberships for display (the account menu, pages, acting as), kept in Valkey
@@ -207,14 +197,26 @@ export async function listGroupMembers(
   session: OAuthSession,
   groupDid: l.DidString,
 ): Promise<GroupMember[]> {
-  return allPages(async (cursor) => {
-    const result = await cgsCall(session, app.certified.group.member.list, {
-      repo: groupDid,
-      limit: 100,
-      cursor,
-    });
-    return { items: result.members, cursor: result.cursor };
-  });
+  const { items } = await readPages(
+    async (cursor) => {
+      const result = await cgsCall(session, app.certified.group.member.list, {
+        repo: groupDid,
+        limit: 100,
+        cursor,
+      });
+      return {
+        items: result.members.map(({ did, role, addedBy, addedAt }) => ({
+          did,
+          role,
+          addedBy,
+          addedAt,
+        })),
+        cursor: result.cursor,
+      };
+    },
+    { pages: MAX_PAGES },
+  );
+  return items;
 }
 
 /** Cached member list for `groupDid` (without asking CGS), or undefined on miss. */
@@ -317,11 +319,26 @@ export async function queryGroupAuditLog(
   groupDid: l.DidString,
   options?: { limit?: number; cursor?: string },
 ): Promise<{ entries: GroupAuditEntry[]; cursor?: string }> {
-  return cgsCall(session, app.certified.group.audit.query, {
+  const result = await cgsCall(session, app.certified.group.audit.query, {
     repo: groupDid,
     limit: options?.limit ?? 50,
     ...(options?.cursor && { cursor: options.cursor }),
   });
+  // Only the fields the page shows: whatever else CGS sends stays on the server.
+  return {
+    cursor: result.cursor,
+    entries: result.entries.map((entry) => ({
+      id: entry.id,
+      actorDid: entry.actorDid,
+      targetDid: entry.targetDid,
+      action: entry.action,
+      collection: entry.collection,
+      rkey: entry.rkey,
+      result: entry.result,
+      detail: entry.detail,
+      createdAt: entry.createdAt,
+    })),
+  };
 }
 
 /** Reports any pending ownership transfer visible to the caller (owner or proposed recipient). */
@@ -329,7 +346,17 @@ export async function getOwnershipTransferStatus(
   session: OAuthSession,
   groupDid: l.DidString,
 ): Promise<OwnershipTransferStatus> {
-  return cgsCall(session, app.certified.group.ownershipTransfer.status, { repo: groupDid });
+  const result = await cgsCall(session, app.certified.group.ownershipTransfer.status, {
+    repo: groupDid,
+  });
+  return {
+    groupDid: result.groupDid,
+    pending: result.pending,
+    proposedOwner: result.proposedOwner,
+    proposedBy: result.proposedBy,
+    createdAt: result.createdAt,
+    expiresAt: result.expiresAt,
+  };
 }
 
 /** Proposes transferring group ownership to an existing member (owner only). */

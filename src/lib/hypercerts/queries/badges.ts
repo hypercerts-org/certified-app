@@ -3,6 +3,7 @@ import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
 import { cacheTag } from "next/cache";
+import { readPages } from "@/lib/read-pages";
 import { tags } from "../cache";
 import {
   type ActorCard,
@@ -30,7 +31,6 @@ import {
   publicData,
   read,
   readOrNull,
-  readPages,
   withHandles,
   withHandlesIn,
 } from "./client";

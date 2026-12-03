@@ -5,6 +5,7 @@ import type { l } from "@atproto/lex";
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { logError } from "@/lib/log";
+import { readPages } from "@/lib/read-pages";
 import { type RichText, richTextOf } from "@/lib/rich-text";
 import { tags } from "../cache";
 import {
@@ -35,7 +36,6 @@ import {
   publicData,
   read,
   readOrNull,
-  readPages,
   withHandles,
   withHandlesIn,
 } from "./client";
