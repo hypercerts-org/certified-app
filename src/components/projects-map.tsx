@@ -77,6 +77,7 @@ function projectPinElement(item: MapProjectItem, selected: boolean): HTMLButtonE
   button.type = "button";
   button.className = "projects-map-pin";
   if (selected) button.dataset.selected = "true";
+  button.setAttribute("aria-pressed", String(selected));
   button.setAttribute("aria-label", item.project.title);
 
   if (item.project.imageUrl) {
@@ -235,8 +236,10 @@ export function ProjectsMap({
   useEffect(() => {
     for (const [uri, marker] of markersRef.current.entries()) {
       const el = marker.getElement();
-      if (uri === selectedUri) el.dataset.selected = "true";
+      const isSelected = uri === selectedUri;
+      if (isSelected) el.dataset.selected = "true";
       else delete el.dataset.selected;
+      el.setAttribute("aria-pressed", String(isSelected));
     }
   }, [selectedUri]);
 
@@ -278,68 +281,72 @@ export function ProjectsMap({
             </>
           )}
 
-          {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
-          <div
-            className="projects-map-basemap work-filter-switch"
-            role="group"
-            aria-label="Map style"
-          >
-            <button
-              type="button"
-              className="work-filter-option projects-map-basemap-btn"
-              aria-pressed={basemap === "map"}
-              onClick={() => setBasemap("map")}
-            >
-              <MapIcon size={15} aria-hidden />
-              Map
-            </button>
-            <button
-              type="button"
-              className="work-filter-option projects-map-basemap-btn"
-              aria-pressed={basemap === "satellite"}
-              onClick={() => setBasemap("satellite")}
-            >
-              <Satellite size={15} aria-hidden />
-              Satellite
-            </button>
-          </div>
-
-          <div className="projects-map-controls" role="toolbar" aria-label="Map controls">
-            <div className="projects-map-control-group">
-              <button
-                type="button"
-                className="projects-map-control-btn"
-                aria-label="Zoom in"
-                onClick={() => mapRef.current?.zoomIn()}
+          {state !== "failed" && (
+            <>
+              {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
+              <div
+                className="projects-map-basemap work-filter-switch"
+                role="group"
+                aria-label="Map style"
               >
-                <Plus size={15} strokeWidth={1.75} aria-hidden />
-              </button>
-              <button
-                type="button"
-                className="projects-map-control-btn"
-                aria-label="Zoom out"
-                onClick={() => mapRef.current?.zoomOut()}
-              >
-                <Minus size={15} strokeWidth={1.75} aria-hidden />
-              </button>
-            </div>
-            {canFullscreen && (
-              <div className="projects-map-control-group">
                 <button
                   type="button"
-                  className="projects-map-control-btn"
-                  aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-                  onClick={toggleFullscreen}
+                  className="work-filter-option projects-map-basemap-btn"
+                  aria-pressed={basemap === "map"}
+                  onClick={() => setBasemap("map")}
                 >
-                  {fullscreen ? (
-                    <Minimize2 size={15} strokeWidth={1.75} aria-hidden />
-                  ) : (
-                    <Maximize2 size={15} strokeWidth={1.75} aria-hidden />
-                  )}
+                  <MapIcon size={15} aria-hidden />
+                  Map
+                </button>
+                <button
+                  type="button"
+                  className="work-filter-option projects-map-basemap-btn"
+                  aria-pressed={basemap === "satellite"}
+                  onClick={() => setBasemap("satellite")}
+                >
+                  <Satellite size={15} aria-hidden />
+                  Satellite
                 </button>
               </div>
-            )}
-          </div>
+
+              <div className="projects-map-controls" role="toolbar" aria-label="Map controls">
+                <div className="projects-map-control-group">
+                  <button
+                    type="button"
+                    className="projects-map-control-btn"
+                    aria-label="Zoom in"
+                    onClick={() => mapRef.current?.zoomIn()}
+                  >
+                    <Plus size={15} strokeWidth={1.75} aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    className="projects-map-control-btn"
+                    aria-label="Zoom out"
+                    onClick={() => mapRef.current?.zoomOut()}
+                  >
+                    <Minus size={15} strokeWidth={1.75} aria-hidden />
+                  </button>
+                </div>
+                {canFullscreen && (
+                  <div className="projects-map-control-group">
+                    <button
+                      type="button"
+                      className="projects-map-control-btn"
+                      aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                      onClick={toggleFullscreen}
+                    >
+                      {fullscreen ? (
+                        <Minimize2 size={15} strokeWidth={1.75} aria-hidden />
+                      ) : (
+                        <Maximize2 size={15} strokeWidth={1.75} aria-hidden />
+                      )}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
 
           {located.length === 0 && state === "ready" && (
             <div className="projects-map-empty-pill">
@@ -363,6 +370,8 @@ export function ProjectsMap({
                 <IntentLink
                   href={projectHref(selected.project)}
                   className="projects-map-preview-thumb"
+                  tabIndex={-1}
+                  aria-hidden
                 >
                   {selected.project.imageUrl ? (
                     // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
@@ -372,7 +381,7 @@ export function ProjectsMap({
                   )}
                 </IntentLink>
                 <div className="projects-map-preview-copy">
-                  <Heading level={3} size="heading" className="projects-map-preview-title">
+                  <Heading level={2} size="heading" className="projects-map-preview-title">
                     <IntentLink href={projectHref(selected.project)} dir="auto">
                       {selected.project.title}
                     </IntentLink>

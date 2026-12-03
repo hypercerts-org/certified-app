@@ -6,7 +6,12 @@ import { Heading, Text } from "@hypercerts-org/ui-react";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
-import { type ExploreItem, ExploreItems, ExploreRowsSkeleton } from "@/components/explore-items";
+import {
+  ExploreGallerySkeleton,
+  type ExploreItem,
+  ExploreItems,
+  ExploreRowsSkeleton,
+} from "@/components/explore-items";
 import { ExploreList } from "@/components/explore-list";
 import { ExploreToolbar, ExploreToolbarSkeleton } from "@/components/explore-toolbar";
 import { explorePage } from "@/lib/explore";
@@ -231,7 +236,7 @@ export function ExploreKindPage({
       <Suspense fallback={<ExploreToolbarSkeleton kind={kind} />}>
         <ExploreToolbar kind={kind} />
       </Suspense>
-      <Suspense fallback={<ExploreRowsSkeleton kind={kind} />}>
+      <Suspense fallback={<ExploreGallerySkeleton kind={kind} />}>
         <KindResults kind={kind} searchParams={searchParams} />
       </Suspense>
     </>

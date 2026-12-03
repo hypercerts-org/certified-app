@@ -16,8 +16,8 @@ import {
   Check,
   ChevronDown,
   ChevronsUpDown,
+  Compass,
   FolderOpen,
-  Globe,
   LayoutGrid,
   LogIn,
   LogOut,
@@ -95,9 +95,9 @@ const DESTINATIONS: readonly Destination[] = [
   },
   {
     key: "network",
-    label: "Network",
+    label: "Explore",
     href: "/explore",
-    icon: Globe,
+    icon: Compass,
     isActive: under("/explore"),
   },
   {

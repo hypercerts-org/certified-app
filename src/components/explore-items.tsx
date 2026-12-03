@@ -148,7 +148,7 @@ function ProjectsGallery({ projects }: { projects: ExploreProject[] }) {
                 </span>
                 <div className="work-gallery-body">
                   <div className="work-gallery-copy">
-                    <Heading level={3} size="heading" className="work-gallery-title" dir="auto">
+                    <Heading level={2} size="heading" className="work-gallery-title" dir="auto">
                       {project.title}
                     </Heading>
                     {subtitle && (
@@ -367,6 +367,48 @@ export function ExploreItems({
     <AccountsGallery accounts={items as ExploreAccount[]} />
   ) : (
     <AccountsTable accounts={items as ExploreAccount[]} sort={sort} />
+  );
+}
+
+/** Gallery cards on their way for Explore Projects / Accounts (default Gallery view). */
+export function ExploreGallerySkeleton({ count = 6, kind }: { count?: number; kind: ExploreKind }) {
+  if (kind === "accounts") {
+    return (
+      <div className="work-lanes" aria-hidden>
+        <div className="work-gallery-grid">
+          {skeletonSlots(count).map((slot) => (
+            <div key={slot} className="explore-account-card">
+              <div className="explore-account-card-head">
+                <Skeleton variant="box" className="skeleton-person-avatar" />
+                <Skeleton variant="text" lines={2} className="record-row-text" />
+              </div>
+              <Skeleton variant="text" lines={2} />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="work-lanes" aria-hidden>
+      <div className="work-gallery-grid">
+        {skeletonSlots(count).map((slot) => (
+          <div key={slot} className="work-gallery-card">
+            <span className="work-gallery-cover">
+              <Skeleton variant="box" className="work-gallery-cover-skeleton" />
+            </span>
+            <div className="work-gallery-body">
+              <div className="work-gallery-copy">
+                <Skeleton variant="text" lines={2} />
+              </div>
+              <div className="work-gallery-foot">
+                <Skeleton variant="line" className="skeleton-meta" />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 

@@ -493,6 +493,29 @@ export function RecordComments({ subject }: { subject: string }) {
   );
 }
 
+/** Skeleton matching RecordCommentsCard while a project or activity's comments load. */
+export function RecordCommentsSkeleton() {
+  return (
+    <Card variant="panel" className="record-comments-card">
+      <div className="record-comments-head">
+        <Heading level={2} size="heading">
+          Comments
+        </Heading>
+      </div>
+      <div className="comment-thread-skeleton" aria-hidden>
+        {skeletonSlots(3).map((slot) => (
+          <div key={slot} className="comment-skeleton-row">
+            <Skeleton variant="box" className="comment-skeleton-avatar" />
+            <div className="comment-skeleton-copy">
+              <Skeleton variant="text" lines={2} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
 function RecordCommentsCard({ subject }: { subject: string }) {
   const ctx = useContext(CommentScopeContext);
   const state = ctx?.stateOf(subject);

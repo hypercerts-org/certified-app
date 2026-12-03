@@ -1,14 +1,17 @@
 import type { l } from "@atproto/lex";
-import { Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Text } from "@hypercerts-org/ui-react";
 import { Users } from "lucide-react";
 import type { Metadata } from "next";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
-import { skeletonSlots } from "@/components/cards";
 import { Empty } from "@/components/empty";
 import { NewGroupDialog } from "@/components/group-dialogs";
 import { isOwnWorkspace, workspaceDid } from "@/components/workspace-access";
-import { type WorkspaceGroupEntry, WorkspaceGroupsList } from "@/components/workspace-groups-list";
+import {
+  type WorkspaceGroupEntry,
+  WorkspaceGroupsList,
+  WorkspaceGroupsListSkeleton,
+} from "@/components/workspace-groups-list";
 import { WorkspaceTitle } from "@/components/workspace-nav";
 import { CERTIFIED_PDS_URL } from "@/lib/auth/config";
 import { SessionUnavailableError } from "@/lib/auth/dal";
@@ -115,26 +118,6 @@ async function WorkspaceGroups({ params }: { params: Promise<{ actor: string }> 
   );
 }
 
-function GroupsSkeleton() {
-  return (
-    <div className="workspace-groups-grid" aria-hidden>
-      {skeletonSlots(4).map((slot) => (
-        <div key={slot} className="workspace-group-card">
-          <div className="workspace-group-card-body">
-            <div className="skeleton-identity">
-              <Skeleton variant="box" className="skeleton-person-avatar" />
-              <Skeleton variant="text" lines={2} />
-            </div>
-          </div>
-          <div className="workspace-group-card-foot">
-            <Skeleton variant="line" className="skeleton-meta" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /** Workspace → Groups: all shared groups the user belongs to, with inline members and switching. */
 export default function WorkspaceGroupsPage({ params }: PageProps<"/[actor]/workspace/groups">) {
   return (
@@ -145,7 +128,7 @@ export default function WorkspaceGroupsPage({ params }: PageProps<"/[actor]/work
           <NewGroupAction params={params} />
         </Suspense>
       </div>
-      <Suspense fallback={<GroupsSkeleton />}>
+      <Suspense fallback={<WorkspaceGroupsListSkeleton />}>
         <WorkspaceGroups params={params} />
       </Suspense>
     </>

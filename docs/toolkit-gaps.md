@@ -25,22 +25,23 @@ are the rules in the "Toolkit bridges" section at the end of
 | Touch font on Textarea and Select   | `Textarea` and `Select` step up to `field-touch` on touch screens, as inputs do since 0.3.4                                                                      | `@media (pointer: coarse)` `textarea, select` rule in `globals.css`                         |
 | App density                         | A compact Certified type scale for applications (14px body, 28px page titles), and a body font size in `base.css`, which sets none                               | the type tokens and `body` rule in the theme block of `globals.css`                         |
 | Tooltips at the edge                | Button tooltips stay inside the viewport (align to the edge or flip), and add no width while hidden (today a hidden tooltip near the right edge widens the page) | a short `tooltip` on the profile's "More actions" button; `.site-main { overflow-x: clip }` |
+| Visually hidden field labels        | `Field hideLabel`: keeps the label in the accessibility tree for repeated rows after the first                                                                   | `.contributor-row:not(:first-child) > div > label` (`globals.css`)                          |
 
 ## Built in the app
 
 | Gap                  | Proposal                                                                                                                                          | Where it lives now                                                   |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Tabs that are links  | `NavTabs`: `items: { href, label, count?, current }` as `<nav>` links with `aria-current`, underline and segmented variants, scrolling sideways   | `ProfileTabs` (`profile-actions.tsx`)                                |
+| Tabs that are links  | `NavTabs`: `items: { href, label, count?, current }` as `<nav>` links with `aria-current`, underline and segmented variants, scrolling sideways   | `RouteTabs` (`route-tabs.tsx`)                                       |
 | Pending-link state   | Let the `UIProvider` link adapter report "pending" (Next's `useLinkStatus`), so tabs and nav items look current while their page loads            | `LinkPending` (`link-pending.tsx`) and its CSS                       |
-| Navigation rows      | `NavItem` / `NavList`: icon and label link with current, unavailable (with a reason) and pending states                                           | `.sidebar-item`, `.workspace-nav-item`, `.nav-link`, `.menu-row`     |
+| Navigation rows      | `NavItem` / `NavList`: icon and label link with current, unavailable (with a reason) and pending states                                           | `.sidebar-item`, `.nav-link`, `.menu-row`                            |
+| Pill switcher        | `SegmentedControl shape="pill"` (or dedicated pill-bar variant) for compact filter/view toggles                                                   | `.work-filter-switch`, `.segmented-links` (`globals.css`)            |
+| Sortable table       | `Table` sortable column headers with asc/desc indicators and keyboard focus                                                                       | `.work-table` (`work-projects-view.tsx`, `explore-items.tsx`)        |
 | Unavailable actions  | `Button unavailableReason`: `aria-disabled`, stays focusable, reason as tooltip on hover, focus and tap, and as hidden text                       | `ComingSoonButton` (`coming-soon.tsx`)                               |
-| Async confirm dialog | `ConfirmDialog` with `loading`, error banner, and responsive mobile sheet (so destructive actions don't rebuild a dialog with `ResponsiveDialog`) | `RevokeEndorsementButton`, `DeleteListDialog`, `MemberActions`       |
 | Media rows           | `MediaRow`: square thumbnail (image or icon), title, meta line, trailing slot, optional `href`, hairline list styling                             | `.overview-row` family (`workspace-overview.tsx`, `records.tsx`)     |
 | Counts               | `Stat` / `StatRow`: a number over its label, optional `href`, tabular figures, "+" when capped                                                    | `StatRow` (`stat-row.tsx`)                                           |
-| Eyebrow as a heading | `Eyebrow as="h2" \| "h3"`                                                                                                                         | `ListLabel` wraps an `Eyebrow` in an `h3` (`workspace-overview.tsx`) |
 | Search in a GET form | `SearchInput` with `name`, `inputRef`, a plain-form submit mode without debounce, a shortcut hint                                                 | the sidebar's search (`sidebar-nav.tsx`)                             |
 | Toasts with actions  | `Toast` action buttons, pause on hover and focus, an imperative `toast()`; or a documented theme mapping for Sonner                               | Sonner, themed in `globals.css`                                      |
-| Facts                | `DescriptionList`: label and value pairs                                                                                                          | the profile rail's `.facts`, the workspace's `.overview-id-list`     |
+| Facts                | `DescriptionList`: label and value pairs                                                                                                          | the profile rail's `.facts`, the workspace's identity card           |
 
 ## Shipped
 

@@ -6,11 +6,13 @@ import {
   Badge,
   ExpandableText,
   Heading,
+  Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
 import { ChevronDown, Users } from "lucide-react";
 import { useState } from "react";
 import { avatarOf } from "@/components/actor";
+import { skeletonSlots } from "@/components/cards";
 import { IntentLink } from "@/components/intent-link";
 import { nameOf } from "@/lib/format";
 import type { GroupMemberRow, Organization } from "@/lib/organizations";
@@ -136,5 +138,26 @@ export function WorkspaceGroupsList({ entries }: { entries: readonly WorkspaceGr
         <GroupCard key={entry.group.did} entry={entry} />
       ))}
     </ul>
+  );
+}
+
+/** Skeleton shaped like WorkspaceGroupsList with square organization avatars. */
+export function WorkspaceGroupsListSkeleton() {
+  return (
+    <div className="workspace-groups-grid" aria-hidden>
+      {skeletonSlots(4).map((slot) => (
+        <div key={slot} className="workspace-group-card">
+          <div className="workspace-group-card-body">
+            <div className="skeleton-identity">
+              <Skeleton variant="box" className="skeleton-org-avatar" />
+              <Skeleton variant="text" lines={2} />
+            </div>
+          </div>
+          <div className="workspace-group-card-foot">
+            <Skeleton variant="line" className="skeleton-meta" />
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }

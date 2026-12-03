@@ -173,8 +173,13 @@ p + p {
   .account-button,
   .menu-row,
   .bottom-nav-item,
-  .app-link,
-  .switch-toast-close
+  .switch-toast-close,
+  .projects-map-preview-close,
+  .workspace-group-card-toggle,
+  .faq-footer-link,
+  .faq-footer-button,
+  .profile-link-icon,
+  .likes-dialog-link
 ):focus-visible {
   outline: 2px solid var(--hc-focus-ring);
   outline-offset: 2px;
@@ -932,7 +937,7 @@ button.menu-row:disabled:not([aria-current]) {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-0-5);
   min-inline-size: 0;
 }
 
@@ -944,10 +949,6 @@ button.menu-row:disabled:not([aria-current]) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.apps-showcase-category {
-  flex: none;
 }
 
 .apps-showcase-desc {
@@ -1338,17 +1339,28 @@ button.menu-row:disabled:not([aria-current]) {
 }
 
 /* Avatar, identity (name and meta), about (bio, links, trust) and actions.
-   From 64rem the actions sit beside the name and the about runs on beneath
-   them; below, everything stacks beside the avatar and the actions go last. */
+   On phones, about spans full width below avatar+identity so bios and social
+   links aren't squeezed into a narrow side column. From 40rem, about sits
+   beside the avatar; from 64rem, actions sit beside the name. */
 .profile-head {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-areas:
     "avatar identity"
-    "avatar about"
+    "about about"
     "actions actions";
-  gap: var(--space-2) var(--space-5);
+  gap: var(--space-3) var(--space-4);
   align-items: start;
+}
+
+@media (min-width: 40rem) {
+  .profile-head {
+    grid-template-areas:
+      "avatar identity"
+      "avatar about"
+      "actions actions";
+    gap: var(--space-2) var(--space-5);
+  }
 }
 
 @media (min-width: 64rem) {
@@ -2169,7 +2181,7 @@ a.post-amount:hover {
 }
 
 .segmented-link:focus-visible {
-  outline: 2px solid var(--hc-text-ink);
+  outline: 2px solid var(--hc-focus-ring);
   outline-offset: 1px;
 }
 
@@ -2619,7 +2631,7 @@ button.sidebar-item:hover,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 2px;
+  padding: var(--space-0-5);
   border-radius: var(--hc-radius-tag);
   color: var(--hc-text-muted);
   transition: color 120ms ease;
@@ -4001,6 +4013,12 @@ a.badge-title:hover {
   margin-inline-start: auto;
 }
 
+@media (max-width: 40rem) {
+  .work-view-switch {
+    margin-inline-start: 0;
+  }
+}
+
 .work-filter-option {
   padding: var(--space-1) var(--space-3);
   border: 0;
@@ -4010,7 +4028,7 @@ a.badge-title:hover {
   font-family: var(--hc-font-body);
   font-size: var(--hc-type-body-sm);
   line-height: var(--hc-type-body-sm-lh);
-  font-weight: 400;
+  font-weight: var(--hc-weight-body);
   cursor: pointer;
   transition:
     background-color 120ms ease,
@@ -4032,11 +4050,11 @@ a.badge-title:hover {
   background: var(--hc-surface-panel);
   color: var(--hc-text-ink);
   font-weight: var(--hc-weight-medium);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+  box-shadow: var(--hc-shadow-sm);
 }
 
 .work-filter-option:focus-visible {
-  outline: 2px solid var(--hc-text-ink);
+  outline: 2px solid var(--hc-focus-ring);
   outline-offset: 1px;
 }
 
@@ -4097,7 +4115,7 @@ a.badge-title:hover {
 }
 
 .work-gallery-link:focus-visible {
-  outline: 2px solid var(--hc-text-ink);
+  outline: 2px solid var(--hc-focus-ring);
   outline-offset: -2px;
 }
 
@@ -4129,17 +4147,6 @@ a.badge-title:hover {
   position: absolute;
   inset: 0;
   margin: auto;
-}
-
-.work-gallery-owner-overlay {
-  position: absolute;
-  inset-block-start: var(--space-2);
-  inset-inline-end: var(--space-2);
-  z-index: 1;
-  max-inline-size: calc(100% - var(--space-4));
-  background: var(--hc-surface-panel);
-  color: var(--hc-text-ink);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.16);
 }
 
 .work-gallery-body {
@@ -4267,7 +4274,7 @@ a.badge-title:hover {
 }
 
 .work-table-sort:focus-visible {
-  outline: 2px solid var(--hc-text-ink);
+  outline: 2px solid var(--hc-focus-ring);
   outline-offset: -2px;
 }
 
@@ -4328,7 +4335,7 @@ a.badge-title:hover {
 }
 
 .work-table-project-link:focus-visible {
-  outline: 2px solid var(--hc-text-ink);
+  outline: 2px solid var(--hc-focus-ring);
   outline-offset: 2px;
   border-radius: var(--hc-radius-control);
 }
@@ -4397,6 +4404,20 @@ a.badge-title:hover {
   font-size: var(--hc-type-micro);
   line-height: var(--hc-type-micro-lh);
   font-weight: var(--hc-weight-medium);
+}
+
+/* Floating owner badge over project cover photos: high-contrast frosted surface
+   in both light and dark mode so it stays legible over bright or dark images. */
+.work-owner-pill.work-gallery-owner-overlay {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-end: var(--space-2);
+  z-index: 1;
+  max-inline-size: calc(100% - var(--space-4));
+  background: color-mix(in srgb, var(--hc-surface-panel) 92%, transparent);
+  backdrop-filter: blur(8px);
+  color: var(--hc-text-ink);
+  box-shadow: var(--hc-shadow-sm);
 }
 
 .work-owner-pill-icon {
@@ -4491,7 +4512,7 @@ a.badge-title:hover {
 }
 
 .projects-map-control-btn:focus-visible {
-  outline: 2px solid var(--hc-text-ink);
+  outline: 2px solid var(--hc-focus-ring);
   outline-offset: -2px;
 }
 
@@ -4517,8 +4538,8 @@ a.badge-title:hover {
   inset-block-start: var(--space-3);
   inset-inline-start: var(--space-3);
   z-index: 2;
-  background: var(--hc-surface-panel);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
+  background: var(--hc-surface-warm);
+  box-shadow: var(--hc-shadow-md);
 }
 
 .projects-map-empty-pill {
@@ -4531,7 +4552,7 @@ a.badge-title:hover {
   border: var(--divider);
   border-radius: var(--hc-radius-pill);
   background: var(--hc-surface-panel);
-  box-shadow: 0 2px 10px rgb(0 0 0 / 0.1);
+  box-shadow: var(--hc-shadow-md);
   white-space: nowrap;
 }
 
@@ -4550,7 +4571,7 @@ a.badge-title:hover {
   font-family: var(--hc-font-body);
   font-size: var(--hc-type-micro);
   font-weight: var(--hc-weight-strong);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.28);
+  box-shadow: var(--hc-shadow-md);
   cursor: pointer;
   transition: transform 120ms ease;
 }
@@ -4560,6 +4581,11 @@ a.badge-title:hover {
   transform: scale(1.12);
   outline: 2px solid var(--hc-text-ink);
   outline-offset: 1px;
+}
+
+.projects-map-pin:focus-visible {
+  outline: 2px solid var(--hc-focus-ring);
+  outline-offset: 2px;
 }
 
 .projects-map-pin img {
@@ -4577,13 +4603,18 @@ a.badge-title:hover {
 
 .projects-map-stage .maplibregl-popup-content {
   padding: var(--space-1) var(--space-2);
+  border: var(--divider);
   border-radius: var(--hc-radius-control);
   background: var(--hc-surface-panel);
   color: var(--hc-text-ink);
   font-family: var(--hc-font-body);
   font-size: var(--hc-type-micro);
   font-weight: var(--hc-weight-medium);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.14);
+  box-shadow: var(--hc-shadow-md);
+}
+
+.projects-map-stage .maplibregl-popup-tip {
+  display: none;
 }
 
 .projects-map-preview {
@@ -4593,7 +4624,7 @@ a.badge-title:hover {
   z-index: 3;
   inline-size: min(26rem, calc(100% - var(--space-6)));
   padding: var(--space-3);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.16);
+  box-shadow: var(--hc-shadow-lg);
 }
 
 .projects-map-preview-close {
@@ -4747,6 +4778,13 @@ a.badge-title:hover {
   inline-size: 2.5rem;
   block-size: 2.5rem;
   border-radius: 50%;
+}
+
+.skeleton-org-avatar {
+  flex: none;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border-radius: var(--hc-radius-control);
 }
 
 /* Narrow rows keep the account and the button; the date goes. */
@@ -4934,7 +4972,7 @@ a.badge-title:hover {
 
 .overview-dossier-link:hover,
 .overview-dossier-link:focus-visible {
-  background: color-mix(in oklab, var(--hc-surface-tint) 70%, transparent);
+  background: var(--hc-fill-subtle);
 }
 
 .overview-dossier-value {
@@ -5042,7 +5080,7 @@ a.badge-title:hover {
 .workspace-group-card-bio-text {
   margin: 0;
   color: var(--hc-text-body);
-  line-height: 1.55;
+  line-height: var(--hc-type-body-sm-lh);
   overflow-wrap: anywhere;
 }
 
@@ -5289,23 +5327,9 @@ a.badge-title:hover {
   min-inline-size: 0;
 }
 
-.explore-actions,
-.explore-views {
+.explore-actions {
   display: flex;
   gap: var(--space-2);
-}
-
-.explore-views {
-  gap: var(--space-1);
-}
-
-/* The sort menu's tick, on the current order only (the items stay aligned). */
-.explore-check {
-  visibility: hidden;
-}
-
-.explore-check[data-on] {
-  visibility: visible;
 }
 
 /* All, People or Organizations: as wide as its options. */
@@ -5691,17 +5715,6 @@ a.badge-title:hover {
 
   .contributor-remove {
     grid-column: 4;
-  }
-
-  /* Show column titles once above the first row; keep them screen-reader-only on later rows. */
-  .contributor-row:not(:first-child) > div > label {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 
   .contributor-row:not(:first-child) .contributor-remove {
@@ -6220,7 +6233,7 @@ a.badge-title:hover {
   color: var(--hc-text-ink);
   font-size: var(--hc-type-body);
   font-weight: var(--hc-weight-medium);
-  line-height: 1.45;
+  line-height: var(--hc-type-body-lh);
   cursor: pointer;
   list-style: none;
   transition: background-color 140ms var(--hc-motion-ease);
@@ -6231,7 +6244,7 @@ a.badge-title:hover {
 }
 
 .faq-question:hover {
-  background: var(--hc-surface-tint);
+  background: var(--hc-fill-subtle);
 }
 
 .faq-question:focus-visible {
@@ -6255,7 +6268,7 @@ a.badge-title:hover {
 
 .faq-answer p {
   margin: 0;
-  line-height: 1.6;
+  line-height: var(--hc-type-body-lh);
 }
 
 .faq-footer {
@@ -6639,6 +6652,14 @@ a.badge-title:hover {
 @media (pointer: coarse) {
   .post-like-button,
   .post-like-count,
+  .header-like-toggle,
+  .header-like-count,
+  .profile-link-icon,
+  .projects-map-control-btn,
+  .projects-map-preview-close,
+  .projects-map-pin,
+  .work-filter-option,
+  .segmented-link,
   .comment-delete-button,
   .settings-action,
   .feed-filter-link,
@@ -6647,12 +6668,19 @@ a.badge-title:hover {
     min-block-size: 2.75rem;
   }
 
-  .post-like-count {
-    min-inline-size: 2.5rem;
-  }
-
+  .post-like-button,
+  .header-like-toggle,
+  .profile-link-icon,
+  .projects-map-control-btn,
+  .projects-map-preview-close,
+  .projects-map-pin,
   .comment-delete-button {
     min-inline-size: 2.75rem;
+  }
+
+  .post-like-count,
+  .header-like-count {
+    min-inline-size: 2.5rem;
   }
 }
 
@@ -6726,6 +6754,20 @@ a.badge-title:hover {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* Contributor rows repeat the same fields; keep column titles visible on the
+   first row and screen-reader-only on subsequent rows (gap: Field hideLabel). */
+@container workspace (inline-size >= 40rem) {
+  .contributor-row:not(:first-child) > div > label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
