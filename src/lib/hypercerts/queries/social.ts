@@ -3,7 +3,6 @@ import "server-only";
 
 import { app } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
-import { logError } from "@/lib/log";
 import { tags } from "../cache";
 import {
   type ActorCard,
@@ -29,6 +28,7 @@ import {
   type CollectionViewLike,
   chunks,
   type Did,
+  notFound,
   PEOPLE_PAGE,
   publicData,
   read,
@@ -480,12 +480,18 @@ export async function listFollows(
 
 const REACTION_BATCH = 50;
 
-async function cachedLikeCounts(unique: string[]): Promise<Record<string, number>> {
+type ReactionCountPair = { likeCount: number; repostCount: number };
+type ActorReactionPair = { like: string | null; repost: string | null };
+
+async function cachedReactionCounts(unique: string[]): Promise<Record<string, ReactionCountPair>> {
   "use cache";
   cacheLife("public");
-  for (const uri of unique) cacheTag(tags.likes(uri));
+  for (const uri of unique) {
+    cacheTag(tags.likes(uri));
+    cacheTag(tags.reposts(uri));
+  }
 
-  const counts: Record<string, number> = {};
+  const counts: Record<string, ReactionCountPair> = {};
   await Promise.all(
     chunks(unique, REACTION_BATCH).map(async (batch) => {
       const res = await api.call(
@@ -494,38 +500,23 @@ async function cachedLikeCounts(unique: string[]): Promise<Record<string, number
         read(),
       );
       for (const item of res.counts) {
-        counts[item.subject] = item.likeCount;
+        counts[item.subject] = { likeCount: item.likeCount, repostCount: item.repostCount };
       }
     }),
   );
   return counts;
 }
 
-/**
- * Cached like counts for up to many record AT-URIs, batched via
- * `app.certified.feed.getReactionCounts`. Errors throw out of `"use cache"`
- * (so outages are never cached) and degrade to empty counts here.
- */
-export async function getLikeCounts(subjects: string[]): Promise<Record<string, number>> {
-  const unique = [...new Set(subjects)].filter(Boolean).sort();
-  if (unique.length === 0) return {};
-  try {
-    return await cachedLikeCounts(unique);
-  } catch (err) {
-    logError("[likes] getReactionCounts failed", err, { count: unique.length });
-    return {};
-  }
-}
-
-async function cachedActorLikesForSubjects(
+async function cachedActorReactions(
   actor: string,
   unique: string[],
-): Promise<Record<string, string | null>> {
+): Promise<Record<string, ActorReactionPair>> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.actorLikes(actor));
+  cacheTag(tags.actorReposts(actor));
 
-  const likes: Record<string, string | null> = {};
+  const reactions: Record<string, ActorReactionPair> = {};
   await Promise.all(
     chunks(unique, REACTION_BATCH).map(async (batch) => {
       const res = await api.call(
@@ -534,16 +525,33 @@ async function cachedActorLikesForSubjects(
         read(),
       );
       for (const row of res.results) {
-        likes[row.subject] = row.like?.uri ?? null;
+        reactions[row.subject] = {
+          like: row.like?.uri ?? null,
+          repost: row.repost?.uri ?? null,
+        };
       }
     }),
   );
-  return likes;
+  return reactions;
 }
 
 /**
- * Cached check of which `subjects` `actor` has liked, returning a map of
- * subject AT-URI -> like record AT-URI (or null). Errors never populate cache.
+ * Cached like counts for up to many record AT-URIs, sharing the cached
+ * `app.certified.feed.getReactionCounts` response with `getRepostCounts`.
+ * Throws on upstream failure so callers and API routes can surface 503.
+ */
+export async function getLikeCounts(subjects: string[]): Promise<Record<string, number>> {
+  const unique = [...new Set(subjects)].filter(Boolean).sort();
+  if (unique.length === 0) return {};
+  const pairs = await cachedReactionCounts(unique);
+  const counts: Record<string, number> = {};
+  for (const [uri, pair] of Object.entries(pairs)) counts[uri] = pair.likeCount;
+  return counts;
+}
+
+/**
+ * Cached check of which `subjects` `actor` has liked, sharing the cached
+ * `app.certified.feed.getActorReactions` response with `getActorRepostsForSubjects`.
  */
 export async function getActorLikesForSubjects(
   actor: string,
@@ -551,12 +559,10 @@ export async function getActorLikesForSubjects(
 ): Promise<Record<string, string | null>> {
   const unique = [...new Set(subjects)].filter(Boolean).sort();
   if (unique.length === 0) return {};
-  try {
-    return await cachedActorLikesForSubjects(actor, unique);
-  } catch (err) {
-    logError("[likes] getActorReactions failed", err, { actor, count: unique.length });
-    return {};
-  }
+  const pairs = await cachedActorReactions(actor, unique);
+  const likes: Record<string, string | null> = {};
+  for (const [uri, pair] of Object.entries(pairs)) likes[uri] = pair.like;
+  return likes;
 }
 
 /** Uncached check of whether `actor` currently likes `subject` in the index. */
@@ -568,7 +574,10 @@ export async function getIndexedActorLike(
     params: { actor: actor as Did, subjects: [subject as AtUri] },
     ...read(),
   });
-  if (!result.success) return null;
+  if (!result.success) {
+    if (notFound(result)) return null;
+    throw result;
+  }
   const hit = result.body.results[0]?.like;
   return hit ? { uri: hit.uri, cid: hit.cid } : null;
 }
@@ -599,69 +608,22 @@ export async function listLikes(
   };
 }
 
-async function cachedRepostCounts(unique: string[]): Promise<Record<string, number>> {
-  "use cache";
-  cacheLife("public");
-  for (const uri of unique) cacheTag(tags.reposts(uri));
-
-  const counts: Record<string, number> = {};
-  await Promise.all(
-    chunks(unique, REACTION_BATCH).map(async (batch) => {
-      const res = await api.call(
-        app.certified.feed.getReactionCounts,
-        { subjects: batch as AtUri[] },
-        read(),
-      );
-      for (const item of res.counts) {
-        counts[item.subject] = item.repostCount;
-      }
-    }),
-  );
-  return counts;
-}
-
 /**
- * Cached repost counts for up to many record AT-URIs, batched via
- * `app.certified.feed.getReactionCounts`. Errors never populate cache.
+ * Cached repost counts for up to many record AT-URIs, sharing the cached
+ * `app.certified.feed.getReactionCounts` response with `getLikeCounts`.
  */
 export async function getRepostCounts(subjects: string[]): Promise<Record<string, number>> {
   const unique = [...new Set(subjects)].filter(Boolean).sort();
   if (unique.length === 0) return {};
-  try {
-    return await cachedRepostCounts(unique);
-  } catch (err) {
-    logError("[reposts] getReactionCounts failed", err, { count: unique.length });
-    return {};
-  }
-}
-
-async function cachedActorRepostsForSubjects(
-  actor: string,
-  unique: string[],
-): Promise<Record<string, string | null>> {
-  "use cache";
-  cacheLife("public");
-  cacheTag(tags.actorReposts(actor));
-
-  const reposts: Record<string, string | null> = {};
-  await Promise.all(
-    chunks(unique, REACTION_BATCH).map(async (batch) => {
-      const res = await api.call(
-        app.certified.feed.getActorReactions,
-        { actor: actor as Did, subjects: batch as AtUri[] },
-        read(),
-      );
-      for (const row of res.results) {
-        reposts[row.subject] = row.repost?.uri ?? null;
-      }
-    }),
-  );
-  return reposts;
+  const pairs = await cachedReactionCounts(unique);
+  const counts: Record<string, number> = {};
+  for (const [uri, pair] of Object.entries(pairs)) counts[uri] = pair.repostCount;
+  return counts;
 }
 
 /**
- * Cached check of which `subjects` `actor` has reposted, returning a map of
- * subject AT-URI -> repost record AT-URI (or null). Errors never populate cache.
+ * Cached check of which `subjects` `actor` has reposted, sharing the cached
+ * `app.certified.feed.getActorReactions` response with `getActorLikesForSubjects`.
  */
 export async function getActorRepostsForSubjects(
   actor: string,
@@ -669,12 +631,10 @@ export async function getActorRepostsForSubjects(
 ): Promise<Record<string, string | null>> {
   const unique = [...new Set(subjects)].filter(Boolean).sort();
   if (unique.length === 0) return {};
-  try {
-    return await cachedActorRepostsForSubjects(actor, unique);
-  } catch (err) {
-    logError("[reposts] getActorReactions failed", err, { actor, count: unique.length });
-    return {};
-  }
+  const pairs = await cachedActorReactions(actor, unique);
+  const reposts: Record<string, string | null> = {};
+  for (const [uri, pair] of Object.entries(pairs)) reposts[uri] = pair.repost;
+  return reposts;
 }
 
 /** Uncached check of whether `actor` currently reposts `subject` in the index. */
@@ -686,7 +646,10 @@ export async function getIndexedActorRepost(
     params: { actor: actor as Did, subjects: [subject as AtUri] },
     ...read(),
   });
-  if (!result.success) return null;
+  if (!result.success) {
+    if (notFound(result)) return null;
+    throw result;
+  }
   const hit = result.body.results[0]?.repost;
   return hit ? { uri: hit.uri, cid: hit.cid } : null;
 }

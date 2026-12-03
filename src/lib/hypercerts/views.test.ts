@@ -4,9 +4,8 @@ import {
   imageUrl,
   locationBlobCid,
   plainLocation,
-  projectPeriod,
+  projectTimeframe,
   safeUrl,
-  standaloneActivities,
   toActorCard,
   toActorDetail,
 } from "./views";
@@ -127,77 +126,50 @@ describe("toActorCard", () => {
   });
 });
 
-// Workspace → Projects shows projects above and only activities not already in
-// those projects below, so an activity inside a project isn't duplicated.
-describe("standaloneActivities", () => {
-  const act = (rkey: string) => ({
-    uri: `at://did:plc:self/org.hypercerts.claim.activity/${rkey}`,
-  });
-
-  it("drops activities already included in any shown project while preserving order", () => {
-    const a1 = act("1");
-    const a2 = act("2");
-    const a3 = act("3");
-    const a4 = act("4");
-    const projects = [
-      { activityUris: [a1.uri, a3.uri] },
-      { activityUris: [a3.uri, "at://did:plc:other/org.hypercerts.claim.activity/foreign"] },
-    ];
-    expect(standaloneActivities(projects, [a4, a3, a2, a1])).toEqual([a4, a2]);
-  });
-
-  it("returns all activities when there are no projects, and none when all are grouped", () => {
-    const a1 = act("1");
-    const a2 = act("2");
-    expect(standaloneActivities([], [a1, a2])).toEqual([a1, a2]);
-    expect(standaloneActivities([{ activityUris: [a1.uri, a2.uri] }], [a1, a2])).toEqual([]);
-  });
-});
-
 // Project cards summarize the timeframe of their activities; undated activities
 // display their creation date, so that date must participate in the span too.
-describe("projectPeriod", () => {
+describe("projectTimeframe", () => {
   it("spans earliest to latest across explicit start/end dates and undated activities' createdAt", () => {
     expect(
-      projectPeriod([
+      projectTimeframe([
         { startDateIso: null, endDateIso: null, createdAtIso: "2026-12-02T17:00:00.000Z" },
         {
           startDateIso: "2026-12-03T00:00:00.000Z",
           endDateIso: "2026-12-20T00:00:00.000Z",
           createdAtIso: "2026-12-02T17:05:00.000Z",
         },
-      ]),
+      ]).label,
     ).toBe("2 Dec 2026 – 20 Dec 2026");
   });
 
   it("collapses to a single date when earliest and latest fall on the same day", () => {
     expect(
-      projectPeriod([
+      projectTimeframe([
         {
           startDateIso: "2026-12-05T09:00:00.000Z",
           endDateIso: "2026-12-05T18:00:00.000Z",
           createdAtIso: "2026-12-01T12:00:00.000Z",
         },
-      ]),
+      ]).label,
     ).toBe("5 Dec 2026");
   });
 
   it("ignores createdAt when explicit work dates are present", () => {
     expect(
-      projectPeriod([
+      projectTimeframe([
         {
           startDateIso: "2026-12-10T00:00:00.000Z",
           endDateIso: "2026-12-15T00:00:00.000Z",
           createdAtIso: "2026-12-02T12:00:00.000Z",
         },
-      ]),
+      ]).label,
     ).toBe("10 Dec 2026 – 15 Dec 2026");
   });
 
-  it("returns null for an empty or completely undated list", () => {
-    expect(projectPeriod([])).toBeNull();
+  it("returns null label for an empty or completely undated list", () => {
+    expect(projectTimeframe([]).label).toBeNull();
     expect(
-      projectPeriod([{ startDateIso: null, endDateIso: null, createdAtIso: null }]),
+      projectTimeframe([{ startDateIso: null, endDateIso: null, createdAtIso: null }]).label,
     ).toBeNull();
   });
 });

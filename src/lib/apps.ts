@@ -1,8 +1,6 @@
 /** An app built on the same AT Protocol account. */
 export type App = {
   name: string;
-  /** Short category label shown on the Apps showcase page. */
-  category: string;
   /** One line, for compact lists (the landing page). */
   tagline: string;
   /** A sentence or two, for the Apps page. */
@@ -20,7 +18,6 @@ export type App = {
 export const APPS: readonly App[] = [
   {
     name: "Ma Earth",
-    category: "Collective funding",
     tagline: "Collective funding for regenerating Earth",
     description:
       "Ma Earth runs collective funding rounds that direct community support and matching funds to community-led regeneration projects.",
@@ -31,7 +28,6 @@ export const APPS: readonly App[] = [
   },
   {
     name: "GainForest",
-    category: "Biodiversity",
     tagline: "Co-creating a fair future for nature stewards",
     description:
       "GainForest develops open nature tech that monitors ecosystems, captures field biodiversity observations, and rewards verifiable conservation outcomes.",
@@ -42,7 +38,6 @@ export const APPS: readonly App[] = [
   },
   {
     name: "Silvi",
-    category: "Reforestation",
     tagline: "Reforestation done right",
     description:
       "Silvi connects funders with tree stewards and verifies community-led reforestation through satellite, drone, and on-the-ground monitoring.",
@@ -53,7 +48,6 @@ export const APPS: readonly App[] = [
   },
   {
     name: "Simocracy",
-    category: "Governance",
     tagline: "Democratic governance for the digital age",
     description:
       "Simocracy lets people build AI digital twins of themselves and send them into governance, deliberation, and capital allocation.",

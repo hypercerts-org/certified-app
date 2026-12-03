@@ -114,7 +114,6 @@ export {
   type Count,
   getActivityContributors,
   getActivityRecord,
-  getCombinedWork,
   getIndexedActivityCid,
   getIndexedProjectCid,
   getListCount,

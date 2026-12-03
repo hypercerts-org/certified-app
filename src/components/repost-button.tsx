@@ -139,7 +139,20 @@ export function RepostButton({
         repostUri: result.repostUri,
       };
       setOverride({ baseCount, baseRepostUri, entry: settled });
-      onSync?.(subject, settled);
+      if (onSync) {
+        onSync(subject, settled);
+      } else {
+        queryClient.setQueriesData<RepostsBatchResponse>(
+          { queryKey: queryKeys.repostsBatchAll },
+          (previous) => {
+            if (!previous?.reposts || !(subject in previous.reposts)) return previous;
+            return {
+              ...previous,
+              reposts: { ...previous.reposts, [subject]: settled },
+            };
+          },
+        );
+      }
       void queryClient.invalidateQueries({ queryKey: queryKeys.repostsList(subject) });
     });
   };

@@ -4,6 +4,7 @@ import "server-only";
 import type { l } from "@atproto/lex";
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
 import { nameOf } from "@/lib/format";
 import { logError } from "@/lib/log";
 import { type RichText, richTextOf } from "@/lib/rich-text";
@@ -435,16 +436,7 @@ export async function getWork(did: string): Promise<Work> {
         { authors: [did as Did], types: ["project"], limit: 100, cursor },
         read(),
       );
-      const items = await Promise.all(
-        page.collections.map(async (collection) => {
-          const card = toProjectCard(collection);
-          // Locations stored as a blob (or unhydrated strong ref) need placeOf / getProjectPlace for coordinates.
-          if (card.point || (!collection.location && !collection.record.location)) return card;
-          const place = await getProjectPlace(collection.uri).catch(() => null);
-          if (!place) return card;
-          return { ...card, location: place.short ?? card.location, point: place.point };
-        }),
-      );
+      const items = await Promise.all(page.collections.map(hydrateProjectCard));
       return { items, cursor: page.cursor };
     }),
   ]);
@@ -480,69 +472,6 @@ export type WorkOwner = {
   isGroup: boolean;
 };
 
-/**
- * Combined projects and activities across an individual's personal account and
- * all groups they belong to, plus a DID → owner map for clear personal vs group
- * attribution. Reuses each account's cached `getWork(did)` and `getActorCards(dids)`.
- */
-export async function getCombinedWork(
-  did: string,
-  groupDids: string[],
-): Promise<{ work: Work; owners: Record<string, WorkOwner> | null }> {
-  const uniqueGroups = [...new Set(groupDids.filter((groupDid) => groupDid !== did))];
-  const allDids = [did, ...uniqueGroups];
-  if (allDids.length === 1) {
-    return { work: await getWork(did), owners: null };
-  }
-
-  const [works, actors] = await Promise.all([
-    Promise.all(allDids.map(getWork)),
-    getActorCards(allDids),
-  ]);
-
-  const projectByUri = new Map<string, ProjectCard>();
-  const activityByUri = new Map<string, ActivityCard>();
-  const otherByUri = new Map<string, ActivityCard>();
-
-  for (const w of works) {
-    for (const project of w.projects) projectByUri.set(project.uri, project);
-    for (const activity of w.activities) activityByUri.set(activity.uri, activity);
-  }
-  for (const w of works) {
-    for (const other of w.others) {
-      if (!activityByUri.has(other.uri)) otherByUri.set(other.uri, other);
-    }
-  }
-
-  const actorByDid = new Map(actors.map((actor) => [actor.did, actor]));
-  const selfActor = actorByDid.get(did);
-  const owners: Record<string, WorkOwner> = {
-    [did]: {
-      did,
-      name: selfActor ? nameOf(selfActor) : "You",
-      isGroup: false,
-    },
-  };
-  for (const groupDid of uniqueGroups) {
-    const actor = actorByDid.get(groupDid);
-    owners[groupDid] = {
-      did: groupDid,
-      name: actor ? nameOf(actor) : groupDid,
-      isGroup: true,
-    };
-  }
-
-  return {
-    work: {
-      projects: [...projectByUri.values()].sort(newestFirst),
-      activities: [...activityByUri.values()].sort(newestFirst),
-      others: [...otherByUri.values()],
-      truncated: works.some((w) => w.truncated),
-    },
-    owners,
-  };
-}
-
 /** How an account (or one of its groups) relates to a project on Workspace → Projects. */
 export type ProjectRole = "created" | "funded";
 
@@ -561,10 +490,32 @@ async function hydrateProjectCard(
   collection: Parameters<typeof toProjectCard>[0],
 ): Promise<ProjectCard> {
   const card = toProjectCard(collection);
+  // Locations stored as a blob or unhydrated ref need placeOf / getPlace for coordinates.
   if (card.point || (!collection.location && !collection.record.location)) return card;
-  const place = await getProjectPlace(collection.uri).catch(() => null);
-  if (!place) return card;
-  return { ...card, location: place.short ?? card.location, point: place.point };
+  const hydrated = collection.location?.record;
+  const locationUri = collection.location?.uri;
+  try {
+    const place = hydrated
+      ? await placeOf(plainLocation(hydrated.record), hydrated.did)
+      : locationUri
+        ? await getPlace(locationUri)
+        : null;
+    if (!place) return card;
+    return { ...card, location: place.short ?? card.location, point: place.point };
+  } catch (err) {
+    unstable_rethrow(err);
+    logError("[work] project location hydration failed", err, { uri: collection.uri });
+    return card;
+  }
+}
+
+async function cachedActivitiesByUris(sortedUris: string[]): Promise<ActivityCard[]> {
+  "use cache";
+  cacheLife("public");
+  for (const did of new Set(sortedUris.map(didOf).filter((d): d is string => Boolean(d)))) {
+    cacheTag(tags.activities(did));
+  }
+  return (await fetchActivitiesByUris(sortedUris)).map(toActivityCard);
 }
 
 async function fetchProjectsForItemUris(uris: string[]): Promise<ProjectCard[]> {
@@ -586,18 +537,26 @@ async function fetchProjectsForItemUris(uris: string[]): Promise<ProjectCard[]> 
   return Promise.all([...byUri.values()].map(hydrateProjectCard));
 }
 
-async function getFundedProjects(did: string): Promise<ProjectCard[]> {
+async function getFundedProjects(
+  did: string,
+): Promise<{ projects: ProjectCard[]; truncated: boolean }> {
   "use cache";
   publicData(tags.projects(did));
   cacheTag(tags.funding(did));
 
-  const receipts = await api
-    .call(org.hypercerts.funding.listReceipts, { from: [did], limit: 100 }, read())
-    .then((page) => page.receipts)
-    .catch(() => []);
+  const receiptsPage = await collectPages(async (cursor) => {
+    const page = await api.call(
+      org.hypercerts.funding.listReceipts,
+      { from: [did], limit: 100, cursor },
+      read(),
+    );
+    return { items: page.receipts, cursor: page.cursor };
+  });
 
   const receiptTargets = [
-    ...new Set(receipts.map((r) => toReceipt(r).forUri).filter((u): u is string => Boolean(u))),
+    ...new Set(
+      receiptsPage.items.map((r) => toReceipt(r).forUri).filter((u): u is string => Boolean(u)),
+    ),
   ];
   const fundedProjectUris = receiptTargets.filter(
     (uri) => collectionOf(uri) === "org.hypercerts.collection",
@@ -618,7 +577,7 @@ async function getFundedProjects(did: string): Promise<ProjectCard[]> {
   for (const p of fundedDirect) fundedMap.set(p.uri, p);
   for (const p of fundedViaActivities) fundedMap.set(p.uri, p);
 
-  return [...fundedMap.values()];
+  return { projects: [...fundedMap.values()], truncated: receiptsPage.more };
 }
 
 /**
@@ -667,7 +626,7 @@ export async function getWorkspaceProjects(
     const work = works[index];
     const funded = fundedList[index];
     for (const p of work.projects) record(p, "created", isPersonal);
-    for (const p of funded) record(p, "funded", isPersonal);
+    for (const p of funded.projects) record(p, "funded", isPersonal);
   });
 
   // Collect already-loaded activities and fetch any missing ones for related projects
@@ -685,12 +644,19 @@ export async function getWorkspaceProjects(
         .flatMap((p) => p.activityUris)
         .filter((uri) => !activityByUri.has(uri)),
     ),
-  ];
+  ].sort();
   if (missingActivityUris.length > 0) {
-    const extra = await fetchActivitiesByUris(missingActivityUris).catch(() => []);
-    for (const view of extra) {
-      const card = toActivityCard(view);
-      activityByUri.set(card.uri, card);
+    try {
+      const extra = await cachedActivitiesByUris(missingActivityUris);
+      for (const card of extra) {
+        activityByUri.set(card.uri, card);
+      }
+    } catch (err) {
+      unstable_rethrow(err);
+      logError("[work] extra project activities lookup failed", err, {
+        did,
+        count: missingActivityUris.length,
+      });
     }
   }
 
@@ -698,7 +664,15 @@ export async function getWorkspaceProjects(
   const authorDids = [
     ...new Set([...allDids, ...[...projectByUri.values()].map((p) => p.authorDid)]),
   ];
-  const actors = authorDids.length > 0 ? await getActorCards(authorDids).catch(() => []) : [];
+  let actors: Awaited<ReturnType<typeof getActorCards>> = [];
+  if (authorDids.length > 0) {
+    try {
+      actors = await getActorCards(authorDids);
+    } catch (err) {
+      unstable_rethrow(err);
+      logError("[work] project owner cards lookup failed", err, { did, count: authorDids.length });
+    }
+  }
   const actorByDid = new Map(actors.map((a) => [a.did, a]));
   const groupSet = new Set(uniqueGroups);
 
@@ -734,7 +708,7 @@ export async function getWorkspaceProjects(
   return {
     entries,
     hasGroups,
-    truncated: works.some((w) => w.truncated),
+    truncated: works.some((w) => w.truncated) || fundedList.some((f) => f.truncated),
   };
 }
 

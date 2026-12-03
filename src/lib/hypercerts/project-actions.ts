@@ -379,6 +379,7 @@ export async function deleteProject(repo: string, rkey: string): Promise<DeleteP
     updateTag(tags.explore());
     updateTag(tags.context(uri));
     updateTag(tags.likes(uri));
+    updateTag(tags.reposts(uri));
     return { ok: true, href: `${workspaceHref(repo)}/projects`, indexed };
   } catch (err) {
     if (err instanceof WriteError) {

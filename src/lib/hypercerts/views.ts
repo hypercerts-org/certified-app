@@ -526,13 +526,6 @@ export function projectTimeframe(
   return { label, startMs: minMs, endMs: maxMs };
 }
 
-/** Formatted project timeframe label ("2 Dec 2026 – 20 Dec 2026" or single date). */
-export function projectPeriod(
-  activities: readonly Pick<ActivityCard, "startDateIso" | "endDateIso" | "createdAtIso">[],
-): string | null {
-  return projectTimeframe(activities).label;
-}
-
 /** Someone who did an activity's work, as its page lists them. */
 export type Contributor = {
   key: string;
@@ -1340,13 +1333,4 @@ export function toAttachment(view: AttachmentRecordView, blobBase: string | null
     body: richTextOf(record.description) ?? (short ? richTextOf(short) : null),
     files: fileLinks(record.content, view.did, blobBase),
   };
-}
-
-/** Activities authored by an account that aren't in any of the given projects. */
-export function standaloneActivities<T extends Pick<ActivityCard, "uri">>(
-  projects: readonly Pick<ProjectCard, "activityUris">[],
-  activities: readonly T[],
-): T[] {
-  const inProject = new Set(projects.flatMap((project) => project.activityUris));
-  return activities.filter((activity) => !inProject.has(activity.uri));
 }

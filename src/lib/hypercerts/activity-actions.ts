@@ -408,6 +408,7 @@ export async function deleteActivity(repo: string, rkey: string): Promise<Delete
     updateTag(tags.explore());
     updateTag(tags.context(uri));
     updateTag(tags.likes(uri));
+    updateTag(tags.reposts(uri));
     for (const proj of containingProjects) updateTag(tags.project(proj.uri));
     return { ok: true, href: `${workspaceHref(repo)}/projects`, indexed };
   } catch (err) {

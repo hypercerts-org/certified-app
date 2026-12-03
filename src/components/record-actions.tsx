@@ -1,6 +1,7 @@
 // A published record's actions on its page: Like, Share, Add to list, Copy
 // Permanent ID for every visitor, plus Edit and Delete for whoever may change
 // it (the account itself, or an organization's admins and owners).
+import { unstable_rethrow } from "next/navigation";
 import { RecordMenu } from "@/components/record-menu";
 import { getActingAs } from "@/lib/acting-as";
 import {
@@ -10,6 +11,7 @@ import {
   getRepostCounts,
 } from "@/lib/hypercerts/queries";
 import type { ListKind } from "@/lib/lists";
+import { logError } from "@/lib/log";
 import { mayEditAccount, mayPublishForAccount } from "@/lib/memberships";
 import { workspaceHref } from "@/lib/routes";
 
@@ -71,20 +73,31 @@ export async function RecordActions({
   const [, , did, nsid, rkey] = uri.split("/");
   const kind = KINDS[nsid];
   if (!kind || !did || !rkey) return null;
+  const safeReaction = <T,>(promise: Promise<T>, fallback: T, label: string) =>
+    promise.catch((err) => {
+      unstable_rethrow(err);
+      logError(`[record-actions] ${label} failed`, err, { uri });
+      return fallback;
+    });
+
   const actorPromise = getActingAs();
   const actorLikesPromise = actorPromise.then((a) =>
-    a ? getActorLikesForSubjects(a, [uri]) : ({} as Record<string, string | null>),
+    a
+      ? safeReaction(getActorLikesForSubjects(a, [uri]), {}, "actor likes")
+      : ({} as Record<string, string | null>),
   );
   const actorRepostsPromise = actorPromise.then((a) =>
-    a ? getActorRepostsForSubjects(a, [uri]) : ({} as Record<string, string | null>),
+    a
+      ? safeReaction(getActorRepostsForSubjects(a, [uri]), {}, "actor reposts")
+      : ({} as Record<string, string | null>),
   );
   const [actor, canEdit, canPostUpdate, counts, repostCounts, actorLikes, actorReposts] =
     await Promise.all([
       actorPromise,
       mayEditAccount(did),
       mayPublishForAccount(did),
-      getLikeCounts([uri]),
-      getRepostCounts([uri]),
+      safeReaction(getLikeCounts([uri]), {} as Record<string, number>, "like counts"),
+      safeReaction(getRepostCounts([uri]), {} as Record<string, number>, "repost counts"),
       actorLikesPromise,
       actorRepostsPromise,
     ]);
