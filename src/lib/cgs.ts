@@ -104,20 +104,33 @@ export const manages = ({ role }: Membership) => role === "admin" || role === "o
 /** More than anyone plausibly belongs to; a guard against a looping cursor. */
 const MAX_PAGES = 10;
 
+/** Every item of a paged CGS list: `page` reads the one at `cursor`. */
+async function allPages<T>(
+  page: (cursor: string | undefined) => Promise<{ items: T[]; cursor?: string }>,
+): Promise<T[]> {
+  const items: T[] = [];
+  let cursor: string | undefined;
+  for (let count = 0; count < MAX_PAGES; count++) {
+    const result = await page(cursor);
+    items.push(...result.items);
+    if (!result.cursor || result.cursor === cursor) break;
+    cursor = result.cursor;
+  }
+  return items;
+}
+
 /** Every organization the session's user belongs to on CGS, with their role. */
 export async function listMemberships(session: OAuthSession): Promise<Membership[]> {
-  const memberships: Membership[] = [];
-  let cursor: string | undefined;
-  for (let page = 0; page < MAX_PAGES; page++) {
+  return allPages(async (cursor) => {
     const result = await cgsCall(session, app.certified.groups.membership.list, {
       limit: 100,
       cursor,
     });
-    memberships.push(...result.groups.map(({ groupDid, role }) => ({ groupDid, role })));
-    if (!result.cursor || result.cursor === cursor) break;
-    cursor = result.cursor;
-  }
-  return memberships;
+    return {
+      items: result.groups.map(({ groupDid, role }) => ({ groupDid, role })),
+      cursor: result.cursor,
+    };
+  });
 }
 
 // Memberships for display (the account menu, pages, acting as), kept in Valkey
@@ -175,12 +188,7 @@ export async function canEdit(session: OAuthSession, did: string): Promise<boole
   return (await listMemberships(session)).some((m) => m.groupDid === did && manages(m));
 }
 
-export type GroupMember = {
-  did: string;
-  role: "member" | "admin" | "owner" | string;
-  addedBy?: string;
-  addedAt: string;
-};
+export type GroupMember = app.certified.group.member.list.Member;
 
 /** Registers a new group account on CGS with the signed-in user as owner. */
 export async function registerGroup(
@@ -199,26 +207,14 @@ export async function listGroupMembers(
   session: OAuthSession,
   groupDid: l.DidString,
 ): Promise<GroupMember[]> {
-  const members: GroupMember[] = [];
-  let cursor: string | undefined;
-  for (let page = 0; page < MAX_PAGES; page++) {
+  return allPages(async (cursor) => {
     const result = await cgsCall(session, app.certified.group.member.list, {
       repo: groupDid,
       limit: 100,
       cursor,
     });
-    members.push(
-      ...result.members.map(({ did, role, addedBy, addedAt }) => ({
-        did,
-        role,
-        addedBy,
-        addedAt,
-      })),
-    );
-    if (!result.cursor || result.cursor === cursor) break;
-    cursor = result.cursor;
-  }
-  return members;
+    return { items: result.members, cursor: result.cursor };
+  });
 }
 
 /** Cached member list for `groupDid` (without asking CGS), or undefined on miss. */
@@ -279,18 +275,12 @@ export async function setGroupMemberRole(
   return cgsCall(session, app.certified.group.role.set, { repo: groupDid, memberDid, role });
 }
 
-export type GroupAuditEntry = {
-  id: string;
-  actorDid: string;
-  targetDid?: string;
-  action: string;
-  collection?: string;
-  rkey?: string;
-  result: string;
-  detail?: Record<string, unknown>;
-  createdAt: string;
-};
+export type GroupAuditEntry = app.certified.group.audit.query.AuditEntry;
 
+/**
+ * CGS's answer to ownershipTransfer.status, with plain strings: the settings
+ * page also sets it itself after accepting or cancelling a transfer.
+ */
 export type OwnershipTransferStatus = {
   groupDid: string;
   pending: boolean;
@@ -327,25 +317,11 @@ export async function queryGroupAuditLog(
   groupDid: l.DidString,
   options?: { limit?: number; cursor?: string },
 ): Promise<{ entries: GroupAuditEntry[]; cursor?: string }> {
-  const result = await cgsCall(session, app.certified.group.audit.query, {
+  return cgsCall(session, app.certified.group.audit.query, {
     repo: groupDid,
     limit: options?.limit ?? 50,
     ...(options?.cursor && { cursor: options.cursor }),
   });
-  return {
-    cursor: result.cursor,
-    entries: result.entries.map((entry) => ({
-      id: entry.id,
-      actorDid: entry.actorDid,
-      targetDid: entry.targetDid,
-      action: entry.action,
-      collection: entry.collection,
-      rkey: entry.rkey,
-      result: entry.result,
-      detail: entry.detail as Record<string, unknown> | undefined,
-      createdAt: entry.createdAt,
-    })),
-  };
 }
 
 /** Reports any pending ownership transfer visible to the caller (owner or proposed recipient). */
@@ -353,17 +329,7 @@ export async function getOwnershipTransferStatus(
   session: OAuthSession,
   groupDid: l.DidString,
 ): Promise<OwnershipTransferStatus> {
-  const result = await cgsCall(session, app.certified.group.ownershipTransfer.status, {
-    repo: groupDid,
-  });
-  return {
-    groupDid: result.groupDid,
-    pending: result.pending,
-    proposedOwner: result.proposedOwner,
-    proposedBy: result.proposedBy,
-    createdAt: result.createdAt,
-    expiresAt: result.expiresAt,
-  };
+  return cgsCall(session, app.certified.group.ownershipTransfer.status, { repo: groupDid });
 }
 
 /** Proposes transferring group ownership to an existing member (owner only). */

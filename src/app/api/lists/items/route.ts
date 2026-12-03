@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { apiUnavailable, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
+import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
 import { getList, getListItems } from "@/lib/hypercerts/queries";
 import { isAtUri } from "@/lib/validate";
 
@@ -10,15 +10,15 @@ export async function GET(request: NextRequest) {
   const uri = params.get("list") ?? "";
   const offset = Number(params.get("cursor") ?? "0");
   if (!isAtUri(uri) || !uri.includes("/org.hypercerts.collection/")) {
-    return Response.json({ error: "InvalidList" }, { status: 400 });
+    return jsonError("InvalidList", 400);
   }
   if (!Number.isInteger(offset) || offset < 0) {
-    return Response.json({ error: "InvalidCursor" }, { status: 400 });
+    return jsonError("InvalidCursor", 400);
   }
   try {
     const [, , did, , rkey] = uri.split("/");
     const list = await getList(did, rkey);
-    if (!list) return Response.json({ error: "ListNotFound" }, { status: 404 });
+    if (!list) return jsonError("ListNotFound", 404);
     return Response.json(await getListItems(list, offset), { headers: PUBLIC_CACHE_HEADERS });
   } catch (err) {
     return apiUnavailable("[api/lists/items] GET /api/lists/items failed", err, {

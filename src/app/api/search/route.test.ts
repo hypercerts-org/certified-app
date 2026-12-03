@@ -98,6 +98,21 @@ describe("GET /api/search", () => {
     });
   });
 
+  it("links a Bluesky account by DID when its handle isn't a valid handle", async () => {
+    const bskyDid = "did:plc:cccccccccccccccccccccccc";
+    globalThis.fetch = vi.fn(async () =>
+      Response.json({ actors: [{ did: bskyDid, handle: "x/../settings?", displayName: "X" }] }),
+    ) as unknown as typeof fetch;
+
+    const res = await GET(
+      new NextRequest("http://localhost:3000/api/search?scope=actors&q=xavier"),
+    );
+    const body = (await res.json()) as { actors: Array<Record<string, unknown>> };
+    expect(body.actors).toEqual([
+      expect.objectContaining({ did: bskyDid, handle: null, href: `/${bskyDid}` }),
+    ]);
+  });
+
   it("degrades gracefully when one upstream source fails and returns ranked results", async () => {
     mocks.exploreActivities.mockRejectedValueOnce(new Error("indexer timeout"));
     mocks.exploreProjects.mockResolvedValueOnce({

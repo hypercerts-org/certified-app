@@ -11,7 +11,7 @@ vi.mock("@/lib/auth/dal", () => ({
 }));
 vi.mock("@/lib/log", () => ({ logError: mocks.logError }));
 
-const { apiUnavailable } = await import("./api-response");
+const { apiUnavailable, jsonError } = await import("./api-response");
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -36,5 +36,20 @@ describe("apiUnavailable", () => {
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(await res.json()).toEqual({ error: "Unavailable" });
     expect(mocks.logError).not.toHaveBeenCalled();
+  });
+});
+
+describe("jsonError", () => {
+  it("answers bad input on public routes without cache headers, so the CDN keeps none", async () => {
+    const res = jsonError("InvalidSubject", 400);
+    expect(res.status).toBe(400);
+    expect(res.headers.get("cache-control")).toBeNull();
+    expect(await res.json()).toEqual({ error: "InvalidSubject" });
+  });
+
+  it("keeps the given headers, such as private no-store on per-viewer routes", () => {
+    const res = jsonError("SignedOut", 401, { "Cache-Control": "private, no-store" });
+    expect(res.status).toBe(401);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
   });
 });

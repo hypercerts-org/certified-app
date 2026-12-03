@@ -7,7 +7,7 @@ import { logError } from "@/lib/log";
 import { OAUTH_SCOPE } from "./config";
 import { getOAuthClient } from "./oauth-client";
 import { beginSignIn } from "./sign-in-state";
-import { store, storeKey } from "./valkey";
+import { countInWindow } from "./valkey";
 
 // Starting a sign-in: from the Sign in buttons (/oauth/sign-in, at Certified's
 // PDS, whose page offers an email code, Google, or a handle on any server) and
@@ -32,9 +32,7 @@ function clientIp(h: Headers): string {
 
 async function allowSignIn(): Promise<boolean> {
   const ip = clientIp(await headers());
-  const key = storeKey(`ratelimit:sign-in:${ip}:${Math.floor(Date.now() / 60_000)}`);
-  const [count] = await store((r) => r.multi().incr(key).expire(key, 60).exec());
-  return Number(count) <= 10;
+  return (await countInWindow(`sign-in:${ip}`, 60)) <= 10;
 }
 
 /**

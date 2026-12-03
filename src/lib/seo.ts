@@ -232,13 +232,25 @@ function creatorEntity(author: {
   };
 }
 
+/** A record's breadcrumbs: Explore, then its author's (or issuer's) profile, then the record. */
+function recordBreadcrumbs(
+  owner: { did: string; handle: string | null; displayName: string },
+  title: string,
+  canonicalPath: string,
+) {
+  return breadcrumbs([
+    { name: SITE_NAME, path: "/explore" },
+    { name: nameOf(owner), path: `/${actorSegment(owner.handle ?? owner.did)}` },
+    { name: title, path: canonicalPath },
+  ]);
+}
+
 /** Public project structured data (`CreativeWork` + `BreadcrumbList`). */
 export function projectJsonLd(
   project: ProjectDetail,
   canonicalPath: string,
 ): Record<string, unknown> {
   const url = absoluteUrl(canonicalPath);
-  const authorSlug = project.author.handle ?? project.author.did;
   const image = project.bannerUrl ?? project.imageUrl ?? undefined;
   return {
     "@context": "https://schema.org",
@@ -253,11 +265,7 @@ export function projectJsonLd(
         ...(image ? { image } : {}),
         ...(project.createdAtIso ? { datePublished: project.createdAtIso } : {}),
       },
-      breadcrumbs([
-        { name: SITE_NAME, path: "/explore" },
-        { name: nameOf(project.author), path: `/${actorSegment(authorSlug)}` },
-        { name: project.title, path: canonicalPath },
-      ]),
+      recordBreadcrumbs(project.author, project.title, canonicalPath),
     ],
   };
 }
@@ -268,7 +276,6 @@ export function activityJsonLd(
   canonicalPath: string,
 ): Record<string, unknown> {
   const url = absoluteUrl(canonicalPath);
-  const authorSlug = activity.author.handle ?? activity.author.did;
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -284,11 +291,7 @@ export function activityJsonLd(
         ...(activity.createdAtIso ? { datePublished: activity.createdAtIso } : {}),
         ...(activity.scope ? { keywords: activity.scope } : {}),
       },
-      breadcrumbs([
-        { name: SITE_NAME, path: "/explore" },
-        { name: nameOf(activity.author), path: `/${actorSegment(authorSlug)}` },
-        { name: activity.title, path: canonicalPath },
-      ]),
+      recordBreadcrumbs(activity.author, activity.title, canonicalPath),
     ],
   };
 }
@@ -296,7 +299,6 @@ export function activityJsonLd(
 /** Public badge definition structured data (`EducationalOccupationalCredential` + `BreadcrumbList`). */
 export function badgeJsonLd(badge: BadgeDetail, canonicalPath: string): Record<string, unknown> {
   const url = absoluteUrl(canonicalPath);
-  const issuerSlug = badge.issuer.handle ?? badge.issuer.did;
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -310,11 +312,7 @@ export function badgeJsonLd(badge: BadgeDetail, canonicalPath: string): Record<s
         ...(badge.type ? { credentialCategory: badge.type } : {}),
         ...(badge.iconUrl ? { image: badge.iconUrl } : {}),
       },
-      breadcrumbs([
-        { name: SITE_NAME, path: "/explore" },
-        { name: nameOf(badge.issuer), path: `/${actorSegment(issuerSlug)}` },
-        { name: badge.title, path: canonicalPath },
-      ]),
+      recordBreadcrumbs(badge.issuer, badge.title, canonicalPath),
     ],
   };
 }

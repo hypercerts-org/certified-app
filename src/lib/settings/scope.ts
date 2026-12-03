@@ -8,7 +8,7 @@ import {
   readPdsError,
 } from "@/lib/auth/elevated-session";
 import { canEdit } from "@/lib/cgs";
-import { isDid, isEmail, isHandle } from "@/lib/validate";
+import { isDid, isEmail, isHandle, normalizeHandle } from "@/lib/validate";
 import type { ActionFailure } from "./types";
 
 const LOCKED: ActionFailure = { ok: false, locked: true, message: "Unlock to continue." };
@@ -38,7 +38,7 @@ export async function callElevated(
 
 export function cleanHandle(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
-  const normalized = raw.trim().replace(/^@/, "").toLowerCase();
+  const normalized = normalizeHandle(raw);
   return isHandle(normalized) ? normalized : null;
 }
 

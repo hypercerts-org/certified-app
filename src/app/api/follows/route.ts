@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { apiUnavailable, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
+import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
 import { getProjectFollowers, listFollows, listProjectsFollowed } from "@/lib/hypercerts/queries";
 import { cursorParam, isAtUri, isDid } from "@/lib/validate";
 
@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
   if (kind === "project-followers") {
     const entity = params.get("entity") ?? "";
     if (!isAtUri(entity) || !entity.includes("/org.hypercerts.collection/")) {
-      return Response.json({ error: "InvalidEntity" }, { status: 400 });
+      return jsonError("InvalidEntity", 400);
     }
     try {
       const { items, cursor: nextCursor } = await getProjectFollowers(entity, cursor);
@@ -26,13 +26,11 @@ export async function GET(request: NextRequest) {
   }
 
   if (kind !== "followers" && kind !== "following" && kind !== "projects") {
-    return Response.json({ error: "InvalidKind" }, { status: 400 });
+    return jsonError("InvalidKind", 400);
   }
 
   const actor = params.get("actor") ?? "";
-  if (!isDid(actor)) {
-    return Response.json({ error: "InvalidActor" }, { status: 400 });
-  }
+  if (!isDid(actor)) return jsonError("InvalidActor", 400);
 
   try {
     const page =

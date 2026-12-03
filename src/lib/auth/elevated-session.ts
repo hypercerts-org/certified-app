@@ -18,10 +18,12 @@ import type { OAuthSession } from "@atproto/oauth-client-node";
 import { getPdsUrl, safeFetch } from "@/lib/identity";
 import { logError } from "@/lib/log";
 import { jsonStore } from "./stores";
-import { store, storeKey } from "./valkey";
+import { countInWindow } from "./valkey";
+
+// PDS calls go through safeFetch, whose own timeout (10 s, response body
+// included) bounds each one.
 
 const ELEVATED_TTL_SECONDS = 10 * 60;
-const PDS_TIMEOUT_MS = 10_000;
 
 export type ElevatedScope =
   | { kind: "personal"; callerDid: string }
@@ -55,7 +57,9 @@ function targetDidOf(scope: ElevatedScope): string {
   return scope.kind === "personal" ? scope.callerDid : scope.groupDid;
 }
 
-function readErrorCode(body: unknown): string | undefined {
+/** The XRPC error name in a failed answer's JSON body, if any. */
+async function readErrorCode(response: Response): Promise<string | undefined> {
+  const body = await response.json().catch(() => null);
   if (body && typeof body === "object") {
     const code = (body as { error?: unknown }).error;
     if (typeof code === "string") return code;
@@ -74,14 +78,31 @@ export async function readPdsError(response: Response, fallback: string): Promis
   return fallback;
 }
 
-async function pdsFetch(url: string, init: RequestInit): Promise<Response> {
-  return safeFetch(url, {
-    ...init,
-    signal: AbortSignal.any([
-      AbortSignal.timeout(PDS_TIMEOUT_MS),
-      ...(init.signal ? [init.signal] : []),
-    ]),
-  });
+/**
+ * A JSON request body and its Content-Type, or neither when there is no body:
+ * ATProto endpoints like requestEmailUpdate reject even `{}`.
+ */
+function jsonBody(body: Record<string, unknown> | undefined): {
+  headers: Record<string, string>;
+  body?: string;
+} {
+  if (body === undefined) return { headers: {} };
+  return { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}
+
+/** The tokens in a createSession or refreshSession answer, or null without both. */
+async function readSessionTokens(
+  response: Response,
+): Promise<{ did?: unknown; accessJwt: string; refreshJwt: string } | null> {
+  const data = (await response.json().catch(() => null)) as {
+    did?: unknown;
+    accessJwt?: unknown;
+    refreshJwt?: unknown;
+  } | null;
+  if (!data || typeof data.accessJwt !== "string" || typeof data.refreshJwt !== "string") {
+    return null;
+  }
+  return { did: data.did, accessJwt: data.accessJwt, refreshJwt: data.refreshJwt };
 }
 
 // Fail-closed fixed-window rate limit for password unlock attempts:
@@ -90,15 +111,9 @@ async function checkUnlockRateLimit(
   callerDid: string,
   targetDid: string,
 ): Promise<"allowed" | "limited" | "unavailable"> {
-  const window = Math.floor(Date.now() / 600_000);
-  const callerKey = storeKey(`ratelimit:unlock:caller:${callerDid}:${window}`);
-  const targetKey = storeKey(`ratelimit:unlock:target:${targetDid}:${window}`);
   try {
-    const [callerCount, targetCount] = await store(async (r) => {
-      const [c] = await r.multi().incr(callerKey).expire(callerKey, 600).exec();
-      const [t] = await r.multi().incr(targetKey).expire(targetKey, 600).exec();
-      return [Number(c), Number(t)] as const;
-    });
+    const callerCount = await countInWindow(`unlock:caller:${callerDid}`, 600);
+    const targetCount = await countInWindow(`unlock:target:${targetDid}`, 600);
     if (callerCount > 10 || targetCount > 20) return "limited";
     return "allowed";
   } catch (err) {
@@ -131,10 +146,9 @@ export async function establishElevatedSession(
 
   let res: Response;
   try {
-    res = await pdsFetch(`${pdsUrl}/xrpc/com.atproto.server.createSession`, {
+    res = await safeFetch(`${pdsUrl}/xrpc/com.atproto.server.createSession`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      ...jsonBody({
         identifier: targetDid,
         password,
         ...(authFactorToken ? { authFactorToken } : {}),
@@ -146,30 +160,20 @@ export async function establishElevatedSession(
   }
 
   if (res.ok) {
-    const data = (await res.json().catch(() => null)) as {
-      did?: unknown;
-      accessJwt?: unknown;
-      refreshJwt?: unknown;
-    } | null;
-    if (
-      !data ||
-      data.did !== targetDid ||
-      typeof data.accessJwt !== "string" ||
-      typeof data.refreshJwt !== "string"
-    ) {
+    const tokens = await readSessionTokens(res);
+    if (!tokens || tokens.did !== targetDid) {
       logError("[elevated-session] unexpected createSession response", null, { targetDid });
       return { status: "unavailable" };
     }
     await elevatedStore.set(scopeKey(scope), {
-      accessJwt: data.accessJwt,
-      refreshJwt: data.refreshJwt,
+      accessJwt: tokens.accessJwt,
+      refreshJwt: tokens.refreshJwt,
       pdsUrl,
     });
     return { status: "ok" };
   }
 
-  const body = await res.json().catch(() => null);
-  const code = readErrorCode(body);
+  const code = await readErrorCode(res);
   if (code === "AuthFactorTokenRequired") return { status: "twoFactorRequired" };
   if (code === "InvalidToken" || code === "ExpiredToken") return { status: "invalidCode" };
   if (res.status === 401) return { status: "invalid" };
@@ -194,7 +198,7 @@ export async function hasElevatedSession(scope: ElevatedScope): Promise<boolean>
 
 async function deleteRemoteSession(session: StoredElevatedSession): Promise<void> {
   try {
-    await pdsFetch(`${session.pdsUrl}/xrpc/com.atproto.server.deleteSession`, {
+    await safeFetch(`${session.pdsUrl}/xrpc/com.atproto.server.deleteSession`, {
       method: "POST",
       headers: { Authorization: `Bearer ${session.refreshJwt}` },
     });
@@ -216,21 +220,16 @@ async function refreshStoredSession(
   session: StoredElevatedSession,
 ): Promise<StoredElevatedSession | null> {
   try {
-    const res = await pdsFetch(`${session.pdsUrl}/xrpc/com.atproto.server.refreshSession`, {
+    const res = await safeFetch(`${session.pdsUrl}/xrpc/com.atproto.server.refreshSession`, {
       method: "POST",
       headers: { Authorization: `Bearer ${session.refreshJwt}` },
     });
     if (!res.ok) return null;
-    const data = (await res.json().catch(() => null)) as {
-      accessJwt?: unknown;
-      refreshJwt?: unknown;
-    } | null;
-    if (!data || typeof data.accessJwt !== "string" || typeof data.refreshJwt !== "string") {
-      return null;
-    }
+    const tokens = await readSessionTokens(res);
+    if (!tokens) return null;
     const next: StoredElevatedSession = {
-      accessJwt: data.accessJwt,
-      refreshJwt: data.refreshJwt,
+      accessJwt: tokens.accessJwt,
+      refreshJwt: tokens.refreshJwt,
       pdsUrl: session.pdsUrl,
     };
     await elevatedStore.set(key, next);
@@ -255,17 +254,13 @@ export async function callElevatedPds(
   if (!session) return { kind: "locked" };
 
   const method = options?.method ?? "GET";
-  const run = (accessJwt: string, pdsUrl: string) => {
-    const headers: Record<string, string> = { Authorization: `Bearer ${accessJwt}` };
-    let serialized: string | undefined;
-    // Omit Content-Type and body when no body is provided: ATProto endpoints
-    // like requestEmailUpdate reject even `{}`.
-    if (options?.body !== undefined) {
-      headers["Content-Type"] = "application/json";
-      serialized = JSON.stringify(options.body);
-    }
-    return pdsFetch(`${pdsUrl}/xrpc/${nsid}`, { method, headers, body: serialized });
-  };
+  const { headers, body } = jsonBody(options?.body);
+  const run = (accessJwt: string, pdsUrl: string) =>
+    safeFetch(`${pdsUrl}/xrpc/${nsid}`, {
+      method,
+      headers: { Authorization: `Bearer ${accessJwt}`, ...headers },
+      body,
+    });
 
   let response = await run(session.accessJwt, session.pdsUrl);
   if (response.status === 401) {
@@ -290,14 +285,10 @@ export async function callOAuthPds(
   nsid: string,
   options?: { method?: "GET" | "POST"; body?: Record<string, unknown> },
 ): Promise<Response> {
-  const method = options?.method ?? "GET";
-  const headers: Record<string, string> = {};
-  let body: string | undefined;
-  if (options?.body !== undefined) {
-    headers["Content-Type"] = "application/json";
-    body = JSON.stringify(options.body);
-  }
-  return session.fetchHandler(`/xrpc/${nsid}`, { method, headers, body });
+  return session.fetchHandler(`/xrpc/${nsid}`, {
+    method: options?.method ?? "GET",
+    ...jsonBody(options?.body),
+  });
 }
 
 /** Calls an unauthenticated XRPC POST endpoint on `did`'s PDS (password reset). */
@@ -307,11 +298,7 @@ export async function callPublicPds(
   body: Record<string, unknown>,
 ): Promise<Response> {
   const pdsUrl = await getPdsUrl(did);
-  return pdsFetch(`${pdsUrl}/xrpc/${nsid}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  return safeFetch(`${pdsUrl}/xrpc/${nsid}`, { method: "POST", ...jsonBody(body) });
 }
 
 /**
@@ -321,10 +308,9 @@ export async function callPublicPds(
  */
 export async function verifyGroupPassword(groupDid: string, password: string): Promise<boolean> {
   const pdsUrl = await getPdsUrl(groupDid);
-  const res = await pdsFetch(`${pdsUrl}/xrpc/com.atproto.server.createSession`, {
+  const res = await safeFetch(`${pdsUrl}/xrpc/com.atproto.server.createSession`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ identifier: groupDid, password }),
+    ...jsonBody({ identifier: groupDid, password }),
   });
   if (res.ok) {
     const data = (await res.json().catch(() => null)) as { refreshJwt?: unknown } | null;
@@ -333,6 +319,5 @@ export async function verifyGroupPassword(groupDid: string, password: string): P
     }
     return true;
   }
-  const body = await res.json().catch(() => null);
-  return readErrorCode(body) === "AuthFactorTokenRequired";
+  return (await readErrorCode(res)) === "AuthFactorTokenRequired";
 }

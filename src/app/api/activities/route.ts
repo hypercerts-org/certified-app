@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { apiUnavailable, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
+import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
 import { listActivitiesPage, listProjectActivitiesPage } from "@/lib/hypercerts/queries";
 import { cursorParam, isAtUri, isDid } from "@/lib/validate";
 
@@ -13,14 +13,12 @@ export async function GET(request: NextRequest) {
 
   try {
     if (project !== null) {
-      if (!isAtUri(project)) return Response.json({ error: "InvalidProject" }, { status: 400 });
+      if (!isAtUri(project)) return jsonError("InvalidProject", 400);
       return Response.json(await listProjectActivitiesPage({ project, cursor }), {
         headers: PUBLIC_CACHE_HEADERS,
       });
     }
-    if (author === null || !isDid(author)) {
-      return Response.json({ error: "InvalidAuthor" }, { status: 400 });
-    }
+    if (author === null || !isDid(author)) return jsonError("InvalidAuthor", 400);
     return Response.json(await listActivitiesPage({ author, cursor, limit: 6 }), {
       headers: PUBLIC_CACHE_HEADERS,
     });

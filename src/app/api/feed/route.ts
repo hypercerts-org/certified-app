@@ -1,6 +1,6 @@
 import { connection, type NextRequest } from "next/server";
 import { getActingAs } from "@/lib/acting-as";
-import { apiUnavailable, PRIVATE_NO_STORE_HEADERS } from "@/lib/api-response";
+import { apiUnavailable, jsonError, PRIVATE_NO_STORE_HEADERS } from "@/lib/api-response";
 import { getUser } from "@/lib/auth/dal";
 import {
   DEFAULT_ORG_QUALITY,
@@ -9,7 +9,7 @@ import {
   ORG_QUALITY_TIERS,
   type OrgQualityTier,
 } from "@/lib/feed-grouping";
-import { isDid } from "@/lib/validate";
+import { isDid, isOpaqueCursor } from "@/lib/validate";
 import { FeedServiceError, getNetworkFeed, getTrustedEvaluatorDids } from "@/lib/views-service";
 
 const VALID_KINDS = new Set<string>(FEED_EVENT_KINDS);
@@ -17,30 +17,34 @@ const VALID_ORG_TIERS = new Set<string>(ORG_QUALITY_TIERS);
 
 const privateHeaders = PRIVATE_NO_STORE_HEADERS;
 
-/**
- * Signed-in network feed pages for pagination and live filter updates.
- * Derives `viewerDid` from the active `actingAs` identity server-side so
- * personal accounts and groups each load their own follow graph safely.
- */
 const parseCsv = (raw: string) =>
   raw
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
 
+/** Comma-separated DIDs, at most 128; null when any isn't a DID. */
+function didListParam(raw: string): string[] | null {
+  const dids = parseCsv(raw);
+  return dids.length > 128 || dids.some((did) => !isDid(did)) ? null : dids;
+}
+
+/**
+ * Signed-in network feed pages for pagination and live filter updates.
+ * Derives `viewerDid` from the active `actingAs` identity server-side so
+ * personal accounts and groups each load their own follow graph safely.
+ */
 export async function GET(request: NextRequest) {
   await connection();
   try {
     const user = await getUser();
-    if (!user) {
-      return Response.json({ error: "SignedOut" }, { status: 401, headers: privateHeaders });
-    }
+    if (!user) return jsonError("SignedOut", 401, privateHeaders);
     const viewerDid = (await getActingAs()) ?? user.did;
     const params = request.nextUrl.searchParams;
 
     const cursor = params.get("cursor");
-    if (cursor !== null && (cursor.length > 4096 || !/^[\w-]*$/.test(cursor))) {
-      return Response.json({ error: "InvalidCursor" }, { status: 400, headers: privateHeaders });
+    if (cursor !== null && !isOpaqueCursor(cursor)) {
+      return jsonError("InvalidCursor", 400, privateHeaders);
     }
 
     // Evaluators: omitted → the curated defaults, less any in `excludeEvaluators`
@@ -49,25 +53,15 @@ export async function GET(request: NextRequest) {
     const rawEvaluators = params.get("evaluators");
     let trustedEvaluators: string[];
     if (rawEvaluators === null) {
-      const excluded = parseCsv(params.get("excludeEvaluators") ?? "");
-      if (excluded.length > 128 || excluded.some((did) => !isDid(did))) {
-        return Response.json(
-          { error: "InvalidEvaluators" },
-          { status: 400, headers: privateHeaders },
-        );
-      }
+      const excluded = didListParam(params.get("excludeEvaluators") ?? "");
+      if (!excluded) return jsonError("InvalidEvaluators", 400, privateHeaders);
       const off = new Set(excluded);
       trustedEvaluators = (await getTrustedEvaluatorDids()).filter((did) => !off.has(did));
     } else if (rawEvaluators === "" || rawEvaluators === "none") {
       trustedEvaluators = [];
     } else {
-      const parsed = parseCsv(rawEvaluators);
-      if (parsed.length > 128 || parsed.some((did) => !isDid(did))) {
-        return Response.json(
-          { error: "InvalidEvaluators" },
-          { status: 400, headers: privateHeaders },
-        );
-      }
+      const parsed = didListParam(rawEvaluators);
+      if (!parsed) return jsonError("InvalidEvaluators", 400, privateHeaders);
       trustedEvaluators = [...new Set(parsed)];
     }
 
@@ -81,10 +75,7 @@ export async function GET(request: NextRequest) {
     } else {
       const parsed = parseCsv(rawQuality);
       if (parsed.some((tier) => !VALID_ORG_TIERS.has(tier))) {
-        return Response.json(
-          { error: "InvalidOrgQuality" },
-          { status: 400, headers: privateHeaders },
-        );
+        return jsonError("InvalidOrgQuality", 400, privateHeaders);
       }
       allowed = [...new Set(parsed)] as OrgQualityTier[];
     }
@@ -99,7 +90,7 @@ export async function GET(request: NextRequest) {
     if (rawKinds) {
       const parsed = parseCsv(rawKinds);
       if (parsed.some((k) => !VALID_KINDS.has(k))) {
-        return Response.json({ error: "InvalidKinds" }, { status: 400, headers: privateHeaders });
+        return jsonError("InvalidKinds", 400, privateHeaders);
       }
       kinds = [...new Set(parsed)] as FeedEventKind[];
     }

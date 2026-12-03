@@ -17,6 +17,14 @@ export const PRIVATE_NO_STORE_HEADERS = {
 } as const;
 
 /**
+ * A JSON error answer, `{ error }` with `status`. Without `headers` it sets no
+ * Cache-Control: public routes answer bad input that way.
+ */
+export function jsonError(error: string, status: number, headers?: HeadersInit): Response {
+  return Response.json({ error }, { status, headers });
+}
+
+/**
  * Logs an unexpected API route failure (skipping expected session-store outages
  * already logged by the DAL) and returns an uncached 503 JSON response.
  */
@@ -32,8 +40,9 @@ export function apiUnavailable(
   if (!(err instanceof SessionUnavailableError)) {
     logError(prefix, err, options?.context);
   }
-  return Response.json(
-    { error: options?.error ?? "Unavailable" },
-    { status: 503, headers: options?.headers ?? PRIVATE_NO_STORE_HEADERS },
+  return jsonError(
+    options?.error ?? "Unavailable",
+    503,
+    options?.headers ?? PRIVATE_NO_STORE_HEADERS,
   );
 }

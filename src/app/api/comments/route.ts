@@ -1,10 +1,13 @@
 import { connection, type NextRequest } from "next/server";
 import { getActingAs } from "@/lib/acting-as";
-import { apiUnavailable, PRIVATE_NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
+import {
+  apiUnavailable,
+  jsonError,
+  PRIVATE_NO_STORE_HEADERS,
+  PUBLIC_CACHE_HEADERS,
+} from "@/lib/api-response";
 import { getCommentCounts, listComments } from "@/lib/hypercerts/queries";
-import { cursorParam, isAtUri } from "@/lib/validate";
-
-const MAX_SUBJECTS = 50;
+import { cursorParam, isAtUri, subjectsParam } from "@/lib/validate";
 
 /**
  * GET /api/comments?counts=1&subjects=at://...
@@ -18,11 +21,7 @@ export async function GET(request: NextRequest) {
 
   if (searchParams.get("counts") === "1") {
     await connection();
-    const raw = searchParams.getAll("subjects");
-    const subjects = [...new Set(raw.flatMap((v) => v.split(",")).map((s) => s.trim()))]
-      .filter((s) => isAtUri(s))
-      .slice(0, MAX_SUBJECTS)
-      .sort();
+    const subjects = subjectsParam(searchParams);
 
     try {
       if (subjects.length === 0) {
@@ -44,9 +43,7 @@ export async function GET(request: NextRequest) {
   }
 
   const subject = searchParams.get("subject")?.trim() ?? "";
-  if (!isAtUri(subject)) {
-    return Response.json({ error: "InvalidSubject" }, { status: 400 });
-  }
+  if (!isAtUri(subject)) return jsonError("InvalidSubject", 400);
   const cursor = cursorParam(searchParams.get("cursor"));
 
   try {

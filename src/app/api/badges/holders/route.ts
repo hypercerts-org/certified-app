@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { apiUnavailable, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
+import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
 import { getBadge, listBadgeHolders } from "@/lib/hypercerts/queries";
 import { cursorParam, isAtUri } from "@/lib/validate";
 
@@ -10,15 +10,15 @@ export async function GET(request: NextRequest) {
   const uri = params.get("badge") ?? "";
   const response = params.get("response");
   if (!isAtUri(uri) || !uri.includes("/app.certified.badge.definition/")) {
-    return Response.json({ error: "InvalidBadge" }, { status: 400 });
+    return jsonError("InvalidBadge", 400);
   }
   if (response !== "accepted" && response !== "unanswered") {
-    return Response.json({ error: "InvalidResponse" }, { status: 400 });
+    return jsonError("InvalidResponse", 400);
   }
   try {
     // The definition says who may issue it: the same filter as the page's.
     const badge = await getBadge(uri);
-    if (!badge) return Response.json({ error: "BadgeNotFound" }, { status: 404 });
+    if (!badge) return jsonError("BadgeNotFound", 404);
     const page = await listBadgeHolders(
       uri,
       response,

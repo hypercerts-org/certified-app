@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { apiUnavailable, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
+import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
 import { exploreFrom, explorePage } from "@/lib/explore";
 import { cursorParam } from "@/lib/validate";
 
@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const kind = params.get("kind");
   if (kind !== "activities" && kind !== "projects" && kind !== "accounts") {
-    return Response.json({ error: "InvalidKind" }, { status: 400 });
+    return jsonError("InvalidKind", 400);
   }
   try {
     const state = exploreFrom(Object.fromEntries(params));

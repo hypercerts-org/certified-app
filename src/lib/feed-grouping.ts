@@ -85,15 +85,7 @@ export type NetworkFeedEntryBase = {
 
 export type NetworkFeedEntry =
   | (NetworkFeedEntryBase & {
-      kind: "cert.create";
-      href: string;
-      title: string;
-      summary: string | null;
-      meta: string | null;
-      imageUrl: string | null;
-    })
-  | (NetworkFeedEntryBase & {
-      kind: "collection.create" | "project.created_with_cert";
+      kind: "cert.create" | "collection.create" | "project.created_with_cert";
       href: string;
       title: string;
       summary: string | null;

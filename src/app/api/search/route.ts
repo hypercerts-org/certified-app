@@ -23,6 +23,7 @@ import {
   type SearchResults,
   type SearchRow,
 } from "@/lib/search";
+import { softFail } from "@/lib/soft-fail";
 import { isDid, isHandle } from "@/lib/validate";
 
 // The sidebar search's dropdown: the best few activities, projects and
@@ -74,13 +75,14 @@ async function fetchBlueskyActors(
     return (data.actors ?? [])
       .filter((a): a is RawBlueskyActor & { did: string } => typeof a.did === "string")
       .map((a) => {
-        const handle = typeof a.handle === "string" && a.handle ? a.handle : null;
+        // Checked, so the handle is safe to put in a link as it is.
+        const handle = typeof a.handle === "string" && isHandle(a.handle) ? a.handle : null;
         return {
           did: a.did,
           handle,
           displayName: a.displayName?.trim() || (handle ? `@${handle}` : a.did),
           avatarUrl: typeof a.avatar === "string" ? (safeUrl(a.avatar, true) ?? null) : null,
-          href: handle ? `/${encodeURIComponent(handle)}` : `/${a.did}`,
+          href: actorHref({ did: a.did, handle }),
         };
       });
   } catch (err) {
@@ -93,29 +95,22 @@ async function searchActors(q: string, limit: number): Promise<SearchActorHit[]>
   const cleaned = q.replace(/^@/, "").trim();
   const [direct, certifiedPage, bsky] = await Promise.all([
     isDid(cleaned) || isHandle(cleaned)
-      ? getActor(cleaned).catch((err) => {
-          logError("[search] direct actor lookup failed", err);
-          return null;
-        })
+      ? getActor(cleaned).catch(softFail(null, "[search] direct actor lookup failed"))
       : Promise.resolve(null),
-    exploreAccounts({ query: cleaned, sort: "newest", type: "all", limit }).catch((err) => {
-      logError("[search] certified accounts failed", err);
-      return { items: [], cursor: null };
-    }),
+    exploreAccounts({ query: cleaned, sort: "newest", type: "all", limit }).catch(
+      softFail({ items: [], cursor: null }, "[search] certified accounts failed"),
+    ),
     fetchBlueskyActors("searchActorsTypeahead", cleaned, limit),
   ]);
 
-  const seen = new Set<string>();
-  const merged: SearchActorHit[] = [];
-
-  const push = (hit: SearchActorHit) => {
-    if (seen.has(hit.did)) return;
-    seen.add(hit.did);
-    merged.push(hit);
+  // The first hit for an account wins: direct, then Certified, then Bluesky.
+  const merged = new Map<string, SearchActorHit>();
+  const add = (hit: SearchActorHit) => {
+    if (!merged.has(hit.did)) merged.set(hit.did, hit);
   };
 
   for (const account of [...(direct ? [direct] : []), ...certifiedPage.items]) {
-    push({
+    add({
       did: account.did,
       handle: account.handle,
       displayName: nameOf(account),
@@ -127,14 +122,14 @@ async function searchActors(q: string, limit: number): Promise<SearchActorHit[]>
   }
 
   for (const actor of bsky) {
-    push({
+    add({
       ...actor,
       isOrganization: false,
       certified: false,
     });
   }
 
-  return merged.slice(0, limit);
+  return [...merged.values()].slice(0, limit);
 }
 
 export async function GET(request: NextRequest) {
@@ -153,18 +148,15 @@ export async function GET(request: NextRequest) {
 
   const options = { query, sort: "newest", limit: SEARCH_CANDIDATES } as const;
   const [activities, projects, accounts, bluesky] = await Promise.all([
-    exploreActivities({ ...options, resolveHandles: false }).catch((err) => {
-      logError("[search] activities failed", err);
-      return { items: [] };
-    }),
-    exploreProjects({ ...options, resolveHandles: false }).catch((err) => {
-      logError("[search] projects failed", err);
-      return { items: [] };
-    }),
-    exploreAccounts({ ...options, type: "all", limit: ACCOUNT_CANDIDATES }).catch((err) => {
-      logError("[search] accounts failed", err);
-      return { items: [] };
-    }),
+    exploreActivities({ ...options, resolveHandles: false }).catch(
+      softFail({ items: [] }, "[search] activities failed"),
+    ),
+    exploreProjects({ ...options, resolveHandles: false }).catch(
+      softFail({ items: [] }, "[search] projects failed"),
+    ),
+    exploreAccounts({ ...options, type: "all", limit: ACCOUNT_CANDIDATES }).catch(
+      softFail({ items: [] }, "[search] accounts failed"),
+    ),
     fetchBlueskyActors("searchActors", query, ACCOUNT_CANDIDATES),
   ]);
 

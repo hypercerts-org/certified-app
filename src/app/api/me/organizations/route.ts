@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { apiUnavailable, PRIVATE_NO_STORE_HEADERS } from "@/lib/api-response";
+import { apiUnavailable, jsonError, PRIVATE_NO_STORE_HEADERS } from "@/lib/api-response";
 import { getMemberships } from "@/lib/memberships";
 import { toOrganizations } from "@/lib/organizations";
 
@@ -12,10 +12,7 @@ export async function GET() {
   try {
     const memberships = await getMemberships();
     if (memberships === null || memberships === "expired") {
-      return Response.json(
-        { error: "SignedOut" },
-        { status: 401, headers: PRIVATE_NO_STORE_HEADERS },
-      );
+      return jsonError("SignedOut", 401, PRIVATE_NO_STORE_HEADERS);
     }
     return Response.json(
       { organizations: await toOrganizations(memberships) },
