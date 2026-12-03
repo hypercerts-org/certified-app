@@ -7,6 +7,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Folder, User, Users } from "lucide-rea
 import { ActorHandle, ActorName, avatarOf, identityOf } from "@/components/actor";
 import { ActivityPost, skeletonSlots } from "@/components/cards";
 import { IntentLink } from "@/components/intent-link";
+import { hashSeed, ProjectCoverFallback } from "@/components/project-cover-fallback";
 import { ActivityRow, RecordRowSkeleton } from "@/components/records";
 import type { ExploreKind, ExploreView } from "@/lib/explore-state";
 import { nameOf } from "@/lib/format";
@@ -142,7 +143,7 @@ function ProjectsGallery({ projects }: { projects: ExploreProject[] }) {
                     // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
                     <img src={project.imageUrl} alt="" loading="lazy" />
                   ) : (
-                    <Folder size={28} strokeWidth={1.5} aria-hidden />
+                    <ProjectCoverFallback title={project.title} seed={project.uri} />
                   )}
                   <OwnerPill author={project.author} className="work-gallery-owner-overlay" />
                 </span>
@@ -244,23 +245,26 @@ function ProjectsTable({
 function AccountsGallery({ accounts }: { accounts: ExploreAccount[] }) {
   return (
     <div className="work-lanes">
-      <ul className="work-gallery-grid">
-        {accounts.map((account) => (
-          <Card as="li" key={account.did} variant="panel" className="explore-account-card">
-            <IntentLink href={actorHref(account)} className="explore-account-link">
-              <Avatar {...avatarOf(account)} size="lg" />
-              <span className="list-item-text">
-                <ActorName actor={account} className="list-item-title" />
-                <ActorHandle actor={account} className="list-item-meta" />
-              </span>
-            </IntentLink>
-            {account.description && (
-              <Text size="body-sm" tone="muted" className="clamp" dir="auto">
-                {account.description}
-              </Text>
-            )}
-          </Card>
-        ))}
+      <ul className="work-gallery-grid explore-accounts-grid">
+        {accounts.map((account) => {
+          const tint = account.avatarUrl ? undefined : `avatar-tint-${hashSeed(account.did) % 5}`;
+          return (
+            <Card as="li" key={account.did} variant="panel" className="explore-account-card">
+              <IntentLink href={actorHref(account)} className="explore-account-link">
+                <Avatar {...avatarOf(account)} size="md" className={tint} />
+                <span className="list-item-text">
+                  <ActorName actor={account} className="list-item-title" />
+                  <ActorHandle actor={account} className="list-item-meta" />
+                </span>
+              </IntentLink>
+              {account.description && (
+                <Text size="body-sm" tone="muted" className="explore-account-bio clamp" dir="auto">
+                  {account.description}
+                </Text>
+              )}
+            </Card>
+          );
+        })}
       </ul>
     </div>
   );

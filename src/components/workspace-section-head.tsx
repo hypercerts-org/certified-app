@@ -17,9 +17,9 @@ const RECOGNITION_TABS = [
 
 /**
  * A workspace section's head: its title (below 64rem, the switcher to the
- * other sections), then its tab bar (`tabs`) on the section's hairline, with
- * its main action at the bar's right end when the section has one (New badge,
- * Endorse someone; see SECTION_ACTION).
+ * other sections) aligned with the section's main action (Endorse someone,
+ * New badge, New list; see SECTION_ACTION), followed by its tab bar on the
+ * section's hairline.
  */
 export function WorkspaceSectionHead({
   title,
@@ -32,11 +32,11 @@ export function WorkspaceSectionHead({
 }) {
   return (
     <>
-      <WorkspaceTitle>{title}</WorkspaceTitle>
-      <div className="workspace-tabbar">
-        {tabs}
-        {action && <div className="workspace-tabbar-action">{action}</div>}
+      <div className="work-page-head">
+        <WorkspaceTitle>{title}</WorkspaceTitle>
+        {action && <div className="workspace-head-action">{action}</div>}
       </div>
+      {tabs && <div className="workspace-tabbar">{tabs}</div>}
     </>
   );
 }

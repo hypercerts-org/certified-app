@@ -66,38 +66,56 @@ its own content than the section above it, so the eye groups it forward.
 
 Running text is no wider than about 70 characters (`.measure`).
 
-## Color
+## Color & Surface
 
-Only the theme's tokens; no hex values in app CSS.
+Only the theme's tokens; no hex values in app CSS outside the `[data-hc-theme="certified"]` token block and archival cover/avatar palettes.
 
 - Text: `--hc-text-ink` (titles, primary text), `--hc-text-body` (long
   passages), `--hc-text-muted` (descriptions, meta, inactive items).
-- Surfaces: `--hc-surface-page` (the canvas), `--hc-surface-panel` (boxes,
-  the sidebar), `--hc-surface-tint` (placeholders, image backdrops),
-  `--hc-fill-subtle` (hover, current item, pressed, notices). Hover is
-  `--hc-fill-subtle` everywhere, as in the toolkit's own components, so a
-  hovered row, card, figure or menu item looks the same wherever it is.
+- Surfaces: `--hc-surface-page` (warm archival paper `#f8f7f4` in light,
+  `#151518` in dark), `--hc-surface-panel` (elevated cards, sidebar),
+  `--hc-surface-tint` (placeholders, image backdrops), `--hc-fill-subtle`
+  (hover, segmented tracks, active sidebar rows, notices).
+- Geometry & Elevation: harmonized **Warm Editorial Craft** scale —
+  `--hc-radius-card` (12px) with whisper-soft `--hc-shadow-card` on cards and
+  panels, `--hc-radius-control` (8px) on inputs, buttons, and segmented
+  switch tracks, and `--hc-radius-chip` (6px) on inner active tabs, inline
+  sub-filters, and floating cover tags.
 - Lines: `--hc-line-hairline` between rows and around boxes.
 
 ## Patterns
 
 - **Page header**: `PageHeader` (title, an optional muted intro line,
-  actions on the right). Pages without an intro use `PageTitle`.
+  actions on the right). Workspace sections align their primary action with
+  the section's `WorkspaceTitle` (`.work-page-head`) before any underline
+  tab bar. Pages without an intro use `PageTitle`.
 - **Section**: a `.section-heading` (a `heading`-size `Heading` and an
   optional muted description), an action or a "See all" link on the right,
   then the content `--rhythm-block` below.
 - **Rows**: a hairline between rows, a 40px picture or avatar, the title in
   `body` medium, a meta line in `body-sm` muted.
-- **Empty states**: always `Empty` (`src/components/empty.tsx`): no frame,
-  the icon of what the list holds, at most one action. Never a bare box, never
-  plain text. The title names the list, after its tab: "No {list} yet" ("No
-  endorsements given yet", "No accounts followed yet", "No badges accepted
-  yet"), no full stop. On a public profile the title stands alone; in your
-  own workspace one line under it says how the list fills.
-- **Figures** (`StatRow`): a large number over its label; a linked figure
-  tints whole on hover, never an underline.
-- **Sub-tabs** (a tab's lists, as segmented links): each carries its count,
-  none when empty.
+- **Empty states**: always `Empty` (`src/components/empty.tsx`), framed in a
+  soft elevated archival card with a circular icon medallion, the icon of what
+  the list holds, and at most one action. Never plain text. The title names the
+  list, after its tab: "No {list} yet" ("No endorsements given yet", "No
+  accounts followed yet", "No badges accepted yet"), no full stop. On a public
+  profile the title stands alone; in your own workspace one line under it says
+  how the list fills.
+- **Dossier & Figures** (`OverviewDossier`, `StatRow`): Workspace Overview
+  presents its 5 summary metrics in a hairline-divided dossier band over the
+  animated guilloché plate, with subtle `↗` link cues and dimmed zero counts
+  so active counts stand out.
+- **Cover & Avatar fallbacks**: image-less projects render
+  `ProjectCoverFallback` (5 deterministic archival paper palettes × 4 engraved
+  geometric motifs + Noto Serif monogram); photo-less Explore account cards
+  use 5 deterministic archival avatar tints.
+- **Segmented switches & sub-tabs**: segmented switchers (`.work-filter-switch`,
+  `.feed-kind-bar`) use 8px tracks with 6px active tabs; secondary sub-tabs
+  beneath underline tabs (`.segmented-links`) use calm inline 6px filter chips
+  so two competing tab chrome styles never stack.
+- **Feed cards**: elevated 12px cards with inset 8px framed cover media so
+  light-background artwork stays crisp against the card boundary, paired with
+  a recessed Trusted Endorsers rail.
 - **Notices**: a `--hc-fill-subtle` bar with the message on the left and the
   way out on the right (Explore's "Showing featured picks").
 - **Loading**: skeletons shaped like the component they stand in for, inside

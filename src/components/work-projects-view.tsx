@@ -21,6 +21,7 @@ import {
 import { useMemo, useState } from "react";
 import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
+import { ProjectCoverFallback } from "@/components/project-cover-fallback";
 import { ProjectsMap } from "@/components/projects-map";
 import type { ProjectRole, WorkOwner, WorkspaceTrailScope } from "@/lib/hypercerts/queries";
 import type { ProjectCard } from "@/lib/hypercerts/views";
@@ -332,7 +333,7 @@ export function WorkProjectsView({
                       // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
                       <img src={project.imageUrl} alt="" loading="lazy" />
                     ) : (
-                      <Folder size={28} strokeWidth={1.5} aria-hidden />
+                      <ProjectCoverFallback title={project.title} seed={project.uri} />
                     )}
                     {owner && (
                       <OwnerPill

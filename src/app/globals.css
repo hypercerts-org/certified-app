@@ -50,6 +50,16 @@
   --space-12: 3rem;
   --space-16: 4rem;
 
+  /* Warm Editorial Craft surface, elevation, and geometry tokens:
+     subtle archival paper ground so white panels float gently, paired with
+     harmonized 12px cards, 8px controls/tracks, and 6px active tabs/tags. */
+  --hc-surface-page: #f8f7f4;
+  --hc-radius-card: 0.75rem;
+  --hc-radius-control: 0.5rem;
+  --hc-radius-chip: 0.375rem;
+  --hc-shadow-card: 0 1px 2px rgb(20 18 14 / 0.04), 0 8px 24px -14px rgb(20 18 14 / 0.1);
+  --hc-shadow-card-hover: 0 2px 6px rgb(20 18 14 / 0.06), 0 12px 28px -14px rgb(20 18 14 / 0.14);
+
   /* Vertical rhythm: what belongs together sits closer than what doesn't.
      A heading is nearer its own text than the section before it. */
   --rhythm-title: var(--space-2); /* a page title to its intro line */
@@ -57,6 +67,12 @@
   --rhythm-block: var(--space-3); /* a section's header to its content */
   --rhythm-section: var(--space-8); /* one section to the next */
   --rhythm-paragraph: 0.75em; /* between paragraphs of running text */
+}
+
+[data-hc-theme="certified"][data-hc-mode="dark"] {
+  --hc-surface-page: #151518;
+  --hc-shadow-card: 0 2px 10px rgb(0 0 0 / 0.28);
+  --hc-shadow-card-hover: 0 6px 20px rgb(0 0 0 / 0.38);
 }
 
 /* Text without a size of its own is body text (the toolkit's base sets
@@ -862,15 +878,18 @@ button.menu-row:disabled:not([aria-current]) {
   block-size: 100%;
   overflow: hidden;
   border: var(--divider);
-  border-radius: var(--hc-radius-control);
+  border-radius: var(--hc-radius-card);
   background: var(--hc-surface-panel);
+  box-shadow: var(--hc-shadow-card);
   transition:
     border-color 150ms ease,
+    box-shadow 180ms ease,
     background-color 150ms ease;
 }
 
 .apps-showcase-card:hover {
   border-color: var(--hc-line-strong);
+  box-shadow: var(--hc-shadow-card-hover);
 }
 
 .apps-showcase-link {
@@ -1168,6 +1187,8 @@ button.menu-row:disabled:not([aria-current]) {
 
 .overview-box {
   padding: var(--space-6);
+  border-radius: var(--hc-radius-card);
+  box-shadow: var(--hc-shadow-card);
 }
 
 .overview-top-group {
@@ -1587,8 +1608,9 @@ button.menu-row:disabled:not([aria-current]) {
 .about-card,
 .post-card {
   border: 1px solid var(--hc-line-hairline);
-  border-radius: var(--hc-radius-control);
+  border-radius: var(--hc-radius-card);
   background: var(--hc-surface-panel);
+  box-shadow: var(--hc-shadow-card);
 }
 
 .about-card {
@@ -1725,13 +1747,15 @@ a.post-amount:hover {
   display: block;
   overflow: hidden;
   aspect-ratio: 16 / 9;
-  border-block-start: var(--divider);
+  margin-inline: var(--space-5);
+  margin-block-end: var(--space-4);
+  border: var(--divider);
+  border-radius: var(--hc-radius-control);
   background: var(--hc-surface-tint);
 }
 
 .post-media:last-child {
-  border-end-start-radius: calc(var(--hc-radius-control) - 1px);
-  border-end-end-radius: calc(var(--hc-radius-control) - 1px);
+  margin-block-end: var(--space-5);
 }
 
 .post-media img {
@@ -1749,47 +1773,52 @@ a.post-amount:hover {
 }
 
 .feed-kind-bar {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  align-items: center;
+  align-self: flex-start;
+  max-inline-size: 100%;
+  gap: var(--space-0-5);
   margin: 0;
-  padding: 0;
-  border: 0;
+  padding: var(--space-1);
+  border: var(--divider);
+  border-radius: var(--hc-radius-control);
+  background: var(--hc-fill-subtle);
 }
 
 .feed-kind-chip {
   display: inline-flex;
   align-items: center;
-  min-block-size: 2rem;
+  min-block-size: 1.875rem;
   padding: var(--space-1) var(--space-3);
-  border: var(--divider);
-  border-radius: 9999px;
-  background: var(--hc-surface-panel);
-  color: var(--hc-text-body);
+  border: 0;
+  border-radius: var(--hc-radius-chip);
+  background: transparent;
+  color: var(--hc-text-muted);
   font: inherit;
   font-size: var(--hc-type-body-sm);
-  font-weight: var(--hc-weight-medium);
+  font-weight: var(--hc-weight-body);
   cursor: pointer;
   transition:
     background-color 120ms ease,
-    border-color 120ms ease,
+    box-shadow 120ms ease,
     color 120ms ease;
 }
 
 .feed-kind-chip:hover {
-  border-color: var(--hc-line-strong);
   color: var(--hc-text-ink);
 }
 
 .feed-kind-chip[aria-pressed="true"] {
-  border-color: var(--hc-text-ink);
-  background: var(--hc-text-ink);
-  color: var(--hc-surface-panel);
+  background: var(--hc-surface-panel);
+  color: var(--hc-text-ink);
+  font-weight: var(--hc-weight-medium);
+  box-shadow: var(--hc-shadow-sm);
 }
 
 .feed-kind-chip:focus-visible {
   outline: 2px solid var(--hc-focus-ring);
-  outline-offset: 2px;
+  outline-offset: 1px;
 }
 
 .feed-layout,
@@ -1814,6 +1843,12 @@ a.post-amount:hover {
   max-block-size: calc(100dvh - var(--space-12));
   overflow-y: auto;
   padding: var(--space-5);
+  border-radius: var(--hc-radius-card);
+  background: transparent;
+}
+
+.feed-rail-card input[type="checkbox"] {
+  accent-color: var(--hc-text-muted);
 }
 
 @container feed (inline-size >= 56rem) {
@@ -2136,9 +2171,9 @@ a.post-amount:hover {
   text-underline-offset: 0.2em;
 }
 
-/* Two lists within one tab (Followers / Following): a segmented switch. */
-/* More segments than fit (a narrow screen) go on a second line, never off
-   the side. */
+/* Two lists within one tab (Followers / Following, Endorsements sub-views):
+   calm inline filter chips that sit cleanly beneath underline tabs without
+   competing pill chrome. */
 .segmented-links {
   display: inline-flex;
   flex-wrap: wrap;
@@ -2146,10 +2181,6 @@ a.post-amount:hover {
   align-self: flex-start;
   max-inline-size: 100%;
   gap: var(--space-1);
-  padding: var(--space-1);
-  border: var(--divider);
-  border-radius: var(--hc-radius-pill);
-  background: var(--hc-fill-subtle);
 }
 
 .segmented-link {
@@ -2157,7 +2188,8 @@ a.post-amount:hover {
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-1) var(--space-3);
-  border-radius: var(--hc-radius-pill);
+  border: 1px solid transparent;
+  border-radius: var(--hc-radius-chip);
   color: var(--hc-text-muted);
   font-size: var(--hc-type-body-sm);
   line-height: var(--hc-type-body-sm-lh);
@@ -2166,14 +2198,17 @@ a.post-amount:hover {
   white-space: nowrap;
   transition:
     background-color 120ms ease,
+    border-color 120ms ease,
     color 120ms ease;
 }
 
 .segmented-link:hover {
   color: var(--hc-text-ink);
+  background: var(--hc-fill-subtle);
 }
 
 .segmented-link[aria-current="page"] {
+  border-color: var(--hc-line-hairline);
   background: var(--hc-surface-panel);
   box-shadow: var(--hc-shadow-sm);
   color: var(--hc-text-ink);
@@ -3978,6 +4013,8 @@ a.badge-title:hover {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+  padding-block-end: var(--space-4);
+  border-block-end: var(--divider);
 }
 
 .work-lanes-filters {
@@ -4002,10 +4039,10 @@ a.badge-title:hover {
 .work-filter-switch {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-0-5);
   padding: var(--space-1);
   border: var(--divider);
-  border-radius: var(--hc-radius-pill);
+  border-radius: var(--hc-radius-control);
   background: var(--hc-fill-subtle);
 }
 
@@ -4022,7 +4059,7 @@ a.badge-title:hover {
 .work-filter-option {
   padding: var(--space-1) var(--space-3);
   border: 0;
-  border-radius: var(--hc-radius-pill);
+  border-radius: var(--hc-radius-chip);
   background: transparent;
   color: var(--hc-text-muted);
   font-family: var(--hc-font-body);
@@ -4032,6 +4069,7 @@ a.badge-title:hover {
   cursor: pointer;
   transition:
     background-color 120ms ease,
+    box-shadow 120ms ease,
     color 120ms ease;
 }
 
@@ -4094,13 +4132,18 @@ a.badge-title:hover {
   padding: 0;
   overflow: hidden;
   border: var(--divider);
-  border-radius: var(--hc-radius-control);
+  border-radius: var(--hc-radius-card);
   background: var(--hc-surface-panel);
-  transition: background-color 120ms ease;
+  box-shadow: var(--hc-shadow-card);
+  transition:
+    border-color 140ms ease,
+    box-shadow 180ms ease,
+    background-color 120ms ease;
 }
 
 .work-gallery-card:hover {
-  background: var(--hc-fill-subtle);
+  border-color: var(--hc-line-strong);
+  box-shadow: var(--hc-shadow-card-hover);
 }
 
 .work-gallery-link {
@@ -4147,6 +4190,117 @@ a.badge-title:hover {
   position: absolute;
   inset: 0;
   margin: auto;
+}
+
+/* Archival cover plates for image-less projects (ProjectCoverFallback):
+   5 subtle paper palettes paired with 4 engraved geometric motifs. */
+.project-cover-plate {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: var(--space-4) var(--space-5);
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 82% 22%, rgb(165 146 116 / 0.2), transparent 58%),
+    linear-gradient(145deg, #f7f5f0 0%, #eae5dc 100%);
+  color: var(--hc-text-ink);
+}
+
+.project-cover-plate[data-palette="1"] {
+  background:
+    radial-gradient(circle at 82% 22%, rgb(92 134 102 / 0.18), transparent 58%),
+    linear-gradient(145deg, #f3f6f2 0%, #e3eae2 100%);
+}
+
+.project-cover-plate[data-palette="2"] {
+  background:
+    radial-gradient(circle at 82% 22%, rgb(92 118 152 / 0.18), transparent 58%),
+    linear-gradient(145deg, #f2f4f7 0%, #e1e6ee 100%);
+}
+
+.project-cover-plate[data-palette="3"] {
+  background:
+    radial-gradient(circle at 82% 22%, rgb(176 122 86 / 0.18), transparent 58%),
+    linear-gradient(145deg, #f7f2ec 0%, #ebe1d6 100%);
+}
+
+.project-cover-plate[data-palette="4"] {
+  background:
+    radial-gradient(circle at 82% 22%, rgb(150 104 122 / 0.17), transparent 58%),
+    linear-gradient(145deg, #f6f2f4 0%, #e9e1e5 100%);
+}
+
+[data-hc-mode="dark"] .project-cover-plate {
+  background:
+    radial-gradient(circle at 82% 22%, rgb(210 192 160 / 0.14), transparent 58%),
+    linear-gradient(145deg, #26252a 0%, #1b1a1f 100%);
+}
+
+[data-hc-mode="dark"] .project-cover-plate[data-palette="1"] {
+  background:
+    radial-gradient(circle at 82% 22%, rgb(134 184 146 / 0.15), transparent 58%),
+    linear-gradient(145deg, #212824 0%, #181d1a 100%);
+}
+
+[data-hc-mode="dark"] .project-cover-plate[data-palette="2"] {
+  background:
+    radial-gradient(circle at 82% 22%, rgb(136 168 206 / 0.15), transparent 58%),
+    linear-gradient(145deg, #21252d 0%, #181b21 100%);
+}
+
+[data-hc-mode="dark"] .project-cover-plate[data-palette="3"] {
+  background:
+    radial-gradient(circle at 82% 22%, rgb(214 156 118 / 0.15), transparent 58%),
+    linear-gradient(145deg, #2a2420 0%, #1e1a18 100%);
+}
+
+[data-hc-mode="dark"] .project-cover-plate[data-palette="4"] {
+  background:
+    radial-gradient(circle at 82% 22%, rgb(198 148 168 / 0.14), transparent 58%),
+    linear-gradient(145deg, #282226 0%, #1d191c 100%);
+}
+
+.project-cover-motif {
+  position: absolute;
+  inset-inline-end: -2rem;
+  inset-block-start: -2rem;
+  inline-size: 13rem;
+  block-size: 13rem;
+  color: var(--hc-text-ink);
+  opacity: 0.16;
+  pointer-events: none;
+}
+
+.project-cover-motif--wide {
+  inset-inline: 0;
+  inset-block: 0;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.project-cover-monogram {
+  position: relative;
+  z-index: 1;
+  font-family: var(--hc-font-display);
+  font-size: 3.25rem;
+  line-height: 1;
+  font-weight: 400;
+  letter-spacing: -0.04em;
+  color: var(--hc-text-ink);
+  opacity: 0.22;
+}
+
+.project-cover-stamp {
+  position: relative;
+  z-index: 1;
+  margin-block-start: var(--space-1);
+  font-family: var(--hc-font-body);
+  font-size: 0.625rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--hc-text-muted);
 }
 
 .work-gallery-body {
@@ -4203,6 +4357,8 @@ a.badge-title:hover {
 .work-table-card {
   padding: 0;
   overflow: hidden;
+  border-radius: var(--hc-radius-card);
+  box-shadow: var(--hc-shadow-card);
 }
 
 .work-table-scroll {
@@ -4406,14 +4562,15 @@ a.badge-title:hover {
   font-weight: var(--hc-weight-medium);
 }
 
-/* Floating owner badge over project cover photos: high-contrast frosted surface
-   in both light and dark mode so it stays legible over bright or dark images. */
+/* Floating owner badge over project cover photos: high-contrast frosted tag
+   matching the crisp architectural control geometry in both light and dark mode. */
 .work-owner-pill.work-gallery-owner-overlay {
   position: absolute;
   inset-block-start: var(--space-2);
   inset-inline-end: var(--space-2);
   z-index: 1;
   max-inline-size: calc(100% - var(--space-4));
+  border-radius: var(--hc-radius-chip);
   background: color-mix(in srgb, var(--hc-surface-panel) 92%, transparent);
   backdrop-filter: blur(8px);
   color: var(--hc-text-ink);
@@ -4451,6 +4608,8 @@ a.badge-title:hover {
 .projects-map-card {
   padding: 0;
   overflow: hidden;
+  border-radius: var(--hc-radius-card);
+  box-shadow: var(--hc-shadow-card);
 }
 
 .projects-map-stage {
@@ -4911,17 +5070,19 @@ a.badge-title:hover {
   }
 }
 
-/* Workspace Overview "At a glance": Certified dossier band with animated guilloché plate. */
+/* Workspace Overview "At a glance": executive segmented Certified dossier band
+   with animated guilloché plate, hairline columns, ↗ link cues, and dimmed zeros. */
 .overview-dossier {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: 0;
   overflow: hidden;
-  padding: var(--space-5) var(--space-6);
+  padding: 0;
   border: var(--divider);
-  border-radius: var(--hc-radius-control);
+  border-radius: var(--hc-radius-card);
   background: var(--hc-surface-panel);
+  box-shadow: var(--hc-shadow-card);
 }
 
 .overview-dossier-art {
@@ -4932,47 +5093,97 @@ a.badge-title:hover {
   block-size: 21rem;
   transform: translateY(-50%);
   color: var(--hc-text-ink);
-  opacity: 0.72;
+  opacity: 0.65;
   pointer-events: none;
 }
 
 .overview-dossier-stamp {
   position: relative;
   z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin: 0;
+  padding: var(--space-3) var(--space-5);
+  border-block-end: var(--divider);
   color: var(--hc-text-muted);
+}
+
+.overview-dossier-stamp::before {
+  content: "";
+  inline-size: 0.375rem;
+  block-size: 0.375rem;
+  border-radius: 50%;
+  background: #2f855a;
 }
 
 .overview-dossier-figures {
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(5.75rem, 1fr));
-  gap: var(--space-4) var(--space-5);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+@container workspace (inline-size >= 38rem) {
+  .overview-dossier-figures {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
 .overview-dossier-item {
   min-inline-size: 0;
+  border-block-end: var(--divider);
+  border-inline-end: var(--divider);
+}
+
+@container workspace (inline-size >= 38rem) {
+  .overview-dossier-item {
+    border-block-end: 0;
+  }
+
+  .overview-dossier-item:last-child {
+    border-inline-end: 0;
+  }
 }
 
 .overview-dossier-link {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  margin: calc(var(--space-2) * -1);
-  padding: var(--space-2);
-  border-radius: var(--hc-radius-control);
+  block-size: 100%;
+  padding: var(--space-4) var(--space-5) var(--space-5);
   color: inherit;
   text-decoration: none;
   transition: background-color 140ms ease;
 }
 
+.overview-dossier-link::after {
+  content: "↗";
+  position: absolute;
+  inset-block-start: var(--space-3);
+  inset-inline-end: var(--space-3);
+  color: var(--hc-text-muted);
+  font-size: var(--hc-type-micro);
+  opacity: 0.4;
+  transition:
+    opacity 140ms ease,
+    transform 140ms ease;
+}
+
 .overview-dossier-link:hover,
 .overview-dossier-link:focus-visible {
   background: var(--hc-fill-subtle);
+}
+
+.overview-dossier-link:hover::after,
+.overview-dossier-link:focus-visible::after {
+  opacity: 0.9;
+  transform: translate(1px, -1px);
 }
 
 .overview-dossier-value {
@@ -4990,6 +5201,15 @@ a.badge-title:hover {
   font-size: var(--hc-type-body-sm);
   line-height: var(--hc-type-body-sm-lh);
   transition: color 120ms ease;
+}
+
+.overview-dossier-item[data-zero="true"] .overview-dossier-value {
+  color: var(--hc-text-muted);
+  opacity: 0.4;
+}
+
+.overview-dossier-item[data-zero="true"] .overview-dossier-label {
+  opacity: 0.72;
 }
 
 .overview-dossier-link:hover .overview-dossier-label {
@@ -5019,8 +5239,9 @@ a.badge-title:hover {
   min-inline-size: 0;
   overflow: hidden;
   border: var(--divider);
-  border-radius: var(--hc-radius-control);
+  border-radius: var(--hc-radius-card);
   background: var(--hc-surface-panel);
+  box-shadow: var(--hc-shadow-card);
 }
 
 .workspace-group-card-body {
@@ -5489,10 +5710,80 @@ a.badge-title:hover {
   text-align: start;
 }
 
+.explore-accounts-grid {
+  grid-auto-rows: auto;
+  align-items: start;
+  gap: var(--space-3);
+}
+
 .explore-account-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-radius: var(--hc-radius-card);
+  box-shadow: var(--hc-shadow-card);
+  transition:
+    border-color 140ms ease,
+    box-shadow 180ms ease;
+}
+
+.explore-account-card:hover {
+  border-color: var(--hc-line-strong);
+  box-shadow: var(--hc-shadow-card-hover);
+}
+
+.explore-account-bio {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* Deterministic archival tints for photo-less account avatars on Explore. */
+.avatar-tint-0 {
+  --avatar-tint-bg: #eef2ec;
+  --avatar-tint-fg: #36523a;
+}
+.avatar-tint-1 {
+  --avatar-tint-bg: #f3efe7;
+  --avatar-tint-fg: #6b5636;
+}
+.avatar-tint-2 {
+  --avatar-tint-bg: #eceff4;
+  --avatar-tint-fg: #374a67;
+}
+.avatar-tint-3 {
+  --avatar-tint-bg: #f4ecef;
+  --avatar-tint-fg: #6a3b4c;
+}
+.avatar-tint-4 {
+  --avatar-tint-bg: #eff2f1;
+  --avatar-tint-fg: #2e5753;
+}
+
+[data-hc-mode="dark"] .avatar-tint-0 {
+  --avatar-tint-bg: #242e25;
+  --avatar-tint-fg: #b7d6ba;
+}
+[data-hc-mode="dark"] .avatar-tint-1 {
+  --avatar-tint-bg: #2e2920;
+  --avatar-tint-fg: #e0cca8;
+}
+[data-hc-mode="dark"] .avatar-tint-2 {
+  --avatar-tint-bg: #222731;
+  --avatar-tint-fg: #b5c8e4;
+}
+[data-hc-mode="dark"] .avatar-tint-3 {
+  --avatar-tint-bg: #2f2328;
+  --avatar-tint-fg: #e2b4c4;
+}
+[data-hc-mode="dark"] .avatar-tint-4 {
+  --avatar-tint-bg: #202c2b;
+  --avatar-tint-fg: #a9d4cf;
+}
+
+.explore-account-card [class*="avatar-tint-"] {
+  background-color: var(--avatar-tint-bg);
+  color: var(--avatar-tint-fg);
 }
 
 /* New activity and New project (src/components/record-form.tsx and the
@@ -6215,8 +6506,9 @@ a.badge-title:hover {
   display: flex;
   flex-direction: column;
   border: var(--divider);
-  border-radius: var(--hc-radius-control);
+  border-radius: var(--hc-radius-card);
   background: var(--hc-surface-panel);
+  box-shadow: var(--hc-shadow-card);
   overflow: hidden;
 }
 
@@ -6689,15 +6981,22 @@ a.badge-title:hover {
    docs/toolkit-gaps.md). Nowhere else may app CSS reach into a toolkit
    component. */
 
-/* EmptyState without its frame (gap: EmptyState variant="plain"). Styles
-   the component's root, through its className. */
+/* Framed archival empty state with circular icon medallion. */
 .empty {
-  border: 0;
-  background: none;
+  border: var(--divider);
+  border-radius: var(--hc-radius-card);
+  background: var(--hc-surface-panel);
+  box-shadow: var(--hc-shadow-card);
+  padding: var(--space-12) var(--space-6);
 }
 
 .empty svg {
-  color: var(--hc-text-muted);
+  box-sizing: content-box;
+  padding: var(--space-2);
+  border: var(--divider);
+  border-radius: var(--hc-radius-pill);
+  background: var(--hc-fill-subtle);
+  color: var(--hc-text-ink);
 }
 
 /* Account links inside a card whose title link covers it (.card-link). */

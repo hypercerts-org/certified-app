@@ -62,14 +62,21 @@ export function OverviewDossier({
         </Eyebrow>
       )}
       <ul className="overview-dossier-figures" aria-label="Account summary">
-        {figures.map((figure) => (
-          <li key={figure.label} className="overview-dossier-item">
-            <IntentLink href={figure.href} className="overview-dossier-link">
-              <span className="overview-dossier-value">{formatFigureValue(figure.value)}</span>
-              <span className="overview-dossier-label">{figure.label}</span>
-            </IntentLink>
-          </li>
-        ))}
+        {figures.map((figure) => {
+          const numeric = typeof figure.value === "number" ? figure.value : figure.value.value;
+          return (
+            <li
+              key={figure.label}
+              className="overview-dossier-item"
+              data-zero={numeric === 0 || undefined}
+            >
+              <IntentLink href={figure.href} className="overview-dossier-link">
+                <span className="overview-dossier-value">{formatFigureValue(figure.value)}</span>
+                <span className="overview-dossier-label">{figure.label}</span>
+              </IntentLink>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
