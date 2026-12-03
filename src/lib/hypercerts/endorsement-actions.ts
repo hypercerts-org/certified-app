@@ -4,14 +4,14 @@
 // or an organization through CGS). Endorsing uses the Hypercerts SDK's
 // awardBadge: on the first endorsement it creates the account's plain
 // "Endorsement" badge definition (badgeType "endorsement") alongside the award;
-// on subsequent endorsements it reuses that definition by URI. Revoking deletes
-// the award record(s) through writes.ts until the SDK supports award deletion.
-// Each action waits for the index to show the change, then expires every cached
-// page it affects.
+// on subsequent endorsements it reuses that definition by URI. Revoking uses
+// the SDK's deleteBadgeAward. Each action waits for the index to show the
+// change, then expires every cached page it affects.
 
 import type { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
-import { awardBadge } from "@hypercerts-org/sdk/badge";
+import { app } from "@hypercerts-org/lexicon";
+import { awardBadge, deleteBadgeAward } from "@hypercerts-org/sdk/badge";
 import { updateTag } from "next/cache";
 import { getOAuthSession } from "@/lib/auth/dal";
 import { isMember } from "@/lib/cgs";
@@ -22,6 +22,7 @@ import {
   getIndexedEndorsement,
   getIndexedEndorsements,
 } from "@/lib/hypercerts/queries";
+import { findEndorsementDefinition, readRepositoryFor } from "@/lib/hypercerts/repo-reads";
 import { resolveAccountDid } from "@/lib/hypercerts/resolve-target";
 import { sdkContext, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import {
@@ -31,11 +32,6 @@ import {
   type EndorsementRef,
   PLAIN_ENDORSEMENT,
 } from "@/lib/hypercerts/views";
-import {
-  deleteBadgeAward,
-  findEndorsementDefinition,
-  repositoryFor,
-} from "@/lib/hypercerts/writes";
 import { logError } from "@/lib/log";
 import { isAtUri, isDid } from "@/lib/validate";
 
@@ -52,7 +48,7 @@ export type EndorseResult =
   | EndorseFailed;
 export type UnendorseResult = { ok: true; endorsement: null; indexed: boolean } | EndorseFailed;
 
-const AWARD_COLLECTION = "app.certified.badge.award";
+const AWARD_COLLECTION = app.certified.badge.award.$type;
 
 /**
  * What went wrong, for the toast. `asOrganization`: the write went through
@@ -161,7 +157,7 @@ async function issueEndorsement(
   note: string | undefined,
   waitUntilIndexed: (uri: string) => Promise<boolean>,
 ): Promise<EndorseResult> {
-  const repository = await repositoryFor(session, actor);
+  const repository = await readRepositoryFor(session, actor);
   const definitionUri = await findEndorsementDefinition(repository);
   const made = await awardBadge(
     await sdkContext(session),
@@ -235,13 +231,18 @@ export async function unendorse(input: {
       return [];
     });
     const removed = [...new Set([...known, ...shown.map((award) => award.uri)])];
-    const repo = await repositoryFor(session, actor);
+    const repo = await readRepositoryFor(session, actor);
+    const context = await sdkContext(session);
+    const targetOpt = writeTo(session, actor);
     // One at a time: each is its own write, and a failure stops the rest.
     const definitions: (string | null)[] = [];
     for (const uri of removed) {
       const rkey = awardRkey(uri, actor);
       if (!rkey) return failure("invalid", "unendorse", w);
-      definitions.push(await deleteBadgeAward(repo, rkey));
+      const award = await repo.getRecord(AWARD_COLLECTION, rkey).catch(() => null);
+      await deleteBadgeAward(context, { award: { uri } }, targetOpt);
+      const badge = (award?.value as { badge?: { uri?: unknown } } | undefined)?.badge;
+      definitions.push(typeof badge?.uri === "string" ? badge.uri : null);
     }
     // Done once the index shows none of the removed awards.
     const indexed = await waitForIndex(async () => {
@@ -335,8 +336,15 @@ export async function revokeEndorsement(
     if ("ok" in auth) return auth;
     const { session } = auth;
     asOrganization = auth.asOrganization;
-    const repository = await repositoryFor(session, repo);
-    const definition = await deleteBadgeAward(repository, rkey);
+    const repository = await readRepositoryFor(session, repo as l.DidString);
+    const award = await repository.getRecord(AWARD_COLLECTION, rkey).catch(() => null);
+    await deleteBadgeAward(
+      await sdkContext(session),
+      { award: { uri: input.awardUri } },
+      writeTo(session, repo),
+    );
+    const badge = (award?.value as { badge?: { uri?: unknown } } | undefined)?.badge;
+    const definition = typeof badge?.uri === "string" ? badge.uri : null;
     const indexed = await waitForIndex(async () => !(await badgeAwardIndexed(input.awardUri)));
     expire(repo, input.subjectDid, [definition]);
     return { ok: true, endorsement: null, indexed };

@@ -20,7 +20,7 @@ import { toast } from "sonner";
 import { LocationField } from "@/components/location-picker";
 import { saveOrganizationField } from "@/lib/hypercerts/profile-actions";
 import type { SavedPlace } from "@/lib/hypercerts/queries";
-import type { OrganizationDetails, OrganizationUrlItem } from "@/lib/hypercerts/writes";
+import type { OrganizationDetails, OrganizationUrlItem } from "@/lib/hypercerts/repo-reads";
 import type { LocationChoice } from "@/lib/location-choice";
 import { queryKeys } from "@/lib/query-keys";
 import { safeUrl } from "@/lib/safe-url";

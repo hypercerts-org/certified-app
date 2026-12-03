@@ -1,33 +1,36 @@
 "use server";
 
 // Create, edit, and delete Updates (`org.hypercerts.context.attachment` with
-// `contentType: "update"`) on a project or activity. Creation goes through
-// `@hypercerts-org/sdk/context`; editing and deletion go through `writes.ts`
-// (compare-and-swap on CID) until the SDK supports attachment edits/deletes.
+// `contentType: "update"`) on a project or activity using
+// `@hypercerts-org/sdk/context`.
 
 import type { l } from "@atproto/lex";
-import { uploadBlob } from "@hypercerts-org/sdk/blob";
-import { createAttachment } from "@hypercerts-org/sdk/context";
+import { org } from "@hypercerts-org/lexicon";
+import {
+  createAttachment,
+  deleteAttachment,
+  type UpdateAttachmentContentItem,
+  updateAttachment,
+} from "@hypercerts-org/sdk/context";
 import { updateTag } from "next/cache";
 import { getOAuthSession } from "@/lib/auth/dal";
-import { isMember } from "@/lib/cgs";
+import { canEdit, isMember } from "@/lib/cgs";
 import { characters } from "@/lib/form-rules";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import { attachmentIndexed, getIndexedAttachmentCid } from "@/lib/hypercerts/queries";
-import { sdkContext, type WriteFailure, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import {
-  deleteAttachmentRecord,
+  classifyAttachmentContentEntry,
   type EditableUpdate,
   editableRepository,
   getAttachmentForEditing,
-  updateAttachmentRecord,
-  WriteError,
-} from "@/lib/hypercerts/writes";
+} from "@/lib/hypercerts/repo-reads";
+import { editFailureReason, sdkContext, type WriteFailure, writeTo } from "@/lib/hypercerts/sdk";
 import { detectImageMime } from "@/lib/image-mime";
 import { safeUrl } from "@/lib/safe-url";
 import { isAtUri, isDid, isRkey } from "@/lib/validate";
 
+const ATTACHMENT = org.hypercerts.context.attachment.$type;
 const MAX_TITLE_BYTES = 256;
 const MAX_SHORT_GRAPHEMES = 300;
 const MAX_SHORT_BYTES = 3_000;
@@ -62,14 +65,7 @@ const MESSAGES: Record<UpdateActionFailure["reason"], string> = {
 };
 
 function mapError(err: unknown, label: string): UpdateActionFailure {
-  if (err instanceof WriteError) {
-    return {
-      ok: false,
-      reason: err.reason,
-      message: err.reason === "invalid" ? err.message : MESSAGES[err.reason],
-    };
-  }
-  const reason = writeFailure(err, `update ${label}`);
+  const reason = editFailureReason(err, `update ${label}`);
   return { ok: false, reason, message: MESSAGES[reason] };
 }
 
@@ -317,27 +313,43 @@ export async function saveUpdate(formData: FormData): Promise<SaveUpdateResult> 
     const repository = await editableRepository(session, repo as l.DidString);
     if (!repository) return { ok: false, reason: "forbidden", message: MESSAGES.forbidden };
 
-    const addedImages: Awaited<ReturnType<typeof uploadBlob>>[] = [];
-    if (imagesCheck.images.length > 0) {
-      const context = await sdkContext(session);
-      const target = writeTo(session, repo);
-      for (const img of imagesCheck.images) {
-        const ref = await uploadBlob(context, img.bytes, {
-          mimeType: img.mimeType,
-          ...target,
-        });
-        addedImages.push(ref);
+    const current = await repository.getRecord(ATTACHMENT, rkey);
+    if (!current) {
+      return { ok: false, reason: "invalid", message: "This update no longer exists." };
+    }
+
+    // Preserve selected existing images and any non-image blobs (e.g. PDFs) by blobCid.
+    const keptSet = new Set(keptRaw);
+    const preservedBlobs: UpdateAttachmentContentItem[] = [];
+    if (Array.isArray(current.value.content)) {
+      for (const entry of current.value.content) {
+        const parsed = classifyAttachmentContentEntry(repo, entry);
+        if (parsed.kind === "image" && keptSet.has(parsed.cid)) {
+          preservedBlobs.push({ blobCid: parsed.cid });
+        } else if (parsed.kind === "other-blob") {
+          preservedBlobs.push({ blobCid: parsed.cid });
+        }
       }
     }
 
-    const stored = await updateAttachmentRecord(repository, rkey, expectedCid, {
-      title,
-      shortDescription,
-      description,
-      keptImageCids: new Set(keptRaw),
-      addedImages,
-      links: linksCheck.cleaned,
-    });
+    const content: UpdateAttachmentContentItem[] = [
+      ...preservedBlobs,
+      ...imagesCheck.images.map((img) => img.blob),
+      ...linksCheck.cleaned,
+    ];
+
+    const uri = `at://${repo}/${ATTACHMENT}/${rkey}`;
+    const stored = await updateAttachment(
+      await sdkContext(session),
+      {
+        attachment: { uri, cid: expectedCid },
+        title: title.trim(),
+        shortDescription: shortDescription.trim() || null,
+        ...(description === undefined ? {} : { description: description.trim() || null }),
+        content: content.length > 0 ? content : null,
+      },
+      writeTo(session, repo),
+    );
 
     const indexed = await waitForIndex(
       async () => (await getIndexedAttachmentCid(stored.uri)) === stored.cid,
@@ -369,11 +381,16 @@ export async function deleteUpdate(input: {
   try {
     const session = await getOAuthSession();
     if (!session) return { ok: false, reason: "signed-out", message: MESSAGES["signed-out"] };
-    const repository = await editableRepository(session, input.repo as l.DidString);
-    if (!repository) return { ok: false, reason: "forbidden", message: MESSAGES.forbidden };
+    if (!(await canEdit(session, input.repo))) {
+      return { ok: false, reason: "forbidden", message: MESSAGES.forbidden };
+    }
 
-    await deleteAttachmentRecord(repository, input.rkey);
-    const uri = `at://${input.repo}/org.hypercerts.context.attachment/${input.rkey}`;
+    const uri = `at://${input.repo}/${ATTACHMENT}/${input.rkey}`;
+    await deleteAttachment(
+      await sdkContext(session),
+      { attachment: { uri } },
+      writeTo(session, input.repo),
+    );
     const indexed = await waitForIndex(async () => !(await attachmentIndexed(uri)));
     expireUpdateTags(input.subjectUri, input.repo);
     return { ok: true, indexed };

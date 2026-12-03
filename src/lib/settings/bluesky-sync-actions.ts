@@ -3,16 +3,16 @@
 // Server Actions for Bluesky sync: comparing and syncing follows between
 // Certified (`app.certified.graph.follow`) and Bluesky (`app.bsky.graph.follow`).
 
-import { type l, XrpcResponseError } from "@atproto/lex";
+import { Client, currentDatetimeString, type l, XrpcResponseError } from "@atproto/lex";
 import { followAccount } from "@hypercerts-org/sdk/social";
 import { updateTag } from "next/cache";
 import { getOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
 import { isMember } from "@/lib/cgs";
 import { tags } from "@/lib/hypercerts/cache";
 import { actorCards } from "@/lib/hypercerts/queries/actors";
+import { type ReadRepository, readRepositoryFor } from "@/lib/hypercerts/repo-reads";
 import { sdkContext, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import type { ActorCard } from "@/lib/hypercerts/views";
-import { createBlueskyFollow, repositoryFor, WriteError } from "@/lib/hypercerts/writes";
 import { logError } from "@/lib/log";
 import { isDid } from "@/lib/validate";
 import type { ActionFailure, SocialGraphComparison, SocialGraphSyncBatchResult } from "./types";
@@ -31,7 +31,7 @@ function extractSubjectDid(value: Record<string, unknown>): string | null {
 }
 
 async function listFollowSubjects(
-  repo: Awaited<ReturnType<typeof repositoryFor>>,
+  repo: ReadRepository,
   collection: l.NsidString,
 ): Promise<{ subjects: Set<string>; truncated: boolean }> {
   const subjects = new Set<string>();
@@ -72,7 +72,7 @@ export async function compareSocialGraph(
       return { ok: false, message: "You don't have access to sync this account's follows." };
     }
 
-    const repo = await repositoryFor(session, repoDid as l.DidString);
+    const repo = await readRepositoryFor(session, repoDid as l.DidString);
     const [certified, bluesky] = await Promise.all([
       listFollowSubjects(repo, "app.certified.graph.follow"),
       listFollowSubjects(repo, "app.bsky.graph.follow"),
@@ -208,17 +208,20 @@ export async function exportCertifiedFollowsToBluesky(
       return { ok: true, imported: 0, failed: 0, errors: [] };
     }
 
+    const client = new Client(session);
     let imported = 0;
     const errors: { subjectDid: string; message: string }[] = [];
 
     for (const subjectDid of uniqueDids) {
       try {
-        await createBlueskyFollow(session, subjectDid as l.DidString);
+        await client.createRecord({
+          $type: "app.bsky.graph.follow" as l.NsidString,
+          subject: subjectDid as l.DidString,
+          createdAt: currentDatetimeString(),
+        });
         imported++;
       } catch (err) {
-        const unknown =
-          (err instanceof WriteError && err.reason === "unknown") ||
-          (!(err instanceof WriteError) && !(err instanceof XrpcResponseError));
+        const unknown = !(err instanceof XrpcResponseError) || err.status >= 500;
         logError("[settings] exportCertifiedFollow failed", err, { subjectDid });
         errors.push({
           subjectDid,

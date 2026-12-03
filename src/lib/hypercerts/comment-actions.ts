@@ -4,8 +4,7 @@
 // `contentType: "comment"`) on any record (activity, project, update) as the
 // account the user acts as (personal PDS or organization via CGS).
 
-import type { l } from "@atproto/lex";
-import { createAttachment } from "@hypercerts-org/sdk/context";
+import { createAttachment, deleteAttachment } from "@hypercerts-org/sdk/context";
 import { updateTag } from "next/cache";
 import { getOAuthSession } from "@/lib/auth/dal";
 import { isMember } from "@/lib/cgs";
@@ -21,7 +20,6 @@ import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import { attachmentIndexed, getActorCards } from "@/lib/hypercerts/queries";
 import { sdkContext, type WriteFailure, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import { type ActorCard, collectionOf, didOf, formatDate, rkeyOf } from "@/lib/hypercerts/views";
-import { deleteAttachmentRecord, repositoryFor } from "@/lib/hypercerts/writes";
 import { getHandle } from "@/lib/identity";
 import { logError } from "@/lib/log";
 import { isAtUri, isDid, isRkey } from "@/lib/validate";
@@ -186,8 +184,11 @@ export async function deleteComment(input: {
     asOrg = repo !== session.did;
     if (!(await isMember(session, repo))) return fail("forbidden", "delete", asOrg);
 
-    const repository = await repositoryFor(session, repo as l.DidString);
-    await deleteAttachmentRecord(repository, rkey);
+    await deleteAttachment(
+      await sdkContext(session),
+      { attachment: { uri: input.commentUri } },
+      writeTo(session, repo),
+    );
 
     const indexed = await waitForIndex(async () => !(await attachmentIndexed(input.commentUri)));
     updateTag(tags.context(input.subject));

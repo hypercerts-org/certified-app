@@ -1,7 +1,7 @@
 import type { LexMap } from "@atproto/lex";
 import { describe, expect, it, vi } from "vitest";
 import { activityForEditing, projectForEditing } from "./record-drafts";
-import type { Repository } from "./writes";
+import type { ReadRepository } from "./repo-reads";
 
 vi.mock("@/lib/identity", () => ({
   getHandle: async () => "alice.example.com",
@@ -11,19 +11,10 @@ vi.mock("@/lib/hypercerts/queries", () => ({
 }));
 
 const DID = "did:plc:abc123";
-const repoWith = (value: Record<string, unknown>): Repository => ({
+const repoWith = (value: Record<string, unknown>): ReadRepository => ({
   did: DID,
   getRecord: async () => ({ cid: "bafycurrent", value: value as LexMap }),
   listRecords: async () => ({ records: [] }),
-  putRecord: async () => {
-    throw new Error("no writes");
-  },
-  createRecord: async () => {
-    throw new Error("no writes");
-  },
-  deleteRecord: async () => {
-    throw new Error("no writes");
-  },
 });
 
 describe("activityForEditing", () => {

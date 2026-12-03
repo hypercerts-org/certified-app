@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { avatarOf } from "@/components/actor";
 import { saveProfileField } from "@/lib/hypercerts/profile-actions";
 import type { SavedPlace } from "@/lib/hypercerts/queries";
-import type { OrganizationDetails, ProfileDetails } from "@/lib/hypercerts/writes";
+import type { OrganizationDetails, ProfileDetails } from "@/lib/hypercerts/repo-reads";
 import { queryKeys } from "@/lib/query-keys";
 import { safeUrl } from "@/lib/safe-url";
 import { OrganizationProfileSection } from "./organization-profile-section";

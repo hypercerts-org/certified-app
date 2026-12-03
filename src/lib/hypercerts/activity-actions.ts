@@ -1,14 +1,20 @@
 "use server";
 
-// Publishing a new activity, to the user's own repository or (through CGS) an
-// organization's they belong to, with the Hypercerts SDK. The form checks the
-// same rules as it goes (components/activity-form); they are checked again
-// here, as the arguments come from the browser.
+// Publishing, editing, and deleting activities (`org.hypercerts.claim.activity`),
+// to the user's own repository or (through CGS) an organization's they belong to,
+// with the Hypercerts SDK. The form checks the same rules as it goes
+// (components/activity-form); they are checked again here, as the arguments come
+// from the browser.
 
 import type { l } from "@atproto/lex";
-import { createActivity } from "@hypercerts-org/sdk/activity";
-import { uploadBlob } from "@hypercerts-org/sdk/blob";
-import { createLocation } from "@hypercerts-org/sdk/location";
+import { org } from "@hypercerts-org/lexicon";
+import { RecordResolutionError } from "@hypercerts-org/sdk";
+import {
+  type ContributorInput,
+  createActivity,
+  deleteActivity as sdkDeleteActivity,
+  updateActivity as sdkUpdateActivity,
+} from "@hypercerts-org/sdk/activity";
 import { updateTag } from "next/cache";
 import {
   checkField,
@@ -18,19 +24,19 @@ import {
   looksLikeHandle,
 } from "@/lib/activity-rules";
 import { getOAuthSession } from "@/lib/auth/dal";
-import { isMember } from "@/lib/cgs";
+import { canEdit, isMember } from "@/lib/cgs";
 import { titleProblem } from "@/lib/form-rules";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import { activityIndexed, getIndexedActivityCid, getProjectsWith } from "@/lib/hypercerts/queries";
-import { sdkContext, type WriteFailure, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
+import { editableRepository } from "@/lib/hypercerts/repo-reads";
 import {
-  deleteActivityRecord,
-  editableRepository,
-  resolvePublicRecordRef,
-  updateActivityRecord,
-  WriteError,
-} from "@/lib/hypercerts/writes";
+  editFailureReason,
+  sdkContext,
+  type WriteFailure,
+  writeFailure,
+  writeTo,
+} from "@/lib/hypercerts/sdk";
 import { getDid } from "@/lib/identity";
 import { type ImageChoice, imageProblem, isImageChoice, isKept } from "@/lib/image-choice";
 import { detectImageMime } from "@/lib/image-mime";
@@ -65,6 +71,7 @@ export type DeleteActivityResult =
   | { ok: true; href: string; indexed: boolean }
   | { ok: false; message: string };
 
+const activitySchema = org.hypercerts.claim.activity;
 const check = checkField;
 const image = imageLimits;
 
@@ -231,20 +238,68 @@ export async function publishActivity(
   }
 }
 
-function editFailure(err: unknown): PublishActivityResult {
-  if (err instanceof WriteError) {
-    return {
-      ok: false,
-      message: err.reason === "invalid" ? err.message : EDIT_MESSAGES[err.reason],
-    };
+function isInlineActivityContributor(entry: unknown): boolean {
+  if (!entry || typeof entry !== "object") return false;
+  const e = entry as { contributorIdentity?: unknown; contributionDetails?: unknown };
+  const idType =
+    typeof e.contributorIdentity === "object" && e.contributorIdentity !== null
+      ? (e.contributorIdentity as { $type?: unknown }).$type
+      : undefined;
+  if (idType !== activitySchema.contributorIdentity.$type) return false;
+  if (e.contributionDetails !== undefined) {
+    const detType =
+      typeof e.contributionDetails === "object" && e.contributionDetails !== null
+        ? (e.contributionDetails as { $type?: unknown }).$type
+        : undefined;
+    if (detType !== activitySchema.contributorRole.$type) return false;
   }
-  return { ok: false, message: EDIT_MESSAGES[writeFailure(err, "update activity")] };
+  return true;
+}
+
+/** Converts a stored non-inline contributor entry back into an SDK ContributorInput to preserve it. */
+function preservedContributorInput(entry: unknown): ContributorInput | null {
+  if (!entry || typeof entry !== "object" || isInlineActivityContributor(entry)) return null;
+  const e = entry as {
+    contributorIdentity?: { $type?: unknown; identity?: unknown; uri?: unknown };
+    contributionDetails?: { $type?: unknown; role?: unknown; uri?: unknown };
+    contributionWeight?: unknown;
+  };
+  let identity: ContributorInput["identity"] | undefined;
+  if (
+    e.contributorIdentity?.$type === activitySchema.contributorIdentity.$type &&
+    typeof e.contributorIdentity.identity === "string"
+  ) {
+    identity = { inline: e.contributorIdentity.identity };
+  } else if (typeof e.contributorIdentity?.uri === "string") {
+    identity = { uri: e.contributorIdentity.uri };
+  }
+  if (!identity) return null;
+
+  let details: ContributorInput["details"] | undefined;
+  if (
+    e.contributionDetails?.$type === activitySchema.contributorRole.$type &&
+    typeof e.contributionDetails.role === "string"
+  ) {
+    details = { inline: e.contributionDetails.role };
+  } else if (typeof e.contributionDetails?.uri === "string") {
+    details = { uri: e.contributionDetails.uri };
+  }
+  const weight = typeof e.contributionWeight === "string" ? e.contributionWeight : undefined;
+  return { identity, ...(details && { details }), ...(weight && { weight }) };
+}
+
+function nextDateValue(existing: unknown, day: string): string | null {
+  if (!day) return null;
+  // Preserve the original timestamp suffix if the calendar day didn't change.
+  if (typeof existing === "string" && existing.startsWith(day)) return existing;
+  return `${day}T00:00:00Z`;
 }
 
 /**
  * Updates an existing activity (`org.hypercerts.claim.activity`) of account
  * `repo` with compare-and-swap on `expectedCid`, preserving fields the form
- * doesn't edit. Never retried automatically.
+ * doesn't edit (rights, langs, linked contributors, extra locations). Never
+ * retried automatically.
  */
 export async function updateActivity(
   repo: string,
@@ -272,6 +327,7 @@ export async function updateActivity(
     return { ok: false, message: EDIT_MESSAGES.invalid, fields };
   }
 
+  const savedLocationUri = draft.location?.kind === "saved" ? draft.location.uri : null;
   try {
     const session = await getOAuthSession();
     if (!session) return { ok: false, message: EDIT_MESSAGES["signed-out"] };
@@ -281,11 +337,7 @@ export async function updateActivity(
     const rows = await contributorRows(draft);
     if (!rows.ok) return { ok: false, message: EDIT_MESSAGES.invalid, fields: rows.fields };
 
-    let context: Awaited<ReturnType<typeof sdkContext>> | null = null;
-    const getContext = async () => (context ??= await sdkContext(session));
-    const target = writeTo(session, repo);
-
-    let imagePatch: Awaited<ReturnType<typeof uploadBlob>> | null | undefined;
+    let imagePatch: Blob | null | undefined;
     if (draft.image === null) {
       imagePatch = null;
     } else if (!isKept(draft.image)) {
@@ -298,44 +350,57 @@ export async function updateActivity(
           fields: { image: "Use a JPEG, PNG or WebP image." },
         };
       }
-      imagePatch = await uploadBlob(await getContext(), bytes, { mimeType, ...target });
+      imagePatch = new Blob([bytes], { type: mimeType });
     }
 
-    let locationPatch: { uri: string; cid: string } | null = null;
-    let createdNewLocation = false;
-    if (draft.location) {
-      if (draft.location.kind === "saved") {
-        const ref = await resolvePublicRecordRef(draft.location.uri);
-        if (!ref) {
-          return {
-            ok: false,
-            message: EDIT_MESSAGES.invalid,
-            fields: { location: "That saved location could not be found. Pick another location." },
-          };
-        }
-        locationPatch = ref;
-      } else {
-        const createdLoc = await createLocation(
-          await getContext(),
-          newLocationRecord(draft.location),
-          target,
-        );
-        locationPatch = { uri: createdLoc.uri, cid: createdLoc.cid };
-        createdNewLocation = true;
-      }
+    const current = await repository.getRecord(activitySchema.$type, rkey);
+    if (!current) {
+      return { ok: false, message: "This activity no longer exists." };
     }
 
-    const stored = await updateActivityRecord(repository, rkey, expectedCid, {
-      title: draft.title,
-      shortDescription: draft.shortDescription,
-      ...(kept.description ? {} : { description: draft.description }),
-      ...(kept.workScope ? {} : { workScope: draft.workScope }),
-      startDate: draft.startDate,
-      endDate: draft.endDate,
-      contributors: rows.rows,
-      image: imagePatch,
-      location: locationPatch,
-    });
+    const existingContributors = Array.isArray(current.value.contributors)
+      ? current.value.contributors
+      : [];
+    const keptContributors = existingContributors
+      .map(preservedContributorInput)
+      .filter((entry): entry is ContributorInput => entry !== null);
+    const inlineContributors: ContributorInput[] = rows.rows.map(({ identity, role, share }) => ({
+      identity: { inline: identity },
+      ...(role && { details: { inline: role } }),
+      ...(share && { weight: share }),
+    }));
+    const allContributors = [...inlineContributors, ...keptContributors];
+
+    const existingLocationUris = Array.isArray(current.value.locations)
+      ? current.value.locations
+          .map((loc) => (loc && typeof loc === "object" ? (loc as { uri?: unknown }).uri : null))
+          .filter((uri): uri is string => typeof uri === "string")
+      : [];
+    const restLocations = existingLocationUris.slice(1).map((uri) => ({ uri }));
+    const primaryLocation = !draft.location
+      ? null
+      : draft.location.kind === "saved"
+        ? { uri: draft.location.uri }
+        : newLocationRecord(draft.location);
+    const nextLocations = primaryLocation ? [primaryLocation, ...restLocations] : restLocations;
+
+    const uri = `at://${repo}/${activitySchema.$type}/${rkey}`;
+    const stored = await sdkUpdateActivity(
+      await sdkContext(session),
+      {
+        activity: { uri, cid: expectedCid },
+        title: draft.title.trim(),
+        shortDescription: draft.shortDescription.trim(),
+        ...(kept.description ? {} : { description: draft.description.trim() || null }),
+        ...(kept.workScope ? {} : { workScope: draft.workScope.trim() || null }),
+        startDate: nextDateValue(current.value.startDate, draft.startDate),
+        endDate: nextDateValue(current.value.endDate, draft.endDate),
+        ...(imagePatch !== undefined ? { image: imagePatch } : {}),
+        contributors: allContributors.length > 0 ? allContributors : null,
+        locations: nextLocations.length > 0 ? nextLocations : null,
+      },
+      writeTo(session, repo),
+    );
 
     const [indexed, containingProjects] = await Promise.all([
       waitForIndex(async () => (await getIndexedActivityCid(stored.uri)) === stored.cid),
@@ -350,11 +415,23 @@ export async function updateActivity(
     updateTag(tags.activities(repo));
     updateTag(tags.feed(repo));
     updateTag(tags.explore());
-    if (createdNewLocation) updateTag(tags.locations(repo));
+    if (draft.location?.kind === "new") updateTag(tags.locations(repo));
     for (const proj of containingProjects) updateTag(tags.project(proj.uri));
     return { ok: true, href: activityHref(stored.uri), indexed };
   } catch (err) {
-    return editFailure(err);
+    if (
+      savedLocationUri &&
+      err instanceof RecordResolutionError &&
+      err.reason === "not_found" &&
+      err.target === savedLocationUri
+    ) {
+      return {
+        ok: false,
+        message: EDIT_MESSAGES.invalid,
+        fields: { location: "That saved location could not be found. Pick another location." },
+      };
+    }
+    return { ok: false, message: EDIT_MESSAGES[editFailureReason(err, "update activity")] };
   }
 }
 
@@ -367,16 +444,19 @@ export async function deleteActivity(repo: string, rkey: string): Promise<Delete
   try {
     const session = await getOAuthSession();
     if (!session) return { ok: false, message: DELETE_MESSAGES["signed-out"] };
-    const repository = await editableRepository(session, repo as l.DidString);
-    if (!repository) return { ok: false, message: DELETE_MESSAGES.forbidden };
+    if (!(await canEdit(session, repo))) return { ok: false, message: DELETE_MESSAGES.forbidden };
 
-    const uri = `at://${repo}/org.hypercerts.claim.activity/${rkey}`;
+    const uri = `at://${repo}/${activitySchema.$type}/${rkey}`;
     const containingProjects = await getProjectsWith(uri).catch((err) => {
       logError("[activity] lookup containing projects failed before delete", err, { uri });
       return [];
     });
 
-    await deleteActivityRecord(repository, rkey);
+    await sdkDeleteActivity(
+      await sdkContext(session),
+      { activity: { uri } },
+      writeTo(session, repo),
+    );
     const indexed = await waitForIndex(async () => !(await activityIndexed(uri)));
 
     updateTag(tags.activities(repo));
@@ -387,13 +467,7 @@ export async function deleteActivity(repo: string, rkey: string): Promise<Delete
     for (const proj of containingProjects) updateTag(tags.project(proj.uri));
     return { ok: true, href: `${workspaceHref(repo)}/projects/activities`, indexed };
   } catch (err) {
-    if (err instanceof WriteError) {
-      return {
-        ok: false,
-        message: err.reason === "invalid" ? err.message : DELETE_MESSAGES[err.reason],
-      };
-    }
-    return { ok: false, message: DELETE_MESSAGES[writeFailure(err, "delete activity")] };
+    return { ok: false, message: DELETE_MESSAGES[editFailureReason(err, "delete activity")] };
   }
 }
 

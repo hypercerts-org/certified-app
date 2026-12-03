@@ -2,33 +2,30 @@
 
 // Server Actions for the Profile settings sub-page (`/settings/profile` and
 // `/[actor]/settings/profile`): full `app.certified.actor.profile` and
-// `app.certified.actor.organization` editing, including avatar/banner/logo
-// uploads via `@hypercerts-org/sdk/blob` and locations via
-// `@hypercerts-org/sdk/location`.
+// `app.certified.actor.organization` editing via `@hypercerts-org/sdk/actor`
+// and `@hypercerts-org/sdk/organization`.
 
 import type { l } from "@atproto/lex";
-import { uploadBlob } from "@hypercerts-org/sdk/blob";
-import { createLocation } from "@hypercerts-org/sdk/location";
+import { RecordResolutionError } from "@hypercerts-org/sdk";
+import { type UpdateProfileInput, updateProfile } from "@hypercerts-org/sdk/actor";
+import { type UpdateOrganizationInput, updateOrganization } from "@hypercerts-org/sdk/organization";
 import { updateTag } from "next/cache";
 import { getOAuthSession } from "@/lib/auth/dal";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import { getIndexedOrganizationCid, getIndexedProfile } from "@/lib/hypercerts/queries";
-import { sdkContext, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import {
   editableRepository,
+  getOrganizationDetails,
+  getProfileDetails,
   type OrganizationDetails,
-  type OrganizationPatch,
   type OrganizationUrlItem,
   type ProfileDetails,
-  type ProfilePatch,
-  patchOrganization,
-  patchProfile,
-  resolvePublicRecordRef,
-  WriteError,
-} from "@/lib/hypercerts/writes";
+} from "@/lib/hypercerts/repo-reads";
+import { editFailureReason, sdkContext, type WriteFailure, writeTo } from "@/lib/hypercerts/sdk";
 import { detectImageMime } from "@/lib/image-mime";
 import { type LocationChoice, locationProblem, newLocationRecord } from "@/lib/location-choice";
+import { logError } from "@/lib/log";
 import { safeUrl } from "@/lib/safe-url";
 import { isDid, isEmail } from "@/lib/validate";
 
@@ -36,15 +33,17 @@ const MAX_SMALL_IMAGE = 5_000_000; // 5 MB (org.hypercerts.defs#smallImage)
 const MAX_LARGE_IMAGE = 10_000_000; // 10 MB (org.hypercerts.defs#largeImage)
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+type ProfileActionReason = WriteFailure | "signed-out" | "conflict";
+
 type ProfileActionFailure = {
   ok: false;
   message: string;
-  reason?: WriteError["reason"] | "signed-out" | "unavailable";
+  reason?: ProfileActionReason;
 };
 
 export type ProfileActionResult<T> = { ok: true; data: T } | ProfileActionFailure;
 
-const FAILURE_MESSAGES: Record<NonNullable<ProfileActionFailure["reason"]>, string> = {
+const FAILURE_MESSAGES: Record<ProfileActionReason, string> = {
   "signed-out": "Sign in again to edit this profile.",
   conflict: "This profile was changed somewhere else. Reload to see the latest version.",
   forbidden: "You don't have permission to edit this profile.",
@@ -53,15 +52,11 @@ const FAILURE_MESSAGES: Record<NonNullable<ProfileActionFailure["reason"]>, stri
   unavailable: "Couldn't save right now. Please try again.",
 };
 
+const RELOAD_AFTER_SAVE_MESSAGE =
+  "Your changes were saved, but we couldn't load the updated profile. Reload to see them.";
+
 function mapError(err: unknown, label: string): ProfileActionFailure {
-  if (err instanceof WriteError) {
-    return {
-      ok: false,
-      reason: err.reason,
-      message: err.reason === "invalid" ? err.message : FAILURE_MESSAGES[err.reason],
-    };
-  }
-  const reason = writeFailure(err, `profile ${label}`);
+  const reason = editFailureReason(err, `profile ${label}`);
   return { ok: false, reason, message: FAILURE_MESSAGES[reason] };
 }
 
@@ -89,11 +84,19 @@ async function requireEditableRepo(
   return { ok: true, session, repository };
 }
 
+type ProfileTextPatch = {
+  displayName?: string;
+  description?: string;
+  pronouns?: string;
+  website?: string;
+  langs?: string[];
+};
+
 /** Updates one or more text/list fields on `app.certified.actor.profile/self`. */
 export async function saveProfileField(input: {
   repo: string;
   expectedCid: string | null;
-  patch: Pick<ProfilePatch, "displayName" | "description" | "pronouns" | "website" | "langs">;
+  patch: ProfileTextPatch;
 }): Promise<ProfileActionResult<ProfileDetails>> {
   const { repo, expectedCid, patch } = input ?? {};
   if (
@@ -127,11 +130,33 @@ export async function saveProfileField(input: {
     );
     if (!access.ok) return access;
 
-    const saved = await patchProfile(access.repository, patch, expectedCid);
-    await waitForIndex(async () => (await getIndexedProfile(repo))?.cid === saved.cid, 5_000);
+    const sdkPatch: UpdateProfileInput = { expectedCid };
+    for (const key of ["displayName", "description", "pronouns", "website"] as const) {
+      if (patch[key] !== undefined) {
+        const trimmed = patch[key].trim();
+        sdkPatch[key] = trimmed || null;
+      }
+    }
+    if (patch.langs !== undefined) {
+      const cleaned = patch.langs.map((tag) => tag.trim()).filter(Boolean);
+      sdkPatch.langs = cleaned.length > 0 ? cleaned : null;
+    }
+
+    const updated = await updateProfile(
+      await sdkContext(access.session),
+      sdkPatch,
+      writeTo(access.session, repo),
+    );
+    await waitForIndex(async () => (await getIndexedProfile(repo))?.cid === updated.cid, 5_000);
     updateTag(tags.actor(repo));
     updateTag(tags.explore());
-    return { ok: true, data: saved };
+    try {
+      const saved = await getProfileDetails(access.repository);
+      return { ok: true, data: { ...saved, cid: updated.cid } };
+    } catch (readErr) {
+      logError("[profile] post-save profile read failed", readErr, { repo });
+      return { ok: false, reason: "unknown", message: RELOAD_AFTER_SAVE_MESSAGE };
+    }
   } catch (err) {
     return mapError(err, "saveProfileField");
   }
@@ -139,13 +164,13 @@ export async function saveProfileField(input: {
 
 /**
  * Uploads or deletes a profile image (`avatar`, `banner`) or organization
- * `logo` via `@hypercerts-org/sdk/blob` and patches the corresponding record.
+ * `logo` via `@hypercerts-org/sdk/actor` or `@hypercerts-org/sdk/organization`.
  */
 export async function saveProfileMedia(
   formData: FormData,
 ): Promise<
   | { ok: true; cid: string | null; url: string | null }
-  | { ok: false; message: string; reason?: WriteError["reason"] | "signed-out" | "unavailable" }
+  | { ok: false; message: string; reason?: ProfileActionReason }
 > {
   const repo = formData.get("repo");
   const slot = formData.get("slot");
@@ -170,7 +195,7 @@ export async function saveProfileMedia(
     if (!access.ok) return access;
     const { session, repository } = access;
 
-    let uploadedRef: Awaited<ReturnType<typeof uploadBlob>> | null = null;
+    let imageBlob: Blob | null = null;
     if (!remove) {
       if (!(file instanceof Blob) || file.size === 0) {
         return { ok: false, reason: "invalid", message: "Choose a JPEG, PNG, or WebP image." };
@@ -192,61 +217,78 @@ export async function saveProfileMedia(
           message: "Unsupported image format. Use a JPEG, PNG, or WebP file.",
         };
       }
-      uploadedRef = await uploadBlob(await sdkContext(session), bytes, {
-        mimeType,
-        ...writeTo(session, repo),
-      });
+      imageBlob = new Blob([bytes], { type: mimeType });
     }
+
+    const context = await sdkContext(session);
+    const target = writeTo(session, repo);
 
     if (slot === "logo") {
-      const saved = await patchOrganization(
-        repository,
-        { logo: remove ? null : uploadedRef },
-        expectedCid,
+      const updated = await updateOrganization(
+        context,
+        { logo: remove ? null : imageBlob, expectedCid },
+        target,
       );
-      await waitForIndex(async () => (await getIndexedOrganizationCid(repo)) === saved.cid, 5_000);
+      await waitForIndex(
+        async () => (await getIndexedOrganizationCid(repo)) === updated.cid,
+        5_000,
+      );
       updateTag(tags.actor(repo));
       updateTag(tags.explore());
-      return { ok: true, cid: saved.cid, url: saved.logoUrl };
+      if (remove) return { ok: true, cid: updated.cid, url: null };
+      try {
+        const saved = await getOrganizationDetails(repository);
+        return { ok: true, cid: updated.cid, url: saved.logoUrl };
+      } catch (readErr) {
+        logError("[profile] post-save logo read failed", readErr, { repo });
+        return { ok: false, reason: "unknown", message: RELOAD_AFTER_SAVE_MESSAGE };
+      }
     }
 
-    const saved = await patchProfile(
-      repository,
+    const updated = await updateProfile(
+      context,
       slot === "avatar"
-        ? { avatar: remove ? null : uploadedRef }
-        : { banner: remove ? null : uploadedRef },
-      expectedCid,
+        ? { avatar: remove ? null : imageBlob, expectedCid }
+        : { banner: remove ? null : imageBlob, expectedCid },
+      target,
     );
-    await waitForIndex(async () => (await getIndexedProfile(repo))?.cid === saved.cid, 5_000);
+    await waitForIndex(async () => (await getIndexedProfile(repo))?.cid === updated.cid, 5_000);
     updateTag(tags.actor(repo));
     updateTag(tags.explore());
-    return {
-      ok: true,
-      cid: saved.cid,
-      url: slot === "avatar" ? saved.avatarUrl : saved.bannerUrl,
-    };
+    if (remove) return { ok: true, cid: updated.cid, url: null };
+    try {
+      const saved = await getProfileDetails(repository);
+      return {
+        ok: true,
+        cid: updated.cid,
+        url: slot === "avatar" ? saved.avatarUrl : saved.bannerUrl,
+      };
+    } catch (readErr) {
+      logError(`[profile] post-save ${slot} read failed`, readErr, { repo });
+      return { ok: false, reason: "unknown", message: RELOAD_AFTER_SAVE_MESSAGE };
+    }
   } catch (err) {
     return mapError(err, `saveProfileMedia:${slot}`);
   }
 }
 
+type OrganizationFieldPatch = {
+  legalName?: string;
+  publicEmail?: string;
+  organizationType?: string[];
+  foundedDate?: string;
+  urls?: OrganizationUrlItem[];
+  longDescription?: string;
+  visibility?: "public" | "unlisted";
+  langs?: string[];
+  locationChoice?: LocationChoice | null;
+};
+
 /** Updates one or more fields on `app.certified.actor.organization/self`. */
 export async function saveOrganizationField(input: {
   repo: string;
   expectedCid: string | null;
-  patch: Pick<
-    OrganizationPatch,
-    | "legalName"
-    | "publicEmail"
-    | "organizationType"
-    | "foundedDate"
-    | "urls"
-    | "longDescription"
-    | "visibility"
-    | "langs"
-  > & {
-    locationChoice?: LocationChoice | null;
-  };
+  patch: OrganizationFieldPatch;
 }): Promise<ProfileActionResult<OrganizationDetails>> {
   const { repo, expectedCid, patch } = input ?? {};
   if (
@@ -288,6 +330,7 @@ export async function saveOrganizationField(input: {
     if (err) return { ok: false, reason: "invalid", message: err };
   }
 
+  let savedLocationUri: string | null = null;
   try {
     const access = await requireEditableRepo(
       repo as l.DidString,
@@ -296,49 +339,74 @@ export async function saveOrganizationField(input: {
     if (!access.ok) return access;
     const { session, repository } = access;
 
-    const orgPatch: OrganizationPatch = {
-      legalName: patch.legalName,
-      publicEmail: patch.publicEmail,
-      organizationType: patch.organizationType,
-      foundedDate: patch.foundedDate,
-      urls: patch.urls,
-      longDescription: patch.longDescription,
-      visibility: patch.visibility,
-      langs: patch.langs,
-    };
-
-    let createdNewLocation = false;
+    const orgPatch: UpdateOrganizationInput = { expectedCid };
+    if (patch.legalName !== undefined) orgPatch.legalName = patch.legalName.trim() || null;
+    if (patch.publicEmail !== undefined) orgPatch.publicEmail = patch.publicEmail.trim() || null;
+    if (patch.organizationType !== undefined) {
+      const cleaned = [...new Set(patch.organizationType.map((t) => t.trim()).filter(Boolean))];
+      orgPatch.organizationType = cleaned.length > 0 ? cleaned : null;
+    }
+    if (patch.foundedDate !== undefined) {
+      const value = patch.foundedDate.trim();
+      orgPatch.foundedDate = value ? `${value}T00:00:00.000Z` : null;
+    }
+    if (patch.urls !== undefined) {
+      const cleaned = patch.urls
+        .map((item) => ({
+          url: item.url.trim(),
+          ...(item.label.trim() ? { label: item.label.trim() } : {}),
+        }))
+        .filter((item) => item.url.length > 0);
+      orgPatch.urls = cleaned.length > 0 ? cleaned : null;
+    }
+    if (patch.longDescription !== undefined) {
+      orgPatch.longDescription = patch.longDescription.trim() || null;
+    }
+    if (patch.visibility !== undefined) orgPatch.visibility = patch.visibility;
+    if (patch.langs !== undefined) {
+      const cleaned = patch.langs.map((tag) => tag.trim()).filter(Boolean);
+      orgPatch.langs = cleaned.length > 0 ? cleaned : null;
+    }
     if (patch.locationChoice !== undefined) {
       if (patch.locationChoice === null) {
         orgPatch.location = null;
       } else if (patch.locationChoice.kind === "saved") {
-        const ref = await resolvePublicRecordRef(patch.locationChoice.uri);
-        if (!ref) {
-          return {
-            ok: false,
-            reason: "invalid",
-            message: "That saved location could not be found. Pick another location.",
-          };
-        }
-        orgPatch.location = ref;
+        savedLocationUri = patch.locationChoice.uri;
+        orgPatch.location = { uri: patch.locationChoice.uri };
       } else {
-        const created = await createLocation(
-          await sdkContext(session),
-          newLocationRecord(patch.locationChoice),
-          writeTo(session, repo),
-        );
-        orgPatch.location = { uri: created.uri, cid: created.cid };
-        createdNewLocation = true;
+        orgPatch.location = newLocationRecord(patch.locationChoice);
       }
     }
 
-    const saved = await patchOrganization(repository, orgPatch, expectedCid);
-    await waitForIndex(async () => (await getIndexedOrganizationCid(repo)) === saved.cid, 5_000);
+    const updated = await updateOrganization(
+      await sdkContext(session),
+      orgPatch,
+      writeTo(session, repo),
+    );
+    await waitForIndex(async () => (await getIndexedOrganizationCid(repo)) === updated.cid, 5_000);
     updateTag(tags.actor(repo));
     updateTag(tags.explore());
-    if (createdNewLocation) updateTag(tags.locations(repo));
-    return { ok: true, data: saved };
+    if (patch.locationChoice?.kind === "new") updateTag(tags.locations(repo));
+    try {
+      const saved = await getOrganizationDetails(repository);
+      return { ok: true, data: { ...saved, cid: updated.cid } };
+    } catch (readErr) {
+      logError("[profile] post-save organization read failed", readErr, { repo });
+      return { ok: false, reason: "unknown", message: RELOAD_AFTER_SAVE_MESSAGE };
+    }
   } catch (err) {
+    if (
+      savedLocationUri &&
+      err instanceof RecordResolutionError &&
+      err.reason === "not_found" &&
+      err.target === savedLocationUri
+    ) {
+      return {
+        ok: false,
+        reason: "invalid",
+        message: "That saved location could not be found. Pick another location.",
+      };
+    }
     return mapError(err, "saveOrganizationField");
   }
 }

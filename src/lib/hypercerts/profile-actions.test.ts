@@ -1,21 +1,19 @@
-import { parseCid, type TypedBlobRef } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
-import { WriteOutcomeUnknownError } from "@hypercerts-org/sdk/social";
+import { WriteOutcomeUnknownError, WriteRejectedError } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { WriteError } from "./writes";
 
 vi.mock("server-only", () => ({}));
 
 const mocks = {
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   editableRepository: vi.fn(),
-  patchProfile: vi.fn(),
-  patchOrganization: vi.fn(),
-  resolvePublicRecordRef: vi.fn(),
-  uploadBlob: vi.fn(),
-  createLocation: vi.fn(),
+  getProfileDetails: vi.fn(),
+  getOrganizationDetails: vi.fn(),
+  updateProfile: vi.fn(),
+  updateOrganization: vi.fn(),
   sdkContext: vi.fn(),
   getIndexedProfile: vi.fn(),
+  getIndexedOrganizationCid: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
 };
@@ -30,6 +28,7 @@ vi.mock("@/lib/hypercerts/index-wait", () => ({
 }));
 vi.mock("@/lib/hypercerts/queries", () => ({
   getIndexedProfile: (...args: unknown[]) => mocks.getIndexedProfile(...args),
+  getIndexedOrganizationCid: (...args: unknown[]) => mocks.getIndexedOrganizationCid(...args),
 }));
 vi.mock("@/lib/hypercerts/sdk", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./sdk")>();
@@ -40,22 +39,17 @@ vi.mock("@/lib/hypercerts/sdk", async (importOriginal) => {
       repo === session.did ? undefined : { repo },
   };
 });
-vi.mock("@hypercerts-org/sdk/blob", () => ({
-  uploadBlob: (...args: unknown[]) => mocks.uploadBlob(...args),
+vi.mock("@hypercerts-org/sdk/actor", () => ({
+  updateProfile: (...args: unknown[]) => mocks.updateProfile(...args),
 }));
-vi.mock("@hypercerts-org/sdk/location", () => ({
-  createLocation: (...args: unknown[]) => mocks.createLocation(...args),
+vi.mock("@hypercerts-org/sdk/organization", () => ({
+  updateOrganization: (...args: unknown[]) => mocks.updateOrganization(...args),
 }));
-vi.mock("@/lib/hypercerts/writes", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./writes")>();
-  return {
-    ...actual,
-    editableRepository: (...args: unknown[]) => mocks.editableRepository(...args),
-    patchProfile: (...args: unknown[]) => mocks.patchProfile(...args),
-    patchOrganization: (...args: unknown[]) => mocks.patchOrganization(...args),
-    resolvePublicRecordRef: (...args: unknown[]) => mocks.resolvePublicRecordRef(...args),
-  };
-});
+vi.mock("@/lib/hypercerts/repo-reads", () => ({
+  editableRepository: (...args: unknown[]) => mocks.editableRepository(...args),
+  getProfileDetails: (...args: unknown[]) => mocks.getProfileDetails(...args),
+  getOrganizationDetails: (...args: unknown[]) => mocks.getOrganizationDetails(...args),
+}));
 
 const { saveOrganizationField, saveProfileField, saveProfileMedia } = await import(
   "./profile-actions"
@@ -65,12 +59,6 @@ const USER = "did:plc:user11111111111111111111";
 const GROUP = "did:plc:group22222222222222222222";
 const FAKE_SESSION = { did: USER } as unknown as OAuthSession;
 const FAKE_REPO = { did: USER };
-const BLOB_REF: TypedBlobRef = {
-  $type: "blob",
-  ref: parseCid("bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku"),
-  mimeType: "image/png",
-  size: 12,
-};
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 
 beforeEach(() => {
@@ -78,7 +66,6 @@ beforeEach(() => {
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.editableRepository.mockResolvedValue(FAKE_REPO);
   mocks.sdkContext.mockResolvedValue({ ctx: true });
-  mocks.uploadBlob.mockResolvedValue(BLOB_REF);
   mocks.waitForIndex.mockResolvedValue(true);
 });
 
@@ -103,7 +90,7 @@ describe("saveProfileField", () => {
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
   });
 
-  it("patches the profile, waits for index, and expires actor and explore tags", async () => {
+  it("patches the profile via SDK updateProfile, waits for index, and expires actor and explore tags", async () => {
     const saved = {
       cid: "bafynew",
       displayName: "Ada",
@@ -114,7 +101,11 @@ describe("saveProfileField", () => {
       avatarUrl: null,
       bannerUrl: null,
     };
-    mocks.patchProfile.mockResolvedValueOnce(saved);
+    mocks.updateProfile.mockResolvedValueOnce({
+      uri: `at://${USER}/app.certified.actor.profile/self`,
+      cid: "bafynew",
+    });
+    mocks.getProfileDetails.mockResolvedValueOnce(saved);
 
     const res = await saveProfileField({
       repo: USER,
@@ -123,6 +114,11 @@ describe("saveProfileField", () => {
     });
 
     expect(res).toEqual({ ok: true, data: saved });
+    expect(mocks.updateProfile).toHaveBeenCalledWith(
+      { ctx: true },
+      { expectedCid: "bafyprev", pronouns: "she/her", website: "https://ada.example" },
+      undefined,
+    );
     expect(mocks.updateTag.mock.calls.flat()).toEqual([`actor:${USER}`, "explore"]);
   });
 });
@@ -139,12 +135,16 @@ describe("saveProfileMedia", () => {
 
     const res = await saveProfileMedia(fd);
     expect(res).toMatchObject({ ok: false, reason: "invalid" });
-    expect(mocks.uploadBlob).not.toHaveBeenCalled();
+    expect(mocks.updateProfile).not.toHaveBeenCalled();
   });
 
-  it("uploads a valid PNG to a group repository via CGS { repo } and patches avatar", async () => {
+  it("passes a valid PNG Blob to SDK updateProfile for a group repository via CGS { repo }", async () => {
     mocks.editableRepository.mockResolvedValueOnce({ did: GROUP });
-    mocks.patchProfile.mockResolvedValueOnce({
+    mocks.updateProfile.mockResolvedValueOnce({
+      uri: `at://${GROUP}/app.certified.actor.profile/self`,
+      cid: "bafyavatar",
+    });
+    mocks.getProfileDetails.mockResolvedValueOnce({
       cid: "bafyavatar",
       avatarUrl: "https://cdn.example/avatar.jpg",
       bannerUrl: null,
@@ -162,14 +162,19 @@ describe("saveProfileMedia", () => {
       cid: "bafyavatar",
       url: "https://cdn.example/avatar.jpg",
     });
-    expect(mocks.uploadBlob).toHaveBeenCalledWith({ ctx: true }, expect.any(Uint8Array), {
-      mimeType: "image/png",
-      repo: GROUP,
-    });
+    expect(mocks.updateProfile).toHaveBeenCalledWith(
+      { ctx: true },
+      { avatar: expect.any(Blob), expectedCid: "bafyprev" },
+      { repo: GROUP },
+    );
   });
 
-  it("removes an organization logo without calling uploadBlob", async () => {
-    mocks.patchOrganization.mockResolvedValueOnce({ cid: "bafynologo", logoUrl: null });
+  it("removes an organization logo via SDK updateOrganization with logo: null", async () => {
+    mocks.updateOrganization.mockResolvedValueOnce({
+      uri: `at://${USER}/app.certified.actor.organization/self`,
+      cid: "bafynologo",
+    });
+    mocks.getOrganizationDetails.mockResolvedValueOnce({ cid: "bafynologo", logoUrl: null });
 
     const fd = new FormData();
     fd.set("repo", USER);
@@ -179,8 +184,11 @@ describe("saveProfileMedia", () => {
 
     const res = await saveProfileMedia(fd);
     expect(res).toEqual({ ok: true, cid: "bafynologo", url: null });
-    expect(mocks.uploadBlob).not.toHaveBeenCalled();
-    expect(mocks.patchOrganization).toHaveBeenCalledWith(FAKE_REPO, { logo: null }, "bafyprev");
+    expect(mocks.updateOrganization).toHaveBeenCalledWith(
+      { ctx: true },
+      { logo: null, expectedCid: "bafyprev" },
+      undefined,
+    );
   });
 });
 
@@ -213,12 +221,13 @@ describe("saveOrganizationField", () => {
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
   });
 
-  it("creates a new location via SDK when saving a new primary location and expires locations tag", async () => {
-    mocks.createLocation.mockResolvedValueOnce({
-      uri: `at://${USER}/app.certified.location/loc1`,
-      cid: "bafyloc",
+  it("passes new location directly to SDK updateOrganization and expires locations tag", async () => {
+    mocks.updateOrganization.mockResolvedValueOnce({
+      uri: `at://${USER}/app.certified.actor.organization/self`,
+      cid: "bafyorg",
+      location: { uri: `at://${USER}/app.certified.location/loc1`, cid: "bafyloc", created: true },
     });
-    mocks.patchOrganization.mockResolvedValueOnce({
+    mocks.getOrganizationDetails.mockResolvedValueOnce({
       exists: true,
       cid: "bafyorg",
       locationUri: `at://${USER}/app.certified.location/loc1`,
@@ -233,13 +242,13 @@ describe("saveOrganizationField", () => {
     });
 
     expect(res).toMatchObject({ ok: true, data: { cid: "bafyorg" } });
-    expect(mocks.createLocation).toHaveBeenCalledTimes(1);
-    expect(mocks.patchOrganization).toHaveBeenCalledWith(
-      FAKE_REPO,
+    expect(mocks.updateOrganization).toHaveBeenCalledWith(
+      { ctx: true },
       expect.objectContaining({
-        location: { uri: `at://${USER}/app.certified.location/loc1`, cid: "bafyloc" },
+        expectedCid: null,
+        location: expect.objectContaining({ name: "Stockholm" }),
       }),
-      null,
+      undefined,
     );
     expect(mocks.updateTag.mock.calls.flat()).toEqual([
       `actor:${USER}`,
@@ -248,25 +257,27 @@ describe("saveOrganizationField", () => {
     ]);
   });
 
-  it("surfaces conflict WriteError accurately", async () => {
-    mocks.patchOrganization.mockRejectedValueOnce(new WriteError("conflict", "changed"));
-    const res = await saveOrganizationField({
-      repo: USER,
-      expectedCid: "bafyold",
-      patch: { legalName: "Updated" },
-    });
-    expect(res).toMatchObject({ ok: false, reason: "conflict" });
-  });
+  it("surfaces InvalidSwap conflict and WriteOutcomeUnknownError accurately", async () => {
+    mocks.updateOrganization.mockRejectedValueOnce(
+      new WriteRejectedError("changed", [], { status: 400, code: "InvalidSwap" }),
+    );
+    expect(
+      await saveOrganizationField({
+        repo: USER,
+        expectedCid: "bafyold",
+        patch: { legalName: "Updated" },
+      }),
+    ).toMatchObject({ ok: false, reason: "conflict" });
 
-  it("reports SDK WriteOutcomeUnknownError from createLocation as unknown, never unavailable", async () => {
-    mocks.createLocation.mockRejectedValueOnce(new WriteOutcomeUnknownError("timeout", []));
-    const res = await saveOrganizationField({
-      repo: USER,
-      expectedCid: null,
-      patch: {
-        locationChoice: { kind: "new", name: "Stockholm", point: { lat: 59.33, lng: 18.07 } },
-      },
-    });
-    expect(res).toMatchObject({ ok: false, reason: "unknown" });
+    mocks.updateOrganization.mockRejectedValueOnce(new WriteOutcomeUnknownError("timeout", []));
+    expect(
+      await saveOrganizationField({
+        repo: USER,
+        expectedCid: null,
+        patch: {
+          locationChoice: { kind: "new", name: "Stockholm", point: { lat: 59.33, lng: 18.07 } },
+        },
+      }),
+    ).toMatchObject({ ok: false, reason: "unknown" });
   });
 });

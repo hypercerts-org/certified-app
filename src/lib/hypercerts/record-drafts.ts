@@ -1,7 +1,6 @@
 // An existing activity or project as its edit form starts: the record read
 // from its repository (the authoritative copy, not the index's), turned into
-// the form's values. Edits and deletes go through `writes.ts` (CAS on CID)
-// until the Hypercerts SDK ships its update/delete layer (TECH-956).
+// the form's values. Edits and deletes go through `@hypercerts-org/sdk`.
 //
 // Some stored values are in a shape the forms can't show (a description
 // written as a Leaflet document, a work scope as a CEL expression, a
@@ -19,7 +18,7 @@ import type { ActivityDraft } from "@/lib/hypercerts/activity-actions";
 import type { ProjectDraft } from "@/lib/hypercerts/project-actions";
 import { getPlace } from "@/lib/hypercerts/queries";
 import { imageUrl } from "@/lib/hypercerts/views";
-import type { Repository } from "@/lib/hypercerts/writes";
+import type { ReadRepository } from "@/lib/hypercerts/repo-reads";
 import { getHandle } from "@/lib/identity";
 import type { LocationChoice } from "@/lib/location-choice";
 import { logError } from "@/lib/log";
@@ -56,7 +55,7 @@ const isRef = (value: unknown): value is StrongRef =>
 
 /** The record `collectionNsid/rkey` of `repo`, from its repository; null when there is none. */
 async function readRecord(
-  repo: Repository,
+  repo: ReadRepository,
   collectionNsid: l.NsidString,
   rkey: string,
 ): Promise<Stored | null> {
@@ -64,8 +63,8 @@ async function readRecord(
   return found ? { uri: uriOf(repo.did, collectionNsid, rkey), ...found } : null;
 }
 
-const readActivity = (repo: Repository, rkey: string) => readRecord(repo, ACTIVITY, rkey);
-const readProject = (repo: Repository, rkey: string) => readRecord(repo, COLLECTION, rkey);
+const readActivity = (repo: ReadRepository, rkey: string) => readRecord(repo, ACTIVITY, rkey);
+const readProject = (repo: ReadRepository, rkey: string) => readRecord(repo, COLLECTION, rkey);
 
 // Reading a record into a form ----------------------------------------------
 
@@ -190,7 +189,7 @@ async function chosenPlace(uri: string | null): Promise<LocationChoice | null> {
  * its values (contributors' DIDs shown as handles where they have one), and
  * what the form keeps as stored. Null when there is no such activity.
  */
-export async function activityForEditing(repo: Repository, rkey: string) {
+export async function activityForEditing(repo: ReadRepository, rkey: string) {
   const stored = await readActivity(repo, rkey);
   if (!stored) return null;
   const { fields, location, kept } = activityFields(stored.value);
@@ -219,7 +218,7 @@ export async function activityForEditing(repo: Repository, rkey: string) {
  * Project `rkey` of `repo` as the project form edits it; null when there is
  * no such project.
  */
-export async function projectForEditing(repo: Repository, rkey: string) {
+export async function projectForEditing(repo: ReadRepository, rkey: string) {
   const stored = await readProject(repo, rkey);
   if (!stored) return null;
   const { fields, location, keptDescription } = projectFields(stored.value);

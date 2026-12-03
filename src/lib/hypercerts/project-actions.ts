@@ -1,37 +1,38 @@
 "use server";
 
-// Publishing a new project (an org.hypercerts.collection of type "project"),
-// to the user's own repository or (through CGS) an organization's they belong
-// to, with the Hypercerts SDK. The form checks the same rules as it goes
-// (components/project-form); they are checked again here, as the arguments
-// come from the browser.
+// Publishing, editing, and deleting projects (`org.hypercerts.collection` with
+// `type: "project"`), to the user's own repository or (through CGS) an
+// organization's they belong to, with the Hypercerts SDK.
 
-import type { l } from "@atproto/lex";
-import { uploadBlob } from "@hypercerts-org/sdk/blob";
-import { createLocation } from "@hypercerts-org/sdk/location";
-import { createProject } from "@hypercerts-org/sdk/project";
+import { org } from "@hypercerts-org/lexicon";
+import { RecordResolutionError } from "@hypercerts-org/sdk";
+import {
+  createProject,
+  deleteProject as sdkDeleteProject,
+  updateProject as sdkUpdateProject,
+} from "@hypercerts-org/sdk/project";
 import { updateTag } from "next/cache";
 import { getOAuthSession } from "@/lib/auth/dal";
-import { isMember } from "@/lib/cgs";
+import { canEdit, isMember } from "@/lib/cgs";
 import { titleProblem } from "@/lib/form-rules";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import { getIndexedProjectCid, projectIndexed } from "@/lib/hypercerts/queries";
-import { sdkContext, type WriteFailure, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
-import { rkeyOf } from "@/lib/hypercerts/views";
 import {
-  deleteProjectRecord,
-  editableRepository,
-  resolvePublicRecordRef,
-  updateProjectRecord,
-  WriteError,
-} from "@/lib/hypercerts/writes";
+  editFailureReason,
+  sdkContext,
+  type WriteFailure,
+  writeFailure,
+  writeTo,
+} from "@/lib/hypercerts/sdk";
 import { type ImageChoice, imageProblem, isImageChoice, isKept } from "@/lib/image-choice";
 import { detectImageMime } from "@/lib/image-mime";
 import { type LocationChoice, locationProblem, newLocationRecord } from "@/lib/location-choice";
 import { bannerLimits, checkProjectField, shortDescriptionProblem } from "@/lib/project-rules";
 import { projectHref, workspaceHref } from "@/lib/routes";
 import { isAtUri, isDid, isRkey } from "@/lib/validate";
+
+const COLLECTION = org.hypercerts.collection.$type;
 
 /** The form's values. `activities`: URIs of the account's own activities to put in it. */
 export type ProjectDraft = {
@@ -183,20 +184,10 @@ export async function publishProject(
   }
 }
 
-function editFailure(err: unknown): PublishProjectResult {
-  if (err instanceof WriteError) {
-    return {
-      ok: false,
-      message: err.reason === "invalid" ? err.message : EDIT_MESSAGES[err.reason],
-    };
-  }
-  return { ok: false, message: EDIT_MESSAGES[writeFailure(err, "update project")] };
-}
-
 /**
- * Updates an existing project (`org.hypercerts.collection`) of account `repo`
- * with compare-and-swap on `expectedCid`, preserving untouched fields,
- * non-activity items, and existing weights. Never retried automatically.
+ * Updates an existing project (`org.hypercerts.collection` with `type: "project"`)
+ * of account `repo` with compare-and-swap on `expectedCid`, preserving untouched
+ * fields, non-activity items, and existing weights. Never retried automatically.
  */
 export async function updateProject(
   repo: string,
@@ -222,17 +213,15 @@ export async function updateProject(
     return { ok: false, message: EDIT_MESSAGES.invalid, fields };
   }
 
+  const savedLocationUri = draft.location?.kind === "saved" ? draft.location.uri : null;
+  const uniqueActivityUris = [...new Set(draft.activities)];
+  const uri = `at://${repo}/${COLLECTION}/${rkey}`;
   try {
     const session = await getOAuthSession();
     if (!session) return { ok: false, message: EDIT_MESSAGES["signed-out"] };
-    const repository = await editableRepository(session, repo as l.DidString);
-    if (!repository) return { ok: false, message: EDIT_MESSAGES.forbidden };
+    if (!(await canEdit(session, repo))) return { ok: false, message: EDIT_MESSAGES.forbidden };
 
-    let context: Awaited<ReturnType<typeof sdkContext>> | null = null;
-    const getContext = async () => (context ??= await sdkContext(session));
-    const target = writeTo(session, repo);
-
-    let bannerPatch: Awaited<ReturnType<typeof uploadBlob>> | null | undefined;
+    let bannerPatch: Blob | null | undefined;
     if (draft.banner === null) {
       bannerPatch = null;
     } else if (!isKept(draft.banner)) {
@@ -245,63 +234,28 @@ export async function updateProject(
           fields: { banner: "Use a JPEG, PNG or WebP image." },
         };
       }
-      bannerPatch = await uploadBlob(await getContext(), bytes, { mimeType, ...target });
+      bannerPatch = new Blob([bytes], { type: mimeType });
     }
 
-    let locationPatch: { uri: string; cid: string } | null = null;
-    let createdNewLocation = false;
-    if (draft.location) {
-      if (draft.location.kind === "saved") {
-        const ref = await resolvePublicRecordRef(draft.location.uri);
-        if (!ref) {
-          return {
-            ok: false,
-            message: EDIT_MESSAGES.invalid,
-            fields: { location: "That saved location could not be found. Pick another location." },
-          };
-        }
-        locationPatch = ref;
-      } else {
-        const createdLoc = await createLocation(
-          await getContext(),
-          newLocationRecord(draft.location),
-          target,
-        );
-        locationPatch = { uri: createdLoc.uri, cid: createdLoc.cid };
-        createdNewLocation = true;
-      }
-    }
+    const locationPatch = !draft.location
+      ? null
+      : draft.location.kind === "saved"
+        ? { uri: draft.location.uri }
+        : newLocationRecord(draft.location);
 
-    const uniqueActivityUris = [...new Set(draft.activities)];
-    const resolvedActivities = await Promise.all(
-      uniqueActivityUris.map(async (uri) => {
-        const actRkey = rkeyOf(uri);
-        if (!isRkey(actRkey)) return null;
-        const found = await repository.getRecord(
-          "org.hypercerts.claim.activity" as l.NsidString,
-          actRkey,
-        );
-        return found ? { uri, cid: found.cid } : null;
-      }),
+    const stored = await sdkUpdateProject(
+      await sdkContext(session),
+      {
+        project: { uri, cid: expectedCid },
+        title: draft.title.trim(),
+        shortDescription: draft.shortDescription.trim() || null,
+        ...(keptDescription ? {} : { description: draft.description.trim() || null }),
+        ...(bannerPatch !== undefined ? { banner: bannerPatch } : {}),
+        location: locationPatch,
+        activities: uniqueActivityUris.map((activityUri) => ({ activity: { uri: activityUri } })),
+      },
+      writeTo(session, repo),
     );
-    if (resolvedActivities.some((ref) => ref === null)) {
-      return {
-        ok: false,
-        message: EDIT_MESSAGES.invalid,
-        fields: {
-          activities: "One or more chosen activities could not be found. Reload and try again.",
-        },
-      };
-    }
-
-    const stored = await updateProjectRecord(repository, rkey, expectedCid, {
-      title: draft.title,
-      shortDescription: draft.shortDescription,
-      ...(keptDescription ? {} : { description: draft.description }),
-      banner: bannerPatch,
-      activities: resolvedActivities as { uri: string; cid: string }[],
-      location: locationPatch,
-    });
 
     const indexed = await waitForIndex(
       async () => (await getIndexedProjectCid(stored.uri)) === stored.cid,
@@ -310,14 +264,35 @@ export async function updateProject(
     updateTag(tags.project(stored.uri));
     updateTag(tags.feed(repo));
     updateTag(tags.explore());
-    if (createdNewLocation) updateTag(tags.locations(repo));
+    if (draft.location?.kind === "new") updateTag(tags.locations(repo));
     return { ok: true, href: projectHref({ authorDid: repo, rkey }), indexed };
   } catch (err) {
-    return editFailure(err);
+    if (err instanceof RecordResolutionError && err.reason === "not_found") {
+      if (err.target === uri) {
+        return { ok: false, message: "This project no longer exists." };
+      }
+      if (savedLocationUri && err.target === savedLocationUri) {
+        return {
+          ok: false,
+          message: EDIT_MESSAGES.invalid,
+          fields: { location: "That saved location could not be found. Pick another location." },
+        };
+      }
+      if (uniqueActivityUris.includes(err.target)) {
+        return {
+          ok: false,
+          message: EDIT_MESSAGES.invalid,
+          fields: {
+            activities: "One or more chosen activities could not be found. Reload and try again.",
+          },
+        };
+      }
+    }
+    return { ok: false, message: EDIT_MESSAGES[editFailureReason(err, "update project")] };
   }
 }
 
-/** Deletes a project (`org.hypercerts.collection`) from account `repo`. */
+/** Deletes a project (`org.hypercerts.collection` with `type: "project"`) from account `repo`. */
 export async function deleteProject(repo: string, rkey: string): Promise<DeleteProjectResult> {
   if (!isText(repo) || !isDid(repo) || !isText(rkey) || !isRkey(rkey)) {
     return { ok: false, message: DELETE_MESSAGES.invalid };
@@ -326,11 +301,10 @@ export async function deleteProject(repo: string, rkey: string): Promise<DeleteP
   try {
     const session = await getOAuthSession();
     if (!session) return { ok: false, message: DELETE_MESSAGES["signed-out"] };
-    const repository = await editableRepository(session, repo as l.DidString);
-    if (!repository) return { ok: false, message: DELETE_MESSAGES.forbidden };
+    if (!(await canEdit(session, repo))) return { ok: false, message: DELETE_MESSAGES.forbidden };
 
-    const uri = `at://${repo}/org.hypercerts.collection/${rkey}`;
-    await deleteProjectRecord(repository, rkey);
+    const uri = `at://${repo}/${COLLECTION}/${rkey}`;
+    await sdkDeleteProject(await sdkContext(session), { project: { uri } }, writeTo(session, repo));
     const indexed = await waitForIndex(async () => !(await projectIndexed(uri)));
 
     updateTag(tags.projects(repo));
@@ -341,12 +315,6 @@ export async function deleteProject(repo: string, rkey: string): Promise<DeleteP
     updateTag(tags.likes(uri));
     return { ok: true, href: `${workspaceHref(repo)}/projects`, indexed };
   } catch (err) {
-    if (err instanceof WriteError) {
-      return {
-        ok: false,
-        message: err.reason === "invalid" ? err.message : DELETE_MESSAGES[err.reason],
-      };
-    }
-    return { ok: false, message: DELETE_MESSAGES[writeFailure(err, "delete project")] };
+    return { ok: false, message: DELETE_MESSAGES[editFailureReason(err, "delete project")] };
   }
 }

@@ -46,8 +46,7 @@ const mocks = vi.hoisted(() => ({
   sdkContext: vi.fn(async () => ({})),
   writeFailure: vi.fn(() => "unavailable"),
   writeTo: vi.fn(),
-  createBlueskyFollow: vi.fn(),
-  repositoryFor: vi.fn(),
+  readRepositoryFor: vi.fn(),
   actorCards: vi.fn(async () => new Map()),
   updateTag: vi.fn(),
 }));
@@ -91,22 +90,11 @@ vi.mock("@/lib/hypercerts/sdk", () => ({
 }));
 vi.mock("@/lib/hypercerts/index-wait", () => ({ waitForIndex: vi.fn(async () => true) }));
 vi.mock("@/lib/hypercerts/queries/actors", () => ({ actorCards: mocks.actorCards }));
-vi.mock("@/lib/hypercerts/writes", () => ({
-  createBlueskyFollow: mocks.createBlueskyFollow,
-  repositoryFor: mocks.repositoryFor,
-  WriteError: class WriteError extends Error {
-    constructor(
-      readonly reason: string,
-      message: string,
-    ) {
-      super(message);
-    }
-  },
+vi.mock("@/lib/hypercerts/repo-reads", () => ({
+  readRepositoryFor: mocks.readRepositoryFor,
 }));
 vi.mock("@/lib/identity", () => ({ resolveHandleFresh: vi.fn(async () => null) }));
 vi.mock("@/lib/log", () => ({ logError: () => {} }));
-
-const { WriteError } = await import("@/lib/hypercerts/writes");
 
 const alice = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
 const group = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
@@ -434,7 +422,7 @@ describe("bluesky sync actions", () => {
     expect(denied.ok).toBe(false);
 
     mocks.isMember.mockResolvedValueOnce(true);
-    mocks.repositoryFor.mockResolvedValue({
+    mocks.readRepositoryFor.mockResolvedValue({
       listRecords: async (collection: string) => ({
         records:
           collection === "app.certified.graph.follow"
@@ -488,15 +476,23 @@ describe("bluesky sync actions", () => {
     mocks.getOAuthSession.mockResolvedValueOnce(null);
     expect(await exportCertifiedFollowsToBluesky([bob])).toMatchObject({ ok: false });
 
-    mocks.createBlueskyFollow
-      .mockResolvedValueOnce({ uri: "at://bsky/1", cid: "bafy1" })
-      .mockRejectedValueOnce(new WriteError("unknown", "timeout"))
-      .mockRejectedValueOnce(
-        new XrpcResponseError({} as never, new Response(null, { status: 400 }), {
-          encoding: "application/json",
-          body: { error: "InvalidRequest", message: "bad" },
-        }),
-      );
+    let calls = 0;
+    mocks.getOAuthSession.mockResolvedValueOnce({
+      did: alice,
+      fetchHandler: async () => {
+        calls++;
+        if (calls === 1) {
+          return Response.json({
+            uri: `at://${alice}/app.bsky.graph.follow/3k2a`,
+            cid: "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku",
+          });
+        }
+        if (calls === 2) {
+          return Response.json({ error: "UpstreamFailure" }, { status: 502 });
+        }
+        return Response.json({ error: "InvalidRequest", message: "bad" }, { status: 400 });
+      },
+    } as unknown as OAuthSession);
 
     const dave = "did:plc:dddddddddddddddddddddddd";
     const res = await exportCertifiedFollowsToBluesky([alice, bob, carol, dave]);

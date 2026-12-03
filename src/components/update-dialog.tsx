@@ -23,7 +23,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { skeletonSlots } from "@/components/cards";
 import * as updateActions from "@/lib/hypercerts/update-actions";
-import type { EditableUpdateImage } from "@/lib/hypercerts/writes";
+import type { EditableUpdateImage } from "@/lib/hypercerts/repo-reads";
 import { safeUrl } from "@/lib/safe-url";
 
 const MAX_IMAGES = 10;
