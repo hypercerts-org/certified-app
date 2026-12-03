@@ -6,9 +6,7 @@
 // (components/activity-form); they are checked again here, as the arguments come
 // from the browser.
 
-import type { l } from "@atproto/lex";
 import { org } from "@hypercerts-org/lexicon";
-import { RecordResolutionError } from "@hypercerts-org/sdk";
 import {
   type ContributorInput,
   createActivity,
@@ -23,24 +21,27 @@ import {
   isShare,
   looksLikeHandle,
 } from "@/lib/activity-rules";
-import { getOAuthSession } from "@/lib/auth/dal";
-import { canEdit, isMember } from "@/lib/cgs";
 import { titleProblem } from "@/lib/form-rules";
+import { isText } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
+import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import { activityIndexed, getIndexedActivityCid, getProjectsWith } from "@/lib/hypercerts/queries";
-import { editableRepository } from "@/lib/hypercerts/repo-reads";
+import { keptContributors } from "@/lib/hypercerts/record-drafts";
+import { readRepositoryFor } from "@/lib/hypercerts/repo-reads";
 import {
   editFailureReason,
+  isNotFound,
   sdkContext,
-  type WriteFailure,
   writeFailure,
   writeTo,
 } from "@/lib/hypercerts/sdk";
+import { authorizeWrite } from "@/lib/hypercerts/write-access";
+import { recordMessages } from "@/lib/hypercerts/write-messages";
 import { getDid } from "@/lib/identity";
 import { type ImageChoice, imageProblem, isImageChoice, isKept } from "@/lib/image-choice";
-import { detectImageMime } from "@/lib/image-mime";
-import { type LocationChoice, locationProblem, newLocationRecord } from "@/lib/location-choice";
+import { sniffImage } from "@/lib/image-mime";
+import { type LocationChoice, locationProblem, locationRef } from "@/lib/location-choice";
 import { logError } from "@/lib/log";
 import { activityHref, workspaceHref } from "@/lib/routes";
 import { isDid, isRkey } from "@/lib/validate";
@@ -75,42 +76,17 @@ const activitySchema = org.hypercerts.claim.activity;
 const check = checkField;
 const image = imageLimits;
 
-const MESSAGES: Record<WriteFailure | "signed-out", string> = {
-  "signed-out": "Your session has ended. Sign in again to publish.",
-  forbidden: "You can't publish for this account. Check that you're still a member.",
-  invalid: "The activity couldn't be published as entered.",
-  unknown:
-    "We couldn't confirm whether the activity was published. Check your workspace before trying again.",
-  unavailable:
-    "The activity couldn't be published right now. Your draft is still here; please try again.",
-};
-
-const EDIT_MESSAGES: Record<WriteFailure | "signed-out" | "conflict", string> = {
-  "signed-out": "Your session has ended. Sign in again to save changes.",
-  conflict: "This activity was changed somewhere else. Reload to see the latest version.",
-  forbidden: "Only the account itself and a group's admins and owners can edit this activity.",
-  invalid: "The changes couldn't be saved as entered.",
-  unknown:
-    "We couldn't confirm whether your changes were saved. Reload the activity before trying again.",
-  unavailable: "Couldn't save right now. Your changes are still here; please try again.",
-};
-
-const DELETE_MESSAGES: Record<WriteFailure | "signed-out" | "conflict", string> = {
-  "signed-out": "Your session has ended. Sign in again to delete this activity.",
-  conflict: "This activity changed while deleting. Reload and try again.",
-  forbidden: "Only the account itself and a group's admins and owners can delete this activity.",
-  invalid: "This activity couldn't be deleted.",
-  unknown: "We couldn't confirm whether the activity was deleted. Reload to check.",
-  unavailable: "Couldn't delete the activity right now. Please try again.",
-};
+const {
+  publish: MESSAGES,
+  edit: EDIT_MESSAGES,
+  delete: DELETE_MESSAGES,
+} = recordMessages("activity");
 
 const fail = (reason: keyof typeof MESSAGES, fields?: Record<string, string>) => ({
   ok: false as const,
   message: MESSAGES[reason],
   fields,
 });
-
-const isText = (value: unknown): value is string => typeof value === "string";
 
 /** What is wrong with the draft, by field, before anything is written. */
 function problems(
@@ -192,17 +168,13 @@ export async function publishActivity(
   if (Object.keys(fields).length > 0) return fail("invalid", fields);
 
   try {
-    const session = await getOAuthSession();
-    if (!session) return fail("signed-out");
-    if (!(await isMember(session, repo))) return fail("forbidden");
+    const access = await authorizeWrite(repo, "member");
+    if (!access.ok) return fail(access.reason);
+    const { session } = access;
 
     const rows = await contributorRows(draft);
     if (!rows.ok) return fail("invalid", rows.fields);
-    const contributors = rows.rows.map(({ identity, role, share }) => ({
-      identity: { inline: identity },
-      ...(role && { details: { inline: role } }),
-      ...(share && { weight: share }),
-    }));
+    const contributors = rows.rows.map(contributorInput);
 
     const created = await createActivity(
       await sdkContext(session),
@@ -215,77 +187,25 @@ export async function publishActivity(
         endDate: date(draft.endDate),
         image: draft.image instanceof Blob ? draft.image : undefined,
         contributors: contributors.length > 0 ? contributors : undefined,
-        locations: !draft.location
-          ? undefined
-          : [
-              draft.location.kind === "saved"
-                ? { uri: draft.location.uri }
-                : newLocationRecord(draft.location),
-            ],
+        locations: draft.location ? [locationRef(draft.location)] : undefined,
       },
       writeTo(session, repo),
     );
 
-    const indexed = await waitForIndex(() => activityIndexed(created.uri));
     // The account's activities, its profile feed, and Explore's lists.
-    updateTag(tags.activities(repo));
-    updateTag(tags.feed(repo));
-    updateTag(tags.explore());
-    if (draft.location?.kind === "new") updateTag(tags.locations(repo));
+    const indexed = await waitAndExpire(
+      () => activityIndexed(created.uri),
+      [
+        tags.activities(repo),
+        tags.feed(repo),
+        tags.explore(),
+        ...(draft.location?.kind === "new" ? [tags.locations(repo)] : []),
+      ],
+    );
     return { ok: true, href: activityHref(created.uri), indexed };
   } catch (err) {
     return fail(writeFailure(err, "publish activity"));
   }
-}
-
-function isInlineActivityContributor(entry: unknown): boolean {
-  if (!entry || typeof entry !== "object") return false;
-  const e = entry as { contributorIdentity?: unknown; contributionDetails?: unknown };
-  const idType =
-    typeof e.contributorIdentity === "object" && e.contributorIdentity !== null
-      ? (e.contributorIdentity as { $type?: unknown }).$type
-      : undefined;
-  if (idType !== activitySchema.contributorIdentity.$type) return false;
-  if (e.contributionDetails !== undefined) {
-    const detType =
-      typeof e.contributionDetails === "object" && e.contributionDetails !== null
-        ? (e.contributionDetails as { $type?: unknown }).$type
-        : undefined;
-    if (detType !== activitySchema.contributorRole.$type) return false;
-  }
-  return true;
-}
-
-/** Converts a stored non-inline contributor entry back into an SDK ContributorInput to preserve it. */
-function preservedContributorInput(entry: unknown): ContributorInput | null {
-  if (!entry || typeof entry !== "object" || isInlineActivityContributor(entry)) return null;
-  const e = entry as {
-    contributorIdentity?: { $type?: unknown; identity?: unknown; uri?: unknown };
-    contributionDetails?: { $type?: unknown; role?: unknown; uri?: unknown };
-    contributionWeight?: unknown;
-  };
-  let identity: ContributorInput["identity"] | undefined;
-  if (
-    e.contributorIdentity?.$type === activitySchema.contributorIdentity.$type &&
-    typeof e.contributorIdentity.identity === "string"
-  ) {
-    identity = { inline: e.contributorIdentity.identity };
-  } else if (typeof e.contributorIdentity?.uri === "string") {
-    identity = { uri: e.contributorIdentity.uri };
-  }
-  if (!identity) return null;
-
-  let details: ContributorInput["details"] | undefined;
-  if (
-    e.contributionDetails?.$type === activitySchema.contributorRole.$type &&
-    typeof e.contributionDetails.role === "string"
-  ) {
-    details = { inline: e.contributionDetails.role };
-  } else if (typeof e.contributionDetails?.uri === "string") {
-    details = { uri: e.contributionDetails.uri };
-  }
-  const weight = typeof e.contributionWeight === "string" ? e.contributionWeight : undefined;
-  return { identity, ...(details && { details }), ...(weight && { weight }) };
 }
 
 function nextDateValue(existing: unknown, day: string): string | null {
@@ -329,10 +249,10 @@ export async function updateActivity(
 
   const savedLocationUri = draft.location?.kind === "saved" ? draft.location.uri : null;
   try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, message: EDIT_MESSAGES["signed-out"] };
-    const repository = await editableRepository(session, repo as l.DidString);
-    if (!repository) return { ok: false, message: EDIT_MESSAGES.forbidden };
+    const access = await authorizeWrite(repo, "editor");
+    if (!access.ok) return { ok: false, message: EDIT_MESSAGES[access.reason] };
+    const { session } = access;
+    const repository = await readRepositoryFor(session, repo);
 
     const rows = await contributorRows(draft);
     if (!rows.ok) return { ok: false, message: EDIT_MESSAGES.invalid, fields: rows.fields };
@@ -341,16 +261,15 @@ export async function updateActivity(
     if (draft.image === null) {
       imagePatch = null;
     } else if (!isKept(draft.image)) {
-      const bytes = new Uint8Array(await draft.image.arrayBuffer());
-      const mimeType = detectImageMime(bytes);
-      if (!mimeType) {
+      const sniffed = await sniffImage(draft.image);
+      if (!sniffed) {
         return {
           ok: false,
           message: EDIT_MESSAGES.invalid,
           fields: { image: "Use a JPEG, PNG or WebP image." },
         };
       }
-      imagePatch = new Blob([bytes], { type: mimeType });
+      imagePatch = sniffed;
     }
 
     const current = await repository.getRecord(activitySchema.$type, rkey);
@@ -358,18 +277,10 @@ export async function updateActivity(
       return { ok: false, message: "This activity no longer exists." };
     }
 
-    const existingContributors = Array.isArray(current.value.contributors)
-      ? current.value.contributors
-      : [];
-    const keptContributors = existingContributors
-      .map(preservedContributorInput)
-      .filter((entry): entry is ContributorInput => entry !== null);
-    const inlineContributors: ContributorInput[] = rows.rows.map(({ identity, role, share }) => ({
-      identity: { inline: identity },
-      ...(role && { details: { inline: role } }),
-      ...(share && { weight: share }),
-    }));
-    const allContributors = [...inlineContributors, ...keptContributors];
+    const allContributors = [
+      ...rows.rows.map(contributorInput),
+      ...keptContributors(current.value),
+    ];
 
     const existingLocationUris = Array.isArray(current.value.locations)
       ? current.value.locations
@@ -377,11 +288,7 @@ export async function updateActivity(
           .filter((uri): uri is string => typeof uri === "string")
       : [];
     const restLocations = existingLocationUris.slice(1).map((uri) => ({ uri }));
-    const primaryLocation = !draft.location
-      ? null
-      : draft.location.kind === "saved"
-        ? { uri: draft.location.uri }
-        : newLocationRecord(draft.location);
+    const primaryLocation = draft.location ? locationRef(draft.location) : null;
     const nextLocations = primaryLocation ? [primaryLocation, ...restLocations] : restLocations;
 
     const uri = `at://${repo}/${activitySchema.$type}/${rkey}`;
@@ -419,12 +326,7 @@ export async function updateActivity(
     for (const proj of containingProjects) updateTag(tags.project(proj.uri));
     return { ok: true, href: activityHref(stored.uri), indexed };
   } catch (err) {
-    if (
-      savedLocationUri &&
-      err instanceof RecordResolutionError &&
-      err.reason === "not_found" &&
-      err.target === savedLocationUri
-    ) {
+    if (savedLocationUri && isNotFound(err, savedLocationUri)) {
       return {
         ok: false,
         message: EDIT_MESSAGES.invalid,
@@ -442,9 +344,9 @@ export async function deleteActivity(repo: string, rkey: string): Promise<Delete
   }
 
   try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, message: DELETE_MESSAGES["signed-out"] };
-    if (!(await canEdit(session, repo))) return { ok: false, message: DELETE_MESSAGES.forbidden };
+    const access = await authorizeWrite(repo, "editor");
+    if (!access.ok) return { ok: false, message: DELETE_MESSAGES[access.reason] };
+    const { session } = access;
 
     const uri = `at://${repo}/${activitySchema.$type}/${rkey}`;
     const containingProjects = await getProjectsWith(uri).catch((err) => {
@@ -457,14 +359,17 @@ export async function deleteActivity(repo: string, rkey: string): Promise<Delete
       { activity: { uri } },
       writeTo(session, repo),
     );
-    const indexed = await waitForIndex(async () => !(await activityIndexed(uri)));
-
-    updateTag(tags.activities(repo));
-    updateTag(tags.feed(repo));
-    updateTag(tags.explore());
-    updateTag(tags.context(uri));
-    updateTag(tags.likes(uri));
-    for (const proj of containingProjects) updateTag(tags.project(proj.uri));
+    const indexed = await waitAndExpire(
+      async () => !(await activityIndexed(uri)),
+      [
+        tags.activities(repo),
+        tags.feed(repo),
+        tags.explore(),
+        tags.context(uri),
+        tags.likes(uri),
+        ...containingProjects.map((proj) => tags.project(proj.uri)),
+      ],
+    );
     return { ok: true, href: `${workspaceHref(repo)}/projects/activities`, indexed };
   } catch (err) {
     return { ok: false, message: DELETE_MESSAGES[editFailureReason(err, "delete activity")] };
@@ -472,6 +377,15 @@ export async function deleteActivity(repo: string, rkey: string): Promise<Delete
 }
 
 const text = (value: string) => value.trim() || undefined;
+
+/** A contributor row as the SDK takes it: identity and role inline, and its share. */
+function contributorInput({ identity, role, share }: ContributorDraft): ContributorInput {
+  return {
+    identity: { inline: identity },
+    ...(role && { details: { inline: role } }),
+    ...(share && { weight: share }),
+  };
+}
 const date = (value: string) => (value ? `${value}T00:00:00Z` : undefined);
 
 /** The contributor rows as stored (DIDs resolved from handles), or the rows at fault. */

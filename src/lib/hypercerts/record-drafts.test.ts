@@ -1,6 +1,6 @@
 import type { LexMap } from "@atproto/lex";
 import { describe, expect, it, vi } from "vitest";
-import { activityForEditing, projectForEditing } from "./record-drafts";
+import { activityForEditing, keptContributors, projectForEditing } from "./record-drafts";
 import type { ReadRepository } from "./repo-reads";
 
 vi.mock("@/lib/identity", () => ({
@@ -105,5 +105,49 @@ describe("projectForEditing", () => {
       banner: null,
       location: null,
     });
+  });
+});
+
+describe("keptContributors", () => {
+  it("keeps what the form doesn't edit, so a save doesn't drop linked contributors", () => {
+    const kept = keptContributors({
+      contributors: [
+        // Inline: the form edits it, and the save writes it from the form's rows.
+        {
+          contributorIdentity: {
+            $type: "org.hypercerts.claim.activity#contributorIdentity",
+            identity: DID,
+          },
+          contributionDetails: {
+            $type: "org.hypercerts.claim.activity#contributorRole",
+            role: "Lead",
+          },
+        },
+        // Linked as records of their own: kept as they are.
+        {
+          contributorIdentity: { uri: "at://did:plc:x/org.example.person/1", cid: "bafy1" },
+          contributionDetails: { uri: "at://did:plc:x/org.example.role/1", cid: "bafy2" },
+          contributionWeight: "2",
+        },
+        // An inline identity with a linked role: the form can't show it either.
+        {
+          contributorIdentity: {
+            $type: "org.hypercerts.claim.activity#contributorIdentity",
+            identity: "Alice",
+          },
+          contributionDetails: { uri: "at://did:plc:x/org.example.role/2", cid: "bafy3" },
+        },
+        // Nothing to refer to: dropped.
+        { contributorIdentity: {} },
+      ],
+    } as unknown as LexMap);
+    expect(kept).toEqual([
+      {
+        identity: { uri: "at://did:plc:x/org.example.person/1" },
+        details: { uri: "at://did:plc:x/org.example.role/1" },
+        weight: "2",
+      },
+      { identity: { inline: "Alice" }, details: { uri: "at://did:plc:x/org.example.role/2" } },
+    ]);
   });
 });

@@ -1,7 +1,5 @@
 /** Sniffs PNG, JPEG, or WebP magic bytes so uploads never trust client MIME headers alone. */
-export function detectImageMime(
-  bytes: Uint8Array,
-): "image/png" | "image/jpeg" | "image/webp" | null {
+function detectImageMime(bytes: Uint8Array): "image/png" | "image/jpeg" | "image/webp" | null {
   if (
     bytes.length >= 8 &&
     bytes[0] === 0x89 &&
@@ -32,4 +30,14 @@ export function detectImageMime(
     return "image/webp";
   }
   return null;
+}
+
+/**
+ * `image` retyped by its sniffed bytes (PNG, JPEG, or WebP), whatever type the
+ * browser sent; null when it is none of these.
+ */
+export async function sniffImage(image: Blob): Promise<Blob | null> {
+  const bytes = new Uint8Array(await image.arrayBuffer());
+  const type = detectImageMime(bytes);
+  return type ? new Blob([bytes], { type }) : null;
 }

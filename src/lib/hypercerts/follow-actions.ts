@@ -8,6 +8,7 @@
 // it changes, so the page the action returns with (and every page after)
 // shows it.
 
+import type { OAuthSession } from "@atproto/oauth-client-node";
 import type { SDKContext, WriteOptions } from "@hypercerts-org/sdk";
 import {
   followAccount,
@@ -15,14 +16,13 @@ import {
   unfollowAccount,
   unfollowEntity,
 } from "@hypercerts-org/sdk/social";
-import { updateTag } from "next/cache";
-import { getOAuthSession } from "@/lib/auth/dal";
-import { isMember } from "@/lib/cgs";
 import { tags } from "@/lib/hypercerts/cache";
-import { waitForIndex } from "@/lib/hypercerts/index-wait";
+import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { getIndexedEntityFollow, getIndexedFollow } from "@/lib/hypercerts/queries";
 import { sdkContext, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import { collectionOf, didOf, type FollowRef } from "@/lib/hypercerts/views";
+import { authorizeWrite } from "@/lib/hypercerts/write-access";
+import { SIGN_IN_DOESNT_ALLOW } from "@/lib/hypercerts/write-messages";
 import { logError } from "@/lib/log";
 import { isAtUri, isDid } from "@/lib/validate";
 
@@ -75,42 +75,39 @@ const KINDS: Record<
   },
 };
 
+/** What went wrong with following or unfollowing a `kind`, for the toast. */
+function messages(kind: Kind): Record<Action, Record<FollowFailure, string>> {
+  return {
+    follow: {
+      "signed-out": `Your session has ended. Sign in again to follow ${kind}s.`,
+      forbidden: "The group refused the follow. Check that you're still a member.",
+      invalid: `This ${kind} can't be followed.`,
+      unknown: "We couldn't confirm the follow. Reload to check.",
+      unavailable: "The follow didn't go through. Please try again.",
+    },
+    unfollow: {
+      "signed-out": `Your session has ended. Sign in again to unfollow ${kind}s.`,
+      forbidden: "Only the group's admins and owners can undo a follow another member made.",
+      invalid: "This follow couldn't be undone.",
+      unknown: "We couldn't confirm the unfollow. Reload to check.",
+      unavailable: "The unfollow didn't go through. Please try again.",
+    },
+  };
+}
+
 /**
- * What went wrong, for the toast. `asOrganization`: the write went through
- * CGS, where any member may follow, but only admins and owners may delete a
- * record another member made.
+ * `asOrganization`: the write went through CGS, where any member may follow,
+ * but only admins and owners may delete a record another member made; refused
+ * for a personal account, the sign-in is at fault.
  */
 function message(reason: FollowFailure, action: Action, kind: Kind, asOrganization: boolean) {
-  switch (reason) {
-    case "signed-out":
-      return action === "follow"
-        ? `Your session has ended. Sign in again to follow ${kind}s.`
-        : `Your session has ended. Sign in again to unfollow ${kind}s.`;
-    case "forbidden":
-      if (!asOrganization) {
-        return "Your sign-in doesn't allow this. Sign out and sign in again.";
-      }
-      return action === "follow"
-        ? "The group refused the follow. Check that you're still a member."
-        : "Only the group's admins and owners can undo a follow another member made.";
-    case "invalid":
-      return action === "follow"
-        ? `This ${kind} can't be followed.`
-        : "This follow couldn't be undone.";
-    case "unknown":
-      return action === "follow"
-        ? "We couldn't confirm the follow. Reload to check."
-        : "We couldn't confirm the unfollow. Reload to check.";
-    case "unavailable":
-      return action === "follow"
-        ? "The follow didn't go through. Please try again."
-        : "The unfollow didn't go through. Please try again.";
-  }
+  if (reason === "forbidden" && !asOrganization) return SIGN_IN_DOESNT_ALLOW;
+  return messages(kind)[action][reason];
 }
 
 /** Who writes, and how: known once the request checks out. */
 type Writer = {
-  session: NonNullable<Awaited<ReturnType<typeof getOAuthSession>>>;
+  session: OAuthSession;
   actor: string;
   subject: string;
   kind: Kind;
@@ -132,17 +129,15 @@ async function writer(
 ): Promise<Writer | FollowFailed> {
   const kind = kindOf(subject);
   if (!kind || typeof repo !== "string" || !isDid(repo)) return failure("invalid", action);
-  const session = await getOAuthSession();
-  if (!session) return failure("signed-out", action, { kind });
+  const access = await authorizeWrite(repo, "member");
+  const asOrganization = access.asOrg;
+  if (!access.ok) return failure(access.reason, action, { kind, asOrganization });
   const target = subject as string;
-  const asOrganization = repo !== session.did;
   // Not yourself, nor your own project.
   if (repo === (kind === "account" ? target : didOf(target))) {
     return failure("invalid", action, { kind, asOrganization });
   }
-  if (!(await isMember(session, repo))) {
-    return failure("forbidden", action, { kind, asOrganization });
-  }
+  const { session } = access;
   return {
     session,
     actor: repo,
@@ -151,10 +146,6 @@ async function writer(
     repo: writeTo(session, repo),
     asOrganization,
   };
-}
-
-function expire(tagged: string[]) {
-  for (const tag of tagged) updateTag(tag);
 }
 
 /**
@@ -175,8 +166,10 @@ export async function follow(input: { repo: string; subject: string }): Promise<
     });
     if (existing) return { ok: true, follow: existing, indexed: true };
     const made = await how.create(await sdkContext(w.session), target, w.repo);
-    const indexed = await waitForIndex(async () => (await how.indexed(actor, target)) !== null);
-    expire(how.expire(actor, target));
+    const indexed = await waitAndExpire(
+      async () => (await how.indexed(actor, target)) !== null,
+      how.expire(actor, target),
+    );
     return { ok: true, follow: { uri: made.uri, cid: made.cid }, indexed };
   } catch (err) {
     return failure(writeFailure(err, "follow"), "follow", w && !("ok" in w) ? w : undefined);
@@ -212,11 +205,13 @@ export async function unfollow(input: {
     // One at a time: each is its own write, and a failure stops the rest.
     for (const uri of removed) await how.remove(context, uri, w.repo);
     // Done once the index shows none of them (a follow made since, elsewhere, may remain).
-    const indexed = await waitForIndex(async () => {
-      const left = await how.indexed(actor, target);
-      return left === null || !removed.includes(left.uri);
-    });
-    expire(how.expire(actor, target));
+    const indexed = await waitAndExpire(
+      async () => {
+        const left = await how.indexed(actor, target);
+        return left === null || !removed.includes(left.uri);
+      },
+      how.expire(actor, target),
+    );
     return { ok: true, follow: null, indexed };
   } catch (err) {
     return failure(writeFailure(err, "unfollow"), "unfollow", w && !("ok" in w) ? w : undefined);
