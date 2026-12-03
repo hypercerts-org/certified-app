@@ -102,19 +102,31 @@ export function likesBatchQuery(subjects: readonly string[]) {
   });
 }
 
-/** Paginated list of actors who liked a single subject AT-URI via `/api/likes?subject=`. */
-export function likesListQuery(subject: string) {
-  return infiniteQueryOptions<LikesListPage, Error>({
-    queryKey: queryKeys.likesList(subject),
+/**
+ * Pages of what route `path` lists for a single subject AT-URI (`?subject=`),
+ * each from the previous page's cursor.
+ */
+function subjectPagesQuery<TPage extends { cursor: string | null }>(
+  queryKey: readonly unknown[],
+  path: string,
+  subject: string,
+) {
+  return infiniteQueryOptions<TPage, Error>({
+    queryKey,
     queryFn: ({ pageParam, signal }) => {
       const params = new URLSearchParams({ subject });
       if (typeof pageParam === "string" && pageParam) params.set("cursor", pageParam);
-      return fetchJson<LikesListPage>(`/api/likes?${params.toString()}`, { signal });
+      return fetchJson<TPage>(`${path}?${params.toString()}`, { signal });
     },
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.cursor ?? undefined,
     staleTime: 60_000,
   });
+}
+
+/** Paginated list of actors who liked a single subject AT-URI via `/api/likes?subject=`. */
+export function likesListQuery(subject: string) {
+  return subjectPagesQuery<LikesListPage>(queryKeys.likesList(subject), "/api/likes", subject);
 }
 
 /** Groups unseen subject AT-URIs into sorted immutable batches so prior pages stay cache hits. */
@@ -154,17 +166,11 @@ export function commentsBatchQuery(subjects: readonly string[]) {
 
 /** Paginated comment thread for a single subject AT-URI via `/api/comments`. */
 export function commentThreadQuery(subject: string) {
-  return infiniteQueryOptions<Page<CommentItem>, Error>({
-    queryKey: queryKeys.commentThread(subject),
-    queryFn: ({ pageParam, signal }) => {
-      const params = new URLSearchParams({ subject });
-      if (typeof pageParam === "string" && pageParam) params.set("cursor", pageParam);
-      return fetchJson<Page<CommentItem>>(`/api/comments?${params.toString()}`, { signal });
-    },
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (lastPage) => lastPage.cursor ?? undefined,
-    staleTime: 60_000,
-  });
+  return subjectPagesQuery<Page<CommentItem>>(
+    queryKeys.commentThread(subject),
+    "/api/comments",
+    subject,
+  );
 }
 
 /** Sidebar global search results, keeping previous items visible while typing. */

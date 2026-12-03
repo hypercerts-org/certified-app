@@ -7,7 +7,7 @@ import { COMMENT_CONTENT_TYPE, type CommentItem } from "@/lib/comments";
 import { logError } from "@/lib/log";
 import { tags } from "../cache";
 import { formatDate, type Page, plainText, rkeyOf, toActorCard } from "../views";
-import { type AtUri, api, chunks, publicData, read, withHandlesIn } from "./client";
+import { type AtUri, api, chunks, publicData, read, uniqueSubjects, withHandlesIn } from "./client";
 
 const COMMENT_COUNT_BATCH = 50;
 const COMMENTS_PAGE_SIZE = 20;
@@ -39,7 +39,7 @@ async function cachedCommentCounts(unique: string[]): Promise<Record<string, num
  * (so outages are never cached) and degrade to empty counts here.
  */
 export async function getCommentCounts(subjects: string[]): Promise<Record<string, number>> {
-  const unique = [...new Set(subjects)].filter(Boolean).sort();
+  const unique = uniqueSubjects(subjects);
   if (unique.length === 0) return {};
   try {
     return await cachedCommentCounts(unique);

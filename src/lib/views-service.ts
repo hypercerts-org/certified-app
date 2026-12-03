@@ -53,6 +53,7 @@ const HYPERCERTS_FEED_VIEW_TYPE = "org.hypercerts.feed.defs#hypercertsFeedView";
  */
 const TRUSTED_EVALUATORS_DID = "did:plc:apun3uo5jqm34pxzqq6on754";
 const TRUSTED_EVALUATORS_RKEY = "3moknbntllx2s";
+const TRUSTED_EVALUATORS_URI = `at://${TRUSTED_EVALUATORS_DID}/org.hypercerts.collection/${TRUSTED_EVALUATORS_RKEY}`;
 
 const FEED_TIMEOUT_MS = 10_000;
 const DEFAULT_FEED_LIMIT = 30;
@@ -408,28 +409,20 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
 async function cachedTrustedEvaluatorDids(): Promise<string[]> {
   "use cache";
   cacheLife("public");
-  const listUri = `at://${TRUSTED_EVALUATORS_DID}/org.hypercerts.collection/${TRUSTED_EVALUATORS_RKEY}`;
-  cacheTag(tags.list(listUri));
+  cacheTag(tags.list(TRUSTED_EVALUATORS_URI));
 
   const list = await getList(TRUSTED_EVALUATORS_DID, TRUSTED_EVALUATORS_RKEY);
   if (!list) return [];
-  const seen = new Set<string>();
-  const dids: string[] = [];
-  for (const uri of list.itemUris) {
-    const did = uri.split("/")[2];
-    if (did && isDid(did) && !seen.has(did)) {
-      seen.add(did);
-      dids.push(did);
-    }
-  }
-  return dids;
+  // Each listed account once, in the list's order.
+  return [...new Set(list.itemUris.map((uri) => uri.split("/")[2]))].filter(
+    (did) => did && isDid(did),
+  );
 }
 
 async function cachedTrustedEvaluators(): Promise<ActorCard[]> {
   "use cache";
   cacheLife("public");
-  const listUri = `at://${TRUSTED_EVALUATORS_DID}/org.hypercerts.collection/${TRUSTED_EVALUATORS_RKEY}`;
-  cacheTag(tags.list(listUri));
+  cacheTag(tags.list(TRUSTED_EVALUATORS_URI));
 
   const dids = await cachedTrustedEvaluatorDids();
   if (dids.length === 0) return [];

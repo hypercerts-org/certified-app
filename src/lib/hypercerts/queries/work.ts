@@ -31,10 +31,11 @@ import {
   fetchActivitiesByUris,
   fetchCollectionsByUris,
   LIST_TYPES,
-  notFound,
   placeOf,
   publicData,
   read,
+  readOrNull,
+  readPages,
   withHandles,
   withHandlesIn,
 } from "./client";
@@ -84,26 +85,22 @@ async function fetchCollection(uri: string) {
   "use cache";
   publicData(tags.project(uri));
 
-  const result = await api.xrpcSafe(org.hypercerts.collection.getCollection, {
+  const body = await readOrNull(org.hypercerts.collection.getCollection, {
     params: { uri: uri as AtUri },
-    ...read(),
   });
-  if (result.success) {
-    const view = result.body.collection;
-    const hydrated = view.location?.record;
-    // Map inside `"use cache"`: raw @atproto/lex views contain CID instances
-    // whose prototypes are stripped on cache serialization, breaking blobCid().
-    return {
-      detail: toProjectDetail(view),
-      location: hydrated
-        ? { kind: "record" as const, did: hydrated.did, record: plainLocation(hydrated.record) }
-        : view.location?.uri
-          ? { kind: "uri" as const, uri: view.location.uri }
-          : null,
-    };
-  }
-  if (notFound(result)) return null;
-  throw result;
+  if (!body) return null;
+  const view = body.collection;
+  const hydrated = view.location?.record;
+  // Map inside `"use cache"`: raw @atproto/lex views contain CID instances
+  // whose prototypes are stripped on cache serialization, breaking blobCid().
+  return {
+    detail: toProjectDetail(view),
+    location: hydrated
+      ? { kind: "record" as const, did: hydrated.did, record: plainLocation(hydrated.record) }
+      : view.location?.uri
+        ? { kind: "uri" as const, uri: view.location.uri }
+        : null,
+  };
 }
 
 /**
@@ -205,17 +202,16 @@ const MAX_COUNTED = 1_000;
 /** A count of records; `capped` when there are more than were counted. */
 export type Count = { value: number; capped: boolean };
 
-async function countPages(
-  page: (cursor: string | undefined) => Promise<{ count: number; cursor?: string }>,
+async function countPages<T>(
+  load: (cursor: string | undefined) => Promise<{ items: T[]; cursor?: string }>,
 ): Promise<Count> {
-  let value = 0;
-  let cursor: string | undefined;
-  do {
-    const result = await page(cursor);
-    value += result.count;
-    cursor = result.cursor;
-  } while (cursor && value < MAX_COUNTED);
-  return { value, capped: Boolean(cursor) };
+  const { items, more } = await readPages(load, { items: MAX_COUNTED });
+  return { value: items.length, capped: more };
+}
+
+/** A count the API totals (`includeTotal`), or the page's own length when it gives none. */
+function totalOf(totalCount: number | undefined, page: unknown[]): Count {
+  return { value: totalCount ?? page.length, capped: false };
 }
 
 export type RecordCounts = { activities: Count; projects: Count; lists: Count };
@@ -230,7 +226,7 @@ export async function getListCount(did: string): Promise<Count> {
     { authors: [did as Did], types: LIST_TYPES, includeTotal: true, limit: 1 },
     read(),
   );
-  return { value: page.totalCount ?? page.collections.length, capped: false };
+  return totalOf(page.totalCount, page.collections);
 }
 
 export async function getRecordCounts(did: string): Promise<RecordCounts> {
@@ -245,16 +241,14 @@ export async function getRecordCounts(did: string): Promise<RecordCounts> {
         { authors: [did as Did], includeTotal: true, limit: 1 },
         read(),
       )
-      .then((page): Count => ({ value: page.totalCount ?? page.activities.length, capped: false })),
+      .then((page) => totalOf(page.totalCount, page.activities)),
     api
       .call(
         org.hypercerts.collection.listCollections,
         { authors: [did as Did], types: ["project"], includeTotal: true, limit: 1 },
         read(),
       )
-      .then(
-        (page): Count => ({ value: page.totalCount ?? page.collections.length, capped: false }),
-      ),
+      .then((page) => totalOf(page.totalCount, page.collections)),
     getListCount(did),
   ]);
   return { activities, projects, lists };
@@ -297,7 +291,7 @@ async function fetchNetworkCount(kind: NetworkKind): Promise<Count> {
     case "people":
       return countPages(async (cursor) => {
         const r = await api.call(app.certified.actor.listProfiles, { ...page, cursor }, read());
-        return { count: r.profiles.length, cursor: r.cursor };
+        return { items: r.profiles, cursor: r.cursor };
       });
     case "organizations":
       return countPages(async (cursor) => {
@@ -306,7 +300,7 @@ async function fetchNetworkCount(kind: NetworkKind): Promise<Count> {
           { ...page, cursor },
           read(),
         );
-        return { count: r.actors.length, cursor: r.cursor };
+        return { items: r.actors, cursor: r.cursor };
       });
     case "projects": {
       const r = await api.call(
@@ -314,7 +308,7 @@ async function fetchNetworkCount(kind: NetworkKind): Promise<Count> {
         { types: ["project"], includeTotal: true, limit: 1 },
         read(),
       );
-      return { value: r.totalCount ?? r.collections.length, capped: false };
+      return totalOf(r.totalCount, r.collections);
     }
     case "activities": {
       const r = await api.call(
@@ -322,7 +316,7 @@ async function fetchNetworkCount(kind: NetworkKind): Promise<Count> {
         { includeTotal: true, limit: 1 },
         read(),
       );
-      return { value: r.totalCount ?? r.activities.length, capped: false };
+      return totalOf(r.totalCount, r.activities);
     }
     case "endorsements": {
       const r = await api.call(
@@ -330,7 +324,7 @@ async function fetchNetworkCount(kind: NetworkKind): Promise<Count> {
         { badgeTypes: ["endorsement"], includeTotal: true, limit: 1 },
         read(),
       );
-      return { value: r.totalCount ?? r.badgeAwards.length, capped: false };
+      return totalOf(r.totalCount, r.badgeAwards);
     }
   }
 }
@@ -362,31 +356,21 @@ export type Work = {
 
 const MAX_WORK = 500;
 
-async function collectPages<T>(
-  load: (cursor?: string) => Promise<{ items: T[]; cursor?: string }>,
-): Promise<{ items: T[]; more: boolean }> {
-  const items: T[] = [];
-  let cursor: string | undefined;
-  do {
-    const page = await load(cursor);
-    items.push(...page.items);
-    cursor = page.cursor;
-  } while (cursor && items.length < MAX_WORK);
-  return { items, more: Boolean(cursor) };
-}
-
 async function ownActivities(did: string): Promise<{ items: ActivityCard[]; more: boolean }> {
   "use cache";
   publicData(tags.activities(did));
 
-  return collectPages(async (cursor) => {
-    const page = await api.call(
-      org.hypercerts.claim.listActivities,
-      { authors: [did as Did], limit: 100, cursor },
-      read(),
-    );
-    return { items: page.activities.map(toActivityCard), cursor: page.cursor };
-  });
+  return readPages(
+    async (cursor) => {
+      const page = await api.call(
+        org.hypercerts.claim.listActivities,
+        { authors: [did as Did], limit: 100, cursor },
+        read(),
+      );
+      return { items: page.activities.map(toActivityCard), cursor: page.cursor };
+    },
+    { items: MAX_WORK },
+  );
 }
 
 /** An account's own activities (newest first), without projects or foreign activities. */
@@ -406,14 +390,17 @@ export async function getWork(did: string): Promise<Work> {
 
   const [activities, projects] = await Promise.all([
     ownActivities(did),
-    collectPages(async (cursor) => {
-      const page = await api.call(
-        org.hypercerts.collection.listCollections,
-        { authors: [did as Did], types: ["project"], limit: 100, cursor },
-        read(),
-      );
-      return { items: page.collections.map(toProjectCard), cursor: page.cursor };
-    }),
+    readPages(
+      async (cursor) => {
+        const page = await api.call(
+          org.hypercerts.collection.listCollections,
+          { authors: [did as Did], types: ["project"], limit: 100, cursor },
+          read(),
+        );
+        return { items: page.collections.map(toProjectCard), cursor: page.cursor };
+      },
+      { items: MAX_WORK },
+    ),
   ]);
 
   const own = new Set(activities.items.map((activity) => activity.uri));
@@ -437,13 +424,10 @@ export async function projectIndexed(uri: string): Promise<boolean> {
 
 /** Uncached: the indexed CID of project (collection) `uri`, or null when absent. */
 export async function getIndexedProjectCid(uri: string): Promise<string | null> {
-  const result = await api.xrpcSafe(org.hypercerts.collection.getCollection, {
+  const body = await readOrNull(org.hypercerts.collection.getCollection, {
     params: { uri: uri as AtUri },
-    ...read(),
   });
-  if (result.success) return result.body.collection.cid;
-  if (notFound(result)) return null;
-  throw result;
+  return body?.collection.cid ?? null;
 }
 
 /** Whether the index shows activity `uri` yet. Never cached: actions ask it after a write. */
@@ -453,13 +437,10 @@ export async function activityIndexed(uri: string): Promise<boolean> {
 
 /** Uncached: the indexed CID of activity `uri`, or null when absent. */
 export async function getIndexedActivityCid(uri: string): Promise<string | null> {
-  const result = await api.xrpcSafe(org.hypercerts.claim.getActivity, {
+  const body = await readOrNull(org.hypercerts.claim.getActivity, {
     params: { uri: uri as AtUri },
-    ...read(),
   });
-  if (result.success) return result.body.activity.cid;
-  if (notFound(result)) return null;
-  throw result;
+  return body?.activity.cid ?? null;
 }
 
 /** An activity as its own page shows it: the card, its full text (rich-text) and who did it. */
@@ -479,15 +460,11 @@ export async function getActivityRecord(uri: string): Promise<ActivityDetail | n
   "use cache";
   publicData(tags.activities(didOf(uri)));
 
-  const result = await api.xrpcSafe(org.hypercerts.claim.getActivity, {
+  const body = await readOrNull(org.hypercerts.claim.getActivity, {
     params: { uri: uri as AtUri },
-    ...read(),
   });
-  if (!result.success) {
-    if (notFound(result)) return null;
-    throw result;
-  }
-  const { activity } = result.body;
+  if (!body) return null;
+  const { activity } = body;
   return {
     ...toActivityCard(activity),
     shortDescription: activity.record.shortDescription?.trim() || null,

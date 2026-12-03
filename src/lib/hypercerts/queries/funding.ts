@@ -13,7 +13,7 @@ import {
   totalsByCurrency,
 } from "../views";
 import { actorCards } from "./actors";
-import { type AtUri, api, type Did, publicData, read, withHandles } from "./client";
+import { type AtUri, api, type Did, publicData, read, readPages, withHandles } from "./client";
 import { resolveRecordTitles } from "./work";
 
 // with its accounts (sender, recipient, platform, recorder) and what it is
@@ -64,11 +64,7 @@ export async function listReceiptsPage(
     read(),
   );
   const receipts = out.receipts.map((view) => ({
-    receipt: toReceipt({
-      uri: view.uri,
-      did: view.did,
-      record: view.record as Record<string, unknown>,
-    }),
+    receipt: toReceipt(view),
     recorder: toActorCard(view.author),
   }));
 
@@ -121,24 +117,17 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
   cacheLife("hours");
   cacheTag(tags.funding(Object.values(filter)[0]));
 
-  const receipts: Receipt[] = [];
-  let cursor: string | undefined;
-  let capped = false;
-  for (let page = 0; page < FUNDING_PAGES; page++) {
-    const out = await api.call(
-      org.hypercerts.funding.listReceipts,
-      { ...receiptParams(filter), limit: 100, cursor },
-      read(),
-    );
-    for (const view of out.receipts) {
-      receipts.push(
-        toReceipt({ uri: view.uri, did: view.did, record: view.record as Record<string, unknown> }),
+  const { items: receipts, more: capped } = await readPages(
+    async (cursor) => {
+      const out = await api.call(
+        org.hypercerts.funding.listReceipts,
+        { ...receiptParams(filter), limit: 100, cursor },
+        read(),
       );
-    }
-    cursor = out.cursor;
-    if (!cursor) break;
-    if (page === FUNDING_PAGES - 1) capped = true;
-  }
+      return { items: out.receipts.map(toReceipt), cursor: out.cursor };
+    },
+    { pages: FUNDING_PAGES },
+  );
   const donors = new Set(
     receipts.flatMap((r) =>
       r.from.kind === "account" ? [r.from.did] : r.from.kind === "text" ? [r.from.value] : [],

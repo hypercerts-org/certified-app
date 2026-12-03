@@ -29,9 +29,9 @@ import {
   api,
   blobBases,
   fetchActivitiesByUris,
-  notFound,
   publicData,
   read,
+  readOrNull,
   withHandlesIn,
 } from "./client";
 import { giftEvent, groupFeed } from "./profile-feed";
@@ -297,22 +297,16 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
 
 /** Uncached: whether attachment `uri` is indexed by the Hypercerts API. */
 export async function attachmentIndexed(uri: string): Promise<boolean> {
-  const result = await api.xrpcSafe(org.hypercerts.context.getAttachment, {
+  const body = await readOrNull(org.hypercerts.context.getAttachment, {
     params: { uri: uri as AtUri },
-    ...read(),
   });
-  if (result.success) return true;
-  if (notFound(result)) return false;
-  throw result;
+  return body !== null;
 }
 
 /** Uncached: the indexed CID of attachment `uri`, or null when not yet indexed. */
 export async function getIndexedAttachmentCid(uri: string): Promise<string | null> {
-  const result = await api.xrpcSafe(org.hypercerts.context.getAttachment, {
+  const body = await readOrNull(org.hypercerts.context.getAttachment, {
     params: { uri: uri as AtUri },
-    ...read(),
   });
-  if (result.success) return result.body.attachment.cid;
-  if (notFound(result)) return null;
-  throw result;
+  return body?.attachment.cid ?? null;
 }

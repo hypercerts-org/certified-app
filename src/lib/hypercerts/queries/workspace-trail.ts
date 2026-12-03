@@ -33,6 +33,12 @@ import {
   read,
   withHandles,
 } from "./client";
+import {
+  decodeMergedCursor,
+  encodeMergedCursor,
+  type MergedFeedState,
+  timeOf,
+} from "./merged-feed";
 import { resolveRecordTitles } from "./work";
 
 export type WorkspaceTrailKind =
@@ -65,6 +71,9 @@ export type WorkspaceTrailItem = {
   date: string | null;
   time: number;
 };
+
+/** What a trail item says happened. */
+type TrailDescription = Pick<WorkspaceTrailItem, "action" | "target" | "context" | "snippet">;
 
 const TRAIL_SOURCES = ["a", "c", "t", "k", "b", "e", "m", "f", "pf"] as const;
 type TrailSource = (typeof TRAIL_SOURCES)[number];
@@ -140,11 +149,6 @@ type RawEvent =
       actor?: ActorCard;
       subjectUri?: string;
     };
-
-const timeOf = (value: unknown) => {
-  const t = typeof value === "string" ? new Date(value).getTime() : Number.NaN;
-  return Number.isNaN(t) ? 0 : t;
-};
 
 function firstSubjectUri(value: unknown): string | null {
   const list = Array.isArray(value) ? value : [value];
@@ -403,11 +407,7 @@ async function trailSourcePage(
           kind: "follow",
           key: view.follow.uri,
           time: timeOf(view.follow.record.createdAt),
-          actor: toActorCard({
-            did: view.did,
-            profile: view.profile,
-            organization: view.organization,
-          }),
+          actor: toActorCard(view),
         })),
         cursor: out.cursor ?? null,
       };
@@ -432,43 +432,14 @@ async function trailSourcePage(
   }
 }
 
-type TrailState = Partial<Record<TrailSource, { c: string | null; o: number } | "done">>;
+type TrailState = MergedFeedState<TrailSource>;
 
 export function encodeTrailCursor(state: TrailState): string {
-  return Buffer.from(JSON.stringify(state)).toString("base64url");
+  return encodeMergedCursor(state);
 }
 
 export function decodeTrailCursor(cursor: string | undefined): TrailState | null {
-  if (!cursor) return null;
-  try {
-    const parsed: unknown = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-    const raw = parsed as Record<string, unknown>;
-    const out: TrailState = {};
-    for (const source of TRAIL_SOURCES) {
-      const entry = raw[source];
-      if (entry === undefined) continue;
-      if (entry === "done") {
-        out[source] = "done";
-      } else if (
-        entry &&
-        typeof entry === "object" &&
-        !Array.isArray(entry) &&
-        ((entry as { c?: unknown }).c === null ||
-          typeof (entry as { c?: unknown }).c === "string") &&
-        typeof (entry as { o?: unknown }).o === "number" &&
-        Number.isInteger((entry as { o: number }).o) &&
-        (entry as { o: number }).o >= 0
-      ) {
-        out[source] = { c: (entry as { c: string | null }).c, o: (entry as { o: number }).o };
-      } else {
-        return null;
-      }
-    }
-    return Object.keys(out).length > 0 ? out : null;
-  } catch {
-    return null;
-  }
+  return decodeMergedCursor(cursor, TRAIL_SOURCES);
 }
 
 /** Fetches referenced attachment/update titles and their parent subject URIs in batches. */
@@ -661,175 +632,108 @@ export async function getWorkspaceTrail(
     return { target: null, context: null };
   };
 
-  const formatEvent = (event: RawEvent): WorkspaceTrailItem => {
-    const date = event.time ? formatDate(new Date(event.time).toISOString()) : null;
+  // What was done to a subject, worded by whether the subject links. Its
+  // context is the record an update or attachment subject belongs to.
+  const actOn = (uri: string | null | undefined, [linked, unlinked]: [string, string]) => {
+    const subject = linkForSubject(uri);
+    return { action: subject.target ? linked : unlinked, ...subject };
+  };
+
+  const describe = (event: RawEvent): TrailDescription => {
     switch (event.kind) {
       case "activity":
         return {
-          key: event.key,
-          kind: "activity",
           action: "Published activity",
           target: { label: event.title, href: activityHref(event.uri) },
           context: null,
           snippet: null,
-          date,
-          time: event.time,
         };
       case "project":
         return {
-          key: event.key,
-          kind: "project",
           action: "Started project",
           target: { label: event.title, href: projectHref({ authorDid: did, rkey: event.rkey }) },
           context: null,
           snippet: null,
-          date,
-          time: event.time,
         };
       case "list":
         return {
-          key: event.key,
-          kind: "list",
           action: "Created list",
           target: { label: event.title, href: `${workspaceHref(did)}/lists/${event.rkey}` },
           context: null,
           snippet: null,
-          date,
-          time: event.time,
         };
-      case "update": {
-        const subject = linkForSubject(event.subjectUri);
+      case "update":
         return {
-          key: event.key,
-          kind: "update",
-          action: subject.target ? "Posted update on" : "Posted update",
-          target: subject.target,
+          ...actOn(event.subjectUri, ["Posted update on", "Posted update"]),
           context: null,
           snippet: event.title,
-          date,
-          time: event.time,
         };
-      }
-      case "comment": {
-        const subject = linkForSubject(event.subjectUri);
+      case "comment":
         return {
-          key: event.key,
-          kind: "comment",
-          action: subject.target ? "Commented on" : "Commented",
-          target: subject.target,
-          context: subject.context,
+          ...actOn(event.subjectUri, ["Commented on", "Commented"]),
           snippet: event.snippet,
-          date,
-          time: event.time,
         };
-      }
       case "attachment": {
-        const subject = linkForSubject(event.subjectUri);
         const noun = humanize(event.contentType).toLowerCase();
         return {
-          key: event.key,
-          kind: "attachment",
-          action: subject.target ? `Added ${noun} on` : `Added ${noun}`,
-          target: subject.target,
+          ...actOn(event.subjectUri, [`Added ${noun} on`, `Added ${noun}`]),
           context: null,
           snippet: event.title,
-          date,
-          time: event.time,
         };
       }
-      case "like": {
-        const subject = linkForSubject(event.subjectUri);
+      case "like":
+        return { ...actOn(event.subjectUri, ["Liked", "Liked a record"]), snippet: null };
+      case "endorsement":
         return {
-          key: event.key,
-          kind: "like",
-          action: subject.target ? "Liked" : "Liked a record",
-          target: subject.target,
-          context: subject.context,
-          snippet: null,
-          date,
-          time: event.time,
-        };
-      }
-      case "endorsement": {
-        const subject = linkForSubject(event.subject);
-        return {
-          key: event.key,
-          kind: "endorsement",
-          action: subject.target ? "Endorsed" : "Endorsed a record",
-          target: subject.target,
+          ...actOn(event.subject, ["Endorsed", "Endorsed a record"]),
           context: null,
           snippet: event.note,
-          date,
-          time: event.time,
         };
-      }
-      case "badge": {
-        const recipient = linkForSubject(event.recipient);
+      case "badge":
         return {
-          key: event.key,
-          kind: "badge",
           action: "Awarded badge",
           target: event.badgeHref ? { label: event.badgeTitle, href: event.badgeHref } : null,
-          context: recipient.target,
+          context: linkForSubject(event.recipient).target,
           snippet: null,
-          date,
-          time: event.time,
         };
-      }
-      case "evaluation": {
-        const subject = linkForSubject(event.subjectUri);
+      case "evaluation":
         return {
-          key: event.key,
-          kind: "evaluation",
-          action: subject.target ? "Evaluated" : "Evaluated a record",
-          target: subject.target,
+          ...actOn(event.subjectUri, ["Evaluated", "Evaluated a record"]),
           context: null,
           snippet: event.snippet,
-          date,
-          time: event.time,
         };
-      }
-      case "measurement": {
-        const subject = linkForSubject(event.subjectUri);
+      case "measurement":
         return {
-          key: event.key,
-          kind: "measurement",
-          action: subject.target ? "Recorded measurement on" : "Recorded measurement",
-          target: subject.target,
+          ...actOn(event.subjectUri, ["Recorded measurement on", "Recorded measurement"]),
           context: null,
           snippet: event.snippet,
-          date,
-          time: event.time,
         };
-      }
       case "follow": {
         if (event.actor) {
           const hydrated = inlineByDid.get(event.actor.did) ?? event.actor;
           return {
-            key: event.key,
-            kind: "follow",
             action: "Followed",
             target: { label: nameOf(hydrated), href: actorHref(hydrated) },
             context: null,
             snippet: null,
-            date,
-            time: event.time,
           };
         }
-        const subject = linkForSubject(event.subjectUri);
         return {
-          key: event.key,
-          kind: "follow",
-          action: subject.target ? "Followed project" : "Followed a project",
-          target: subject.target,
+          ...actOn(event.subjectUri, ["Followed project", "Followed a project"]),
           context: null,
           snippet: null,
-          date,
-          time: event.time,
         };
       }
     }
   };
+
+  const formatEvent = (event: RawEvent): WorkspaceTrailItem => ({
+    key: event.key,
+    kind: event.kind,
+    ...describe(event),
+    date: event.time ? formatDate(new Date(event.time).toISOString()) : null,
+    time: event.time,
+  });
   const items: WorkspaceTrailItem[] = taken.map(formatEvent);
 
   return {

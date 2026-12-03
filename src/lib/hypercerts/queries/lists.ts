@@ -29,10 +29,10 @@ import {
   fetchActivitiesByUris,
   fetchCollectionsByUris,
   LIST_TYPES,
-  notFound,
   PEOPLE_PAGE,
   publicData,
   read,
+  readOrNull,
 } from "./client";
 
 const LIST_PAGE = 100;
@@ -43,6 +43,13 @@ const LIST_KIND: Record<string, string> = {
   "list:projects": "Projects",
   "list:endorsements": "Endorsements",
 };
+
+/** A list's items' addresses, in the list's order. */
+function itemUrisOf(
+  record: org.hypercerts.collection.getCollection.CollectionView["record"],
+): string[] {
+  return (record.items ?? []).flatMap((item) => item.itemIdentifier?.uri ?? []);
+}
 
 export async function listLists(did: string): Promise<{ lists: ListCard[]; more: boolean }> {
   "use cache";
@@ -84,17 +91,13 @@ export async function getList(did: string, rkey: string): Promise<ListDetail | n
   const uri = `at://${did}/org.hypercerts.collection/${rkey}`;
   publicData(tags.list(uri));
 
-  const result = await api.xrpcSafe(org.hypercerts.collection.getCollection, {
+  const body = await readOrNull(org.hypercerts.collection.getCollection, {
     params: { uri: uri as AtUri },
-    ...read(),
   });
-  if (!result.success) {
-    if (notFound(result)) return null;
-    throw result;
-  }
-  const { record } = result.body.collection;
+  if (!body) return null;
+  const { record } = body.collection;
   if (!LIST_TYPES.includes(record.type ?? "")) return null;
-  const itemUris = (record.items ?? []).flatMap((item) => item.itemIdentifier?.uri ?? []);
+  const itemUris = itemUrisOf(record);
   return {
     uri,
     rkey,
@@ -120,8 +123,7 @@ export async function getIndexedList(
   });
   if (!result.success) return null;
   const { cid, record } = result.body.collection;
-  const itemUris = (record.items ?? []).flatMap((item) => item.itemIdentifier?.uri ?? []);
-  return { cid, itemUris };
+  return { cid, itemUris: itemUrisOf(record) };
 }
 
 /**
@@ -138,9 +140,7 @@ export async function getIndexedListsByType(
     read(),
   );
   return collections.map((collection) => {
-    const itemUris = (collection.record.items ?? []).flatMap(
-      (item) => item.itemIdentifier?.uri ?? [],
-    );
+    const itemUris = itemUrisOf(collection.record);
     return {
       uri: collection.uri,
       rkey: rkeyOf(collection.uri),
