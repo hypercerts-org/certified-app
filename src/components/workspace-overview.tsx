@@ -22,13 +22,12 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { Link2 } from "lucide-react";
-import Link from "next/link";
+import { ChevronRight, Link2 } from "lucide-react";
 import { unstable_rethrow } from "next/navigation";
 import { type ReactNode, Suspense, useId } from "react";
 import { ActorHandle, avatarOf, identityOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
-import { AddMemberDialog, MemberActions, NewGroupDialog } from "@/components/group-dialogs";
+import { IntentLink } from "@/components/intent-link";
 import { RecordRowSkeleton } from "@/components/records";
 import { WorkspaceTitle } from "@/components/workspace-nav";
 import {
@@ -38,7 +37,6 @@ import {
 } from "@/components/workspace-overview-main";
 import { WorkspaceTrail, WorkspaceTrailSkeleton } from "@/components/workspace-trail";
 import { SessionUnavailableError } from "@/lib/auth/dal";
-import { nameOf } from "@/lib/format";
 import {
   type Count,
   getAcceptedBadgeCount,
@@ -54,7 +52,7 @@ import type { ActorDetail } from "@/lib/hypercerts/views";
 import { logError } from "@/lib/log";
 import { getMemberships } from "@/lib/memberships";
 import type { GroupMemberRow, Organization } from "@/lib/organizations";
-import { actorHref, groupSettingsHref, workspaceHref } from "@/lib/routes";
+import { actorHref, workspaceHref } from "@/lib/routes";
 
 export function WorkspaceOverview({
   did,
@@ -117,11 +115,13 @@ export function WorkspaceOverview({
 
 function Section({
   title,
+  titleHref,
   description,
   action,
   children,
 }: {
   title: string;
+  titleHref?: string;
   description?: string;
   /** Beside the title, on the right ("New activity", "New group"). */
   action?: ReactNode;
@@ -133,7 +133,14 @@ function Section({
       <div className="overview-section-head">
         <div className="section-heading">
           <Heading level={2} size="heading" id={titleId}>
-            {title}
+            {titleHref ? (
+              <IntentLink href={titleHref} className="overview-section-link">
+                {title}
+                <ChevronRight size={15} aria-hidden />
+              </IntentLink>
+            ) : (
+              title
+            )}
           </Heading>
           {description && <Text tone="muted">{description}</Text>}
         </div>
@@ -346,16 +353,13 @@ async function PersonalOverviewMain({ did }: { did: string }) {
     }
   }
 
-  const [personalStats, groupStats, personalTrail, allTrail, groupsTrail] = await Promise.all([
+  const initialScope = groupDids.length > 0 ? ("all" as const) : ("personal" as const);
+  const [personalStats, groupStats, initialTrail] = await Promise.all([
     loadAccountStats(did),
     Promise.all(groupDids.map(loadAccountStats)),
-    getWorkspaceTrail(did),
     groupDids.length > 0
       ? getCombinedWorkspaceTrail(did, groupDids, undefined, "all")
-      : Promise.resolve(null),
-    groupDids.length > 0
-      ? getCombinedWorkspaceTrail(did, groupDids, undefined, "groups")
-      : Promise.resolve({ items: [], cursor: null }),
+      : getWorkspaceTrail(did),
   ]);
 
   const combinedGroupsStats = sumRawStats(groupStats);
@@ -370,11 +374,8 @@ async function PersonalOverviewMain({ did }: { did: string }) {
         groups: toOverviewFigures(did, combinedGroupsStats),
         personal: toOverviewFigures(did, personalStats),
       }}
-      trailsByScope={{
-        all: allTrail ?? personalTrail,
-        groups: groupsTrail,
-        personal: personalTrail,
-      }}
+      initialScope={initialScope}
+      initialTrail={initialTrail}
     />
   );
 }
@@ -459,17 +460,17 @@ function IdentityView({ did, actor }: { did: string; actor: ActorDetail | null }
 
 // Organizations --------------------------------------------------------------
 
-/** Your groups (organizations on CGS), as staging names them, with New group. */
+/** Your groups (organizations on CGS); clicking Your groups opens the full Groups page. */
 export function OrganizationsSection({
+  did,
   organizations,
-  pdsDomain,
 }: {
+  did: string;
   /** Or why they can't be shown: memberships unreadable, or the sign-in expired. */
   organizations: Organization[] | "unavailable" | "expired";
-  pdsDomain: string;
 }) {
   return (
-    <Section title="Your groups" action={<NewGroupDialog pdsDomain={pdsDomain} />}>
+    <Section title="Your groups" titleHref={`${workspaceHref(did)}/groups`}>
       {organizations === "unavailable" || organizations === "expired" ? (
         <Text size="body-sm" tone="muted">
           {organizations === "expired"
@@ -502,22 +503,16 @@ export function OrganizationsSection({
   );
 }
 
-/** Members of an organization workspace, with CGS team management for admins & owners. */
+/** Members of an organization workspace; clicking Members opens the full management page. */
 export function GroupMembersSection({
   groupDid,
-  callerDid,
   members,
-  viewerRole,
 }: {
   groupDid: string;
-  callerDid?: string;
   members: GroupMemberRow[] | "unavailable" | "expired";
-  viewerRole: string | null;
 }) {
-  const isAdmin = viewerRole === "admin" || viewerRole === "owner";
-  const isOwner = viewerRole === "owner";
   return (
-    <Section title="Members" action={isAdmin ? <AddMemberDialog groupDid={groupDid} /> : undefined}>
+    <Section title="Members" titleHref={`${workspaceHref(groupDid)}/members`}>
       {members === "unavailable" || members === "expired" ? (
         <Text size="body-sm" tone="muted">
           {members === "expired"
@@ -530,39 +525,19 @@ export function GroupMembersSection({
         </Text>
       ) : (
         <ul className="overview-rows divided">
-          {members.map((member) => {
-            const isSelf = callerDid !== undefined && member.actor.did === callerDid;
-            const canRemove =
-              !isSelf &&
-              member.role !== "owner" &&
-              (isOwner || (isAdmin && member.role === "member"));
-            return (
-              <li key={member.actor.did} className="overview-row-dated">
-                <IdentityRow
-                  {...identityOf(member.actor)}
-                  href={actorHref(member.actor)}
-                  secondary={[member.roleLabel, member.actor.handle && `@${member.actor.handle}`]
-                    .filter(Boolean)
-                    .join(" · ")}
-                />
-                {member.role !== "owner" && (
-                  <MemberActions
-                    groupDid={groupDid}
-                    memberDid={member.actor.did}
-                    memberName={nameOf(member.actor)}
-                    role={member.role}
-                    canChangeRole={isOwner}
-                    canRemove={canRemove}
-                  />
-                )}
-              </li>
-            );
-          })}
+          {members.map((member) => (
+            <li key={member.actor.did}>
+              <IdentityRow
+                {...identityOf(member.actor)}
+                href={actorHref(member.actor)}
+                secondary={[member.roleLabel, member.actor.handle && `@${member.actor.handle}`]
+                  .filter(Boolean)
+                  .join(" · ")}
+              />
+            </li>
+          ))}
         </ul>
       )}
-      <Link href={groupSettingsHref(groupDid)} className="overview-see-all">
-        Group settings
-      </Link>
     </Section>
   );
 }

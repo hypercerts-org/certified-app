@@ -188,6 +188,36 @@ export function plainTextOf(text: RichText): string {
     .join(" ");
 }
 
+/** Multi-paragraph plain text for editing a rich-text document in a textarea. */
+export function editableTextOf(text: RichText): string {
+  const formatList = (list: ListItem[], depth = 0): string[] =>
+    list.flatMap((item) => {
+      const line = item.spans
+        .map((span) => span.text)
+        .join("")
+        .trim();
+      const indent = "  ".repeat(depth);
+      return [...(line ? [`${indent}- ${line}`] : []), ...formatList(item.children, depth + 1)];
+    });
+  return text
+    .flatMap((block) => {
+      if ("spans" in block) {
+        const line = block.spans
+          .map((span) => span.text)
+          .join("")
+          .trim();
+        return line ? [line] : [];
+      }
+      if (block.kind === "list") {
+        const lines = formatList(block.items);
+        return lines.length > 0 ? [lines.join("\n")] : [];
+      }
+      if (block.kind === "embed") return [block.href];
+      return [];
+    })
+    .join("\n\n");
+}
+
 /**
  * A record's short description as a lead above its long text, or null when
  * the long text already says it: short descriptions are often the long one's

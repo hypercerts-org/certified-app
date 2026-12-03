@@ -8,9 +8,13 @@ const mocks = {
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   mayPublish: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
   createCollection: vi.fn(),
+  awardBadge: vi.fn(),
+  badgeAwardIndexed: vi.fn(),
+  getIndexedEndorsement: vi.fn(),
   getIndexedList: vi.fn(),
   getIndexedListsByType: vi.fn(),
   repositoryFor: vi.fn(),
+  findEndorsementDefinition: vi.fn(),
   updateListDetails: vi.fn(),
   addItemsToList: vi.fn(),
   removeItemsFromList: vi.fn(),
@@ -35,12 +39,18 @@ vi.mock("@/lib/hypercerts/index-wait", () => ({
   waitForIndex: (check: () => Promise<boolean>) => mocks.waitForIndex(check),
 }));
 vi.mock("@/lib/hypercerts/queries", () => ({
+  badgeAwardIndexed: (...args: unknown[]) => mocks.badgeAwardIndexed(...args),
+  getIndexedEndorsement: (...args: unknown[]) => mocks.getIndexedEndorsement(...args),
   getIndexedList: (...args: unknown[]) => mocks.getIndexedList(...args),
   getIndexedListsByType: (...args: unknown[]) => mocks.getIndexedListsByType(...args),
 }));
 vi.mock("@/lib/identity", () => ({
   getDid: (...args: unknown[]) => mocks.getDid(...args),
 }));
+vi.mock("@hypercerts-org/sdk/badge", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@hypercerts-org/sdk/badge")>();
+  return { ...actual, awardBadge: (...args: unknown[]) => mocks.awardBadge(...args) };
+});
 vi.mock("@hypercerts-org/sdk/collection", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@hypercerts-org/sdk/collection")>();
   return { ...actual, createCollection: (...args: unknown[]) => mocks.createCollection(...args) };
@@ -50,6 +60,7 @@ vi.mock("@/lib/hypercerts/writes", async (importOriginal) => {
   return {
     ...writesActual,
     repositoryFor: (...args: unknown[]) => mocks.repositoryFor(...args),
+    findEndorsementDefinition: (...args: unknown[]) => mocks.findEndorsementDefinition(...args),
     updateListDetails: (...args: unknown[]) => mocks.updateListDetails(...args),
     addItemsToList: (...args: unknown[]) => mocks.addItemsToList(...args),
     removeItemsFromList: (...args: unknown[]) => mocks.removeItemsFromList(...args),
@@ -89,6 +100,18 @@ beforeEach(() => {
   mocks.mayPublish.mockResolvedValue(true);
   mocks.repositoryFor.mockResolvedValue(FAKE_REPO);
   mocks.waitForIndex.mockResolvedValue(true);
+  mocks.getIndexedEndorsement.mockResolvedValue(null);
+  mocks.badgeAwardIndexed.mockResolvedValue(true);
+  mocks.findEndorsementDefinition.mockResolvedValue(null);
+  mocks.awardBadge.mockResolvedValue({
+    uri: `at://${USER}/app.certified.badge.award/award1`,
+    cid: "bafyaward1",
+    definition: {
+      uri: `at://${USER}/app.certified.badge.definition/def1`,
+      cid: "bafydef1",
+      created: true,
+    },
+  });
   mocks.createCollection.mockResolvedValue({ uri: LIST_URI, cid: "bafylist", tags: [], items: [] });
   mocks.updateListDetails.mockResolvedValue({ uri: LIST_URI, cid: "bafyupdated" });
   mocks.addItemsToList.mockResolvedValue({
@@ -210,6 +233,90 @@ describe("addListItems & removeListItems", () => {
       wrongKind: [`at://${OTHER}/org.hypercerts.collection/p1`],
     });
     expect(mocks.addItemsToList).not.toHaveBeenCalled();
+  });
+
+  it("resolves handles in an endorsement list by reusing existing endorsements and auto-endorsing new ones", async () => {
+    const BOB = "did:plc:bob222222222222222222222";
+    const endorsementRepo = {
+      did: USER,
+      getRecord: vi.fn(async () => ({
+        cid: "bafyelist",
+        value: { type: "list:endorsements", items: [] },
+      })),
+    };
+    mocks.repositoryFor.mockResolvedValueOnce(endorsementRepo);
+    mocks.getDid.mockImplementation(async (handle: string) =>
+      handle === "alice.bsky.social"
+        ? OTHER
+        : handle === "bob.bsky.social"
+          ? BOB
+          : handle === "me.bsky.social"
+            ? USER
+            : null,
+    );
+    mocks.getIndexedEndorsement.mockImplementation(async (_actor: string, subject: string) =>
+      subject === OTHER
+        ? { uri: `at://${USER}/app.certified.badge.award/existing`, cid: "bafyexisting" }
+        : null,
+    );
+    mocks.addItemsToList.mockResolvedValueOnce({
+      stored: { uri: LIST_URI, cid: "bafyadded2" },
+      added: 2,
+      skipped: 0,
+    });
+
+    const res = await addListItems(USER, "list1", [
+      "@alice.bsky.social",
+      "@bob.bsky.social",
+      "@me.bsky.social",
+    ]);
+
+    expect(res).toMatchObject({
+      ok: true,
+      added: 2,
+      skipped: 0,
+      unresolved: [],
+      wrongKind: ["@me.bsky.social"],
+    });
+    expect(mocks.awardBadge).toHaveBeenCalledTimes(1);
+    expect(mocks.awardBadge).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        definition: { title: "Endorsement", badgeType: "endorsement" },
+        subject: { did: BOB },
+      },
+      undefined,
+    );
+    expect(mocks.addItemsToList).toHaveBeenCalledWith(
+      endorsementRepo,
+      "list1",
+      [
+        { uri: `at://${USER}/app.certified.badge.award/existing`, cid: "bafyexisting" },
+        { uri: `at://${USER}/app.certified.badge.award/award1`, cid: "bafyaward1" },
+      ],
+      undefined,
+    );
+  });
+
+  it("reports unknown and still expires tags if a later write fails after creating an endorsement", async () => {
+    const BOB = "did:plc:bob222222222222222222222";
+    const endorsementRepo = {
+      did: USER,
+      getRecord: vi.fn(async () => ({
+        cid: "bafyelist",
+        value: { type: "list:endorsements", items: [] },
+      })),
+    };
+    mocks.repositoryFor.mockResolvedValueOnce(endorsementRepo);
+    mocks.getDid.mockResolvedValueOnce(BOB);
+    mocks.getIndexedEndorsement.mockResolvedValueOnce(null);
+    mocks.addItemsToList.mockRejectedValueOnce(new Error("boom"));
+
+    const res = await addListItems(USER, "list1", ["@bob.bsky.social"]);
+
+    expect(res).toMatchObject({ ok: false, reason: "unknown" });
+    expect(mocks.updateTag).toHaveBeenCalledWith(`endorsements:${USER}`);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`endorsements:${BOB}`);
   });
 
   it("removes selected AT-URIs and rejects non-URI inputs", async () => {
@@ -353,7 +460,7 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
       indexed: true,
     });
 
-    // Partial failure: createCollection succeeds, addItemsToList throws.
+    // Partial failure: createCollection succeeds, addItemsToList has unknown outcome.
     mocks.updateTag.mockClear();
     mocks.addItemsToList.mockRejectedValueOnce(new WriteError("unknown", "timeout"));
     const partial = await createListWithItem(USER, {
@@ -364,7 +471,16 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
     expect(partial.ok).toBe(false);
     if (!partial.ok) {
       expect(partial.reason).toBe("unknown");
-      expect(partial.message).toMatch(/Created "Round 5", but couldn't add/i);
+      expect(partial.message).toMatch(
+        /Created "Round 5", but couldn't confirm whether this item was added/i,
+      );
+      expect(partial.createdList).toEqual({
+        uri: LIST_URI,
+        rkey: "list1",
+        title: "Round 5",
+        itemCount: 0,
+        included: false,
+      });
     }
     expect(mocks.updateTag.mock.calls.flat()).toEqual([
       `list:${LIST_URI}`,

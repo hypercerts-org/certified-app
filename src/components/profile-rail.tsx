@@ -31,14 +31,15 @@ const countLabel = (count: number, more: boolean) => `${formatCount(count)}${mor
  */
 async function Figures({ did, base }: { did: string; base: string }) {
   await connection(); // per visit: not in the cached page (profile layout)
-  const [endorsed, acceptedCount, issued, lists, received] = await Promise.all([
+  const [endorsed, acceptedCount, awaitingCount, issued, lists, received] = await Promise.all([
     getGivenEndorsementCount(did),
     getAcceptedBadgeCount(did),
+    getUnclaimedBadgeCount(did),
     getIssuedBadgeCount(did),
     getListCount(did),
     hasReceivedFunding(did),
   ]);
-  const awaitingCount = acceptedCount === 0 ? await getUnclaimedBadgeCount(did) : 0;
+  const receivedBadgeCount = acceptedCount + awaitingCount;
   const stats: Stat[] = [];
   if (endorsed.count > 0) {
     stats.push({
@@ -47,14 +48,8 @@ async function Figures({ did, base }: { did: string; base: string }) {
       href: `${base}/endorsements/given`,
     });
   }
-  if (acceptedCount > 0) {
-    stats.push({ label: "Badges", value: acceptedCount, href: `${base}/badges` });
-  } else if (awaitingCount > 0) {
-    stats.push({
-      label: "Badges awaiting",
-      value: awaitingCount,
-      href: `${base}/badges/awaiting`,
-    });
+  if (receivedBadgeCount > 0) {
+    stats.push({ label: "Badges", value: receivedBadgeCount, href: `${base}/badges` });
   }
   if (issued.count > 0) {
     stats.push({

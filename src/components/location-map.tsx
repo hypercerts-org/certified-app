@@ -15,8 +15,10 @@
 // the place's name.
 
 import { Skeleton } from "@hypercerts-org/ui-react";
+import { Maximize2, Minimize2, Minus, Plus } from "lucide-react";
 import type { Map as MapLibreMap, Marker } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
+import { MapAttribution } from "@/components/map-attribution";
 
 const STYLE = "https://tiles.openfreemap.org/styles/positron";
 /** A town and its surroundings, as on staging. */
@@ -41,11 +43,14 @@ export function LocationMap({
   /** Makes the map a picker: told the point a click or a drag puts the pin at. */
   onPick?: (point: Point) => void;
 }) {
+  const stageRef = useRef<HTMLDivElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
   const marker = useRef<Marker | null>(null);
   const [maplibre, setMaplibre] = useState<typeof import("maplibre-gl") | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  const [fullscreen, setFullscreen] = useState(false);
+  const [canFullscreen, setCanFullscreen] = useState(false);
   // Non-picker maps live in the right rail (below the fold on mobile): wait
   // until the map approaches the viewport before downloading ~1 MB of MapLibre.
   const [visible, setVisible] = useState(Boolean(onPick));
@@ -100,21 +105,12 @@ export function LocationMap({
         cooperativeGestures: !picker,
         attributionControl: false,
       });
-      // The credit behind its "i" button: open, it would cover a small map.
-      created.addControl(new library.AttributionControl({ compact: true }), "bottom-right");
-      created.addControl(new library.NavigationControl({ showCompass: false }), "top-left");
-      if (!picker) created.addControl(new library.FullscreenControl(), "top-right");
       if (picker) {
         created.getCanvas().style.cursor = "crosshair";
         created.on("click", (event) => pick.current?.(event.lngLat));
       }
       created.once("load", () => {
         if (cancelled) return;
-        // MapLibre opens a compact credit at first; it stays one click away.
-        created
-          .getContainer()
-          .querySelector(".maplibregl-compact-show")
-          ?.classList.remove("maplibregl-compact-show");
         setState("ready");
       });
       map.current = created;
@@ -128,6 +124,27 @@ export function LocationMap({
       map.current = null;
     };
   }, [picker, visible]);
+
+  useEffect(() => {
+    if (picker) return;
+    setCanFullscreen(Boolean(document.fullscreenEnabled));
+    const onFullscreenChange = () => {
+      setFullscreen(document.fullscreenElement === stageRef.current);
+      map.current?.resize();
+    };
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
+  }, [picker]);
+
+  const toggleFullscreen = () => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    if (document.fullscreenElement === stage) {
+      void document.exitFullscreen().catch(() => {});
+    } else {
+      void stage.requestFullscreen().catch(() => {});
+    }
+  };
 
   const lat = point?.lat;
   const lng = point?.lng;
@@ -168,9 +185,50 @@ export function LocationMap({
 
   if (state === "failed") return null;
   return (
-    <div className={picker ? "location-map location-map-picker" : "location-map"}>
+    <div ref={stageRef} className={picker ? "location-map location-map-picker" : "location-map"}>
       <div ref={container} className="location-map-canvas" />
       {state === "loading" && <Skeleton variant="box" className="location-map-skeleton" />}
+      {state === "ready" && (
+        <>
+          <div className="projects-map-controls" role="toolbar" aria-label="Map controls">
+            <div className="projects-map-control-group">
+              <button
+                type="button"
+                className="projects-map-control-btn"
+                aria-label="Zoom in"
+                onClick={() => map.current?.zoomIn()}
+              >
+                <Plus size={15} strokeWidth={1.75} aria-hidden />
+              </button>
+              <button
+                type="button"
+                className="projects-map-control-btn"
+                aria-label="Zoom out"
+                onClick={() => map.current?.zoomOut()}
+              >
+                <Minus size={15} strokeWidth={1.75} aria-hidden />
+              </button>
+            </div>
+            {!picker && canFullscreen && (
+              <div className="projects-map-control-group">
+                <button
+                  type="button"
+                  className="projects-map-control-btn"
+                  aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                  onClick={toggleFullscreen}
+                >
+                  {fullscreen ? (
+                    <Minimize2 size={15} strokeWidth={1.75} aria-hidden />
+                  ) : (
+                    <Maximize2 size={15} strokeWidth={1.75} aria-hidden />
+                  )}
+                </button>
+              </div>
+            )}
+          </div>
+          <MapAttribution />
+        </>
+      )}
     </div>
   );
 }

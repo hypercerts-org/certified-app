@@ -811,6 +811,8 @@ export type EditableUpdate = {
   descriptionReadOnly: boolean;
   images: EditableUpdateImage[];
   links: string[];
+  /** First subject AT-URI referenced by the update, when stored on the record. */
+  subjectUri?: string;
 };
 
 export type UpdateAttachmentPatch = {
@@ -867,6 +869,12 @@ export async function getAttachmentForEditing(
       }
     }
   }
+  const firstSubject = Array.isArray(val.subjects)
+    ? val.subjects.find(
+        (s): s is { uri: string } =>
+          !!s && typeof s === "object" && typeof (s as { uri?: unknown }).uri === "string",
+      )?.uri
+    : undefined;
   return {
     cid: current.cid,
     title: typeof val.title === "string" ? val.title : "",
@@ -875,6 +883,7 @@ export async function getAttachmentForEditing(
     descriptionReadOnly: desc.readOnly,
     images,
     links,
+    ...(firstSubject ? { subjectUri: firstSubject } : {}),
   };
 }
 

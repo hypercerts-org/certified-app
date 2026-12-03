@@ -5,6 +5,7 @@
 
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
 import type { CommentItem } from "@/lib/comments";
+import type { WorkspaceTrailItem, WorkspaceTrailScope } from "@/lib/hypercerts/queries";
 import type { ActorCard, Page } from "@/lib/hypercerts/views";
 import type { Organization } from "@/lib/organizations";
 import type { SearchActorHit, SearchResults } from "@/lib/search";
@@ -83,7 +84,24 @@ export const queryKeys = {
       includeUnrated,
       kindsParam,
     ] as const,
+  workspaceTrail: (did: string, scope: WorkspaceTrailScope) =>
+    ["workspace-trail", did, scope] as const,
 };
+
+/** One initial page of a workspace activity trail for a switched scope tab. */
+export function workspaceTrailQuery(did: string, scope: WorkspaceTrailScope) {
+  return queryOptions({
+    queryKey: queryKeys.workspaceTrail(did, scope),
+    queryFn: ({ signal }): Promise<Page<WorkspaceTrailItem>> => {
+      const params = new URLSearchParams({ did });
+      if (scope !== "all") params.set("scope", scope);
+      return fetchJson<Page<WorkspaceTrailItem>>(`/api/workspace-trail?${params.toString()}`, {
+        signal,
+      });
+    },
+    staleTime: 60_000,
+  });
+}
 
 /** The signed-in user's organizations, kept fresh for 5 minutes like the server cache. */
 export function myOrganizationsQuery() {

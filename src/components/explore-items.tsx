@@ -3,10 +3,11 @@
 // on the server, later ones in the browser.
 
 import { Avatar, Card, Heading, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { ArrowDown, ArrowUp, ArrowUpDown, Folder, User, Users } from "lucide-react";
+import { Folder } from "lucide-react";
 import { ActorHandle, ActorName, avatarOf, identityOf } from "@/components/actor";
 import { ActivityPost, skeletonSlots } from "@/components/cards";
 import { IntentLink } from "@/components/intent-link";
+import { OwnerPill } from "@/components/owner-pill";
 import { hashSeed, ProjectCoverFallback } from "@/components/project-cover-fallback";
 import { ActivityRow, RecordRowSkeleton } from "@/components/records";
 import type { ExploreKind, ExploreView } from "@/lib/explore-state";
@@ -15,13 +16,6 @@ import type { Age, ExploreAccount, ExploreActivity, ExploreProject } from "@/lib
 import { actorHref, projectHref } from "@/lib/routes";
 
 export type ExploreItem = ExploreActivity | ExploreProject | ExploreAccount;
-export type ExploreSortColumn = "name" | "owner" | "meta" | "date";
-export type ExploreSortDirection = "asc" | "desc";
-export type ExploreTableSort = {
-  column: ExploreSortColumn;
-  direction: ExploreSortDirection;
-  onSort: (column: ExploreSortColumn) => void;
-};
 
 /** An item's key: a record's URI, an account's DID. */
 export const exploreKey = (item: ExploreItem) => ("uri" in item ? item.uri : item.did);
@@ -31,80 +25,23 @@ function AgeText({ age }: { age: Age | null }) {
   return <time dateTime={age.iso}>{age.label}</time>;
 }
 
-function SortIcon({
-  column,
-  active,
-  direction,
-}: {
-  column: ExploreSortColumn;
-  active: ExploreSortColumn;
-  direction: ExploreSortDirection;
-}) {
-  if (column !== active) {
-    return <ArrowUpDown size={13} className="work-table-sort-icon" aria-hidden />;
-  }
-  const Icon = direction === "asc" ? ArrowUp : ArrowDown;
-  return <Icon size={13} className="work-table-sort-icon" data-active="true" aria-hidden />;
-}
-
 function TableHeaderCell({
-  column,
   label,
-  sort,
   alignEnd = false,
   className,
 }: {
-  column: ExploreSortColumn;
   label: string;
-  sort?: ExploreTableSort;
   alignEnd?: boolean;
   className?: string;
 }) {
-  if (!sort) {
-    return (
-      <th scope="col" className={className}>
-        <span
-          className={alignEnd ? "work-table-heading work-table-heading-end" : "work-table-heading"}
-        >
-          {label}
-        </span>
-      </th>
-    );
-  }
-  const ariaSort =
-    sort.column === column ? (sort.direction === "asc" ? "ascending" : "descending") : "none";
   return (
-    <th scope="col" aria-sort={ariaSort} className={className}>
-      <button
-        type="button"
-        className={alignEnd ? "work-table-sort work-table-sort-end" : "work-table-sort"}
-        onClick={() => sort.onSort(column)}
+    <th scope="col" className={className}>
+      <span
+        className={alignEnd ? "work-table-heading work-table-heading-end" : "work-table-heading"}
       >
         {label}
-        <SortIcon column={column} active={sort.column} direction={sort.direction} />
-      </button>
-    </th>
-  );
-}
-
-function OwnerPill({
-  author,
-  className,
-}: {
-  author: ExploreProject["author"];
-  className?: string;
-}) {
-  const Icon = author.isOrganization ? Users : User;
-  return (
-    <span
-      className={className ? `work-owner-pill ${className}` : "work-owner-pill"}
-      data-group={author.isOrganization || undefined}
-    >
-      <Icon size={12} strokeWidth={1.75} className="work-owner-pill-icon" aria-hidden />
-      <span className="work-owner-pill-label" dir="auto">
-        {nameOf(author)}
       </span>
-    </span>
+    </th>
   );
 }
 
@@ -128,6 +65,65 @@ function ExploreActivityRow({ activity }: { activity: ExploreActivity }) {
   );
 }
 
+export function ExploreFeaturedRow({ projects }: { projects: ExploreProject[] }) {
+  return (
+    <ul className="explore-featured-grid">
+      {projects.map((project) => {
+        const meta = [project.location, project.createdAt ?? project.age?.label]
+          .filter(Boolean)
+          .join(" · ");
+        return (
+          <li key={project.uri} className="explore-featured-card">
+            <IntentLink href={projectHref(project)} className="explore-featured-link">
+              <span className="explore-featured-media" aria-hidden>
+                {project.imageUrl ? (
+                  // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
+                  <img
+                    src={project.imageUrl}
+                    alt=""
+                    loading="lazy"
+                    className="explore-featured-img"
+                  />
+                ) : (
+                  <ProjectCoverFallback title={project.title} seed={project.uri} />
+                )}
+              </span>
+              <span className="explore-featured-scrim">
+                <span className="explore-featured-owner" dir="auto">
+                  {nameOf(project.author)}
+                </span>
+                <span className="explore-featured-copy">
+                  <Heading level={3} size="heading" className="explore-featured-title" dir="auto">
+                    {project.title}
+                  </Heading>
+                  {meta && (
+                    <span className="explore-featured-meta" dir="auto">
+                      {meta}
+                    </span>
+                  )}
+                </span>
+              </span>
+            </IntentLink>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Featured photo cards on their way for Explore All. */
+export function ExploreFeaturedRowSkeleton({ count = 3 }: { count?: number }) {
+  return (
+    <div className="explore-featured-grid" aria-hidden>
+      {skeletonSlots(count).map((slot) => (
+        <div key={slot} className="explore-featured-card">
+          <Skeleton variant="box" className="explore-featured-skeleton" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function ProjectsGallery({ projects }: { projects: ExploreProject[] }) {
   return (
     <div className="work-lanes">
@@ -145,7 +141,11 @@ function ProjectsGallery({ projects }: { projects: ExploreProject[] }) {
                   ) : (
                     <ProjectCoverFallback title={project.title} seed={project.uri} />
                   )}
-                  <OwnerPill author={project.author} className="work-gallery-owner-overlay" />
+                  <OwnerPill
+                    label={nameOf(project.author)}
+                    isGroup={project.author.isOrganization}
+                    className="work-gallery-owner-overlay"
+                  />
                 </span>
                 <div className="work-gallery-body">
                   <div className="work-gallery-copy">
@@ -175,29 +175,17 @@ function ProjectsGallery({ projects }: { projects: ExploreProject[] }) {
   );
 }
 
-function ProjectsTable({
-  projects,
-  sort,
-}: {
-  projects: ExploreProject[];
-  sort?: ExploreTableSort;
-}) {
+function ProjectsTable({ projects }: { projects: ExploreProject[] }) {
   return (
     <Card variant="panel" className="work-table-card">
       <div className="work-table-scroll">
         <table className="work-table">
           <thead>
             <tr>
-              <TableHeaderCell column="name" label="Project" sort={sort} />
-              <TableHeaderCell column="owner" label="Owner" sort={sort} />
-              <TableHeaderCell column="meta" label="Location" sort={sort} />
-              <TableHeaderCell
-                column="date"
-                label="Published"
-                sort={sort}
-                alignEnd
-                className="work-table-col-period"
-              />
+              <TableHeaderCell label="Project" />
+              <TableHeaderCell label="Owner" />
+              <TableHeaderCell label="Location" />
+              <TableHeaderCell label="Published" alignEnd className="work-table-col-period" />
             </tr>
           </thead>
           <tbody>
@@ -220,7 +208,10 @@ function ProjectsTable({
                 </td>
                 <td className="work-table-cell-owner">
                   <IntentLink href={actorHref(project.author)} className="work-table-owner-link">
-                    <OwnerPill author={project.author} />
+                    <OwnerPill
+                      label={nameOf(project.author)}
+                      isGroup={project.author.isOrganization}
+                    />
                   </IntentLink>
                 </td>
                 <td className="work-table-cell-location" dir="auto">
@@ -270,28 +261,16 @@ function AccountsGallery({ accounts }: { accounts: ExploreAccount[] }) {
   );
 }
 
-function AccountsTable({
-  accounts,
-  sort,
-}: {
-  accounts: ExploreAccount[];
-  sort?: ExploreTableSort;
-}) {
+function AccountsTable({ accounts }: { accounts: ExploreAccount[] }) {
   return (
     <Card variant="panel" className="work-table-card">
       <div className="work-table-scroll">
         <table className="work-table">
           <thead>
             <tr>
-              <TableHeaderCell column="name" label="Account" sort={sort} />
-              <TableHeaderCell column="meta" label="Handle" sort={sort} />
-              <TableHeaderCell
-                column="date"
-                label="Active"
-                sort={sort}
-                alignEnd
-                className="work-table-col-period"
-              />
+              <TableHeaderCell label="Account" />
+              <TableHeaderCell label="Handle" />
+              <TableHeaderCell label="Active" alignEnd className="work-table-col-period" />
             </tr>
           </thead>
           <tbody>
@@ -333,12 +312,10 @@ export function ExploreItems({
   kind,
   items,
   view = "list",
-  sort,
 }: {
   kind: ExploreKind;
   items: ExploreItem[];
   view?: ExploreView;
-  sort?: ExploreTableSort;
 }) {
   if (kind === "activities") {
     if (view === "gallery") {
@@ -363,14 +340,14 @@ export function ExploreItems({
     return view === "gallery" ? (
       <ProjectsGallery projects={items as ExploreProject[]} />
     ) : (
-      <ProjectsTable projects={items as ExploreProject[]} sort={sort} />
+      <ProjectsTable projects={items as ExploreProject[]} />
     );
   }
 
   return view === "gallery" ? (
     <AccountsGallery accounts={items as ExploreAccount[]} />
   ) : (
-    <AccountsTable accounts={items as ExploreAccount[]} sort={sort} />
+    <AccountsTable accounts={items as ExploreAccount[]} />
   );
 }
 

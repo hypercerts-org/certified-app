@@ -1,11 +1,7 @@
-// Group settings → Account, below the account's own rows: the group's
-// members and their roles, a transfer of its ownership (for the owner, or the
-// member it is offered to), and its group status (the owner only). They were
-// tabs of their own; on one page, a group's settings are read top to bottom.
+// Group settings → Account, below the account's own rows: a transfer of its
+// ownership (for the owner, or the member it is offered to), and its group
+// status (the owner only). Group member management lives on /[actor]/workspace/members.
 
-import { Badge, IdentityRow } from "@hypercerts-org/ui-react";
-import { identityOf } from "@/components/actor";
-import { AddMemberDialog, MemberActions } from "@/components/group-dialogs";
 import { GroupOwnershipSection, GroupStatusSection } from "@/components/settings/group-sections";
 import {
   type GroupAccess,
@@ -13,61 +9,8 @@ import {
   loadGroupMembers,
   loadOwnershipTransfer,
 } from "@/components/settings/settings-access";
-import { SettingsGroup } from "@/components/settings/settings-frame";
-import { nameOf } from "@/lib/format";
-import { actorHref } from "@/lib/routes";
 
 type Access = Extract<GroupAccess, { status: "ok" }>;
-
-/** Who belongs to the group, with their roles; admins add and remove, the owner changes roles. */
-export async function GroupMembersGroup({ access }: { access: Access }) {
-  const members = await loadGroupMembers(access.groupDid);
-  return (
-    <SettingsGroup
-      title={`Members (${members.length})`}
-      description={
-        access.isOwner
-          ? "Add members, change roles, and remove admins and members."
-          : access.isAdmin
-            ? "Add and remove members. Only the owner changes roles."
-            : "The owner and admins manage who belongs to this group."
-      }
-      action={access.isAdmin ? <AddMemberDialog groupDid={access.groupDid} /> : undefined}
-    >
-      <ul className="divided settings-list">
-        {members.map(({ actor, role, roleLabel }) => {
-          const isSelf = actor.did === access.user.did;
-          const canChangeRole = access.isOwner && role !== "owner";
-          const canRemove =
-            !isSelf &&
-            role !== "owner" &&
-            (access.isOwner || (access.isAdmin && role === "member"));
-          return (
-            <li key={actor.did} className="settings-list-row">
-              <IdentityRow
-                {...identityOf(actor)}
-                href={actorHref(actor)}
-                secondary={actor.handle ? `@${actor.handle}` : undefined}
-              />
-              <div className="settings-inline-actions">
-                {/* The role once, here at the end. */}
-                <Badge variant="neutral">{roleLabel}</Badge>
-                <MemberActions
-                  groupDid={access.groupDid}
-                  memberDid={actor.did}
-                  memberName={nameOf(actor)}
-                  role={role}
-                  canChangeRole={canChangeRole}
-                  canRemove={canRemove}
-                />
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </SettingsGroup>
-  );
-}
 
 /** Handing the group to another member: for its owner, or the member it is offered to. */
 export async function GroupOwnershipGroup({ access }: { access: Access }) {

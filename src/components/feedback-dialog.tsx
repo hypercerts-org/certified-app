@@ -44,7 +44,7 @@ const KIND_OPTIONS: readonly {
   },
 ];
 
-export function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const pathname = typeof window !== "undefined" ? window.location.pathname : "";
   const [kind, setKind] = useState<FeedbackKind>("bug");
   const [message, setMessage] = useState("");
@@ -218,9 +218,15 @@ export function FeedbackButton({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className={className} onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        className={className}
+        data-tooltip={label}
+        aria-label={label}
+        onClick={() => setOpen(true)}
+      >
         {icon && <MessageSquare size={18} strokeWidth={1.5} aria-hidden />}
-        {label}
+        <span className="sidebar-item-label">{label}</span>
       </button>
       {open && <FeedbackDialog open={open} onClose={() => setOpen(false)} />}
     </>

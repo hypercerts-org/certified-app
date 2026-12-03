@@ -8,7 +8,10 @@ import { didOf, locationBlobCid, type Place, toPlace } from "../views";
 import { type AtUri, api, type Did, notFound, placeOf, publicData, read } from "./client";
 
 /** A location record (app.certified.location) as a place, with a short name from its point. */
-export async function getPlace(uri: string): Promise<Place | null> {
+export async function getPlace(
+  uri: string,
+  options: boolean | { geocodeName?: boolean; reverseGeocode?: boolean } = false,
+): Promise<Place | null> {
   "use cache";
   publicData(tags.context(uri));
 
@@ -20,7 +23,8 @@ export async function getPlace(uri: string): Promise<Place | null> {
     if (notFound(result)) return null;
     throw result;
   }
-  return placeOf(result.body.location.record, didOf(uri));
+  const opts = typeof options === "boolean" ? { geocodeName: options } : options;
+  return placeOf(result.body.location.record, didOf(uri), opts);
 }
 
 /** A location an account published, to pick again: its record, its name, its point. */

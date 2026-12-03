@@ -85,7 +85,12 @@ export function workspaceNavItems(options: {
       icon: Award,
       href: `${base}/endorsements`,
       matchPrefix: `${base}/endorsements`,
-      matchPrefixes: [`${base}/endorsements`, `${base}/badges`, `${base}/followers`],
+      matchPrefixes: [
+        `${base}/endorsements`,
+        `${base}/badges`,
+        `${base}/followers`,
+        `${base}/lists`,
+      ],
     },
     {
       label: "Profile",

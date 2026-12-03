@@ -5,14 +5,24 @@
 // received, a day's in one post. The latest few
 // show; the rest fold away.
 
-import { CalendarClock } from "lucide-react";
+import {
+  Award,
+  BarChart3,
+  CalendarClock,
+  DollarSign,
+  FileText,
+  Paperclip,
+  PenLine,
+  ShieldCheck,
+} from "lucide-react";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { CommentScope, PostCommentButton, PostCommentThread } from "@/components/comments";
 import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
 import { LikeScope, PostLikeButton } from "@/components/like-button";
-import { FeedPost, Name, PageLink, Post } from "@/components/profile-feed";
+import { PostShareButton } from "@/components/profile-actions";
+import { FeedPost, Name, PageLink, Post, type PostProvenance } from "@/components/profile-feed";
 import {
   AttachmentBody,
   EvaluationBody,
@@ -55,6 +65,53 @@ function aKind(kind: string): string {
 /** Which record the timeline is a project's or an activity's: how its posts name it. */
 export type TimelineNoun = "project" | "activity";
 
+function provenanceFor(item: TimelineItem): PostProvenance {
+  switch (item.kind) {
+    case "gifts":
+      return {
+        tone: "pine",
+        label: "Funding milestone",
+        icon: <DollarSign size={14} strokeWidth={2.25} />,
+      };
+    case "badge":
+      return {
+        tone: "ochre",
+        label: "Verified badge",
+        icon: <Award size={14} strokeWidth={2.25} />,
+      };
+    case "evaluation":
+      return {
+        tone: "pine",
+        label: "Evaluation",
+        icon: <ShieldCheck size={14} strokeWidth={2.25} />,
+      };
+    case "measurement":
+      return {
+        tone: "pine",
+        label: "Measurement",
+        icon: <BarChart3 size={14} strokeWidth={2.25} />,
+      };
+    case "update":
+      return {
+        tone: "terracotta",
+        label: "Field update",
+        icon: <PenLine size={14} strokeWidth={2.25} />,
+      };
+    case "attachment":
+      return {
+        tone: "terracotta",
+        label: humanize(item.attachment.kind),
+        icon: <Paperclip size={14} strokeWidth={2.25} />,
+      };
+    case "activity":
+      return {
+        tone: "terracotta",
+        label: "Activity",
+        icon: <FileText size={14} strokeWidth={2.25} />,
+      };
+  }
+}
+
 function TimelinePost({
   item,
   owner,
@@ -71,9 +128,17 @@ function TimelinePost({
   recordUri: string;
   editableDids: ReadonlySet<string>;
 }): ReactNode {
+  const provenance = provenanceFor(item);
   switch (item.kind) {
     case "gifts":
-      return <FeedPost row={item.row} owner={owner} subject={{ label: `This ${noun}`, href }} />;
+      return (
+        <FeedPost
+          row={item.row}
+          owner={owner}
+          subject={{ label: `This ${noun}`, href }}
+          provenance={provenance}
+        />
+      );
     case "activity":
       return (
         <FeedPost
@@ -84,6 +149,7 @@ function TimelinePost({
             activity: item.activity,
           }}
           owner={item.activity.author}
+          provenance={provenance}
         />
       );
     case "update": {
@@ -93,6 +159,7 @@ function TimelinePost({
       const subjectUri = item.update.subjects[0] ?? recordUri;
       return (
         <Post
+          provenance={provenance}
           who={item.update.author}
           line={
             <>
@@ -114,9 +181,14 @@ function TimelinePost({
           body={<UpdateBody update={item.update} />}
           actions={
             <>
-              <PostLikeButton subject={item.update.uri} />
-              <PostRepostButton subject={item.update.uri} />
               <PostCommentButton subject={item.update.uri} />
+              <PostRepostButton subject={item.update.uri} />
+              <PostLikeButton subject={item.update.uri} />
+              <PostShareButton
+                path={item.on?.href ?? href}
+                title={item.update.title || item.on?.title || "Update"}
+                what="Update link"
+              />
             </>
           }
           footer={<PostCommentThread subject={item.update.uri} />}
@@ -126,6 +198,7 @@ function TimelinePost({
     case "attachment":
       return (
         <Post
+          provenance={provenance}
           who={item.attachment.author}
           line={
             <>
@@ -137,8 +210,13 @@ function TimelinePost({
           body={<AttachmentBody attachment={item.attachment} />}
           actions={
             <>
-              <PostLikeButton subject={item.attachment.uri} />
               <PostRepostButton subject={item.attachment.uri} />
+              <PostLikeButton subject={item.attachment.uri} />
+              <PostShareButton
+                path={item.on?.href ?? href}
+                title={item.attachment.title || item.on?.title || "Attachment"}
+                what="Link"
+              />
             </>
           }
         />
@@ -148,6 +226,7 @@ function TimelinePost({
       if (!first) return null;
       return (
         <Post
+          provenance={provenance}
           who={first}
           line={
             <>
@@ -159,8 +238,13 @@ function TimelinePost({
           body={<EvaluationBody evaluation={item.evaluation} />}
           actions={
             <>
-              <PostLikeButton subject={item.evaluation.uri} />
               <PostRepostButton subject={item.evaluation.uri} />
+              <PostLikeButton subject={item.evaluation.uri} />
+              <PostShareButton
+                path={item.on?.href ?? href}
+                title={item.on?.title ?? "Evaluation"}
+                what="Link"
+              />
             </>
           }
         />
@@ -169,6 +253,7 @@ function TimelinePost({
     case "measurement":
       return (
         <Post
+          provenance={provenance}
           who={item.measurement.author}
           line={
             <>
@@ -180,8 +265,13 @@ function TimelinePost({
           body={<MeasurementBody measurement={item.measurement} />}
           actions={
             <>
-              <PostLikeButton subject={item.measurement.uri} />
               <PostRepostButton subject={item.measurement.uri} />
+              <PostLikeButton subject={item.measurement.uri} />
+              <PostShareButton
+                path={item.on?.href ?? href}
+                title={item.on?.title ?? "Measurement"}
+                what="Link"
+              />
             </>
           }
         />
@@ -189,6 +279,7 @@ function TimelinePost({
     case "badge":
       return (
         <Post
+          provenance={provenance}
           who={item.badge.issuer}
           line={
             <>
@@ -217,6 +308,8 @@ function timelineLikeSubject(item: TimelineItem): string | null {
       return item.evaluation.uri;
     case "measurement":
       return item.measurement.uri;
+    case "gifts":
+      return item.row.count === 1 && item.row.key.startsWith("at://") ? item.row.key : null;
     default:
       return null;
   }
@@ -227,15 +320,12 @@ export async function RecordTimeline({
   owner,
   href,
   noun,
-  title,
   emptyless = false,
 }: {
   uri: string;
   owner: ActorCard;
   href: string;
   noun: TimelineNoun;
-  /** Record title, shown in the "Post an update" dialog when the viewer may post updates. */
-  title: string;
   /** Nothing at all when empty: the page already shows something (an activity's text). */
   emptyless?: boolean;
 }) {
@@ -263,7 +353,7 @@ export async function RecordTimeline({
       if (!canPostUpdate) return null;
       return (
         <div className="timeline-toolbar">
-          <PostUpdateButton repo={owner.did} subjectUri={uri} subjectTitle={title} />
+          <PostUpdateButton repo={owner.did} subjectUri={uri} />
         </div>
       );
     }
@@ -274,12 +364,7 @@ export async function RecordTimeline({
         description="Updates, evaluations, badges and gifts show here as they come in."
         action={
           canPostUpdate ? (
-            <PostUpdateButton
-              repo={owner.did}
-              subjectUri={uri}
-              subjectTitle={title}
-              variant="primary"
-            />
+            <PostUpdateButton repo={owner.did} subjectUri={uri} variant="primary" />
           ) : undefined
         }
       />
@@ -294,7 +379,9 @@ export async function RecordTimeline({
       ? [item.activity.uri]
       : item.kind === "update"
         ? [item.update.uri]
-        : [],
+        : item.kind === "gifts" && item.row.count === 1 && item.row.key.startsWith("at://")
+          ? [item.row.key]
+          : [],
   );
   const shown = items.slice(0, SHOWN);
   const rest = items.slice(SHOWN);
@@ -305,10 +392,10 @@ export async function RecordTimeline({
           <div className="stack">
             {canPostUpdate && (
               <div className="timeline-toolbar">
-                <PostUpdateButton repo={owner.did} subjectUri={uri} subjectTitle={title} />
+                <PostUpdateButton repo={owner.did} subjectUri={uri} />
               </div>
             )}
-            <ul className="post-feed">
+            <ul className="post-feed provenance-spine">
               {shown.map((item) => (
                 <TimelinePost
                   key={item.key}
@@ -325,7 +412,7 @@ export async function RecordTimeline({
               // A disclosure: opens without JavaScript, and its posts stay in the page for find.
               <details className="updates-more">
                 <summary>Show {rest.length} older</summary>
-                <ul className="post-feed">
+                <ul className="post-feed provenance-spine">
                   {rest.map((item) => (
                     <TimelinePost
                       key={item.key}

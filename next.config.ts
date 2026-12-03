@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   output: process.env.NEXT_STANDALONE === "1" ? "standalone" : undefined,
   cacheComponents: true,
   partialPrefetching: true,
+  // Counting all profiles on /welcome pages through the API until TECH-962 adds includeTotal.
+  staticPageGenerationTimeout: 180,
   // Public, indexed data (src/lib/hypercerts/queries.ts): revalidated on the
   // server every minute, dropped after an hour. The browser reuses it for five
   // minutes (stale): five minutes or more puts it in the shell every link
@@ -37,7 +39,16 @@ const nextConfig: NextConfig = {
       { source: "/settings/app-passwords", destination: "/settings", permanent: true },
       { source: "/settings/social-graph", destination: "/settings#social-graph", permanent: true },
       { source: "/settings/bluesky-sync", destination: "/settings#social-graph", permanent: true },
-      { source: "/:actor/settings/members", destination: "/:actor/settings", permanent: true },
+      {
+        source: "/:actor/settings/members",
+        destination: "/:actor/workspace/members",
+        permanent: true,
+      },
+      {
+        source: "/:actor/settings/activity",
+        destination: "/:actor/workspace/members/activity",
+        permanent: true,
+      },
       { source: "/:actor/settings/ownership", destination: "/:actor/settings", permanent: true },
       { source: "/:actor/settings/status", destination: "/:actor/settings", permanent: true },
       {
@@ -59,6 +70,26 @@ const nextConfig: NextConfig = {
       {
         source: "/:actor/workspace/projects/activities",
         destination: "/:actor/workspace/projects",
+        permanent: true,
+      },
+      {
+        source: "/:actor/workspace/badges/yours",
+        destination: "/:actor/workspace/badges/awarded",
+        permanent: true,
+      },
+      {
+        source: "/:actor/badges/awaiting",
+        destination: "/:actor/badges",
+        permanent: true,
+      },
+      {
+        source: "/:actor/badges/projects",
+        destination: "/:actor/badges",
+        permanent: true,
+      },
+      {
+        source: "/:actor/funding/confirmed",
+        destination: "/:actor/funding",
         permanent: true,
       },
       {

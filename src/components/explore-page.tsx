@@ -7,6 +7,8 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import {
+  ExploreFeaturedRow,
+  ExploreFeaturedRowSkeleton,
   ExploreGallerySkeleton,
   type ExploreItem,
   ExploreItems,
@@ -39,6 +41,7 @@ const NOUN: Record<ExploreKind, string> = {
 };
 
 const SECTION_ROWS = 5;
+const FEATURED_ROW_COUNT = 3;
 
 function emptyText(kind: ExploreKind, state: ExploreState) {
   if (state.query) return `No ${NOUN[kind]} match "${state.query}"`;
@@ -122,6 +125,18 @@ function TypeSection({ kind, state }: { kind: ExploreKind; state: ExploreState }
   );
 }
 
+async function FeaturedRow({ state }: { state: ExploreState }) {
+  const { items } = await exploreFeatured("projects", 0, FEATURED_ROW_COUNT);
+  if (items.length === 0) {
+    return (
+      <Text size="body-sm" tone="muted">
+        {emptyText("projects", state)}.
+      </Text>
+    );
+  }
+  return <ExploreFeaturedRow projects={items.slice(0, FEATURED_ROW_COUNT)} />;
+}
+
 async function AllSections({ searchParams }: { searchParams: SearchParams }) {
   const state = exploreFrom(await searchParams);
   return (
@@ -129,16 +144,12 @@ async function AllSections({ searchParams }: { searchParams: SearchParams }) {
       {!state.query && (
         <Section
           title="Featured"
-          description="Projects in Ma Earth Funding Round 3."
+          description="Projects in Ma Earth Funding Round 3."
           more="All featured"
           moreHref={exploreHref("projects", "?list=featured")}
         >
-          <Suspense fallback={<ExploreRowsSkeleton kind="projects" rows={SECTION_ROWS} />}>
-            <SectionRows
-              kind="projects"
-              state={{ ...state, featured: true }}
-              load={() => exploreFeatured("projects", 0, SECTION_ROWS)}
-            />
+          <Suspense fallback={<ExploreFeaturedRowSkeleton count={FEATURED_ROW_COUNT} />}>
+            <FeaturedRow state={{ ...state, featured: true }} />
           </Suspense>
         </Section>
       )}
@@ -152,7 +163,15 @@ async function AllSections({ searchParams }: { searchParams: SearchParams }) {
 function AllSectionsSkeleton() {
   return (
     <>
-      {(["Featured", "Projects", "Accounts"] as const).map((title) => (
+      <section className="explore-section" aria-hidden>
+        <div className="explore-section-head">
+          <Heading level={2} size="heading">
+            Featured
+          </Heading>
+        </div>
+        <ExploreFeaturedRowSkeleton count={FEATURED_ROW_COUNT} />
+      </section>
+      {(["Projects", "Accounts"] as const).map((title) => (
         <section key={title} className="explore-section" aria-hidden>
           <div className="explore-section-head">
             <Heading level={2} size="heading">

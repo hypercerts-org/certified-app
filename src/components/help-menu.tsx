@@ -14,10 +14,15 @@ const EXTERNAL_LINKS = [
 export function HelpMenu({ className }: { className: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <Popover kind="navigation" open={open} onOpenChange={setOpen}>
-      <PopoverTrigger className={className}>
-        <CircleHelp size={20} strokeWidth={1.5} aria-hidden />
-        Help
+    <Popover
+      kind="navigation"
+      open={open}
+      onOpenChange={setOpen}
+      className="sidebar-account-popover"
+    >
+      <PopoverTrigger className={className} data-tooltip="Help" aria-label="Help">
+        <CircleHelp size={18} strokeWidth={1.5} aria-hidden />
+        <span className="sidebar-item-label">Help</span>
       </PopoverTrigger>
       <PopoverContent label="Help" className="menu-panel">
         <ul className="menu-list">

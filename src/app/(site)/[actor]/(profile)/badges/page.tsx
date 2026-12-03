@@ -7,11 +7,11 @@ export function generateMetadata({ params }: PageProps<"/[actor]/badges">): Prom
   return profileTabMetadata(params, "Badges", "/badges");
 }
 
-/** The badges the account accepted. */
+/** The badges the account received (accepted and awaiting response). */
 export default function BadgesPage(props: PageProps<"/[actor]/badges">) {
   return (
-    <Suspense fallback={<ProfileBadgesSkeleton which="accepted" />}>
-      <ProfileBadges params={props.params} which="accepted" />
+    <Suspense fallback={<ProfileBadgesSkeleton which="received" />}>
+      <ProfileBadges params={props.params} which="received" />
     </Suspense>
   );
 }

@@ -171,7 +171,7 @@ export function RepostButton({
             className="post-like-button"
             aria-pressed={reposted}
             aria-label={label}
-            title={label}
+            data-tooltip={label}
             disabled={pending || hydrating}
             onClick={toggle}
           >
@@ -187,6 +187,7 @@ export function RepostButton({
               type="button"
               className="post-like-count"
               aria-label={repostsCountLabel}
+              data-tooltip={repostsCountLabel}
               onClick={() => setRepostsOpen(true)}
             >
               {countText}
@@ -214,7 +215,7 @@ export function RepostButton({
           disabled={pending || hydrating}
           onClick={toggle}
           aria-label={label}
-          title={label}
+          tooltip={label}
           className="header-like-toggle"
         >
           <Repeat2

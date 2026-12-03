@@ -48,7 +48,6 @@ export default function NetworkStatsView({ items }: { items: StatItem[] }) {
             <li key={item.key} className="lp-stats__cell">
               <span className="lp-stats__value" data-loading={!inView || item.value === null}>
                 <AnimatedCount value={inView ? item.value : null} delayMs={index * STAGGER_MS} />
-                {item.capped && inView && item.value !== null && "+"}
               </span>
               <span className="lp-stats__label">{item.label}</span>
             </li>

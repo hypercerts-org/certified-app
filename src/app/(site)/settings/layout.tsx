@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
 import { ProfileTabs, ProfileTabsSkeleton } from "@/components/route-tabs";
 import {
@@ -9,6 +9,7 @@ import {
 import { SettingsHashRedirect } from "@/components/settings/settings-hash-redirect";
 import { SettingsHeader, SettingsHeaderSkeleton } from "@/components/settings/settings-header";
 import { getActor } from "@/lib/hypercerts/queries";
+import { logError } from "@/lib/log";
 import { groupSettingsHref } from "@/lib/routes";
 import { signInHref } from "@/lib/validate";
 
@@ -34,7 +35,11 @@ const LEGACY_HASHES: Readonly<Record<string, string>> = {
 };
 
 async function PersonalSettingsHeader({ did }: { did: string }) {
-  const actor = await getActor(did).catch(() => null);
+  const actor = await getActor(did).catch((err) => {
+    unstable_rethrow(err);
+    logError("[settings/layout] actor lookup failed", err, { did });
+    return null;
+  });
   const handle = actor?.handle ?? null;
   const avatarActor = {
     did,

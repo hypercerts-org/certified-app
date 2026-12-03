@@ -1,19 +1,16 @@
 // Badges awarded to an account (queries.ts, getBadges) as rows with every
-// detail on its profile's Badges tab; badges awarded to a record (a project,
-// an activity) on its Badges tab; and an organization's projects' badges
-// as the projects' rows, each with its badge's tile at the end. A
-// badge shows as its issuer defined it (icon, title, type) and as awarded
-// (who, when, until when, the note). An expired badge stays, marked and
-// dimmed, after the ones in force.
+// detail on its profile's Badges tab; and badges awarded to a record (a
+// project, an activity) on its Badges tab. A badge shows as its issuer defined
+// it (icon, title, type) and as awarded (who, when, until when, the note). An
+// expired badge stays, marked and dimmed, after the ones in force.
 
-import { Badge, Button, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Badge, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { Award, ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
 import { identityOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
 import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
-import { ProjectRow, RecordRowSkeleton } from "@/components/records";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/route-tabs";
 import { formatCount } from "@/lib/format";
 import {
@@ -21,12 +18,9 @@ import {
   getBadges,
   getIssuedBadgeCount,
   getIssuedBadges,
-  getProjectBadgeCount,
-  getProjectBadges,
   getRecordBadges,
   getUnclaimedBadgeCount,
   type IssuedBadge,
-  type ProjectBadge,
 } from "@/lib/hypercerts/queries";
 import type { BadgeCard } from "@/lib/hypercerts/views";
 import { profileActor } from "@/lib/profile-route";
@@ -58,49 +52,10 @@ function Issuer({ badge }: { badge: BadgeCard }) {
   );
 }
 
-/** One badge as a tile: icon, title, and who issued it. */
-function BadgeTile({ badge }: { badge: BadgeCard }) {
-  return (
-    <span className="badge-tile" data-expired={badge.expired || undefined}>
-      <BadgeIcon badge={badge} />
-      <span className="badge-tile-text">
-        <IntentLink href={badgeHref(badge)} className="badge-title" dir="auto">
-          {badge.title}
-        </IntentLink>
-        <span className="badge-meta">
-          {badge.expired ? "Expired · " : ""}
-          <Issuer badge={badge} />
-        </span>
-      </span>
-    </span>
-  );
-}
-
-/** A record's badges (a project's, an activity's), as its Badges tab lists them. */
+/** Badges awarded to a record (a project or activity). */
 export async function RecordBadgeList({ uri }: { uri: string }) {
   // The tab shows only with badges; an old link can still land here.
   return <BadgeList badges={await getRecordBadges(uri)} empty="No badges yet" />;
-}
-
-/**
- * The badges an organization's projects received: each the project's row
- * (the whole row leads to the project), with the badge's tile at its end.
- */
-export function ProjectBadgeList({ badges }: { badges: ProjectBadge[] }) {
-  if (badges.length === 0) return <Empty icon={Award} title="No badges for projects yet" />;
-  return (
-    <ul className="list-items divided">
-      {badges.map((badge) => (
-        <li key={badge.uri} className="list-item">
-          <ProjectRow
-            project={badge.project}
-            className="project-badge-row"
-            end={<BadgeTile badge={badge} />}
-          />
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 /**
@@ -196,7 +151,7 @@ export function BadgeListSkeleton({ rows = 4 }: { rows?: number }) {
 const holdersLabel = (n: number) => `${formatCount(n)} ${n === 1 ? "holder" : "holders"}`;
 
 /** The badges an account defined, as rows: with their description. */
-export function IssuedBadgeList({
+function IssuedBadgeList({
   badges,
   actions,
   empty = "No badges issued yet",
@@ -237,19 +192,18 @@ export function IssuedBadgeList({
   );
 }
 
-type Which = "accepted" | "awaiting" | "projects" | "issued";
+type Which = "received" | "issued";
 
 const BADGE_TABS: Record<Which, { label: string; path: string }> = {
-  accepted: { label: "Accepted", path: "/badges" },
-  awaiting: { label: "Awaiting response", path: "/badges/awaiting" },
-  projects: { label: "For projects", path: "/badges/projects" },
+  received: { label: "Received", path: "/badges" },
   issued: { label: "Issued", path: "/badges/issued" },
 };
 
 /**
- * A profile's Badges tab, `which` of its lists: the badges the account
- * accepted, those awaiting its response, those its projects received, and
- * those it defined for others.
+ * A profile's Badges tab, `which` of its two lists:
+ * - Received: accepted badges (tagged "Accepted") and badges awaiting a
+ *   response (no tag), accepted first;
+ * - Issued: badges the account defined for others.
  */
 export async function ProfileBadges({
   params,
@@ -259,64 +213,37 @@ export async function ProfileBadges({
   which: Which;
 }) {
   const { actor, base } = await profileActor(params);
-  let acceptedBadges: BadgeCard[] = [];
-  let awaitingBadges: BadgeCard[] = [];
+  let receivedBadges: BadgeCard[] = [];
   let issuedBadges: IssuedBadge[] = [];
-  let projectBadges: ProjectBadge[] = [];
   let counts: Record<Which, number>;
   let more = false;
 
   if (which === "issued") {
-    const [acceptedCount, awaitingCount, issued, projectCount] = await Promise.all([
+    const [acceptedCount, awaitingCount, issued] = await Promise.all([
       getAcceptedBadgeCount(actor.did),
       getUnclaimedBadgeCount(actor.did),
       getIssuedBadges(actor.did),
-      getProjectBadgeCount(actor.did),
     ]);
     issuedBadges = issued.badges;
     more = issued.more;
     counts = {
-      accepted: acceptedCount,
-      awaiting: awaitingCount,
-      projects: projectCount,
+      received: acceptedCount + awaitingCount,
       issued: issued.badges.length,
     };
-  } else if (which === "projects") {
-    const [acceptedCount, awaitingCount, issuedCount, projects] = await Promise.all([
-      getAcceptedBadgeCount(actor.did),
-      getUnclaimedBadgeCount(actor.did),
-      getIssuedBadgeCount(actor.did),
-      getProjectBadges(actor.did),
-    ]);
-    projectBadges = projects.badges;
-    more = projects.more;
-    counts = {
-      accepted: acceptedCount,
-      awaiting: awaitingCount,
-      projects: projects.badges.length,
-      issued: issuedCount.count,
-    };
   } else {
-    const [received, issuedCount, projectCount] = await Promise.all([
+    const [received, issuedCount] = await Promise.all([
       getBadges(actor.did),
       getIssuedBadgeCount(actor.did),
-      getProjectBadgeCount(actor.did),
     ]);
-    acceptedBadges = received.accepted;
-    awaitingBadges = received.awaiting;
+    receivedBadges = [...received.accepted, ...received.awaiting];
     more = received.more;
     counts = {
-      accepted: received.accepted.length,
-      awaiting: received.awaiting.length,
-      projects: projectCount,
+      received: receivedBadges.length,
       issued: issuedCount.count,
     };
   }
 
-  // "For projects" only for an account whose projects hold a badge.
-  const shown = (Object.keys(BADGE_TABS) as Which[]).filter(
-    (key) => key !== "projects" || which === "projects" || counts.projects > 0,
-  );
+  const shown: Which[] = ["received", "issued"];
   return (
     <div className="profile-list-page">
       <ProfileTabs
@@ -330,26 +257,11 @@ export async function ProfileBadges({
       />
       {which === "issued" ? (
         <IssuedBadgeList badges={issuedBadges} />
-      ) : which === "projects" ? (
-        <ProjectBadgeList badges={projectBadges} />
       ) : (
         <BadgeList
-          badges={which === "accepted" ? acceptedBadges : awaitingBadges}
-          empty={which === "accepted" ? "No badges accepted yet" : "No badges awaiting a response"}
-          emptyDescription={
-            which === "accepted" && counts.awaiting > 0
-              ? counts.awaiting === 1
-                ? "1 badge is awaiting a response."
-                : `${formatCount(counts.awaiting)} badges are awaiting a response.`
-              : undefined
-          }
-          emptyAction={
-            which === "accepted" && counts.awaiting > 0 ? (
-              <Button href={`${base}/badges/awaiting`} variant="secondary" size="sm">
-                View awaiting badges
-              </Button>
-            ) : undefined
-          }
+          badges={receivedBadges}
+          empty="No badges received yet"
+          state={(badge) => (badge.status === "accepted" ? "Accepted" : null)}
         />
       )}
       {more && (
@@ -366,25 +278,10 @@ export function ProfileBadgesSkeleton({ which }: { which: Which }) {
   return (
     <div className="profile-list-page">
       <SegmentedLinksSkeleton
-        labels={(Object.keys(BADGE_TABS) as Which[])
-          .filter((key) => key !== "projects" || which === "projects")
-          .map((key) => BADGE_TABS[key].label)}
+        labels={(["received", "issued"] as Which[]).map((key) => BADGE_TABS[key].label)}
         current={BADGE_TABS[which].label}
       />
-      {which === "projects" ? <ProjectBadgeListSkeleton /> : <BadgeListSkeleton />}
-    </div>
-  );
-}
-
-/** Project badge rows on their way. */
-function ProjectBadgeListSkeleton({ rows = 4 }: { rows?: number }) {
-  return (
-    <div className="list-items divided" aria-hidden>
-      {skeletonSlots(rows).map((slot) => (
-        <div key={slot} className="list-item">
-          <RecordRowSkeleton />
-        </div>
-      ))}
+      <BadgeListSkeleton />
     </div>
   );
 }

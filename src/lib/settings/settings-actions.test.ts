@@ -24,6 +24,7 @@ import {
   compareSocialGraph,
   exportCertifiedFollowsToBluesky,
   importBlueskyFollows,
+  revalidateBlueskySync,
 } from "./bluesky-sync-actions";
 import { promotePersonalAccountToGroup } from "./group-import-action";
 
@@ -467,15 +468,38 @@ describe("bluesky sync actions", () => {
     expect(res).toEqual({
       ok: true,
       imported: 1,
-      failed: 1,
+      failed: 0,
+      unknown: 1,
       errors: [
         {
           subjectDid: carol,
           message: "Couldn't confirm whether this follow was imported. Reload to check.",
+          unknown: true,
         },
       ],
     });
     // Both the acting account and the followed subject's caches are expired.
+    expect(mocks.updateTag.mock.calls.flat()).toEqual([
+      `follows:${group}`,
+      `feed:${group}`,
+      `follows:${bob}`,
+      `feed:${bob}`,
+    ]);
+
+    // Streaming imports can defer tag invalidation and flush once at the end.
+    mocks.updateTag.mockClear();
+    mocks.isMember.mockResolvedValueOnce(true);
+    mocks.followAccount.mockResolvedValueOnce({ uri: "at://follow/2" });
+    expect(await importBlueskyFollows(group, [bob], { skipRevalidate: true })).toMatchObject({
+      ok: true,
+      imported: 1,
+      failed: 0,
+      unknown: 0,
+    });
+    expect(mocks.updateTag).not.toHaveBeenCalled();
+
+    mocks.isMember.mockResolvedValueOnce(true);
+    await revalidateBlueskySync(group, [bob, bob]);
     expect(mocks.updateTag.mock.calls.flat()).toEqual([
       `follows:${group}`,
       `feed:${group}`,
@@ -503,15 +527,18 @@ describe("bluesky sync actions", () => {
     expect(res).toEqual({
       ok: true,
       imported: 1,
-      failed: 2,
+      failed: 1,
+      unknown: 1,
       errors: [
         {
           subjectDid: carol,
           message: "Couldn't confirm whether this follow was added on Bluesky. Reload to check.",
+          unknown: true,
         },
         {
           subjectDid: dave,
           message: "Couldn't add this follow on Bluesky.",
+          unknown: false,
         },
       ],
     });

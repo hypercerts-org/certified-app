@@ -126,11 +126,13 @@ export async function compareSocialGraph(
 
 /**
  * Imports selected Bluesky follows into `repoDid`'s Certified graph using
- * `@hypercerts-org/sdk/social` (`followAccount`).
+ * `@hypercerts-org/sdk/social` (`followAccount`). Pass `{ skipRevalidate: true }`
+ * during 1-by-1 streaming loops and call `revalidateBlueskySync` once at the end.
  */
 export async function importBlueskyFollows(
   repoDid: string,
   subjectDids: string[],
+  options?: { skipRevalidate?: boolean },
 ): Promise<SocialGraphSyncBatchResult | ActionFailure> {
   if (typeof repoDid !== "string" || !isDid(repoDid) || !Array.isArray(subjectDids)) {
     return { ok: false, message: "Invalid sync request." };
@@ -139,7 +141,7 @@ export async function importBlueskyFollows(
     .filter((did): did is string => typeof did === "string" && isDid(did) && did !== repoDid)
     .slice(0, MAX_SYNC_BATCH);
   if (uniqueDids.length === 0) {
-    return { ok: true, imported: 0, failed: 0, errors: [] };
+    return { ok: true, imported: 0, failed: 0, unknown: 0, errors: [] };
   }
 
   try {
@@ -152,7 +154,8 @@ export async function importBlueskyFollows(
     const context = await sdkContext(session);
     const repoOpt = writeTo(session, repoDid);
     const importedDids: string[] = [];
-    const errors: { subjectDid: string; message: string }[] = [];
+    let unknownCount = 0;
+    const errors: { subjectDid: string; message: string; unknown?: boolean }[] = [];
 
     for (const subjectDid of uniqueDids) {
       try {
@@ -160,17 +163,19 @@ export async function importBlueskyFollows(
         importedDids.push(subjectDid);
       } catch (err) {
         const reason = writeFailure(err, "importBlueskyFollow");
+        const isUnknown = reason === "unknown";
+        if (isUnknown) unknownCount++;
         errors.push({
           subjectDid,
-          message:
-            reason === "unknown"
-              ? "Couldn't confirm whether this follow was imported. Reload to check."
-              : "Couldn't import this follow.",
+          unknown: isUnknown,
+          message: isUnknown
+            ? "Couldn't confirm whether this follow was imported. Reload to check."
+            : "Couldn't import this follow.",
         });
       }
     }
 
-    if (importedDids.length > 0) {
+    if (importedDids.length > 0 && !options?.skipRevalidate) {
       updateTag(tags.follows(repoDid));
       updateTag(tags.feed(repoDid));
       for (const subjectDid of importedDids) {
@@ -178,12 +183,37 @@ export async function importBlueskyFollows(
         updateTag(tags.feed(subjectDid));
       }
     }
-    return { ok: true, imported: importedDids.length, failed: errors.length, errors };
+    return {
+      ok: true,
+      imported: importedDids.length,
+      failed: errors.length - unknownCount,
+      unknown: unknownCount,
+      errors,
+    };
   } catch (err) {
     if (!(err instanceof SessionUnavailableError)) {
       logError("[settings] importBlueskyFollows failed", err, { repoDid });
     }
     return { ok: false, message: "Couldn't import follows right now. Please try again." };
+  }
+}
+
+/** Flushes follow and feed cache tags once after a multi-step Bluesky import finishes. */
+export async function revalidateBlueskySync(
+  repoDid: string,
+  importedDids: string[],
+): Promise<void> {
+  if (typeof repoDid !== "string" || !isDid(repoDid) || !Array.isArray(importedDids)) return;
+  const session = await getOAuthSession();
+  if (!session || !(await isMember(session, repoDid))) return;
+  updateTag(tags.follows(repoDid));
+  updateTag(tags.feed(repoDid));
+  const capped = [...new Set(importedDids)]
+    .filter((d) => typeof d === "string" && isDid(d))
+    .slice(0, 100);
+  for (const subjectDid of capped) {
+    updateTag(tags.follows(subjectDid));
+    updateTag(tags.feed(subjectDid));
   }
 }
 
@@ -205,31 +235,40 @@ export async function exportCertifiedFollowsToBluesky(
       .filter((did): did is string => typeof did === "string" && isDid(did) && did !== session.did)
       .slice(0, MAX_SYNC_BATCH);
     if (uniqueDids.length === 0) {
-      return { ok: true, imported: 0, failed: 0, errors: [] };
+      return { ok: true, imported: 0, failed: 0, unknown: 0, errors: [] };
     }
 
     let imported = 0;
-    const errors: { subjectDid: string; message: string }[] = [];
+    let unknownCount = 0;
+    const errors: { subjectDid: string; message: string; unknown?: boolean }[] = [];
 
     for (const subjectDid of uniqueDids) {
       try {
         await createBlueskyFollow(session, subjectDid as l.DidString);
         imported++;
       } catch (err) {
-        const unknown =
+        const isUnknown =
           (err instanceof WriteError && err.reason === "unknown") ||
           (!(err instanceof WriteError) && !(err instanceof XrpcResponseError));
+        if (isUnknown) unknownCount++;
         logError("[settings] exportCertifiedFollow failed", err, { subjectDid });
         errors.push({
           subjectDid,
-          message: unknown
+          unknown: isUnknown,
+          message: isUnknown
             ? "Couldn't confirm whether this follow was added on Bluesky. Reload to check."
             : "Couldn't add this follow on Bluesky.",
         });
       }
     }
 
-    return { ok: true, imported, failed: errors.length, errors };
+    return {
+      ok: true,
+      imported,
+      failed: errors.length - unknownCount,
+      unknown: unknownCount,
+      errors,
+    };
   } catch (err) {
     if (!(err instanceof SessionUnavailableError)) {
       logError("[settings] exportCertifiedFollowsToBluesky failed", err);

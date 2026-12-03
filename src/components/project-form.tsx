@@ -80,6 +80,8 @@ export type ProjectEditing = {
   initial: ProjectDraft;
   /** The description is in another app's format, kept as stored. */
   keptDescription: boolean;
+  /** Plain-text preview of a kept rich-text description, when readable. */
+  keptDescriptionPreview?: string | null;
 };
 
 /** One of the account's activities, as the picker lists it. */
@@ -108,11 +110,13 @@ export function ProjectForm({
   editing?: ProjectEditing;
 }) {
   const rkey = editing?.uri.split("/")[4] ?? "";
+  const [convertingDescription, setConvertingDescription] = useState(false);
+  const keptDescription = Boolean(editing?.keptDescription) && !convertingDescription;
   const { form, formProps, failure } = useRecordForm({
     defaultValues: editing ? { ...editing.initial, newActivities: [] } : EMPTY,
     publish: (values) =>
       editing
-        ? updateProject(repo, rkey, editing.cid, values, editing.keptDescription)
+        ? updateProject(repo, rkey, editing.cid, values, keptDescription)
         : publishProject(repo, values),
     labelOf,
     lost: editing
@@ -182,9 +186,28 @@ export function ProjectForm({
               )}
             </form.AppField>
 
-            {editing?.keptDescription ? (
+            {keptDescription ? (
               <KeptField label="Description">
-                Written in another app's format, so it can't be changed here. It stays as it is.
+                {editing?.keptDescriptionPreview && (
+                  <div className="record-form-kept-preview">{editing.keptDescriptionPreview}</div>
+                )}
+                <span>
+                  Saved in rich-text format from another editor. It stays as it is unless you
+                  convert it to plain text.
+                </span>
+                <div className="record-form-row-actions">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      form.setFieldValue("description", editing?.keptDescriptionPreview ?? "");
+                      setConvertingDescription(true);
+                    }}
+                  >
+                    Edit as plain text
+                  </Button>
+                </div>
               </KeptField>
             ) : (
               <form.AppField
@@ -203,87 +226,87 @@ export function ProjectForm({
               </form.AppField>
             )}
 
-            {!editing && (
-              <form.AppField name="activities">
-                {(chosenField) => (
-                  <form.AppField name="newActivities" mode="array">
-                    {(addedField) => {
-                      const added = addedField.state.value ?? [];
-                      const total = chosenField.state.value.length + added.length;
-                      return (
-                        <section
-                          className="record-form-section"
-                          aria-labelledby="activities-heading"
-                        >
-                          <div className="section-heading">
-                            <Heading level={2} size="heading" id="activities-heading">
-                              Activities
-                              {total > 0 && <span className="profile-section-count"> {total}</span>}
-                            </Heading>
-                            <Text tone="muted">
-                              {total > 0
+            <form.AppField name="activities">
+              {(chosenField) => (
+                <form.AppField name="newActivities" mode="array">
+                  {(addedField) => {
+                    const added = editing ? [] : (addedField.state.value ?? []);
+                    const total = chosenField.state.value.length + added.length;
+                    if (editing && activities.length === 0) return null;
+                    return (
+                      <section className="record-form-section" aria-labelledby="activities-heading">
+                        <div className="section-heading">
+                          <Heading level={2} size="heading" id="activities-heading">
+                            Activities
+                            {total > 0 && <span className="profile-section-count"> {total}</span>}
+                          </Heading>
+                          <Text tone="muted">
+                            {editing
+                              ? "Choose which of this account's activities belong in this project."
+                              : total > 0
                                 ? "Only the activities below will be included — no separate default activity will be created."
                                 : "Add activities below or pick existing ones. With none added, one activity is created automatically from the project."}
-                            </Text>
-                          </div>
+                          </Text>
+                        </div>
 
-                          {added.length > 0 && (
-                            <ul className="new-activity-rows divided">
-                              {added.map((_, i) => (
-                                // Rows have no identity of their own until filled in.
-                                // biome-ignore lint/suspicious/noArrayIndexKey: TanStack Form addresses array rows by index
-                                <li key={i} className="new-activity-row">
-                                  <div className="new-activity-fields">
-                                    <form.AppField
-                                      name={`newActivities[${i}].title`}
-                                      validators={{
-                                        onDynamic: ({ value }) =>
-                                          titleProblem(value ?? "", checkActivityField.title),
-                                      }}
-                                    >
-                                      {(field) => (
-                                        <field.TextField
-                                          label="Activity title"
-                                          limit={activityTitleLimit}
-                                        />
-                                      )}
-                                    </form.AppField>
-                                    <form.AppField
-                                      name={`newActivities[${i}].shortDescription`}
-                                      validators={{
-                                        onDynamic: ({ value }) => {
-                                          const trimmed = (value ?? "").trim();
-                                          return trimmed
-                                            ? checkActivityField.shortDescription({
-                                                value: trimmed,
-                                              })
-                                            : "Add a short description for this activity.";
-                                        },
-                                      }}
-                                    >
-                                      {(field) => (
-                                        <field.TextField
-                                          label="Short description"
-                                          rows={2}
-                                          limit={activitySummaryLimit}
-                                        />
-                                      )}
-                                    </form.AppField>
-                                  </div>
-                                  <div className="contributor-remove">
-                                    <Button
-                                      variant="ghost"
-                                      size="icon"
-                                      aria-label={`Remove activity ${i + 1}`}
-                                      onClick={() => addedField.removeValue(i)}
-                                    >
-                                      <Trash2 size={16} aria-hidden />
-                                    </Button>
-                                  </div>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
+                        {!editing && added.length > 0 && (
+                          <ul className="new-activity-rows divided">
+                            {added.map((_, i) => (
+                              // Rows have no identity of their own until filled in.
+                              // biome-ignore lint/suspicious/noArrayIndexKey: TanStack Form addresses array rows by index
+                              <li key={i} className="new-activity-row">
+                                <div className="new-activity-fields">
+                                  <form.AppField
+                                    name={`newActivities[${i}].title`}
+                                    validators={{
+                                      onDynamic: ({ value }) =>
+                                        titleProblem(value ?? "", checkActivityField.title),
+                                    }}
+                                  >
+                                    {(field) => (
+                                      <field.TextField
+                                        label="Activity title"
+                                        limit={activityTitleLimit}
+                                      />
+                                    )}
+                                  </form.AppField>
+                                  <form.AppField
+                                    name={`newActivities[${i}].shortDescription`}
+                                    validators={{
+                                      onDynamic: ({ value }) => {
+                                        const trimmed = (value ?? "").trim();
+                                        return trimmed
+                                          ? checkActivityField.shortDescription({
+                                              value: trimmed,
+                                            })
+                                          : "Add a short description for this activity.";
+                                      },
+                                    }}
+                                  >
+                                    {(field) => (
+                                      <field.TextField
+                                        label="Short description"
+                                        rows={2}
+                                        limit={activitySummaryLimit}
+                                      />
+                                    )}
+                                  </form.AppField>
+                                </div>
+                                <div className="contributor-remove">
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label={`Remove activity ${i + 1}`}
+                                    onClick={() => addedField.removeValue(i)}
+                                  >
+                                    <Trash2 size={16} aria-hidden />
+                                  </Button>
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {!editing && (
                           <div className="record-form-row-actions">
                             <Button
                               variant="secondary"
@@ -294,22 +317,20 @@ export function ProjectForm({
                               Add activity
                             </Button>
                           </div>
+                        )}
 
-                          <ActivityPicker
-                            choices={activities}
-                            chosen={chosenField.state.value}
-                            onChange={(next) => chosenField.handleChange(next)}
-                            error={
-                              chosenField.state.meta.errors.find(Boolean) as string | undefined
-                            }
-                          />
-                        </section>
-                      );
-                    }}
-                  </form.AppField>
-                )}
-              </form.AppField>
-            )}
+                        <ActivityPicker
+                          choices={activities}
+                          chosen={chosenField.state.value}
+                          onChange={(next) => chosenField.handleChange(next)}
+                          error={chosenField.state.meta.errors.find(Boolean) as string | undefined}
+                        />
+                      </section>
+                    );
+                  }}
+                </form.AppField>
+              )}
+            </form.AppField>
           </div>
 
           <aside className="record-form-details" aria-label="Details">

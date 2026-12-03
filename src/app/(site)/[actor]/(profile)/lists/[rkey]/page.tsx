@@ -1,9 +1,8 @@
 import { Heading, Text } from "@hypercerts-org/ui-react";
-import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { IntentLink } from "@/components/intent-link";
+import { BackLink } from "@/components/back-link";
 import { ListItemList } from "@/components/list-item-list";
 import { ListItemsSkeleton } from "@/components/list-items";
 import { nameOf } from "@/lib/format";
@@ -42,15 +41,11 @@ async function Content({ params }: Pick<PageProps<"/[actor]/lists/[rkey]">, "par
   const first = await getListItems(list);
   return (
     <div className="profile-list-page">
-      <div className="list-head">
-        <IntentLink href={`${base}/lists`} className="list-back" aria-label="All lists">
-          <ArrowLeft size={18} aria-hidden />
-        </IntentLink>
-        <Heading level={2} size="heading">
-          <span dir="auto">{list.title}</span>
-          <span className="profile-section-count"> {list.itemCount}</span>
-        </Heading>
-      </div>
+      <BackLink fallbackHref={`${base}/lists`} />
+      <Heading level={2} size="heading">
+        <span dir="auto">{list.title}</span>
+        <span className="profile-section-count"> {list.itemCount}</span>
+      </Heading>
       {(list.description ?? list.summary) && (
         <Text className="prewrap" dir="auto">
           {list.description ?? list.summary}

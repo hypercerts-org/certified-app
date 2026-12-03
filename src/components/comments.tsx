@@ -174,7 +174,7 @@ export function PostCommentButton({ subject }: { subject: string }) {
       className="post-like-button"
       aria-expanded={open}
       aria-label={countText ? `${label} (${countText})` : label}
-      title={label}
+      data-tooltip={label}
       onClick={() => ctx?.toggle(subject)}
     >
       <MessageCircle size={15} strokeWidth={1.75} aria-hidden />

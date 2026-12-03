@@ -21,7 +21,6 @@ export {
   badgeAwardIndexed,
   badgeDefinitionIndexed,
   getAcceptedBadgeCount,
-  getAwardedBadgeCount,
   getAwardedBadges,
   getBadge,
   getBadgeHolderCount,
@@ -30,18 +29,16 @@ export {
   getIssuedBadgeCount,
   getIssuedBadges,
   getIssuerBadgesForSubject,
-  getProjectBadgeCount,
-  getProjectBadges,
   getRecordBadgeCount,
   getRecordBadges,
   getRejectedBadgeCount,
   getRejectedBadges,
   getUnclaimedBadgeCount,
+  getWorkspaceAwardedBadgeCount,
   getYourBadgeCount,
   getYourBadges,
   type IssuedBadge,
   listBadgeHolders,
-  type ProjectBadge,
 } from "./badges";
 export { getCommentCounts, listComments } from "./comments";
 export {

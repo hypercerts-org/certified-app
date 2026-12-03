@@ -58,7 +58,7 @@ export default async function ExploreProfiles() {
             Explore the network <LpArrow />
           </Link>
         </header>
-        <div className="lp-split__body">
+        <div className="lp-split__body lp-explore__panel">
           {profiles.map(({ featured, actor }) => {
             // The account as indexed, named as we feature it until it has a profile name.
             const account = {

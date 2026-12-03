@@ -9,6 +9,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { AuthorLink } from "@/components/author-link";
+import { BackLink } from "@/components/back-link";
 import { BadgeHolderList } from "@/components/badge-holders";
 import { BadgeIcon } from "@/components/badges";
 import { PageTitle } from "@/components/page-title";
@@ -22,6 +23,7 @@ import {
   listBadgeHolders,
 } from "@/lib/hypercerts/queries";
 import type { BadgeDetail } from "@/lib/hypercerts/views";
+import { actorHref } from "@/lib/routes";
 import { isRkey, safeDecode } from "@/lib/validate";
 
 export type BadgeParams = Promise<{ actor: string; rkey: string }>;
@@ -50,7 +52,18 @@ export async function BadgePage({ params, which }: { params: BadgeParams; which:
   const { badge, base } = await badgeFrom(params);
   return (
     <>
+      <BackLink fallbackHref={`${actorHref(badge.issuer)}/badges`} />
       <header className="badge-hero">
+        <div className="badge-hero-art" aria-hidden="true">
+          {/* biome-ignore lint/performance/noImgElement: static decorative SVG */}
+          <img
+            src="/assets/guilloche_01.svg"
+            alt=""
+            decoding="async"
+            fetchPriority="low"
+            className="guilloche-plate-img"
+          />
+        </div>
         <BadgeIcon badge={badge} large />
         <div className="stack">
           <Eyebrow>{badge.type ?? "Badge"}</Eyebrow>

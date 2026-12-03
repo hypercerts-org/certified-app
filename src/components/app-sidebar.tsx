@@ -1,9 +1,11 @@
 import { Skeleton } from "@hypercerts-org/ui-react";
+import { User } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { FeedbackButton } from "@/components/feedback-dialog";
 import { HelpMenu } from "@/components/help-menu";
 import { SidebarGroup, SidebarRows } from "@/components/sidebar-nav";
+import { SignInButton } from "@/components/sign-in-button";
 import { getAccount, getNavigationIdentity, SignedIn } from "@/components/site-header";
 import { SidebarAccountMenu } from "@/components/site-nav";
 import { SidebarSearch } from "@/components/site-search";
@@ -15,14 +17,28 @@ import { Wordmark } from "@/components/wordmark";
 // Everything that is the same for everyone (the search, Network, Ecosystem,
 // Help) renders at once, in the cached shell. Only what depends on who is
 // signed in streams in, each piece on its own: the account control, the
-// Workspace group (Overview, Projects, [Members for groups], Profile, Settings), and
-// Feed. Signed out, they render nothing; signed in, they take their place.
+// Workspace group (Overview, Projects, [Members/Groups], Recognition, Profile),
+// Settings in the footer, and Feed. Signed out, they render nothing; signed in, they take their place.
 export function AppSidebar() {
   return (
     <header className="app-sidebar">
-      <Link href="/" className="sidebar-brand" aria-label="Certified.app home">
-        <Wordmark variant="certified-app" faded height={18} decorative />
-      </Link>
+      <div className="sidebar-top">
+        <Link
+          href="/"
+          className="sidebar-brand"
+          aria-label="Certified.app home"
+          data-tooltip="Certified.app"
+        >
+          <Wordmark
+            variant="certified-app"
+            faded
+            height={18}
+            decorative
+            className="sidebar-wordmark-full"
+          />
+          <Wordmark variant="mark" height={22} decorative className="sidebar-wordmark-mark" />
+        </Link>
+      </div>
       <Suspense fallback={null}>
         <AccountSlot />
       </Suspense>
@@ -58,9 +74,27 @@ export function AppSidebar() {
   );
 }
 
-/** Signed in, the account control (signed out, Sign in is at the page's top right). */
+/** Signed in, the account control; signed out, Sign in in the same slot. */
 async function AccountSlot() {
-  if (!(await getNavigationIdentity())) return null;
+  if (!(await getNavigationIdentity())) {
+    return (
+      <div className="sidebar-account-slot">
+        <SignInButton
+          buttonClassName="sidebar-account sidebar-sign-in"
+          ariaLabel="Sign in"
+          tooltip="Sign in"
+        >
+          <span className="sidebar-account-avatar sidebar-sign-in-avatar" aria-hidden>
+            <User size={16} strokeWidth={1.75} />
+          </span>
+          <span className="sidebar-account-text">
+            <span className="sidebar-account-name">Sign in</span>
+            <span className="sidebar-account-handle">Access your workspace</span>
+          </span>
+        </SignInButton>
+      </div>
+    );
+  }
   return (
     <div className="sidebar-account-slot">
       <Suspense fallback={<AccountControlSkeleton />}>

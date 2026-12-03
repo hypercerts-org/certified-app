@@ -4,13 +4,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   apiCall: vi.fn(),
   actorCards: vi.fn(),
+  getActorCards: vi.fn(),
   withHandles: vi.fn(),
   resolveRecordTitles: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ cacheTag: vi.fn() }));
-vi.mock("./actors", () => ({ actorCards: mocks.actorCards }));
+vi.mock("./actors", () => ({
+  actorCards: mocks.actorCards,
+  getActorCards: mocks.getActorCards,
+}));
 vi.mock("./work", () => ({ resolveRecordTitles: mocks.resolveRecordTitles }));
 vi.mock("./client", () => ({
   api: { call: mocks.apiCall },
@@ -37,6 +41,7 @@ const activityUri = `at://${userDid}/org.hypercerts.claim.activity/act1`;
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.actorCards.mockResolvedValue(new Map());
+  mocks.getActorCards.mockResolvedValue([]);
   mocks.withHandles.mockImplementation(async (actors: unknown[]) => actors);
   mocks.resolveRecordTitles.mockResolvedValue(new Map());
 });
@@ -270,32 +275,24 @@ describe("getWorkspaceTrail", () => {
 describe("getCombinedWorkspaceTrail", () => {
   it("merges user and group activity newest-first and attributes every entry to who did it", async () => {
     const groupDid = "did:plc:group1111111111111111111";
-    mocks.actorCards.mockResolvedValue(
-      new Map([
-        [
-          userDid,
-          {
-            did: userDid,
-            handle: "alice.org",
-            displayName: "Alice",
-            description: null,
-            avatarUrl: null,
-            isOrganization: false,
-          },
-        ],
-        [
-          groupDid,
-          {
-            did: groupDid,
-            handle: "forest.org",
-            displayName: "Forest Group",
-            description: null,
-            avatarUrl: null,
-            isOrganization: true,
-          },
-        ],
-      ]),
-    );
+    mocks.getActorCards.mockResolvedValue([
+      {
+        did: userDid,
+        handle: "alice.org",
+        displayName: "Alice",
+        description: null,
+        avatarUrl: null,
+        isOrganization: false,
+      },
+      {
+        did: groupDid,
+        handle: "forest.org",
+        displayName: "Forest Group",
+        description: null,
+        avatarUrl: null,
+        isOrganization: true,
+      },
+    ]);
 
     mocks.apiCall.mockImplementation(async (endpoint: unknown, params: Record<string, unknown>) => {
       const author = (params.authors as string[] | undefined)?.[0];

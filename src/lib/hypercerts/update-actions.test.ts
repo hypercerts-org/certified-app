@@ -7,7 +7,6 @@ const mocks = vi.hoisted(() => ({
   createAttachment: vi.fn(),
   uploadBlob: vi.fn(),
   editableRepository: vi.fn(),
-  getAttachmentForEditing: vi.fn(),
   updateAttachmentRecord: vi.fn(),
   deleteAttachmentRecord: vi.fn(),
   attachmentIndexed: vi.fn(),
@@ -36,7 +35,6 @@ vi.mock("@/lib/hypercerts/writes", async (importOriginal) => {
   return {
     WriteError: actual.WriteError,
     editableRepository: mocks.editableRepository,
-    getAttachmentForEditing: mocks.getAttachmentForEditing,
     updateAttachmentRecord: mocks.updateAttachmentRecord,
     deleteAttachmentRecord: mocks.deleteAttachmentRecord,
   };
@@ -44,7 +42,7 @@ vi.mock("@/lib/hypercerts/writes", async (importOriginal) => {
 vi.mock("@/lib/hypercerts/index-wait", () => ({ waitForIndex: mocks.waitForIndex }));
 
 import { WriteError } from "@/lib/hypercerts/writes";
-import { deleteUpdate, loadUpdateForEditing, publishUpdate, saveUpdate } from "./update-actions";
+import { deleteUpdate, publishUpdate, saveUpdate } from "./update-actions";
 
 const USER = "did:plc:user11111111111111111111";
 const ORG = "did:plc:org222222222222222222222";
@@ -132,13 +130,6 @@ describe("update-actions", () => {
 
     const res = await saveUpdate(fd);
     expect(res).toMatchObject({ ok: false, reason: "conflict" });
-  });
-
-  it("loads an update for editing only when editableRepository authorizes the caller", async () => {
-    mocks.editableRepository.mockResolvedValue(null);
-    const res = await loadUpdateForEditing({ repo: ORG, rkey: "3k2u" });
-    expect(res).toMatchObject({ ok: false, reason: "forbidden" });
-    expect(mocks.getAttachmentForEditing).not.toHaveBeenCalled();
   });
 
   it("deletes an update and expires cache tags", async () => {

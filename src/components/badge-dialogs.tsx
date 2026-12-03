@@ -1,48 +1,29 @@
 "use client";
 
-// Workspace → Badges interactive controls: accepting/rejecting received badges,
-// creating a badge (a definition, with optional icon upload), and awarding one
-// of the account's badges to an account or record. Creating opens Your
-// badges, and awarding opens Awarded, where the result shows.
+// Workspace → Badges interactive controls: accepting/rejecting received badges
+// and awarding one of the account's badges to an account or record. Badge
+// creation lives on its own page (`badge-form.tsx`).
 
 import {
   Button,
   CharacterCount,
   DatePicker,
   Field,
-  FileDropzone,
-  formatFileSize,
   fromISODate,
   Input,
-  SegmentedControl,
-  Select,
-  Text,
   Textarea,
   toISODate,
 } from "@hypercerts-org/ui-react";
-import { Award, Plus, X } from "lucide-react";
+import { Award, Check, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { FormDialog } from "@/components/action-dialogs";
 import { ActorPicker } from "@/components/actor-picker";
-import { ROW_ACTION, SECTION_ACTION } from "@/lib/button-roles";
+import { ROW_ACTION } from "@/lib/button-roles";
 import * as badgeActions from "@/lib/hypercerts/badge-actions";
-import { workspaceHref } from "@/lib/routes";
 
-const BADGE_TYPES = [
-  { value: "certification", label: "Certification" },
-  { value: "verification", label: "Verification" },
-  { value: "recognition", label: "Recognition" },
-  { value: "participation", label: "Participation" },
-  { value: "affiliation", label: "Affiliation" },
-  { value: "endorsement", label: "Endorsement" },
-  { value: "custom", label: "Other…" },
-] as const;
-
-const MAX_ICON_BYTES = 1_048_576;
-
-/** Accept / Reject buttons on a received badge row in Workspace → Badges. */
+/** Accept / Reject buttons and clear state indicator on a received badge row. */
 export function BadgeResponseButtons({
   repo,
   awardUri,
@@ -54,6 +35,7 @@ export function BadgeResponseButtons({
   badgeUri: string;
   kind: "awaiting" | "accepted" | "rejected";
 }) {
+  const router = useRouter();
   const [acting, setActing] = useState<"accepted" | "rejected" | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -72,26 +54,31 @@ export function BadgeResponseButtons({
           toast.error(result.message);
           return;
         }
-        toast(response === "accepted" ? "Badge accepted" : "Badge rejected");
+        toast(
+          response === "accepted"
+            ? "Badge accepted — shown on your profile"
+            : "Badge rejected — hidden from your profile",
+        );
+        router.refresh();
       } finally {
         setActing(null);
       }
     });
   };
 
-  return (
-    <>
-      {kind !== "accepted" && (
+  if (kind === "awaiting") {
+    return (
+      <>
         <Button
-          {...ROW_ACTION}
+          variant="primary"
+          size="sm"
           loading={pending && acting === "accepted"}
           disabled={pending}
           onClick={() => respond("accepted")}
         >
+          <Check size={14} aria-hidden />
           Accept
         </Button>
-      )}
-      {kind !== "rejected" && (
         <Button
           {...ROW_ACTION}
           loading={pending && acting === "rejected"}
@@ -100,203 +87,45 @@ export function BadgeResponseButtons({
         >
           Reject
         </Button>
-      )}
-    </>
-  );
-}
+      </>
+    );
+  }
 
-/** "Create badge": creates an `app.certified.badge.definition` via the Hypercerts SDK. */
-export function NewBadgeDialog({ repo }: { repo: string }) {
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [title, setTitle] = useState("");
-  const [preset, setPreset] = useState<string>("certification");
-  const [customType, setCustomType] = useState("");
-  const [description, setDescription] = useState("");
-  const [issuerPolicy, setIssuerPolicy] = useState<"self" | "anyone">("self");
-  const [icon, setIcon] = useState<File | null>(null);
-  const [iconError, setIconError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  const reset = () => {
-    setTitle("");
-    setPreset("certification");
-    setCustomType("");
-    setDescription("");
-    setIssuerPolicy("self");
-    setIcon(null);
-    setIconError(null);
-    setError(null);
-  };
-
-  const submit = async () => {
-    if (submitting) return;
-    const badgeType = preset === "custom" ? customType.trim() : preset;
-    if (!title.trim()) {
-      setError("Add a title for the badge.");
-      return;
-    }
-    if (!badgeType) {
-      setError("Enter a badge type.");
-      return;
-    }
-    setSubmitting(true);
-    setError(null);
-    try {
-      const data = new FormData();
-      data.set("title", title.trim());
-      data.set("badgeType", badgeType);
-      if (description.trim()) data.set("description", description.trim());
-      data.set("issuerPolicy", issuerPolicy);
-      if (icon) data.set("icon", icon);
-
-      const result = await badgeActions.createBadge(repo, data).catch(() => ({
-        ok: false as const,
-        message: "We couldn't confirm whether the badge was created. Reload to check.",
-      }));
-      if (!result.ok) {
-        setError(result.message);
-        return;
-      }
-      setOpen(false);
-      reset();
-      toast("Badge created");
-      router.push(`${workspaceHref(repo)}/badges/yours`);
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  if (kind === "accepted") {
+    return (
+      <div className="badge-response-resolved">
+        <span className="badge-response-state" data-status="accepted">
+          <Check size={14} aria-hidden />
+          Accepted
+        </span>
+        <Button
+          variant="ghost"
+          size="sm"
+          loading={pending && acting === "rejected"}
+          disabled={pending}
+          onClick={() => respond("rejected")}
+        >
+          Reject
+        </Button>
+      </div>
+    );
+  }
 
   return (
-    <>
+    <div className="badge-response-resolved">
+      <span className="badge-response-state" data-status="rejected">
+        <X size={14} aria-hidden />
+        Rejected
+      </span>
       <Button
-        {...SECTION_ACTION}
-        onClick={() => {
-          setError(null);
-          setIconError(null);
-          setOpen(true);
-        }}
+        {...ROW_ACTION}
+        loading={pending && acting === "accepted"}
+        disabled={pending}
+        onClick={() => respond("accepted")}
       >
-        <Plus size={16} aria-hidden />
-        Create badge
+        Accept
       </Button>
-      <FormDialog
-        open={open}
-        onClose={() => setOpen(false)}
-        title="Create badge"
-        description="A badge you can award to accounts, projects, or activities. Each recipient chooses whether to accept it."
-        submitLabel="Create badge"
-        submitting={submitting}
-        error={error}
-        onSubmit={() => void submit()}
-      >
-        <Field label="Title">
-          {(field) => (
-            <Input
-              {...field}
-              value={title}
-              onChange={(e) => setTitle(e.currentTarget.value)}
-              placeholder="e.g. Verified Steward"
-              maxLength={256}
-              required
-            />
-          )}
-        </Field>
-        <Field label="Type">
-          {(field) => (
-            <Select {...field} value={preset} onChange={(e) => setPreset(e.currentTarget.value)}>
-              {BADGE_TYPES.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        {preset === "custom" && (
-          <Field label="Custom type">
-            {(field) => (
-              <Input
-                {...field}
-                value={customType}
-                onChange={(e) => setCustomType(e.currentTarget.value)}
-                placeholder="e.g. grantee"
-                maxLength={100}
-                required
-              />
-            )}
-          </Field>
-        )}
-        <Field label="Description" description="Optional. What earning this badge represents.">
-          {(field) => (
-            <>
-              <Textarea
-                {...field}
-                value={description}
-                onChange={(e) => setDescription(e.currentTarget.value)}
-                rows={3}
-              />
-              <CharacterCount value={description} max={500} />
-            </>
-          )}
-        </Field>
-        <Field
-          label="Icon"
-          description="Optional. PNG, JPEG, WebP, or SVG up to 1 MB."
-          error={iconError ?? undefined}
-        >
-          {() =>
-            icon ? (
-              <div className="manage-list-bar">
-                <Text size="body-sm">
-                  {icon.name} ({formatFileSize(icon.size)})
-                </Text>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setIcon(null);
-                    setIconError(null);
-                  }}
-                >
-                  <X size={16} aria-hidden />
-                  Remove
-                </Button>
-              </div>
-            ) : (
-              <FileDropzone
-                accept="image/png,image/jpeg,image/webp"
-                maxSize={MAX_ICON_BYTES}
-                label="Choose an icon or drop one here"
-                hint="PNG, JPEG, or WebP · up to 1 MB"
-                onSelect={(files) => {
-                  setIconError(null);
-                  setIcon(files[0] ?? null);
-                }}
-                onReject={(rejections) => {
-                  const reason = rejections[0]?.reason;
-                  setIconError(
-                    reason === "size"
-                      ? "Icon must be 1 MB or smaller."
-                      : "Icon must be a PNG, JPEG, or WebP image.",
-                  );
-                }}
-              />
-            )
-          }
-        </Field>
-        <SegmentedControl
-          label="Who can award this badge"
-          options={[
-            { value: "self", label: "Only this account" },
-            { value: "anyone", label: "Anyone" },
-          ]}
-          value={issuerPolicy}
-          onChange={(next) => setIssuerPolicy(next as "self" | "anyone")}
-        />
-      </FormDialog>
-    </>
+    </div>
   );
 }
 
@@ -355,7 +184,7 @@ export function AwardBadgeDialog({
       setOpen(false);
       reset();
       toast(`Awarded "${badgeTitle}"`);
-      router.push(`${workspaceHref(repo)}/badges/awarded`);
+      router.refresh();
     } finally {
       setSubmitting(false);
     }

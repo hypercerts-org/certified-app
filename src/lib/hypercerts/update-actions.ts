@@ -18,9 +18,7 @@ import { attachmentIndexed, getIndexedAttachmentCid } from "@/lib/hypercerts/que
 import { sdkContext, type WriteFailure, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import {
   deleteAttachmentRecord,
-  type EditableUpdate,
   editableRepository,
-  getAttachmentForEditing,
   updateAttachmentRecord,
   WriteError,
 } from "@/lib/hypercerts/writes";
@@ -46,7 +44,6 @@ export type UpdateActionFailure = {
 };
 
 export type PublishUpdateResult = { ok: true; uri: string; indexed: boolean } | UpdateActionFailure;
-export type LoadUpdateResult = { ok: true; update: EditableUpdate } | UpdateActionFailure;
 export type SaveUpdateResult =
   | { ok: true; uri: string; cid: string; indexed: boolean }
   | UpdateActionFailure;
@@ -237,36 +234,6 @@ export async function publishUpdate(formData: FormData): Promise<PublishUpdateRe
     return { ok: true, uri: created.uri, indexed };
   } catch (err) {
     return mapError(err, "publish");
-  }
-}
-
-/** Loads an existing update record from its authoritative PDS for editing. */
-export async function loadUpdateForEditing(input: {
-  repo: string;
-  rkey: string;
-}): Promise<LoadUpdateResult> {
-  if (
-    typeof input?.repo !== "string" ||
-    !isDid(input.repo) ||
-    typeof input?.rkey !== "string" ||
-    !isRkey(input.rkey)
-  ) {
-    return { ok: false, reason: "invalid", message: "Invalid update reference." };
-  }
-
-  try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, reason: "signed-out", message: MESSAGES["signed-out"] };
-    const repository = await editableRepository(session, input.repo as l.DidString);
-    if (!repository) return { ok: false, reason: "forbidden", message: MESSAGES.forbidden };
-
-    const update = await getAttachmentForEditing(repository, input.rkey);
-    if (!update) {
-      return { ok: false, reason: "invalid", message: "This update no longer exists." };
-    }
-    return { ok: true, update };
-  } catch (err) {
-    return mapError(err, "load");
   }
 }
 

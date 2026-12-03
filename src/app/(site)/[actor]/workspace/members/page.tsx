@@ -1,6 +1,6 @@
 import type { l } from "@atproto/lex";
-import { Badge, IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { Users } from "lucide-react";
+import { Badge, Button, IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { History, Users } from "lucide-react";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { cache, Suspense } from "react";
@@ -15,7 +15,7 @@ import { nameOf } from "@/lib/format";
 import { logError } from "@/lib/log";
 import { getGroupMembers } from "@/lib/memberships";
 import { hydrateGroupMembers } from "@/lib/organizations";
-import { actorHref } from "@/lib/routes";
+import { actorHref, workspaceHref } from "@/lib/routes";
 
 export const metadata: Metadata = { title: "Members", robots: { index: false } };
 
@@ -43,13 +43,19 @@ const loadMembersState = cache(async (did: string) => {
   }
 });
 
-async function AddMemberAction({ params }: { params: Promise<{ actor: string }> }) {
+async function ActivityLogAction({ params }: { params: Promise<{ actor: string }> }) {
   const did = await workspaceDid(params);
   if (!did) return null;
   const state = await loadMembersState(did);
   if (state.status !== "ok") return null;
   const isAdmin = state.viewerRole === "admin" || state.viewerRole === "owner";
-  return isAdmin ? <AddMemberDialog groupDid={did} /> : null;
+  if (!isAdmin) return null;
+  return (
+    <Button href={`${workspaceHref(did)}/members/activity`} variant="secondary" size="sm">
+      <History size={15} aria-hidden />
+      Activity log
+    </Button>
+  );
 }
 
 async function MembersContent({ params }: { params: Promise<{ actor: string }> }) {
@@ -103,36 +109,44 @@ async function MembersContent({ params }: { params: Promise<{ actor: string }> }
           icon={Users}
           title="No members yet"
           description="Add people to collaborate under this group."
+          action={isAdmin ? <AddMemberDialog groupDid={did} triggerVariant="primary" /> : undefined}
         />
       ) : (
-        <ul className="divided settings-list">
-          {members.map(({ actor, role, roleLabel }) => {
-            const isSelf = actor.did === callerDid;
-            const canChangeRole = isOwner && role !== "owner";
-            const canRemove =
-              !isSelf && role !== "owner" && (isOwner || (isAdmin && role === "member"));
-            return (
-              <li key={actor.did} className="settings-list-row">
-                <IdentityRow
-                  {...identityOf(actor)}
-                  href={actorHref(actor)}
-                  secondary={actor.handle ? `@${actor.handle}` : undefined}
-                />
-                <div className="settings-inline-actions">
-                  <Badge variant="neutral">{roleLabel}</Badge>
-                  <MemberActions
-                    groupDid={did}
-                    memberDid={actor.did}
-                    memberName={nameOf(actor)}
-                    role={role}
-                    canChangeRole={canChangeRole}
-                    canRemove={canRemove}
+        <>
+          <ul className="divided settings-list">
+            {members.map(({ actor, role, roleLabel }) => {
+              const isSelf = actor.did === callerDid;
+              const canChangeRole = isOwner && role !== "owner";
+              const canRemove =
+                !isSelf && role !== "owner" && (isOwner || (isAdmin && role === "member"));
+              return (
+                <li key={actor.did} className="settings-list-row">
+                  <IdentityRow
+                    {...identityOf(actor)}
+                    href={actorHref(actor)}
+                    secondary={actor.handle ? `@${actor.handle}` : undefined}
                   />
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                  <div className="settings-inline-actions">
+                    <Badge variant="neutral">{roleLabel}</Badge>
+                    <MemberActions
+                      groupDid={did}
+                      memberDid={actor.did}
+                      memberName={nameOf(actor)}
+                      role={role}
+                      canChangeRole={canChangeRole}
+                      canRemove={canRemove}
+                    />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          {isAdmin && (
+            <div className="members-footer-action">
+              <AddMemberDialog groupDid={did} triggerVariant="primary" />
+            </div>
+          )}
+        </>
       )}
     </div>
   );
@@ -160,7 +174,7 @@ export default function MembersPage({ params }: PageProps<"/[actor]/workspace/me
       <div className="work-page-head">
         <WorkspaceTitle>Members</WorkspaceTitle>
         <Suspense fallback={null}>
-          <AddMemberAction params={params} />
+          <ActivityLogAction params={params} />
         </Suspense>
       </div>
       <Suspense fallback={<MembersSkeleton />}>

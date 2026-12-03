@@ -1,11 +1,13 @@
+import { Suspense } from "react";
 import GuillocheArt from "@/components/landing/guilloche-art";
 import HeroCta from "@/components/landing/hero-cta";
+import HeroProofCard from "@/components/landing/hero-proof-card";
 
 /**
- * Landing hero. Asymmetric two-column composition: copy in the left
- * five columns, the guilloche rosette bleeding off the right edge.
- * Below 800px the artwork sits behind the top of the stacked copy, so
- * the buttons and the way into the network fit on the first screen.
+ * Landing hero. Asymmetric two-column composition: copy on the left, the live
+ * verified record card floating over the guilloché rosette on the right.
+ * Below 1100px the proof card stacks below the copy so the buttons stay on
+ * the first screen.
  */
 export default function Hero() {
   return (
@@ -35,6 +37,9 @@ export default function Hero() {
             </p>
           </div>
         </div>
+        <Suspense fallback={null}>
+          <HeroProofCard />
+        </Suspense>
       </div>
     </section>
   );

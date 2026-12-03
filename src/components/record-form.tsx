@@ -21,7 +21,6 @@ import {
   fromISODate,
   Input,
   Skeleton,
-  Text,
   Textarea,
   toISODate,
 } from "@hypercerts-org/ui-react";
@@ -364,9 +363,7 @@ export function KeptField({ label, children }: { label: string; children: React.
   return (
     <div className="record-form-kept">
       <span className="record-form-legend">{label}</span>
-      <Text size="body-sm" tone="muted">
-        {children}
-      </Text>
+      <div className="record-form-kept-body">{children}</div>
     </div>
   );
 }

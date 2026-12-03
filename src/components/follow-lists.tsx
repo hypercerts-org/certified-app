@@ -4,20 +4,22 @@
 // and workspaces: the first page renders on the server, later pages load with
 // "Load more" from /api/follows. In the workspace (`actingAs`: the account the
 // user acts as, when that is the workspace's), each following row includes the
-// Following button to unfollow.
+// Following button to unfollow, and `variant="table"` renders the Swiss Folio
+// table used across Recognition.
 
-import { Heading, IdentityLink } from "@hypercerts-org/ui-react";
-import { Users } from "lucide-react";
+import { Avatar, Card, Heading, IdentityLink } from "@hypercerts-org/ui-react";
+import { Folder, Users } from "lucide-react";
 import { useCallback } from "react";
-import { identityOf } from "@/components/actor";
+import { ActorHandle, ActorName, avatarOf, identityOf } from "@/components/actor";
 import { Empty } from "@/components/empty";
+import { IntentLink } from "@/components/intent-link";
 import { LoadMoreFooter } from "@/components/load-more-footer";
 import { PeopleRows } from "@/components/people-list";
 import { FollowControl } from "@/components/profile-actions";
 import { ProjectRow } from "@/components/records";
 import type { ProjectFollowRow } from "@/lib/hypercerts/queries";
 import type { Page, PersonRow } from "@/lib/hypercerts/views";
-import { actorHref } from "@/lib/routes";
+import { actorHref, projectHref } from "@/lib/routes";
 import { useCursorPages } from "@/lib/use-cursor-pages";
 
 const personKey = (row: PersonRow) => row.uri;
@@ -34,12 +36,14 @@ export function FollowAccountsList({
   empty,
   actingAs,
   path,
+  variant = "list",
 }: {
   initial: Page<PersonRow>;
   target: FollowAccountsTarget;
   empty: string;
   actingAs?: string | null;
   path?: string;
+  variant?: "list" | "table";
 }) {
   const kind = target.kind;
   const id = target.kind === "project-followers" ? target.entity : target.actor;
@@ -55,39 +59,110 @@ export function FollowAccountsList({
   );
   const { items, hasMore, loading, error, loadMore } = useCursorPages(initial, pageUrl, personKey);
   if (items.length === 0 && !hasMore) return <Empty icon={Users} title={empty} />;
+
+  const showAction = Boolean(actingAs && path);
+
   return (
     <div className="stack">
-      <PeopleRows
-        rows={items}
-        action={
-          actingAs && path
-            ? (row) => (
-                <FollowControl
-                  subject={row.actor.did}
-                  path={path}
-                  actor={actingAs}
-                  follow={row.follow ?? null}
-                />
-              )
-            : undefined
-        }
-      />
+      {variant === "table" ? (
+        <Card variant="panel" className="work-table-card">
+          <div className="work-table-scroll">
+            <table className="work-table">
+              <thead>
+                <tr>
+                  <th scope="col">
+                    <span className="work-table-heading">Account</span>
+                  </th>
+                  <th scope="col">
+                    <span className="work-table-heading">Handle</span>
+                  </th>
+                  <th scope="col" className="work-table-col-period">
+                    <span className="work-table-heading work-table-heading-end">Followed</span>
+                  </th>
+                  {showAction && (
+                    <th scope="col" className="work-table-col-action">
+                      <span className="work-table-heading work-table-heading-end">Action</span>
+                    </th>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((row) => (
+                  <tr key={row.uri} className="work-table-row">
+                    <td className="work-table-cell-project">
+                      <IntentLink href={actorHref(row.actor)} className="work-table-project-link">
+                        <Avatar {...avatarOf(row.actor)} size="sm" />
+                        <span className="explore-account-table-text">
+                          <ActorName actor={row.actor} className="work-table-title" />
+                          {row.actor.description && (
+                            <span className="explore-account-table-bio" dir="auto">
+                              {row.actor.description}
+                            </span>
+                          )}
+                        </span>
+                      </IntentLink>
+                    </td>
+                    <td className="work-table-cell-location">
+                      {row.actor.handle ? (
+                        <ActorHandle actor={row.actor} />
+                      ) : (
+                        <span className="work-table-empty">–</span>
+                      )}
+                    </td>
+                    <td className="work-table-cell-period">
+                      {row.date ?? <span className="work-table-empty">–</span>}
+                    </td>
+                    {showAction && actingAs && path && (
+                      <td className="work-table-cell-action">
+                        <FollowControl
+                          subject={row.actor.did}
+                          path={path}
+                          actor={actingAs}
+                          follow={row.follow ?? null}
+                        />
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      ) : (
+        <PeopleRows
+          rows={items}
+          action={
+            actingAs && path
+              ? (row) => (
+                  <FollowControl
+                    subject={row.actor.did}
+                    path={path}
+                    actor={actingAs}
+                    follow={row.follow ?? null}
+                  />
+                )
+              : undefined
+          }
+        />
+      )}
       <LoadMoreFooter error={error} hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
     </div>
   );
 }
 
 /** The projects an account follows, paginated: each with its author, and Following to unfollow. */
-export function FollowedProjects({
+function FollowedProjects({
   initial,
   actor,
   actingAs,
   path,
+  variant = "list",
 }: {
   initial: Page<ProjectFollowRow>;
   actor: string;
   actingAs?: string | null;
   path: string;
+  variant?: "list" | "table";
 }) {
   const pageUrl = useCallback(
     (cursor: string) => `/api/follows?${new URLSearchParams({ kind: "projects", actor, cursor })}`,
@@ -100,32 +175,97 @@ export function FollowedProjects({
   );
   return (
     <div className="stack">
-      <ul className="people-list divided">
-        {items.map((row) => (
-          <li key={row.follow.uri} className="people-row">
-            <ProjectRow
-              project={row.project}
-              end={
-                <>
-                  <IdentityLink
-                    {...identityOf(row.author)}
-                    href={actorHref(row.author)}
-                    className="list-item-who"
-                  />
+      {variant === "table" ? (
+        <Card variant="panel" className="work-table-card">
+          <div className="work-table-scroll">
+            <table className="work-table">
+              <thead>
+                <tr>
+                  <th scope="col">
+                    <span className="work-table-heading">Project</span>
+                  </th>
+                  <th scope="col">
+                    <span className="work-table-heading">Owner</span>
+                  </th>
                   {actingAs && (
-                    <FollowControl
-                      subject={row.project.uri}
-                      path={path}
-                      actor={actingAs}
-                      follow={row.follow}
-                    />
+                    <th scope="col" className="work-table-col-action">
+                      <span className="work-table-heading work-table-heading-end">Action</span>
+                    </th>
                   )}
-                </>
-              }
-            />
-          </li>
-        ))}
-      </ul>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((row) => (
+                  <tr key={row.follow.uri} className="work-table-row">
+                    <td className="work-table-cell-project">
+                      <IntentLink
+                        href={projectHref(row.project)}
+                        className="work-table-project-link"
+                      >
+                        <span className="work-table-thumb" aria-hidden>
+                          {row.project.imageUrl ? (
+                            // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
+                            <img src={row.project.imageUrl} alt="" loading="lazy" />
+                          ) : (
+                            <Folder size={16} strokeWidth={1.5} />
+                          )}
+                        </span>
+                        <span className="work-table-title" dir="auto">
+                          {row.project.title}
+                        </span>
+                      </IntentLink>
+                    </td>
+                    <td className="work-table-cell-owner">
+                      <IdentityLink
+                        {...identityOf(row.author)}
+                        href={actorHref(row.author)}
+                        className="list-item-who"
+                      />
+                    </td>
+                    {actingAs && (
+                      <td className="work-table-cell-action">
+                        <FollowControl
+                          subject={row.project.uri}
+                          path={path}
+                          actor={actingAs}
+                          follow={row.follow}
+                        />
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      ) : (
+        <ul className="people-list divided">
+          {items.map((row) => (
+            <li key={row.follow.uri} className="people-row">
+              <ProjectRow
+                project={row.project}
+                end={
+                  <>
+                    <IdentityLink
+                      {...identityOf(row.author)}
+                      href={actorHref(row.author)}
+                      className="list-item-who"
+                    />
+                    {actingAs && (
+                      <FollowControl
+                        subject={row.project.uri}
+                        path={path}
+                        actor={actingAs}
+                        follow={row.follow}
+                      />
+                    )}
+                  </>
+                }
+              />
+            </li>
+          ))}
+        </ul>
+      )}
       <LoadMoreFooter error={error} hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
     </div>
   );
@@ -141,12 +281,14 @@ export function FollowingLists({
   projects,
   actingAs,
   path,
+  variant = "list",
 }: {
   did: string;
   accounts: Page<PersonRow>;
   projects: Page<ProjectFollowRow>;
   actingAs?: string | null;
   path: string;
+  variant?: "list" | "table";
 }) {
   if (accounts.items.length === 0 && projects.items.length === 0) {
     return <Empty icon={Users} title="No accounts or projects followed yet" />;
@@ -167,6 +309,7 @@ export function FollowingLists({
             empty="No accounts followed yet"
             actingAs={actingAs}
             path={path}
+            variant={variant}
           />
         </section>
       )}
@@ -177,7 +320,13 @@ export function FollowingLists({
               Projects
             </Heading>
           )}
-          <FollowedProjects initial={projects} actor={did} actingAs={actingAs} path={path} />
+          <FollowedProjects
+            initial={projects}
+            actor={did}
+            actingAs={actingAs}
+            path={path}
+            variant={variant}
+          />
         </section>
       )}
     </div>

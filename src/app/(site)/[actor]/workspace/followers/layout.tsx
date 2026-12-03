@@ -14,8 +14,10 @@ const TABS: readonly WorkspaceTabSpec[] = [
 async function loadCounts(did: string) {
   const counts = await getFollowCounts(did);
   return [
-    formatCount(counts.followers),
-    `${formatCount(counts.following)}${counts.followingMore ? "+" : ""}`,
+    counts.followers > 0 ? formatCount(counts.followers) : undefined,
+    counts.following > 0
+      ? `${formatCount(counts.following)}${counts.followingMore ? "+" : ""}`
+      : undefined,
   ];
 }
 

@@ -1,9 +1,8 @@
 import type { l } from "@atproto/lex";
-import { Button } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
-import { type ProfileTab, ProfileTabs, ProfileTabsSkeleton } from "@/components/route-tabs";
+import { type ProfileTab, ProfileTabs } from "@/components/route-tabs";
 import {
   groupSettingsLayoutAccess,
   loadGroupIdentity,
@@ -38,11 +37,6 @@ async function GroupSettingsHeader({ groupDid, role }: { groupDid: l.DidString; 
       title="Group settings"
       actor={avatarActor}
       note={ROLE_PHRASE[role] ?? "You belong to this group."}
-      actions={
-        <Button href={workspaceHref(groupDid)} variant="secondary" size="sm">
-          Open workspace
-        </Button>
-      }
     />
   );
 }
@@ -69,13 +63,12 @@ async function GroupSettingsGate({
 
   const tabs: ProfileTab[] = [
     { label: "Account", href: base },
-    { label: "Activity log", href: `${base}/activity` },
     ...(access.isSelfOwned ? [{ label: "Appearance", href: `${base}/appearance` }] : []),
   ];
 
   const legacyHashes: Record<string, string> = {
     profile: `${workspaceHref(groupDid)}/profile`,
-    activity: `${base}/activity`,
+    activity: `${workspaceHref(groupDid)}/members/activity`,
     ...(access.isSelfOwned
       ? { appearance: `${base}/appearance`, theme: `${base}/appearance` }
       : {}),
@@ -87,7 +80,7 @@ async function GroupSettingsGate({
         <GroupSettingsHeader groupDid={groupDid} role={access.role} />
       </Suspense>
       <SettingsHashRedirect routes={legacyHashes} />
-      <ProfileTabs label="Group settings sections" tabs={tabs} />
+      {tabs.length > 1 && <ProfileTabs label="Group settings sections" tabs={tabs} />}
       {children}
     </div>
   );
@@ -97,7 +90,6 @@ function GroupSettingsShell() {
   return (
     <div className="page">
       <SettingsHeaderSkeleton title="Group settings" />
-      <ProfileTabsSkeleton labels={["Account", "Activity log"]} />
       <SettingsRowsSkeleton rows={4} />
     </div>
   );

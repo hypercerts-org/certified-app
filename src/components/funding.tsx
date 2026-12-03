@@ -119,18 +119,16 @@ export function FundingSkeleton() {
   );
 }
 
-type Which = "received" | "given" | "confirmed";
+type Which = "received" | "given";
 
 const FUNDING_TABS: Record<Which, { label: string; path: string }> = {
   received: { label: "Received", path: "/funding" },
   given: { label: "Given", path: "/funding/given" },
-  confirmed: { label: "Confirmed", path: "/funding/confirmed" },
 };
 
 /**
- * A profile's Funding tab, `which` of its lists: what the account received,
- * what it gave, and what it confirmed (the receipts it recorded, as the
- * platform that processed the payments: Ma Earth, for most).
+ * A profile's Funding tab, `which` of its two lists: what the account received
+ * and what it gave.
  */
 export async function ProfileFunding({
   params,
@@ -165,14 +163,6 @@ export async function ProfileFunding({
           label="Given"
           omit={["from"]}
           empty="No funding given yet"
-        />
-      )}
-      {which === "confirmed" && (
-        <Funding
-          filter={{ by: did }}
-          label="Confirmed"
-          omit={["by"]}
-          empty="No funding confirmed yet"
         />
       )}
     </div>

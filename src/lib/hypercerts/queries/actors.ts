@@ -105,7 +105,7 @@ export async function getActorPlace(did: string): Promise<Place | null> {
   "use cache";
   publicData(tags.actor(did));
   const { location } = await fetchActor(did as Did);
-  return location ? placeOf(location, did) : null;
+  return location ? placeOf(location, did, { geocodeName: true }) : null;
 }
 
 /**

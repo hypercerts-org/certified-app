@@ -70,18 +70,27 @@ Running text is no wider than about 70 characters (`.measure`).
 
 Only the theme's tokens; no hex values in app CSS outside the `[data-hc-theme="certified"]` token block and archival cover/avatar palettes.
 
-- Text: `--hc-text-ink` (titles, primary text), `--hc-text-body` (long
-  passages), `--hc-text-muted` (descriptions, meta, inactive items).
-- Surfaces: `--hc-surface-page` (warm archival paper `#f8f7f4` in light,
-  `#151518` in dark), `--hc-surface-panel` (elevated cards, sidebar),
-  `--hc-surface-tint` (placeholders, image backdrops), `--hc-fill-subtle`
-  (hover, segmented tracks, active sidebar rows, notices).
-- Geometry & Elevation: harmonized **Warm Editorial Craft** scale —
-  `--hc-radius-card` (12px) with whisper-soft `--hc-shadow-card` on cards and
-  panels, `--hc-radius-control` (8px) on inputs, buttons, and segmented
-  switch tracks, and `--hc-radius-chip` (6px) on inner active tabs, inline
-  sub-filters, and floating cover tags.
-- Lines: `--hc-line-hairline` between rows and around boxes.
+- Text: `--hc-text-ink` (`#0a0a0a` light, `#fafafa` dark — titles, primary
+  text), `--hc-text-body` (`#3f3f46` / `#d4d4d8` — long passages),
+  `--hc-text-muted` (`#686870` / `#9a9aa2` — descriptions, meta, inactive items).
+- Surfaces (**Pure Editorial Graphite**): `--hc-surface-tray` (zero-hue
+  architectural grey outer sidebar tray `#ebebeb` in light, `#0b0b0c` in dark),
+  `--hc-surface-page` (crisp alabaster inset sheet `#fcfcfc` in light, `#141416`
+  in dark), `--hc-surface-panel` (`#ffffff` / `#1e1e21` cards),
+  `--hc-surface-tint` (`#f4f4f4` / `#26262a` placeholders, table headers, image
+  backdrops), `--hc-fill-subtle` (hover, active sidebar rows, notices).
+- Geometry & Elevation: **Unified Swiss Folio** scale — `--hc-radius-shell`
+  (4px) for the framed inset app canvas, Explore Featured photo cards, and
+  landing Living Proof card; `--hc-radius-card`, `--hc-radius-control`, and
+  `--hc-radius-chip` all set to 2px with flat 1px hairlines and zero drop
+  shadows (`--hc-shadow-card: none`).
+- Semantic Monograph Accents: the app stays pure monochrome ink-on-paper,
+  reserving muted semantic accents (`--accent-pine`, `--accent-ochre`,
+  `--accent-terracotta`) strictly for provenance timeline nodes/tags and
+  verified record seals.
+- Lines: `--hc-line-hairline` (`#dcdcdc` light, `#2c2c30` dark) and
+  `--hc-line-strong` (`#b4b4b4` light, `#44444a` dark) between rows and around
+  boxes.
 
 ## Patterns
 
@@ -103,19 +112,26 @@ Only the theme's tokens; no hex values in app CSS outside the `[data-hc-theme="c
   how the list fills.
 - **Dossier & Figures** (`OverviewDossier`, `StatRow`): Workspace Overview
   presents its 5 summary metrics in a hairline-divided dossier band over the
-  animated guilloché plate, with subtle `↗` link cues and dimmed zero counts
+  `guilloche_01.svg` seal, with subtle `↗` link cues and dimmed zero counts
   so active counts stand out.
 - **Cover & Avatar fallbacks**: image-less projects render
   `ProjectCoverFallback` (5 deterministic archival paper palettes × 4 engraved
   geometric motifs + Noto Serif monogram); photo-less Explore account cards
   use 5 deterministic archival avatar tints.
-- **Segmented switches & sub-tabs**: segmented switchers (`.work-filter-switch`,
-  `.feed-kind-bar`) use 8px tracks with 6px active tabs; secondary sub-tabs
-  beneath underline tabs (`.segmented-links`) use calm inline 6px filter chips
-  so two competing tab chrome styles never stack.
-- **Feed cards**: elevated 12px cards with inset 8px framed cover media so
-  light-background artwork stays crisp against the card boundary, paired with
-  a recessed Trusted Endorsers rail.
+- **Tabs & switchers (2-tier system)**:
+  - **Tier 1 — Page tabs** (`.profile-tabs`): consistent left-aligned underline
+    tabs across every page (`2px` bottom `--hc-text-ink` bar over a full-width
+    hairline baseline, monospace tabular counts).
+  - **Tier 2 — Unified switcher** (`.segmented-links`, `.work-filter-switch`,
+    `.feed-kind-bar`, and toolkit `SegmentedControl`): recessed `--hc-surface-tray`
+    stone track (`1px` hairline border, `2px` radius, `2px` padding) with a
+    `--hc-surface-panel` active option framed by `1px solid --hc-line-strong`
+    and `--hc-weight-strong` ink text, keeping active states unmistakable
+    without drop shadows.
+- **Feed cards**: flat `2px` (`--hc-radius-card`) hairline cards with inset
+  `2px` (`--hc-radius-control`) framed cover media so light-background artwork
+  stays crisp against the card boundary, paired with a recessed Trusted
+  Endorsers rail.
 - **Notices**: a `--hc-fill-subtle` bar with the message on the left and the
   way out on the right (Explore's "Showing featured picks").
 - **Loading**: skeletons shaped like the component they stand in for, inside

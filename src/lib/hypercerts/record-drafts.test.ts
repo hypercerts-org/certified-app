@@ -115,4 +115,27 @@ describe("projectForEditing", () => {
       location: null,
     });
   });
+
+  it("extracts a readable multi-paragraph preview when a project uses a Leaflet description", async () => {
+    const editing = await projectForEditing(
+      repoWith({
+        type: "project",
+        title: "Forest",
+        description: {
+          $type: "pub.leaflet.pages.linearDocument",
+          blocks: [
+            { block: { $type: "pub.leaflet.blocks.header", level: 1, plaintext: "Our Vision" } },
+            { block: { $type: "pub.leaflet.blocks.text", plaintext: "First paragraph." } },
+            { block: { $type: "pub.leaflet.blocks.text", plaintext: "Second paragraph." } },
+          ],
+        },
+        createdAt: "2026-03-02T00:00:00Z",
+      }),
+      "3p",
+    );
+    expect(editing?.keptDescription).toBe(true);
+    expect(editing?.keptDescriptionPreview).toBe(
+      "Our Vision\n\nFirst paragraph.\n\nSecond paragraph.",
+    );
+  });
 });

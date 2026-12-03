@@ -49,9 +49,6 @@ export function SiteFooter({ variant = "app" }: { variant?: "app" | "landing" })
             <Link href="/imprint" className="site-footer-link">
               Imprint
             </Link>
-            <Link href="/dsa" className="site-footer-link">
-              DSA
-            </Link>
           </span>
         </nav>
       </div>

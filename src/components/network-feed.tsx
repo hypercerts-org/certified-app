@@ -22,6 +22,7 @@ import { CommentScope, PostCommentButton, PostCommentThread } from "@/components
 import { Empty } from "@/components/empty";
 import { LikeScope, PostLikeButton } from "@/components/like-button";
 import { PageHeader } from "@/components/page-title";
+import { PostShareButton } from "@/components/profile-actions";
 import {
   Media,
   Name,
@@ -127,9 +128,10 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
           media={<Media href={entry.href} src={entry.imageUrl} />}
           actions={
             <>
-              <PostLikeButton subject={entry.uri} />
-              <PostRepostButton subject={entry.uri} />
               <PostCommentButton subject={entry.uri} />
+              <PostRepostButton subject={entry.uri} />
+              <PostLikeButton subject={entry.uri} />
+              <PostShareButton path={entry.href} title={entry.title} what="Project link" />
             </>
           }
           footer={<PostCommentThread subject={entry.uri} />}
@@ -182,9 +184,16 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
           media={targetHref ? <Media href={targetHref} src={entry.imageUrl} /> : undefined}
           actions={
             <>
-              <PostLikeButton subject={entry.uri} />
-              <PostRepostButton subject={entry.uri} />
               <PostCommentButton subject={entry.uri} />
+              <PostRepostButton subject={entry.uri} />
+              <PostLikeButton subject={entry.uri} />
+              {targetHref && (
+                <PostShareButton
+                  path={targetHref}
+                  title={entry.title || entry.target?.title || "Update"}
+                  what="Update link"
+                />
+              )}
             </>
           }
           footer={<PostCommentThread subject={entry.uri} />}
@@ -212,8 +221,11 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
           }
           actions={
             <>
-              <PostLikeButton subject={entry.uri} />
               <PostRepostButton subject={entry.uri} />
+              <PostLikeButton subject={entry.uri} />
+              {entry.target?.href && (
+                <PostShareButton path={entry.target.href} title={entry.target.title} what="Link" />
+              )}
             </>
           }
         />
@@ -244,8 +256,11 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
           }
           actions={
             <>
-              <PostLikeButton subject={entry.uri} />
               <PostRepostButton subject={entry.uri} />
+              <PostLikeButton subject={entry.uri} />
+              {entry.target?.href && (
+                <PostShareButton path={entry.target.href} title={entry.target.title} what="Link" />
+              )}
             </>
           }
         />

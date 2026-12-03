@@ -38,22 +38,26 @@ export default function WelcomePage() {
   return (
     <div className="lp">
       <JsonLd data={welcomeJsonLd(FAQ_ITEMS)} />
-      <LandingTopBar />
-      <Hero />
-      <WhatLivesHere />
-      <MayaWalkthrough />
-      <AiWorld />
-      <PartnerApps />
-      <Suspense fallback={null}>
-        <ExploreProfiles />
-      </Suspense>
-      <Suspense fallback={null}>
-        <NetworkStats />
-      </Suspense>
-      <Trust />
-      <OrganizationsStrip />
-      <FaqSection />
-      <ClosingCta />
+      <div className="lp-sheet">
+        <LandingTopBar />
+        <main>
+          <Hero />
+          <WhatLivesHere />
+          <MayaWalkthrough />
+          <AiWorld />
+          <PartnerApps />
+          <Suspense fallback={null}>
+            <ExploreProfiles />
+          </Suspense>
+          <Suspense fallback={null}>
+            <NetworkStats />
+          </Suspense>
+          <Trust />
+          <OrganizationsStrip />
+          <FaqSection />
+          <ClosingCta />
+        </main>
+      </div>
       <SiteFooter variant="landing" />
     </div>
   );

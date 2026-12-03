@@ -1,7 +1,8 @@
 "use client";
 
 // Controls for creating an update on a project/activity, and for editing or
-// deleting an existing update post in a timeline.
+// deleting an existing update post in a timeline. Authoring lives on dedicated
+// pages (`new-update` / `edit-update`); deleting stays a confirmation dialog.
 
 import {
   Button,
@@ -13,47 +14,27 @@ import {
   ResponsiveDialog,
 } from "@hypercerts-org/ui-react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import * as updateActions from "@/lib/hypercerts/update-actions";
+import { editUpdateHref, newUpdateHref } from "@/lib/routes";
 
-const UpdateDialog = dynamic(
-  () => import("@/components/update-dialog").then((m) => m.UpdateDialog),
-  { ssr: false },
-);
-
-/** Button that opens the "Post an update" dialog for a project or activity. */
+/** Button that links to the dedicated "Post an update" page for a project or activity. */
 export function PostUpdateButton({
   repo,
   subjectUri,
-  subjectTitle,
   variant = "secondary",
 }: {
   repo: string;
   subjectUri: string;
-  subjectTitle: string;
   variant?: "primary" | "secondary";
 }) {
-  const [open, setOpen] = useState(false);
   return (
-    <>
-      <Button variant={variant} size="sm" onClick={() => setOpen(true)}>
-        <Plus size={15} aria-hidden />
-        Post update
-      </Button>
-      {open && (
-        <UpdateDialog
-          mode="create"
-          open={open}
-          onClose={() => setOpen(false)}
-          repo={repo}
-          subjectUri={subjectUri}
-          subjectTitle={subjectTitle}
-        />
-      )}
-    </>
+    <Button variant={variant} size="sm" href={newUpdateHref(repo, subjectUri)}>
+      <Plus size={15} aria-hidden />
+      Post update
+    </Button>
   );
 }
 
@@ -70,7 +51,6 @@ export function UpdateOwnerMenu({
   title: string;
 }) {
   const router = useRouter();
-  const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -102,7 +82,7 @@ export function UpdateOwnerMenu({
           <MenuButton label={`More actions for update ${title}`} tooltip="More actions" size="sm" />
         </MenuTrigger>
         <MenuContent label="Update actions" align="end">
-          <MenuItem onClick={() => setEditing(true)}>
+          <MenuItem onClick={() => router.push(editUpdateHref(repo, rkey, subjectUri))}>
             <Pencil size={16} aria-hidden />
             Edit update
           </MenuItem>
@@ -112,17 +92,6 @@ export function UpdateOwnerMenu({
           </MenuItem>
         </MenuContent>
       </Menu>
-
-      {editing && (
-        <UpdateDialog
-          mode="edit"
-          open={editing}
-          onClose={() => setEditing(false)}
-          repo={repo}
-          rkey={rkey}
-          subjectUri={subjectUri}
-        />
-      )}
 
       <ResponsiveDialog
         open={confirming}

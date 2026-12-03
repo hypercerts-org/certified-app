@@ -23,7 +23,7 @@ import {
   rkeyOf,
   toActorCard,
 } from "../views";
-import { actorCards } from "./actors";
+import { actorCards, getActorCards } from "./actors";
 import {
   type AtUri,
   api,
@@ -952,8 +952,7 @@ export async function getCombinedWorkspaceTrail(
   if (scope === "all" && groups.length === 0) {
     const page = await getWorkspaceTrail(did, cursor);
     if (page.items.length === 0) return page;
-    const cards = await actorCards([did]);
-    const card = cards.get(did);
+    const [card] = await getActorCards([did]);
     const actor: TrailLink = card
       ? { label: nameOf(card), href: actorHref(card) }
       : { label: did, href: actorHref(did) };
@@ -1022,7 +1021,9 @@ export async function getCombinedWorkspaceTrail(
   }
 
   const usedActors = [...new Set(taken.map((entry) => entry.actorDid))];
-  const cards = usedActors.length > 0 ? await actorCards(usedActors) : new Map<string, ActorCard>();
+  const cards = new Map<string, ActorCard>(
+    (usedActors.length > 0 ? await getActorCards(usedActors) : []).map((card) => [card.did, card]),
+  );
 
   const items: WorkspaceTrailItem[] = taken.map(({ actorDid, item }) => {
     const card = cards.get(actorDid);

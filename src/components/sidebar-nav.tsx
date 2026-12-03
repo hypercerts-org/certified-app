@@ -66,9 +66,16 @@ function Row({ item, pathname }: { item: Item; pathname: string | null }) {
   const { label, icon: Icon, href } = item;
   const active = (pathname !== null && item.isActive?.(pathname)) || false;
   return (
-    <Link prefetch href={href} className="sidebar-item" aria-current={active ? "page" : undefined}>
+    <Link
+      prefetch
+      href={href}
+      className="sidebar-item"
+      data-tooltip={label}
+      aria-label={label}
+      aria-current={active ? "page" : undefined}
+    >
       <Icon size={18} strokeWidth={active ? 2 : 1.5} aria-hidden />
-      {label}
+      <span className="sidebar-item-label">{label}</span>
       <LinkPending />
     </Link>
   );

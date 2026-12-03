@@ -27,6 +27,7 @@ import type { OrganizationDetails, OrganizationUrlItem } from "@/lib/hypercerts/
 import type { LocationChoice, Point } from "@/lib/location-choice";
 import { queryKeys } from "@/lib/query-keys";
 import { safeUrl } from "@/lib/safe-url";
+import { isEmail } from "@/lib/validate";
 import { EditableSettingsRow, NotSet, ProfileMediaRow, TextSettingsRow } from "./profile-media-row";
 import { SettingsGroup } from "./settings-frame";
 
@@ -80,6 +81,7 @@ export function OrganizationProfileSection({
   initialLocationName,
   initialLocationPoint,
   avatarUrl,
+  hideHeading = false,
   onOrganizationCreated,
 }: {
   repo: string;
@@ -89,6 +91,7 @@ export function OrganizationProfileSection({
   initialLocationName: string | null;
   initialLocationPoint: Point | null;
   avatarUrl: string | null;
+  hideHeading?: boolean;
   onOrganizationCreated: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -241,8 +244,10 @@ export function OrganizationProfileSection({
 
   return (
     <SettingsGroup
-      title="Organization details"
-      description="Structured details for organizations, collectives, and projects."
+      title={hideHeading ? undefined : "Organization details"}
+      description={
+        hideHeading ? undefined : "Structured details for organizations, collectives, and projects."
+      }
       action={
         !isGroup ? (
           <Button href="/settings" variant="ghost" size="sm">
@@ -484,9 +489,13 @@ export function OrganizationProfileSection({
         onSubmit={() => void submitOrgPatch({ publicEmail: textDraft }, "Public email saved.")}
       >
         {org.publicEmail ? (
-          <a href={`mailto:${org.publicEmail}`} className="break-anywhere">
-            {org.publicEmail}
-          </a>
+          isEmail(org.publicEmail) ? (
+            <a href={`mailto:${org.publicEmail}`} className="break-anywhere">
+              {org.publicEmail}
+            </a>
+          ) : (
+            <Text className="break-anywhere">{org.publicEmail}</Text>
+          )
         ) : (
           <NotSet />
         )}

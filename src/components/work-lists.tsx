@@ -1,5 +1,5 @@
-// Workspace → Projects: builds the project portfolio (Created, Contributed,
-// Funded) with derived activity timeframes for Gallery, List, and Map views.
+// Workspace → Projects: builds the project portfolio (Created and Funded)
+// with derived activity timeframes for Gallery, List, and Map views.
 
 import { Skeleton } from "@hypercerts-org/ui-react";
 import { skeletonSlots } from "@/components/cards";
@@ -14,12 +14,14 @@ export function WorkLanes({
   hasGroups,
   truncated,
   mode = "workspace",
+  isGroup = false,
 }: {
   did: string;
   entries: readonly WorkspaceProjectEntry[];
   hasGroups: boolean;
   truncated: boolean;
   mode?: "workspace" | "profile";
+  isGroup?: boolean;
 }) {
   const lanes: ProjectLane[] = entries.map(({ project, owner, activities, involvement }) => {
     const timeframe = projectTimeframe(activities);
@@ -42,6 +44,7 @@ export function WorkLanes({
       hasGroups={hasGroups}
       truncatedNote={truncated ? "Showing the first 500 projects." : null}
       mode={mode}
+      isGroup={isGroup}
     />
   );
 }

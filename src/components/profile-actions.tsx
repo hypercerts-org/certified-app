@@ -18,24 +18,20 @@ import {
   Link2,
   ListPlus,
   Pencil,
+  Share,
   ThumbsUp,
   UserPlus,
 } from "lucide-react";
-import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { Suspense, use, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { AddToListPopover } from "@/components/add-to-list-popover";
 import { getPreviousHref } from "@/components/scroll-to-top";
 import * as endorsementActions from "@/lib/hypercerts/endorsement-actions";
 import * as followActions from "@/lib/hypercerts/follow-actions";
 import type { EndorsementRef, FollowRef } from "@/lib/hypercerts/views";
 import { returnPath, signInHref } from "@/lib/validate";
-
-const AddToListDialog = dynamic(
-  () => import("@/components/add-to-list-dialog").then((m) => m.AddToListDialog),
-  { ssr: false },
-);
 
 /** Copies `text`, and says so (or that it failed) in a toast. */
 export async function copyToClipboard(text: string, what: string) {
@@ -47,41 +43,187 @@ export async function copyToClipboard(text: string, what: string) {
   }
 }
 
+/** True on touch devices that support the native OS share sheet (not desktop macOS). */
+function useNativeMobileShare() {
+  const [native, setNative] = useState(false);
+  useEffect(() => {
+    setNative(
+      typeof navigator !== "undefined" &&
+        typeof navigator.share === "function" &&
+        window.matchMedia("(pointer: coarse)").matches,
+    );
+  }, []);
+  return native;
+}
+
+function shareUrlOf(path: string, what: string) {
+  // If ProfileAddress updated a DID URL to its handle via history.replaceState,
+  // share the canonical handle address rather than the original DID path.
+  const currentActor =
+    what === "Profile link" ? window.location.pathname.split("/").filter(Boolean)[0] : undefined;
+  const target = currentActor ? `/${currentActor}` : path;
+  return new URL(target, window.location.origin).href;
+}
+
+function shareToBluesky(title: string, url: string) {
+  const text = `${title}\n${url}`;
+  window.open(
+    `https://bsky.app/intent/compose?text=${encodeURIComponent(text)}`,
+    "_blank",
+    "noopener,noreferrer",
+  );
+}
+
+function shareToX(title: string, url: string) {
+  window.open(
+    `https://x.com/intent/post?text=${encodeURIComponent(title)}&url=${encodeURIComponent(url)}`,
+    "_blank",
+    "noopener,noreferrer",
+  );
+}
+
 /**
- * Shares a page's address: the system share sheet where there is one
- * (phones), otherwise a copy to the clipboard.
+ * Shares a page's address: on desktop opens a compact Share menu (Copy link,
+ * Bluesky, X); on mobile touch uses the native OS share sheet.
  */
 export function ShareButton({
   path,
   title,
   what = "Profile link",
+  iconOnly = false,
 }: {
   path: string;
   title: string;
   what?: string;
+  iconOnly?: boolean;
 }) {
-  const share = async () => {
-    // If ProfileAddress updated a DID URL to its handle via history.replaceState,
-    // share the canonical handle address rather than the original DID path.
-    const currentActor =
-      what === "Profile link" ? window.location.pathname.split("/").filter(Boolean)[0] : undefined;
-    const target = currentActor ? `/${currentActor}` : path;
-    const url = new URL(target, window.location.origin).href;
-    if (navigator.share) {
+  const nativeShare = useNativeMobileShare();
+  const trigger = iconOnly ? (
+    <Button
+      variant="secondary"
+      size="sm"
+      aria-label={`Share ${title}`}
+      data-tooltip="Share"
+      className="header-icon-action"
+    >
+      <Share size={16} aria-hidden />
+    </Button>
+  ) : (
+    <Button variant="secondary" size="sm">
+      <Share size={16} aria-hidden />
+      Share
+    </Button>
+  );
+
+  if (nativeShare) {
+    const invoke = async () => {
+      const url = shareUrlOf(path, what);
       try {
         await navigator.share({ title, url });
       } catch {
         // Closing the share sheet rejects too: nothing to report.
       }
-      return;
-    }
-    await copyToClipboard(url, what);
-  };
+    };
+    return iconOnly ? (
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={invoke}
+        aria-label={`Share ${title}`}
+        tooltip="Share"
+        className="header-icon-action"
+      >
+        <Share size={16} aria-hidden />
+      </Button>
+    ) : (
+      <Button variant="secondary" size="sm" onClick={invoke}>
+        <Share size={16} aria-hidden />
+        Share
+      </Button>
+    );
+  }
+
   return (
-    <Button variant="secondary" size="sm" onClick={share}>
-      <Link2 size={16} aria-hidden />
-      Share
-    </Button>
+    <Menu>
+      <MenuTrigger asChild>{trigger}</MenuTrigger>
+      <MenuContent label={`Share ${title}`} align="end">
+        <MenuItem onClick={() => void copyToClipboard(shareUrlOf(path, what), what)}>
+          <Link2 size={15} aria-hidden />
+          Copy link
+        </MenuItem>
+        <MenuItem onClick={() => shareToBluesky(title, shareUrlOf(path, what))}>
+          <ExternalLink size={15} aria-hidden />
+          Share on Bluesky
+        </MenuItem>
+        <MenuItem onClick={() => shareToX(title, shareUrlOf(path, what))}>
+          <ExternalLink size={15} aria-hidden />
+          Share on X
+        </MenuItem>
+      </MenuContent>
+    </Menu>
+  );
+}
+
+/** Compact icon-only share button for the right end of a post's `.post-actions` row. */
+export function PostShareButton({
+  path,
+  title,
+  what = "Link",
+}: {
+  path: string;
+  title: string;
+  what?: string;
+}) {
+  const nativeShare = useNativeMobileShare();
+  const urlOf = () => new URL(path, window.location.origin).href;
+
+  if (nativeShare) {
+    return (
+      <button
+        type="button"
+        className="post-like-button post-share-button"
+        aria-label={`Share ${title}`}
+        data-tooltip="Share"
+        onClick={async () => {
+          try {
+            await navigator.share({ title, url: urlOf() });
+          } catch {
+            // Closing the share sheet rejects too: nothing to report.
+          }
+        }}
+      >
+        <Share size={15} strokeWidth={1.75} aria-hidden />
+      </button>
+    );
+  }
+
+  return (
+    <Menu className="post-share-menu">
+      <MenuTrigger asChild>
+        <button
+          type="button"
+          className="post-like-button post-share-button"
+          aria-label={`Share ${title}`}
+          data-tooltip="Share"
+        >
+          <Share size={15} strokeWidth={1.75} aria-hidden />
+        </button>
+      </MenuTrigger>
+      <MenuContent label={`Share ${title}`} align="end">
+        <MenuItem onClick={() => void copyToClipboard(urlOf(), what)}>
+          <Link2 size={15} aria-hidden />
+          Copy link
+        </MenuItem>
+        <MenuItem onClick={() => shareToBluesky(title, urlOf())}>
+          <ExternalLink size={15} aria-hidden />
+          Share on Bluesky
+        </MenuItem>
+        <MenuItem onClick={() => shareToX(title, urlOf())}>
+          <ExternalLink size={15} aria-hidden />
+          Share on X
+        </MenuItem>
+      </MenuContent>
+    </Menu>
   );
 }
 
@@ -328,42 +470,41 @@ export function VisitorActions({
       <FollowControl subject={did} path={path} actor={actor} follow={follow} />
       <EndorseControl subject={did} path={path} actor={actor} endorsement={endorsement} />
       <ShareButton path={path} title={title} />
-      <Menu>
-        <MenuTrigger asChild>
-          {/* The full name for screen readers; on hover, a tooltip short enough
-              not to run past the page's edge (it centers on the button). */}
-          <MenuButton label={`More actions for ${title}`} tooltip="More actions" size="sm" />
-        </MenuTrigger>
-        <MenuContent label="More actions" align="end">
-          <MenuItem
-            onClick={() => {
-              if (actor === null) router.push(signInHref(path));
-              else if (actor) setListOpen(true);
-            }}
-          >
-            <ListPlus size={16} aria-hidden />
-            Add to list
-          </MenuItem>
-          <MenuItem onClick={() => void copyToClipboard(did, "Permanent ID")}>
-            <Copy size={16} aria-hidden />
-            Copy Permanent ID
-          </MenuItem>
-          <MenuItem onClick={() => window.open(blueskyUrl, "_blank", "noopener,noreferrer")}>
-            <ExternalLink size={16} aria-hidden />
-            Open on Bluesky
-          </MenuItem>
-        </MenuContent>
-      </Menu>
-      {actor && listOpen && (
-        <AddToListDialog
-          open={listOpen}
-          onClose={() => setListOpen(false)}
-          repo={actor}
-          kind="Accounts"
-          target={did}
-          targetLabel={title}
-        />
-      )}
+      <AddToListPopover
+        open={Boolean(actor && listOpen)}
+        onClose={() => setListOpen(false)}
+        repo={actor ?? ""}
+        kind="Accounts"
+        target={did}
+        targetLabel={title}
+      >
+        <Menu>
+          <MenuTrigger asChild>
+            {/* The full name for screen readers; on hover, a tooltip short enough
+                not to run past the page's edge (it centers on the button). */}
+            <MenuButton label={`More actions for ${title}`} tooltip="More actions" size="sm" />
+          </MenuTrigger>
+          <MenuContent label="More actions" align="end">
+            <MenuItem
+              onClick={() => {
+                if (actor === null) router.push(signInHref(path));
+                else if (actor) setListOpen(true);
+              }}
+            >
+              <ListPlus size={16} aria-hidden />
+              Add to list
+            </MenuItem>
+            <MenuItem onClick={() => void copyToClipboard(did, "Permanent ID")}>
+              <Copy size={16} aria-hidden />
+              Copy Permanent ID
+            </MenuItem>
+            <MenuItem onClick={() => window.open(blueskyUrl, "_blank", "noopener,noreferrer")}>
+              <ExternalLink size={16} aria-hidden />
+              Open on Bluesky
+            </MenuItem>
+          </MenuContent>
+        </Menu>
+      </AddToListPopover>
     </>
   );
 }

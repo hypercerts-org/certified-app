@@ -4,14 +4,15 @@
 // user switch between All (personal + groups), My groups, and Only mine,
 // updating both the "At a glance" Certified dossier band and "Recent activity".
 
-import { Eyebrow, Heading, Text } from "@hypercerts-org/ui-react";
+import { Banner, Button, Eyebrow, Heading, Text } from "@hypercerts-org/ui-react";
+import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
 import { IntentLink } from "@/components/intent-link";
-import GuillocheArt from "@/components/landing/guilloche-art";
-import { WorkspaceTrail } from "@/components/workspace-trail";
+import { WorkspaceTrail, WorkspaceTrailSkeleton } from "@/components/workspace-trail";
 import { formatCount } from "@/lib/format";
 import type { Count, WorkspaceTrailItem, WorkspaceTrailScope } from "@/lib/hypercerts/queries";
 import type { Page } from "@/lib/hypercerts/views";
+import { workspaceTrailQuery } from "@/lib/query-keys";
 import { useWorkspaceScope } from "@/lib/workspace-scope";
 
 export type OverviewFigure = {
@@ -53,8 +54,15 @@ export function OverviewDossier({
 }) {
   return (
     <div className="overview-dossier">
-      <div className="overview-dossier-art" aria-hidden>
-        <GuillocheArt flat idPrefix="overview-dossier" />
+      <div className="overview-dossier-art" aria-hidden="true">
+        {/* biome-ignore lint/performance/noImgElement: static decorative SVG */}
+        <img
+          src="/assets/guilloche_01.svg"
+          alt=""
+          decoding="async"
+          fetchPriority="low"
+          className="guilloche-plate-img"
+        />
       </div>
       {stamp && (
         <Eyebrow as="p" className="overview-dossier-stamp">
@@ -86,18 +94,26 @@ export function WorkspaceOverviewMain({
   did,
   hasGroups,
   figuresByScope,
-  trailsByScope,
+  initialScope,
+  initialTrail,
 }: {
   did: string;
   hasGroups: boolean;
   figuresByScope: Record<WorkspaceTrailScope, OverviewFigure[]>;
-  trailsByScope: Record<WorkspaceTrailScope, Page<WorkspaceTrailItem>>;
+  initialScope: WorkspaceTrailScope;
+  initialTrail: Page<WorkspaceTrailItem>;
 }) {
   const [scope, setScope] = useWorkspaceScope(did);
   const statsHeadingId = useId();
   const trailHeadingId = useId();
 
   const activeScope: WorkspaceTrailScope = hasGroups ? scope : "personal";
+  const needsFetch = activeScope !== initialScope;
+  const scopedTrail = useQuery({
+    ...workspaceTrailQuery(did, activeScope),
+    enabled: needsFetch,
+  });
+  const activeTrail = needsFetch ? scopedTrail.data : initialTrail;
 
   return (
     <>
@@ -149,13 +165,24 @@ export function WorkspaceOverviewMain({
             </Text>
           </div>
         </div>
-        <WorkspaceTrail
-          key={activeScope}
-          did={did}
-          initial={trailsByScope[activeScope]}
-          includeGroups={activeScope !== "personal"}
-          scope={activeScope}
-        />
+        {needsFetch && scopedTrail.isPending ? (
+          <WorkspaceTrailSkeleton />
+        ) : needsFetch && scopedTrail.isError ? (
+          <Banner tone="danger">
+            Couldn&apos;t load this activity view right now.{" "}
+            <Button variant="ghost" size="sm" onClick={() => void scopedTrail.refetch()}>
+              Try again
+            </Button>
+          </Banner>
+        ) : activeTrail ? (
+          <WorkspaceTrail
+            key={activeScope}
+            did={did}
+            initial={activeTrail}
+            includeGroups={activeScope !== "personal"}
+            scope={activeScope}
+          />
+        ) : null}
       </section>
     </>
   );

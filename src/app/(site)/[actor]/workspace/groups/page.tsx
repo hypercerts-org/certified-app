@@ -1,11 +1,10 @@
 import type { l } from "@atproto/lex";
-import { Text } from "@hypercerts-org/ui-react";
-import { Users } from "lucide-react";
+import { Button, Text } from "@hypercerts-org/ui-react";
+import { Plus, Users } from "lucide-react";
 import type { Metadata } from "next";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { Empty } from "@/components/empty";
-import { NewGroupDialog } from "@/components/group-dialogs";
 import { isOwnWorkspace, workspaceDid } from "@/components/workspace-access";
 import {
   type WorkspaceGroupEntry,
@@ -13,9 +12,10 @@ import {
   WorkspaceGroupsListSkeleton,
 } from "@/components/workspace-groups-list";
 import { WorkspaceTitle } from "@/components/workspace-nav";
-import { CERTIFIED_PDS_URL } from "@/lib/auth/config";
 import { SessionUnavailableError } from "@/lib/auth/dal";
+import { SECTION_ACTION } from "@/lib/button-roles";
 import { nameOf } from "@/lib/format";
+import { getActorCards } from "@/lib/hypercerts/queries";
 import { logError } from "@/lib/log";
 import { getGroupMembers, getMemberships } from "@/lib/memberships";
 import { hydrateGroupMembers, ROLE_ORDER, toOrganizations } from "@/lib/organizations";
@@ -23,12 +23,15 @@ import { workspaceHref } from "@/lib/routes";
 
 export const metadata: Metadata = { title: "Groups", robots: { index: false } };
 
-const pdsDomain = () => new URL(CERTIFIED_PDS_URL).hostname;
-
 async function NewGroupAction({ params }: { params: Promise<{ actor: string }> }) {
   const did = await workspaceDid(params);
   if (!did || !(await isOwnWorkspace(did))) return null;
-  return <NewGroupDialog pdsDomain={pdsDomain()} triggerVariant="primary" />;
+  return (
+    <Button {...SECTION_ACTION} href={`${workspaceHref(did)}/groups/new`}>
+      <Plus size={16} aria-hidden />
+      New group
+    </Button>
+  );
 }
 
 async function WorkspaceGroups({ params }: { params: Promise<{ actor: string }> }) {
@@ -71,7 +74,42 @@ async function WorkspaceGroups({ params }: { params: Promise<{ actor: string }> 
     );
   }
 
-  const organizations = await toOrganizations(memberships);
+  const [organizations, rawMembersList] = await Promise.all([
+    toOrganizations(memberships),
+    Promise.all(
+      memberships.map(async (m) => {
+        const raw = await getGroupMembers(m.groupDid as l.DidString).catch((err) => {
+          unstable_rethrow(err);
+          if (!(err instanceof SessionUnavailableError)) {
+            logError("[workspace/groups] group members lookup failed", err, {
+              groupDid: m.groupDid,
+            });
+          }
+          return null;
+        });
+        return [m.groupDid as string, Array.isArray(raw) ? raw : null] as const;
+      }),
+    ),
+  ]);
+  const rawMembersByGroup = new Map(rawMembersList);
+  const allMemberDids = [
+    ...new Set(rawMembersList.flatMap(([, raw]) => (raw ? raw.map((member) => member.did) : []))),
+  ];
+  const memberCards =
+    allMemberDids.length > 0
+      ? new Map(
+          (
+            await getActorCards(allMemberDids).catch((err) => {
+              unstable_rethrow(err);
+              logError("[workspace/groups] group members hydration failed", err, {
+                count: allMemberDids.length,
+              });
+              return [];
+            })
+          ).map((card) => [card.did, card]),
+        )
+      : new Map();
+
   const roleByDid = new Map<string, string>(memberships.map((m) => [m.groupDid, m.role]));
   const sorted = [...organizations].sort((a, b) => {
     const orderA = ROLE_ORDER[roleByDid.get(a.did) ?? ""] ?? 9;
@@ -82,22 +120,8 @@ async function WorkspaceGroups({ params }: { params: Promise<{ actor: string }> 
 
   const entries: WorkspaceGroupEntry[] = await Promise.all(
     sorted.map(async (group) => {
-      const rawMembers = await getGroupMembers(group.did as l.DidString).catch((err) => {
-        unstable_rethrow(err);
-        if (!(err instanceof SessionUnavailableError)) {
-          logError("[workspace/groups] group members lookup failed", err, { groupDid: group.did });
-        }
-        return null;
-      });
-      const members = Array.isArray(rawMembers)
-        ? await hydrateGroupMembers(rawMembers).catch((err) => {
-            unstable_rethrow(err);
-            logError("[workspace/groups] group members hydration failed", err, {
-              groupDid: group.did,
-            });
-            return null;
-          })
-        : null;
+      const rawMembers = rawMembersByGroup.get(group.did) ?? null;
+      const members = rawMembers ? await hydrateGroupMembers(rawMembers, memberCards) : null;
       return { group, members };
     }),
   );

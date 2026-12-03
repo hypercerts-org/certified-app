@@ -26,7 +26,6 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useId, useState, useTransition } from "react";
@@ -48,17 +47,10 @@ import {
 } from "@/lib/routes";
 import { safeDecodePathname } from "@/lib/validate";
 
-const NewGroupDialog = dynamic(
-  () => import("@/components/group-dialogs").then((m) => m.NewGroupDialog),
-  { ssr: false },
-);
-
 /** The signed-in account, as the header shows it. */
 export type Account = Identity & {
   /** The organization this browser acts as, or null for the account itself. */
   actingAs: Identity | null;
-  /** Default domain for new group handles created from the account menu. */
-  pdsDomain?: string;
 };
 
 // The app's destinations, in the order every navigation surface uses:
@@ -167,27 +159,11 @@ export function Destinations({
 
 /** The top bar's account menu (and, on phones, its sheet). */
 export function HeaderAccountMenus({ account }: { account: Account }) {
-  const [newGroupOpen, setNewGroupOpen] = useState(false);
   const switchTo = useSwitchActingAs(account);
   return (
     <>
-      <DesktopAccountMenu
-        account={account}
-        onSwitch={switchTo}
-        onNewGroup={() => setNewGroupOpen(true)}
-      />
-      <PhoneAccountMenu
-        account={account}
-        onSwitch={switchTo}
-        onNewGroup={() => setNewGroupOpen(true)}
-      />
-      {newGroupOpen && (
-        <NewGroupDialog
-          pdsDomain={account.pdsDomain}
-          open={newGroupOpen}
-          onOpenChange={setNewGroupOpen}
-        />
-      )}
+      <DesktopAccountMenu account={account} onSwitch={switchTo} />
+      <PhoneAccountMenu account={account} onSwitch={switchTo} />
     </>
   );
 }
@@ -241,7 +217,7 @@ function useSwitchActingAs(account: Account) {
     router.push(`${workspaceHref(did)}${nextSection}`);
   };
 
-  // To the target account's settings, keeping the tab when both accounts have it.
+  // To the target account's settings, keeping /appearance when switching back to personal.
   const toSettings = (did: string) => {
     const section = settingsSection(livePathname());
     if (did === account.did) {
@@ -249,8 +225,7 @@ function useSwitchActingAs(account: Account) {
       router.push(`/settings${nextSection}`);
       return;
     }
-    const nextSection = section === "/activity" ? section : "";
-    router.push(`${groupSettingsHref(did)}${nextSection}`);
+    router.push(groupSettingsHref(did));
   };
 
   const switchTo = (target: Identity, previous: Identity | null) =>
@@ -389,12 +364,12 @@ function ActAsList({
   account,
   enabled,
   onSwitch,
-  onNewGroup,
+  onNavigate,
 }: {
   account: Account;
   enabled: boolean;
   onSwitch: (target: Identity) => void;
-  onNewGroup: () => void;
+  onNavigate: () => void;
 }) {
   const labelId = useId();
   const organizations = useOrganizations(enabled);
@@ -434,10 +409,14 @@ function ActAsList({
           ))
         )}
         <li>
-          <button type="button" className="menu-row" onClick={onNewGroup}>
+          <Link
+            href={`${workspaceHref(account.did)}/groups/new`}
+            className="menu-row"
+            onClick={onNavigate}
+          >
             <Plus size={16} aria-hidden />
             New group
-          </button>
+          </Link>
         </li>
       </ul>
     </>
@@ -449,13 +428,11 @@ function AccountMenuContent({
   open,
   onNavigate,
   onSwitch,
-  onNewGroup,
 }: {
   account: Account;
   open: boolean;
   onNavigate: () => void;
   onSwitch: (target: Identity) => void;
-  onNewGroup: () => void;
 }) {
   const youId = useId();
   return (
@@ -463,10 +440,7 @@ function AccountMenuContent({
       <ActAsList
         account={account}
         enabled={open}
-        onNewGroup={() => {
-          onNavigate();
-          onNewGroup();
-        }}
+        onNavigate={onNavigate}
         onSwitch={(target) => {
           onNavigate();
           onSwitch(target);
@@ -518,11 +492,9 @@ function AccountAvatar({ identity }: { identity: Identity }) {
 function DesktopAccountMenu({
   account,
   onSwitch,
-  onNewGroup,
 }: {
   account: Account;
   onSwitch: (target: Identity) => void;
-  onNewGroup: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const identity = current(account);
@@ -541,7 +513,6 @@ function DesktopAccountMenu({
           open={open}
           onNavigate={() => setOpen(false)}
           onSwitch={onSwitch}
-          onNewGroup={onNewGroup}
         />
       </PopoverContent>
     </Popover>
@@ -551,11 +522,9 @@ function DesktopAccountMenu({
 function PhoneAccountMenu({
   account,
   onSwitch,
-  onNewGroup,
 }: {
   account: Account;
   onSwitch: (target: Identity) => void;
-  onNewGroup: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const identity = current(account);
@@ -578,7 +547,6 @@ function PhoneAccountMenu({
           open={open}
           onNavigate={() => setOpen(false)}
           onSwitch={onSwitch}
-          onNewGroup={onNewGroup}
         />
       </BottomSheet>
     </>
@@ -591,46 +559,41 @@ function PhoneAccountMenu({
  */
 export function SidebarAccountMenu({ account }: { account: Account }) {
   const [open, setOpen] = useState(false);
-  const [newGroupOpen, setNewGroupOpen] = useState(false);
   const switchTo = useSwitchActingAs(account);
   const identity = current(account);
   const subline = byline(account);
   return (
-    <>
-      <Popover
-        kind="navigation"
-        open={open}
-        onOpenChange={setOpen}
-        className="sidebar-account-popover"
+    <Popover
+      kind="navigation"
+      open={open}
+      onOpenChange={setOpen}
+      className="sidebar-account-popover"
+    >
+      <PopoverTrigger
+        className="sidebar-account"
+        aria-label={`${nameOf(identity)}, account menu`}
+        data-tooltip={nameOf(identity)}
       >
-        <PopoverTrigger
-          className="sidebar-account"
-          aria-label={`${nameOf(identity)}, account menu`}
-        >
-          <Avatar key={identity.avatarUrl ?? identity.did} {...avatarOf(identity)} />
-          <span className="sidebar-account-text">
-            <ActorName actor={identity} className="sidebar-account-name" />
-            {subline && <span className="sidebar-account-handle">{subline}</span>}
-          </span>
-          <ChevronsUpDown size={16} aria-hidden className="sidebar-account-chevron" />
-        </PopoverTrigger>
-        <PopoverContent label="Account" align="start" className="menu-panel">
-          <AccountMenuContent
-            account={account}
-            open={open}
-            onNavigate={() => setOpen(false)}
-            onSwitch={switchTo}
-            onNewGroup={() => setNewGroupOpen(true)}
-          />
-        </PopoverContent>
-      </Popover>
-      {newGroupOpen && (
-        <NewGroupDialog
-          pdsDomain={account.pdsDomain}
-          open={newGroupOpen}
-          onOpenChange={setNewGroupOpen}
+        <Avatar
+          key={identity.avatarUrl ?? identity.did}
+          {...avatarOf(identity)}
+          size="sm"
+          className="sidebar-account-avatar"
         />
-      )}
-    </>
+        <span className="sidebar-account-text">
+          <ActorName actor={identity} className="sidebar-account-name" />
+          {subline && <span className="sidebar-account-handle">{subline}</span>}
+        </span>
+        <ChevronsUpDown size={16} aria-hidden className="sidebar-account-chevron" />
+      </PopoverTrigger>
+      <PopoverContent label="Account" align="start" className="menu-panel">
+        <AccountMenuContent
+          account={account}
+          open={open}
+          onNavigate={() => setOpen(false)}
+          onSwitch={switchTo}
+        />
+      </PopoverContent>
+    </Popover>
   );
 }

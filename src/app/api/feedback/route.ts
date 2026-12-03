@@ -32,10 +32,10 @@ function validWebhookUrl(raw: string | undefined): URL | null {
 }
 
 function isSameOrigin(request: NextRequest): boolean {
-  const origin = request.headers.get("origin");
-  if (origin) return origin === request.nextUrl.origin;
   const fetchSite = request.headers.get("sec-fetch-site");
-  return !fetchSite || fetchSite === "same-origin" || fetchSite === "none";
+  if (fetchSite) return fetchSite === "same-origin";
+  const origin = request.headers.get("origin");
+  return Boolean(origin && origin === request.nextUrl.origin);
 }
 
 function clientIp(request: NextRequest): string {
@@ -46,14 +46,14 @@ function clientIp(request: NextRequest): string {
   return raw || "unknown";
 }
 
-async function allowFeedback(subject: string): Promise<boolean> {
+async function allowFeedback(subject: string): Promise<"ok" | "limited" | "unavailable"> {
   try {
     const key = storeKey(`ratelimit:feedback:${subject}:${Math.floor(Date.now() / 60_000)}`);
     const [count] = await store((r) => r.multi().incr(key).expire(key, 60).exec());
-    return Number(count) <= MAX_PER_MINUTE;
+    return Number(count) <= MAX_PER_MINUTE ? "ok" : "limited";
   } catch (err) {
     logError("[feedback] rate limit check failed", err);
-    return false;
+    return "unavailable";
   }
 }
 
@@ -140,13 +140,23 @@ export async function POST(request: NextRequest) {
   }
 
   const rateLimitSubject = actorDid ?? `ip:${clientIp(request)}`;
-  if (!(await allowFeedback(rateLimitSubject))) {
+  const rateLimit = await allowFeedback(rateLimitSubject);
+  if (rateLimit === "limited") {
     return Response.json(
       {
         error: "RateLimited",
         message: "Too many submissions. Please wait a minute and try again.",
       },
       { status: 429, headers: PRIVATE_NO_STORE_HEADERS },
+    );
+  }
+  if (rateLimit === "unavailable") {
+    return Response.json(
+      {
+        error: "Unavailable",
+        message: "Couldn't send feedback right now. Please try again.",
+      },
+      { status: 503, headers: PRIVATE_NO_STORE_HEADERS },
     );
   }
 
@@ -203,6 +213,15 @@ export async function POST(request: NextRequest) {
         signedIn: Boolean(actorDid),
       },
     );
+    if (process.env.NODE_ENV === "production") {
+      return Response.json(
+        {
+          error: "NotConfigured",
+          message: "Feedback isn't available right now. Please try again later.",
+        },
+        { status: 503, headers: PRIVATE_NO_STORE_HEADERS },
+      );
+    }
   }
 
   return Response.json({ ok: true }, { status: 201, headers: PRIVATE_NO_STORE_HEADERS });

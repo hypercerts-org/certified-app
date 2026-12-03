@@ -78,17 +78,32 @@ function Opener({
 }
 
 /** "New list": what it holds, then its name and description. */
-export function NewListDialog({ repo }: { repo: string }) {
+export function NewListDialog({
+  repo,
+  fixedKind,
+}: {
+  repo: string;
+  /** Locks the list kind (e.g. `"Endorsements"` on Workspace → Endorsements → Endorsement lists). */
+  fixedKind?: ListKind["label"];
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState<ListKind["label"]>(LIST_KINDS[0].label);
+  const [kind, setKind] = useState<ListKind["label"]>(fixedKind ?? LIST_KINDS[0].label);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const effectiveKind = fixedKind ?? kind;
+  const triggerLabel = fixedKind === "Endorsements" ? "Create endorsement list" : "New list";
+  const dialogTitle = fixedKind === "Endorsements" ? "Create endorsement list" : "New list";
+  const dialogDescription =
+    fixedKind === "Endorsements"
+      ? "An endorsement list gathers endorsements to show together on the profile. Add endorsements once it exists."
+      : "A list gathers items to show together on the profile. Add items once it exists.";
+
   const reset = () => {
-    setKind(LIST_KINDS[0].label);
+    setKind(fixedKind ?? LIST_KINDS[0].label);
     setTitle("");
     setDescription("");
     setError(null);
@@ -105,7 +120,7 @@ export function NewListDialog({ repo }: { repo: string }) {
     try {
       const result = await listActions
         .createList(repo, {
-          kind,
+          kind: effectiveKind,
           title: title.trim(),
           description: description.trim() || undefined,
         })
@@ -119,7 +134,7 @@ export function NewListDialog({ repo }: { repo: string }) {
       }
       setOpen(false);
       reset();
-      toast("List created");
+      toast(fixedKind === "Endorsements" ? "Endorsement list created" : "List created");
       router.push(result.href);
     } finally {
       setSubmitting(false);
@@ -130,7 +145,7 @@ export function NewListDialog({ repo }: { repo: string }) {
     <>
       <Opener
         icon={<Plus size={16} aria-hidden />}
-        label="New list"
+        label={triggerLabel}
         main
         onOpen={() => {
           setError(null);
@@ -140,19 +155,21 @@ export function NewListDialog({ repo }: { repo: string }) {
       <FormDialog
         open={open}
         onClose={() => setOpen(false)}
-        title="New list"
-        description="A list gathers items to show together on the profile. Add items once it exists."
-        submitLabel="Create list"
+        title={dialogTitle}
+        description={dialogDescription}
+        submitLabel={fixedKind === "Endorsements" ? "Create endorsement list" : "Create list"}
         submitting={submitting}
         error={error}
         onSubmit={() => void submit()}
       >
-        <SegmentedControl
-          label="What the list holds"
-          options={LIST_KINDS.map((k) => ({ value: k.label, label: k.label }))}
-          value={kind}
-          onChange={(next) => setKind(next as ListKind["label"])}
-        />
+        {!fixedKind && (
+          <SegmentedControl
+            label="What the list holds"
+            options={LIST_KINDS.map((k) => ({ value: k.label, label: k.label }))}
+            value={kind}
+            onChange={(next) => setKind(next as ListKind["label"])}
+          />
+        )}
         <ListDetailsFields
           title={title}
           onTitleChange={setTitle}
@@ -323,7 +340,11 @@ export function AddItemsDialog({ repo, rkey, noun }: { repo: string; rkey: strin
         open={open}
         onClose={() => setOpen(false)}
         title="Add items"
-        description={`Paste one or many, one per line: links to ${noun === "account" ? "profiles, handles or DIDs" : `${noun}s on Certified, or their record addresses (at://…)`}.`}
+        description={
+          noun === "endorsement"
+            ? "Paste one or many, one per line: handles, profile links, DIDs (we'll endorse them if needed), or endorsement record addresses (at://…)."
+            : `Paste one or many, one per line: links to ${noun === "account" ? "profiles, handles or DIDs" : `${noun}s on Certified, or their record addresses (at://…)`}.`
+        }
         submitLabel={count > 1 ? `Add ${count} items` : "Add"}
         submitting={submitting}
         submitDisabled={count === 0}
@@ -341,7 +362,9 @@ export function AddItemsDialog({ repo, rkey, noun }: { repo: string; rkey: strin
               placeholder={
                 noun === "account"
                   ? "@hypercerts.org\nhttps://certified.app/maearth.com\ndid:plc:…"
-                  : "https://certified.app/…\nat://did:plc:…/…"
+                  : noun === "endorsement"
+                    ? "@hypercerts.org\nhttps://certified.app/maearth.com\nat://did:plc:…/app.certified.badge.award/…"
+                    : "https://certified.app/…\nat://did:plc:…/…"
               }
             />
           )}

@@ -1,4 +1,4 @@
-import { Button } from "@hypercerts-org/ui-react";
+import { Banner, Button } from "@hypercerts-org/ui-react";
 import { Plus } from "lucide-react";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
@@ -6,8 +6,8 @@ import { Suspense } from "react";
 import { WorkLanes, WorkLanesSkeleton } from "@/components/work-lists";
 import { isOwnWorkspace, workspaceDid } from "@/components/workspace-access";
 import { WorkspaceTitle } from "@/components/workspace-nav";
-import { SECTION_ACTION } from "@/lib/button-roles";
 import { SessionUnavailableError } from "@/lib/auth/dal";
+import { SECTION_ACTION } from "@/lib/button-roles";
 import { getWorkspaceProjects } from "@/lib/hypercerts/queries";
 import { logError } from "@/lib/log";
 import { getMemberships } from "@/lib/memberships";
@@ -31,19 +31,38 @@ async function Content({ params }: { params: Promise<{ actor: string }> }) {
   if (!did) return null; // no access: the workspace layout says why
   const own = await isOwnWorkspace(did);
   let groupDids: string[] = [];
+  let groupsWarning: string | null = null;
   if (own) {
     try {
       const memberships = await getMemberships();
-      if (Array.isArray(memberships)) groupDids = memberships.map((m) => m.groupDid);
+      if (Array.isArray(memberships)) {
+        groupDids = memberships.map((m) => m.groupDid);
+      } else if (memberships === "expired") {
+        groupsWarning =
+          "Your sign-in expired — sign in again to include projects from your groups.";
+      }
     } catch (err) {
       unstable_rethrow(err);
       if (!(err instanceof SessionUnavailableError)) {
         logError("[workspace/projects] membership lookup failed", err, { did });
       }
+      groupsWarning =
+        "Group projects couldn't be loaded right now. Showing your personal projects only.";
     }
   }
   const { entries, hasGroups, truncated } = await getWorkspaceProjects(did, groupDids);
-  return <WorkLanes did={did} entries={entries} hasGroups={hasGroups} truncated={truncated} />;
+  return (
+    <>
+      {groupsWarning && <Banner tone="warning">{groupsWarning}</Banner>}
+      <WorkLanes
+        did={did}
+        entries={entries}
+        hasGroups={hasGroups}
+        truncated={truncated}
+        isGroup={!own}
+      />
+    </>
+  );
 }
 
 /** The workspace's projects in Gallery, sortable List, or Map view. */

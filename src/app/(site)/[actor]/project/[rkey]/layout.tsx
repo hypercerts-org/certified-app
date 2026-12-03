@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ProfileRailSkeleton } from "@/components/profile-rail";
 import {
+  ProjectActionsSkeleton,
+  ProjectBanner,
   ProjectHeader,
+  ProjectHeaderActions,
   ProjectHeaderSkeleton,
   ProjectRail,
   ProjectTabs,
@@ -54,21 +57,31 @@ export default function ProjectLayout({
 }: LayoutProps<"/[actor]/project/[rkey]">) {
   return (
     <div className="page record-page project">
-      <Suspense fallback={<ProjectHeaderSkeleton />}>
-        <ProjectHeader params={params} />
+      <Suspense fallback={null}>
+        <ProjectBanner params={params} />
       </Suspense>
-      <div className="page-columns">
+      <div className="page-columns project-columns">
         <div className="page-main">
-          <Suspense fallback={<ProjectTabsSkeleton />}>
-            <ProjectTabs />
+          <Suspense fallback={<ProjectHeaderSkeleton />}>
+            <ProjectHeader params={params} />
           </Suspense>
-          {children}
+          <div className="project-tabs-body">
+            <Suspense fallback={<ProjectTabsSkeleton />}>
+              <ProjectTabs />
+            </Suspense>
+            {children}
+          </div>
         </div>
-        <aside className="page-rail" aria-label="About this project">
-          <Suspense fallback={<ProfileRailSkeleton />}>
-            <ProjectRail params={params} />
+        <div className="project-side">
+          <Suspense fallback={<ProjectActionsSkeleton />}>
+            <ProjectHeaderActions params={params} />
           </Suspense>
-        </aside>
+          <aside className="page-rail" aria-label="About this project">
+            <Suspense fallback={<ProfileRailSkeleton />}>
+              <ProjectRail params={params} />
+            </Suspense>
+          </aside>
+        </div>
       </div>
     </div>
   );

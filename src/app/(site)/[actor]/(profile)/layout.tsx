@@ -69,9 +69,9 @@ const TABS = [
   {
     label: "Badges",
     path: "/badges",
-    also: ["/badges/awaiting", "/badges/projects", "/badges/issued"],
+    also: ["/badges/issued"],
   },
-  { label: "Funding", path: "/funding", also: ["/funding/given", "/funding/confirmed"] },
+  { label: "Funding", path: "/funding", also: ["/funding/given"] },
 ] as const;
 
 // The header across the top; then two columns, each with a maximum width:

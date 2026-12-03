@@ -1,7 +1,7 @@
 "use client";
 
 // Workspace → Projects: projects only (no activities or activity counts),
-// filterable by role (Created by default, plus Contributed and Funded),
+// filterable by role (Created by default, plus Funded),
 // switchable between uniform Gallery cards, a sortable Table list (period or
 // alphabetical), and Map (MapLibre + OpenFreeMap + Esri Satellite), with the
 // synced All / My groups / Only mine filter on personal workspaces.
@@ -15,12 +15,11 @@ import {
   LayoutGrid,
   List,
   Map as MapIcon,
-  User,
-  Users,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
+import { OwnerPill } from "@/components/owner-pill";
 import { ProjectCoverFallback } from "@/components/project-cover-fallback";
 import { ProjectsMap } from "@/components/projects-map";
 import type { ProjectRole, WorkOwner, WorkspaceTrailScope } from "@/lib/hypercerts/queries";
@@ -110,29 +109,6 @@ function comparePeriod(a: ProjectLane, b: ProjectLane, dir: SortDirection): numb
   );
 }
 
-function OwnerPill({
-  owner,
-  selfDid,
-  className,
-}: {
-  owner: WorkOwner;
-  selfDid?: string;
-  className?: string;
-}) {
-  const Icon = owner.isGroup ? Users : User;
-  return (
-    <span
-      className={className ? `work-owner-pill ${className}` : "work-owner-pill"}
-      data-group={owner.isGroup || undefined}
-    >
-      <Icon size={12} strokeWidth={1.75} className="work-owner-pill-icon" aria-hidden />
-      <span className="work-owner-pill-label" dir="auto">
-        {ownerDisplayName(owner, selfDid)}
-      </span>
-    </span>
-  );
-}
-
 function SortIcon({
   column,
   active,
@@ -155,12 +131,14 @@ export function WorkProjectsView({
   hasGroups,
   truncatedNote,
   mode = "workspace",
+  isGroup = false,
 }: {
   did: string;
   lanes: ProjectLane[];
   hasGroups: boolean;
   truncatedNote: string | null;
   mode?: "workspace" | "profile";
+  isGroup?: boolean;
 }) {
   const selfDid = mode === "workspace" ? did : undefined;
   const [scope, setScope] = useWorkspaceScope(did);
@@ -310,13 +288,23 @@ export function WorkProjectsView({
               ? onlyFunded
                 ? "Projects this account has funded will appear here."
                 : "Projects published by this account will appear here."
-              : onlyFunded
-                ? "Projects you or your groups have funded will appear here."
-                : activeScope === "personal"
-                  ? "Projects you create under your own account will appear here."
-                  : activeScope === "groups"
-                    ? "Projects created by your groups will appear here."
-                    : "A project groups activities, like a folder, to show how they fit together."
+              : isGroup
+                ? onlyFunded
+                  ? "Projects this group has funded will appear here."
+                  : "Projects created by this group will appear here."
+                : onlyFunded
+                  ? activeScope === "groups"
+                    ? "Projects your groups have funded will appear here."
+                    : activeScope === "personal" || !hasGroups
+                      ? "Projects you have funded will appear here."
+                      : "Projects you or your groups have funded will appear here."
+                  : activeScope === "personal"
+                    ? "Projects you create under your own account will appear here."
+                    : activeScope === "groups"
+                      ? "Projects created by your groups will appear here."
+                      : hasGroups
+                        ? "Projects you or your groups create will appear here."
+                        : "A project groups activities, like a folder, to show how they fit together."
           }
         />
       ) : view === "map" ? (
@@ -337,8 +325,8 @@ export function WorkProjectsView({
                     )}
                     {owner && (
                       <OwnerPill
-                        owner={owner}
-                        selfDid={selfDid}
+                        label={ownerDisplayName(owner, selfDid)}
+                        isGroup={owner.isGroup}
                         className="work-gallery-owner-overlay"
                       />
                     )}
@@ -444,7 +432,10 @@ export function WorkProjectsView({
                       {showOwnerColumn && (
                         <td className="work-table-cell-owner">
                           {owner ? (
-                            <OwnerPill owner={owner} selfDid={selfDid} />
+                            <OwnerPill
+                              label={ownerDisplayName(owner, selfDid)}
+                              isGroup={owner.isGroup}
+                            />
                           ) : (
                             <span className="work-table-empty">–</span>
                           )}

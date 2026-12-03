@@ -23,6 +23,7 @@ import type { Repository } from "@/lib/hypercerts/writes";
 import { getHandle } from "@/lib/identity";
 import type { LocationChoice } from "@/lib/location-choice";
 import { logError } from "@/lib/log";
+import { editableTextOf, richTextOf } from "@/lib/rich-text";
 
 const ACTIVITY = activity.main.$type;
 const COLLECTION = collection.main.$type;
@@ -155,6 +156,13 @@ export function projectFields(value: LexMap) {
     .filter(isRef)
     .map((ref) => ref.uri)
     .filter((uri) => uri.includes(`/${ACTIVITY}/`));
+  const keptDescription = description === null;
+  const keptDescriptionPreview = keptDescription
+    ? (() => {
+        const rich = richTextOf(value.description);
+        return rich ? editableTextOf(rich) : null;
+      })()
+    : null;
   return {
     fields: {
       title: typeof value.title === "string" ? value.title : "",
@@ -163,7 +171,8 @@ export function projectFields(value: LexMap) {
       activities,
     },
     location: isRef(value.location) ? value.location.uri : null,
-    keptDescription: description === null,
+    keptDescription,
+    keptDescriptionPreview,
   };
 }
 
@@ -222,12 +231,12 @@ export async function activityForEditing(repo: Repository, rkey: string) {
 export async function projectForEditing(repo: Repository, rkey: string) {
   const stored = await readProject(repo, rkey);
   if (!stored) return null;
-  const { fields, location, keptDescription } = projectFields(stored.value);
+  const { fields, location, keptDescription, keptDescriptionPreview } = projectFields(stored.value);
   const picture = imageUrl(repo.did, stored.value.banner, "banner");
   const initial: ProjectDraft = {
     ...fields,
     banner: picture ? { kept: picture } : null,
     location: await chosenPlace(location),
   };
-  return { uri: stored.uri, cid: stored.cid, initial, keptDescription };
+  return { uri: stored.uri, cid: stored.cid, initial, keptDescription, keptDescriptionPreview };
 }

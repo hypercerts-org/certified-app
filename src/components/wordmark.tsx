@@ -10,8 +10,8 @@ type WordmarkProps = Omit<SVGProps<SVGSVGElement>, "height"> & {
    */
   height?: number;
   /** "certified" (default): the check mark and "Certified". "certified-app":
-   *  the same, followed by ".app". */
-  variant?: "certified" | "certified-app";
+   *  the same, followed by ".app". "mark": just the check mark and "C". */
+  variant?: "certified" | "certified-app" | "mark";
   /**
    * With `variant="certified-app"`: the thin "BETA" pill over "app",
    * exactly as wide as "app", in the space above its x-height (the
@@ -67,6 +67,11 @@ const BETA_PILL_PATH =
 const ARTWORK = {
   certified: { width: 313, height: 60, paths: CERTIFIED_PATHS },
   "certified-app": { width: 465.15, height: 76.31, paths: CERTIFIED_PATHS },
+  mark: {
+    width: 64,
+    height: 60,
+    paths: [CERTIFIED_PATHS[0], CERTIFIED_PATHS[9], CERTIFIED_PATHS[10]],
+  },
 } as const;
 
 /**

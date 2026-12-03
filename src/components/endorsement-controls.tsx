@@ -4,9 +4,9 @@
 // endorsements on the profile, revoking given endorsements, and endorsing
 // someone by handle, DID, or Certified profile link.
 
-import { Button, CharacterCount, Field, Textarea } from "@hypercerts-org/ui-react";
+import { Button, Card, CharacterCount, Field, Textarea } from "@hypercerts-org/ui-react";
 import { Plus } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
   type ReactNode,
@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 import { ConfirmDialog, FormDialog } from "@/components/action-dialogs";
 import { ActorPicker } from "@/components/actor-picker";
+import { NewListDialog } from "@/components/list-dialogs";
 import { ROW_ACTION, SECTION_ACTION } from "@/lib/button-roles";
 import { respondToBadge } from "@/lib/hypercerts/badge-actions";
 import * as endorsementActions from "@/lib/hypercerts/endorsement-actions";
@@ -89,7 +90,26 @@ export function GivenEndorsementRows({
   if (shown.length === 0) return empty;
   return (
     <RevokedContext value={(uri) => setRevoked((before) => new Set(before).add(uri))}>
-      <ul className="people-list divided">{shown.map((row) => row.row)}</ul>
+      <Card variant="panel" className="work-table-card">
+        <div className="work-table-scroll">
+          <table className="work-table">
+            <thead>
+              <tr>
+                <th scope="col">
+                  <span className="work-table-heading">Account</span>
+                </th>
+                <th scope="col" className="work-table-col-period">
+                  <span className="work-table-heading work-table-heading-end">Date</span>
+                </th>
+                <th scope="col" className="work-table-col-action">
+                  <span className="work-table-heading work-table-heading-end">Action</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>{shown.map((row) => row.row)}</tbody>
+          </table>
+        </div>
+      </Card>
     </RevokedContext>
   );
 }
@@ -152,7 +172,7 @@ export function RevokeEndorsementButton({
  * link, with optional note. Once sent, it opens the Given tab, where the new
  * endorsement shows.
  */
-export function EndorseSomeoneDialog({ repo }: { repo: string }) {
+function EndorseSomeoneDialog({ repo }: { repo: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState("");
@@ -250,4 +270,16 @@ export function EndorseSomeoneDialog({ repo }: { repo: string }) {
       </FormDialog>
     </>
   );
+}
+
+/**
+ * Top-right action for Workspace → Endorsements: "Create endorsement list" on
+ * the Endorsement lists tab, and "Endorse someone" on Received / Given.
+ */
+export function EndorsementsHeaderAction({ repo }: { repo: string }) {
+  const pathname = usePathname();
+  if (pathname.endsWith("/endorsements/lists")) {
+    return <NewListDialog repo={repo} fixedKind="Endorsements" />;
+  }
+  return <EndorseSomeoneDialog repo={repo} />;
 }

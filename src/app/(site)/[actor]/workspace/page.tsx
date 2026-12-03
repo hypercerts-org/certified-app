@@ -10,7 +10,6 @@ import {
   OverviewSkeleton,
   WorkspaceOverview,
 } from "@/components/workspace-overview";
-import { CERTIFIED_PDS_URL } from "@/lib/auth/config";
 import { getUser, SessionUnavailableError } from "@/lib/auth/dal";
 import { logError } from "@/lib/log";
 import { getGroupMembers, getMemberships } from "@/lib/memberships";
@@ -23,28 +22,24 @@ export const metadata: Metadata = { title: "Workspace", robots: { index: false }
  * (memberships.ts). Memberships that can't be read are said to be so, not
  * shown as "none".
  */
-async function YourOrganizations() {
-  const pdsDomain = new URL(CERTIFIED_PDS_URL).hostname;
+async function YourOrganizations({ did }: { did: string }) {
   let memberships: Awaited<ReturnType<typeof getMemberships>>;
   try {
     memberships = await getMemberships();
   } catch (err) {
     unstable_rethrow(err); // Next's own signals (prerendering, redirects) pass through
     if (!(err instanceof SessionUnavailableError)) logError("[workspace] memberships failed", err);
-    return <OrganizationsSection organizations="unavailable" pdsDomain={pdsDomain} />;
+    return <OrganizationsSection did={did} organizations="unavailable" />;
   }
   if (memberships === "expired") {
-    return <OrganizationsSection organizations="expired" pdsDomain={pdsDomain} />;
+    return <OrganizationsSection did={did} organizations="expired" />;
   }
   return (
-    <OrganizationsSection
-      organizations={await toOrganizations(memberships ?? [])}
-      pdsDomain={pdsDomain}
-    />
+    <OrganizationsSection did={did} organizations={await toOrganizations(memberships ?? [])} />
   );
 }
 
-/** An organization's members from CGS (cached per session/Valkey), with admin/owner controls. */
+/** An organization's members from CGS (cached per session/Valkey). */
 async function GroupMembers({ did }: { did: string }) {
   try {
     const user = await getUser();
@@ -52,24 +47,16 @@ async function GroupMembers({ did }: { did: string }) {
     const raw = await getGroupMembers(did as l.DidString);
     if (!raw) return null;
     if (raw === "expired") {
-      return <GroupMembersSection groupDid={did} members="expired" viewerRole={null} />;
+      return <GroupMembersSection groupDid={did} members="expired" />;
     }
-    const viewerRole = raw.find((member) => member.did === user.did)?.role ?? null;
     const members = await hydrateGroupMembers(raw);
-    return (
-      <GroupMembersSection
-        groupDid={did}
-        callerDid={user.did}
-        members={members}
-        viewerRole={viewerRole}
-      />
-    );
+    return <GroupMembersSection groupDid={did} members={members} />;
   } catch (err) {
     unstable_rethrow(err);
     if (!(err instanceof SessionUnavailableError)) {
       logError("[workspace] group members failed", err, { did });
     }
-    return <GroupMembersSection groupDid={did} members="unavailable" viewerRole={null} />;
+    return <GroupMembersSection groupDid={did} members="unavailable" />;
   }
 }
 
@@ -83,7 +70,7 @@ async function Overview({ params }: { params: Promise<{ actor: string }> }) {
       own={own}
       organizations={
         <Suspense fallback={<OrganizationsSkeleton />}>
-          {own ? <YourOrganizations /> : <GroupMembers did={did} />}
+          {own ? <YourOrganizations did={did} /> : <GroupMembers did={did} />}
         </Suspense>
       }
     />

@@ -4,7 +4,7 @@
 // per item, Select all, and Remove selected. More items load a page at a time,
 // as on the profile.
 
-import { Button, Checkbox } from "@hypercerts-org/ui-react";
+import { Button, Card, Checkbox } from "@hypercerts-org/ui-react";
 import { ListChecks } from "lucide-react";
 import { useCallback, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -102,36 +102,40 @@ export function ManageListItems({
 
   return (
     <div className="stack">
-      <div className="manage-list-bar">
-        <Checkbox
-          label={all ? "All selected" : "Select all"}
-          checked={all}
-          disabled={removing}
-          onChange={(event) =>
-            setSelected(event.currentTarget.checked ? new Set(items.map(itemKey)) : new Set())
-          }
-        />
-        <Button
-          variant="secondary"
-          size="sm"
-          loading={removing}
-          disabled={selected.size === 0}
-          onClick={removeSelected}
-        >
-          {selected.size > 0 ? `Remove selected (${selected.size})` : "Remove selected"}
-        </Button>
-      </div>
-      <ListItemRows
-        items={items}
-        start={(item) => (
+      <Card variant="panel" className="work-table-card">
+        <div className="manage-list-panel-bar">
           <Checkbox
-            label={<span className="visually-hidden">Select {itemName(item)}</span>}
-            checked={selected.has(item.uri)}
+            label={all ? "All selected" : "Select all"}
+            checked={all}
             disabled={removing}
-            onChange={(event) => toggle(item.uri, event.currentTarget.checked)}
+            onChange={(event) =>
+              setSelected(event.currentTarget.checked ? new Set(items.map(itemKey)) : new Set())
+            }
           />
-        )}
-      />
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={removing}
+            disabled={selected.size === 0}
+            onClick={removeSelected}
+          >
+            {selected.size > 0 ? `Remove selected (${selected.size})` : "Remove selected"}
+          </Button>
+        </div>
+        <div className="manage-list-panel-rows">
+          <ListItemRows
+            items={items}
+            start={(item) => (
+              <Checkbox
+                label={<span className="visually-hidden">Select {itemName(item)}</span>}
+                checked={selected.has(item.uri)}
+                disabled={removing}
+                onChange={(event) => toggle(item.uri, event.currentTarget.checked)}
+              />
+            )}
+          />
+        </div>
+      </Card>
       <LoadMoreFooter error={error} hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
     </div>
   );

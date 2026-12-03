@@ -1,7 +1,8 @@
 import { Heading, Text } from "@hypercerts-org/ui-react";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
-import Link from "next/link";
 import { FeedbackButton } from "@/components/feedback-dialog";
+import { IntentLink } from "@/components/intent-link";
+import { LinkPending } from "@/components/link-pending";
 import { PageHeader } from "@/components/page-title";
 import { pageMetadata } from "@/lib/seo";
 
@@ -43,12 +44,12 @@ const FAQ_SECTIONS: readonly FaqSection[] = [
       {
         question: "Can I use my Certified handle on Bluesky too?",
         answer:
-          "Yes. Your Certified handle works anywhere AT Protocol sign-in is supported, including Bluesky. If an app asks for a password or app password, you can set one under Settings > Account, and you can also sync your follow lists between Certified and Bluesky there.",
+          "Yes. Your Certified handle works anywhere AT Protocol sign-in is supported, including Bluesky. If an app asks for a password or app password, you can create an app password or reset your password in Settings, and you can also sync your follow lists between Certified and Bluesky there.",
       },
       {
         question: "Where is my data stored, and do I own it?",
         answer:
-          "Your records live in your own AT Protocol repository on your Personal Data Server (PDS), identified by your permanent DID. Certified indexes public records so they are fast to browse and search, and you can always export or move your repository without losing your identity or history.",
+          "Your records live in your own AT Protocol repository on your Personal Data Server (PDS), identified by your Permanent ID (DID). Certified indexes public records so they are fast to browse and search, and you can always export or move your repository without losing your identity or history.",
       },
     ],
   },
@@ -59,22 +60,22 @@ const FAQ_SECTIONS: readonly FaqSection[] = [
       {
         question: "What is a group, and how is it different from a personal account?",
         answer:
-          "A personal account represents you as an individual. A group represents an organization, collective, or shared initiative with its own profile, handle, and projects, managed together by members with Owner, Admin, or Member roles.",
+          "A personal account represents you as an individual. A group represents an organization, collective, or shared initiative with its own profile, handle, and projects, managed together by members with Owner, Admin, or Member roles under Members (where admins and owners can also view the Activity log).",
       },
       {
         question: "Can I turn an existing personal account into a group?",
         answer:
-          "Yes. If you originally set up an account for an organization and want multiple team members to manage it, open Settings > Account and choose Turn into a group.",
+          "Yes. If you originally set up an account for an organization and want multiple team members to manage it, open Settings and choose Turn into a group.",
       },
       {
         question: "How do I publish a project or post an update?",
         answer:
-          "Switch to the account or group you want to publish as in the sidebar, open Projects, and select New project. Once a project is published, anyone with permission on that account can post updates directly from the project page.",
+          "Switch to the account or group you want to publish as in the sidebar, open Projects, and select New project. Once a project is published, anyone with permission on that account can select Post an update directly from the project page.",
       },
       {
         question: "Why do funded projects appear under my Projects view?",
         answer:
-          "When funding platforms like Ma Earth publish verified funding receipts that link to your account, Certified connects them to the projects you supported so you can view both Created and Funded projects in Gallery, List, or Map view.",
+          "When funding platforms like Ma Earth publish verified funding receipts that link to your account, Certified connects them to the projects you supported so you can view both Created and Funded projects in Gallery, List, or Map view. When acting as your personal account, you can filter across all your projects, your groups, or personal projects; when acting as a group, only that group's projects are shown.",
       },
     ],
   },
@@ -90,17 +91,17 @@ const FAQ_SECTIONS: readonly FaqSection[] = [
       {
         question: "What is the difference between a Like, a Repost, and an Endorsement?",
         answer:
-          "Likes and Reposts are lightweight social feedback on individual posts, projects, and updates. An Endorsement is a signed public record on an account stating that you vouch for that person or organization across the network.",
+          "Likes, comments, and reposts are lightweight social feedback on individual posts, projects, updates, and funding receipts. An Endorsement is a signed public record on an account stating that you vouch for that person or organization across the network — you can manage received and given endorsements, plus endorsement lists, under Recognition.",
       },
       {
         question: "What are Badges?",
         answer:
-          "Badges are signed recognitions issued by organizations or programs (for example, completing a funding round or joining a cohort). Recipients can choose whether to accept a badge so it appears on their public profile.",
+          "Badges are signed recognitions issued by organizations or programs (for example, completing a funding round or joining a cohort). Under Recognition > Badges, you can accept or reject badges you received, create your own badges, award them to accounts, projects, or activities, and track awaiting, accepted, and rejected responses.",
       },
       {
         question: "How do I switch which account I am acting as?",
         answer:
-          "Use the account switcher at the top of the sidebar to switch between your personal account and any group you belong to. Likes, reposts, comments, follows, and new projects are published under whichever account is currently active.",
+          "Use the account switcher at the top of the sidebar (or the avatar menu on mobile) to switch between your personal account and any group you belong to. Likes, comments, reposts, follows, endorsements, badges, and new projects are published under whichever account is currently active.",
       },
     ],
   },
@@ -148,9 +149,10 @@ export default function HelpPage() {
         </Text>
         <div className="faq-footer-links">
           <FeedbackButton className="faq-footer-button" icon={false} />
-          <Link href="/apps" className="faq-footer-link">
+          <IntentLink href="/apps" className="faq-footer-link">
             Browse ecosystem apps
-          </Link>
+            <LinkPending />
+          </IntentLink>
           <a
             href="https://docs.hypercerts.org"
             target="_blank"

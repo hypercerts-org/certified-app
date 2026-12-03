@@ -7,7 +7,7 @@
 import { ExpandableText, Eyebrow, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import { AlsoOn } from "@/components/also-on";
 import { AuthorLink } from "@/components/author-link";
 import { LocationCard } from "@/components/location-card";
@@ -37,7 +37,7 @@ export type ProjectParams = Promise<{ actor: string; rkey: string }>;
  * the API has it (getProjectRecord): its author's card comes without a
  * handle, which takes outside lookups (AuthorLink streams it in).
  */
-export async function projectFrom(params: ProjectParams) {
+export const projectFrom = cache(async (params: ProjectParams) => {
   const { actor: rawId, rkey } = await params;
   const id = safeDecode(rawId);
   if (!id || !isRkey(rkey)) notFound();
@@ -49,7 +49,7 @@ export async function projectFrom(params: ProjectParams) {
   const project = await getProjectRecord(uri);
   if (!project) notFound();
   return { project, uri, base: `/${id}/project/${rkey}` };
-}
+});
 
 /** "158 followers", beside the author. */
 async function FollowerCount({ uri }: { uri: string }) {
@@ -136,69 +136,78 @@ export async function ProjectRail({ params }: { params: ProjectParams }) {
   );
 }
 
+export async function ProjectBanner({ params }: { params: ProjectParams }) {
+  const { project } = await projectFrom(params);
+  if (!project.bannerUrl) return null;
+  return (
+    <div className="profile-banner">
+      {/* biome-ignore lint/performance/noImgElement: indexed images come from many hosts */}
+      <img src={project.bannerUrl} alt="" fetchPriority="high" />
+    </div>
+  );
+}
+
 export async function ProjectHeader({ params }: { params: ProjectParams }) {
-  const { project, uri, base } = await projectFrom(params);
+  const { project, uri } = await projectFrom(params);
   const lead = leadOf(project.summary, project.description);
   return (
-    <>
-      {project.bannerUrl && (
-        <div className="profile-banner">
-          {/* biome-ignore lint/performance/noImgElement: indexed images come from many hosts */}
-          <img src={project.bannerUrl} alt="" fetchPriority="high" />
-        </div>
-      )}
-      <div className="project-head">
-        <div className="stack">
-          <Eyebrow>Project</Eyebrow>
-          <PageTitle>
-            <span dir="auto">{project.title}</span>
-          </PageTitle>
-          <div className="project-meta">
-            <Text as="span" size="body-sm">
-              <AuthorLink author={project.author} />
-            </Text>
-            <Suspense fallback={null}>
-              <FollowerCount uri={uri} />
-            </Suspense>
-          </div>
-          <Suspense fallback={null}>
-            <AlsoOn subject={uri} what="project" />
-          </Suspense>
-          {/* The short description leads; the long one fades out above Read
-              more, as a profile's does. */}
-          {lead && (
-            <Text className="project-lead measure" dir="auto">
-              {lead}
-            </Text>
-          )}
-          {project.description && (
-            <ExpandableText lines={4} className="expandable-fade measure">
-              <RichText text={project.description} />
-            </ExpandableText>
-          )}
-        </div>
-        <div className="record-head-actions">
-          {/* Shown at once; who is viewing and whether they follow stream in. */}
-          <Suspense
-            fallback={<FollowControl subject={uri} path={base} actor={undefined} follow={null} />}
-          >
-            <ProjectFollow uri={uri} author={project.authorDid} path={base} />
-          </Suspense>
-          <Suspense
-            fallback={<RecordActionsFallback uri={uri} path={base} title={project.title} />}
-          >
-            <RecordActions uri={uri} path={base} title={project.title} />
-          </Suspense>
-        </div>
+    <div className="project-intro stack">
+      <Eyebrow>Project</Eyebrow>
+      <PageTitle>
+        <span dir="auto">{project.title}</span>
+      </PageTitle>
+      <div className="project-meta">
+        <Text as="span" size="body-sm">
+          <AuthorLink author={project.author} />
+        </Text>
+        <Suspense fallback={null}>
+          <FollowerCount uri={uri} />
+        </Suspense>
       </div>
-    </>
+      <Suspense fallback={null}>
+        <AlsoOn subject={uri} what="project" />
+      </Suspense>
+      {/* The short description leads; the long one fades out above Read
+          more, as a profile's does. */}
+      {lead && (
+        <Text className="project-lead measure" dir="auto">
+          {lead}
+        </Text>
+      )}
+      {project.description && (
+        <ExpandableText lines={4} className="expandable-fade measure">
+          <RichText text={project.description} />
+        </ExpandableText>
+      )}
+    </div>
   );
+}
+
+export async function ProjectHeaderActions({ params }: { params: ProjectParams }) {
+  const { project, uri, base } = await projectFrom(params);
+  return (
+    <div className="record-head-actions project-actions">
+      {/* Shown at once; who is viewing and whether they follow stream in. */}
+      <Suspense
+        fallback={<FollowControl subject={uri} path={base} actor={undefined} follow={null} />}
+      >
+        <ProjectFollow uri={uri} author={project.authorDid} path={base} />
+      </Suspense>
+      <Suspense fallback={<RecordActionsFallback uri={uri} path={base} title={project.title} />}>
+        <RecordActions uri={uri} path={base} title={project.title} />
+      </Suspense>
+    </div>
+  );
+}
+
+export function ProjectActionsSkeleton() {
+  return <div className="record-head-actions project-actions" aria-hidden />;
 }
 
 /** The header on its way: what it is, by whom. */
 export function ProjectHeaderSkeleton() {
   return (
-    <div className="stack" aria-hidden>
+    <div className="project-intro stack" aria-hidden>
       <Eyebrow>Project</Eyebrow>
       <Skeleton variant="line" className="skeleton-name" />
       <Skeleton variant="line" className="skeleton-meta" />

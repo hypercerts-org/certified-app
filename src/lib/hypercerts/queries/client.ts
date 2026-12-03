@@ -7,7 +7,7 @@ import { type app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { getBlobText } from "@/lib/blobs";
-import { getPlaceLabel } from "@/lib/geocode";
+import { getPlaceLabel, searchPlaces } from "@/lib/geocode";
 import { getHandle, getPdsUrl } from "@/lib/identity";
 import { type ActorCard, locationBlobCid, type Place, toPlace } from "../views";
 
@@ -112,6 +112,20 @@ export async function withHandlesIn<T, K extends keyof T>(items: T[], key: K): P
   return items.map((item, i) => ({ ...item, [key]: cards[i] }));
 }
 
+/** Free-text location labels that describe scope rather than a map coordinate. */
+const NON_GEOGRAPHIC_PLACES = new Set([
+  "global",
+  "worldwide",
+  "world-wide",
+  "remote",
+  "online",
+  "earth",
+  "international",
+  "everywhere",
+  "virtual",
+  "distributed",
+]);
+
 /**
  * A location record of account `did` as a place. Some records keep their
  * coordinates in a blob on the account's server. The short name comes from
@@ -121,10 +135,22 @@ export async function withHandlesIn<T, K extends keyof T>(items: T[], key: K): P
 export async function placeOf(
   record: Parameters<typeof toPlace>[0],
   did: string,
+  {
+    geocodeName = false,
+    reverseGeocode = true,
+  }: { geocodeName?: boolean; reverseGeocode?: boolean } = {},
 ): Promise<Place | null> {
   const cid = locationBlobCid(record);
   const place = toPlace(record, cid ? await getBlobText(did, cid) : null);
-  if (!place?.point) return place;
+  if (!place) return null;
+  if (!place.point) {
+    if (!geocodeName || NON_GEOGRAPHIC_PLACES.has(place.name.trim().toLowerCase())) {
+      return place;
+    }
+    const [hit] = await searchPlaces(place.name);
+    return hit ? { ...place, point: { lat: hit.lat, lng: hit.lng } } : place;
+  }
+  if (!reverseGeocode) return place;
   const label = await getPlaceLabel(place.point);
   return label ? { ...place, short: label } : place;
 }

@@ -2,12 +2,12 @@
 
 import { Badge, Banner, Button, Field, IdentityRow, Select, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/action-dialogs";
 import { identityOf } from "@/components/actor";
+import { IntentLink } from "@/components/intent-link";
 import type { OwnershipTransferStatus } from "@/lib/cgs";
 import { nameOf } from "@/lib/format";
 import {
@@ -293,17 +293,19 @@ export function GroupOwnershipSection({
 }
 
 // ---------------------------------------------------------------------------
-// Activity Log (`/[actor]/settings/activity`)
+// Activity Log (`/[actor]/workspace/members/activity`)
 // ---------------------------------------------------------------------------
 
 export function GroupAuditLogSection({
   groupDid,
   initialEntries,
   initialCursor,
+  hideHeading = false,
 }: {
   groupDid: string;
   initialEntries: AuditEntryView[];
   initialCursor?: string;
+  hideHeading?: boolean;
 }) {
   const [entries, setEntries] = useState(initialEntries);
   const [cursor, setCursor] = useState(initialCursor);
@@ -330,7 +332,10 @@ export function GroupAuditLogSection({
   };
 
   return (
-    <SettingsGroup title="Audit log" description="Recorded actions taken on this group's behalf.">
+    <SettingsGroup
+      title={hideHeading ? undefined : "Audit log"}
+      description={hideHeading ? undefined : "Recorded actions taken on this group's behalf."}
+    >
       {entries.length === 0 ? (
         <Text size="body-sm" tone="muted">
           No activity recorded yet.
@@ -359,12 +364,12 @@ export function GroupAuditLogSection({
                 <div className="settings-audit-meta">
                   <Text as="span" size="body-sm" tone="muted">
                     by{" "}
-                    <Link
+                    <IntentLink
                       href={actorHref(entry.actorHandle ?? entry.actorDid)}
                       className="inline-link"
                     >
                       {entry.actorHandle ? `@${entry.actorHandle}` : entry.actorDisplayName}
-                    </Link>
+                    </IntentLink>
                   </Text>
                   <Text as="span" size="body-sm" tone="muted">
                     <time dateTime={entry.createdAt}>{formatDateTime(entry.createdAt)}</time>

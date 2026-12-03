@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/page-title";
-import { ProjectForm } from "@/components/project-form";
+import { type ActivityChoice, ProjectForm } from "@/components/project-form";
 import { RecordEditor } from "@/components/record-editor";
 import { RecordFormSkeleton } from "@/components/record-form";
 import { workspaceDid } from "@/components/workspace-access";
-import { listSavedPlaces } from "@/lib/hypercerts/queries";
+import { listOwnActivities, listSavedPlaces } from "@/lib/hypercerts/queries";
 import { projectForEditing } from "@/lib/hypercerts/record-drafts";
 import { projectHref, workspaceHref } from "@/lib/routes";
 import { isRkey } from "@/lib/validate";
@@ -29,15 +29,21 @@ async function EditProject({ params }: { params: Promise<{ actor: string; rkey: 
       what="project"
     >
       {async (repository) => {
-        const [editing, places] = await Promise.all([
+        const [editing, ownActivities, places] = await Promise.all([
           projectForEditing(repository, rkey),
+          listOwnActivities(did),
           listSavedPlaces(did),
         ]);
         if (!editing) notFound();
+        const activities: ActivityChoice[] = ownActivities.map((activity) => ({
+          uri: activity.uri,
+          title: activity.title,
+          meta: activity.period ?? (activity.createdAt ? `Created ${activity.createdAt}` : ""),
+        }));
         return (
           <ProjectForm
             repo={did}
-            activities={[]}
+            activities={activities}
             places={places}
             cancelHref={projectHref({ authorDid: did, rkey })}
             editing={editing}

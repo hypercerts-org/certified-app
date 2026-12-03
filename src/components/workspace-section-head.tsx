@@ -13,7 +13,17 @@ const RECOGNITION_TABS = [
   { label: "Endorsements", path: "/endorsements", nested: true },
   { label: "Badges", path: "/badges", nested: true },
   { label: "Followers", path: "/followers", nested: true },
+  { label: "Lists", path: "/lists", nested: true },
 ] as const;
+
+/** Primary Recognition tab bar (Endorsements, Badges, Followers, Lists). */
+export function RecognitionTabs() {
+  return (
+    <Suspense fallback={<ProfileTabsSkeleton labels={RECOGNITION_TABS.map((t) => t.label)} />}>
+      <RouteTabs label="Recognition" baseSegments={2} tabs={RECOGNITION_TABS} />
+    </Suspense>
+  );
+}
 
 /**
  * A workspace section's head: its title (below 64rem, the switcher to the
@@ -144,13 +154,7 @@ export function WorkspaceTabbedLayout({
     <>
       <WorkspaceSectionHead
         title="Recognition"
-        tabs={
-          <Suspense
-            fallback={<ProfileTabsSkeleton labels={RECOGNITION_TABS.map((t) => t.label)} />}
-          >
-            <RouteTabs label="Recognition" baseSegments={2} tabs={RECOGNITION_TABS} />
-          </Suspense>
-        }
+        tabs={<RecognitionTabs />}
         action={
           renderAction && (
             <Suspense fallback={null}>

@@ -1,27 +1,64 @@
 /* ============================================================================
  * Landing page (/welcome) — `lp-` namespace.
  *
- * Editorial system: off-white canvas, hairline rules, light serif
- * headlines, mono registry numerals, hairline "certification seal"
- * artwork (src/components/landing/guilloche-art.tsx). Sections sit
- * directly on the page canvas, separated by full-width 1px rules;
- * the organizations band is the page's single polarity-inversion
- * moment.
- *
- * All colors are theme-aware tokens (raw hex is permitted in this
- * file, but tokens make dark mode free). Artwork strokes use
- * currentColor inside wrappers that set `color: var(--color-navy)`.
+ * Pure Editorial Graphite & Unified Swiss Folio: sits inside the same
+ * architectural grey outer tray (`--hc-surface-tray`) framing a crisp 4px
+ * inset editorial sheet (`--hc-surface-page`), with 2px hairline cards
+ * (`--hc-surface-panel`), 600-weight Noto Serif headings, tabular mono
+ * metadata, and the animated hairline guilloché plate (`guilloche-art.tsx`).
  * ========================================================================== */
 
 /* ---------- Foundations ---------- */
 
 .lp {
-  background: var(--color-off-white);
+  --color-navy: var(--hc-text-ink);
+  --color-dark-gray: var(--hc-text-ink);
+  --color-mid-gray: var(--hc-text-muted);
+  --color-light-gray: var(--hc-line-hairline);
+  --color-off-white: var(--hc-surface-page);
+  --color-surface-container-low: var(--hc-surface-tint);
+  --fg-primary: var(--hc-text-ink);
+  --fg-secondary: var(--hc-text-muted);
+  --fg-muted: var(--hc-text-muted);
+  --btn-primary-bg: var(--hc-text-ink);
+  --btn-primary-fg: var(--hc-surface-page);
+  --focus-ring: var(--hc-focus-ring);
+  --radius: var(--hc-radius-control);
+  --font-headline: var(--font-noto-serif);
+  --font-mono: ui-monospace, monospace;
+  --transition-fast: 150ms ease;
+  --control-h-md: 2.5rem;
+  --navbar-height: 60px;
+  --z-local-raise: 1;
+  --z-navbar: 50;
+
+  background: var(--hc-surface-tray);
+  color: var(--hc-text-ink);
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.lp-sheet {
+  flex: 1 0 auto;
+  background: var(--hc-surface-page);
+  overflow-x: clip;
+}
+
+@media (min-width: 64rem) {
+  .lp {
+    padding: var(--space-3) var(--space-3) 0;
+  }
+
+  .lp-sheet {
+    border: var(--divider);
+    border-radius: var(--hc-radius-shell);
+  }
 }
 
 .lp-section {
   border-top: 1px solid var(--color-light-gray);
-  padding: clamp(80px, 6vw + 40px, 136px) 32px;
+  padding: clamp(64px, 5vw + 32px, 112px) 32px;
 }
 
 .lp-section__inner {
@@ -31,31 +68,27 @@
 
 .lp-section__header {
   max-width: 720px;
-  margin-bottom: 56px;
+  margin-bottom: 44px;
 }
 
 .lp-eyebrow {
   display: block;
-  font-size: 0.6875rem;
+  font-family: var(--font-mono);
+  font-size: var(--hc-type-micro);
   font-weight: 500;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--color-mid-gray);
 }
 
-/* Lift eyebrows off the muted floor in dark mode so they clear AA. */
-:root[data-hc-mode="dark"] .lp-eyebrow {
-  color: var(--fg-secondary);
-}
-
 .lp-h2 {
   font-family: var(--font-headline), "Noto Serif", serif;
-  font-weight: 300;
-  font-size: clamp(1.75rem, 1.25rem + 2vw, 2.75rem);
-  line-height: 1.12;
+  font-weight: var(--hc-weight-display);
+  font-size: clamp(1.75rem, 1.25rem + 1.6vw, 2.5rem);
+  line-height: 1.15;
   letter-spacing: -0.02em;
   color: var(--color-navy);
-  margin: 16px 0 0;
+  margin: 12px 0 0;
 }
 
 /* Numbered-item pattern (holdings, story steps, trust columns):
@@ -63,11 +96,11 @@
 .lp-item__num {
   display: block;
   font-family: var(--font-mono);
-  font-size: 0.75rem;
+  font-size: var(--hc-type-micro);
   font-weight: 500;
   letter-spacing: 0.08em;
   color: var(--color-mid-gray);
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .lp-item__num::before {
@@ -75,24 +108,23 @@
   display: block;
   width: 24px;
   height: 1px;
-  background: var(--color-navy);
-  opacity: 0.55;
-  margin-bottom: 12px;
+  background: var(--hc-line-strong);
+  margin-bottom: 10px;
 }
 
 .lp-item__title {
   font-family: var(--font-headline), "Noto Serif", serif;
-  font-weight: 400;
-  font-size: clamp(1.25rem, 1.125rem + 0.5vw, 1.5rem);
-  line-height: 1.25;
+  font-weight: var(--hc-weight-display);
+  font-size: clamp(1.125rem, 1rem + 0.35vw, 1.375rem);
+  line-height: 1.28;
   color: var(--color-navy);
   margin: 0 0 8px;
 }
 
 .lp-item__body {
-  font-size: 1rem;
+  font-size: 0.9375rem;
   line-height: 1.6;
-  color: var(--color-mid-gray);
+  color: var(--hc-text-body);
   max-width: 52ch;
   margin: 0;
 }
@@ -216,132 +248,119 @@
 
 /* ---------- Landing top bar ---------- */
 
-/* The landing chrome (wordmark + sign-in) is the only chrome on /welcome
-   at every width: the mobile navbar, bottom-nav and desktop-top-bar all
-   return null on /welcome. Wordmark: in normal page flow, top-left,
-   scrolls away with the page. Tighter inset below 800px. */
 .lp-topbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-navbar);
+  padding: 0 32px;
+  background: color-mix(in srgb, var(--hc-surface-page) 92%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: var(--divider);
+}
+
+.lp-topbar__inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  height: 60px;
   display: flex;
-  justify-content: flex-start;
   align-items: center;
-  height: 72px;
-  padding-top: 8px;
-  padding-left: 16px;
+  justify-content: space-between;
+  gap: 16px;
 }
 
-/* From 800px the wordmark starts where the hero copy does: 32px in, or
-   the left edge of the centred 1280px content column on wider screens
-   (x=80 at 1440). */
-@media (min-width: 800px) {
-  .lp-topbar {
-    padding-left: max(32px, calc((100% - 1280px) / 2));
-  }
-}
-
-/* The <Wordmark> (faded Certified.app, 18px letters, as in the app's top
-   bars) paints in currentColor; --color-navy flips it with the theme. */
 .lp-topbar__home {
   display: inline-flex;
   align-items: center;
-  /* A 44px-tall target around the 18px wordmark; the bar centres it,
-     so nothing moves. */
   min-height: 44px;
   color: var(--color-navy);
   text-decoration: none;
 }
 
-/* Sign-in / open-app button: fixed top-right at every width. Persists on
-   scroll while the wordmark above scrolls away. No theme switch here: the
-   theme lives in Settings, as in the app. */
+.lp-topbar__right {
+  display: inline-flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.lp-topbar__nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.lp-topbar__link {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--hc-type-body);
+  font-weight: var(--hc-weight-medium);
+  color: var(--color-mid-gray);
+  text-decoration: none;
+  transition: color var(--transition-fast);
+}
+
+.lp-topbar__link:hover {
+  color: var(--color-navy);
+}
+
 .lp-topbar__actions {
-  position: fixed;
-  /* Center the row's box on the topbar's midline (8px top pad + 32px half
-     of the 64px inner row) so it lines up vertically with the wordmark
-     regardless of the children's height — including the taller
-     avatar/account variant. */
-  top: 40px;
-  transform: translateY(-50%);
-  right: 16px;
-  z-index: var(--z-navbar);
   display: inline-flex;
   align-items: center;
   gap: 8px;
 }
 
-/* From 800px it ends where the content column does, mirroring the
-   wordmark (x=1360 at 1440). */
-@media (min-width: 800px) {
-  .lp-topbar__actions {
-    right: max(32px, calc((100% - 1280px) / 2));
-  }
-}
-
-/* Sign-in / open-app button: small Inter text (the app's button face and
-   weight), hairline border. */
 .lp-topbar__btn {
   display: inline-flex;
   align-items: center;
   height: 34px;
   padding: 0 14px;
-  background: var(--color-off-white);
+  background: var(--hc-surface-panel);
   border: 1px solid var(--color-light-gray);
   border-radius: var(--radius);
   font-family: var(--font-inter), system-ui, sans-serif;
-  font-size: 0.75rem;
+  font-size: var(--hc-type-body-sm);
   font-weight: 500;
-  letter-spacing: 0;
-  color: var(--color-mid-gray);
+  color: var(--color-navy);
   text-decoration: none;
   cursor: pointer;
   transition:
+    background-color var(--transition-fast),
     color var(--transition-fast),
     border-color var(--transition-fast);
 }
 
 .lp-topbar__btn:hover {
-  color: var(--color-navy);
-  border-color: var(--color-mid-gray);
+  border-color: var(--hc-line-strong);
+  background: var(--hc-fill-subtle);
 }
 
-/* Account variant: avatar + label, tighter left padding so the
-   avatar reads as the leading element. */
+.lp-topbar__btn--primary {
+  background: var(--hc-fill-solid);
+  border-color: var(--hc-fill-solid);
+  color: var(--hc-text-on-fill);
+}
+
+.lp-topbar__btn--primary:hover {
+  background: var(--hc-fill-solid-hover);
+  border-color: var(--hc-fill-solid-hover);
+  color: var(--hc-text-on-fill);
+}
+
 .lp-topbar__btn--account {
   gap: 8px;
   padding-left: 8px;
 }
 
-/* Touch size: on phones this fixed button is the page's only control in
-   the chrome, so lift it to the 44px tap target. */
 @media (max-width: 799px) {
-  .lp-topbar__btn {
-    height: 44px;
+  .lp-topbar {
+    padding: 0 20px;
   }
-}
 
-/* Phones: the fixed button sits in a full-width 64px bar (the height of
-   the wordmark row) that stays clear while the wordmark is on screen and,
-   once the page scrolls past it (landing-topbar.tsx adds --bar), turns
-   into the app's translucent phone bar, so the button never floats over
-   the text. The bar itself lets taps through; only the button takes
-   them. */
-@media (max-width: 799px) {
-  .lp-topbar__actions {
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 72px;
-    transform: none;
-    justify-content: flex-end;
-    padding: 8px 16px 0;
-    pointer-events: none;
-    /* Only the colour and hairline fade; backdrop-filter switches (a
-       transitioned blur re-runs every frame). */
-    transition:
-      background-color var(--transition-fast),
-      box-shadow var(--transition-fast);
+  .lp-topbar__nav {
+    display: none;
   }
-  .lp-topbar__actions > * {
-    pointer-events: auto;
+
+  .lp-topbar__btn {
+    height: 40px;
   }
 }
 
@@ -349,20 +368,30 @@
 
 .lp-hero {
   position: relative;
-  min-height: 100svh;
+  min-height: calc(100svh - 84px);
   display: flex;
   align-items: center;
   overflow: hidden;
   background: var(--color-off-white);
-  /* Light on top, heavier below: the copy centers slightly above the
-     geometric middle (optical center), instead of hanging low. */
-  padding: calc(var(--navbar-height) + 16px) 32px 96px;
+  padding: 56px 32px 84px;
 }
 
 .lp-hero__inner {
   width: 100%;
   position: relative;
   z-index: var(--z-local-raise);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 40px;
+  align-items: center;
+}
+
+@media (min-width: 1100px) {
+  .lp-hero__inner {
+    grid-template-columns: minmax(0, 620px) minmax(0, 480px);
+    justify-content: space-between;
+    gap: 48px;
+  }
 }
 
 /* 640px: room for both buttons and the Explore link on one line. */
@@ -370,40 +399,222 @@
   max-width: 640px;
 }
 
+/* WL1 Living Proof card floating over the guilloché rosette (Unified Swiss Folio). */
+.lp-proof {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 480px;
+  width: 100%;
+  animation-delay: 220ms;
+}
+
+.lp-proof__card-wrap {
+  position: relative;
+  padding-bottom: 14px;
+}
+
+.lp-proof__card {
+  display: block;
+  background: var(--hc-surface-panel);
+  border: 1px solid var(--color-light-gray);
+  border-radius: var(--hc-radius-card);
+  padding: 20px 22px 26px;
+  color: inherit;
+  text-decoration: none;
+  transition: border-color var(--transition-fast);
+}
+
+.lp-proof__card:hover {
+  border-color: var(--color-mid-gray);
+}
+
+.lp-proof__card:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.lp-proof__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 9px;
+  margin-bottom: 12px;
+  border: 1px solid var(--color-light-gray);
+  border-radius: var(--radius);
+  background: var(--hc-surface-tint);
+  color: var(--color-navy);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.lp-proof__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.lp-proof__title {
+  margin: 0 0 6px;
+  font-family: var(--font-headline), "Noto Serif", serif;
+  font-size: 1.3125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--color-navy);
+}
+
+.lp-proof__sub {
+  margin: 0 0 16px;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--color-mid-gray);
+}
+
+.lp-proof__stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-light-gray);
+}
+
+.lp-proof__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.lp-proof__value {
+  margin: 0;
+  font-family: var(--font-headline), "Noto Serif", serif;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--color-navy);
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-proof__key {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-mid-gray);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lp-proof__seal {
+  position: absolute;
+  right: 14px;
+  bottom: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: var(--radius);
+  background: var(--hc-fill-solid);
+  color: var(--hc-text-on-fill);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.lp-proof__strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+  padding: 11px 14px;
+  background: var(--hc-surface-panel);
+  border: 1px solid var(--color-light-gray);
+  border-radius: var(--hc-radius-card);
+}
+
+.lp-proof__strip-label {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-mid-gray);
+  white-space: nowrap;
+}
+
+.lp-proof__apps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lp-proof__app-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 7px;
+  border: 1px solid var(--color-light-gray);
+  border-radius: var(--radius);
+  background: var(--color-off-white);
+  color: var(--color-navy);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color var(--transition-fast);
+}
+
+.lp-proof__app-chip:hover {
+  border-color: var(--color-mid-gray);
+}
+
+.lp-proof__app-chip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .lp-hero__art {
   position: absolute;
   top: 50%;
-  /* At 1280px viewport: calc(0 - 160px) = -160px ≈ the original -12%.
-     At wider viewports the first term grows, shifting the art leftward
-     so it stays anchored to the 1280px content column rather than
-     drifting off-screen with the expanding viewport. */
   right: calc(max((100% - 1280px) / 2, 0px) - 160px);
   transform: translateY(-50%);
   width: min(52vw, 760px);
   aspect-ratio: 1;
   color: var(--color-navy);
-  /* No z-index: the transform already gives the art its own stacking
-     context, and .lp-hero__inner (--z-local-raise) paints above it. */
   pointer-events: none;
   animation: lpFadeIn 900ms cubic-bezier(0.16, 1, 0.3, 1) 150ms backwards;
 }
 
 .lp-hero__title {
   font-family: var(--font-headline), "Noto Serif", serif;
-  font-weight: 300;
-  font-size: clamp(2.625rem, 1.5rem + 4.5vw, 4.75rem);
-  line-height: 1.04;
-  letter-spacing: -0.03em;
+  font-weight: var(--hc-weight-display);
+  font-size: clamp(2.5rem, 1.5rem + 3.8vw, 4.25rem);
+  line-height: 1.06;
+  letter-spacing: -0.025em;
   color: var(--color-navy);
-  margin: 20px 0 24px;
+  margin: 16px 0 22px;
 }
 
 .lp-hero__subline {
-  font-size: clamp(1.0625rem, 1rem + 0.4vw, 1.25rem);
+  font-size: clamp(1rem, 0.95rem + 0.3vw, 1.125rem);
   line-height: 1.6;
-  color: var(--color-dark-gray);
-  max-width: 44ch;
-  margin: 0 0 40px;
+  color: var(--hc-text-body);
+  max-width: 46ch;
+  margin: 0 0 36px;
 }
 
 .lp-hero__actions {
@@ -503,38 +714,21 @@
   .lp-hero {
     display: block;
     min-height: auto;
-    /* The topbar (.lp-topbar) is in normal flow, so its 64px already
-       sits above the hero (the wordmark is vertically centered, leaving
-       ~23px of intrinsic space below it); that is gap enough for the
-       eyebrow, so the hero adds none and the buttons stay on the first
-       screen down to 375 x 553. */
-    padding: 0 20px 48px;
+    padding: 32px 20px 48px;
   }
-  /* A smaller title on phones (32px at 360 to 375, 33px at 390, back up
-     to the desktop floor of 42px from 640), with tighter gaps around it,
-     so the buttons stay on the first screen. */
   .lp-hero__title {
-    font-size: clamp(2rem, 1.125rem + 3.75vw, 2.625rem);
+    font-size: clamp(2rem, 1.125rem + 3.75vw, 2.5rem);
     margin: 12px 0 16px;
   }
-  /* The seal sits behind the top right of the copy, bleeding off the
-     edge as on desktop, instead of a band above it: the band pushed the
-     buttons below the first screen (390 x 664). The copy paints over
-     its hairlines (.lp-hero__inner is raised). */
   .lp-hero__art {
     top: -64px;
     right: -42%;
     transform: none;
     width: 112%;
   }
-  /* Quieter behind text. On the plate, not the wrapper, whose fade-in
-     animates opacity to 1. */
   .lp-hero__art .lp-guilloche {
     opacity: 0.7;
   }
-  /* The perspective tilt fights the crop — flat plate here. (Scroll
-     scrubbing goes dormant with it; the morph + wanderers still carry
-     the motion.) */
   .lp-hero__art .lp-g3d-tilt,
   .lp-hero__art .lp-g3d-spin {
     transform: none;
@@ -890,8 +1084,10 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 1px;
+  overflow: hidden;
   background: var(--color-light-gray);
   border: 1px solid var(--color-light-gray);
+  border-radius: var(--hc-radius-card);
 }
 
 .lp-apps__cell {
@@ -900,40 +1096,25 @@
   align-items: center;
   justify-content: flex-start;
   gap: 10px;
-  min-height: 168px;
-  padding: 40px 24px;
-  background: var(--color-off-white);
+  min-height: 164px;
+  padding: 36px 24px;
+  background: var(--hc-surface-panel);
   text-decoration: none;
   text-align: center;
   transition: background var(--transition-fast);
 }
 
 .lp-apps__cell:hover {
-  background: var(--color-surface-container-low);
+  background: var(--hc-fill-subtle);
 }
 
 .lp-apps__logo {
   width: 32px;
   height: 32px;
-  border-radius: 50%;
+  border-radius: var(--hc-radius-control);
+  border: var(--divider);
+  background: var(--hc-surface-tint);
   object-fit: cover;
-  filter: grayscale(100%);
-  opacity: 0.65;
-  transition:
-    filter var(--transition-fast),
-    opacity var(--transition-fast);
-}
-
-.lp-apps__cell:hover .lp-apps__logo {
-  filter: grayscale(0%);
-  opacity: 1;
-}
-
-/* Partner logos read as muted ghosts on the dark canvas at full
-   grayscale; lift them so they stay legible (full color on hover). */
-:root[data-hc-mode="dark"] .lp-apps__logo {
-  filter: grayscale(45%);
-  opacity: 0.95;
 }
 
 .lp-apps__name {
@@ -973,16 +1154,24 @@
 
 /* ---------- Explore (featured profiles) ---------- */
 
+.lp-explore__panel {
+  border: var(--divider);
+  border-radius: var(--hc-radius-card);
+  background: var(--hc-surface-panel);
+  overflow: hidden;
+}
+
 .lp-explore__row {
   display: flex;
   align-items: center;
-  gap: 20px;
-  padding: 28px 0;
+  gap: 18px;
+  padding: 20px 24px;
   text-decoration: none;
+  transition: background-color var(--transition-fast);
 }
 
-.lp-explore__row:first-child {
-  padding-top: 0;
+.lp-explore__row:hover {
+  background: var(--hc-fill-subtle);
 }
 
 .lp-explore__row + .lp-explore__row {
@@ -991,12 +1180,6 @@
 
 .lp-explore__avatar {
   flex-shrink: 0;
-  filter: grayscale(100%);
-  transition: filter 250ms ease-out;
-}
-
-.lp-explore__row:hover .lp-explore__avatar {
-  filter: grayscale(0%);
 }
 
 .lp-explore__text {
@@ -1009,8 +1192,8 @@
 
 .lp-explore__name {
   font-family: var(--font-headline), "Noto Serif", serif;
-  font-weight: 400;
-  font-size: 1.25rem;
+  font-weight: var(--hc-weight-display);
+  font-size: 1.125rem;
   line-height: 1.3;
   color: var(--color-navy);
 }
@@ -1052,27 +1235,30 @@
   padding: 0;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
+  border: var(--divider);
+  border-radius: var(--hc-radius-card);
+  background: var(--hc-surface-panel);
+  overflow: hidden;
 }
 
 .lp-stats__cell {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 8px 0 8px 32px;
+  padding: 24px 24px;
   border-left: 1px solid var(--color-light-gray);
   min-width: 0;
 }
 
 .lp-stats__cell:first-child {
   border-left: 0;
-  padding-left: 0;
 }
 
 .lp-stats__value {
-  font-family: var(--font-mono);
-  font-weight: 400;
-  font-size: clamp(2rem, 1.25rem + 2vw, 3.25rem);
-  line-height: 1.05;
+  font-family: var(--font-headline), "Noto Serif", serif;
+  font-weight: var(--hc-weight-display);
+  font-size: clamp(1.75rem, 1.25rem + 1.4vw, 2.5rem);
+  line-height: 1.08;
   letter-spacing: -0.02em;
   color: var(--fg-primary);
   font-variant-numeric: tabular-nums;
@@ -1083,9 +1269,10 @@
 }
 
 .lp-stats__label {
-  font-size: 0.6875rem;
+  font-family: var(--font-mono);
+  font-size: var(--hc-type-micro);
   font-weight: 500;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--color-mid-gray);
 }
@@ -1113,7 +1300,7 @@
     justify-content: space-between;
     align-items: baseline;
     border-left: 0;
-    padding: 16px 0;
+    padding: 16px 20px;
   }
   .lp-stats__cell + .lp-stats__cell {
     border-top: 1px solid var(--color-light-gray);
@@ -1212,30 +1399,20 @@
   }
 }
 
-/* ---------- Organizations band (polarity inversion) ---------- */
+/* ---------- Organizations band (deep architectural obsidian panel) ---------- */
 
 .lp-band {
   position: relative;
   overflow: hidden;
-  background: var(--color-navy);
-  color: var(--color-off-white);
-  padding: clamp(80px, 8vw, 128px) 32px;
-  /* Rules, buttons, and the focus ring flip WITH the band, not the page.
-     This band is polarity-inverted (its background is --color-navy, so it's
-     a dark panel on the light page and a light panel on the dark page), and
-     the global --focus-ring lands below the 3:1 UI threshold against that
-     inverted surface in BOTH themes (light 2.91:1, dark 2.38:1). Keep this
-     override — brightening the global ring does not fix the polarity. */
-  --band-rule: rgba(255, 255, 255, 0.22);
-  --btn-primary-bg: var(--color-off-white);
-  --btn-primary-fg: var(--color-navy);
-  --focus-ring: var(--color-off-white);
-}
-
-/* In dark mode the band flips the other way (light panel on the dark
-   canvas), so its rules flip to black-on-light. */
-:root[data-hc-mode="dark"] .lp-band {
-  --band-rule: rgba(0, 0, 0, 0.16);
+  background: #0b0b0c;
+  color: #fafafa;
+  border-top: var(--divider);
+  border-bottom: var(--divider);
+  padding: clamp(72px, 7vw, 112px) 32px;
+  --band-rule: rgb(255 255 255 / 0.16);
+  --btn-primary-bg: #fafafa;
+  --btn-primary-fg: #0b0b0c;
+  --focus-ring: #fafafa;
 }
 
 .lp-band__seal {
@@ -1245,7 +1422,7 @@
   transform: translateY(-50%);
   width: min(56vw, 900px);
   aspect-ratio: 1;
-  color: var(--color-off-white);
+  color: #fafafa;
   opacity: 0.5;
   pointer-events: none;
 }
@@ -1256,20 +1433,7 @@
 }
 
 .lp-band__eyebrow {
-  color: inherit;
-  opacity: 0.55;
-}
-
-/* Dark mode: the band is the light panel, where 0.55 left the eyebrow at
-   3.9:1; 0.65 brings it to 5.3:1 (AA for its 11px text). */
-:root[data-hc-mode="dark"] .lp-band__eyebrow {
-  opacity: 0.65;
-}
-
-/* The eyebrow inherits the band's flipped ink — undo the global
-   dark-mode eyebrow lift, which would read against the light panel. */
-:root[data-hc-mode="dark"] .lp-band .lp-eyebrow {
-  color: inherit;
+  color: rgb(250 250 250 / 0.65);
 }
 
 .lp-band__title {
@@ -1281,7 +1445,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 32px;
-  margin-top: 56px;
+  margin-top: 48px;
 }
 
 .lp-band__col {
@@ -1291,8 +1455,8 @@
 
 .lp-band__col-title {
   font-family: var(--font-headline), "Noto Serif", serif;
-  font-weight: 400;
-  font-size: 1.25rem;
+  font-weight: var(--hc-weight-display);
+  font-size: 1.1875rem;
   color: inherit;
   margin: 0 0 8px;
 }
@@ -1300,8 +1464,7 @@
 .lp-band__col-body {
   font-size: 0.9375rem;
   line-height: 1.6;
-  color: inherit;
-  opacity: 0.7;
+  color: rgb(250 250 250 / 0.72);
   margin: 0;
 }
 
@@ -1341,6 +1504,10 @@
   max-width: 720px;
   margin-left: auto;
   margin-right: auto;
+  border: var(--divider);
+  border-radius: var(--hc-radius-card);
+  background: var(--hc-surface-panel);
+  overflow: hidden;
 }
 
 /* Lines between the questions only. */
@@ -1353,29 +1520,33 @@
 .lp-faq .lp-faq__q {
   margin: 0;
   letter-spacing: normal;
+  font: inherit;
 }
 
 .lp-faq__btn {
+  list-style: none;
   width: 100%;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 24px;
-  padding: 24px 0;
+  padding: 20px 24px;
   background: none;
   border: none;
   cursor: pointer;
   text-align: left;
   font-family: var(--font-headline), "Noto Serif", serif;
-  font-weight: 400;
-  font-size: 1.125rem;
+  font-weight: var(--hc-weight-display);
+  font-size: 1.0625rem;
   line-height: 1.4;
   color: var(--color-navy);
-  transition: color var(--transition-fast);
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .lp-faq__btn:hover {
-  color: var(--color-mid-gray);
+  background: var(--hc-fill-subtle);
 }
 
 .lp-faq__btn:focus-visible {
@@ -1427,8 +1598,6 @@
   left: 0;
   bottom: 0;
   transform: translate(-50%, 50%);
-  /* Drawn radius is ~0.42 of width without the frame rings — ~680px
-     sends the fan well past half the section's height */
   width: min(78vw, 680px);
   aspect-ratio: 1;
   color: var(--color-navy);
@@ -1470,45 +1639,9 @@
   }
 }
 
-/* v2: staging's tokens, mapped onto the design system's, so the rules
-   above stay as staging wrote them. */
-.lp {
-  --color-navy: var(--hc-text-ink);
-  --color-dark-gray: var(--hc-text-ink);
-  --color-mid-gray: var(--hc-text-muted);
-  --color-light-gray: var(--hc-line-hairline);
-  --color-off-white: var(--hc-surface-page);
-  --color-surface-container-low: var(--hc-surface-tint);
-  --fg-primary: var(--hc-text-ink);
-  --fg-secondary: var(--hc-text-muted);
-  --fg-muted: var(--hc-text-muted);
-  --btn-primary-bg: var(--hc-text-ink);
-  --btn-primary-fg: var(--hc-surface-page);
-  --focus-ring: var(--hc-focus-ring);
-  --radius: var(--hc-radius-control);
-  --font-headline: var(--font-noto-serif);
-  --font-mono: ui-monospace, monospace;
-  --transition-fast: 150ms ease;
-  --control-h-md: 2.5rem;
-  --navbar-height: 0px;
-  --z-local-raise: 1;
-  --z-navbar: 50;
-
-  background: var(--hc-surface-page);
-  color: var(--hc-text-ink);
-}
-
 /* v2's FAQ is <details>: the question is the summary, the browser opens it. */
-.lp-faq__btn {
-  list-style: none;
-}
-
 .lp-faq__btn::-webkit-details-marker {
   display: none;
-}
-
-.lp-faq .lp-faq__q {
-  font: inherit;
 }
 
 details[open] .lp-faq__icon-v {
@@ -1516,10 +1649,10 @@ details[open] .lp-faq__icon-v {
 }
 
 .lp-faq__answer-inner p {
-  padding: 0 0 24px;
-  font-size: 1rem;
-  line-height: 1.7;
-  color: var(--color-mid-gray);
+  padding: 0 24px 22px;
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  color: var(--hc-text-body);
   max-width: 60ch;
   margin: 0;
 }

@@ -22,6 +22,7 @@ import {
 import type { Map as MapLibreMap, Marker, StyleSpecification } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { IntentLink } from "@/components/intent-link";
+import { MapAttribution } from "@/components/map-attribution";
 import type { WorkOwner } from "@/lib/hypercerts/queries";
 import type { ProjectCard } from "@/lib/hypercerts/views";
 import { projectHref } from "@/lib/routes";
@@ -151,14 +152,9 @@ export function ProjectsMap({
         cooperativeGestures: true,
         attributionControl: false,
       });
-      created.addControl(new library.AttributionControl({ compact: true }), "bottom-right");
       created.on("click", () => setSelectedUri(null));
       created.once("load", () => {
         if (cancelled) return;
-        created
-          .getContainer()
-          .querySelector(".maplibregl-compact-show")
-          ?.classList.remove("maplibregl-compact-show");
         setState("ready");
       });
       mapRef.current = created;
@@ -276,7 +272,7 @@ export function ProjectsMap({
             </div>
           ) : (
             <>
-              <div ref={container} className="projects-map-canvas" />
+              <div ref={container} className="projects-map-canvas" data-basemap={basemap} />
               {state === "loading" && <Skeleton variant="box" className="location-map-skeleton" />}
             </>
           )}
@@ -345,6 +341,8 @@ export function ProjectsMap({
                   </div>
                 )}
               </div>
+
+              <MapAttribution satellite={basemap === "satellite"} />
             </>
           )}
 

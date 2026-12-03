@@ -13,13 +13,7 @@ async function Overview({ params }: Pick<PageProps<"/[actor]/project/[rkey]">, "
   return (
     <div className="stack">
       <JsonLd data={projectJsonLd(project, canonicalPath)} />
-      <RecordTimeline
-        uri={uri}
-        owner={project.author}
-        href={base}
-        noun="project"
-        title={project.title}
-      />
+      <RecordTimeline uri={uri} owner={project.author} href={base} noun="project" />
     </div>
   );
 }

@@ -1,9 +1,8 @@
 import { Text } from "@hypercerts-org/ui-react";
-import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { IntentLink } from "@/components/intent-link";
+import { BackLink } from "@/components/back-link";
 import { AddItemsDialog, DeleteListDialog, EditListDialog } from "@/components/list-dialogs";
 import { ListItemsSkeleton } from "@/components/list-items";
 import { ManageListItems } from "@/components/manage-list-items";
@@ -41,38 +40,35 @@ async function Content({ params }: { params: Promise<{ actor: string; rkey: stri
   const kind = LIST_KINDS.find((k) => k.label === list.kind) ?? LIST_KINDS[0];
   return (
     <div className="manage-list">
-      <div className="list-head">
-        <IntentLink
-          href={`${workspaceHref(did)}/lists`}
-          className="list-back"
-          aria-label="All lists"
-        >
-          <ArrowLeft size={18} aria-hidden />
-        </IntentLink>
-        <PageTitle className="workspace-title">
-          <span dir="auto">{list.title}</span>
-        </PageTitle>
+      <BackLink fallbackHref={`${workspaceHref(did)}/lists`} />
+      <div className="work-page-head">
+        <div>
+          <PageTitle className="workspace-title">
+            <span dir="auto">{list.title}</span>
+          </PageTitle>
+          <Text tone="muted">
+            {/* An empty list's "No items yet" below says it; no "0 items" here. */}
+            {kind.label} list
+            {list.itemCount > 0 &&
+              ` · ${list.itemCount === 1 ? "1 item" : `${list.itemCount} items`}`}
+          </Text>
+        </div>
+        <div className="manage-list-actions">
+          <AddItemsDialog repo={did} rkey={rkey} noun={kind.noun} />
+          <EditListDialog
+            repo={did}
+            rkey={rkey}
+            title={list.title}
+            description={list.description ?? list.summary ?? ""}
+          />
+          <DeleteListDialog repo={did} rkey={rkey} title={list.title} itemCount={list.itemCount} />
+        </div>
       </div>
-      <Text tone="muted">
-        {/* An empty list's "No items yet" below says it; no "0 items" here. */}
-        {kind.label} list
-        {list.itemCount > 0 && ` · ${list.itemCount === 1 ? "1 item" : `${list.itemCount} items`}`}
-      </Text>
       {(list.description ?? list.summary) && (
         <Text className="prewrap" dir="auto">
           {list.description ?? list.summary}
         </Text>
       )}
-      <div className="manage-list-actions">
-        <AddItemsDialog repo={did} rkey={rkey} noun={kind.noun} />
-        <EditListDialog
-          repo={did}
-          rkey={rkey}
-          title={list.title}
-          description={list.description ?? list.summary ?? ""}
-        />
-        <DeleteListDialog repo={did} rkey={rkey} title={list.title} itemCount={list.itemCount} />
-      </div>
       <ManageListItems
         repo={did}
         rkey={rkey}

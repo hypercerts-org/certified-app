@@ -29,13 +29,6 @@ export const ORG_QUALITY_TIERS = ["high-quality", "standard", "draft", "likely-t
 
 export type OrgQualityTier = (typeof ORG_QUALITY_TIERS)[number];
 
-export const ORG_QUALITY_LABELS: Record<OrgQualityTier, string> = {
-  "high-quality": "High quality",
-  standard: "Standard",
-  draft: "Draft",
-  "likely-test": "Likely test",
-};
-
 /** Default organization-quality policy: hide draft and likely-test, include unrated. */
 export const DEFAULT_ORG_QUALITY: {
   allowed: readonly OrgQualityTier[];

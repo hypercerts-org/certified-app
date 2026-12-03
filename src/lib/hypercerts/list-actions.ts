@@ -7,19 +7,26 @@
 
 import type { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
+import { awardBadge } from "@hypercerts-org/sdk/badge";
 import { createCollection } from "@hypercerts-org/sdk/collection";
 import { updateTag } from "next/cache";
 import { getOAuthSession } from "@/lib/auth/dal";
 import { isMember } from "@/lib/cgs";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
-import { getIndexedList, getIndexedListsByType } from "@/lib/hypercerts/queries";
+import {
+  badgeAwardIndexed,
+  getIndexedEndorsement,
+  getIndexedList,
+  getIndexedListsByType,
+} from "@/lib/hypercerts/queries";
 import { parseTarget } from "@/lib/hypercerts/resolve-target";
 import { sdkContext, type WriteFailure, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
-import { didOf, rkeyOf } from "@/lib/hypercerts/views";
+import { didOf, ENDORSEMENT_BADGE_TYPE, PLAIN_ENDORSEMENT, rkeyOf } from "@/lib/hypercerts/views";
 import {
   addItemsToList,
   deleteCollectionRecord,
+  findEndorsementDefinition,
   removeItemsFromList,
   repositoryFor,
   resolveAccountProfileRef,
@@ -29,6 +36,7 @@ import {
 } from "@/lib/hypercerts/writes";
 import { getDid } from "@/lib/identity";
 import { fitsList, type ListKind } from "@/lib/lists";
+import { logError } from "@/lib/log";
 import { workspaceHref } from "@/lib/routes";
 import { isAtUri, isDid, isRkey } from "@/lib/validate";
 
@@ -77,7 +85,7 @@ export type ToggleListItemResult =
   | ListActionFailed;
 export type CreateListWithItemResult =
   | { ok: true; list: ListMembershipRow; indexed: boolean }
-  | ListActionFailed;
+  | (ListActionFailed & { createdList?: ListMembershipRow });
 
 function listUri(repo: string, rkey: string) {
   return `at://${repo}/org.hypercerts.collection/${rkey}`;
@@ -248,6 +256,128 @@ async function resolveLine(line: string) {
   return ref && { ...ref, value: null };
 }
 
+/**
+ * Resolves account lines (handles, DIDs, profile URLs) for an endorsement list:
+ * reuses any existing endorsement `repoDid` gave the target, or endorses the
+ * target automatically so its award record can be added to the list.
+ */
+async function resolveEndorsementAccountLines(
+  session: OAuthSession,
+  repoDid: l.DidString,
+  repository: Awaited<ReturnType<typeof repositoryFor>>,
+  entries: {
+    line: string;
+    target: { kind: "did"; did: string } | { kind: "handle"; handle: string };
+  }[],
+): Promise<{
+  refs: { uri: string; cid: string }[];
+  unresolved: string[];
+  wrongKind: string[];
+  createdCount: number;
+}> {
+  const unresolved: string[] = [];
+  const wrongKind: string[] = [];
+  const refs: { uri: string; cid: string }[] = [];
+
+  const resolvedDids = await Promise.all(
+    entries.map(async ({ line, target }) => ({
+      line,
+      did: target.kind === "did" ? target.did : await getDid(target.handle),
+    })),
+  );
+
+  const uniqueTargets: l.DidString[] = [];
+  const seen = new Set<string>();
+  for (const { line, did } of resolvedDids) {
+    if (!did) {
+      unresolved.push(line);
+      continue;
+    }
+    if (did === repoDid) {
+      wrongKind.push(line);
+      continue;
+    }
+    if (seen.has(did)) continue;
+    seen.add(did);
+    uniqueTargets.push(did as l.DidString);
+  }
+
+  if (uniqueTargets.length === 0) {
+    return { refs, unresolved, wrongKind, createdCount: 0 };
+  }
+
+  const existing = await Promise.all(
+    uniqueTargets.map(async (did) => ({
+      did,
+      endorsement: await getIndexedEndorsement(repoDid, did),
+    })),
+  );
+
+  const toCreate: l.DidString[] = [];
+  for (const item of existing) {
+    if (item.endorsement) {
+      refs.push({ uri: item.endorsement.uri, cid: item.endorsement.cid });
+    } else {
+      toCreate.push(item.did);
+    }
+  }
+
+  const createdSubjects: l.DidString[] = [];
+  const createdUris: string[] = [];
+  let definitionUri: string | null = null;
+  let partialError: unknown = null;
+
+  if (toCreate.length > 0) {
+    definitionUri = await findEndorsementDefinition(repository);
+    const context = await sdkContext(session);
+    const target = writeTo(session, repoDid);
+    try {
+      for (const subjectDid of toCreate) {
+        const made = await awardBadge(
+          context,
+          {
+            definition: definitionUri
+              ? { uri: definitionUri }
+              : { title: PLAIN_ENDORSEMENT, badgeType: ENDORSEMENT_BADGE_TYPE },
+            subject: { did: subjectDid },
+          },
+          target,
+        );
+        definitionUri ??= made.definition.uri;
+        refs.push({ uri: made.uri, cid: made.cid });
+        createdUris.push(made.uri);
+        createdSubjects.push(subjectDid);
+      }
+    } catch (err) {
+      partialError = err;
+    } finally {
+      if (createdUris.length > 0) {
+        await Promise.all(createdUris.map((uri) => waitForIndex(() => badgeAwardIndexed(uri))));
+        updateTag(tags.badges(repoDid));
+        if (definitionUri) updateTag(tags.badge(definitionUri));
+        updateTag(tags.endorsements(repoDid));
+        updateTag(tags.feed(repoDid));
+        for (const subjectDid of createdSubjects) {
+          updateTag(tags.endorsements(subjectDid));
+          updateTag(tags.feed(subjectDid));
+        }
+      }
+    }
+  }
+
+  if (partialError) {
+    if (createdUris.length > 0) {
+      logError("[write] addListItems auto-endorsement partial write", partialError, {
+        createdCount: createdUris.length,
+      });
+      throw new WriteError("unknown", "addListItems auto-endorsement partial write");
+    }
+    throw partialError;
+  }
+
+  return { refs, unresolved, wrongKind, createdCount: createdUris.length };
+}
+
 /** Adds one or many pasted items (handles, DIDs, Certified URLs, or AT-URIs) to a list. */
 export async function addListItems(
   repo: string,
@@ -273,8 +403,24 @@ export async function addListItems(
     const list = await repository.getRecord("org.hypercerts.collection" as l.NsidString, rkey);
     if (!list) return fail("invalid", "add items", "This list no longer exists.");
 
+    const isEndorsementList = list.value.type === "list:endorsements";
+    const accountEntries: {
+      line: string;
+      target: { kind: "did"; did: string } | { kind: "handle"; handle: string };
+    }[] = [];
+    const standardLines: string[] = [];
+
+    for (const line of cleaned) {
+      const parsed = isEndorsementList ? parseTarget(line) : null;
+      if (parsed && (parsed.kind === "handle" || parsed.kind === "did")) {
+        accountEntries.push({ line, target: parsed });
+      } else {
+        standardLines.push(line);
+      }
+    }
+
     const resolved = await Promise.all(
-      cleaned.map(async (line) => ({ line, record: await resolveLine(line) })),
+      standardLines.map(async (line) => ({ line, record: await resolveLine(line) })),
     );
     const unresolved = resolved.filter((entry) => !entry.record).map((entry) => entry.line);
     // Found, but not what this list holds (an activity pasted into a projects list).
@@ -288,11 +434,43 @@ export async function addListItems(
       return [{ uri: record.uri, cid: record.cid }];
     });
 
+    let createdEndorsements = 0;
+    if (accountEntries.length > 0) {
+      const accountResult = await resolveEndorsementAccountLines(
+        session,
+        repoDid,
+        repository,
+        accountEntries,
+      );
+      refs.push(...accountResult.refs);
+      unresolved.push(...accountResult.unresolved);
+      wrongKind.push(...accountResult.wrongKind);
+      createdEndorsements = accountResult.createdCount;
+    }
+
     if (refs.length === 0) {
       return { ok: true, added: 0, skipped: 0, unresolved, wrongKind, indexed: true };
     }
 
-    const { stored, added, skipped } = await addItemsToList(repository, rkey, refs, list);
+    let addResult: Awaited<ReturnType<typeof addItemsToList>>;
+    try {
+      // If endorsements were just written + awaited, let addItemsToList read fresh list state.
+      addResult = await addItemsToList(
+        repository,
+        rkey,
+        refs,
+        createdEndorsements > 0 ? undefined : list,
+      );
+    } catch (err) {
+      if (createdEndorsements > 0) {
+        logError("[write] addListItems list update failed after auto-endorsement", err, {
+          createdEndorsements,
+        });
+        throw new WriteError("unknown", "addListItems failed after auto-endorsement");
+      }
+      throw err;
+    }
+    const { stored, added, skipped } = addResult;
     const indexed =
       added === 0 ? true : await waitAndExpireList(listUri(repoDid, rkey), stored.cid, repoDid);
     return { ok: true, added, skipped, unresolved, wrongKind, indexed };
@@ -470,11 +648,18 @@ export async function createListWithItem(
         updateTag(tags.projects(repoDid));
         updateTag(tags.feed(repoDid));
         const mapped = mapError(addErr, "add initial list item");
-        return fail(
-          mapped.reason,
-          "add to the new list",
-          `Created "${meta.title}", but couldn't add this item to it. Select it in the list above to try adding it again.`,
-        );
+        const createdList: ListMembershipRow = {
+          uri: created.uri,
+          rkey,
+          title: meta.title,
+          itemCount: 0,
+          included: false,
+        };
+        const message =
+          mapped.reason === "unknown"
+            ? `Created "${meta.title}", but couldn't confirm whether this item was added. Reload to check.`
+            : `Created "${meta.title}", but couldn't add this item to it. Select it in the list above to try again.`;
+        return { ...fail(mapped.reason, "add to the new list", message), createdList };
       }
       const indexed = await waitAndExpireList(created.uri, storedCid, repoDid, true);
       return {

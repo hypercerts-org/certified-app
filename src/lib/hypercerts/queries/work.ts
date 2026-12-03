@@ -132,8 +132,8 @@ export async function getProjectPlace(uri: string): Promise<Place | null> {
   const location = (await fetchCollection(uri))?.location;
   if (!location) return null;
   return location.kind === "record"
-    ? placeOf(location.record, location.did)
-    : getPlace(location.uri);
+    ? placeOf(location.record, location.did, { geocodeName: true })
+    : getPlace(location.uri, true);
 }
 
 /**
@@ -203,9 +203,11 @@ export async function listProjectActivitiesPage(options: {
 // The overview's counts and latest rows, all public, indexed data. Activities,
 // collections, badge awards, and follows support `includeTotal: true`; profiles
 // and organizations still don't, so their network counts page through up to
-// MAX_COUNTED and say "1,000+" beyond it.
+// Counts for endpoints without `includeTotal: true` page through until the
+// cursor ends, with a high safety ceiling and deadline against runaway scans (TECH-962).
 
-const MAX_COUNTED = 1_000;
+const MAX_COUNTED = 100_000;
+const COUNT_PAGES_BUDGET_MS = 90_000;
 
 /** A count of records; `capped` when there are more than were counted. */
 export type Count = { value: number; capped: boolean };
@@ -215,11 +217,12 @@ async function countPages(
 ): Promise<Count> {
   let value = 0;
   let cursor: string | undefined;
+  const deadline = Date.now() + COUNT_PAGES_BUDGET_MS;
   do {
     const result = await page(cursor);
     value += result.count;
     cursor = result.cursor;
-  } while (cursor && value < MAX_COUNTED);
+  } while (cursor && value < MAX_COUNTED && Date.now() < deadline);
   return { value, capped: Boolean(cursor) };
 }
 
@@ -265,7 +268,7 @@ export async function getRecordCounts(did: string): Promise<RecordCounts> {
   return { activities, projects, lists };
 }
 
-/** The network's size, for the landing page: each kind counted up to MAX_COUNTED. */
+/** The network's size, for the landing page: exact counts cached for hours. */
 export type NetworkCounts = {
   people: Count | null;
   organizations: Count | null;
@@ -284,10 +287,10 @@ type NetworkKind = keyof NetworkCounts;
  * and organizations still page through, capped at MAX_COUNTED.
  */
 async function countNetwork(kind: NetworkKind): Promise<Count | null> {
-  "use cache";
+  "use cache: remote";
   try {
     const count = await fetchNetworkCount(kind);
-    cacheLife("hours");
+    cacheLife("days");
     return count;
   } catch (err) {
     logError("[network counts] count failed", err, { kind });
@@ -496,9 +499,9 @@ async function hydrateProjectCard(
   const locationUri = collection.location?.uri;
   try {
     const place = hydrated
-      ? await placeOf(plainLocation(hydrated.record), hydrated.did)
+      ? await placeOf(plainLocation(hydrated.record), hydrated.did, { reverseGeocode: false })
       : locationUri
-        ? await getPlace(locationUri)
+        ? await getPlace(locationUri, { reverseGeocode: false })
         : null;
     if (!place) return card;
     return { ...card, location: place.short ?? card.location, point: place.point };
@@ -645,33 +648,34 @@ export async function getWorkspaceProjects(
         .filter((uri) => !activityByUri.has(uri)),
     ),
   ].sort();
-  if (missingActivityUris.length > 0) {
-    try {
-      const extra = await cachedActivitiesByUris(missingActivityUris);
-      for (const card of extra) {
-        activityByUri.set(card.uri, card);
-      }
-    } catch (err) {
-      unstable_rethrow(err);
-      logError("[work] extra project activities lookup failed", err, {
-        did,
-        count: missingActivityUris.length,
-      });
-    }
-  }
-
-  // Resolve owner display names for personal, group, and third-party project authors.
+  // Resolve any uncached project activities and project owner display names in parallel.
   const authorDids = [
     ...new Set([...allDids, ...[...projectByUri.values()].map((p) => p.authorDid)]),
   ];
-  let actors: Awaited<ReturnType<typeof getActorCards>> = [];
-  if (authorDids.length > 0) {
-    try {
-      actors = await getActorCards(authorDids);
-    } catch (err) {
-      unstable_rethrow(err);
-      logError("[work] project owner cards lookup failed", err, { did, count: authorDids.length });
-    }
+  const [extraActivities, actors] = await Promise.all([
+    missingActivityUris.length > 0
+      ? cachedActivitiesByUris(missingActivityUris).catch((err) => {
+          unstable_rethrow(err);
+          logError("[work] extra project activities lookup failed", err, {
+            did,
+            count: missingActivityUris.length,
+          });
+          return [] as ActivityCard[];
+        })
+      : Promise.resolve([] as ActivityCard[]),
+    authorDids.length > 0
+      ? getActorCards(authorDids).catch((err) => {
+          unstable_rethrow(err);
+          logError("[work] project owner cards lookup failed", err, {
+            did,
+            count: authorDids.length,
+          });
+          return [] as Awaited<ReturnType<typeof getActorCards>>;
+        })
+      : Promise.resolve([] as Awaited<ReturnType<typeof getActorCards>>),
+  ]);
+  for (const card of extraActivities) {
+    activityByUri.set(card.uri, card);
   }
   const actorByDid = new Map(actors.map((a) => [a.did, a]));
   const groupSet = new Set(uniqueGroups);

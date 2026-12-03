@@ -63,9 +63,13 @@ export async function toOrganizations(memberships: Membership[]): Promise<Organi
   });
 }
 
-/** Hydrates raw CGS group members with actor cards, sorted Owner → Admin → Member. */
-export async function hydrateGroupMembers(raw: GroupMember[]): Promise<GroupMemberRow[]> {
-  const cards = new Map((await getActorCards(raw.map((m) => m.did))).map((c) => [c.did, c]));
+/** Hydrates raw CGS group members with actor cards (accepts a pre-fetched map for batching). */
+export async function hydrateGroupMembers(
+  raw: GroupMember[],
+  prefetchedCards?: ReadonlyMap<string, ActorCard>,
+): Promise<GroupMemberRow[]> {
+  const cards =
+    prefetchedCards ?? new Map((await getActorCards(raw.map((m) => m.did))).map((c) => [c.did, c]));
   return raw
     .map((member) => ({
       actor: cards.get(member.did) ?? {

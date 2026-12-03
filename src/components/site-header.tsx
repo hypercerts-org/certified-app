@@ -7,7 +7,6 @@ import { type Account, Destinations, HeaderAccountMenus } from "@/components/sit
 import { MobileSearchButton } from "@/components/site-search";
 import { Wordmark } from "@/components/wordmark";
 import { getActingAs } from "@/lib/acting-as";
-import { CERTIFIED_PDS_URL } from "@/lib/auth/config";
 import { getUser, SessionUnavailableError } from "@/lib/auth/dal";
 import { getActor } from "@/lib/hypercerts/queries";
 import { logError } from "@/lib/log";
@@ -70,17 +69,6 @@ async function HeaderAccountLoaded() {
 /** Its children, only for someone signed in. */
 export async function SignedIn({ children }: { children: ReactNode }) {
   return (await getNavigationIdentity()) ? children : null;
-}
-
-/**
- * From 64rem, signed out: Sign in at the top right of the page, where people
- * look for it (as on the landing page), not in the sidebar among the
- * navigation. Below 64rem the top bar has it. The site layout holds its
- * place (`.signed-out-bar`), signed in or not.
- */
-export async function SignedOutBar() {
-  if (await getNavigationIdentity()) return null;
-  return <SignInButton variant="secondary" />;
 }
 
 /**
@@ -147,7 +135,6 @@ async function readAccount(): Promise<Account | null> {
     handle: actor?.handle ?? null,
     avatarUrl: actor?.avatarUrl ?? null,
     isOrganization: actor?.isOrganization,
-    pdsDomain: new URL(CERTIFIED_PDS_URL).hostname,
     actingAs:
       actingAs && actingAs !== user.did
         ? {

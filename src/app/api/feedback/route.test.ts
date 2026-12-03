@@ -80,6 +80,24 @@ describe("POST /api/feedback", () => {
     ).toBe(400);
   });
 
+  it("rejects requests missing both Origin and Sec-Fetch-Site with 403", async () => {
+    const req = new NextRequest("http://localhost:3000/api/feedback", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "bug", message: "Missing origin headers." }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(403);
+    expect(mocks.store).not.toHaveBeenCalled();
+  });
+
+  it("returns 503 when Valkey is unavailable instead of 429 rate-limited", async () => {
+    mocks.store.mockRejectedValueOnce(new Error("ECONNREFUSED"));
+    const res = await POST(makeRequest({ kind: "bug", message: "Valkey outage test." }));
+    expect(res.status).toBe(503);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+  });
+
   it("rate-limits abusive bursts with 429", async () => {
     mocks.store.mockResolvedValueOnce([6]);
     const res = await POST(makeRequest({ kind: "bug", message: "Repeated submission attempt" }));
@@ -125,5 +143,21 @@ describe("POST /api/feedback", () => {
     const logged = JSON.stringify(mocks.logError.mock.calls[0]);
     expect(logged).not.toContain("Secret user text");
     expect(logged).not.toContain("private@example.org");
+  });
+
+  it("returns 503 in production when FEEDBACK_WEBHOOK_URL is unconfigured", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      const res = await POST(
+        makeRequest({
+          kind: "bug",
+          message: "Real production feedback that must not be silently dropped",
+        }),
+      );
+      expect(res.status).toBe(503);
+      expect(res.headers.get("cache-control")).toBe("private, no-store");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
