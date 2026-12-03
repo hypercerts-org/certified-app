@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { goRow, mergeAccounts, normalize, rank, relevance, type SearchRow } from "./search";
+import {
+  goRow,
+  matchesAllTerms,
+  mergeAccounts,
+  normalize,
+  rank,
+  relevance,
+  type SearchRow,
+  searchTerms,
+  selectiveSearchTerms,
+} from "./search";
 
 const row = (id: string): SearchRow => ({
   id,
@@ -24,6 +34,35 @@ describe("relevance", () => {
   it("folds accents and case", () => {
     expect(normalize("  Bioacústico  Sur ")).toBe("bioacustico sur");
     expect(relevance("bioacustico", "Bioacústico")).toBe(5);
+  });
+
+  it("matches multi-word queries across punctuation and stop words", () => {
+    expect(searchTerms("Regeneration, Equity, and Justice")).toEqual([
+      "regeneration",
+      "equity",
+      "justice",
+    ]);
+    expect(selectiveSearchTerms("Regeneration, Equity, and Justice", 3)).toEqual([
+      "regeneration",
+      "justice",
+      "equity",
+    ]);
+    expect(
+      matchesAllTerms("Regeneration, Equity, and Justice", "Regeneration, Equity, and Justice"),
+    ).toBe(true);
+    expect(
+      matchesAllTerms("Regeneration Equity Justice", "Regeneration, Equity, and Justice"),
+    ).toBe(true);
+    expect(
+      matchesAllTerms("Regeneration, Equity, and Justice", "Palingen Social Regeneration"),
+    ).toBe(false);
+    expect(
+      relevance("Regeneration, Equity, and Justice", "Regeneration, Equity, and Justice"),
+    ).toBe(5);
+    expect(relevance("Regeneration Equity Justice", "Regeneration, Equity, and Justice")).toBe(2);
+    expect(relevance("Regeneration Equity Justice", "REJ", "Regeneration, Equity & Justice")).toBe(
+      1,
+    );
   });
 });
 

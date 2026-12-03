@@ -3,6 +3,7 @@ import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import { matchesAllTerms, rank, selectiveSearchTerms } from "@/lib/search";
 import { tags } from "../cache";
 import {
   awardSubject,
@@ -42,6 +43,65 @@ export const EXPLORE_PAGE = 24;
 
 const sortDirection = (sort: ExploreSort): "asc" | "desc" => (sort === "oldest" ? "asc" : "desc");
 
+/** Candidate page size per term when fanning out a multi-word query. */
+const MULTI_TERM_CANDIDATES = 50;
+
+/**
+ * Work around the upstream API treating `search` as a single token (any space
+ * currently returns 0 hits). On page 1 of a multi-word query, run the full
+ * query plus up to 3 most-selective words in parallel: if upstream ever
+ * answers the full query directly, prefer its result + cursor; otherwise merge
+ * the term results, keep items matching all query words, and rank by relevance.
+ */
+async function searchMultiTerm<T>(options: {
+  query: string;
+  limit: number;
+  fetchTerm: (term: string, limit: number) => Promise<{ items: T[]; cursor: string | null }>;
+  keyOf: (item: T) => string;
+  textOf: (item: T) => { primary: string; secondary?: string };
+}): Promise<{ items: T[]; cursor: string | null }> {
+  const terms = selectiveSearchTerms(options.query, 3);
+  if (terms.length <= 1) {
+    return options.fetchTerm(terms[0] ?? options.query, options.limit);
+  }
+  const candidateLimit = Math.max(options.limit, MULTI_TERM_CANDIDATES);
+  const settled = await Promise.allSettled([
+    options.fetchTerm(options.query, options.limit),
+    ...terms.map((term) => options.fetchTerm(term, candidateLimit)),
+  ]);
+  const [directResult, ...termResults] = settled;
+  if (directResult.status === "fulfilled" && directResult.value.items.length > 0) {
+    return directResult.value;
+  }
+  const fulfilledTerms = termResults.filter(
+    (result): result is PromiseFulfilledResult<{ items: T[]; cursor: string | null }> =>
+      result.status === "fulfilled",
+  );
+  if (fulfilledTerms.length === 0) {
+    if (directResult.status === "fulfilled") return directResult.value;
+    throw directResult.reason;
+  }
+
+  const seen = new Set<string>();
+  const merged: T[] = [];
+  for (const { value: page } of fulfilledTerms) {
+    for (const item of page.items) {
+      const key = options.keyOf(item);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(item);
+    }
+  }
+  const matched = merged.filter((item) => {
+    const { primary, secondary } = options.textOf(item);
+    return matchesAllTerms(options.query, primary, secondary);
+  });
+  return {
+    items: rank(options.query, matched, options.textOf).slice(0, options.limit),
+    cursor: null,
+  };
+}
+
 export async function exploreActivities(options: {
   query?: string;
   sort: ExploreSort;
@@ -52,23 +112,47 @@ export async function exploreActivities(options: {
   "use cache";
   publicData(tags.explore());
 
-  const params = {
-    sortDirection: sortDirection(options.sort),
-    cursor: options.cursor,
-    limit: options.limit,
-  } as const;
-  const { activities, cursor } = options.query
-    ? await api.call(
-        org.hypercerts.claim.searchActivities,
-        { ...params, search: options.query },
-        read(),
-      )
-    : await api.call(org.hypercerts.claim.listActivities, params, read());
   const now = Date.now();
-  const mapped = activities.map((activity) => toExploreActivity(activity, now));
+  const sortDir = sortDirection(options.sort);
+  const fetchOne = async (term: string, limit: number, cursor?: string) => {
+    const { activities, cursor: next } = await api.call(
+      org.hypercerts.claim.searchActivities,
+      { sortDirection: sortDir, cursor, limit, search: term },
+      read(),
+    );
+    return {
+      items: activities.map((activity) => toExploreActivity(activity, now)),
+      cursor: next ?? null,
+    };
+  };
+
+  let result: { items: ExploreActivity[]; cursor: string | null };
+  if (!options.query) {
+    const { activities, cursor } = await api.call(
+      org.hypercerts.claim.listActivities,
+      { sortDirection: sortDir, cursor: options.cursor, limit: options.limit },
+      read(),
+    );
+    result = {
+      items: activities.map((activity) => toExploreActivity(activity, now)),
+      cursor: cursor ?? null,
+    };
+  } else if (options.cursor) {
+    result = await fetchOne(options.query, options.limit, options.cursor);
+  } else {
+    result = await searchMultiTerm({
+      query: options.query,
+      limit: options.limit,
+      fetchTerm: (term, limit) => fetchOne(term, limit),
+      keyOf: (a) => a.uri,
+      textOf: (a) => ({ primary: a.title, secondary: a.summary ?? "" }),
+    });
+  }
+
   return {
-    items: options.resolveHandles === false ? mapped : await withHandlesIn(mapped, "author"),
-    cursor: cursor ?? null,
+    items:
+      options.resolveHandles === false ? result.items : await withHandlesIn(result.items, "author"),
+    cursor: result.cursor,
   };
 }
 
@@ -82,24 +166,47 @@ export async function exploreProjects(options: {
   "use cache";
   publicData(tags.explore());
 
-  const params = {
-    types: ["project"],
-    sortDirection: sortDirection(options.sort),
-    cursor: options.cursor,
-    limit: options.limit,
-  };
-  const { collections, cursor } = options.query
-    ? await api.call(
-        org.hypercerts.collection.searchCollections,
-        { ...params, search: options.query },
-        read(),
-      )
-    : await api.call(org.hypercerts.collection.listCollections, params, read());
   const now = Date.now();
-  const mapped = collections.map((collection) => toExploreProject(collection, now));
+  const sortDir = sortDirection(options.sort);
+  const fetchOne = async (term: string, limit: number, cursor?: string) => {
+    const { collections, cursor: next } = await api.call(
+      org.hypercerts.collection.searchCollections,
+      { types: ["project"], sortDirection: sortDir, cursor, limit, search: term },
+      read(),
+    );
+    return {
+      items: collections.map((collection) => toExploreProject(collection, now)),
+      cursor: next ?? null,
+    };
+  };
+
+  let result: { items: ExploreProject[]; cursor: string | null };
+  if (!options.query) {
+    const { collections, cursor } = await api.call(
+      org.hypercerts.collection.listCollections,
+      { types: ["project"], sortDirection: sortDir, cursor: options.cursor, limit: options.limit },
+      read(),
+    );
+    result = {
+      items: collections.map((collection) => toExploreProject(collection, now)),
+      cursor: cursor ?? null,
+    };
+  } else if (options.cursor) {
+    result = await fetchOne(options.query, options.limit, options.cursor);
+  } else {
+    result = await searchMultiTerm({
+      query: options.query,
+      limit: options.limit,
+      fetchTerm: (term, limit) => fetchOne(term, limit),
+      keyOf: (p) => p.uri,
+      textOf: (p) => ({ primary: p.title, secondary: p.summary ?? "" }),
+    });
+  }
+
   return {
-    items: options.resolveHandles === false ? mapped : await withHandlesIn(mapped, "author"),
-    cursor: cursor ?? null,
+    items:
+      options.resolveHandles === false ? result.items : await withHandlesIn(result.items, "author"),
+    cursor: result.cursor,
   };
 }
 
@@ -172,42 +279,97 @@ export async function exploreAccounts(options: {
   publicData(tags.explore());
   const now = Date.now();
 
+  const accountText = (account: ExploreAccount) => ({
+    primary: `${account.displayName} ${account.handle ?? ""}`,
+    secondary: account.description ?? "",
+  });
+
   if (options.type === "organizations") {
-    const params = {
-      sortDirection: sortDirection(options.sort),
-      cursor: options.cursor,
-      limit: options.limit,
-    } as const;
-    const { actors, cursor } = options.query
-      ? await api.call(
-          app.certified.actor.searchOrganizations,
-          { ...params, search: options.query },
-          read(),
-        )
-      : await api.call(app.certified.actor.listOrganizations, params, read());
-    const listed = actors.filter((actor) => !unlisted(actor));
+    const sortDir = sortDirection(options.sort);
+    const fetchOrgs = async (term: string, limit: number, cursor?: string) => {
+      const { actors, cursor: next } = await api.call(
+        app.certified.actor.searchOrganizations,
+        { sortDirection: sortDir, cursor, limit, search: term },
+        read(),
+      );
+      return {
+        items: actors
+          .filter((actor) => !unlisted(actor))
+          .map((actor) => toExploreAccount(actor, now)),
+        cursor: next ?? null,
+      };
+    };
+
+    let result: { items: ExploreAccount[]; cursor: string | null };
+    if (!options.query) {
+      const { actors, cursor } = await api.call(
+        app.certified.actor.listOrganizations,
+        { sortDirection: sortDir, cursor: options.cursor, limit: options.limit },
+        read(),
+      );
+      result = {
+        items: actors
+          .filter((actor) => !unlisted(actor))
+          .map((actor) => toExploreAccount(actor, now)),
+        cursor: cursor ?? null,
+      };
+    } else if (options.cursor) {
+      result = await fetchOrgs(options.query, options.limit, options.cursor);
+    } else {
+      result = await searchMultiTerm({
+        query: options.query,
+        limit: options.limit,
+        fetchTerm: (term, limit) => fetchOrgs(term, limit),
+        keyOf: (a) => a.did,
+        textOf: accountText,
+      });
+    }
     return {
-      items: await withHandles(listed.map((actor) => toExploreAccount(actor, now))),
-      cursor: cursor ?? null,
+      items: await withHandles(result.items),
+      cursor: result.cursor,
     };
   }
 
-  const items: ExploreAccount[] = [];
-  let cursor: string | null = options.cursor ?? null;
-  for (let read = 0; read < (options.type === "people" ? PEOPLE_READS : 1); read++) {
-    const page = await profilePage({ ...options, cursor: cursor ?? undefined });
-    for (const profile of page.profiles) {
-      const organization = page.organizations.get(profile.did);
-      if (options.type === "people" && organization) continue;
-      if (unlisted(organization)) continue;
-      items.push(
-        toExploreAccount(organization ?? { did: profile.did, profile, organization: null }, now),
-      );
+  const fetchProfiles = async (
+    query: string | undefined,
+    limit: number,
+    initialCursor?: string,
+  ): Promise<{ items: ExploreAccount[]; cursor: string | null }> => {
+    const items: ExploreAccount[] = [];
+    let cursor: string | null = initialCursor ?? null;
+    for (let step = 0; step < (options.type === "people" ? PEOPLE_READS : 1); step++) {
+      const page = await profilePage({
+        query,
+        sort: options.sort,
+        limit,
+        cursor: cursor ?? undefined,
+      });
+      for (const profile of page.profiles) {
+        const organization = page.organizations.get(profile.did);
+        if (options.type === "people" && organization) continue;
+        if (unlisted(organization)) continue;
+        items.push(
+          toExploreAccount(organization ?? { did: profile.did, profile, organization: null }, now),
+        );
+      }
+      cursor = page.cursor;
+      if (!cursor || items.length >= limit) break;
     }
-    cursor = page.cursor;
-    if (!cursor || items.length >= options.limit) break;
-  }
-  return { items: await withHandles(items), cursor };
+    return { items, cursor };
+  };
+
+  const result =
+    options.query && !options.cursor
+      ? await searchMultiTerm({
+          query: options.query,
+          limit: options.limit,
+          fetchTerm: (term, limit) => fetchProfiles(term, limit),
+          keyOf: (a) => a.did,
+          textOf: accountText,
+        })
+      : await fetchProfiles(options.query, options.limit, options.cursor);
+
+  return { items: await withHandles(result.items), cursor: result.cursor };
 }
 
 export type FeaturedKind = "activities" | "projects" | "accounts";
