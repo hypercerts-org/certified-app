@@ -22,6 +22,12 @@ export type GroupMemberRow = {
   actor: ActorCard;
   role: string;
   roleLabel: string;
+  /** Their publish choice, used when the group lets admins choose per member. */
+  public: boolean;
+  /** Their public role title. */
+  note: string | null;
+  /** The membership award the group publishes for them, if any. */
+  awardUri: string | null;
 };
 
 export type AuditEntryView = GroupAuditEntry & {
@@ -76,6 +82,9 @@ export async function hydrateGroupMembers(raw: GroupMember[]): Promise<GroupMemb
       },
       role: member.role,
       roleLabel: ROLE_LABEL[member.role] ?? member.role,
+      public: member.public,
+      note: member.note ?? null,
+      awardUri: member.awardUri ?? null,
     }))
     .sort((a, b) => (ROLE_ORDER[a.role] ?? 9) - (ROLE_ORDER[b.role] ?? 9));
 }

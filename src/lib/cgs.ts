@@ -178,7 +178,22 @@ export async function canEdit(session: OAuthSession, did: string): Promise<boole
   return (await listMemberships(session)).some((m) => m.groupDid === did && manages(m));
 }
 
-export type GroupMember = app.certified.group.member.list.Member;
+/** A group member, with the publish choice resolved (a missing value means true). */
+export type GroupMember = Omit<app.certified.group.member.list.Member, "$type" | "public"> & {
+  /** The member's publish choice, used when the group's visibility is "perMember". */
+  public: boolean;
+};
+
+/**
+ * Who a group publishes a membership badge award for: every member, the
+ * members chosen one by one, or no one. A published membership shows on the
+ * member's profile only once they accept it.
+ */
+export type MemberVisibility = "public" | "perMember" | "private";
+export const MEMBER_VISIBILITIES: readonly MemberVisibility[] = ["public", "perMember", "private"];
+
+/** How a membership looks publicly: the publish choice and the role title. */
+export type PublicMembershipInput = { public?: boolean; note?: string };
 
 /** Registers a new group account on CGS with the signed-in user as owner. */
 export async function registerGroup(
@@ -205,12 +220,17 @@ export async function listGroupMembers(
         cursor,
       });
       return {
-        items: result.members.map(({ did, role, addedBy, addedAt }) => ({
-          did,
-          role,
-          addedBy,
-          addedAt,
-        })),
+        items: result.members.map(
+          ({ did, role, addedBy, addedAt, public: isPublic, note, awardUri }): GroupMember => ({
+            did,
+            role,
+            addedBy,
+            addedAt,
+            public: isPublic ?? true,
+            ...(note && { note }),
+            ...(awardUri && { awardUri }),
+          }),
+        ),
         cursor: result.cursor,
       };
     },
@@ -248,23 +268,84 @@ export async function forgetGroupMembers(groupDid: string): Promise<void> {
   await groupMembersCache.del(groupDid);
 }
 
-/** Adds `memberDid` to group `groupDid` with `role` (requires admin or owner). */
+/**
+ * Adds `memberDid` to group `groupDid` with `role` (requires admin or owner).
+ * CGS also publishes their membership award when the group's visibility makes
+ * it public; if that write fails, the member is not added.
+ */
 export async function addGroupMember(
   session: OAuthSession,
   groupDid: l.DidString,
   memberDid: l.DidString,
   role: "member" | "admin",
+  membership: PublicMembershipInput = {},
 ) {
-  return cgsCall(session, app.certified.group.member.add, { repo: groupDid, memberDid, role });
+  return cgsCall(session, app.certified.group.member.add, {
+    repo: groupDid,
+    memberDid,
+    role,
+    ...(membership.public !== undefined && { public: membership.public }),
+    ...(membership.note && { note: membership.note }),
+  });
 }
 
-/** Removes `memberDid` from group `groupDid` (requires admin or owner). */
+/**
+ * Changes how `memberDid` appears publicly in group `groupDid` (requires admin
+ * or owner). A changed role title rewrites the award, which the member then
+ * has to accept again.
+ */
+export async function updateGroupMember(
+  session: OAuthSession,
+  groupDid: l.DidString,
+  memberDid: l.DidString,
+  membership: PublicMembershipInput,
+) {
+  return cgsCall(session, app.certified.group.member.update, {
+    repo: groupDid,
+    memberDid,
+    ...(membership.public !== undefined && { public: membership.public }),
+    ...(membership.note !== undefined && { note: membership.note }),
+  });
+}
+
+/**
+ * Removes `memberDid` from group `groupDid` (requires admin or owner, or the
+ * member themselves). Their membership award is ended, or with `eraseHistory`
+ * deleted, before they leave the roster.
+ */
 export async function removeGroupMember(
   session: OAuthSession,
   groupDid: l.DidString,
   memberDid: l.DidString,
+  options: { eraseHistory?: boolean } = {},
 ) {
-  await cgsCall(session, app.certified.group.member.remove, { repo: groupDid, memberDid });
+  await cgsCall(session, app.certified.group.member.remove, {
+    repo: groupDid,
+    memberDid,
+    ...(options.eraseHistory && { eraseHistory: true }),
+  });
+}
+
+/** The group's member visibility (requires membership). */
+export async function getMemberVisibility(
+  session: OAuthSession,
+  groupDid: l.DidString,
+): Promise<MemberVisibility> {
+  const settings = await cgsCall(session, app.certified.group.settings.get, { repo: groupDid });
+  const value = settings.memberVisibility as MemberVisibility;
+  return MEMBER_VISIBILITIES.includes(value) ? value : "public";
+}
+
+/**
+ * Sets the group's member visibility (requires admin or owner). CGS publishes
+ * or withdraws every member's membership award to match.
+ */
+export async function setMemberVisibility(
+  session: OAuthSession,
+  groupDid: l.DidString,
+  memberVisibility: MemberVisibility,
+) {
+  await cgsCall(session, app.certified.group.settings.set, { repo: groupDid, memberVisibility });
 }
 
 /** Changes `memberDid`'s role in group `groupDid` (owner only). */

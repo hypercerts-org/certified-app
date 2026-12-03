@@ -21,12 +21,16 @@ import {
   forgetGroupMembers,
   forgetMemberships,
   listGroupMembers,
+  MEMBER_VISIBILITIES,
+  type MemberVisibility,
   type OwnershipTransferStatus,
   proposeOwnershipTransfer,
   queryGroupAuditLog,
   registerGroup,
   removeGroupMember,
   setGroupMemberRole,
+  setMemberVisibility,
+  updateGroupMember,
 } from "@/lib/cgs";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
@@ -76,6 +80,30 @@ function normalizeHandle(raw: string): string | null {
   const label = cleaned.endsWith(suffix) ? cleaned.slice(0, -suffix.length) : cleaned;
   if (!isHandleLabel(label)) return null;
   return label;
+}
+
+/** Longest role title CGS keeps (the membership award's note). */
+const MAX_ROLE_TITLE = 500;
+
+/** What CGS says when it couldn't write a membership award to the group's repository. */
+const PUBLISH_FAILED =
+  "The group's public membership record couldn't be saved. Nothing changed; please try again.";
+
+/** A role title as sent: trimmed, or null when it's too long or not text. */
+function roleTitle(raw: unknown): string | null {
+  if (raw === undefined) return "";
+  if (typeof raw !== "string") return null;
+  const title = raw.trim();
+  return title.length <= MAX_ROLE_TITLE ? title : null;
+}
+
+/**
+ * Expires what shows a group's public memberships: the members' organizations
+ * (their profiles and workspaces) and the group's own badges.
+ */
+function invalidatePublicMemberships(groupDid: string, memberDids: string[]) {
+  updateTag(tags.badges(groupDid));
+  for (const did of new Set(memberDids)) updateTag(tags.badges(did));
 }
 
 async function invalidateGroupCaches(groupDid: string, memberDids: string[]) {
@@ -211,10 +239,17 @@ export async function createGroup(input: {
 /** Adds an account (by handle, DID, or Certified profile link) to a group on CGS. */
 export async function addMember(
   groupDid: string,
-  input: { target: string; role: "member" | "admin" },
+  input: { target: string; role: "member" | "admin"; public?: boolean; note?: string },
 ): Promise<MemberActionResult> {
   if (typeof input?.target !== "string" || (input.role !== "member" && input.role !== "admin")) {
     return { ok: false, message: "Check the member handle and role." };
+  }
+  const note = roleTitle(input.note);
+  if (note === null) {
+    return { ok: false, message: `Keep the role title under ${MAX_ROLE_TITLE} characters.` };
+  }
+  if (input.public !== undefined && typeof input.public !== "boolean") {
+    return { ok: false, message: "Check the member's public setting." };
   }
   return runGroupAction(
     groupDid,
@@ -223,6 +258,7 @@ export async function addMember(
     {
       MemberAlreadyExists: "That account is already a member of this group.",
       Forbidden: "Only admins and owners can add members.",
+      UpstreamFailure: PUBLISH_FAILED,
     },
     async (session, group) => {
       const memberDid = await resolveAccountDid(input.target);
@@ -235,21 +271,31 @@ export async function addMember(
       if (memberDid === group) {
         return { ok: false, message: "A group can't be added as its own member." };
       }
-      await addGroupMember(session, group, memberDid, input.role);
+      await addGroupMember(session, group, memberDid, input.role, {
+        public: input.public,
+        note: note || undefined,
+      });
       await invalidateGroupCaches(group, [memberDid]);
+      invalidatePublicMemberships(group, [memberDid]);
       return { ok: true };
     },
   );
 }
 
-/** Removes `memberDid` from group `groupDid` on CGS (admin or owner). */
+/**
+ * Removes `memberDid` from group `groupDid` on CGS (admin or owner). Their
+ * public membership ends, staying on record as a past one; with
+ * `eraseHistory`, every public record of it is deleted instead.
+ */
 export async function removeMember(
   groupDid: string,
   memberDid: string,
+  options: { eraseHistory?: boolean } = {},
 ): Promise<MemberActionResult> {
   if (typeof memberDid !== "string" || !isDid(memberDid)) {
     return { ok: false, message: "Invalid member or group." };
   }
+  const eraseHistory = options?.eraseHistory === true;
   return runGroupAction(
     groupDid,
     "Invalid member or group.",
@@ -258,10 +304,86 @@ export async function removeMember(
       CannotRemoveOwner: "The group's owner can't be removed.",
       MemberNotFound: "That account is no longer a member.",
       Forbidden: "Only admins and owners can remove members.",
+      UpstreamFailure:
+        "The group's public membership record couldn't be updated, so the member wasn't removed. Please try again.",
     },
     async (session, group) => {
-      await removeGroupMember(session, group, memberDid as l.DidString);
+      await removeGroupMember(session, group, memberDid as l.DidString, { eraseHistory });
       await invalidateGroupCaches(group, [memberDid]);
+      invalidatePublicMemberships(group, [memberDid]);
+      return { ok: true };
+    },
+  );
+}
+
+/**
+ * Changes how `memberDid` appears publicly as a member of `groupDid`: whether
+ * the group lists them (when it lets admins choose per member) and their role
+ * title. A new role title needs the member's acceptance again.
+ */
+export async function updateMemberPublicity(
+  groupDid: string,
+  input: { memberDid: string; public?: boolean; note?: string },
+): Promise<MemberActionResult> {
+  if (typeof input?.memberDid !== "string" || !isDid(input.memberDid)) {
+    return { ok: false, message: "Invalid member or group." };
+  }
+  const note = input.note === undefined ? undefined : roleTitle(input.note);
+  if (note === null) {
+    return { ok: false, message: `Keep the role title under ${MAX_ROLE_TITLE} characters.` };
+  }
+  if (input.public !== undefined && typeof input.public !== "boolean") {
+    return { ok: false, message: "Check the member's public setting." };
+  }
+  return runGroupAction(
+    groupDid,
+    "Invalid member or group.",
+    "Couldn't update that member right now. Please try again.",
+    {
+      MemberNotFound: "That account is no longer a member.",
+      Forbidden: "Only admins and owners can change this, and only for members below them.",
+      UpstreamFailure:
+        "Saved, but the group's public membership record couldn't be updated yet. Save again to retry.",
+    },
+    async (session, group) => {
+      await updateGroupMember(session, group, input.memberDid as l.DidString, {
+        public: input.public,
+        note,
+      });
+      await invalidateGroupCaches(group, [input.memberDid]);
+      invalidatePublicMemberships(group, [input.memberDid]);
+      return { ok: true };
+    },
+  );
+}
+
+/**
+ * Sets who group `groupDid` lists publicly as members: everyone, the members
+ * admins choose, or no one. CGS publishes or withdraws every member's
+ * membership record to match.
+ */
+export async function changeMemberVisibility(
+  groupDid: string,
+  visibility: MemberVisibility,
+): Promise<MemberActionResult> {
+  if (!MEMBER_VISIBILITIES.includes(visibility)) {
+    return { ok: false, message: "Choose who the group lists publicly." };
+  }
+  return runGroupAction(
+    groupDid,
+    "Invalid group.",
+    "Couldn't change the setting right now. Please try again.",
+    {
+      Forbidden: "Only admins and owners can change who the group lists publicly.",
+      UpstreamFailure:
+        "Saved, but not every public membership record could be updated yet. Save again to finish.",
+    },
+    async (session, group) => {
+      await setMemberVisibility(session, group, visibility);
+      const members = await listGroupMembers(session, group).catch(() => []);
+      const dids = members.map((m) => m.did);
+      await invalidateGroupCaches(group, []);
+      invalidatePublicMemberships(group, dids);
       return { ok: true };
     },
   );

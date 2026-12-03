@@ -70,6 +70,14 @@ export {
   listLists,
 } from "./lists";
 export { getPlace, listSavedPlaces, type SavedPlace } from "./locations";
+export {
+  getMemberAnswers,
+  getMembershipAwards,
+  getOrganizations,
+  getOrganizationsWithProjects,
+  type MemberAnswer,
+  type OrganizationWithProjects,
+} from "./organizations";
 export { getProfileFeed } from "./profile-feed";
 export {
   type Endorsements,

@@ -9,8 +9,10 @@ import { CERTIFIED_PDS_URL } from "@/lib/auth/config";
 import { getUser, readOAuthSession, SessionUnavailableError, type User } from "@/lib/auth/dal";
 import { callOAuthPds } from "@/lib/auth/elevated-session";
 import {
+  getMemberVisibility,
   getOwnershipTransferStatus,
   type Membership,
+  type MemberVisibility,
   type OwnershipTransferStatus,
 } from "@/lib/cgs";
 import { nameOf } from "@/lib/format";
@@ -333,6 +335,16 @@ export const loadGroupMembers = cache(async (groupDid: l.DidString): Promise<Gro
   });
   return hydrateGroupMembers(Array.isArray(raw) ? raw : []);
 });
+
+/** Who group `groupDid` lists publicly as members, or null when CGS can't say; per request. */
+export const loadMemberVisibility = cache(
+  async (session: OAuthSession, groupDid: l.DidString): Promise<MemberVisibility | null> =>
+    getMemberVisibility(session, groupDid).catch((err) => {
+      unstable_rethrow(err);
+      logError("[group-settings] member visibility failed", err, { groupDid });
+      return null;
+    }),
+);
 
 /** Pending ownership transfer status for `groupDid`, cached per request. */
 export const loadOwnershipTransfer = cache(

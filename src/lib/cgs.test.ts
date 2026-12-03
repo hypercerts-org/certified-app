@@ -216,7 +216,13 @@ describe("CGS calls", () => {
         handle: "forest.certified.one",
       });
       expect(await listGroupMembers(session, org)).toEqual([
-        { did: user, role: "owner", addedBy: undefined, addedAt: "2026-11-01T00:00:00.000Z" },
+        {
+          did: user,
+          role: "owner",
+          addedBy: undefined,
+          addedAt: "2026-11-01T00:00:00.000Z",
+          public: true,
+        },
       ]);
       await addGroupMember(session, org, memberOf, "admin");
       await setGroupMemberRole(session, org, memberOf, "member");

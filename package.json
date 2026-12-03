@@ -36,7 +36,7 @@
     "@atproto/lex-cbor": "0.1.9",
     "@atproto/oauth-client-node": "0.5.16",
     "@hypercerts-org/api": "0.6.0",
-    "@hypercerts-org/certified-group-service": "0.2.0",
+    "@hypercerts-org/certified-group-service": "file:vendor/hypercerts-org-certified-group-service-0.0.0-tech-959.tgz",
     "@hypercerts-org/lexicon": "2.1.0",
     "@hypercerts-org/sdk": "file:vendor/hypercerts-org-sdk-0.0.0.tgz",
     "@hypercerts-org/ui-react": "0.3.5",
