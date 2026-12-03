@@ -80,6 +80,7 @@ async function Overview({ params }: { params: Promise<{ actor: string }> }) {
   return (
     <WorkspaceOverview
       did={did}
+      own={own}
       organizations={
         <Suspense fallback={<OrganizationsSkeleton />}>
           {own ? <YourOrganizations /> : <GroupMembers did={did} />}

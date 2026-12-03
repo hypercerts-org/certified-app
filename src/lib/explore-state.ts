@@ -28,7 +28,7 @@ export function exploreFrom(params: Params): ExploreState {
     sort: first(params.sort) === "oldest" ? "oldest" : "newest",
     type: type === "people" || type === "organizations" ? type : "all",
     featured: first(params.list) === "featured",
-    view: first(params.view) === "gallery" ? "gallery" : "list",
+    view: first(params.view) === "list" ? "list" : "gallery",
   };
 }
 
@@ -40,7 +40,7 @@ export function exploreSearch(state: ExploreState, patch: Partial<ExploreState> 
   if (next.sort !== "newest") params.set("sort", next.sort);
   if (next.type !== "all") params.set("type", next.type);
   if (next.featured) params.set("list", "featured");
-  if (next.view !== "list") params.set("view", next.view);
+  if (next.view !== "gallery") params.set("view", next.view);
   const search = params.toString();
   return search ? `?${search}` : "";
 }

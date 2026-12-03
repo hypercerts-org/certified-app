@@ -17,6 +17,14 @@ export const FEED_EVENT_KINDS = [
 
 export type FeedEventKind = (typeof FEED_EVENT_KINDS)[number];
 
+/** Default feed kinds shown in `/feed` (projects, updates, and endorsements). */
+export const DEFAULT_FEED_KINDS: readonly FeedEventKind[] = [
+  "collection.create",
+  "project.created_with_cert",
+  "update.create",
+  "endorsement.award",
+];
+
 export const ORG_QUALITY_TIERS = ["high-quality", "standard", "draft", "likely-test"] as const;
 
 export type OrgQualityTier = (typeof ORG_QUALITY_TIERS)[number];
@@ -40,11 +48,6 @@ export const DEFAULT_ORG_QUALITY: {
 /** Content-filter chips mapping user-facing categories to feed service `kinds`. */
 export const FEED_KIND_GROUPS = [
   {
-    id: "activities",
-    label: "Activities",
-    kinds: ["cert.create", "project.created_with_cert"] as readonly FeedEventKind[],
-  },
-  {
     id: "projects",
     label: "Projects",
     kinds: ["collection.create", "project.created_with_cert"] as readonly FeedEventKind[],
@@ -53,16 +56,6 @@ export const FEED_KIND_GROUPS = [
     id: "updates",
     label: "Updates",
     kinds: ["update.create"] as readonly FeedEventKind[],
-  },
-  {
-    id: "evaluations",
-    label: "Evaluations",
-    kinds: ["evaluation.create"] as readonly FeedEventKind[],
-  },
-  {
-    id: "measurements",
-    label: "Measurements",
-    kinds: ["measurement.create"] as readonly FeedEventKind[],
   },
   {
     id: "endorsements",

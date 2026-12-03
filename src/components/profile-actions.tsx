@@ -11,6 +11,7 @@ import {
   MenuTrigger,
 } from "@hypercerts-org/ui-react";
 import {
+  ArrowLeft,
   Check,
   Copy,
   ExternalLink,
@@ -21,10 +22,11 @@ import {
   UserPlus,
 } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
-import { Suspense, use, useOptimistic, useState, useTransition } from "react";
+import { Suspense, use, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { getPreviousHref } from "@/components/scroll-to-top";
 import * as endorsementActions from "@/lib/hypercerts/endorsement-actions";
 import * as followActions from "@/lib/hypercerts/follow-actions";
 import type { EndorsementRef, FollowRef } from "@/lib/hypercerts/views";
@@ -363,6 +365,59 @@ export function VisitorActions({
         />
       )}
     </>
+  );
+}
+
+/**
+ * Returns to the page the user came from before opening their public profile,
+ * even if they switched profile tabs while here. Falls back to `fallbackHref`
+ * when opened directly (new tab or refresh).
+ */
+export function ProfileBackButton({ fallbackHref }: { fallbackHref: string }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const returnTo = useRef<string | null>(null);
+  const initialSubPath = useRef<string | null>(null);
+  const switchedTabs = useRef(false);
+
+  useEffect(() => {
+    const subPath = pathname.split("/").slice(2).join("/");
+    if (initialSubPath.current === null) {
+      initialSubPath.current = subPath;
+      let origin = getPreviousHref(pathname);
+      if (!origin && document.referrer) {
+        try {
+          const ref = new URL(document.referrer);
+          if (ref.origin === window.location.origin && ref.pathname !== pathname) {
+            origin = `${ref.pathname}${ref.search}`;
+          }
+        } catch {
+          // Ignore malformed referrer URLs.
+        }
+      }
+      returnTo.current = origin;
+    } else if (subPath !== initialSubPath.current) {
+      switchedTabs.current = true;
+    }
+  }, [pathname]);
+
+  const goBack = () => {
+    if (returnTo.current) {
+      if (!switchedTabs.current) {
+        router.back();
+        return;
+      }
+      router.push(returnTo.current);
+      return;
+    }
+    router.push(fallbackHref);
+  };
+
+  return (
+    <Button variant="secondary" size="sm" onClick={goBack}>
+      <ArrowLeft size={15} aria-hidden />
+      Back
+    </Button>
   );
 }
 

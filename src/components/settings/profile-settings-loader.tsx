@@ -56,6 +56,7 @@ export async function ProfileSettingsLoader({
           initialOrganization={organization}
           savedLocations={savedLocations}
           initialLocationName={place?.short ?? null}
+          initialLocationPoint={place?.point ?? null}
         />
       </SettingsSection>
     );

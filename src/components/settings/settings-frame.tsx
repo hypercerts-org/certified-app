@@ -25,11 +25,13 @@ export function SettingsSection({
 
 /** A titled group of hairline-separated settings rows (e.g. "Details", "Organization details"). */
 export function SettingsGroup({
+  id,
   title,
   description,
   action,
   children,
 }: {
+  id?: string;
   title?: string;
   description?: ReactNode;
   action?: ReactNode;
@@ -37,7 +39,7 @@ export function SettingsGroup({
 }) {
   const titleId = useId();
   return (
-    <section className="settings-group" aria-labelledby={title ? titleId : undefined}>
+    <section id={id} className="settings-group" aria-labelledby={title ? titleId : undefined}>
       {title && (
         <div className="settings-group-head">
           <div className="section-heading">
@@ -65,18 +67,20 @@ export function SettingsGroup({
  *   Right  — quiet right-aligned text action(s) ("Edit", "Delete  Upload", etc.)
  */
 export function SettingsRow({
+  id,
   label,
   description,
   actions,
   children,
 }: {
+  id?: string;
   label: string;
   description?: ReactNode;
   actions?: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <div className="settings-row">
+    <div id={id} className="settings-row">
       <div className="settings-row-label">
         <span className="settings-row-title">{label}</span>
         {description && (

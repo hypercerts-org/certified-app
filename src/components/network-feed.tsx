@@ -14,7 +14,7 @@ import {
   Text,
 } from "@hypercerts-org/ui-react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { AlertCircle, Filter, Inbox, Newspaper, RotateCcw } from "lucide-react";
+import { AlertCircle, Filter, Inbox, Newspaper } from "lucide-react";
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { avatarOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
@@ -31,7 +31,9 @@ import {
   ProfileFeedSkeleton,
   RecordText,
 } from "@/components/profile-feed";
+import { PostRepostButton, RepostScope } from "@/components/repost-button";
 import {
+  DEFAULT_FEED_KINDS,
   DEFAULT_ORG_QUALITY,
   FEED_KIND_GROUPS,
   type FeedEventKind,
@@ -39,9 +41,6 @@ import {
   type GroupedFeedItem,
   groupNetworkFeed,
   type NetworkFeedEntry,
-  ORG_QUALITY_LABELS,
-  ORG_QUALITY_TIERS,
-  type OrgQualityTier,
 } from "@/lib/feed-grouping";
 import { nameOf } from "@/lib/format";
 import type { ActorCard, Page } from "@/lib/hypercerts/views";
@@ -51,35 +50,24 @@ import { groupSettingsHref } from "@/lib/routes";
 /** Whose feed it is: the signed-in account, or the group it acts as. */
 export type FeedViewer = { viewerDid: string; asGroup: boolean };
 
+const VISIBLE_FEED_KINDS = new Set<string>(DEFAULT_FEED_KINDS);
+
 const FEED_DESCRIPTION =
-  "New activities, projects, updates and endorsements from accounts you follow and your trusted endorsers.";
+  "New projects, updates and endorsements from accounts you follow and your trusted endorsers.";
 const FEED_DESCRIPTION_GROUP =
-  "New activities, projects, updates and endorsements from accounts this group follows and this group's trusted endorsers.";
+  "New projects, updates and endorsements from accounts this group follows and this group's trusted endorsers.";
 
 /** Minimum visible grouped rows before auto-loading another page (absorbs endorsement bursts). */
 const MIN_VISIBLE_ITEMS = 8;
 const MAX_AUTO_LOADS = 6;
 
-const DEFAULT_ORG_SET = new Set<OrgQualityTier>(DEFAULT_ORG_QUALITY.allowed);
-
-function setsEqual<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): boolean {
-  if (a.size !== b.size) return false;
-  for (const item of a) if (!b.has(item)) return false;
-  return true;
-}
+const DEFAULT_ORG_QUALITY_PARAM = [...DEFAULT_ORG_QUALITY.allowed].sort().join(",");
 
 function toggleInSet<T>(prev: ReadonlySet<T>, value: T): Set<T> {
   const next = new Set(prev);
   if (next.has(value)) next.delete(value);
   else next.add(value);
   return next;
-}
-
-function setDiffCount<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): number {
-  let count = 0;
-  for (const item of a) if (!b.has(item)) count++;
-  for (const item of b) if (!a.has(item)) count++;
-  return count;
 }
 
 function resolveKinds(selectedGroups: ReadonlySet<FeedKindGroupId>): FeedEventKind[] {
@@ -122,36 +110,25 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
 
   const { entry } = item;
   switch (entry.kind) {
-    case "cert.create":
     case "collection.create":
     case "project.created_with_cert": {
-      const verb =
-        entry.kind === "cert.create"
-          ? "published an activity"
-          : entry.kind === "project.created_with_cert"
-            ? "started a project with an activity"
-            : "started a project";
       return (
         <Post
           who={entry.actor}
           date={entry.date}
           line={
             <>
-              <Name actor={entry.actor} /> {verb}
+              <Name actor={entry.actor} /> started a project
             </>
           }
           body={
-            <RecordText
-              href={entry.href}
-              title={entry.title}
-              meta={entry.meta}
-              text={entry.summary}
-            />
+            <RecordText href={entry.href} title={entry.title} meta={null} text={entry.summary} />
           }
           media={<Media href={entry.href} src={entry.imageUrl} />}
           actions={
             <>
               <PostLikeButton subject={entry.uri} />
+              <PostRepostButton subject={entry.uri} />
               <PostCommentButton subject={entry.uri} />
             </>
           }
@@ -206,6 +183,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
           actions={
             <>
               <PostLikeButton subject={entry.uri} />
+              <PostRepostButton subject={entry.uri} />
               <PostCommentButton subject={entry.uri} />
             </>
           }
@@ -232,7 +210,12 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
               </blockquote>
             ) : undefined
           }
-          actions={<PostLikeButton subject={entry.uri} />}
+          actions={
+            <>
+              <PostLikeButton subject={entry.uri} />
+              <PostRepostButton subject={entry.uri} />
+            </>
+          }
         />
       );
 
@@ -259,7 +242,12 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
               </Text>
             ) : undefined
           }
-          actions={<PostLikeButton subject={entry.uri} />}
+          actions={
+            <>
+              <PostLikeButton subject={entry.uri} />
+              <PostRepostButton subject={entry.uri} />
+            </>
+          }
         />
       );
 
@@ -404,31 +392,13 @@ type FilterPanelProps = {
   excluded: ReadonlySet<string>;
   onToggleEvaluator: (did: string) => void;
   onSetExcluded: (dids: string[]) => void;
-  orgTiers: ReadonlySet<OrgQualityTier>;
-  onToggleOrgTier: (tier: OrgQualityTier) => void;
-  includeUnrated: boolean;
-  onToggleUnrated: () => void;
-  isDefault: boolean;
-  onReset: () => void;
 };
 
 /**
  * The feed's filters. Everything here shows at once; only the endorsers'
  * list waits for its data, in its own boundary.
  */
-function FilterPanel({
-  evaluators,
-  excluded,
-  onToggleEvaluator,
-  onSetExcluded,
-  orgTiers,
-  onToggleOrgTier,
-  includeUnrated,
-  onToggleUnrated,
-  isDefault,
-  onReset,
-  showReset,
-}: FilterPanelProps & { showReset: boolean }) {
+function FilterPanel({ evaluators, excluded, onToggleEvaluator, onSetExcluded }: FilterPanelProps) {
   return (
     <div className="feed-filters">
       <section className="feed-filter-group">
@@ -453,36 +423,6 @@ function FilterPanel({
           <EvaluatorList evaluators={evaluators} excluded={excluded} onToggle={onToggleEvaluator} />
         </Suspense>
       </section>
-
-      <section className="feed-filter-group">
-        <Eyebrow as="p">Organization quality</Eyebrow>
-        <Text size="body-sm" tone="muted">
-          Filter organizations by their quality label.
-        </Text>
-        <ul className="feed-filter-list">
-          {ORG_QUALITY_TIERS.map((tier) => (
-            <li key={tier}>
-              <Checkbox
-                checked={orgTiers.has(tier)}
-                onChange={() => onToggleOrgTier(tier)}
-                label={ORG_QUALITY_LABELS[tier]}
-              />
-            </li>
-          ))}
-          <li>
-            <Checkbox checked={includeUnrated} onChange={onToggleUnrated} label="Not labeled yet" />
-          </li>
-        </ul>
-      </section>
-
-      {showReset && !isDefault && (
-        <div className="feed-filter-reset">
-          <Button variant="secondary" size="sm" onClick={onReset}>
-            <RotateCcw size={14} aria-hidden />
-            Reset filters
-          </Button>
-        </div>
-      )}
     </div>
   );
 }
@@ -494,8 +434,6 @@ function FeedDescription({ viewer }: { viewer: Promise<FeedViewer | null> }) {
 
 type FeedFilters = {
   excludedParam: string;
-  orgQualityParam: string;
-  includeUnrated: boolean;
   kindsParam: string;
   isDefault: boolean;
   onReset: () => void;
@@ -519,27 +457,25 @@ function FeedList({
   const v = use(viewer);
   const first = use(firstPage);
   const viewerDid = v?.viewerDid ?? "";
-  const { excludedParam, orgQualityParam, includeUnrated, kindsParam, isDefault } = filters;
+  const { excludedParam, kindsParam, isDefault } = filters;
 
   const buildUrl = useCallback(
     (cursor?: string) => {
       const qs = new URLSearchParams();
       if (excludedParam) qs.set("excludeEvaluators", excludedParam);
-      qs.set("orgQuality", orgQualityParam);
-      qs.set("includeUnrated", includeUnrated ? "true" : "false");
       if (kindsParam) qs.set("kinds", kindsParam);
       if (cursor) qs.set("cursor", cursor);
       return `/api/feed?${qs.toString()}`;
     },
-    [excludedParam, orgQualityParam, includeUnrated, kindsParam],
+    [excludedParam, kindsParam],
   );
 
   const query = useInfiniteQuery<Page<NetworkFeedEntry>, Error>({
     queryKey: queryKeys.networkFeed(
       viewerDid,
       excludedParam,
-      orgQualityParam,
-      includeUnrated,
+      DEFAULT_ORG_QUALITY_PARAM,
+      DEFAULT_ORG_QUALITY.includeUnrated,
       kindsParam,
     ),
     queryFn: ({ pageParam, signal }) =>
@@ -556,6 +492,7 @@ function FeedList({
     const out: NetworkFeedEntry[] = [];
     for (const page of query.data?.pages ?? []) {
       for (const entry of page.items) {
+        if (!VISIBLE_FEED_KINDS.has(entry.kind)) continue;
         if (seen.has(entry.uri)) continue;
         seen.add(entry.uri);
         out.push(entry);
@@ -569,7 +506,7 @@ function FeedList({
   // Auto-load additional pages when endorsement bursts collapse a page into
   // too few visible cards, capped at MAX_AUTO_LOADS per filter combination.
   const autoLoadsRef = useRef({ key: "", count: 0 });
-  const filterKey = `${viewerDid}|${excludedParam}|${orgQualityParam}|${includeUnrated}|${kindsParam}`;
+  const filterKey = `${viewerDid}|${excludedParam}|${kindsParam}`;
   useEffect(() => {
     if (autoLoadsRef.current.key !== filterKey) {
       autoLoadsRef.current = { key: filterKey, count: 0 };
@@ -597,8 +534,8 @@ function FeedList({
   ]);
 
   const syncHref = v?.asGroup
-    ? `${groupSettingsHref(viewerDid)}/bluesky-sync`
-    : "/settings/bluesky-sync";
+    ? `${groupSettingsHref(viewerDid)}#social-graph`
+    : "/settings#social-graph";
 
   if (!v || (query.isError && grouped.length === 0)) {
     return (
@@ -656,37 +593,37 @@ function FeedList({
       ? [item.entry.uri]
       : [],
   );
+  const reactionSubjects = grouped.flatMap((item) =>
+    item.type === "entry" &&
+    item.entry.kind !== "endorsement.award" &&
+    item.entry.kind !== "unknown"
+      ? [item.entry.uri]
+      : [],
+  );
   return (
-    // Likes and comments for every post that supports them, fetched in batches.
-    // Keyed by filter combination so changing filters drops prior batches.
-    <LikeScope
-      key={filterKey}
-      subjects={grouped.flatMap((item) =>
-        item.type === "entry" &&
-        item.entry.kind !== "endorsement.award" &&
-        item.entry.kind !== "unknown"
-          ? [item.entry.uri]
-          : [],
-      )}
-    >
-      <CommentScope subjects={commentSubjects}>
-        <div className="stack">
-          <ul className="post-feed">
-            {grouped.map((item) => (
-              <NetworkFeedPost key={item.key} item={item} />
-            ))}
-          </ul>
-          {query.isFetchNextPageError && (
-            <ErrorMessage live>Couldn&apos;t load more items. Try again.</ErrorMessage>
-          )}
-          <LoadMoreSentinel
-            onLoadMore={() => void query.fetchNextPage()}
-            loading={query.isFetchingNextPage}
-            hasMore={query.hasNextPage}
-            label="Load more"
-          />
-        </div>
-      </CommentScope>
+    // Likes, reposts, and comments for every post that supports them, fetched
+    // in batches. Keyed by filter combination so changing filters drops prior batches.
+    <LikeScope key={filterKey} subjects={reactionSubjects}>
+      <RepostScope key={filterKey} subjects={reactionSubjects}>
+        <CommentScope subjects={commentSubjects}>
+          <div className="stack">
+            <ul className="post-feed">
+              {grouped.map((item) => (
+                <NetworkFeedPost key={item.key} item={item} />
+              ))}
+            </ul>
+            {query.isFetchNextPageError && (
+              <ErrorMessage live>Couldn&apos;t load more items. Try again.</ErrorMessage>
+            )}
+            <LoadMoreSentinel
+              onLoadMore={() => void query.fetchNextPage()}
+              loading={query.isFetchingNextPage}
+              hasMore={query.hasNextPage}
+              label="Load more"
+            />
+          </div>
+        </CommentScope>
+      </RepostScope>
     </LikeScope>
   );
 }
@@ -706,38 +643,19 @@ export function NetworkFeed({
   firstPage: Promise<Page<NetworkFeedEntry> | null>;
 }) {
   const [excluded, setExcluded] = useState<Set<string>>(() => new Set());
-  const [orgTiers, setOrgTiers] = useState<Set<OrgQualityTier>>(
-    () => new Set(DEFAULT_ORG_QUALITY.allowed),
-  );
-  const [includeUnrated, setIncludeUnrated] = useState(DEFAULT_ORG_QUALITY.includeUnrated);
   const [kindGroups, setKindGroups] = useState<Set<FeedKindGroupId>>(() => new Set());
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  const isDefaultFilters =
-    kindGroups.size === 0 &&
-    includeUnrated === DEFAULT_ORG_QUALITY.includeUnrated &&
-    setsEqual(orgTiers, DEFAULT_ORG_SET) &&
-    excluded.size === 0;
-
-  const changedCount =
-    kindGroups.size +
-    (includeUnrated === DEFAULT_ORG_QUALITY.includeUnrated ? 0 : 1) +
-    setDiffCount(orgTiers, DEFAULT_ORG_SET) +
-    excluded.size;
+  const isDefaultFilters = kindGroups.size === 0 && excluded.size === 0;
+  const changedCount = kindGroups.size + excluded.size;
 
   const resetFilters = useCallback(() => {
     setExcluded(new Set());
-    setOrgTiers(new Set(DEFAULT_ORG_QUALITY.allowed));
-    setIncludeUnrated(DEFAULT_ORG_QUALITY.includeUnrated);
     setKindGroups(new Set());
   }, []);
 
   const toggleEvaluator = useCallback((did: string) => {
     setExcluded((prev) => toggleInSet(prev, did));
-  }, []);
-
-  const toggleOrgTier = useCallback((tier: OrgQualityTier) => {
-    setOrgTiers((prev) => toggleInSet(prev, tier));
   }, []);
 
   const toggleKindGroup = useCallback((id: FeedKindGroupId) => {
@@ -746,8 +664,6 @@ export function NetworkFeed({
 
   const filters: FeedFilters = {
     excludedParam: [...excluded].sort().join(","),
-    orgQualityParam: [...orgTiers].sort().join(",") || "none",
-    includeUnrated,
     kindsParam: resolveKinds(kindGroups).sort().join(","),
     isDefault: isDefaultFilters,
     onReset: resetFilters,
@@ -758,12 +674,6 @@ export function NetworkFeed({
     excluded,
     onToggleEvaluator: toggleEvaluator,
     onSetExcluded: (dids) => setExcluded(new Set(dids)),
-    orgTiers,
-    onToggleOrgTier: toggleOrgTier,
-    includeUnrated,
-    onToggleUnrated: () => setIncludeUnrated((prev) => !prev),
-    isDefault: isDefaultFilters,
-    onReset: resetFilters,
   };
 
   return (
@@ -823,7 +733,7 @@ export function NetworkFeed({
 
         <aside className="feed-rail" aria-label="Feed filters">
           <Card variant="panel" className="feed-rail-card">
-            <FilterPanel {...filterPanelProps} showReset />
+            <FilterPanel {...filterPanelProps} />
           </Card>
         </aside>
       </div>
@@ -834,17 +744,12 @@ export function NetworkFeed({
         title="Feed filters"
         size="sm"
         footer={
-          <>
-            <Button variant="secondary" onClick={resetFilters} disabled={isDefaultFilters}>
-              Reset
-            </Button>
-            <Button variant="primary" onClick={() => setFiltersOpen(false)}>
-              Done
-            </Button>
-          </>
+          <Button variant="primary" onClick={() => setFiltersOpen(false)}>
+            Done
+          </Button>
         }
       >
-        <FilterPanel {...filterPanelProps} showReset={false} />
+        <FilterPanel {...filterPanelProps} />
       </ResponsiveDialog>
     </div>
   );

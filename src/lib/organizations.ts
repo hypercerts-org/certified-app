@@ -8,6 +8,7 @@ import type { ActorCard } from "@/lib/hypercerts/views";
 export type Organization = {
   did: string;
   displayName: string;
+  description: string | null;
   avatarUrl: string | null;
   isOrganization: true;
   /** Its handle, verified both ways, or null. */
@@ -52,6 +53,7 @@ export async function toOrganizations(memberships: Membership[]): Promise<Organi
     return {
       did: membership.groupDid,
       displayName: card?.displayName ?? membership.groupDid,
+      description: card?.description ?? null,
       avatarUrl: card?.avatarUrl ?? null,
       isOrganization: true as const,
       handle: card?.handle ?? null,

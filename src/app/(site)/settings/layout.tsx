@@ -1,4 +1,3 @@
-import { Button } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
@@ -10,7 +9,7 @@ import {
 import { SettingsHashRedirect } from "@/components/settings/settings-hash-redirect";
 import { SettingsHeader, SettingsHeaderSkeleton } from "@/components/settings/settings-header";
 import { getActor } from "@/lib/hypercerts/queries";
-import { actorHref, groupSettingsHref } from "@/lib/routes";
+import { groupSettingsHref } from "@/lib/routes";
 import { signInHref } from "@/lib/validate";
 
 export const ensureStatic = "shell";
@@ -22,9 +21,6 @@ export const metadata: Metadata = {
 
 const PERSONAL_TABS = [
   { label: "Account", href: "/settings" },
-  { label: "Profile", href: "/settings/profile" },
-  { label: "Groups", href: "/settings/groups" },
-  { label: "Bluesky sync", href: "/settings/bluesky-sync" },
   { label: "Appearance", href: "/settings/appearance" },
 ];
 
@@ -32,8 +28,6 @@ const LEGACY_HASHES: Readonly<Record<string, string>> = {
   profile: "/settings/profile",
   appearance: "/settings/appearance",
   theme: "/settings/appearance",
-  "social-graph": "/settings/bluesky-sync",
-  "bluesky-follows": "/settings/bluesky-sync",
   "app-passwords": "/settings",
   group: "/settings/groups",
   groups: "/settings/groups",
@@ -49,17 +43,7 @@ async function PersonalSettingsHeader({ did }: { did: string }) {
     avatarUrl: actor?.avatarUrl ?? null,
     isOrganization: actor?.isOrganization ?? false,
   };
-  return (
-    <SettingsHeader
-      title="Personal settings"
-      actor={avatarActor}
-      actions={
-        <Button href={actorHref({ did, handle })} variant="secondary" size="sm">
-          View profile
-        </Button>
-      }
-    />
-  );
+  return <SettingsHeader title="Personal settings" actor={avatarActor} />;
 }
 
 async function PersonalSettingsGate({ children }: { children: ReactNode }) {

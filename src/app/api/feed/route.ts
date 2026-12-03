@@ -3,6 +3,7 @@ import { getActingAs } from "@/lib/acting-as";
 import { apiUnavailable, PRIVATE_NO_STORE_HEADERS } from "@/lib/api-response";
 import { getUser } from "@/lib/auth/dal";
 import {
+  DEFAULT_FEED_KINDS,
   DEFAULT_ORG_QUALITY,
   FEED_EVENT_KINDS,
   type FeedEventKind,
@@ -93,9 +94,9 @@ export async function GET(request: NextRequest) {
     const includeUnrated =
       rawUnrated === null ? DEFAULT_ORG_QUALITY.includeUnrated : rawUnrated !== "false";
 
-    // Event kinds filter
+    // Event kinds filter (defaults to projects, updates, and endorsements)
     const rawKinds = params.get("kinds");
-    let kinds: FeedEventKind[] | undefined;
+    let kinds: FeedEventKind[] = [...DEFAULT_FEED_KINDS];
     if (rawKinds) {
       const parsed = parseCsv(rawKinds);
       if (parsed.some((k) => !VALID_KINDS.has(k))) {

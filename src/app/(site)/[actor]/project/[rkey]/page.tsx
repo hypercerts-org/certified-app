@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import { RecordComments } from "@/components/comments";
 import { JsonLd } from "@/components/json-ld";
 import { ProfileFeedSkeleton } from "@/components/profile-feed";
 import { projectFrom } from "@/components/project-page";
@@ -21,7 +20,6 @@ async function Overview({ params }: Pick<PageProps<"/[actor]/project/[rkey]">, "
         noun="project"
         title={project.title}
       />
-      <RecordComments subject={uri} />
     </div>
   );
 }

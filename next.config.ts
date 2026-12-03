@@ -50,6 +50,11 @@ const nextConfig: NextConfig = {
       { source: "/activity/:did/:rkey", destination: "/:did/activity/:rkey", permanent: true },
       { source: "/project/:did/:rkey", destination: "/:did/project/:rkey", permanent: true },
       {
+        source: "/:actor/workspace/projects/activities",
+        destination: "/:actor/workspace/projects",
+        permanent: true,
+      },
+      {
         source: "/:actor/project/:rkey/updates",
         destination: "/:actor/project/:rkey",
         permanent: true,

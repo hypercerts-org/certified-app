@@ -25,9 +25,8 @@ vi.mock("./client", () => ({
   withHandles: mocks.withHandles,
 }));
 
-const { decodeTrailCursor, encodeTrailCursor, getWorkspaceTrail } = await import(
-  "./workspace-trail"
-);
+const { decodeTrailCursor, encodeTrailCursor, getCombinedWorkspaceTrail, getWorkspaceTrail } =
+  await import("./workspace-trail");
 
 const userDid = "did:plc:user11111111111111111111";
 const peerDid = "did:plc:peer22222222222222222222";
@@ -265,5 +264,144 @@ describe("getWorkspaceTrail", () => {
     expect(new Set(keys).size).toBe(30);
     expect(keys[0]).toBe(`at://${userDid}/org.hypercerts.claim.activity/p1-0`);
     expect(keys[29]).toBe(`at://${userDid}/org.hypercerts.claim.activity/p2-9`);
+  });
+});
+
+describe("getCombinedWorkspaceTrail", () => {
+  it("merges user and group activity newest-first and attributes every entry to who did it", async () => {
+    const groupDid = "did:plc:group1111111111111111111";
+    mocks.actorCards.mockResolvedValue(
+      new Map([
+        [
+          userDid,
+          {
+            did: userDid,
+            handle: "alice.org",
+            displayName: "Alice",
+            description: null,
+            avatarUrl: null,
+            isOrganization: false,
+          },
+        ],
+        [
+          groupDid,
+          {
+            did: groupDid,
+            handle: "forest.org",
+            displayName: "Forest Group",
+            description: null,
+            avatarUrl: null,
+            isOrganization: true,
+          },
+        ],
+      ]),
+    );
+
+    mocks.apiCall.mockImplementation(async (endpoint: unknown, params: Record<string, unknown>) => {
+      const author = (params.authors as string[] | undefined)?.[0];
+      if (endpoint === org.hypercerts.claim.listActivities) {
+        if (author === userDid) {
+          return {
+            activities: [
+              {
+                uri: `at://${userDid}/org.hypercerts.claim.activity/u1`,
+                record: { title: "Personal work", createdAt: "2026-12-02T10:00:00.000Z" },
+              },
+            ],
+          };
+        }
+        if (author === groupDid) {
+          return {
+            activities: [
+              {
+                uri: `at://${groupDid}/org.hypercerts.claim.activity/g1`,
+                record: { title: "Group work", createdAt: "2026-12-02T11:00:00.000Z" },
+              },
+            ],
+          };
+        }
+      }
+      if (endpoint === org.hypercerts.collection.listCollections) return { collections: [] };
+      if (endpoint === org.hypercerts.context.listAttachments) return { attachments: [] };
+      if (endpoint === app.certified.feed.getActorLikes) return { likes: [] };
+      if (endpoint === app.certified.badge.listBadgeAwards) return { badgeAwards: [] };
+      if (endpoint === org.hypercerts.context.listEvaluations) return { evaluations: [] };
+      if (endpoint === org.hypercerts.context.listMeasurements) return { measurements: [] };
+      if (endpoint === app.certified.graph.listActorFollowing) return { following: [] };
+      if (endpoint === app.certified.graph.listEntityFollowing) return { entities: [] };
+      throw new Error("Unexpected API call");
+    });
+
+    const page = await getCombinedWorkspaceTrail(userDid, [groupDid]);
+    expect(page.items).toHaveLength(2);
+    expect(page.items[0]).toMatchObject({
+      kind: "activity",
+      actor: { label: "Forest Group", href: "/forest.org" },
+      target: { label: "Group work" },
+      imageUrl: null,
+    });
+    expect(page.items[1]).toMatchObject({
+      kind: "activity",
+      actor: { label: "Alice", href: "/alice.org" },
+      target: { label: "Personal work" },
+      imageUrl: null,
+    });
+    expect(page.cursor).toBeNull();
+  });
+
+  it("populates imageUrl from published activities and referenced records", async () => {
+    mocks.resolveRecordTitles.mockResolvedValueOnce(
+      new Map([
+        [
+          `at://${peerDid}/org.hypercerts.collection/proj1`,
+          {
+            title: "Coral Restoration",
+            href: `/${peerDid}/project/proj1`,
+            imageUrl: "https://cdn.example/proj.jpg",
+          },
+        ],
+      ]),
+    );
+    mocks.apiCall.mockImplementation(async (endpoint: unknown) => {
+      if (endpoint === org.hypercerts.claim.listActivities) {
+        return {
+          activities: [
+            {
+              uri: `at://${userDid}/org.hypercerts.claim.activity/a1`,
+              record: {
+                title: "Seed planting",
+                createdAt: "2026-12-02T12:00:00.000Z",
+                image: { $type: "org.hypercerts.defs#uri", uri: "https://cdn.example/act.jpg" },
+              },
+            },
+          ],
+        };
+      }
+      if (endpoint === org.hypercerts.collection.listCollections) return { collections: [] };
+      if (endpoint === org.hypercerts.context.listAttachments) return { attachments: [] };
+      if (endpoint === app.certified.feed.getActorLikes) {
+        return {
+          likes: [
+            {
+              uri: `at://${userDid}/app.certified.feed.like/k1`,
+              record: {
+                createdAt: "2026-12-02T11:00:00.000Z",
+                subject: { uri: `at://${peerDid}/org.hypercerts.collection/proj1` },
+              },
+            },
+          ],
+        };
+      }
+      if (endpoint === app.certified.badge.listBadgeAwards) return { badgeAwards: [] };
+      if (endpoint === org.hypercerts.context.listEvaluations) return { evaluations: [] };
+      if (endpoint === org.hypercerts.context.listMeasurements) return { measurements: [] };
+      if (endpoint === app.certified.graph.listActorFollowing) return { following: [] };
+      if (endpoint === app.certified.graph.listEntityFollowing) return { entities: [] };
+      throw new Error("Unexpected API call");
+    });
+
+    const page = await getWorkspaceTrail(userDid);
+    expect(page.items[0]?.imageUrl).toBe("https://cdn.example/act.jpg");
+    expect(page.items[1]?.imageUrl).toBe("https://cdn.example/proj.jpg");
   });
 });

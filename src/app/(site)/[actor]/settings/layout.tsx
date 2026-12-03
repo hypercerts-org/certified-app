@@ -14,7 +14,7 @@ import {
 } from "@/components/settings/settings-access";
 import { SettingsHashRedirect } from "@/components/settings/settings-hash-redirect";
 import { SettingsHeader, SettingsHeaderSkeleton } from "@/components/settings/settings-header";
-import { actorHref, workspaceHref } from "@/lib/routes";
+import { workspaceHref } from "@/lib/routes";
 import { signInHref } from "@/lib/validate";
 
 export const ensureStatic = "shell";
@@ -39,14 +39,9 @@ async function GroupSettingsHeader({ groupDid, role }: { groupDid: l.DidString; 
       actor={avatarActor}
       note={ROLE_PHRASE[role] ?? "You belong to this group."}
       actions={
-        <>
-          <Button href={actorHref({ did: groupDid, handle })} variant="secondary" size="sm">
-            View profile
-          </Button>
-          <Button href={workspaceHref(groupDid)} variant="secondary" size="sm">
-            Open workspace
-          </Button>
-        </>
+        <Button href={workspaceHref(groupDid)} variant="secondary" size="sm">
+          Open workspace
+        </Button>
       }
     />
   );
@@ -72,19 +67,14 @@ async function GroupSettingsGate({
     return <SettingsAccessFallback kind={access.status} path={base} groupDid={groupDid} />;
   }
 
-  const canEditProfile = access.isAdmin || access.isSelfOwned;
-
   const tabs: ProfileTab[] = [
     { label: "Account", href: base },
-    ...(canEditProfile ? [{ label: "Profile", href: `${base}/profile` }] : []),
-    { label: "Bluesky sync", href: `${base}/bluesky-sync` },
     { label: "Activity log", href: `${base}/activity` },
     ...(access.isSelfOwned ? [{ label: "Appearance", href: `${base}/appearance` }] : []),
   ];
 
   const legacyHashes: Record<string, string> = {
-    ...(canEditProfile ? { profile: `${base}/profile` } : {}),
-    "social-graph": `${base}/bluesky-sync`,
+    profile: `${workspaceHref(groupDid)}/profile`,
     activity: `${base}/activity`,
     ...(access.isSelfOwned
       ? { appearance: `${base}/appearance`, theme: `${base}/appearance` }
@@ -107,7 +97,7 @@ function GroupSettingsShell() {
   return (
     <div className="page">
       <SettingsHeaderSkeleton title="Group settings" />
-      <ProfileTabsSkeleton labels={["Account", "Profile", "Bluesky sync", "Activity log"]} />
+      <ProfileTabsSkeleton labels={["Account", "Activity log"]} />
       <SettingsRowsSkeleton rows={4} />
     </div>
   );

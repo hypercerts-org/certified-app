@@ -37,6 +37,14 @@ export function workspaceSection(pathname: string): string {
   return pathname.match(/^\/did:[^/]+\/workspace(\/[^/]+)/)?.[1] ?? "";
 }
 
+/** Personal settings (`/settings/...`) or group settings (`/{actor}/settings/...`). */
+export const SETTINGS_PATH = /^\/(?:[^/]+\/)?settings(?:\/|$)/;
+
+/** The section of settings a path is in ("/bluesky-sync"), or "" for Account. */
+export function settingsSection(pathname: string): string {
+  return pathname.match(/^\/(?:[^/]+\/)?settings(\/[^/]+)/)?.[1] ?? "";
+}
+
 /** A project's page: /{author}/project/{rkey}. */
 export function projectHref(project: { authorDid: string; rkey: string }) {
   return `/${project.authorDid}/project/${project.rkey}`;

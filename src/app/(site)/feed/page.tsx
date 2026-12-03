@@ -5,7 +5,11 @@ import { Suspense } from "react";
 import { type FeedViewer, NetworkFeed } from "@/components/network-feed";
 import { getActingAs } from "@/lib/acting-as";
 import { getUser } from "@/lib/auth/dal";
-import { DEFAULT_ORG_QUALITY, type NetworkFeedEntry } from "@/lib/feed-grouping";
+import {
+  DEFAULT_FEED_KINDS,
+  DEFAULT_ORG_QUALITY,
+  type NetworkFeedEntry,
+} from "@/lib/feed-grouping";
 import type { Page } from "@/lib/hypercerts/views";
 import { logError } from "@/lib/log";
 import { signInHref } from "@/lib/validate";
@@ -50,6 +54,7 @@ async function loadFirstPage(
       viewerDid: v.viewerDid,
       trustedEvaluators,
       organizationQuality: DEFAULT_ORG_QUALITY,
+      kinds: DEFAULT_FEED_KINDS,
     });
   } catch (err) {
     unstable_rethrow(err);

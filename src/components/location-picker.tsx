@@ -156,6 +156,7 @@ function LocationPicker({
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
+          event.stopPropagation();
           if (ready) use();
         }}
       >

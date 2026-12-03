@@ -53,6 +53,7 @@ function useShownError(): string | undefined {
 function TextField({
   label,
   description,
+  placeholder,
   rows,
   limit,
   className,
@@ -60,6 +61,7 @@ function TextField({
 }: {
   label: string;
   description?: string;
+  placeholder?: string;
   /** Several lines. */
   rows?: number;
   /** Characters allowed (graphemes), for the counter. */
@@ -72,6 +74,7 @@ function TextField({
   const common = {
     name: field.name,
     value: field.state.value,
+    placeholder,
     onBlur: field.handleBlur,
   };
   return (
@@ -343,7 +346,9 @@ export function useRecordForm<T extends object>({
   const formProps = {
     ref: formRef,
     noValidate: true,
-    onSubmit: (event: React.FormEvent) => {
+    onSubmit: (event: React.FormEvent<HTMLFormElement>) => {
+      // Portal dialogs (e.g. LocationPicker) bubble synthetic submit events up the React tree.
+      if (event.target !== event.currentTarget) return;
       event.preventDefault();
       void form.handleSubmit();
     },

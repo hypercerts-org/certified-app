@@ -34,4 +34,8 @@ export const tags = {
   likes: (uri: string) => `likes:${uri}`,
   /** Likes authored by an actor DID. */
   actorLikes: (did: string) => `actor-likes:${did}`,
+  /** Repost counts for a subject record AT-URI. */
+  reposts: (uri: string) => `reposts:${uri}`,
+  /** Reposts authored by an actor DID. */
+  actorReposts: (did: string) => `actor-reposts:${did}`,
 };

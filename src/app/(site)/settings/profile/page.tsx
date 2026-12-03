@@ -1,36 +1,23 @@
-import type { l } from "@atproto/lex";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { ProfileSettingsLoader } from "@/components/settings/profile-settings-loader";
-import {
-  requirePersonalSettings,
-  SettingsRowsSkeleton,
-} from "@/components/settings/settings-access";
-import { getActor } from "@/lib/hypercerts/queries";
+import { SettingsRowsSkeleton } from "@/components/settings/settings-access";
+import { getUser } from "@/lib/auth/dal";
+import { workspaceHref } from "@/lib/routes";
+import { signInHref } from "@/lib/validate";
 
 export const metadata: Metadata = { title: "Profile" };
 
-async function PersonalProfileSettings() {
-  const access = await requirePersonalSettings("/settings/profile");
-  if (!access.ok) return access.fallback;
-
-  const did = access.user.did as l.DidString;
-  return (
-    <ProfileSettingsLoader
-      session={access.session}
-      repo={did}
-      isGroup={false}
-      handlePromise={getActor(did)
-        .then((actor) => actor?.handle ?? null)
-        .catch(() => null)}
-    />
-  );
+async function RedirectToWorkspaceProfile(): Promise<never> {
+  const user = await getUser();
+  if (!user) redirect(signInHref("/settings/profile"));
+  redirect(`${workspaceHref(user.did)}/profile`);
 }
 
 export default function PersonalProfileSettingsPage() {
   return (
     <Suspense fallback={<SettingsRowsSkeleton rows={6} />}>
-      <PersonalProfileSettings />
+      <RedirectToWorkspaceProfile />
     </Suspense>
   );
 }

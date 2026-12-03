@@ -20,6 +20,7 @@ import {
   MeasurementBody,
   UpdateBody,
 } from "@/components/record-context";
+import { PostRepostButton, RepostScope } from "@/components/repost-button";
 import { PostUpdateButton, UpdateOwnerMenu } from "@/components/update-post-controls";
 import { humanize } from "@/lib/format";
 import { getTimeline, type TimelineItem, type TimelineOn } from "@/lib/hypercerts/queries";
@@ -114,6 +115,7 @@ function TimelinePost({
           actions={
             <>
               <PostLikeButton subject={item.update.uri} />
+              <PostRepostButton subject={item.update.uri} />
               <PostCommentButton subject={item.update.uri} />
             </>
           }
@@ -133,7 +135,12 @@ function TimelinePost({
           }
           date={item.attachment.date}
           body={<AttachmentBody attachment={item.attachment} />}
-          actions={<PostLikeButton subject={item.attachment.uri} />}
+          actions={
+            <>
+              <PostLikeButton subject={item.attachment.uri} />
+              <PostRepostButton subject={item.attachment.uri} />
+            </>
+          }
         />
       );
     case "evaluation": {
@@ -150,7 +157,12 @@ function TimelinePost({
           }
           date={item.evaluation.date}
           body={<EvaluationBody evaluation={item.evaluation} />}
-          actions={<PostLikeButton subject={item.evaluation.uri} />}
+          actions={
+            <>
+              <PostLikeButton subject={item.evaluation.uri} />
+              <PostRepostButton subject={item.evaluation.uri} />
+            </>
+          }
         />
       );
     }
@@ -166,7 +178,12 @@ function TimelinePost({
           }
           date={item.measurement.period}
           body={<MeasurementBody measurement={item.measurement} />}
-          actions={<PostLikeButton subject={item.measurement.uri} />}
+          actions={
+            <>
+              <PostLikeButton subject={item.measurement.uri} />
+              <PostRepostButton subject={item.measurement.uri} />
+            </>
+          }
         />
       );
     case "badge":
@@ -225,11 +242,12 @@ export async function RecordTimeline({
   await connection(); // per visit: not in the cached page
   // The owner's handle (for the links to it) alongside the timeline: a card
   // as the API has it comes without one.
-  const [items, ownerHandle, canPostUpdate] = await Promise.all([
+  const [rawItems, ownerHandle, canPostUpdate] = await Promise.all([
     getTimeline(uri),
     owner.handle ? owner.handle : getHandle(owner.did),
     mayPublishForAccount(owner.did),
   ]);
+  const items = noun === "project" ? rawItems.filter((item) => item.kind !== "activity") : rawItems;
   owner = { ...owner, handle: ownerHandle };
 
   const updateAuthorDids = [
@@ -253,7 +271,7 @@ export async function RecordTimeline({
       <Empty
         icon={CalendarClock}
         title="Nothing here yet"
-        description="Activities, updates, evaluations, badges and gifts show here as they come in."
+        description="Updates, evaluations, badges and gifts show here as they come in."
         action={
           canPostUpdate ? (
             <PostUpdateButton
@@ -282,47 +300,49 @@ export async function RecordTimeline({
   const rest = items.slice(SHOWN);
   return (
     <LikeScope subjects={likeSubjects}>
-      <CommentScope subjects={commentSubjects}>
-        <div className="stack">
-          {canPostUpdate && (
-            <div className="timeline-toolbar">
-              <PostUpdateButton repo={owner.did} subjectUri={uri} subjectTitle={title} />
-            </div>
-          )}
-          <ul className="post-feed">
-            {shown.map((item) => (
-              <TimelinePost
-                key={item.key}
-                item={item}
-                owner={owner}
-                href={href}
-                noun={noun}
-                recordUri={uri}
-                editableDids={editableDids}
-              />
-            ))}
-          </ul>
-          {rest.length > 0 && (
-            // A disclosure: opens without JavaScript, and its posts stay in the page for find.
-            <details className="updates-more">
-              <summary>Show {rest.length} older</summary>
-              <ul className="post-feed">
-                {rest.map((item) => (
-                  <TimelinePost
-                    key={item.key}
-                    item={item}
-                    owner={owner}
-                    href={href}
-                    noun={noun}
-                    recordUri={uri}
-                    editableDids={editableDids}
-                  />
-                ))}
-              </ul>
-            </details>
-          )}
-        </div>
-      </CommentScope>
+      <RepostScope subjects={likeSubjects}>
+        <CommentScope subjects={commentSubjects}>
+          <div className="stack">
+            {canPostUpdate && (
+              <div className="timeline-toolbar">
+                <PostUpdateButton repo={owner.did} subjectUri={uri} subjectTitle={title} />
+              </div>
+            )}
+            <ul className="post-feed">
+              {shown.map((item) => (
+                <TimelinePost
+                  key={item.key}
+                  item={item}
+                  owner={owner}
+                  href={href}
+                  noun={noun}
+                  recordUri={uri}
+                  editableDids={editableDids}
+                />
+              ))}
+            </ul>
+            {rest.length > 0 && (
+              // A disclosure: opens without JavaScript, and its posts stay in the page for find.
+              <details className="updates-more">
+                <summary>Show {rest.length} older</summary>
+                <ul className="post-feed">
+                  {rest.map((item) => (
+                    <TimelinePost
+                      key={item.key}
+                      item={item}
+                      owner={owner}
+                      href={href}
+                      noun={noun}
+                      recordUri={uri}
+                      editableDids={editableDids}
+                    />
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+        </CommentScope>
+      </RepostScope>
     </LikeScope>
   );
 }

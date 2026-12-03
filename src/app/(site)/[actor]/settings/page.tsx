@@ -1,5 +1,6 @@
 import { CopyableId, Text } from "@hypercerts-org/ui-react";
 import { Suspense } from "react";
+import { BlueskySyncSection } from "@/components/settings/bluesky-sync-section";
 import { EmailRow } from "@/components/settings/email-row";
 import {
   GroupAccountManager,
@@ -32,14 +33,10 @@ async function GroupAccountSettings({ params }: { params: Promise<{ actor: strin
   ]);
 
   const handle = ownDetails?.handle ?? groupHandle;
-  const description =
-    isSelfOwned || isAdmin
-      ? "This group's permanent ID, handle, sign-in email, and password."
-      : "This group's permanent ID and handle.";
 
   return (
     <SettingsSection>
-      <SettingsGroup title="Account" description={description}>
+      <SettingsGroup>
         <SettingsRow
           label="Permanent ID"
           description="This group's DID. Unlike its handle, it never changes."
@@ -62,7 +59,7 @@ async function GroupAccountSettings({ params }: { params: Promise<{ actor: strin
             />
             <PasswordResetRow
               email={ownDetails?.email ?? null}
-              description="Lets you sign in to other AT Protocol apps with this handle."
+              description="Lets you sign in to other AT Protocol apps, like Bluesky, with this handle."
             />
           </>
         ) : isAdmin ? (
@@ -84,6 +81,12 @@ async function GroupAccountSettings({ params }: { params: Promise<{ actor: strin
             )}
           </SettingsRow>
         )}
+
+        <BlueskySyncSection
+          repoDid={groupDid}
+          allowExport={isSelfOwned}
+          description="This group's follows on Certified and on Bluesky are kept apart. You can sync them here."
+        />
 
         {isSelfOwned && (
           <SettingsRow

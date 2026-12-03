@@ -1,0 +1,171 @@
+import type { l } from "@atproto/lex";
+import { Badge, IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Users } from "lucide-react";
+import type { Metadata } from "next";
+import { unstable_rethrow } from "next/navigation";
+import { Suspense } from "react";
+import { identityOf } from "@/components/actor";
+import { skeletonSlots } from "@/components/cards";
+import { Empty } from "@/components/empty";
+import { AddMemberDialog, MemberActions } from "@/components/group-dialogs";
+import { workspaceDid } from "@/components/workspace-access";
+import { WorkspaceTitle } from "@/components/workspace-nav";
+import { getUser, SessionUnavailableError } from "@/lib/auth/dal";
+import { nameOf } from "@/lib/format";
+import { logError } from "@/lib/log";
+import { getGroupMembers } from "@/lib/memberships";
+import { hydrateGroupMembers } from "@/lib/organizations";
+import { actorHref } from "@/lib/routes";
+
+export const metadata: Metadata = { title: "Members", robots: { index: false } };
+
+async function loadMembersState(did: string) {
+  try {
+    const user = await getUser();
+    if (!user) return { status: "signed-out" as const };
+    const raw = await getGroupMembers(did as l.DidString);
+    if (raw === null) return { status: "not-a-group" as const };
+    if (raw === "expired") return { status: "expired" as const };
+    const viewerRole = raw.find((member) => member.did === user.did)?.role ?? null;
+    const members = await hydrateGroupMembers(raw);
+    return {
+      status: "ok" as const,
+      callerDid: user.did,
+      viewerRole,
+      members,
+    };
+  } catch (err) {
+    unstable_rethrow(err);
+    if (!(err instanceof SessionUnavailableError)) {
+      logError("[workspace/members] failed to load group members", err, { did });
+    }
+    return { status: "unavailable" as const };
+  }
+}
+
+async function AddMemberAction({ params }: { params: Promise<{ actor: string }> }) {
+  const did = await workspaceDid(params);
+  if (!did) return null;
+  const state = await loadMembersState(did);
+  if (state.status !== "ok") return null;
+  const isAdmin = state.viewerRole === "admin" || state.viewerRole === "owner";
+  return isAdmin ? <AddMemberDialog groupDid={did} /> : null;
+}
+
+async function MembersContent({ params }: { params: Promise<{ actor: string }> }) {
+  const did = await workspaceDid(params);
+  if (!did) return null; // no access: the workspace layout says why
+  const state = await loadMembersState(did);
+  if (state.status === "signed-out") return null;
+  if (state.status === "not-a-group") {
+    return (
+      <Empty
+        icon={Users}
+        title="No group members"
+        description="Members are only available on group workspaces."
+      />
+    );
+  }
+  if (state.status === "expired") {
+    return (
+      <Empty
+        icon={Users}
+        title="Sign in again"
+        description="Sign in again to view and manage this group's members."
+      />
+    );
+  }
+  if (state.status === "unavailable") {
+    return (
+      <Empty
+        icon={Users}
+        title="Members unavailable"
+        description="This group's members can't be loaded right now. Please try again."
+      />
+    );
+  }
+
+  const { callerDid, viewerRole, members } = state;
+  const isOwner = viewerRole === "owner";
+  const isAdmin = isOwner || viewerRole === "admin";
+
+  return (
+    <div className="stack">
+      <Text tone="muted">
+        {isOwner
+          ? "Add members, change roles, and remove admins and members."
+          : isAdmin
+            ? "Add and remove members. Only the owner changes roles."
+            : "The owner and admins manage who belongs to this group."}
+      </Text>
+      {members.length === 0 ? (
+        <Empty
+          icon={Users}
+          title="No members yet"
+          description="Add people to collaborate under this group."
+        />
+      ) : (
+        <ul className="divided settings-list">
+          {members.map(({ actor, role, roleLabel }) => {
+            const isSelf = actor.did === callerDid;
+            const canChangeRole = isOwner && role !== "owner";
+            const canRemove =
+              !isSelf && role !== "owner" && (isOwner || (isAdmin && role === "member"));
+            return (
+              <li key={actor.did} className="settings-list-row">
+                <IdentityRow
+                  {...identityOf(actor)}
+                  href={actorHref(actor)}
+                  secondary={actor.handle ? `@${actor.handle}` : undefined}
+                />
+                <div className="settings-inline-actions">
+                  <Badge variant="neutral">{roleLabel}</Badge>
+                  <MemberActions
+                    groupDid={did}
+                    memberDid={actor.did}
+                    memberName={nameOf(actor)}
+                    role={role}
+                    canChangeRole={canChangeRole}
+                    canRemove={canRemove}
+                  />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function MembersSkeleton() {
+  return (
+    <div className="divided settings-list" aria-hidden>
+      {skeletonSlots(4).map((slot) => (
+        <div key={slot} className="settings-list-row">
+          <div className="skeleton-identity">
+            <Skeleton variant="circle" className="skeleton-person-avatar" />
+            <Skeleton variant="text" lines={2} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** A group workspace's members list and role management. */
+export default function MembersPage({ params }: PageProps<"/[actor]/workspace/members">) {
+  return (
+    <>
+      <div className="work-page-head">
+        <WorkspaceTitle>Members</WorkspaceTitle>
+        <Suspense fallback={null}>
+          <AddMemberAction params={params} />
+        </Suspense>
+      </div>
+      <Suspense fallback={<MembersSkeleton />}>
+        <MembersContent params={params} />
+      </Suspense>
+    </>
+  );
+}

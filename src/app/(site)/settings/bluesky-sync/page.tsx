@@ -1,24 +1,8 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
-import { BlueskySyncSection } from "@/components/settings/bluesky-sync-section";
-import { requirePersonalPage, SettingsRowsSkeleton } from "@/components/settings/settings-access";
-import { SettingsSection } from "@/components/settings/settings-frame";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Bluesky sync" };
+export const metadata: Metadata = { title: "Social graph" };
 
-async function PersonalBlueskySync() {
-  const access = await requirePersonalPage("/settings/bluesky-sync");
-  return (
-    <SettingsSection>
-      <BlueskySyncSection repoDid={access.user.did} allowExport />
-    </SettingsSection>
-  );
-}
-
-export default function PersonalBlueskySyncSettingsPage() {
-  return (
-    <Suspense fallback={<SettingsRowsSkeleton rows={2} />}>
-      <PersonalBlueskySync />
-    </Suspense>
-  );
+export default function PersonalBlueskySyncSettingsPage(): never {
+  redirect("/settings#social-graph");
 }

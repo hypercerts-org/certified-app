@@ -14,7 +14,6 @@
 
 import {
   Avatar,
-  Button,
   Card,
   CopyableId,
   Heading,
@@ -23,19 +22,27 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { Link2, Plus } from "lucide-react";
+import { Link2 } from "lucide-react";
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
 import { type ReactNode, Suspense, useId } from "react";
 import { ActorHandle, avatarOf, identityOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
 import { AddMemberDialog, MemberActions, NewGroupDialog } from "@/components/group-dialogs";
 import { RecordRowSkeleton } from "@/components/records";
-import { StatRow } from "@/components/stat-row";
 import { WorkspaceTitle } from "@/components/workspace-nav";
+import {
+  OverviewDossier,
+  type OverviewFigure,
+  WorkspaceOverviewMain,
+} from "@/components/workspace-overview-main";
 import { WorkspaceTrail, WorkspaceTrailSkeleton } from "@/components/workspace-trail";
 import { nameOf } from "@/lib/format";
 import {
+  type Count,
+  getAcceptedBadgeCount,
   getActor,
+  getCombinedWorkspaceTrail,
   getEndorsements,
   getFollowCounts,
   getRecordCounts,
@@ -43,51 +50,48 @@ import {
   getYourBadgeCount,
 } from "@/lib/hypercerts/queries";
 import type { ActorDetail } from "@/lib/hypercerts/views";
+import { getMemberships } from "@/lib/memberships";
 import type { GroupMemberRow, Organization } from "@/lib/organizations";
 import { actorHref, groupSettingsHref, workspaceHref } from "@/lib/routes";
 
 export function WorkspaceOverview({
   did,
+  own,
   organizations,
 }: {
   did: string;
+  /** True on the signed-in user's own workspace; false on a group's workspace. */
+  own: boolean;
   /** Your groups (personal workspace) or group members (organization workspace). */
   organizations: ReactNode | null;
 }) {
-  const work = `${workspaceHref(did)}/projects`;
   return (
     <>
       <WorkspaceTitle>Overview</WorkspaceTitle>
       <div className="overview">
         <div className="overview-main">
-          <Section
-            title="At a glance"
-            action={
-              <div className="overview-quick-actions">
-                <Button href={`${work}/new-activity`} variant="primary" size="sm">
-                  <Plus size={15} aria-hidden />
-                  New activity
-                </Button>
-                <Button href={`${work}/new-project`} variant="secondary" size="sm">
-                  <Plus size={15} aria-hidden />
-                  New project
-                </Button>
-              </div>
-            }
-          >
-            <Suspense fallback={<StatsGridSkeleton />}>
-              <StatsSection did={did} />
+          {own ? (
+            <Suspense fallback={<OverviewMainSkeleton />}>
+              <PersonalOverviewMain did={did} />
             </Suspense>
-          </Section>
+          ) : (
+            <>
+              <Section title="At a glance">
+                <Suspense fallback={<StatsGridSkeleton />}>
+                  <StatsSection did={did} />
+                </Suspense>
+              </Section>
 
-          <Section
-            title="Your activity"
-            description="Your trail of everything you've published, updated, commented on, liked, endorsed, or followed."
-          >
-            <Suspense fallback={<WorkspaceTrailSkeleton />}>
-              <TrailSection did={did} />
-            </Suspense>
-          </Section>
+              <Section
+                title="Recent activity"
+                description="Actions by this group across the network."
+              >
+                <Suspense fallback={<WorkspaceTrailSkeleton />}>
+                  <TrailSection did={did} />
+                </Suspense>
+              </Section>
+            </>
+          )}
         </div>
 
         <div className="overview-side">
@@ -152,13 +156,16 @@ function RowsSkeleton({ rows }: { rows: number }) {
 
 function StatsGridSkeleton() {
   return (
-    <Card variant="panel" className="overview-stats-card">
-      <div className="stat-row" aria-hidden>
-        {skeletonSlots(8).map((slot) => (
-          <Skeleton key={slot} variant="box" className="skeleton-stat" />
+    <div className="overview-dossier" aria-hidden>
+      <div className="overview-dossier-figures">
+        {skeletonSlots(5).map((slot) => (
+          <div key={slot} className="overview-dossier-link">
+            <Skeleton variant="line" className="skeleton-heading" />
+            <Skeleton variant="line" className="skeleton-meta" />
+          </div>
         ))}
       </div>
-    </Card>
+    </div>
   );
 }
 
@@ -179,6 +186,19 @@ export function OrganizationsSkeleton() {
     <Section title="Your groups">
       <RowsSkeleton rows={2} />
     </Section>
+  );
+}
+
+function OverviewMainSkeleton() {
+  return (
+    <>
+      <Section title="At a glance">
+        <StatsGridSkeleton />
+      </Section>
+      <Section title="Recent activity">
+        <WorkspaceTrailSkeleton />
+      </Section>
+    </>
   );
 }
 
@@ -211,63 +231,96 @@ const byCount = (n: number, one: string, many: string) => (n === 1 ? one : many)
 
 // Consolidated Stats ---------------------------------------------------------
 
-async function StatsSection({ did }: { did: string }) {
-  const [records, endorsements, follows, badges] = await Promise.all([
+type AccountRawStats = {
+  projects: Count;
+  badges: number;
+  endorsementsReceived: number;
+  followers: number;
+  following: number;
+};
+
+const ZERO_COUNT: Count = { value: 0, capped: false };
+
+function addCounts(counts: readonly Count[]): Count {
+  let value = 0;
+  let capped = false;
+  for (const c of counts) {
+    value += c.value;
+    if (c.capped) capped = true;
+  }
+  return { value, capped };
+}
+
+function sumRawStats(rows: readonly AccountRawStats[]): AccountRawStats {
+  if (rows.length === 0) {
+    return {
+      projects: ZERO_COUNT,
+      badges: 0,
+      endorsementsReceived: 0,
+      followers: 0,
+      following: 0,
+    };
+  }
+  return {
+    projects: addCounts(rows.map((r) => r.projects)),
+    badges: rows.reduce((sum, r) => sum + r.badges, 0),
+    endorsementsReceived: rows.reduce((sum, r) => sum + r.endorsementsReceived, 0),
+    followers: rows.reduce((sum, r) => sum + r.followers, 0),
+    following: rows.reduce((sum, r) => sum + r.following, 0),
+  };
+}
+
+async function loadAccountStats(did: string): Promise<AccountRawStats> {
+  const [records, endorsements, follows, badgesReceived, badgesCreated] = await Promise.all([
     getRecordCounts(did),
     getEndorsements(did),
     getFollowCounts(did),
+    getAcceptedBadgeCount(did),
     getYourBadgeCount(did),
   ]);
+  return {
+    projects: records.projects,
+    badges: badgesReceived + badgesCreated,
+    endorsementsReceived: endorsements.receivedCount,
+    followers: follows.followers,
+    following: follows.following,
+  };
+}
+
+function toOverviewFigures(did: string, raw: AccountRawStats): OverviewFigure[] {
   const base = workspaceHref(did);
-  return (
-    <Card variant="panel" className="overview-stats-card">
-      <StatRow
-        label="Workspace stats"
-        stats={[
-          {
-            label: byCount(records.projects.value, "Project", "Projects"),
-            value: records.projects,
-            href: `${base}/projects`,
-          },
-          {
-            label: byCount(records.activities.value, "Activity", "Activities"),
-            value: records.activities,
-            href: `${base}/projects/activities`,
-          },
-          {
-            label: byCount(records.lists.value, "List", "Lists"),
-            value: records.lists,
-            href: `${base}/lists`,
-          },
-          {
-            label: byCount(badges, "Badge", "Badges"),
-            value: badges,
-            href: `${base}/badges`,
-          },
-          {
-            label: byCount(endorsements.receivedCount, "Endorsement", "Endorsements"),
-            value: endorsements.receivedCount,
-            href: `${base}/endorsements`,
-          },
-          {
-            label: "Given",
-            value: endorsements.given,
-            href: `${base}/endorsements/given`,
-          },
-          {
-            label: byCount(follows.followers, "Follower", "Followers"),
-            value: follows.followers,
-            href: `${base}/followers`,
-          },
-          {
-            label: "Following",
-            value: follows.following,
-            href: `${base}/followers/following`,
-          },
-        ]}
-      />
-    </Card>
-  );
+  return [
+    {
+      label: byCount(raw.projects.value, "Project", "Projects"),
+      value: raw.projects,
+      href: `${base}/projects`,
+    },
+    {
+      label: byCount(raw.endorsementsReceived, "Endorsement", "Endorsements"),
+      value: raw.endorsementsReceived,
+      href: `${base}/endorsements`,
+    },
+    {
+      label: byCount(raw.badges, "Badge", "Badges"),
+      value: raw.badges,
+      href: `${base}/badges`,
+    },
+    {
+      label: byCount(raw.followers, "Follower", "Followers"),
+      value: raw.followers,
+      href: `${base}/followers`,
+    },
+    {
+      label: "Following",
+      value: raw.following,
+      href: `${base}/followers/following`,
+    },
+  ];
+}
+
+async function StatsSection({ did }: { did: string }) {
+  const raw = await loadAccountStats(did);
+  return <OverviewDossier figures={toOverviewFigures(did, raw)} />;
 }
 
 // Personal Activity Trail ----------------------------------------------------
@@ -275,6 +328,48 @@ async function StatsSection({ did }: { did: string }) {
 async function TrailSection({ did }: { did: string }) {
   const initial = await getWorkspaceTrail(did);
   return <WorkspaceTrail did={did} initial={initial} />;
+}
+
+async function PersonalOverviewMain({ did }: { did: string }) {
+  let groupDids: string[] = [];
+  try {
+    const memberships = await getMemberships();
+    if (Array.isArray(memberships)) {
+      groupDids = [...new Set(memberships.map((m) => m.groupDid).filter((g) => g !== did))];
+    }
+  } catch (err) {
+    unstable_rethrow(err);
+  }
+
+  const [personalStats, groupStats, allTrail, groupsTrail, personalTrail] = await Promise.all([
+    loadAccountStats(did),
+    Promise.all(groupDids.map(loadAccountStats)),
+    getCombinedWorkspaceTrail(did, groupDids, undefined, "all"),
+    groupDids.length > 0
+      ? getCombinedWorkspaceTrail(did, groupDids, undefined, "groups")
+      : Promise.resolve({ items: [], cursor: null }),
+    getWorkspaceTrail(did),
+  ]);
+
+  const combinedGroupsStats = sumRawStats(groupStats);
+  const combinedAllStats = sumRawStats([personalStats, ...groupStats]);
+
+  return (
+    <WorkspaceOverviewMain
+      did={did}
+      hasGroups={groupDids.length > 0}
+      figuresByScope={{
+        all: toOverviewFigures(did, combinedAllStats),
+        groups: toOverviewFigures(did, combinedGroupsStats),
+        personal: toOverviewFigures(did, personalStats),
+      }}
+      trailsByScope={{
+        all: allTrail,
+        groups: groupsTrail,
+        personal: personalTrail,
+      }}
+    />
+  );
 }
 
 // Identity and ID ------------------------------------------------------------

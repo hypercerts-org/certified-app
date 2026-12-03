@@ -1,0 +1,155 @@
+"use client";
+
+// Client wrapper for an individual's Workspace Overview main column: lets the
+// user switch between All (personal + groups), My groups, and Only mine,
+// updating both the "At a glance" Certified dossier band and "Recent activity".
+
+import { Eyebrow, Heading, Text } from "@hypercerts-org/ui-react";
+import { useId } from "react";
+import { IntentLink } from "@/components/intent-link";
+import GuillocheArt from "@/components/landing/guilloche-art";
+import { WorkspaceTrail } from "@/components/workspace-trail";
+import { formatCount } from "@/lib/format";
+import type { Count, WorkspaceTrailItem, WorkspaceTrailScope } from "@/lib/hypercerts/queries";
+import type { Page } from "@/lib/hypercerts/views";
+import { useWorkspaceScope } from "@/lib/workspace-scope";
+
+export type OverviewFigure = {
+  label: string;
+  value: Count | number;
+  href: string;
+};
+
+const SCOPE_OPTIONS: readonly { value: WorkspaceTrailScope; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "groups", label: "My groups" },
+  { value: "personal", label: "Only mine" },
+];
+
+const SCOPE_STAMPS: Record<WorkspaceTrailScope, string> = {
+  all: "You and your groups",
+  groups: "Your groups",
+  personal: "Personal account",
+};
+
+const TRAIL_DESCRIPTIONS: Record<WorkspaceTrailScope, string> = {
+  all: "Actions by you and your groups across the network.",
+  groups: "Actions by your groups across the network.",
+  personal: "Actions by you across the network.",
+};
+
+const formatFigureValue = (value: Count | number) =>
+  typeof value === "number"
+    ? formatCount(value)
+    : `${formatCount(value.value)}${value.capped ? "+" : ""}`;
+
+/** Certified dossier band: whisper-subtle guilloché rosette behind oversized display numerals. */
+export function OverviewDossier({
+  figures,
+  stamp,
+}: {
+  figures: readonly OverviewFigure[];
+  stamp?: string;
+}) {
+  return (
+    <div className="overview-dossier">
+      <div className="overview-dossier-art" aria-hidden>
+        <GuillocheArt flat idPrefix="overview-dossier" />
+      </div>
+      {stamp && (
+        <Eyebrow as="p" className="overview-dossier-stamp">
+          {stamp}
+        </Eyebrow>
+      )}
+      <ul className="overview-dossier-figures" aria-label="Account summary">
+        {figures.map((figure) => (
+          <li key={figure.label} className="overview-dossier-item">
+            <IntentLink href={figure.href} className="overview-dossier-link">
+              <span className="overview-dossier-value">{formatFigureValue(figure.value)}</span>
+              <span className="overview-dossier-label">{figure.label}</span>
+            </IntentLink>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function WorkspaceOverviewMain({
+  did,
+  hasGroups,
+  figuresByScope,
+  trailsByScope,
+}: {
+  did: string;
+  hasGroups: boolean;
+  figuresByScope: Record<WorkspaceTrailScope, OverviewFigure[]>;
+  trailsByScope: Record<WorkspaceTrailScope, Page<WorkspaceTrailItem>>;
+}) {
+  const [scope, setScope] = useWorkspaceScope(did);
+  const statsHeadingId = useId();
+  const trailHeadingId = useId();
+
+  const activeScope: WorkspaceTrailScope = hasGroups ? scope : "personal";
+
+  return (
+    <>
+      <div className="overview-top-group">
+        {hasGroups && (
+          <div className="overview-scope-bar">
+            {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
+            <div
+              className="work-filter-switch"
+              role="group"
+              aria-label="Filter overview by account"
+            >
+              {SCOPE_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={scope === option.value}
+                  className="work-filter-option"
+                  onClick={() => setScope(option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <section className="overview-section" aria-labelledby={statsHeadingId}>
+          <div className="overview-section-head">
+            <Heading id={statsHeadingId} level={2} size="heading">
+              At a glance
+            </Heading>
+          </div>
+          <OverviewDossier
+            figures={figuresByScope[activeScope]}
+            stamp={hasGroups ? SCOPE_STAMPS[activeScope] : undefined}
+          />
+        </section>
+      </div>
+
+      <section className="overview-section" aria-labelledby={trailHeadingId}>
+        <div className="overview-section-head">
+          <div>
+            <Heading id={trailHeadingId} level={2} size="heading">
+              Recent activity
+            </Heading>
+            <Text size="body-sm" tone="muted">
+              {TRAIL_DESCRIPTIONS[activeScope]}
+            </Text>
+          </div>
+        </div>
+        <WorkspaceTrail
+          key={activeScope}
+          did={did}
+          initial={trailsByScope[activeScope]}
+          includeGroups={activeScope !== "personal"}
+          scope={activeScope}
+        />
+      </section>
+    </>
+  );
+}

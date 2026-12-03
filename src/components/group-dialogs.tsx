@@ -26,17 +26,20 @@ import { toast } from "sonner";
 import { ConfirmDialog, FormDialog } from "@/components/action-dialogs";
 import { ActorPicker } from "@/components/actor-picker";
 import { switchActingAs } from "@/lib/acting-as-actions";
-import { ROW_ACTION } from "@/lib/button-roles";
+import { ROW_ACTION, SECTION_ACTION } from "@/lib/button-roles";
 import * as groupActions from "@/lib/hypercerts/group-actions";
 import { queryKeys } from "@/lib/query-keys";
 
 /** "New group": registers a group on CGS and initializes its organization record. */
 export function NewGroupDialog({
   pdsDomain = "certified.one",
+  triggerVariant = "secondary",
   open: controlledOpen,
   onOpenChange,
 }: {
   pdsDomain?: string;
+  /** Button emphasis for the built-in trigger (`primary` for section heads, `secondary` for inline boxes). */
+  triggerVariant?: "primary" | "secondary";
   /** Controlled open state when triggered from a menu (hides the built-in trigger button). */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -114,7 +117,7 @@ export function NewGroupDialog({
     <>
       {!controlled && (
         <Button
-          {...ROW_ACTION}
+          {...(triggerVariant === "primary" ? SECTION_ACTION : ROW_ACTION)}
           onClick={() => {
             setError(null);
             setOpen(true);
@@ -152,6 +155,7 @@ export function NewGroupDialog({
                   const switched = await switchActingAs(groupDid).catch(() => null);
                   if (switched?.ok) {
                     void queryClient.resetQueries({ queryKey: queryKeys.likesAll });
+                    void queryClient.resetQueries({ queryKey: queryKeys.repostsAll });
                     void queryClient.resetQueries({ queryKey: queryKeys.commentsAll });
                   }
                   setOpeningWorkspace(false);

@@ -11,6 +11,7 @@ import { uploadBlob } from "@hypercerts-org/sdk/blob";
 import { createLocation } from "@hypercerts-org/sdk/location";
 import { createProject } from "@hypercerts-org/sdk/project";
 import { updateTag } from "next/cache";
+import { checkField as checkActivityField } from "@/lib/activity-rules";
 import { getOAuthSession } from "@/lib/auth/dal";
 import { isMember } from "@/lib/cgs";
 import { titleProblem } from "@/lib/form-rules";
@@ -33,6 +34,12 @@ import { bannerLimits, checkProjectField, shortDescriptionProblem } from "@/lib/
 import { projectHref, workspaceHref } from "@/lib/routes";
 import { isAtUri, isDid, isRkey } from "@/lib/validate";
 
+/** A new activity created inline alongside a new project. */
+export type NewProjectActivity = {
+  title: string;
+  shortDescription: string;
+};
+
 /** The form's values. `activities`: URIs of the account's own activities to put in it. */
 export type ProjectDraft = {
   title: string;
@@ -41,6 +48,8 @@ export type ProjectDraft = {
   /** A new picture, the current one kept (editing), or none. */
   banner: ImageChoice;
   activities: string[];
+  /** Brand-new activities to create atomically with a new project (ignored when editing). */
+  newActivities?: NewProjectActivity[];
   /** Where the work happens: one of the account's places, or a new one; or none. */
   location: LocationChoice | null;
 };
@@ -91,6 +100,11 @@ const fail = (reason: keyof typeof MESSAGES, fields?: Record<string, string>) =>
 
 const isText = (value: unknown): value is string => typeof value === "string";
 
+function isNewProjectActivity(value: unknown): value is NewProjectActivity {
+  const row = value as NewProjectActivity | null;
+  return !!row && typeof row === "object" && isText(row.title) && isText(row.shortDescription);
+}
+
 function wellFormed(draft: unknown): draft is ProjectDraft {
   const d = draft as ProjectDraft | null;
   return (
@@ -99,6 +113,10 @@ function wellFormed(draft: unknown): draft is ProjectDraft {
     Array.isArray(d.activities) &&
     d.activities.length <= 1000 &&
     d.activities.every(isText) &&
+    (d.newActivities === undefined ||
+      (Array.isArray(d.newActivities) &&
+        d.newActivities.length <= 100 &&
+        d.newActivities.every(isNewProjectActivity))) &&
     isImageChoice(d.banner) &&
     (d.location === null || typeof d.location === "object")
   );
@@ -114,10 +132,12 @@ function problems(
   const add = (name: string, message: string | undefined) => {
     if (message && !fields[name]) fields[name] = message;
   };
+  const newActs = options?.editing ? [] : (draft.newActivities ?? []);
+  const totalActivities = draft.activities.length + newActs.length;
   add("title", titleProblem(draft.title, checkProjectField.title));
   add(
     "shortDescription",
-    shortDescriptionProblem(draft.shortDescription, options?.editing ? 1 : draft.activities.length),
+    shortDescriptionProblem(draft.shortDescription, options?.editing ? 1 : totalActivities),
   );
   if (!options?.keptDescription) {
     add("description", checkProjectField.description({ value: draft.description.trim() }));
@@ -126,6 +146,17 @@ function problems(
   const own = `at://${repo}/org.hypercerts.claim.activity/`;
   if (draft.activities.some((uri) => !isAtUri(uri) || !uri.startsWith(own))) {
     add("activities", "Choose from this account's activities.");
+  }
+  for (let i = 0; i < newActs.length; i++) {
+    const row = newActs[i];
+    add(`newActivities[${i}].title`, titleProblem(row.title, checkActivityField.title));
+    const summary = row.shortDescription.trim();
+    add(
+      `newActivities[${i}].shortDescription`,
+      summary
+        ? checkActivityField.shortDescription({ value: summary })
+        : "Add a short description for this activity.",
+    );
   }
   add("location", locationProblem(draft.location, repo));
   add("banner", imageProblem(draft.banner, bannerLimits));
@@ -151,6 +182,15 @@ export async function publishProject(
     if (!(await isMember(session, repo))) return fail("forbidden");
 
     const text = (value: string) => value.trim() || undefined;
+    const activityEntries = [
+      ...draft.activities.map((uri) => ({ activity: { uri } })),
+      ...(draft.newActivities ?? []).map((item) => ({
+        activity: {
+          title: item.title.trim(),
+          shortDescription: item.shortDescription.trim(),
+        },
+      })),
+    ];
     const created = await createProject(
       await sdkContext(session),
       {
@@ -158,7 +198,7 @@ export async function publishProject(
         shortDescription: text(draft.shortDescription),
         description: text(draft.description),
         banner: draft.banner instanceof Blob ? draft.banner : undefined,
-        activities: draft.activities.map((uri) => ({ activity: { uri } })),
+        activities: activityEntries,
         location: !draft.location
           ? undefined
           : draft.location.kind === "saved"

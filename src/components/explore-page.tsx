@@ -124,20 +124,19 @@ async function AllSections({ searchParams }: { searchParams: SearchParams }) {
       {!state.query && (
         <Section
           title="Featured"
-          description="Activities from projects in Ma Earth Funding Round 3."
+          description="Projects in Ma Earth Funding Round 3."
           more="All featured"
-          moreHref={exploreHref("activities", "?list=featured")}
+          moreHref={exploreHref("projects", "?list=featured")}
         >
-          <Suspense fallback={<ExploreRowsSkeleton kind="activities" rows={SECTION_ROWS} />}>
+          <Suspense fallback={<ExploreRowsSkeleton kind="projects" rows={SECTION_ROWS} />}>
             <SectionRows
-              kind="activities"
+              kind="projects"
               state={{ ...state, featured: true }}
-              load={() => exploreFeatured("activities", 0, SECTION_ROWS)}
+              load={() => exploreFeatured("projects", 0, SECTION_ROWS)}
             />
           </Suspense>
         </Section>
       )}
-      <TypeSection kind="activities" state={state} />
       <TypeSection kind="projects" state={state} />
       <TypeSection kind="accounts" state={state} />
     </>
@@ -148,7 +147,7 @@ async function AllSections({ searchParams }: { searchParams: SearchParams }) {
 function AllSectionsSkeleton() {
   return (
     <>
-      {(["Featured", "Activities", "Projects", "Accounts"] as const).map((title) => (
+      {(["Featured", "Projects", "Accounts"] as const).map((title) => (
         <section key={title} className="explore-section" aria-hidden>
           <div className="explore-section-head">
             <Heading level={2} size="heading">
@@ -156,7 +155,7 @@ function AllSectionsSkeleton() {
             </Heading>
           </div>
           <ExploreRowsSkeleton
-            kind={title === "Accounts" ? "accounts" : "activities"}
+            kind={title === "Accounts" ? "accounts" : "projects"}
             rows={SECTION_ROWS}
           />
         </section>
@@ -210,7 +209,7 @@ async function KindResults({
       {featured && <FeaturedNote kind={kind} state={state} />}
       <ExploreList
         // A new list for new results: each keeps its own pages.
-        key={exploreSearch(state, { view: "list" })}
+        key={exploreSearch(state, { view: "gallery" })}
         kind={kind}
         state={{ ...state, featured }}
         initial={initial}

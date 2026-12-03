@@ -160,6 +160,7 @@ export function LikeButton({
             className="post-like-button"
             aria-pressed={liked}
             aria-label={label}
+            title={label}
             disabled={pending || hydrating}
             onClick={toggle}
           >
@@ -169,7 +170,6 @@ export function LikeButton({
               aria-hidden
               className={liked ? "like-heart like-heart--on" : "like-heart"}
             />
-            {!countText && <span>Like</span>}
           </button>
           {countText && (
             <button
@@ -199,13 +199,14 @@ export function LikeButton({
           disabled={pending || hydrating}
           onClick={toggle}
           aria-label={label}
+          title={label}
+          className="header-like-toggle"
         >
           <Heart
             size={16}
             aria-hidden
             className={liked ? "like-heart like-heart--on" : "like-heart"}
           />
-          <span>{liked ? "Liked" : "Like"}</span>
         </Button>
         {countText && (
           <Button

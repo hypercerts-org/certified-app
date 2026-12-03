@@ -7,7 +7,7 @@ import { type app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { getBlobText } from "@/lib/blobs";
-import { getPlaceLabel } from "@/lib/geocode";
+import { getPlaceLabel, searchPlaces } from "@/lib/geocode";
 import { getHandle, getPdsUrl } from "@/lib/identity";
 import { type ActorCard, locationBlobCid, type Place, toPlace } from "../views";
 
@@ -124,8 +124,13 @@ export async function placeOf(
 ): Promise<Place | null> {
   const cid = locationBlobCid(record);
   const place = toPlace(record, cid ? await getBlobText(did, cid) : null);
-  const label = place?.point ? await getPlaceLabel(place.point) : null;
-  return place && label ? { ...place, short: label } : place;
+  if (!place) return null;
+  if (place.point) {
+    const label = await getPlaceLabel(place.point);
+    return label ? { ...place, short: label } : place;
+  }
+  const [hit] = await searchPlaces(place.name);
+  return hit ? { ...place, point: { lat: hit.lat, lng: hit.lng } } : place;
 }
 
 /** The address files are served from on an account's server, or null if it can't be found. */

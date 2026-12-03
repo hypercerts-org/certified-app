@@ -1,25 +1,22 @@
 import { Skeleton } from "@hypercerts-org/ui-react";
 import Link from "next/link";
 import { Suspense } from "react";
+import { FeedbackButton } from "@/components/feedback-dialog";
 import { HelpMenu } from "@/components/help-menu";
 import { SidebarGroup, SidebarRows } from "@/components/sidebar-nav";
 import { getAccount, getNavigationIdentity, SignedIn } from "@/components/site-header";
 import { SidebarAccountMenu } from "@/components/site-nav";
 import { SidebarSearch } from "@/components/site-search";
-import { UnclaimedBadgesPill } from "@/components/unclaimed-badges-pill";
 import { Wordmark } from "@/components/wordmark";
-import { groupSettingsHref, workspaceHref } from "@/lib/routes";
 
-// The app's navigation from 64rem, after the staging redesign: a sidebar on
-// the left, full height, in place of the top bar (site-header.tsx), which
-// takes over below 64rem.
+// The app's navigation from 64rem: a sidebar on the left, full height, in
+// place of the top bar (site-header.tsx), which takes over below 64rem.
 //
 // Everything that is the same for everyone (the search, Network, Ecosystem,
 // Help) renders at once, in the cached shell. Only what depends on who is
 // signed in streams in, each piece on its own: the account control, the
-// Workspace group (it links to whomever you act as), Feed and Settings.
-// Signed out, they render nothing; signed in, they take their place. Only the
-// account control has a skeleton, for the name and picture it fetches.
+// Workspace group (Overview, Projects, [Members for groups], Profile, Settings), and
+// Feed. Signed out, they render nothing; signed in, they take their place.
 export function AppSidebar() {
   return (
     <header className="app-sidebar">
@@ -47,12 +44,15 @@ export function AppSidebar() {
         </SidebarGroup>
       </nav>
       <ul className="sidebar-list sidebar-foot">
+        <Suspense fallback={null}>
+          <SettingsRow />
+        </Suspense>
+        <li>
+          <FeedbackButton className="sidebar-item" />
+        </li>
         <li>
           <HelpMenu className="sidebar-item" />
         </li>
-        <Suspense fallback={null}>
-          <SettingsSlot />
-        </Suspense>
       </ul>
     </header>
   );
@@ -85,35 +85,22 @@ function AccountControlSkeleton() {
   );
 }
 
-/** Signed in, settings for whomever you act as (your own, or the active group's). */
-async function SettingsSlot() {
+/** Signed in, Settings for whomever you act as, pinned above Send feedback. */
+async function SettingsRow() {
   const identity = await getNavigationIdentity();
   if (!identity) return null;
-  const isOrg = identity.actingAs !== identity.did;
-  return (
-    <SidebarRows
-      group="settings"
-      href={isOrg ? groupSettingsHref(identity.actingAs) : "/settings"}
-      label={isOrg ? "Group settings" : "Settings"}
-    />
-  );
+  const isGroup = identity.actingAs !== identity.did;
+  return <SidebarRows group="settings" did={identity.actingAs} isGroup={isGroup} />;
 }
 
 /** Signed in, the workspace of whomever you act as. */
 async function WorkspaceGroup() {
   const identity = await getNavigationIdentity();
   if (!identity) return null;
+  const isGroup = identity.actingAs !== identity.did;
   return (
     <SidebarGroup label="Workspace">
-      <SidebarRows
-        group="workspace"
-        overview={workspaceHref(identity.actingAs)}
-        badgesBadge={
-          <Suspense fallback={null}>
-            <UnclaimedBadgesPill did={identity.actingAs} />
-          </Suspense>
-        }
-      />
+      <SidebarRows group="workspace" did={identity.actingAs} isGroup={isGroup} />
     </SidebarGroup>
   );
 }

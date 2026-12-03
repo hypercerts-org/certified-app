@@ -114,6 +114,52 @@ describe("publishProject", () => {
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
   });
 
+  it("passes inline newActivities to createProject so no default activity is created", async () => {
+    const res = await publishProject(
+      ORG,
+      baseDraft({
+        shortDescription: "",
+        activities: [],
+        newActivities: [
+          { title: "Plant 500 trees", shortDescription: "Community planting along the creek." },
+        ],
+      }),
+    );
+
+    expect(res).toEqual({
+      ok: true,
+      href: `/${ORG}/project/proj1`,
+      indexed: true,
+    });
+    expect(mocks.createProject).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        activities: [
+          {
+            activity: {
+              title: "Plant 500 trees",
+              shortDescription: "Community planting along the creek.",
+            },
+          },
+        ],
+      }),
+      { repo: ORG },
+    );
+
+    const badInline = await publishProject(
+      ORG,
+      baseDraft({
+        shortDescription: "",
+        newActivities: [{ title: "Hi", shortDescription: "" }],
+      }),
+    );
+    expect(badInline.ok).toBe(false);
+    if (!badInline.ok) {
+      expect(badInline.fields?.["newActivities[0].title"]).toBeDefined();
+      expect(badInline.fields?.["newActivities[0].shortDescription"]).toBeDefined();
+    }
+  });
+
   it("publishes via SDK for an organization and expires project, activity, actor, and explore tags", async () => {
     const ownActivity = `at://${ORG}/org.hypercerts.claim.activity/a1`;
     const res = await publishProject(

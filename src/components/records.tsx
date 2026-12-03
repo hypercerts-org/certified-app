@@ -21,9 +21,9 @@ export function activityMeta(activity: ActivityCard): string {
   return joined(activity.period ?? activity.createdAt, activity.scope);
 }
 
-/** A project's meta line: how many activities it holds. */
-export function projectMeta(project: Pick<ProjectCard, "activityCount">): string {
-  return activityCount(project.activityCount);
+/** A project's meta line: its location and/or publish date. */
+export function projectMeta(project: Pick<ProjectCard, "location" | "createdAt">): string {
+  return joined(project.location, project.createdAt);
 }
 
 export const activityCount = (n: number) => (n === 1 ? "1 activity" : `${n} activities`);

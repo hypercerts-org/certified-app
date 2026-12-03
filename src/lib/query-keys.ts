@@ -35,6 +35,12 @@ export type LikesBatchResponse = {
   likes: Record<string, LikeEntry>;
 };
 export type LikesListPage = Page<ActorCard> & { total: number };
+export type RepostEntry = { count: number; repostUri: string | null };
+export type RepostsBatchResponse = {
+  actor: string | null;
+  reposts: Record<string, RepostEntry>;
+};
+export type RepostsListPage = Page<ActorCard> & { total: number };
 export type CommentsBatchResponse = {
   actor: string | null;
   counts: Record<string, number>;
@@ -49,6 +55,10 @@ export const queryKeys = {
   likesBatchAll: ["likes", "batch"] as const,
   likesBatch: (subjects: readonly string[]) => ["likes", "batch", ...subjects] as const,
   likesList: (subject: string) => ["likes", "list", subject] as const,
+  repostsAll: ["reposts"] as const,
+  repostsBatchAll: ["reposts", "batch"] as const,
+  repostsBatch: (subjects: readonly string[]) => ["reposts", "batch", ...subjects] as const,
+  repostsList: (subject: string) => ["reposts", "list", subject] as const,
   commentsAll: ["comments"] as const,
   commentsBatch: (subjects: readonly string[]) => ["comments", "counts", ...subjects] as const,
   commentThread: (subject: string) => ["comments", "thread", subject] as const,
@@ -110,6 +120,34 @@ export function likesListQuery(subject: string) {
       const params = new URLSearchParams({ subject });
       if (typeof pageParam === "string" && pageParam) params.set("cursor", pageParam);
       return fetchJson<LikesListPage>(`/api/likes?${params.toString()}`, { signal });
+    },
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.cursor ?? undefined,
+    staleTime: 60_000,
+  });
+}
+
+/** One batched `/api/reposts` fetch for up to 50 sorted subject AT-URIs. */
+export function repostsBatchQuery(subjects: readonly string[]) {
+  return queryOptions({
+    queryKey: queryKeys.repostsBatch(subjects),
+    queryFn: async ({ signal }): Promise<RepostsBatchResponse> => {
+      const params = new URLSearchParams();
+      for (const uri of subjects) params.append("subjects", uri);
+      return fetchJson<RepostsBatchResponse>(`/api/reposts?${params.toString()}`, { signal });
+    },
+    staleTime: 60_000,
+  });
+}
+
+/** Paginated list of actors who reposted a single subject AT-URI via `/api/reposts?subject=`. */
+export function repostsListQuery(subject: string) {
+  return infiniteQueryOptions<RepostsListPage, Error>({
+    queryKey: queryKeys.repostsList(subject),
+    queryFn: ({ pageParam, signal }) => {
+      const params = new URLSearchParams({ subject });
+      if (typeof pageParam === "string" && pageParam) params.set("cursor", pageParam);
+      return fetchJson<RepostsListPage>(`/api/reposts?${params.toString()}`, { signal });
     },
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.cursor ?? undefined,

@@ -2,15 +2,11 @@
 
 import { Popover, PopoverContent, PopoverTrigger } from "@hypercerts-org/ui-react";
 import { ArrowUpRight, CircleHelp } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 
-// Help, until there are help pages of our own: where answers already live.
-const LINKS = [
+const EXTERNAL_LINKS = [
   { label: "Documentation", href: "https://docs.hypercerts.org" },
-  {
-    label: "Report a problem",
-    href: "https://github.com/hypercerts-org/certified-app/issues/new",
-  },
   { label: "About Hypercerts", href: "https://hypercerts.org" },
 ];
 
@@ -25,7 +21,12 @@ export function HelpMenu({ className }: { className: string }) {
       </PopoverTrigger>
       <PopoverContent label="Help" className="menu-panel">
         <ul className="menu-list">
-          {LINKS.map((link) => (
+          <li>
+            <Link href="/help" className="menu-row" onClick={() => setOpen(false)}>
+              <span className="menu-row-text">FAQ</span>
+            </Link>
+          </li>
+          {EXTERNAL_LINKS.map((link) => (
             <li key={link.href}>
               <a
                 href={link.href}

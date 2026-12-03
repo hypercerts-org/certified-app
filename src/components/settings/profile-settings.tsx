@@ -8,18 +8,14 @@ import { avatarOf } from "@/components/actor";
 import { saveProfileField } from "@/lib/hypercerts/profile-actions";
 import type { SavedPlace } from "@/lib/hypercerts/queries";
 import type { OrganizationDetails, ProfileDetails } from "@/lib/hypercerts/writes";
+import type { Point } from "@/lib/location-choice";
 import { queryKeys } from "@/lib/query-keys";
 import { safeUrl } from "@/lib/safe-url";
 import { OrganizationProfileSection } from "./organization-profile-section";
-import {
-  LanguagesSettingsRow,
-  NotSet,
-  ProfileMediaRow,
-  TextSettingsRow,
-} from "./profile-media-row";
+import { NotSet, ProfileMediaRow, TextSettingsRow } from "./profile-media-row";
 import { SettingsGroup } from "./settings-frame";
 
-type ProfileEditableRow = "displayName" | "pronouns" | "description" | "website" | "langs";
+type ProfileEditableRow = "displayName" | "description" | "website";
 
 export function ProfileSettings({
   repo,
@@ -29,6 +25,7 @@ export function ProfileSettings({
   initialOrganization,
   savedLocations,
   initialLocationName,
+  initialLocationPoint,
 }: {
   repo: string;
   handle: string | null;
@@ -37,6 +34,7 @@ export function ProfileSettings({
   initialOrganization: OrganizationDetails;
   savedLocations: SavedPlace[];
   initialLocationName: string | null;
+  initialLocationPoint: Point | null;
 }) {
   const queryClient = useQueryClient();
   const [profile, setProfile] = useState(initialProfile);
@@ -60,17 +58,11 @@ export function ProfileSettings({
       case "displayName":
         setTextDraft(profile.displayName);
         break;
-      case "pronouns":
-        setTextDraft(profile.pronouns);
-        break;
       case "description":
         setTextDraft(profile.description);
         break;
       case "website":
         setTextDraft(profile.website);
-        break;
-      case "langs":
-        setTextDraft(profile.langs.join(", "));
         break;
     }
   };
@@ -106,10 +98,50 @@ export function ProfileSettings({
 
   return (
     <>
-      <SettingsGroup
-        title="Details"
-        description="Shown on your public Certified profile and saved to your repository."
-      >
+      <SettingsGroup>
+        <TextSettingsRow
+          label="Display name"
+          description="How your name appears across Certified."
+          maxLength={640}
+          placeholder="Your name"
+          editing={editing === "displayName"}
+          saving={saving}
+          draft={textDraft}
+          error={rowError}
+          onDraftChange={setTextDraft}
+          onEdit={() => openEdit("displayName")}
+          onCancel={cancelEdit}
+          onSubmit={() =>
+            void submitProfilePatch({ displayName: textDraft }, "Display name saved.")
+          }
+        >
+          {profile.displayName ? <Text dir="auto">{profile.displayName}</Text> : <NotSet />}
+        </TextSettingsRow>
+
+        <TextSettingsRow
+          label="Bio"
+          description="A short summary shown at the top of your profile."
+          fieldDescription="Up to 256 characters."
+          rows={4}
+          placeholder="What you work on…"
+          editing={editing === "description"}
+          saving={saving}
+          draft={textDraft}
+          error={rowError}
+          onDraftChange={setTextDraft}
+          onEdit={() => openEdit("description")}
+          onCancel={cancelEdit}
+          onSubmit={() => void submitProfilePatch({ description: textDraft }, "Bio saved.")}
+        >
+          {profile.description ? (
+            <Text className="settings-multiline" dir="auto">
+              {profile.description}
+            </Text>
+          ) : (
+            <NotSet />
+          )}
+        </TextSettingsRow>
+
         <ProfileMediaRow
           repo={repo}
           slot="avatar"
@@ -167,66 +199,6 @@ export function ProfileSettings({
         </ProfileMediaRow>
 
         <TextSettingsRow
-          label="Display name"
-          description="How your name appears across Certified."
-          maxLength={640}
-          placeholder="Your name"
-          editing={editing === "displayName"}
-          saving={saving}
-          draft={textDraft}
-          error={rowError}
-          onDraftChange={setTextDraft}
-          onEdit={() => openEdit("displayName")}
-          onCancel={cancelEdit}
-          onSubmit={() =>
-            void submitProfilePatch({ displayName: textDraft }, "Display name saved.")
-          }
-        >
-          {profile.displayName ? <Text dir="auto">{profile.displayName}</Text> : <NotSet />}
-        </TextSettingsRow>
-
-        <TextSettingsRow
-          label="Pronouns"
-          description="Optional pronouns shown on your profile."
-          maxLength={200}
-          placeholder="she/her, they/them…"
-          editing={editing === "pronouns"}
-          saving={saving}
-          draft={textDraft}
-          error={rowError}
-          onDraftChange={setTextDraft}
-          onEdit={() => openEdit("pronouns")}
-          onCancel={cancelEdit}
-          onSubmit={() => void submitProfilePatch({ pronouns: textDraft }, "Pronouns saved.")}
-        >
-          {profile.pronouns ? <Text dir="auto">{profile.pronouns}</Text> : <NotSet />}
-        </TextSettingsRow>
-
-        <TextSettingsRow
-          label="Bio"
-          description="A short summary shown at the top of your profile."
-          fieldDescription="Up to 256 characters."
-          rows={4}
-          placeholder="What you work on…"
-          editing={editing === "description"}
-          saving={saving}
-          draft={textDraft}
-          error={rowError}
-          onDraftChange={setTextDraft}
-          onEdit={() => openEdit("description")}
-          onCancel={cancelEdit}
-          onSubmit={() => void submitProfilePatch({ description: textDraft }, "Bio saved.")}
-        >
-          {profile.description ? (
-            <Text className="settings-multiline" dir="auto">
-              {profile.description}
-            </Text>
-          ) : (
-            <NotSet />
-          )}
-        </TextSettingsRow>
-
-        <TextSettingsRow
           label="Website"
           description="Your main website or homepage."
           fieldLabel="Website URL"
@@ -256,21 +228,6 @@ export function ProfileSettings({
             <NotSet />
           )}
         </TextSettingsRow>
-
-        <LanguagesSettingsRow
-          label="Languages"
-          description="Up to 3 language codes (BCP-47, for example en, es, pt-BR)."
-          langs={profile.langs}
-          editing={editing === "langs"}
-          saving={saving}
-          draft={textDraft}
-          error={rowError}
-          onDraftChange={setTextDraft}
-          onEdit={() => openEdit("langs")}
-          onCancel={cancelEdit}
-          onError={setRowError}
-          onSave={(tags) => void submitProfilePatch({ langs: tags }, "Languages saved.")}
-        />
       </SettingsGroup>
 
       <OrganizationProfileSection
@@ -279,6 +236,8 @@ export function ProfileSettings({
         initialOrganization={initialOrganization}
         savedLocations={savedLocations}
         initialLocationName={initialLocationName}
+        initialLocationPoint={initialLocationPoint}
+        avatarUrl={profile.avatarUrl}
         onOrganizationCreated={() => setOrgExists(true)}
       />
     </>

@@ -22,11 +22,8 @@ import {
   LogIn,
   LogOut,
   type LucideIcon,
-  MessageSquare,
   Newspaper,
   Plus,
-  Settings,
-  UserRound,
   X,
 } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -42,8 +39,9 @@ import { switchActingAs } from "@/lib/acting-as-actions";
 import { nameOf } from "@/lib/format";
 import { myOrganizationsQuery, queryKeys } from "@/lib/query-keys";
 import {
-  actorHref,
   groupSettingsHref,
+  SETTINGS_PATH,
+  settingsSection,
   WORKSPACE_PATH,
   workspaceHref,
   workspaceSection,
@@ -230,9 +228,30 @@ function useSwitchActingAs(account: Account) {
 
   const livePathname = () => safeDecodePathname(window.location.pathname);
 
-  // To the same section of the other workspace.
-  const toWorkspace = (did: string) =>
-    router.push(`${workspaceHref(did)}${workspaceSection(livePathname())}`);
+  // To the same section of the other workspace (Members ↔ Groups).
+  const toWorkspace = (did: string) => {
+    const section = workspaceSection(livePathname());
+    const isPersonal = did === account.did;
+    const nextSection =
+      isPersonal && section === "/members"
+        ? "/groups"
+        : !isPersonal && section === "/groups"
+          ? "/members"
+          : section;
+    router.push(`${workspaceHref(did)}${nextSection}`);
+  };
+
+  // To the target account's settings, keeping the tab when both accounts have it.
+  const toSettings = (did: string) => {
+    const section = settingsSection(livePathname());
+    if (did === account.did) {
+      const nextSection = section === "/appearance" ? section : "";
+      router.push(`/settings${nextSection}`);
+      return;
+    }
+    const nextSection = section === "/activity" ? section : "";
+    router.push(`${groupSettingsHref(did)}${nextSection}`);
+  };
 
   const switchTo = (target: Identity, previous: Identity | null) =>
     startTransition(async () => {
@@ -243,8 +262,11 @@ function useSwitchActingAs(account: Account) {
         return;
       }
       void queryClient.resetQueries({ queryKey: queryKeys.likesAll });
+      void queryClient.resetQueries({ queryKey: queryKeys.repostsAll });
       void queryClient.resetQueries({ queryKey: queryKeys.commentsAll });
-      if (WORKSPACE_PATH.test(livePathname())) toWorkspace(target.did);
+      const path = livePathname();
+      if (WORKSPACE_PATH.test(path)) toWorkspace(target.did);
+      else if (SETTINGS_PATH.test(path)) toSettings(target.did);
       if (!previous) {
         toast(`Switched back to ${nameOf(target)}`);
         return;
@@ -319,11 +341,8 @@ function SwitchedToast({
   );
 }
 
-// The account menu, after the staging redesign: "Act as" (you, then every
-// organization you belong to, each with a gear to its settings, then New
-// group) and "Signed in as" (your profile, another sign-in, feedback, sign out).
-
-const FEEDBACK_URL = "https://github.com/hypercerts-org/certified-app/issues/new";
+// The account menu: "Act as" (you, then every organization you belong to,
+// then New group) and "Signed in as" (another sign-in, sign out).
 
 /** "You · @handle", "Owner · @handle": the note, then the handle if there is one. */
 function rowSecondary(note: string, handle: string | null): string {
@@ -335,17 +354,14 @@ function ActAsRow({
   secondary,
   active,
   onSwitch,
-  settings,
 }: {
   identity: Identity;
   secondary: string;
   active: boolean;
   onSwitch: (target: Identity) => void;
-  /** The account's settings, or null while it has none in this app. */
-  settings: { href: string; label: string; onNavigate: () => void } | null;
 }) {
   return (
-    <li className="act-as-row">
+    <li>
       <button
         type="button"
         className="menu-row"
@@ -364,16 +380,6 @@ function ActAsRow({
         </span>
         {active && <Check size={16} aria-label="Current" />}
       </button>
-      {settings && (
-        <Link
-          href={settings.href}
-          className="act-as-settings"
-          aria-label={settings.label}
-          onClick={settings.onNavigate}
-        >
-          <Settings size={16} aria-hidden />
-        </Link>
-      )}
     </li>
   );
 }
@@ -383,13 +389,11 @@ function ActAsList({
   account,
   enabled,
   onSwitch,
-  onNavigate,
   onNewGroup,
 }: {
   account: Account;
   enabled: boolean;
   onSwitch: (target: Identity) => void;
-  onNavigate: () => void;
   onNewGroup: () => void;
 }) {
   const labelId = useId();
@@ -407,7 +411,6 @@ function ActAsList({
           secondary={rowSecondary("You", account.handle)}
           active={activeDid === account.did}
           onSwitch={onSwitch}
-          settings={{ href: "/settings", label: "Your settings", onNavigate }}
         />
         {organizations.isPending ? (
           <li className="menu-row">
@@ -427,11 +430,6 @@ function ActAsList({
               secondary={rowSecondary(organization.roleLabel, organization.handle)}
               active={activeDid === organization.did}
               onSwitch={onSwitch}
-              settings={{
-                href: groupSettingsHref(organization.did),
-                label: `${nameOf(organization)} settings`,
-                onNavigate,
-              }}
             />
           ))
         )}
@@ -460,14 +458,11 @@ function AccountMenuContent({
   onNewGroup: () => void;
 }) {
   const youId = useId();
-  // Your profile: the "Signed in as" part is about you, whoever you act as.
-  const profileHref = account.handle ? `/${account.handle}` : actorHref(account.did);
   return (
     <div className="menu-list">
       <ActAsList
         account={account}
         enabled={open}
-        onNavigate={onNavigate}
         onNewGroup={() => {
           onNavigate();
           onNewGroup();
@@ -483,12 +478,6 @@ function AccountMenuContent({
       </Eyebrow>
       <ul className="menu-list" aria-labelledby={youId}>
         <li>
-          <Link href={profileHref} className="menu-row" onClick={onNavigate}>
-            <UserRound size={16} aria-hidden />
-            View profile
-          </Link>
-        </li>
-        <li>
           {/* A new sign-in replaces this browser's session (the callback
               ends the old one), so the row says so. */}
           <SignInButton anotherAccount returnTo="/" buttonClassName="menu-row">
@@ -502,19 +491,6 @@ function AccountMenuContent({
               )}
             </span>
           </SignInButton>
-        </li>
-        <li>
-          <a
-            href={FEEDBACK_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="menu-row"
-            onClick={onNavigate}
-          >
-            <MessageSquare size={16} aria-hidden />
-            Send feedback
-            <span className="visually-hidden"> (opens in a new tab)</span>
-          </a>
         </li>
         <li>
           <SignOutForm buttonClassName="menu-row">

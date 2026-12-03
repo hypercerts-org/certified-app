@@ -79,10 +79,9 @@ async function ProjectFollow({ uri, author, path }: { uri: string; author: strin
 
 const TABS = [
   { label: "Overview", path: "" },
-  { label: "Activities", path: "/activities" },
-  { label: "Followers", path: "/followers" },
   { label: "Badges", path: "/badges" },
   { label: "Funding", path: "/funding" },
+  { label: "Comments", path: "/comments" },
 ] as const;
 
 /**
@@ -121,7 +120,7 @@ export async function ProjectRail({ params }: { params: ProjectParams }) {
   return (
     <>
       <TileSlot title="In numbers" skeleton={null}>
-        <RecordFigures uri={uri} base={base} activities={project.activityCount} />
+        <RecordFigures uri={uri} base={base} />
       </TileSlot>
       {project.locationUri && (
         <TileSlot title="Location" skeleton={null}>

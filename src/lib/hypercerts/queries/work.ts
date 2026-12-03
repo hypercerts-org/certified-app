@@ -4,6 +4,7 @@ import "server-only";
 import type { l } from "@atproto/lex";
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import { nameOf } from "@/lib/format";
 import { logError } from "@/lib/log";
 import { type RichText, richTextOf } from "@/lib/rich-text";
 import { tags } from "../cache";
@@ -22,11 +23,14 @@ import {
   toContributors,
   toProjectCard,
   toProjectDetail,
+  toReceipt,
 } from "../views";
+import { getActorCards } from "./actors";
 import {
   type ActivityView,
   type AtUri,
   api,
+  chunks,
   type Did,
   fetchActivitiesByUris,
   fetchCollectionsByUris,
@@ -394,6 +398,25 @@ export async function listOwnActivities(did: string): Promise<ActivityCard[]> {
   return (await ownActivities(did)).items;
 }
 
+async function ownProjects(did: string): Promise<{ items: ProjectCard[]; more: boolean }> {
+  "use cache";
+  publicData(tags.projects(did));
+
+  return collectPages(async (cursor) => {
+    const page = await api.call(
+      org.hypercerts.collection.listCollections,
+      { authors: [did as Did], types: ["project"], limit: 100, cursor },
+      read(),
+    );
+    return { items: page.collections.map(toProjectCard), cursor: page.cursor };
+  });
+}
+
+/** An account's own projects (newest first). */
+export async function listOwnProjects(did: string): Promise<ProjectCard[]> {
+  return (await ownProjects(did)).items;
+}
+
 /**
  * An account's projects and activities, for its workspace: every activity
  * it published, every project, and the activities other accounts published
@@ -412,7 +435,17 @@ export async function getWork(did: string): Promise<Work> {
         { authors: [did as Did], types: ["project"], limit: 100, cursor },
         read(),
       );
-      return { items: page.collections.map(toProjectCard), cursor: page.cursor };
+      const items = await Promise.all(
+        page.collections.map(async (collection) => {
+          const card = toProjectCard(collection);
+          // Locations stored as a blob (or unhydrated strong ref) need placeOf / getProjectPlace for coordinates.
+          if (card.point || (!collection.location && !collection.record.location)) return card;
+          const place = await getProjectPlace(collection.uri).catch(() => null);
+          if (!place) return card;
+          return { ...card, location: place.short ?? card.location, point: place.point };
+        }),
+      );
+      return { items, cursor: page.cursor };
     }),
   ]);
 
@@ -427,6 +460,281 @@ export async function getWork(did: string): Promise<Work> {
     activities: activities.items,
     others: await withHandlesIn(others, "author"),
     truncated: activities.more || projects.more,
+  };
+}
+
+function newestFirst(
+  a: { createdAtIso: string | null; uri: string },
+  b: { createdAtIso: string | null; uri: string },
+): number {
+  const ta = a.createdAtIso ? Date.parse(a.createdAtIso) : 0;
+  const tb = b.createdAtIso ? Date.parse(b.createdAtIso) : 0;
+  if (ta !== tb) return tb - ta;
+  return rkeyOf(b.uri).localeCompare(rkeyOf(a.uri));
+}
+
+/** Who owns a project or activity in a combined personal + groups workspace view. */
+export type WorkOwner = {
+  did: string;
+  name: string;
+  isGroup: boolean;
+};
+
+/**
+ * Combined projects and activities across an individual's personal account and
+ * all groups they belong to, plus a DID → owner map for clear personal vs group
+ * attribution. Reuses each account's cached `getWork(did)` and `getActorCards(dids)`.
+ */
+export async function getCombinedWork(
+  did: string,
+  groupDids: string[],
+): Promise<{ work: Work; owners: Record<string, WorkOwner> | null }> {
+  const uniqueGroups = [...new Set(groupDids.filter((groupDid) => groupDid !== did))];
+  const allDids = [did, ...uniqueGroups];
+  if (allDids.length === 1) {
+    return { work: await getWork(did), owners: null };
+  }
+
+  const [works, actors] = await Promise.all([
+    Promise.all(allDids.map(getWork)),
+    getActorCards(allDids),
+  ]);
+
+  const projectByUri = new Map<string, ProjectCard>();
+  const activityByUri = new Map<string, ActivityCard>();
+  const otherByUri = new Map<string, ActivityCard>();
+
+  for (const w of works) {
+    for (const project of w.projects) projectByUri.set(project.uri, project);
+    for (const activity of w.activities) activityByUri.set(activity.uri, activity);
+  }
+  for (const w of works) {
+    for (const other of w.others) {
+      if (!activityByUri.has(other.uri)) otherByUri.set(other.uri, other);
+    }
+  }
+
+  const actorByDid = new Map(actors.map((actor) => [actor.did, actor]));
+  const selfActor = actorByDid.get(did);
+  const owners: Record<string, WorkOwner> = {
+    [did]: {
+      did,
+      name: selfActor ? nameOf(selfActor) : "You",
+      isGroup: false,
+    },
+  };
+  for (const groupDid of uniqueGroups) {
+    const actor = actorByDid.get(groupDid);
+    owners[groupDid] = {
+      did: groupDid,
+      name: actor ? nameOf(actor) : groupDid,
+      isGroup: true,
+    };
+  }
+
+  return {
+    work: {
+      projects: [...projectByUri.values()].sort(newestFirst),
+      activities: [...activityByUri.values()].sort(newestFirst),
+      others: [...otherByUri.values()],
+      truncated: works.some((w) => w.truncated),
+    },
+    owners,
+  };
+}
+
+/** How an account (or one of its groups) relates to a project on Workspace → Projects. */
+export type ProjectRole = "created" | "funded";
+
+/** One project in a workspace's Projects portfolio, with role and personal/group involvement. */
+export type WorkspaceProjectEntry = {
+  project: ProjectCard;
+  /** Who created/owns the project (resolved for personal, groups, and third-party authors). */
+  owner: WorkOwner | null;
+  /** Activities belonging to this project (used to compute its timeframe). */
+  activities: ActivityCard[];
+  /** For each role, whether the personal account and/or a group has that role on this project. */
+  involvement: Record<ProjectRole, { personal: boolean; group: boolean }>;
+};
+
+async function hydrateProjectCard(
+  collection: Parameters<typeof toProjectCard>[0],
+): Promise<ProjectCard> {
+  const card = toProjectCard(collection);
+  if (card.point || (!collection.location && !collection.record.location)) return card;
+  const place = await getProjectPlace(collection.uri).catch(() => null);
+  if (!place) return card;
+  return { ...card, location: place.short ?? card.location, point: place.point };
+}
+
+async function fetchProjectsForItemUris(uris: string[]): Promise<ProjectCard[]> {
+  if (uris.length === 0) return [];
+  const batches = chunks(uris, 50);
+  const pages = await Promise.all(
+    batches.map((batch) =>
+      api.call(
+        org.hypercerts.collection.listCollections,
+        { itemUris: batch as AtUri[], types: ["project"], limit: 100 },
+        read(),
+      ),
+    ),
+  );
+  const byUri = new Map<string, Parameters<typeof toProjectCard>[0]>();
+  for (const page of pages) {
+    for (const collection of page.collections) byUri.set(collection.uri, collection);
+  }
+  return Promise.all([...byUri.values()].map(hydrateProjectCard));
+}
+
+async function getFundedProjects(did: string): Promise<ProjectCard[]> {
+  "use cache";
+  publicData(tags.projects(did));
+  cacheTag(tags.funding(did));
+
+  const receipts = await api
+    .call(org.hypercerts.funding.listReceipts, { from: [did], limit: 100 }, read())
+    .then((page) => page.receipts)
+    .catch(() => []);
+
+  const receiptTargets = [
+    ...new Set(receipts.map((r) => toReceipt(r).forUri).filter((u): u is string => Boolean(u))),
+  ];
+  const fundedProjectUris = receiptTargets.filter(
+    (uri) => collectionOf(uri) === "org.hypercerts.collection",
+  );
+  const fundedActivityUris = receiptTargets.filter(
+    (uri) => collectionOf(uri) === "org.hypercerts.claim.activity",
+  );
+
+  const [fundedDirectViews, fundedViaActivities] = await Promise.all([
+    fundedProjectUris.length > 0 ? fetchCollectionsByUris(fundedProjectUris) : Promise.resolve([]),
+    fetchProjectsForItemUris(fundedActivityUris),
+  ]);
+
+  const fundedDirect = await Promise.all(
+    fundedDirectViews.filter((view) => view.record.type === "project").map(hydrateProjectCard),
+  );
+  const fundedMap = new Map<string, ProjectCard>();
+  for (const p of fundedDirect) fundedMap.set(p.uri, p);
+  for (const p of fundedViaActivities) fundedMap.set(p.uri, p);
+
+  return [...fundedMap.values()];
+}
+
+/**
+ * Full project portfolio for Workspace → Projects: projects created by `did`
+ * (and any `groupDids` on a personal workspace), plus projects funded by those
+ * accounts, with activity dates and owner info resolved.
+ */
+export async function getWorkspaceProjects(
+  did: string,
+  groupDids: string[],
+): Promise<{
+  entries: WorkspaceProjectEntry[];
+  hasGroups: boolean;
+  truncated: boolean;
+}> {
+  const uniqueGroups = [...new Set(groupDids.filter((groupDid) => groupDid !== did))];
+  const allDids = [did, ...uniqueGroups];
+  const hasGroups = uniqueGroups.length > 0;
+
+  const [works, fundedList] = await Promise.all([
+    Promise.all(allDids.map(getWork)),
+    Promise.all(allDids.map(getFundedProjects)),
+  ]);
+
+  const emptyInvolvement = (): Record<ProjectRole, { personal: boolean; group: boolean }> => ({
+    created: { personal: false, group: false },
+    funded: { personal: false, group: false },
+  });
+
+  const projectByUri = new Map<string, ProjectCard>();
+  const involvementByUri = new Map<
+    string,
+    Record<ProjectRole, { personal: boolean; group: boolean }>
+  >();
+
+  const record = (project: ProjectCard, role: ProjectRole, isPersonal: boolean) => {
+    if (!projectByUri.has(project.uri)) projectByUri.set(project.uri, project);
+    const inv = involvementByUri.get(project.uri) ?? emptyInvolvement();
+    if (isPersonal) inv[role].personal = true;
+    else inv[role].group = true;
+    involvementByUri.set(project.uri, inv);
+  };
+
+  allDids.forEach((accountDid, index) => {
+    const isPersonal = accountDid === did;
+    const work = works[index];
+    const funded = fundedList[index];
+    for (const p of work.projects) record(p, "created", isPersonal);
+    for (const p of funded) record(p, "funded", isPersonal);
+  });
+
+  // Collect already-loaded activities and fetch any missing ones for related projects
+  // so every project gets its true activity-derived period.
+  const activityByUri = new Map<string, ActivityCard>();
+  for (const work of works) {
+    for (const a of work.activities) activityByUri.set(a.uri, a);
+    for (const a of work.others) {
+      if (!activityByUri.has(a.uri)) activityByUri.set(a.uri, a);
+    }
+  }
+  const missingActivityUris = [
+    ...new Set(
+      [...projectByUri.values()]
+        .flatMap((p) => p.activityUris)
+        .filter((uri) => !activityByUri.has(uri)),
+    ),
+  ];
+  if (missingActivityUris.length > 0) {
+    const extra = await fetchActivitiesByUris(missingActivityUris).catch(() => []);
+    for (const view of extra) {
+      const card = toActivityCard(view);
+      activityByUri.set(card.uri, card);
+    }
+  }
+
+  // Resolve owner display names for personal, group, and third-party project authors.
+  const authorDids = [
+    ...new Set([...allDids, ...[...projectByUri.values()].map((p) => p.authorDid)]),
+  ];
+  const actors = authorDids.length > 0 ? await getActorCards(authorDids).catch(() => []) : [];
+  const actorByDid = new Map(actors.map((a) => [a.did, a]));
+  const groupSet = new Set(uniqueGroups);
+
+  const ownerFor = (authorDid: string): WorkOwner | null => {
+    const actor = actorByDid.get(authorDid);
+    if (authorDid === did) {
+      return hasGroups
+        ? { did: authorDid, name: actor ? nameOf(actor) : "You", isGroup: false }
+        : null;
+    }
+    if (groupSet.has(authorDid)) {
+      return { did: authorDid, name: actor ? nameOf(actor) : authorDid, isGroup: true };
+    }
+    return {
+      did: authorDid,
+      name: actor ? nameOf(actor) : authorDid,
+      isGroup: actor ? actor.isOrganization : true,
+    };
+  };
+
+  const entries: WorkspaceProjectEntry[] = [...projectByUri.values()]
+    .sort(newestFirst)
+    .map((project) => ({
+      project,
+      owner: ownerFor(project.authorDid),
+      activities: project.activityUris.flatMap((uri) => {
+        const act = activityByUri.get(uri);
+        return act ? [act] : [];
+      }),
+      involvement: involvementByUri.get(project.uri) ?? emptyInvolvement(),
+    }));
+
+  return {
+    entries,
+    hasGroups,
+    truncated: works.some((w) => w.truncated),
   };
 }
 

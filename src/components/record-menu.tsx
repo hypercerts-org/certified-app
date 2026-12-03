@@ -21,6 +21,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { LikeButton } from "@/components/like-button";
 import { copyToClipboard, ShareButton } from "@/components/profile-actions";
+import { RepostButton } from "@/components/repost-button";
 import { deleteActivity } from "@/lib/hypercerts/activity-actions";
 import { deleteProject } from "@/lib/hypercerts/project-actions";
 import type { ListKind } from "@/lib/lists";
@@ -44,6 +45,8 @@ export function RecordMenu({
   actor,
   likeCount = 0,
   likeUri = null,
+  repostCount = 0,
+  repostUri = null,
   editHref,
   postUpdateRepo = null,
   consequence,
@@ -64,6 +67,10 @@ export function RecordMenu({
   likeCount?: number;
   /** Acting account's like record AT-URI if already liked, else null. */
   likeUri?: string | null;
+  /** Indexed number of reposts on this record. */
+  repostCount?: number;
+  /** Acting account's repost record AT-URI if already reposted, else null. */
+  repostUri?: string | null;
   /** Its edit form when the viewer may edit it, else null. */
   editHref: string | null;
   /** Repository DID when the viewer may post updates on this record, else null. */
@@ -111,6 +118,14 @@ export function RecordMenu({
         actor={actor}
         initialCount={likeCount}
         initialLikeUri={likeUri}
+        variant="header"
+      />
+      <RepostButton
+        subject={uri}
+        path={path}
+        actor={actor}
+        initialCount={repostCount}
+        initialRepostUri={repostUri}
         variant="header"
       />
       <ShareButton path={path} title={title} what={shareWhat} />

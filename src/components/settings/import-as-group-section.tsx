@@ -6,29 +6,19 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/action-dialogs";
-import { NewGroupDialog } from "@/components/group-dialogs";
 import { queryKeys } from "@/lib/query-keys";
 import { groupSettingsHref } from "@/lib/routes";
 import { promotePersonalAccountToGroup } from "@/lib/settings/group-import-action";
-import { SettingsAction, SettingsFormActions, SettingsGroup, SettingsRow } from "./settings-frame";
+import { SettingsAction, SettingsFormActions, SettingsRow } from "./settings-frame";
 import { UnlockFields, useUnlockSession } from "./unlock-session";
 
 /**
- * Create a new group alongside your personal account, or promote the signed-in
- * account into a CGS group (`app.certified.group.import`).
+ * Promote the signed-in personal account into a CGS group (`app.certified.group.import`),
+ * shown as a row inside Settings → Account.
  */
-export function ImportAsGroupSection({
-  did,
-  handle,
-  pdsDomain,
-}: {
-  did: string;
-  handle: string | null;
-  pdsDomain: string;
-}) {
+export function TurnAccountIntoGroupRow({ did, handle }: { did: string; handle: string | null }) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [newGroupOpen, setNewGroupOpen] = useState(false);
   const [converting, setConverting] = useState(false);
   const [asking, setAsking] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
@@ -54,77 +44,65 @@ export function ImportAsGroupSection({
 
   return (
     <>
-      <SettingsGroup title="Groups">
-        <SettingsRow
-          label="Create a new group"
-          description="Keep this as your personal account and start a shared group alongside it."
-          actions={<SettingsAction onClick={() => setNewGroupOpen(true)}>Create</SettingsAction>}
-        >
-          <Text size="body-sm" tone="muted">
-            You start as the group&apos;s owner and can invite teammates.
-          </Text>
-        </SettingsRow>
-
-        <SettingsRow
-          label="Turn this account into a group"
-          description={
-            <>
-              Convert <strong>{accountLabel}</strong> into a group so several people can manage it.
-              Its handle and records stay, and you can turn it back later.
-            </>
-          }
-          actions={
-            converting ? null : (
-              <SettingsAction
-                onClick={() => {
-                  setPromotedError(null);
-                  setConverting(true);
-                }}
-              >
-                Convert
-              </SettingsAction>
-            )
-          }
-        >
-          {converting ? (
-            <form
-              className="settings-form"
-              noValidate
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!unlock.canSubmit) return;
-                if (confirmed) void unlock.submit();
-                else setAsking(true);
+      <SettingsRow
+        label="Turn this account into a group"
+        description={
+          <>
+            Convert <strong>{accountLabel}</strong> into a group so several people can manage it.
+            Its handle and records stay, and you can turn it back later.
+          </>
+        }
+        actions={
+          converting ? null : (
+            <SettingsAction
+              onClick={() => {
+                setPromotedError(null);
+                setConverting(true);
               }}
             >
-              <UnlockFields
-                state={unlock}
-                intro="Enter your account password to confirm. It's used once to authorize the group service and is never stored."
-              />
-              {promotedError && !unlock.error && (
-                <Banner tone="danger" role="alert">
-                  {promotedError}
-                </Banner>
-              )}
-              <SettingsFormActions
-                saveLabel="Turn into a group"
-                saving={unlock.submitting}
-                saveDisabled={!unlock.canSubmit}
-                onCancel={() => {
-                  unlock.reset();
-                  setConverting(false);
-                  setConfirmed(false);
-                  setPromotedError(null);
-                }}
-              />
-            </form>
-          ) : (
-            <Text size="body-sm" tone="muted">
-              Personal account
-            </Text>
-          )}
-        </SettingsRow>
-      </SettingsGroup>
+              Convert
+            </SettingsAction>
+          )
+        }
+      >
+        {converting ? (
+          <form
+            className="settings-form"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!unlock.canSubmit) return;
+              if (confirmed) void unlock.submit();
+              else setAsking(true);
+            }}
+          >
+            <UnlockFields
+              state={unlock}
+              intro="Enter your account password to confirm. It's used once to authorize the group service and is never stored."
+            />
+            {promotedError && !unlock.error && (
+              <Banner tone="danger" role="alert">
+                {promotedError}
+              </Banner>
+            )}
+            <SettingsFormActions
+              saveLabel="Turn into a group"
+              saving={unlock.submitting}
+              saveDisabled={!unlock.canSubmit}
+              onCancel={() => {
+                unlock.reset();
+                setConverting(false);
+                setConfirmed(false);
+                setPromotedError(null);
+              }}
+            />
+          </form>
+        ) : (
+          <Text size="body-sm" tone="muted">
+            Personal account
+          </Text>
+        )}
+      </SettingsRow>
 
       <ConfirmDialog
         open={asking}
@@ -144,8 +122,6 @@ export function ImportAsGroupSection({
           account any time from its settings.
         </Text>
       </ConfirmDialog>
-
-      <NewGroupDialog pdsDomain={pdsDomain} open={newGroupOpen} onOpenChange={setNewGroupOpen} />
     </>
   );
 }

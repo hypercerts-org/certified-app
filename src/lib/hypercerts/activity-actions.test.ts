@@ -9,6 +9,7 @@ const mocks = {
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   mayPublish: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
   createActivity: vi.fn(),
+  addActivityToProject: vi.fn(),
   uploadBlob: vi.fn(),
   createLocation: vi.fn(),
   activityIndexed: vi.fn(),
@@ -64,6 +65,13 @@ vi.mock("@hypercerts-org/sdk/blob", () => ({
 vi.mock("@hypercerts-org/sdk/location", () => ({
   createLocation: (...args: unknown[]) => mocks.createLocation(...args),
 }));
+vi.mock("@hypercerts-org/sdk/project", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@hypercerts-org/sdk/project")>();
+  return {
+    ...actual,
+    addActivityToProject: (...args: unknown[]) => mocks.addActivityToProject(...args),
+  };
+});
 
 const { WriteError } = await import("@/lib/hypercerts/writes");
 const { deleteActivity, publishActivity, updateActivity } = await import("./activity-actions");
@@ -150,6 +158,41 @@ describe("publishActivity", () => {
     ]);
   });
 
+  it("attaches a new activity to the chosen project atomically and rejects foreign project URIs", async () => {
+    const projectUri = `at://${ORG}/org.hypercerts.collection/proj1`;
+    mocks.addActivityToProject.mockResolvedValueOnce({
+      uri: projectUri,
+      cid: "bafyproj2",
+      activity: { uri: `at://${ORG}/org.hypercerts.claim.activity/act2`, cid: "bafyact2" },
+    });
+
+    const foreign = await publishActivity(
+      ORG,
+      baseDraft({ projectUri: `at://${ALICE}/org.hypercerts.collection/proj1` }),
+    );
+    expect(foreign.ok).toBe(false);
+    if (!foreign.ok) expect(foreign.fields?.projectUri).toBeDefined();
+    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
+
+    const res = await publishActivity(ORG, baseDraft({ projectUri }));
+    expect(res).toEqual({
+      ok: true,
+      href: `/${ORG}/activity/act2`,
+      indexed: true,
+    });
+    expect(mocks.createActivity).not.toHaveBeenCalled();
+    expect(mocks.addActivityToProject).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        project: { uri: projectUri },
+        activity: expect.objectContaining({ title: "Tree planting" }),
+      }),
+      { repo: ORG },
+    );
+    expect(mocks.updateTag).toHaveBeenCalledWith(`project:${projectUri}`);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`projects:${ORG}`);
+  });
+
   it("returns field error for unresolvable contributor handle and maps forbidden/unknown failures", async () => {
     mocks.getDid.mockResolvedValueOnce(null);
     const missing = await publishActivity(
@@ -221,7 +264,7 @@ describe("updateActivity & deleteActivity", () => {
     const res = await deleteActivity(ORG, "act1");
     expect(res).toEqual({
       ok: true,
-      href: `/${ORG}/workspace/projects/activities`,
+      href: `/${ORG}/workspace/projects`,
       indexed: true,
     });
     expect(mocks.deleteActivityRecord).toHaveBeenCalledWith({ did: ORG }, "act1");

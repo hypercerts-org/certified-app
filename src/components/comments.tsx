@@ -42,8 +42,8 @@ import { formatCount } from "@/lib/format";
 import * as commentActions from "@/lib/hypercerts/comment-actions";
 import type { Page } from "@/lib/hypercerts/views";
 import {
-  chunkNewSubjects,
   type CommentsBatchResponse,
+  chunkNewSubjects,
   commentsBatchQuery,
   commentThreadQuery,
   queryKeys,
@@ -174,10 +174,11 @@ export function PostCommentButton({ subject }: { subject: string }) {
       className="post-like-button"
       aria-expanded={open}
       aria-label={countText ? `${label} (${countText})` : label}
+      title={label}
       onClick={() => ctx?.toggle(subject)}
     >
       <MessageCircle size={15} strokeWidth={1.75} aria-hidden />
-      <span>{countText ?? "Comment"}</span>
+      {countText && <span>{countText}</span>}
     </button>
   );
 }

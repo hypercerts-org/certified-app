@@ -3,7 +3,12 @@
 // it (the account itself, or an organization's admins and owners).
 import { RecordMenu } from "@/components/record-menu";
 import { getActingAs } from "@/lib/acting-as";
-import { getActorLikesForSubjects, getLikeCounts } from "@/lib/hypercerts/queries";
+import {
+  getActorLikesForSubjects,
+  getActorRepostsForSubjects,
+  getLikeCounts,
+  getRepostCounts,
+} from "@/lib/hypercerts/queries";
 import type { ListKind } from "@/lib/lists";
 import { mayEditAccount, mayPublishForAccount } from "@/lib/memberships";
 import { workspaceHref } from "@/lib/routes";
@@ -70,13 +75,19 @@ export async function RecordActions({
   const actorLikesPromise = actorPromise.then((a) =>
     a ? getActorLikesForSubjects(a, [uri]) : ({} as Record<string, string | null>),
   );
-  const [actor, canEdit, canPostUpdate, counts, actorLikes] = await Promise.all([
-    actorPromise,
-    mayEditAccount(did),
-    mayPublishForAccount(did),
-    getLikeCounts([uri]),
-    actorLikesPromise,
-  ]);
+  const actorRepostsPromise = actorPromise.then((a) =>
+    a ? getActorRepostsForSubjects(a, [uri]) : ({} as Record<string, string | null>),
+  );
+  const [actor, canEdit, canPostUpdate, counts, repostCounts, actorLikes, actorReposts] =
+    await Promise.all([
+      actorPromise,
+      mayEditAccount(did),
+      mayPublishForAccount(did),
+      getLikeCounts([uri]),
+      getRepostCounts([uri]),
+      actorLikesPromise,
+      actorRepostsPromise,
+    ]);
   return (
     <RecordMenu
       uri={uri}
@@ -87,6 +98,8 @@ export async function RecordActions({
       actor={actor}
       likeCount={counts[uri] ?? 0}
       likeUri={actorLikes[uri] ?? null}
+      repostCount={repostCounts[uri] ?? 0}
+      repostUri={actorReposts[uri] ?? null}
       editHref={canEdit ? `${workspaceHref(did)}/projects/${kind.form}/${rkey}` : null}
       postUpdateRepo={canPostUpdate ? did : null}
       consequence={kind.consequence}

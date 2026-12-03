@@ -14,7 +14,7 @@ import { SettingsAction, SettingsFormActions, SettingsRow } from "./settings-fra
  */
 export function PasswordResetRow({
   email,
-  description = "Your account's own password. Keep it to yourself: give other apps an app password instead.",
+  description = "Lets you sign in to other AT Protocol apps, like Bluesky, with your handle.",
   actionLabel = "Edit",
   emailLabel = "Account email",
   emailDescription = "Enter the email on your PDS account.",

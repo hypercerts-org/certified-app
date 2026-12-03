@@ -9,6 +9,7 @@ import type { l } from "@atproto/lex";
 import { createActivity } from "@hypercerts-org/sdk/activity";
 import { uploadBlob } from "@hypercerts-org/sdk/blob";
 import { createLocation } from "@hypercerts-org/sdk/location";
+import { addActivityToProject } from "@hypercerts-org/sdk/project";
 import { updateTag } from "next/cache";
 import {
   checkField,
@@ -37,7 +38,7 @@ import { detectImageMime } from "@/lib/image-mime";
 import { type LocationChoice, locationProblem, newLocationRecord } from "@/lib/location-choice";
 import { logError } from "@/lib/log";
 import { activityHref, workspaceHref } from "@/lib/routes";
-import { isDid, isRkey } from "@/lib/validate";
+import { isAtUri, isDid, isRkey } from "@/lib/validate";
 
 export type ContributorDraft = { identity: string; role: string; share: string };
 
@@ -54,6 +55,8 @@ export type ActivityDraft = {
   image: ImageChoice;
   /** Where the work happened: one of the account's places, or a new one; or none. */
   location: LocationChoice | null;
+  /** Optional URI of an existing project owned by `repo` to add this new activity to. */
+  projectUri?: string;
 };
 
 /** `fields`: messages for the fields at fault, by the form's field names. */
@@ -146,6 +149,13 @@ function problems(
   });
   add("location", locationProblem(draft.location, repo));
   add("image", imageProblem(draft.image, image));
+  const projectUri = draft.projectUri?.trim() ?? "";
+  if (projectUri) {
+    const ownProject = `at://${repo}/org.hypercerts.collection/`;
+    if (!isAtUri(projectUri) || !projectUri.startsWith(ownProject)) {
+      add("projectUri", "Choose one of this account's projects.");
+    }
+  }
   return fields;
 }
 
@@ -156,6 +166,7 @@ function wellFormed(draft: unknown): draft is ActivityDraft {
     [d.title, d.shortDescription, d.description, d.startDate, d.endDate, d.workScope].every(
       isText,
     ) &&
+    (d.projectUri === undefined || isText(d.projectUri)) &&
     Array.isArray(d.contributors) &&
     d.contributors.length <= 100 &&
     d.contributors.every((c) => c && isText(c.identity) && isText(c.role) && isText(c.share)) &&
@@ -197,35 +208,48 @@ export async function publishActivity(
       ...(share && { weight: share }),
     }));
 
-    const created = await createActivity(
-      await sdkContext(session),
-      {
-        title: draft.title.trim(),
-        shortDescription: draft.shortDescription.trim(),
-        description: text(draft.description),
-        workScope: text(draft.workScope),
-        startDate: date(draft.startDate),
-        endDate: date(draft.endDate),
-        image: draft.image instanceof Blob ? draft.image : undefined,
-        contributors: contributors.length > 0 ? contributors : undefined,
-        locations: !draft.location
-          ? undefined
-          : [
-              draft.location.kind === "saved"
-                ? { uri: draft.location.uri }
-                : newLocationRecord(draft.location),
-            ],
-      },
-      writeTo(session, repo),
-    );
+    const activityInput = {
+      title: draft.title.trim(),
+      shortDescription: draft.shortDescription.trim(),
+      description: text(draft.description),
+      workScope: text(draft.workScope),
+      startDate: date(draft.startDate),
+      endDate: date(draft.endDate),
+      image: draft.image instanceof Blob ? draft.image : undefined,
+      contributors: contributors.length > 0 ? contributors : undefined,
+      locations: !draft.location
+        ? undefined
+        : [
+            draft.location.kind === "saved"
+              ? { uri: draft.location.uri }
+              : newLocationRecord(draft.location),
+          ],
+    };
 
-    const indexed = await waitForIndex(() => activityIndexed(created.uri));
-    // The account's activities, its profile feed, and Explore's lists.
+    const projectUri = draft.projectUri?.trim() ?? "";
+    const ctx = await sdkContext(session);
+    const writeOptions = writeTo(session, repo);
+    const createdUri = projectUri
+      ? (
+          await addActivityToProject(
+            ctx,
+            { project: { uri: projectUri }, activity: activityInput },
+            writeOptions,
+          )
+        ).activity.uri
+      : (await createActivity(ctx, activityInput, writeOptions)).uri;
+
+    const indexed = await waitForIndex(() => activityIndexed(createdUri));
+    // The account's activities, its profile feed, Explore's lists, and the target project if chosen.
     updateTag(tags.activities(repo));
     updateTag(tags.feed(repo));
     updateTag(tags.explore());
+    if (projectUri) {
+      updateTag(tags.project(projectUri));
+      updateTag(tags.projects(repo));
+    }
     if (draft.location?.kind === "new") updateTag(tags.locations(repo));
-    return { ok: true, href: activityHref(created.uri), indexed };
+    return { ok: true, href: activityHref(createdUri), indexed };
   } catch (err) {
     return fail(writeFailure(err, "publish activity"));
   }
@@ -385,7 +409,7 @@ export async function deleteActivity(repo: string, rkey: string): Promise<Delete
     updateTag(tags.context(uri));
     updateTag(tags.likes(uri));
     for (const proj of containingProjects) updateTag(tags.project(proj.uri));
-    return { ok: true, href: `${workspaceHref(repo)}/projects/activities`, indexed };
+    return { ok: true, href: `${workspaceHref(repo)}/projects`, indexed };
   } catch (err) {
     if (err instanceof WriteError) {
       return {

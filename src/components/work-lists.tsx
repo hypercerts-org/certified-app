@@ -1,93 +1,67 @@
-// Workspace → Projects and activities: the section's two tabs, as lists of
-// the same rows the rest of the app uses (records.tsx), each row opening its
-// record's page, where its menu edits it. Projects say how many activities
-// they hold; activities say which projects they are in. The section's action
-// is the tab's own: New project, or New activity (new-work-button).
+// Workspace → Projects: builds the project portfolio (Created, Contributed,
+// Funded) with derived activity timeframes for Gallery, List, and Map views.
 
-import { Folder, SquareCheckBig } from "lucide-react";
-import { Empty } from "@/components/empty";
-import { ActivityRow, ProjectRow, RecordRowSkeleton } from "@/components/records";
-import type { ActivityCard, ProjectCard } from "@/lib/hypercerts/views";
+import { Skeleton } from "@hypercerts-org/ui-react";
+import { skeletonSlots } from "@/components/cards";
+import { type ProjectLane, WorkProjectsView } from "@/components/work-projects-view";
+import type { WorkspaceProjectEntry } from "@/lib/hypercerts/queries";
+import { projectTimeframe } from "@/lib/hypercerts/views";
 
-/** The account's projects, newest first. */
-export function WorkProjects({ projects, note }: { projects: ProjectCard[]; note: string | null }) {
-  if (projects.length === 0) {
-    return (
-      <Empty
-        icon={Folder}
-        title="No projects yet"
-        description="A project groups activities, like a folder, to show how they fit together."
-      />
-    );
-  }
-  return (
-    <>
-      <ul className="list-items divided">
-        {projects.map((project) => (
-          <li key={project.uri} className="list-item">
-            <ProjectRow project={project} />
-          </li>
-        ))}
-      </ul>
-      {note && <p className="work-note">{note}</p>}
-    </>
-  );
-}
-
-/** An activity with the titles of the projects it is in. */
-export type WorkActivity = { activity: ActivityCard; projects: string[] };
-
-/** "In Forest", "In Forest and 2 more". */
-function inProjects([first, ...rest]: string[]) {
-  if (!first) return null;
-  return (
-    <span className="work-in" dir="auto">
-      In {first}
-      {rest.length > 0 && ` and ${rest.length} more`}
-    </span>
-  );
-}
-
-/** The account's activities, newest first. */
-export function WorkActivities({
-  activities,
-  note,
+/** Builds the project items for `WorkProjectsView` (Gallery, List, or Map). */
+export function WorkLanes({
+  did,
+  entries,
+  hasGroups,
+  truncated,
+  mode = "workspace",
 }: {
-  activities: WorkActivity[];
-  note: string | null;
+  did: string;
+  entries: readonly WorkspaceProjectEntry[];
+  hasGroups: boolean;
+  truncated: boolean;
+  mode?: "workspace" | "profile";
 }) {
-  if (activities.length === 0) {
-    return (
-      <Empty
-        icon={SquareCheckBig}
-        title="No activities yet"
-        description="An activity records a piece of work: what was done, by whom, when and where."
-      />
-    );
-  }
+  const lanes: ProjectLane[] = entries.map(({ project, owner, activities, involvement }) => {
+    const timeframe = projectTimeframe(activities);
+    const createdMs = project.createdAtIso ? Date.parse(project.createdAtIso) : Number.NaN;
+    const fallbackMs = Number.isNaN(createdMs) ? null : createdMs;
+    return {
+      project,
+      owner,
+      involvement,
+      period: timeframe.label,
+      periodStartMs: timeframe.startMs ?? fallbackMs,
+      periodEndMs: timeframe.endMs ?? fallbackMs,
+    };
+  });
+
   return (
-    <>
-      <ul className="list-items divided">
-        {activities.map(({ activity, projects }) => (
-          <li key={activity.uri} className="list-item">
-            <ActivityRow activity={activity} end={inProjects(projects)} />
-          </li>
-        ))}
-      </ul>
-      {note && <p className="work-note">{note}</p>}
-    </>
+    <WorkProjectsView
+      did={did}
+      lanes={lanes}
+      hasGroups={hasGroups}
+      truncatedNote={truncated ? "Showing the first 500 projects." : null}
+      mode={mode}
+    />
   );
 }
 
-/** A tab's list on its way: rows shaped like the ones coming. */
-export function WorkListSkeleton() {
+/** Gallery card skeletons while projects load. */
+export function WorkLanesSkeleton() {
   return (
-    <div className="list-items divided" aria-hidden>
-      {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="list-item">
-          <RecordRowSkeleton />
-        </div>
-      ))}
+    <div className="work-lanes" aria-hidden>
+      <div className="work-gallery-grid">
+        {skeletonSlots(6).map((slot) => (
+          <div key={slot} className="work-gallery-card">
+            <div className="work-gallery-cover">
+              <Skeleton variant="box" className="work-gallery-cover-skeleton" />
+            </div>
+            <div className="work-gallery-body">
+              <Skeleton variant="text" lines={2} />
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

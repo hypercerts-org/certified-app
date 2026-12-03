@@ -7,6 +7,7 @@ import {
   Checkbox,
   ResponsiveDialog,
   SearchInput,
+  Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
 import { Users } from "lucide-react";
@@ -22,7 +23,7 @@ import {
   importBlueskyFollows,
 } from "@/lib/settings/bluesky-sync-actions";
 import type { SocialGraphComparison } from "@/lib/settings/types";
-import { SettingsAction, SettingsGroup, SettingsRow, SettingsRowsSkeleton } from "./settings-frame";
+import { SettingsAction, SettingsRow } from "./settings-frame";
 
 // Must match MAX_SYNC_BATCH in src/lib/settings/bluesky-sync-actions.ts so no DIDs are truncated.
 const CHUNK_SIZE = 25;
@@ -37,7 +38,7 @@ type Direction = "import" | "export";
 export function BlueskySyncSection({
   repoDid,
   allowExport,
-  description = "Your follows on Certified and on Bluesky are kept apart. Choose which accounts to sync before anything changes.",
+  description = "Your follows on Certified and on Bluesky are kept apart. You can sync them here.",
 }: {
   repoDid: string;
   allowExport: boolean;
@@ -151,7 +152,7 @@ export function BlueskySyncSection({
           : exportCertifiedFollowsToBluesky(batch)
         ).catch(() => ({
           ok: false as const,
-          message: "We couldn't confirm whether this batch synced. Refresh to check.",
+          message: "We couldn't confirm whether this batch synced. Reload to check.",
         }));
         if (!res.ok) {
           failed += batch.length;
@@ -176,19 +177,23 @@ export function BlueskySyncSection({
   };
 
   if (loading && !data) {
-    return <SettingsRowsSkeleton rows={2} />;
+    return (
+      <SettingsRow id="social-graph" label="Sync follow graphs" description={description}>
+        <Skeleton variant="text" lines={2} />
+      </SettingsRow>
+    );
   }
 
   if (error && !data) {
     return (
-      <SettingsGroup title="Sync with Bluesky" description={description}>
-        <SettingsRow
-          label="Comparison"
-          actions={<SettingsAction onClick={() => void load()}>Try again</SettingsAction>}
-        >
-          <Banner tone="danger">{error}</Banner>
-        </SettingsRow>
-      </SettingsGroup>
+      <SettingsRow
+        id="social-graph"
+        label="Sync follow graphs"
+        description={description}
+        actions={<SettingsAction onClick={() => void load()}>Try again</SettingsAction>}
+      >
+        <Banner tone="danger">{error}</Banner>
+      </SettingsRow>
     );
   }
 
@@ -200,87 +205,52 @@ export function BlueskySyncSection({
 
   return (
     <>
-      <SettingsGroup
-        title="Sync with Bluesky"
-        description={description}
-        action={
-          <SettingsAction tone="muted" disabled={loading} onClick={() => void load()}>
-            Refresh
-          </SettingsAction>
-        }
-      >
-        <SettingsRow
-          label="Follow graphs"
-          description="Comparing records on your personal data server."
-        >
-          <StatRow
-            label="Follow counts"
-            stats={[
-              { label: "Certified follows", value: data.certifiedCount },
-              { label: "Bluesky follows", value: data.blueskyCount },
-              { label: "In both", value: data.inBothCount },
-            ]}
-          />
-          {truncatedImport && (
-            <Banner tone="warning">
-              One of your follow lists has more than 10,000 accounts, so automatic diffing is paused
-              to avoid creating duplicate follows.
-            </Banner>
-          )}
-          {inSync && !truncatedImport && (
-            <Text size="body-sm" tone="muted">
-              Certified and Bluesky follow graphs are in sync.
-            </Text>
-          )}
-        </SettingsRow>
-
-        <SettingsRow
-          label="Bluesky → Certified"
-          description="Bring accounts you follow on Bluesky into your Certified feed."
-          actions={
-            <SettingsAction
-              disabled={truncatedImport || data.onlyBluesky.length === 0}
-              onClick={() => openModal("import")}
-            >
-              Import
-            </SettingsAction>
-          }
-        >
-          <Text size="body-sm" tone={data.onlyBluesky.length > 0 ? "ink" : "muted"}>
-            {data.onlyBluesky.length === 0
-              ? "Nothing new to import"
-              : `${data.onlyBluesky.length} ${data.onlyBluesky.length === 1 ? "account" : "accounts"} only on Bluesky`}
-          </Text>
-        </SettingsRow>
-
-        {allowExport && (
-          <SettingsRow
-            label="Certified → Bluesky"
-            description="Follow on Bluesky the accounts you currently follow on Certified."
-            actions={
-              <SettingsAction
-                disabled={truncatedExport || data.onlyCertified.length === 0}
-                onClick={() => openModal("export")}
-              >
-                Follow on Bluesky
-              </SettingsAction>
-            }
-          >
-            <Text size="body-sm" tone={data.onlyCertified.length > 0 ? "ink" : "muted"}>
-              {data.onlyCertified.length === 0
-                ? "Nothing new to export"
-                : `${data.onlyCertified.length} ${data.onlyCertified.length === 1 ? "account" : "accounts"} only on Certified`}
-            </Text>
-          </SettingsRow>
+      <SettingsRow id="social-graph" label="Sync follow graphs" description={description}>
+        <StatRow
+          label="Follow counts"
+          stats={[
+            { label: "Followed on both", value: data.inBothCount },
+            { label: "Only on Certified", value: data.onlyCertified.length },
+            { label: "Only on Bluesky", value: data.onlyBluesky.length },
+          ]}
+        />
+        {truncatedImport && (
+          <Banner tone="warning">
+            One of your follow lists has more than 10,000 accounts, so automatic diffing is paused
+            to avoid creating duplicate follows.
+          </Banner>
         )}
-      </SettingsGroup>
+        {inSync && !truncatedImport && (
+          <Text size="body-sm" tone="muted">
+            Certified and Bluesky follow graphs are in sync.
+          </Text>
+        )}
+        <div className="settings-sync-actions">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={truncatedImport || data.onlyBluesky.length === 0}
+            onClick={() => openModal("import")}
+          >
+            Import from Bluesky
+          </Button>
+          {allowExport && (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={truncatedExport || data.onlyCertified.length === 0}
+              onClick={() => openModal("export")}
+            >
+              Sync to Bluesky
+            </Button>
+          )}
+        </div>
+      </SettingsRow>
 
       <ResponsiveDialog
         open={direction !== null}
         onClose={closeModal}
-        title={
-          direction === "import" ? "Import follows from Bluesky" : "Follow accounts on Bluesky"
-        }
+        title={direction === "import" ? "Import follows from Bluesky" : "Sync follows to Bluesky"}
         description={
           result
             ? undefined
@@ -308,7 +278,7 @@ export function BlueskySyncSection({
                   ? `${progress.done} of ${progress.total}…`
                   : direction === "import"
                     ? `Import ${selected.size}`
-                    : `Follow ${selected.size}`}
+                    : `Sync ${selected.size}`}
               </Button>
             </>
           )

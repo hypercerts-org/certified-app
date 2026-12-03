@@ -19,6 +19,7 @@ import { IntentLink } from "@/components/intent-link";
 import { LikeScope, PostLikeButton } from "@/components/like-button";
 import { LoadMoreFooter } from "@/components/load-more-footer";
 import { activityMeta, projectMeta } from "@/components/records";
+import { PostRepostButton, RepostScope } from "@/components/repost-button";
 import { formatCount } from "@/lib/format";
 import type { ActorCard, FeedLink, FeedRow, FeedTarget, Page } from "@/lib/hypercerts/views";
 import { activityHref, actorHref, badgeHref, projectHref } from "@/lib/routes";
@@ -243,6 +244,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
         actions: (
           <>
             <PostLikeButton subject={row.activity.uri} />
+            <PostRepostButton subject={row.activity.uri} />
             <PostCommentButton subject={row.activity.uri} />
           </>
         ),
@@ -266,6 +268,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
         actions: (
           <>
             <PostLikeButton subject={row.project.uri} />
+            <PostRepostButton subject={row.project.uri} />
             <PostCommentButton subject={row.project.uri} />
           </>
         ),
@@ -517,16 +520,23 @@ export function ProfileFeed({ owner, initial }: { owner: ActorCard; initial: Pag
   });
   return (
     <LikeScope subjects={likeSubjects}>
-      <CommentScope subjects={likeSubjects}>
-        <div className="stack">
-          <ul className="post-feed">
-            {items.map((row) => (
-              <FeedPost key={row.key} row={row} owner={owner} />
-            ))}
-          </ul>
-          <LoadMoreFooter error={error} hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
-        </div>
-      </CommentScope>
+      <RepostScope subjects={likeSubjects}>
+        <CommentScope subjects={likeSubjects}>
+          <div className="stack">
+            <ul className="post-feed">
+              {items.map((row) => (
+                <FeedPost key={row.key} row={row} owner={owner} />
+              ))}
+            </ul>
+            <LoadMoreFooter
+              error={error}
+              hasMore={hasMore}
+              loading={loading}
+              onLoadMore={loadMore}
+            />
+          </div>
+        </CommentScope>
+      </RepostScope>
     </LikeScope>
   );
 }
