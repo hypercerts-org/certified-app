@@ -48,8 +48,13 @@ export function locationProblem(choice: unknown, repo: string): string | undefin
   return "Choose a location again.";
 }
 
+/** How a record refers to `choice`: a published place by its URI, a new one by its data. */
+export function locationRef(choice: LocationChoice) {
+  return choice.kind === "saved" ? { uri: choice.uri } : newLocationRecord(choice);
+}
+
 /** A new place's data, as the record holds it. */
-export function newLocationRecord(choice: Extract<LocationChoice, { kind: "new" }>) {
+function newLocationRecord(choice: Extract<LocationChoice, { kind: "new" }>) {
   return {
     lpVersion: "1.0",
     // WGS 84 with latitude first, as "lat, lng" is written (and as the

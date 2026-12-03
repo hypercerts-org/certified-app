@@ -56,6 +56,13 @@ export function isConflict(err: unknown): boolean {
   );
 }
 
+/** True when the write failed because record `target` it refers to could not be found. */
+export function isNotFound(err: unknown, target: string): boolean {
+  return (
+    err instanceof RecordResolutionError && err.reason === "not_found" && err.target === target
+  );
+}
+
 /** Like `writeFailure`, but surfaces compare-and-swap conflicts separately as `"conflict"`. */
 export function editFailureReason(err: unknown, what: string): WriteFailure | "conflict" {
   if (isConflict(err)) return "conflict";

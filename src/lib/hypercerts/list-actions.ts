@@ -14,11 +14,8 @@ import {
   removeCollectionItems,
   updateCollection,
 } from "@hypercerts-org/sdk/collection";
-import { updateTag } from "next/cache";
-import { getOAuthSession } from "@/lib/auth/dal";
-import { isMember } from "@/lib/cgs";
 import { tags } from "@/lib/hypercerts/cache";
-import { waitForIndex } from "@/lib/hypercerts/index-wait";
+import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { getIndexedList, getIndexedListsByType } from "@/lib/hypercerts/queries";
 import {
   readRepositoryFor,
@@ -28,6 +25,7 @@ import {
 import { parseTarget } from "@/lib/hypercerts/resolve-target";
 import { editFailureReason, sdkContext, type WriteFailure, writeTo } from "@/lib/hypercerts/sdk";
 import { didOf, rkeyOf } from "@/lib/hypercerts/views";
+import { authorizeWrite } from "@/lib/hypercerts/write-access";
 import { getDid } from "@/lib/identity";
 import { fitsList, isListType, type ListKind } from "@/lib/lists";
 import { workspaceHref } from "@/lib/routes";
@@ -131,21 +129,23 @@ async function withListAccess<T>(
 ): Promise<T | ListActionFailed> {
   if (typeof repo !== "string" || !isDid(repo)) return fail("invalid", action);
   try {
-    const session = await getOAuthSession();
-    if (!session) return fail("signed-out", action);
-    if (!(await isMember(session, repo))) return fail("forbidden", action);
-    return await work(session, repo as l.DidString);
+    const access = await authorizeWrite(repo, "member");
+    if (!access.ok) return fail(access.reason, action);
+    return await work(access.session, repo as l.DidString);
   } catch (err) {
     return fail(editFailureReason(err, logWhat), action);
   }
 }
 
-async function waitAndExpireList(uri: string, cid: string, repo: string, expireActor = false) {
-  const indexed = await waitForIndex(async () => (await getIndexedList(uri))?.cid === cid);
-  updateTag(tags.list(uri));
-  updateTag(tags.projects(repo));
-  if (expireActor) updateTag(tags.feed(repo));
-  return indexed;
+/**
+ * Waits for the index to show list `uri` at `cid`, then expires it and the
+ * account's lists (`expireActor`: and its feed).
+ */
+function waitAndExpireList(uri: string, cid: string, repo: string, expireActor = false) {
+  return waitAndExpire(
+    async () => (await getIndexedList(uri))?.cid === cid,
+    [tags.list(uri), tags.projects(repo), ...(expireActor ? [tags.feed(repo)] : [])],
+  );
 }
 
 async function resolveTargetForList(
@@ -200,9 +200,10 @@ export async function createList(
       },
       writeTo(session, repoDid),
     );
-    const indexed = await waitForIndex(async () => (await getIndexedList(created.uri)) !== null);
-    updateTag(tags.projects(repoDid));
-    updateTag(tags.feed(repoDid));
+    const indexed = await waitAndExpire(
+      async () => (await getIndexedList(created.uri)) !== null,
+      [tags.projects(repoDid), tags.feed(repoDid)],
+    );
     return { ok: true, href: `${workspaceHref(repoDid)}/lists/${rkeyOf(created.uri)}`, indexed };
   });
 }
@@ -396,10 +397,10 @@ export async function deleteList(repo: string, rkey: string): Promise<DeleteList
         writeTo(session, repoDid),
       );
     }
-    const indexed = await waitForIndex(async () => (await getIndexedList(uri)) === null);
-    updateTag(tags.list(uri));
-    updateTag(tags.projects(repoDid));
-    updateTag(tags.feed(repoDid));
+    const indexed = await waitAndExpire(
+      async () => (await getIndexedList(uri)) === null,
+      [tags.list(uri), tags.projects(repoDid), tags.feed(repoDid)],
+    );
     return { ok: true, href: `${workspaceHref(repoDid)}/lists`, indexed };
   });
 }

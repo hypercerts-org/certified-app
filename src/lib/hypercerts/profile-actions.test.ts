@@ -6,7 +6,8 @@ vi.mock("server-only", () => ({}));
 
 const mocks = {
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
-  editableRepository: vi.fn(),
+  canEdit: vi.fn(),
+  readRepositoryFor: vi.fn(),
   getProfileDetails: vi.fn(),
   getOrganizationDetails: vi.fn(),
   updateProfile: vi.fn(),
@@ -22,6 +23,9 @@ vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTa
 vi.mock("@/lib/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
   SessionUnavailableError: class SessionUnavailableError extends Error {},
+}));
+vi.mock("@/lib/cgs", () => ({
+  canEdit: (...args: unknown[]) => mocks.canEdit(...args),
 }));
 vi.mock("@/lib/hypercerts/index-wait", () => ({
   waitForIndex: (check: () => Promise<boolean>) => mocks.waitForIndex(check),
@@ -46,7 +50,7 @@ vi.mock("@hypercerts-org/sdk/organization", () => ({
   updateOrganization: (...args: unknown[]) => mocks.updateOrganization(...args),
 }));
 vi.mock("@/lib/hypercerts/repo-reads", () => ({
-  editableRepository: (...args: unknown[]) => mocks.editableRepository(...args),
+  readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
   getProfileDetails: (...args: unknown[]) => mocks.getProfileDetails(...args),
   getOrganizationDetails: (...args: unknown[]) => mocks.getOrganizationDetails(...args),
 }));
@@ -64,7 +68,8 @@ const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
-  mocks.editableRepository.mockResolvedValue(FAKE_REPO);
+  mocks.canEdit.mockResolvedValue(true);
+  mocks.readRepositoryFor.mockResolvedValue(FAKE_REPO);
   mocks.sdkContext.mockResolvedValue({ ctx: true });
   mocks.waitForIndex.mockResolvedValue(true);
 });
@@ -121,6 +126,42 @@ describe("saveProfileField", () => {
     );
     expect(mocks.updateTag.mock.calls.flat()).toEqual([`actor:${USER}`, "explore"]);
   });
+
+  it("refuses a group's profile to a member who isn't its admin or owner", async () => {
+    mocks.canEdit.mockResolvedValueOnce(false);
+    const res = await saveProfileField({
+      repo: GROUP,
+      expectedCid: null,
+      patch: { displayName: "Group" },
+    });
+    expect(res).toEqual({
+      ok: false,
+      reason: "forbidden",
+      message: "Only the account itself and a group's admins and owners can edit this profile.",
+    });
+    expect(mocks.updateProfile).not.toHaveBeenCalled();
+  });
+
+  it("reports a saved change it can't read back as unknown, not failed", async () => {
+    mocks.updateProfile.mockResolvedValueOnce({
+      uri: `at://${USER}/app.certified.actor.profile/self`,
+      cid: "bafynew",
+    });
+    mocks.getProfileDetails.mockRejectedValueOnce(new Error("PDS down"));
+    const res = await saveProfileField({
+      repo: USER,
+      expectedCid: "bafyprev",
+      patch: { displayName: "Ada" },
+    });
+    expect(res).toEqual({
+      ok: false,
+      reason: "unknown",
+      message:
+        "Your changes were saved, but we couldn't load the updated profile. Reload to see them.",
+    });
+    // The page still shows the save: its cached pages were expired first.
+    expect(mocks.updateTag.mock.calls.flat()).toEqual([`actor:${USER}`, "explore"]);
+  });
 });
 
 describe("saveProfileMedia", () => {
@@ -139,7 +180,7 @@ describe("saveProfileMedia", () => {
   });
 
   it("passes a valid PNG Blob to SDK updateProfile for a group repository via CGS { repo }", async () => {
-    mocks.editableRepository.mockResolvedValueOnce({ did: GROUP });
+    mocks.readRepositoryFor.mockResolvedValueOnce({ did: GROUP });
     mocks.updateProfile.mockResolvedValueOnce({
       uri: `at://${GROUP}/app.certified.actor.profile/self`,
       cid: "bafyavatar",

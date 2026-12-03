@@ -19,7 +19,7 @@ const mocks = {
   activityIndexed: vi.fn(),
   getIndexedActivityCid: vi.fn(),
   getProjectsWith: vi.fn(),
-  editableRepository: vi.fn(),
+  readRepositoryFor: vi.fn(),
   getDid: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
@@ -44,7 +44,7 @@ vi.mock("@/lib/hypercerts/queries", () => ({
   getProjectsWith: (...args: unknown[]) => mocks.getProjectsWith(...args),
 }));
 vi.mock("@/lib/hypercerts/repo-reads", () => ({
-  editableRepository: (...args: unknown[]) => mocks.editableRepository(...args),
+  readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
 }));
 vi.mock("@/lib/identity", () => ({
   getDid: (...args: unknown[]) => mocks.getDid(...args),
@@ -92,7 +92,7 @@ beforeEach(() => {
     uri: `at://${ORG}/org.hypercerts.claim.activity/act1`,
     cid: "bafyact",
   });
-  mocks.editableRepository.mockResolvedValue({
+  mocks.readRepositoryFor.mockResolvedValue({
     did: ORG,
     getRecord: vi.fn(async () => ({
       cid: "bafy1",
@@ -182,8 +182,8 @@ describe("updateActivity & deleteActivity", () => {
   const PROJ_URI = `at://${ORG}/org.hypercerts.collection/proj1`;
   const ACT_URI = `at://${ORG}/org.hypercerts.claim.activity/act1`;
 
-  it("enforces editableRepository authorization and reports CAS conflicts and missing saved locations on updateActivity", async () => {
-    mocks.editableRepository.mockResolvedValueOnce(null);
+  it("enforces edit authorization and reports CAS conflicts and missing saved locations on updateActivity", async () => {
+    mocks.canEdit.mockResolvedValueOnce(false);
     const forbidden = await updateActivity(ORG, "act1", "bafy1", baseDraft(), {
       description: false,
       workScope: false,

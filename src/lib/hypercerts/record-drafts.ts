@@ -13,6 +13,7 @@ import type { LexMap, l } from "@atproto/lex";
 import * as activity from "@hypercerts-org/lexicon/org/hypercerts/claim/activity";
 import * as collection from "@hypercerts-org/lexicon/org/hypercerts/collection";
 import * as defs from "@hypercerts-org/lexicon/org/hypercerts/defs";
+import type { ContributorInput } from "@hypercerts-org/sdk/activity";
 import { unstable_rethrow } from "next/navigation";
 import type { ActivityDraft } from "@/lib/hypercerts/activity-actions";
 import type { ProjectDraft } from "@/lib/hypercerts/project-actions";
@@ -113,11 +114,65 @@ function inlineContributor(
   return { identity, role, share };
 }
 
+/** Whether `entry` is a contributor the form shows: identity (and role, if any) inline. */
+function isInlineContributor(entry: unknown): boolean {
+  if (!entry || typeof entry !== "object") return false;
+  const e = entry as { contributorIdentity?: unknown; contributionDetails?: unknown };
+  if (typeOf(e.contributorIdentity) !== activity.contributorIdentity.$type) return false;
+  if (e.contributionDetails !== undefined) {
+    if (typeOf(e.contributionDetails) !== activity.contributorRole.$type) return false;
+  }
+  return true;
+}
+
+/** Converts a stored non-inline contributor entry back into an SDK ContributorInput to preserve it. */
+function preservedContributorInput(entry: unknown): ContributorInput | null {
+  if (!entry || typeof entry !== "object" || isInlineContributor(entry)) return null;
+  const e = entry as {
+    contributorIdentity?: { $type?: unknown; identity?: unknown; uri?: unknown };
+    contributionDetails?: { $type?: unknown; role?: unknown; uri?: unknown };
+    contributionWeight?: unknown;
+  };
+  let identity: ContributorInput["identity"] | undefined;
+  if (
+    e.contributorIdentity?.$type === activity.contributorIdentity.$type &&
+    typeof e.contributorIdentity.identity === "string"
+  ) {
+    identity = { inline: e.contributorIdentity.identity };
+  } else if (typeof e.contributorIdentity?.uri === "string") {
+    identity = { uri: e.contributorIdentity.uri };
+  }
+  if (!identity) return null;
+
+  let details: ContributorInput["details"] | undefined;
+  if (
+    e.contributionDetails?.$type === activity.contributorRole.$type &&
+    typeof e.contributionDetails.role === "string"
+  ) {
+    details = { inline: e.contributionDetails.role };
+  } else if (typeof e.contributionDetails?.uri === "string") {
+    details = { uri: e.contributionDetails.uri };
+  }
+  const weight = typeof e.contributionWeight === "string" ? e.contributionWeight : undefined;
+  return { identity, ...(details && { details }), ...(weight && { weight }) };
+}
+
+/**
+ * The stored activity's contributors the form doesn't edit (linked as records
+ * of their own), as the SDK takes them, so a save keeps them as they are.
+ */
+export function keptContributors(value: LexMap): ContributorInput[] {
+  const entries = Array.isArray(value.contributors) ? value.contributors : [];
+  return entries
+    .map(preservedContributorInput)
+    .filter((entry): entry is ContributorInput => entry !== null);
+}
+
 const day = (value: unknown) =>
   typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : "";
 
 /** The activity's fields as the form holds them, and what it keeps as stored. */
-export function activityFields(value: LexMap) {
+function activityFields(value: LexMap) {
   const description = descriptionText(value.description);
   const workScope = workScopeText(value.workScope);
   const entries = Array.isArray(value.contributors) ? value.contributors : [];
@@ -146,7 +201,7 @@ export function activityFields(value: LexMap) {
 }
 
 /** The project's fields as the form holds them, and what it keeps as stored. */
-export function projectFields(value: LexMap) {
+function projectFields(value: LexMap) {
   const description = descriptionText(value.description);
   const items = Array.isArray(value.items) ? value.items : [];
   const activities = items

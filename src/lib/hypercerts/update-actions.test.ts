@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   createAttachment: vi.fn(),
   updateAttachment: vi.fn(),
   deleteAttachment: vi.fn(),
-  editableRepository: vi.fn(),
+  readRepositoryFor: vi.fn(),
   getAttachmentForEditing: vi.fn(),
   attachmentIndexed: vi.fn(),
   getIndexedAttachmentCid: vi.fn(),
@@ -43,7 +43,7 @@ vi.mock("@/lib/hypercerts/repo-reads", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/hypercerts/repo-reads")>();
   return {
     ...actual,
-    editableRepository: mocks.editableRepository,
+    readRepositoryFor: mocks.readRepositoryFor,
     getAttachmentForEditing: mocks.getAttachmentForEditing,
   };
 });
@@ -74,7 +74,7 @@ describe("update-actions", () => {
     mocks.isMember.mockResolvedValue(true);
     mocks.canEdit.mockResolvedValue(true);
     mocks.sdkContext.mockResolvedValue({});
-    mocks.editableRepository.mockResolvedValue({
+    mocks.readRepositoryFor.mockResolvedValue({
       did: USER,
       getRecord: vi.fn(async () => ({ cid: "bafy1", value: { content: [] } })),
     });
@@ -143,10 +143,11 @@ describe("update-actions", () => {
     expect(res).toMatchObject({ ok: false, reason: "conflict" });
   });
 
-  it("loads an update for editing only when editableRepository authorizes the caller", async () => {
-    mocks.editableRepository.mockResolvedValue(null);
+  it("loads an update for editing only when the caller may edit the account", async () => {
+    mocks.canEdit.mockResolvedValue(false);
     const res = await loadUpdateForEditing({ repo: ORG, rkey: "3k2u" });
     expect(res).toMatchObject({ ok: false, reason: "forbidden" });
+    expect(mocks.readRepositoryFor).not.toHaveBeenCalled();
     expect(mocks.getAttachmentForEditing).not.toHaveBeenCalled();
   });
 
