@@ -1,17 +1,25 @@
 import { type ReactNode, Suspense } from "react";
-import { ProfileTabs, ProfileTabsSkeleton } from "@/components/route-tabs";
+import {
+  ProfileTabs,
+  ProfileTabsSkeleton,
+  RouteTabs,
+  SegmentedLinksSkeleton,
+} from "@/components/route-tabs";
 import { workspaceDid } from "@/components/workspace-access";
 import { WorkspaceTitle } from "@/components/workspace-nav";
 import { workspaceHref } from "@/lib/routes";
 
+const RECOGNITION_TABS = [
+  { label: "Endorsements", path: "/endorsements", nested: true },
+  { label: "Badges", path: "/badges", nested: true },
+  { label: "Followers", path: "/followers", nested: true },
+] as const;
+
 /**
  * A workspace section's head: its title (below 64rem, the switcher to the
- * other sections), then its tab bar (`tabs`, usually
- * ProfileTabs streaming in its counts) on the section's hairline, with its
- * main action at the bar's right end when the section has one (Create badge,
- * Endorse someone; see SECTION_ACTION). Every workspace section uses this,
- * so the bar, its line and the action sit the same in all of them; one
- * without tabs (Lists) keeps the line and the action.
+ * other sections), then its tab bar (`tabs`) on the section's hairline, with
+ * its main action at the bar's right end when the section has one (New badge,
+ * Endorse someone; see SECTION_ACTION).
  */
 export function WorkspaceSectionHead({
   title,
@@ -47,7 +55,7 @@ function buildTabs(
   }));
 }
 
-async function TabsWithCounts({
+async function SubTabsWithCounts({
   did,
   base,
   label,
@@ -61,10 +69,10 @@ async function TabsWithCounts({
   loadCounts: (did: string) => Promise<(string | undefined)[]>;
 }) {
   const counts = await loadCounts(did);
-  return <ProfileTabs label={label} tabs={buildTabs(base, specs, counts)} />;
+  return <ProfileTabs label={label} variant="segmented" tabs={buildTabs(base, specs, counts)} />;
 }
 
-async function WorkspaceTabs({
+async function WorkspaceSubTabs({
   params,
   section,
   label,
@@ -81,8 +89,16 @@ async function WorkspaceTabs({
   if (!did) return null;
   const base = `${workspaceHref(did)}${section}`;
   return (
-    <Suspense fallback={<ProfileTabs label={label} tabs={buildTabs(base, specs)} />}>
-      <TabsWithCounts did={did} base={base} label={label} specs={specs} loadCounts={loadCounts} />
+    <Suspense
+      fallback={<ProfileTabs label={label} variant="segmented" tabs={buildTabs(base, specs)} />}
+    >
+      <SubTabsWithCounts
+        did={did}
+        base={base}
+        label={label}
+        specs={specs}
+        loadCounts={loadCounts}
+      />
     </Suspense>
   );
 }
@@ -100,9 +116,11 @@ async function WorkspaceAction({
 }
 
 /**
- * Shared layout shell for tabbed workspace sections (Badges, Endorsements,
- * Followers, Projects): streams the tab bar, its counts, and an optional
- * section action behind independent Suspense boundaries above `children`.
+ * Shared layout shell for the unified Recognition section in Workspace:
+ * primary tabs for Endorsements, Badges, and Followers (with the active
+ * section's action button in the tab bar), followed by a segmented switch for
+ * the section's sub-views (Received / Given / Lists, Received / Awarded / Your
+ * badges, Followers / Following).
  */
 export function WorkspaceTabbedLayout({
   title,
@@ -125,16 +143,12 @@ export function WorkspaceTabbedLayout({
   return (
     <>
       <WorkspaceSectionHead
-        title={title}
+        title="Recognition"
         tabs={
-          <Suspense fallback={<ProfileTabsSkeleton labels={tabs.map((t) => t.label)} />}>
-            <WorkspaceTabs
-              params={params}
-              section={section}
-              label={title}
-              specs={tabs}
-              loadCounts={loadCounts}
-            />
+          <Suspense
+            fallback={<ProfileTabsSkeleton labels={RECOGNITION_TABS.map((t) => t.label)} />}
+          >
+            <RouteTabs label="Recognition" baseSegments={2} tabs={RECOGNITION_TABS} />
           </Suspense>
         }
         action={
@@ -145,6 +159,22 @@ export function WorkspaceTabbedLayout({
           )
         }
       />
+      <Suspense
+        fallback={
+          <SegmentedLinksSkeleton
+            labels={tabs.map((t) => t.label)}
+            current={tabs[0]?.label ?? ""}
+          />
+        }
+      >
+        <WorkspaceSubTabs
+          params={params}
+          section={section}
+          label={title}
+          specs={tabs}
+          loadCounts={loadCounts}
+        />
+      </Suspense>
       {/* Each page shows its own skeleton while it loads, so a tab switches at once. */}
       {children}
     </>

@@ -1,4 +1,5 @@
 import {
+  Award,
   FolderGit2,
   LayoutDashboard,
   type LucideIcon,
@@ -13,6 +14,8 @@ export type WorkspaceNavItem = {
   readonly icon: LucideIcon;
   readonly href: string;
   readonly matchPrefix: string;
+  /** Additional prefixes that mark this item active (e.g. Recognition covers Endorsements, Badges, Followers). */
+  readonly matchPrefixes?: readonly string[];
   /** True when only the exact path should mark this item active (Overview). */
   readonly exact?: boolean;
 };
@@ -76,12 +79,21 @@ export function workspaceNavItems(options: {
       matchPrefix: `${base}/groups`,
     });
   }
-  items.push({
-    label: "Profile",
-    icon: UserRound,
-    href: `${base}/profile`,
-    matchPrefix: `${base}/profile`,
-  });
+  items.push(
+    {
+      label: "Recognition",
+      icon: Award,
+      href: `${base}/endorsements`,
+      matchPrefix: `${base}/endorsements`,
+      matchPrefixes: [`${base}/endorsements`, `${base}/badges`, `${base}/followers`],
+    },
+    {
+      label: "Profile",
+      icon: UserRound,
+      href: `${base}/profile`,
+      matchPrefix: `${base}/profile`,
+    },
+  );
   if (includeSettings) {
     items.push(workspaceSettingsItem({ did, isGroup }));
   }
@@ -90,6 +102,7 @@ export function workspaceNavItems(options: {
 
 /** Whether `pathname` belongs to `item`. */
 export function isWorkspaceNavItemActive(item: WorkspaceNavItem, pathname: string): boolean {
-  if (item.exact) return pathname === item.matchPrefix;
-  return pathname === item.matchPrefix || pathname.startsWith(`${item.matchPrefix}/`);
+  const prefixes = item.matchPrefixes ?? [item.matchPrefix];
+  if (item.exact) return prefixes.includes(pathname);
+  return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
