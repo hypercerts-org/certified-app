@@ -97,6 +97,12 @@ describe("parseAtUriPath", () => {
       authority: SAMPLE_DID,
       authorityKind: "did",
     });
+
+    expect(parseAtUriPath("/at://did:web:localhosting.com")).toEqual({
+      kind: "profile",
+      authority: "did:web:localhosting.com",
+      authorityKind: "did",
+    });
   });
 
   it("rejects malformed DIDs, IPv4 literals, localhost did:web, traversal, extra segments, and unsupported collections", () => {
@@ -119,6 +125,9 @@ describe("parseAtUriPath", () => {
     ).toBeNull();
     expect(parseAtUriPath(`/at://${SAMPLE_DID}/org.hypercerts.claim.activity/..`)).toBeNull();
     expect(parseAtUriPath(`/at://${SAMPLE_DID}/org.hypercerts.claim.activity/%2e%2e`)).toBeNull();
+    expect(parseAtUriPath(`/at://${SAMPLE_DID}/toString`)).toBeNull();
+    expect(parseAtUriPath(`/at://${SAMPLE_DID}/constructor`)).toBeNull();
+    expect(parseAtUriPath(`/at://${SAMPLE_DID}/__proto__`)).toBeNull();
     expect(parseAtUriPath("/at://%E0%A4%A")).toBeNull();
     expect(
       parseAtUriPath(`/at://${SAMPLE_DID}/org.hypercerts.claim.activity/${"a".repeat(1025)}`),

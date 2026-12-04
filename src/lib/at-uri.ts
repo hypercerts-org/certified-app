@@ -28,16 +28,18 @@ const PROFILE_COLLECTIONS = new Set([
   "app.bsky.actor.profile",
 ]);
 
-const COLLECTION_TABS: Record<string, "activities" | "projects" | "badges-issued" | "following"> = {
-  "org.hypercerts.claim.activity": "activities",
-  "org.hypercerts.collection": "projects",
-  "app.certified.badge.definition": "badges-issued",
-  "app.certified.graph.follow": "following",
-  "app.certified.graph.entityFollow": "following",
-};
+const COLLECTION_TABS = new Map<string, "activities" | "projects" | "badges-issued" | "following">([
+  ["org.hypercerts.claim.activity", "activities"],
+  ["org.hypercerts.collection", "projects"],
+  ["app.certified.badge.definition", "badges-issued"],
+  ["app.certified.graph.follow", "following"],
+  ["app.certified.graph.entityFollow", "following"],
+]);
 
 function isPublicAtprotoDid(value: string): boolean {
-  return isAtprotoDid(value) && !value.toLowerCase().startsWith("did:web:localhost");
+  if (!isAtprotoDid(value)) return false;
+  const lower = value.toLowerCase();
+  return lower !== "did:web:localhost" && !lower.startsWith("did:web:localhost%3a");
 }
 
 /**
@@ -81,7 +83,7 @@ export function parseAtUriPath(pathname: string): ParsedAtUri | null {
   }
 
   if (!rkey) {
-    const tab = COLLECTION_TABS[collection];
+    const tab = COLLECTION_TABS.get(collection);
     return tab ? { kind: tab, authority, authorityKind } : null;
   }
 
