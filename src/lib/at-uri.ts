@@ -1,0 +1,101 @@
+// Pure AT-URI URL path parser and destination builder for `certified.app/at://...`.
+// Supports swapping `pdsls.dev` for `certified.app` in any AT-URI URL, including
+// paths where CDNs/proxies collapse `//` to `/` (`/at:/...`) or percent-encode
+// the scheme (`/at%3A%2F%2F...`).
+
+import { actorSegment } from "@/lib/routes";
+import { isDid, isHandle, isRkey, safeDecode } from "@/lib/validate";
+
+export type ParsedAtUri =
+  | {
+      kind: "profile";
+      authority: string;
+      authorityKind: "did" | "handle";
+    }
+  | {
+      kind: "activity" | "collection" | "badge";
+      authority: string;
+      authorityKind: "did" | "handle";
+      collection: string;
+      rkey: string;
+    };
+
+const PROFILE_COLLECTIONS = new Set([
+  "app.certified.actor.profile",
+  "app.certified.actor.organization",
+  "app.bsky.actor.profile",
+]);
+
+/**
+ * Parses an incoming URL pathname starting with `/at://`, `/at:/`, or their
+ * percent-encoded forms into a supported Certified target. Returns null for
+ * non-AT-URI paths, malformed identifiers, or unsupported collections.
+ */
+export function parseAtUriPath(pathname: string): ParsedAtUri | null {
+  if (!pathname || pathname.length > 1024) return null;
+  const decoded = safeDecode(pathname);
+  if (!decoded) return null;
+
+  // Match `/at://...` or `/at:/...` (HTTP proxies and CDNs often collapse `//`).
+  const match = /^\/at:\/{1,2}(.+)$/i.exec(decoded);
+  if (!match) return null;
+
+  const rest = match[1].replace(/\/+$/, "");
+  if (!rest) return null;
+
+  const parts = rest.split("/");
+  if (parts.some((part) => !part)) return null;
+  if (parts.length > 3) return null;
+
+  const [rawAuthority, collection, rkey] = parts;
+  const authorityKind: "did" | "handle" | null = isDid(rawAuthority)
+    ? "did"
+    : isHandle(rawAuthority)
+      ? "handle"
+      : null;
+  if (!authorityKind) return null;
+
+  const authority = authorityKind === "handle" ? rawAuthority.toLowerCase() : rawAuthority;
+
+  if (!collection) {
+    return { kind: "profile", authority, authorityKind };
+  }
+
+  if (PROFILE_COLLECTIONS.has(collection)) {
+    if (rkey && !isRkey(rkey)) return null;
+    return { kind: "profile", authority, authorityKind };
+  }
+
+  if (!rkey || !isRkey(rkey)) return null;
+
+  if (collection === "org.hypercerts.claim.activity") {
+    return { kind: "activity", authority, authorityKind, collection, rkey };
+  }
+  if (collection === "org.hypercerts.collection") {
+    return { kind: "collection", authority, authorityKind, collection, rkey };
+  }
+  if (collection === "app.certified.badge.definition") {
+    return { kind: "badge", authority, authorityKind, collection, rkey };
+  }
+
+  return null;
+}
+
+/** Builds a safe canonical Certified path for a parsed AT-URI and resolved actor slug. */
+export function atUriDestination(
+  parsed: ParsedAtUri,
+  actorSlug: string,
+  collectionKind: "project" | "list" = "project",
+): string {
+  const actor = actorSegment(actorSlug);
+  switch (parsed.kind) {
+    case "profile":
+      return `/${actor}`;
+    case "activity":
+      return `/${actor}/activity/${encodeURIComponent(parsed.rkey)}`;
+    case "collection":
+      return `/${actor}/${collectionKind === "list" ? "lists" : "project"}/${encodeURIComponent(parsed.rkey)}`;
+    case "badge":
+      return `/${actor}/badge/${encodeURIComponent(parsed.rkey)}`;
+  }
+}

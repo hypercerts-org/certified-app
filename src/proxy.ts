@@ -1,13 +1,19 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { parseAtUriPath } from "@/lib/at-uri";
 import { hasAppSession, sessionCookie } from "@/lib/auth/session";
 import { logError } from "@/lib/log";
 
-// `/` decides before anything renders, so every visitor gets a real 307 and
-// never sees one page flash before another: signed in, the workspace;
-// otherwise the landing page. "Signed in" means the cookie still names a
-// session (one Valkey read, only for `/`); a dead cookie (expired, revoked,
-// from before a store change) goes to the landing page and is cleared. If
-// Valkey can't answer, src/app/(site)/page.tsx decides instead.
+// 1. `/` decides before anything renders, so every visitor gets a real 307 and
+//    never sees one page flash before another: signed in, the workspace;
+//    otherwise the landing page. "Signed in" means the cookie still names a
+//    session (one Valkey read, only for `/`); a dead cookie (expired, revoked,
+//    from before a store change) goes to the landing page and is cleared. If
+//    Valkey can't answer, src/app/(site)/page.tsx decides instead.
+//
+// 2. `/at://...` (and `/at:/...` after proxy/CDN slash collapsing) rewrites
+//    supported AT-URIs internally to `/api/at-uri`, which resolves the author's
+//    handle and issues a single-hop 307 redirect to `/{handle}/{kind}/{rkey}`.
+//    Unsupported or malformed AT-URIs fall through to Next.js's 404 page.
 
 const to = (path: string, request: NextRequest) => {
   const response = NextResponse.redirect(new URL(path, request.url), 307);
@@ -16,6 +22,15 @@ const to = (path: string, request: NextRequest) => {
 };
 
 export async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  if (pathname !== "/") {
+    if (!parseAtUriPath(pathname)) return NextResponse.next();
+    const target = new URL("/api/at-uri", request.url);
+    target.searchParams.set("path", pathname);
+    return NextResponse.rewrite(target);
+  }
+
   try {
     const { name, options } = sessionCookie();
     const token = request.cookies.get(name)?.value;
@@ -30,4 +45,6 @@ export async function proxy(request: NextRequest) {
   }
 }
 
-export const config = { matcher: "/" };
+export const config = {
+  matcher: ["/", "/((?:at:|at%3A|at%3a).*)"],
+};
