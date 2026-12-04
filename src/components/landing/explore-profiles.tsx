@@ -16,9 +16,10 @@ const FEATURED = [
     tagline: "Environmental education with smallholder farmers in the Mt. Elgon region of Uganda.",
   },
   {
-    did: "did:plc:7zu5w6ofrl6ha5ooykapptwe", // brave-earth-p3he.certified.one
-    name: "Tierra Valiente (Brave Earth)",
-    tagline: "Food sovereignty and community resilience in San Juan, Costa Rica.",
+    did: "did:plc:fy7se5rntzrxaypm744nmcou", // amazon-rainforest.certified.one
+    name: "Amazon Rainforest Conservancy Northern Peru",
+    tagline:
+      "Protecting endangered tropical rainforest habitats and biodiversity in Northern Peru.",
   },
   {
     did: "did:plc:uuvfp7xadcud56pjxbka26lc", // rifai-sicilia.certified.one
@@ -76,8 +77,8 @@ export default async function ExploreProfiles() {
           </h2>
           <p className="lp-split__lead">
             Browse people, organizations, and projects across the network. Our founding communities
-            focus on ecological regeneration, and the network is open to any field — from open
-            source and research to journalism and social enterprise.
+            focus on ecological regeneration, and the network is open to any field, from open source
+            and research to journalism and social enterprise.
           </p>
           <IntentLink href="/explore" className="lp-link">
             Browse all profiles and projects <LpArrow />

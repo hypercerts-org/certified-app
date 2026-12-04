@@ -14,7 +14,7 @@ export const DEFAULT_OG_IMAGE = {
   url: "/assets/certs-hero-1200x630.png",
   width: 1200,
   height: 630,
-  alt: "Certified — One account. Your work. Recognized everywhere.",
+  alt: "Certified | One account. Your work. Recognized everywhere.",
 } as const;
 
 const MAX_DESCRIPTION = 200;
@@ -166,7 +166,7 @@ export function welcomeJsonLd(
         operatingSystem: "Web",
         url: SITE_URL,
         description:
-          "Personal and organization accounts for projects, funding history, badges, and endorsements — synced across connected apps.",
+          "Personal and organization accounts for projects, funding history, badges, and endorsements, synced across connected apps.",
         offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
         publisher: { "@id": `${SITE_URL}/#organization` },
       },

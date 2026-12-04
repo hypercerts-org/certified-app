@@ -1,15 +1,20 @@
-import { ArrowUpRight, Check } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { unstable_rethrow } from "next/navigation";
 import { IntentLink } from "@/components/intent-link";
 import { getAlsoOn } from "@/lib/also-on";
 import { formatCount, nameOf } from "@/lib/format";
-import { getFundingSummary, getProjectRecord, getRecordBadges } from "@/lib/hypercerts/queries";
+import {
+  getEndorsements,
+  getFundingSummary,
+  getProjectRecord,
+  getRecordBadges,
+} from "@/lib/hypercerts/queries";
 import { logError } from "@/lib/log";
-import { projectHref } from "@/lib/routes";
+import { actorHref, projectHref } from "@/lib/routes";
 
-/** Pinned live project shown in the /welcome hero Living Proof card. */
-const HERO_PROJECT_URI =
-  "at://did:plc:fy7se5rntzrxaypm744nmcou/org.hypercerts.collection/3mmeoo5h2ws2q";
+/** Pinned live project shown in the /welcome hero Living Proof card (Brave Earth). */
+const HERO_AUTHOR_DID = "did:plc:7zu5w6ofrl6ha5ooykapptwe";
+const HERO_PROJECT_URI = `at://${HERO_AUTHOR_DID}/org.hypercerts.collection/3mn6qd4bp6c2q`;
 
 /** Height-preserving placeholder while the live record streams in. */
 export function HeroProofSkeleton() {
@@ -18,12 +23,12 @@ export function HeroProofSkeleton() {
 
 /**
  * Living Proof card for the /welcome hero: pulls the pinned featured project,
- * its cached funding totals, its badge awards, and its live cross-app links
- * (`getAlsoOn`) so visitors immediately see a real, multi-author open record
- * over the guilloché seal.
+ * its cached funding totals, its badge awards, its organization's endorsements,
+ * and its live cross-app links (`getAlsoOn`) so visitors immediately see a
+ * real, multi-author open record over the guilloche seal.
  */
 export default async function HeroProofCard() {
-  const [project, funding, badges, alsoOn] = await Promise.all([
+  const [project, funding, badges, endorsements, alsoOn] = await Promise.all([
     getProjectRecord(HERO_PROJECT_URI).catch((err) => {
       unstable_rethrow(err);
       logError("[landing] hero project lookup failed", err, { uri: HERO_PROJECT_URI });
@@ -39,6 +44,11 @@ export default async function HeroProofCard() {
       logError("[landing] hero record badges lookup failed", err, { uri: HERO_PROJECT_URI });
       return [];
     }),
+    getEndorsements(HERO_AUTHOR_DID).catch((err) => {
+      unstable_rethrow(err);
+      logError("[landing] hero endorsements lookup failed", err, { did: HERO_AUTHOR_DID });
+      return null;
+    }),
     getAlsoOn(HERO_PROJECT_URI).catch((err) => {
       unstable_rethrow(err);
       logError("[landing] hero also-on lookup failed", err, { uri: HERO_PROJECT_URI });
@@ -51,11 +61,11 @@ export default async function HeroProofCard() {
   const handleLine = project.author.handle ? `@${project.author.handle}` : null;
   const mainFunding = funding?.totals[0] ?? null;
   const supportersCount = funding ? funding.namedDonors || funding.gifts : 0;
-  const uniqueIssuers = [...new Set(badges.map((badge) => nameOf(badge.issuer)))].slice(0, 2);
-  const sealText =
-    uniqueIssuers.length > 0
-      ? `Recognized by ${uniqueIssuers.join(" & ")}`
-      : "Open, portable record";
+  const endorsers = [
+    ...new Map(
+      (endorsements?.latestReceived ?? []).map((item) => [item.issuer.did, item.issuer]),
+    ).values(),
+  ].slice(0, 3);
 
   return (
     <aside className="lp-proof lp-hero__reveal" aria-label="Featured live project record">
@@ -134,11 +144,22 @@ export default async function HeroProofCard() {
         </IntentLink>
 
         <div className="lp-proof__footer">
-          <div className="lp-proof__seal">
-            <Check size={12} strokeWidth={2.5} aria-hidden />
-            <span>{sealText}</span>
-          </div>
-          <div className="lp-proof__also">
+          {endorsers.length > 0 && (
+            <div className="lp-proof__strip">
+              <span className="lp-proof__strip-label">Endorsed by</span>
+              {endorsers.map((endorser) => (
+                <IntentLink
+                  key={endorser.did}
+                  href={actorHref(endorser)}
+                  className="lp-proof__app-chip"
+                >
+                  <span className="lp-dot lp-dot--indigo" aria-hidden />
+                  {nameOf(endorser)}
+                </IntentLink>
+              ))}
+            </div>
+          )}
+          <div className="lp-proof__strip">
             {alsoOn.length > 0 ? (
               <>
                 <span className="lp-proof__strip-label">Also on</span>

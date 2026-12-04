@@ -6,14 +6,14 @@ import LpArrow from "@/components/landing/lp-arrow";
 // Also feeds the FAQPage JSON-LD in src/app/welcome/page.tsx.
 export const FAQ_ITEMS = [
   {
-    question: "I already used Ma Earth, GainForest, or Silvi — do I already have an account?",
+    question: "I already used Ma Earth, GainForest, or Simocracy. Do I already have an account?",
     answer:
-      "Yes. If you signed in on a connected app using your email, Google, or Bluesky, your account and records are already here. Click Sign in and use the exact same login — you won't create a duplicate account.",
+      "Yes. If you signed in on a connected app using your email, Google, or Bluesky, your account and records are already here. Click Sign in and use the exact same login so you don't create a duplicate account.",
   },
   {
     question: "Does Certified certify projects, and how is it related to Hypercerts?",
     answer:
-      'Certified does not certify, grade, or vouch for projects itself — "Certified" is the name of our portable accounts and workspace, not a certification scheme. Hypercerts is the open protocol underneath, maintained by the nonprofit Hypercerts Foundation. Trust comes from funders, evaluators, and peers who issue badges and endorsements under their own accounts.',
+      'Certified does not certify, grade, or vouch for projects itself. "Certified" is the name of our portable accounts and workspace, not a certification scheme. Hypercerts is the open protocol underneath, maintained by the nonprofit Hypercerts Foundation. Trust comes from funders, evaluators, and peers who issue badges and endorsements under their own accounts.',
   },
   {
     question: "Can my team manage a shared organization account?",
@@ -23,12 +23,12 @@ export const FAQ_ITEMS = [
   {
     question: "How does Certified handle fake accounts or self-dealing?",
     answer:
-      "Every record, funding receipt, and badge is attributed to its author's permanent account ID and can be anchored to a verified web domain (such as @yourorg.org). Funders and apps filter by the issuers and organizations they trust rather than raw counts, and badge creators control who is allowed to award their badges — unauthorized awards are ignored.",
+      "Every record, funding receipt, and badge is attributed to its author's permanent account ID and can be anchored to a verified web domain (such as @yourorg.org). Funders and apps filter by the issuers and organizations they trust rather than raw counts, and badge creators control who is allowed to award their badges so unauthorized awards are ignored.",
   },
   {
     question: "Can I use my Bluesky or existing AT Protocol account?",
     answer:
-      "Yes. Certified runs on AT Protocol, the open standard behind Bluesky. You can create a new account with email or Google, or sign in directly with a Bluesky handle or an account on any other AT Protocol server — your records stay in your own account's repository.",
+      "Yes. Certified runs on AT Protocol, the open standard behind Bluesky. You can create a new account with email or Google, or sign in directly with a Bluesky handle or an account on any other AT Protocol server. Your records stay in your own account's repository.",
   },
   {
     question: "What is public vs. private?",

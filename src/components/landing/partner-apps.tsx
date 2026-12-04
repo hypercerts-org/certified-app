@@ -8,7 +8,7 @@ const LANDING_APPS = APPS.filter((app) => app.featuredOnLanding);
 
 /**
  * Connected apps strip placed directly below the hero so visitors arriving
- * from Ma Earth, GainForest, or Silvi see familiar logos immediately.
+ * from Ma Earth, GainForest, or Simocracy see familiar logos immediately.
  */
 export default function PartnerApps() {
   return (
@@ -57,8 +57,8 @@ export default function PartnerApps() {
           ))}
         </div>
         <p className="lp-apps__recruit">
-          Also working with Good Market and Restor — or use Certified on its own as a shareable
-          public record.
+          Also working with Silvi, Good Market, and Restor. Or use Certified on its own as a
+          shareable public record.
         </p>
       </div>
     </section>

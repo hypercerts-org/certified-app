@@ -14,9 +14,9 @@ import { SiteFooter } from "@/components/site-footer";
 import { pageMetadata, welcomeJsonLd } from "@/lib/seo";
 import "../landing.css";
 
-const TITLE = "Certified — One account. Your work. Recognized everywhere.";
+const TITLE = "Certified | One account. Your work. Recognized everywhere.";
 const DESCRIPTION =
-  "Personal and organization accounts for your projects, funding history, and endorsements — synced across Ma Earth, GainForest, Silvi, and connected platforms.";
+  "Personal and organization accounts for your projects, funding history, and endorsements, synced across Ma Earth, GainForest, Simocracy, and connected platforms.";
 
 export const ensureStatic = "prefetch";
 

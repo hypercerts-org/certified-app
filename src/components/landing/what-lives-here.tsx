@@ -8,7 +8,7 @@ const ITEMS = [
   {
     num: "01",
     title: "Personal & organization profiles",
-    body: "Run your personal profile or a shared organization workspace with owners, admins, and members — so your organization's track record stays intact across staff changes and in sync across connected apps.",
+    body: "Run your personal profile or a shared organization workspace with owners, admins, and members, so your organization's track record stays intact across staff changes and in sync across connected apps.",
     glyph: (
       <svg viewBox="0 0 64 64" fill="none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
         <circle cx="32" cy="32" r="22" stroke="currentColor" strokeWidth="0.9" opacity="0.28" />
@@ -31,7 +31,7 @@ const ITEMS = [
   {
     num: "02",
     title: "Projects, activities & funding",
-    body: "Publish projects and document the activities behind them, alongside funding receipts recorded by partner platforms — portable across apps, never trapped in one.",
+    body: "Publish projects and document the activities behind them, alongside funding receipts recorded by partner platforms, portable across apps and never trapped in one.",
     glyph: (
       <svg viewBox="0 0 64 64" fill="none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
         <rect
@@ -85,7 +85,7 @@ const ITEMS = [
   {
     num: "03",
     title: "Endorsements & badges",
-    body: "Endorsements from peers and program badges from funders or evaluators — issued from their own accounts so anyone can see who stands behind your work.",
+    body: "Endorsements from peers and program badges from funders or evaluators, issued from their own accounts so anyone can see who stands behind your work.",
     glyph: (
       <svg viewBox="0 0 64 64" fill="none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
         <path
@@ -134,7 +134,7 @@ export default function WhatLivesHere() {
         <header className="lp-section__header">
           <span className="lp-eyebrow">Inside your account</span>
           <h2 id="lp-holdings-title" className="lp-h2">
-            Everything your profile holds
+            What lives in your profile
           </h2>
         </header>
         <div className="lp-holdings-grid">
@@ -149,6 +149,10 @@ export default function WhatLivesHere() {
             </div>
           ))}
         </div>
+        <p className="lp-holdings__more">
+          And that is just the start. Field measurements, evaluations, curated lists, governance
+          records, and new record types from connected apps attach to the same account.
+        </p>
       </div>
     </section>
   );

@@ -59,7 +59,6 @@ export const APPS: readonly App[] = [
     preview: "/apps/silvi-preview.jpg",
     previewAlt: "Overhead forest canopy map showing monitored tree pins in Silvi",
     url: "https://silvi.earth",
-    featuredOnLanding: true,
   },
   {
     name: "Simocracy",
@@ -72,5 +71,6 @@ export const APPS: readonly App[] = [
     preview: "/apps/simocracy-preview.png",
     previewAlt: "Simocracy editorial illustration featuring AI digital twins for governance",
     url: "https://simocracy.org",
+    featuredOnLanding: true,
   },
 ];

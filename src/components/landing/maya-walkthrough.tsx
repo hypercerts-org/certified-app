@@ -31,7 +31,7 @@ const STEPS = [
     shortLabel: "Reuse",
     accent: "indigo",
     title: "Carry it into the next review",
-    body: "Share one link in your next grant application, directory, or prize. Your projects, funding history, and who stands behind them are already there — no rebuilding your profile from scratch.",
+    body: "Share one link in your next grant application, directory, or prize. Your projects, funding history, and who stands behind them are already there, with no rebuilding your profile from scratch.",
   },
 ] as const;
 

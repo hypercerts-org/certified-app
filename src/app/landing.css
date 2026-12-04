@@ -37,9 +37,11 @@
   --lp-mineral-base: #092c32;
   --lp-mineral-glow: #175c63;
   --lp-mineral-accent: #134e56;
+  --lp-mineral-bright: #4ea8b0;
   --lp-mineral-ink: #f7fafa;
   --lp-mineral-muted: rgb(219 236 237 / 0.78);
-  --lp-mineral-rule: rgb(186 226 228 / 0.22);
+  --lp-mineral-subtle: rgb(219 236 237 / 0.68);
+  --lp-mineral-rule: rgb(186 226 228 / 0.24);
   --lp-mineral-tint: rgb(16 74 80 / 0.075);
 
   background: var(--hc-surface-tray);
@@ -424,7 +426,7 @@
   }
 }
 
-/* ---------- Hero ---------- */
+/* ---------- Hero (deep mineral-teal plate bookending the Foundation band) ---------- */
 
 .lp-hero {
   position: relative;
@@ -432,7 +434,12 @@
   display: flex;
   align-items: center;
   overflow: hidden;
-  background: var(--color-off-white);
+  background: radial-gradient(
+    ellipse 72% 88% at 84% 26%,
+    var(--lp-mineral-glow) 0%,
+    var(--lp-mineral-base) 74%
+  );
+  color: var(--lp-mineral-ink);
   padding: 48px 32px 56px;
 }
 
@@ -470,25 +477,27 @@
 
 .lp-proof--skeleton {
   min-height: 316px;
-  border: 1px solid var(--color-light-gray);
-  border-top: 2px solid var(--lp-mineral-accent);
+  border: 1px solid var(--lp-mineral-rule);
+  border-top: 2px solid var(--lp-mineral-bright);
   border-radius: var(--hc-radius-shell);
   background: var(--hc-surface-panel);
-  opacity: 0.6;
+  opacity: 0.72;
 }
 
 .lp-proof__shell {
   background: var(--hc-surface-panel);
-  border: 1px solid var(--color-light-gray);
-  border-top: 2px solid var(--lp-mineral-accent);
+  color: var(--hc-text-ink);
+  border: 1px solid var(--lp-mineral-rule);
+  border-top: 2px solid var(--lp-mineral-bright);
   border-radius: var(--hc-radius-shell);
+  box-shadow: 0 22px 48px rgb(3 18 22 / 0.34);
   overflow: hidden;
   transition: border-color var(--transition-fast);
 }
 
 .lp-proof__shell:hover {
-  border-color: var(--hc-line-strong);
-  border-top-color: var(--lp-mineral-accent);
+  border-color: rgb(186 226 228 / 0.5);
+  border-top-color: var(--lp-mineral-bright);
 }
 
 .lp-proof__card {
@@ -641,23 +650,7 @@
   background: var(--hc-surface-tint);
 }
 
-.lp-proof__seal {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 9px;
-  border: 1px solid var(--accent-pine-border);
-  border-radius: var(--radius);
-  background: var(--accent-pine-bg);
-  color: var(--accent-pine);
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.lp-proof__also {
+.lp-proof__strip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -707,19 +700,27 @@
   transform: translateY(-50%);
   width: min(48vw, 680px);
   aspect-ratio: 1;
-  color: var(--color-navy);
+  color: var(--lp-mineral-ink);
+  --accent-pine: #5eead4;
+  --accent-terracotta: #f59e7a;
+  --accent-ochre: #fbbf24;
+  --accent-indigo: #a5b4fc;
   pointer-events: none;
   animation: lpFadeIn 900ms cubic-bezier(0.16, 1, 0.3, 1) 150ms backwards;
 }
 
-/* Subtle mineral-teal atmospheric mist anchoring the proof card stage. */
+/* Subtle luminous mist anchoring the proof card stage on mineral-teal. */
 .lp-hero__art::before {
   content: "";
   position: absolute;
   inset: 4%;
   border-radius: 999px;
-  background: radial-gradient(circle, var(--lp-mineral-tint) 0%, transparent 68%);
+  background: radial-gradient(circle, rgb(146 218 222 / 0.14) 0%, transparent 66%);
   pointer-events: none;
+}
+
+.lp-hero .lp-eyebrow {
+  color: var(--lp-mineral-muted);
 }
 
 .lp-hero__title {
@@ -729,14 +730,14 @@
   line-height: 1.07;
   letter-spacing: -0.025em;
   text-wrap: normal;
-  color: var(--color-navy);
+  color: var(--lp-mineral-ink);
   margin: 14px 0 20px;
 }
 
 .lp-hero__subline {
   font-size: clamp(1rem, 0.95rem + 0.25vw, 1.09375rem);
   line-height: 1.6;
-  color: var(--hc-text-body);
+  color: var(--lp-mineral-muted);
   max-width: 48ch;
   margin: 0 0 32px;
 }
@@ -747,10 +748,23 @@
   flex-wrap: wrap;
 }
 
+/* Inverted CTA tokens on the dark mineral-teal hero only; ClosingCta keeps default light tokens. */
+.lp-hero .lp-hero__actions {
+  --hc-fill-solid: #ffffff;
+  --hc-fill-solid-hover: rgb(255 255 255 / 0.9);
+  --hc-text-on-fill: #092c32;
+  --hc-surface-panel: rgb(255 255 255 / 0.08);
+  --hc-fill-subtle: rgb(255 255 255 / 0.16);
+  --hc-line-hairline: rgb(186 226 228 / 0.34);
+  --hc-line-strong: rgb(186 226 228 / 0.58);
+  --hc-text-ink: var(--lp-mineral-ink);
+  --hc-focus-ring: #ffffff;
+}
+
 .lp-hero__recognition {
   font-size: 0.8125rem;
   line-height: 1.55;
-  color: var(--color-mid-gray);
+  color: var(--lp-mineral-subtle);
   margin: 18px 0 0;
   max-width: 50ch;
 }
@@ -830,6 +844,7 @@
     right: -46%;
     transform: none;
     width: 112%;
+    opacity: 0.65;
   }
   .lp-hero__art .lp-guilloche {
     opacity: 0.28;
@@ -909,6 +924,14 @@
 .lp-holdings__glyph svg {
   width: 100%;
   height: 100%;
+}
+
+.lp-holdings__more {
+  margin: 18px 0 0;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--color-mid-gray);
+  max-width: 72ch;
 }
 
 @media (max-width: 899px) {
@@ -1495,7 +1518,7 @@ a.lp-stats__link:hover .lp-stats__arrow {
   width: min(52vw, 760px);
   aspect-ratio: 1;
   color: var(--lp-mineral-ink);
-  opacity: 0.22;
+  opacity: 0.55;
   pointer-events: none;
 }
 
@@ -1802,6 +1825,15 @@ details[open] .lp-faq__icon-v {
   width: min(78vw, 680px);
   aspect-ratio: 1;
   color: var(--color-navy);
+  pointer-events: none;
+}
+
+.lp-closing__art::before {
+  content: "";
+  position: absolute;
+  inset: 8%;
+  border-radius: 999px;
+  background: radial-gradient(circle, var(--lp-mineral-tint) 0%, transparent 68%);
   pointer-events: none;
 }
 

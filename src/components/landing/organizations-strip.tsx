@@ -7,13 +7,13 @@ const GUARANTEES = [
   {
     num: "01",
     title: "You own your account",
-    body: "Your profile and work live in an open repository you control. Certified runs a free account server backed by Hypercerts Foundation — and you can move to another server anytime.",
+    body: "Your profile and work live in an open repository you control. Certified runs a free account server backed by Hypercerts Foundation, and you can move to another server anytime.",
     link: { label: "About Hypercerts Foundation", href: "https://hypercerts.org/" },
   },
   {
     num: "02",
     title: "Open records, not a gatekeeper",
-    body: "Anyone can publish work. Credibility comes from endorsements, evaluations, and funding receipts issued by organizations you already trust — anchored to their own accounts and verified domains.",
+    body: "Anyone can publish work. Credibility comes from endorsements, evaluations, and funding receipts issued by organizations you already trust, anchored to their own accounts and verified domains.",
     link: { label: "Read the protocol docs", href: "https://docs.hypercerts.org/" },
   },
   {
@@ -48,7 +48,7 @@ export default function OrganizationsStrip() {
             </h2>
             <p className="lp-band__lede">
               &ldquo;Certified&rdquo; is the name of our accounts and workspace, not a certification
-              scheme. Hypercerts is the open protocol underneath — maintained by the nonprofit
+              scheme. Hypercerts is the open protocol underneath, maintained by the nonprofit
               Hypercerts Foundation. Funding work or building a platform? Explore case studies,
               diligence workflows, and integration guides on hypercerts.org.
             </p>
