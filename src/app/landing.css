@@ -695,8 +695,8 @@
 
 .lp-hero__art {
   position: absolute;
-  top: 50%;
-  right: calc(max((100% - 1280px) / 2, 0px) - 88px);
+  top: 66%;
+  right: calc(max((100% - 1280px) / 2, 0px) - 220px);
   transform: translateY(-50%);
   width: min(48vw, 680px);
   aspect-ratio: 1;
@@ -824,8 +824,9 @@
 
 @media (min-width: 800px) and (max-width: 1099px) {
   .lp-hero__art {
+    top: 62%;
     width: 62vw;
-    right: -24%;
+    right: -30%;
   }
 }
 
