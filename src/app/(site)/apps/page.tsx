@@ -9,7 +9,7 @@ export const ensureStatic = "prefetch";
 
 export const metadata = pageMetadata({
   title: "Apps",
-  description: "Apps you can sign in to with your Certified account.",
+  description: "Connected apps you can sign in to with your Certified account.",
   path: "/apps",
 });
 
@@ -20,7 +20,10 @@ function domainOf(url: string): string {
 export default function AppsPage() {
   return (
     <div className="page apps-page">
-      <PageHeader title="Apps" description="Sign in to these apps with your Certified account." />
+      <PageHeader
+        title="Apps"
+        description="Sign in to these connected apps with your Certified account — your profile, projects, and recognition travel with you."
+      />
       <ul className="apps-showcase-grid">
         {APPS.map((app, index) => (
           <li key={app.name} className="apps-showcase-card">
@@ -42,17 +45,25 @@ export default function AppsPage() {
               </div>
               <div className="apps-showcase-body">
                 <div className="apps-showcase-head">
-                  <Image
-                    src={app.logo}
-                    alt=""
-                    width={40}
-                    height={40}
-                    className="apps-showcase-logo"
-                  />
+                  <span className="apps-showcase-logo-frame">
+                    <Image
+                      src={app.logo}
+                      alt=""
+                      width={32}
+                      height={32}
+                      className="apps-showcase-logo"
+                    />
+                  </span>
                   <div className="apps-showcase-titles">
-                    <Heading level={2} size="heading" className="apps-showcase-name">
-                      {app.name}
-                    </Heading>
+                    <div className="apps-showcase-name-row">
+                      <Heading level={2} size="heading" className="apps-showcase-name">
+                        {app.name}
+                      </Heading>
+                      <span className="semantic-tag">
+                        <span className="semantic-dot" data-tone={app.accent} aria-hidden />
+                        {app.category}
+                      </span>
+                    </div>
                     <Text as="span" size="body-sm" tone="muted" className="apps-showcase-tagline">
                       {app.tagline}
                     </Text>
@@ -74,6 +85,34 @@ export default function AppsPage() {
           </li>
         ))}
       </ul>
+
+      <div className="apps-showcase-builder">
+        <Text size="body-sm" tone="muted">
+          Building a funding platform, directory, or field tool on the Hypercerts protocol?
+        </Text>
+        <div className="apps-showcase-builder-links">
+          <a
+            href="https://docs.hypercerts.org/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="faq-footer-link"
+          >
+            Developer docs
+            <ArrowUpRight size={14} aria-hidden />
+            <span className="visually-hidden"> (opens in a new tab)</span>
+          </a>
+          <a
+            href="https://hypercerts.org/contact"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="faq-footer-link"
+          >
+            Get in touch
+            <ArrowUpRight size={14} aria-hidden />
+            <span className="visually-hidden"> (opens in a new tab)</span>
+          </a>
+        </div>
+      </div>
     </div>
   );
 }

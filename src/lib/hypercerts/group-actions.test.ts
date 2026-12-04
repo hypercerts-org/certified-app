@@ -128,6 +128,8 @@ describe("createGroup", () => {
 
   it("rejects invalid handles and emails before calling CGS", async () => {
     expect(await createGroup({ handle: "bad handle!" })).toMatchObject({ ok: false });
+    expect(await createGroup({ handle: "ab" })).toMatchObject({ ok: false });
+    expect(await createGroup({ handle: "bees-and-trees-uganda" })).toMatchObject({ ok: false });
     expect(await createGroup({ handle: "good-org", email: "not-an-email" })).toMatchObject({
       ok: false,
     });

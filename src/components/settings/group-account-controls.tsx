@@ -102,9 +102,9 @@ export function GroupAccountManager({
     try {
       await lockAccountSession(groupDid);
       relock();
-      toast("Group account locked");
+      toast("Organization account locked");
     } catch {
-      toast.error("Couldn't lock the group account right now. Please try again.");
+      toast.error("Couldn't lock the organization account right now. Please try again.");
     } finally {
       setLocking(false);
     }
@@ -113,12 +113,12 @@ export function GroupAccountManager({
   if (checking) {
     return (
       <>
-        <SettingsRow label="Handle" description="The @handle people use to find this group.">
+        <SettingsRow label="Handle" description="The @handle people use to find this organization.">
           <Skeleton variant="line" className="skeleton-heading" />
         </SettingsRow>
         <SettingsRow
           label="Email"
-          description="Used to sign in directly to this group's PDS account."
+          description="Used to sign in directly to this organization's account."
         >
           <Skeleton variant="line" className="skeleton-heading" />
         </SettingsRow>
@@ -131,7 +131,7 @@ export function GroupAccountManager({
       <>
         <SettingsRow
           label="Handle"
-          description="The @handle people use to find this group on Certified."
+          description="The @handle people use to find this organization on Certified."
           actions={
             <SettingsAction onClick={() => setUnlockOpen(true)}>Unlock to edit</SettingsAction>
           }
@@ -145,18 +145,18 @@ export function GroupAccountManager({
             />
           ) : (
             <Text size="body-sm" tone="muted">
-              No handle verified
+              No handle set
             </Text>
           )}
         </SettingsRow>
 
         <SettingsRow
           label="Email"
-          description="Used to sign in directly to this group's PDS account and recover its password."
+          description="Used to sign in directly to this organization's account and recover its password."
           actions={<SettingsAction onClick={() => setUnlockOpen(true)}>Unlock</SettingsAction>}
         >
           <Text size="body-sm" tone="muted">
-            Locked — unlock with the group&apos;s password to view or change
+            Locked — unlock with the organization&apos;s password to view or change
           </Text>
         </SettingsRow>
 
@@ -164,12 +164,12 @@ export function GroupAccountManager({
           open={unlockOpen}
           onClose={() => setUnlockOpen(false)}
           state={unlock}
-          title="Unlock group account"
-          description="Enter the group account's own password to edit its handle and sign-in email. It's used once for a short session and isn't stored."
-          passwordLabel="Group password"
-          passwordHint="This is the recovery password shown when the group was created, not your personal password."
-          invalidMessage="That password wasn't accepted for this group. If you don't know it, reset it under Password below using the group's email."
-          codeHelper="We emailed a sign-in code to the group's email address."
+          title="Unlock organization account"
+          description="Enter the organization account's own password to edit its handle and sign-in email. It's used once for a short session and isn't stored."
+          passwordLabel="Organization password"
+          passwordHint="This is the recovery password shown when the organization was created, not your personal password."
+          invalidMessage="That password wasn't accepted for this organization. If you don't know it, reset it under Password below using the organization's email."
+          codeHelper="We emailed a sign-in code to the organization's email address."
         />
       </>
     );
@@ -181,7 +181,7 @@ export function GroupAccountManager({
         did={groupDid}
         initialHandle={currentHandle}
         pdsDomain={pdsDomain}
-        description="The @handle people use to find this group on Certified."
+        description="The @handle people use to find this organization on Certified."
         onSave={async (next) => {
           const res = await updateGroupAccountHandle(groupDid, next);
           if (!res.ok && res.locked) relock();
@@ -192,14 +192,14 @@ export function GroupAccountManager({
       {emailLoading ? (
         <SettingsRow
           label="Email"
-          description="Used to sign in directly to this group's PDS account and recover its password."
+          description="Used to sign in directly to this organization's account and recover its password."
         >
           <Skeleton variant="line" className="skeleton-heading" />
         </SettingsRow>
       ) : emailError ? (
         <SettingsRow
           label="Email"
-          description="Used to sign in directly to this group's PDS account and recover its password."
+          description="Used to sign in directly to this organization's account and recover its password."
           actions={<SettingsAction onClick={() => void loadEmail()}>Try again</SettingsAction>}
         >
           <Banner tone="danger">{emailError}</Banner>
@@ -208,7 +208,7 @@ export function GroupAccountManager({
         <EmailRow
           initialEmail={email}
           initialConfirmed={emailConfirmed}
-          description="Used to sign in directly to this group's PDS account and recover its password."
+          description="Used to sign in directly to this organization's account and recover its password."
           groupDid={groupDid}
           onLocked={relock}
           extraAction={
@@ -227,17 +227,17 @@ export function GroupPasswordResetRow({ groupDid }: { groupDid: string }) {
   return (
     <PasswordResetRow
       email={null}
-      description="Reset the group's PDS password with a code sent to its sign-in email."
+      description="Reset this organization's account password with a code sent to its sign-in email."
       actionLabel="Reset"
-      emailLabel="Group email"
-      emailDescription="Enter the group's own email address, not your personal email."
+      emailLabel="Organization email"
+      emailDescription="Enter the organization's own email address, not your personal email."
       emailPlaceholder="team@example.org"
-      invalidEmailMessage="Enter a valid email address for this group."
+      invalidEmailMessage="Enter a valid email address for this organization."
       sendCodeLabel="Send reset code"
-      missingCodeMessage="Enter the code sent to the group's email."
+      missingCodeMessage="Enter the code sent to the organization's email."
       submitLabel="Reset password"
-      doneMessage="The group's password has been reset."
-      toastMessage="Group password reset"
+      doneMessage="The organization's password has been reset."
+      toastMessage="Organization password reset"
       onRequest={(addr) => requestPasswordReset(addr, groupDid)}
       onConfirm={(input) => confirmPasswordReset(input, groupDid)}
     />

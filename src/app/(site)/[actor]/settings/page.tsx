@@ -38,7 +38,7 @@ async function GroupAccountSettings({ params }: { params: Promise<{ actor: strin
       <SettingsGroup>
         <SettingsRow
           label="Permanent ID"
-          description="This group's DID. Unlike its handle, it never changes."
+          description="This organization's permanent identifier. Unlike its handle, it never changes."
         >
           <CopyableId value={groupDid} label="Permanent ID" wrap />
         </SettingsRow>
@@ -49,7 +49,7 @@ async function GroupAccountSettings({ params }: { params: Promise<{ actor: strin
               did={groupDid}
               initialHandle={handle}
               pdsDomain={pdsDomain}
-              description="The @handle people use to find this group on Certified."
+              description="The @handle people use to find this organization on Certified."
             />
             <EmailRow
               initialEmail={ownDetails?.email ?? null}
@@ -58,7 +58,7 @@ async function GroupAccountSettings({ params }: { params: Promise<{ actor: strin
             />
             <PasswordResetRow
               email={ownDetails?.email ?? null}
-              description="Lets you sign in to other AT Protocol apps, like Bluesky, with this handle."
+              description="Lets you sign in with this handle on connected apps and Bluesky."
             />
           </>
         ) : isAdmin ? (
@@ -69,13 +69,13 @@ async function GroupAccountSettings({ params }: { params: Promise<{ actor: strin
         ) : (
           <SettingsRow
             label="Handle"
-            description="The @handle people use to find this group on Certified. Only admins and the owner can change it."
+            description="The @handle people use to find this organization on Certified. Only admins and the owner can change it."
           >
             {handle ? (
               <CopyableId value={handle} displayValue={`@${handle}`} label="Handle" wrap />
             ) : (
               <Text size="body-sm" tone="muted">
-                No handle verified
+                No handle set
               </Text>
             )}
           </SettingsRow>
@@ -84,7 +84,7 @@ async function GroupAccountSettings({ params }: { params: Promise<{ actor: strin
         <BlueskySyncSection
           repoDid={groupDid}
           allowExport={isSelfOwned}
-          description="This group's follows on Certified and on Bluesky are kept apart. You can sync them here."
+          description="This organization's follows on Certified and on Bluesky are kept apart. You can sync them here."
         />
 
         {isSelfOwned && (

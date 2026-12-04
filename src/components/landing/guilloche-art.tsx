@@ -160,6 +160,7 @@ function Wanderer({
   delay,
   dash = 8,
   reverse = false,
+  color = "currentColor",
 }: {
   href: string;
   rotate: number;
@@ -167,6 +168,7 @@ function Wanderer({
   delay: number;
   dash?: number;
   reverse?: boolean;
+  color?: string;
 }) {
   const transform = `rotate(${rotate} ${CX} ${CY})`;
   const timing: React.CSSProperties = {
@@ -180,10 +182,10 @@ function Wanderer({
         href={href}
         transform={transform}
         className="lp-guilloche__wander"
-        stroke="currentColor"
-        strokeWidth={1.1}
+        stroke={color}
+        strokeWidth={1.05}
         strokeLinecap="round"
-        opacity={0.5}
+        opacity={0.42}
         strokeDasharray={`${dash} ${100 - dash}`}
         vectorEffect="non-scaling-stroke"
         style={timing}
@@ -192,10 +194,10 @@ function Wanderer({
         href={href}
         transform={transform}
         className="lp-guilloche__wander-dot"
-        stroke="currentColor"
-        strokeWidth={3.2}
+        stroke={color}
+        strokeWidth={2.3}
         strokeLinecap="round"
-        opacity={0.65}
+        opacity={0.46}
         strokeDasharray="0.001 99.999"
         vectorEffect="non-scaling-stroke"
         style={{ ...timing, animationName: reverse ? "lpRingSpin" : `lpWanderDot${dash}` }}
@@ -287,7 +289,22 @@ export default function GuillocheArt({
       el.querySelectorAll("svg").forEach((svg) => svg.pauseAnimations());
       return;
     }
-    if (flat) return;
+
+    // Pause SMIL morphing when scrolled out of view so off-screen plates
+    // don't keep recalculating 200-point paths every frame.
+    const svgs = [...el.querySelectorAll("svg")];
+    const visibilityObserver = new IntersectionObserver((entries) => {
+      const visible = entries.some((entry) => entry.isIntersecting);
+      for (const svg of svgs) {
+        if (visible) svg.unpauseAnimations();
+        else svg.pauseAnimations();
+      }
+    });
+    visibilityObserver.observe(el);
+
+    if (flat) {
+      return () => visibilityObserver.disconnect();
+    }
     let raf = 0;
     const update = () => {
       raf = 0;
@@ -301,6 +318,7 @@ export default function GuillocheArt({
     update();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
+      visibilityObserver.disconnect();
       window.removeEventListener("scroll", onScroll);
       if (raf) cancelAnimationFrame(raf);
     };
@@ -343,9 +361,29 @@ export default function GuillocheArt({
         <Layer dur={t(190)}>
           <CycleFade values={FAN_FADE} dur={flowDur} />
           {stamps(`#${idPrefix}-outer`, 24, 360, (i) => (i % 2 === 0 ? 0.17 : 0.12))}
-          <Wanderer href={`#${idPrefix}-outer`} rotate={15} dur={t(30)} delay={t(-8)} />
-          <Wanderer href={`#${idPrefix}-outer`} rotate={105} dur={t(34)} delay={t(-16)} reverse />
-          <Wanderer href={`#${idPrefix}-outer`} rotate={195} dur={t(38)} delay={t(-21)} reverse />
+          <Wanderer
+            href={`#${idPrefix}-outer`}
+            rotate={15}
+            dur={t(30)}
+            delay={t(-8)}
+            color="var(--accent-pine)"
+          />
+          <Wanderer
+            href={`#${idPrefix}-outer`}
+            rotate={105}
+            dur={t(34)}
+            delay={t(-16)}
+            color="var(--accent-terracotta)"
+            reverse
+          />
+          <Wanderer
+            href={`#${idPrefix}-outer`}
+            rotate={195}
+            dur={t(38)}
+            delay={t(-21)}
+            color="var(--accent-ochre)"
+            reverse
+          />
         </Layer>
         <Layer dur={t(130)} reverse>
           <CycleFade values={FAN_FADE} dur={flowDur} />
@@ -356,9 +394,17 @@ export default function GuillocheArt({
             dur={t(26)}
             delay={t(-13)}
             dash={6}
+            color="var(--accent-indigo)"
             reverse
           />
-          <Wanderer href={`#${idPrefix}-inner`} rotate={225} dur={t(34)} delay={t(-3)} dash={6} />
+          <Wanderer
+            href={`#${idPrefix}-inner`}
+            rotate={225}
+            dur={t(34)}
+            delay={t(-3)}
+            dash={6}
+            color="var(--accent-pine)"
+          />
         </Layer>
 
         {/* The nested star swirl, cross-fading in around the star passage */}

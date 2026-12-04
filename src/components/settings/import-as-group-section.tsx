@@ -35,7 +35,7 @@ export function TurnAccountIntoGroupRow({ did, handle }: { did: string; handle: 
     }
     if (res.status === "ok") {
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
-      toast(`@${res.handle || handle || did} is now a group`);
+      toast(`@${res.handle || handle || did} is now a shared organization`);
       router.push(groupSettingsHref(res.groupDid));
       return { ok: true, status: "ok" };
     }
@@ -45,11 +45,11 @@ export function TurnAccountIntoGroupRow({ did, handle }: { did: string; handle: 
   return (
     <>
       <SettingsRow
-        label="Turn this account into a group"
+        label="Turn into a shared organization"
         description={
           <>
-            Convert <strong>{accountLabel}</strong> into a group so several people can manage it.
-            Its handle and records stay, and you can turn it back later.
+            Convert <strong>{accountLabel}</strong> into a shared organization so teammates can
+            manage it together. Its handle and published work stay, and you can turn it back later.
           </>
         }
         actions={
@@ -78,7 +78,7 @@ export function TurnAccountIntoGroupRow({ did, handle }: { did: string; handle: 
           >
             <UnlockFields
               state={unlock}
-              intro="Enter your account password to confirm. It's used once to authorize the group service and is never stored."
+              intro="Enter your account password to confirm. It's used once to authorize shared organization access and is never stored."
             />
             {promotedError && !unlock.error && (
               <Banner tone="danger" role="alert">
@@ -86,7 +86,7 @@ export function TurnAccountIntoGroupRow({ did, handle }: { did: string; handle: 
               </Banner>
             )}
             <SettingsFormActions
-              saveLabel="Turn into a group"
+              saveLabel="Turn into an organization"
               saving={unlock.submitting}
               saveDisabled={!unlock.canSubmit}
               onCancel={() => {
@@ -107,8 +107,8 @@ export function TurnAccountIntoGroupRow({ did, handle }: { did: string; handle: 
       <ConfirmDialog
         open={asking}
         onClose={() => setAsking(false)}
-        title={`Turn ${accountLabel} into a group?`}
-        confirmLabel="Turn into a group"
+        title={`Turn ${accountLabel} into a shared organization?`}
+        confirmLabel="Turn into an organization"
         confirmVariant="primary"
         onConfirm={() => {
           setAsking(false);
@@ -117,9 +117,9 @@ export function TurnAccountIntoGroupRow({ did, handle }: { did: string; handle: 
         }}
       >
         <Text>
-          This account becomes a group with you as its owner, and you can add people to act for it.
-          Its handle, profile and records stay as they are, and you can turn it back into a regular
-          account any time from its settings.
+          This account becomes a shared organization with you as its owner, and you can add
+          teammates to act for it. Its handle, profile, and published work stay as they are, and you
+          can turn it back into a personal account any time from its settings.
         </Text>
       </ConfirmDialog>
     </>

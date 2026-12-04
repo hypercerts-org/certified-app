@@ -189,7 +189,7 @@ function EndorseSomeoneDialog({ repo }: { repo: string }) {
   const submit = async () => {
     if (submitting) return;
     if (!target.trim()) {
-      setError("Enter a handle, DID, or Certified profile link.");
+      setError("Enter a handle, profile link, or Permanent ID.");
       return;
     }
     setSubmitting(true);
@@ -241,7 +241,7 @@ function EndorseSomeoneDialog({ repo }: { repo: string }) {
       >
         <Field
           label="Account"
-          description="Search by name or handle, or paste a DID or Certified link."
+          description="Search by name or handle, or paste a profile link or Permanent ID."
         >
           {(field) => (
             <ActorPicker

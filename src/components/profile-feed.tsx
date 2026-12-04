@@ -290,7 +290,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
                 count={row.count}
               />
             ) : (
-              plural(row.count, "record", "records")
+              plural(row.count, "account", "accounts")
             )}
             <Kind badge={row.badge} />
           </>
@@ -412,7 +412,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
         who: owner,
         line: (
           <>
-            {me} {GIFTS[row.direction]} {plural(row.count, "gift", "gifts")}
+            {me} {GIFTS[row.direction]} {plural(row.count, "contribution", "contributions")}
             {named}
           </>
         ),
@@ -456,13 +456,32 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
   }
 }
 
-export type ProvenanceTone = "pine" | "ochre" | "terracotta";
+export type ProvenanceTone = "pine" | "ochre" | "terracotta" | "indigo";
 
 export type PostProvenance = {
   tone: ProvenanceTone;
   label: string;
-  icon: ReactNode;
+  icon?: ReactNode;
 };
+
+function feedTagFor(row: FeedRow): { tone: ProvenanceTone; label: string } | undefined {
+  switch (row.kind) {
+    case "gifts":
+      return { tone: "terracotta", label: "Funding" };
+    case "project":
+      return { tone: "pine", label: "Project" };
+    case "activity":
+      return { tone: "pine", label: "Activity" };
+    case "badge":
+    case "awarded":
+      return { tone: "indigo", label: "Badge" };
+    case "endorsed":
+    case "endorsedBy":
+      return { tone: "indigo", label: "Endorsement" };
+    default:
+      return undefined;
+  }
+}
 
 /**
  * One post: whoever acted (their avatar), a sentence saying what happened,
@@ -480,12 +499,13 @@ export function Post({
   footer,
   provenance,
 }: Parts & { date: string | null; provenance?: PostProvenance }) {
+  const hasSpineNode = Boolean(provenance?.icon);
   return (
     <li
-      className={provenance ? "post-card provenance-node" : "post-card"}
+      className={hasSpineNode ? "post-card provenance-node" : "post-card"}
       data-tone={provenance?.tone}
     >
-      {provenance && (
+      {hasSpineNode && provenance?.icon && (
         <span className="provenance-dot" aria-hidden>
           {provenance.icon}
         </span>
@@ -568,7 +588,7 @@ export function ProfileFeed({ owner, initial }: { owner: ActorCard; initial: Pag
           <div className="stack">
             <ul className="post-feed">
               {items.map((row) => (
-                <FeedPost key={row.key} row={row} owner={owner} />
+                <FeedPost key={row.key} row={row} owner={owner} provenance={feedTagFor(row)} />
               ))}
             </ul>
             <LoadMoreFooter

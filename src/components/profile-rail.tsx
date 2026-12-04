@@ -46,23 +46,31 @@ async function Figures({ did, base }: { did: string; base: string }) {
       label: "Endorses",
       value: countLabel(endorsed.count, endorsed.more),
       href: `${base}/endorsements/given`,
+      tone: "indigo",
     });
   }
   if (receivedBadgeCount > 0) {
-    stats.push({ label: "Badges", value: receivedBadgeCount, href: `${base}/badges` });
+    stats.push({
+      label: receivedBadgeCount === 1 ? "Badge" : "Badges",
+      value: receivedBadgeCount,
+      href: `${base}/badges`,
+      tone: "indigo",
+    });
   }
   if (issued.count > 0) {
     stats.push({
-      label: "Badges issued",
+      label: issued.count === 1 ? "Badge issued" : "Badges issued",
       value: countLabel(issued.count, issued.more),
       href: `${base}/badges/issued`,
+      tone: "indigo",
     });
   }
   if (lists.value > 0) {
     stats.push({
-      label: "Lists",
+      label: lists.value === 1 && !lists.capped ? "List" : "Lists",
       value: countLabel(lists.value, lists.capped),
       href: `${base}/lists`,
+      tone: "pine",
     });
   }
   if (stats.length === 0 && !received) return null;
@@ -95,6 +103,7 @@ async function Received({ did, base }: { did: string; base: string }) {
           label: "Received",
           value: `${main.amount}${summary.capped ? "+" : ""}`,
           href: `${base}/funding`,
+          tone: "terracotta",
         },
       ]}
     />

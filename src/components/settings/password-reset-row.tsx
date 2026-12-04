@@ -14,10 +14,10 @@ import { SettingsAction, SettingsFormActions, SettingsRow } from "./settings-fra
  */
 export function PasswordResetRow({
   email,
-  description = "Lets you sign in to other AT Protocol apps, like Bluesky, with your handle.",
+  description = "Lets you sign in with your handle on connected apps and Bluesky.",
   actionLabel = "Edit",
   emailLabel = "Account email",
-  emailDescription = "Enter the email on your PDS account.",
+  emailDescription = "Enter the sign-in email for your account.",
   emailPlaceholder = "you@example.org",
   invalidEmailMessage = "Enter your account's email address.",
   sendCodeLabel = "Send code",

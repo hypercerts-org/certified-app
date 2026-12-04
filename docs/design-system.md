@@ -85,9 +85,12 @@ Only the theme's tokens; no hex values in app CSS outside the `[data-hc-theme="c
   `--hc-radius-chip` all set to 2px with flat 1px hairlines and zero drop
   shadows (`--hc-shadow-card: none`).
 - Semantic Monograph Accents: the app stays pure monochrome ink-on-paper,
-  reserving muted semantic accents (`--accent-pine`, `--accent-ochre`,
-  `--accent-terracotta`) strictly for provenance timeline nodes/tags and
-  verified record seals.
+  reserving muted semantic accents strictly for provenance nodes, tags, and
+  seals — aligned with the 4-dot grammar on `/welcome` and `hypercerts.org`:
+  `--accent-pine` (work, activities, updates), `--accent-terracotta` (funding
+  receipts), `--accent-ochre` (evaluations, measurements, field data),
+  `--accent-indigo` (badges, endorsements, governance), plus `--accent-mineral`
+  for Certified's archival auth and dossier accent hairlines.
 - Lines: `--hc-line-hairline` (`#dcdcdc` light, `#2c2c30` dark) and
   `--hc-line-strong` (`#b4b4b4` light, `#44444a` dark) between rows and around
   boxes.

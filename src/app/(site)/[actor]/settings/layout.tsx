@@ -19,7 +19,7 @@ import { signInHref } from "@/lib/validate";
 export const ensureStatic = "shell";
 
 export const metadata: Metadata = {
-  title: { default: "Group settings", template: "%s · Group settings | Certified" },
+  title: { default: "Organization settings", template: "%s · Organization settings | Certified" },
   robots: { index: false },
 };
 
@@ -34,9 +34,9 @@ async function GroupSettingsHeader({ groupDid, role }: { groupDid: l.DidString; 
   };
   return (
     <SettingsHeader
-      title="Group settings"
+      title="Organization settings"
       actor={avatarActor}
-      note={ROLE_PHRASE[role] ?? "You belong to this group."}
+      note={ROLE_PHRASE[role] ?? "You belong to this organization."}
     />
   );
 }
@@ -76,11 +76,11 @@ async function GroupSettingsGate({
 
   return (
     <div className="page">
-      <Suspense fallback={<SettingsHeaderSkeleton title="Group settings" />}>
+      <Suspense fallback={<SettingsHeaderSkeleton title="Organization settings" />}>
         <GroupSettingsHeader groupDid={groupDid} role={access.role} />
       </Suspense>
       <SettingsHashRedirect routes={legacyHashes} />
-      {tabs.length > 1 && <ProfileTabs label="Group settings sections" tabs={tabs} />}
+      {tabs.length > 1 && <ProfileTabs label="Organization settings sections" tabs={tabs} />}
       {children}
     </div>
   );
@@ -89,7 +89,7 @@ async function GroupSettingsGate({
 function GroupSettingsShell() {
   return (
     <div className="page">
-      <SettingsHeaderSkeleton title="Group settings" />
+      <SettingsHeaderSkeleton title="Organization settings" />
       <SettingsRowsSkeleton rows={4} />
     </div>
   );

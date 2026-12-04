@@ -14,7 +14,14 @@ const formatValue = (value: Count | number | string) =>
       ? formatCount(value)
       : `${formatCount(value.value)}${value.capped ? "+" : ""}`;
 
-export type Stat = { label: string; value: Count | number | string; href?: string };
+export type StatTone = "pine" | "terracotta" | "ochre" | "indigo";
+
+export type Stat = {
+  label: string;
+  value: Count | number | string;
+  href?: string;
+  tone?: StatTone;
+};
 
 export function StatRow({ label, stats }: { label: string; stats: Stat[] }) {
   return (
@@ -23,7 +30,10 @@ export function StatRow({ label, stats }: { label: string; stats: Stat[] }) {
         const content = (
           <>
             <span className="stat-value">{formatValue(stat.value)}</span>
-            <span className="stat-label">{stat.label}</span>
+            <span className="stat-label">
+              {stat.tone && <span className="semantic-dot" data-tone={stat.tone} aria-hidden />}
+              {stat.label}
+            </span>
           </>
         );
         return (

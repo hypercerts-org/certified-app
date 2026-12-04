@@ -159,7 +159,7 @@ export function AwardBadgeDialog({
   const submit = async () => {
     if (submitting) return;
     if (!subject.trim()) {
-      setError("Enter a recipient handle, DID, Certified link, or record address.");
+      setError("Enter a recipient handle, profile or project link, or Permanent ID.");
       return;
     }
     setSubmitting(true);
@@ -214,7 +214,7 @@ export function AwardBadgeDialog({
       >
         <Field
           label="Recipient"
-          description="Search by name or handle, or paste a DID, Certified link, or AT-URI."
+          description="Search by name or handle, or paste a Certified link or Permanent ID."
         >
           {(field) => (
             <ActorPicker

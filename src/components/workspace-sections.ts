@@ -73,7 +73,7 @@ export function workspaceNavItems(options: {
     });
   } else {
     items.push({
-      label: "Groups",
+      label: "Organizations",
       icon: Users,
       href: `${base}/groups`,
       matchPrefix: `${base}/groups`,

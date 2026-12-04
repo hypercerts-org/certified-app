@@ -55,7 +55,7 @@ export function AppSidebar() {
           </Suspense>
           <SidebarRows group="network" />
         </SidebarGroup>
-        <SidebarGroup label="Ecosystem">
+        <SidebarGroup label="Connected">
           <SidebarRows group="ecosystem" />
         </SidebarGroup>
       </nav>

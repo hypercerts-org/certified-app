@@ -84,7 +84,7 @@ export function WorkspaceOverview({
 
               <Section
                 title="Recent activity"
-                description="Actions by this group across the network."
+                description="Actions by this organization across the network."
               >
                 <Suspense fallback={<WorkspaceTrailSkeleton />}>
                   <TrailSection did={did} />
@@ -365,13 +365,22 @@ async function PersonalOverviewMain({ did }: { did: string }) {
   const combinedGroupsStats = sumRawStats(groupStats);
   const combinedAllStats = sumRawStats([personalStats, ...groupStats]);
 
+  const groupsBase =
+    groupDids.length === 1 ? workspaceHref(groupDids[0]) : `${workspaceHref(did)}/groups`;
+  const groupFigures =
+    groupDids.length === 1
+      ? toOverviewFigures(groupDids[0], combinedGroupsStats)
+      : toOverviewFigures(did, combinedGroupsStats).map((figure, idx) =>
+          idx === 0 ? figure : { ...figure, href: groupsBase },
+        );
+
   return (
     <WorkspaceOverviewMain
       did={did}
       hasGroups={groupDids.length > 0}
       figuresByScope={{
         all: toOverviewFigures(did, combinedAllStats),
-        groups: toOverviewFigures(did, combinedGroupsStats),
+        groups: groupFigures,
         personal: toOverviewFigures(did, personalStats),
       }}
       initialScope={initialScope}
@@ -470,16 +479,16 @@ export function OrganizationsSection({
   organizations: Organization[] | "unavailable" | "expired";
 }) {
   return (
-    <Section title="Your groups" titleHref={`${workspaceHref(did)}/groups`}>
+    <Section title="Your organizations" titleHref={`${workspaceHref(did)}/groups`}>
       {organizations === "unavailable" || organizations === "expired" ? (
         <Text size="body-sm" tone="muted">
           {organizations === "expired"
-            ? "Sign in again to see your groups."
-            : "Your groups can't be loaded right now."}
+            ? "Sign in again to see your organizations."
+            : "Your organizations can't be loaded right now."}
         </Text>
       ) : organizations.length === 0 ? (
         <Text size="body-sm" tone="muted">
-          You don&apos;t belong to any group yet.
+          You don&apos;t belong to any organization yet.
         </Text>
       ) : (
         <ul className="overview-rows divided">
@@ -487,7 +496,7 @@ export function OrganizationsSection({
             <li key={organization.did}>
               <IdentityRow
                 {...identityOf(organization)}
-                href={actorHref(organization)}
+                href={workspaceHref(organization.did)}
                 secondary={[
                   organization.roleLabel,
                   organization.handle && `@${organization.handle}`,
@@ -516,7 +525,7 @@ export function GroupMembersSection({
       {members === "unavailable" || members === "expired" ? (
         <Text size="body-sm" tone="muted">
           {members === "expired"
-            ? "Sign in again to see this group's members."
+            ? "Sign in again to see this organization's members."
             : "Members can't be loaded right now."}
         </Text>
       ) : members.length === 0 ? (

@@ -21,7 +21,7 @@ import { getGroupMembers, getMemberships } from "@/lib/memberships";
 import { hydrateGroupMembers, ROLE_ORDER, toOrganizations } from "@/lib/organizations";
 import { workspaceHref } from "@/lib/routes";
 
-export const metadata: Metadata = { title: "Groups", robots: { index: false } };
+export const metadata: Metadata = { title: "Organizations", robots: { index: false } };
 
 async function NewGroupAction({ params }: { params: Promise<{ actor: string }> }) {
   const did = await workspaceDid(params);
@@ -29,7 +29,7 @@ async function NewGroupAction({ params }: { params: Promise<{ actor: string }> }
   return (
     <Button {...SECTION_ACTION} href={`${workspaceHref(did)}/groups/new`}>
       <Plus size={16} aria-hidden />
-      New group
+      New organization
     </Button>
   );
 }
@@ -59,7 +59,7 @@ async function WorkspaceGroups({ params }: { params: Promise<{ actor: string }> 
       <Empty
         icon={Users}
         title="Sign in again"
-        description="Sign in again to view and manage your groups."
+        description="Sign in again to view and manage your organizations."
       />
     );
   }
@@ -68,8 +68,8 @@ async function WorkspaceGroups({ params }: { params: Promise<{ actor: string }> 
     return (
       <Empty
         icon={Users}
-        title="Groups unavailable"
-        description="Your groups can't be loaded right now. Try reloading in a moment."
+        title="Organizations unavailable"
+        description="Your organizations can't be loaded right now. Try reloading in a moment."
       />
     );
   }
@@ -128,12 +128,14 @@ async function WorkspaceGroups({ params }: { params: Promise<{ actor: string }> 
 
   return (
     <div className="stack">
-      <Text tone="muted">Shared accounts you belong to and can act for on Certified.</Text>
+      <Text tone="muted">
+        Shared organization accounts you belong to and can act for on Certified.
+      </Text>
       {entries.length === 0 ? (
         <Empty
           icon={Users}
-          title="No groups yet"
-          description="Create a shared group to collaborate on projects and manage an organization profile together, or ask a group's admin to add you."
+          title="No organizations yet"
+          description="Create an organization account to collaborate on projects and manage a shared profile together, or ask an admin to add you."
         />
       ) : (
         <WorkspaceGroupsList entries={entries} />
@@ -142,12 +144,12 @@ async function WorkspaceGroups({ params }: { params: Promise<{ actor: string }> 
   );
 }
 
-/** Workspace → Groups: all shared groups the user belongs to, with inline members and switching. */
+/** Workspace → Organizations: all shared organizations the user belongs to, with inline members and switching. */
 export default function WorkspaceGroupsPage({ params }: PageProps<"/[actor]/workspace/groups">) {
   return (
     <>
       <div className="work-page-head">
-        <WorkspaceTitle>Groups</WorkspaceTitle>
+        <WorkspaceTitle>Organizations</WorkspaceTitle>
         <Suspense fallback={null}>
           <NewGroupAction params={params} />
         </Suspense>

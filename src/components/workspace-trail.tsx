@@ -141,12 +141,12 @@ export function WorkspaceTrail({
     const work = `${workspaceHref(did)}/projects`;
     const emptyDescription =
       scope === "groups"
-        ? "Activity from your groups will show up here."
+        ? "Activity from your organizations will show up here."
         : scope === "personal"
           ? "Activity from your account will show up here."
           : includeGroups
-            ? "Activity from you and your groups will show up here."
-            : "Activity from this group will show up here.";
+            ? "Activity from you and your organizations will show up here."
+            : "Activity from this organization will show up here.";
     return (
       <Empty
         icon={History}
@@ -154,13 +154,12 @@ export function WorkspaceTrail({
         description={emptyDescription}
         action={
           <div className="empty-actions">
-            <Button href={`${work}/new-activity`} variant="primary" size="sm">
-              <Plus size={16} aria-hidden />
-              New activity
-            </Button>
-            <Button href={`${work}/new-project`} variant="secondary" size="sm">
+            <Button href={`${work}/new-project`} variant="primary" size="sm">
               <Plus size={16} aria-hidden />
               New project
+            </Button>
+            <Button href={`${workspaceHref(did)}/profile`} variant="secondary" size="sm">
+              Edit profile
             </Button>
             <Button href="/explore" variant="secondary" size="sm">
               <Search size={16} aria-hidden />

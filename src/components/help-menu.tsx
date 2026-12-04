@@ -28,7 +28,7 @@ export function HelpMenu({ className }: { className: string }) {
         <ul className="menu-list">
           <li>
             <Link href="/help" className="menu-row" onClick={() => setOpen(false)}>
-              <span className="menu-row-text">FAQ</span>
+              <span className="menu-row-text">Help &amp; FAQ</span>
             </Link>
           </li>
           {EXTERNAL_LINKS.map((link) => (

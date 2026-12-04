@@ -45,8 +45,8 @@ type SortDirection = "asc" | "desc";
 
 const OWNER_OPTIONS: readonly { value: WorkspaceTrailScope; label: string }[] = [
   { value: "all", label: "All" },
-  { value: "groups", label: "My groups" },
-  { value: "personal", label: "Only mine" },
+  { value: "groups", label: "Organizations" },
+  { value: "personal", label: "Personal" },
 ];
 
 const ROLE_OPTIONS: readonly { value: ProjectRole; label: string }[] = [
@@ -280,7 +280,7 @@ export function WorkProjectsView({
               : activeScope === "personal"
                 ? "No personal projects yet"
                 : activeScope === "groups"
-                  ? "No group projects yet"
+                  ? "No organization projects yet"
                   : "No projects yet"
           }
           description={
@@ -290,21 +290,21 @@ export function WorkProjectsView({
                 : "Projects published by this account will appear here."
               : isGroup
                 ? onlyFunded
-                  ? "Projects this group has funded will appear here."
-                  : "Projects created by this group will appear here."
+                  ? "Projects this organization has funded will appear here."
+                  : "Projects created by this organization will appear here."
                 : onlyFunded
                   ? activeScope === "groups"
-                    ? "Projects your groups have funded will appear here."
+                    ? "Projects your organizations have funded will appear here."
                     : activeScope === "personal" || !hasGroups
                       ? "Projects you have funded will appear here."
-                      : "Projects you or your groups have funded will appear here."
+                      : "Projects you or your organizations have funded will appear here."
                   : activeScope === "personal"
                     ? "Projects you create under your own account will appear here."
                     : activeScope === "groups"
-                      ? "Projects created by your groups will appear here."
+                      ? "Projects created by your organizations will appear here."
                       : hasGroups
-                        ? "Projects you or your groups create will appear here."
-                        : "A project groups activities, like a folder, to show how they fit together."
+                        ? "Projects you or your organizations create will appear here."
+                        : "Publish a project to showcase your work, share updates, and bring funding receipts and badges together in one place."
           }
         />
       ) : view === "map" ? (

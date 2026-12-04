@@ -4,19 +4,24 @@ import {
   Avatar,
   AvatarStack,
   Badge,
+  Button,
   ExpandableText,
   Heading,
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Users } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { avatarOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
 import { IntentLink } from "@/components/intent-link";
+import { switchActingAs } from "@/lib/acting-as-actions";
 import { nameOf } from "@/lib/format";
 import type { GroupMemberRow, Organization } from "@/lib/organizations";
-import { actorHref } from "@/lib/routes";
+import { queryKeys } from "@/lib/query-keys";
+import { actorHref, workspaceHref } from "@/lib/routes";
 
 export type WorkspaceGroupEntry = {
   group: Organization;
@@ -30,12 +35,28 @@ function memberCountLabel(count: number | null): string {
 
 function GroupCard({ entry }: { entry: WorkspaceGroupEntry }) {
   const { group, members } = entry;
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const [membersOpen, setMembersOpen] = useState(false);
+  const [opening, setOpening] = useState(false);
 
   const groupName = nameOf(group);
   const profileHref = actorHref(group);
   const memberCount = members?.length ?? null;
   const description = group.description?.trim() || null;
+
+  const openWorkspace = async () => {
+    if (opening) return;
+    setOpening(true);
+    const switched = await switchActingAs(group.did).catch(() => null);
+    if (switched?.ok) {
+      void queryClient.resetQueries({ queryKey: queryKeys.likesAll });
+      void queryClient.resetQueries({ queryKey: queryKeys.repostsAll });
+      void queryClient.resetQueries({ queryKey: queryKeys.commentsAll });
+    }
+    setOpening(false);
+    router.push(workspaceHref(group.did));
+  };
 
   return (
     <li className="workspace-group-card">
@@ -86,9 +107,19 @@ function GroupCard({ entry }: { entry: WorkspaceGroupEntry }) {
           />
         </button>
 
-        <IntentLink href={profileHref} className="workspace-group-card-link">
-          Public profile
-        </IntentLink>
+        <div className="workspace-group-card-actions">
+          <IntentLink href={profileHref} className="workspace-group-card-link">
+            Public profile
+          </IntentLink>
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={opening}
+            onClick={() => void openWorkspace()}
+          >
+            Open workspace
+          </Button>
+        </div>
       </div>
 
       {membersOpen && (
@@ -130,7 +161,7 @@ function GroupCard({ entry }: { entry: WorkspaceGroupEntry }) {
   );
 }
 
-/** Interactive grid of group cards with inline expandable member lists. */
+/** Interactive grid of organization cards with inline expandable member lists and workspace switching. */
 export function WorkspaceGroupsList({ entries }: { entries: readonly WorkspaceGroupEntry[] }) {
   return (
     <ul className="workspace-groups-grid">

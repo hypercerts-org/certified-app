@@ -1,13 +1,14 @@
 import { Avatar } from "@hypercerts-org/ui-react";
-import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { ActorName, avatarOf } from "@/components/actor";
+import { IntentLink } from "@/components/intent-link";
 import LpArrow from "@/components/landing/lp-arrow";
-import { getActor } from "@/lib/hypercerts/queries";
+import { formatCount } from "@/lib/format";
+import { getAcceptedBadgeCount, getActor, getRecordCounts } from "@/lib/hypercerts/queries";
 import { logError } from "@/lib/log";
 import { actorHref } from "@/lib/routes";
 
-/** Three profiles from the founding community, as on staging. */
+/** Three organizations from the founding community, as on staging. */
 const FEATURED = [
   {
     did: "did:plc:pktwukejt6bnubpkhldnaeyc", // bees-and-trees-uga.certified.one
@@ -26,24 +27,47 @@ const FEATURED = [
   },
 ] as const;
 
+/** Height-preserving placeholder while featured profiles stream in. */
+export function ExploreProfilesSkeleton() {
+  return (
+    <section className="lp-section lp-section--tint" aria-hidden="true">
+      <div className="lp-section__inner">
+        <div className="lp-explore__skeleton" />
+      </div>
+    </section>
+  );
+}
+
 /**
- * "See the work people are doing": the featured profiles, from the API
- * (cached, as every profile is), falling back to their names and lines
- * here when one can't be loaded.
+ * "See the work people are doing": featured organizations fetched from the
+ * cached API with live project, activity, and badge counts.
  */
 export default async function ExploreProfiles() {
   const profiles = await Promise.all(
     FEATURED.map(async (featured) => {
-      const actor = await getActor(featured.did).catch((err) => {
-        unstable_rethrow(err);
-        logError("[landing] featured profile lookup failed", err, { did: featured.did });
-        return null;
-      });
-      return { featured, actor };
+      const [actor, counts, badges] = await Promise.all([
+        getActor(featured.did).catch((err) => {
+          unstable_rethrow(err);
+          logError("[landing] featured profile lookup failed", err, { did: featured.did });
+          return null;
+        }),
+        getRecordCounts(featured.did).catch((err) => {
+          unstable_rethrow(err);
+          logError("[landing] featured record counts lookup failed", err, { did: featured.did });
+          return null;
+        }),
+        getAcceptedBadgeCount(featured.did).catch((err) => {
+          unstable_rethrow(err);
+          logError("[landing] featured badge count lookup failed", err, { did: featured.did });
+          return null;
+        }),
+      ]);
+      return { featured, actor, counts, badges };
     }),
   );
+
   return (
-    <section className="lp-section" aria-labelledby="lp-explore-title">
+    <section className="lp-section lp-section--tint" aria-labelledby="lp-explore-title">
       <div className="lp-section__inner lp-split">
         <header className="lp-split__head">
           <span className="lp-eyebrow">Explore</span>
@@ -51,16 +75,16 @@ export default async function ExploreProfiles() {
             See the work people are doing
           </h2>
           <p className="lp-split__lead">
-            Browse projects, people, and organizations across the network. Our first communities
-            work in ecological regeneration — the network is built for any impact domain.
+            Browse people, organizations, and projects across the network. Our founding communities
+            focus on ecological regeneration, and the network is open to any field — from open
+            source and research to journalism and social enterprise.
           </p>
-          <Link href="/explore" className="lp-link">
-            Explore the network <LpArrow />
-          </Link>
+          <IntentLink href="/explore" className="lp-link">
+            Browse all profiles and projects <LpArrow />
+          </IntentLink>
         </header>
         <div className="lp-split__body lp-explore__panel">
-          {profiles.map(({ featured, actor }) => {
-            // The account as indexed, named as we feature it until it has a profile name.
+          {profiles.map(({ featured, actor, counts, badges }) => {
             const account = {
               did: featured.did,
               handle: actor?.handle ?? null,
@@ -68,20 +92,57 @@ export default async function ExploreProfiles() {
               avatarUrl: actor?.avatarUrl ?? null,
               isOrganization: actor?.isOrganization,
             };
+            const liveBio = actor?.description?.trim() ?? "";
+            const bio = liveBio.length >= 32 ? liveBio : featured.tagline;
+            const metaItems = [
+              counts && counts.projects.value > 0
+                ? {
+                    accent: "pine" as const,
+                    text: `${formatCount(counts.projects.value)} ${counts.projects.value === 1 ? "project" : "projects"}`,
+                  }
+                : null,
+              counts && counts.activities.value > 0
+                ? {
+                    accent: "ochre" as const,
+                    text: `${formatCount(counts.activities.value)} ${counts.activities.value === 1 ? "activity" : "activities"}`,
+                  }
+                : null,
+              badges && badges > 0
+                ? {
+                    accent: "indigo" as const,
+                    text: `${formatCount(badges)} ${badges === 1 ? "badge" : "badges"}`,
+                  }
+                : null,
+            ].filter((item): item is NonNullable<typeof item> => item !== null);
+
             return (
-              <Link
+              <IntentLink
                 key={featured.did}
-                prefetch
                 href={actor ? actorHref(actor) : actorHref(featured.did)}
                 className="lp-explore__row"
               >
-                <Avatar {...avatarOf(account)} className="lp-explore__avatar" />
+                <Avatar {...avatarOf(account)} size="lg" className="lp-explore__avatar" />
                 <span className="lp-explore__text">
-                  <ActorName actor={account} className="lp-explore__name" />
-                  <span className="lp-explore__bio">{actor?.description || featured.tagline}</span>
+                  <span className="lp-explore__title-line">
+                    <ActorName actor={account} className="lp-explore__name" />
+                    {account.handle ? (
+                      <span className="lp-explore__handle">@{account.handle}</span>
+                    ) : null}
+                  </span>
+                  <span className="lp-explore__bio">{bio}</span>
+                  {metaItems.length > 0 && (
+                    <span className="lp-explore__meta">
+                      {metaItems.map((item) => (
+                        <span key={item.text} className="lp-explore__meta-item">
+                          <span className={`lp-dot lp-dot--${item.accent}`} aria-hidden />
+                          {item.text}
+                        </span>
+                      ))}
+                    </span>
+                  )}
                 </span>
                 <LpArrow className="lp-explore__arrow" />
-              </Link>
+              </IntentLink>
             );
           })}
         </div>

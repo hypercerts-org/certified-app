@@ -27,7 +27,7 @@ export function ActorPicker({
   onChange,
   onSelectActor,
   label = "Account",
-  placeholder = "@alice.bsky.social",
+  placeholder = "Search by name or @handle",
   valueFormat = "handle",
   ...field
 }: {
@@ -89,7 +89,7 @@ export function ActorPicker({
               </span>
               {item.handle && <span className="search-row-meta ellipsis">@{item.handle}</span>}
             </span>
-            {item.certified && <span className="actor-picker-tag">Certified</span>}
+            {item.certified && <span className="actor-picker-tag">On Certified</span>}
           </span>
         </ComboboxOption>
       )}

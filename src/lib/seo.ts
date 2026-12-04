@@ -166,7 +166,7 @@ export function welcomeJsonLd(
         operatingSystem: "Web",
         url: SITE_URL,
         description:
-          "Portable AT Protocol accounts and verifiable impact records across the Hypercerts network.",
+          "Personal and organization accounts for projects, funding history, badges, and endorsements — synced across connected apps.",
         offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
         publisher: { "@id": `${SITE_URL}/#organization` },
       },

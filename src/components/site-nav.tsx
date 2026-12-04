@@ -394,7 +394,7 @@ function ActAsList({
         ) : organizations.isError ? (
           <li className="menu-row">
             <Text size="body-sm" tone="muted">
-              Your groups can't be loaded right now.
+              Your organizations can&apos;t be loaded right now.
             </Text>
           </li>
         ) : (
@@ -415,7 +415,7 @@ function ActAsList({
             onClick={onNavigate}
           >
             <Plus size={16} aria-hidden />
-            New group
+            New organization
           </Link>
         </li>
       </ul>

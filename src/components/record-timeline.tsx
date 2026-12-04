@@ -69,43 +69,43 @@ function provenanceFor(item: TimelineItem): PostProvenance {
   switch (item.kind) {
     case "gifts":
       return {
-        tone: "pine",
-        label: "Funding milestone",
+        tone: "terracotta",
+        label: "Funding",
         icon: <DollarSign size={14} strokeWidth={2.25} />,
       };
     case "badge":
       return {
-        tone: "ochre",
-        label: "Verified badge",
+        tone: "indigo",
+        label: "Badge",
         icon: <Award size={14} strokeWidth={2.25} />,
       };
     case "evaluation":
       return {
-        tone: "pine",
+        tone: "ochre",
         label: "Evaluation",
         icon: <ShieldCheck size={14} strokeWidth={2.25} />,
       };
     case "measurement":
       return {
-        tone: "pine",
+        tone: "ochre",
         label: "Measurement",
         icon: <BarChart3 size={14} strokeWidth={2.25} />,
       };
     case "update":
       return {
-        tone: "terracotta",
-        label: "Field update",
+        tone: "pine",
+        label: "Update",
         icon: <PenLine size={14} strokeWidth={2.25} />,
       };
     case "attachment":
       return {
-        tone: "terracotta",
+        tone: "pine",
         label: humanize(item.attachment.kind),
         icon: <Paperclip size={14} strokeWidth={2.25} />,
       };
     case "activity":
       return {
-        tone: "terracotta",
+        tone: "pine",
         label: "Activity",
         icon: <FileText size={14} strokeWidth={2.25} />,
       };
@@ -361,7 +361,7 @@ export async function RecordTimeline({
       <Empty
         icon={CalendarClock}
         title="Nothing here yet"
-        description="Updates, evaluations, badges and gifts show here as they come in."
+        description="Updates, evaluations, badges, and funding receipts show here as they come in."
         action={
           canPostUpdate ? (
             <PostUpdateButton repo={owner.did} subjectUri={uri} variant="primary" />

@@ -23,19 +23,19 @@ export type OverviewFigure = {
 
 const SCOPE_OPTIONS: readonly { value: WorkspaceTrailScope; label: string }[] = [
   { value: "all", label: "All" },
-  { value: "groups", label: "My groups" },
-  { value: "personal", label: "Only mine" },
+  { value: "groups", label: "Organizations" },
+  { value: "personal", label: "Personal" },
 ];
 
 const SCOPE_STAMPS: Record<WorkspaceTrailScope, string> = {
-  all: "You and your groups",
-  groups: "Your groups",
+  all: "You and your organizations",
+  groups: "Your organizations",
   personal: "Personal account",
 };
 
 const TRAIL_DESCRIPTIONS: Record<WorkspaceTrailScope, string> = {
-  all: "Actions by you and your groups across the network.",
-  groups: "Actions by your groups across the network.",
+  all: "Actions by you and your organizations across the network.",
+  groups: "Actions by your organizations across the network.",
   personal: "Actions by you across the network.",
 };
 

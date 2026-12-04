@@ -308,24 +308,39 @@ export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: strin
           <Avatar {...avatarOf(actor)} size="lg" className="profile-avatar" />
         )}
         <div className="profile-identity">
-          <PageTitle className="profile-name">
-            <span dir="auto">{actor.profile.displayName || nameOf(actor)}</span>
-          </PageTitle>
-          {(facts.length > 0 || actor.hasLocation) && (
-            <p className="profile-meta">
-              {facts.map((fact, i) => (
-                <Fragment key={fact}>
-                  {i > 0 && <span aria-hidden> · </span>}
-                  <span className="profile-meta-item">{fact}</span>
-                </Fragment>
-              ))}
-              {actor.hasLocation && (
-                <Suspense fallback={null}>
-                  <PlaceFact did={actor.did} after={facts.length > 0} />
-                </Suspense>
-              )}
-            </p>
-          )}
+          {(() => {
+            const title = actor.profile.displayName || nameOf(actor);
+            const showHandle = Boolean(
+              actor.handle && title !== `@${actor.handle}` && title !== actor.handle,
+            );
+            return (
+              <>
+                <PageTitle className="profile-name">
+                  <span dir="auto">{title}</span>
+                </PageTitle>
+                {(showHandle || facts.length > 0 || actor.hasLocation) && (
+                  <p className="profile-meta">
+                    {showHandle && (
+                      <span className="profile-meta-item" dir="ltr">
+                        @{actor.handle}
+                      </span>
+                    )}
+                    {facts.map((fact, i) => (
+                      <Fragment key={fact}>
+                        {(i > 0 || showHandle) && <span aria-hidden> · </span>}
+                        <span className="profile-meta-item">{fact}</span>
+                      </Fragment>
+                    ))}
+                    {actor.hasLocation && (
+                      <Suspense fallback={null}>
+                        <PlaceFact did={actor.did} after={facts.length > 0 || showHandle} />
+                      </Suspense>
+                    )}
+                  </p>
+                )}
+              </>
+            );
+          })()}
         </div>
         {/* Its own area, so on a wide page it can run on under the actions. */}
         <div className="profile-about">

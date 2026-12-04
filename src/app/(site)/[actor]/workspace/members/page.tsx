@@ -67,8 +67,8 @@ async function MembersContent({ params }: { params: Promise<{ actor: string }> }
     return (
       <Empty
         icon={Users}
-        title="No group members"
-        description="Members are only available on group workspaces."
+        title="No organization members"
+        description="Members are only available on organization workspaces."
       />
     );
   }
@@ -77,7 +77,7 @@ async function MembersContent({ params }: { params: Promise<{ actor: string }> }
       <Empty
         icon={Users}
         title="Sign in again"
-        description="Sign in again to view and manage this group's members."
+        description="Sign in again to view and manage this organization's members."
       />
     );
   }
@@ -86,7 +86,7 @@ async function MembersContent({ params }: { params: Promise<{ actor: string }> }
       <Empty
         icon={Users}
         title="Members unavailable"
-        description="This group's members can't be loaded right now. Please try again."
+        description="This organization's members can't be loaded right now. Please try again."
       />
     );
   }
@@ -102,13 +102,13 @@ async function MembersContent({ params }: { params: Promise<{ actor: string }> }
           ? "Add members, change roles, and remove admins and members."
           : isAdmin
             ? "Add and remove members. Only the owner changes roles."
-            : "The owner and admins manage who belongs to this group."}
+            : "The owner and admins manage who belongs to this organization."}
       </Text>
       {members.length === 0 ? (
         <Empty
           icon={Users}
           title="No members yet"
-          description="Add people to collaborate under this group."
+          description="Add people to collaborate under this organization."
           action={isAdmin ? <AddMemberDialog groupDid={did} triggerVariant="primary" /> : undefined}
         />
       ) : (

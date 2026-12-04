@@ -37,7 +37,7 @@ export function AddMemberDialog({
   const submit = async () => {
     if (submitting) return;
     if (!target.trim()) {
-      setError("Enter a handle, DID, or Certified profile link.");
+      setError("Enter a handle, profile link, or Permanent ID.");
       return;
     }
     setSubmitting(true);
@@ -79,7 +79,7 @@ export function AddMemberDialog({
         open={open}
         onClose={() => setOpen(false)}
         title="Add member"
-        description="Members can publish and endorse as this group. Admins can also edit the profile and manage members."
+        description="Members can publish and endorse as this organization. Admins can also edit the profile and manage members."
         submitLabel="Add member"
         submitting={submitting}
         error={error}
@@ -87,17 +87,9 @@ export function AddMemberDialog({
       >
         <Field
           label="Account"
-          description="Search by name or handle, or paste a DID or Certified link."
+          description="Search by name or handle, or paste a profile link or Permanent ID."
         >
-          {(field) => (
-            <ActorPicker
-              {...field}
-              value={target}
-              onChange={setTarget}
-              placeholder="@alice.bsky.social"
-              required
-            />
-          )}
+          {(field) => <ActorPicker {...field} value={target} onChange={setTarget} required />}
         </Field>
         <SegmentedControl
           label="Role"
@@ -193,8 +185,8 @@ export function MemberActions({
         onConfirm={confirmRemove}
       >
         <Text>
-          {memberName} will no longer be able to act or publish on behalf of this group. Records
-          they already published stay.
+          {memberName} will no longer be able to act or publish on behalf of this organization. Work
+          they already published stays.
         </Text>
       </ConfirmDialog>
     </span>

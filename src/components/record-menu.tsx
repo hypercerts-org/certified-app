@@ -184,8 +184,8 @@ export function RecordMenu({
           title={`Delete this ${what}?`}
           description={
             <>
-              “{title}” will be removed from its account&apos;s repository, and from the pages that
-              show it. This can&apos;t be undone.{consequence ? ` ${consequence}` : ""}
+              “{title}” will be permanently removed from this account and from the pages that show
+              it. This can&apos;t be undone.{consequence ? ` ${consequence}` : ""}
             </>
           }
           size="sm"

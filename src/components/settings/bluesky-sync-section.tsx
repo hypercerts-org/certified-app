@@ -208,7 +208,7 @@ export function BlueskySyncSection({
 
   if (loading && !data) {
     return (
-      <SettingsRow id="social-graph" label="Sync follow graphs" description={description}>
+      <SettingsRow id="social-graph" label="Sync Bluesky follows" description={description}>
         <div className="settings-sync-skeleton" aria-hidden>
           <div className="settings-sync-skeleton-stats">
             <Skeleton variant="box" className="settings-sync-skeleton-stat" />
@@ -228,7 +228,7 @@ export function BlueskySyncSection({
     return (
       <SettingsRow
         id="social-graph"
-        label="Sync follow graphs"
+        label="Sync Bluesky follows"
         description={description}
         actions={<SettingsAction onClick={() => void load()}>Try again</SettingsAction>}
       >
@@ -253,7 +253,7 @@ export function BlueskySyncSection({
   const inSync = liveOnlyBluesky === 0 && (!allowExport || liveOnlyCertified === 0);
 
   return (
-    <SettingsRow id="social-graph" label="Sync follow graphs" description={description}>
+    <SettingsRow id="social-graph" label="Sync Bluesky follows" description={description}>
       <StatRow
         label="Follow counts"
         stats={[
@@ -264,13 +264,13 @@ export function BlueskySyncSection({
       />
       {truncatedImport && (
         <Banner tone="warning">
-          One of your follow lists has more than 10,000 accounts, so automatic diffing is paused to
-          avoid creating duplicate follows.
+          One of your follow lists has more than 10,000 accounts, so automatic comparison is paused
+          to avoid creating duplicate follows.
         </Banner>
       )}
       {inSync && !truncatedImport && (
         <Text size="body-sm" tone="muted">
-          Certified and Bluesky follow graphs are in sync.
+          Your Certified and Bluesky follow lists are in sync.
         </Text>
       )}
       <div className="settings-sync-actions">

@@ -46,11 +46,19 @@ async function FundingStats({
           label={`${label} in ${total.currency}`}
         />
       ))}
-      <Stat value={count(summary.gifts)} label="Gifts" />
+      <Stat
+        value={count(summary.gifts)}
+        label={summary.gifts === 1 && !summary.capped ? "Contribution" : "Contributions"}
+      />
       {!omit.includes("from") && (
         <>
-          <Stat value={count(summary.namedDonors)} label="Named donors" />
-          <Stat value={count(summary.anonymousGifts)} label="Anonymous gifts" />
+          <Stat
+            value={count(summary.namedDonors)}
+            label={
+              summary.namedDonors === 1 && !summary.capped ? "Named supporter" : "Named supporters"
+            }
+          />
+          <Stat value={count(summary.anonymousGifts)} label="Anonymous" />
         </>
       )}
     </div>

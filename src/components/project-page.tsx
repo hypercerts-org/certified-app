@@ -10,6 +10,7 @@ import { connection } from "next/server";
 import { cache, Suspense } from "react";
 import { AlsoOn } from "@/components/also-on";
 import { AuthorLink } from "@/components/author-link";
+import { IntentLink } from "@/components/intent-link";
 import { LocationCard } from "@/components/location-card";
 import { PageTitle } from "@/components/page-title";
 import { FollowControl } from "@/components/profile-actions";
@@ -51,15 +52,20 @@ export const projectFrom = cache(async (params: ProjectParams) => {
   return { project, uri, base: `/${id}/project/${rkey}` };
 });
 
-/** "158 followers", beside the author. */
-async function FollowerCount({ uri }: { uri: string }) {
+/** "158 followers", linked to the project's followers page. */
+async function FollowerCount({ uri, base }: { uri: string; base: string }) {
   await connection(); // per visit: not in the cached page
   const total = await getProjectFollowerCount(uri);
   if (total === 0) return null;
   return (
-    <Text as="span" size="body-sm" tone="muted">
-      {formatCount(total)} {total === 1 ? "follower" : "followers"}
-    </Text>
+    <>
+      <Text as="span" size="body-sm" tone="muted" aria-hidden>
+        ·
+      </Text>
+      <IntentLink href={`${base}/followers`} className="meta-link">
+        {formatCount(total)} {total === 1 ? "follower" : "followers"}
+      </IntentLink>
+    </>
   );
 }
 
@@ -148,7 +154,7 @@ export async function ProjectBanner({ params }: { params: ProjectParams }) {
 }
 
 export async function ProjectHeader({ params }: { params: ProjectParams }) {
-  const { project, uri } = await projectFrom(params);
+  const { project, uri, base } = await projectFrom(params);
   const lead = leadOf(project.summary, project.description);
   return (
     <div className="project-intro stack">
@@ -157,11 +163,11 @@ export async function ProjectHeader({ params }: { params: ProjectParams }) {
         <span dir="auto">{project.title}</span>
       </PageTitle>
       <div className="project-meta">
-        <Text as="span" size="body-sm">
-          <AuthorLink author={project.author} />
+        <Text as="span" size="body-sm" tone="muted" className="project-byline">
+          By <AuthorLink author={project.author} />
         </Text>
         <Suspense fallback={null}>
-          <FollowerCount uri={uri} />
+          <FollowerCount uri={uri} base={base} />
         </Suspense>
       </div>
       <Suspense fallback={null}>

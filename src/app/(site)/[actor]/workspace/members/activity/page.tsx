@@ -59,7 +59,7 @@ async function ActivityLogContent({ params }: { params: Promise<{ actor: string 
       <Empty
         icon={History}
         title="No activity log"
-        description="Activity logs are only available on group workspaces."
+        description="Activity logs are only available on organization workspaces."
       />
     );
   }
@@ -68,7 +68,7 @@ async function ActivityLogContent({ params }: { params: Promise<{ actor: string 
       <Empty
         icon={History}
         title="Sign in again"
-        description="Sign in again to view this group's activity log."
+        description="Sign in again to view this organization's activity log."
       />
     );
   }
@@ -80,7 +80,7 @@ async function ActivityLogContent({ params }: { params: Promise<{ actor: string 
       <Empty
         icon={Lock}
         title="Admins only"
-        description="Only admins and owners can view this group's activity log."
+        description="Only admins and owners can view this organization's activity log."
       />
     );
   }
@@ -102,7 +102,7 @@ async function ActivityLogContent({ params }: { params: Promise<{ actor: string 
   if (session === null || session === "expired") {
     return (
       <SignInAgain path={`${workspaceHref(did)}/members/activity`}>
-        Your sign-in has expired. Sign in again to view this group&apos;s activity log.
+        Your sign-in has expired. Sign in again to view this organization&apos;s activity log.
       </SignInAgain>
     );
   }
@@ -131,7 +131,7 @@ async function ActivityLogContent({ params }: { params: Promise<{ actor: string 
 
   return (
     <div className="stack">
-      <Text tone="muted">Recorded actions taken on this group&apos;s behalf.</Text>
+      <Text tone="muted">Recorded actions taken on this organization&apos;s behalf.</Text>
       <SettingsSection>
         <GroupAuditLogSection
           groupDid={did}

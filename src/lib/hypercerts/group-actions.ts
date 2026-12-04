@@ -36,7 +36,7 @@ import { sdkContext } from "@/lib/hypercerts/sdk";
 import { logError } from "@/lib/log";
 import { type AuditEntryView, hydrateAuditEntries } from "@/lib/organizations";
 import { workspaceHref } from "@/lib/routes";
-import { isDid, isEmail, isHandleLabel } from "@/lib/validate";
+import { isDid, isEmail, isPdsHandleLabel, PDS_HANDLE_MAX, PDS_HANDLE_MIN } from "@/lib/validate";
 
 export type GroupActionFailure = { ok: false; message: string };
 
@@ -74,7 +74,7 @@ function normalizeHandle(raw: string): string | null {
   if (!cleaned) return null;
   const suffix = `.${defaultGroupDomain().toLowerCase()}`;
   const label = cleaned.endsWith(suffix) ? cleaned.slice(0, -suffix.length) : cleaned;
-  if (!isHandleLabel(label)) return null;
+  if (!isPdsHandleLabel(label)) return null;
   return label;
 }
 
@@ -127,7 +127,7 @@ export async function createGroup(input: {
   if (!handle) {
     return {
       ok: false,
-      message: `Enter a valid handle (letters, numbers, and hyphens, e.g. my-org or my-org.${defaultGroupDomain()}).`,
+      message: `Use ${PDS_HANDLE_MIN}–${PDS_HANDLE_MAX} lowercase letters, numbers, or hyphens (cannot start or end with a hyphen), e.g. my-org.`,
     };
   }
   const email = typeof input?.email === "string" ? input.email.trim() : "";
@@ -181,7 +181,7 @@ export async function createGroup(input: {
         groupDid: registered.groupDid,
       });
       profileNote =
-        "The group was created, but its initial profile couldn't be saved yet. You can edit it from the workspace.";
+        "The organization was created, but its initial profile couldn't be saved yet. You can edit it from the workspace.";
     }
 
     updateTag(tags.actor(registered.groupDid));
@@ -200,10 +200,15 @@ export async function createGroup(input: {
   } catch (err) {
     return {
       ok: false,
-      message: cgsErrorMessage(err, "Couldn't create the group right now. Please try again.", {
-        HandleNotAvailable: "That handle is already taken. Try another.",
-        GroupAlreadyRegistered: "That group is already registered.",
-      }),
+      message: cgsErrorMessage(
+        err,
+        "Couldn't create the organization right now. Please try again.",
+        {
+          HandleNotAvailable: "That handle is already taken. Try another.",
+          InvalidHandle: `Use ${PDS_HANDLE_MIN}–${PDS_HANDLE_MAX} lowercase letters, numbers, or hyphens (cannot start or end with a hyphen).`,
+          GroupAlreadyRegistered: "That organization is already registered.",
+        },
+      ),
     };
   }
 }
@@ -221,7 +226,7 @@ export async function addMember(
     "Check the member handle and role.",
     "Couldn't add that member right now. Please try again.",
     {
-      MemberAlreadyExists: "That account is already a member of this group.",
+      MemberAlreadyExists: "That account is already a member of this organization.",
       Forbidden: "Only admins and owners can add members.",
     },
     async (session, group) => {
@@ -229,11 +234,11 @@ export async function addMember(
       if (!memberDid || !isDid(memberDid)) {
         return {
           ok: false,
-          message: "Couldn't find that account. Enter a handle, DID, or Certified profile link.",
+          message: "Couldn't find that account. Enter a handle, profile link, or Permanent ID.",
         };
       }
       if (memberDid === group) {
-        return { ok: false, message: "A group can't be added as its own member." };
+        return { ok: false, message: "An organization can't be added as its own member." };
       }
       await addGroupMember(session, group, memberDid, input.role);
       await invalidateGroupCaches(group, [memberDid]);

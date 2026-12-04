@@ -56,7 +56,7 @@ const VISIBLE_FEED_KINDS = new Set<string>(DEFAULT_FEED_KINDS);
 const FEED_DESCRIPTION =
   "New projects, updates and endorsements from accounts you follow and your trusted endorsers.";
 const FEED_DESCRIPTION_GROUP =
-  "New projects, updates and endorsements from accounts this group follows and this group's trusted endorsers.";
+  "New projects, updates and endorsements from accounts this organization follows and this organization's trusted endorsers.";
 
 /** Minimum visible grouped rows before auto-loading another page (absorbs endorsement bursts). */
 const MIN_VISIBLE_ITEMS = 8;

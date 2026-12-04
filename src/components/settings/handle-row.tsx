@@ -17,7 +17,7 @@ import { toast } from "sonner";
 import { queryKeys } from "@/lib/query-keys";
 import { updateOwnHandle } from "@/lib/settings/account-actions";
 import type { SimpleResult } from "@/lib/settings/types";
-import { isHandle, isHandleLabel } from "@/lib/validate";
+import { isHandle, isPdsHandleLabel, PDS_HANDLE_MAX, PDS_HANDLE_MIN } from "@/lib/validate";
 import { SettingsAction, SettingsFormActions, SettingsRow } from "./settings-frame";
 
 function isSubdomainOfPds(handle: string | null, pdsDomain: string): boolean {
@@ -90,9 +90,9 @@ export function HandleRow({
 
   const submitSubdomain = async () => {
     const clean = prefix.trim().toLowerCase();
-    if (clean.length < 3 || !isHandleLabel(clean)) {
+    if (!isPdsHandleLabel(clean)) {
       setError(
-        "Use 3–63 lowercase letters, numbers, or hyphens (cannot start or end with a hyphen).",
+        `Use ${PDS_HANDLE_MIN}–${PDS_HANDLE_MAX} lowercase letters, numbers, or hyphens (cannot start or end with a hyphen).`,
       );
       return;
     }
@@ -184,6 +184,7 @@ export function HandleRow({
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
+                  maxLength={PDS_HANDLE_MAX}
                   disabled={saving}
                 />
                 <InputGroupAddon>.{suffix}</InputGroupAddon>
@@ -204,7 +205,7 @@ export function HandleRow({
             <CopyableId value={handle} displayValue={`@${handle}`} label="Handle" wrap />
           ) : (
             <Text size="body-sm" tone="muted">
-              No handle verified
+              No handle set
             </Text>
           )}
 
@@ -217,7 +218,7 @@ export function HandleRow({
                   </Text>
                   <Text as="p" size="body-sm" tone="muted">
                     {domainStep === "enter"
-                      ? "Use a domain you control (such as example.org or team.example.org) as your AT Protocol handle."
+                      ? "Use a web domain you control (such as example.org or team.example.org) as your handle."
                       : domainStep === "dns"
                         ? "Add this TXT record in your domain's DNS settings, then verify."
                         : "Your custom domain is active."}

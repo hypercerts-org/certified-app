@@ -335,7 +335,12 @@ async function fetchNetworkCount(kind: NetworkKind): Promise<Count> {
     case "endorsements": {
       const r = await api.call(
         app.certified.badge.listBadgeAwards,
-        { badgeTypes: ["endorsement"], includeTotal: true, limit: 1 },
+        {
+          badgeTypes: ["endorsement"],
+          responses: ["accepted", "unanswered"],
+          includeTotal: true,
+          limit: 1,
+        },
         read(),
       );
       return { value: r.totalCount ?? r.badgeAwards.length, capped: false };

@@ -1,12 +1,13 @@
 "use client";
 
-// Dedicated page form for creating a new shared group on CGS, followed by its
-// one-time credentials handoff (handle, permanent ID, recovery password).
+// Dedicated page form for creating a new shared organization account on CGS,
+// followed by its one-time credentials handoff (handle, permanent ID, recovery password).
 
 import {
   Banner,
   Button,
   Card,
+  Checkbox,
   ConfirmDialog,
   CopyableId,
   Field,
@@ -25,6 +26,7 @@ import { toast } from "sonner";
 import { switchActingAs } from "@/lib/acting-as-actions";
 import * as groupActions from "@/lib/hypercerts/group-actions";
 import { queryKeys } from "@/lib/query-keys";
+import { isPdsHandleLabel, PDS_HANDLE_MAX, PDS_HANDLE_MIN } from "@/lib/validate";
 
 export function NewGroupForm({
   pdsDomain = "certified.one",
@@ -43,17 +45,20 @@ export function NewGroupForm({
   const [submitting, setSubmitting] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [openingWorkspace, setOpeningWorkspace] = useState(false);
+  const [passwordSaved, setPasswordSaved] = useState(false);
   const [created, setCreated] = useState<Extract<
     groupActions.CreateGroupResult,
     { ok: true }
   > | null>(null);
 
+  const needsPasswordConfirm = Boolean(created?.accountPassword && !passwordSaved);
   const dirty =
-    !created &&
-    (handle.trim() !== "" ||
-      displayName.trim() !== "" ||
-      description.trim() !== "" ||
-      email.trim() !== "");
+    needsPasswordConfirm ||
+    (!created &&
+      (handle.trim() !== "" ||
+        displayName.trim() !== "" ||
+        description.trim() !== "" ||
+        email.trim() !== ""));
 
   useEffect(() => {
     if (!dirty) return;
@@ -62,10 +67,18 @@ export function NewGroupForm({
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
+  const cleanHandle = handle.trim().replace(/^@/, "").toLowerCase();
+
   const submit = async () => {
     if (submitting) return;
-    if (!handle.trim()) {
-      setError("Choose a handle for the group.");
+    if (!cleanHandle) {
+      setError("Choose a handle for the organization.");
+      return;
+    }
+    if (!isPdsHandleLabel(cleanHandle)) {
+      setError(
+        `Use ${PDS_HANDLE_MIN}–${PDS_HANDLE_MAX} lowercase letters, numbers, or hyphens (cannot start or end with a hyphen).`,
+      );
       return;
     }
     setSubmitting(true);
@@ -73,20 +86,21 @@ export function NewGroupForm({
     try {
       const result = await groupActions
         .createGroup({
-          handle: handle.trim(),
+          handle: cleanHandle,
           displayName: displayName.trim() || undefined,
           description: description.trim() || undefined,
           email: email.trim() || undefined,
         })
         .catch(() => ({
           ok: false as const,
-          message: "We couldn't confirm whether the group was created. Reload to check.",
+          message: "We couldn't confirm whether the organization was created. Reload to check.",
         }));
       if (!result.ok) {
         setError(result.message);
         return;
       }
       setCreated(result);
+      setPasswordSaved(false);
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
       toast(`Created @${result.handle}`);
     } finally {
@@ -95,17 +109,18 @@ export function NewGroupForm({
   };
 
   if (created) {
+    const leaveDisabled = openingWorkspace || needsPasswordConfirm;
     return (
       <Card variant="panel" className="record-form-panel">
         <div className="stack">
           <div className="stack">
             <Heading level={2} size="heading">
-              Group created
+              Organization created
             </Heading>
             <Text tone="muted">
               {created.accountPassword
                 ? "Save the recovery password below before leaving — it is shown only once."
-                : "Your group is ready. You can open its workspace or invite members from group settings."}
+                : "Your organization is ready. You can open its workspace or invite teammates from organization settings."}
             </Text>
           </div>
 
@@ -124,7 +139,7 @@ export function NewGroupForm({
                 <CopyableId
                   value={created.handle}
                   displayValue={`@${created.handle}`}
-                  label="Group handle"
+                  label="Organization handle"
                   wrap
                 />
               </dd>
@@ -132,29 +147,38 @@ export function NewGroupForm({
             <div className="fact">
               <dt>Permanent ID</dt>
               <dd>
-                <CopyableId value={created.groupDid} label="Group permanent ID" wrap />
+                <CopyableId value={created.groupDid} label="Organization permanent ID" wrap />
               </dd>
             </div>
             {created.accountPassword && (
               <div className="fact">
-                <dt>Account password</dt>
+                <dt>Recovery password</dt>
                 <dd>
-                  <CopyableId value={created.accountPassword} label="Account password" wrap />
+                  <CopyableId value={created.accountPassword} label="Recovery password" wrap />
                 </dd>
               </div>
             )}
           </dl>
 
+          {created.accountPassword && (
+            <Checkbox
+              checked={passwordSaved}
+              onChange={(e) => setPasswordSaved(e.currentTarget.checked)}
+              label="I've saved this recovery password"
+            />
+          )}
+
           <div className="form-action-bar">
             <Button
               variant="secondary"
-              disabled={openingWorkspace}
+              disabled={leaveDisabled}
               onClick={() => router.push(cancelHref)}
             >
-              Back to groups
+              Back to organizations
             </Button>
             <Button
               variant="primary"
+              disabled={needsPasswordConfirm}
               loading={openingWorkspace}
               onClick={async () => {
                 const { groupDid, href } = created;
@@ -195,7 +219,7 @@ export function NewGroupForm({
 
         <Field
           label="Handle"
-          description="Letters, numbers, and hyphens. You can connect a custom domain later in group settings."
+          description={`${PDS_HANDLE_MIN}–${PDS_HANDLE_MAX} lowercase letters, numbers, or hyphens (${cleanHandle.length}/${PDS_HANDLE_MAX}). You can connect your own domain like @yourorg.org later in settings.`}
         >
           {(field) => (
             <InputGroup>
@@ -203,11 +227,11 @@ export function NewGroupForm({
                 {...field}
                 value={handle}
                 onChange={(e) => setHandle(e.currentTarget.value)}
-                placeholder="my-group"
+                placeholder="my-org"
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                maxLength={63}
+                maxLength={PDS_HANDLE_MAX}
                 disabled={submitting}
                 required
               />
@@ -216,20 +240,20 @@ export function NewGroupForm({
           )}
         </Field>
 
-        <Field label="Display name (optional)" description="Shown on the group's profile.">
+        <Field label="Display name (optional)" description="Shown on the organization's profile.">
           {(field) => (
             <Input
               {...field}
               value={displayName}
               onChange={(e) => setDisplayName(e.currentTarget.value)}
-              placeholder="My Group"
+              placeholder="My Organization"
               maxLength={640}
               disabled={submitting}
             />
           )}
         </Field>
 
-        <Field label="Description (optional)" description="A short bio for the group.">
+        <Field label="Description (optional)" description="A short bio for the organization.">
           {(field) => (
             <Textarea
               {...field}
@@ -244,7 +268,7 @@ export function NewGroupForm({
 
         <Field
           label="Recovery email (optional)"
-          description="Used by the PDS for account recovery."
+          description="Recommended — used to reset the organization's account password if you ever lose access."
         >
           {(field) => (
             <Input
@@ -268,15 +292,15 @@ export function NewGroupForm({
             Cancel
           </Button>
           <Button type="submit" variant="primary" loading={submitting}>
-            Create group
+            Create organization
           </Button>
         </div>
       </form>
 
       <ConfirmDialog
         open={confirmLeave}
-        title="Discard this group draft?"
-        description="The group hasn't been created yet. What you entered will be lost."
+        title="Discard this organization draft?"
+        description="The organization hasn't been created yet. What you entered will be lost."
         confirmLabel="Discard"
         cancelLabel="Keep editing"
         destructive

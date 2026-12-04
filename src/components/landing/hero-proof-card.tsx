@@ -1,7 +1,7 @@
-import { Check } from "lucide-react";
+import { ArrowUpRight, Check } from "lucide-react";
 import { unstable_rethrow } from "next/navigation";
 import { IntentLink } from "@/components/intent-link";
-import { APPS } from "@/lib/apps";
+import { getAlsoOn } from "@/lib/also-on";
 import { formatCount, nameOf } from "@/lib/format";
 import { getFundingSummary, getProjectRecord, getRecordBadges } from "@/lib/hypercerts/queries";
 import { logError } from "@/lib/log";
@@ -11,14 +11,19 @@ import { projectHref } from "@/lib/routes";
 const HERO_PROJECT_URI =
   "at://did:plc:fy7se5rntzrxaypm744nmcou/org.hypercerts.collection/3mmeoo5h2ws2q";
 
+/** Height-preserving placeholder while the live record streams in. */
+export function HeroProofSkeleton() {
+  return <div className="lp-proof lp-proof--skeleton" aria-hidden="true" />;
+}
+
 /**
- * WL1 Living Proof card for the /welcome hero: pulls the pinned featured
- * project, its cached funding totals, and its verified badge attestations so
- * visitors immediately see a real, portable AT Protocol record over the
- * guilloché seal.
+ * Living Proof card for the /welcome hero: pulls the pinned featured project,
+ * its cached funding totals, its badge awards, and its live cross-app links
+ * (`getAlsoOn`) so visitors immediately see a real, multi-author open record
+ * over the guilloché seal.
  */
 export default async function HeroProofCard() {
-  const [project, funding, badges] = await Promise.all([
+  const [project, funding, badges, alsoOn] = await Promise.all([
     getProjectRecord(HERO_PROJECT_URI).catch((err) => {
       unstable_rethrow(err);
       logError("[landing] hero project lookup failed", err, { uri: HERO_PROJECT_URI });
@@ -34,26 +39,45 @@ export default async function HeroProofCard() {
       logError("[landing] hero record badges lookup failed", err, { uri: HERO_PROJECT_URI });
       return [];
     }),
+    getAlsoOn(HERO_PROJECT_URI).catch((err) => {
+      unstable_rethrow(err);
+      logError("[landing] hero also-on lookup failed", err, { uri: HERO_PROJECT_URI });
+      return [];
+    }),
   ]);
   if (!project) return null;
 
   const stewardLine = [nameOf(project.author), project.location].filter(Boolean).join(" · ");
+  const handleLine = project.author.handle ? `@${project.author.handle}` : null;
   const mainFunding = funding?.totals[0] ?? null;
   const supportersCount = funding ? funding.namedDonors || funding.gifts : 0;
   const uniqueIssuers = [...new Set(badges.map((badge) => nameOf(badge.issuer)))].slice(0, 2);
   const sealText =
     uniqueIssuers.length > 0
-      ? `Attested by ${uniqueIssuers.join(" & ")}`
-      : "Verified on AT Protocol";
+      ? `Recognized by ${uniqueIssuers.join(" & ")}`
+      : "Open, portable record";
 
   return (
-    <aside className="lp-proof lp-hero__reveal" aria-label="Featured verified record">
-      <div className="lp-proof__card-wrap">
+    <aside className="lp-proof lp-hero__reveal" aria-label="Featured live project record">
+      <div className="lp-proof__shell">
         <IntentLink href={projectHref(project)} className="lp-proof__card">
-          <span className="lp-proof__eyebrow">
-            <span className="lp-proof__dot" aria-hidden />
-            Verified record · AT Protocol
-          </span>
+          <div className="lp-proof__head">
+            <span className="lp-proof__eyebrow">
+              <span className="lp-proof__dot" aria-hidden />
+              Live project record
+            </span>
+            <span className="lp-proof__head-right">
+              <span className="lp-proof__dots" aria-hidden>
+                <span className="lp-dot lp-dot--pine" />
+                <span className="lp-dot lp-dot--terracotta" />
+                <span className="lp-dot lp-dot--ochre" />
+                <span className="lp-dot lp-dot--indigo" />
+              </span>
+              <span className="lp-proof__open" aria-hidden>
+                <ArrowUpRight size={15} strokeWidth={1.75} />
+              </span>
+            </span>
+          </div>
           <h2 className="lp-proof__title" dir="auto">
             {project.title}
           </h2>
@@ -62,16 +86,27 @@ export default async function HeroProofCard() {
               {stewardLine}
             </p>
           )}
+          {handleLine && (
+            <p className="lp-proof__handle" dir="ltr">
+              {handleLine}
+            </p>
+          )}
           <dl className="lp-proof__stats">
             {mainFunding ? (
               <div className="lp-proof__stat">
                 <dd className="lp-proof__value">{mainFunding.amount}</dd>
-                <dt className="lp-proof__key">Verified gifts</dt>
+                <dt className="lp-proof__key">
+                  <span className="lp-dot lp-dot--terracotta" aria-hidden />
+                  Recorded funding
+                </dt>
               </div>
             ) : project.createdAt ? (
               <div className="lp-proof__stat">
                 <dd className="lp-proof__value">{project.createdAt}</dd>
-                <dt className="lp-proof__key">Published</dt>
+                <dt className="lp-proof__key">
+                  <span className="lp-dot lp-dot--pine" aria-hidden />
+                  Published
+                </dt>
               </div>
             ) : null}
             {supportersCount > 0 ? (
@@ -80,43 +115,55 @@ export default async function HeroProofCard() {
                   {formatCount(supportersCount)}
                   {funding?.capped ? "+" : ""}
                 </dd>
-                <dt className="lp-proof__key">{funding?.namedDonors ? "Supporters" : "Gifts"}</dt>
+                <dt className="lp-proof__key">
+                  <span className="lp-dot lp-dot--pine" aria-hidden />
+                  {funding?.namedDonors ? "Supporters" : "Funding receipts"}
+                </dt>
               </div>
             ) : null}
             <div className="lp-proof__stat">
               <dd className="lp-proof__value">
-                {badges.length > 0
-                  ? `${formatCount(badges.length)} ${badges.length === 1 ? "Badge" : "Badges"}`
-                  : "AT Protocol"}
+                {badges.length > 0 ? formatCount(badges.length) : "Open"}
               </dd>
               <dt className="lp-proof__key">
-                {uniqueIssuers.length > 0 ? uniqueIssuers.join(" · ") : "Portable record"}
+                <span className="lp-dot lp-dot--indigo" aria-hidden />
+                {badges.length > 0 ? (badges.length === 1 ? "Badge" : "Badges") : "Portable record"}
               </dt>
             </div>
           </dl>
         </IntentLink>
-        <div className="lp-proof__seal">
-          <Check size={12} strokeWidth={2.5} aria-hidden />
-          <span>{sealText}</span>
-        </div>
-      </div>
 
-      <div className="lp-proof__strip">
-        <span className="lp-proof__strip-label">Portable across</span>
-        <ul className="lp-proof__apps">
-          {APPS.map((app) => (
-            <li key={app.name}>
-              <a
-                href={app.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="lp-proof__app-chip"
-              >
-                {app.name}
-              </a>
-            </li>
-          ))}
-        </ul>
+        <div className="lp-proof__footer">
+          <div className="lp-proof__seal">
+            <Check size={12} strokeWidth={2.5} aria-hidden />
+            <span>{sealText}</span>
+          </div>
+          <div className="lp-proof__also">
+            {alsoOn.length > 0 ? (
+              <>
+                <span className="lp-proof__strip-label">Also on</span>
+                {alsoOn.map((item) => (
+                  <a
+                    key={item.app}
+                    href={item.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="lp-proof__app-chip"
+                  >
+                    {item.app}
+                    <ArrowUpRight size={11} strokeWidth={1.75} aria-hidden />
+                    <span className="visually-hidden"> (opens in a new tab)</span>
+                  </a>
+                ))}
+              </>
+            ) : (
+              <IntentLink href="/apps" className="lp-proof__app-chip">
+                Connected apps
+                <ArrowUpRight size={11} strokeWidth={1.75} aria-hidden />
+              </IntentLink>
+            )}
+          </div>
+        </div>
       </div>
     </aside>
   );

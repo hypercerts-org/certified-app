@@ -1,49 +1,38 @@
 /**
- * "What lives here" — the three things a Certified account holds.
- * Header in the left columns, three numbered rows divided by hairlines
- * on the right, each with a small seal-grammar glyph.
- *
- * The glyphs animate their own meaning, scrubbed by scroll
- * (animation-timeline: view(), see landing.css): the profile's dark
- * arc completes its circle, the record's highlight climbs the stack
- * row by row, and the supporters' connections and circles light up in
- * turn. Element opacities in the markup are the finished states —
- * browsers without scroll timelines and reduced-motion users render
- * those directly.
+ * "Inside your account" — compact three-column horizontal strip of the core
+ * things a Certified account holds (personal & organization profiles, projects,
+ * activities & funding receipts, and endorsements & badges).
  */
 
 const ITEMS = [
   {
     num: "01",
-    title: "Your profile",
-    body: "Who you are and what you work on, in one place. Edit it once; it updates everywhere it's used.",
+    title: "Personal & organization profiles",
+    body: "Run your personal profile or a shared organization workspace with owners, admins, and members — so your organization's track record stays intact across staff changes and in sync across connected apps.",
     glyph: (
-      // One identity: the signature arc completes the ring as you scroll.
       <svg viewBox="0 0 64 64" fill="none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="32" cy="32" r="22" stroke="currentColor" strokeWidth="0.75" opacity="0.28" />
+        <circle cx="32" cy="32" r="22" stroke="currentColor" strokeWidth="0.9" opacity="0.28" />
         <circle
-          className="lp-glyph-arc"
           cx="32"
           cy="32"
           r="22"
           pathLength={100}
-          strokeDasharray="100"
+          strokeDasharray="76 24"
           transform="rotate(-90 32 32)"
           stroke="currentColor"
-          strokeWidth="1.25"
+          strokeWidth="1.35"
           opacity="0.9"
           strokeLinecap="round"
         />
-        <circle cx="32" cy="32" r="3" fill="currentColor" opacity="0.9" />
+        <circle cx="32" cy="32" r="3.5" fill="var(--accent-pine)" />
       </svg>
     ),
   },
   {
     num: "02",
-    title: "Your record",
-    body: "The projects you've run, the funding you've received, the work you've published. It stays yours and moves with you, whichever apps come and go.",
+    title: "Projects, activities & funding",
+    body: "Publish projects and document the activities behind them, alongside funding receipts recorded by partner platforms — portable across apps, never trapped in one.",
     glyph: (
-      // A record accumulating: the highlighted entry climbs the stack.
       <svg viewBox="0 0 64 64" fill="none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
         <rect
           x="12"
@@ -51,11 +40,10 @@ const ITEMS = [
           width="40"
           height="12"
           rx="1"
+          fill="var(--hc-surface-panel)"
           stroke="currentColor"
           strokeWidth="0.9"
-          opacity="0.22"
-          className="lp-glyph-rec"
-          style={{ animationName: "lpRecA" }}
+          strokeOpacity="0.24"
         />
         <rect
           x="12"
@@ -63,11 +51,10 @@ const ITEMS = [
           width="40"
           height="12"
           rx="1"
+          fill="var(--hc-surface-panel)"
           stroke="currentColor"
           strokeWidth="0.9"
-          opacity="0.22"
-          className="lp-glyph-rec"
-          style={{ animationName: "lpRecB" }}
+          strokeOpacity="0.34"
         />
         <rect
           x="12"
@@ -75,11 +62,10 @@ const ITEMS = [
           width="40"
           height="12"
           rx="1"
+          fill="var(--hc-surface-panel)"
           stroke="currentColor"
           strokeWidth="0.9"
-          opacity="0.22"
-          className="lp-glyph-rec"
-          style={{ animationName: "lpRecC" }}
+          strokeOpacity="0.48"
         />
         <rect
           x="12"
@@ -87,70 +73,55 @@ const ITEMS = [
           width="40"
           height="12"
           rx="1"
+          fill="var(--hc-surface-panel)"
           stroke="currentColor"
-          strokeWidth="0.9"
-          opacity="0.9"
-          className="lp-glyph-rec"
-          style={{ animationName: "lpRecD" }}
+          strokeWidth="1.25"
+          strokeOpacity="0.9"
         />
+        <circle cx="44" cy="23" r="2.75" fill="var(--accent-terracotta)" />
       </svg>
     ),
   },
   {
     num: "03",
-    title: "Your supporters",
-    body: "Endorsements from partners, funders, and organizations that know your work. Signed, checkable, and attached to the work itself — not to a platform that controls it.",
+    title: "Endorsements & badges",
+    body: "Endorsements from peers and program badges from funders or evaluators — issued from their own accounts so anyone can see who stands behind your work.",
     glyph: (
-      // The highlight travels: connections, each endorser, then the
-      // countersigned seal, which stays lit.
       <svg viewBox="0 0 64 64" fill="none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
         <path
-          d="M 32 24 L 17 42 M 32 24 L 47 42 M 17 42 L 47 42"
+          d="M 32 16 L 14 46 M 32 16 L 50 46 M 14 46 L 50 46"
           stroke="currentColor"
-          strokeWidth="0.75"
-          opacity="0.28"
-          className="lp-glyph-step"
-          style={{ animationName: "lpSupA" }}
+          strokeWidth="0.9"
+          strokeOpacity="0.32"
         />
         <circle
           cx="14"
           cy="46"
           r="10"
+          fill="var(--hc-surface-panel)"
           stroke="currentColor"
-          strokeWidth="0.75"
-          opacity="0.28"
-          className="lp-glyph-step"
-          style={{ animationName: "lpSupB" }}
+          strokeWidth="0.9"
+          strokeOpacity="0.35"
         />
         <circle
           cx="50"
           cy="46"
           r="10"
+          fill="var(--hc-surface-panel)"
           stroke="currentColor"
-          strokeWidth="0.75"
-          opacity="0.28"
-          className="lp-glyph-step"
-          style={{ animationName: "lpSupC" }}
+          strokeWidth="0.9"
+          strokeOpacity="0.35"
         />
         <circle
           cx="32"
           cy="16"
           r="10"
+          fill="var(--hc-surface-panel)"
           stroke="currentColor"
-          strokeWidth="1.25"
-          opacity="0.9"
-          className="lp-glyph-step"
-          style={{ animationName: "lpSupD" }}
+          strokeWidth="1.35"
+          strokeOpacity="0.9"
         />
-        <circle
-          cx="32"
-          cy="16"
-          r="2.5"
-          fill="currentColor"
-          opacity="0.9"
-          className="lp-glyph-step"
-          style={{ animationName: "lpSupD" }}
-        />
+        <circle cx="32" cy="16" r="3" fill="var(--accent-indigo)" />
       </svg>
     ),
   },
@@ -159,22 +130,22 @@ const ITEMS = [
 export default function WhatLivesHere() {
   return (
     <section className="lp-section" aria-labelledby="lp-holdings-title">
-      <div className="lp-section__inner lp-split">
-        <header className="lp-split__head">
-          <span className="lp-eyebrow">What lives here</span>
+      <div className="lp-section__inner">
+        <header className="lp-section__header">
+          <span className="lp-eyebrow">Inside your account</span>
           <h2 id="lp-holdings-title" className="lp-h2">
-            Your Certified account holds three things
+            Everything your profile holds
           </h2>
         </header>
-        <div className="lp-split__body">
+        <div className="lp-holdings-grid">
           {ITEMS.map((item) => (
-            <div key={item.num} className="lp-holdings__row">
-              <div className="lp-item">
-                <span className="lp-item__num">{item.num}</span>
-                <h3 className="lp-item__title">{item.title}</h3>
-                <p className="lp-item__body">{item.body}</p>
+            <div key={item.num} className="lp-holdings-card lp-item">
+              <div className="lp-holdings-card__top">
+                <span className="lp-item__num lp-item__num--plain">{item.num}</span>
+                <div className="lp-holdings__glyph">{item.glyph}</div>
               </div>
-              <div className="lp-holdings__glyph">{item.glyph}</div>
+              <h3 className="lp-item__title">{item.title}</h3>
+              <p className="lp-item__body">{item.body}</p>
             </div>
           ))}
         </div>

@@ -152,7 +152,7 @@ export function ProfileSettings({
         slot="avatar"
         expectedCid={profile.cid}
         label="Photo"
-        description="Shown on your profile and next to your records. JPEG, PNG, or WebP up to 5 MB."
+        description="Shown on your profile and next to your work. JPEG, PNG, or WebP up to 5 MB."
         ariaLabel="Upload profile photo"
         hasImage={Boolean(profile.avatarUrl)}
         disabled={saving}

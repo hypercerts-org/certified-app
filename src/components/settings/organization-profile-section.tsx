@@ -225,7 +225,7 @@ export function OrganizationProfileSection({
           </Heading>
           <Text size="body-sm" tone="muted">
             Add organization details like legal name, location, logo, and links to this profile, or
-            turn this account into a shared group that multiple people can manage together.
+            turn this account into a shared organization that teammates can manage together.
           </Text>
         </div>
         <div className="profile-org-callout-actions">
@@ -234,7 +234,7 @@ export function OrganizationProfileSection({
             Add organization details
           </Button>
           <Button href="/settings" variant="ghost" size="sm">
-            Turn into a group
+            Turn into an organization
             <ArrowRight size={14} aria-hidden />
           </Button>
         </div>
@@ -251,7 +251,7 @@ export function OrganizationProfileSection({
       action={
         !isGroup ? (
           <Button href="/settings" variant="ghost" size="sm">
-            Turn into a group
+            Turn into an organization
             <ArrowRight size={14} aria-hidden />
           </Button>
         ) : undefined
@@ -274,8 +274,8 @@ export function OrganizationProfileSection({
       >
         {org.longDescriptionReadOnly ? (
           <Text size="body-sm" tone="muted">
-            Managed as a rich Leaflet document in another app; editing here is disabled to preserve
-            its formatting.
+            Managed as a formatted document in another app; editing here is disabled to preserve its
+            formatting.
           </Text>
         ) : org.longDescription ? (
           <Text className="settings-multiline" dir="auto">

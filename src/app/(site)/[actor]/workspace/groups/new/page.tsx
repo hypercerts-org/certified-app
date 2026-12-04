@@ -8,7 +8,7 @@ import { isOwnWorkspace, workspaceDid } from "@/components/workspace-access";
 import { CERTIFIED_PDS_URL } from "@/lib/auth/config";
 import { workspaceHref } from "@/lib/routes";
 
-export const metadata: Metadata = { title: "New group", robots: { index: false } };
+export const metadata: Metadata = { title: "New organization", robots: { index: false } };
 
 const pdsDomain = () => new URL(CERTIFIED_PDS_URL).hostname;
 
@@ -25,8 +25,8 @@ export default function NewGroupPage({ params }: PageProps<"/[actor]/workspace/g
   return (
     <>
       <PageHeader
-        title="New group"
-        description="Create a shared group account on Certified. You start as its owner and can invite teammates."
+        title="New organization"
+        description="Create a shared organization account on Certified. You start as its owner and can invite teammates."
       />
       <Suspense fallback={<RecordFormSkeleton />}>
         <NewGroup params={params} />

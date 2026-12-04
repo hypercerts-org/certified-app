@@ -1,4 +1,5 @@
 import { Avatar } from "@hypercerts-org/ui-react";
+import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { avatarOf } from "@/components/actor";
@@ -9,7 +10,7 @@ import { Wordmark } from "@/components/wordmark";
 
 /**
  * The landing page's top bar inside the editorial sheet: Certified.app
- * wordmark on the left, subtle Explore/Apps navigation plus Sign in (or Open
+ * wordmark on the left, Explore/Apps/Docs navigation plus Sign in (or Open
  * app with avatar when signed in) on the right. Only the account button reads
  * the session, behind its own Suspense boundary.
  */
@@ -21,15 +22,25 @@ export default function LandingTopBar() {
           <Wordmark variant="certified-app" faded height={18} decorative />
         </Link>
         <div className="lp-topbar__right">
-          <nav className="lp-topbar__nav" aria-label="Landing">
+          <nav className="lp-topbar__nav" aria-label="Primary">
             <IntentLink href="/explore" className="lp-topbar__link">
               Explore
               <LinkPending />
             </IntentLink>
-            <IntentLink href="/apps" className="lp-topbar__link">
+            <IntentLink href="/apps" className="lp-topbar__link lp-topbar__link--desktop">
               Apps
               <LinkPending />
             </IntentLink>
+            <a
+              href="https://docs.hypercerts.org/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="lp-topbar__link lp-topbar__link--desktop"
+            >
+              Docs
+              <ArrowUpRight size={13} strokeWidth={1.75} aria-hidden />
+              <span className="visually-hidden"> (opens in a new tab)</span>
+            </a>
           </nav>
           <div className="lp-topbar__actions">
             <Suspense fallback={null}>
@@ -49,6 +60,7 @@ async function AccountButton() {
       <Link href="/workspace" className="lp-topbar__btn lp-topbar__btn--account">
         <Avatar {...avatarOf(account)} size="sm" />
         Open app
+        <LinkPending />
       </Link>
     );
   }

@@ -173,11 +173,7 @@ export function ProjectForm({
                   {(optional) => (
                     <field.TextField
                       label={optional ? "Short description (optional)" : "Short description"}
-                      description={
-                        optional
-                          ? "What the project is about, in a sentence or two."
-                          : "What the project is about, in a sentence or two. Required when no activities are added (used for the automatic activity)."
-                      }
+                      description="What the project is about, in a sentence or two."
                       rows={3}
                       limit={summaryLimit}
                     />
@@ -244,8 +240,8 @@ export function ProjectForm({
                             {editing
                               ? "Choose which of this account's activities belong in this project."
                               : total > 0
-                                ? "Only the activities below will be included — no separate default activity will be created."
-                                : "Add activities below or pick existing ones. With none added, one activity is created automatically from the project."}
+                                ? "These activities will appear as part of this project."
+                                : "Optional. Add specific activities now, or skip this and post updates on the project later."}
                           </Text>
                         </div>
 
