@@ -66,8 +66,8 @@ async function SignIn({ searchParams }: Pick<PageProps<"/sign-in">, "searchParam
       <PageTitle>{titleFor(returnTo)}</PageTitle>
       <Text tone="muted" className="sign-in-folio-note">
         Sign in with an email code, Google, or a Bluesky handle. Already used Ma Earth, GainForest,
-        or Silvi? Use the same email or Google account — your profile, projects, and funding records
-        are already here.
+        or Simocracy? Use the same email or Google account. Your profile, projects, and funding
+        records are already here.
       </Text>
       {error && <Banner tone="danger">{error}</Banner>}
       <SignInButton returnTo={returnTo}>Continue with email, Google, or Bluesky</SignInButton>
@@ -97,7 +97,7 @@ export default function SignInPage(props: PageProps<"/sign-in">) {
           <img src="/assets/guilloche_01.svg" alt="" className="guilloche-plate-img" />
         </div>
         <div className="sign-in-folio-head">
-          <span className="sign-in-folio-eyebrow">Certified · Open impact accounts</span>
+          <span className="sign-in-folio-eyebrow">Built on AT Protocol</span>
           <span className="sign-in-folio-dots" aria-hidden>
             <span className="semantic-dot" data-tone="pine" />
             <span className="semantic-dot" data-tone="terracotta" />
@@ -126,7 +126,7 @@ export default function SignInPage(props: PageProps<"/sign-in">) {
               ))}
             </span>
             <Text as="span" size="body-sm" tone="muted">
-              One account synced across Ma Earth, GainForest, Silvi, and connected apps.
+              One account synced across Ma Earth, GainForest, Simocracy, and connected apps.
             </Text>
           </div>
           <span className="sign-in-folio-steward">

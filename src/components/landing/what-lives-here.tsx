@@ -1,7 +1,7 @@
 /**
- * "Inside your account" — compact three-column horizontal strip of the core
- * things a Certified account holds (personal & organization profiles, projects,
- * activities & funding receipts, and endorsements & badges).
+ * Section 02: "Inside your account" warm stone tone plate holding three crisp
+ * white inner cards, explicitly framed as the core foundation that connected
+ * apps extend with additional record types.
  */
 
 const ITEMS = [
@@ -11,7 +11,7 @@ const ITEMS = [
     body: "Run your personal profile or a shared organization workspace with owners, admins, and members, so your organization's track record stays intact across staff changes and in sync across connected apps.",
     glyph: (
       <svg viewBox="0 0 64 64" fill="none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="32" cy="32" r="22" stroke="currentColor" strokeWidth="0.9" opacity="0.28" />
+        <circle cx="32" cy="32" r="22" stroke="currentColor" strokeWidth="1" opacity="0.24" />
         <circle
           cx="32"
           cy="32"
@@ -21,10 +21,10 @@ const ITEMS = [
           transform="rotate(-90 32 32)"
           stroke="currentColor"
           strokeWidth="1.35"
-          opacity="0.9"
+          opacity="0.88"
           strokeLinecap="round"
         />
-        <circle cx="32" cy="32" r="3.5" fill="var(--accent-pine)" />
+        <circle cx="32" cy="32" r="3.5" fill="var(--lp-dot-pine)" />
       </svg>
     ),
   },
@@ -39,46 +39,46 @@ const ITEMS = [
           y="38"
           width="40"
           height="12"
-          rx="1"
-          fill="var(--hc-surface-panel)"
+          rx="2"
+          fill="var(--lp-panel)"
           stroke="currentColor"
-          strokeWidth="0.9"
-          strokeOpacity="0.24"
+          strokeWidth="1"
+          strokeOpacity="0.22"
         />
         <rect
           x="12"
           y="31"
           width="40"
           height="12"
-          rx="1"
-          fill="var(--hc-surface-panel)"
+          rx="2"
+          fill="var(--lp-panel)"
           stroke="currentColor"
-          strokeWidth="0.9"
-          strokeOpacity="0.34"
+          strokeWidth="1"
+          strokeOpacity="0.32"
         />
         <rect
           x="12"
           y="24"
           width="40"
           height="12"
-          rx="1"
-          fill="var(--hc-surface-panel)"
+          rx="2"
+          fill="var(--lp-panel)"
           stroke="currentColor"
-          strokeWidth="0.9"
-          strokeOpacity="0.48"
+          strokeWidth="1"
+          strokeOpacity="0.46"
         />
         <rect
           x="12"
           y="17"
           width="40"
           height="12"
-          rx="1"
-          fill="var(--hc-surface-panel)"
+          rx="2"
+          fill="var(--lp-panel)"
           stroke="currentColor"
           strokeWidth="1.25"
-          strokeOpacity="0.9"
+          strokeOpacity="0.88"
         />
-        <circle cx="44" cy="23" r="2.75" fill="var(--accent-terracotta)" />
+        <circle cx="44" cy="23" r="2.75" fill="var(--lp-dot-terracotta)" />
       </svg>
     ),
   },
@@ -91,37 +91,37 @@ const ITEMS = [
         <path
           d="M 32 16 L 14 46 M 32 16 L 50 46 M 14 46 L 50 46"
           stroke="currentColor"
-          strokeWidth="0.9"
-          strokeOpacity="0.32"
+          strokeWidth="1"
+          strokeOpacity="0.3"
         />
         <circle
           cx="14"
           cy="46"
           r="10"
-          fill="var(--hc-surface-panel)"
+          fill="var(--lp-panel)"
           stroke="currentColor"
-          strokeWidth="0.9"
-          strokeOpacity="0.35"
+          strokeWidth="1"
+          strokeOpacity="0.32"
         />
         <circle
           cx="50"
           cy="46"
           r="10"
-          fill="var(--hc-surface-panel)"
+          fill="var(--lp-panel)"
           stroke="currentColor"
-          strokeWidth="0.9"
-          strokeOpacity="0.35"
+          strokeWidth="1"
+          strokeOpacity="0.32"
         />
         <circle
           cx="32"
           cy="16"
           r="10"
-          fill="var(--hc-surface-panel)"
+          fill="var(--lp-panel)"
           stroke="currentColor"
           strokeWidth="1.35"
-          strokeOpacity="0.9"
+          strokeOpacity="0.88"
         />
-        <circle cx="32" cy="16" r="3" fill="var(--accent-indigo)" />
+        <circle cx="32" cy="16" r="3" fill="var(--lp-dot-indigo)" />
       </svg>
     ),
   },
@@ -129,14 +129,19 @@ const ITEMS = [
 
 export default function WhatLivesHere() {
   return (
-    <section className="lp-section" aria-labelledby="lp-holdings-title">
-      <div className="lp-section__inner">
+    <section className="lp-frame lp-block" aria-labelledby="lp-holdings-title">
+      <div className="lp-panel lp-panel--tone lp-panel-pad">
         <header className="lp-section__header">
-          <span className="lp-eyebrow">Inside your account</span>
-          <h2 id="lp-holdings-title" className="lp-h2">
-            What lives in your profile
+          <p className="lp-label lp-index">
+            <span className="lp-index__num">02</span>
+            <span>Inside your account</span>
+          </p>
+          <h2 id="lp-holdings-title" className="lp-title">
+            What lives in your profile.{" "}
+            <span className="lp-tone-2">And that is just the start</span>
           </h2>
         </header>
+
         <div className="lp-holdings-grid">
           {ITEMS.map((item) => (
             <div key={item.num} className="lp-holdings-card lp-item">
@@ -149,9 +154,10 @@ export default function WhatLivesHere() {
             </div>
           ))}
         </div>
+
         <p className="lp-holdings__more">
-          And that is just the start. Field measurements, evaluations, curated lists, governance
-          records, and new record types from connected apps attach to the same account.
+          Field measurements, evaluations, curated lists, governance records, and new record types
+          from connected apps attach to the same account.
         </p>
       </div>
     </section>

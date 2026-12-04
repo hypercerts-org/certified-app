@@ -22,7 +22,7 @@ export default function AppsPage() {
     <div className="page apps-page">
       <PageHeader
         title="Apps"
-        description="Sign in to these connected apps with your Certified account — your profile, projects, and recognition travel with you."
+        description="Sign in to these connected apps with your Certified account. Your profile, projects, and recognition travel with you."
       />
       <ul className="apps-showcase-grid">
         {APPS.map((app, index) => (

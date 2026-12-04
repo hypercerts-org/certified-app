@@ -73,53 +73,59 @@ function renderAnswerParagraph(text: string) {
 
 export default function FaqSection() {
   return (
-    <section id="faq" className="lp-section" aria-labelledby="lp-faq-title">
-      <div className="lp-section__inner">
-        <header className="lp-section__header lp-section__header--centerblock">
-          <span className="lp-eyebrow">Common questions</span>
-          <h2 id="lp-faq-title" className="lp-h2">
-            Frequently asked questions
-          </h2>
-        </header>
-        <div className="lp-faq">
-          {FAQ_ITEMS.map((item) => (
-            <details key={item.question} className="lp-faq__item">
-              <summary className="lp-faq__btn">
-                <h3 className="lp-faq__q">{item.question}</h3>
-                <svg
-                  className="lp-faq__icon"
-                  width="18"
-                  height="18"
-                  viewBox="0 0 18 18"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <line x1="2" y1="9" x2="16" y2="9" stroke="currentColor" strokeWidth="1.5" />
-                  <line
-                    className="lp-faq__icon-v"
-                    x1="9"
-                    y1="2"
-                    x2="9"
-                    y2="16"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                  />
-                </svg>
-              </summary>
-              <div className="lp-faq__answer-inner">
-                {item.answer.split("\n\n").map((paragraph) => (
-                  <p key={paragraph}>{renderAnswerParagraph(paragraph)}</p>
-                ))}
-              </div>
-            </details>
-          ))}
+    <section id="faq" className="lp-frame lp-block" aria-labelledby="lp-faq-title">
+      <div className="lp-panel lp-panel-pad">
+        <div className="lp-split">
+          <header className="lp-split__head">
+            <p className="lp-label lp-index">
+              <span className="lp-index__num">07</span>
+              <span>Common questions</span>
+            </p>
+            <h2 id="lp-faq-title" className="lp-title">
+              Frequently asked questions
+            </h2>
+            <p className="lp-split__lead">
+              How accounts, connected apps, shared organizations, and open records work in practice.
+            </p>
+            <IntentLink href="/help" className="lp-pill lp-pill--soft lp-pill--sm">
+              Visit Help &amp; FAQ <LpArrow />
+            </IntentLink>
+          </header>
+
+          <div className="lp-faq">
+            {FAQ_ITEMS.map((item) => (
+              <details key={item.question} className="lp-faq__item">
+                <summary className="lp-faq__btn">
+                  <h3 className="lp-faq__q">{item.question}</h3>
+                  <svg
+                    className="lp-faq__icon"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 18 18"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <line x1="2" y1="9" x2="16" y2="9" stroke="currentColor" strokeWidth="1.5" />
+                    <line
+                      className="lp-faq__icon-v"
+                      x1="9"
+                      y1="2"
+                      x2="9"
+                      y2="16"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                    />
+                  </svg>
+                </summary>
+                <div className="lp-faq__answer-inner">
+                  {item.answer.split("\n\n").map((paragraph) => (
+                    <p key={paragraph}>{renderAnswerParagraph(paragraph)}</p>
+                  ))}
+                </div>
+              </details>
+            ))}
+          </div>
         </div>
-        <p className="lp-faq__more">
-          Looking for more?{" "}
-          <IntentLink href="/help" className="lp-link">
-            Visit Help &amp; FAQ <LpArrow />
-          </IntentLink>
-        </p>
       </div>
     </section>
   );

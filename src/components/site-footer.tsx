@@ -37,15 +37,6 @@ export function SiteFooter({ variant = "app" }: { variant?: "app" | "landing" })
             <Link href="/welcome" className="site-footer-link">
               Welcome
             </Link>
-            <Link href="/explore" className="site-footer-link">
-              Explore
-            </Link>
-            <Link href="/apps" className="site-footer-link">
-              Apps
-            </Link>
-            <Link href="/help" className="site-footer-link">
-              Help
-            </Link>
             <a
               href="https://hypercerts.org/"
               target="_blank"

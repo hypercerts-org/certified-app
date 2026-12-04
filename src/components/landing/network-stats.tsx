@@ -7,8 +7,8 @@ const count = (value: { value: number; capped: boolean } | null) =>
 /** Height-preserving placeholder while network counts stream in. */
 export function NetworkStatsSkeleton() {
   return (
-    <section className="lp-section lp-stats" aria-hidden="true">
-      <div className="lp-section__inner">
+    <section className="lp-frame lp-block" aria-hidden="true">
+      <div className="lp-panel lp-panel-pad">
         <div className="lp-stats__skeleton" />
       </div>
     </section>

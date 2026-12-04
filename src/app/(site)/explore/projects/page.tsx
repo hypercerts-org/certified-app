@@ -3,7 +3,7 @@ import { pageMetadata } from "@/lib/seo";
 
 export const metadata = pageMetadata({
   title: "Projects · Explore",
-  description: "Public impact projects and initiatives tracked across the Certified network.",
+  description: "Public impact projects and initiatives tracked across the network.",
   path: "/explore/projects",
 });
 

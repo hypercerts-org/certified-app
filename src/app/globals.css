@@ -3,38 +3,36 @@
 
 /* Layout only. Colors, type, radii and spacing scale come from the theme. */
 
-/* The theme names Inter and Noto Serif but ships no font files: these are
-   the faces next/font self-hosts (src/app/layout.tsx), with the theme's own
-   fallbacks. */
+/* Self-hosted faces matching hypercerts.org v2 (src/app/layout.tsx):
+   Instrument Sans for calm editorial UI & display hierarchy, Geist Mono for
+   handles, AT-URIs, section labels, and tabular numerals. */
 [data-hc-theme="certified"] {
   /* Every dividing line in the app: between a list's items (.divided), under
      the site header, above a form's buttons. Change the lines here. */
   --divider: 1px solid var(--hc-line-hairline);
 
-  --hc-font-body: var(--font-inter), system-ui, -apple-system, sans-serif;
-  --hc-font-display: var(--font-noto-serif), Georgia, serif;
+  --hc-font-body: var(--font-instrument), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --hc-font-display: var(--font-instrument), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --hc-font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", Menlo, monospace;
 
-  /* The app's type scale: compact, for an application rather than a
-     marketing page (as staging). Every size in the app is one of these,
-     through Text and Heading sizes or var(--hc-type-*) in this file; nothing
-     else sets a font size. Display-1 (the landing page's hero) keeps the
-     theme's. See docs/design-system.md. */
-  --hc-type-display-2: 1.75rem; /* 28px: page titles */
-  --hc-type-display-2-lh: 1.2;
-  --hc-type-display-2-ls: -0.015em;
-  --hc-type-display-3: 1.25rem; /* 20px: a profile's name, figures */
-  --hc-type-display-3-lh: 1.3;
-  --hc-type-heading: 1rem; /* 16px: section and card titles */
-  --hc-type-heading-lh: 1.35;
-  --hc-type-body: 0.875rem; /* 14px: text, row titles, navigation */
-  --hc-type-body-lh: 1.55;
+  /* The app's type scale: compact, calm Instrument Sans hierarchy driven by
+     size and two tones of ink rather than heavy bold. See docs/design-system.md. */
+  --hc-type-display-2: 1.875rem; /* 30px: page titles */
+  --hc-type-display-2-lh: 1.12;
+  --hc-type-display-2-ls: -0.032em;
+  --hc-type-display-3: 1.3125rem; /* 21px: a profile's name, figures */
+  --hc-type-display-3-lh: 1.24;
+  --hc-type-heading: 1.0625rem; /* 17px: section and card titles */
+  --hc-type-heading-lh: 1.3;
+  --hc-type-body: 0.90625rem; /* 14.5px: text, row titles, navigation */
+  --hc-type-body-lh: 1.56;
   --hc-type-body-sm: 0.8125rem; /* 13px: secondary text, meta lines */
   --hc-type-body-sm-lh: 1.5;
   --hc-type-label: 0.75rem; /* 12px: form labels, section labels, keys */
   --hc-type-label-lh: 1.4;
   --hc-type-micro: 0.75rem; /* 12px, the floor: small buttons, counts */
   --hc-type-micro-lh: 1.35;
-  --hc-weight-display: 600;
+  --hc-weight-display: 480;
 
   /* Spacing: a 4px grid, named by multiples of 4px (--space-4 is 16px).
      Every gap, margin and padding in the app is one of these. */
@@ -50,51 +48,52 @@
   --space-12: 3rem;
   --space-16: 4rem;
 
-  /* Pure Editorial Graphite — Unified Swiss Folio surface, elevation, and
-     geometry tokens: zero-hue architectural grey outer tray framing an
-     alabaster 4px inset sheet, jet ink, flat hairline borders with zero drop
-     shadows, and razor-sharp 2px Swiss print geometry. */
-  --hc-surface-tray: #ebebeb;
+  /* Warm Stone Plate System (shared with hypercerts.org v2 & /welcome):
+     warm stone outer tray (#f1f0eb) framing a crisp 22px rounded white app
+     plate, 16px card plates, rounded-full clickable chips, small-radius tags,
+     warm editorial ink, and Certified's dusk mineral-teal accent. */
+  --hc-surface-tray: #f1f0eb;
   --hc-surface-alt: var(--hc-surface-tray);
-  --hc-surface-page: #fcfcfc;
+  --hc-surface-page: #ffffff;
   --hc-surface-panel: #ffffff;
-  --hc-surface-tint: #f4f4f4;
-  --hc-line-hairline: #dcdcdc;
-  --hc-line-strong: #b4b4b4;
-  --hc-text-ink: #0a0a0a;
-  --hc-text-body: #3f3f46;
-  --hc-text-muted: #686870;
+  --hc-surface-tint: #f5f4ef;
+  --hc-fill-subtle: #ecebe4;
+  --hc-line-hairline: #e4e2da;
+  --hc-line-strong: #cfcdc4;
+  --hc-text-ink: #121211;
+  --hc-text-body: #4a4944;
+  --hc-text-muted: #686762;
   --hc-text-on-media: #ffffff;
-  --hc-fill-solid: #0a0a0a;
-  --hc-fill-solid-hover: color-mix(in oklab, #0a0a0a 88%, transparent);
-  --hc-radius-shell: 0.25rem;
-  --hc-radius-card: 0.125rem;
-  --hc-radius-control: 0.125rem;
-  --hc-radius-chip: 0.125rem;
-  --hc-radius-tag: 0.125rem;
+  --hc-fill-solid: #121211;
+  --hc-fill-solid-hover: #2a2a27;
+  --hc-focus-ring: #0f6e74;
+  --hc-radius-shell: 1.375rem;
+  --hc-radius-card: 1rem;
+  --hc-radius-control: 0.75rem;
+  --hc-radius-chip: 9999px;
+  --hc-radius-tag: 0.375rem;
   --hc-shadow-card: none;
   --hc-shadow-card-hover: none;
   --hc-shadow-sm: none;
 
-  /* Muted semantic accents reserved for provenance timeline nodes/tags and
-     verified record seals; the rest of the app stays pure monochrome ink-on-paper. */
-  --accent-pine: #15523e;
-  --accent-pine-solid: #15523e;
-  --accent-pine-bg: rgb(21 82 62 / 0.1);
-  --accent-pine-border: rgb(21 82 62 / 0.22);
-  --accent-ochre: #85601d;
-  --accent-ochre-solid: #85601d;
-  --accent-ochre-bg: rgb(133 96 29 / 0.11);
-  --accent-ochre-border: rgb(133 96 29 / 0.22);
-  --accent-terracotta: #a83b24;
-  --accent-terracotta-solid: #a83b24;
-  --accent-terracotta-bg: rgb(168 59 36 / 0.1);
-  --accent-terracotta-border: rgb(168 59 36 / 0.22);
-  --accent-indigo: #4b4696;
-  --accent-indigo-solid: #4b4696;
-  --accent-indigo-bg: rgb(75 70 150 / 0.1);
-  --accent-indigo-border: rgb(75 70 150 / 0.22);
-  --accent-mineral: #134e56;
+  /* Semantic provenance accents shared across /welcome and hypercerts.org. */
+  --accent-pine: #0f7a5c;
+  --accent-pine-solid: #0f7a5c;
+  --accent-pine-bg: rgb(15 122 92 / 0.1);
+  --accent-pine-border: rgb(15 122 92 / 0.22);
+  --accent-ochre: #b57717;
+  --accent-ochre-solid: #b57717;
+  --accent-ochre-bg: rgb(181 119 23 / 0.11);
+  --accent-ochre-border: rgb(181 119 23 / 0.22);
+  --accent-terracotta: #c74b2b;
+  --accent-terracotta-solid: #c74b2b;
+  --accent-terracotta-bg: rgb(199 75 43 / 0.1);
+  --accent-terracotta-border: rgb(199 75 43 / 0.22);
+  --accent-indigo: #4f5fc2;
+  --accent-indigo-solid: #4f5fc2;
+  --accent-indigo-bg: rgb(79 95 194 / 0.1);
+  --accent-indigo-border: rgb(79 95 194 / 0.22);
+  --accent-mineral: #0f6e74;
 
   /* Vertical rhythm: what belongs together sits closer than what doesn't.
      A heading is nearer its own text than the section before it. */
@@ -106,38 +105,40 @@
 }
 
 [data-hc-theme="certified"][data-hc-mode="dark"] {
-  --hc-surface-tray: #0b0b0c;
+  --hc-surface-tray: #0b0e0d;
   --hc-surface-alt: var(--hc-surface-tray);
-  --hc-surface-page: #141416;
-  --hc-surface-panel: #1e1e21;
-  --hc-surface-tint: #26262a;
-  --hc-line-hairline: #2c2c30;
-  --hc-line-strong: #44444a;
-  --hc-text-ink: #fafafa;
-  --hc-text-body: #d4d4d8;
-  --hc-text-muted: #9a9aa2;
-  --hc-fill-solid: #fafafa;
-  --hc-fill-solid-hover: color-mix(in oklab, #fafafa 88%, transparent);
+  --hc-surface-page: #141918;
+  --hc-surface-panel: #191f1e;
+  --hc-surface-tint: #1e2523;
+  --hc-fill-subtle: rgb(255 255 255 / 0.06);
+  --hc-line-hairline: rgb(255 255 255 / 0.1);
+  --hc-line-strong: rgb(255 255 255 / 0.18);
+  --hc-text-ink: #f3f3ef;
+  --hc-text-body: #c9cec9;
+  --hc-text-muted: #8f9691;
+  --hc-fill-solid: #f3f3ef;
+  --hc-fill-solid-hover: #dcdcd6;
+  --hc-focus-ring: #4ec0c4;
   --hc-shadow-card: none;
   --hc-shadow-card-hover: none;
   --hc-shadow-sm: none;
-  --accent-pine: #86dfb7;
-  --accent-pine-solid: #15523e;
-  --accent-pine-bg: rgb(74 173 131 / 0.16);
-  --accent-pine-border: rgb(134 223 183 / 0.26);
-  --accent-ochre: #e6bc6f;
-  --accent-ochre-solid: #85601d;
-  --accent-ochre-bg: rgb(230 188 111 / 0.16);
-  --accent-ochre-border: rgb(230 188 111 / 0.26);
-  --accent-terracotta: #f29e80;
-  --accent-terracotta-solid: #a83b24;
-  --accent-terracotta-bg: rgb(242 158 128 / 0.16);
-  --accent-terracotta-border: rgb(242 158 128 / 0.26);
-  --accent-indigo: #a7a2f2;
-  --accent-indigo-solid: #4b4696;
-  --accent-indigo-bg: rgb(167 162 242 / 0.16);
-  --accent-indigo-border: rgb(167 162 242 / 0.26);
-  --accent-mineral: #2c8a92;
+  --accent-pine: #5eead4;
+  --accent-pine-solid: #0f7a5c;
+  --accent-pine-bg: rgb(94 234 212 / 0.14);
+  --accent-pine-border: rgb(94 234 212 / 0.24);
+  --accent-ochre: #fbbf24;
+  --accent-ochre-solid: #b57717;
+  --accent-ochre-bg: rgb(251 191 36 / 0.14);
+  --accent-ochre-border: rgb(251 191 36 / 0.24);
+  --accent-terracotta: #f59e7a;
+  --accent-terracotta-solid: #c74b2b;
+  --accent-terracotta-bg: rgb(245 158 122 / 0.14);
+  --accent-terracotta-border: rgb(245 158 122 / 0.24);
+  --accent-indigo: #a5b4fc;
+  --accent-indigo-solid: #4f5fc2;
+  --accent-indigo-bg: rgb(165 180 252 / 0.14);
+  --accent-indigo-border: rgb(165 180 252 / 0.24);
+  --accent-mineral: #4ec0c4;
 }
 
 /* Text without a size of its own is body text (the toolkit's base sets
@@ -145,6 +146,7 @@
 body {
   font-size: var(--hc-type-body);
   line-height: var(--hc-type-body-lh);
+  font-feature-settings: "ss01", "cv11";
 }
 
 p + p {
@@ -1129,7 +1131,7 @@ button.menu-row:disabled:not([aria-current]) {
   flex: none;
   padding: var(--space-0-5) var(--space-2);
   border: var(--divider);
-  border-radius: var(--hc-radius-chip);
+  border-radius: var(--hc-radius-tag);
   background: var(--hc-surface-tint);
   color: var(--hc-text-muted);
   font-family: var(--hc-font-mono);
@@ -2049,7 +2051,7 @@ button.menu-row:disabled:not([aria-current]) {
   align-items: center;
   padding: var(--space-0-5) var(--space-2);
   border: 1px solid var(--accent-pine-border);
-  border-radius: var(--hc-radius-chip);
+  border-radius: var(--hc-radius-tag);
   background: var(--accent-pine-bg);
   color: var(--accent-pine);
   font-family: var(--hc-font-mono);
@@ -2776,6 +2778,7 @@ a.post-amount:hover {
     background: var(--hc-surface-page);
     border: var(--divider);
     border-radius: var(--hc-radius-shell);
+    box-shadow: 0 1px 2px rgb(18 18 17 / 0.03);
   }
 
   .site-main-inner {
@@ -2832,19 +2835,19 @@ a.post-amount:hover {
 
 .sidebar-toggle-btn {
   position: sticky;
-  inset-block-end: 1rem; /* aligns with Help row on tall pages */
+  inset-block-end: 1.5rem; /* clears the 22px bottom-left shell radius */
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
   inline-size: 1rem;
   block-size: 1.75rem;
-  margin-block-end: 0.75rem; /* stops 12px above .site-main's bottom edge on short pages / footer */
+  margin-block-end: 1.5rem;
   margin-inline-start: calc(-1rem + 1px); /* welds flush over .site-main's 1px left border */
   padding: 0;
   border: 1px solid var(--hc-line-hairline);
   border-inline-end: 0;
-  border-radius: var(--hc-radius-control) 0 0 var(--hc-radius-control);
+  border-radius: 0.5rem 0 0 0.5rem;
   background: var(--hc-surface-page);
   color: var(--hc-text-muted);
   pointer-events: auto;
@@ -3059,35 +3062,42 @@ a.post-amount:hover {
   list-style: none;
 }
 
-/* Compact rows, as on staging: 2rem tall, in the small type. */
+/* Compact pill rows matching hypercerts.org v2's rounded-full clickables. */
 .sidebar-item {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   inline-size: 100%;
-  min-block-size: 2rem;
+  min-block-size: 2.125rem;
   padding-inline: var(--space-3);
   border: 0;
-  border-radius: var(--hc-radius-control);
+  border-radius: 9999px;
   background: none;
-  color: var(--hc-text-ink);
+  color: var(--hc-text-body);
   font: inherit;
   font-size: var(--hc-type-body);
   text-align: start;
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease;
 }
 
 a.sidebar-item:hover,
-button.sidebar-item:hover,
-.sidebar-item[aria-current="page"] {
+button.sidebar-item:hover {
   background: var(--hc-fill-subtle);
+  color: var(--hc-text-ink);
 }
 
-/* The current page: a tint and a heavier weight, not color alone. */
+/* The current page: a crisp white plate pill with subtle hairline ring. */
 .sidebar-item[aria-current="page"] {
-  font-weight: var(--hc-weight-strong);
+  background: var(--hc-surface-panel);
+  color: var(--hc-text-ink);
+  font-weight: var(--hc-weight-medium);
+  box-shadow: 0 0 0 1px var(--hc-line-hairline);
 }
 
 /* Not built yet: shown dimmed, inert. */
@@ -4265,9 +4275,9 @@ a.attachment-title:hover {
   align-items: center;
   gap: var(--space-2);
   block-size: 2rem;
-  padding-inline: var(--space-1) var(--space-2);
+  padding-inline: var(--space-1) var(--space-3);
   border: 1px solid var(--hc-line-hairline);
-  border-radius: var(--hc-radius-control);
+  border-radius: var(--hc-radius-chip);
   background: var(--hc-surface-panel);
   color: var(--hc-text-ink);
   font-size: var(--hc-type-body-sm);
@@ -7734,7 +7744,6 @@ a.badge-title:hover {
   max-inline-size: 40rem;
   margin-inline: auto;
   border: var(--divider);
-  border-block-start: 2px solid var(--accent-mineral);
   border-radius: var(--hc-radius-shell);
   background: var(--hc-surface-panel);
   overflow: hidden;
@@ -7748,17 +7757,17 @@ a.badge-title:hover {
 .sign-in-folio-art {
   position: absolute;
   inset-inline-end: 0;
-  inset-block-start: 50%;
-  inline-size: 26rem;
-  block-size: 26rem;
-  transform: translate(42%, -50%);
-  opacity: 0.36;
+  inset-block-start: 62%;
+  inline-size: 24rem;
+  block-size: 24rem;
+  transform: translate(38%, -50%);
+  opacity: 0.28;
   mask-image: linear-gradient(to left, rgb(0 0 0 / 0.9) 35%, transparent 96%);
   pointer-events: none;
 }
 
 [data-hc-mode="dark"] .sign-in-folio-art {
-  opacity: 0.16;
+  opacity: 0.14;
 }
 
 @media (max-width: 36rem) {
@@ -7780,18 +7789,22 @@ a.badge-title:hover {
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-6);
-  border-block-end: var(--divider);
-  background: var(--hc-surface-tint);
+  background: radial-gradient(ellipse 90% 140% at 88% 20%, #155e6b 0%, #0a2230 78%);
+  color: #f7fafa;
+  --accent-pine: #5eead4;
+  --accent-terracotta: #f59e7a;
+  --accent-ochre: #fbbf24;
+  --accent-indigo: #a5b4fc;
 }
 
 .sign-in-folio-eyebrow {
   font-family: var(--hc-font-mono);
   font-size: var(--hc-type-micro);
   line-height: var(--hc-type-micro-lh);
-  font-weight: var(--hc-weight-strong);
+  font-weight: var(--hc-weight-medium);
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--hc-text-muted);
+  color: rgb(255 255 255 / 0.84);
 }
 
 .sign-in-folio-dots {
