@@ -1,5 +1,7 @@
+import { Avatar } from "@hypercerts-org/ui-react";
 import { ArrowUpRight } from "lucide-react";
 import { unstable_rethrow } from "next/navigation";
+import { avatarOf } from "@/components/actor";
 import { IntentLink } from "@/components/intent-link";
 import { getAlsoOn } from "@/lib/also-on";
 import { formatCount, nameOf } from "@/lib/format";
@@ -22,10 +24,12 @@ export function HeroProofSkeleton() {
 }
 
 /**
- * Living Proof card floating on the hero's dusk teal gradient plate: pulls the
- * live Brave Earth project, its funding totals, badges, organization
- * endorsements (Silvi, BioFi Project, Biome Trust), and cross-app links
- * (Ma Earth, GainForest).
+ * Living Proof card floating on the hero's dusk teal gradient plate. It leads
+ * with the account (Brave Earth), because an account is what Certified is
+ * for; hypercerts.org's hero leads with a record. Below it: the account's
+ * live project with its funding totals and badges, the endorsements the
+ * account received (Silvi, BioFi Project, Biome Trust), and the apps the
+ * project also appears on (Ma Earth, GainForest).
  */
 export default async function HeroProofCard() {
   const [project, funding, badges, endorsements, alsoOn] = await Promise.all([
@@ -57,8 +61,11 @@ export default async function HeroProofCard() {
   ]);
   if (!project) return null;
 
-  const stewardLine = [nameOf(project.author), project.location].filter(Boolean).join(" · ");
-  const handleLine = project.author.handle ? `@${project.author.handle}` : null;
+  const accountLine = project.author.handle
+    ? `@${project.author.handle}`
+    : project.author.isOrganization
+      ? "Organization account"
+      : null;
   const mainFunding = funding?.totals[0] ?? null;
   const supportersCount = funding ? funding.namedDonors || funding.gifts : 0;
   const endorsers = [
@@ -68,13 +75,13 @@ export default async function HeroProofCard() {
   ].slice(0, 3);
 
   return (
-    <aside className="lp-proof lp-rise" aria-label="Featured live project record">
+    <aside className="lp-proof lp-rise" aria-label="A live Certified account">
       <div className="lp-proof__shell">
-        <IntentLink href={projectHref(project)} className="lp-proof__card">
+        <IntentLink href={actorHref(project.author)} className="lp-proof__card">
           <div className="lp-proof__head">
             <span className="lp-proof__eyebrow">
               <span className="lp-dot lp-dot--pine" aria-hidden />
-              Live project record
+              Live account
             </span>
             <span className="lp-proof__head-right">
               <span className="lp-proof__dots" aria-hidden>
@@ -88,17 +95,29 @@ export default async function HeroProofCard() {
               </span>
             </span>
           </div>
-          <h2 className="lp-proof__title" dir="auto">
+          <div className="lp-proof__identity">
+            <Avatar {...avatarOf(project.author)} size="lg" />
+            <div className="lp-proof__identity-text">
+              <h2 className="lp-proof__title" dir="auto">
+                {nameOf(project.author)}
+              </h2>
+              {accountLine && (
+                <p className="lp-proof__handle" dir="ltr">
+                  {accountLine}
+                </p>
+              )}
+            </div>
+          </div>
+        </IntentLink>
+
+        <IntentLink href={projectHref(project)} className="lp-proof__project">
+          <span className="lp-proof__strip-label">Project</span>
+          <p className="lp-proof__project-title" dir="auto">
             {project.title}
-          </h2>
-          {stewardLine && (
+          </p>
+          {project.location && (
             <p className="lp-proof__sub" dir="auto">
-              {stewardLine}
-            </p>
-          )}
-          {handleLine && (
-            <p className="lp-proof__handle" dir="ltr">
-              {handleLine}
+              {project.location}
             </p>
           )}
           <dl className="lp-proof__stats">
