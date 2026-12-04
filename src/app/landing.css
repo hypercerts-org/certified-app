@@ -10,7 +10,7 @@
 /* ---------- Foundations & Tokens ---------- */
 
 .lp {
-  --lp-font-sans: var(--font-instrument), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --lp-font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
   --lp-font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", Menlo, monospace;
 
   --lp-canvas: #f1f0eb;

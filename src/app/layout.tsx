@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Noto_Serif } from "next/font/google";
+import { Geist_Mono, Instrument_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 
 import { Providers } from "@/components/providers";
@@ -8,19 +8,23 @@ import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
 import "./globals.css";
 
-// The Certified theme's faces: Inter for text, Noto Serif for headings.
-// next/font downloads them at build time and serves them from this site, so
-// no request goes to Google. globals.css points the theme's font variables at
-// them.
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
-const notoSerif = Noto_Serif({
+// Shared faces matching hypercerts.org v2: Instrument Sans for UI & display
+// hierarchy, Geist Mono for labels, handles, AT-URIs, and tabular metadata.
+// next/font self-hosts them at build time so no request goes to Google.
+const instrument = Instrument_Sans({
   subsets: ["latin"],
-  variable: "--font-noto-serif",
+  axes: ["wdth"],
+  variable: "--font-instrument",
+  display: "swap",
+});
+const geistMono = Geist_Mono({
+  subsets: ["latin"],
+  variable: "--font-geist-mono",
   display: "swap",
 });
 
 const DEFAULT_DESCRIPTION =
-  "Your profile, your work, and your supporters in one portable AT Protocol account — recognized across the Hypercerts network.";
+  "Your profile, your work, and your supporters in one portable AT Protocol account, recognized across the Hypercerts network.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -49,7 +53,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       lang="en"
       data-hc-theme="certified"
       suppressHydrationWarning
-      className={`${inter.variable} ${notoSerif.variable}`}
+      className={`${instrument.variable} ${geistMono.variable}`}
     >
       <head>
         <link rel="preconnect" href="https://cdn.bsky.app" />
