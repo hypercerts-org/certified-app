@@ -13,32 +13,37 @@ export type StatItem = {
 const FORMATTER = new Intl.NumberFormat("en-US");
 
 /**
- * Compact architectural register bar showing live public counts across the
- * network. Cells with a direct directory view link into Explore; summary
- * metrics without a dedicated filter stay static rather than misdirecting.
+ * Section 04: Live network register plate showing real public counts across
+ * the Hypercerts network, styled with stone-tinted metric cells and tabular
+ * numerals matching hypercerts.org v2.
  */
 export default function NetworkStatsView({ items }: { items: StatItem[] }) {
   return (
-    <section id="network-stats" className="lp-section lp-stats" aria-labelledby="lp-stats-title">
-      <div className="lp-section__inner">
+    <section id="network-stats" className="lp-frame lp-block" aria-labelledby="lp-stats-title">
+      <div className="lp-panel lp-panel-pad lp-stats">
         <header className="lp-stats__bar">
           <div className="lp-stats__heading">
-            <span className="lp-dot lp-dot--pine" aria-hidden />
-            <h2 id="lp-stats-title" className="lp-eyebrow lp-stats__eyebrow">
-              Live network · Public records today
+            <span className="lp-live-ping" aria-hidden>
+              <span className="lp-live-ping__ring" />
+              <span className="lp-live-ping__core" />
+            </span>
+            <h2 id="lp-stats-title" className="lp-label lp-index">
+              <span className="lp-index__num">04</span>
+              <span>Live network · Public records today</span>
             </h2>
           </div>
-          <IntentLink href="/explore" className="lp-link">
+          <IntentLink href="/explore" className="lp-pill lp-pill--soft lp-pill--sm">
             Browse directory <LpArrow />
           </IntentLink>
         </header>
+
         <ul className="lp-stats__row">
           {items.map((item) => {
             const inner = (
               <>
                 <span className="lp-stats__value" data-loading={item.value === null || undefined}>
                   {item.value === null
-                    ? "—"
+                    ? "-"
                     : `${FORMATTER.format(item.value)}${item.capped ? "+" : ""}`}
                 </span>
                 <span className="lp-stats__label">

@@ -22,10 +22,10 @@ export function HeroProofSkeleton() {
 }
 
 /**
- * Living Proof card for the /welcome hero: pulls the pinned featured project,
- * its cached funding totals, its badge awards, its organization's endorsements,
- * and its live cross-app links (`getAlsoOn`) so visitors immediately see a
- * real, multi-author open record over the guilloche seal.
+ * Living Proof card floating on the hero's dusk teal gradient plate: pulls the
+ * live Brave Earth project, its funding totals, badges, organization
+ * endorsements (Silvi, BioFi Project, Biome Trust), and cross-app links
+ * (Ma Earth, GainForest).
  */
 export default async function HeroProofCard() {
   const [project, funding, badges, endorsements, alsoOn] = await Promise.all([
@@ -68,12 +68,12 @@ export default async function HeroProofCard() {
   ].slice(0, 3);
 
   return (
-    <aside className="lp-proof lp-hero__reveal" aria-label="Featured live project record">
+    <aside className="lp-proof lp-rise" aria-label="Featured live project record">
       <div className="lp-proof__shell">
         <IntentLink href={projectHref(project)} className="lp-proof__card">
           <div className="lp-proof__head">
             <span className="lp-proof__eyebrow">
-              <span className="lp-proof__dot" aria-hidden />
+              <span className="lp-dot lp-dot--pine" aria-hidden />
               Live project record
             </span>
             <span className="lp-proof__head-right">
@@ -84,7 +84,7 @@ export default async function HeroProofCard() {
                 <span className="lp-dot lp-dot--indigo" />
               </span>
               <span className="lp-proof__open" aria-hidden>
-                <ArrowUpRight size={15} strokeWidth={1.75} />
+                <ArrowUpRight size={15} strokeWidth={1.65} />
               </span>
             </span>
           </div>
@@ -151,7 +151,7 @@ export default async function HeroProofCard() {
                 <IntentLink
                   key={endorser.did}
                   href={actorHref(endorser)}
-                  className="lp-proof__app-chip"
+                  className="lp-proof__chip"
                 >
                   <span className="lp-dot lp-dot--indigo" aria-hidden />
                   {nameOf(endorser)}
@@ -169,18 +169,18 @@ export default async function HeroProofCard() {
                     href={item.href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="lp-proof__app-chip"
+                    className="lp-proof__chip"
                   >
                     {item.app}
-                    <ArrowUpRight size={11} strokeWidth={1.75} aria-hidden />
+                    <ArrowUpRight size={11} strokeWidth={1.65} aria-hidden />
                     <span className="visually-hidden"> (opens in a new tab)</span>
                   </a>
                 ))}
               </>
             ) : (
-              <IntentLink href="/apps" className="lp-proof__app-chip">
+              <IntentLink href="/apps" className="lp-proof__chip">
                 Connected apps
-                <ArrowUpRight size={11} strokeWidth={1.75} aria-hidden />
+                <ArrowUpRight size={11} strokeWidth={1.65} aria-hidden />
               </IntentLink>
             )}
           </div>

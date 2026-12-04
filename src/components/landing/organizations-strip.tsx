@@ -1,5 +1,6 @@
 import { ArrowUpRight } from "lucide-react";
 import ContactCta from "@/components/landing/contact-cta";
+import GradientField from "@/components/landing/gradient-field";
 import { GuillocheQuiet } from "@/components/landing/guilloche-art";
 import { HypercertsMark } from "@/components/wordmark";
 
@@ -25,80 +26,85 @@ const GUARANTEES = [
 ] as const;
 
 /**
- * Mineral-teal Protocol & Foundation Dossier band: mirrors the deep
- * mineral-teal Certified plate on hypercerts.org Section 05, uniting our three
- * verifiable infrastructure guarantees with the institutional handoff to
+ * Section 06: Dark night + mineral-teal WebGL gradient plate carrying our
+ * three verifiable infrastructure guarantees and institutional handoff to
  * hypercerts.org for funders and platforms.
  */
 export default function OrganizationsStrip() {
   return (
-    <section className="lp-band" aria-labelledby="lp-band-title">
-      <div className="lp-band__seal">
-        <GuillocheQuiet />
-      </div>
-      <div className="lp-section__inner lp-band__inner">
-        <div className="lp-band__bridge">
-          <div className="lp-band__copy">
-            <span className="lp-eyebrow lp-band__eyebrow">
-              <HypercertsMark size={14} className="lp-band__mark" />
-              Hypercerts Foundation · Open infrastructure
-            </span>
-            <h2 id="lp-band-title" className="lp-h2 lp-band__title">
-              Built so you don&apos;t have to trust us.
-            </h2>
-            <p className="lp-band__lede">
-              &ldquo;Certified&rdquo; is the name of our accounts and workspace, not a certification
-              scheme. Hypercerts is the open protocol underneath, maintained by the nonprofit
-              Hypercerts Foundation. Funding work or building a platform? Explore case studies,
-              diligence workflows, and integration guides on hypercerts.org.
-            </p>
-          </div>
-          <div className="lp-band__actions">
-            <a
-              href="https://hypercerts.org/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="lp-btn lp-band__cta"
-            >
-              Visit hypercerts.org
-              <ArrowUpRight size={15} strokeWidth={1.75} aria-hidden />
-              <span className="visually-hidden"> (opens in a new tab)</span>
-            </a>
-            <a
-              href="https://docs.hypercerts.org/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="lp-band__secondary"
-            >
-              Developer docs
-              <ArrowUpRight size={14} strokeWidth={1.75} aria-hidden />
-              <span className="visually-hidden"> (opens in a new tab)</span>
-            </a>
-            <ContactCta className="lp-band__secondary">
-              Get in touch
-              <ArrowUpRight size={14} strokeWidth={1.75} aria-hidden />
-            </ContactCta>
-          </div>
+    <section className="lp-frame lp-block" aria-labelledby="lp-band-title">
+      <div className="lp-panel lp-grain lp-band">
+        <GradientField preset="night" seed={29} speed={0.75} />
+        <div className="lp-band__scrim" aria-hidden="true" />
+        <div className="lp-band__seal">
+          <GuillocheQuiet />
         </div>
 
-        <div className="lp-band__pillars">
-          {GUARANTEES.map((g) => (
-            <div key={g.num} className="lp-band__pillar">
-              <span className="lp-band__num">{g.num}</span>
-              <h3 className="lp-band__pillar-title">{g.title}</h3>
-              <p className="lp-band__pillar-body">{g.body}</p>
+        <div className="lp-panel-pad lp-band__inner">
+          <div className="lp-band__bridge">
+            <div className="lp-band__copy">
+              <p className="lp-label lp-index lp-band__eyebrow">
+                <span className="lp-index__num">06</span>
+                <HypercertsMark size={13} className="lp-band__mark" />
+                <span>Hypercerts Foundation · Open infrastructure</span>
+              </p>
+              <h2 id="lp-band-title" className="lp-display lp-band__title">
+                Built so you don&apos;t have to trust us
+              </h2>
+              <p className="lp-lead lp-band__lede">
+                &ldquo;Certified&rdquo; is the name of our accounts and workspace, not a
+                certification scheme. Hypercerts is the open protocol underneath, maintained by the
+                nonprofit Hypercerts Foundation. Funding work or building a platform? Explore case
+                studies, diligence workflows, and integration guides on hypercerts.org.
+              </p>
+            </div>
+            <div className="lp-band__actions">
               <a
-                href={g.link.href}
+                href="https://hypercerts.org/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="lp-band__pillar-link"
+                className="lp-pill lp-pill--light lp-pill--md"
               >
-                {g.link.label}
-                <ArrowUpRight size={13} strokeWidth={1.75} aria-hidden />
+                <span>Visit hypercerts.org</span>
+                <ArrowUpRight size={15} strokeWidth={1.65} aria-hidden />
                 <span className="visually-hidden"> (opens in a new tab)</span>
               </a>
+              <a
+                href="https://docs.hypercerts.org/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="lp-pill lp-pill--outline-light lp-pill--md"
+              >
+                <span>Developer docs</span>
+                <ArrowUpRight size={14} strokeWidth={1.65} aria-hidden />
+                <span className="visually-hidden"> (opens in a new tab)</span>
+              </a>
+              <ContactCta className="lp-pill lp-pill--outline-light lp-pill--md">
+                <span>Get in touch</span>
+                <ArrowUpRight size={14} strokeWidth={1.65} aria-hidden />
+              </ContactCta>
             </div>
-          ))}
+          </div>
+
+          <div className="lp-band__pillars">
+            {GUARANTEES.map((g) => (
+              <div key={g.num} className="lp-band__pillar">
+                <span className="lp-band__num">{g.num}</span>
+                <h3 className="lp-band__pillar-title">{g.title}</h3>
+                <p className="lp-band__pillar-body">{g.body}</p>
+                <a
+                  href={g.link.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="lp-band__pillar-link"
+                >
+                  {g.link.label}
+                  <ArrowUpRight size={13} strokeWidth={1.65} aria-hidden />
+                  <span className="visually-hidden"> (opens in a new tab)</span>
+                </a>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </section>

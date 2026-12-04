@@ -3,9 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 
 /**
- * "How it works" — three concrete stages showing how a portable record grows
- * across authors and platforms, paired with an interactive Travelling Record
- * schematic on desktop and a crisp HTML step bar on mobile.
+ * Section 03: Two side-by-side plates showing how a portable record grows
+ * across authors and platforms, with an interactive Travelling Record
+ * schematic on the left plate and clickable steps on the right plate.
  */
 
 const STEPS = [
@@ -36,18 +36,14 @@ const STEPS = [
 ] as const;
 
 const FRAMES = [
-  { x: 36, y: 40, code: "01 · PUBLISH", sub: "Work & funding", dot: "var(--accent-pine)" },
-  { x: 236, y: 232, code: "02 · RECOGNIZE", sub: "Data & badges", dot: "var(--accent-ochre)" },
-  { x: 436, y: 424, code: "03 · REUSE", sub: "Grants & apps", dot: "var(--accent-indigo)" },
+  { x: 36, y: 40, code: "01 · PUBLISH", dot: "var(--lp-dot-pine)" },
+  { x: 236, y: 232, code: "02 · RECOGNIZE", dot: "var(--lp-dot-ochre)" },
+  { x: 436, y: 424, code: "03 · REUSE", dot: "var(--lp-dot-indigo)" },
 ] as const;
 const SIZE = 168;
 
 function RecordToken() {
-  const layers = [
-    { opacity: 0.22, dot: "var(--accent-pine)" },
-    { opacity: 0.34, dot: "var(--accent-terracotta)" },
-    { opacity: 0.5, dot: "var(--accent-ochre)" },
-  ];
+  const layers = [{ opacity: 0.2 }, { opacity: 0.34 }, { opacity: 0.5 }];
   return (
     <g className="lp-story__token">
       {layers.map((layer, i) => (
@@ -57,8 +53,8 @@ function RecordToken() {
           y={-18 - i * 8}
           width={76}
           height={44}
-          rx={2}
-          fill="var(--hc-surface-panel)"
+          rx={6}
+          fill="var(--lp-panel)"
           stroke="currentColor"
           strokeWidth={0.85}
           strokeOpacity={layer.opacity}
@@ -70,17 +66,15 @@ function RecordToken() {
         y={-42}
         width={76}
         height={44}
-        rx={2}
-        fill="var(--hc-surface-panel)"
+        rx={6}
+        fill="var(--lp-panel)"
         stroke="currentColor"
-        strokeWidth={1.3}
+        strokeWidth={1.25}
       />
-      {/* Four-dot provenance header matching hypercerts.org */}
-      <circle cx={-26} cy={-30} r={2.3} fill="var(--accent-pine)" />
-      <circle cx={-17} cy={-30} r={2.3} fill="var(--accent-terracotta)" />
-      <circle cx={-8} cy={-30} r={2.3} fill="var(--accent-ochre)" />
-      <circle cx={1} cy={-30} r={2.3} fill="var(--accent-indigo)" />
-      {/* Mini record lines */}
+      <circle cx={-26} cy={-30} r={2.3} fill="var(--lp-dot-pine)" />
+      <circle cx={-17} cy={-30} r={2.3} fill="var(--lp-dot-terracotta)" />
+      <circle cx={-8} cy={-30} r={2.3} fill="var(--lp-dot-ochre)" />
+      <circle cx={1} cy={-30} r={2.3} fill="var(--lp-dot-indigo)" />
       <line
         x1={-28}
         y1={-19}
@@ -99,19 +93,17 @@ function RecordToken() {
         strokeWidth={1}
         opacity={0.35}
       />
-      {/* Seal mark on the top layer */}
-      <circle cx={22} cy={-20} r={7.5} stroke="var(--accent-pine)" strokeWidth={1.25} />
-      <circle cx={22} cy={-20} r={2.2} fill="var(--accent-pine)" />
-      {/* Additional layer added on arrival (step 3) */}
+      <circle cx={22} cy={-20} r={7.5} stroke="var(--lp-accent)" strokeWidth={1.25} />
+      <circle cx={22} cy={-20} r={2.2} fill="var(--lp-accent)" />
       <rect
         className="lp-story__token-new"
         x={-38}
         y={-50}
         width={76}
         height={44}
-        rx={2}
+        rx={6}
         fill="none"
-        stroke="var(--accent-indigo)"
+        stroke="var(--lp-dot-indigo)"
         strokeWidth={1.25}
       />
     </g>
@@ -138,7 +130,7 @@ function FrameInterior({ index, x, y }: { index: number; x: number; y: number })
           stroke="currentColor"
           strokeWidth={1}
         />
-        <circle cx={x + 144} cy={y + 138} r={3} fill="var(--accent-terracotta)" />
+        <circle cx={x + 144} cy={y + 138} r={3} fill="var(--lp-dot-terracotta)" />
       </g>
     );
   }
@@ -150,12 +142,12 @@ function FrameInterior({ index, x, y }: { index: number; x: number; y: number })
           y={y + 50}
           width={58}
           height={18}
-          rx={2}
+          rx={5}
           stroke="currentColor"
           strokeWidth={0.85}
           opacity={0.55}
         />
-        <circle cx={x + 25} cy={y + 59} r={2.5} fill="var(--accent-ochre)" />
+        <circle cx={x + 25} cy={y + 59} r={2.5} fill="var(--lp-dot-ochre)" />
         <line
           x1={x + 33}
           y1={y + 59}
@@ -171,12 +163,12 @@ function FrameInterior({ index, x, y }: { index: number; x: number; y: number })
           y={y + 50}
           width={68}
           height={18}
-          rx={2}
+          rx={5}
           stroke="currentColor"
           strokeWidth={0.85}
           opacity={0.55}
         />
-        <circle cx={x + 91} cy={y + 59} r={2.5} fill="var(--accent-indigo)" />
+        <circle cx={x + 91} cy={y + 59} r={2.5} fill="var(--lp-dot-indigo)" />
         <line
           x1={x + 99}
           y1={y + 59}
@@ -210,16 +202,16 @@ function FrameInterior({ index, x, y }: { index: number; x: number; y: number })
   }
   return (
     <g opacity={0.55}>
-      <circle cx={x + 24} cy={y + 56} r={3} fill="var(--accent-pine)" />
-      <circle cx={x + 36} cy={y + 56} r={3} fill="var(--accent-terracotta)" />
-      <circle cx={x + 48} cy={y + 56} r={3} fill="var(--accent-ochre)" />
-      <circle cx={x + 60} cy={y + 56} r={3} fill="var(--accent-indigo)" />
+      <circle cx={x + 24} cy={y + 56} r={3} fill="var(--lp-dot-pine)" />
+      <circle cx={x + 36} cy={y + 56} r={3} fill="var(--lp-dot-terracotta)" />
+      <circle cx={x + 48} cy={y + 56} r={3} fill="var(--lp-dot-ochre)" />
+      <circle cx={x + 60} cy={y + 56} r={3} fill="var(--lp-dot-indigo)" />
       <rect
         x={x + 16}
         y={y + 124}
         width={42}
         height={24}
-        rx={2}
+        rx={5}
         stroke="currentColor"
         strokeWidth={0.85}
         opacity={0.5}
@@ -229,7 +221,7 @@ function FrameInterior({ index, x, y }: { index: number; x: number; y: number })
         y={y + 124}
         width={42}
         height={24}
-        rx={2}
+        rx={5}
         stroke="currentColor"
         strokeWidth={0.85}
         opacity={0.5}
@@ -239,7 +231,7 @@ function FrameInterior({ index, x, y }: { index: number; x: number; y: number })
         y={y + 124}
         width={40}
         height={24}
-        rx={2}
+        rx={5}
         stroke="currentColor"
         strokeWidth={0.85}
         opacity={0.5}
@@ -254,7 +246,6 @@ function DesktopStoryArt() {
   return (
     <div className="lp-story__art lp-story__art--diagonal" aria-hidden="true">
       <svg viewBox="0 0 640 632" fill="none" xmlns="http://www.w3.org/2000/svg">
-        {/* Route spine linking all three stages */}
         <path
           d={`M ${centers[0].x} ${centers[0].y} L ${centers[1].x} ${centers[1].y} L ${centers[2].x} ${centers[2].y}`}
           stroke="currentColor"
@@ -270,31 +261,32 @@ function DesktopStoryArt() {
               y={f.y}
               width={SIZE}
               height={SIZE}
-              rx={2}
-              fill="var(--hc-surface-panel)"
+              rx={12}
+              fill="var(--lp-panel)"
               stroke="currentColor"
               strokeWidth={1}
+              strokeOpacity={0.18}
               vectorEffect="non-scaling-stroke"
             />
             <line
               x1={f.x}
-              y1={f.y + 30}
+              y1={f.y + 32}
               x2={f.x + SIZE}
-              y2={f.y + 30}
+              y2={f.y + 32}
               stroke="currentColor"
-              strokeWidth={0.8}
-              opacity={0.25}
+              strokeWidth={0.85}
+              opacity={0.16}
               vectorEffect="non-scaling-stroke"
             />
-            <circle cx={f.x + 15} cy={f.y + 15} r={3} fill={f.dot} />
+            <circle cx={f.x + 15} cy={f.y + 16} r={3} fill={f.dot} />
             <text
               x={f.x + 25}
-              y={f.y + 19}
+              y={f.y + 20}
               fill="currentColor"
               fontSize={10.5}
-              fontFamily="var(--font-mono)"
-              fontWeight={600}
-              letterSpacing="0.06em"
+              fontFamily="var(--lp-font-mono)"
+              fontWeight={500}
+              letterSpacing="0.04em"
             >
               {f.code}
             </text>
@@ -330,22 +322,29 @@ export default function MayaWalkthrough() {
 
   return (
     <section
-      className="lp-section lp-section--tint lp-story"
+      className="lp-frame lp-block lp-story"
       data-step={step}
       aria-labelledby="lp-story-title"
     >
-      <div className="lp-section__inner lp-story__grid">
-        <div className="lp-story__sticky">
-          <DesktopStoryArt />
+      <div className="lp-story__grid">
+        <div className="lp-panel lp-panel--tone lp-panel-pad lp-story__visual-panel">
+          <div className="lp-story__sticky">
+            <DesktopStoryArt />
+          </div>
         </div>
-        <div className="lp-story__steps">
+
+        <div className="lp-panel lp-panel-pad lp-story__steps">
           <header>
-            <span className="lp-eyebrow">How it works</span>
-            <h2 id="lp-story-title" className="lp-h2">
+            <p className="lp-label lp-index">
+              <span className="lp-index__num">03</span>
+              <span>How it works</span>
+            </p>
+            <h2 id="lp-story-title" className="lp-title">
               How your record grows over time
             </h2>
           </header>
-          {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks 3-column grid layout in WebKit */}
+
+          {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks flex pill layout in WebKit */}
           <div className="lp-story__mobile-bar" role="group" aria-label="How your record grows">
             {STEPS.map((s, i) => (
               <button
@@ -361,6 +360,7 @@ export default function MayaWalkthrough() {
               </button>
             ))}
           </div>
+
           {STEPS.map((s, i) => (
             <div
               key={s.num}

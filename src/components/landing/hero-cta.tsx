@@ -1,22 +1,33 @@
-import { Button } from "@hypercerts-org/ui-react";
+import { ArrowRight } from "lucide-react";
+import { IntentLink } from "@/components/intent-link";
 
 /**
- * The landing page's two CTAs: primary creates (or signs into) an account via
- * Certified's email-first sign-in, and secondary opens Explore so visitors can
- * look around the network first.
+ * Pill CTAs matching hypercerts.org v2's shape language (rounded-full means
+ * clickable): primary creates or signs into an account via POST /oauth/sign-in,
+ * secondary opens Explore. `tone="dark"` renders white + outline-light pills on
+ * dark gradient plates.
  */
-export default function HeroCta() {
+export default function HeroCta({ tone = "light" }: { tone?: "light" | "dark" }) {
+  const primary =
+    tone === "dark" ? "lp-pill lp-pill--light lp-pill--lg" : "lp-pill lp-pill--solid lp-pill--lg";
+  const secondary =
+    tone === "dark"
+      ? "lp-pill lp-pill--outline-light lp-pill--lg"
+      : "lp-pill lp-pill--soft lp-pill--lg";
+
   return (
-    <div className="lp-hero__actions">
+    <div className="lp-cta-row">
       <form method="post" action="/oauth/sign-in">
         <input type="hidden" name="returnTo" value="/workspace" />
-        <Button type="submit" size="lg" className="lp-cta-btn">
-          Create your account
-        </Button>
+        <button type="submit" className={primary}>
+          <span>Create your account</span>
+          <ArrowRight size={16} strokeWidth={1.65} className="lp-pill__arrow" aria-hidden />
+        </button>
       </form>
-      <Button href="/explore" size="lg" variant="secondary" className="lp-cta-btn">
-        Explore the network
-      </Button>
+      <IntentLink href="/explore" className={secondary}>
+        <span>Explore the network</span>
+        <ArrowRight size={16} strokeWidth={1.65} className="lp-pill__arrow" aria-hidden />
+      </IntentLink>
     </div>
   );
 }
