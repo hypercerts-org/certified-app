@@ -113,6 +113,23 @@ beforeEach(() => {
 });
 
 describe("publishActivity", () => {
+  // The browser names a file's type; only the bytes say what it is.
+  it("stores an uploaded image as the type its bytes show, and refuses one that is no image", async () => {
+    const notImage = new Blob(["<svg onload=alert(1)>"], { type: "image/png" });
+    const refused = await publishActivity(USER, baseDraft({ image: notImage }));
+    expect(refused).toMatchObject({
+      ok: false,
+      fields: { image: "Use a JPEG, PNG or WebP image." },
+    });
+    expect(mocks.createActivity).not.toHaveBeenCalled();
+
+    const jpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: "image/png" });
+    await publishActivity(USER, baseDraft({ image: jpeg }));
+    const stored = mocks.createActivity.mock.calls[0][1].image;
+    expect(stored).toBeInstanceOf(Blob);
+    expect(stored.type).toBe("image/jpeg");
+  });
+
   it("validates dates and required fields before calling auth or SDK", async () => {
     const bad = await publishActivity(
       USER,

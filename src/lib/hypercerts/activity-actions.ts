@@ -166,6 +166,9 @@ export async function publishActivity(
   if (!isText(repo) || !isDid(repo) || !wellFormed(draft)) return fail("invalid");
   const fields = problems(repo, draft);
   if (Object.keys(fields).length > 0) return fail("invalid", fields);
+  // The browser names the file's type; its bytes decide what is stored.
+  const image = draft.image instanceof Blob ? await sniffImage(draft.image) : undefined;
+  if (image === null) return fail("invalid", { image: "Use a JPEG, PNG or WebP image." });
 
   try {
     const access = await authorizeWrite(repo, "member");
@@ -185,7 +188,7 @@ export async function publishActivity(
         workScope: text(draft.workScope),
         startDate: date(draft.startDate),
         endDate: date(draft.endDate),
-        image: draft.image instanceof Blob ? draft.image : undefined,
+        image,
         contributors: contributors.length > 0 ? contributors : undefined,
         locations: draft.location ? [locationRef(draft.location)] : undefined,
       },

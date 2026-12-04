@@ -120,6 +120,9 @@ export async function publishProject(
   if (!isText(repo) || !isDid(repo) || !wellFormed(draft)) return fail("invalid");
   const fields = problems(repo, draft);
   if (Object.keys(fields).length > 0) return fail("invalid", fields);
+  // The browser names the file's type; its bytes decide what is stored.
+  const banner = draft.banner instanceof Blob ? await sniffImage(draft.banner) : undefined;
+  if (banner === null) return fail("invalid", { banner: "Use a JPEG, PNG or WebP image." });
 
   try {
     const access = await authorizeWrite(repo, "member");
@@ -133,7 +136,7 @@ export async function publishProject(
         title: draft.title.trim(),
         shortDescription: text(draft.shortDescription),
         description: text(draft.description),
-        banner: draft.banner instanceof Blob ? draft.banner : undefined,
+        banner,
         activities: draft.activities.map((uri) => ({ activity: { uri } })),
         location: draft.location ? locationRef(draft.location) : undefined,
       },

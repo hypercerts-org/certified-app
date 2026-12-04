@@ -80,6 +80,23 @@ beforeEach(() => {
 });
 
 describe("publishProject", () => {
+  // The browser names a file's type; only the bytes say what it is.
+  it("stores an uploaded banner as the type its bytes show, and refuses one that is no image", async () => {
+    const notImage = new Blob(["<svg onload=alert(1)>"], { type: "image/png" });
+    const refused = await publishProject(USER, baseDraft({ banner: notImage }));
+    expect(refused).toMatchObject({
+      ok: false,
+      fields: { banner: "Use a JPEG, PNG or WebP image." },
+    });
+    expect(mocks.createProject).not.toHaveBeenCalled();
+
+    const jpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: "image/png" });
+    await publishProject(USER, baseDraft({ banner: jpeg }));
+    const stored = mocks.createProject.mock.calls[0][1].banner;
+    expect(stored).toBeInstanceOf(Blob);
+    expect(stored.type).toBe("image/jpeg");
+  });
+
   it("rejects foreign or malformed activity URIs and empty shortDescription with no activities", async () => {
     const foreign = await publishProject(
       USER,
