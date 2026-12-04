@@ -663,84 +663,16 @@
   }
 }
 
-/* ---------- Hero (Split Two-Plate Composition) ---------- */
+/* ---------- Hero (Single Full-Width Dusk Mineral-Teal Plate) ---------- */
 
 .lp-hero {
   margin-top: var(--lp-gutter);
 }
 
-.lp-hero__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--lp-gutter);
-}
-
-@media (min-width: 1060px) {
-  .lp-hero__grid {
-    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-    min-height: min(calc(100svh - 56px - var(--lp-gutter) * 3), 820px);
-  }
-}
-
-.lp-hero__statement {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  min-height: 520px;
-}
-
-@media (min-width: 1060px) {
-  .lp-hero__statement {
-    min-height: 0;
-  }
-}
-
-.lp-hero__eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.lp-hero__main {
-  margin-block: auto;
-  padding-top: clamp(28px, 3.6vw, 48px);
-}
-
-.lp-hero__title {
-  margin: 0;
-  font-family: var(--lp-font-sans);
-  font-size: clamp(2.45rem, 5.1vw, 4.9rem);
-  font-weight: 420;
-  line-height: 1.01;
-  letter-spacing: -0.04em;
-  color: var(--lp-ink);
-}
-
-.lp-hero__subline {
-  margin-top: clamp(20px, 2.2vw, 28px);
-  max-width: 44ch;
-}
-
-.lp-hero__cta-wrap {
-  margin-top: clamp(26px, 2.8vw, 36px);
-}
-
-.lp-hero__recognition {
-  margin: 18px 0 0;
-  font-size: 0.85rem;
-  line-height: 1.55;
-  color: var(--lp-ink-3);
-  max-width: 48ch;
-}
-
-/* Right plate: living dusk mineral-teal WebGL field + guilloche + live record card */
-.lp-hero__stage {
+.lp-hero__plate {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 460px;
   color: #ffffff;
+  background: #0a2230;
 }
 
 .lp-hero__scrim {
@@ -749,20 +681,20 @@
   z-index: 1;
   pointer-events: none;
   background: linear-gradient(
-    180deg,
-    rgb(6 24 32 / 0.34) 0%,
-    rgb(6 24 32 / 0.06) 44%,
-    rgb(6 24 32 / 0.56) 100%
+    102deg,
+    rgb(5 18 26 / 0.64) 0%,
+    rgb(6 22 31 / 0.38) 52%,
+    rgb(6 22 31 / 0.14) 100%
   );
 }
 
 .lp-hero__art {
   position: absolute;
-  top: 66%;
-  right: -28%;
+  top: 64%;
+  right: -12%;
   transform: translateY(-50%);
-  /* Certified's signature, so large enough to read as one, not as texture */
-  width: min(120%, 720px);
+  /* Certified's signature, positioned behind and around the live account card */
+  width: min(64%, 780px);
   aspect-ratio: 1;
   z-index: 1;
   color: #f7fafa;
@@ -773,21 +705,84 @@
   pointer-events: none;
 }
 
-.lp-hero__stage-inner {
+.lp-hero__inner {
   position: relative;
   z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(32px, 4vw, 56px);
+}
+
+@media (min-width: 1060px) {
+  .lp-hero__inner {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    min-height: min(calc(100svh - 56px - var(--lp-gutter) * 3), 780px);
+  }
+}
+
+.lp-hero__copy {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  height: 100%;
-  padding: clamp(22px, 3vw, 38px);
-  gap: 20px;
 }
 
-.lp-hero__caption {
-  margin: auto 0 0;
-  font-size: 0.72rem;
+.lp-hero__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: rgb(255 255 255 / 0.78);
+}
+
+.lp-hero__eyebrow-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #6ee7d8;
+  flex-shrink: 0;
+}
+
+.lp-hero__main {
+  padding-top: clamp(22px, 2.8vw, 36px);
+}
+
+.lp-hero__title {
+  margin: 0;
+  font-family: var(--lp-font-sans);
+  font-size: clamp(2.45rem, 5vw, 4.75rem);
+  font-weight: 420;
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+  color: #ffffff;
+}
+
+.lp-hero__title-soft {
+  color: rgb(214 242 239 / 0.82);
+}
+
+.lp-hero__subline {
+  margin-top: clamp(20px, 2.2vw, 28px);
+  max-width: 44ch;
   color: rgb(255 255 255 / 0.84);
+}
+
+.lp-hero__cta-wrap {
+  margin-top: clamp(26px, 2.8vw, 36px);
+}
+
+.lp-hero__recognition {
+  margin: 18px 0 0;
+  font-size: 0.85rem;
+  line-height: 1.55;
+  color: rgb(255 255 255 / 0.68);
+  max-width: 48ch;
+}
+
+.lp-hero__stage {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
 }
 
 /* Living Proof Card floating over the dusk mineral-teal field */
@@ -2041,11 +2036,10 @@ details[open] .lp-faq__icon-v {
 /* ---------- Mobile Refinements ---------- */
 
 @media (max-width: 799px) {
-  .lp-hero__statement {
-    min-height: auto;
-  }
-  .lp-hero__stage {
-    min-height: 400px;
+  .lp-hero__art {
+    top: 78%;
+    right: -24%;
+    width: min(130%, 540px);
   }
   .lp-cta-row {
     flex-direction: column;
