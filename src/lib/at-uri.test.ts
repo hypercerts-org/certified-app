@@ -1,133 +1,206 @@
 import { describe, expect, it } from "vitest";
 import { atUriDestination, parseAtUriPath } from "./at-uri";
 
+const SAMPLE_DID = "did:plc:4e6f7ttsgwnupd7w3rhpkxvc";
+
 describe("parseAtUriPath", () => {
-  it("parses pdsls-style /at:// activity, collection, badge, and profile paths", () => {
-    expect(
-      parseAtUriPath(
-        "/at://did:plc:4e6f7ttsgwnupd7w3rhpkxvc/org.hypercerts.claim.activity/3mm6gvnxpsn2o",
-      ),
-    ).toEqual({
+  it("parses pdsls-style /at://, collapsed /at:/, uppercase /AT://, and percent-encoded record paths", () => {
+    const expected = {
       kind: "activity",
-      authority: "did:plc:4e6f7ttsgwnupd7w3rhpkxvc",
+      authority: SAMPLE_DID,
       authorityKind: "did",
       collection: "org.hypercerts.claim.activity",
       rkey: "3mm6gvnxpsn2o",
-    });
+    };
 
     expect(
+      parseAtUriPath(`/at://${SAMPLE_DID}/org.hypercerts.claim.activity/3mm6gvnxpsn2o`),
+    ).toEqual(expected);
+    expect(
+      parseAtUriPath(`/at:/${SAMPLE_DID}/org.hypercerts.claim.activity/3mm6gvnxpsn2o/`),
+    ).toEqual(expected);
+    expect(
+      parseAtUriPath(`/AT://${SAMPLE_DID}/org.hypercerts.claim.activity/3mm6gvnxpsn2o`),
+    ).toEqual(expected);
+    expect(
       parseAtUriPath(
-        "/at://did:plc:fy7se5rntzrxaypm744nmcou/org.hypercerts.collection/3mmeoo5h2ws2q",
+        `/at%3A%2F%2F${encodeURIComponent(SAMPLE_DID)}%2Forg.hypercerts.claim.activity%2F3mm6gvnxpsn2o`,
       ),
-    ).toEqual({
+    ).toEqual(expected);
+  });
+
+  it("supports collections, badge definitions, did:web, handle authorities, profile records, and collection tabs", () => {
+    expect(parseAtUriPath(`/at://${SAMPLE_DID}/org.hypercerts.collection/3mmeoo5h2ws2q`)).toEqual({
       kind: "collection",
-      authority: "did:plc:fy7se5rntzrxaypm744nmcou",
+      authority: SAMPLE_DID,
       authorityKind: "did",
       collection: "org.hypercerts.collection",
       rkey: "3mmeoo5h2ws2q",
     });
 
     expect(
-      parseAtUriPath(
-        "/at://did:plc:ipcx4wzsuz3c6nkqgas75rxw/app.certified.badge.definition/3mz62dbgyff2t",
-      ),
+      parseAtUriPath("/at://did:web:example.com/app.certified.badge.definition/3mz62dbgyff2t"),
     ).toEqual({
       kind: "badge",
-      authority: "did:plc:ipcx4wzsuz3c6nkqgas75rxw",
+      authority: "did:web:example.com",
       authorityKind: "did",
       collection: "app.certified.badge.definition",
       rkey: "3mz62dbgyff2t",
     });
 
-    expect(parseAtUriPath("/at://did:plc:4e6f7ttsgwnupd7w3rhpkxvc")).toEqual({
+    expect(parseAtUriPath(`/at://${SAMPLE_DID}`)).toEqual({
       kind: "profile",
-      authority: "did:plc:4e6f7ttsgwnupd7w3rhpkxvc",
+      authority: SAMPLE_DID,
       authorityKind: "did",
     });
 
-    expect(
-      parseAtUriPath("/at://did:plc:4e6f7ttsgwnupd7w3rhpkxvc/app.certified.actor.profile/self"),
-    ).toEqual({
+    expect(parseAtUriPath("/at://MaEarth.com/app.certified.actor.profile/self")).toEqual({
       kind: "profile",
-      authority: "did:plc:4e6f7ttsgwnupd7w3rhpkxvc",
-      authorityKind: "did",
-    });
-  });
-
-  it("handles CDN-collapsed /at:/ slashes, percent-encoded URIs, and handle authorities", () => {
-    expect(
-      parseAtUriPath(
-        "/at:/did:plc:4e6f7ttsgwnupd7w3rhpkxvc/org.hypercerts.claim.activity/3mm6gvnxpsn2o",
-      ),
-    ).toMatchObject({
-      kind: "activity",
-      authority: "did:plc:4e6f7ttsgwnupd7w3rhpkxvc",
-      rkey: "3mm6gvnxpsn2o",
-    });
-
-    expect(
-      parseAtUriPath(
-        "/at%3A%2F%2Fdid:plc:4e6f7ttsgwnupd7w3rhpkxvc%2Forg.hypercerts.claim.activity%2F3mm6gvnxpsn2o",
-      ),
-    ).toMatchObject({
-      kind: "activity",
-      authority: "did:plc:4e6f7ttsgwnupd7w3rhpkxvc",
-      rkey: "3mm6gvnxpsn2o",
-    });
-
-    expect(parseAtUriPath("/at://MaEarth.com/org.hypercerts.collection/3mmeoo5h2ws2q")).toEqual({
-      kind: "collection",
       authority: "maearth.com",
       authorityKind: "handle",
-      collection: "org.hypercerts.collection",
-      rkey: "3mmeoo5h2ws2q",
+    });
+
+    expect(parseAtUriPath(`/at://${SAMPLE_DID}/app.certified.actor.organization/self`)).toEqual({
+      kind: "profile",
+      authority: SAMPLE_DID,
+      authorityKind: "did",
+    });
+
+    expect(parseAtUriPath(`/at://${SAMPLE_DID}/app.bsky.actor.profile`)).toEqual({
+      kind: "profile",
+      authority: SAMPLE_DID,
+      authorityKind: "did",
+    });
+
+    expect(parseAtUriPath(`/at://${SAMPLE_DID}/org.hypercerts.claim.activity`)).toEqual({
+      kind: "activities",
+      authority: SAMPLE_DID,
+      authorityKind: "did",
+    });
+    expect(parseAtUriPath(`/at://${SAMPLE_DID}/org.hypercerts.collection`)).toEqual({
+      kind: "projects",
+      authority: SAMPLE_DID,
+      authorityKind: "did",
+    });
+    expect(parseAtUriPath(`/at://${SAMPLE_DID}/app.certified.badge.definition`)).toEqual({
+      kind: "badges-issued",
+      authority: SAMPLE_DID,
+      authorityKind: "did",
+    });
+    expect(parseAtUriPath(`/at://${SAMPLE_DID}/app.certified.graph.follow`)).toEqual({
+      kind: "following",
+      authority: SAMPLE_DID,
+      authorityKind: "did",
+    });
+    expect(parseAtUriPath(`/at://${SAMPLE_DID}/app.certified.graph.entityFollow`)).toEqual({
+      kind: "following",
+      authority: SAMPLE_DID,
+      authorityKind: "did",
     });
   });
 
-  it("rejects unsupported collections, malformed paths, and traversal/open-redirect inputs", () => {
-    for (const bad of [
-      "/",
-      "/welcome",
-      "/at://",
-      "/at://not-a-handle",
-      "/at://did:plc:abc/org.hypercerts.funding.receipt/3abc",
-      "/at://did:plc:abc/org.hypercerts.claim.activity",
-      "/at://did:plc:abc/org.hypercerts.claim.activity/..",
-      "/at://did:plc:abc/org.hypercerts.claim.activity/3abc/extra",
-      "/at:///evil.example/org.hypercerts.claim.activity/3abc",
-      "/at://%E0%A4%A",
-    ]) {
-      expect(parseAtUriPath(bad)).toBeNull();
-    }
+  it("rejects malformed DIDs, IPv4 literals, localhost did:web, traversal, extra segments, and unsupported collections", () => {
+    expect(parseAtUriPath("/")).toBeNull();
+    expect(parseAtUriPath("/at://")).toBeNull();
+    expect(parseAtUriPath("/at://not-a-valid-authority")).toBeNull();
+    expect(parseAtUriPath("/at://did:plc:%25")).toBeNull();
+    expect(parseAtUriPath("/at://did:plc:short")).toBeNull();
+    expect(parseAtUriPath("/at://did:web:localhost")).toBeNull();
+    expect(parseAtUriPath("/at://did:web:example.com%3A8080")).toBeNull();
+    expect(
+      parseAtUriPath("/at://127.0.0.1/org.hypercerts.claim.activity/3mm6gvnxpsn2o"),
+    ).toBeNull();
+    expect(parseAtUriPath(`/at://${SAMPLE_DID}/app.certified.actor.profile/..`)).toBeNull();
+    expect(
+      parseAtUriPath(`/at://${SAMPLE_DID}/org.hypercerts.funding.receipt/3mm6gvnxpsn2o`),
+    ).toBeNull();
+    expect(
+      parseAtUriPath(`/at://${SAMPLE_DID}/org.hypercerts.claim.activity/3mm6gvnxpsn2o/extra`),
+    ).toBeNull();
+    expect(parseAtUriPath(`/at://${SAMPLE_DID}/org.hypercerts.claim.activity/..`)).toBeNull();
+    expect(parseAtUriPath(`/at://${SAMPLE_DID}/org.hypercerts.claim.activity/%2e%2e`)).toBeNull();
+    expect(parseAtUriPath("/at://%E0%A4%A")).toBeNull();
+    expect(
+      parseAtUriPath(`/at://${SAMPLE_DID}/org.hypercerts.claim.activity/${"a".repeat(1025)}`),
+    ).toBeNull();
   });
 });
 
 describe("atUriDestination", () => {
-  it("builds canonical handle-based paths for each supported record type", () => {
-    const activity = parseAtUriPath(
-      "/at://did:plc:4e6f7ttsgwnupd7w3rhpkxvc/org.hypercerts.claim.activity/3mm6gvnxpsn2o",
-    );
-    expect(activity).not.toBeNull();
-    if (activity) {
-      expect(atUriDestination(activity, "forest.certified.one")).toBe(
-        "/forest.certified.one/activity/3mm6gvnxpsn2o",
-      );
-      expect(atUriDestination(activity, "did:plc:4e6f7ttsgwnupd7w3rhpkxvc")).toBe(
-        "/did:plc:4e6f7ttsgwnupd7w3rhpkxvc/activity/3mm6gvnxpsn2o",
-      );
-    }
+  it("builds canonical handle or DID paths for every supported record and tab kind", () => {
+    expect(
+      atUriDestination(
+        { kind: "profile", authority: SAMPLE_DID, authorityKind: "did" },
+        "forest.certified.one",
+      ),
+    ).toBe("/forest.certified.one");
 
-    const collection = parseAtUriPath(
-      "/at://did:plc:fy7se5rntzrxaypm744nmcou/org.hypercerts.collection/3mmeoo5h2ws2q",
+    expect(
+      atUriDestination(
+        { kind: "activities", authority: SAMPLE_DID, authorityKind: "did" },
+        "forest.certified.one",
+      ),
+    ).toBe("/forest.certified.one/activities");
+
+    expect(
+      atUriDestination(
+        { kind: "projects", authority: SAMPLE_DID, authorityKind: "did" },
+        "forest.certified.one",
+      ),
+    ).toBe("/forest.certified.one/projects");
+
+    expect(
+      atUriDestination(
+        { kind: "badges-issued", authority: SAMPLE_DID, authorityKind: "did" },
+        "forest.certified.one",
+      ),
+    ).toBe("/forest.certified.one/badges/issued");
+
+    expect(
+      atUriDestination(
+        { kind: "following", authority: SAMPLE_DID, authorityKind: "did" },
+        "forest.certified.one",
+      ),
+    ).toBe("/forest.certified.one/following");
+
+    expect(
+      atUriDestination(
+        {
+          kind: "activity",
+          authority: SAMPLE_DID,
+          authorityKind: "did",
+          collection: "org.hypercerts.claim.activity",
+          rkey: "3mm6gvnxpsn2o",
+        },
+        "forest.certified.one",
+      ),
+    ).toBe("/forest.certified.one/activity/3mm6gvnxpsn2o");
+
+    expect(
+      atUriDestination(
+        {
+          kind: "badge",
+          authority: SAMPLE_DID,
+          authorityKind: "did",
+          collection: "app.certified.badge.definition",
+          rkey: "3mz62dbgyff2t",
+        },
+        SAMPLE_DID,
+      ),
+    ).toBe(`/${SAMPLE_DID}/badge/3mz62dbgyff2t`);
+
+    const collection = {
+      kind: "collection" as const,
+      authority: SAMPLE_DID,
+      authorityKind: "did" as const,
+      collection: "org.hypercerts.collection",
+      rkey: "3mmeoo5h2ws2q",
+    };
+    expect(atUriDestination(collection, "forest.certified.one", "project")).toBe(
+      "/forest.certified.one/project/3mmeoo5h2ws2q",
     );
-    expect(collection).not.toBeNull();
-    if (collection) {
-      expect(atUriDestination(collection, "arc.certified.one", "project")).toBe(
-        "/arc.certified.one/project/3mmeoo5h2ws2q",
-      );
-      expect(atUriDestination(collection, "arc.certified.one", "list")).toBe(
-        "/arc.certified.one/lists/3mmeoo5h2ws2q",
-      );
-    }
+    expect(atUriDestination(collection, SAMPLE_DID, "list")).toBe(
+      `/${SAMPLE_DID}/lists/3mmeoo5h2ws2q`,
+    );
   });
 });

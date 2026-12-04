@@ -1,15 +1,16 @@
 import { unstable_rethrow } from "next/navigation";
 import { connection, type NextRequest, NextResponse } from "next/server";
+import { PRIVATE_NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
 import { atUriDestination, parseAtUriPath } from "@/lib/at-uri";
-import { getList } from "@/lib/hypercerts/queries";
-import { getDid, getHandle } from "@/lib/identity";
+import { didOfSegment, getList } from "@/lib/hypercerts/queries";
+import { checkHandle } from "@/lib/identity";
 import { logError } from "@/lib/log";
 
 /**
  * Internal target for `src/proxy.ts` rewrites of `/at://...` (and `/at:/...`)
- * URLs. Resolves the author's verified handle (falling back to the DID) and
- * disambiguates `org.hypercerts.collection` records between projects and lists,
- * returning a real HTTP 307 redirect straight to the canonical Certified URL.
+ * URLs. Resolves a DID authority's verified handle (falling back to the DID)
+ * and disambiguates `org.hypercerts.collection` records between projects and
+ * lists, returning a real HTTP 307 redirect to the canonical Certified URL.
  */
 export async function GET(request: NextRequest) {
   await connection();
@@ -22,35 +23,64 @@ export async function GET(request: NextRequest) {
       : request.nextUrl.pathname;
   const parsed = parseAtUriPath(raw);
   if (!parsed) {
-    return new NextResponse("Not found", { status: 404 });
+    return new NextResponse("Not found", { status: 404, headers: PRIVATE_NO_STORE_HEADERS });
   }
 
-  let did: string | null = parsed.authorityKind === "did" ? parsed.authority : null;
   let actorSlug: string = parsed.authority;
+  let collectionKind: "project" | "list" = "project";
+  let degraded = false;
+
+  const resolveCanonicalHandle = async (did: string) => {
+    try {
+      const handle = await checkHandle(did);
+      if (handle) actorSlug = handle;
+    } catch (err) {
+      unstable_rethrow(err);
+      degraded = true;
+    }
+  };
+
+  const resolveCollectionKind = async (did: string, rkey: string) => {
+    try {
+      if (await getList(did, rkey)) collectionKind = "list";
+    } catch (err) {
+      unstable_rethrow(err);
+      logError("[at-uri] list check failed", err, { did, rkey });
+      degraded = true;
+    }
+  };
 
   if (parsed.authorityKind === "did") {
-    const handle = await getHandle(parsed.authority);
-    if (handle) actorSlug = handle;
-  } else {
-    did = await getDid(parsed.authority);
-    if (did) {
-      const verified = await getHandle(did);
-      if (verified) actorSlug = verified;
+    if (parsed.kind === "collection") {
+      await Promise.all([
+        resolveCanonicalHandle(parsed.authority),
+        resolveCollectionKind(parsed.authority, parsed.rkey),
+      ]);
+    } else {
+      await resolveCanonicalHandle(parsed.authority);
     }
-  }
-
-  let collectionKind: "project" | "list" = "project";
-  if (parsed.kind === "collection" && did) {
-    const list = await getList(did, parsed.rkey).catch((err) => {
+  } else if (parsed.kind === "collection") {
+    // Handle authorities already carry the handle segment; only collections
+    // need the DID (via the cached API-first lookup) to tell lists from projects.
+    let did: string | null = null;
+    try {
+      did = await didOfSegment(parsed.authority);
+    } catch (err) {
       unstable_rethrow(err);
-      logError("[at-uri] list check failed", err, { did, rkey: parsed.rkey });
-      return null;
-    });
-    if (list) collectionKind = "list";
+      logError("[at-uri] handle lookup failed", err, { handle: parsed.authority });
+      degraded = true;
+    }
+    if (did) await resolveCollectionKind(did, parsed.rkey);
   }
 
   const dest = atUriDestination(parsed, actorSlug, collectionKind);
   // Relative Location avoids leaking an internal bind host (e.g. 0.0.0.0) behind
   // reverse proxies or dev `-H 0.0.0.0` while sending a real HTTP 307.
-  return new NextResponse(null, { status: 307, headers: { Location: dest } });
+  return new NextResponse(null, {
+    status: 307,
+    headers: {
+      Location: dest,
+      ...(degraded ? PRIVATE_NO_STORE_HEADERS : PUBLIC_CACHE_HEADERS),
+    },
+  });
 }

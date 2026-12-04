@@ -46,5 +46,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/((?:at:|at%3A|at%3a).*)"],
+  matcher: ["/", "/((?:[aA][tT](?::|%3[aA])).*)"],
 };

@@ -3,12 +3,14 @@
 // paths where CDNs/proxies collapse `//` to `/` (`/at:/...`) or percent-encode
 // the scheme (`/at%3A%2F%2F...`).
 
+import { isAtprotoDid } from "@atproto/did";
+import { l } from "@atproto/lex";
 import { actorSegment } from "@/lib/routes";
-import { isDid, isHandle, isRkey, safeDecode } from "@/lib/validate";
+import { isRkey, safeDecode } from "@/lib/validate";
 
 export type ParsedAtUri =
   | {
-      kind: "profile";
+      kind: "profile" | "activities" | "projects" | "badges-issued" | "following";
       authority: string;
       authorityKind: "did" | "handle";
     }
@@ -25,6 +27,18 @@ const PROFILE_COLLECTIONS = new Set([
   "app.certified.actor.organization",
   "app.bsky.actor.profile",
 ]);
+
+const COLLECTION_TABS: Record<string, "activities" | "projects" | "badges-issued" | "following"> = {
+  "org.hypercerts.claim.activity": "activities",
+  "org.hypercerts.collection": "projects",
+  "app.certified.badge.definition": "badges-issued",
+  "app.certified.graph.follow": "following",
+  "app.certified.graph.entityFollow": "following",
+};
+
+function isPublicAtprotoDid(value: string): boolean {
+  return isAtprotoDid(value) && !value.toLowerCase().startsWith("did:web:localhost");
+}
 
 /**
  * Parses an incoming URL pathname starting with `/at://`, `/at:/`, or their
@@ -48,9 +62,9 @@ export function parseAtUriPath(pathname: string): ParsedAtUri | null {
   if (parts.length > 3) return null;
 
   const [rawAuthority, collection, rkey] = parts;
-  const authorityKind: "did" | "handle" | null = isDid(rawAuthority)
+  const authorityKind: "did" | "handle" | null = isPublicAtprotoDid(rawAuthority)
     ? "did"
-    : isHandle(rawAuthority)
+    : l.isHandleString(rawAuthority)
       ? "handle"
       : null;
   if (!authorityKind) return null;
@@ -66,7 +80,12 @@ export function parseAtUriPath(pathname: string): ParsedAtUri | null {
     return { kind: "profile", authority, authorityKind };
   }
 
-  if (!rkey || !isRkey(rkey)) return null;
+  if (!rkey) {
+    const tab = COLLECTION_TABS[collection];
+    return tab ? { kind: tab, authority, authorityKind } : null;
+  }
+
+  if (!isRkey(rkey)) return null;
 
   if (collection === "org.hypercerts.claim.activity") {
     return { kind: "activity", authority, authorityKind, collection, rkey };
@@ -91,6 +110,14 @@ export function atUriDestination(
   switch (parsed.kind) {
     case "profile":
       return `/${actor}`;
+    case "activities":
+      return `/${actor}/activities`;
+    case "projects":
+      return `/${actor}/projects`;
+    case "badges-issued":
+      return `/${actor}/badges/issued`;
+    case "following":
+      return `/${actor}/following`;
     case "activity":
       return `/${actor}/activity/${encodeURIComponent(parsed.rkey)}`;
     case "collection":
