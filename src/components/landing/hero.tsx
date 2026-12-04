@@ -5,10 +5,15 @@ import HeroCta from "@/components/landing/hero-cta";
 import HeroProofCard, { HeroProofSkeleton } from "@/components/landing/hero-proof-card";
 
 /**
- * Split two-plate landing hero mirroring hypercerts.org v2: a crisp white
- * statement plate on the left (7 cols) beside a living dusk mineral-teal
- * WebGL gradient plate on the right (5 cols) holding the animated guilloche
- * rosette and the live Brave Earth project record card.
+ * Split two-plate landing hero in the hypercerts.org v2 plate system: a crisp
+ * white statement plate on the left (7 cols) beside a living dusk
+ * mineral-teal WebGL gradient plate on the right (5 cols) holding the
+ * animated guilloche rosette and the live Brave Earth account card.
+ *
+ * Same family, different role: the plates, type and record grammar are
+ * shared with hypercerts.org, so the two read as one organization's. The
+ * teal, the guilloche and the subject stay Certified's own. hypercerts.org's
+ * hero shows a record; this one shows an account and the apps it signs in on.
  */
 export default function Hero() {
   return (
@@ -57,7 +62,7 @@ export default function Hero() {
               <HeroProofCard />
             </Suspense>
             <p className="lp-mono lp-hero__caption">
-              One record. Multiple authors. Any app can read it.
+              The same account signs in on Ma Earth, GainForest, and Simocracy.
             </p>
           </div>
         </div>

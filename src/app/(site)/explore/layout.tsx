@@ -10,7 +10,7 @@ export const ensureStatic = "shell";
 
 export const metadata = pageMetadata({
   title: "Explore",
-  description: "Projects and accounts across the Certified network.",
+  description: "Projects and accounts across the network.",
   path: "/explore",
 });
 
@@ -19,10 +19,7 @@ export const metadata = pageMetadata({
 export default function ExploreLayout({ children }: LayoutProps<"/explore">) {
   return (
     <div className="page explore">
-      <PageHeader
-        title="Explore"
-        description="Projects and accounts across the Certified network."
-      />
+      <PageHeader title="Explore" description="Projects and accounts across the network." />
       <div className="explore-panel">
         <Suspense fallback={<ExploreTabsSkeleton />}>
           <ExploreTabs />
