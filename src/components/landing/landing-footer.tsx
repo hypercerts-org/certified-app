@@ -1,5 +1,4 @@
 import { ArrowUpRight } from "lucide-react";
-import Link from "next/link";
 import { IntentLink } from "@/components/intent-link";
 import { HypercertsMark, Wordmark } from "@/components/wordmark";
 
@@ -94,18 +93,7 @@ export default function LandingFooter() {
           Operated by Hypercerts Foundation
         </span>
         <span className="lp-footer__rule" aria-hidden />
-        <ul className="lp-footer__legal">
-          <li>
-            <Link href="/privacy">Privacy</Link>
-          </li>
-          <li>
-            <Link href="/terms">Terms</Link>
-          </li>
-          <li>
-            <Link href="/imprint">Imprint</Link>
-          </li>
-          <li>© {COPYRIGHT_YEAR}</li>
-        </ul>
+        <span className="lp-footer__year">© {COPYRIGHT_YEAR}</span>
       </div>
     </footer>
   );

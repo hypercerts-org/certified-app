@@ -1972,6 +1972,7 @@ details[open] .lp-faq__icon-v {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 12px 20px;
   padding: 18px clamp(12px, 3vw, 48px) 10px;
   font-family: var(--lp-font-mono);
@@ -2002,22 +2003,8 @@ details[open] .lp-faq__icon-v {
   }
 }
 
-.lp-footer__legal {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-}
-
-.lp-footer__legal a {
-  color: inherit;
-  text-decoration: none;
-}
-
-.lp-footer__legal a:hover {
-  color: var(--lp-ink);
+.lp-footer__year {
+  white-space: nowrap;
 }
 
 /* ---------- Mobile Refinements ---------- */
