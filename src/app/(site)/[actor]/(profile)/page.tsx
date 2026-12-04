@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { JsonLd } from "@/components/json-ld";
 import { ProfileFeed, ProfileFeedSkeleton } from "@/components/profile-feed";
+import { ProfileOrganizations } from "@/components/profile-organizations";
 import { nameOf } from "@/lib/format";
 import { getActor, getProfileFeed } from "@/lib/hypercerts/queries";
 import type { ActorCard } from "@/lib/hypercerts/views";
@@ -13,7 +14,8 @@ import { pageMetadata, profileJsonLd, trimMetaDescription } from "@/lib/seo";
 import { safeDecode } from "@/lib/validate";
 
 // The profile's Overview, the left column under the tabs: About (an
-// organization's long description) as the first card, then the feed of what
+// organization's long description) as the first card, then the organizations
+// the account publicly belongs to with their projects, then the feed of what
 // the account did, newest first. The figures and facts are in the right
 // column (the layout's), and who endorsed and follows the account in the
 // header, so nothing here repeats them.
@@ -80,6 +82,9 @@ async function Overview({ params }: Pick<PageProps<"/[actor]">, "params">) {
           </ExpandableText>
         </section>
       )}
+      <Suspense fallback={null}>
+        <ProfileOrganizations did={actor.did} />
+      </Suspense>
       <Suspense fallback={<ProfileFeedSkeleton />}>
         <Feed owner={owner} />
       </Suspense>

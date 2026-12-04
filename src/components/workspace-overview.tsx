@@ -49,10 +49,13 @@ import { actorHref, groupSettingsHref, workspaceHref } from "@/lib/routes";
 export function WorkspaceOverview({
   did,
   organizations,
+  memberships,
 }: {
   did: string;
   /** Your groups (personal workspace) or group members (organization workspace). */
   organizations: ReactNode | null;
+  /** Organizations that list you as a member publicly, to accept or hide (your own workspace). */
+  memberships?: ReactNode;
 }) {
   const work = `${workspaceHref(did)}/projects`;
   return (
@@ -60,6 +63,7 @@ export function WorkspaceOverview({
       <WorkspaceTitle>Overview</WorkspaceTitle>
       <div className="overview">
         <div className="overview-main">
+          {memberships}
           <Section
             title="At a glance"
             action={
@@ -451,6 +455,12 @@ export function GroupMembersSection({
                     role={member.role}
                     canChangeRole={isOwner}
                     canRemove={canRemove}
+                    publicity={{
+                      public: member.public,
+                      note: member.note,
+                      awardUri: member.awardUri,
+                      canEdit: false,
+                    }}
                   />
                 )}
               </li>

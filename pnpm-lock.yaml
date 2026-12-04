@@ -188,8 +188,8 @@ importers:
         specifier: 0.6.0
         version: 0.6.0(@atproto/lex@0.4.4)(@hypercerts-org/lexicon@2.1.0(@atproto/lex@0.4.4))
       '@hypercerts-org/certified-group-service':
-        specifier: 0.2.0
-        version: 0.2.0(@atproto/lex@0.4.4)
+        specifier: file:vendor/hypercerts-org-certified-group-service-0.0.0-tech-959.tgz
+        version: file:vendor/hypercerts-org-certified-group-service-0.0.0-tech-959.tgz(@atproto/lex@0.4.4)
       '@hypercerts-org/lexicon':
         specifier: 2.1.0
         version: 2.1.0(@atproto/lex@0.4.4)
@@ -568,8 +568,9 @@ packages:
       '@atproto/lex': ^0.4.2
       '@hypercerts-org/lexicon': ^2.0.0
 
-  '@hypercerts-org/certified-group-service@0.2.0':
-    resolution: {integrity: sha512-/TqjiAfzr6k8+QsmfgUGxDRnLDNbkqm/vb3X5G/fkrFfDACujntS14ZUauHChl/TILRdfBl4sf0BsuZVsSYWug==}
+  '@hypercerts-org/certified-group-service@file:vendor/hypercerts-org-certified-group-service-0.0.0-tech-959.tgz':
+    resolution: {integrity: sha512-gYcdsSsfUCAeMaQOaSX9QQj4IVzihVbxiQE2x99a3wjJRln1UylEOpPoiKk8LYefju4Y8HHofIot/C+q+9dmqA==, tarball: file:vendor/hypercerts-org-certified-group-service-0.0.0-tech-959.tgz}
+    version: 0.2.0
     engines: {node: '>=22'}
     peerDependencies:
       '@atproto/lex': ^0.4.2
@@ -2403,7 +2404,7 @@ snapshots:
       '@atproto/lex': 0.4.4
       '@hypercerts-org/lexicon': 2.1.0(@atproto/lex@0.4.4)
 
-  '@hypercerts-org/certified-group-service@0.2.0(@atproto/lex@0.4.4)':
+  '@hypercerts-org/certified-group-service@file:vendor/hypercerts-org-certified-group-service-0.0.0-tech-959.tgz(@atproto/lex@0.4.4)':
     dependencies:
       '@atproto/lex': 0.4.4
 

@@ -2,11 +2,13 @@
 
 // Workspace group controls: creating a new group on CGS (with one-time
 // recovery password handoff) and managing an organization's members (add,
-// remove, change role).
+// remove, change role) and how they appear publicly (who the group lists as
+// members, each member's role title).
 
 import {
   Banner,
   Button,
+  Checkbox,
   CopyableId,
   Field,
   Input,
@@ -27,6 +29,7 @@ import { ConfirmDialog, FormDialog } from "@/components/action-dialogs";
 import { ActorPicker } from "@/components/actor-picker";
 import { switchActingAs } from "@/lib/acting-as-actions";
 import { ROW_ACTION } from "@/lib/button-roles";
+import type { MemberVisibility } from "@/lib/cgs";
 import * as groupActions from "@/lib/hypercerts/group-actions";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -286,18 +289,41 @@ export function NewGroupDialog({
   );
 }
 
+/** Longest role title CGS keeps. */
+const MAX_ROLE_TITLE = 500;
+
+/** How the add dialog explains what the group publishes about a new member. */
+const ADD_PUBLIC_NOTE: Record<MemberVisibility, string> = {
+  public:
+    "This group lists all its members publicly. The membership shows on their profile once they accept it.",
+  perMember:
+    "If you list them publicly, the membership shows on their profile once they accept it.",
+  private: "This group doesn't list its members publicly.",
+};
+
 /** "Add member": invites an account into a group with member or admin role. */
-export function AddMemberDialog({ groupDid }: { groupDid: string }) {
+export function AddMemberDialog({
+  groupDid,
+  memberVisibility,
+}: {
+  groupDid: string;
+  /** Who the group lists publicly; unknown where the page didn't load it. */
+  memberVisibility?: MemberVisibility;
+}) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState("");
   const [role, setRole] = useState<"member" | "admin">("member");
+  const [roleTitle, setRoleTitle] = useState("");
+  const [listed, setListed] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const reset = () => {
     setTarget("");
     setRole("member");
+    setRoleTitle("");
+    setListed(true);
     setError(null);
   };
 
@@ -311,7 +337,12 @@ export function AddMemberDialog({ groupDid }: { groupDid: string }) {
     setError(null);
     try {
       const result = await groupActions
-        .addMember(groupDid, { target: target.trim(), role })
+        .addMember(groupDid, {
+          target: target.trim(),
+          role,
+          ...(roleTitle.trim() && { note: roleTitle.trim() }),
+          ...(memberVisibility === "perMember" && { public: listed }),
+        })
         .catch(() => ({
           ok: false as const,
           message: "We couldn't confirm whether the member was added. Reload to check.",
@@ -375,12 +406,219 @@ export function AddMemberDialog({ groupDid }: { groupDid: string }) {
           value={role}
           onChange={(next) => setRole(next as "member" | "admin")}
         />
+        {memberVisibility !== "private" && (
+          <>
+            <RoleTitleField value={roleTitle} onChange={setRoleTitle} />
+            {memberVisibility === "perMember" && (
+              <Checkbox
+                label="List them publicly as a member"
+                checked={listed}
+                onChange={(event) => setListed(event.target.checked)}
+              />
+            )}
+          </>
+        )}
+        {memberVisibility && (
+          <Text size="body-sm" tone="muted">
+            {ADD_PUBLIC_NOTE[memberVisibility]}
+          </Text>
+        )}
       </FormDialog>
     </>
   );
 }
 
-/** Role switch (owner) and Remove (admin/owner) controls for a non-owner group member. */
+/** A member's public role title, as the group states it on their membership. */
+function RoleTitleField({ value, onChange }: { value: string; onChange: (next: string) => void }) {
+  return (
+    <Field
+      label="Role title (optional)"
+      description="Shown with the membership, such as “Programme lead”."
+    >
+      {(field) => (
+        <Input
+          {...field}
+          value={value}
+          maxLength={MAX_ROLE_TITLE}
+          placeholder="Programme lead"
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )}
+    </Field>
+  );
+}
+
+/** What can be changed about how a member appears publicly, and by whom. */
+export type MemberPublicity = {
+  /** Who the group lists publicly; unknown where the page didn't load it. */
+  visibility?: MemberVisibility;
+  /** Their own choice, used when the group lets admins choose per member. */
+  public: boolean;
+  note: string | null;
+  /** The membership award the group publishes for them, if any. */
+  awardUri: string | null;
+  /** Whether the viewer may change it: an admin for themselves and members, the owner for anyone. */
+  canEdit: boolean;
+};
+
+/** "Edit": a member's role title and, when admins choose per member, whether the group lists them. */
+function EditPublicityDialog({
+  groupDid,
+  memberDid,
+  memberName,
+  publicity,
+  open,
+  onClose,
+}: {
+  groupDid: string;
+  memberDid: string;
+  memberName: string;
+  publicity: MemberPublicity;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const [roleTitle, setRoleTitle] = useState(publicity.note ?? "");
+  const [listed, setListed] = useState(publicity.public);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const perMember = publicity.visibility === "perMember";
+  const titleChanged = roleTitle.trim() !== (publicity.note ?? "");
+
+  const submit = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const result = await groupActions
+        .updateMemberPublicity(groupDid, {
+          memberDid,
+          note: roleTitle.trim(),
+          ...(perMember && { public: listed }),
+        })
+        .catch(() => ({
+          ok: false as const,
+          message: "We couldn't confirm whether the change was saved. Reload to check.",
+        }));
+      if (!result.ok) {
+        setError(result.message);
+        return;
+      }
+      onClose();
+      toast(`Updated ${memberName}`);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <FormDialog
+      open={open}
+      onClose={onClose}
+      title={`${memberName} in public`}
+      description="How this group lists them as a member. Their profile shows the membership only once they accept it."
+      submitLabel="Save"
+      submitting={submitting}
+      error={error}
+      onSubmit={() => void submit()}
+    >
+      {perMember && (
+        <Checkbox
+          label="List them publicly as a member"
+          checked={listed}
+          onChange={(event) => setListed(event.target.checked)}
+        />
+      )}
+      <RoleTitleField value={roleTitle} onChange={setRoleTitle} />
+      {titleChanged && publicity.awardUri && (
+        <Text size="body-sm" tone="muted">
+          A new role title asks {memberName} to accept the membership again. Until they do, it
+          doesn&apos;t show on their profile.
+        </Text>
+      )}
+    </FormDialog>
+  );
+}
+
+const VISIBILITY_OPTIONS: { value: MemberVisibility; label: string }[] = [
+  { value: "public", label: "Everyone" },
+  { value: "perMember", label: "Chosen members" },
+  { value: "private", label: "No one" },
+];
+
+/** What changing who the group lists does, said before it happens. */
+const VISIBILITY_CHANGE: Record<MemberVisibility, string> = {
+  public:
+    "The group will list every member publicly. Each membership shows on the member's profile once they accept it.",
+  perMember:
+    "The group will list only the members you choose. Members you don't list are taken off the public record.",
+  private:
+    "The group will list no one. Every public membership record it published is deleted, and the memberships disappear from members' profiles.",
+};
+
+/** Who the group lists publicly as members (admin or owner), confirmed before it changes. */
+export function MemberVisibilityControl({
+  groupDid,
+  visibility,
+}: {
+  groupDid: string;
+  visibility: MemberVisibility;
+}) {
+  const [choice, setChoice] = useState<MemberVisibility | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  const confirm = () => {
+    if (!choice || pending) return;
+    startTransition(async () => {
+      const result = await groupActions.changeMemberVisibility(groupDid, choice).catch(() => ({
+        ok: false as const,
+        message: "We couldn't confirm whether the change was saved. Reload to check.",
+      }));
+      if (!result.ok) {
+        setError(result.message);
+        return;
+      }
+      setChoice(null);
+      toast("Public membership updated");
+    });
+  };
+
+  return (
+    <>
+      <SegmentedControl
+        label="Who the group lists publicly"
+        options={VISIBILITY_OPTIONS}
+        value={visibility}
+        onChange={(next) => {
+          if (next === visibility) return;
+          setError(null);
+          setChoice(next as MemberVisibility);
+        }}
+      />
+      <ConfirmDialog
+        open={choice !== null}
+        onClose={() => setChoice(null)}
+        title={
+          choice
+            ? `List ${VISIBILITY_OPTIONS.find((o) => o.value === choice)?.label.toLowerCase()}?`
+            : ""
+        }
+        confirmLabel="Change"
+        confirmVariant={choice === "private" ? "destructive" : "primary"}
+        loading={pending}
+        error={error}
+        onConfirm={confirm}
+      >
+        {choice && <Text>{VISIBILITY_CHANGE[choice]}</Text>}
+      </ConfirmDialog>
+    </>
+  );
+}
+
+/**
+ * Role switch (owner), Remove (admin/owner) and, where the page knows how the
+ * member appears publicly, Edit for their role title and listing.
+ */
 export function MemberActions({
   groupDid,
   memberDid,
@@ -388,6 +626,7 @@ export function MemberActions({
   role,
   canChangeRole,
   canRemove,
+  publicity,
 }: {
   groupDid: string;
   memberDid: string;
@@ -395,12 +634,20 @@ export function MemberActions({
   role: string;
   canChangeRole: boolean;
   canRemove: boolean;
+  publicity?: MemberPublicity;
 }) {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [eraseHistory, setEraseHistory] = useState(false);
   const [pending, startTransition] = useTransition();
 
-  if (!canChangeRole && !canRemove) return null;
+  const canEdit = Boolean(publicity?.canEdit && publicity.visibility !== "private");
+  if (!canChangeRole && !canRemove && !canEdit) return null;
+  // Past or present: a group that lists members may have published one.
+  const mayHaveRecord = Boolean(
+    publicity?.awardUri || (publicity?.visibility && publicity.visibility !== "private"),
+  );
 
   const nextRole: "member" | "admin" = role === "admin" ? "member" : "admin";
 
@@ -425,10 +672,12 @@ export function MemberActions({
   const confirmRemove = () => {
     if (pending) return;
     startTransition(async () => {
-      const result = await groupActions.removeMember(groupDid, memberDid).catch(() => ({
-        ok: false as const,
-        message: "We couldn't confirm removing the member. Reload to check.",
-      }));
+      const result = await groupActions
+        .removeMember(groupDid, memberDid, { eraseHistory })
+        .catch(() => ({
+          ok: false as const,
+          message: "We couldn't confirm removing the member. Reload to check.",
+        }));
       if (!result.ok) {
         toast.error(result.message);
         return;
@@ -441,6 +690,23 @@ export function MemberActions({
 
   return (
     <span className="endorsement-row-end">
+      {canEdit && publicity && (
+        <>
+          <Button variant="ghost" size="sm" disabled={pending} onClick={() => setEditing(true)}>
+            Edit
+          </Button>
+          {editing && (
+            <EditPublicityDialog
+              groupDid={groupDid}
+              memberDid={memberDid}
+              memberName={memberName}
+              publicity={publicity}
+              open={editing}
+              onClose={() => setEditing(false)}
+            />
+          )}
+        </>
+      )}
       {canChangeRole && (
         <Button variant="ghost" size="sm" disabled={pending} onClick={toggleRole}>
           {nextRole === "admin" ? "Make admin" : "Make member"}
@@ -453,7 +719,10 @@ export function MemberActions({
       )}
       <ConfirmDialog
         open={confirming}
-        onClose={() => setConfirming(false)}
+        onClose={() => {
+          setConfirming(false);
+          setEraseHistory(false);
+        }}
         title={`Remove ${memberName}?`}
         confirmLabel="Remove"
         loading={pending}
@@ -463,6 +732,20 @@ export function MemberActions({
           {memberName} will no longer be able to act or publish on behalf of this group. Records
           they already published stay.
         </Text>
+        {mayHaveRecord && (
+          <>
+            <Text>
+              Their public membership ends: the group&apos;s record shows they were a member until
+              today.
+            </Text>
+            <Checkbox
+              label="Erase the record that they were a member"
+              description="Deletes every public membership record this group published for them. Copies others already made may remain."
+              checked={eraseHistory}
+              onChange={(event) => setEraseHistory(event.target.checked)}
+            />
+          </>
+        )}
       </ConfirmDialog>
     </span>
   );

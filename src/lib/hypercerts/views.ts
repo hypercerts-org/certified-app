@@ -618,6 +618,12 @@ export type BadgeCard = {
 /** The definition title and type the per-account endorsements use, which the profile shows apart. */
 export const PLAIN_ENDORSEMENT = "Endorsement";
 export const ENDORSEMENT_BADGE_TYPE = "endorsement";
+/**
+ * An award of this type says its subject belongs to the organization that
+ * issued it. The group service writes them; a profile shows them as the
+ * account's organizations (toOrganizationMembership), never as badges.
+ */
+export const MEMBERSHIP_BADGE_TYPE = "membership";
 
 /**
  * An award as a badge card, or null when it isn't shown as a badge:
@@ -640,6 +646,7 @@ export function toBadgeCard(
   if (definition.badgeType === ENDORSEMENT_BADGE_TYPE && badge.title === PLAIN_ENDORSEMENT) {
     return null;
   }
+  if (definition.badgeType === MEMBERSHIP_BADGE_TYPE) return null;
   const allowed = (definition.allowedIssuers ?? []).map((issuer) =>
     asString(asRecord(issuer)?.did),
   );
@@ -668,6 +675,70 @@ export function sortBadges<T extends BadgeCard>(cards: T[]): T[] {
   return [...cards].sort(
     (a, b) => Number(a.expired) - Number(b.expired) || b.weight - a.weight || b.time - a.time,
   );
+}
+
+/** An organization an account belongs to, as the organization published it. */
+export type OrganizationMembership = {
+  /** The membership award, in the organization's repository. */
+  awardUri: string;
+  /** The organization's membership badge definition. */
+  badgeUri: string;
+  organization: ActorCard;
+  /** The member's role title, as the organization wrote it ("Programme lead"). */
+  role: string | null;
+  /** Month the membership began ("March 2026"). */
+  since: string | null;
+  /** The member's answer: only an accepted membership shows on their profile. */
+  status: "accepted" | "rejected" | "unanswered";
+  time: number;
+};
+
+/**
+ * A membership award as the organization's membership, or null when it isn't
+ * one a profile may trust: the award must be a `membership` badge that the
+ * organization defined for itself and awarded itself (author of award and
+ * definition the same account, listed in allowedIssuers), and must not have
+ * ended. Anyone can write an award naming any account, so without those
+ * checks anyone could claim someone belongs to them, or to someone else.
+ */
+export function toOrganizationMembership(
+  award: BadgeAwardView,
+  now = Date.now(),
+): OrganizationMembership | null {
+  const badge = award.badge;
+  if (!badge || badge.record.badgeType !== MEMBERSHIP_BADGE_TYPE) return null;
+  const issuer = award.author.did;
+  if (badge.did !== issuer || award.did !== issuer) return null;
+  const allowed = (badge.record.allowedIssuers ?? []).map((entry) =>
+    asString(asRecord(entry)?.did),
+  );
+  if (!allowed.includes(issuer)) return null;
+  const until = new Date(asString(award.record.validUntil) ?? "").getTime();
+  if (Number.isFinite(until) && until <= now) return null;
+  const from = asString(award.record.validFrom) ?? asString(award.record.createdAt);
+  return {
+    awardUri: award.uri,
+    badgeUri: badge.uri,
+    organization: toActorCard(award.author),
+    role: asString(award.record.note)?.trim() || null,
+    since: formatMonth(from),
+    status: award.responseStatus,
+    time: new Date(from ?? 0).getTime() || 0,
+  };
+}
+
+/**
+ * One membership per organization, the most recently joined first. An organization
+ * has one current award per member; should an index briefly hold two (an
+ * award rewritten with a new role), the newer wins.
+ */
+export function byOrganization(memberships: OrganizationMembership[]): OrganizationMembership[] {
+  const latest = new Map<string, OrganizationMembership>();
+  for (const membership of memberships) {
+    const seen = latest.get(membership.organization.did);
+    if (!seen || seen.time < membership.time) latest.set(membership.organization.did, membership);
+  }
+  return [...latest.values()].sort((a, b) => b.time - a.time);
 }
 
 /** A badge type as a label: "certification" reads "Certification". */
@@ -716,6 +787,9 @@ export type BadgeDetail = {
 };
 
 export function toBadgeDetail(view: BadgeDefinitionView): BadgeDetail | null {
+  // An organization's membership badge isn't one it awards by hand; its
+  // members show on their profiles instead (toOrganizationMembership).
+  if (view.record.badgeType === MEMBERSHIP_BADGE_TYPE) return null;
   const badge = toBadgeDefinition(view);
   if (!badge) return null;
   return {

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { isOwnWorkspace, workspaceDid } from "@/components/workspace-access";
+import { WorkspaceMemberships } from "@/components/workspace-memberships";
 import {
   GroupMembersSection,
   OrganizationsSection,
@@ -80,6 +81,13 @@ async function Overview({ params }: { params: Promise<{ actor: string }> }) {
   return (
     <WorkspaceOverview
       did={did}
+      memberships={
+        own ? (
+          <Suspense fallback={null}>
+            <WorkspaceMemberships did={did} />
+          </Suspense>
+        ) : undefined
+      }
       organizations={
         <Suspense fallback={<OrganizationsSkeleton />}>
           {own ? <YourOrganizations /> : <GroupMembers did={did} />}
