@@ -43,16 +43,14 @@ export default function Hero() {
 
               <p className="lp-lead lp-rise lp-hero__subline">
                 Personal and organization accounts for your projects, funding history, and
-                endorsements, synced across Ma Earth, GainForest, and Simocracy, and shareable
-                anywhere.
+                endorsements, synced across apps, and shareable anywhere.
               </p>
 
               <div className="lp-rise lp-hero__cta-wrap">
                 <HeroCta tone="dark" />
                 <p className="lp-hero__recognition">
                   Free for individuals and organizations. Already used Ma Earth, GainForest, or
-                  Simocracy? Sign in with the same email or Google to view your record, or use
-                  Bluesky.
+                  Simocracy? Sign in with the same email or Google to view your record.
                 </p>
               </div>
             </div>

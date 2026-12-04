@@ -785,20 +785,106 @@
   align-items: stretch;
 }
 
-/* Living Proof Card floating over the dusk mineral-teal field */
+/* Living Proof Multi-Account Deck floating over the dusk mineral-teal field */
 .lp-proof {
   width: 100%;
   margin-block: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .lp-proof--skeleton {
-  min-height: 300px;
+  min-height: 360px;
   border-radius: var(--lp-radius-card);
   background: rgb(255 255 255 / 0.88);
   opacity: 0.72;
 }
 
+.lp-proof-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lp-proof-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px 5px 6px;
+  border-radius: 9999px;
+  border: 1px solid rgb(255 255 255 / 0.22);
+  background: rgb(6 22 31 / 0.36);
+  color: rgb(255 255 255 / 0.86);
+  font-family: var(--lp-font-sans);
+  font-size: 0.78rem;
+  font-weight: 450;
+  line-height: 1.2;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  transition:
+    background 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    transform 180ms var(--lp-ease-soft);
+}
+
+.lp-proof-tab:hover {
+  background: rgb(255 255 255 / 0.2);
+  border-color: rgb(255 255 255 / 0.42);
+  color: #ffffff;
+}
+
+.lp-proof-tab:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.lp-proof-tab--active {
+  background: rgb(255 255 255 / 0.96);
+  border-color: rgb(255 255 255 / 0.96);
+  color: #121211;
+  box-shadow: 0 6px 18px -6px rgb(4 18 24 / 0.4);
+}
+
+.lp-proof-tab--active:hover {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #121211;
+}
+
+.lp-proof-tab__avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  flex-shrink: 0;
+}
+
+.lp-proof-tab__label {
+  white-space: nowrap;
+}
+
+.lp-proof-deck {
+  position: relative;
+  padding-bottom: 10px;
+}
+
+.lp-proof-deck__back {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 0;
+  height: 28px;
+  border-radius: var(--lp-radius-card);
+  background: rgb(255 255 255 / 0.32);
+  border: 1px solid rgb(255 255 255 / 0.24);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+}
+
 .lp-proof__shell {
+  position: relative;
+  z-index: 1;
   background: rgb(255 255 255 / 0.94);
   color: #121211;
   border-radius: var(--lp-radius-card);
@@ -808,6 +894,21 @@
   backdrop-filter: blur(12px);
   overflow: hidden;
   transition: transform 240ms var(--lp-ease-soft);
+}
+
+.lp-proof__shell--swap {
+  animation: lp-proof-in 260ms var(--lp-ease-soft) both;
+}
+
+@keyframes lp-proof-in {
+  from {
+    opacity: 0.72;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .lp-proof__shell:hover {
@@ -820,6 +921,11 @@
   box-shadow:
     0 0 0 1px rgb(255 255 255 / 0.14),
     0 24px 50px -16px rgb(0 0 0 / 0.65);
+}
+
+[data-hc-mode="dark"] .lp-proof-deck__back {
+  background: rgb(20 25 24 / 0.46);
+  border-color: rgb(255 255 255 / 0.12);
 }
 
 .lp-proof__card {
@@ -2071,7 +2177,8 @@ details[open] .lp-faq__icon-v {
 @media (prefers-reduced-motion: reduce) {
   .lp-rise,
   .lp-text-living,
-  .lp-live-ping__ring {
+  .lp-live-ping__ring,
+  .lp-proof__shell--swap {
     animation: none;
   }
   .lp-story__token,
