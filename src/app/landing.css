@@ -623,15 +623,6 @@
   flex-wrap: wrap;
 }
 
-/* The quieter way in beside the two buttons: a link into the network,
-   as tall as the buttons so it sits level with their text. */
-.lp-hero__explore {
-  min-height: var(--control-h-md);
-  align-self: center;
-  padding: 0 4px;
-  font-size: 0.9375rem;
-}
-
 .lp-hero__recognition {
   font-size: 0.8125rem;
   line-height: 1.5;

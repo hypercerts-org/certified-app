@@ -18,18 +18,18 @@ import { useEffect, useRef, useState } from "react";
 const STEPS = [
   {
     num: "01",
-    title: "She raises funding",
-    body: "Maya raised funding for her organization on a crowdfunding app like Ma Earth. Her project page, updates, and supporters were saved to a Certified record automatically — held by her or her organization, whichever fits.",
+    title: "Start where you already work",
+    body: "You run a campaign on Ma Earth or log field data on GainForest. Your project, updates, and supporters are written to your Certified record automatically — held by you or your organization.",
   },
   {
     num: "02",
-    title: "Her record speaks for her",
-    body: "A monitoring partner adds bioacoustic evidence of the watershed's recovery to her record. A foundation she's never met finds her account, sees her work and who vouched for it, and reaches out.",
+    title: "Evidence and vouches accumulate",
+    body: "A monitoring partner attaches field measurements; a grantmaker issues a badge. Everything links to the same record instead of staying trapped inside one platform.",
   },
   {
     num: "03",
-    title: "She never starts over",
-    body: "Next quarter she applies to a grants platform or enters a prize competition. No new profile, nothing to fill in again. Her record and the trust signals from others come with her.",
+    title: "Bring it to the next review",
+    body: "Next quarter you apply for a grant, join a directory, or enter a prize. No rebuilding your profile — your history and who stands behind it travel with your account.",
   },
 ];
 
@@ -170,9 +170,9 @@ export default function MayaWalkthrough() {
         </div>
         <div className="lp-story__steps">
           <header>
-            <span className="lp-eyebrow">How it feels in practice</span>
+            <span className="lp-eyebrow">How it works in practice</span>
             <h2 id="lp-story-title" className="lp-h2">
-              Maya runs a watershed restoration project
+              One record, across three platforms
             </h2>
           </header>
           <StoryArt variant="row" />

@@ -3,37 +3,39 @@ import { unstable_rethrow } from "next/navigation";
 import { IntentLink } from "@/components/intent-link";
 import { APPS } from "@/lib/apps";
 import { formatCount, nameOf } from "@/lib/format";
-import { exploreFeatured, getFundingSummary, getRecordBadges } from "@/lib/hypercerts/queries";
+import { getFundingSummary, getProjectRecord, getRecordBadges } from "@/lib/hypercerts/queries";
 import { logError } from "@/lib/log";
 import { projectHref } from "@/lib/routes";
 
+/** Pinned live project shown in the /welcome hero Living Proof card. */
+const HERO_PROJECT_URI =
+  "at://did:plc:fy7se5rntzrxaypm744nmcou/org.hypercerts.collection/3mmeoo5h2ws2q";
+
 /**
- * WL1 Living Proof card for the /welcome hero: pulls the live top featured
+ * WL1 Living Proof card for the /welcome hero: pulls the pinned featured
  * project, its cached funding totals, and its verified badge attestations so
  * visitors immediately see a real, portable AT Protocol record over the
  * guilloché seal.
  */
 export default async function HeroProofCard() {
-  const featured = await exploreFeatured("projects", 0, 1).catch((err) => {
-    unstable_rethrow(err);
-    logError("[landing] hero featured project lookup failed", err);
-    return null;
-  });
-  const project = featured?.items[0];
-  if (!project) return null;
-
-  const [funding, badges] = await Promise.all([
-    getFundingSummary({ for: project.uri }).catch((err) => {
+  const [project, funding, badges] = await Promise.all([
+    getProjectRecord(HERO_PROJECT_URI).catch((err) => {
       unstable_rethrow(err);
-      logError("[landing] hero funding summary lookup failed", err, { uri: project.uri });
+      logError("[landing] hero project lookup failed", err, { uri: HERO_PROJECT_URI });
       return null;
     }),
-    getRecordBadges(project.uri).catch((err) => {
+    getFundingSummary({ for: HERO_PROJECT_URI }).catch((err) => {
       unstable_rethrow(err);
-      logError("[landing] hero record badges lookup failed", err, { uri: project.uri });
+      logError("[landing] hero funding summary lookup failed", err, { uri: HERO_PROJECT_URI });
+      return null;
+    }),
+    getRecordBadges(HERO_PROJECT_URI).catch((err) => {
+      unstable_rethrow(err);
+      logError("[landing] hero record badges lookup failed", err, { uri: HERO_PROJECT_URI });
       return [];
     }),
   ]);
+  if (!project) return null;
 
   const stewardLine = [nameOf(project.author), project.location].filter(Boolean).join(" · ");
   const mainFunding = funding?.totals[0] ?? null;

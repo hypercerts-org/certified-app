@@ -30,7 +30,7 @@ export default function Hero() {
             any single platform. Sign in once, and it works across every app in the network.
           </p>
           <div className="lp-hero__reveal">
-            <HeroCta explore />
+            <HeroCta />
             <p className="lp-hero__recognition">
               Already used Certified on another app? Same email, same account. Enter it and
               you&apos;re in. No password needed.
