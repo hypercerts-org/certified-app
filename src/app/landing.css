@@ -785,101 +785,17 @@
   align-items: stretch;
 }
 
-/* Living Proof Multi-Account Deck floating over the dusk mineral-teal field */
+/* Living Proof Stacked 3-Account Directory Window on the dusk teal plate */
 .lp-proof {
   width: 100%;
   margin-block: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
 }
 
 .lp-proof--skeleton {
-  min-height: 360px;
+  min-height: 410px;
   border-radius: var(--lp-radius-card);
   background: rgb(255 255 255 / 0.88);
   opacity: 0.72;
-}
-
-.lp-proof-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.lp-proof-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 11px 5px 6px;
-  border-radius: 9999px;
-  border: 1px solid rgb(255 255 255 / 0.22);
-  background: rgb(6 22 31 / 0.36);
-  color: rgb(255 255 255 / 0.86);
-  font-family: var(--lp-font-sans);
-  font-size: 0.78rem;
-  font-weight: 450;
-  line-height: 1.2;
-  cursor: pointer;
-  backdrop-filter: blur(10px);
-  transition:
-    background 180ms ease,
-    border-color 180ms ease,
-    color 180ms ease,
-    transform 180ms var(--lp-ease-soft);
-}
-
-.lp-proof-tab:hover {
-  background: rgb(255 255 255 / 0.2);
-  border-color: rgb(255 255 255 / 0.42);
-  color: #ffffff;
-}
-
-.lp-proof-tab:focus-visible {
-  outline: 2px solid #ffffff;
-  outline-offset: 2px;
-}
-
-.lp-proof-tab--active {
-  background: rgb(255 255 255 / 0.96);
-  border-color: rgb(255 255 255 / 0.96);
-  color: #121211;
-  box-shadow: 0 6px 18px -6px rgb(4 18 24 / 0.4);
-}
-
-.lp-proof-tab--active:hover {
-  background: #ffffff;
-  border-color: #ffffff;
-  color: #121211;
-}
-
-.lp-proof-tab__avatar {
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
-  flex-shrink: 0;
-}
-
-.lp-proof-tab__label {
-  white-space: nowrap;
-}
-
-.lp-proof-deck {
-  position: relative;
-  padding-bottom: 10px;
-}
-
-.lp-proof-deck__back {
-  position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: 0;
-  height: 28px;
-  border-radius: var(--lp-radius-card);
-  background: rgb(255 255 255 / 0.32);
-  border: 1px solid rgb(255 255 255 / 0.24);
-  backdrop-filter: blur(8px);
-  pointer-events: none;
 }
 
 .lp-proof__shell {
@@ -893,26 +809,6 @@
     0 24px 50px -16px rgb(4 18 24 / 0.45);
   backdrop-filter: blur(12px);
   overflow: hidden;
-  transition: transform 240ms var(--lp-ease-soft);
-}
-
-.lp-proof__shell--swap {
-  animation: lp-proof-in 260ms var(--lp-ease-soft) both;
-}
-
-@keyframes lp-proof-in {
-  from {
-    opacity: 0.72;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.lp-proof__shell:hover {
-  transform: translateY(-2px);
 }
 
 [data-hc-mode="dark"] .lp-proof__shell {
@@ -923,36 +819,18 @@
     0 24px 50px -16px rgb(0 0 0 / 0.65);
 }
 
-[data-hc-mode="dark"] .lp-proof-deck__back {
-  background: rgb(20 25 24 / 0.46);
-  border-color: rgb(255 255 255 / 0.12);
-}
-
-.lp-proof__card {
-  display: block;
-  padding: 22px 22px 20px;
-  color: inherit;
-  text-decoration: none;
-}
-
-.lp-proof__head {
+.lp-proof__bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 14px;
+  padding: 13px 20px;
+  border-bottom: 1px solid var(--lp-line);
+  background: rgb(241 240 235 / 0.65);
 }
 
-.lp-proof__head-right {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.lp-proof__dots {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+[data-hc-mode="dark"] .lp-proof__bar {
+  background: rgb(255 255 255 / 0.03);
 }
 
 .lp-proof__eyebrow {
@@ -973,166 +851,165 @@
   color: #a8aea9;
 }
 
+.lp-proof__all {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--lp-font-mono);
+  font-size: 0.7rem;
+  color: var(--lp-ink-2);
+  text-decoration: none;
+  transition: color 180ms ease;
+}
+
+.lp-proof__all:hover {
+  color: var(--lp-ink);
+}
+
+.lp-proof__dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lp-proof__rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.lp-proof__row-item + .lp-proof__row-item {
+  border-top: 1px solid var(--lp-line);
+}
+
+.lp-proof__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 20px;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color 180ms ease;
+}
+
+.lp-proof__row:hover {
+  background: rgb(241 240 235 / 0.55);
+}
+
+[data-hc-mode="dark"] .lp-proof__row:hover {
+  background: rgb(255 255 255 / 0.04);
+}
+
+.lp-proof__row-avatar {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.lp-proof__row-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lp-proof__row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lp-proof__row-name {
+  font-family: var(--lp-font-sans);
+  font-size: 0.98rem;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .lp-proof__open {
   display: inline-flex;
+  flex-shrink: 0;
   color: var(--lp-ink-3);
   transition:
     transform 180ms var(--lp-ease-soft),
     color 180ms ease;
 }
 
-.lp-proof__card:hover .lp-proof__open {
+.lp-proof__row:hover .lp-proof__open {
   transform: translate(2px, -2px);
   color: var(--lp-ink);
 }
 
-.lp-proof__identity {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.lp-proof__identity-text {
-  min-width: 0;
-}
-
-.lp-proof__title {
-  margin: 0;
-  font-family: var(--lp-font-sans);
-  font-size: clamp(1.2rem, 1.35vw, 1.38rem);
-  font-weight: 450;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-}
-
-.lp-proof__sub {
-  margin: 0;
-  font-size: 0.875rem;
-  line-height: 1.45;
-  color: var(--lp-ink-2);
-}
-
-.lp-proof__handle {
-  margin: 4px 0 0;
+.lp-proof__row-handle {
   font-family: var(--lp-font-mono);
-  font-size: 0.74rem;
+  font-size: 0.7rem;
+  line-height: 1.3;
   color: var(--lp-ink-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* The account's project: its own link, below the account */
-.lp-proof__project {
-  display: block;
-  padding: 16px 22px 20px;
-  border-top: 1px solid var(--lp-line);
-  color: inherit;
-  text-decoration: none;
+.lp-proof__row-project {
+  margin: 5px 0 0;
+  font-size: 0.84rem;
+  line-height: 1.35;
+  color: var(--lp-ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.lp-proof__project-title {
-  margin: 6px 0 4px;
-  font-size: 1rem;
-  font-weight: 450;
-  line-height: 1.3;
-  letter-spacing: -0.015em;
-}
-
-.lp-proof__project:hover .lp-proof__project-title {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.lp-proof__stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin: 14px 0 0;
-}
-
-.lp-proof__stat {
+.lp-proof__row-meta {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.lp-proof__value {
-  margin: 0;
-  font-family: var(--lp-font-sans);
-  font-size: 1.25rem;
-  font-weight: 450;
-  line-height: 1.15;
-  letter-spacing: -0.025em;
-  font-variant-numeric: tabular-nums;
-}
-
-.lp-proof__key {
-  display: inline-flex;
-  align-items: flex-start;
-  gap: 5px;
-  font-family: var(--lp-font-mono);
-  font-size: 0.65rem;
-  line-height: 1.3;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: var(--lp-ink-3);
-}
-
-.lp-proof__key .lp-dot {
-  margin-top: 0.3em;
-}
-
-.lp-proof__footer {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 13px 22px 15px;
-  border-top: 1px solid var(--lp-line);
-  background: rgb(241 240 235 / 0.72);
-}
-
-[data-hc-mode="dark"] .lp-proof__footer {
-  background: rgb(255 255 255 / 0.03);
-}
-
-.lp-proof__strip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 8px;
 }
 
-.lp-proof__strip-label {
-  font-family: var(--lp-font-mono);
-  font-size: 0.65rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--lp-ink-3);
-  white-space: nowrap;
-}
-
-/* Clickable chips in footer are pills (rounded-full) per DESIGN.md. */
-.lp-proof__chip {
+.lp-proof__metric {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 10px;
-  border-radius: 9999px;
-  background: var(--lp-panel);
-  color: var(--lp-ink);
-  box-shadow: inset 0 0 0 1px var(--lp-ring);
   font-family: var(--lp-font-mono);
-  font-size: 0.6875rem;
-  text-decoration: none;
+  font-size: 0.71rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--lp-ink-2);
   white-space: nowrap;
-  transition: background-color 180ms ease;
 }
 
-.lp-proof__chip:hover {
-  background: var(--lp-tone);
+.lp-proof__metric strong {
+  font-weight: 500;
+  color: var(--lp-ink);
+}
+
+.lp-proof__row-apps {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+
+/* Non-clickable app indicator tags use small radius per DESIGN.md. */
+.lp-proof__app-tag {
+  padding: 2px 7px;
+  border-radius: var(--lp-radius-tag);
+  background: rgb(18 18 17 / 0.05);
+  color: var(--lp-ink-2);
+  font-family: var(--lp-font-mono);
+  font-size: 0.65rem;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+[data-hc-mode="dark"] .lp-proof__app-tag {
+  background: rgb(255 255 255 / 0.08);
 }
 
 /* ---------- Section 01: Connected Apps ---------- */
@@ -2154,17 +2031,15 @@ details[open] .lp-faq__icon-v {
   .lp-cta-row .lp-pill {
     width: 100%;
   }
-  .lp-proof__card {
-    padding: 18px;
+  .lp-proof__bar {
+    padding: 12px 16px;
   }
-  .lp-proof__project {
-    padding: 14px 18px 16px;
+  .lp-proof__row {
+    padding: 14px 16px;
+    gap: 12px;
   }
-  .lp-proof__footer {
-    padding: 12px 18px 14px;
-  }
-  .lp-proof__value {
-    font-size: 1.08rem;
+  .lp-proof__row-apps {
+    margin-left: 0;
   }
   .lp-explore__row {
     padding: 16px;
@@ -2177,8 +2052,7 @@ details[open] .lp-faq__icon-v {
 @media (prefers-reduced-motion: reduce) {
   .lp-rise,
   .lp-text-living,
-  .lp-live-ping__ring,
-  .lp-proof__shell--swap {
+  .lp-live-ping__ring {
     animation: none;
   }
   .lp-story__token,

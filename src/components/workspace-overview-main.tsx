@@ -23,7 +23,7 @@ export type OverviewFigure = {
 
 const SCOPE_OPTIONS: readonly { value: WorkspaceTrailScope; label: string }[] = [
   { value: "all", label: "All" },
-  { value: "groups", label: "My groups" },
+  { value: "groups", label: "My organizations" },
   { value: "personal", label: "Personal" },
 ];
 

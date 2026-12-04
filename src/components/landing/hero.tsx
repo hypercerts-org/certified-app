@@ -36,21 +36,19 @@ export default function Hero() {
               <h1 id="lp-hero-title" className="lp-hero__title lp-rise">
                 One account.
                 <br />
-                Your work.
-                <br />
-                <span className="lp-hero__title-soft">Recognized everywhere</span>
+                <span className="lp-hero__title-soft">Your data.</span>
               </h1>
 
               <p className="lp-lead lp-rise lp-hero__subline">
-                Personal and organization accounts for your projects, funding history, and
-                endorsements, synced across apps, and shareable anywhere.
+                Sign in to apps across the open network. Your projects, funding history, and
+                endorsements work across apps, and stay yours.
               </p>
 
               <div className="lp-rise lp-hero__cta-wrap">
                 <HeroCta tone="dark" />
                 <p className="lp-hero__recognition">
-                  Free for individuals and organizations. Already used Ma Earth, GainForest, or
-                  Simocracy? Sign in with the same email or Google to view your record.
+                  Already used Ma Earth, GainForest, or Simocracy? Sign in with the same email or
+                  Google to view your record.
                 </p>
               </div>
             </div>

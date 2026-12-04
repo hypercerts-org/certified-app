@@ -1,5 +1,7 @@
+import { Avatar } from "@hypercerts-org/ui-react";
+import { ArrowUpRight } from "lucide-react";
 import { unstable_rethrow } from "next/navigation";
-import HeroProofDeck, { type HeroAccountEntry } from "@/components/landing/hero-proof-deck";
+import { IntentLink } from "@/components/intent-link";
 import { getAlsoOn } from "@/lib/also-on";
 import { formatCount, nameOf } from "@/lib/format";
 import {
@@ -7,13 +9,12 @@ import {
   getEndorsements,
   getFundingSummary,
   getProjectRecord,
-  getRecordBadges,
 } from "@/lib/hypercerts/queries";
 import { logError } from "@/lib/log";
-import { actorHref, projectHref } from "@/lib/routes";
+import { actorHref } from "@/lib/routes";
 
 /**
- * Curated live organization accounts with complete profiles, recorded funding,
+ * Three live organization accounts with complete profiles, recorded funding,
  * received endorsements, and multi-app presence (distinct from Section 05's
  * Explore list).
  */
@@ -21,19 +22,28 @@ const HERO_ACCOUNTS = [
   {
     did: "did:plc:7zu5w6ofrl6ha5ooykapptwe",
     rkey: "3mn6qd4bp6c2q",
-    shortLabel: "Tierra Valiente",
   },
   {
     did: "did:plc:5t5ulig2agi37nqgaoizw6ip",
     rkey: "3mlsnwj42i22u",
-    shortLabel: "Grassroots Economics",
   },
   {
     did: "did:plc:22nx75vwrnnjxzwdcycz4rco",
     rkey: "3mn3m4k4x6k2q",
-    shortLabel: "Dry Farming Institute",
   },
 ] as const;
+
+type HeroAccountRow = {
+  did: string;
+  name: string;
+  handle: string | null;
+  avatarUrl: string | null;
+  href: string;
+  projectTitle: string;
+  fundingAmount: string | null;
+  endorserCount: number;
+  apps: readonly string[];
+};
 
 /** Height-preserving placeholder while the live accounts stream in. */
 export function HeroProofSkeleton() {
@@ -42,9 +52,9 @@ export function HeroProofSkeleton() {
 
 async function loadHeroAccount(
   item: (typeof HERO_ACCOUNTS)[number],
-): Promise<HeroAccountEntry | null> {
+): Promise<HeroAccountRow | null> {
   const uri = `at://${item.did}/org.hypercerts.collection/${item.rkey}`;
-  const [actor, project, funding, badges, endorsements, alsoOn] = await Promise.all([
+  const [actor, project, funding, endorsements, alsoOn] = await Promise.all([
     getActor(item.did).catch((err) => {
       unstable_rethrow(err);
       logError("[landing] hero actor lookup failed", err, { did: item.did });
@@ -60,11 +70,6 @@ async function loadHeroAccount(
       logError("[landing] hero funding summary lookup failed", err, { uri });
       return null;
     }),
-    getRecordBadges(uri).catch((err) => {
-      unstable_rethrow(err);
-      logError("[landing] hero record badges lookup failed", err, { uri });
-      return [];
-    }),
     getEndorsements(item.did).catch((err) => {
       unstable_rethrow(err);
       logError("[landing] hero endorsements lookup failed", err, { did: item.did });
@@ -79,53 +84,111 @@ async function loadHeroAccount(
   if (!project) return null;
 
   const mainFunding = funding?.totals[0] ?? null;
-  const supportersCount = funding ? funding.namedDonors || funding.gifts : 0;
-  const endorsers = [
-    ...new Map(
-      (endorsements?.latestReceived ?? []).map((entry) => [entry.issuer.did, entry.issuer]),
-    ).values(),
-  ]
-    .slice(0, 3)
-    .map((issuer) => ({
-      did: issuer.did,
-      name: nameOf(issuer),
-      href: actorHref(issuer),
-    }));
-
   const author = actor ?? project.author;
   const displayName = actor?.profile.displayName || nameOf(project.author);
 
   return {
     did: item.did,
-    shortLabel: item.shortLabel,
     name: displayName,
     handle: actor?.handle ?? project.author.handle ?? null,
     avatarUrl: actor?.avatarUrl ?? project.author.avatarUrl ?? null,
-    actorHref: actorHref(author),
-    projectHref: projectHref(project),
+    href: actorHref(author),
     projectTitle: project.title,
-    projectLocation: project.location ?? null,
-    primaryStatValue: mainFunding ? mainFunding.amount : (project.createdAt ?? null),
-    primaryStatLabel: mainFunding ? "Recorded funding" : project.createdAt ? "Published" : null,
-    primaryStatDot: mainFunding ? "terracotta" : "pine",
-    supportersValue:
-      supportersCount > 0 ? `${formatCount(supportersCount)}${funding?.capped ? "+" : ""}` : null,
-    supportersLabel:
-      supportersCount > 0 ? (funding?.namedDonors ? "Supporters" : "Funding receipts") : null,
-    badgesValue: badges.length > 0 ? formatCount(badges.length) : "Open",
-    badgesLabel: badges.length > 0 ? (badges.length === 1 ? "Badge" : "Badges") : "Portable record",
-    endorsers,
-    alsoOn: alsoOn.map((link) => ({ app: link.app, href: link.href })),
+    fundingAmount: mainFunding ? mainFunding.amount : null,
+    endorserCount: endorsements?.receivedCount ?? 0,
+    apps: alsoOn.map((link) => link.app),
   };
 }
 
 /**
- * Loads three live Certified organization accounts in parallel (all cached)
- * and renders them in the interactive HeroProofDeck switcher.
+ * Stacked 3-account directory preview inside one frosted window on the
+ * /welcome hero plate: equal visual weight for three live organizations,
+ * showing avatar, name, handle, top project, recorded funding, endorsements,
+ * and connected apps.
  */
 export default async function HeroProofCard() {
   const loaded = await Promise.all(HERO_ACCOUNTS.map(loadHeroAccount));
-  const entries = loaded.filter((entry): entry is HeroAccountEntry => entry !== null);
-  if (entries.length === 0) return null;
-  return <HeroProofDeck entries={entries} />;
+  const rows = loaded.filter((row): row is HeroAccountRow => row !== null);
+  if (rows.length === 0) return null;
+
+  return (
+    <aside className="lp-proof lp-rise" aria-label="Live Certified organization accounts">
+      <div className="lp-proof__shell">
+        <div className="lp-proof__bar">
+          <span className="lp-proof__eyebrow">
+            <span className="lp-dot lp-dot--pine" aria-hidden />
+            Live accounts
+          </span>
+          <IntentLink href="/explore/accounts" className="lp-proof__all">
+            <span className="lp-proof__dots" aria-hidden>
+              <span className="lp-dot lp-dot--pine" />
+              <span className="lp-dot lp-dot--terracotta" />
+              <span className="lp-dot lp-dot--ochre" />
+              <span className="lp-dot lp-dot--indigo" />
+            </span>
+            <span>All accounts</span>
+            <ArrowUpRight size={13} strokeWidth={1.65} aria-hidden />
+          </IntentLink>
+        </div>
+
+        <ul className="lp-proof__rows">
+          {rows.map((row) => (
+            <li key={row.did} className="lp-proof__row-item">
+              <IntentLink href={row.href} className="lp-proof__row">
+                <Avatar
+                  src={row.avatarUrl ?? undefined}
+                  name={row.name}
+                  shape="square"
+                  size="md"
+                  className="lp-proof__row-avatar"
+                />
+                <div className="lp-proof__row-body">
+                  <div className="lp-proof__row-head">
+                    <span className="lp-proof__row-name" dir="auto">
+                      {row.name}
+                    </span>
+                    <span className="lp-proof__open" aria-hidden>
+                      <ArrowUpRight size={14} strokeWidth={1.65} />
+                    </span>
+                  </div>
+                  {row.handle && (
+                    <span className="lp-proof__row-handle" dir="ltr">
+                      @{row.handle}
+                    </span>
+                  )}
+                  <p className="lp-proof__row-project" dir="auto">
+                    {row.projectTitle}
+                  </p>
+                  <div className="lp-proof__row-meta">
+                    {row.fundingAmount && (
+                      <span className="lp-proof__metric">
+                        <span className="lp-dot lp-dot--terracotta" aria-hidden />
+                        <strong>{row.fundingAmount}</strong>
+                      </span>
+                    )}
+                    {row.endorserCount > 0 && (
+                      <span className="lp-proof__metric">
+                        <span className="lp-dot lp-dot--indigo" aria-hidden />
+                        {formatCount(row.endorserCount)}{" "}
+                        {row.endorserCount === 1 ? "endorsement" : "endorsements"}
+                      </span>
+                    )}
+                    {row.apps.length > 0 && (
+                      <span className="lp-proof__row-apps">
+                        {row.apps.map((app) => (
+                          <span key={app} className="lp-proof__app-tag">
+                            {app}
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </IntentLink>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </aside>
+  );
 }
