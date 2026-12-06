@@ -90,6 +90,31 @@ describe("filterNetworkGraph", () => {
     expect(everyone.stats.reciprocityPct).toBe(50);
   });
 
+  it("filters trusted scope to only networks reachable from selected activeTrustedDids, returning empty when none are checked", () => {
+    const multiTrusted: NetworkGraphData = {
+      ...FIXTURE,
+      trustedDids: ["did:plc:trust", "did:plc:isolated"],
+    };
+
+    // Only selecting `did:plc:isolated` excludes `did:plc:trust`'s component entirely.
+    const subset = filterNetworkGraph(multiTrusted, {
+      scope: "trusted",
+      kinds: new Set(["endorsement", "award"]),
+      activeTrustedDids: new Set(["did:plc:isolated"]),
+    });
+    expect(subset.nodes.map((n) => n.did).sort()).toEqual(["did:plc:isolated", "did:plc:outside"]);
+    expect(subset.metrics.get("did:plc:isolated")?.trusted).toBe(true);
+
+    // Unchecking all evaluators must return an empty graph rather than silently falling back to all.
+    const none = filterNetworkGraph(multiTrusted, {
+      scope: "trusted",
+      kinds: new Set(["endorsement", "award"]),
+      activeTrustedDids: new Set(),
+    });
+    expect(none.nodes).toHaveLength(0);
+    expect(none.edges).toHaveLength(0);
+  });
+
   it("settles non-overlapping finite coordinates across the network", () => {
     const res = filterNetworkGraph(FIXTURE, {
       scope: "everyone",

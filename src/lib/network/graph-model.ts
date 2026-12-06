@@ -43,6 +43,8 @@ export type NetworkGraphData = {
 export type GraphFilterOptions = {
   scope: GraphScopeMode;
   kinds: ReadonlySet<GraphBadgeKind>;
+  /** Optional subset of `data.trustedDids` to seed trusted-evaluator reachability. Omit to include all. */
+  activeTrustedDids?: ReadonlySet<string>;
 };
 
 export type NeighborhoodCounts = {
@@ -281,7 +283,14 @@ export function filterNetworkGraph(
 
   // 2. Apply trusted-evaluator reachability scope when trusted DIDs are available.
   if (options.scope === "trusted" && trustedSet.size > 0) {
-    const reachable = trustedReachableDids(edges, data.trustedDids);
+    const activeDids = options.activeTrustedDids;
+    const seedDids = activeDids
+      ? data.trustedDids.filter((did) => activeDids.has(did))
+      : data.trustedDids;
+    if (seedDids.length === 0) {
+      return summarizeSubgraph([], nodeMap, trustedSet);
+    }
+    const reachable = trustedReachableDids(edges, seedDids);
     edges = edges.filter((edge) => reachable.has(edge.issuerDid) && reachable.has(edge.subjectDid));
   }
 

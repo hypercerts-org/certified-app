@@ -9,6 +9,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Check,
+  ChevronDown,
   Focus,
   Loader2,
   Minimize2,
@@ -97,6 +98,10 @@ function badgeHrefFromUri(uri: string): string | null {
   return badgeHref({ ownerDid: parts[0], rkey: parts[2] });
 }
 
+function shortDid(did: string): string {
+  return did.length > 22 ? `${did.slice(0, 12)}…${did.slice(-6)}` : did;
+}
+
 function nodeAvatarProps(node: GraphNode) {
   return {
     src: node.avatarUrl ?? undefined,
@@ -113,6 +118,10 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   const hasTrusted = data.trustedDids.length > 0;
 
   const [scope, setScope] = useState<GraphScopeMode>(hasTrusted ? "trusted" : "everyone");
+  const [selectedTrustedDids, setSelectedTrustedDids] = useState<Set<string>>(
+    () => new Set(initialData.trustedDids),
+  );
+  const [trustedMenuOpen, setTrustedMenuOpen] = useState(false);
   const [kinds, setKinds] = useState<Set<GraphBadgeKind>>(() => new Set(DEFAULT_KINDS));
   const kindsRef = useRef(kinds);
   kindsRef.current = kinds;
@@ -130,6 +139,9 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   const [fullscreen, setFullscreen] = useState(false);
   const explorerRef = useRef<HTMLDivElement>(null);
   const searchWrapRef = useRef<HTMLDivElement>(null);
+  const trustedMenuRef = useRef<HTMLDivElement>(null);
+  const trustedMenuOpenRef = useRef(trustedMenuOpen);
+  trustedMenuOpenRef.current = trustedMenuOpen;
 
   useEffect(() => {
     const onFsChange = () => {
@@ -137,15 +149,33 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
       setFullscreen(Boolean(target && document.fullscreenElement === target));
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.fullscreenElement) {
-        setFullscreen(false);
+      if (e.key === "Escape") {
+        if (trustedMenuOpenRef.current) {
+          e.stopPropagation();
+          setTrustedMenuOpen(false);
+          return;
+        }
+        if (!document.fullscreenElement) {
+          setFullscreen(false);
+        }
+      }
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (
+        trustedMenuOpenRef.current &&
+        trustedMenuRef.current &&
+        !trustedMenuRef.current.contains(e.target as Node)
+      ) {
+        setTrustedMenuOpen(false);
       }
     };
     document.addEventListener("fullscreenchange", onFsChange);
     document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
     return () => {
       document.removeEventListener("fullscreenchange", onFsChange);
       document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
     };
   }, []);
 
@@ -245,12 +275,18 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     return () => window.clearTimeout(timer);
   }, [initialData.loadedKinds, ensureKindLoaded]);
 
-  // Hydrate deep-linked URL state once on mount (?focus=, ?depth=, ?dir=, ?select=, ?scope=, ?kinds=).
+  // Hydrate deep-linked URL state once on mount (?focus=, ?depth=, ?dir=, ?select=, ?scope=, ?trusted=, ?kinds=).
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const rawScope = params.get("scope");
     if (rawScope === "everyone" || (rawScope === "trusted" && hasTrusted)) {
       setScope(rawScope);
+    }
+    const rawTrusted = params.get("trusted");
+    if (rawTrusted && hasTrusted) {
+      const validSet = new Set(initialData.trustedDids);
+      const parsed = rawTrusted.split(",").filter((did) => validSet.has(did));
+      if (parsed.length > 0) setSelectedTrustedDids(new Set(parsed));
     }
     const rawKinds = params.get("kinds");
     if (rawKinds) {
@@ -277,7 +313,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
       setFocusNonce((n) => n + 1);
     }
     setHydratedUrl(true);
-  }, [hasTrusted]);
+  }, [hasTrusted, initialData.trustedDids]);
 
   // Sync URL cleanly without triggering Next.js server re-fetches.
   useEffect(() => {
@@ -285,6 +321,13 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     const params = new URLSearchParams();
     const defaultScope: GraphScopeMode = hasTrusted ? "trusted" : "everyone";
     if (scope !== defaultScope) params.set("scope", scope);
+    if (
+      scope === "trusted" &&
+      selectedTrustedDids.size > 0 &&
+      selectedTrustedDids.size < data.trustedDids.length
+    ) {
+      params.set("trusted", [...selectedTrustedDids].sort().join(","));
+    }
     const sortedKinds = [...kinds].sort().join(",");
     const defaultKindsStr = [...DEFAULT_KINDS].sort().join(",");
     if (sortedKinds !== defaultKindsStr) params.set("kinds", sortedKinds);
@@ -301,6 +344,8 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   }, [
     hydratedUrl,
     scope,
+    selectedTrustedDids,
+    data.trustedDids.length,
     kinds,
     focusRootDid,
     focusDepth,
@@ -309,9 +354,11 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     hasTrusted,
   ]);
 
+  const activeTrustedDids = scope === "trusted" ? selectedTrustedDids : undefined;
+
   const baseFiltered = useMemo(
-    () => filterNetworkGraph(data, { scope, kinds }),
-    [data, scope, kinds],
+    () => filterNetworkGraph(data, { scope, kinds, activeTrustedDids }),
+    [data, scope, kinds, activeTrustedDids],
   );
 
   // Scoped per-kind edge counts so each chip previews how many connections exist before toggling.
@@ -319,6 +366,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     const allForScope = filterNetworkGraph(data, {
       scope,
       kinds: new Set(GRAPH_BADGE_KINDS),
+      activeTrustedDids,
     });
     const counts: Record<GraphBadgeKind, number> = {
       endorsement: 0,
@@ -330,7 +378,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
       counts[edge.kind] += 1;
     }
     return counts;
-  }, [data, scope]);
+  }, [data, scope, activeTrustedDids]);
 
   // Full-network fallback map so searching still finds accounts outside Trusted scope
   // and auto-switches to Everyone when picked.
@@ -341,6 +389,58 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   );
 
   const allNodesByDid = useMemo(() => new Map(data.nodes.map((n) => [n.did, n])), [data.nodes]);
+
+  const trustedEvaluators = useMemo(() => {
+    const issuedByDid = new Map<string, number>();
+    for (const edge of data.edges) {
+      if (edge.issuerDid === edge.subjectDid || !kinds.has(edge.kind)) continue;
+      issuedByDid.set(edge.issuerDid, (issuedByDid.get(edge.issuerDid) ?? 0) + 1);
+    }
+    return data.trustedDids
+      .map((did) => {
+        const node = allNodesByDid.get(did) ?? {
+          did,
+          handle: null,
+          displayName: shortDid(did),
+          avatarUrl: null,
+          isOrganization: false,
+        };
+        return {
+          did,
+          node,
+          issuedCount: issuedByDid.get(did) ?? 0,
+        };
+      })
+      .sort(
+        (a, b) =>
+          b.issuedCount - a.issuedCount || a.node.displayName.localeCompare(b.node.displayName),
+      );
+  }, [data.trustedDids, data.edges, kinds, allNodesByDid]);
+
+  const toggleTrustedEvaluator = useCallback((did: string) => {
+    setScope("trusted");
+    setSelectedTrustedDids((prev) => {
+      const next = new Set(prev);
+      if (next.has(did)) next.delete(did);
+      else next.add(did);
+      return next;
+    });
+  }, []);
+
+  const selectOnlyTrustedEvaluator = useCallback((did: string) => {
+    setScope("trusted");
+    setSelectedTrustedDids(new Set([did]));
+  }, []);
+
+  const selectAllTrustedEvaluators = useCallback(() => {
+    setScope("trusted");
+    setSelectedTrustedDids(new Set(data.trustedDids));
+  }, [data.trustedDids]);
+
+  const clearTrustedEvaluators = useCallback(() => {
+    setScope("trusted");
+    setSelectedTrustedDids(new Set());
+  }, []);
 
   const neighborhood = useMemo(() => {
     if (!focusRootDid) return null;
@@ -590,24 +690,133 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
 
           <div className="network-toolbar-controls">
             {hasTrusted && (
-              // biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit
-              <div className="work-filter-switch" role="group" aria-label="Network scope">
-                <button
-                  type="button"
-                  className="work-filter-option"
-                  aria-pressed={scope === "trusted"}
-                  onClick={() => setScope("trusted")}
-                >
-                  Trusted evaluators
-                </button>
-                <button
-                  type="button"
-                  className="work-filter-option"
-                  aria-pressed={scope === "everyone"}
-                  onClick={() => setScope("everyone")}
-                >
-                  Everyone
-                </button>
+              <div ref={trustedMenuRef} className="network-trusted-wrap">
+                {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
+                <div className="work-filter-switch" role="group" aria-label="Network scope">
+                  <button
+                    type="button"
+                    className="work-filter-option network-trusted-trigger"
+                    aria-pressed={scope === "trusted"}
+                    aria-expanded={trustedMenuOpen}
+                    aria-haspopup="dialog"
+                    onClick={() => {
+                      if (scope !== "trusted") {
+                        setScope("trusted");
+                      } else {
+                        setTrustedMenuOpen((open) => !open);
+                      }
+                    }}
+                  >
+                    <span>Trusted evaluators</span>
+                    <span className="network-trusted-count">
+                      {selectedTrustedDids.size === data.trustedDids.length
+                        ? data.trustedDids.length
+                        : `${selectedTrustedDids.size}/${data.trustedDids.length}`}
+                    </span>
+                    <ChevronDown
+                      size={14}
+                      aria-hidden
+                      className="network-trusted-chevron"
+                      data-open={trustedMenuOpen || undefined}
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    className="work-filter-option"
+                    aria-pressed={scope === "everyone"}
+                    onClick={() => {
+                      setScope("everyone");
+                      setTrustedMenuOpen(false);
+                    }}
+                  >
+                    Everyone
+                  </button>
+                </div>
+
+                {trustedMenuOpen && (
+                  <div
+                    className="network-trusted-popover"
+                    role="dialog"
+                    aria-label="Filter trusted evaluators"
+                  >
+                    <div className="network-trusted-popover-head">
+                      <span className="network-trusted-popover-title">
+                        Trusted evaluators ({selectedTrustedDids.size}/{data.trustedDids.length})
+                      </span>
+                      <div className="network-trusted-popover-actions">
+                        <button
+                          type="button"
+                          className="network-trusted-bulk-btn"
+                          disabled={selectedTrustedDids.size === data.trustedDids.length}
+                          onClick={selectAllTrustedEvaluators}
+                        >
+                          All
+                        </button>
+                        <button
+                          type="button"
+                          className="network-trusted-bulk-btn"
+                          disabled={selectedTrustedDids.size === 0}
+                          onClick={clearTrustedEvaluators}
+                        >
+                          None
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="network-trusted-list">
+                      {trustedEvaluators.map(({ did, node, issuedCount }) => {
+                        const checked = selectedTrustedDids.has(did);
+                        const label = node.displayName.startsWith("did:")
+                          ? shortDid(did)
+                          : node.displayName;
+                        return (
+                          <div key={did} className="network-trusted-item">
+                            <label className="network-trusted-row">
+                              <input
+                                type="checkbox"
+                                className="network-trusted-input"
+                                checked={checked}
+                                onChange={() => toggleTrustedEvaluator(did)}
+                              />
+                              <span
+                                className="network-trusted-checkbox"
+                                data-checked={checked || undefined}
+                                aria-hidden
+                              >
+                                {checked && <Check size={11} strokeWidth={3} />}
+                              </span>
+                              <Avatar {...nodeAvatarProps(node)} size="sm" />
+                              <span className="network-trusted-row-copy">
+                                <span className="network-trusted-row-name">{label}</span>
+                                <span className="network-trusted-row-meta">
+                                  {node.handle ? `@${node.handle}` : shortDid(did)}
+                                </span>
+                              </span>
+                              <span
+                                className="network-trusted-row-count"
+                                title={`${issuedCount} issued in active connection types`}
+                              >
+                                {issuedCount}
+                              </span>
+                            </label>
+                            <button
+                              type="button"
+                              className="network-trusted-only"
+                              aria-label={`Show only ${label}`}
+                              onClick={() => selectOnlyTrustedEvaluator(did)}
+                            >
+                              Only
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <p className="network-trusted-popover-foot">
+                      Includes accounts reachable through the selected evaluators&apos; connections.
+                    </p>
+                  </div>
+                )}
               </div>
             )}
             {fullscreen && (
@@ -668,7 +877,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
       </div>
 
       {showEveryoneWarning && (
-        <Banner tone="warning">
+        <Banner tone="warning" className="network-slim-banner">
           <span className="network-banner-inline">
             <span>Showing all public records, including unverified accounts and test data.</span>
             <button
@@ -777,15 +986,32 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
         <Card variant="panel" className="network-canvas-card">
           {filtered.nodes.length === 0 ? (
             <div className="network-empty-stage">
-              <Empty
-                icon={Network}
-                title="No connections match these filters"
-                description={
-                  scope === "trusted"
-                    ? "Try switching to Everyone or enabling additional connection types."
-                    : "Try enabling additional connection types."
-                }
-              />
+              <div className="network-empty-inner">
+                <Empty
+                  icon={Network}
+                  title={
+                    scope === "trusted" && selectedTrustedDids.size === 0
+                      ? "No trusted evaluators selected"
+                      : "No connections match these filters"
+                  }
+                  description={
+                    scope === "trusted" && selectedTrustedDids.size === 0
+                      ? "Select one or more evaluators from the Trusted evaluators menu, or switch to Everyone."
+                      : scope === "trusted"
+                        ? "Try selecting additional evaluators, switching to Everyone, or enabling more connection types."
+                        : "Try enabling additional connection types."
+                  }
+                />
+                {scope === "trusted" && selectedTrustedDids.size < data.trustedDids.length && (
+                  <button
+                    type="button"
+                    className="network-action-link network-action-secondary"
+                    onClick={selectAllTrustedEvaluators}
+                  >
+                    Select all trusted evaluators
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
             <GraphCanvas
