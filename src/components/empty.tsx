@@ -23,7 +23,11 @@ export function Empty({
   return (
     <EmptyState
       className="empty"
-      icon={<Icon size={32} strokeWidth={1.25} aria-hidden />}
+      icon={
+        <span className="empty-medallion">
+          <Icon size={32} strokeWidth={1.25} aria-hidden />
+        </span>
+      }
       title={title}
       description={description}
       action={action}

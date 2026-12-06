@@ -19,6 +19,12 @@ export const checkProjectField = {
   description: stringFieldValidator(projectFieldLimits.description),
 };
 
+/** The avatar's accepted types and largest size (`org.hypercerts.defs#smallImage`). */
+export const avatarLimits: { accept: string[]; maxSize: number | null } = {
+  accept: ["image/jpeg", "image/jpg", "image/png", "image/webp"],
+  maxSize: 5_242_880,
+};
+
 /** The banner's accepted types and largest size (`org.hypercerts.defs#largeImage`). */
 export const bannerLimits: { accept: string[]; maxSize: number | null } = {
   accept: ["image/jpeg", "image/jpg", "image/png", "image/webp"],
@@ -33,9 +39,7 @@ export const bannerLimits: { accept: string[]; maxSize: number | null } = {
 export function shortDescriptionProblem(text: string, activities: number): string | undefined {
   const trimmed = text.trim();
   if (!trimmed) {
-    return activities === 0
-      ? "Add a short description, or choose activities for the project."
-      : undefined;
+    return activities === 0 ? "Add a short description for the project." : undefined;
   }
   return checkProjectField.shortDescription({ value: trimmed });
 }

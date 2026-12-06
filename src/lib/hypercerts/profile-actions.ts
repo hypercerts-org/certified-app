@@ -32,8 +32,8 @@ import { authorizeWrite } from "@/lib/hypercerts/write-access";
 import { sniffImage } from "@/lib/image-mime";
 import { type LocationChoice, locationProblem, locationRef } from "@/lib/location-choice";
 import { logError } from "@/lib/log";
-import { safeUrl } from "@/lib/safe-url";
-import { isDid, isEmail } from "@/lib/validate";
+import { normalizeUrl } from "@/lib/safe-url";
+import { isAtUri, isDid, isEmail } from "@/lib/validate";
 
 const MAX_SMALL_IMAGE = 5_000_000; // 5 MB (org.hypercerts.defs#smallImage)
 const MAX_LARGE_IMAGE = 10_000_000; // 10 MB (org.hypercerts.defs#largeImage)
@@ -141,18 +141,33 @@ export async function saveProfileField(input: {
     return { ok: false, reason: "invalid", message: "Invalid profile update." };
   }
 
+  let normalizedWebsite: string | undefined;
   if (patch.website !== undefined) {
+    if (typeof patch.website !== "string") {
+      return { ok: false, reason: "invalid", message: "Invalid website." };
+    }
     const trimmed = patch.website.trim();
-    if (trimmed && !safeUrl(trimmed)) {
-      return {
-        ok: false,
-        reason: "invalid",
-        message: "Website must be a valid http(s) URL (for example, https://example.org).",
-      };
+    if (trimmed) {
+      const normalized = normalizeUrl(trimmed);
+      if (!normalized) {
+        return {
+          ok: false,
+          reason: "invalid",
+          message: "Enter a valid website URL (for example, example.org or https://example.org).",
+        };
+      }
+      normalizedWebsite = normalized;
+    } else {
+      normalizedWebsite = "";
     }
   }
-  if (patch.langs !== undefined && patch.langs.length > 3) {
-    return { ok: false, reason: "invalid", message: "Choose at most 3 languages." };
+  if (patch.langs !== undefined) {
+    if (!Array.isArray(patch.langs) || !patch.langs.every((l) => typeof l === "string")) {
+      return { ok: false, reason: "invalid", message: "Invalid languages." };
+    }
+    if (patch.langs.length > 3) {
+      return { ok: false, reason: "invalid", message: "Choose at most 3 languages." };
+    }
   }
 
   try {
@@ -163,9 +178,15 @@ export async function saveProfileField(input: {
     if (!access.ok) return access;
 
     const sdkPatch: UpdateProfileInput = { expectedCid };
-    for (const key of ["displayName", "description", "pronouns", "website"] as const) {
-      if (patch[key] !== undefined) sdkPatch[key] = textOrNull(patch[key]);
+    for (const key of ["displayName", "description", "pronouns"] as const) {
+      if (patch[key] !== undefined) {
+        if (typeof patch[key] !== "string") {
+          return { ok: false, reason: "invalid", message: "Invalid profile update." };
+        }
+        sdkPatch[key] = textOrNull(patch[key]);
+      }
     }
+    if (normalizedWebsite !== undefined) sdkPatch.website = textOrNull(normalizedWebsite);
     if (patch.langs !== undefined) sdkPatch.langs = listOrNull(patch.langs);
 
     const updated = await updateProfile(
@@ -295,6 +316,8 @@ type OrganizationFieldPatch = {
   visibility?: "public" | "unlisted";
   langs?: string[];
   locationChoice?: LocationChoice | null;
+  addAdditionalLocationChoice?: LocationChoice;
+  removeAdditionalLocationUri?: string;
 };
 
 /** Updates one or more fields on `app.certified.actor.organization/self`. */
@@ -315,35 +338,68 @@ export async function saveOrganizationField(input: {
   }
 
   if (patch.publicEmail !== undefined) {
+    if (typeof patch.publicEmail !== "string") {
+      return { ok: false, reason: "invalid", message: "Enter a valid public email address." };
+    }
     const trimmed = patch.publicEmail.trim();
     if (trimmed && !isEmail(trimmed)) {
       return { ok: false, reason: "invalid", message: "Enter a valid public email address." };
     }
   }
   if (patch.foundedDate !== undefined) {
+    if (typeof patch.foundedDate !== "string") {
+      return { ok: false, reason: "invalid", message: "Use a valid date (YYYY-MM-DD)." };
+    }
     const trimmed = patch.foundedDate.trim();
     if (trimmed && !DATE_RE.test(trimmed)) {
       return { ok: false, reason: "invalid", message: "Use a valid date (YYYY-MM-DD)." };
     }
   }
+  let normalizedUrls: OrganizationUrlItem[] | undefined;
   if (patch.urls !== undefined) {
-    const bad = patch.urls.find(
-      (item: OrganizationUrlItem) => item.url.trim() && !safeUrl(item.url.trim()),
-    );
-    if (bad) {
-      return {
-        ok: false,
-        reason: "invalid",
-        message: `Link "${bad.url}" must be a valid http(s) URL.`,
-      };
+    if (!Array.isArray(patch.urls)) {
+      return { ok: false, reason: "invalid", message: "Invalid links." };
     }
+    const nextUrls: OrganizationUrlItem[] = [];
+    for (const item of patch.urls) {
+      if (!item || typeof item !== "object" || typeof item.url !== "string") {
+        return { ok: false, reason: "invalid", message: "Invalid link." };
+      }
+      if (item.label !== undefined && typeof item.label !== "string") {
+        return { ok: false, reason: "invalid", message: "Invalid link label." };
+      }
+      const trimmed = item.url.trim();
+      if (!trimmed) continue;
+      const normalized = normalizeUrl(trimmed);
+      if (!normalized) {
+        return {
+          ok: false,
+          reason: "invalid",
+          message: `Link "${item.url}" must be a valid URL.`,
+        };
+      }
+      nextUrls.push({ url: normalized, label: (item.label ?? "").trim() });
+    }
+    normalizedUrls = nextUrls;
   }
   if (patch.locationChoice !== undefined) {
     const err = locationProblem(patch.locationChoice, repo);
     if (err) return { ok: false, reason: "invalid", message: err };
   }
+  if (patch.addAdditionalLocationChoice !== undefined) {
+    const err = locationProblem(patch.addAdditionalLocationChoice, repo);
+    if (err) return { ok: false, reason: "invalid", message: err };
+  }
+  if (
+    patch.removeAdditionalLocationUri !== undefined &&
+    (typeof patch.removeAdditionalLocationUri !== "string" ||
+      !isAtUri(patch.removeAdditionalLocationUri))
+  ) {
+    return { ok: false, reason: "invalid", message: "Invalid location to remove." };
+  }
 
-  let savedLocationUri: string | null = null;
+  const savedLocationUris: string[] = [];
+  let createdNewLocation = false;
   try {
     const access = await requireEditableRepo(
       repo as l.DidString,
@@ -363,13 +419,11 @@ export async function saveOrganizationField(input: {
       const value = patch.foundedDate.trim();
       orgPatch.foundedDate = value ? `${value}T00:00:00.000Z` : null;
     }
-    if (patch.urls !== undefined) {
-      const cleaned = patch.urls
-        .map((item) => ({
-          url: item.url.trim(),
-          ...(item.label.trim() ? { label: item.label.trim() } : {}),
-        }))
-        .filter((item) => item.url.length > 0);
+    if (normalizedUrls !== undefined) {
+      const cleaned = normalizedUrls.map((item) => ({
+        url: item.url,
+        ...(item.label ? { label: item.label } : {}),
+      }));
       orgPatch.urls = cleaned.length > 0 ? cleaned : null;
     }
     if (patch.longDescription !== undefined) {
@@ -378,8 +432,35 @@ export async function saveOrganizationField(input: {
     if (patch.visibility !== undefined) orgPatch.visibility = patch.visibility;
     if (patch.langs !== undefined) orgPatch.langs = listOrNull(patch.langs);
     if (patch.locationChoice !== undefined) {
-      if (patch.locationChoice?.kind === "saved") savedLocationUri = patch.locationChoice.uri;
+      if (patch.locationChoice?.kind === "saved") savedLocationUris.push(patch.locationChoice.uri);
+      if (patch.locationChoice?.kind === "new") createdNewLocation = true;
       orgPatch.location = patch.locationChoice ? locationRef(patch.locationChoice) : null;
+    }
+    if (
+      patch.addAdditionalLocationChoice !== undefined ||
+      patch.removeAdditionalLocationUri !== undefined
+    ) {
+      const current = await getOrganizationDetails(repository);
+      let nextEntries: NonNullable<UpdateOrganizationInput["additionalLocations"]> =
+        current.additionalLocationUris.map((uri) => ({ uri }));
+      if (patch.removeAdditionalLocationUri !== undefined) {
+        nextEntries = nextEntries.filter(
+          (entry) => !("uri" in entry && entry.uri === patch.removeAdditionalLocationUri),
+        );
+      }
+      if (patch.addAdditionalLocationChoice !== undefined) {
+        const choice = patch.addAdditionalLocationChoice;
+        if (choice.kind === "saved") {
+          savedLocationUris.push(choice.uri);
+          if (!nextEntries.some((entry) => "uri" in entry && entry.uri === choice.uri)) {
+            nextEntries = [...nextEntries, { uri: choice.uri }];
+          }
+        } else {
+          createdNewLocation = true;
+          nextEntries = [...nextEntries, locationRef(choice)];
+        }
+      }
+      orgPatch.additionalLocations = nextEntries.length > 0 ? nextEntries : null;
     }
 
     const updated = await updateOrganization(
@@ -389,16 +470,13 @@ export async function saveOrganizationField(input: {
     );
     await waitAndExpire(
       async () => (await getIndexedOrganizationCid(repo)) === updated.cid,
-      [
-        ...profileTags(repo),
-        ...(patch.locationChoice?.kind === "new" ? [tags.locations(repo)] : []),
-      ],
+      [...profileTags(repo), ...(createdNewLocation ? [tags.locations(repo)] : [])],
       INDEX_WAIT_MS,
     );
     const saved = await readBack(() => getOrganizationDetails(repository), "organization", repo);
     return saved ? { ok: true, data: { ...saved, cid: updated.cid } } : RELOAD_AFTER_SAVE;
   } catch (err) {
-    if (savedLocationUri && isNotFound(err, savedLocationUri)) {
+    if (savedLocationUris.some((uri) => isNotFound(err, uri))) {
       return {
         ok: false,
         reason: "invalid",

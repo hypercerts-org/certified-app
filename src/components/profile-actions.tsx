@@ -11,29 +11,28 @@ import {
   MenuTrigger,
 } from "@hypercerts-org/ui-react";
 import {
+  ArrowLeft,
   Check,
   Copy,
   ExternalLink,
   Link2,
   ListPlus,
   Pencil,
+  Share,
   ThumbsUp,
   UserPlus,
 } from "lucide-react";
-import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
-import { Suspense, use, useOptimistic, useState, useTransition } from "react";
+import { Suspense, use, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { AddToListPopover } from "@/components/add-to-list-popover";
+import { getPreviousHref } from "@/components/scroll-to-top";
+import { useWorkspaceTabCounts } from "@/components/workspace-tab-counts";
 import * as endorsementActions from "@/lib/hypercerts/endorsement-actions";
 import * as followActions from "@/lib/hypercerts/follow-actions";
 import type { EndorsementRef, FollowRef } from "@/lib/hypercerts/views";
-import { signInHref } from "@/lib/validate";
-
-const AddToListDialog = dynamic(
-  () => import("@/components/add-to-list-dialog").then((m) => m.AddToListDialog),
-  { ssr: false },
-);
+import { returnPath, signInHref } from "@/lib/validate";
 
 /** Copies `text`, and says so (or that it failed) in a toast. */
 export async function copyToClipboard(text: string, what: string) {
@@ -45,41 +44,224 @@ export async function copyToClipboard(text: string, what: string) {
   }
 }
 
+/** One-click inline copy button beside an account's username in the profile header. */
+export function CopyHandleButton({ handle }: { handle: string }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(handle);
+      setCopied(true);
+      toast("Username copied");
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopied(false), 1800);
+    } catch {
+      toast.error("Username couldn't be copied");
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      className="profile-handle-copy-btn"
+      aria-label={copied ? `Copied @${handle}` : `Copy @${handle}`}
+      title={copied ? "Copied" : "Copy username"}
+      onClick={() => void copy()}
+    >
+      {copied ? <Check size={13} strokeWidth={2.25} aria-hidden /> : <Copy size={13} aria-hidden />}
+    </button>
+  );
+}
+
+/** True on touch devices that support the native OS share sheet (not desktop macOS). */
+function useNativeMobileShare() {
+  const [native, setNative] = useState(false);
+  useEffect(() => {
+    setNative(
+      typeof navigator !== "undefined" &&
+        typeof navigator.share === "function" &&
+        window.matchMedia("(pointer: coarse)").matches,
+    );
+  }, []);
+  return native;
+}
+
+function shareUrlOf(path: string, what: string) {
+  // If ProfileAddress updated a DID URL to its handle via history.replaceState,
+  // share the canonical handle address rather than the original DID path.
+  const currentActor =
+    what === "Profile link" ? window.location.pathname.split("/").filter(Boolean)[0] : undefined;
+  const target = currentActor ? `/${currentActor}` : path;
+  return new URL(target, window.location.origin).href;
+}
+
+function shareToBluesky(title: string, url: string) {
+  const text = `${title}\n${url}`;
+  window.open(
+    `https://bsky.app/intent/compose?text=${encodeURIComponent(text)}`,
+    "_blank",
+    "noopener,noreferrer",
+  );
+}
+
+function shareToX(title: string, url: string) {
+  window.open(
+    `https://x.com/intent/post?text=${encodeURIComponent(title)}&url=${encodeURIComponent(url)}`,
+    "_blank",
+    "noopener,noreferrer",
+  );
+}
+
 /**
- * Shares a page's address: the system share sheet where there is one
- * (phones), otherwise a copy to the clipboard.
+ * Shares a page's address: on desktop opens a compact Share menu (Copy link,
+ * Bluesky, X); on mobile touch uses the native OS share sheet.
  */
 export function ShareButton({
   path,
   title,
   what = "Profile link",
+  iconOnly = false,
 }: {
   path: string;
   title: string;
   what?: string;
+  iconOnly?: boolean;
 }) {
-  const share = async () => {
-    // If ProfileAddress updated a DID URL to its handle via history.replaceState,
-    // share the canonical handle address rather than the original DID path.
-    const currentActor =
-      what === "Profile link" ? window.location.pathname.split("/").filter(Boolean)[0] : undefined;
-    const target = currentActor ? `/${currentActor}` : path;
-    const url = new URL(target, window.location.origin).href;
-    if (navigator.share) {
+  const nativeShare = useNativeMobileShare();
+  const trigger = iconOnly ? (
+    <Button
+      variant="secondary"
+      size="sm"
+      aria-label={`Share ${title}`}
+      data-tooltip="Share"
+      className="header-icon-action"
+    >
+      <Share size={16} aria-hidden />
+    </Button>
+  ) : (
+    <Button variant="secondary" size="sm">
+      <Share size={16} aria-hidden />
+      Share
+    </Button>
+  );
+
+  if (nativeShare) {
+    const invoke = async () => {
+      const url = shareUrlOf(path, what);
       try {
         await navigator.share({ title, url });
       } catch {
         // Closing the share sheet rejects too: nothing to report.
       }
-      return;
-    }
-    await copyToClipboard(url, what);
-  };
+    };
+    return iconOnly ? (
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={invoke}
+        aria-label={`Share ${title}`}
+        tooltip="Share"
+        className="header-icon-action"
+      >
+        <Share size={16} aria-hidden />
+      </Button>
+    ) : (
+      <Button variant="secondary" size="sm" onClick={invoke}>
+        <Share size={16} aria-hidden />
+        Share
+      </Button>
+    );
+  }
+
   return (
-    <Button variant="secondary" size="sm" onClick={share}>
-      <Link2 size={16} aria-hidden />
-      Share
-    </Button>
+    <Menu>
+      <MenuTrigger asChild>{trigger}</MenuTrigger>
+      <MenuContent label={`Share ${title}`} align="end">
+        <MenuItem onClick={() => void copyToClipboard(shareUrlOf(path, what), what)}>
+          <Link2 size={15} aria-hidden />
+          Copy link
+        </MenuItem>
+        <MenuItem onClick={() => shareToBluesky(title, shareUrlOf(path, what))}>
+          <ExternalLink size={15} aria-hidden />
+          Share on Bluesky
+        </MenuItem>
+        <MenuItem onClick={() => shareToX(title, shareUrlOf(path, what))}>
+          <ExternalLink size={15} aria-hidden />
+          Share on X
+        </MenuItem>
+      </MenuContent>
+    </Menu>
+  );
+}
+
+/** Compact icon-only share button for the right end of a post's `.post-actions` row. */
+export function PostShareButton({
+  path,
+  title,
+  what = "Link",
+}: {
+  path: string;
+  title: string;
+  what?: string;
+}) {
+  const nativeShare = useNativeMobileShare();
+  const urlOf = () => new URL(path, window.location.origin).href;
+
+  if (nativeShare) {
+    return (
+      <button
+        type="button"
+        className="post-like-button post-share-button"
+        aria-label={`Share ${title}`}
+        data-tooltip="Share"
+        onClick={async () => {
+          try {
+            await navigator.share({ title, url: urlOf() });
+          } catch {
+            // Closing the share sheet rejects too: nothing to report.
+          }
+        }}
+      >
+        <Share size={15} strokeWidth={1.75} aria-hidden />
+      </button>
+    );
+  }
+
+  return (
+    <Menu className="post-share-menu">
+      <MenuTrigger asChild>
+        <button
+          type="button"
+          className="post-like-button post-share-button"
+          aria-label={`Share ${title}`}
+          data-tooltip="Share"
+        >
+          <Share size={15} strokeWidth={1.75} aria-hidden />
+        </button>
+      </MenuTrigger>
+      <MenuContent label={`Share ${title}`} align="end">
+        <MenuItem onClick={() => void copyToClipboard(urlOf(), what)}>
+          <Link2 size={15} aria-hidden />
+          Copy link
+        </MenuItem>
+        <MenuItem onClick={() => shareToBluesky(title, urlOf())}>
+          <ExternalLink size={15} aria-hidden />
+          Share on Bluesky
+        </MenuItem>
+        <MenuItem onClick={() => shareToX(title, urlOf())}>
+          <ExternalLink size={15} aria-hidden />
+          Share on X
+        </MenuItem>
+      </MenuContent>
+    </Menu>
   );
 }
 
@@ -226,6 +408,8 @@ export function FollowControl({
   actor: string | null | undefined;
   follow: Streamed<FollowRef | null>;
 }) {
+  const router = useRouter();
+  const tabCounts = useWorkspaceTabCounts();
   return (
     <StreamedToggleControl
       path={path}
@@ -239,12 +423,19 @@ export function FollowControl({
         activeTitle: "Unfollow",
         onToggle: async (next, current) => {
           const repo = actor ?? "";
+          const token = tabCounts.push("Following", { main: next ? 1 : -1 });
           const result = next
             ? await followActions.follow({ repo, subject }).catch(() => lost("follow"))
             : await followActions
                 .unfollow({ repo, subject, uris: current ? [current.uri] : [] })
                 .catch(() => lost("unfollow"));
-          return result.ok ? { ok: true, record: result.follow, indexed: result.indexed } : result;
+          if (!result.ok) {
+            tabCounts.cancel(token);
+            return result;
+          }
+          tabCounts.settle(token);
+          router.refresh();
+          return { ok: true, record: result.follow, indexed: result.indexed };
         },
       }}
     />
@@ -326,43 +517,96 @@ export function VisitorActions({
       <FollowControl subject={did} path={path} actor={actor} follow={follow} />
       <EndorseControl subject={did} path={path} actor={actor} endorsement={endorsement} />
       <ShareButton path={path} title={title} />
-      <Menu>
-        <MenuTrigger asChild>
-          {/* The full name for screen readers; on hover, a tooltip short enough
-              not to run past the page's edge (it centers on the button). */}
-          <MenuButton label={`More actions for ${title}`} tooltip="More actions" size="sm" />
-        </MenuTrigger>
-        <MenuContent label="More actions" align="end">
-          <MenuItem
-            onClick={() => {
-              if (actor === null) router.push(signInHref(path));
-              else if (actor) setListOpen(true);
-            }}
-          >
-            <ListPlus size={16} aria-hidden />
-            Add to list
-          </MenuItem>
-          <MenuItem onClick={() => void copyToClipboard(did, "Permanent ID")}>
-            <Copy size={16} aria-hidden />
-            Copy Permanent ID
-          </MenuItem>
-          <MenuItem onClick={() => window.open(blueskyUrl, "_blank", "noopener,noreferrer")}>
-            <ExternalLink size={16} aria-hidden />
-            Open on Bluesky
-          </MenuItem>
-        </MenuContent>
-      </Menu>
-      {actor && listOpen && (
-        <AddToListDialog
-          open={listOpen}
-          onClose={() => setListOpen(false)}
-          repo={actor}
-          kind="Accounts"
-          target={did}
-          targetLabel={title}
-        />
-      )}
+      <AddToListPopover
+        open={Boolean(actor && listOpen)}
+        onClose={() => setListOpen(false)}
+        repo={actor ?? ""}
+        kind="Accounts"
+        target={did}
+        targetLabel={title}
+      >
+        <Menu>
+          <MenuTrigger asChild>
+            {/* The full name for screen readers; on hover, a tooltip short enough
+                not to run past the page's edge (it centers on the button). */}
+            <MenuButton label={`More actions for ${title}`} tooltip="More actions" size="sm" />
+          </MenuTrigger>
+          <MenuContent label="More actions" align="end">
+            <MenuItem
+              onClick={() => {
+                if (actor === null) router.push(signInHref(path));
+                else if (actor) setListOpen(true);
+              }}
+            >
+              <ListPlus size={16} aria-hidden />
+              Add to list
+            </MenuItem>
+            <MenuItem onClick={() => void copyToClipboard(did, "Permanent ID")}>
+              <Copy size={16} aria-hidden />
+              Copy Permanent ID
+            </MenuItem>
+            <MenuItem onClick={() => window.open(blueskyUrl, "_blank", "noopener,noreferrer")}>
+              <ExternalLink size={16} aria-hidden />
+              Open on Bluesky
+            </MenuItem>
+          </MenuContent>
+        </Menu>
+      </AddToListPopover>
     </>
+  );
+}
+
+/**
+ * Returns to the page the user came from before opening their public profile,
+ * even if they switched profile tabs while here. Falls back to `fallbackHref`
+ * when opened directly (new tab or refresh).
+ */
+export function ProfileBackButton({ fallbackHref }: { fallbackHref: string }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const returnTo = useRef<string | null>(null);
+  const initialSubPath = useRef<string | null>(null);
+  const switchedTabs = useRef(false);
+
+  useEffect(() => {
+    const subPath = pathname.split("/").slice(2).join("/");
+    if (initialSubPath.current === null) {
+      initialSubPath.current = subPath;
+      let origin = getPreviousHref(pathname);
+      if (!origin && document.referrer) {
+        try {
+          const ref = new URL(document.referrer);
+          if (ref.origin === window.location.origin && ref.pathname !== pathname) {
+            const candidate = `${ref.pathname}${ref.search}`;
+            if (returnPath(candidate) === candidate) origin = candidate;
+          }
+        } catch {
+          // Ignore malformed referrer URLs.
+        }
+      }
+      returnTo.current = origin;
+    } else if (subPath !== initialSubPath.current) {
+      switchedTabs.current = true;
+    }
+  }, [pathname]);
+
+  const goBack = () => {
+    if (returnTo.current) {
+      if (!switchedTabs.current) {
+        router.back();
+        return;
+      }
+      router.push(returnTo.current);
+      return;
+    }
+    router.push(fallbackHref);
+  };
+
+  return (
+    <Button variant="secondary" size="sm" onClick={goBack}>
+      <ArrowLeft size={15} aria-hidden />
+      Back
+    </Button>
   );
 }
 

@@ -5,11 +5,11 @@ import {
   Banner,
   Button,
   Checkbox,
-  ResponsiveDialog,
   SearchInput,
+  Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { Users } from "lucide-react";
+import { Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ActorName, avatarOf } from "@/components/actor";
@@ -20,12 +20,14 @@ import {
   compareSocialGraph,
   exportCertifiedFollowsToBluesky,
   importBlueskyFollows,
+  revalidateBlueskySync,
 } from "@/lib/settings/bluesky-sync-actions";
 import type { SocialGraphComparison } from "@/lib/settings/types";
-import { SettingsAction, SettingsGroup, SettingsRow, SettingsRowsSkeleton } from "./settings-frame";
+import { SettingsAction, SettingsRow } from "./settings-frame";
 
-// Must match MAX_SYNC_BATCH in src/lib/settings/bluesky-sync-actions.ts so no DIDs are truncated.
-const CHUNK_SIZE = 25;
+// Send one follow per call so counts and progress tick live one-by-one and Stop
+// halts immediately after the in-flight follow.
+const CHUNK_SIZE = 1;
 
 type Direction = "import" | "export";
 
@@ -37,7 +39,7 @@ type Direction = "import" | "export";
 export function BlueskySyncSection({
   repoDid,
   allowExport,
-  description = "Your follows on Certified and on Bluesky are kept apart. Choose which accounts to sync before anything changes.",
+  description = "Your follows on Certified and on Bluesky are kept apart. You can sync them here.",
 }: {
   repoDid: string;
   allowExport: boolean;
@@ -51,13 +53,16 @@ export function BlueskySyncSection({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
   const [syncing, setSyncing] = useState(false);
+  const [syncedInRun, setSyncedInRun] = useState(0);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [result, setResult] = useState<{
     imported: number;
     failed: number;
+    unknown: number;
     total: number;
   } | null>(null);
   const cancelRef = useRef(false);
+  const refreshedRef = useRef(false);
 
   const loadSeqRef = useRef(0);
 
@@ -76,6 +81,7 @@ export function BlueskySyncSection({
         return;
       }
       setData(res);
+      setSyncedInRun(0);
     } finally {
       if (seq === loadSeqRef.current) setLoading(false);
     }
@@ -103,26 +109,33 @@ export function BlueskySyncSection({
     });
   }, [candidates, query]);
 
-  const openModal = (dir: Direction) => {
-    if (!data) return;
+  const openPanel = (dir: Direction) => {
+    if (!data || syncing) return;
+    if (direction === dir && result === null) {
+      setDirection(null);
+      return;
+    }
     const list = dir === "import" ? data.onlyBluesky : data.onlyCertified;
     setDirection(dir);
     setSelected(new Set(list.map((a) => a.did)));
     setQuery("");
     setResult(null);
+    setSyncedInRun(0);
     setProgress({ done: 0, total: 0 });
     cancelRef.current = false;
+    refreshedRef.current = false;
   };
 
-  const closeModal = () => {
+  const closePanel = () => {
     if (syncing) {
       cancelRef.current = true;
       return;
     }
-    const hadResult = result !== null;
+    const needsReload = result !== null && !refreshedRef.current;
     setDirection(null);
     setResult(null);
-    if (hadResult) void load();
+    setSyncedInRun(0);
+    if (needsReload) void load();
   };
 
   const toggleDid = (did: string) => {
@@ -138,37 +151,55 @@ export function BlueskySyncSection({
     if (!direction || selected.size === 0 || syncing) return;
     const dids = [...selected];
     setSyncing(true);
+    setSyncedInRun(0);
     cancelRef.current = false;
+    refreshedRef.current = false;
     setProgress({ done: 0, total: dids.length });
     let imported = 0;
     let failed = 0;
+    let unknown = 0;
+    const importedDids: string[] = [];
     try {
       for (let i = 0; i < dids.length; i += CHUNK_SIZE) {
         if (cancelRef.current) break;
         const batch = dids.slice(i, i + CHUNK_SIZE);
         const res = await (direction === "import"
-          ? importBlueskyFollows(repoDid, batch)
+          ? importBlueskyFollows(repoDid, batch, { skipRevalidate: true })
           : exportCertifiedFollowsToBluesky(batch)
         ).catch(() => ({
           ok: false as const,
-          message: "We couldn't confirm whether this batch synced. Refresh to check.",
+          unknown: true as const,
+          message: "We couldn't confirm whether this follow synced. Reload to check.",
         }));
         if (!res.ok) {
-          failed += batch.length;
+          if ("unknown" in res && res.unknown) unknown += batch.length;
+          else failed += batch.length;
           toast.error(res.message);
           break;
         }
         imported += res.imported;
         failed += res.failed;
+        unknown += res.unknown ?? 0;
+        if (res.imported > 0) {
+          importedDids.push(
+            ...batch.filter((did) => !res.errors.some((e) => e.subjectDid === did)),
+          );
+          setSyncedInRun((prev) => prev + res.imported);
+        }
         setProgress({ done: Math.min(i + batch.length, dids.length), total: dids.length });
       }
-      setResult({ imported, failed, total: dids.length });
+      if (direction === "import" && importedDids.length > 0) {
+        await revalidateBlueskySync(repoDid, importedDids).catch(() => {});
+      }
+      setResult({ imported, failed, unknown, total: dids.length });
       if (imported > 0) {
         toast(
           direction === "import"
             ? `Imported ${imported} ${imported === 1 ? "follow" : "follows"} into Certified`
             : `Added ${imported} ${imported === 1 ? "follow" : "follows"} on Bluesky`,
         );
+        refreshedRef.current = true;
+        void load();
       }
     } finally {
       setSyncing(false);
@@ -176,19 +207,33 @@ export function BlueskySyncSection({
   };
 
   if (loading && !data) {
-    return <SettingsRowsSkeleton rows={2} />;
+    return (
+      <SettingsRow id="social-graph" label="Sync Bluesky follows" description={description}>
+        <div className="settings-sync-skeleton" aria-hidden>
+          <div className="settings-sync-skeleton-stats">
+            <Skeleton variant="box" className="settings-sync-skeleton-stat" />
+            <Skeleton variant="box" className="settings-sync-skeleton-stat" />
+            <Skeleton variant="box" className="settings-sync-skeleton-stat" />
+          </div>
+          <div className="settings-sync-actions">
+            <Skeleton variant="box" className="skeleton-button" />
+            {allowExport && <Skeleton variant="box" className="skeleton-button" />}
+          </div>
+        </div>
+      </SettingsRow>
+    );
   }
 
   if (error && !data) {
     return (
-      <SettingsGroup title="Sync with Bluesky" description={description}>
-        <SettingsRow
-          label="Comparison"
-          actions={<SettingsAction onClick={() => void load()}>Try again</SettingsAction>}
-        >
-          <Banner tone="danger">{error}</Banner>
-        </SettingsRow>
-      </SettingsGroup>
+      <SettingsRow
+        id="social-graph"
+        label="Sync Bluesky follows"
+        description={description}
+        actions={<SettingsAction onClick={() => void load()}>Try again</SettingsAction>}
+      >
+        <Banner tone="danger">{error}</Banner>
+      </SettingsRow>
     );
   }
 
@@ -196,194 +241,182 @@ export function BlueskySyncSection({
 
   const truncatedImport = data.certifiedTruncated || data.blueskyTruncated;
   const truncatedExport = data.blueskyTruncated;
-  const inSync = data.onlyBluesky.length === 0 && (!allowExport || data.onlyCertified.length === 0);
+  const liveBoth = data.inBothCount + syncedInRun;
+  const liveOnlyCertified = Math.max(
+    0,
+    data.onlyCertified.length - (direction === "export" ? syncedInRun : 0),
+  );
+  const liveOnlyBluesky = Math.max(
+    0,
+    data.onlyBluesky.length - (direction === "import" ? syncedInRun : 0),
+  );
+  const inSync = liveOnlyBluesky === 0 && (!allowExport || liveOnlyCertified === 0);
 
   return (
-    <>
-      <SettingsGroup
-        title="Sync with Bluesky"
-        description={description}
-        action={
-          <SettingsAction tone="muted" disabled={loading} onClick={() => void load()}>
-            Refresh
-          </SettingsAction>
-        }
-      >
-        <SettingsRow
-          label="Follow graphs"
-          description="Comparing records on your personal data server."
+    <SettingsRow id="social-graph" label="Sync Bluesky follows" description={description}>
+      <StatRow
+        label="Follow counts"
+        stats={[
+          { label: "Followed on both", value: liveBoth },
+          { label: "Only on Certified", value: liveOnlyCertified },
+          { label: "Only on Bluesky", value: liveOnlyBluesky },
+        ]}
+      />
+      {truncatedImport && (
+        <Banner tone="warning">
+          One of your follow lists has more than 10,000 accounts, so automatic comparison is paused
+          to avoid creating duplicate follows.
+        </Banner>
+      )}
+      {inSync && !truncatedImport && (
+        <Text size="body-sm" tone="muted">
+          Your Certified and Bluesky follow lists are in sync.
+        </Text>
+      )}
+      <div className="settings-sync-actions">
+        <Button
+          variant="secondary"
+          size="sm"
+          pressed={direction === "import"}
+          disabled={syncing || truncatedImport || data.onlyBluesky.length === 0}
+          onClick={() => openPanel("import")}
         >
-          <StatRow
-            label="Follow counts"
-            stats={[
-              { label: "Certified follows", value: data.certifiedCount },
-              { label: "Bluesky follows", value: data.blueskyCount },
-              { label: "In both", value: data.inBothCount },
-            ]}
-          />
-          {truncatedImport && (
-            <Banner tone="warning">
-              One of your follow lists has more than 10,000 accounts, so automatic diffing is paused
-              to avoid creating duplicate follows.
-            </Banner>
-          )}
-          {inSync && !truncatedImport && (
-            <Text size="body-sm" tone="muted">
-              Certified and Bluesky follow graphs are in sync.
-            </Text>
-          )}
-        </SettingsRow>
-
-        <SettingsRow
-          label="Bluesky → Certified"
-          description="Bring accounts you follow on Bluesky into your Certified feed."
-          actions={
-            <SettingsAction
-              disabled={truncatedImport || data.onlyBluesky.length === 0}
-              onClick={() => openModal("import")}
-            >
-              Import
-            </SettingsAction>
-          }
-        >
-          <Text size="body-sm" tone={data.onlyBluesky.length > 0 ? "ink" : "muted"}>
-            {data.onlyBluesky.length === 0
-              ? "Nothing new to import"
-              : `${data.onlyBluesky.length} ${data.onlyBluesky.length === 1 ? "account" : "accounts"} only on Bluesky`}
-          </Text>
-        </SettingsRow>
-
+          Import from Bluesky
+        </Button>
         {allowExport && (
-          <SettingsRow
-            label="Certified → Bluesky"
-            description="Follow on Bluesky the accounts you currently follow on Certified."
-            actions={
-              <SettingsAction
-                disabled={truncatedExport || data.onlyCertified.length === 0}
-                onClick={() => openModal("export")}
-              >
-                Follow on Bluesky
-              </SettingsAction>
-            }
+          <Button
+            variant="secondary"
+            size="sm"
+            pressed={direction === "export"}
+            disabled={syncing || truncatedExport || data.onlyCertified.length === 0}
+            onClick={() => openPanel("export")}
           >
-            <Text size="body-sm" tone={data.onlyCertified.length > 0 ? "ink" : "muted"}>
-              {data.onlyCertified.length === 0
-                ? "Nothing new to export"
-                : `${data.onlyCertified.length} ${data.onlyCertified.length === 1 ? "account" : "accounts"} only on Certified`}
-            </Text>
-          </SettingsRow>
+            Sync to Bluesky
+          </Button>
         )}
-      </SettingsGroup>
+      </div>
 
-      <ResponsiveDialog
-        open={direction !== null}
-        onClose={closeModal}
-        title={
-          direction === "import" ? "Import follows from Bluesky" : "Follow accounts on Bluesky"
-        }
-        description={
-          result
-            ? undefined
-            : direction === "import"
-              ? "Choose which accounts you follow on Bluesky to also follow on Certified."
-              : "Choose which accounts you follow on Certified to also follow on Bluesky."
-        }
-        footer={
-          result ? (
-            <Button variant="primary" onClick={closeModal}>
-              Done
-            </Button>
-          ) : (
-            <>
-              <Button variant="secondary" onClick={closeModal}>
-                {syncing ? "Stop" : "Cancel"}
+      {direction !== null && (
+        <div className="settings-inline-panel">
+          <div className="settings-inline-panel-head">
+            <div className="settings-inline-panel-copy">
+              <Text as="p" size="body" tone="ink" className="settings-inline-panel-title">
+                {direction === "import" ? "Import follows from Bluesky" : "Sync follows to Bluesky"}
+              </Text>
+              {!result && (
+                <Text as="p" size="body-sm" tone="muted">
+                  {direction === "import"
+                    ? "Choose which accounts you follow on Bluesky to also follow on Certified."
+                    : "Choose which accounts you follow on Certified to also follow on Bluesky."}
+                </Text>
+              )}
+            </div>
+            {!syncing && (
+              <Button variant="ghost" size="icon" aria-label="Close preview" onClick={closePanel}>
+                <X size={16} aria-hidden />
               </Button>
-              <Button
-                variant="primary"
-                loading={syncing}
-                disabled={selected.size === 0 || syncing}
-                onClick={() => void runSync()}
-              >
-                {syncing
-                  ? `${progress.done} of ${progress.total}…`
-                  : direction === "import"
-                    ? `Import ${selected.size}`
-                    : `Follow ${selected.size}`}
-              </Button>
-            </>
-          )
-        }
-      >
-        {result ? (
-          <div className="settings-sync-result">
-            <Users size={20} aria-hidden />
-            <Text tone="ink">
-              {direction === "import" ? "Imported" : "Added"}{" "}
-              <strong>
-                {result.imported} of {result.total}
-              </strong>{" "}
-              {result.imported === 1 ? "follow" : "follows"}.
-              {result.failed > 0 ? ` ${result.failed} failed.` : ""}
-            </Text>
+            )}
           </div>
-        ) : (
-          <div className="stack">
-            <div className="settings-sync-toolbar">
-              <SearchInput
-                label="Filter accounts"
-                placeholder="Filter by name or handle"
-                value={query}
-                onChange={setQuery}
-                disabled={syncing}
-              />
-              <div className="settings-inline-actions">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={syncing}
-                  onClick={() => setSelected(new Set(filtered.map((a) => a.did)))}
-                >
-                  Select all
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={syncing}
-                  onClick={() => setSelected(new Set())}
-                >
-                  Clear
+
+          {result ? (
+            <div className="stack">
+              <div className="settings-sync-result">
+                <Users size={20} aria-hidden />
+                <Text tone="ink">
+                  {direction === "import" ? "Imported" : "Added"}{" "}
+                  <strong>
+                    {result.imported} of {result.total}
+                  </strong>{" "}
+                  {result.imported === 1 ? "follow" : "follows"}.
+                  {result.failed > 0 ? ` ${result.failed} failed.` : ""}
+                  {result.unknown > 0
+                    ? ` ${result.unknown} couldn't be confirmed — reload to check.`
+                    : ""}
+                </Text>
+              </div>
+              <div className="settings-form-actions">
+                <Button variant="primary" size="sm" onClick={closePanel}>
+                  Done
                 </Button>
               </div>
             </div>
-            <ul className="divided settings-sync-list">
-              {filtered.map((actor) => (
-                <li key={actor.did} className="settings-sync-row">
-                  <Checkbox
-                    checked={selected.has(actor.did)}
-                    onChange={() => toggleDid(actor.did)}
+          ) : (
+            <div className="stack">
+              <div className="settings-sync-toolbar">
+                <SearchInput
+                  label="Filter accounts"
+                  placeholder="Filter by name or username"
+                  value={query}
+                  onChange={setQuery}
+                  disabled={syncing}
+                />
+                <div className="settings-inline-actions">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
                     disabled={syncing}
-                    label={
-                      <span className="settings-sync-actor">
-                        <Avatar {...avatarOf(actor)} size="sm" />
-                        <span className="settings-sync-actor-text">
-                          <ActorName actor={actor} />
-                          {actor.handle && (
-                            <Text as="span" size="body-sm" tone="muted">
-                              @{actor.handle}
-                            </Text>
-                          )}
+                    onClick={() => setSelected(new Set(filtered.map((a) => a.did)))}
+                  >
+                    Select all
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={syncing}
+                    onClick={() => setSelected(new Set())}
+                  >
+                    Clear
+                  </Button>
+                </div>
+              </div>
+              <ul className="divided settings-sync-list">
+                {filtered.map((actor) => (
+                  <li key={actor.did} className="settings-sync-row">
+                    <Checkbox
+                      checked={selected.has(actor.did)}
+                      onChange={() => toggleDid(actor.did)}
+                      disabled={syncing}
+                      label={
+                        <span className="settings-sync-actor">
+                          <Avatar {...avatarOf(actor)} size="sm" />
+                          <span className="settings-sync-actor-text">
+                            <ActorName actor={actor} />
+                            {actor.handle && (
+                              <Text as="span" size="body-sm" tone="muted">
+                                @{actor.handle}
+                              </Text>
+                            )}
+                          </span>
                         </span>
-                      </span>
-                    }
-                  />
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </ResponsiveDialog>
-    </>
+                      }
+                    />
+                  </li>
+                ))}
+              </ul>
+              <div className="settings-form-actions">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  loading={syncing}
+                  disabled={selected.size === 0 || syncing}
+                  onClick={() => void runSync()}
+                >
+                  {syncing
+                    ? `${progress.done} of ${progress.total}…`
+                    : direction === "import"
+                      ? `Import ${selected.size}`
+                      : `Sync ${selected.size}`}
+                </Button>
+                <Button variant="ghost" size="sm" onClick={closePanel}>
+                  {syncing ? "Stop" : "Cancel"}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </SettingsRow>
   );
 }

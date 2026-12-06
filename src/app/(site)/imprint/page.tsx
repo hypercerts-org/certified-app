@@ -17,6 +17,15 @@ export default function ImprintPage() {
       <PageHeader title="Imprint" description="Last updated: May 11, 2026" />
 
       <div className="legal-prose">
+        <p>
+          For EU Digital Services Act (DSA) point-of-contact details and content notice-and-action
+          procedures, see the{" "}
+          <Link href="/dsa" className="legal-link">
+            DSA Compliance Page
+          </Link>
+          .
+        </p>
+
         <section>
           <h2>Service operator</h2>
           <p>

@@ -455,8 +455,8 @@ export default function PrivacyPage() {
             . We delete your account data, records and files within one month of confirming your
             request, or tell you why not. Other data in this table, including backups, ends on the
             schedule above. A legal duty or claim can extend these periods. Your account ID, past
-            and current handles and server addresses stay permanently public at plc.directory. Your
-            account ID and handle also stay in our network records.
+            and current usernames and server addresses stay permanently public at plc.directory.
+            Your account ID and username also stay in our network records.
           </p>
         </section>
 

@@ -66,38 +66,75 @@ its own content than the section above it, so the eye groups it forward.
 
 Running text is no wider than about 70 characters (`.measure`).
 
-## Color
+## Color & Surface
 
-Only the theme's tokens; no hex values in app CSS.
+Only the theme's tokens; no hex values in app CSS outside the `[data-hc-theme="certified"]` token block and archival cover/avatar palettes.
 
-- Text: `--hc-text-ink` (titles, primary text), `--hc-text-body` (long
-  passages), `--hc-text-muted` (descriptions, meta, inactive items).
-- Surfaces: `--hc-surface-page` (the canvas), `--hc-surface-panel` (boxes,
-  the sidebar), `--hc-surface-tint` (placeholders, image backdrops),
-  `--hc-fill-subtle` (hover, current item, pressed, notices). Hover is
-  `--hc-fill-subtle` everywhere, as in the toolkit's own components, so a
-  hovered row, card, figure or menu item looks the same wherever it is.
-- Lines: `--hc-line-hairline` between rows and around boxes.
+- Text: `--hc-text-ink` (`#0a0a0a` light, `#fafafa` dark — titles, primary
+  text), `--hc-text-body` (`#3f3f46` / `#d4d4d8` — long passages),
+  `--hc-text-muted` (`#686870` / `#9a9aa2` — descriptions, meta, inactive items).
+- Surfaces (**Pure Editorial Graphite**): `--hc-surface-tray` (zero-hue
+  architectural grey outer sidebar tray `#ebebeb` in light, `#0b0b0c` in dark),
+  `--hc-surface-page` (crisp alabaster inset sheet `#fcfcfc` in light, `#141416`
+  in dark), `--hc-surface-panel` (`#ffffff` / `#1e1e21` cards),
+  `--hc-surface-tint` (`#f4f4f4` / `#26262a` placeholders, table headers, image
+  backdrops), `--hc-fill-subtle` (hover, active sidebar rows, notices).
+- Geometry & Elevation: **Unified Swiss Folio** scale — `--hc-radius-shell`
+  (4px) for the framed inset app canvas, Explore Featured photo cards, and
+  landing Living Proof card; `--hc-radius-card`, `--hc-radius-control`, and
+  `--hc-radius-chip` all set to 2px with flat 1px hairlines and zero drop
+  shadows (`--hc-shadow-card: none`).
+- Semantic Monograph Accents: the app stays pure monochrome ink-on-paper,
+  reserving muted semantic accents strictly for provenance nodes, tags, and
+  seals — aligned with the 4-dot grammar on `/welcome` and `hypercerts.org`:
+  `--accent-pine` (work, activities, updates), `--accent-terracotta` (funding
+  receipts), `--accent-ochre` (evaluations, measurements, field data),
+  `--accent-indigo` (badges, endorsements, governance), plus `--accent-mineral`
+  for Certified's archival auth and dossier accent hairlines.
+- Lines: `--hc-line-hairline` (`#dcdcdc` light, `#2c2c30` dark) and
+  `--hc-line-strong` (`#b4b4b4` light, `#44444a` dark) between rows and around
+  boxes.
 
 ## Patterns
 
 - **Page header**: `PageHeader` (title, an optional muted intro line,
-  actions on the right). Pages without an intro use `PageTitle`.
+  actions on the right). Workspace sections align their primary action with
+  the section's `WorkspaceTitle` (`.work-page-head`) before any underline
+  tab bar. Pages without an intro use `PageTitle`.
 - **Section**: a `.section-heading` (a `heading`-size `Heading` and an
   optional muted description), an action or a "See all" link on the right,
   then the content `--rhythm-block` below.
 - **Rows**: a hairline between rows, a 40px picture or avatar, the title in
   `body` medium, a meta line in `body-sm` muted.
-- **Empty states**: always `Empty` (`src/components/empty.tsx`): no frame,
-  the icon of what the list holds, at most one action. Never a bare box, never
-  plain text. The title names the list, after its tab: "No {list} yet" ("No
-  endorsements given yet", "No accounts followed yet", "No badges accepted
-  yet"), no full stop. On a public profile the title stands alone; in your
-  own workspace one line under it says how the list fills.
-- **Figures** (`StatRow`): a large number over its label; a linked figure
-  tints whole on hover, never an underline.
-- **Sub-tabs** (a tab's lists, as segmented links): each carries its count,
-  none when empty.
+- **Empty states**: always `Empty` (`src/components/empty.tsx`), framed in a
+  soft elevated archival card with a circular icon medallion, the icon of what
+  the list holds, and at most one action. Never plain text. The title names the
+  list, after its tab: "No {list} yet" ("No endorsements given yet", "No
+  accounts followed yet", "No badges accepted yet"), no full stop. On a public
+  profile the title stands alone; in your own workspace one line under it says
+  how the list fills.
+- **Dossier & Figures** (`OverviewDossier`, `StatRow`): Workspace Overview
+  presents its 5 summary metrics in a hairline-divided dossier band over the
+  `guilloche_01.svg` seal, with subtle `↗` link cues and dimmed zero counts
+  so active counts stand out.
+- **Cover & Avatar fallbacks**: image-less projects render
+  `ProjectCoverFallback` (5 deterministic archival paper palettes × 4 engraved
+  geometric motifs + Noto Serif monogram); photo-less Explore account cards
+  use 5 deterministic archival avatar tints.
+- **Tabs & switchers (2-tier system)**:
+  - **Tier 1 — Page tabs** (`.profile-tabs`): consistent left-aligned underline
+    tabs across every page (`2px` bottom `--hc-text-ink` bar over a full-width
+    hairline baseline, monospace tabular counts).
+  - **Tier 2 — Unified switcher** (`.segmented-links`, `.work-filter-switch`,
+    `.feed-kind-bar`, and toolkit `SegmentedControl`): recessed `--hc-surface-tray`
+    stone track (`1px` hairline border, `2px` radius, `2px` padding) with a
+    `--hc-surface-panel` active option framed by `1px solid --hc-line-strong`
+    and `--hc-weight-strong` ink text, keeping active states unmistakable
+    without drop shadows.
+- **Feed cards**: flat `2px` (`--hc-radius-card`) hairline cards with inset
+  `2px` (`--hc-radius-control`) framed cover media so light-background artwork
+  stays crisp against the card boundary, paired with a recessed Trusted
+  Endorsers rail.
 - **Notices**: a `--hc-fill-subtle` bar with the message on the left and the
   way out on the right (Explore's "Showing featured picks").
 - **Loading**: skeletons shaped like the component they stand in for, inside

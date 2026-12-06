@@ -1,293 +1,26 @@
 "use client";
 
-// Workspace group controls: creating a new group on CGS (with one-time
-// recovery password handoff) and managing an organization's members (add,
-// remove, change role).
+// Workspace group controls: managing an organization's members (add, remove,
+// change role). Group creation lives on its own page (`new-group-form.tsx`).
 
-import {
-  Banner,
-  Button,
-  CopyableId,
-  Field,
-  Input,
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-  ResponsiveDialog,
-  SegmentedControl,
-  Text,
-  Textarea,
-} from "@hypercerts-org/ui-react";
+import { Button, Field, SegmentedControl, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Plus, UserPlus } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { UserPlus } from "lucide-react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, FormDialog } from "@/components/action-dialogs";
 import { ActorPicker } from "@/components/actor-picker";
-import { switchActingAs } from "@/lib/acting-as-actions";
-import { ROW_ACTION } from "@/lib/button-roles";
 import * as groupActions from "@/lib/hypercerts/group-actions";
 import { queryKeys } from "@/lib/query-keys";
 
-/** "New group": registers a group on CGS and initializes its organization record. */
-export function NewGroupDialog({
-  pdsDomain = "certified.one",
-  open: controlledOpen,
-  onOpenChange,
-}: {
-  pdsDomain?: string;
-  /** Controlled open state when triggered from a menu (hides the built-in trigger button). */
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
-}) {
-  const formId = useId();
-  const router = useRouter();
-  const queryClient = useQueryClient();
-  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
-  const controlled = controlledOpen !== undefined;
-  const open = controlled ? controlledOpen : uncontrolledOpen;
-  const setOpen = (next: boolean) => {
-    if (controlled) onOpenChange?.(next);
-    else setUncontrolledOpen(next);
-  };
-  const [handle, setHandle] = useState("");
-  const [displayName, setDisplayName] = useState("");
-  const [description, setDescription] = useState("");
-  const [email, setEmail] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [openingWorkspace, setOpeningWorkspace] = useState(false);
-  const [created, setCreated] = useState<Extract<
-    groupActions.CreateGroupResult,
-    { ok: true }
-  > | null>(null);
-
-  const reset = () => {
-    setHandle("");
-    setDisplayName("");
-    setDescription("");
-    setEmail("");
-    setError(null);
-    setCreated(null);
-  };
-
-  const close = () => {
-    if (submitting || openingWorkspace) return;
-    setOpen(false);
-    reset();
-  };
-
-  const submit = async () => {
-    if (submitting) return;
-    if (!handle.trim()) {
-      setError("Choose a handle for the group.");
-      return;
-    }
-    setSubmitting(true);
-    setError(null);
-    try {
-      const result = await groupActions
-        .createGroup({
-          handle: handle.trim(),
-          displayName: displayName.trim() || undefined,
-          description: description.trim() || undefined,
-          email: email.trim() || undefined,
-        })
-        .catch(() => ({
-          ok: false as const,
-          message: "We couldn't confirm whether the group was created. Reload to check.",
-        }));
-      if (!result.ok) {
-        setError(result.message);
-        return;
-      }
-      setCreated(result);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
-      toast(`Created @${result.handle}`);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <>
-      {!controlled && (
-        <Button
-          {...ROW_ACTION}
-          onClick={() => {
-            setError(null);
-            setOpen(true);
-          }}
-        >
-          <Plus size={16} aria-hidden />
-          New group
-        </Button>
-      )}
-      <ResponsiveDialog
-        open={open}
-        onClose={close}
-        title={created ? "Group created" : "New group"}
-        description={
-          created
-            ? created.accountPassword
-              ? "Save the recovery password below before closing — it is shown only once."
-              : "Your group is ready. You can open its workspace or invite members from group settings."
-            : "Create a shared group account on Certified. You start as its owner and can invite teammates."
-        }
-        footer={
-          created ? (
-            <>
-              <Button variant="secondary" disabled={openingWorkspace} onClick={close}>
-                Done
-              </Button>
-              <Button
-                variant="primary"
-                loading={openingWorkspace}
-                onClick={async () => {
-                  const { groupDid, href } = created;
-                  setOpeningWorkspace(true);
-                  // Opening the workspace doesn't depend on the switch: a
-                  // switch that fails or never answers still opens it.
-                  const switched = await switchActingAs(groupDid).catch(() => null);
-                  if (switched?.ok) {
-                    void queryClient.resetQueries({ queryKey: queryKeys.likesAll });
-                    void queryClient.resetQueries({ queryKey: queryKeys.commentsAll });
-                  }
-                  setOpeningWorkspace(false);
-                  setOpen(false);
-                  reset();
-                  router.push(href);
-                }}
-              >
-                Open workspace
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button variant="secondary" disabled={submitting} onClick={close}>
-                Cancel
-              </Button>
-              <Button type="submit" form={formId} variant="primary" loading={submitting}>
-                Create group
-              </Button>
-            </>
-          )
-        }
-      >
-        {created ? (
-          <div className="stack">
-            {created.profileNote && <Banner tone="warning">{created.profileNote}</Banner>}
-            <dl className="facts">
-              <div className="fact">
-                <dt>Handle</dt>
-                <dd>
-                  <CopyableId
-                    value={created.handle}
-                    displayValue={`@${created.handle}`}
-                    label="Group handle"
-                    wrap
-                  />
-                </dd>
-              </div>
-              <div className="fact">
-                <dt>Permanent ID</dt>
-                <dd>
-                  <CopyableId value={created.groupDid} label="Group permanent ID" wrap />
-                </dd>
-              </div>
-              {created.accountPassword && (
-                <div className="fact">
-                  <dt>Account password</dt>
-                  <dd>
-                    <CopyableId value={created.accountPassword} label="Account password" wrap />
-                  </dd>
-                </div>
-              )}
-            </dl>
-          </div>
-        ) : (
-          <form
-            id={formId}
-            className="stack"
-            noValidate
-            onSubmit={(event) => {
-              event.preventDefault();
-              void submit();
-            }}
-          >
-            {error && (
-              <Banner tone="danger" role="alert">
-                {error}
-              </Banner>
-            )}
-            <Field
-              label="Handle"
-              description="Letters, numbers, and hyphens. You can connect a custom domain later in group settings."
-            >
-              {(field) => (
-                <InputGroup>
-                  <InputGroupInput
-                    {...field}
-                    value={handle}
-                    onChange={(e) => setHandle(e.currentTarget.value)}
-                    placeholder="my-group"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    maxLength={63}
-                    required
-                  />
-                  <InputGroupAddon>.{pdsDomain}</InputGroupAddon>
-                </InputGroup>
-              )}
-            </Field>
-            <Field label="Display name" description="Optional. Shown on the group's profile.">
-              {(field) => (
-                <Input
-                  {...field}
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.currentTarget.value)}
-                  placeholder="My Group"
-                  maxLength={640}
-                />
-              )}
-            </Field>
-            <Field label="Description" description="Optional. A short bio for the group.">
-              {(field) => (
-                <Textarea
-                  {...field}
-                  value={description}
-                  onChange={(e) => setDescription(e.currentTarget.value)}
-                  rows={3}
-                  maxLength={2560}
-                />
-              )}
-            </Field>
-            <Field
-              label="Recovery email"
-              description="Optional. Used by the PDS for account recovery."
-            >
-              {(field) => (
-                <Input
-                  {...field}
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.currentTarget.value)}
-                  placeholder="team@example.org"
-                  maxLength={254}
-                />
-              )}
-            </Field>
-          </form>
-        )}
-      </ResponsiveDialog>
-    </>
-  );
-}
-
 /** "Add member": invites an account into a group with member or admin role. */
-export function AddMemberDialog({ groupDid }: { groupDid: string }) {
+export function AddMemberDialog({
+  groupDid,
+  triggerVariant = "ghost",
+}: {
+  groupDid: string;
+  triggerVariant?: "primary" | "secondary" | "ghost";
+}) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState("");
@@ -304,7 +37,7 @@ export function AddMemberDialog({ groupDid }: { groupDid: string }) {
   const submit = async () => {
     if (submitting) return;
     if (!target.trim()) {
-      setError("Enter a handle, DID, or Certified profile link.");
+      setError("Enter a username, profile link, or Permanent ID.");
       return;
     }
     setSubmitting(true);
@@ -332,7 +65,7 @@ export function AddMemberDialog({ groupDid }: { groupDid: string }) {
   return (
     <>
       <Button
-        variant="ghost"
+        variant={triggerVariant}
         size="sm"
         onClick={() => {
           setError(null);
@@ -346,7 +79,7 @@ export function AddMemberDialog({ groupDid }: { groupDid: string }) {
         open={open}
         onClose={() => setOpen(false)}
         title="Add member"
-        description="Members can publish and endorse as this group. Admins can also edit the profile and manage members."
+        description="Members can publish and endorse as this organization. Admins can also edit the profile and manage members."
         submitLabel="Add member"
         submitting={submitting}
         error={error}
@@ -354,17 +87,9 @@ export function AddMemberDialog({ groupDid }: { groupDid: string }) {
       >
         <Field
           label="Account"
-          description="Search by name or handle, or paste a DID or Certified link."
+          description="Search by name or username, or paste a profile link or Permanent ID."
         >
-          {(field) => (
-            <ActorPicker
-              {...field}
-              value={target}
-              onChange={setTarget}
-              placeholder="@alice.bsky.social"
-              required
-            />
-          )}
+          {(field) => <ActorPicker {...field} value={target} onChange={setTarget} required />}
         </Field>
         <SegmentedControl
           label="Role"
@@ -460,8 +185,8 @@ export function MemberActions({
         onConfirm={confirmRemove}
       >
         <Text>
-          {memberName} will no longer be able to act or publish on behalf of this group. Records
-          they already published stay.
+          {memberName} will no longer be able to act or publish on behalf of this organization. Work
+          they already published stays.
         </Text>
       </ConfirmDialog>
     </span>

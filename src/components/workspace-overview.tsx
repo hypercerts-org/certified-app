@@ -14,7 +14,6 @@
 
 import {
   Avatar,
-  Button,
   Card,
   CopyableId,
   Heading,
@@ -23,71 +22,89 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { Link2, Plus } from "lucide-react";
-import Link from "next/link";
+import { ChevronRight, Link2 } from "lucide-react";
+import { unstable_rethrow } from "next/navigation";
 import { type ReactNode, Suspense, useId } from "react";
 import { ActorHandle, avatarOf, identityOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
-import { AddMemberDialog, MemberActions, NewGroupDialog } from "@/components/group-dialogs";
+import { IntentLink } from "@/components/intent-link";
 import { RecordRowSkeleton } from "@/components/records";
-import { StatRow } from "@/components/stat-row";
+import { OverviewOrganizationsList } from "@/components/workspace-groups-list";
 import { WorkspaceTitle } from "@/components/workspace-nav";
-import { WorkspaceTrail, WorkspaceTrailSkeleton } from "@/components/workspace-trail";
-import { nameOf } from "@/lib/format";
 import {
+  OverviewDossier,
+  type OverviewFigure,
+  WorkspaceOverviewMain,
+} from "@/components/workspace-overview-main";
+import { WorkspaceTrail, WorkspaceTrailSkeleton } from "@/components/workspace-trail";
+import { SessionUnavailableError } from "@/lib/auth/dal";
+import {
+  countPendingBadgeDefsDelta,
+  countPendingProjectsDelta,
+  hasPendingEntries,
+  mergePendingEndorsementCounts,
+  mergePendingFollowCounts,
+} from "@/lib/hypercerts/pending-writes";
+import {
+  type Count,
+  getAcceptedBadgeCount,
   getActor,
+  getCombinedWorkspaceTrail,
   getEndorsements,
   getFollowCounts,
+  getIssuedBadges,
   getRecordCounts,
   getWorkspaceTrail,
   getYourBadgeCount,
+  listEndorsements,
+  listFollows,
+  listProjectsFollowed,
+  listProjectsPage,
 } from "@/lib/hypercerts/queries";
 import type { ActorDetail } from "@/lib/hypercerts/views";
+import { logError } from "@/lib/log";
+import { getMemberships } from "@/lib/memberships";
 import type { GroupMemberRow, Organization } from "@/lib/organizations";
-import { actorHref, groupSettingsHref, workspaceHref } from "@/lib/routes";
+import { actorHref, workspaceHref } from "@/lib/routes";
 
 export function WorkspaceOverview({
   did,
+  own,
   organizations,
 }: {
   did: string;
+  /** True on the signed-in user's own workspace; false on a group's workspace. */
+  own: boolean;
   /** Your groups (personal workspace) or group members (organization workspace). */
   organizations: ReactNode | null;
 }) {
-  const work = `${workspaceHref(did)}/projects`;
   return (
     <>
       <WorkspaceTitle>Overview</WorkspaceTitle>
       <div className="overview">
         <div className="overview-main">
-          <Section
-            title="At a glance"
-            action={
-              <div className="overview-quick-actions">
-                <Button href={`${work}/new-activity`} variant="primary" size="sm">
-                  <Plus size={15} aria-hidden />
-                  New activity
-                </Button>
-                <Button href={`${work}/new-project`} variant="secondary" size="sm">
-                  <Plus size={15} aria-hidden />
-                  New project
-                </Button>
-              </div>
-            }
-          >
-            <Suspense fallback={<StatsGridSkeleton />}>
-              <StatsSection did={did} />
+          {own ? (
+            <Suspense fallback={<OverviewMainSkeleton />}>
+              <PersonalOverviewMain did={did} />
             </Suspense>
-          </Section>
+          ) : (
+            <>
+              <Section title="At a glance">
+                <Suspense fallback={<StatsGridSkeleton />}>
+                  <StatsSection did={did} />
+                </Suspense>
+              </Section>
 
-          <Section
-            title="Your activity"
-            description="Your trail of everything you've published, updated, commented on, liked, endorsed, or followed."
-          >
-            <Suspense fallback={<WorkspaceTrailSkeleton />}>
-              <TrailSection did={did} />
-            </Suspense>
-          </Section>
+              <Section
+                title="Recent activity"
+                description="Actions by this organization across the network."
+              >
+                <Suspense fallback={<WorkspaceTrailSkeleton />}>
+                  <TrailSection did={did} />
+                </Suspense>
+              </Section>
+            </>
+          )}
         </div>
 
         <div className="overview-side">
@@ -111,11 +128,13 @@ export function WorkspaceOverview({
 
 function Section({
   title,
+  titleHref,
   description,
   action,
   children,
 }: {
   title: string;
+  titleHref?: string;
   description?: string;
   /** Beside the title, on the right ("New activity", "New group"). */
   action?: ReactNode;
@@ -127,7 +146,14 @@ function Section({
       <div className="overview-section-head">
         <div className="section-heading">
           <Heading level={2} size="heading" id={titleId}>
-            {title}
+            {titleHref ? (
+              <IntentLink href={titleHref} className="overview-section-link">
+                {title}
+                <ChevronRight size={15} aria-hidden />
+              </IntentLink>
+            ) : (
+              title
+            )}
           </Heading>
           {description && <Text tone="muted">{description}</Text>}
         </div>
@@ -152,13 +178,16 @@ function RowsSkeleton({ rows }: { rows: number }) {
 
 function StatsGridSkeleton() {
   return (
-    <Card variant="panel" className="overview-stats-card">
-      <div className="stat-row" aria-hidden>
-        {skeletonSlots(8).map((slot) => (
-          <Skeleton key={slot} variant="box" className="skeleton-stat" />
+    <div className="overview-dossier" aria-hidden>
+      <div className="overview-dossier-figures">
+        {skeletonSlots(5).map((slot) => (
+          <div key={slot} className="overview-dossier-link">
+            <Skeleton variant="line" className="skeleton-heading" />
+            <Skeleton variant="line" className="skeleton-meta" />
+          </div>
         ))}
       </div>
-    </Card>
+    </div>
   );
 }
 
@@ -176,9 +205,22 @@ function IdentitySkeleton() {
 
 export function OrganizationsSkeleton() {
   return (
-    <Section title="Your groups">
+    <Section title="Your organizations">
       <RowsSkeleton rows={2} />
     </Section>
+  );
+}
+
+function OverviewMainSkeleton() {
+  return (
+    <>
+      <Section title="At a glance">
+        <StatsGridSkeleton />
+      </Section>
+      <Section title="Recent activity">
+        <WorkspaceTrailSkeleton />
+      </Section>
+    </>
   );
 }
 
@@ -192,7 +234,7 @@ export function OverviewSkeleton() {
           <Section title="At a glance">
             <StatsGridSkeleton />
           </Section>
-          <Section title="Your activity">
+          <Section title="Recent activity">
             <WorkspaceTrailSkeleton />
           </Section>
         </div>
@@ -211,63 +253,151 @@ const byCount = (n: number, one: string, many: string) => (n === 1 ? one : many)
 
 // Consolidated Stats ---------------------------------------------------------
 
-async function StatsSection({ did }: { did: string }) {
-  const [records, endorsements, follows, badges] = await Promise.all([
+type AccountRawStats = {
+  projects: Count;
+  badges: number;
+  endorsementsReceived: number;
+  followers: number;
+  following: number;
+};
+
+const ZERO_COUNT: Count = { value: 0, capped: false };
+
+function addCounts(counts: readonly Count[]): Count {
+  let value = 0;
+  let capped = false;
+  for (const c of counts) {
+    value += c.value;
+    if (c.capped) capped = true;
+  }
+  return { value, capped };
+}
+
+function sumRawStats(rows: readonly AccountRawStats[]): AccountRawStats {
+  if (rows.length === 0) {
+    return {
+      projects: ZERO_COUNT,
+      badges: 0,
+      endorsementsReceived: 0,
+      followers: 0,
+      following: 0,
+    };
+  }
+  return {
+    projects: addCounts(rows.map((r) => r.projects)),
+    badges: rows.reduce((sum, r) => sum + r.badges, 0),
+    endorsementsReceived: rows.reduce((sum, r) => sum + r.endorsementsReceived, 0),
+    followers: rows.reduce((sum, r) => sum + r.followers, 0),
+    following: rows.reduce((sum, r) => sum + r.following, 0),
+  };
+}
+
+async function loadAccountStats(did: string): Promise<AccountRawStats> {
+  const [
+    records,
+    endorsements,
+    follows,
+    badgesReceived,
+    badgesCreated,
+    hasPendingProjects,
+    hasPendingBadgeDefs,
+    hasPendingBadgeResponses,
+    hasPendingEndorsementsGiven,
+    hasPendingFollows,
+  ] = await Promise.all([
     getRecordCounts(did),
     getEndorsements(did),
     getFollowCounts(did),
+    getAcceptedBadgeCount(did),
     getYourBadgeCount(did),
+    hasPendingEntries("projects", did),
+    hasPendingEntries("badgeDefs", did),
+    hasPendingEntries("badgeResponses", did),
+    hasPendingEntries("endorsementsGiven", did),
+    hasPendingEntries("follows", did),
   ]);
+  const hasPendingEndorsements = hasPendingBadgeResponses || hasPendingEndorsementsGiven;
+
+  const [projectsDelta, badgeDefsDelta, mergedEndorsements, mergedFollows] = await Promise.all([
+    hasPendingProjects
+      ? listProjectsPage({ author: did, limit: 100 }).then((page) =>
+          countPendingProjectsDelta(did, new Set(page.items.map((item) => item.uri))),
+        )
+      : Promise.resolve(0),
+    hasPendingBadgeDefs
+      ? getIssuedBadges(did).then(({ badges }) =>
+          countPendingBadgeDefsDelta(did, new Set(badges.map((badge) => badge.uri))),
+        )
+      : Promise.resolve(0),
+    hasPendingEndorsements
+      ? listEndorsements(did, "received", true).then((received) =>
+          mergePendingEndorsementCounts(did, endorsements, received.rows),
+        )
+      : Promise.resolve({
+          receivedCount: endorsements.receivedCount,
+          hiddenCount: endorsements.hiddenCount,
+          given: endorsements.given,
+          hasPending: false,
+        }),
+    hasPendingFollows
+      ? Promise.all([listFollows(did, "following"), listProjectsFollowed(did)]).then(
+          ([followingAccounts, followingProjects]) =>
+            mergePendingFollowCounts(
+              did,
+              follows,
+              new Set(followingAccounts.items.map((row) => row.actor.did)),
+              new Set(followingProjects.items.map((row) => row.project.uri)),
+            ),
+        )
+      : Promise.resolve({ counts: follows, hasPending: false }),
+  ]);
+
+  return {
+    projects: {
+      ...records.projects,
+      value: Math.max(0, records.projects.value + projectsDelta),
+    },
+    badges: Math.max(0, badgesReceived + badgesCreated + badgeDefsDelta),
+    endorsementsReceived: mergedEndorsements.receivedCount,
+    followers: mergedFollows.counts.followers,
+    following: mergedFollows.counts.following,
+  };
+}
+
+function toOverviewFigures(did: string, raw: AccountRawStats): OverviewFigure[] {
   const base = workspaceHref(did);
-  return (
-    <Card variant="panel" className="overview-stats-card">
-      <StatRow
-        label="Workspace stats"
-        stats={[
-          {
-            label: byCount(records.projects.value, "Project", "Projects"),
-            value: records.projects,
-            href: `${base}/projects`,
-          },
-          {
-            label: byCount(records.activities.value, "Activity", "Activities"),
-            value: records.activities,
-            href: `${base}/projects/activities`,
-          },
-          {
-            label: byCount(records.lists.value, "List", "Lists"),
-            value: records.lists,
-            href: `${base}/lists`,
-          },
-          {
-            label: byCount(badges, "Badge", "Badges"),
-            value: badges,
-            href: `${base}/badges`,
-          },
-          {
-            label: byCount(endorsements.receivedCount, "Endorsement", "Endorsements"),
-            value: endorsements.receivedCount,
-            href: `${base}/endorsements`,
-          },
-          {
-            label: "Given",
-            value: endorsements.given,
-            href: `${base}/endorsements/given`,
-          },
-          {
-            label: byCount(follows.followers, "Follower", "Followers"),
-            value: follows.followers,
-            href: `${base}/followers`,
-          },
-          {
-            label: "Following",
-            value: follows.following,
-            href: `${base}/followers/following`,
-          },
-        ]}
-      />
-    </Card>
-  );
+  return [
+    {
+      label: byCount(raw.projects.value, "Project", "Projects"),
+      value: raw.projects,
+      href: `${base}/projects`,
+    },
+    {
+      label: byCount(raw.endorsementsReceived, "Endorsement", "Endorsements"),
+      value: raw.endorsementsReceived,
+      href: `${base}/endorsements`,
+    },
+    {
+      label: byCount(raw.badges, "Badge", "Badges"),
+      value: raw.badges,
+      href: `${base}/badges`,
+    },
+    {
+      label: byCount(raw.followers, "Follower", "Followers"),
+      value: raw.followers,
+      href: `${base}/followers`,
+    },
+    {
+      label: "Following",
+      value: raw.following,
+      href: `${base}/followers/following`,
+    },
+  ];
+}
+
+async function StatsSection({ did }: { did: string }) {
+  const raw = await loadAccountStats(did);
+  return <OverviewDossier figures={toOverviewFigures(did, raw)} />;
 }
 
 // Personal Activity Trail ----------------------------------------------------
@@ -275,6 +405,56 @@ async function StatsSection({ did }: { did: string }) {
 async function TrailSection({ did }: { did: string }) {
   const initial = await getWorkspaceTrail(did);
   return <WorkspaceTrail did={did} initial={initial} />;
+}
+
+async function PersonalOverviewMain({ did }: { did: string }) {
+  let groupDids: string[] = [];
+  try {
+    const memberships = await getMemberships();
+    if (Array.isArray(memberships)) {
+      groupDids = [...new Set(memberships.map((m) => m.groupDid).filter((g) => g !== did))];
+    }
+  } catch (err) {
+    unstable_rethrow(err);
+    if (!(err instanceof SessionUnavailableError)) {
+      logError("[workspace/overview] membership lookup failed", err, { did });
+    }
+  }
+
+  const initialScope = groupDids.length > 0 ? ("all" as const) : ("personal" as const);
+  const [personalStats, groupStats, initialTrail] = await Promise.all([
+    loadAccountStats(did),
+    Promise.all(groupDids.map(loadAccountStats)),
+    groupDids.length > 0
+      ? getCombinedWorkspaceTrail(did, groupDids, undefined, "all")
+      : getWorkspaceTrail(did),
+  ]);
+
+  const combinedGroupsStats = sumRawStats(groupStats);
+  const combinedAllStats = sumRawStats([personalStats, ...groupStats]);
+
+  const groupsBase =
+    groupDids.length === 1 ? workspaceHref(groupDids[0]) : `${workspaceHref(did)}/groups`;
+  const groupFigures =
+    groupDids.length === 1
+      ? toOverviewFigures(groupDids[0], combinedGroupsStats)
+      : toOverviewFigures(did, combinedGroupsStats).map((figure, idx) =>
+          idx === 0 ? figure : { ...figure, href: groupsBase },
+        );
+
+  return (
+    <WorkspaceOverviewMain
+      did={did}
+      hasGroups={groupDids.length > 0}
+      figuresByScope={{
+        all: toOverviewFigures(did, combinedAllStats),
+        groups: groupFigures,
+        personal: toOverviewFigures(did, personalStats),
+      }}
+      initialScope={initialScope}
+      initialTrail={initialTrail}
+    />
+  );
 }
 
 // Identity and ID ------------------------------------------------------------
@@ -333,12 +513,12 @@ function IdentityView({ did, actor }: { did: string; actor: ActorDetail | null }
       <dl className="facts">
         {account.handle && (
           <div className="fact">
-            <dt>Handle</dt>
+            <dt>Username</dt>
             <dd>
               <CopyableId
                 value={account.handle}
                 displayValue={`@${account.handle}`}
-                label="Handle"
+                label="Username"
                 wrap
               />
             </dd>
@@ -357,69 +537,48 @@ function IdentityView({ did, actor }: { did: string; actor: ActorDetail | null }
 
 // Organizations --------------------------------------------------------------
 
-/** Your groups (organizations on CGS), as staging names them, with New group. */
+/** Your groups (organizations on CGS); clicking Your groups opens the full Groups page. */
 export function OrganizationsSection({
+  did,
   organizations,
-  pdsDomain,
 }: {
+  did: string;
   /** Or why they can't be shown: memberships unreadable, or the sign-in expired. */
   organizations: Organization[] | "unavailable" | "expired";
-  pdsDomain: string;
 }) {
   return (
-    <Section title="Your groups" action={<NewGroupDialog pdsDomain={pdsDomain} />}>
+    <Section title="Your organizations" titleHref={`${workspaceHref(did)}/groups`}>
       {organizations === "unavailable" || organizations === "expired" ? (
         <Text size="body-sm" tone="muted">
           {organizations === "expired"
-            ? "Sign in again to see your groups."
-            : "Your groups can't be loaded right now."}
+            ? "Sign in again to see your organizations."
+            : "Your organizations can't be loaded right now."}
         </Text>
       ) : organizations.length === 0 ? (
         <Text size="body-sm" tone="muted">
-          You don&apos;t belong to any group yet.
+          You don&apos;t belong to any organization yet.
         </Text>
       ) : (
-        <ul className="overview-rows divided">
-          {organizations.map((organization) => (
-            <li key={organization.did}>
-              <IdentityRow
-                {...identityOf(organization)}
-                href={actorHref(organization)}
-                secondary={[
-                  organization.roleLabel,
-                  organization.handle && `@${organization.handle}`,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              />
-            </li>
-          ))}
-        </ul>
+        <OverviewOrganizationsList organizations={organizations} />
       )}
     </Section>
   );
 }
 
-/** Members of an organization workspace, with CGS team management for admins & owners. */
+/** Members of an organization workspace; clicking Members opens the full management page. */
 export function GroupMembersSection({
   groupDid,
-  callerDid,
   members,
-  viewerRole,
 }: {
   groupDid: string;
-  callerDid?: string;
   members: GroupMemberRow[] | "unavailable" | "expired";
-  viewerRole: string | null;
 }) {
-  const isAdmin = viewerRole === "admin" || viewerRole === "owner";
-  const isOwner = viewerRole === "owner";
   return (
-    <Section title="Members" action={isAdmin ? <AddMemberDialog groupDid={groupDid} /> : undefined}>
+    <Section title="Members" titleHref={`${workspaceHref(groupDid)}/members`}>
       {members === "unavailable" || members === "expired" ? (
         <Text size="body-sm" tone="muted">
           {members === "expired"
-            ? "Sign in again to see this group's members."
+            ? "Sign in again to see this organization's members."
             : "Members can't be loaded right now."}
         </Text>
       ) : members.length === 0 ? (
@@ -428,39 +587,19 @@ export function GroupMembersSection({
         </Text>
       ) : (
         <ul className="overview-rows divided">
-          {members.map((member) => {
-            const isSelf = callerDid !== undefined && member.actor.did === callerDid;
-            const canRemove =
-              !isSelf &&
-              member.role !== "owner" &&
-              (isOwner || (isAdmin && member.role === "member"));
-            return (
-              <li key={member.actor.did} className="overview-row-dated">
-                <IdentityRow
-                  {...identityOf(member.actor)}
-                  href={actorHref(member.actor)}
-                  secondary={[member.roleLabel, member.actor.handle && `@${member.actor.handle}`]
-                    .filter(Boolean)
-                    .join(" · ")}
-                />
-                {member.role !== "owner" && (
-                  <MemberActions
-                    groupDid={groupDid}
-                    memberDid={member.actor.did}
-                    memberName={nameOf(member.actor)}
-                    role={member.role}
-                    canChangeRole={isOwner}
-                    canRemove={canRemove}
-                  />
-                )}
-              </li>
-            );
-          })}
+          {members.map((member) => (
+            <li key={member.actor.did}>
+              <IdentityRow
+                {...identityOf(member.actor)}
+                href={actorHref(member.actor)}
+                secondary={[member.roleLabel, member.actor.handle && `@${member.actor.handle}`]
+                  .filter(Boolean)
+                  .join(" · ")}
+              />
+            </li>
+          ))}
         </ul>
       )}
-      <Link href={groupSettingsHref(groupDid)} className="overview-see-all">
-        Group settings
-      </Link>
     </Section>
   );
 }

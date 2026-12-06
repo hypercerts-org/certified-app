@@ -9,7 +9,7 @@
 // for editing is here.
 import "server-only";
 
-import type { LexMap, l } from "@atproto/lex";
+import { type LexMap, type l, lexToJson } from "@atproto/lex";
 import * as activity from "@hypercerts-org/lexicon/org/hypercerts/claim/activity";
 import * as collection from "@hypercerts-org/lexicon/org/hypercerts/collection";
 import * as defs from "@hypercerts-org/lexicon/org/hypercerts/defs";
@@ -18,11 +18,14 @@ import { unstable_rethrow } from "next/navigation";
 import type { ActivityDraft } from "@/lib/hypercerts/activity-actions";
 import type { ProjectDraft } from "@/lib/hypercerts/project-actions";
 import { getPlace } from "@/lib/hypercerts/queries";
-import { imageUrl } from "@/lib/hypercerts/views";
 import type { ReadRepository } from "@/lib/hypercerts/repo-reads";
+import { imageUrl } from "@/lib/hypercerts/views";
 import { getHandle } from "@/lib/identity";
+import { asLinearDocument } from "@/lib/leaflet/guards";
+import type { LinearDocument } from "@/lib/leaflet/types";
 import type { LocationChoice } from "@/lib/location-choice";
 import { logError } from "@/lib/log";
+import { editableTextOf, richTextOf } from "@/lib/rich-text";
 
 const ACTIVITY = activity.main.$type;
 const COLLECTION = collection.main.$type;
@@ -202,13 +205,25 @@ function activityFields(value: LexMap) {
 
 /** The project's fields as the form holds them, and what it keeps as stored. */
 function projectFields(value: LexMap) {
-  const description = descriptionText(value.description);
+  const plainDescription = descriptionText(value.description);
+  const leafletDescription: LinearDocument | null =
+    plainDescription === null && value.description && typeof value.description === "object"
+      ? asLinearDocument(lexToJson(value.description))
+      : null;
+  const description: string | LinearDocument | null = plainDescription ?? leafletDescription;
   const items = Array.isArray(value.items) ? value.items : [];
   const activities = items
     .map((item) => (item as { itemIdentifier?: unknown }).itemIdentifier)
     .filter(isRef)
     .map((ref) => ref.uri)
     .filter((uri) => uri.includes(`/${ACTIVITY}/`));
+  const keptDescription = description === null;
+  const keptDescriptionPreview = keptDescription
+    ? (() => {
+        const rich = richTextOf(value.description);
+        return rich ? editableTextOf(rich) : null;
+      })()
+    : null;
   return {
     fields: {
       title: typeof value.title === "string" ? value.title : "",
@@ -217,7 +232,8 @@ function projectFields(value: LexMap) {
       activities,
     },
     location: isRef(value.location) ? value.location.uri : null,
-    keptDescription: description === null,
+    keptDescription,
+    keptDescriptionPreview,
   };
 }
 
@@ -276,12 +292,14 @@ export async function activityForEditing(repo: ReadRepository, rkey: string) {
 export async function projectForEditing(repo: ReadRepository, rkey: string) {
   const stored = await readProject(repo, rkey);
   if (!stored) return null;
-  const { fields, location, keptDescription } = projectFields(stored.value);
+  const { fields, location, keptDescription, keptDescriptionPreview } = projectFields(stored.value);
+  const avatar = imageUrl(repo.did, stored.value.avatar, "avatar");
   const picture = imageUrl(repo.did, stored.value.banner, "banner");
   const initial: ProjectDraft = {
     ...fields,
+    avatar: avatar ? { kept: avatar } : null,
     banner: picture ? { kept: picture } : null,
     location: await chosenPlace(location),
   };
-  return { uri: stored.uri, cid: stored.cid, initial, keptDescription };
+  return { uri: stored.uri, cid: stored.cid, initial, keptDescription, keptDescriptionPreview };
 }

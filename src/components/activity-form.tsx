@@ -7,7 +7,7 @@
 // (lib/activity-rules, lib/form-rules). The fields and the publish flow are
 // the ones the project form uses (record-form).
 
-import { Button, Field, Heading, Text } from "@hypercerts-org/ui-react";
+import { Button, Field, Heading, Select, Text } from "@hypercerts-org/ui-react";
 import { Plus, Trash2, UserPlus } from "lucide-react";
 import { ActorPicker } from "@/components/actor-picker";
 import { LocationField } from "@/components/location-picker";
@@ -43,7 +43,11 @@ const EMPTY: ActivityDraft = {
   contributors: [],
   image: null,
   location: null,
+  projectUri: "",
 };
+
+/** One of the account's projects, as the project selector lists it. */
+export type ProjectChoice = { uri: string; title: string };
 
 /** An existing activity to edit: its record, the version read, and its values. */
 export type ActivityEditing = {
@@ -63,8 +67,9 @@ const LABELS: Record<string, string> = {
   description: "Description",
   image: "Image",
   endDate: "Time period",
-  workScope: "Work scope",
+  workScope: "Work areas",
   location: "Location",
+  projectUri: "Project",
 };
 const labelOf = (name: string) =>
   LABELS[name] ?? (name.startsWith("contributors") ? "Contributors" : name);
@@ -81,6 +86,8 @@ export function ActivityForm({
   self,
   selfName,
   places,
+  projects,
+  initialProjectUri,
   cancelHref,
   editing,
 }: {
@@ -89,13 +96,17 @@ export function ActivityForm({
   selfName: string | null;
   /** The account's published places, to pick again. */
   places: SavedPlace[];
+  /** Existing projects owned by `repo` to optionally attach a new activity to. */
+  projects?: ProjectChoice[];
+  /** Project URI pre-selected when arriving from a project's "+ New activity" row. */
+  initialProjectUri?: string;
   cancelHref: string;
   editing?: ActivityEditing;
 }) {
   const kept = editing?.kept;
   const rkey = editing?.uri.split("/")[4] ?? "";
   const { form, formProps, failure } = useRecordForm({
-    defaultValues: editing?.initial ?? EMPTY,
+    defaultValues: editing?.initial ?? { ...EMPTY, projectUri: initialProjectUri ?? "" },
     publish: (values) =>
       editing
         ? updateActivity(repo, rkey, editing.cid, values, {
@@ -120,7 +131,10 @@ export function ActivityForm({
               validators={{ onDynamic: ({ value }) => titleProblem(value, checkField.title) }}
             >
               {(field) => (
-                <field.TextField label="Title" description={`At least ${TITLE_MIN} characters.`} />
+                <field.TextField
+                  label="Title (required)"
+                  description={`At least ${TITLE_MIN} characters.`}
+                />
               )}
             </form.AppField>
 
@@ -135,7 +149,7 @@ export function ActivityForm({
             >
               {(field) => (
                 <field.TextField
-                  label="Short description"
+                  label="Short description (required)"
                   description="What was done, in two or three sentences."
                   rows={3}
                   limit={summaryLimit}
@@ -156,7 +170,7 @@ export function ActivityForm({
               >
                 {(field) => (
                   <field.TextField
-                    label="Description (optional)"
+                    label="Description"
                     description="The full story: goals, how it went, what came of it."
                     rows={10}
                   />
@@ -172,8 +186,9 @@ export function ActivityForm({
                       Contributors
                     </Heading>
                     <Text tone="muted">
-                      Who did the work: an account by its handle (such as alice.bsky.social), or
-                      anyone by name. Role and share are optional.
+                      Who did the work: an account by its username (such as alice.bsky.social), or
+                      anyone by name. Role and share (optional relative weight, e.g. 1 or 0.5) are
+                      optional.
                     </Text>
                   </div>
                   {list.state.value.length > 0 && (
@@ -204,7 +219,7 @@ export function ActivityForm({
                                       value={field.state.value}
                                       onChange={(next) => field.handleChange(next)}
                                       onBlur={field.handleBlur}
-                                      placeholder="@handle or full name"
+                                      placeholder="@username or full name"
                                     />
                                   )}
                                 </Field>
@@ -232,6 +247,7 @@ export function ActivityForm({
                             {(field) => (
                               <field.TextField
                                 label="Share"
+                                placeholder="e.g. 1"
                                 inputMode="decimal"
                                 className="contributor-share"
                               />
@@ -285,11 +301,42 @@ export function ActivityForm({
           </div>
 
           <aside className="record-form-details" aria-label="Details">
+            {!editing && projects && projects.length > 0 && (
+              <form.AppField name="projectUri">
+                {(field) => {
+                  const err = field.state.meta.errors.find(Boolean) as string | undefined;
+                  return (
+                    <Field
+                      label="Project"
+                      description="Add this activity to one of your projects right away."
+                      error={err}
+                    >
+                      {(wiring) => (
+                        <Select
+                          {...wiring}
+                          value={field.state.value ?? ""}
+                          onChange={(event) => field.handleChange(event.currentTarget.value)}
+                          onBlur={field.handleBlur}
+                        >
+                          <option value="">None (standalone activity)</option>
+                          {projects.map((project) => (
+                            <option key={project.uri} value={project.uri}>
+                              {project.title}
+                            </option>
+                          ))}
+                        </Select>
+                      )}
+                    </Field>
+                  );
+                }}
+              </form.AppField>
+            )}
+
             <form.AppField
               name="image"
               validators={{ onDynamic: ({ value }) => imageProblem(value, imageLimits) }}
             >
-              {(field) => <field.ImageField label="Image (optional)" limits={imageLimits} />}
+              {(field) => <field.ImageField label="Image" limits={imageLimits} />}
             </form.AppField>
 
             <form.AppField
@@ -298,7 +345,7 @@ export function ActivityForm({
             >
               {(field) => (
                 <LocationField
-                  label="Location (optional)"
+                  label="Location"
                   value={field.state.value}
                   onChange={(next) => field.handleChange(next)}
                   saved={places}
@@ -313,7 +360,7 @@ export function ActivityForm({
             </form.AppField>
 
             <fieldset className="record-form-period">
-              <legend className="record-form-legend">Time period (optional)</legend>
+              <legend className="record-form-legend">Time period</legend>
               <form.AppField name="startDate">
                 {(field) => <field.DateField label="Start" />}
               </form.AppField>
@@ -332,8 +379,8 @@ export function ActivityForm({
             </fieldset>
 
             {kept?.workScope ? (
-              <KeptField label="Work scope">
-                Written as an expression, so it can't be changed here. It stays as it is.
+              <KeptField label="Work areas">
+                Written in another app's format, so it can't be changed here. It stays as it is.
               </KeptField>
             ) : (
               <form.AppField
@@ -344,8 +391,8 @@ export function ActivityForm({
               >
                 {(field) => (
                   <field.TextField
-                    label="Work scope (optional)"
-                    description="The kinds of work, such as reforestation or code review."
+                    label="Work areas"
+                    description="Topics or kinds of work, such as reforestation or code review."
                   />
                 )}
               </form.AppField>

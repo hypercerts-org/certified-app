@@ -419,11 +419,6 @@ async function ownActivities(did: string): Promise<{ items: ActivityCard[]; more
   );
 }
 
-/** An account's own activities (newest first), without projects or foreign activities. */
-export async function listOwnActivities(did: string): Promise<ActivityCard[]> {
-  return (await ownActivities(did)).items;
-}
-
 async function ownProjects(did: string): Promise<{ items: ProjectCard[]; more: boolean }> {
   "use cache";
   publicData(tags.projects(did));

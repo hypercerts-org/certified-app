@@ -1,9 +1,8 @@
 import type { l } from "@atproto/lex";
-import { Button } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
-import { type ProfileTab, ProfileTabs, ProfileTabsSkeleton } from "@/components/route-tabs";
+import { type ProfileTab, ProfileTabs } from "@/components/route-tabs";
 import {
   groupSettingsLayoutAccess,
   loadGroupIdentity,
@@ -14,13 +13,13 @@ import {
 } from "@/components/settings/settings-access";
 import { SettingsHashRedirect } from "@/components/settings/settings-hash-redirect";
 import { SettingsHeader, SettingsHeaderSkeleton } from "@/components/settings/settings-header";
-import { actorHref, workspaceHref } from "@/lib/routes";
+import { workspaceHref } from "@/lib/routes";
 import { signInHref } from "@/lib/validate";
 
 export const ensureStatic = "shell";
 
 export const metadata: Metadata = {
-  title: { default: "Group settings", template: "%s · Group settings | Certified" },
+  title: { default: "Organization settings", template: "%s · Organization settings | Certified" },
   robots: { index: false },
 };
 
@@ -35,19 +34,9 @@ async function GroupSettingsHeader({ groupDid, role }: { groupDid: l.DidString; 
   };
   return (
     <SettingsHeader
-      title="Group settings"
+      title="Organization settings"
       actor={avatarActor}
-      note={ROLE_PHRASE[role] ?? "You belong to this group."}
-      actions={
-        <>
-          <Button href={actorHref({ did: groupDid, handle })} variant="secondary" size="sm">
-            View profile
-          </Button>
-          <Button href={workspaceHref(groupDid)} variant="secondary" size="sm">
-            Open workspace
-          </Button>
-        </>
-      }
+      note={ROLE_PHRASE[role] ?? "You belong to this organization."}
     />
   );
 }
@@ -72,20 +61,14 @@ async function GroupSettingsGate({
     return <SettingsAccessFallback kind={access.status} path={base} groupDid={groupDid} />;
   }
 
-  const canEditProfile = access.isAdmin || access.isSelfOwned;
-
   const tabs: ProfileTab[] = [
     { label: "Account", href: base },
-    ...(canEditProfile ? [{ label: "Profile", href: `${base}/profile` }] : []),
-    { label: "Bluesky sync", href: `${base}/bluesky-sync` },
-    { label: "Activity log", href: `${base}/activity` },
     ...(access.isSelfOwned ? [{ label: "Appearance", href: `${base}/appearance` }] : []),
   ];
 
   const legacyHashes: Record<string, string> = {
-    ...(canEditProfile ? { profile: `${base}/profile` } : {}),
-    "social-graph": `${base}/bluesky-sync`,
-    activity: `${base}/activity`,
+    profile: `${workspaceHref(groupDid)}/profile`,
+    activity: `${workspaceHref(groupDid)}/members/activity`,
     ...(access.isSelfOwned
       ? { appearance: `${base}/appearance`, theme: `${base}/appearance` }
       : {}),
@@ -93,11 +76,11 @@ async function GroupSettingsGate({
 
   return (
     <div className="page">
-      <Suspense fallback={<SettingsHeaderSkeleton title="Group settings" />}>
+      <Suspense fallback={<SettingsHeaderSkeleton title="Organization settings" />}>
         <GroupSettingsHeader groupDid={groupDid} role={access.role} />
       </Suspense>
       <SettingsHashRedirect routes={legacyHashes} />
-      <ProfileTabs label="Group settings sections" tabs={tabs} />
+      {tabs.length > 1 && <ProfileTabs label="Organization settings sections" tabs={tabs} />}
       {children}
     </div>
   );
@@ -106,8 +89,7 @@ async function GroupSettingsGate({
 function GroupSettingsShell() {
   return (
     <div className="page">
-      <SettingsHeaderSkeleton title="Group settings" />
-      <ProfileTabsSkeleton labels={["Account", "Profile", "Bluesky sync", "Activity log"]} />
+      <SettingsHeaderSkeleton title="Organization settings" />
       <SettingsRowsSkeleton rows={4} />
     </div>
   );

@@ -15,6 +15,7 @@ async function Followers({ params }: { params: Promise<{ actor: string }> }) {
       initial={await listFollows(did, "followers")}
       target={{ kind: "followers", actor: did }}
       empty="No followers yet"
+      variant="table"
     />
   );
 }

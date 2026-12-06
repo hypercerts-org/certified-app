@@ -4,17 +4,17 @@
 // render in the browser, for "Load more" and the workspace's selection.
 
 import { Avatar, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Award } from "lucide-react";
 import type { ReactNode } from "react";
 import { ActorHandle, ActorName, avatarOf, identityOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
 import { IntentLink } from "@/components/intent-link";
 import { ActivityRow, ProjectRow } from "@/components/records";
 import type { ListItem } from "@/lib/hypercerts/views";
-import { actorHref } from "@/lib/routes";
+import { actorHref, badgeHref } from "@/lib/routes";
 
 /** One item's content (no row of its own: the caller adds the row and a checkbox). */
-export function ListItemContent({ item }: { item: ListItem }) {
+function ListItemContent({ item, ownerDid }: { item: ListItem; ownerDid?: string }) {
   switch (item.kind) {
     case "account":
       return (
@@ -55,6 +55,21 @@ export function ListItemContent({ item }: { item: ListItem }) {
         />
       );
     case "endorsement":
+      // Own endorsements on the list owner's list don't need to repeat `owner →` on every row.
+      if (ownerDid && item.issuer.did === ownerDid && item.subject) {
+        return (
+          <IntentLink href={actorHref(item.subject)} className="list-item-main">
+            <Avatar {...avatarOf(item.subject)} />
+            <span className="list-item-text">
+              <ActorName actor={item.subject} className="list-item-title" />
+              <span className="list-item-meta">
+                <ActorHandle actor={item.subject} />
+                {item.date && ` · ${item.date}`}
+              </span>
+            </span>
+          </IntentLink>
+        );
+      }
       return (
         <span className="list-item-main list-item-endorsement">
           <IdentityLink
@@ -75,6 +90,48 @@ export function ListItemContent({ item }: { item: ListItem }) {
           {item.date && <span className="list-item-meta">{item.date}</span>}
         </span>
       );
+    case "badge":
+      return (
+        <div className="list-item-main">
+          <span className="badge-icon">
+            {item.badge.iconUrl ? (
+              // biome-ignore lint/performance/noImgElement: Bluesky's CDN, already sized
+              <img src={item.badge.iconUrl} alt="" loading="lazy" />
+            ) : (
+              <Award size={20} strokeWidth={1.5} aria-hidden />
+            )}
+          </span>
+          <span className="list-item-text">
+            <IntentLink href={badgeHref(item.badge)} className="list-item-title">
+              <span dir="auto">{item.badge.title}</span>
+            </IntentLink>
+            <span className="list-item-meta list-item-endorsement">
+              <IdentityLink
+                {...identityOf(item.badge.issuer)}
+                href={actorHref(item.badge.issuer)}
+                className="list-item-who"
+              />
+              {item.recipient && (
+                <>
+                  <ArrowRight size={14} aria-label="awarded to" />
+                  {item.recipient.kind === "account" ? (
+                    <IdentityLink
+                      {...identityOf(item.recipient.actor)}
+                      href={actorHref(item.recipient.actor)}
+                      className="list-item-who"
+                    />
+                  ) : (
+                    <IntentLink href={item.recipient.href} className="list-item-who">
+                      {item.recipient.title}
+                    </IntentLink>
+                  )}
+                </>
+              )}
+              {item.badge.awarded && <span>· {item.badge.awarded}</span>}
+            </span>
+          </span>
+        </div>
+      );
     case "missing":
       return (
         <Text as="span" size="body-sm" tone="muted">
@@ -87,9 +144,11 @@ export function ListItemContent({ item }: { item: ListItem }) {
 /** Items as rows; `start` adds something before each (the workspace's checkbox). */
 export function ListItemRows({
   items,
+  ownerDid,
   start,
 }: {
   items: ListItem[];
+  ownerDid?: string;
   start?: (item: ListItem) => ReactNode;
 }) {
   return (
@@ -97,7 +156,7 @@ export function ListItemRows({
       {items.map((item) => (
         <li key={item.uri} className="list-item">
           {start?.(item)}
-          <ListItemContent item={item} />
+          <ListItemContent item={item} ownerDid={ownerDid} />
         </li>
       ))}
     </ul>

@@ -41,8 +41,16 @@ export async function ProfileSettingsLoader({
     const [profile, organization, savedLocations, place, handle] = await Promise.all([
       getProfileDetails(repository),
       getOrganizationDetails(repository),
-      listSavedPlaces(repo).catch(() => []),
-      getActorPlace(repo).catch(() => null),
+      listSavedPlaces(repo).catch((err) => {
+        unstable_rethrow(err);
+        logError("[settings/profile] saved places lookup failed", err, { repo });
+        return [];
+      }),
+      getActorPlace(repo).catch((err) => {
+        unstable_rethrow(err);
+        logError("[settings/profile] actor place lookup failed", err, { repo });
+        return null;
+      }),
       handlePromise,
     ]);
 
@@ -56,6 +64,7 @@ export async function ProfileSettingsLoader({
           initialOrganization={organization}
           savedLocations={savedLocations}
           initialLocationName={place?.short ?? null}
+          initialLocationPoint={place?.point ?? null}
         />
       </SettingsSection>
     );

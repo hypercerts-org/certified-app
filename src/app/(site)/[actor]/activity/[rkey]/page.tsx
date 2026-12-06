@@ -37,7 +37,6 @@ async function Overview({ params }: Pick<PageProps<"/[actor]/activity/[rkey]">, 
           owner={activity.author}
           href={base}
           noun="activity"
-          title={activity.title}
           emptyless={Boolean(text)}
         />
       </Suspense>

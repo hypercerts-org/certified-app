@@ -1,10 +1,19 @@
 "use client";
 
-import { Badge, ErrorMessage, Field, Input, Text, Textarea } from "@hypercerts-org/ui-react";
+import {
+  CharacterCount,
+  ErrorMessage,
+  Field,
+  Input,
+  Text,
+  Textarea,
+} from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ChangeEvent, type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ImageCropDialog } from "@/components/image-crop-dialog";
 import { saveProfileMedia } from "@/lib/hypercerts/profile-actions";
+import { type ImageCropPresetId, MAX_RAW_CROP_BYTES } from "@/lib/image-crop";
 import { queryKeys } from "@/lib/query-keys";
 import { SettingsAction, SettingsFormActions, SettingsRow } from "./settings-frame";
 
@@ -17,17 +26,6 @@ export function NotSet({ label = "Not set" }: { label?: string }) {
       {label}
     </Text>
   );
-}
-
-export function parseTags(raw: string): string[] {
-  return [
-    ...new Set(
-      raw
-        .split(/[,\s]+/)
-        .map((s) => s.trim())
-        .filter(Boolean),
-    ),
-  ];
 }
 
 /** Inline-editable settings row with Edit/Cancel toggle and Save/Cancel form footer. */
@@ -98,6 +96,7 @@ export function TextSettingsRow({
   type,
   placeholder,
   maxLength,
+  characterLimit,
   rows,
   editing,
   saving,
@@ -117,6 +116,7 @@ export function TextSettingsRow({
   type?: "text" | "email" | "url";
   placeholder?: string;
   maxLength?: number;
+  characterLimit?: number;
   rows?: number;
   editing: boolean;
   saving: boolean;
@@ -141,28 +141,33 @@ export function TextSettingsRow({
       onSubmit={onSubmit}
       editor={
         <Field label={fieldLabel} description={fieldDescription} error={error ?? undefined}>
-          {(field) =>
-            rows ? (
-              <Textarea
-                {...field}
-                value={draft}
-                onChange={(e) => onDraftChange(e.currentTarget.value)}
-                rows={rows}
-                placeholder={placeholder}
-                autoFocus
-              />
-            ) : (
-              <Input
-                {...field}
-                type={type}
-                value={draft}
-                onChange={(e) => onDraftChange(e.currentTarget.value)}
-                maxLength={maxLength}
-                placeholder={placeholder}
-                autoFocus
-              />
-            )
-          }
+          {(field) => (
+            <>
+              {rows ? (
+                <Textarea
+                  {...field}
+                  value={draft}
+                  onChange={(e) => onDraftChange(e.currentTarget.value)}
+                  rows={rows}
+                  placeholder={placeholder}
+                  autoFocus
+                />
+              ) : (
+                <Input
+                  {...field}
+                  type={type}
+                  value={draft}
+                  onChange={(e) => onDraftChange(e.currentTarget.value)}
+                  maxLength={maxLength}
+                  placeholder={placeholder}
+                  autoFocus
+                />
+              )}
+              {characterLimit !== undefined && (
+                <CharacterCount value={draft} max={characterLimit} />
+              )}
+            </>
+          )}
         </Field>
       }
     >
@@ -171,87 +176,11 @@ export function TextSettingsRow({
   );
 }
 
-/** Shared BCP-47 languages row used in both Profile and Organization settings. */
-export function LanguagesSettingsRow({
-  label,
-  description,
-  langs,
-  editing,
-  saving,
-  draft,
-  error,
-  onDraftChange,
-  onEdit,
-  onCancel,
-  onError,
-  onSave,
-}: {
-  label: string;
-  description: string;
-  langs: string[];
-  editing: boolean;
-  saving: boolean;
-  draft: string;
-  error: string | null;
-  onDraftChange: (value: string) => void;
-  onEdit: () => void;
-  onCancel: () => void;
-  onError: (message: string) => void;
-  onSave: (tags: string[]) => void;
-}) {
-  return (
-    <EditableSettingsRow
-      label={label}
-      description={description}
-      editing={editing}
-      saving={saving}
-      onEdit={onEdit}
-      onCancel={onCancel}
-      onSubmit={() => {
-        const tags = parseTags(draft);
-        if (tags.length > 3) {
-          onError("Choose at most 3 language codes.");
-          return;
-        }
-        onSave(tags);
-      }}
-      editor={
-        <Field
-          label="Language codes"
-          description="Separate codes with commas (up to 3)."
-          error={error ?? undefined}
-        >
-          {(field) => (
-            <Input
-              {...field}
-              value={draft}
-              onChange={(e) => onDraftChange(e.currentTarget.value)}
-              placeholder="en, es, fr"
-              autoFocus
-            />
-          )}
-        </Field>
-      }
-    >
-      {langs.length > 0 ? (
-        <div className="settings-tag-list">
-          {langs.map((tag) => (
-            <Badge key={tag} variant="neutral">
-              {tag}
-            </Badge>
-          ))}
-        </div>
-      ) : (
-        <NotSet />
-      )}
-    </EditableSettingsRow>
-  );
-}
-
 /** Upload / delete row for profile `avatar`, `banner`, or organization `logo`. */
 export function ProfileMediaRow({
   repo,
   slot,
+  cropPreset,
   expectedCid,
   label,
   description,
@@ -265,6 +194,7 @@ export function ProfileMediaRow({
 }: {
   repo: string;
   slot: "avatar" | "banner" | "logo";
+  cropPreset?: ImageCropPresetId;
   expectedCid: string | null;
   label: string;
   description: string;
@@ -280,6 +210,7 @@ export function ProfileMediaRow({
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [cropFile, setCropFile] = useState<File | null>(null);
 
   const submitMedia = async (file: File | null) => {
     setBusy(file ? "upload" : "remove");
@@ -308,17 +239,28 @@ export function ProfileMediaRow({
     }
   };
 
-  const handleUpload = async (event: ChangeEvent<HTMLInputElement>) => {
+  const handleUpload = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
 
-    const maxSize = slot === "banner" ? MAX_LARGE_IMAGE : MAX_SMALL_IMAGE;
-    if (file.size > maxSize) {
-      setError(`Image must be under ${maxSize === MAX_LARGE_IMAGE ? "10 MB" : "5 MB"}.`);
+    if (file.size > MAX_RAW_CROP_BYTES) {
+      setError("Image is too large to process (max 50 MB).");
       return;
     }
-    await submitMedia(file);
+    setError(null);
+    setCropFile(file);
+  };
+
+  const handleConfirmCrop = async (cropped: File) => {
+    const maxSize = slot === "banner" ? MAX_LARGE_IMAGE : MAX_SMALL_IMAGE;
+    if (cropped.size > maxSize) {
+      setError(`Image must be under ${maxSize === MAX_LARGE_IMAGE ? "10 MB" : "5 MB"}.`);
+      setCropFile(null);
+      return;
+    }
+    setCropFile(null);
+    await submitMedia(cropped);
   };
 
   const handleRemove = () => submitMedia(null);
@@ -353,10 +295,17 @@ export function ProfileMediaRow({
         accept="image/jpeg,image/png,image/webp"
         className="visually-hidden"
         aria-label={ariaLabel}
-        onChange={(e) => void handleUpload(e)}
+        onChange={handleUpload}
       />
       {children}
       {error && <ErrorMessage live>{error}</ErrorMessage>}
+      <ImageCropDialog
+        file={cropFile}
+        preset={cropPreset ?? slot}
+        confirmLabel="Upload"
+        onCancel={() => setCropFile(null)}
+        onConfirm={handleConfirmCrop}
+      />
     </SettingsRow>
   );
 }

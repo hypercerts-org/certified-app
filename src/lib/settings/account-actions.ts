@@ -50,7 +50,7 @@ async function expireHandleTags(did: string, handle: string) {
 /** Updates the signed-in account's handle (subdomain or verified custom domain). */
 export async function updateOwnHandle(rawHandle: string): Promise<SimpleResult> {
   const handle = cleanHandle(rawHandle);
-  if (!handle) return { ok: false, message: "Enter a valid handle or domain name." };
+  if (!handle) return { ok: false, message: "Enter a valid username or domain name." };
   try {
     const session = await getOAuthSession();
     if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
@@ -63,13 +63,13 @@ export async function updateOwnHandle(rawHandle: string): Promise<SimpleResult> 
       if (res.status >= 500) return { ok: false, message: UNKNOWN_OUTCOME };
       const pdsMessage = await readPdsError(
         res,
-        "Couldn't update your handle. Check that it's available or that the DNS record has propagated.",
+        "Couldn't update your username. Check that it's available or that the DNS record has propagated.",
       );
       if (/missing required scope/i.test(pdsMessage)) {
         return {
           ok: false,
           message:
-            "Your current sign-in doesn't have permission to change your handle. Sign out and sign back in, then try again.",
+            "Your current sign-in doesn't have permission to change your username. Sign out and sign back in, then try again.",
         };
       }
       return { ok: false, message: pdsMessage };
@@ -91,7 +91,7 @@ export async function updateGroupAccountHandle(
   rawHandle: string,
 ): Promise<SimpleResult> {
   const handle = cleanHandle(rawHandle);
-  if (!handle) return { ok: false, message: "Enter a valid handle or domain name." };
+  if (!handle) return { ok: false, message: "Enter a valid username or domain name." };
   return runWithScope(
     { kind: "group", groupDid },
     "updateGroupAccountHandle",
@@ -100,7 +100,7 @@ export async function updateGroupAccountHandle(
       const r = await callElevated(
         scope,
         "com.atproto.identity.updateHandle",
-        "Couldn't update the group's handle.",
+        "Couldn't update the group's username.",
         { method: "POST", body: { handle } },
       );
       if (!r.ok) return r;

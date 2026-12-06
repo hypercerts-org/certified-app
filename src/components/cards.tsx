@@ -49,9 +49,11 @@ export function ProjectCardView({
           {project.title}
         </IntentLink>
       </Heading>
-      <Text size="body-sm" tone="muted" className="clamp" dir="auto">
-        {project.summary ?? projectMeta(project)}
-      </Text>
+      {(project.summary ?? projectMeta(project)) && (
+        <Text size="body-sm" tone="muted" className="clamp" dir="auto">
+          {project.summary ?? projectMeta(project)}
+        </Text>
+      )}
       {footer}
     </li>
   );

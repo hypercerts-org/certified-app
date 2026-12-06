@@ -1,14 +1,15 @@
 import { Text } from "@hypercerts-org/ui-react";
-import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { IntentLink } from "@/components/intent-link";
+import { BackLink } from "@/components/back-link";
 import { AddItemsDialog, DeleteListDialog, EditListDialog } from "@/components/list-dialogs";
 import { ListItemsSkeleton } from "@/components/list-items";
 import { ManageListItems } from "@/components/manage-list-items";
 import { PageTitle } from "@/components/page-title";
+import { PendingSync } from "@/components/pending-sync";
 import { workspaceDid } from "@/components/workspace-access";
+import { findPendingList, mergePendingListDetail } from "@/lib/hypercerts/pending-writes";
 import { getList, getListItems } from "@/lib/hypercerts/queries";
 import { LIST_KINDS } from "@/lib/lists";
 import { workspaceHref } from "@/lib/routes";
@@ -35,49 +36,62 @@ async function Content({ params }: { params: Promise<{ actor: string; rkey: stri
   if (!isRkey(rkey)) notFound();
   const did = await workspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
-  const list = await getList(did, rkey);
-  if (!list) notFound();
-  const first = await getListItems(list);
+  const fetched = await getList(did, rkey);
+  let baseList = fetched;
+  let createdPending = false;
+  if (!baseList) {
+    const match = await findPendingList(did, rkey);
+    if (!match) notFound();
+    baseList = { ...match, description: match.summary, itemUris: [] };
+    createdPending = true;
+  }
+  const first = createdPending ? { items: [], cursor: null } : await getListItems(baseList);
+  const merged = await mergePendingListDetail(baseList, first.items);
+  const list = merged.list;
   const kind = LIST_KINDS.find((k) => k.label === list.kind) ?? LIST_KINDS[0];
   return (
     <div className="manage-list">
-      <div className="list-head">
-        <IntentLink
-          href={`${workspaceHref(did)}/lists`}
-          className="list-back"
-          aria-label="All lists"
-        >
-          <ArrowLeft size={18} aria-hidden />
-        </IntentLink>
-        <PageTitle className="workspace-title">
-          <span dir="auto">{list.title}</span>
-        </PageTitle>
+      <PendingSync
+        active={createdPending || merged.hasPending}
+        repo={did}
+        bucket="listItems"
+        listUri={list.uri}
+      />
+      <BackLink fallbackHref={`${workspaceHref(did)}/lists`} />
+      <div className="work-page-head">
+        <div>
+          <PageTitle className="workspace-title">
+            <span dir="auto">{list.title}</span>
+          </PageTitle>
+          <Text tone="muted">
+            {/* An empty list's "No items yet" below says it; no "0 items" here. */}
+            {kind.label} list
+            {list.itemCount > 0 &&
+              ` · ${list.itemCount === 1 ? "1 item" : `${list.itemCount} items`}`}
+          </Text>
+        </div>
+        <div className="manage-list-actions">
+          <AddItemsDialog repo={did} rkey={rkey} noun={kind.noun} />
+          <EditListDialog
+            repo={did}
+            rkey={rkey}
+            title={list.title}
+            description={list.description ?? list.summary ?? ""}
+          />
+          <DeleteListDialog repo={did} rkey={rkey} title={list.title} itemCount={list.itemCount} />
+        </div>
       </div>
-      <Text tone="muted">
-        {/* An empty list's "No items yet" below says it; no "0 items" here. */}
-        {kind.label} list
-        {list.itemCount > 0 && ` · ${list.itemCount === 1 ? "1 item" : `${list.itemCount} items`}`}
-      </Text>
       {(list.description ?? list.summary) && (
         <Text className="prewrap" dir="auto">
           {list.description ?? list.summary}
         </Text>
       )}
-      <div className="manage-list-actions">
-        <AddItemsDialog repo={did} rkey={rkey} noun={kind.noun} />
-        <EditListDialog
-          repo={did}
-          rkey={rkey}
-          title={list.title}
-          description={list.description ?? list.summary ?? ""}
-        />
-        <DeleteListDialog repo={did} rkey={rkey} title={list.title} itemCount={list.itemCount} />
-      </div>
       <ManageListItems
         repo={did}
         rkey={rkey}
         list={list.uri}
-        initial={first}
+        kind={list.kind}
+        initial={{ items: merged.items, cursor: first.cursor }}
         revision={listRevision(list.itemUris)}
       />
     </div>

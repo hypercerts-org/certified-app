@@ -1,12 +1,12 @@
 import { CopyableId, Text } from "@hypercerts-org/ui-react";
 import { Suspense } from "react";
+import { BlueskySyncSection } from "@/components/settings/bluesky-sync-section";
 import { EmailRow } from "@/components/settings/email-row";
 import {
   GroupAccountManager,
   GroupPasswordResetRow,
 } from "@/components/settings/group-account-controls";
 import {
-  GroupMembersGroup,
   GroupOwnershipGroup,
   GroupStatusGroup,
 } from "@/components/settings/group-settings-sections";
@@ -32,17 +32,13 @@ async function GroupAccountSettings({ params }: { params: Promise<{ actor: strin
   ]);
 
   const handle = ownDetails?.handle ?? groupHandle;
-  const description =
-    isSelfOwned || isAdmin
-      ? "This group's permanent ID, handle, sign-in email, and password."
-      : "This group's permanent ID and handle.";
 
   return (
     <SettingsSection>
-      <SettingsGroup title="Account" description={description}>
+      <SettingsGroup>
         <SettingsRow
           label="Permanent ID"
-          description="This group's DID. Unlike its handle, it never changes."
+          description="This organization's permanent identifier. Unlike its username, it never changes."
         >
           <CopyableId value={groupDid} label="Permanent ID" wrap />
         </SettingsRow>
@@ -53,7 +49,7 @@ async function GroupAccountSettings({ params }: { params: Promise<{ actor: strin
               did={groupDid}
               initialHandle={handle}
               pdsDomain={pdsDomain}
-              description="The @handle people use to find this group on Certified."
+              description="The @username people use to find this organization on Certified."
             />
             <EmailRow
               initialEmail={ownDetails?.email ?? null}
@@ -62,7 +58,7 @@ async function GroupAccountSettings({ params }: { params: Promise<{ actor: strin
             />
             <PasswordResetRow
               email={ownDetails?.email ?? null}
-              description="Lets you sign in to other AT Protocol apps with this handle."
+              description="Lets you sign in with this Certified account on connected apps and Bluesky."
             />
           </>
         ) : isAdmin ? (
@@ -72,18 +68,24 @@ async function GroupAccountSettings({ params }: { params: Promise<{ actor: strin
           </>
         ) : (
           <SettingsRow
-            label="Handle"
-            description="The @handle people use to find this group on Certified. Only admins and the owner can change it."
+            label="Username"
+            description="The @username people use to find this organization on Certified. Only admins and the owner can change it."
           >
             {handle ? (
-              <CopyableId value={handle} displayValue={`@${handle}`} label="Handle" wrap />
+              <CopyableId value={handle} displayValue={`@${handle}`} label="Username" wrap />
             ) : (
               <Text size="body-sm" tone="muted">
-                No handle verified
+                No username set
               </Text>
             )}
           </SettingsRow>
         )}
+
+        <BlueskySyncSection
+          repoDid={groupDid}
+          allowExport={isSelfOwned}
+          description="This organization's follows on Certified and on Bluesky are kept apart. You can sync them here."
+        />
 
         {isSelfOwned && (
           <SettingsRow
@@ -99,9 +101,6 @@ async function GroupAccountSettings({ params }: { params: Promise<{ actor: strin
       </SettingsGroup>
 
       {/* Each streams in on its own, under the account's rows. */}
-      <Suspense fallback={<SettingsRowsSkeleton rows={3} />}>
-        <GroupMembersGroup access={access} />
-      </Suspense>
       <Suspense fallback={null}>
         <GroupOwnershipGroup access={access} />
       </Suspense>

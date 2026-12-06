@@ -5,16 +5,8 @@
 // on Accounts, All, People or Organizations. All of it lives in the address
 // (see lib/explore-state).
 
-import {
-  Button,
-  LoadingSpinner,
-  Menu,
-  MenuContent,
-  MenuItem,
-  MenuTrigger,
-  SearchInput,
-} from "@hypercerts-org/ui-react";
-import { ArrowDownUp, Check, LayoutGrid, List } from "lucide-react";
+import { LoadingSpinner, SearchInput } from "@hypercerts-org/ui-react";
+import { LayoutGrid, List } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTransition } from "react";
@@ -30,7 +22,6 @@ import {
 
 const TABS: { kind: ExploreKind | "all"; label: string }[] = [
   { kind: "all", label: "All" },
-  { kind: "activities", label: "Activities" },
   { kind: "projects", label: "Projects" },
   { kind: "accounts", label: "Accounts" },
 ];
@@ -74,11 +65,6 @@ const PLACEHOLDER: Record<ExploreKind | "all", string> = {
   accounts: "Search accounts",
 };
 
-const SORTS = [
-  { value: "newest", label: "Newest first" },
-  { value: "oldest", label: "Oldest first" },
-] as const;
-
 const ACCOUNT_TYPES = [
   { value: "all", label: "All" },
   { value: "people", label: "People" },
@@ -114,55 +100,27 @@ export function ExploreToolbar({ kind }: { kind: ExploreKind | "all" }) {
         {pending && <LoadingSpinner size={16} label="Updating results" />}
         {kind !== "all" && (
           <div className="explore-actions">
-            <div className="explore-views">
-              <Button
-                variant="secondary"
-                size="icon"
-                aria-label="List view"
-                pressed={state.view === "list"}
-                onClick={() => setView("list")}
-              >
-                <List size={16} aria-hidden />
-              </Button>
-              <Button
-                variant="secondary"
-                size="icon"
-                aria-label="Gallery view"
-                pressed={state.view === "gallery"}
+            {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
+            <div className="work-filter-switch work-view-switch" role="group" aria-label="View">
+              <button
+                type="button"
+                aria-pressed={state.view === "gallery"}
+                className="work-filter-option work-view-option"
                 onClick={() => setView("gallery")}
               >
-                <LayoutGrid size={16} aria-hidden />
-              </Button>
+                <LayoutGrid size={15} aria-hidden />
+                Gallery
+              </button>
+              <button
+                type="button"
+                aria-pressed={state.view === "list"}
+                className="work-filter-option work-view-option"
+                onClick={() => setView("list")}
+              >
+                <List size={15} aria-hidden />
+                List
+              </button>
             </div>
-            <Menu>
-              <MenuTrigger asChild>
-                <Button variant="secondary" size="icon" aria-label="Sort">
-                  <ArrowDownUp size={16} aria-hidden />
-                </Button>
-              </MenuTrigger>
-              <MenuContent label="Sort" align="end">
-                {SORTS.map((sort) => (
-                  <MenuItem
-                    key={sort.value}
-                    role="menuitemradio"
-                    aria-checked={state.sort === sort.value}
-                    onClick={() => go({ sort: sort.value })}
-                  >
-                    <Check
-                      size={16}
-                      aria-hidden
-                      className="explore-check"
-                      data-on={state.sort === sort.value || undefined}
-                    />
-                    {sort.label}
-                  </MenuItem>
-                ))}
-                <MenuItem disabled={state.sort === "newest"} onClick={() => go({ sort: "newest" })}>
-                  <Check size={16} aria-hidden className="explore-check" />
-                  Reset to default
-                </MenuItem>
-              </MenuContent>
-            </Menu>
           </div>
         )}
       </div>

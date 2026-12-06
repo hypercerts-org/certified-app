@@ -1,17 +1,21 @@
-// Workspace → Badges, in three tabs: Received (badges others awarded the
-// account, awaiting its response first, each with Accept/Reject), Awarded
-// (the badges it gave, and what each recipient answered), and Your badges
-// (the badges it created, each with an Award action). Plain endorsements are
-// in Endorsements, not here.
+// Workspace → Badges, in two tabs: Received (badges others awarded the
+// account, awaiting its response first, each with Accept/Reject) and Awarded
+// (the badges it created or gave, grouped by badge with Award + reaction
+// dropdowns). Both tabs use the same framed badge-row panel so badges stay
+// visually consistent across Received and Awarded.
 
-import { IdentityLink } from "@hypercerts-org/ui-react";
-import { identityOf } from "@/components/actor";
-import { AwardBadgeDialog, BadgeResponseButtons, NewBadgeDialog } from "@/components/badge-dialogs";
-import { BadgeList, IssuedBadgeList } from "@/components/badges";
+import { Button, Card } from "@hypercerts-org/ui-react";
+import { Award, Plus } from "lucide-react";
+import { BadgeAwardReactions } from "@/components/badge-award-reactions";
+import { AwardBadgeDialog, BadgeResponseButtons } from "@/components/badge-dialogs";
+import { BadgeIcon, BadgeList } from "@/components/badges";
+import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
+import { SECTION_ACTION } from "@/lib/button-roles";
+import { formatCount } from "@/lib/format";
 import type { AwardedBadge, IssuedBadge } from "@/lib/hypercerts/queries";
 import type { BadgeCard } from "@/lib/hypercerts/views";
-import { actorHref } from "@/lib/routes";
+import { badgeHref, workspaceHref } from "@/lib/routes";
 
 const RESPONSE_KIND = {
   unanswered: "awaiting",
@@ -19,85 +23,164 @@ const RESPONSE_KIND = {
   rejected: "rejected",
 } as const;
 
+const definitionUriOf = (badge: Pick<BadgeCard, "ownerDid" | "rkey">) =>
+  `at://${badge.ownerDid}/app.certified.badge.definition/${badge.rkey}`;
+
 /**
- * Badges others awarded the account, as one list: those awaiting its
- * response first (Accept or Reject), then accepted ones (on its profile; Reject
- * takes one off), then rejected ones (Accept puts one back).
+ * Badges others awarded the account, in a framed panel matching Awarded:
+ * awaiting response first (Accept or Reject), then accepted, then rejected.
  */
 export function ReceivedBadges({ repo, badges }: { repo: string; badges: BadgeCard[] }) {
+  if (badges.length === 0) {
+    return (
+      <Empty
+        icon={Award}
+        title="No badges received yet"
+        description="When an account awards you a badge, it shows here for you to accept or reject. Badges you accept show on your profile."
+      />
+    );
+  }
   return (
-    <BadgeList
-      badges={badges}
-      empty="No badges received yet"
-      emptyDescription="When an account awards you a badge, it shows here for you to accept or reject. Badges you accept show on your profile."
-      state={(badge) =>
-        badge.status === "unanswered"
-          ? "Awaiting your response"
-          : badge.status === "rejected"
-            ? "Rejected"
-            : null
-      }
-      actions={(badge) => (
-        <BadgeResponseButtons
-          repo={repo}
-          awardUri={badge.uri}
-          badgeUri={`at://${badge.ownerDid}/app.certified.badge.definition/${badge.rkey}`}
-          kind={RESPONSE_KIND[badge.status]}
-        />
-      )}
-    />
+    <Card variant="panel" className="work-table-card recognition-badges-panel">
+      <BadgeList
+        badges={badges}
+        empty="No badges received yet"
+        state={(badge) => (badge.status === "unanswered" ? "Awaiting your response" : null)}
+        actions={(badge) => (
+          <BadgeResponseButtons
+            repo={repo}
+            awardUri={badge.uri}
+            badgeUri={definitionUriOf(badge)}
+            kind={RESPONSE_KIND[badge.status]}
+          />
+        )}
+      />
+    </Card>
   );
 }
 
-const AWARDED_STATE = {
-  unanswered: "Awaiting response",
-  accepted: "Accepted",
-  rejected: "Rejected",
-} as const;
+type AwardedBadgeGroup = {
+  definitionUri: string;
+  ownerDid: string;
+  rkey: string;
+  title: string;
+  type: string | null;
+  description: string | null;
+  iconUrl: string | null;
+  awards: AwardedBadge[];
+};
 
-/** The badges the account awarded, who each went to, and what they answered. */
-export function AwardedBadges({ badges }: { badges: AwardedBadge[] }) {
+function groupAwardedBadges(created: IssuedBadge[], awards: AwardedBadge[]): AwardedBadgeGroup[] {
+  const byUri = new Map<string, AwardedBadgeGroup>();
+  for (const award of awards) {
+    const definitionUri = definitionUriOf(award);
+    const existing = byUri.get(definitionUri);
+    if (existing) {
+      existing.awards.push(award);
+    } else {
+      byUri.set(definitionUri, {
+        definitionUri,
+        ownerDid: award.ownerDid,
+        rkey: award.rkey,
+        title: award.title,
+        type: award.type,
+        description: award.description,
+        iconUrl: award.iconUrl,
+        awards: [award],
+      });
+    }
+  }
+  // Newly created badges with no awards yet show at the top so the issuer can
+  // award them right away after creating.
+  const unawarded: AwardedBadgeGroup[] = [];
+  for (const badge of created) {
+    if (!byUri.has(badge.uri)) {
+      unawarded.push({
+        definitionUri: badge.uri,
+        ownerDid: badge.ownerDid,
+        rkey: badge.rkey,
+        title: badge.title,
+        type: badge.type,
+        description: badge.description,
+        iconUrl: badge.iconUrl,
+        awards: [],
+      });
+    }
+  }
+  return [...unawarded, ...byUri.values()];
+}
+
+/**
+ * The badges the account created or awarded, grouped by badge definition inside
+ * the same framed panel as Received so the issuer can keep awarding the same
+ * badge and open awaiting / accepted / rejected recipient reactions below it.
+ */
+export function AwardedBadges({
+  repo,
+  created,
+  badges,
+}: {
+  repo: string;
+  created: IssuedBadge[];
+  badges: AwardedBadge[];
+}) {
+  const groups = groupAwardedBadges(created, badges);
+  if (groups.length === 0) {
+    return (
+      <Empty
+        icon={Award}
+        title="No badges awarded yet"
+        description="Create a badge and award it to an account or project. It shows here with recipients' responses."
+      />
+    );
+  }
   return (
-    <BadgeList
-      badges={badges}
-      empty="No badges awarded yet"
-      emptyDescription="Award one of your badges to an account, project or activity. It shows here with their answer: awaiting response, accepted or rejected."
-      state={(badge) => AWARDED_STATE[badge.status]}
-      who={({ recipient }) => (
-        <>
-          To{" "}
-          {recipient.kind === "account" ? (
-            <IdentityLink
-              {...identityOf(recipient.actor)}
-              href={actorHref(recipient.actor)}
-              avatar={false}
-            />
-          ) : (
-            <IntentLink href={recipient.href} dir="auto">
-              {recipient.title}
-            </IntentLink>
-          )}
-        </>
-      )}
-    />
+    <Card variant="panel" className="work-table-card recognition-badges-panel">
+      <ul className="badge-list divided">
+        {groups.map((group) => (
+          <li key={group.definitionUri} className="badge-row-block">
+            <div className="badge-row-main">
+              <BadgeIcon badge={group} />
+              <div className="badge-row-text">
+                <p className="badge-row-head">
+                  <IntentLink href={badgeHref(group)} className="badge-title" dir="auto">
+                    {group.title}
+                  </IntentLink>
+                  {group.type && <span className="badge-type">{group.type}</span>}
+                </p>
+                <p className="badge-meta">
+                  {group.awards.length === 0
+                    ? "Not awarded yet"
+                    : `${formatCount(group.awards.length)} ${group.awards.length === 1 ? "award" : "awards"}`}
+                </p>
+                {group.description && (
+                  <p className="badge-note" dir="auto">
+                    {group.description}
+                  </p>
+                )}
+              </div>
+              <div className="badge-row-actions">
+                <AwardBadgeDialog
+                  repo={repo}
+                  definitionUri={group.definitionUri}
+                  badgeTitle={group.title}
+                />
+              </div>
+            </div>
+            <BadgeAwardReactions awards={group.awards} />
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 
-/** The badges the account created, each with an Award action. */
-export function YourBadges({ repo, badges }: { repo: string; badges: IssuedBadge[] }) {
-  return (
-    <IssuedBadgeList
-      badges={badges}
-      empty="No badges yet"
-      emptyDescription="Create a badge to award to accounts, projects or activities, such as a certification or a thank-you."
-      actions={(badge) => (
-        <AwardBadgeDialog repo={repo} definitionUri={badge.uri} badgeTitle={badge.title} />
-      )}
-    />
-  );
-}
-
-/** "Create badge": opens a dialog to create a badge in `repo`. */
+/** "Create badge": links to the dedicated badge-creation page for `repo`. */
 export function NewBadge({ repo }: { repo: string }) {
-  return <NewBadgeDialog repo={repo} />;
+  return (
+    <Button {...SECTION_ACTION} href={`${workspaceHref(repo)}/badges/new`}>
+      <Plus size={16} aria-hidden />
+      Create badge
+    </Button>
+  );
 }

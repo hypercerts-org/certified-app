@@ -63,17 +63,15 @@ async function Address({ params }: { params: Promise<{ actor: string }> }) {
 
 const TABS = [
   { label: "Overview", path: "", also: [] },
-  { label: "Activities", path: "/activities", also: [] },
   { label: "Projects", path: "/projects", also: [] },
   { label: "Endorsements", path: "/endorsements", also: ["/endorsements/given"] },
   { label: "Followers", path: "/followers", also: ["/following"] },
   {
     label: "Badges",
     path: "/badges",
-    also: ["/badges/awaiting", "/badges/projects", "/badges/issued"],
+    also: ["/badges/issued"],
   },
-  { label: "Lists", path: "/lists", also: [], nested: true },
-  { label: "Funding", path: "/funding", also: ["/funding/given", "/funding/confirmed"] },
+  { label: "Funding", path: "/funding", also: ["/funding/given"] },
 ] as const;
 
 // The header across the top; then two columns, each with a maximum width:

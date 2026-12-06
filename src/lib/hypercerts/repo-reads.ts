@@ -3,11 +3,13 @@
 // `@hypercerts-org/sdk` (see `src/lib/hypercerts/sdk.ts`).
 import "server-only";
 
-import { Client, type LexMap, type l, XrpcResponseError } from "@atproto/lex";
+import { Client, type LexMap, type l, lexToJson, XrpcResponseError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app, org } from "@hypercerts-org/lexicon";
 import { canEdit } from "@/lib/cgs";
 import { getPdsUrl, safeFetch } from "@/lib/identity";
+import { asLinearDocument } from "@/lib/leaflet/guards";
+import type { LinearDocument } from "@/lib/leaflet/types";
 import { logError } from "@/lib/log";
 import { avatarUrl, blobCid, ENDORSEMENT_BADGE_TYPE, imageUrl, PLAIN_ENDORSEMENT } from "./views";
 
@@ -116,6 +118,7 @@ export type OrganizationDetails = {
   foundedDate: string;
   urls: OrganizationUrlItem[];
   locationUri: string | null;
+  additionalLocationUris: string[];
   longDescription: string;
   /** True when the record stores a Leaflet document or external ref rather than inline text. */
   longDescriptionReadOnly: boolean;
@@ -179,6 +182,11 @@ export async function getOrganizationDetails(repo: ReadRepository): Promise<Orga
   const rawFounded = typeof record?.foundedDate === "string" ? record.foundedDate : "";
   const foundedDate = /^\d{4}-\d{2}-\d{2}/.test(rawFounded) ? rawFounded.slice(0, 10) : "";
   const loc = record?.location as { uri?: unknown } | undefined;
+  const additionalLocationUris = Array.isArray(record?.additionalLocations)
+    ? record.additionalLocations
+        .map((item) => (item && typeof item === "object" ? (item as { uri?: unknown }).uri : null))
+        .filter((uri): uri is string => typeof uri === "string" && uri.length > 0)
+    : [];
   return {
     exists: current !== null,
     cid: current?.cid ?? null,
@@ -189,6 +197,7 @@ export async function getOrganizationDetails(repo: ReadRepository): Promise<Orga
     foundedDate,
     urls: readOrganizationUrls(record?.urls),
     locationUri: typeof loc?.uri === "string" ? loc.uri : null,
+    additionalLocationUris,
     longDescription: longDesc.text,
     longDescriptionReadOnly: longDesc.readOnly,
     visibility: record?.visibility === "unlisted" ? "unlisted" : "public",
@@ -210,11 +219,12 @@ export type EditableUpdate = {
   cid: string;
   title: string;
   shortDescription: string;
-  description: string;
-  /** True when the record stores a Leaflet document or external ref rather than inline text. */
+  description: string | LinearDocument;
+  /** True when the record stores an external ref or unsupported rich format rather than inline text/Leaflet doc. */
   descriptionReadOnly: boolean;
   images: EditableUpdateImage[];
   links: string[];
+  subjectUri?: string;
 };
 
 export function classifyAttachmentContentEntry(
@@ -250,7 +260,13 @@ export async function getAttachmentForEditing(
   const current = await repo.getRecord(attachment.$type, rkey);
   if (!current) return null;
   const val = current.value;
-  const desc = readLongDescription(val.description);
+  const plainDesc = readLongDescription(val.description);
+  const leafletDoc =
+    plainDesc.readOnly && val.description && typeof val.description === "object"
+      ? asLinearDocument(lexToJson(val.description))
+      : null;
+  const description: string | LinearDocument = leafletDoc ?? plainDesc.text;
+  const descriptionReadOnly = leafletDoc ? false : plainDesc.readOnly;
   const images: EditableUpdateImage[] = [];
   const links: string[] = [];
   if (Array.isArray(val.content)) {
@@ -263,14 +279,21 @@ export async function getAttachmentForEditing(
       }
     }
   }
+  const firstSubject = Array.isArray(val.subjects)
+    ? val.subjects.find(
+        (s): s is { uri: string } =>
+          !!s && typeof s === "object" && typeof (s as { uri?: unknown }).uri === "string",
+      )?.uri
+    : undefined;
   return {
     cid: current.cid,
     title: typeof val.title === "string" ? val.title : "",
     shortDescription: typeof val.shortDescription === "string" ? val.shortDescription : "",
-    description: desc.text,
-    descriptionReadOnly: desc.readOnly,
+    description,
+    descriptionReadOnly,
     images,
     links,
+    ...(firstSubject ? { subjectUri: firstSubject } : {}),
   };
 }
 

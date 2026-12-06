@@ -1,0 +1,19 @@
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { RecordComments, RecordCommentsSkeleton } from "@/components/comments";
+import { projectFrom } from "@/components/project-page";
+
+async function Comments({ params }: Pick<PageProps<"/[actor]/project/[rkey]/comments">, "params">) {
+  await connection(); // per visit: not in the cached page
+  const { uri } = await projectFrom(params);
+  return <RecordComments subject={uri} />;
+}
+
+/** All comments on the project, with a composer to add new ones. */
+export default function Page(props: PageProps<"/[actor]/project/[rkey]/comments">) {
+  return (
+    <Suspense fallback={<RecordCommentsSkeleton />}>
+      <Comments params={props.params} />
+    </Suspense>
+  );
+}

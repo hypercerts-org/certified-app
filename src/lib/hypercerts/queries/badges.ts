@@ -1,7 +1,7 @@
 // Badge definition, award, and holder read queries.
 import "server-only";
 
-import { app, org } from "@hypercerts-org/api";
+import { app } from "@hypercerts-org/api";
 import { cacheTag } from "next/cache";
 import { readPages } from "@/lib/read-pages";
 import { tags } from "../cache";
@@ -15,18 +15,15 @@ import {
   type Page,
   type PersonRow,
   PLAIN_ENDORSEMENT,
-  type ProjectCard,
   sortBadges,
   toBadgeCard,
   toBadgeDetail,
   toEndorsementCard,
-  toProjectCard,
 } from "../views";
 import { actorCards } from "./actors";
 import {
   type AtUri,
   api,
-  chunks,
   type Did,
   publicData,
   read,
@@ -171,78 +168,6 @@ export async function getIssuerBadgesForSubject(
   return badgeAwards.flatMap((award) => toBadgeCard(award) ?? []);
 }
 
-/** A badge awarded to one of an account's projects, with that project. */
-export type ProjectBadge = BadgeCard & { project: ProjectCard };
-
-/** Pages of an account's projects read for their badges, a hundred each. */
-const PROJECT_BADGE_PAGES = 3;
-
-async function projectBadgeAwards(did: string) {
-  "use cache";
-  publicData(tags.badges(did));
-  cacheTag(tags.projects(did));
-  const pages = await readPages(
-    async (cursor) => {
-      const out = await api.call(
-        org.hypercerts.collection.listCollections,
-        { authors: [did as Did], types: ["project"], limit: 100, cursor },
-        read(),
-      );
-      return { items: out.collections, cursor: out.cursor };
-    },
-    { pages: PROJECT_BADGE_PAGES },
-  );
-  const projects = new Map<string, ProjectCard>(
-    pages.items.map((view) => [view.uri, toProjectCard(view)]),
-  );
-  let more = pages.more;
-  const awards = (
-    await Promise.all(
-      chunks([...projects.keys()]).map(async (batch) => {
-        const out = await api.call(
-          app.certified.badge.listBadgeAwards,
-          { subjects: batch, responses: ["accepted", "unanswered"], limit: 100 },
-          read(),
-        );
-        if (out.cursor) more = true;
-        return out.badgeAwards;
-      }),
-    )
-  ).flat();
-  const badges = awards.flatMap((award): ProjectBadge[] => {
-    const card = toBadgeCard(award);
-    const project = projects.get(awardSubject(award.record.subject) ?? "");
-    return card && project ? [{ ...card, project }] : [];
-  });
-  return { badges, more };
-}
-
-/**
- * The badges awarded to `did`'s projects (not rejected), in force first, then
- * newest: its projects a hundred a call, then their awards a hundred
- * projects a call.
- */
-export async function getProjectBadges(
-  did: string,
-): Promise<{ badges: ProjectBadge[]; more: boolean }> {
-  "use cache";
-  publicData(tags.badges(did));
-  cacheTag(tags.projects(did));
-
-  const { badges, more } = await projectBadgeAwards(did);
-  return { badges: sortBadges(await withHandlesIn(badges, "issuer")), more };
-}
-
-/** Count of non-rejected badges on `did`'s projects, without handle resolution. */
-export async function getProjectBadgeCount(did: string): Promise<number> {
-  "use cache";
-  publicData(tags.badges(did));
-  cacheTag(tags.projects(did));
-
-  const { badges } = await projectBadgeAwards(did);
-  return badges.length;
-}
-
 /** Who a badge went to: an account, or a record (a project, an activity). */
 export type BadgeRecipient =
   | { kind: "account"; actor: ActorCard }
@@ -322,9 +247,16 @@ export async function getAwardedBadges(
   return { badges: badges.sort((a, b) => b.time - a.time), more };
 }
 
-/** Count of non-endorsement badges `did` awarded to others, without hydrating recipients. */
-export async function getAwardedBadgeCount(did: string): Promise<number> {
-  return (await awardedBadgeCards(did)).cards.length;
+/**
+ * Total number of non-endorsement badge awards `did` has awarded to others
+ * (shown as the count on Workspace → Badges → Awarded).
+ */
+export async function getWorkspaceAwardedBadgeCount(did: string): Promise<number> {
+  "use cache";
+  publicData(tags.badges(did));
+
+  const { cards } = await awardedBadgeCards(did);
+  return cards.length;
 }
 
 /** A badge an account defined, with how many hold it. */
@@ -429,7 +361,7 @@ export async function getYourBadges(did: string): Promise<IssuedBadge[]> {
  */
 export async function getBadge(uri: string): Promise<BadgeDetail | null> {
   "use cache";
-  publicData(tags.badge(uri));
+  cacheTag(tags.badge(uri));
 
   const body = await readOrNull(app.certified.badge.getBadgeDefinition, {
     params: { uri: uri as AtUri },

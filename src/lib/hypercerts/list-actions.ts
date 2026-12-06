@@ -6,7 +6,8 @@
 
 import type { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
-import { org } from "@hypercerts-org/lexicon";
+import { app, org } from "@hypercerts-org/lexicon";
+import { awardBadge, deleteBadgeAward } from "@hypercerts-org/sdk/badge";
 import {
   addCollectionItems,
   createCollection,
@@ -14,24 +15,53 @@ import {
   removeCollectionItems,
   updateCollection,
 } from "@hypercerts-org/sdk/collection";
+import { updateTag } from "next/cache";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
-import { getIndexedList, getIndexedListsByType } from "@/lib/hypercerts/queries";
+import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import {
+  clearPendingEndorsementGiven,
+  clearPendingList,
+  clearPendingListItems,
+  recordPendingEndorsementRevoked,
+  recordPendingList,
+  recordPendingListDelete,
+  recordPendingListItemsAdded,
+  recordPendingListItemsRemoved,
+} from "@/lib/hypercerts/pending-writes";
+import {
+  badgeAwardIndexed,
+  getActorCards,
+  getIndexedEndorsement,
+  getIndexedList,
+  getIndexedListsByType,
+} from "@/lib/hypercerts/queries";
+import {
+  findEndorsementDefinition,
+  type ReadRepository,
   readRepositoryFor,
   resolveAccountProfileRef,
   resolvePublicRecord,
 } from "@/lib/hypercerts/repo-reads";
 import { parseTarget } from "@/lib/hypercerts/resolve-target";
 import { editFailureReason, sdkContext, type WriteFailure, writeTo } from "@/lib/hypercerts/sdk";
-import { didOf, rkeyOf } from "@/lib/hypercerts/views";
+import {
+  didOf,
+  ENDORSEMENT_BADGE_TYPE,
+  formatDate,
+  type ListItem,
+  PLAIN_ENDORSEMENT,
+  rkeyOf,
+} from "@/lib/hypercerts/views";
 import { authorizeWrite } from "@/lib/hypercerts/write-access";
 import { getDid } from "@/lib/identity";
 import { fitsList, isListType, type ListKind } from "@/lib/lists";
+import { logError } from "@/lib/log";
 import { workspaceHref } from "@/lib/routes";
 import { isAtUri, isDid, isRkey } from "@/lib/validate";
 
 const COLLECTION = org.hypercerts.collection.$type;
+const AWARD_COLLECTION = app.certified.badge.award.$type;
 const MAX_DESCRIPTION_LENGTH = 10_000;
 const MAX_LIST_ITEMS = 1000;
 
@@ -40,6 +70,7 @@ const COLLECTION_TYPES: Record<ListKind["label"], string> = {
   Projects: "list:projects",
   Accounts: "list:accounts",
   Endorsements: "list:endorsements",
+  Badges: "list:badges",
 };
 
 type ListFailure = WriteFailure | "signed-out" | "conflict";
@@ -61,6 +92,9 @@ export type AddListItemsResult =
   | ListActionFailed;
 export type RemoveListItemsResult =
   | { ok: true; removed: number; indexed: boolean }
+  | ListActionFailed;
+type RemoveAndDeleteEndorsementsResult =
+  | { ok: true; removed: number; deleted: number; indexed: boolean }
   | ListActionFailed;
 export type DeleteListResult = { ok: true; href: string; indexed: boolean } | ListActionFailed;
 
@@ -204,7 +238,18 @@ export async function createList(
       async () => (await getIndexedList(created.uri)) !== null,
       [tags.projects(repoDid), tags.feed(repoDid)],
     );
-    return { ok: true, href: `${workspaceHref(repoDid)}/lists/${rkeyOf(created.uri)}`, indexed };
+    const rkey = rkeyOf(created.uri);
+    if (!indexed) {
+      await recordPendingList(repoDid, {
+        uri: created.uri,
+        rkey,
+        title: meta.title,
+        summary: meta.description || null,
+        kind: input.kind,
+        itemCount: 0,
+      });
+    }
+    return { ok: true, href: `${workspaceHref(repoDid)}/lists/${rkey}`, indexed };
   });
 }
 
@@ -261,6 +306,132 @@ async function resolveLine(line: string) {
   return ref && { ...ref, value: null };
 }
 
+/**
+ * For an Endorsements list (`list:endorsements`), pasting an account handle/DID
+ * finds an existing endorsement from `repoDid` to that account or creates one
+ * on the fly via `@hypercerts-org/sdk/badge`.
+ */
+async function resolveEndorsementAccountLines(
+  session: OAuthSession,
+  repoDid: l.DidString,
+  repository: ReadRepository,
+  entries: {
+    line: string;
+    target: { kind: "did"; did: string } | { kind: "handle"; handle: string };
+  }[],
+): Promise<{
+  uris: string[];
+  unresolved: string[];
+  wrongKind: string[];
+  createdCount: number;
+  unknownFailure: boolean;
+}> {
+  const unresolved: string[] = [];
+  const wrongKind: string[] = [];
+  const uris: string[] = [];
+
+  const resolvedDids = await Promise.all(
+    entries.map(async ({ line, target }) => ({
+      line,
+      did: target.kind === "did" ? target.did : await getDid(target.handle),
+    })),
+  );
+
+  const uniqueTargets: l.DidString[] = [];
+  const seen = new Set<string>();
+  for (const { line, did } of resolvedDids) {
+    if (!did) {
+      unresolved.push(line);
+      continue;
+    }
+    if (did === repoDid) {
+      wrongKind.push(line);
+      continue;
+    }
+    if (seen.has(did)) continue;
+    seen.add(did);
+    uniqueTargets.push(did as l.DidString);
+  }
+
+  if (uniqueTargets.length === 0) {
+    return { uris, unresolved, wrongKind, createdCount: 0, unknownFailure: false };
+  }
+
+  const existing = await Promise.all(
+    uniqueTargets.map(async (did) => ({
+      did,
+      endorsement: await getIndexedEndorsement(repoDid, did),
+    })),
+  );
+
+  const toCreate: l.DidString[] = [];
+  for (const item of existing) {
+    if (item.endorsement) uris.push(item.endorsement.uri);
+    else toCreate.push(item.did);
+  }
+
+  const createdSubjects: l.DidString[] = [];
+  const createdUris: string[] = [];
+  let definitionUri: string | null = null;
+  let partialError: unknown = null;
+
+  if (toCreate.length > 0) {
+    definitionUri = await findEndorsementDefinition(repository);
+    const context = await sdkContext(session);
+    const target = writeTo(session, repoDid);
+    try {
+      for (const subjectDid of toCreate) {
+        const made = await awardBadge(
+          context,
+          {
+            definition: definitionUri
+              ? { uri: definitionUri }
+              : { title: PLAIN_ENDORSEMENT, badgeType: ENDORSEMENT_BADGE_TYPE },
+            subject: { did: subjectDid },
+          },
+          target,
+        );
+        definitionUri ??= made.definition.uri;
+        uris.push(made.uri);
+        createdUris.push(made.uri);
+        createdSubjects.push(subjectDid);
+      }
+    } catch (err) {
+      partialError = err;
+    } finally {
+      if (createdUris.length > 0) {
+        await Promise.all(createdUris.map((uri) => waitForIndex(() => badgeAwardIndexed(uri))));
+        updateTag(tags.badges(repoDid));
+        if (definitionUri) updateTag(tags.badge(definitionUri));
+        updateTag(tags.endorsements(repoDid));
+        updateTag(tags.feed(repoDid));
+        for (const subjectDid of createdSubjects) {
+          updateTag(tags.endorsements(subjectDid));
+          updateTag(tags.feed(subjectDid));
+        }
+      }
+    }
+  }
+
+  if (partialError) {
+    if (createdUris.length > 0) {
+      logError("[write] addListItems auto-endorsement partial write", partialError, {
+        createdCount: createdUris.length,
+      });
+      return {
+        uris,
+        unresolved,
+        wrongKind,
+        createdCount: createdUris.length,
+        unknownFailure: true,
+      };
+    }
+    throw partialError;
+  }
+
+  return { uris, unresolved, wrongKind, createdCount: createdUris.length, unknownFailure: false };
+}
+
 /** Adds one or many pasted items (handles, DIDs, Certified URLs, or AT-URIs) to a list. */
 export async function addListItems(
   repo: string,
@@ -289,8 +460,23 @@ export async function addListItems(
       return fail("invalid", "add items", "This collection is not a list.");
     }
 
+    const isEndorsementList = list.value.type === "list:endorsements";
+    const accountEntries: {
+      line: string;
+      target: { kind: "did"; did: string } | { kind: "handle"; handle: string };
+    }[] = [];
+    const standardLines: string[] = [];
+    for (const line of cleaned) {
+      const parsed = isEndorsementList ? parseTarget(line) : null;
+      if (parsed && (parsed.kind === "handle" || parsed.kind === "did")) {
+        accountEntries.push({ line, target: parsed });
+      } else {
+        standardLines.push(line);
+      }
+    }
+
     const resolved = await Promise.all(
-      cleaned.map(async (line) => ({ line, record: await resolveLine(line) })),
+      standardLines.map(async (line) => ({ line, record: await resolveLine(line) })),
     );
     const unresolved = resolved.filter((entry) => !entry.record).map((entry) => entry.line);
     // Found, but not what this list holds (an activity pasted into a projects list).
@@ -304,12 +490,30 @@ export async function addListItems(
       return [record.uri];
     });
 
+    let createdEndorsements = 0;
+    if (accountEntries.length > 0) {
+      const accountResult = await resolveEndorsementAccountLines(
+        session,
+        repoDid,
+        repository,
+        accountEntries,
+      );
+      if (accountResult.unknownFailure) return fail("unknown", "add items");
+      candidateUris.push(...accountResult.uris);
+      unresolved.push(...accountResult.unresolved);
+      wrongKind.push(...accountResult.wrongKind);
+      createdEndorsements = accountResult.createdCount;
+    }
+
     if (candidateUris.length === 0) {
       return { ok: true, added: 0, skipped: 0, unresolved, wrongKind, indexed: true };
     }
 
-    const existingUris = new Set(itemUrisOf(list.value));
-    const existingCount = Array.isArray(list.value.items) ? list.value.items.length : 0;
+    const freshList = createdEndorsements > 0 ? await repository.getRecord(COLLECTION, rkey) : list;
+    if (!freshList) return fail("invalid", "add items", "This list no longer exists.");
+
+    const existingUris = new Set(itemUrisOf(freshList.value));
+    const existingCount = Array.isArray(freshList.value.items) ? freshList.value.items.length : 0;
     const toAdd: string[] = [];
     let skipped = 0;
     for (const candidateUri of candidateUris) {
@@ -329,15 +533,80 @@ export async function addListItems(
     }
 
     const uri = listUri(repoDid, rkey);
-    const stored = await addCollectionItems(
-      await sdkContext(session),
-      {
-        collection: { uri, cid: list.cid },
-        items: toAdd.map((itemUri) => ({ uri: itemUri })),
-      },
-      writeTo(session, repoDid),
-    );
+    let stored: Awaited<ReturnType<typeof addCollectionItems>>;
+    try {
+      stored = await addCollectionItems(
+        await sdkContext(session),
+        {
+          collection: { uri, cid: freshList.cid },
+          items: toAdd.map((itemUri) => ({ uri: itemUri })),
+        },
+        writeTo(session, repoDid),
+      );
+    } catch (err) {
+      if (createdEndorsements > 0) {
+        logError("[write] addListItems list update failed after auto-endorsement", err, {
+          createdEndorsements,
+        });
+        return fail("unknown", "add items");
+      }
+      throw err;
+    }
     const indexed = await waitAndExpireList(uri, stored.cid, repoDid);
+    if (indexed) {
+      await clearPendingListItems(uri, toAdd);
+    } else {
+      const isProfileCol = (col?: string) =>
+        col === "app.certified.actor.profile" || col === "app.bsky.actor.profile";
+      const accountDids = [
+        ...new Set([
+          repoDid,
+          ...toAdd.flatMap((itemUri) => {
+            const [, , did, col] = itemUri.split("/");
+            return isProfileCol(col) && did ? [did] : [];
+          }),
+        ]),
+      ];
+      const cards = new Map(
+        (await getActorCards(accountDids).catch(() => [])).map((c) => [c.did, c]),
+      );
+      const pendingItems = toAdd.map((itemUri): { uri: string; item?: ListItem } => {
+        const [, , did, col] = itemUri.split("/");
+        if (isProfileCol(col) && did) {
+          const actor = cards.get(did) ?? {
+            did,
+            handle: null,
+            displayName: did,
+            description: null,
+            avatarUrl: null,
+            isOrganization: false,
+          };
+          return { uri: itemUri, item: { kind: "account", uri: itemUri, actor } };
+        }
+        if (col === AWARD_COLLECTION && did) {
+          const issuer = cards.get(did) ?? {
+            did,
+            handle: null,
+            displayName: did,
+            description: null,
+            avatarUrl: null,
+            isOrganization: false,
+          };
+          return {
+            uri: itemUri,
+            item: {
+              kind: "endorsement",
+              uri: itemUri,
+              issuer,
+              subject: null,
+              date: formatDate(new Date().toISOString()),
+            },
+          };
+        }
+        return { uri: itemUri };
+      });
+      await recordPendingListItemsAdded(uri, pendingItems);
+    }
     return { ok: true, added: toAdd.length, skipped, unresolved, wrongKind, indexed };
   });
 }
@@ -374,8 +643,133 @@ export async function removeListItems(
       writeTo(session, repoDid),
     );
     const indexed = result.removed === 0 ? true : await waitAndExpireList(uri, result.cid, repoDid);
+    if (result.removed > 0) {
+      if (indexed) {
+        await clearPendingListItems(uri, uris);
+      } else {
+        await recordPendingListItemsRemoved(uri, uris);
+      }
+    }
     return { ok: true, removed: result.removed, indexed };
   });
+}
+
+/**
+ * Removes selected URIs from an endorsement list AND permanently deletes any
+ * selected `app.certified.badge.award` records owned by `repo`.
+ */
+export async function removeAndDeleteEndorsements(
+  repo: string,
+  rkey: string,
+  items: Array<{ uri: string; subjectDid?: string }>,
+): Promise<RemoveAndDeleteEndorsementsResult> {
+  if (
+    typeof rkey !== "string" ||
+    !isRkey(rkey) ||
+    !Array.isArray(items) ||
+    items.length === 0 ||
+    items.length > 500 ||
+    items.some(
+      (item) =>
+        !item ||
+        typeof item !== "object" ||
+        typeof item.uri !== "string" ||
+        !isAtUri(item.uri) ||
+        (item.subjectDid !== undefined &&
+          (typeof item.subjectDid !== "string" || !isDid(item.subjectDid))),
+    )
+  ) {
+    return fail("invalid", "remove and delete items");
+  }
+
+  return withListAccess(
+    repo,
+    "remove and delete items",
+    "remove and delete endorsements",
+    async (session, repoDid) => {
+      const repository = await readRepositoryFor(session, repoDid);
+      const current = await repository.getRecord(COLLECTION, rkey);
+      if (!current) {
+        return fail("invalid", "remove and delete items", "This list no longer exists.");
+      }
+      if (!isListType(current.value.type)) {
+        return fail("invalid", "remove and delete items", "This collection is not a list.");
+      }
+
+      const uri = listUri(repoDid, rkey);
+      const uris = [...new Set(items.map((item) => item.uri))];
+      const context = await sdkContext(session);
+      const targetOpt = writeTo(session, repoDid);
+
+      const removeResult = await removeCollectionItems(
+        context,
+        { collection: { uri, cid: current.cid }, items: uris.map((itemUri) => ({ uri: itemUri })) },
+        targetOpt,
+      );
+
+      const ownAwards = uris.flatMap((itemUri) => {
+        const [, , did, col, awardRkey] = itemUri.split("/");
+        if (did === repoDid && col === AWARD_COLLECTION && awardRkey && isRkey(awardRkey)) {
+          return [{ uri: itemUri, rkey: awardRkey }];
+        }
+        return [];
+      });
+
+      const definitions: (string | null)[] = [];
+      let deleted = 0;
+      for (const award of ownAwards) {
+        const record = await repository.getRecord(AWARD_COLLECTION, award.rkey).catch(() => null);
+        await deleteBadgeAward(context, { award: { uri: award.uri } }, targetOpt);
+        const badge = (record?.value as { badge?: { uri?: unknown } } | undefined)?.badge;
+        definitions.push(typeof badge?.uri === "string" ? badge.uri : null);
+        deleted++;
+      }
+
+      const indexed =
+        removeResult.removed === 0 ? true : await waitAndExpireList(uri, removeResult.cid, repoDid);
+
+      if (removeResult.removed > 0) {
+        if (indexed) {
+          await clearPendingListItems(uri, uris);
+        } else {
+          await recordPendingListItemsRemoved(uri, uris);
+        }
+      }
+
+      if (deleted > 0) {
+        const awardsIndexed = await waitForIndex(async () => {
+          const checks = await Promise.all(ownAwards.map((award) => badgeAwardIndexed(award.uri)));
+          return checks.every((stillIndexed) => !stillIndexed);
+        });
+        if (awardsIndexed) {
+          await clearPendingEndorsementGiven(
+            repoDid,
+            ownAwards.map((award) => award.uri),
+          );
+          updateTag(tags.endorsements(repoDid));
+          updateTag(tags.badges(repoDid));
+          updateTag(tags.feed(repoDid));
+          updateTag(tags.explore());
+          for (const subjectDid of new Set(
+            items.map((item) => item.subjectDid).filter((d): d is string => Boolean(d)),
+          )) {
+            updateTag(tags.endorsements(subjectDid));
+            updateTag(tags.badges(subjectDid));
+            updateTag(tags.feed(subjectDid));
+          }
+          for (const def of new Set(definitions.filter((d): d is string => Boolean(d)))) {
+            updateTag(tags.badge(def));
+          }
+        } else {
+          await Promise.all(
+            ownAwards.map((award) => recordPendingEndorsementRevoked(repoDid, award.uri)),
+          );
+        }
+      }
+
+      return { ok: true, removed: removeResult.removed, deleted, indexed };
+    },
+  );
 }
 
 /** Deletes a list record from `repo`. The items themselves are untouched. */
@@ -401,6 +795,11 @@ export async function deleteList(repo: string, rkey: string): Promise<DeleteList
       async () => (await getIndexedList(uri)) === null,
       [tags.list(uri), tags.projects(repoDid), tags.feed(repoDid)],
     );
+    if (indexed) {
+      await clearPendingList(repoDid, uri);
+    } else {
+      await recordPendingListDelete(repoDid, uri);
+    }
     return { ok: true, href: `${workspaceHref(repoDid)}/lists`, indexed };
   });
 }

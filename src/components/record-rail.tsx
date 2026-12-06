@@ -27,10 +27,20 @@ export async function RecordFigures({
   const [badgeCount, funded] = await Promise.all([getRecordBadgeCount(uri), hasRecordFunding(uri)]);
   const stats: Stat[] = [];
   if (activities > 0) {
-    stats.push({ label: "Activities", value: activities, href: `${base}/activities` });
+    stats.push({
+      label: activities === 1 ? "Activity" : "Activities",
+      value: activities,
+      href: `${base}/activities`,
+      tone: "pine",
+    });
   }
   if (badgeCount > 0) {
-    stats.push({ label: "Badges", value: badgeCount, href: `${base}/badges` });
+    stats.push({
+      label: badgeCount === 1 ? "Badge" : "Badges",
+      value: badgeCount,
+      href: `${base}/badges`,
+      tone: "indigo",
+    });
   }
   if (stats.length === 0 && !funded) return null;
   return (
@@ -62,6 +72,7 @@ async function Received({ uri, base }: { uri: string; base: string }) {
           label: "Received",
           value: `${main.amount}${summary.capped ? "+" : ""}`,
           href: `${base}/funding`,
+          tone: "terracotta",
         },
       ]}
     />

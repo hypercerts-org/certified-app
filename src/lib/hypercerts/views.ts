@@ -811,6 +811,15 @@ export type ListItem =
       subject: ActorCard | null;
       date: string | null;
     }
+  | {
+      kind: "badge";
+      uri: string;
+      badge: BadgeCard;
+      recipient:
+        | { kind: "account"; actor: ActorCard }
+        | { kind: "record"; title: string; href: string }
+        | null;
+    }
   | { kind: "missing"; uri: string };
 
 // Funding receipts ------------------------------------------------------------
