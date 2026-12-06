@@ -27,6 +27,14 @@ import type {
   NetworkMapData,
   NetworkMapPin,
 } from "@/lib/hypercerts/queries";
+import {
+  countByMapCohort,
+  DEFAULT_MAP_COHORTS,
+  MAP_COHORT_IDS,
+  MAP_COHORT_META,
+  type MapCohortId,
+  matchesMapCohorts,
+} from "@/lib/network/map-cohorts";
 import { formatArea, type GeoBBox, type GeoPoint } from "@/lib/network/map-geometry";
 
 const NetworkMapCanvas = dynamic(
@@ -53,10 +61,13 @@ function pointInBounds(point: GeoPoint, bounds: MapViewportBounds | null): boole
   return latOk && lngOk;
 }
 
+const DEFAULT_COHORTS_STR = [...DEFAULT_MAP_COHORTS].sort().join(",");
+
 export function MapExplorer({ data }: { data: NetworkMapData }) {
   const [view, setView] = useState<MapViewTab>("places");
   const [basemap, setBasemap] = useState<MapBasemap>("map");
   const [layers, setLayers] = useState<Set<MapPinKind>>(() => new Set(["project", "organization"]));
+  const [cohorts, setCohorts] = useState<Set<MapCohortId>>(() => new Set(DEFAULT_MAP_COHORTS));
   const [showAreas, setShowAreas] = useState(true);
   const [onlyInView, setOnlyInView] = useState(false);
   const [query, setQuery] = useState("");
@@ -88,6 +99,16 @@ export function MapExplorer({ data }: { data: NetworkMapData }) {
       }
       if (next.size > 0) setLayers(next);
     }
+    const rawCohorts = params.get("cohorts");
+    if (rawCohorts) {
+      const next = new Set<MapCohortId>();
+      for (const part of rawCohorts.split(",")) {
+        if ((MAP_COHORT_IDS as readonly string[]).includes(part)) {
+          next.add(part as MapCohortId);
+        }
+      }
+      if (next.size > 0) setCohorts(next);
+    }
     const sel = params.get("selected");
     if (sel) {
       if (data.areas.some((a) => a.uri === sel)) {
@@ -107,12 +128,14 @@ export function MapExplorer({ data }: { data: NetworkMapData }) {
     if (query.trim()) params.set("q", query.trim());
     const layerStr = [...layers].sort().join(",");
     if (layerStr !== "organization,project") params.set("layers", layerStr);
+    const cohortStr = [...cohorts].sort().join(",");
+    if (cohortStr !== DEFAULT_COHORTS_STR) params.set("cohorts", cohortStr);
     const activeSelection = selectedAreaUri ?? selectedPinId;
     if (activeSelection) params.set("selected", activeSelection);
     const qs = params.toString();
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     window.history.replaceState(null, "", nextUrl);
-  }, [hydratedUrl, view, basemap, query, layers, selectedPinId, selectedAreaUri]);
+  }, [hydratedUrl, view, basemap, query, layers, cohorts, selectedPinId, selectedAreaUri]);
 
   const toggleLayer = (kind: MapPinKind) => {
     setLayers((prev) => {
@@ -127,12 +150,32 @@ export function MapExplorer({ data }: { data: NetworkMapData }) {
     });
   };
 
+  const toggleCohort = (id: MapCohortId) => {
+    setCohorts((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        if (next.size <= 1) return prev;
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
   const normalizedQuery = query.trim().toLowerCase();
+
+  const layerPins = useMemo(
+    () => data.pins.filter((pin) => layers.has(pin.kind)),
+    [data.pins, layers],
+  );
+
+  const cohortCounts = useMemo(() => countByMapCohort(layerPins), [layerPins]);
 
   const filteredPins = useMemo(
     () =>
-      data.pins.filter((pin) => {
-        if (!layers.has(pin.kind)) return false;
+      layerPins.filter((pin) => {
+        if (!matchesMapCohorts(pin.cohorts, cohorts)) return false;
         if (!normalizedQuery) return true;
         return (
           pin.title.toLowerCase().includes(normalizedQuery) ||
@@ -141,7 +184,7 @@ export function MapExplorer({ data }: { data: NetworkMapData }) {
           (pin.subtitle?.toLowerCase().includes(normalizedQuery) ?? false)
         );
       }),
-    [data.pins, layers, normalizedQuery],
+    [layerPins, cohorts, normalizedQuery],
   );
 
   const visibleListPins = useMemo(
@@ -153,6 +196,11 @@ export function MapExplorer({ data }: { data: NetworkMapData }) {
   const filteredAreas = useMemo(
     () =>
       data.areas.filter((area) => {
+        const matchesCohort =
+          area.usages.length === 0
+            ? cohorts.has("other")
+            : area.usages.some((u) => layers.has(u.kind) && matchesMapCohorts(u.cohorts, cohorts));
+        if (!matchesCohort) return false;
         if (!normalizedQuery) return true;
         return (
           area.name.toLowerCase().includes(normalizedQuery) ||
@@ -160,7 +208,7 @@ export function MapExplorer({ data }: { data: NetworkMapData }) {
           area.usages.some((u) => u.title.toLowerCase().includes(normalizedQuery))
         );
       }),
-    [data.areas, normalizedQuery],
+    [data.areas, layers, cohorts, normalizedQuery],
   );
 
   const filteredRegions = useMemo(
@@ -215,6 +263,13 @@ export function MapExplorer({ data }: { data: NetworkMapData }) {
       {/* Summary stats strip */}
       <dl className="network-stats-strip" aria-label="Map coverage summary">
         <div className="network-stat">
+          <dt>Showing on map</dt>
+          <dd>
+            {formatCount(filteredPins.length)}
+            <span className="network-stat-sub"> / {formatCount(data.pins.length)}</span>
+          </dd>
+        </div>
+        <div className="network-stat">
           <dt>Projects mapped</dt>
           <dd>
             {formatCount(data.stats.projectsLocated)}
@@ -233,7 +288,7 @@ export function MapExplorer({ data }: { data: NetworkMapData }) {
         </div>
         <div className="network-stat">
           <dt>Drawn areas</dt>
-          <dd>{formatCount(data.stats.drawnAreas)}</dd>
+          <dd>{formatCount(filteredAreas.length)}</dd>
         </div>
         <div className="network-stat">
           <dt>Places &amp; regions</dt>
@@ -311,12 +366,39 @@ export function MapExplorer({ data }: { data: NetworkMapData }) {
             onClick={() => setShowAreas((prev) => !prev)}
           >
             <span className="network-swatch network-swatch-ochre" aria-hidden />
-            <span>Drawn areas ({formatCount(data.stats.drawnAreas)})</span>
+            <span>Drawn areas ({formatCount(filteredAreas.length)})</span>
             {showAreas && (
               <Check size={13} strokeWidth={2.5} className="network-chip-check" aria-hidden />
             )}
           </button>
         </div>
+      </div>
+
+      {/* Curated cohort & endorsement filter chips */}
+      {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks flex wrap chip bar layout in WebKit */}
+      <div className="network-chip-bar" role="group" aria-label="Programs and endorsements">
+        {MAP_COHORT_IDS.map((id) => {
+          const active = cohorts.has(id);
+          const meta = MAP_COHORT_META[id];
+          return (
+            <button
+              key={id}
+              type="button"
+              className="network-filter-chip"
+              aria-pressed={active}
+              title={meta.description}
+              onClick={() => toggleCohort(id)}
+            >
+              <span className={`network-swatch ${meta.toneClass}`} aria-hidden />
+              <span>
+                {meta.label} ({formatCount(cohortCounts[id])})
+              </span>
+              {active && (
+                <Check size={13} strokeWidth={2.5} className="network-chip-check" aria-hidden />
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {/* Main split: MapLibre canvas + contextual side panel */}
@@ -360,6 +442,19 @@ export function MapExplorer({ data }: { data: NetworkMapData }) {
                         <MapPin size={12} className="inline-icon" aria-hidden />{" "}
                         {selectedPin.placeName}
                       </Text>
+                    )}
+                    {selectedPin.cohorts.length > 0 && (
+                      <div className="network-inspector-badges">
+                        {selectedPin.cohorts.map((id) => (
+                          <span key={id} className="network-degree-pill">
+                            <span
+                              className={`network-swatch ${MAP_COHORT_META[id].toneClass}`}
+                              aria-hidden
+                            />
+                            {MAP_COHORT_META[id].label}
+                          </span>
+                        ))}
+                      </div>
                     )}
                   </div>
                 </div>

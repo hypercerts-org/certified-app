@@ -30,7 +30,7 @@ import {
   type GraphBadgeKind,
   type GraphEdge,
   type GraphFocusDepth,
-  type GraphLayoutMode,
+  type GraphFocusDirection,
   type GraphNode,
   type GraphScopeMode,
   type NetworkGraphData,
@@ -48,16 +48,28 @@ const KIND_META: Record<GraphBadgeKind, { label: string; toneClass: string; dash
   participation: { label: "Participation", toneClass: "network-swatch-muted", dashed: true },
 };
 
-const LAYOUT_OPTIONS: readonly { value: GraphLayoutMode; label: string }[] = [
-  { value: "network", label: "Network" },
-  { value: "radial", label: "Radial" },
-  { value: "spread", label: "Spread" },
-];
-
 const DEGREE_OPTIONS: readonly { value: GraphFocusDepth; label: string }[] = [
   { value: 1, label: "1st degree" },
   { value: 2, label: "2nd degree" },
   { value: 3, label: "3rd degree" },
+];
+
+const DIRECTION_OPTIONS: readonly {
+  value: GraphFocusDirection;
+  label: string;
+  title: string;
+}[] = [
+  { value: "both", label: "Both", title: "Show both given and received connections" },
+  {
+    value: "outgoing",
+    label: "Given",
+    title: "Who this account endorsed, and who those accounts endorsed",
+  },
+  {
+    value: "incoming",
+    label: "Received",
+    title: "Who endorsed this account, and who endorsed those accounts",
+  },
 ];
 
 function hopLabel(hop: number): string {
@@ -92,9 +104,9 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   const [kinds, setKinds] = useState<Set<GraphBadgeKind>>(() => new Set(DEFAULT_KINDS));
   const kindsRef = useRef(kinds);
   kindsRef.current = kinds;
-  const [layout, setLayout] = useState<GraphLayoutMode>("network");
   const [focusRootDid, setFocusRootDid] = useState<string | null>(null);
   const [focusDepth, setFocusDepth] = useState<GraphFocusDepth>(1);
+  const [focusDirection, setFocusDirection] = useState<GraphFocusDirection>("both");
   const [selectedDid, setSelectedDid] = useState<string | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<GraphEdge | null>(null);
   const [focusNonce, setFocusNonce] = useState(0);
@@ -220,16 +232,12 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     return () => window.clearTimeout(timer);
   }, [initialData.loadedKinds, ensureKindLoaded]);
 
-  // Hydrate deep-linked URL state once on mount (?focus=, ?depth=, ?select=, ?scope=, ?kinds=, ?layout=).
+  // Hydrate deep-linked URL state once on mount (?focus=, ?depth=, ?dir=, ?select=, ?scope=, ?kinds=).
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const rawScope = params.get("scope");
     if (rawScope === "everyone" || (rawScope === "trusted" && hasTrusted)) {
       setScope(rawScope);
-    }
-    const rawLayout = params.get("layout");
-    if (rawLayout === "network" || rawLayout === "radial" || rawLayout === "spread") {
-      setLayout(rawLayout);
     }
     const rawKinds = params.get("kinds");
     if (rawKinds) {
@@ -241,6 +249,10 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     const rawDepth = params.get("depth");
     if (rawDepth === "1" || rawDepth === "2" || rawDepth === "3") {
       setFocusDepth(Number(rawDepth) as GraphFocusDepth);
+    }
+    const rawDir = params.get("dir");
+    if (rawDir === "both" || rawDir === "outgoing" || rawDir === "incoming") {
+      setFocusDirection(rawDir);
     }
     const focus = params.get("focus");
     const select = params.get("select");
@@ -260,20 +272,29 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     const params = new URLSearchParams();
     const defaultScope: GraphScopeMode = hasTrusted ? "trusted" : "everyone";
     if (scope !== defaultScope) params.set("scope", scope);
-    if (layout !== "network") params.set("layout", layout);
     const sortedKinds = [...kinds].sort().join(",");
     const defaultKindsStr = [...DEFAULT_KINDS].sort().join(",");
     if (sortedKinds !== defaultKindsStr) params.set("kinds", sortedKinds);
     if (focusRootDid) {
       params.set("focus", focusRootDid);
       if (focusDepth !== 1) params.set("depth", String(focusDepth));
+      if (focusDirection !== "both") params.set("dir", focusDirection);
     } else if (selectedDid) {
       params.set("select", selectedDid);
     }
     const qs = params.toString();
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     window.history.replaceState(null, "", nextUrl);
-  }, [hydratedUrl, scope, layout, kinds, focusRootDid, focusDepth, selectedDid, hasTrusted]);
+  }, [
+    hydratedUrl,
+    scope,
+    kinds,
+    focusRootDid,
+    focusDepth,
+    focusDirection,
+    selectedDid,
+    hasTrusted,
+  ]);
 
   const baseFiltered = useMemo(
     () => filterNetworkGraph(data, { scope, kinds }),
@@ -296,10 +317,11 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
       baseFiltered,
       focusRootDid,
       focusDepth,
+      focusDirection,
       data.trustedDids,
       allNodesByDid.get(focusRootDid),
     );
-  }, [baseFiltered, focusRootDid, focusDepth, data.trustedDids, allNodesByDid]);
+  }, [baseFiltered, focusRootDid, focusDepth, focusDirection, data.trustedDids, allNodesByDid]);
 
   const filtered = neighborhood ? neighborhood.graph : baseFiltered;
 
@@ -324,6 +346,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   const clearFocus = useCallback(() => {
     setFocusRootDid(null);
     setFocusDepth(1);
+    setFocusDirection("both");
     setSelectedEdge(null);
   }, []);
 
@@ -488,9 +511,9 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
           )}
         </div>
 
-        <div className="network-toolbar-controls">
-          {hasTrusted && (
-            /* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */
+        {hasTrusted && (
+          <div className="network-toolbar-controls">
+            {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
             <div className="work-filter-switch" role="group" aria-label="Network scope">
               <button
                 type="button"
@@ -509,23 +532,8 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                 Everyone
               </button>
             </div>
-          )}
-
-          {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
-          <div className="work-filter-switch" role="group" aria-label="Graph layout">
-            {LAYOUT_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                className="work-filter-option"
-                aria-pressed={layout === opt.value}
-                onClick={() => setLayout(opt.value)}
-              >
-                {opt.label}
-              </button>
-            ))}
           </div>
-        </div>
+        )}
       </div>
 
       {/* Edge-kind filter chips */}
@@ -600,29 +608,47 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
             </span>
           </button>
 
-          {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
-          <div
-            className="work-filter-switch network-focus-degrees"
-            role="group"
-            aria-label="Degrees of connection"
-          >
-            {DEGREE_OPTIONS.map((opt) => {
-              const count = neighborhood.countsByDegree[opt.value];
-              const disabled = opt.value > 1 && count === 0;
-              return (
+          <div className="network-focus-controls">
+            {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
+            <div className="work-filter-switch" role="group" aria-label="Connection direction">
+              {DIRECTION_OPTIONS.map((opt) => (
                 <button
                   key={opt.value}
                   type="button"
-                  className="work-filter-option network-degree-option"
-                  aria-pressed={focusDepth === opt.value}
-                  disabled={disabled}
-                  onClick={() => setFocusDepth(opt.value)}
+                  className="work-filter-option"
+                  aria-pressed={focusDirection === opt.value}
+                  title={opt.title}
+                  onClick={() => setFocusDirection(opt.value)}
                 >
-                  <span>{opt.label}</span>
-                  <span className="network-degree-count">{formatCount(count)}</span>
+                  {opt.label}
                 </button>
-              );
-            })}
+              ))}
+            </div>
+
+            {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
+            <div
+              className="work-filter-switch network-focus-degrees"
+              role="group"
+              aria-label="Degrees of connection"
+            >
+              {DEGREE_OPTIONS.map((opt) => {
+                const count = neighborhood.countsByDegree[opt.value];
+                const disabled = opt.value > 1 && count === 0;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className="work-filter-option network-degree-option"
+                    aria-pressed={focusDepth === opt.value}
+                    disabled={disabled}
+                    onClick={() => setFocusDepth(opt.value)}
+                  >
+                    <span>{opt.label}</span>
+                    <span className="network-degree-count">{formatCount(count)}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <button type="button" className="network-focus-clear" onClick={clearFocus}>
@@ -650,7 +676,6 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
           ) : (
             <GraphCanvas
               graph={filtered}
-              layout={layout}
               selectedDid={selectedDid}
               selectedEdgeUri={activeEdge?.uri ?? null}
               focusRootDid={neighborhood ? neighborhood.rootDid : null}

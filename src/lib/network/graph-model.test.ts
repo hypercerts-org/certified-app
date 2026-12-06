@@ -90,42 +90,22 @@ describe("filterNetworkGraph", () => {
     expect(everyone.stats.reciprocityPct).toBe(50);
   });
 
-  it("settles non-overlapping finite coordinates and spreads nodes wider in Spread than Network", () => {
+  it("settles non-overlapping finite coordinates across the network", () => {
     const res = filterNetworkGraph(FIXTURE, {
       scope: "everyone",
       kinds: new Set(["endorsement", "award"]),
     });
-    const avgDist = (nodes: { x: number; y: number }[]) => {
-      let sum = 0;
-      let count = 0;
-      for (let i = 0; i < nodes.length; i++) {
-        for (let j = i + 1; j < nodes.length; j++) {
-          sum += Math.hypot(nodes[i].x - nodes[j].x, nodes[i].y - nodes[j].y);
-          count++;
-        }
-      }
-      return sum / Math.max(1, count);
-    };
 
-    const settled = {} as Record<
-      "network" | "radial" | "spread",
-      { x: number; y: number; radius: number }[]
-    >;
-    for (const mode of ["network", "radial", "spread"] as const) {
-      const { simNodes, simEdges } = initSimulation(res.nodes, res.edges, res.metrics, mode);
-      settleSimulation(simNodes, simEdges, mode);
-      expect(simNodes.every((n) => Number.isFinite(n.x) && Number.isFinite(n.y))).toBe(true);
-      // No two settled nodes should overlap.
-      for (let i = 0; i < simNodes.length; i++) {
-        for (let j = i + 1; j < simNodes.length; j++) {
-          const dist = Math.hypot(simNodes[i].x - simNodes[j].x, simNodes[i].y - simNodes[j].y);
-          expect(dist).toBeGreaterThan(simNodes[i].radius + simNodes[j].radius);
-        }
+    const { simNodes, simEdges } = initSimulation(res.nodes, res.edges, res.metrics);
+    settleSimulation(simNodes, simEdges);
+    expect(simNodes.every((n) => Number.isFinite(n.x) && Number.isFinite(n.y))).toBe(true);
+    // No two settled nodes should overlap.
+    for (let i = 0; i < simNodes.length; i++) {
+      for (let j = i + 1; j < simNodes.length; j++) {
+        const dist = Math.hypot(simNodes[i].x - simNodes[j].x, simNodes[i].y - simNodes[j].y);
+        expect(dist).toBeGreaterThan(simNodes[i].radius + simNodes[j].radius);
       }
-      settled[mode] = simNodes;
     }
-
-    expect(avgDist(settled.spread)).toBeGreaterThan(avgDist(settled.network));
   });
 });
 
@@ -192,6 +172,28 @@ describe("extractNeighborhood", () => {
     expect(d3?.hopByDid.has("did:plc:deg4")).toBe(false);
   });
 
+  it("follows outgoing (given) and incoming (received) endorsement chains independently", () => {
+    const base = filterNetworkGraph(CHAIN, {
+      scope: "everyone",
+      kinds: new Set(["endorsement", "award"]),
+    });
+
+    // Outgoing from root: root -> out1 (1st) -> deg2 (2nd). Never follows in1 -> root or deg3 -> deg2.
+    const out = extractNeighborhood(base, "did:plc:root", 2, "outgoing");
+    expect(out?.countsByDegree).toEqual({ 1: 1, 2: 1, 3: 0 });
+    expect(out?.graph.nodes.map((n) => n.did).sort()).toEqual([
+      "did:plc:deg2",
+      "did:plc:out1",
+      "did:plc:root",
+    ]);
+
+    // Incoming into root: in1 -> root (1st). Nothing endorses in1, so 2nd & 3rd are 0.
+    const inc = extractNeighborhood(base, "did:plc:root", 2, "incoming");
+    expect(inc?.countsByDegree).toEqual({ 1: 1, 2: 0, 3: 0 });
+    expect(inc?.graph.nodes.map((n) => n.did).sort()).toEqual(["did:plc:in1", "did:plc:root"]);
+    expect(inc?.graph.edges.map((e) => e.uri)).toEqual(["at://c1"]);
+  });
+
   it("anchors the focused account at the origin and separates degrees into concentric rings", () => {
     const base = filterNetworkGraph(CHAIN, {
       scope: "everyone",
@@ -206,10 +208,9 @@ describe("extractNeighborhood", () => {
       d3.graph.nodes,
       d3.graph.edges,
       d3.graph.metrics,
-      "network",
       focus,
     );
-    settleSimulation(simNodes, simEdges, "network", undefined, focus);
+    settleSimulation(simNodes, simEdges, undefined, focus);
 
     const byDid = new Map(simNodes.map((n) => [n.did, n]));
     const root = byDid.get("did:plc:root");

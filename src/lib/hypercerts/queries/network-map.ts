@@ -5,6 +5,13 @@ import "server-only";
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { getBlobText } from "@/lib/blobs";
+import { logError } from "@/lib/log";
+import {
+  GAINFOREST_ISSUER_DID,
+  MA_EARTH_ROUND_3_BADGE_URI,
+  type MapCohortId,
+  RESTORLIFE_AWARD_BADGE_URI,
+} from "@/lib/network/map-cohorts";
 import {
   type GeoBBox,
   type GeoPoint,
@@ -14,13 +21,19 @@ import {
 } from "@/lib/network/map-geometry";
 import { readPages } from "@/lib/read-pages";
 import { actorHref, projectHref } from "@/lib/routes";
+import { isDid } from "@/lib/validate";
+import { TRUSTED_EVALUATORS_URI } from "@/lib/views-service";
 import { tags } from "../cache";
-import { didOf, locationBlobCid, toActorCard, toProjectCard } from "../views";
+import { awardSubject, didOf, locationBlobCid, toActorCard, toProjectCard } from "../views";
 import { api, read, withHandles } from "./client";
+import { getIndexedList } from "./lists";
 
 const MAX_PROJECT_PAGES = 15;
 const MAX_ORG_PAGES = 10;
 const MAX_LOCATION_PAGES = 10;
+const MAX_ENDORSEMENT_PAGES = 15;
+const MAX_AWARD_PAGES = 5;
+const MAX_PARTICIPATION_PAGES = 25;
 /** Cap blob fetches on cold build so drawn GeoJSON sites load quickly without stalling. */
 const MAX_BLOB_FETCHES = 40;
 
@@ -39,6 +52,8 @@ export type NetworkMapPin = {
   precision: "exact" | "area";
   /** Linked AT-URI (project URI) or DID (organization DID) for cross-links. */
   refId: string;
+  /** Curated badge/endorsement cohorts this pin belongs to (empty = `other`). */
+  cohorts: MapCohortId[];
 };
 
 export type NetworkMapArea = {
@@ -54,6 +69,7 @@ export type NetworkMapArea = {
     title: string;
     href: string;
     imageUrl: string | null;
+    cohorts: MapCohortId[];
   }[];
 };
 
@@ -102,9 +118,41 @@ function readInlineLocationString(record: unknown): string | null {
 export async function getNetworkMapData(): Promise<NetworkMapData> {
   "use cache: remote";
   cacheLife("hours");
-  cacheTag(tags.explore());
+  cacheTag(tags.explore(), tags.list(TRUSTED_EVALUATORS_URI));
 
-  const [projectsPage, orgsPage, locationsPage] = await Promise.all([
+  const fetchBadgePages = (
+    badgeType: "endorsement" | "award" | "participation",
+    maxPages: number,
+  ) =>
+    readPages(
+      async (cursor) => {
+        const out = await api.call(
+          app.certified.badge.listBadgeAwards,
+          {
+            badgeTypes: [badgeType],
+            responses: ["accepted", "unanswered"],
+            limit: 100,
+            cursor,
+          },
+          read(),
+        );
+        return { items: out.badgeAwards, cursor: out.cursor };
+      },
+      { pages: maxPages },
+    ).catch((err) => {
+      logError(`[network-map] ${badgeType} badge scan failed`, err);
+      return { items: [], more: false };
+    });
+
+  const [
+    projectsPage,
+    orgsPage,
+    locationsPage,
+    trustedList,
+    endorsementsPage,
+    awardsPage,
+    participationPage,
+  ] = await Promise.all([
     readPages(
       async (cursor) => {
         const out = await api.call(
@@ -138,7 +186,77 @@ export async function getNetworkMapData(): Promise<NetworkMapData> {
       },
       { pages: MAX_LOCATION_PAGES },
     ),
+    getIndexedList(TRUSTED_EVALUATORS_URI).catch((err) => {
+      logError("[network-map] trusted evaluators lookup failed", err);
+      return null;
+    }),
+    fetchBadgePages("endorsement", MAX_ENDORSEMENT_PAGES),
+    fetchBadgePages("award", MAX_AWARD_PAGES),
+    fetchBadgePages("participation", MAX_PARTICIPATION_PAGES),
   ]);
+
+  // Build cohort lookup sets from endorsements, RestorLife awards, Ma Earth Round 3, and GainForest.
+  const trustedEvaluatorDids = new Set(
+    (trustedList?.itemUris ?? [])
+      .map((uri) => uri.split("/")[2])
+      .filter((did): did is string => Boolean(did) && isDid(did)),
+  );
+  const trustedEndorsedDids = new Set<string>();
+  const trustedEndorsedUris = new Set<string>();
+  for (const award of endorsementsPage.items) {
+    if (award.responseStatus === "rejected") continue;
+    if (!trustedEvaluatorDids.has(award.author.did)) continue;
+    const raw = awardSubject(award.record.subject);
+    if (!raw) continue;
+    if (raw.startsWith("did:")) {
+      trustedEndorsedDids.add(raw);
+    } else if (raw.startsWith("at://")) {
+      trustedEndorsedUris.add(raw);
+      const owner = didOf(raw);
+      if (owner) trustedEndorsedDids.add(owner);
+    }
+  }
+
+  const restorLifeProjectUris = new Set<string>();
+  for (const award of awardsPage.items) {
+    if (award.responseStatus === "rejected") continue;
+    if (award.badge?.uri !== RESTORLIFE_AWARD_BADGE_URI) continue;
+    const raw = awardSubject(award.record.subject);
+    if (raw) restorLifeProjectUris.add(raw);
+  }
+
+  const maEarthRound3ProjectUris = new Set<string>();
+  const gainForestDids = new Set<string>();
+  for (const award of participationPage.items) {
+    if (award.responseStatus === "rejected") continue;
+    const raw = awardSubject(award.record.subject);
+    if (!raw) continue;
+    if (award.badge?.uri === MA_EARTH_ROUND_3_BADGE_URI) {
+      maEarthRound3ProjectUris.add(raw);
+    }
+    if (award.author.did === GAINFOREST_ISSUER_DID) {
+      const targetDid = raw.startsWith("did:") ? raw : raw.startsWith("at://") ? didOf(raw) : null;
+      if (targetDid) gainForestDids.add(targetDid);
+    }
+  }
+
+  const cohortsForProject = (projectUri: string, authorDid: string): MapCohortId[] => {
+    const out: MapCohortId[] = [];
+    if (trustedEndorsedUris.has(projectUri) || trustedEndorsedDids.has(authorDid)) {
+      out.push("trusted");
+    }
+    if (restorLifeProjectUris.has(projectUri)) out.push("restorlife");
+    if (maEarthRound3ProjectUris.has(projectUri)) out.push("ma-earth-r3");
+    if (gainForestDids.has(authorDid)) out.push("gainforest");
+    return out;
+  };
+
+  const cohortsForOrg = (orgDid: string): MapCohortId[] => {
+    const out: MapCohortId[] = [];
+    if (trustedEndorsedDids.has(orgDid)) out.push("trusted");
+    if (gainForestDids.has(orgDid)) out.push("gainforest");
+    return out;
+  };
 
   // Index all known locations (from listLocations plus any hydrated inline locations on projects/orgs).
   const locationByUri = new Map<string, LocationCandidate>();
@@ -261,6 +379,7 @@ export async function getNetworkMapData(): Promise<NetworkMapData> {
       geom?.precision === "area" ? "area" : point ? "exact" : "region";
 
     const href = projectHref(card);
+    const cohorts = cohortsForProject(card.uri, card.authorDid);
     if (locUri && geom?.precision === "area") {
       const list = areaUsages.get(locUri) ?? [];
       list.push({
@@ -268,6 +387,7 @@ export async function getNetworkMapData(): Promise<NetworkMapData> {
         title: card.title,
         href,
         imageUrl: card.avatarUrl ?? card.imageUrl,
+        cohorts,
       });
       areaUsages.set(locUri, list);
     }
@@ -286,6 +406,7 @@ export async function getNetworkMapData(): Promise<NetworkMapData> {
         point,
         precision: precision === "area" ? "area" : "exact",
         refId: card.uri,
+        cohorts,
       });
     }
 
@@ -306,6 +427,7 @@ export async function getNetworkMapData(): Promise<NetworkMapData> {
     const region = regionLabelOf(placeName);
     const point = geom?.point ?? null;
     const href = actorHref(card);
+    const cohorts = cohortsForOrg(card.did);
 
     if (locUri && geom?.precision === "area") {
       const list = areaUsages.get(locUri) ?? [];
@@ -314,6 +436,7 @@ export async function getNetworkMapData(): Promise<NetworkMapData> {
         title: card.displayName,
         href,
         imageUrl: card.avatarUrl,
+        cohorts,
       });
       areaUsages.set(locUri, list);
     }
@@ -332,6 +455,7 @@ export async function getNetworkMapData(): Promise<NetworkMapData> {
         point,
         precision: geom?.precision === "area" ? "area" : "exact",
         refId: card.did,
+        cohorts,
       });
     }
 

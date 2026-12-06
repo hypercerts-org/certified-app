@@ -41,7 +41,7 @@ export default function MapPage() {
             eyebrow="Network map"
             title="Locating projects and sites worldwide"
             stages={MAP_STAGES}
-            statSlots={4}
+            statSlots={5}
           />
         }
       >

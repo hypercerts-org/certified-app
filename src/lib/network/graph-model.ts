@@ -12,9 +12,9 @@ export const GRAPH_BADGE_KINDS = [
 
 export type GraphBadgeKind = (typeof GRAPH_BADGE_KINDS)[number];
 
-export type GraphLayoutMode = "network" | "radial" | "spread";
 export type GraphScopeMode = "trusted" | "everyone";
 export type GraphFocusDepth = 1 | 2 | 3;
+export type GraphFocusDirection = "both" | "outgoing" | "incoming";
 
 export type GraphNode = {
   did: string;
@@ -61,9 +61,10 @@ export type NeighborhoodResult = {
   graph: FilteredGraph;
   rootDid: string;
   depth: GraphFocusDepth;
-  /** Undirected hop distance from `rootDid` for every node in `graph.nodes` (0 = root). */
+  direction: GraphFocusDirection;
+  /** Hop distance from `rootDid` for every node in `graph.nodes` (0 = root). */
   hopByDid: Map<string, number>;
-  /** Number of distinct accounts at each exact degree (1st, 2nd, 3rd) within the scoped graph. */
+  /** Number of distinct accounts at each exact degree (1st, 2nd, 3rd) for the active direction. */
   countsByDegree: NeighborhoodCounts;
 };
 
@@ -295,15 +296,19 @@ export function filterNetworkGraph(
 }
 
 /**
- * Extracts the undirected k-hop neighborhood (1st, 2nd, or 3rd degree) around
- * `rootDid` from a scoped `FilteredGraph`, plus exact account counts at every
- * degree (1, 2, 3) so the UI can show live counts on each degree toggle.
+ * Extracts the k-hop neighborhood (1st, 2nd, or 3rd degree) around `rootDid`
+ * from a scoped `FilteredGraph` following `direction`:
+ * - `"both"`: undirected (given & received)
+ * - `"outgoing"`: forward endorsement chain (who root endorsed → who those endorsed → …)
+ * - `"incoming"`: reverse endorsement chain (who endorsed root ← who endorsed those ← …)
+ * Always computes exact account counts at every degree (1, 2, 3) for the active direction.
  * Returns `null` only when `rootDid` is absent from both `base` and `fallbackNode`.
  */
 export function extractNeighborhood(
   base: FilteredGraph,
   rootDid: string,
   depth: GraphFocusDepth,
+  direction: GraphFocusDirection = "both",
   trustedDids: readonly string[] = [],
   fallbackNode?: GraphNode,
 ): NeighborhoodResult | null {
@@ -313,19 +318,23 @@ export function extractNeighborhood(
     nodeMap.set(rootDid, fallbackNode);
   }
 
-  // Build undirected adjacency over visible edges (both given & received count as direct connections).
+  // Build adjacency according to the selected traversal direction.
   const adjacency = new Map<string, Set<string>>();
-  const addAdj = (a: string, b: string) => {
-    let set = adjacency.get(a);
+  const addAdj = (from: string, to: string) => {
+    let set = adjacency.get(from);
     if (!set) {
       set = new Set();
-      adjacency.set(a, set);
+      adjacency.set(from, set);
     }
-    set.add(b);
+    set.add(to);
   };
   for (const edge of base.edges) {
-    addAdj(edge.issuerDid, edge.subjectDid);
-    addAdj(edge.subjectDid, edge.issuerDid);
+    if (direction === "both" || direction === "outgoing") {
+      addAdj(edge.issuerDid, edge.subjectDid);
+    }
+    if (direction === "both" || direction === "incoming") {
+      addAdj(edge.subjectDid, edge.issuerDid);
+    }
   }
 
   // BFS up to 3 hops so degree counts are always accurate regardless of selected depth.
@@ -352,16 +361,27 @@ export function extractNeighborhood(
     if (hop <= depth) hopByDid.set(did, hop);
   }
 
-  const subEdges = base.edges.filter(
-    (edge) => hopByDid.has(edge.issuerDid) && hopByDid.has(edge.subjectDid),
-  );
+  const subEdges = base.edges.filter((edge) => {
+    const fromHop = hopByDid.get(edge.issuerDid);
+    const toHop = hopByDid.get(edge.subjectDid);
+    if (fromHop === undefined || toHop === undefined) return false;
+    if (direction === "outgoing") {
+      // Follow outward chain (0->1, 1->1, 1->2, 2->2, 2->3, 3->3), excluding back-edges into root.
+      return toHop > 0 && fromHop <= toHop;
+    }
+    if (direction === "incoming") {
+      // Follow inward chain (1->0, 1->1, 2->1, 2->2, 3->2, 3->3), excluding outward edges from root.
+      return fromHop > 0 && toHop <= fromHop;
+    }
+    return true;
+  });
   const trustedSet = new Set(trustedDids);
   for (const [did, metric] of base.metrics) {
     if (metric.trusted) trustedSet.add(did);
   }
 
   const graph = summarizeSubgraph(subEdges, nodeMap, trustedSet, [rootDid]);
-  return { graph, rootDid, depth, hopByDid, countsByDegree };
+  return { graph, rootDid, depth, direction, hopByDid, countsByDegree };
 }
 
 // ---------------------------------------------------------------------------
@@ -389,10 +409,11 @@ export function nodeRadius(degree: number): number {
 }
 
 /** Target concentric ring radii for 1st, 2nd, and 3rd degree nodes in focused ego-graph mode. */
-export function focusRingRadii(
-  hopByDid: ReadonlyMap<string, number>,
-  layout: GraphLayoutMode,
-): { 1: number; 2: number; 3: number } {
+export function focusRingRadii(hopByDid: ReadonlyMap<string, number>): {
+  1: number;
+  2: number;
+  3: number;
+} {
   let c1 = 0;
   let c2 = 0;
   let c3 = 0;
@@ -401,14 +422,9 @@ export function focusRingRadii(
     else if (hop === 2) c2++;
     else if (hop === 3) c3++;
   }
-  const scale = layout === "spread" ? 1.32 : layout === "radial" ? 1.05 : 1;
-  const r1 = Math.round(Math.max(165, Math.min(340, (c1 * 78) / (2 * Math.PI))) * scale);
-  const r2 = Math.round(
-    Math.max(r1 + 170 * scale, Math.min(r1 + 360 * scale, ((c2 * 68) / (2 * Math.PI)) * scale)),
-  );
-  const r3 = Math.round(
-    Math.max(r2 + 175 * scale, Math.min(r2 + 380 * scale, ((c3 * 64) / (2 * Math.PI)) * scale)),
-  );
+  const r1 = Math.round(Math.max(165, Math.min(340, (c1 * 78) / (2 * Math.PI))));
+  const r2 = Math.round(Math.max(r1 + 170, Math.min(r1 + 360, (c2 * 68) / (2 * Math.PI))));
+  const r3 = Math.round(Math.max(r2 + 175, Math.min(r2 + 380, (c3 * 64) / (2 * Math.PI))));
   return { 1: r1, 2: r2, 3: r3 };
 }
 
@@ -417,16 +433,15 @@ export function initSimulation(
   nodes: readonly GraphNode[],
   edges: readonly GraphEdge[],
   metrics: ReadonlyMap<string, GraphNodeMetrics>,
-  layout: GraphLayoutMode,
   focus?: FocusLayoutOptions,
 ): { simNodes: SimNode[]; simEdges: SimEdge[] } {
   const indexByDid = new Map<string, number>();
   const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-  const spacing = layout === "spread" ? 115 : layout === "radial" ? 72 : 78;
+  const spacing = 78;
 
   let simNodes: SimNode[];
   if (focus) {
-    const rings = focusRingRadii(focus.hopByDid, layout);
+    const rings = focusRingRadii(focus.hopByDid);
     const byHop: Record<number, GraphNode[]> = { 0: [], 1: [], 2: [], 3: [] };
     for (const node of nodes) {
       const hop = focus.hopByDid.get(node.did) ?? 1;
@@ -497,28 +512,26 @@ export function initSimulation(
 
 /**
  * Advances one force-directed iteration with balanced Coulomb repulsion,
- * spring links, gentle layout-specific centering/rings, and direct collision
- * separation so nodes stay airy and edges remain clearly visible.
+ * spring links, gentle centering (or concentric degree rings in focus mode),
+ * and direct collision separation so nodes stay airy and edges remain legible.
  */
 export function stepSimulation(
   simNodes: SimNode[],
   simEdges: readonly SimEdge[],
-  layout: GraphLayoutMode,
   alpha: number,
   focus?: FocusLayoutOptions,
 ): void {
   const n = simNodes.length;
   if (n === 0 || alpha < 0.001) return;
 
-  const charge = layout === "spread" ? 22_000 : layout === "radial" ? 11_000 : 9_500;
-  const linkDist = layout === "spread" ? 270 : layout === "radial" ? 155 : 175;
-  const linkStrength = layout === "spread" ? 0.024 : layout === "radial" ? 0.03 : 0.045;
-  const gravity = layout === "spread" ? 0.0018 : layout === "radial" ? 0.003 : 0.0045;
-  const minPad = layout === "spread" ? 72 : layout === "radial" ? 46 : 38;
-  const maxDegree = Math.max(1, ...simNodes.map((node) => node.degree));
+  const charge = 9_500;
+  const linkDist = 175;
+  const linkStrength = 0.045;
+  const gravity = 0.0045;
+  const minPad = 38;
 
   // 1. Repulsion & collision separation.
-  const cutoff = layout === "spread" ? 1100 : 780;
+  const cutoff = 780;
   const cutoffSq = cutoff * cutoff;
   for (let i = 0; i < n; i++) {
     const a = simNodes[i];
@@ -590,10 +603,9 @@ export function stepSimulation(
     }
   }
 
-  // 3. Centering / radial concentric ring pull + velocity damping.
-  const maxRing = Math.max(460, Math.sqrt(n) * 92);
-  const focusRings = focus ? focusRingRadii(focus.hopByDid, layout) : null;
-  const focusRingPull = layout === "radial" ? 0.24 : layout === "spread" ? 0.12 : 0.16;
+  // 3. Centering (or concentric degree ring pull in focus mode) + velocity damping.
+  const focusRings = focus ? focusRingRadii(focus.hopByDid) : null;
+  const focusRingPull = 0.16;
 
   for (const node of simNodes) {
     if (node.pinned) {
@@ -614,13 +626,6 @@ export function stepSimulation(
       const targetR = focusRings[hop === 1 ? 1 : hop === 2 ? 2 : 3];
       const currentR = Math.sqrt(node.x * node.x + node.y * node.y) || 1;
       const pull = (targetR - currentR) * focusRingPull * alpha;
-      node.vx += (node.x / currentR) * pull;
-      node.vy += (node.y / currentR) * pull;
-    } else if (layout === "radial") {
-      const rank = maxDegree > 1 ? 1 - Math.sqrt(node.degree / maxDegree) : 0.6;
-      const targetR = rank * maxRing;
-      const currentR = Math.sqrt(node.x * node.x + node.y * node.y) || 1;
-      const pull = (targetR - currentR) * 0.14 * alpha;
       node.vx += (node.x / currentR) * pull;
       node.vy += (node.y / currentR) * pull;
     } else {
@@ -644,14 +649,13 @@ export function stepSimulation(
 export function settleSimulation(
   simNodes: SimNode[],
   simEdges: readonly SimEdge[],
-  layout: GraphLayoutMode,
   ticks?: number,
   focus?: FocusLayoutOptions,
 ): void {
   const count = ticks ?? (simNodes.length > 350 ? 75 : 130);
   let alpha = 1;
   for (let i = 0; i < count; i++) {
-    stepSimulation(simNodes, simEdges, layout, alpha, focus);
+    stepSimulation(simNodes, simEdges, alpha, focus);
     alpha *= 0.97;
   }
 }

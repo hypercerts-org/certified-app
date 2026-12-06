@@ -1406,6 +1406,13 @@
   color: var(--hc-text-muted);
 }
 
+.network-focus-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .network-focus-degrees {
   flex-wrap: wrap;
 }
@@ -1472,6 +1479,7 @@
 .network-degree-pill {
   display: inline-flex;
   align-items: center;
+  gap: 0.32rem;
   padding: 0.16rem 0.5rem;
   border-radius: 9999px;
   background: var(--hc-fill-subtle);

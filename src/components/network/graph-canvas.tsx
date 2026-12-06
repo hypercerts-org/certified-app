@@ -13,7 +13,6 @@ import {
   focusRingRadii,
   type GraphBadgeKind,
   type GraphEdge,
-  type GraphLayoutMode,
   initSimulation,
   pairKey,
   type SimEdge,
@@ -69,7 +68,6 @@ function distToQuadBezier(
 
 export function GraphCanvas({
   graph,
-  layout,
   selectedDid,
   selectedEdgeUri,
   focusRootDid,
@@ -81,7 +79,6 @@ export function GraphCanvas({
   onSelectEdge,
 }: {
   graph: FilteredGraph;
-  layout: GraphLayoutMode;
   selectedDid: string | null;
   selectedEdgeUri: string | null;
   /** When set, centers the graph around this account with concentric degree rings. */
@@ -180,22 +177,21 @@ export function GraphCanvas({
     [focusRootDid, hopByDid],
   );
 
-  // Re-initialize deterministic simulation when graph data, layout mode, or focus neighborhood changes.
+  // Re-initialize deterministic simulation when graph data or focus neighborhood changes.
   useEffect(() => {
     const { simNodes, simEdges } = initSimulation(
       graph.nodes,
       graph.edges,
       graph.metrics,
-      layout,
       focusLayout,
     );
-    settleSimulation(simNodes, simEdges, layout, undefined, focusLayout);
+    settleSimulation(simNodes, simEdges, undefined, focusLayout);
     simNodesRef.current = simNodes;
     simEdgesRef.current = simEdges;
     nodeIndexRef.current = new Map(simNodes.map((n, i) => [n.did, i]));
     alphaRef.current = 0.16;
     fitToView(false);
-  }, [graph, layout, focusLayout, fitToView]);
+  }, [graph, focusLayout, fitToView]);
 
   // Animate camera smoothly to selected node when chosen from search/leaderboard
   // (skipped when centering on the active focus root because fitToView already frames its rings).
@@ -304,7 +300,7 @@ export function GraphCanvas({
 
       // 0. Draw subtle concentric degree guide rings in focused neighborhood mode.
       if (focusLayout) {
-        const rings = focusRingRadii(focusLayout.hopByDid, layout);
+        const rings = focusRingRadii(focusLayout.hopByDid);
         const maxHopPresent = Math.max(0, ...focusLayout.hopByDid.values());
         const ringLabels: Record<1 | 2 | 3, string> = {
           1: "1ST DEGREE",
@@ -560,13 +556,7 @@ export function GraphCanvas({
       let keepGoing = false;
 
       if (alphaRef.current > 0.004) {
-        stepSimulation(
-          simNodesRef.current,
-          simEdgesRef.current,
-          layout,
-          alphaRef.current,
-          focusLayout,
-        );
+        stepSimulation(simNodesRef.current, simEdgesRef.current, alphaRef.current, focusLayout);
         alphaRef.current *= 0.94;
         keepGoing = true;
       }
@@ -616,16 +606,7 @@ export function GraphCanvas({
       observer.disconnect();
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [
-    graph,
-    layout,
-    selectedDid,
-    selectedEdgeUri,
-    focusRootDid,
-    focusLayout,
-    nodeByDid,
-    neighborsByDid,
-  ]);
+  }, [graph, selectedDid, selectedEdgeUri, focusRootDid, focusLayout, nodeByDid, neighborsByDid]);
 
   // Pointer interactions: pan, zoom, node drag, node & edge selection.
   useEffect(() => {
