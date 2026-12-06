@@ -33,30 +33,36 @@ function memberCountLabel(count: number | null): string {
   return count === 1 ? "1 member" : `${count} members`;
 }
 
-function GroupCard({ entry }: { entry: WorkspaceGroupEntry }) {
-  const { group, members } = entry;
+function useOpenWorkspace(groupDid: string) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [membersOpen, setMembersOpen] = useState(false);
   const [opening, setOpening] = useState(false);
-
-  const groupName = nameOf(group);
-  const profileHref = actorHref(group);
-  const memberCount = members?.length ?? null;
-  const description = group.description?.trim() || null;
 
   const openWorkspace = async () => {
     if (opening) return;
     setOpening(true);
-    const switched = await switchActingAs(group.did).catch(() => null);
+    const switched = await switchActingAs(groupDid).catch(() => null);
     if (switched?.ok) {
       void queryClient.resetQueries({ queryKey: queryKeys.likesAll });
       void queryClient.resetQueries({ queryKey: queryKeys.repostsAll });
       void queryClient.resetQueries({ queryKey: queryKeys.commentsAll });
     }
     setOpening(false);
-    router.push(workspaceHref(group.did));
+    router.push(workspaceHref(groupDid));
   };
+
+  return { opening, openWorkspace };
+}
+
+function GroupCard({ entry }: { entry: WorkspaceGroupEntry }) {
+  const { group, members } = entry;
+  const [membersOpen, setMembersOpen] = useState(false);
+  const { opening, openWorkspace } = useOpenWorkspace(group.did);
+
+  const groupName = nameOf(group);
+  const profileHref = actorHref(group);
+  const memberCount = members?.length ?? null;
+  const description = group.description?.trim() || null;
 
   return (
     <li className="workspace-group-card">
@@ -158,6 +164,55 @@ function GroupCard({ entry }: { entry: WorkspaceGroupEntry }) {
         </div>
       )}
     </li>
+  );
+}
+
+function OverviewOrganizationRow({ organization }: { organization: Organization }) {
+  const { opening, openWorkspace } = useOpenWorkspace(organization.did);
+  const secondary = [organization.roleLabel, organization.handle && `@${organization.handle}`]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <li className="overview-org-item">
+      <div className="overview-org-identity">
+        <Avatar {...avatarOf(organization)} size="sm" />
+        <div className="overview-org-text">
+          <span className="overview-org-name" dir="auto">
+            {nameOf(organization)}
+          </span>
+          {secondary && <span className="overview-org-meta">{secondary}</span>}
+        </div>
+      </div>
+      <div className="overview-org-actions">
+        <Button
+          variant="secondary"
+          size="sm"
+          loading={opening}
+          onClick={() => void openWorkspace()}
+        >
+          Open workspace
+        </Button>
+        <Button href={actorHref(organization)} variant="ghost" size="sm">
+          Public profile
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+/** Non-clickable organization list for the workspace Overview sidebar with explicit workspace/profile actions. */
+export function OverviewOrganizationsList({
+  organizations,
+}: {
+  organizations: readonly Organization[];
+}) {
+  return (
+    <ul className="overview-rows divided">
+      {organizations.map((organization) => (
+        <OverviewOrganizationRow key={organization.did} organization={organization} />
+      ))}
+    </ul>
   );
 }
 

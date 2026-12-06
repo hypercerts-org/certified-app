@@ -1,8 +1,7 @@
-import { Suspense } from "react";
 import GradientField from "@/components/landing/gradient-field";
 import GuillocheArt from "@/components/landing/guilloche-art";
+import HeroAccountPassport from "@/components/landing/hero-account-passport";
 import HeroCta from "@/components/landing/hero-cta";
-import HeroProofCard, { HeroProofSkeleton } from "@/components/landing/hero-proof-card";
 
 /**
  * Full-width dusk mineral-teal landing hero inside the shared warm-stone
@@ -55,9 +54,7 @@ export default function Hero() {
           </div>
 
           <div className="lp-hero__stage">
-            <Suspense fallback={<HeroProofSkeleton />}>
-              <HeroProofCard />
-            </Suspense>
+            <HeroAccountPassport />
           </div>
         </div>
       </div>

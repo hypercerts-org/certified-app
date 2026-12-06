@@ -248,6 +248,55 @@ describe("saveOrganizationField", () => {
     ]);
   });
 
+  it("creates and appends an additional location via SDK and removes one by URI", async () => {
+    const branchUri = `at://${USER}/app.certified.location/branch1`;
+    mocks.createLocation.mockResolvedValueOnce({ uri: branchUri, cid: "bafybranch" });
+    mocks.patchOrganization.mockResolvedValueOnce({
+      exists: true,
+      cid: "bafyorg2",
+      additionalLocationUris: [branchUri],
+    });
+
+    const added = await saveOrganizationField({
+      repo: USER,
+      expectedCid: "bafyorg1",
+      patch: {
+        addAdditionalLocationChoice: {
+          kind: "new",
+          name: "Berlin Office",
+          point: { lat: 52.52, lng: 13.4 },
+        },
+      },
+    });
+
+    expect(added).toMatchObject({ ok: true, data: { additionalLocationUris: [branchUri] } });
+    expect(mocks.patchOrganization).toHaveBeenCalledWith(
+      FAKE_REPO,
+      expect.objectContaining({
+        addAdditionalLocation: { uri: branchUri, cid: "bafybranch" },
+      }),
+      "bafyorg1",
+    );
+    expect(mocks.updateTag.mock.calls.flat()).toContain(`locations:${USER}`);
+
+    mocks.patchOrganization.mockResolvedValueOnce({
+      exists: true,
+      cid: "bafyorg3",
+      additionalLocationUris: [],
+    });
+    const removed = await saveOrganizationField({
+      repo: USER,
+      expectedCid: "bafyorg2",
+      patch: { removeAdditionalLocationUri: branchUri },
+    });
+    expect(removed).toMatchObject({ ok: true, data: { additionalLocationUris: [] } });
+    expect(mocks.patchOrganization).toHaveBeenLastCalledWith(
+      FAKE_REPO,
+      expect.objectContaining({ removeAdditionalLocationUri: branchUri }),
+      "bafyorg2",
+    );
+  });
+
   it("surfaces conflict WriteError accurately", async () => {
     mocks.patchOrganization.mockRejectedValueOnce(new WriteError("conflict", "changed"));
     const res = await saveOrganizationField({

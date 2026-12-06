@@ -4,7 +4,10 @@ import "server-only";
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { matchesAllTerms, rank, selectiveSearchTerms } from "@/lib/search";
+import { logError } from "@/lib/log";
+import { isDid, isHandle } from "@/lib/validate";
 import { tags } from "../cache";
+import { didOfSegment } from "./actors";
 import {
   awardSubject,
   collectionOf,
@@ -278,6 +281,36 @@ export async function exploreAccounts(options: {
   "use cache";
   publicData(tags.explore());
   const now = Date.now();
+
+  const cleanedQuery = options.query?.trim().replace(/^@/, "");
+  if (cleanedQuery && (isDid(cleanedQuery) || isHandle(cleanedQuery)) && !options.cursor) {
+    const resolvedDid = isDid(cleanedQuery)
+      ? (cleanedQuery as Did)
+      : ((await didOfSegment(cleanedQuery).catch((err) => {
+          logError("[explore] handle lookup failed", err);
+          return null;
+        })) as Did | null);
+    if (resolvedDid) {
+      const res = await api.xrpcSafe(app.certified.actor.getActor, {
+        params: { actor: resolvedDid },
+        ...read(),
+      });
+      if (res.success) {
+        const view = res.body.actor;
+        const exists = Boolean(view.profile || view.organization);
+        const isOrg = Boolean(view.organization);
+        const matchesType =
+          options.type === "all" || (options.type === "organizations" ? isOrg : !isOrg);
+        if (exists && matchesType && !unlisted(view)) {
+          return {
+            items: await withHandles([toExploreAccount(view, now)]),
+            cursor: null,
+          };
+        }
+      }
+    }
+    if (isDid(cleanedQuery)) return { items: [], cursor: null };
+  }
 
   const accountText = (account: ExploreAccount) => ({
     primary: `${account.displayName} ${account.handle ?? ""}`,

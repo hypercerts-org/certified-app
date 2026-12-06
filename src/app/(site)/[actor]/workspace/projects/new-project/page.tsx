@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/page-title";
-import { type ActivityChoice, ProjectForm } from "@/components/project-form";
+import { ProjectForm } from "@/components/project-form";
 import { RecordFormSkeleton } from "@/components/record-form";
 import { workspaceDid } from "@/components/workspace-access";
-import { listOwnActivities, listSavedPlaces } from "@/lib/hypercerts/queries";
+import { listSavedPlaces } from "@/lib/hypercerts/queries";
 import { workspaceHref } from "@/lib/routes";
 
 export const metadata: Metadata = { title: "New project", robots: { index: false } };
@@ -16,20 +16,8 @@ export const metadata: Metadata = { title: "New project", robots: { index: false
 async function NewProject({ params }: { params: Promise<{ actor: string }> }) {
   const did = await workspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
-  const [ownActivities, places] = await Promise.all([listOwnActivities(did), listSavedPlaces(did)]);
-  const activities: ActivityChoice[] = ownActivities.map((activity) => ({
-    uri: activity.uri,
-    title: activity.title,
-    meta: activity.period ?? (activity.createdAt ? `Created ${activity.createdAt}` : ""),
-  }));
-  return (
-    <ProjectForm
-      repo={did}
-      activities={activities}
-      places={places}
-      cancelHref={`${workspaceHref(did)}/projects`}
-    />
-  );
+  const places = await listSavedPlaces(did);
+  return <ProjectForm repo={did} places={places} cancelHref={`${workspaceHref(did)}/projects`} />;
 }
 
 export default function NewProjectPage({
@@ -39,7 +27,7 @@ export default function NewProjectPage({
     <>
       <PageHeader
         title="New project"
-        description="Group related activities under one project, like a folder."
+        description="Showcase your work, share updates, and bring funding receipts and badges together in one place."
       />
       <Suspense fallback={<RecordFormSkeleton />}>
         <NewProject params={params} />

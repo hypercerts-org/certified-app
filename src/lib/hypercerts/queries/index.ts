@@ -60,10 +60,12 @@ export {
   type ReceiptRow,
 } from "./funding";
 export {
+  type EndorsementListMembership,
   getIndexedList,
   getIndexedListsByType,
   getList,
   getListItems,
+  listEndorsementListsWithItems,
   listLists,
 } from "./lists";
 export { getPlace, listSavedPlaces, type SavedPlace } from "./locations";
@@ -122,7 +124,6 @@ export {
   getWork,
   getWorkspaceProjects,
   listActivitiesPage,
-  listOwnActivities,
   listOwnProjects,
   listProjectActivitiesPage,
   listProjectsPage,

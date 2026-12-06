@@ -38,7 +38,7 @@ async function GroupAccountSettings({ params }: { params: Promise<{ actor: strin
       <SettingsGroup>
         <SettingsRow
           label="Permanent ID"
-          description="This organization's permanent identifier. Unlike its handle, it never changes."
+          description="This organization's permanent identifier. Unlike its username, it never changes."
         >
           <CopyableId value={groupDid} label="Permanent ID" wrap />
         </SettingsRow>
@@ -49,7 +49,7 @@ async function GroupAccountSettings({ params }: { params: Promise<{ actor: strin
               did={groupDid}
               initialHandle={handle}
               pdsDomain={pdsDomain}
-              description="The @handle people use to find this organization on Certified."
+              description="The @username people use to find this organization on Certified."
             />
             <EmailRow
               initialEmail={ownDetails?.email ?? null}
@@ -58,7 +58,7 @@ async function GroupAccountSettings({ params }: { params: Promise<{ actor: strin
             />
             <PasswordResetRow
               email={ownDetails?.email ?? null}
-              description="Lets you sign in with this handle on connected apps and Bluesky."
+              description="Lets you sign in with this Certified account on connected apps and Bluesky."
             />
           </>
         ) : isAdmin ? (
@@ -68,14 +68,14 @@ async function GroupAccountSettings({ params }: { params: Promise<{ actor: strin
           </>
         ) : (
           <SettingsRow
-            label="Handle"
-            description="The @handle people use to find this organization on Certified. Only admins and the owner can change it."
+            label="Username"
+            description="The @username people use to find this organization on Certified. Only admins and the owner can change it."
           >
             {handle ? (
-              <CopyableId value={handle} displayValue={`@${handle}`} label="Handle" wrap />
+              <CopyableId value={handle} displayValue={`@${handle}`} label="Username" wrap />
             ) : (
               <Text size="body-sm" tone="muted">
-                No handle set
+                No username set
               </Text>
             )}
           </SettingsRow>

@@ -2,7 +2,7 @@
 import "server-only";
 
 import { app } from "@hypercerts-org/api";
-import { cacheTag } from "next/cache";
+import { cacheLife, cacheTag } from "next/cache";
 import { tags } from "../cache";
 import {
   type ActorCard,
@@ -252,25 +252,15 @@ export async function getAwardedBadges(
 }
 
 /**
- * Count of distinct non-endorsement badge definitions shown on Workspace → Badges → Awarded
- * (the union of definitions created by `did` and definitions awarded by `did`).
+ * Total number of non-endorsement badge awards `did` has awarded to others
+ * (shown as the count on Workspace → Badges → Awarded).
  */
 export async function getWorkspaceAwardedBadgeCount(did: string): Promise<number> {
   "use cache";
   publicData(tags.badges(did));
 
-  const [{ cards }, { details }] = await Promise.all([
-    awardedBadgeCards(did),
-    issuedBadgeDefinitions(did),
-  ]);
-  const uris = new Set<string>();
-  for (const badge of details) {
-    if (!isPlainEndorsementDefinition(badge)) uris.add(badge.uri);
-  }
-  for (const { card } of cards) {
-    uris.add(`at://${card.ownerDid}/app.certified.badge.definition/${card.rkey}`);
-  }
-  return uris.size;
+  const { cards } = await awardedBadgeCards(did);
+  return cards.length;
 }
 
 /** A badge an account defined, with how many hold it. */
@@ -375,16 +365,20 @@ export async function getYourBadges(did: string): Promise<IssuedBadge[]> {
  */
 export async function getBadge(uri: string): Promise<BadgeDetail | null> {
   "use cache";
-  publicData(tags.badge(uri));
+  cacheTag(tags.badge(uri));
 
   const result = await api.xrpcSafe(app.certified.badge.getBadgeDefinition, {
     params: { uri: uri as AtUri },
     ...read(),
   });
   if (result.success) {
+    cacheLife("public");
     return toBadgeDetail(result.body.badgeDefinition);
   }
-  if (notFound(result)) return null;
+  if (notFound(result)) {
+    cacheLife({ stale: 0, revalidate: 2, expire: 5 });
+    return null;
+  }
   throw result;
 }
 

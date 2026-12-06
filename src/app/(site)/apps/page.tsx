@@ -1,6 +1,7 @@
 import { Heading, Text } from "@hypercerts-org/ui-react";
 import { ArrowUpRight } from "lucide-react";
 import Image from "next/image";
+import { FeedbackButton } from "@/components/feedback-dialog";
 import { PageHeader } from "@/components/page-title";
 import { APPS } from "@/lib/apps";
 import { pageMetadata } from "@/lib/seo";
@@ -101,16 +102,12 @@ export default function AppsPage() {
             <ArrowUpRight size={14} aria-hidden />
             <span className="visually-hidden"> (opens in a new tab)</span>
           </a>
-          <a
-            href="https://hypercerts.org/contact"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="faq-footer-link"
-          >
-            Get in touch
-            <ArrowUpRight size={14} aria-hidden />
-            <span className="visually-hidden"> (opens in a new tab)</span>
-          </a>
+          <FeedbackButton
+            className="faq-footer-button"
+            icon={false}
+            label="Get in touch"
+            defaultKind="other"
+          />
         </div>
       </div>
     </div>

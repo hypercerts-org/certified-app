@@ -81,9 +81,10 @@ function projectPinElement(item: MapProjectItem, selected: boolean): HTMLButtonE
   button.setAttribute("aria-pressed", String(selected));
   button.setAttribute("aria-label", item.project.title);
 
-  if (item.project.imageUrl) {
+  const pinImage = item.project.avatarUrl ?? item.project.imageUrl;
+  if (pinImage) {
     const img = document.createElement("img");
-    img.src = item.project.imageUrl;
+    img.src = pinImage;
     img.alt = "";
     button.append(img);
   } else {
@@ -371,9 +372,12 @@ export function ProjectsMap({
                   tabIndex={-1}
                   aria-hidden
                 >
-                  {selected.project.imageUrl ? (
+                  {selected.project.avatarUrl || selected.project.imageUrl ? (
                     // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
-                    <img src={selected.project.imageUrl} alt="" />
+                    <img
+                      src={selected.project.avatarUrl ?? selected.project.imageUrl ?? ""}
+                      alt=""
+                    />
                   ) : (
                     <Folder size={20} strokeWidth={1.5} aria-hidden />
                   )}

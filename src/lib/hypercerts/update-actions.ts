@@ -5,17 +5,27 @@
 // `@hypercerts-org/sdk/context`; editing and deletion go through `writes.ts`
 // (compare-and-swap on CID) until the SDK supports attachment edits/deletes.
 
-import type { l } from "@atproto/lex";
+import { jsonToLex, type LexMap, type l } from "@atproto/lex";
 import { uploadBlob } from "@hypercerts-org/sdk/blob";
-import { createAttachment } from "@hypercerts-org/sdk/context";
+import { createAttachment, type LeafletDocument } from "@hypercerts-org/sdk/context";
 import { updateTag } from "next/cache";
 import { getOAuthSession } from "@/lib/auth/dal";
 import { isMember } from "@/lib/cgs";
 import { characters } from "@/lib/form-rules";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
-import { attachmentIndexed, getIndexedAttachmentCid } from "@/lib/hypercerts/queries";
+import {
+  clearPendingUpdate,
+  recordPendingUpdate,
+  recordPendingUpdateDelete,
+} from "@/lib/hypercerts/pending-writes";
+import {
+  attachmentIndexed,
+  getActorCards,
+  getIndexedAttachmentCid,
+} from "@/lib/hypercerts/queries";
 import { sdkContext, type WriteFailure, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
+import { formatDate } from "@/lib/hypercerts/views";
 import {
   deleteAttachmentRecord,
   editableRepository,
@@ -23,7 +33,9 @@ import {
   WriteError,
 } from "@/lib/hypercerts/writes";
 import { detectImageMime } from "@/lib/image-mime";
-import { safeUrl } from "@/lib/safe-url";
+import { asLinearDocument, isEmptyLinearDocument } from "@/lib/leaflet/guards";
+import { richTextOf } from "@/lib/rich-text";
+import { normalizeUrl } from "@/lib/safe-url";
 import { isAtUri, isDid, isRkey } from "@/lib/validate";
 
 const MAX_TITLE_BYTES = 256;
@@ -83,6 +95,33 @@ function parseJsonStringArray(raw: FormDataEntryValue | null, max: number): stri
   }
 }
 
+function parseDescriptionDoc(
+  raw: FormDataEntryValue | null,
+):
+  | { ok: true; present: false }
+  | { ok: true; present: true; lex: LexMap | null }
+  | { ok: false; message: string } {
+  if (raw === null || raw === "") return { ok: true, present: false };
+  if (typeof raw !== "string") return { ok: false, message: MESSAGES.invalid };
+  if (encoder.encode(raw).length > MAX_DESC_BYTES) {
+    return { ok: false, message: "Description is too long." };
+  }
+  try {
+    const doc = asLinearDocument(JSON.parse(raw));
+    if (!doc) return { ok: false, message: MESSAGES.invalid };
+    if (doc.blocks.length > 200) {
+      return { ok: false, message: "Description has too many blocks." };
+    }
+    if (isEmptyLinearDocument(doc)) {
+      return { ok: true, present: true, lex: null };
+    }
+    const lex = jsonToLex(doc as unknown as Parameters<typeof jsonToLex>[0]) as LexMap;
+    return { ok: true, present: true, lex };
+  } catch {
+    return { ok: false, message: MESSAGES.invalid };
+  }
+}
+
 function validateTextFields(
   title: string,
   shortDescription: string,
@@ -106,7 +145,7 @@ function validateTextFields(
       characters(trimmedDesc) > MAX_DESC_GRAPHEMES ||
       encoder.encode(trimmedDesc).length > MAX_DESC_BYTES
     ) {
-      return "Details are too long.";
+      return "Description is too long.";
     }
   }
   return null;
@@ -119,10 +158,11 @@ function validateLinks(
   for (const raw of links) {
     const trimmed = raw.trim();
     if (!trimmed) continue;
-    if (!safeUrl(trimmed)) {
-      return { ok: false, message: `Link "${trimmed}" must be a valid http(s) URL.` };
+    const normalized = normalizeUrl(trimmed);
+    if (!normalized) {
+      return { ok: false, message: `Link "${trimmed}" must be a valid URL.` };
     }
-    cleaned.push(trimmed);
+    cleaned.push(normalized);
   }
   if (cleaned.length > MAX_LINKS) {
     return { ok: false, message: `Add at most ${MAX_LINKS} links.` };
@@ -163,6 +203,47 @@ async function readImageFiles(
   return { ok: true, images };
 }
 
+function linkLabelOf(href: string): string {
+  try {
+    return new URL(href).hostname.replace(/^www\./, "");
+  } catch {
+    return href;
+  }
+}
+
+async function pendingUpdateAttachment(input: {
+  uri: string;
+  repo: string;
+  subjectUri: string;
+  title: string;
+  shortDescription: string;
+  description: unknown;
+  links: string[];
+}) {
+  const cards = await getActorCards([input.repo]).catch(() => []);
+  const author = cards.find((card) => card.did === input.repo) ?? {
+    did: input.repo,
+    handle: null,
+    displayName: input.repo,
+    description: null,
+    avatarUrl: null,
+    isOrganization: false,
+  };
+  const nowIso = new Date().toISOString();
+  const short = input.shortDescription.trim();
+  return {
+    uri: input.uri,
+    subjects: [input.subjectUri],
+    author,
+    time: Date.now(),
+    kind: "update",
+    title: input.title.trim() || "Untitled",
+    date: formatDate(nowIso),
+    body: richTextOf(input.description, input.repo) ?? (short ? richTextOf(short) : null),
+    files: input.links.map((href) => ({ href, label: linkLabelOf(href) })),
+  };
+}
+
 function expireUpdateTags(subjectUri: string, repo: string) {
   updateTag(tags.context(subjectUri));
   updateTag(tags.project(subjectUri));
@@ -176,6 +257,7 @@ export async function publishUpdate(formData: FormData): Promise<PublishUpdateRe
   const title = formData.get("title");
   const shortDescription = formData.get("shortDescription");
   const description = formData.get("description");
+  const descriptionDocCheck = parseDescriptionDoc(formData.get("descriptionDoc"));
   const linksRaw = parseJsonStringArray(formData.get("links"), MAX_LINKS);
 
   if (
@@ -190,15 +272,19 @@ export async function publishUpdate(formData: FormData): Promise<PublishUpdateRe
   ) {
     return { ok: false, reason: "invalid", message: MESSAGES.invalid };
   }
+  if (!descriptionDocCheck.ok) {
+    return { ok: false, reason: "invalid", message: descriptionDocCheck.message };
+  }
 
-  const textProblem = validateTextFields(title, shortDescription, description);
+  const textProblem = validateTextFields(
+    title,
+    shortDescription,
+    descriptionDocCheck.present ? undefined : description,
+  );
   if (textProblem) return { ok: false, reason: "invalid", message: textProblem };
 
   const linksCheck = validateLinks(linksRaw);
   if (!linksCheck.ok) return { ok: false, reason: "invalid", message: linksCheck.message };
-
-  const imagesCheck = await readImageFiles(formData.getAll("files"), MAX_IMAGES);
-  if (!imagesCheck.ok) return { ok: false, reason: "invalid", message: imagesCheck.message };
 
   try {
     const session = await getOAuthSession();
@@ -211,10 +297,17 @@ export async function publishUpdate(formData: FormData): Promise<PublishUpdateRe
       };
     }
 
+    const imagesCheck = await readImageFiles(formData.getAll("files"), MAX_IMAGES);
+    if (!imagesCheck.ok) return { ok: false, reason: "invalid", message: imagesCheck.message };
+
     const content: (Blob | string)[] = [
       ...imagesCheck.images.map((img) => img.blob),
       ...linksCheck.cleaned,
     ];
+
+    const descriptionInput: string | LeafletDocument | undefined = descriptionDocCheck.present
+      ? ((descriptionDocCheck.lex as unknown as LeafletDocument | null) ?? undefined)
+      : description.trim() || undefined;
 
     const created = await createAttachment(
       await sdkContext(session),
@@ -223,14 +316,29 @@ export async function publishUpdate(formData: FormData): Promise<PublishUpdateRe
         contentType: "update",
         subjects: [{ uri: subjectUri }],
         ...(shortDescription.trim() ? { shortDescription: shortDescription.trim() } : {}),
-        ...(description.trim() ? { description: description.trim() } : {}),
+        ...(descriptionInput ? { description: descriptionInput } : {}),
         ...(content.length > 0 ? { content } : {}),
       },
       writeTo(session, repo),
     );
 
     const indexed = await waitForIndex(() => attachmentIndexed(created.uri));
-    expireUpdateTags(subjectUri, repo);
+    if (indexed) {
+      expireUpdateTags(subjectUri, repo);
+    } else {
+      await recordPendingUpdate(
+        subjectUri,
+        await pendingUpdateAttachment({
+          uri: created.uri,
+          repo,
+          subjectUri,
+          title,
+          shortDescription,
+          description: descriptionInput,
+          links: linksCheck.cleaned,
+        }),
+      );
+    }
     return { ok: true, uri: created.uri, indexed };
   } catch (err) {
     return mapError(err, "publish");
@@ -246,6 +354,7 @@ export async function saveUpdate(formData: FormData): Promise<SaveUpdateResult> 
   const title = formData.get("title");
   const shortDescription = formData.get("shortDescription");
   const descriptionRaw = formData.get("description");
+  const descriptionDocCheck = parseDescriptionDoc(formData.get("descriptionDoc"));
   const keptRaw = parseJsonStringArray(formData.get("keptImageCids"), MAX_IMAGES);
   const linksRaw = parseJsonStringArray(formData.get("links"), MAX_LINKS);
 
@@ -266,23 +375,31 @@ export async function saveUpdate(formData: FormData): Promise<SaveUpdateResult> 
   ) {
     return { ok: false, reason: "invalid", message: MESSAGES.invalid };
   }
+  if (!descriptionDocCheck.ok) {
+    return { ok: false, reason: "invalid", message: descriptionDocCheck.message };
+  }
 
   const description = descriptionRaw === null ? undefined : descriptionRaw;
-  const textProblem = validateTextFields(title, shortDescription, description);
+  const textProblem = validateTextFields(
+    title,
+    shortDescription,
+    descriptionDocCheck.present ? undefined : description,
+  );
   if (textProblem) return { ok: false, reason: "invalid", message: textProblem };
 
   const linksCheck = validateLinks(linksRaw);
   if (!linksCheck.ok) return { ok: false, reason: "invalid", message: linksCheck.message };
 
   const remainingSlots = Math.max(0, MAX_IMAGES - keptRaw.length);
-  const imagesCheck = await readImageFiles(formData.getAll("files"), remainingSlots);
-  if (!imagesCheck.ok) return { ok: false, reason: "invalid", message: imagesCheck.message };
 
   try {
     const session = await getOAuthSession();
     if (!session) return { ok: false, reason: "signed-out", message: MESSAGES["signed-out"] };
     const repository = await editableRepository(session, repo as l.DidString);
     if (!repository) return { ok: false, reason: "forbidden", message: MESSAGES.forbidden };
+
+    const imagesCheck = await readImageFiles(formData.getAll("files"), remainingSlots);
+    if (!imagesCheck.ok) return { ok: false, reason: "invalid", message: imagesCheck.message };
 
     const addedImages: Awaited<ReturnType<typeof uploadBlob>>[] = [];
     if (imagesCheck.images.length > 0) {
@@ -297,10 +414,14 @@ export async function saveUpdate(formData: FormData): Promise<SaveUpdateResult> 
       }
     }
 
+    const descriptionPatch: string | LexMap | undefined = descriptionDocCheck.present
+      ? (descriptionDocCheck.lex ?? "")
+      : description;
+
     const stored = await updateAttachmentRecord(repository, rkey, expectedCid, {
       title,
       shortDescription,
-      description,
+      description: descriptionPatch,
       keptImageCids: new Set(keptRaw),
       addedImages,
       links: linksCheck.cleaned,
@@ -309,7 +430,23 @@ export async function saveUpdate(formData: FormData): Promise<SaveUpdateResult> 
     const indexed = await waitForIndex(
       async () => (await getIndexedAttachmentCid(stored.uri)) === stored.cid,
     );
-    expireUpdateTags(subjectUri, repo);
+    if (indexed) {
+      await clearPendingUpdate(subjectUri, stored.uri);
+      expireUpdateTags(subjectUri, repo);
+    } else {
+      await recordPendingUpdate(
+        subjectUri,
+        await pendingUpdateAttachment({
+          uri: stored.uri,
+          repo,
+          subjectUri,
+          title,
+          shortDescription,
+          description: descriptionPatch,
+          links: linksCheck.cleaned,
+        }),
+      );
+    }
     return { ok: true, uri: stored.uri, cid: stored.cid, indexed };
   } catch (err) {
     return mapError(err, "save");
@@ -342,7 +479,12 @@ export async function deleteUpdate(input: {
     await deleteAttachmentRecord(repository, input.rkey);
     const uri = `at://${input.repo}/org.hypercerts.context.attachment/${input.rkey}`;
     const indexed = await waitForIndex(async () => !(await attachmentIndexed(uri)));
-    expireUpdateTags(input.subjectUri, input.repo);
+    if (indexed) {
+      await clearPendingUpdate(input.subjectUri, uri);
+      expireUpdateTags(input.subjectUri, input.repo);
+    } else {
+      await recordPendingUpdateDelete(input.subjectUri, uri);
+    }
     return { ok: true, indexed };
   } catch (err) {
     return mapError(err, "delete");

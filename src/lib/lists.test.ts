@@ -17,6 +17,8 @@ describe("fitsList", () => {
     expect(fitsList("list:accounts", at("app.bsky.actor.profile"), null)).toBe(true);
     expect(fitsList("list:endorsements", at("app.certified.badge.award"), {})).toBe(true);
     expect(fitsList("list:endorsements", at("app.certified.actor.profile"), null)).toBe(false);
+    expect(fitsList("list:badges", at("app.certified.badge.award"), {})).toBe(true);
+    expect(fitsList("list:badges", at("app.certified.badge.definition"), {})).toBe(false);
   });
 
   it("keeps other lists out of a projects list", () => {

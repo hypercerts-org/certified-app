@@ -18,7 +18,7 @@ import { PeopleListSkeleton } from "@/components/people-list";
 import { endorsementLine, formatCount, nameOf } from "@/lib/format";
 import type { PeoplePage } from "@/lib/hypercerts/queries";
 import type { ListCard, PersonRow } from "@/lib/hypercerts/views";
-import { actorHref } from "@/lib/routes";
+import { actorHref, workspaceHref } from "@/lib/routes";
 
 function EndorsementTableRow({
   row,
@@ -139,7 +139,15 @@ export function ReceivedEndorsements({
 }
 
 /** Endorsements the account gave, each row going as soon as it is revoked. */
-export function GivenEndorsements({ repo, page }: { repo: string; page: PeoplePage }) {
+export function GivenEndorsements({
+  repo,
+  page,
+  listsByAward,
+}: {
+  repo: string;
+  page: PeoplePage;
+  listsByAward?: ReadonlyMap<string, ReadonlyArray<{ rkey: string; title: string }>>;
+}) {
   const empty = (
     <Empty
       icon={ThumbsUp}
@@ -148,27 +156,50 @@ export function GivenEndorsements({ repo, page }: { repo: string; page: PeoplePa
     />
   );
   if (page.rows.length === 0) return empty;
+  const listBase = `${workspaceHref(repo)}/lists`;
   return (
     <>
       <GivenEndorsementRows
         empty={empty}
-        rows={page.rows.map((row) => ({
-          uri: row.uri,
-          row: (
-            <EndorsementTableRow
-              key={row.uri}
-              row={row}
-              action={
-                <RevokeEndorsementButton
-                  repo={repo}
-                  awardUri={row.uri}
-                  subjectDid={row.actor.did}
-                  subjectName={nameOf(row.actor)}
-                />
-              }
-            />
-          ),
-        }))}
+        rows={page.rows.map((row) => {
+          const lists = listsByAward?.get(row.uri) ?? [];
+          return {
+            uri: row.uri,
+            row: (
+              <EndorsementTableRow
+                key={row.uri}
+                row={row}
+                status={
+                  lists.length > 0 ? (
+                    <div className="work-table-lists">
+                      {lists.map((list) => (
+                        <IntentLink
+                          key={list.rkey}
+                          href={`${listBase}/${list.rkey}`}
+                          className="work-table-list-pill"
+                        >
+                          <span className="work-table-list-pill-label" dir="auto">
+                            {list.title}
+                          </span>
+                        </IntentLink>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="work-table-empty">–</span>
+                  )
+                }
+                action={
+                  <RevokeEndorsementButton
+                    repo={repo}
+                    awardUri={row.uri}
+                    subjectDid={row.actor.did}
+                    subjectName={nameOf(row.actor)}
+                  />
+                }
+              />
+            ),
+          };
+        })}
       />
       <More page={page} />
     </>

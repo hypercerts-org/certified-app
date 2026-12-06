@@ -20,6 +20,8 @@ const mocks = {
   resolveAwardSubject: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
+  clearPendingBadgeResponse: vi.fn(),
+  recordPendingBadgeResponse: vi.fn(),
 };
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
@@ -41,6 +43,11 @@ vi.mock("@/lib/hypercerts/queries", () => ({
 }));
 vi.mock("@/lib/hypercerts/resolve-target", () => ({
   resolveAwardSubject: (...args: unknown[]) => mocks.resolveAwardSubject(...args),
+}));
+vi.mock("@/lib/hypercerts/pending-writes", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/hypercerts/pending-writes")>()),
+  clearPendingBadgeResponse: (...args: unknown[]) => mocks.clearPendingBadgeResponse(...args),
+  recordPendingBadgeResponse: (...args: unknown[]) => mocks.recordPendingBadgeResponse(...args),
 }));
 vi.mock("@hypercerts-org/sdk/badge", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@hypercerts-org/sdk/badge")>();
@@ -108,6 +115,25 @@ describe("respondToBadge", () => {
       { award: { uri: AWARD_URI }, response: "rejected" },
       { repo: ORG },
     );
+  });
+
+  it("clears any stale pending response when indexed so toggling back and forth doesn't stick", async () => {
+    mocks.waitForIndex.mockResolvedValueOnce(false);
+    expect(await respondToBadge(USER, { awardUri: AWARD_URI, response: "accepted" })).toEqual({
+      ok: true,
+      response: "accepted",
+      indexed: false,
+    });
+    expect(mocks.recordPendingBadgeResponse).toHaveBeenCalledWith(USER, AWARD_URI, "accepted");
+    expect(mocks.clearPendingBadgeResponse).not.toHaveBeenCalled();
+
+    mocks.waitForIndex.mockResolvedValueOnce(true);
+    expect(await respondToBadge(USER, { awardUri: AWARD_URI, response: "rejected" })).toEqual({
+      ok: true,
+      response: "rejected",
+      indexed: true,
+    });
+    expect(mocks.clearPendingBadgeResponse).toHaveBeenCalledWith(USER, AWARD_URI);
   });
 
   it("reports WriteOutcomeUnknownError and WriteResultMismatchError as unknown", async () => {

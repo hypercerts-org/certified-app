@@ -113,7 +113,10 @@ export function GroupAccountManager({
   if (checking) {
     return (
       <>
-        <SettingsRow label="Handle" description="The @handle people use to find this organization.">
+        <SettingsRow
+          label="Username"
+          description="The @username people use to find this organization."
+        >
           <Skeleton variant="line" className="skeleton-heading" />
         </SettingsRow>
         <SettingsRow
@@ -130,8 +133,8 @@ export function GroupAccountManager({
     return (
       <>
         <SettingsRow
-          label="Handle"
-          description="The @handle people use to find this organization on Certified."
+          label="Username"
+          description="The @username people use to find this organization on Certified."
           actions={
             <SettingsAction onClick={() => setUnlockOpen(true)}>Unlock to edit</SettingsAction>
           }
@@ -140,12 +143,12 @@ export function GroupAccountManager({
             <CopyableId
               value={currentHandle}
               displayValue={`@${currentHandle}`}
-              label="Handle"
+              label="Username"
               wrap
             />
           ) : (
             <Text size="body-sm" tone="muted">
-              No handle set
+              No username set
             </Text>
           )}
         </SettingsRow>
@@ -165,7 +168,7 @@ export function GroupAccountManager({
           onClose={() => setUnlockOpen(false)}
           state={unlock}
           title="Unlock organization account"
-          description="Enter the organization account's own password to edit its handle and sign-in email. It's used once for a short session and isn't stored."
+          description="Enter the organization account's own password to edit its username and sign-in email. It's used once for a short session and isn't stored."
           passwordLabel="Organization password"
           passwordHint="This is the recovery password shown when the organization was created, not your personal password."
           invalidMessage="That password wasn't accepted for this organization. If you don't know it, reset it under Password below using the organization's email."
@@ -181,7 +184,7 @@ export function GroupAccountManager({
         did={groupDid}
         initialHandle={currentHandle}
         pdsDomain={pdsDomain}
-        description="The @handle people use to find this organization on Certified."
+        description="The @username people use to find this organization on Certified."
         onSave={async (next) => {
           const res = await updateGroupAccountHandle(groupDid, next);
           if (!res.ok && res.locked) relock();

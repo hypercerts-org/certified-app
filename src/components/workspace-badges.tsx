@@ -130,7 +130,7 @@ export function AwardedBadges({
       <Empty
         icon={Award}
         title="No badges awarded yet"
-        description="Create a badge and award it to an account, project or activity. It shows here with recipients' responses."
+        description="Create a badge and award it to an account or project. It shows here with recipients' responses."
       />
     );
   }

@@ -87,13 +87,14 @@ export async function listProjectsPage(options: {
 
 async function fetchCollection(uri: string) {
   "use cache";
-  publicData(tags.project(uri));
+  cacheTag(tags.project(uri));
 
   const result = await api.xrpcSafe(org.hypercerts.collection.getCollection, {
     params: { uri: uri as AtUri },
     ...read(),
   });
   if (result.success) {
+    cacheLife("public");
     const view = result.body.collection;
     const hydrated = view.location?.record;
     // Map inside `"use cache"`: raw @atproto/lex views contain CID instances
@@ -107,7 +108,12 @@ async function fetchCollection(uri: string) {
           : null,
     };
   }
-  if (notFound(result)) return null;
+  if (notFound(result)) {
+    // Keep missing records short-lived so a freshly published project isn't
+    // stuck behind a 60s/300s cached 404 while the indexer catches up.
+    cacheLife({ stale: 0, revalidate: 2, expire: 5 });
+    return null;
+  }
   throw result;
 }
 
@@ -116,8 +122,6 @@ async function fetchCollection(uri: string) {
  * handle needs outside lookups). A project's page shows this first.
  */
 export async function getProjectRecord(uri: string): Promise<ProjectDetail | null> {
-  "use cache";
-  publicData(tags.project(uri));
   return (await fetchCollection(uri))?.detail ?? null;
 }
 
@@ -128,8 +132,14 @@ export async function getProjectRecord(uri: string): Promise<ProjectDetail | nul
  */
 export async function getProjectPlace(uri: string): Promise<Place | null> {
   "use cache";
-  publicData(tags.project(uri));
-  const location = (await fetchCollection(uri))?.location;
+  cacheTag(tags.project(uri));
+  const collection = await fetchCollection(uri);
+  if (!collection) {
+    cacheLife({ stale: 0, revalidate: 2, expire: 5 });
+    return null;
+  }
+  cacheLife("public");
+  const location = collection.location;
   if (!location) return null;
   return location.kind === "record"
     ? placeOf(location.record, location.did, { geocodeName: true })
@@ -274,6 +284,7 @@ export type NetworkCounts = {
   organizations: Count | null;
   projects: Count | null;
   activities: Count | null;
+  badges: Count | null;
   endorsements: Count | null;
 };
 
@@ -332,6 +343,28 @@ async function fetchNetworkCount(kind: NetworkKind): Promise<Count> {
       );
       return { value: r.totalCount ?? r.activities.length, capped: false };
     }
+    case "badges": {
+      const [all, end] = await Promise.all([
+        api.call(
+          app.certified.badge.listBadgeAwards,
+          { responses: ["accepted", "unanswered"], includeTotal: true, limit: 1 },
+          read(),
+        ),
+        api.call(
+          app.certified.badge.listBadgeAwards,
+          {
+            badgeTypes: ["endorsement"],
+            responses: ["accepted", "unanswered"],
+            includeTotal: true,
+            limit: 1,
+          },
+          read(),
+        ),
+      ]);
+      const total = all.totalCount ?? all.badgeAwards.length;
+      const endorsements = end.totalCount ?? end.badgeAwards.length;
+      return { value: Math.max(0, total - endorsements), capped: false };
+    }
     case "endorsements": {
       const r = await api.call(
         app.certified.badge.listBadgeAwards,
@@ -353,6 +386,7 @@ const NETWORK_KINDS: NetworkKind[] = [
   "organizations",
   "projects",
   "activities",
+  "badges",
   "endorsements",
 ];
 
@@ -400,11 +434,6 @@ async function ownActivities(did: string): Promise<{ items: ActivityCard[]; more
     );
     return { items: page.activities.map(toActivityCard), cursor: page.cursor };
   });
-}
-
-/** An account's own activities (newest first), without projects or foreign activities. */
-export async function listOwnActivities(did: string): Promise<ActivityCard[]> {
-  return (await ownActivities(did)).items;
 }
 
 async function ownProjects(did: string): Promise<{ items: ProjectCard[]; more: boolean }> {
@@ -768,16 +797,20 @@ export type ActivityDetail = ActivityCard & {
  */
 export async function getActivityRecord(uri: string): Promise<ActivityDetail | null> {
   "use cache";
-  publicData(tags.activities(didOf(uri)));
+  cacheTag(tags.activities(didOf(uri)));
 
   const result = await api.xrpcSafe(org.hypercerts.claim.getActivity, {
     params: { uri: uri as AtUri },
     ...read(),
   });
   if (!result.success) {
-    if (notFound(result)) return null;
+    if (notFound(result)) {
+      cacheLife({ stale: 0, revalidate: 2, expire: 5 });
+      return null;
+    }
     throw result;
   }
+  cacheLife("public");
   const { activity } = result.body;
   return {
     ...toActivityCard(activity),
@@ -790,9 +823,13 @@ export async function getActivityRecord(uri: string): Promise<ActivityDetail | n
 /** An activity's contributors with their verified handles, for links. */
 export async function getActivityContributors(uri: string): Promise<Contributor[] | null> {
   "use cache";
-  publicData(tags.activities(didOf(uri)));
+  cacheTag(tags.activities(didOf(uri)));
   const activity = await getActivityRecord(uri);
-  if (!activity) return null;
+  if (!activity) {
+    cacheLife({ stale: 0, revalidate: 2, expire: 5 });
+    return null;
+  }
+  cacheLife("public");
   const { contributors } = activity;
   const actors = await withHandles(contributors.flatMap((c) => (c.actor ? [c.actor] : [])));
   let next = 0;

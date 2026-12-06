@@ -131,7 +131,7 @@ export function ProjectRow({
       kind="project"
       title={project.title}
       meta={projectMeta(project)}
-      imageUrl={project.imageUrl}
+      imageUrl={project.avatarUrl ?? project.imageUrl}
       href={href}
       start={start}
       end={end}

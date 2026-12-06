@@ -565,6 +565,56 @@ describe("patchProfile and patchOrganization", () => {
       "self",
     );
   });
+
+  it("adds and removes additionalLocations while preventing duplication with primary location", async () => {
+    const primary = {
+      uri: `at://${user}/app.certified.location/loc1`,
+      cid: "bafyreicuwa5tbxixg3bh5r32w7kve4r4cuzdg6xtf5zqr3ovhm7m7psm44",
+    };
+    const branch = {
+      uri: `at://${user}/app.certified.location/loc2`,
+      cid: "bafkreibme22gw2h7y2h7tg2fhqotaqjucnbc24deqo72b6mkl2egezxhvy",
+    };
+    const { repo, putRecord } = makeRepo({
+      cid: "bafyorg1",
+      value: {
+        $type: "app.certified.actor.organization",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        location: primary,
+      },
+    });
+
+    const added = await patchOrganization(repo, { addAdditionalLocation: branch }, "bafyorg1");
+    expect(added.additionalLocationUris).toEqual([branch.uri]);
+    expect(putRecord).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        location: primary,
+        additionalLocations: [branch],
+      }),
+      "self",
+      "bafyorg1",
+    );
+
+    await expect(
+      patchOrganization(repo, { addAdditionalLocation: primary }, "bafyorg1"),
+    ).rejects.toMatchObject({ reason: "invalid" });
+
+    const { repo: repoWithBranch } = makeRepo({
+      cid: "bafyorg2",
+      value: {
+        $type: "app.certified.actor.organization",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        location: primary,
+        additionalLocations: [branch],
+      },
+    });
+    const removed = await patchOrganization(
+      repoWithBranch,
+      { removeAdditionalLocationUri: branch.uri },
+      "bafyorg2",
+    );
+    expect(removed.additionalLocationUris).toEqual([]);
+  });
 });
 
 describe("attachment (update) record mutations", () => {
@@ -604,7 +654,7 @@ describe("attachment (update) record mutations", () => {
     return { repo, putRecord, deleteRecord };
   }
 
-  it("extracts editable fields, images, links, and flags non-plain descriptions as read-only", async () => {
+  it("extracts editable fields, images, links, and parses inline Leaflet linearDocument descriptions", async () => {
     const { repo } = mockAttachmentRepo({
       cid: CURRENT_CID,
       value: {
@@ -627,8 +677,8 @@ describe("attachment (update) record mutations", () => {
       cid: CURRENT_CID,
       title: "Field report",
       shortDescription: "Short summary",
-      description: "",
-      descriptionReadOnly: true,
+      description: { $type: "pub.leaflet.pages.linearDocument", blocks: [] },
+      descriptionReadOnly: false,
       images: [
         {
           cid: "bafkreibme22gw2h7y2h7tg2fhqotaqjucnbc24deqo72b6mkl2egezxhvy",
@@ -637,6 +687,27 @@ describe("attachment (update) record mutations", () => {
       ],
       links: ["https://example.org/data"],
     });
+  });
+
+  it("flags unknown external description refs as read-only", async () => {
+    const { repo } = mockAttachmentRepo({
+      cid: CURRENT_CID,
+      value: {
+        $type: "org.hypercerts.context.attachment",
+        title: "External report",
+        contentType: "update",
+        description: {
+          $type: "com.atproto.repo.strongRef",
+          uri: `at://${user}/pub.leaflet.document/doc1`,
+          cid: "bafydoc",
+        },
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    });
+
+    const editable = await getAttachmentForEditing(repo, "upd1");
+    expect(editable?.descriptionReadOnly).toBe(true);
+    expect(editable?.description).toBe("");
   });
 
   it("rejects stale CIDs with WriteError('conflict') before writing", async () => {

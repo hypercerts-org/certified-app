@@ -26,7 +26,7 @@ async function AccountSettings() {
       <SettingsGroup>
         <SettingsRow
           label="Permanent ID"
-          description="Your account's permanent identifier. Unlike your handle, it never changes."
+          description="Your account's permanent identifier. Unlike your username, it never changes."
         >
           <CopyableId value={user.did} label="Permanent ID" wrap />
         </SettingsRow>

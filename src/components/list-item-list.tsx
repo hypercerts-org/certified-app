@@ -10,6 +10,7 @@ import { ListItemRows } from "@/components/list-items";
 import { LoadMoreFooter } from "@/components/load-more-footer";
 import type { ListItem, Page } from "@/lib/hypercerts/views";
 import { useCursorPages } from "@/lib/use-cursor-pages";
+import { didOfUri } from "@/lib/validate";
 
 const itemKey = (item: ListItem) => item.uri;
 
@@ -24,7 +25,7 @@ export function ListItemList({ list, initial }: { list: string; initial: Page<Li
   }
   return (
     <div className="stack">
-      <ListItemRows items={items} />
+      <ListItemRows items={items} ownerDid={didOfUri(list)} />
       <LoadMoreFooter error={error} hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
     </div>
   );

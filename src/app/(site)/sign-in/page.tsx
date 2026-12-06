@@ -23,7 +23,7 @@ const ERRORS: Record<SignInError, string> = {
   failed: "Sign-in didn't complete. Please try again.",
   unavailable: "Sign-in is unavailable right now. Please try again shortly.",
   busy: "Too many sign-in attempts. Please wait a minute and try again.",
-  handle: "We couldn't find an account for that handle. Check the spelling and try again.",
+  handle: "We couldn't find an account for that username. Check the spelling and try again.",
 };
 
 function first(value: string | string[] | undefined) {
@@ -65,7 +65,7 @@ async function SignIn({ searchParams }: Pick<PageProps<"/sign-in">, "searchParam
     <div className="stack">
       <PageTitle>{titleFor(returnTo)}</PageTitle>
       <Text tone="muted" className="sign-in-folio-note">
-        Sign in with an email code, Google, or a Bluesky handle. Already used Ma Earth, GainForest,
+        Sign in with an email code, Google, or a Bluesky account. Already used Ma Earth, GainForest,
         or Simocracy? Use the same email or Google account. Your profile, projects, and funding
         records are already here.
       </Text>

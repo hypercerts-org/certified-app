@@ -8,7 +8,7 @@ import { cacheTag } from "next/cache";
 import { COMMENT_CONTENT_TYPE } from "@/lib/comments";
 import { humanize, nameOf } from "@/lib/format";
 import { isListType } from "@/lib/lists";
-import { activityHref, actorHref, badgeHref, projectHref, workspaceHref } from "@/lib/routes";
+import { actorHref, badgeHref, projectHref, workspaceHref } from "@/lib/routes";
 import { tags } from "../cache";
 import {
   type ActorCard,
@@ -71,7 +71,9 @@ export type WorkspaceTrailItem = {
   time: number;
 };
 
-const TRAIL_SOURCES = ["a", "c", "t", "k", "b", "e", "m", "f", "pf"] as const;
+// Activity creation ("org.hypercerts.claim.activity") is intentionally omitted
+// from Recent activity on the workspace overview.
+const TRAIL_SOURCES = ["c", "t", "k", "b", "e", "m", "f", "pf"] as const;
 type TrailSource = (typeof TRAIL_SOURCES)[number];
 
 const SOURCE_PAGE = 20;
@@ -79,14 +81,6 @@ const TRAIL_PAGE = 25;
 const MAX_SOURCE_PAGES_PER_REQUEST = 4;
 
 type RawEvent =
-  | {
-      kind: "activity";
-      key: string;
-      time: number;
-      uri: string;
-      title: string;
-      imageUrl: string | null;
-    }
   | {
       kind: "project" | "list";
       key: string;
@@ -189,25 +183,6 @@ async function trailSourcePage(
   const authors = [did as Did];
 
   switch (source) {
-    case "a": {
-      const out = await api.call(
-        org.hypercerts.claim.listActivities,
-        { authors, limit, cursor },
-        read(),
-      );
-      return {
-        events: out.activities.map((view) => ({
-          kind: "activity",
-          key: view.uri,
-          time: timeOf(view.record.createdAt),
-          uri: view.uri,
-          title: String(view.record.title ?? "").trim() || "Untitled activity",
-          imageUrl: imageUrl(did, view.record.image, "card"),
-        })),
-        cursor: out.cursor ?? null,
-      };
-    }
-
     case "c": {
       const out = await api.call(
         org.hypercerts.collection.listCollections,
@@ -239,7 +214,7 @@ async function trailSourcePage(
         read(),
       );
       return {
-        events: out.attachments.map((view) => {
+        events: out.attachments.flatMap((view): RawEvent[] => {
           const rec = view.record as Record<string, unknown>;
           const contentType = String(rec.contentType ?? "")
             .trim()
@@ -251,42 +226,52 @@ async function trailSourcePage(
               plainText(rec.description) ??
               (typeof rec.shortDescription === "string" ? rec.shortDescription : null) ??
               title;
-            return {
-              kind: "comment",
-              key: view.uri,
-              time: timeOf(rec.createdAt),
-              title,
-              snippet: trimSnippet(text),
-              subjectUri,
-              contentType,
-            };
+            return [
+              {
+                kind: "comment",
+                key: view.uri,
+                time: timeOf(rec.createdAt),
+                title,
+                snippet: trimSnippet(text),
+                subjectUri,
+                contentType,
+              },
+            ];
           }
           if (contentType === "update") {
-            return {
-              kind: "update",
+            // Updates posted to an activity are intentionally omitted from Recent activity.
+            if (subjectUri && collectionOf(subjectUri) === "org.hypercerts.claim.activity") {
+              return [];
+            }
+            return [
+              {
+                kind: "update",
+                key: view.uri,
+                time: timeOf(rec.capturedAt ?? rec.createdAt),
+                title,
+                snippet: trimSnippet(
+                  typeof rec.shortDescription === "string"
+                    ? rec.shortDescription
+                    : plainText(rec.description),
+                ),
+                subjectUri,
+                contentType,
+              },
+            ];
+          }
+          return [
+            {
+              kind: "attachment",
               key: view.uri,
               time: timeOf(rec.capturedAt ?? rec.createdAt),
               title,
               snippet: trimSnippet(
-                typeof rec.shortDescription === "string"
-                  ? rec.shortDescription
-                  : plainText(rec.description),
+                typeof rec.shortDescription === "string" ? rec.shortDescription : null,
               ),
               subjectUri,
-              contentType,
-            };
-          }
-          return {
-            kind: "attachment",
-            key: view.uri,
-            time: timeOf(rec.capturedAt ?? rec.createdAt),
-            title,
-            snippet: trimSnippet(
-              typeof rec.shortDescription === "string" ? rec.shortDescription : null,
-            ),
-            subjectUri,
-            contentType: contentType || "attachment",
-          };
+              contentType: contentType || "attachment",
+            },
+          ];
         }),
         cursor: out.cursor ?? null,
       };
@@ -686,18 +671,6 @@ export async function getWorkspaceTrail(
   const formatEvent = (event: RawEvent): WorkspaceTrailItem => {
     const date = event.time ? formatDate(new Date(event.time).toISOString()) : null;
     switch (event.kind) {
-      case "activity":
-        return {
-          key: event.key,
-          kind: "activity",
-          imageUrl: event.imageUrl,
-          action: "Published activity",
-          target: { label: event.title, href: activityHref(event.uri) },
-          context: null,
-          snippet: null,
-          date,
-          time: event.time,
-        };
       case "project":
         return {
           key: event.key,

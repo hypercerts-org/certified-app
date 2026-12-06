@@ -1,6 +1,6 @@
 import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
-import { HypercertsMark, Wordmark } from "@/components/wordmark";
+import { Wordmark } from "@/components/wordmark";
 
 const COPYRIGHT_YEAR = 2026;
 
@@ -16,7 +16,6 @@ export function SiteFooter({ variant = "app" }: { variant?: "app" | "landing" })
         <div className="site-footer-left">
           <Wordmark variant="certified-app" faded height={14} className="site-footer-wordmark" />
           <span className="site-footer-copy">
-            <HypercertsMark size={12} className="site-footer-mark" />
             <span>
               Operated by{" "}
               <a
@@ -38,32 +37,12 @@ export function SiteFooter({ variant = "app" }: { variant?: "app" | "landing" })
               Welcome
             </Link>
             <a
-              href="https://hypercerts.org/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="site-footer-link"
-            >
-              Hypercerts.org
-              <ArrowUpRight size={12} strokeWidth={1.75} aria-hidden />
-              <span className="visually-hidden"> (opens in a new tab)</span>
-            </a>
-            <a
               href="https://docs.hypercerts.org/"
               target="_blank"
               rel="noopener noreferrer"
               className="site-footer-link"
             >
               Docs
-              <ArrowUpRight size={12} strokeWidth={1.75} aria-hidden />
-              <span className="visually-hidden"> (opens in a new tab)</span>
-            </a>
-            <a
-              href="https://github.com/hypercerts-org"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="site-footer-link"
-            >
-              GitHub
               <ArrowUpRight size={12} strokeWidth={1.75} aria-hidden />
               <span className="visually-hidden"> (opens in a new tab)</span>
             </a>

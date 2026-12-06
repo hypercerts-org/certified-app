@@ -45,7 +45,7 @@ type SortDirection = "asc" | "desc";
 
 const OWNER_OPTIONS: readonly { value: WorkspaceTrailScope; label: string }[] = [
   { value: "all", label: "All" },
-  { value: "groups", label: "Organizations" },
+  { value: "groups", label: "My organizations" },
   { value: "personal", label: "Personal" },
 ];
 
@@ -412,14 +412,15 @@ export function WorkProjectsView({
               <tbody>
                 {sortedLanes.map(({ project, owner, period }) => {
                   const when = period ?? project.createdAt;
+                  const thumbUrl = project.avatarUrl ?? project.imageUrl;
                   return (
                     <tr key={project.uri} className="work-table-row">
                       <td className="work-table-cell-project">
                         <IntentLink href={projectHref(project)} className="work-table-project-link">
                           <span className="work-table-thumb" aria-hidden>
-                            {project.imageUrl ? (
+                            {thumbUrl ? (
                               // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
-                              <img src={project.imageUrl} alt="" loading="lazy" />
+                              <img src={thumbUrl} alt="" loading="lazy" />
                             ) : (
                               <Folder size={16} strokeWidth={1.5} />
                             )}

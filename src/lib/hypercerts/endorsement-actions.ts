@@ -19,9 +19,15 @@ import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import {
   badgeAwardIndexed,
+  getActorCards,
   getIndexedEndorsement,
   getIndexedEndorsements,
 } from "@/lib/hypercerts/queries";
+import {
+  clearPendingEndorsementGiven,
+  recordPendingEndorsementGiven,
+  recordPendingEndorsementRevoked,
+} from "@/lib/hypercerts/pending-writes";
 import { resolveAccountDid } from "@/lib/hypercerts/resolve-target";
 import { sdkContext, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import {
@@ -29,6 +35,7 @@ import {
   didOf,
   ENDORSEMENT_BADGE_TYPE,
   type EndorsementRef,
+  formatDate,
   PLAIN_ENDORSEMENT,
 } from "@/lib/hypercerts/views";
 import {
@@ -175,7 +182,25 @@ async function issueEndorsement(
     writeTo(session, actor),
   );
   const indexed = await waitForIndex(() => waitUntilIndexed(made.uri));
-  expire(actor, target, [definitionUri]);
+  if (indexed) {
+    expire(actor, target, [definitionUri]);
+  } else {
+    const cards = await getActorCards([target]).catch(() => []);
+    const targetCard = cards[0] ?? {
+      did: target,
+      handle: null,
+      displayName: target,
+      description: null,
+      avatarUrl: null,
+      isOrganization: false,
+    };
+    await recordPendingEndorsementGiven(actor, {
+      uri: made.uri,
+      actor: targetCard,
+      note: note ?? null,
+      date: formatDate(new Date().toISOString()),
+    });
+  }
   return { ok: true, endorsement: { uri: made.uri, cid: made.cid }, indexed };
 }
 
@@ -248,7 +273,12 @@ export async function unendorse(input: {
       const left = await getIndexedEndorsements(actor, target);
       return left.every((award) => !removed.includes(award.uri));
     });
-    expire(actor, target, definitions);
+    if (indexed) {
+      await clearPendingEndorsementGiven(actor, removed);
+      expire(actor, target, definitions);
+    } else {
+      await Promise.all(removed.map((uri) => recordPendingEndorsementRevoked(actor, uri)));
+    }
     return { ok: true, endorsement: null, indexed };
   } catch (err) {
     return failure(writeFailure(err, "unendorse"), "unendorse", w && !("ok" in w) ? w : undefined);
@@ -264,7 +294,12 @@ export async function endorseFromWorkspace(
   repo: string,
   input: { target: string; note?: string },
 ): Promise<EndorseResult> {
-  if (typeof repo !== "string" || !isDid(repo) || typeof input?.target !== "string") {
+  if (
+    typeof repo !== "string" ||
+    !isDid(repo) ||
+    typeof input?.target !== "string" ||
+    (input.note !== undefined && typeof input.note !== "string")
+  ) {
     return failure("invalid", "endorse");
   }
   const note = (input.note ?? "").trim();
@@ -282,7 +317,7 @@ export async function endorseFromWorkspace(
       return {
         ok: false,
         reason: "invalid",
-        message: "Couldn't find that account. Enter a handle, DID, or Certified profile link.",
+        message: "Couldn't find that account. Enter a username, DID, or Certified profile link.",
       };
     }
     if (target === repo) {
@@ -338,7 +373,12 @@ export async function revokeEndorsement(
     const repository = await repositoryFor(session, repo);
     const definition = await deleteBadgeAward(repository, rkey);
     const indexed = await waitForIndex(async () => !(await badgeAwardIndexed(input.awardUri)));
-    expire(repo, input.subjectDid, [definition]);
+    if (indexed) {
+      await clearPendingEndorsementGiven(repo, [input.awardUri]);
+      expire(repo, input.subjectDid, [definition]);
+    } else {
+      await recordPendingEndorsementRevoked(repo, input.awardUri);
+    }
     return { ok: true, endorsement: null, indexed };
   } catch (err) {
     return failure(writeFailure(err, "unendorse"), "unendorse", { asOrganization });

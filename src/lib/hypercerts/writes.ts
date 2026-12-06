@@ -9,6 +9,7 @@ import {
   currentDatetimeString,
   type LexMap,
   type l,
+  lexToJson,
   type TypedBlobRef,
   XrpcError,
   XrpcResponseError,
@@ -19,6 +20,8 @@ import { app as cgsLexicons } from "@hypercerts-org/certified-group-service";
 import { app, org } from "@hypercerts-org/lexicon";
 import { canEdit, cgsCall } from "@/lib/cgs";
 import { getPdsUrl, safeFetch } from "@/lib/identity";
+import { asLinearDocument } from "@/lib/leaflet/guards";
+import type { LinearDocument } from "@/lib/leaflet/types";
 import { isListType } from "@/lib/lists";
 import { logError } from "@/lib/log";
 import { avatarUrl, blobCid, ENDORSEMENT_BADGE_TYPE, imageUrl, PLAIN_ENDORSEMENT } from "./views";
@@ -379,6 +382,7 @@ export type OrganizationDetails = {
   foundedDate: string;
   urls: OrganizationUrlItem[];
   locationUri: string | null;
+  additionalLocationUris: string[];
   longDescription: string;
   /** True when the record stores a Leaflet document or external ref rather than inline text. */
   longDescriptionReadOnly: boolean;
@@ -395,6 +399,8 @@ export type OrganizationPatch = {
   foundedDate?: string;
   urls?: OrganizationUrlItem[];
   location?: StoredRecord | null;
+  addAdditionalLocation?: StoredRecord;
+  removeAdditionalLocationUri?: string;
   longDescription?: string;
   visibility?: "public" | "unlisted";
   langs?: string[];
@@ -427,6 +433,31 @@ function readLongDescription(value: unknown): { text: string; readOnly: boolean 
   return { text: "", readOnly: false };
 }
 
+function readStrongRefUris(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const out: string[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const uri = (item as { uri?: unknown }).uri;
+    if (typeof uri === "string" && uri) out.push(uri);
+  }
+  return out;
+}
+
+function readStrongRefs(value: unknown): StoredRecord[] {
+  if (!Array.isArray(value)) return [];
+  const out: StoredRecord[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const uri = (item as { uri?: unknown }).uri;
+    const cid = (item as { cid?: unknown }).cid;
+    if (typeof uri === "string" && uri && typeof cid === "string" && cid) {
+      out.push({ uri, cid });
+    }
+  }
+  return out;
+}
+
 function toOrganizationDetails(
   did: string,
   cid: string | null,
@@ -446,6 +477,7 @@ function toOrganizationDetails(
     foundedDate,
     urls: readOrganizationUrls(record?.urls),
     locationUri: typeof loc?.uri === "string" ? loc.uri : null,
+    additionalLocationUris: readStrongRefUris(record?.additionalLocations),
     longDescription: longDesc.text,
     longDescriptionReadOnly: longDesc.readOnly,
     visibility: record?.visibility === "unlisted" ? "unlisted" : "public",
@@ -513,7 +545,35 @@ export async function patchOrganization(
   }
   if (patch.location !== undefined) {
     if (patch.location === null) delete record.location;
-    else record.location = { uri: patch.location.uri, cid: patch.location.cid };
+    else {
+      record.location = { uri: patch.location.uri, cid: patch.location.cid };
+      // Lexicon: additionalLocations excludes the primary location.
+      const existingAdditional = readStrongRefs(record.additionalLocations).filter(
+        (ref) => ref.uri !== patch.location?.uri,
+      );
+      if (existingAdditional.length > 0) record.additionalLocations = existingAdditional;
+      else delete record.additionalLocations;
+    }
+  }
+  if (patch.addAdditionalLocation !== undefined) {
+    const primaryUri = (record.location as { uri?: unknown } | undefined)?.uri;
+    if (typeof primaryUri === "string" && primaryUri === patch.addAdditionalLocation.uri) {
+      throw new WriteError("invalid", "That location is already set as the primary location.");
+    }
+    const existing = readStrongRefs(record.additionalLocations);
+    if (!existing.some((ref) => ref.uri === patch.addAdditionalLocation?.uri)) {
+      record.additionalLocations = [
+        ...existing,
+        { uri: patch.addAdditionalLocation.uri, cid: patch.addAdditionalLocation.cid },
+      ];
+    }
+  }
+  if (patch.removeAdditionalLocationUri !== undefined) {
+    const remaining = readStrongRefs(record.additionalLocations).filter(
+      (ref) => ref.uri !== patch.removeAdditionalLocationUri,
+    );
+    if (remaining.length > 0) record.additionalLocations = remaining;
+    else delete record.additionalLocations;
   }
   if (patch.longDescription !== undefined) {
     const value = patch.longDescription.trim();
@@ -806,8 +866,8 @@ export type EditableUpdate = {
   cid: string;
   title: string;
   shortDescription: string;
-  description: string;
-  /** True when the record stores a Leaflet document or external ref rather than inline text. */
+  description: string | LinearDocument;
+  /** True when the record stores an unsupported external ref rather than inline text or a Leaflet document. */
   descriptionReadOnly: boolean;
   images: EditableUpdateImage[];
   links: string[];
@@ -818,8 +878,8 @@ export type EditableUpdate = {
 export type UpdateAttachmentPatch = {
   title: string;
   shortDescription: string;
-  /** Omit to leave a non-plain description (Leaflet/strongRef) untouched. */
-  description?: string;
+  /** Omit to leave an unsupported external ref untouched. */
+  description?: string | LexMap;
   keptImageCids: ReadonlySet<string>;
   addedImages: TypedBlobRef[];
   links: string[];
@@ -856,7 +916,10 @@ export async function getAttachmentForEditing(
   const current = await repo.getRecord(attachment.$type, rkey);
   if (!current) return null;
   const val = current.value;
-  const desc = readLongDescription(val.description);
+  const linearDoc = val.description ? asLinearDocument(lexToJson(val.description)) : null;
+  const desc = linearDoc
+    ? { text: linearDoc, readOnly: false }
+    : readLongDescription(val.description);
   const images: EditableUpdateImage[] = [];
   const links: string[] = [];
   if (Array.isArray(val.content)) {
@@ -917,9 +980,13 @@ export async function updateAttachmentRecord(
   else delete record.shortDescription;
 
   if (patch.description !== undefined) {
-    const nextDesc = patch.description.trim();
-    if (nextDesc) record.description = { $type: descriptionString.$type, value: nextDesc };
-    else delete record.description;
+    if (typeof patch.description === "string") {
+      const nextDesc = patch.description.trim();
+      if (nextDesc) record.description = { $type: descriptionString.$type, value: nextDesc };
+      else delete record.description;
+    } else {
+      record.description = patch.description;
+    }
   }
 
   // Keep selected existing images and any non-image/non-link entries untouched.
@@ -1054,9 +1121,13 @@ export async function updateActivityRecord(
   if (record.shortDescription !== prevShort) delete record.shortDescriptionFacets;
 
   if (patch.description !== undefined) {
-    const nextDesc = patch.description.trim();
-    if (nextDesc) record.description = { $type: descriptionString.$type, value: nextDesc };
-    else delete record.description;
+    if (typeof patch.description === "string") {
+      const nextDesc = patch.description.trim();
+      if (nextDesc) record.description = { $type: descriptionString.$type, value: nextDesc };
+      else delete record.description;
+    } else {
+      record.description = patch.description;
+    }
   }
 
   if (patch.workScope !== undefined) {
@@ -1130,8 +1201,13 @@ export async function deleteActivityRecord(repo: Repository, rkey: string): Prom
 export type UpdateProjectPatch = {
   title: string;
   shortDescription: string;
-  /** Omit to leave a non-plain description (Leaflet/strongRef) untouched. */
-  description?: string;
+  /**
+   * Plain text, a Leaflet linear document (`LexMap`), `null` to clear, or
+   * `undefined` to preserve a non-editable description (e.g. a strongRef).
+   */
+  description?: string | LexMap | null;
+  /** New uploaded avatar, `null` to remove, or `undefined` to keep existing. */
+  avatar?: TypedBlobRef | null;
   /** New uploaded banner, `null` to remove, or `undefined` to keep existing. */
   banner?: TypedBlobRef | null;
   /** Resolved strongRefs for the chosen activity items, in order. */
@@ -1175,9 +1251,20 @@ export async function updateProjectRecord(
   else delete record.shortDescription;
 
   if (patch.description !== undefined) {
-    const nextDesc = patch.description.trim();
-    if (nextDesc) record.description = { $type: descriptionString.$type, value: nextDesc };
-    else delete record.description;
+    if (patch.description === null) {
+      delete record.description;
+    } else if (typeof patch.description === "string") {
+      const nextDesc = patch.description.trim();
+      if (nextDesc) record.description = { $type: descriptionString.$type, value: nextDesc };
+      else delete record.description;
+    } else {
+      record.description = patch.description;
+    }
+  }
+
+  if (patch.avatar !== undefined) {
+    if (patch.avatar === null) delete record.avatar;
+    else record.avatar = { $type: smallImage.$type, image: patch.avatar };
   }
 
   if (patch.banner !== undefined) {

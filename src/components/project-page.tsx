@@ -1,26 +1,27 @@
 // A project's page, laid out like a profile: its banner and header (what it
 // is, by whom, how many follow it, Follow), then two columns. On the left its
-// pages as tabs, each its own URL: Overview (the default, a timeline of what
-// happened in it), Activities, Followers, Badges, Funding. On the right what
-// stays put: its figures, where it is, and its identifiers.
+// pages as tabs, each its own URL: Overview (the default, with the About card
+// and a timeline of what happened in it), Badges, Funding, Comments. On the
+// right what stays put: its figures, where it is, and its identifiers.
 
-import { ExpandableText, Eyebrow, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Button, Eyebrow, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Plus } from "lucide-react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { cache, Suspense } from "react";
 import { AlsoOn } from "@/components/also-on";
 import { AuthorLink } from "@/components/author-link";
-import { IntentLink } from "@/components/intent-link";
+import { ProjectFollowersButton } from "@/components/likes-dialog";
 import { LocationCard } from "@/components/location-card";
 import { PageTitle } from "@/components/page-title";
+import { PendingSync } from "@/components/pending-sync";
 import { FollowControl } from "@/components/profile-actions";
 import { RecordActions, RecordActionsFallback } from "@/components/record-actions";
 import { RecordFacts, RecordFigures } from "@/components/record-rail";
-import { RichText } from "@/components/rich-text";
 import { ProfileTabsSkeleton, RouteTabs } from "@/components/route-tabs";
 import { TileSlot } from "@/components/tile-slot";
 import { getActingAs } from "@/lib/acting-as";
-import { formatCount } from "@/lib/format";
+import { readPendingProjectEdit } from "@/lib/hypercerts/pending-writes";
 import {
   didOfSegment,
   getEntityFollow,
@@ -28,7 +29,8 @@ import {
   getProjectPlace,
   getProjectRecord,
 } from "@/lib/hypercerts/queries";
-import { leadOf } from "@/lib/rich-text";
+import { mayEditAccount } from "@/lib/memberships";
+import { workspaceHref } from "@/lib/routes";
 import { isRkey, safeDecode } from "@/lib/validate";
 
 export type ProjectParams = Promise<{ actor: string; rkey: string }>;
@@ -52,8 +54,8 @@ export const projectFrom = cache(async (params: ProjectParams) => {
   return { project, uri, base: `/${id}/project/${rkey}` };
 });
 
-/** "158 followers", linked to the project's followers page. */
-async function FollowerCount({ uri, base }: { uri: string; base: string }) {
+/** "158 followers", opening the project's followers dialog. */
+async function FollowerCount({ uri }: { uri: string }) {
   await connection(); // per visit: not in the cached page
   const total = await getProjectFollowerCount(uri);
   if (total === 0) return null;
@@ -62,9 +64,7 @@ async function FollowerCount({ uri, base }: { uri: string; base: string }) {
       <Text as="span" size="body-sm" tone="muted" aria-hidden>
         ·
       </Text>
-      <IntentLink href={`${base}/followers`} className="meta-link">
-        {formatCount(total)} {total === 1 ? "follower" : "followers"}
-      </IntentLink>
+      <ProjectFollowersButton uri={uri} count={total} />
     </>
   );
 }
@@ -119,7 +119,6 @@ async function ProjectLocation({
   return <LocationCard place={place} who={title} imageUrl={imageUrl} />;
 }
 
-/** The side column: where, what was measured, attachments; each only when there is one. */
 /** The column beside every tab: figures, where it is, and what identifies it. */
 export async function ProjectRail({ params }: { params: ProjectParams }) {
   const { project, uri, base } = await projectFrom(params);
@@ -133,7 +132,9 @@ export async function ProjectRail({ params }: { params: ProjectParams }) {
           <ProjectLocation
             uri={uri}
             title={project.title}
-            imageUrl={project.imageUrl ?? project.author.avatarUrl}
+            imageUrl={
+              project.avatarUrl ?? project.bannerUrl ?? project.imageUrl ?? project.author.avatarUrl
+            }
           />
         </TileSlot>
       )}
@@ -153,39 +154,108 @@ export async function ProjectBanner({ params }: { params: ProjectParams }) {
   );
 }
 
-export async function ProjectHeader({ params }: { params: ProjectParams }) {
-  const { project, uri, base } = await projectFrom(params);
-  const lead = leadOf(project.summary, project.description);
+function ProjectHeaderBody({
+  title,
+  summary,
+  author,
+  uri,
+  editHref,
+}: {
+  title: string;
+  summary: string | null;
+  author: Awaited<ReturnType<typeof projectFrom>>["project"]["author"];
+  uri: string;
+  editHref?: string | null;
+}) {
   return (
     <div className="project-intro stack">
       <Eyebrow>Project</Eyebrow>
       <PageTitle>
-        <span dir="auto">{project.title}</span>
+        <span dir="auto">{title}</span>
       </PageTitle>
       <div className="project-meta">
         <Text as="span" size="body-sm" tone="muted" className="project-byline">
-          By <AuthorLink author={project.author} />
+          By <AuthorLink author={author} />
         </Text>
         <Suspense fallback={null}>
-          <FollowerCount uri={uri} base={base} />
+          <FollowerCount uri={uri} />
         </Suspense>
       </div>
       <Suspense fallback={null}>
         <AlsoOn subject={uri} what="project" />
       </Suspense>
-      {/* The short description leads; the long one fades out above Read
-          more, as a profile's does. */}
-      {lead && (
+      {summary ? (
         <Text className="project-lead measure" dir="auto">
-          {lead}
+          {summary}
         </Text>
-      )}
-      {project.description && (
-        <ExpandableText lines={4} className="expandable-fade measure">
-          <RichText text={project.description} />
-        </ExpandableText>
+      ) : (
+        editHref && (
+          <div>
+            <Button variant="secondary" size="sm" href={editHref}>
+              <Plus size={15} aria-hidden />
+              Add a summary
+            </Button>
+          </div>
+        )
       )}
     </div>
+  );
+}
+
+async function ProjectHeaderLive({
+  project,
+  uri,
+}: {
+  project: Awaited<ReturnType<typeof projectFrom>>["project"];
+  uri: string;
+}) {
+  await connection();
+  const canEdit = await mayEditAccount(project.authorDid);
+  const pending = canEdit
+    ? await readPendingProjectEdit(uri, {
+        title: project.title,
+        summary: project.summary,
+        description: project.description,
+      })
+    : { edit: null, hasPending: false };
+  const title = pending.edit?.title ?? project.title;
+  const summary = pending.edit ? pending.edit.summary : project.summary;
+  const editHref = canEdit
+    ? `${workspaceHref(project.authorDid)}/projects/edit-project/${project.rkey}`
+    : null;
+  return (
+    <>
+      <PendingSync
+        active={pending.hasPending}
+        repo={project.authorDid}
+        bucket="projectEdits"
+        listUri={uri}
+      />
+      <ProjectHeaderBody
+        title={title}
+        summary={summary}
+        author={project.author}
+        uri={uri}
+        editHref={editHref}
+      />
+    </>
+  );
+}
+
+export async function ProjectHeader({ params }: { params: ProjectParams }) {
+  const { project, uri } = await projectFrom(params);
+  const staticBody = (
+    <ProjectHeaderBody
+      title={project.title}
+      summary={project.summary}
+      author={project.author}
+      uri={uri}
+    />
+  );
+  return (
+    <Suspense fallback={staticBody}>
+      <ProjectHeaderLive project={project} uri={uri} />
+    </Suspense>
   );
 }
 
@@ -199,8 +269,12 @@ export async function ProjectHeaderActions({ params }: { params: ProjectParams }
       >
         <ProjectFollow uri={uri} author={project.authorDid} path={base} />
       </Suspense>
-      <Suspense fallback={<RecordActionsFallback uri={uri} path={base} title={project.title} />}>
-        <RecordActions uri={uri} path={base} title={project.title} />
+      <Suspense
+        fallback={
+          <RecordActionsFallback uri={uri} path={base} title={project.title} showRepost={false} />
+        }
+      >
+        <RecordActions uri={uri} path={base} title={project.title} showRepost={false} />
       </Suspense>
     </div>
   );

@@ -574,7 +574,7 @@ function FeedList({
       <Empty
         icon={Inbox}
         title="Nothing matches your filters"
-        description="No recent activities, projects, updates or endorsements pass the filters you set."
+        description="No recent projects, updates, or endorsements pass the filters you set."
         action={
           <Button variant="secondary" size="sm" onClick={filters.onReset}>
             Reset filters

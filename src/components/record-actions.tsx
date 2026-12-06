@@ -24,7 +24,6 @@ const KINDS: Record<
     what: "project",
     listKind: "Projects",
     form: "edit-project",
-    consequence: "Its activities stay.",
   },
   "org.hypercerts.claim.activity": {
     what: "activity",
@@ -39,10 +38,12 @@ export function RecordActionsFallback({
   uri,
   path,
   title,
+  showRepost = true,
 }: {
   uri: string;
   path: string;
   title: string;
+  showRepost?: boolean;
 }) {
   const [, , did, nsid, rkey] = uri.split("/");
   const kind = KINDS[nsid];
@@ -55,6 +56,7 @@ export function RecordActionsFallback({
       listKind={kind.listKind}
       title={title}
       actor={undefined}
+      showRepost={showRepost}
       editHref={null}
       consequence={kind.consequence}
     />
@@ -65,10 +67,12 @@ export async function RecordActions({
   uri,
   path,
   title,
+  showRepost = true,
 }: {
   uri: string;
   path: string;
   title: string;
+  showRepost?: boolean;
 }) {
   const [, , did, nsid, rkey] = uri.split("/");
   const kind = KINDS[nsid];
@@ -86,18 +90,22 @@ export async function RecordActions({
       ? safeReaction(getActorLikesForSubjects(a, [uri]), {}, "actor likes")
       : ({} as Record<string, string | null>),
   );
-  const actorRepostsPromise = actorPromise.then((a) =>
-    a
-      ? safeReaction(getActorRepostsForSubjects(a, [uri]), {}, "actor reposts")
-      : ({} as Record<string, string | null>),
-  );
+  const actorRepostsPromise = showRepost
+    ? actorPromise.then((a) =>
+        a
+          ? safeReaction(getActorRepostsForSubjects(a, [uri]), {}, "actor reposts")
+          : ({} as Record<string, string | null>),
+      )
+    : Promise.resolve({} as Record<string, string | null>);
   const [actor, canEdit, canPostUpdate, counts, repostCounts, actorLikes, actorReposts] =
     await Promise.all([
       actorPromise,
       mayEditAccount(did),
       mayPublishForAccount(did),
       safeReaction(getLikeCounts([uri]), {} as Record<string, number>, "like counts"),
-      safeReaction(getRepostCounts([uri]), {} as Record<string, number>, "repost counts"),
+      showRepost
+        ? safeReaction(getRepostCounts([uri]), {} as Record<string, number>, "repost counts")
+        : Promise.resolve({} as Record<string, number>),
       actorLikesPromise,
       actorRepostsPromise,
     ]);
@@ -111,6 +119,7 @@ export async function RecordActions({
       actor={actor}
       likeCount={counts[uri] ?? 0}
       likeUri={actorLikes[uri] ?? null}
+      showRepost={showRepost}
       repostCount={repostCounts[uri] ?? 0}
       repostUri={actorReposts[uri] ?? null}
       editHref={canEdit ? `${workspaceHref(did)}/projects/${kind.form}/${rkey}` : null}

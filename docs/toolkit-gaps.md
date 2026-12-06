@@ -31,6 +31,7 @@ are the rules in the "Toolkit bridges" section at the end of
 | Compact combobox height             | `Combobox size="sm"` (`2.25rem`) matching the collapsed sidebar icon rail                                                                                        | `.sidebar-search-popover input` (`globals.css`)                                             |
 | Muted filter checkbox accent        | `Checkbox tone="muted"` for secondary filter rails                                                                                                               | `.feed-rail-card input[type="checkbox"]` (`globals.css`)                                    |
 | Joined button-group radii           | `ButtonGroup` for hairline-joined utility icon controls in record headers                                                                                        | `.record-utility-group` rules (`globals.css`)                                               |
+| Frosted media-overlay button        | `Button variant="overlay"` for Crop / Remove controls placed over uploaded photo previews                                                                        | `.record-form-image-preview .record-form-image-actions button` (`globals.css`)              |
 
 ## Built in the app
 

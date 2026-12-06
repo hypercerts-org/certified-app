@@ -28,6 +28,7 @@ import { Suspense, use, useEffect, useOptimistic, useRef, useState, useTransitio
 import { toast } from "sonner";
 import { AddToListPopover } from "@/components/add-to-list-popover";
 import { getPreviousHref } from "@/components/scroll-to-top";
+import { useWorkspaceTabCounts } from "@/components/workspace-tab-counts";
 import * as endorsementActions from "@/lib/hypercerts/endorsement-actions";
 import * as followActions from "@/lib/hypercerts/follow-actions";
 import type { EndorsementRef, FollowRef } from "@/lib/hypercerts/views";
@@ -41,6 +42,43 @@ export async function copyToClipboard(text: string, what: string) {
   } catch {
     toast.error(`${what} couldn't be copied`);
   }
+}
+
+/** One-click inline copy button beside an account's username in the profile header. */
+export function CopyHandleButton({ handle }: { handle: string }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(handle);
+      setCopied(true);
+      toast("Username copied");
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopied(false), 1800);
+    } catch {
+      toast.error("Username couldn't be copied");
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      className="profile-handle-copy-btn"
+      aria-label={copied ? `Copied @${handle}` : `Copy @${handle}`}
+      title={copied ? "Copied" : "Copy username"}
+      onClick={() => void copy()}
+    >
+      {copied ? <Check size={13} strokeWidth={2.25} aria-hidden /> : <Copy size={13} aria-hidden />}
+    </button>
+  );
 }
 
 /** True on touch devices that support the native OS share sheet (not desktop macOS). */
@@ -370,6 +408,8 @@ export function FollowControl({
   actor: string | null | undefined;
   follow: Streamed<FollowRef | null>;
 }) {
+  const router = useRouter();
+  const tabCounts = useWorkspaceTabCounts();
   return (
     <StreamedToggleControl
       path={path}
@@ -383,12 +423,19 @@ export function FollowControl({
         activeTitle: "Unfollow",
         onToggle: async (next, current) => {
           const repo = actor ?? "";
+          const token = tabCounts.push("Following", { main: next ? 1 : -1 });
           const result = next
             ? await followActions.follow({ repo, subject }).catch(() => lost("follow"))
             : await followActions
                 .unfollow({ repo, subject, uris: current ? [current.uri] : [] })
                 .catch(() => lost("unfollow"));
-          return result.ok ? { ok: true, record: result.follow, indexed: result.indexed } : result;
+          if (!result.ok) {
+            tabCounts.cancel(token);
+            return result;
+          }
+          tabCounts.settle(token);
+          router.refresh();
+          return { ok: true, record: result.follow, indexed: result.indexed };
         },
       }}
     />

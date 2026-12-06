@@ -77,6 +77,8 @@ function Opener({
   );
 }
 
+const CREATABLE_LIST_KINDS = LIST_KINDS.filter((k) => k.label !== "Activities");
+
 /** "New list": what it holds, then its name and description. */
 export function NewListDialog({
   repo,
@@ -88,7 +90,7 @@ export function NewListDialog({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState<ListKind["label"]>(fixedKind ?? LIST_KINDS[0].label);
+  const [kind, setKind] = useState<ListKind["label"]>(fixedKind ?? CREATABLE_LIST_KINDS[0].label);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -103,7 +105,7 @@ export function NewListDialog({
       : "A list gathers items to show together on the profile. Add items once it exists.";
 
   const reset = () => {
-    setKind(fixedKind ?? LIST_KINDS[0].label);
+    setKind(fixedKind ?? CREATABLE_LIST_KINDS[0].label);
     setTitle("");
     setDescription("");
     setError(null);
@@ -136,6 +138,7 @@ export function NewListDialog({
       reset();
       toast(fixedKind === "Endorsements" ? "Endorsement list created" : "List created");
       router.push(result.href);
+      router.refresh();
     } finally {
       setSubmitting(false);
     }
@@ -165,7 +168,7 @@ export function NewListDialog({
         {!fixedKind && (
           <SegmentedControl
             label="What the list holds"
-            options={LIST_KINDS.map((k) => ({ value: k.label, label: k.label }))}
+            options={CREATABLE_LIST_KINDS.map((k) => ({ value: k.label, label: k.label }))}
             value={kind}
             onChange={(next) => setKind(next as ListKind["label"])}
           />
@@ -264,6 +267,7 @@ const lines = (text: string) =>
 
 /** "Add items": one or many, pasted one per line. */
 export function AddItemsDialog({ repo, rkey, noun }: { repo: string; rkey: string; noun: string }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -298,7 +302,13 @@ export function AddItemsDialog({ repo, rkey, noun }: { repo: string; rkey: strin
       if (result.wrongKind.length > 0) {
         parts.push(`${result.wrongKind.length} not ${noun === "activity" ? "an" : "a"} ${noun}`);
       }
-      toast(parts.join(" · ") || "No new items added");
+      toast(
+        parts.join(" · ") || "No new items added",
+        result.added > 0 && !result.indexed
+          ? { description: "Syncing with the index in the background." }
+          : undefined,
+      );
+      if (result.added > 0) router.refresh();
 
       const kept = [...result.unresolved, ...result.wrongKind];
       if (kept.length > 0) {
@@ -307,7 +317,7 @@ export function AddItemsDialog({ repo, rkey, noun }: { repo: string; rkey: strin
         const problems: string[] = [];
         if (result.unresolved.length > 0) {
           problems.push(
-            `${result.unresolved.length === 1 ? "One entry" : `${result.unresolved.length} entries`} couldn't be found. Check the handle or link.`,
+            `${result.unresolved.length === 1 ? "One entry" : `${result.unresolved.length} entries`} couldn't be found. Check the username or link.`,
           );
         }
         if (result.wrongKind.length > 0) {
@@ -342,8 +352,10 @@ export function AddItemsDialog({ repo, rkey, noun }: { repo: string; rkey: strin
         title="Add items"
         description={
           noun === "endorsement"
-            ? "Paste one or many, one per line: handles, profile links, DIDs (we'll endorse them if needed), or endorsement record addresses (at://…)."
-            : `Paste one or many, one per line: links to ${noun === "account" ? "profiles, handles or DIDs" : `${noun}s on Certified, or their record addresses (at://…)`}.`
+            ? "Paste one or many, one per line: usernames, profile links, DIDs (we'll endorse them if needed), or endorsement record addresses (at://…)."
+            : noun === "badge"
+              ? "Paste one or many badge award record addresses (at://…/app.certified.badge.award/…), one per line."
+              : `Paste one or many, one per line: links to ${noun === "account" ? "profiles, usernames or DIDs" : `${noun}s on Certified, or their record addresses (at://…)`}.`
         }
         submitLabel={count > 1 ? `Add ${count} items` : "Add"}
         submitting={submitting}
@@ -364,7 +376,9 @@ export function AddItemsDialog({ repo, rkey, noun }: { repo: string; rkey: strin
                   ? "@hypercerts.org\nhttps://certified.app/maearth.com\ndid:plc:…"
                   : noun === "endorsement"
                     ? "@hypercerts.org\nhttps://certified.app/maearth.com\nat://did:plc:…/app.certified.badge.award/…"
-                    : "https://certified.app/…\nat://did:plc:…/…"
+                    : noun === "badge"
+                      ? "at://did:plc:…/app.certified.badge.award/…"
+                      : "https://certified.app/…\nat://did:plc:…/…"
               }
             />
           )}
@@ -412,6 +426,7 @@ export function DeleteListDialog({
       setOpen(false);
       toast(`Deleted "${title}"`);
       router.push(result.href);
+      router.refresh();
     } finally {
       setSubmitting(false);
     }

@@ -1,6 +1,6 @@
 import { ArrowUpRight } from "lucide-react";
 import { IntentLink } from "@/components/intent-link";
-import { HypercertsMark, Wordmark } from "@/components/wordmark";
+import { Wordmark } from "@/components/wordmark";
 
 const COPYRIGHT_YEAR = 2026;
 
@@ -8,10 +8,10 @@ const COLUMNS = [
   {
     header: "Product",
     links: [
+      { label: "Sign in", href: "/sign-in", external: false },
       { label: "Explore", href: "/explore", external: false },
       { label: "Connected apps", href: "/apps", external: false },
       { label: "Help & FAQ", href: "/help", external: false },
-      { label: "Sign in", href: "/sign-in", external: false },
     ],
   },
   {
@@ -88,10 +88,7 @@ export default function LandingFooter() {
       </div>
 
       <div className="lp-footer__colophon">
-        <span className="lp-footer__steward">
-          <HypercertsMark size={13} className="lp-footer__mark" />
-          Operated by Hypercerts Foundation
-        </span>
+        <span className="lp-footer__steward">Operated by Hypercerts Foundation</span>
         <span className="lp-footer__rule" aria-hidden />
         <span className="lp-footer__year">© {COPYRIGHT_YEAR}</span>
       </div>

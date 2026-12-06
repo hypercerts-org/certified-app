@@ -6,9 +6,11 @@
 // icon upload on the right.
 
 import {
+  Avatar,
   Banner,
   Button,
   CharacterCount,
+  Checkbox,
   ConfirmDialog,
   Field,
   FileDropzone,
@@ -19,12 +21,18 @@ import {
   Text,
   Textarea,
 } from "@hypercerts-org/ui-react";
-import { Award, X } from "lucide-react";
+import { Award, Crop, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { avatarOf } from "@/components/actor";
+import { ActorPicker } from "@/components/actor-picker";
+import { ImageCropDialog } from "@/components/image-crop-dialog";
 import * as badgeActions from "@/lib/hypercerts/badge-actions";
+import { IMAGE_CROP_PRESETS, MAX_RAW_CROP_BYTES } from "@/lib/image-crop";
 import { workspaceHref } from "@/lib/routes";
+import type { SearchActorHit } from "@/lib/search";
+import { useObjectUrl } from "@/lib/use-object-url";
 
 const BADGE_TYPES = [
   { value: "certification", label: "Certification" },
@@ -37,6 +45,18 @@ const BADGE_TYPES = [
 ] as const;
 
 const MAX_ICON_BYTES = 1_048_576;
+const MAX_ALLOWED_ISSUERS = 100;
+
+type AddedIssuer = {
+  /** Deduplication key (DID when picked/pasted as DID, else lowercased input). */
+  key: string;
+  /** Value submitted to the server (DID, handle, or profile URL). */
+  value: string;
+  label: string;
+  handle: string | null;
+  avatarUrl: string | null;
+  isOrganization: boolean;
+};
 
 export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: string }) {
   const router = useRouter();
@@ -44,18 +64,18 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
   const [preset, setPreset] = useState<string>("certification");
   const [customType, setCustomType] = useState("");
   const [description, setDescription] = useState("");
-  const [issuerPolicy, setIssuerPolicy] = useState<"self" | "anyone">("self");
+  const [issuerPolicy, setIssuerPolicy] = useState<"self" | "specific" | "anyone">("self");
+  const [includeSelf, setIncludeSelf] = useState(true);
+  const [issuerInput, setIssuerInput] = useState("");
+  const [addedIssuers, setAddedIssuers] = useState<AddedIssuer[]>([]);
   const [icon, setIcon] = useState<File | null>(null);
   const [iconError, setIconError] = useState<string | null>(null);
+  const [cropIconFile, setCropIconFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
 
-  const iconPreviewUrl = useMemo(() => (icon ? URL.createObjectURL(icon) : null), [icon]);
-  useEffect(
-    () => () => void (iconPreviewUrl && URL.revokeObjectURL(iconPreviewUrl)),
-    [iconPreviewUrl],
-  );
+  const iconPreviewUrl = useObjectUrl(icon);
 
   const dirty =
     title.trim() !== "" ||
@@ -63,7 +83,72 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
     customType.trim() !== "" ||
     description.trim() !== "" ||
     issuerPolicy !== "self" ||
+    addedIssuers.length > 0 ||
     icon !== null;
+
+  const totalSpecificIssuers = (includeSelf ? 1 : 0) + addedIssuers.length;
+
+  const addActorHit = (actor: SearchActorHit) => {
+    if (actor.did === repo) {
+      setIncludeSelf(true);
+      setIssuerInput("");
+      return;
+    }
+    setAddedIssuers((prev) => {
+      if (prev.some((item) => item.key === actor.did)) return prev;
+      if ((includeSelf ? 1 : 0) + prev.length >= MAX_ALLOWED_ISSUERS) return prev;
+      return [
+        ...prev,
+        {
+          key: actor.did,
+          value: actor.did,
+          label: actor.displayName || (actor.handle ? `@${actor.handle}` : actor.did),
+          handle: actor.handle,
+          avatarUrl: actor.avatarUrl,
+          isOrganization: actor.isOrganization,
+        },
+      ];
+    });
+    setIssuerInput("");
+    setError(null);
+  };
+
+  const addTypedIssuer = () => {
+    const raw = issuerInput.trim();
+    if (!raw) return;
+    if (raw === repo) {
+      setIncludeSelf(true);
+      setIssuerInput("");
+      return;
+    }
+    const normalizedKey = raw.replace(/^@/, "").toLowerCase();
+    setAddedIssuers((prev) => {
+      if (
+        prev.some(
+          (item) =>
+            item.key === normalizedKey ||
+            item.key === raw ||
+            (item.handle && item.handle.toLowerCase() === normalizedKey),
+        )
+      ) {
+        return prev;
+      }
+      if ((includeSelf ? 1 : 0) + prev.length >= MAX_ALLOWED_ISSUERS) return prev;
+      return [
+        ...prev,
+        {
+          key: normalizedKey,
+          value: raw,
+          label: raw,
+          handle: null,
+          avatarUrl: null,
+          isOrganization: false,
+        },
+      ];
+    });
+    setIssuerInput("");
+    setError(null);
+  };
 
   useEffect(() => {
     if (!dirty) return;
@@ -88,6 +173,18 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
       setError("Enter a badge type.");
       return;
     }
+    const specificList =
+      issuerPolicy === "specific"
+        ? [
+            ...(includeSelf ? [repo] : []),
+            ...addedIssuers.map((item) => item.value),
+            ...(issuerInput.trim() ? [issuerInput.trim()] : []),
+          ]
+        : [];
+    if (issuerPolicy === "specific" && specificList.length === 0) {
+      setError("Add at least one account allowed to award this badge.");
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
@@ -96,6 +193,9 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
       data.set("badgeType", badgeType);
       if (description.trim()) data.set("description", description.trim());
       data.set("issuerPolicy", issuerPolicy);
+      if (issuerPolicy === "specific") {
+        data.set("allowedIssuers", JSON.stringify(specificList));
+      }
       if (icon) data.set("icon", icon);
 
       const result = await badgeActions.createBadge(repo, data).catch(() => ({
@@ -127,7 +227,7 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
         <div className="record-form-columns">
           <div className="record-form-main">
             <div className="badge-form-row">
-              <Field label="Title">
+              <Field label="Title (required)">
                 {(field) => (
                   <Input
                     {...field}
@@ -159,7 +259,7 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
             </div>
 
             {preset === "custom" && (
-              <Field label="Custom type">
+              <Field label="Custom type (required)">
                 {(field) => (
                   <Input
                     {...field}
@@ -174,7 +274,7 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
               </Field>
             )}
 
-            <Field label="Description (optional)" description="What earning this badge represents.">
+            <Field label="Description" description="What earning this badge represents.">
               {(field) => (
                 <>
                   <Textarea
@@ -194,7 +294,9 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
               description={
                 issuerPolicy === "self"
                   ? "Only this account can hand out this badge."
-                  : "Any account on Certified can hand out this badge."
+                  : issuerPolicy === "specific"
+                    ? "Only the accounts listed below can hand out this badge."
+                    : "Any account on Certified can hand out this badge."
               }
             >
               {() => (
@@ -202,13 +304,105 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
                   label="Who can award this badge"
                   options={[
                     { value: "self", label: "Only this account" },
+                    { value: "specific", label: "Specific accounts" },
                     { value: "anyone", label: "Anyone" },
                   ]}
                   value={issuerPolicy}
-                  onChange={(next) => setIssuerPolicy(next as "self" | "anyone")}
+                  onChange={(next) => {
+                    setIssuerPolicy(next as "self" | "specific" | "anyone");
+                    setError(null);
+                  }}
                 />
               )}
             </Field>
+
+            {issuerPolicy === "specific" && (
+              <div className="badge-issuers-panel">
+                <Checkbox
+                  label="Include this account"
+                  checked={includeSelf}
+                  disabled={submitting}
+                  onChange={(e) => setIncludeSelf(e.currentTarget.checked)}
+                />
+
+                <Field
+                  label="Add allowed accounts"
+                  description="Search by name or @username, or paste a username, profile link, or Permanent ID."
+                >
+                  {(field) => (
+                    <div className="badge-issuers-add-row">
+                      <div className="badge-issuers-picker">
+                        <ActorPicker
+                          {...field}
+                          label="Add allowed account"
+                          placeholder="Search by name, @username, or did:plc:…"
+                          value={issuerInput}
+                          onChange={setIssuerInput}
+                          onSelectActor={addActorHit}
+                          disabled={submitting || totalSpecificIssuers >= MAX_ALLOWED_ISSUERS}
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        disabled={
+                          submitting ||
+                          !issuerInput.trim() ||
+                          totalSpecificIssuers >= MAX_ALLOWED_ISSUERS
+                        }
+                        onClick={addTypedIssuer}
+                      >
+                        <Plus size={15} aria-hidden />
+                        Add
+                      </Button>
+                    </div>
+                  )}
+                </Field>
+
+                {addedIssuers.length > 0 && (
+                  <ul className="badge-issuers-list divided" aria-label="Allowed accounts">
+                    {addedIssuers.map((issuer) => (
+                      <li key={issuer.key} className="badge-issuer-row">
+                        <div className="badge-issuer-identity">
+                          <Avatar
+                            {...avatarOf({
+                              did: issuer.value,
+                              displayName: issuer.label,
+                              handle: issuer.handle,
+                              avatarUrl: issuer.avatarUrl,
+                              isOrganization: issuer.isOrganization,
+                            })}
+                            size="sm"
+                          />
+                          <div className="badge-issuer-text">
+                            <span className="badge-issuer-name" dir="auto">
+                              {issuer.label}
+                            </span>
+                            {issuer.handle && (
+                              <span className="badge-issuer-handle">@{issuer.handle}</span>
+                            )}
+                          </div>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Remove ${issuer.label}`}
+                          disabled={submitting}
+                          onClick={() =>
+                            setAddedIssuers((prev) =>
+                              prev.filter((item) => item.key !== issuer.key),
+                            )
+                          }
+                        >
+                          <X size={15} aria-hidden />
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
           </div>
 
           <aside className="record-form-details" aria-label="Preview and icon">
@@ -233,8 +427,8 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
             </div>
 
             <Field
-              label="Icon (optional)"
-              description="PNG, JPEG, or WebP up to 1 MB."
+              label="Icon"
+              description={`Recommended: ${IMAGE_CROP_PRESETS.badge.recommendation}. PNG, JPEG, or WebP.`}
               error={iconError ?? undefined}
             >
               {() =>
@@ -256,6 +450,15 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
                       variant="ghost"
                       size="sm"
                       disabled={submitting}
+                      onClick={() => setCropIconFile(icon)}
+                    >
+                      <Crop size={15} aria-hidden />
+                      Crop
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={submitting}
                       onClick={() => {
                         setIcon(null);
                         setIconError(null);
@@ -268,19 +471,21 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
                 ) : (
                   <FileDropzone
                     accept="image/png,image/jpeg,image/webp"
-                    maxSize={MAX_ICON_BYTES}
+                    maxSize={MAX_RAW_CROP_BYTES}
                     label="Choose an icon or drop one here"
-                    hint="PNG, JPEG, or WebP · up to 1 MB"
+                    hint={`Recommended: ${IMAGE_CROP_PRESETS.badge.recommendation} · PNG, JPEG, or WebP`}
                     disabled={submitting}
                     onSelect={(files) => {
+                      const chosen = files[0];
+                      if (!chosen) return;
                       setIconError(null);
-                      setIcon(files[0] ?? null);
+                      setCropIconFile(chosen);
                     }}
                     onReject={(rejections) => {
                       const reason = rejections[0]?.reason;
                       setIconError(
                         reason === "size"
-                          ? "Icon must be 1 MB or smaller."
+                          ? "Image is too large to process."
                           : "Icon must be a PNG, JPEG, or WebP image.",
                       );
                     }}
@@ -288,6 +493,20 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
                 )
               }
             </Field>
+            <ImageCropDialog
+              file={cropIconFile}
+              preset="badge"
+              onCancel={() => setCropIconFile(null)}
+              onConfirm={(cropped) => {
+                setCropIconFile(null);
+                if (cropped.size > MAX_ICON_BYTES) {
+                  setIconError("Cropped icon is still over 1 MB. Try a smaller image.");
+                  return;
+                }
+                setIconError(null);
+                setIcon(cropped);
+              }}
+            />
           </aside>
         </div>
 

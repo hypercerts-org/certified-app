@@ -11,6 +11,7 @@ import {
   CalendarClock,
   DollarSign,
   FileText,
+  FolderKanban,
   Paperclip,
   PenLine,
   ShieldCheck,
@@ -21,6 +22,7 @@ import { CommentScope, PostCommentButton, PostCommentThread } from "@/components
 import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
 import { LikeScope, PostLikeButton } from "@/components/like-button";
+import { PendingSync } from "@/components/pending-sync";
 import { PostShareButton } from "@/components/profile-actions";
 import { FeedPost, Name, PageLink, Post, type PostProvenance } from "@/components/profile-feed";
 import {
@@ -33,6 +35,7 @@ import {
 import { PostRepostButton, RepostScope } from "@/components/repost-button";
 import { PostUpdateButton, UpdateOwnerMenu } from "@/components/update-post-controls";
 import { humanize } from "@/lib/format";
+import { mergePendingTimelineUpdates } from "@/lib/hypercerts/pending-writes";
 import { getTimeline, type TimelineItem, type TimelineOn } from "@/lib/hypercerts/queries";
 import { type ActorCard, didOf, rkeyOf } from "@/lib/hypercerts/views";
 import { getHandle } from "@/lib/identity";
@@ -67,6 +70,12 @@ export type TimelineNoun = "project" | "activity";
 
 function provenanceFor(item: TimelineItem): PostProvenance {
   switch (item.kind) {
+    case "projectCreated":
+      return {
+        tone: "pine",
+        label: "Project",
+        icon: <FolderKanban size={14} strokeWidth={2.25} />,
+      };
     case "gifts":
       return {
         tone: "terracotta",
@@ -130,6 +139,19 @@ function TimelinePost({
 }): ReactNode {
   const provenance = provenanceFor(item);
   switch (item.kind) {
+    case "projectCreated":
+      return (
+        <Post
+          provenance={provenance}
+          who={owner}
+          line={
+            <>
+              <Name actor={owner} /> created this project
+            </>
+          }
+          date={item.date}
+        />
+      );
     case "gifts":
       return (
         <FeedPost
@@ -337,7 +359,11 @@ export async function RecordTimeline({
     owner.handle ? owner.handle : getHandle(owner.did),
     mayPublishForAccount(owner.did),
   ]);
-  const items = noun === "project" ? rawItems.filter((item) => item.kind !== "activity") : rawItems;
+  const baseItems =
+    noun === "project" ? rawItems.filter((item) => item.kind !== "activity") : rawItems;
+  const { items, hasPending: hasPendingUpdates } = canPostUpdate
+    ? await mergePendingTimelineUpdates(uri, baseItems)
+    : { items: baseItems, hasPending: false };
   owner = { ...owner, handle: ownerHandle };
 
   const updateAuthorDids = [
@@ -348,26 +374,36 @@ export async function RecordTimeline({
   );
   const editableDids = new Set(editableFlags.flatMap(([did, ok]) => (ok ? [did] : [])));
 
+  const sync = (
+    <PendingSync active={hasPendingUpdates} repo={owner.did} bucket="updates" listUri={uri} />
+  );
+
   if (items.length === 0) {
     if (emptyless) {
-      if (!canPostUpdate) return null;
+      if (!canPostUpdate) return hasPendingUpdates ? sync : null;
       return (
-        <div className="timeline-toolbar">
-          <PostUpdateButton repo={owner.did} subjectUri={uri} />
-        </div>
+        <>
+          {sync}
+          <div className="timeline-toolbar">
+            <PostUpdateButton repo={owner.did} subjectUri={uri} />
+          </div>
+        </>
       );
     }
     return (
-      <Empty
-        icon={CalendarClock}
-        title="Nothing here yet"
-        description="Updates, evaluations, badges, and funding receipts show here as they come in."
-        action={
-          canPostUpdate ? (
-            <PostUpdateButton repo={owner.did} subjectUri={uri} variant="primary" />
-          ) : undefined
-        }
-      />
+      <>
+        {sync}
+        <Empty
+          icon={CalendarClock}
+          title="Nothing here yet"
+          description="Updates, evaluations, badges, and funding receipts show here as they come in."
+          action={
+            canPostUpdate ? (
+              <PostUpdateButton repo={owner.did} subjectUri={uri} variant="primary" />
+            ) : undefined
+          }
+        />
+      </>
     );
   }
   const likeSubjects = items.flatMap((item) => {
@@ -389,6 +425,7 @@ export async function RecordTimeline({
     <LikeScope subjects={likeSubjects}>
       <RepostScope subjects={likeSubjects}>
         <CommentScope subjects={commentSubjects}>
+          {sync}
           <div className="stack">
             {canPostUpdate && (
               <div className="timeline-toolbar">

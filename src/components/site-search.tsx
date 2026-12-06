@@ -26,6 +26,7 @@ import { avatarOf } from "@/components/actor";
 import { sidebarSearchQuery } from "@/lib/query-keys";
 import type { SearchRow } from "@/lib/search";
 import { useSettled } from "@/lib/use-settled";
+import { isDid, isHandle } from "@/lib/validate";
 
 /** Keystrokes settle this long before a search goes out. */
 const DEBOUNCE_MS = 250;
@@ -143,11 +144,20 @@ function SearchBox({
     <search>
       <form
         className="sidebar-search"
-        // Enter with no row picked: the search on Explore, as before.
+        // Enter with no row picked: open a pasted DID or handle directly, otherwise search Explore.
         onSubmit={(event) => {
           event.preventDefault();
           const typed = value.trim();
-          go(typed ? exploreHref(typed) : "/explore");
+          if (!typed) {
+            go("/explore");
+            return;
+          }
+          const cleaned = typed.replace(/^@/, "");
+          if (isDid(cleaned) || isHandle(cleaned)) {
+            go(`/${isDid(cleaned) ? cleaned : encodeURIComponent(cleaned)}`);
+            return;
+          }
+          go(exploreHref(typed));
         }}
       >
         <Combobox<Item>
@@ -157,7 +167,7 @@ function SearchBox({
           open={open && searching}
           onOpenChange={setOpen}
           label="Search Certified"
-          placeholder={inline || autoFocus ? "Accounts, projects, handles…" : "Search"}
+          placeholder={inline || autoFocus ? "Accounts, projects, usernames…" : "Search"}
           loading={searching && results.isFetching}
           emptyMessage={null}
           onSelect={(item) => go(item.href)}

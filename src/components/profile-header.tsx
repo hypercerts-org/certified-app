@@ -1,11 +1,18 @@
 // The public profile's header, after the staging redesign: the banner when the
 // account has one; the avatar (square for an organization) beside the name and
-// one meta line of facts; the lead (the bio, or else an organization's
-// description, cut to three lines with Read more); the links; and the viewer's
-// actions. The tabs follow it (see the profile layout).
+// one meta line of facts; the lead (the bio, cut to three lines with Read more,
+// or an Add bio button for editable bio-less profiles); the links; and the
+// viewer's actions. The tabs follow it (see the profile layout).
 
-import { Avatar, AvatarStack, ExpandableText, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { Eye, Link2, Mail } from "lucide-react";
+import {
+  Avatar,
+  AvatarStack,
+  Button,
+  ExpandableText,
+  Skeleton,
+  Text,
+} from "@hypercerts-org/ui-react";
+import { Eye, Link2, Mail, Plus } from "lucide-react";
 import { connection } from "next/server";
 import { Fragment, type ReactNode, Suspense } from "react";
 import { ActorName, avatarOf } from "@/components/actor";
@@ -13,7 +20,12 @@ import { AlsoOnRow } from "@/components/also-on";
 import { IntentLink } from "@/components/intent-link";
 import { PageTitle } from "@/components/page-title";
 import { ViewablePicture } from "@/components/picture-viewer";
-import { OwnerActions, ProfileBackButton, VisitorActions } from "@/components/profile-actions";
+import {
+  CopyHandleButton,
+  OwnerActions,
+  ProfileBackButton,
+  VisitorActions,
+} from "@/components/profile-actions";
 import { getActingAs } from "@/lib/acting-as";
 import { getAlsoOn } from "@/lib/also-on";
 import { formatCount, nameOf } from "@/lib/format";
@@ -281,7 +293,6 @@ export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: strin
     : [actor.pronouns, actor.joined && `Joined ${actor.joined}`];
   const facts = meta.filter((item): item is string => Boolean(item));
   const bio = actor.profile.description.trim() || null;
-  const lead = bio ?? (actor.isOrganization ? actor.longDescription : null);
   const accountLinks = links(actor);
 
   return (
@@ -310,19 +321,22 @@ export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: strin
         <div className="profile-identity">
           {(() => {
             const title = actor.profile.displayName || nameOf(actor);
-            const showHandle = Boolean(
-              actor.handle && title !== `@${actor.handle}` && title !== actor.handle,
-            );
+            const handle = actor.handle;
+            const showHandle = Boolean(handle && title !== `@${handle}` && title !== handle);
             return (
               <>
-                <PageTitle className="profile-name">
-                  <span dir="auto">{title}</span>
-                </PageTitle>
+                <div className="profile-name-row">
+                  <PageTitle className="profile-name">
+                    <span dir="auto">{title}</span>
+                  </PageTitle>
+                  {handle && !showHandle && <CopyHandleButton handle={handle} />}
+                </div>
                 {(showHandle || facts.length > 0 || actor.hasLocation) && (
                   <p className="profile-meta">
-                    {showHandle && (
-                      <span className="profile-meta-item" dir="ltr">
-                        @{actor.handle}
+                    {showHandle && handle && (
+                      <span className="profile-meta-item profile-handle-item" dir="ltr">
+                        @{handle}
+                        <CopyHandleButton handle={handle} />
                       </span>
                     )}
                     {facts.map((fact, i) => (
@@ -344,12 +358,16 @@ export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: strin
         </div>
         {/* Its own area, so on a wide page it can run on under the actions. */}
         <div className="profile-about">
-          {lead && (
+          {bio ? (
             <ExpandableText lines={4} className="profile-lead expandable-fade">
               <Text relaxed className="prewrap" dir="auto">
-                {lead}
+                {bio}
               </Text>
             </ExpandableText>
+          ) : (
+            <Suspense fallback={null}>
+              <AddBioAction did={actor.did} />
+            </Suspense>
           )}
           <Suspense fallback={<LinkList links={accountLinks} />}>
             <AppsAndLinks
@@ -406,6 +424,20 @@ async function ViewerActions({ actor, base }: { actor: ActorDetail; base: string
       follow={actingAs ? getFollow(actingAs, actor.did) : null}
       endorsement={actingAs ? getEndorsement(actingAs, actor.did) : null}
     />
+  );
+}
+
+/** Prompts the account's editor to add a bio when viewing their own bio-less profile. */
+async function AddBioAction({ did }: { did: string }) {
+  if ((await getActingAs()) !== did) return null;
+  if (!(await mayEditAccount(did))) return null;
+  return (
+    <div>
+      <Button variant="secondary" size="sm" href={`${workspaceHref(did)}/profile`}>
+        <Plus size={15} aria-hidden />
+        Add bio
+      </Button>
+    </div>
   );
 }
 

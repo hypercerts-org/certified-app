@@ -164,6 +164,7 @@ async function getAttachments(
 export type TimelineOn = FeedLink | null;
 
 export type TimelineItem = { key: string; time: number } & (
+  | { kind: "projectCreated"; title: string; date: string | null }
   | { kind: "activity"; activity: ActivityCard }
   | { kind: "update"; update: Attachment; on: TimelineOn }
   | { kind: "attachment"; attachment: Attachment; on: TimelineOn }
@@ -243,7 +244,20 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
     ]),
   );
 
+  const projectCreatedTime = project?.createdAtIso ? new Date(project.createdAtIso).getTime() : 0;
+
   const items: TimelineItem[] = [
+    ...(project
+      ? [
+          {
+            kind: "projectCreated" as const,
+            key: `${project.uri}#created`,
+            time: Number.isFinite(projectCreatedTime) ? projectCreatedTime : 0,
+            title: project.title,
+            date: project.createdAt,
+          },
+        ]
+      : []),
     ...activities.map((activity) => ({
       kind: "activity" as const,
       key: activity.uri,

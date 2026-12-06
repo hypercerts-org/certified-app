@@ -7,16 +7,19 @@ import {
 } from "@/components/route-tabs";
 import { workspaceDid } from "@/components/workspace-access";
 import { WorkspaceTitle } from "@/components/workspace-nav";
+import {
+  WorkspaceProfileTabs,
+  WorkspaceTabCountsProvider,
+} from "@/components/workspace-tab-counts";
 import { workspaceHref } from "@/lib/routes";
 
 const RECOGNITION_TABS = [
   { label: "Endorsements", path: "/endorsements", nested: true },
   { label: "Badges", path: "/badges", nested: true },
-  { label: "Followers", path: "/followers", nested: true },
   { label: "Lists", path: "/lists", nested: true },
 ] as const;
 
-/** Primary Recognition tab bar (Endorsements, Badges, Followers, Lists). */
+/** Primary Recognition tab bar (Endorsements, Badges, Lists). */
 export function RecognitionTabs() {
   return (
     <Suspense fallback={<ProfileTabsSkeleton labels={RECOGNITION_TABS.map((t) => t.label)} />}>
@@ -79,7 +82,7 @@ async function SubTabsWithCounts({
   loadCounts: (did: string) => Promise<(string | undefined)[]>;
 }) {
   const counts = await loadCounts(did);
-  return <ProfileTabs label={label} variant="segmented" tabs={buildTabs(base, specs, counts)} />;
+  return <WorkspaceProfileTabs label={label} tabs={buildTabs(base, specs, counts)} />;
 }
 
 async function WorkspaceSubTabs({
@@ -151,7 +154,7 @@ export function WorkspaceTabbedLayout({
   children: ReactNode;
 }) {
   return (
-    <>
+    <WorkspaceTabCountsProvider>
       <WorkspaceSectionHead
         title="Recognition"
         tabs={<RecognitionTabs />}
@@ -181,6 +184,6 @@ export function WorkspaceTabbedLayout({
       </Suspense>
       {/* Each page shows its own skeleton while it loads, so a tab switches at once. */}
       {children}
-    </>
+    </WorkspaceTabCountsProvider>
   );
 }

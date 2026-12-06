@@ -1,7 +1,8 @@
 "use client";
 
-import { Avatar, Text } from "@hypercerts-org/ui-react";
+import { Avatar, Button, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { avatarOf } from "@/components/actor";
@@ -11,12 +12,11 @@ import type { OrganizationDetails, ProfileDetails } from "@/lib/hypercerts/write
 import type { Point } from "@/lib/location-choice";
 import { queryKeys } from "@/lib/query-keys";
 import { safeUrl } from "@/lib/safe-url";
-import { OrganizationProfileSection } from "./organization-profile-section";
+import { OrganizationCallout, useOrganizationRows } from "./organization-profile-section";
 import { NotSet, ProfileMediaRow, TextSettingsRow } from "./profile-media-row";
 import { SettingsGroup } from "./settings-frame";
 
 type ProfileEditableRow = "displayName" | "description" | "website";
-type ProfileEditorTab = "basic" | "organization";
 
 export function ProfileSettings({
   repo,
@@ -39,27 +39,33 @@ export function ProfileSettings({
 }) {
   const queryClient = useQueryClient();
   const [profile, setProfile] = useState(initialProfile);
-  const [orgExists, setOrgExists] = useState(initialOrganization.exists);
-  const [activeTab, setActiveTab] = useState<ProfileEditorTab>("basic");
+  const [org, setOrg] = useState(initialOrganization);
+  const [showOrgFields, setShowOrgFields] = useState(isGroup || initialOrganization.exists);
   const [editing, setEditing] = useState<ProfileEditableRow | null>(null);
   const [saving, setSaving] = useState(false);
   const [rowError, setRowError] = useState<string | null>(null);
   const [textDraft, setTextDraft] = useState("");
 
-  const isOrgShape = isGroup || orgExists;
-
-  const selectTab = (tab: ProfileEditorTab) => {
-    setActiveTab(tab);
-    setEditing(null);
-    setRowError(null);
-  };
+  const isOrgShape = isGroup || org.exists || showOrgFields;
 
   const cancelEdit = () => {
     setEditing(null);
     setRowError(null);
   };
 
+  const orgEditor = useOrganizationRows({
+    repo,
+    organization: org,
+    onOrganizationChange: setOrg,
+    savedLocations,
+    initialLocationName,
+    initialLocationPoint,
+    avatarUrl: profile.avatarUrl,
+    onOpenEdit: cancelEdit,
+  });
+
   const openEdit = (row: ProfileEditableRow) => {
+    orgEditor.cancelEdit();
     setRowError(null);
     setEditing(row);
     switch (row) {
@@ -104,209 +110,227 @@ export function ProfileSettings({
 
   const safeWebsite = profile.website ? safeUrl(profile.website) : null;
 
-  const basicSection = (
-    <SettingsGroup>
-      <TextSettingsRow
-        label="Display name"
-        description="How your name appears across Certified."
-        maxLength={640}
-        placeholder="Your name"
-        editing={editing === "displayName"}
-        saving={saving}
-        draft={textDraft}
-        error={rowError}
-        onDraftChange={setTextDraft}
-        onEdit={() => openEdit("displayName")}
-        onCancel={cancelEdit}
-        onSubmit={() => void submitProfilePatch({ displayName: textDraft }, "Display name saved.")}
-      >
-        {profile.displayName ? <Text dir="auto">{profile.displayName}</Text> : <NotSet />}
-      </TextSettingsRow>
+  const displayNameRow = (
+    <TextSettingsRow
+      label="Display name"
+      description={
+        isOrgShape
+          ? "Public name shown across Certified."
+          : "How your name appears across Certified."
+      }
+      maxLength={640}
+      characterLimit={64}
+      placeholder={isOrgShape ? "Organization name" : "Your name"}
+      editing={editing === "displayName"}
+      saving={saving}
+      draft={textDraft}
+      error={rowError}
+      onDraftChange={setTextDraft}
+      onEdit={() => openEdit("displayName")}
+      onCancel={cancelEdit}
+      onSubmit={() => void submitProfilePatch({ displayName: textDraft }, "Display name saved.")}
+    >
+      {profile.displayName ? <Text dir="auto">{profile.displayName}</Text> : <NotSet />}
+    </TextSettingsRow>
+  );
 
-      <TextSettingsRow
-        label="Bio"
-        description="A short summary shown at the top of your profile."
-        fieldDescription="Up to 256 characters."
-        rows={4}
-        placeholder="What you work on…"
-        editing={editing === "description"}
-        saving={saving}
-        draft={textDraft}
-        error={rowError}
-        onDraftChange={setTextDraft}
-        onEdit={() => openEdit("description")}
-        onCancel={cancelEdit}
-        onSubmit={() => void submitProfilePatch({ description: textDraft }, "Bio saved.")}
-      >
-        {profile.description ? (
-          <Text className="settings-multiline" dir="auto">
-            {profile.description}
-          </Text>
-        ) : (
-          <NotSet />
-        )}
-      </TextSettingsRow>
+  const bioRow = (
+    <TextSettingsRow
+      label="Bio"
+      description="A short summary shown at the top of your profile."
+      characterLimit={256}
+      rows={4}
+      placeholder="What you work on…"
+      editing={editing === "description"}
+      saving={saving}
+      draft={textDraft}
+      error={rowError}
+      onDraftChange={setTextDraft}
+      onEdit={() => openEdit("description")}
+      onCancel={cancelEdit}
+      onSubmit={() => void submitProfilePatch({ description: textDraft }, "Bio saved.")}
+    >
+      {profile.description ? (
+        <Text className="settings-multiline" dir="auto">
+          {profile.description}
+        </Text>
+      ) : (
+        <NotSet />
+      )}
+    </TextSettingsRow>
+  );
 
-      <ProfileMediaRow
-        repo={repo}
-        slot="avatar"
-        expectedCid={profile.cid}
-        label="Photo"
-        description="Shown on your profile and next to your work. JPEG, PNG, or WebP up to 5 MB."
-        ariaLabel="Upload profile photo"
-        hasImage={Boolean(profile.avatarUrl)}
-        disabled={saving}
-        updatedToast="Photo updated."
-        removedToast="Photo removed."
-        onChange={({ cid, url }) => setProfile((prev) => ({ ...prev, cid, avatarUrl: url }))}
-      >
-        {profile.avatarUrl ? (
-          /* biome-ignore lint/performance/noImgElement: AT Protocol blob CDN image */
-          <img
-            src={profile.avatarUrl}
-            alt=""
-            className="settings-avatar-preview"
-            data-organization={isOrgShape ? "" : undefined}
-          />
-        ) : (
-          <Avatar
-            {...avatarOf({
-              did: repo,
-              handle,
-              displayName: profile.displayName,
-              avatarUrl: null,
-              isOrganization: isOrgShape,
-            })}
-            size="lg"
-          />
-        )}
-      </ProfileMediaRow>
+  const photoRow = (
+    <ProfileMediaRow
+      repo={repo}
+      slot="avatar"
+      cropPreset={isOrgShape ? "icon" : "avatar"}
+      expectedCid={profile.cid}
+      label={isOrgShape ? "Profile icon" : "Photo"}
+      description={
+        isOrgShape
+          ? "Square symbol or brandmark shown next to your organization's name on profiles, cards, and maps. Recommended: 800 × 800 px (1:1)."
+          : "Shown on your profile and next to your work. Recommended: 800 × 800 px (1:1)."
+      }
+      ariaLabel={isOrgShape ? "Upload organization profile icon" : "Upload profile photo"}
+      hasImage={Boolean(profile.avatarUrl)}
+      disabled={saving}
+      updatedToast={isOrgShape ? "Profile icon updated." : "Photo updated."}
+      removedToast={isOrgShape ? "Profile icon removed." : "Photo removed."}
+      onChange={({ cid, url }) => setProfile((prev) => ({ ...prev, cid, avatarUrl: url }))}
+    >
+      {isOrgShape ? (
+        <div className="settings-org-icon-preview">
+          {profile.avatarUrl ? (
+            /* biome-ignore lint/performance/noImgElement: AT Protocol blob CDN image */
+            <img
+              src={profile.avatarUrl}
+              alt=""
+              className="settings-avatar-preview"
+              data-organization=""
+            />
+          ) : (
+            <Avatar
+              {...avatarOf({
+                did: repo,
+                handle,
+                displayName: profile.displayName,
+                avatarUrl: null,
+                isOrganization: true,
+              })}
+              size="lg"
+            />
+          )}
+          <div className="settings-org-icon-meta">
+            <Text as="span" size="body-sm" tone="ink" className="settings-org-icon-name" dir="auto">
+              {profile.displayName || handle || "Organization name"}
+            </Text>
+            {handle && (
+              <Text as="span" size="body-sm" tone="muted" className="settings-org-icon-handle">
+                @{handle}
+              </Text>
+            )}
+          </div>
+        </div>
+      ) : profile.avatarUrl ? (
+        /* biome-ignore lint/performance/noImgElement: AT Protocol blob CDN image */
+        <img src={profile.avatarUrl} alt="" className="settings-avatar-preview" />
+      ) : (
+        <Avatar
+          {...avatarOf({
+            did: repo,
+            handle,
+            displayName: profile.displayName,
+            avatarUrl: null,
+            isOrganization: false,
+          })}
+          size="lg"
+        />
+      )}
+    </ProfileMediaRow>
+  );
 
-      <ProfileMediaRow
-        repo={repo}
-        slot="banner"
-        expectedCid={profile.cid}
-        label="Banner"
-        description="Wide cover image at the top of your profile. Up to 10 MB."
-        ariaLabel="Upload profile banner"
-        hasImage={Boolean(profile.bannerUrl)}
-        disabled={saving}
-        updatedToast="Banner updated."
-        removedToast="Banner removed."
-        onChange={({ cid, url }) => setProfile((prev) => ({ ...prev, cid, bannerUrl: url }))}
-      >
-        {profile.bannerUrl ? (
-          /* biome-ignore lint/performance/noImgElement: AT Protocol blob CDN image */
-          <img src={profile.bannerUrl} alt="" className="settings-banner-preview" />
-        ) : (
-          <NotSet label="No banner" />
-        )}
-      </ProfileMediaRow>
+  const bannerRow = (
+    <ProfileMediaRow
+      repo={repo}
+      slot="banner"
+      expectedCid={profile.cid}
+      label="Banner"
+      description="Wide cover image at the top of your profile. Recommended: 1500 × 500 px (3:1)."
+      ariaLabel="Upload profile banner"
+      hasImage={Boolean(profile.bannerUrl)}
+      disabled={saving}
+      updatedToast="Banner updated."
+      removedToast="Banner removed."
+      onChange={({ cid, url }) => setProfile((prev) => ({ ...prev, cid, bannerUrl: url }))}
+    >
+      {profile.bannerUrl ? (
+        /* biome-ignore lint/performance/noImgElement: AT Protocol blob CDN image */
+        <img src={profile.bannerUrl} alt="" className="settings-banner-preview" />
+      ) : (
+        <NotSet />
+      )}
+    </ProfileMediaRow>
+  );
 
-      <TextSettingsRow
-        label="Website"
-        description="Your main website or homepage."
-        fieldLabel="Website URL"
-        type="url"
-        placeholder="https://example.org"
-        editing={editing === "website"}
-        saving={saving}
-        draft={textDraft}
-        error={rowError}
-        onDraftChange={setTextDraft}
-        onEdit={() => openEdit("website")}
-        onCancel={cancelEdit}
-        onSubmit={() => void submitProfilePatch({ website: textDraft }, "Website saved.")}
-      >
-        {safeWebsite ? (
-          <a
-            href={safeWebsite}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="break-anywhere"
-          >
-            {profile.website}
-          </a>
-        ) : profile.website ? (
-          <Text className="break-anywhere">{profile.website}</Text>
-        ) : (
-          <NotSet />
-        )}
-      </TextSettingsRow>
-    </SettingsGroup>
+  const websiteRow = (
+    <TextSettingsRow
+      label="Website"
+      description="Your main website or homepage."
+      fieldLabel="Website URL"
+      type="url"
+      placeholder="https://example.org"
+      editing={editing === "website"}
+      saving={saving}
+      draft={textDraft}
+      error={rowError}
+      onDraftChange={setTextDraft}
+      onEdit={() => openEdit("website")}
+      onCancel={cancelEdit}
+      onSubmit={() => void submitProfilePatch({ website: textDraft }, "Website saved.")}
+    >
+      {safeWebsite ? (
+        <a href={safeWebsite} target="_blank" rel="noopener noreferrer" className="break-anywhere">
+          {profile.website}
+        </a>
+      ) : profile.website ? (
+        <Text className="break-anywhere">{profile.website}</Text>
+      ) : (
+        <NotSet />
+      )}
+    </TextSettingsRow>
   );
 
   if (!isOrgShape) {
     return (
       <>
-        {basicSection}
-        <OrganizationProfileSection
-          repo={repo}
-          isGroup={isGroup}
-          initialOrganization={initialOrganization}
-          savedLocations={savedLocations}
-          initialLocationName={initialLocationName}
-          initialLocationPoint={initialLocationPoint}
-          avatarUrl={profile.avatarUrl}
-          onOrganizationCreated={() => {
-            setOrgExists(true);
-            setActiveTab("organization");
-          }}
-        />
+        <SettingsGroup>
+          {displayNameRow}
+          {bioRow}
+          {photoRow}
+          {bannerRow}
+          {websiteRow}
+        </SettingsGroup>
+        <OrganizationCallout onAddDetails={() => setShowOrgFields(true)} />
       </>
     );
   }
 
   return (
     <>
-      <div className="profile-tabs" role="tablist" aria-label="Profile sections">
-        <button
-          type="button"
-          role="tab"
-          id="profile-tab-basic"
-          aria-selected={activeTab === "basic"}
-          aria-controls="profile-panel-basic"
-          className="profile-tab"
-          onClick={() => selectTab("basic")}
-        >
-          Basic details
-        </button>
-        <button
-          type="button"
-          role="tab"
-          id="profile-tab-organization"
-          aria-selected={activeTab === "organization"}
-          aria-controls="profile-panel-organization"
-          className="profile-tab"
-          onClick={() => selectTab("organization")}
-        >
-          Organization details
-        </button>
-      </div>
+      <SettingsGroup
+        title="About"
+        action={
+          !isGroup ? (
+            <Button href="/settings" variant="ghost" size="sm">
+              Turn into an organization account
+              <ArrowRight size={14} aria-hidden />
+            </Button>
+          ) : undefined
+        }
+      >
+        {displayNameRow}
+        {orgEditor.rows.legalName}
+        {bioRow}
+        {orgEditor.rows.description}
+        {orgEditor.rows.organizationType}
+        {orgEditor.rows.foundedDate}
+        {orgEditor.rows.primaryLocation}
+        {orgEditor.rows.additionalLocations}
+        {orgEditor.rows.visibility}
+      </SettingsGroup>
 
-      {activeTab === "basic" ? (
-        <div role="tabpanel" id="profile-panel-basic" aria-labelledby="profile-tab-basic">
-          {basicSection}
-        </div>
-      ) : (
-        <div
-          role="tabpanel"
-          id="profile-panel-organization"
-          aria-labelledby="profile-tab-organization"
-        >
-          <OrganizationProfileSection
-            repo={repo}
-            isGroup={isGroup}
-            initialOrganization={initialOrganization}
-            savedLocations={savedLocations}
-            initialLocationName={initialLocationName}
-            initialLocationPoint={initialLocationPoint}
-            avatarUrl={profile.avatarUrl}
-            hideHeading={isGroup}
-            onOrganizationCreated={() => setOrgExists(true)}
-          />
-        </div>
-      )}
+      <SettingsGroup title="Images">
+        {photoRow}
+        {orgEditor.rows.fullLogo}
+        {bannerRow}
+      </SettingsGroup>
+
+      <SettingsGroup title="Contact & links">
+        {websiteRow}
+        {orgEditor.rows.links}
+        {orgEditor.rows.publicEmail}
+      </SettingsGroup>
     </>
   );
 }

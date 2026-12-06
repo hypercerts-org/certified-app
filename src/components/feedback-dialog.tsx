@@ -10,11 +10,13 @@ import {
   ResponsiveDialog,
   Textarea,
 } from "@hypercerts-org/ui-react";
-import { Bug, Lightbulb, MessageSquare } from "lucide-react";
-import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Bug, LifeBuoy, Lightbulb, MessageCircle, MessageSquare } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { feedbackEmailQuery } from "@/lib/query-keys";
 
-type FeedbackKind = "bug" | "idea" | "other";
+type FeedbackKind = "feedback" | "support" | "bug" | "idea" | "other";
 
 const MAX_MESSAGE = 4_000;
 
@@ -24,6 +26,18 @@ const KIND_OPTIONS: readonly {
   placeholder: string;
   icon: typeof Bug;
 }[] = [
+  {
+    value: "feedback",
+    label: "Feedback",
+    placeholder: "Tell us what is working well or what could be better.",
+    icon: MessageSquare,
+  },
+  {
+    value: "support",
+    label: "Support",
+    placeholder: "How can we help? Include any links or details that might be useful.",
+    icon: LifeBuoy,
+  },
   {
     value: "bug",
     label: "Bug",
@@ -40,25 +54,53 @@ const KIND_OPTIONS: readonly {
     value: "other",
     label: "Other",
     placeholder: "Share a question, note, or anything on your mind.",
-    icon: MessageSquare,
+    icon: MessageCircle,
   },
 ];
 
-function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+function FeedbackDialog({
+  open,
+  onClose,
+  defaultKind = "feedback",
+}: {
+  open: boolean;
+  onClose: () => void;
+  defaultKind?: FeedbackKind;
+}) {
   const pathname = typeof window !== "undefined" ? window.location.pathname : "";
-  const [kind, setKind] = useState<FeedbackKind>("bug");
+  const [kind, setKind] = useState<FeedbackKind>(defaultKind);
   const [message, setMessage] = useState("");
   const [email, setEmail] = useState("");
+  const [emailPrefilled, setEmailPrefilled] = useState(false);
   const [includePage, setIncludePage] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const emailTouchedRef = useRef(false);
+  const prefilledEmailRef = useRef("");
+
+  const emailQuery = useQuery({
+    ...feedbackEmailQuery(),
+    enabled: open,
+  });
+
+  useEffect(() => {
+    const fetched = emailQuery.data ?? "";
+    if (!fetched) return;
+    prefilledEmailRef.current = fetched;
+    if (!emailTouchedRef.current) {
+      setEmail(fetched);
+      setEmailPrefilled(true);
+    }
+  }, [emailQuery.data]);
 
   const activeKind = KIND_OPTIONS.find((option) => option.value === kind) ?? KIND_OPTIONS[0];
 
   const reset = () => {
-    setKind("bug");
+    setKind(defaultKind);
     setMessage("");
-    setEmail("");
+    setEmail(prefilledEmailRef.current);
+    setEmailPrefilled(Boolean(prefilledEmailRef.current));
+    emailTouchedRef.current = false;
     setIncludePage(true);
     setError(null);
   };
@@ -98,9 +140,9 @@ function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () => void 
       }
       reset();
       onClose();
-      toast.success("Thanks for your feedback.");
+      toast.success("Thanks for your message.");
     } catch {
-      setError("Couldn't send feedback right now. Please try again.");
+      setError("Couldn't send your message right now. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -110,8 +152,8 @@ function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () => void 
     <ResponsiveDialog
       open={open}
       onClose={handleClose}
-      title="Send feedback"
-      description="Report a bug, suggest an improvement, or tell us what is working well."
+      title="Send us a message"
+      description="Share feedback, ask for help, report a bug, or suggest an idea."
       size="lg"
       footer={
         <>
@@ -125,7 +167,7 @@ function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () => void 
             size="sm"
             loading={submitting}
           >
-            Send feedback
+            Send message
           </Button>
         </>
       }
@@ -135,7 +177,7 @@ function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () => void 
         <div
           className="work-filter-switch feedback-kind-switch"
           role="group"
-          aria-label="Feedback type"
+          aria-label="Message type"
         >
           {KIND_OPTIONS.map((option) => {
             const Icon = option.icon;
@@ -176,7 +218,14 @@ function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () => void 
           )}
         </Field>
 
-        <Field label="Email" description="Optional, if you want us to follow up.">
+        <Field
+          label="Email"
+          description={
+            emailPrefilled
+              ? "Optional, if you want us to follow up. Prefilled from your personal account."
+              : "Optional, if you want us to follow up."
+          }
+        >
           {(field) => (
             <Input
               {...field}
@@ -184,7 +233,11 @@ function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () => void 
               autoComplete="email"
               placeholder="you@example.org"
               value={email}
-              onChange={(e) => setEmail(e.currentTarget.value)}
+              onChange={(e) => {
+                emailTouchedRef.current = true;
+                setEmailPrefilled(false);
+                setEmail(e.currentTarget.value);
+              }}
             />
           )}
         </Field>
@@ -205,15 +258,17 @@ function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () => void 
   );
 }
 
-/** Button that opens the Send feedback dialog (used in the sidebar and FAQ footer). */
+/** Button that opens the Send feedback dialog (used in the sidebar, FAQ footer, and Apps page). */
 export function FeedbackButton({
   className,
   icon = true,
   label = "Send feedback",
+  defaultKind = "feedback",
 }: {
   className?: string;
   icon?: boolean;
   label?: string;
+  defaultKind?: FeedbackKind;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -228,7 +283,9 @@ export function FeedbackButton({
         {icon && <MessageSquare size={18} strokeWidth={1.5} aria-hidden />}
         <span className="sidebar-item-label">{label}</span>
       </button>
-      {open && <FeedbackDialog open={open} onClose={() => setOpen(false)} />}
+      {open && (
+        <FeedbackDialog open={open} onClose={() => setOpen(false)} defaultKind={defaultKind} />
+      )}
     </>
   );
 }

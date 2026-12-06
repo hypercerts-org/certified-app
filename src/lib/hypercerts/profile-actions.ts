@@ -29,8 +29,8 @@ import {
 } from "@/lib/hypercerts/writes";
 import { detectImageMime } from "@/lib/image-mime";
 import { type LocationChoice, locationProblem, newLocationRecord } from "@/lib/location-choice";
-import { safeUrl } from "@/lib/safe-url";
-import { isDid, isEmail } from "@/lib/validate";
+import { normalizeUrl } from "@/lib/safe-url";
+import { isAtUri, isDid, isEmail } from "@/lib/validate";
 
 const MAX_SMALL_IMAGE = 5_000_000; // 5 MB (org.hypercerts.defs#smallImage)
 const MAX_LARGE_IMAGE = 10_000_000; // 10 MB (org.hypercerts.defs#largeImage)
@@ -106,18 +106,31 @@ export async function saveProfileField(input: {
     return { ok: false, reason: "invalid", message: "Invalid profile update." };
   }
 
+  let normalizedPatch = patch;
   if (patch.website !== undefined) {
+    if (typeof patch.website !== "string") {
+      return { ok: false, reason: "invalid", message: "Invalid website." };
+    }
     const trimmed = patch.website.trim();
-    if (trimmed && !safeUrl(trimmed)) {
-      return {
-        ok: false,
-        reason: "invalid",
-        message: "Website must be a valid http(s) URL (for example, https://example.org).",
-      };
+    if (trimmed) {
+      const normalized = normalizeUrl(trimmed);
+      if (!normalized) {
+        return {
+          ok: false,
+          reason: "invalid",
+          message: "Enter a valid website URL (for example, example.org or https://example.org).",
+        };
+      }
+      normalizedPatch = { ...patch, website: normalized };
     }
   }
-  if (patch.langs !== undefined && patch.langs.length > 3) {
-    return { ok: false, reason: "invalid", message: "Choose at most 3 languages." };
+  if (patch.langs !== undefined) {
+    if (!Array.isArray(patch.langs) || !patch.langs.every((l) => typeof l === "string")) {
+      return { ok: false, reason: "invalid", message: "Invalid languages." };
+    }
+    if (patch.langs.length > 3) {
+      return { ok: false, reason: "invalid", message: "Choose at most 3 languages." };
+    }
   }
 
   try {
@@ -127,7 +140,7 @@ export async function saveProfileField(input: {
     );
     if (!access.ok) return access;
 
-    const saved = await patchProfile(access.repository, patch, expectedCid);
+    const saved = await patchProfile(access.repository, normalizedPatch, expectedCid);
     await waitForIndex(async () => (await getIndexedProfile(repo))?.cid === saved.cid, 5_000);
     updateTag(tags.actor(repo));
     updateTag(tags.explore());
@@ -246,6 +259,8 @@ export async function saveOrganizationField(input: {
     | "langs"
   > & {
     locationChoice?: LocationChoice | null;
+    addAdditionalLocationChoice?: LocationChoice;
+    removeAdditionalLocationUri?: string;
   };
 }): Promise<ProfileActionResult<OrganizationDetails>> {
   const { repo, expectedCid, patch } = input ?? {};
@@ -260,32 +275,64 @@ export async function saveOrganizationField(input: {
   }
 
   if (patch.publicEmail !== undefined) {
+    if (typeof patch.publicEmail !== "string") {
+      return { ok: false, reason: "invalid", message: "Enter a valid public email address." };
+    }
     const trimmed = patch.publicEmail.trim();
     if (trimmed && !isEmail(trimmed)) {
       return { ok: false, reason: "invalid", message: "Enter a valid public email address." };
     }
   }
   if (patch.foundedDate !== undefined) {
+    if (typeof patch.foundedDate !== "string") {
+      return { ok: false, reason: "invalid", message: "Use a valid date (YYYY-MM-DD)." };
+    }
     const trimmed = patch.foundedDate.trim();
     if (trimmed && !DATE_RE.test(trimmed)) {
       return { ok: false, reason: "invalid", message: "Use a valid date (YYYY-MM-DD)." };
     }
   }
+  let normalizedUrls = patch.urls;
   if (patch.urls !== undefined) {
-    const bad = patch.urls.find(
-      (item: OrganizationUrlItem) => item.url.trim() && !safeUrl(item.url.trim()),
-    );
-    if (bad) {
-      return {
-        ok: false,
-        reason: "invalid",
-        message: `Link "${bad.url}" must be a valid http(s) URL.`,
-      };
+    if (!Array.isArray(patch.urls)) {
+      return { ok: false, reason: "invalid", message: "Invalid links." };
     }
+    const nextUrls: OrganizationUrlItem[] = [];
+    for (const item of patch.urls) {
+      if (!item || typeof item !== "object" || typeof item.url !== "string") {
+        return { ok: false, reason: "invalid", message: "Invalid link." };
+      }
+      if (item.label !== undefined && typeof item.label !== "string") {
+        return { ok: false, reason: "invalid", message: "Invalid link label." };
+      }
+      const trimmed = item.url.trim();
+      if (!trimmed) continue;
+      const normalized = normalizeUrl(trimmed);
+      if (!normalized) {
+        return {
+          ok: false,
+          reason: "invalid",
+          message: `Link "${item.url}" must be a valid URL.`,
+        };
+      }
+      nextUrls.push({ ...item, url: normalized });
+    }
+    normalizedUrls = nextUrls;
   }
   if (patch.locationChoice !== undefined) {
     const err = locationProblem(patch.locationChoice, repo);
     if (err) return { ok: false, reason: "invalid", message: err };
+  }
+  if (patch.addAdditionalLocationChoice !== undefined) {
+    const err = locationProblem(patch.addAdditionalLocationChoice, repo);
+    if (err) return { ok: false, reason: "invalid", message: err };
+  }
+  if (
+    patch.removeAdditionalLocationUri !== undefined &&
+    (typeof patch.removeAdditionalLocationUri !== "string" ||
+      !isAtUri(patch.removeAdditionalLocationUri))
+  ) {
+    return { ok: false, reason: "invalid", message: "Invalid location to remove." };
   }
 
   try {
@@ -301,18 +348,19 @@ export async function saveOrganizationField(input: {
       publicEmail: patch.publicEmail,
       organizationType: patch.organizationType,
       foundedDate: patch.foundedDate,
-      urls: patch.urls,
+      urls: normalizedUrls,
       longDescription: patch.longDescription,
       visibility: patch.visibility,
       langs: patch.langs,
+      removeAdditionalLocationUri: patch.removeAdditionalLocationUri,
     };
 
     let createdNewLocation = false;
-    if (patch.locationChoice !== undefined) {
-      if (patch.locationChoice === null) {
-        orgPatch.location = null;
-      } else if (patch.locationChoice.kind === "saved") {
-        const ref = await resolvePublicRecordRef(patch.locationChoice.uri);
+    const resolveChoice = async (
+      choice: LocationChoice,
+    ): Promise<{ ok: true; ref: { uri: string; cid: string } } | ProfileActionFailure> => {
+      if (choice.kind === "saved") {
+        const ref = await resolvePublicRecordRef(choice.uri);
         if (!ref) {
           return {
             ok: false,
@@ -320,16 +368,30 @@ export async function saveOrganizationField(input: {
             message: "That saved location could not be found. Pick another location.",
           };
         }
-        orgPatch.location = ref;
-      } else {
-        const created = await createLocation(
-          await sdkContext(session),
-          newLocationRecord(patch.locationChoice),
-          writeTo(session, repo),
-        );
-        orgPatch.location = { uri: created.uri, cid: created.cid };
-        createdNewLocation = true;
+        return { ok: true, ref };
       }
+      const created = await createLocation(
+        await sdkContext(session),
+        newLocationRecord(choice),
+        writeTo(session, repo),
+      );
+      createdNewLocation = true;
+      return { ok: true, ref: { uri: created.uri, cid: created.cid } };
+    };
+
+    if (patch.locationChoice !== undefined) {
+      if (patch.locationChoice === null) {
+        orgPatch.location = null;
+      } else {
+        const resolved = await resolveChoice(patch.locationChoice);
+        if (!resolved.ok) return resolved;
+        orgPatch.location = resolved.ref;
+      }
+    }
+    if (patch.addAdditionalLocationChoice !== undefined) {
+      const resolved = await resolveChoice(patch.addAdditionalLocationChoice);
+      if (!resolved.ok) return resolved;
+      orgPatch.addAdditionalLocation = resolved.ref;
     }
 
     const saved = await patchOrganization(repository, orgPatch, expectedCid);

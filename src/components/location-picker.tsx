@@ -98,7 +98,7 @@ export function LocationField({
   );
 }
 
-function LocationPicker({
+export function LocationPicker({
   saved,
   initial,
   onClose,

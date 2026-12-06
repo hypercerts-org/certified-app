@@ -31,7 +31,13 @@ export const api = new Client(process.env.HYPERCERTS_API_URL ?? "https://api.hyp
 
 export const read = () => ({ signal: AbortSignal.timeout(8_000) });
 
-export const LIST_TYPES = ["list:endorsements", "list:certs", "list:projects", "list:accounts"];
+export const LIST_TYPES = [
+  "list:endorsements",
+  "list:badges",
+  "list:certs",
+  "list:projects",
+  "list:accounts",
+];
 export const PEOPLE_PAGE = 100;
 export type CollectionViewLike = Record<string, unknown>;
 

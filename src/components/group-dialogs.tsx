@@ -37,7 +37,7 @@ export function AddMemberDialog({
   const submit = async () => {
     if (submitting) return;
     if (!target.trim()) {
-      setError("Enter a handle, profile link, or Permanent ID.");
+      setError("Enter a username, profile link, or Permanent ID.");
       return;
     }
     setSubmitting(true);
@@ -87,7 +87,7 @@ export function AddMemberDialog({
       >
         <Field
           label="Account"
-          description="Search by name or handle, or paste a profile link or Permanent ID."
+          description="Search by name or username, or paste a profile link or Permanent ID."
         >
           {(field) => <ActorPicker {...field} value={target} onChange={setTarget} required />}
         </Field>

@@ -10,7 +10,7 @@
 // for editing is here.
 import "server-only";
 
-import type { LexMap, l } from "@atproto/lex";
+import { type LexMap, type l, lexToJson } from "@atproto/lex";
 import * as activity from "@hypercerts-org/lexicon/org/hypercerts/claim/activity";
 import * as collection from "@hypercerts-org/lexicon/org/hypercerts/collection";
 import * as defs from "@hypercerts-org/lexicon/org/hypercerts/defs";
@@ -21,6 +21,8 @@ import { getPlace } from "@/lib/hypercerts/queries";
 import { imageUrl } from "@/lib/hypercerts/views";
 import type { Repository } from "@/lib/hypercerts/writes";
 import { getHandle } from "@/lib/identity";
+import { asLinearDocument } from "@/lib/leaflet/guards";
+import type { LinearDocument } from "@/lib/leaflet/types";
 import type { LocationChoice } from "@/lib/location-choice";
 import { logError } from "@/lib/log";
 import { editableTextOf, richTextOf } from "@/lib/rich-text";
@@ -149,7 +151,12 @@ export function activityFields(value: LexMap) {
 
 /** The project's fields as the form holds them, and what it keeps as stored. */
 export function projectFields(value: LexMap) {
-  const description = descriptionText(value.description);
+  const plainDescription = descriptionText(value.description);
+  const leafletDescription: LinearDocument | null =
+    plainDescription === null && value.description && typeof value.description === "object"
+      ? asLinearDocument(lexToJson(value.description))
+      : null;
+  const description: string | LinearDocument | null = plainDescription ?? leafletDescription;
   const items = Array.isArray(value.items) ? value.items : [];
   const activities = items
     .map((item) => (item as { itemIdentifier?: unknown }).itemIdentifier)
@@ -232,9 +239,11 @@ export async function projectForEditing(repo: Repository, rkey: string) {
   const stored = await readProject(repo, rkey);
   if (!stored) return null;
   const { fields, location, keptDescription, keptDescriptionPreview } = projectFields(stored.value);
+  const avatar = imageUrl(repo.did, stored.value.avatar, "avatar");
   const picture = imageUrl(repo.did, stored.value.banner, "banner");
   const initial: ProjectDraft = {
     ...fields,
+    avatar: avatar ? { kept: avatar } : null,
     banner: picture ? { kept: picture } : null,
     location: await chosenPlace(location),
   };

@@ -48,8 +48,8 @@ beforeEach(() => {
 
 describe("workspace trail cursor encoding", () => {
   it("round-trips valid multi-source cursors and rejects malformed or unsafe ones", () => {
-    const encoded = encodeTrailCursor({ a: { c: "p2", o: 3 }, k: "done" });
-    expect(decodeTrailCursor(encoded)).toEqual({ a: { c: "p2", o: 3 }, k: "done" });
+    const encoded = encodeTrailCursor({ c: { c: "p2", o: 3 }, k: "done" });
+    expect(decodeTrailCursor(encoded)).toEqual({ c: { c: "p2", o: 3 }, k: "done" });
 
     expect(decodeTrailCursor(undefined)).toBeNull();
     expect(decodeTrailCursor("not-valid-base64-json")).toBeNull();
@@ -57,11 +57,11 @@ describe("workspace trail cursor encoding", () => {
     expect(decodeTrailCursor(Buffer.from("{}").toString("base64url"))).toBeNull();
     expect(
       decodeTrailCursor(
-        Buffer.from(JSON.stringify({ a: { c: null, o: -1 } })).toString("base64url"),
+        Buffer.from(JSON.stringify({ c: { c: null, o: -1 } })).toString("base64url"),
       ),
     ).toBeNull();
     expect(
-      decodeTrailCursor(Buffer.from(JSON.stringify({ a: "invalid" })).toString("base64url")),
+      decodeTrailCursor(Buffer.from(JSON.stringify({ c: "invalid" })).toString("base64url")),
     ).toBeNull();
   });
 });
@@ -118,6 +118,24 @@ describe("getWorkspaceTrail", () => {
                 description: "Great milestone!",
                 subjects: [{ uri: updateUri }],
                 createdAt: "2026-12-02T12:00:00Z",
+              },
+            },
+            {
+              uri: `at://${userDid}/org.hypercerts.context.attachment/actupd1`,
+              record: {
+                title: "Activity progress",
+                contentType: "update",
+                subjects: [{ uri: activityUri }],
+                createdAt: "2026-12-02T10:30:00Z",
+              },
+            },
+            {
+              uri: `at://${userDid}/org.hypercerts.context.attachment/projupd1`,
+              record: {
+                title: "Project milestone",
+                contentType: "update",
+                subjects: [{ uri: projectUri }],
+                createdAt: "2026-12-02T10:00:00Z",
               },
             },
           ],
@@ -189,14 +207,20 @@ describe("getWorkspaceTrail", () => {
     const page = await getWorkspaceTrail(userDid);
 
     expect(page.cursor).toBeNull();
+    // Activity creation and updates posted to an activity are omitted; project updates stay.
     expect(page.items.map((item) => item.kind)).toEqual([
       "comment",
       "like",
-      "activity",
+      "update",
       "endorsement",
       "follow",
       "list",
     ]);
+    expect(page.items[2]).toMatchObject({
+      kind: "update",
+      action: "Posted update on",
+      target: { label: "Coral Restoration", href: `/${peerDid}/project/proj1` },
+    });
 
     // Comment and like on an update both link to the update and carry its parent project context.
     expect(page.items[0]).toMatchObject({
@@ -226,27 +250,28 @@ describe("getWorkspaceTrail", () => {
   });
 
   it("paginates across 25-item pages without duplicating or dropping events", async () => {
-    const page1Activities = Array.from({ length: 20 }, (_, i) => ({
-      uri: `at://${userDid}/org.hypercerts.claim.activity/p1-${i}`,
+    const page1Projects = Array.from({ length: 20 }, (_, i) => ({
+      uri: `at://${userDid}/org.hypercerts.collection/p1-${i}`,
       record: {
-        title: `Activity ${i}`,
+        title: `Project ${i}`,
+        type: "project",
         createdAt: new Date(Date.UTC(2026, 11, 2, 12, 0, 59 - i)).toISOString(),
       },
     }));
-    const page2Activities = Array.from({ length: 10 }, (_, i) => ({
-      uri: `at://${userDid}/org.hypercerts.claim.activity/p2-${i}`,
+    const page2Projects = Array.from({ length: 10 }, (_, i) => ({
+      uri: `at://${userDid}/org.hypercerts.collection/p2-${i}`,
       record: {
-        title: `Older activity ${i}`,
+        title: `Older project ${i}`,
+        type: "project",
         createdAt: new Date(Date.UTC(2026, 11, 1, 12, 0, 59 - i)).toISOString(),
       },
     }));
 
     mocks.apiCall.mockImplementation(async (endpoint: unknown, params: Record<string, unknown>) => {
-      if (endpoint === org.hypercerts.claim.listActivities) {
-        if (!params.cursor) return { activities: page1Activities, cursor: "act-p2" };
-        if (params.cursor === "act-p2") return { activities: page2Activities };
+      if (endpoint === org.hypercerts.collection.listCollections) {
+        if (!params.cursor) return { collections: page1Projects, cursor: "proj-p2" };
+        if (params.cursor === "proj-p2") return { collections: page2Projects };
       }
-      if (endpoint === org.hypercerts.collection.listCollections) return { collections: [] };
       if (endpoint === org.hypercerts.context.listAttachments) return { attachments: [] };
       if (endpoint === app.certified.feed.getActorLikes) return { likes: [] };
       if (endpoint === app.certified.badge.listBadgeAwards) return { badgeAwards: [] };
@@ -267,8 +292,8 @@ describe("getWorkspaceTrail", () => {
 
     const keys = [...first.items, ...second.items].map((item) => item.key);
     expect(new Set(keys).size).toBe(30);
-    expect(keys[0]).toBe(`at://${userDid}/org.hypercerts.claim.activity/p1-0`);
-    expect(keys[29]).toBe(`at://${userDid}/org.hypercerts.claim.activity/p2-9`);
+    expect(keys[0]).toBe(`at://${userDid}/org.hypercerts.collection/p1-0`);
+    expect(keys[29]).toBe(`at://${userDid}/org.hypercerts.collection/p2-9`);
   });
 });
 
@@ -296,29 +321,36 @@ describe("getCombinedWorkspaceTrail", () => {
 
     mocks.apiCall.mockImplementation(async (endpoint: unknown, params: Record<string, unknown>) => {
       const author = (params.authors as string[] | undefined)?.[0];
-      if (endpoint === org.hypercerts.claim.listActivities) {
+      if (endpoint === org.hypercerts.collection.listCollections) {
         if (author === userDid) {
           return {
-            activities: [
+            collections: [
               {
-                uri: `at://${userDid}/org.hypercerts.claim.activity/u1`,
-                record: { title: "Personal work", createdAt: "2026-12-02T10:00:00.000Z" },
+                uri: `at://${userDid}/org.hypercerts.collection/u1`,
+                record: {
+                  title: "Personal work",
+                  type: "project",
+                  createdAt: "2026-12-02T10:00:00.000Z",
+                },
               },
             ],
           };
         }
         if (author === groupDid) {
           return {
-            activities: [
+            collections: [
               {
-                uri: `at://${groupDid}/org.hypercerts.claim.activity/g1`,
-                record: { title: "Group work", createdAt: "2026-12-02T11:00:00.000Z" },
+                uri: `at://${groupDid}/org.hypercerts.collection/g1`,
+                record: {
+                  title: "Group work",
+                  type: "project",
+                  createdAt: "2026-12-02T11:00:00.000Z",
+                },
               },
             ],
           };
         }
       }
-      if (endpoint === org.hypercerts.collection.listCollections) return { collections: [] };
       if (endpoint === org.hypercerts.context.listAttachments) return { attachments: [] };
       if (endpoint === app.certified.feed.getActorLikes) return { likes: [] };
       if (endpoint === app.certified.badge.listBadgeAwards) return { badgeAwards: [] };
@@ -332,13 +364,13 @@ describe("getCombinedWorkspaceTrail", () => {
     const page = await getCombinedWorkspaceTrail(userDid, [groupDid]);
     expect(page.items).toHaveLength(2);
     expect(page.items[0]).toMatchObject({
-      kind: "activity",
+      kind: "project",
       actor: { label: "Forest Group", href: "/forest.org" },
       target: { label: "Group work" },
       imageUrl: null,
     });
     expect(page.items[1]).toMatchObject({
-      kind: "activity",
+      kind: "project",
       actor: { label: "Alice", href: "/alice.org" },
       target: { label: "Personal work" },
       imageUrl: null,
@@ -346,7 +378,7 @@ describe("getCombinedWorkspaceTrail", () => {
     expect(page.cursor).toBeNull();
   });
 
-  it("populates imageUrl from published activities and referenced records", async () => {
+  it("populates imageUrl from published projects and referenced records", async () => {
     mocks.resolveRecordTitles.mockResolvedValueOnce(
       new Map([
         [
@@ -360,21 +392,24 @@ describe("getCombinedWorkspaceTrail", () => {
       ]),
     );
     mocks.apiCall.mockImplementation(async (endpoint: unknown) => {
-      if (endpoint === org.hypercerts.claim.listActivities) {
+      if (endpoint === org.hypercerts.collection.listCollections) {
         return {
-          activities: [
+          collections: [
             {
-              uri: `at://${userDid}/org.hypercerts.claim.activity/a1`,
+              uri: `at://${userDid}/org.hypercerts.collection/p1`,
               record: {
                 title: "Seed planting",
+                type: "project",
                 createdAt: "2026-12-02T12:00:00.000Z",
-                image: { $type: "org.hypercerts.defs#uri", uri: "https://cdn.example/act.jpg" },
+                avatar: {
+                  $type: "org.hypercerts.defs#uri",
+                  uri: "https://cdn.example/proj-own.jpg",
+                },
               },
             },
           ],
         };
       }
-      if (endpoint === org.hypercerts.collection.listCollections) return { collections: [] };
       if (endpoint === org.hypercerts.context.listAttachments) return { attachments: [] };
       if (endpoint === app.certified.feed.getActorLikes) {
         return {
@@ -398,7 +433,7 @@ describe("getCombinedWorkspaceTrail", () => {
     });
 
     const page = await getWorkspaceTrail(userDid);
-    expect(page.items[0]?.imageUrl).toBe("https://cdn.example/act.jpg");
+    expect(page.items[0]?.imageUrl).toBe("https://cdn.example/proj-own.jpg");
     expect(page.items[1]?.imageUrl).toBe("https://cdn.example/proj.jpg");
   });
 });

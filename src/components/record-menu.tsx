@@ -37,6 +37,7 @@ export function RecordMenu({
   actor,
   likeCount = 0,
   likeUri = null,
+  showRepost = true,
   repostCount = 0,
   repostUri = null,
   editHref,
@@ -59,6 +60,8 @@ export function RecordMenu({
   likeCount?: number;
   /** Acting account's like record AT-URI if already liked, else null. */
   likeUri?: string | null;
+  /** Whether to show the Repost action button. */
+  showRepost?: boolean;
   /** Indexed number of reposts on this record. */
   repostCount?: number;
   /** Acting account's repost record AT-URI if already reposted, else null. */
@@ -105,14 +108,16 @@ export function RecordMenu({
     <>
       {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
       <div className="record-utility-group" role="group" aria-label={`Actions for ${title}`}>
-        <RepostButton
-          subject={uri}
-          path={path}
-          actor={actor}
-          initialCount={repostCount}
-          initialRepostUri={repostUri}
-          variant="header"
-        />
+        {showRepost && (
+          <RepostButton
+            subject={uri}
+            path={path}
+            actor={actor}
+            initialCount={repostCount}
+            initialRepostUri={repostUri}
+            variant="header"
+          />
+        )}
         <LikeButton
           subject={uri}
           path={path}

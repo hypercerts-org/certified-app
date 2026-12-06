@@ -118,7 +118,7 @@ describe("createGroup", () => {
 
   it("still returns the one-time password if initial organization record fails", async () => {
     mocks.createOrganization.mockRejectedValueOnce(new Error("pds busy"));
-    const res = await createGroup({ handle: "forest-co" });
+    const res = await createGroup({ handle: "forest-co", email: "team@forest.example" });
     expect(res.ok).toBe(true);
     if (res.ok) {
       expect(res.accountPassword).toBe("secret-one-time-password");
@@ -126,13 +126,66 @@ describe("createGroup", () => {
     }
   });
 
-  it("rejects invalid handles and emails before calling CGS", async () => {
-    expect(await createGroup({ handle: "bad handle!" })).toMatchObject({ ok: false });
-    expect(await createGroup({ handle: "ab" })).toMatchObject({ ok: false });
-    expect(await createGroup({ handle: "bees-and-trees-uganda" })).toMatchObject({ ok: false });
+  it("passes website, foundedDate, organizationType, and validated images to createOrganization", async () => {
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const avatar = new Blob([pngBytes], { type: "image/png" });
+    const banner = new Blob([pngBytes], { type: "image/png" });
+
+    const res = await createGroup({
+      handle: "forest-co",
+      displayName: "Forest Collective",
+      description: "Stewardship network",
+      email: "team@forest.example",
+      website: "https://forest.example",
+      urls: [{ url: "https://forest.example/donate", label: "Donate" }],
+      foundedDate: "2020-04-22",
+      organizationType: ["nonprofit", "community", "nonprofit"],
+      avatar,
+      banner,
+    });
+
+    expect(res.ok).toBe(true);
+    expect(mocks.createOrganization).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        organization: {
+          organizationType: ["nonprofit", "community"],
+          foundedDate: "2020-04-22T00:00:00.000Z",
+          urls: [{ url: "https://forest.example/donate", label: "Donate" }],
+        },
+        profileIfMissing: {
+          displayName: "Forest Collective",
+          description: "Stewardship network",
+          website: "https://forest.example",
+          avatar: expect.any(Blob),
+          banner: expect.any(Blob),
+        },
+      },
+      { repo: ORG },
+    );
+  });
+
+  it("rejects invalid handles, missing/invalid emails, and bad websites before calling CGS", async () => {
+    expect(
+      await createGroup({ handle: "bad handle!", email: "team@forest.example" }),
+    ).toMatchObject({ ok: false });
+    expect(await createGroup({ handle: "ab", email: "team@forest.example" })).toMatchObject({
+      ok: false,
+    });
+    expect(
+      await createGroup({ handle: "bees-and-trees-uganda", email: "team@forest.example" }),
+    ).toMatchObject({ ok: false });
+    expect(await createGroup({ handle: "good-org", email: "" })).toMatchObject({ ok: false });
     expect(await createGroup({ handle: "good-org", email: "not-an-email" })).toMatchObject({
       ok: false,
     });
+    expect(
+      await createGroup({
+        handle: "good-org",
+        email: "team@forest.example",
+        website: "javascript:alert(1)",
+      }),
+    ).toMatchObject({ ok: false });
     expect(mocks.registerGroup).not.toHaveBeenCalled();
   });
 });

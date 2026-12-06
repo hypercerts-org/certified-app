@@ -30,8 +30,8 @@ const ITEMS = [
   },
   {
     num: "02",
-    title: "Projects, activities & funding",
-    body: "Publish projects and document the activities behind them, alongside funding receipts recorded by partner platforms, portable across apps and never trapped in one.",
+    title: "Projects, updates & funding",
+    body: "Publish projects and share updates behind them, alongside funding receipts recorded by partner platforms, portable across apps and never trapped in one.",
     glyph: (
       <svg viewBox="0 0 64 64" fill="none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
         <rect

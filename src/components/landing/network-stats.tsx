@@ -41,10 +41,10 @@ export default async function NetworkStats() {
           ...count(counts.projects),
         },
         {
-          key: "activities",
-          label: "Activities",
+          key: "badges",
+          label: "Badges",
           accent: "ochre",
-          ...count(counts.activities),
+          ...count(counts.badges),
         },
         {
           key: "endorsements",

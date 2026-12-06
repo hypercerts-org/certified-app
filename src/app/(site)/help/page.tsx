@@ -1,8 +1,6 @@
 import { Eyebrow, Heading, Text } from "@hypercerts-org/ui-react";
 import { ArrowUpRight, Plus } from "lucide-react";
 import { FeedbackButton } from "@/components/feedback-dialog";
-import { IntentLink } from "@/components/intent-link";
-import { LinkPending } from "@/components/link-pending";
 import { PageHeader } from "@/components/page-title";
 import { pageMetadata } from "@/lib/seo";
 
@@ -11,7 +9,7 @@ export const ensureStatic = "prefetch";
 export const metadata = pageMetadata({
   title: "Help & FAQ",
   description:
-    "Plain-language answers about Certified personal and organization accounts, projects, funding receipts, badges, and connected apps.",
+    "Answers about Certified personal and organization accounts, projects, funding receipts, badges, and connected apps.",
   path: "/help",
 });
 
@@ -32,82 +30,127 @@ const FAQ_SECTIONS: readonly FaqSection[] = [
     title: "Getting started",
     items: [
       {
-        question: "I already used Ma Earth, GainForest, or Silvi — do I already have an account?",
+        question:
+          "I already used Ma Earth, GainForest, Silvi, or Simocracy. Do I already have an account?",
         answer:
-          "Yes. If you signed in on a connected app using your email, Google, or Bluesky, your account and records are already here. Click Sign in and use the exact same login — you won't create a duplicate account.",
+          "Yes. If you signed in on a connected app using your email, Google, Bluesky, or another Atmosphere account, your Certified account and records are already here. Select Sign in and use the exact same login so you don't create a duplicate account.",
       },
       {
         question: "What is Certified, and does it certify projects?",
         answer:
-          'Certified gives individuals and organizations a single portable account for their projects, funding history, badges, and endorsements — synced across connected apps like Ma Earth, GainForest, and Silvi. "Certified" is the name of our accounts and workspace, not a certification scheme: Certified does not grade or vouch for projects itself. Hypercerts is the open protocol underneath, maintained by the nonprofit Hypercerts Foundation.',
+          'Certified gives individuals and organizations one portable account for projects, funding history, badges, and endorsements across connected apps. "Certified" is the name of the account and workspace, not a certification program: Certified does not grade or vouch for projects. It runs on Hypercerts, an open protocol maintained by the nonprofit Hypercerts Foundation.',
       },
       {
-        question: "How do I use my Certified account across connected apps?",
+        question: "How does my Certified account work across connected apps?",
         answer:
-          "You can sign in directly to connected apps like Ma Earth, GainForest, Silvi, and Simocracy with the same email, Google account, or handle — without creating separate profiles or re-entering your organization details.",
+          "Sign in to any connected app using the same email, Google account, or username. Your profile, organization details, and published projects carry across connected apps automatically, so you don't have to re-enter them, and edits you make stay in sync.",
       },
       {
-        question: "Can I use my Certified handle on Bluesky too?",
+        question: "Can I use my Certified account on Bluesky and the Atmosphere too?",
         answer:
-          "Yes. Certified runs on AT Protocol, the open standard behind Bluesky. Your handle works anywhere AT Protocol sign-in is supported, including Bluesky. If another app asks for a password, you can create an app password or reset your password in Settings, where you can also sync your follow lists between Certified and Bluesky.",
+          "Yes. Certified runs on AT Protocol, the open standard behind Bluesky and the Atmosphere, so your Certified account works on Bluesky and other Atmosphere apps. If you normally sign in with email or Google and another app asks for a password, you can create a password or reset your password in Settings. You can also sync your follow lists between Certified and Bluesky there.",
       },
       {
-        question: "Where is my data stored, and do I own it?",
+        question: "What does Certified cost?",
         answer:
-          "Your profile and published work live in an open repository tied to your Permanent ID on your account server (Certified runs a free server backed by Hypercerts Foundation). Certified indexes public work so it is fast to browse and search, and you can move your account to another server anytime without losing your identity or history.",
-      },
-    ],
-  },
-  {
-    id: "projects-organizations",
-    title: "Projects and organizations",
-    items: [
-      {
-        question:
-          "What is an organization account, and how is it different from a personal account?",
-        answer:
-          "A personal account represents you as an individual. An organization account represents a nonprofit, collective, or shared team with its own profile, handle, and projects, managed together by teammates with Owner, Admin, or Member roles under Members (where admins and owners can also view the Activity log).",
+          "Certified is free to use for both personal and organization accounts. It is operated by the nonprofit Hypercerts Foundation as open infrastructure for the ecosystem.",
       },
       {
-        question: "Can I turn an existing personal account into an organization?",
+        question: "Can our funding platform, directory, or tool connect to Certified?",
         answer:
-          "Yes. If you originally set up an account for an organization and want multiple teammates to manage it, open Settings and choose Turn into an organization.",
-      },
-      {
-        question: "How do I publish a project or post an update?",
-        answer:
-          "Switch to the personal or organization account you want to publish as in the sidebar, open Projects, and select New project. Once a project is published, anyone with permission on that account can select Post an update directly from the project page.",
-      },
-      {
-        question: "Why do funded projects appear under my Projects view?",
-        answer:
-          "When funding platforms like Ma Earth publish funding receipts that link to your account, Certified connects them to the projects you supported so you can view both Created and Funded projects in Gallery, List, or Map view. When acting as your personal account, you can filter across all your projects, your organizations, or personal projects; when acting as an organization, only that organization's projects are shown.",
+          "Yes. Any app can support Certified account sign-in via AT Protocol OAuth and read or publish open Hypercerts records (such as projects, funding receipts, badges, evaluations, and measurements). See the documentation at docs.hypercerts.org or send us a message to get connected.",
       },
     ],
   },
   {
-    id: "network-trust",
-    title: "Feed, endorsements, and badges",
+    id: "accounts-privacy",
+    title: "Accounts, organizations, and privacy",
     items: [
       {
-        question: "How does the Feed decide what to show me?",
+        question: "What is an organization account, and how do I create one and add teammates?",
         answer:
-          "Your Feed combines new projects, updates, and endorsements from accounts you follow and accounts endorsed by your selected trusted endorsers. You can toggle individual trusted endorsers or filter by Projects, Updates, and Endorsements at any time.",
-      },
-      {
-        question: "What is the difference between a Like, a Repost, and an Endorsement?",
-        answer:
-          "Likes, comments, and reposts are lightweight social feedback on individual posts, projects, updates, and funding receipts. An Endorsement is a public endorsement on an account stating that you stand behind that person or organization across the network — you can manage received and given endorsements, plus endorsement lists, under Recognition.",
-      },
-      {
-        question: "What are Badges?",
-        answer:
-          "Badges are program recognitions issued by organizations, funders, or evaluators (for example, completing a funding round or joining a cohort). Under Recognition > Badges, you can accept or reject badges you received, create your own badges, award them to accounts, projects, or activities, and track awaiting, accepted, and rejected responses.",
+          "A personal account represents you as an individual, while an organization account represents a group such as a company, nonprofit, collective, or shared team. Sign in with your personal Certified account first, create an organization from the sidebar (New organization), and invite teammates under Members rather than sharing one login. Members can publish and endorse as the organization, Admins can also edit the profile and manage members, and Owners have full control.",
       },
       {
         question: "How do I switch which account I am acting as?",
         answer:
-          "Use the account switcher at the top of the sidebar (or the avatar menu on mobile) to switch between your personal account and any organization you belong to. Likes, comments, reposts, follows, endorsements, badges, and new projects are published under whichever account is currently active.",
+          "Use the account switcher at the top of the sidebar (or the avatar menu on mobile) to switch between your personal account and any organization you belong to. Likes, comments, reposts, follows, endorsements, badges, lists, and new projects are published under whichever account is currently active.",
+      },
+      {
+        question: "Can I turn an existing personal account into an organization?",
+        answer:
+          "Yes. If you originally set up an account for an organization and want teammates to manage it with you, open Settings and select Convert next to Turn into an organization account, or open Profile and select Turn into an organization account.",
+      },
+      {
+        question: "Can I change my username or use my own domain?",
+        answer:
+          "Yes. You can change your username anytime in Settings without changing your Permanent ID (the permanent identifier tied to your account) or losing your history. To use a domain you control, like @yourorg.org, select Custom domain next to Username and add a short verification record in your domain's DNS settings. A custom domain makes it easy for funders and partners to verify your account.",
+      },
+      {
+        question: "Where is my data stored, and do I own it?",
+        answer:
+          "Your profile and published work are stored in an open data repository tied to your Permanent ID on your account server (Certified hosts a free server backed by the Hypercerts Foundation). Because records are open and portable, external tools can inspect who authored a claim directly, and you can move your Certified account to another server anytime without losing your identity or history.",
+      },
+      {
+        question: "What is public on Certified, and can an organization stay unlisted?",
+        answer:
+          "Published profiles, projects, updates, badges, lists, and endorsements are public open records, and there are no private projects or private drafts, so only publish details you are comfortable sharing publicly. Your email address and sign-in details stay private. Organizations can set Visibility to Unlisted under Profile to stay out of Explore and search listings, while keeping their direct profile link and public records reachable.",
+      },
+    ],
+  },
+  {
+    id: "projects",
+    title: "Projects and publishing",
+    items: [
+      {
+        question: "How do I publish a project or post an update?",
+        answer:
+          "Switch to the personal or organization account you want to publish as in the sidebar, open Projects, and select New project. Once a project is published, anyone with permission on that account can select Post update directly from the project page.",
+      },
+      {
+        question: "How do funding receipts work, and what are Created vs. Funded projects?",
+        answer:
+          "Connected funding platforms like Ma Earth publish funding receipts showing the date, giver, recipient, linked project, amount, and transaction link when available. Under Projects, Created shows projects your account published, while Funded shows projects your account contributed funding to, viewable in Gallery, List, or Map view. From your personal account, filter by All, My organizations, or Personal; from an organization account, only that organization's projects are shown.",
+      },
+      {
+        question: "Can I edit or delete what I published?",
+        answer: "Yes. You can edit or delete your own projects, updates, and lists at any time.",
+      },
+    ],
+  },
+  {
+    id: "recognition",
+    title: "Feed, recognition, and lists",
+    items: [
+      {
+        question: "How can I verify an account or evaluate a project's credibility?",
+        answer:
+          "Certified surfaces open provenance signals so you can judge for yourself: verified custom-domain usernames (like @yourorg.org), Permanent IDs, who issued each endorsement or badge, funding receipts recorded by partner platforms, and third-party evaluations, measurements, and reports on a project's timeline.",
+      },
+      {
+        question: "How does the Feed decide what to show me?",
+        answer:
+          "Your Feed combines new projects, updates, and endorsements from accounts you follow and from accounts recommended by your trusted endorsers (people or organizations whose endorsements you choose to include). You can turn individual trusted endorsers on or off, or filter by Projects, Updates, and Endorsements anytime.",
+      },
+      {
+        question: "What is the difference between a Like, a Repost, and an Endorsement?",
+        answer:
+          "Likes, comments, and reposts are quick ways to react to or share an individual post, project, update, or funding receipt. An Endorsement is a public statement on an account that you stand behind that person or organization, and it also powers discovery in Feeds. Manage received and given endorsements, plus endorsement lists, under Recognition > Endorsements.",
+      },
+      {
+        question: "What are Badges?",
+        answer:
+          "Badges are reusable credentials for specific cohorts, grant rounds, memberships, or verifications, attachable to accounts or projects with optional notes, reference links, and expiry dates. Under Recognition > Badges, you can accept or reject badges you received, or create your own, choose who can award them (only your account, specific accounts, or anyone), award them, and track awaiting, accepted, and rejected responses.",
+      },
+      {
+        question: "Can someone add an endorsement or badge to my profile without my permission?",
+        answer:
+          "Anyone can publish an endorsement or award a badge on the open network, but you control what appears on your Certified profile. Some badges may still appear before you respond, whereas rejecting a badge under Recognition > Badges definitely keeps it off your profile. You can also hide any received endorsement under Recognition > Endorsements (the original record remains in the issuer's own open repository).",
+      },
+      {
+        question: "What are Lists?",
+        answer:
+          "Lists let you group Projects, Accounts, Endorsements, or Badges under Recognition > Lists to share on your profile, such as projects from a funding round, partner organizations, or recommended accounts.",
       },
     ],
   },
@@ -118,7 +161,7 @@ export default function HelpPage() {
     <div className="page faq-page">
       <PageHeader
         title="Help & FAQ"
-        description="Plain-language answers about Certified accounts, organizations, projects, and connected apps."
+        description="Answers to common questions about Certified accounts, organizations, projects, and connected apps."
       />
 
       <div className="faq-layout">
@@ -171,15 +214,15 @@ export default function HelpPage() {
               Still need help?
             </Heading>
             <Text size="body-sm" tone="muted">
-              Explore the protocol documentation, browse connected apps, or send us feedback
-              directly.
+              Send us a message or explore the documentation.
             </Text>
             <div className="faq-footer-links">
-              <FeedbackButton className="faq-footer-button" icon={false} />
-              <IntentLink href="/apps" className="faq-footer-link">
-                Browse connected apps
-                <LinkPending />
-              </IntentLink>
+              <FeedbackButton
+                className="faq-footer-button"
+                icon={false}
+                label="Send us a message"
+                defaultKind="support"
+              />
               <a
                 href="https://docs.hypercerts.org"
                 target="_blank"

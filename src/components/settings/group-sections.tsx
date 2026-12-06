@@ -477,7 +477,7 @@ export function GroupStatusSection({
       >
         <Text>
           Teammates can no longer act for it and shared organization features go away. The account,
-          its handle, and everything it published stay, and you can turn it back into an
+          its username, and everything it published stay, and you can turn it back into an
           organization later.
         </Text>
       </ConfirmDialog>

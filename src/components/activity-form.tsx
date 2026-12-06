@@ -131,7 +131,10 @@ export function ActivityForm({
               validators={{ onDynamic: ({ value }) => titleProblem(value, checkField.title) }}
             >
               {(field) => (
-                <field.TextField label="Title" description={`At least ${TITLE_MIN} characters.`} />
+                <field.TextField
+                  label="Title (required)"
+                  description={`At least ${TITLE_MIN} characters.`}
+                />
               )}
             </form.AppField>
 
@@ -146,7 +149,7 @@ export function ActivityForm({
             >
               {(field) => (
                 <field.TextField
-                  label="Short description"
+                  label="Short description (required)"
                   description="What was done, in two or three sentences."
                   rows={3}
                   limit={summaryLimit}
@@ -167,7 +170,7 @@ export function ActivityForm({
               >
                 {(field) => (
                   <field.TextField
-                    label="Description (optional)"
+                    label="Description"
                     description="The full story: goals, how it went, what came of it."
                     rows={10}
                   />
@@ -183,7 +186,7 @@ export function ActivityForm({
                       Contributors
                     </Heading>
                     <Text tone="muted">
-                      Who did the work: an account by its handle (such as alice.bsky.social), or
+                      Who did the work: an account by its username (such as alice.bsky.social), or
                       anyone by name. Role and share (optional relative weight, e.g. 1 or 0.5) are
                       optional.
                     </Text>
@@ -216,7 +219,7 @@ export function ActivityForm({
                                       value={field.state.value}
                                       onChange={(next) => field.handleChange(next)}
                                       onBlur={field.handleBlur}
-                                      placeholder="@handle or full name"
+                                      placeholder="@username or full name"
                                     />
                                   )}
                                 </Field>
@@ -304,7 +307,7 @@ export function ActivityForm({
                   const err = field.state.meta.errors.find(Boolean) as string | undefined;
                   return (
                     <Field
-                      label="Project (optional)"
+                      label="Project"
                       description="Add this activity to one of your projects right away."
                       error={err}
                     >
@@ -333,7 +336,7 @@ export function ActivityForm({
               name="image"
               validators={{ onDynamic: ({ value }) => imageProblem(value, imageLimits) }}
             >
-              {(field) => <field.ImageField label="Image (optional)" limits={imageLimits} />}
+              {(field) => <field.ImageField label="Image" limits={imageLimits} />}
             </form.AppField>
 
             <form.AppField
@@ -342,7 +345,7 @@ export function ActivityForm({
             >
               {(field) => (
                 <LocationField
-                  label="Location (optional)"
+                  label="Location"
                   value={field.state.value}
                   onChange={(next) => field.handleChange(next)}
                   saved={places}
@@ -357,7 +360,7 @@ export function ActivityForm({
             </form.AppField>
 
             <fieldset className="record-form-period">
-              <legend className="record-form-legend">Time period (optional)</legend>
+              <legend className="record-form-legend">Time period</legend>
               <form.AppField name="startDate">
                 {(field) => <field.DateField label="Start" />}
               </form.AppField>
@@ -388,7 +391,7 @@ export function ActivityForm({
               >
                 {(field) => (
                   <field.TextField
-                    label="Work areas (optional)"
+                    label="Work areas"
                     description="Topics or kinds of work, such as reforestation or code review."
                   />
                 )}

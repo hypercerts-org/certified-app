@@ -438,7 +438,7 @@ async function contributorRows(draft: ActivityDraft) {
     if (!identity) {
       return {
         ok: false as const,
-        fields: { [`contributors[${i}].identity`]: "No account has this handle." },
+        fields: { [`contributors[${i}].identity`]: "No account has this username." },
       };
     }
     rows.push({ identity, role: row.role.trim(), share: row.share.trim() });

@@ -26,8 +26,8 @@ export async function generateMetadata({ params }: PageProps<"/[actor]">): Promi
   const slug = actor.handle ?? actor.did;
   const bio = actor.profile.description || actor.longDescription;
   const fallback = actor.handle
-    ? `${name} (@${actor.handle}) on Certified — projects, activities, badges and endorsements.`
-    : `${name} on Certified — projects, activities, badges and endorsements.`;
+    ? `${name} (@${actor.handle}) on Certified: projects, badges, and endorsements.`
+    : `${name} on Certified: projects, badges, and endorsements.`;
   const image = actor.bannerUrl ?? actor.avatarFullUrl;
   return pageMetadata({
     title: actor.handle && name !== `@${actor.handle}` ? `${name} (@${actor.handle})` : name,
@@ -54,9 +54,8 @@ async function Overview({ params }: Pick<PageProps<"/[actor]">, "params">) {
   const id = safeDecode((await params).actor);
   const actor = id ? await getActor(id) : null;
   if (!actor) notFound();
-  // The header's lead is the bio, so an organization's longer description
-  // gets a card of its own.
-  const about = actor.profile.description.trim() ? actor.longDescription : null;
+  // An organization's longer description always lives in its own About card.
+  const about = actor.longDescription;
   const owner: ActorCard = {
     did: actor.did,
     handle: actor.handle,

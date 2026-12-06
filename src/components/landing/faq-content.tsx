@@ -26,14 +26,14 @@ export const FAQ_ITEMS = [
       "Every record, funding receipt, and badge is attributed to its author's permanent account ID and can be anchored to a verified web domain (such as @yourorg.org). Funders and apps filter by the issuers and organizations they trust rather than raw counts, and badge creators control who is allowed to award their badges so unauthorized awards are ignored.",
   },
   {
-    question: "Can I use my Bluesky or existing AT Protocol account?",
+    question: "Can I use my Bluesky or existing Atmosphere account?",
     answer:
-      "Yes. Certified runs on AT Protocol, the open standard behind Bluesky. You can create a new account with email or Google, or sign in directly with a Bluesky handle or an account on any other AT Protocol server. Your records stay in your own account's repository.",
+      "Yes. Certified runs on AT Protocol, the open standard behind Bluesky. You can create a new account with email or Google, or sign in directly with a Bluesky account or an account on any other AT Protocol server. Your records stay in your own account's repository.",
   },
   {
     question: "What is public vs. private?",
     answer:
-      "Published profiles, projects, activities, badges, and endorsements are stored as public, open records so any funder or app can inspect them. Organizations can set their visibility to unlisted to stay out of Certified's directory (their direct page and public records remain reachable). Your email address and sign-in credentials stay private on your account server.",
+      "Published profiles, projects, badges, and endorsements are stored as public, open records so any funder or app can inspect them. Organizations can set their visibility to unlisted to stay out of Certified's directory (their direct page and public records remain reachable). Your email address and sign-in credentials stay private on your account server.",
   },
   {
     question: "What does it cost, and what happens if Certified disappears?",

@@ -27,7 +27,7 @@ export function ActorPicker({
   onChange,
   onSelectActor,
   label = "Account",
-  placeholder = "Search by name or @handle",
+  placeholder = "Search by name or @username",
   valueFormat = "handle",
   ...field
 }: {

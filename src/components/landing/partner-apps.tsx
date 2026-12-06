@@ -59,10 +59,8 @@ export default function PartnerApps() {
         </div>
 
         <p className="lp-apps__recruit">
-          Also working with Silvi, Good Market, and Restor.{" "}
-          <span className="lp-tone-2">
-            Or use Certified on its own as a shareable public record.
-          </span>
+          Also working with any other apps in the Atmosphere.{" "}
+          <span className="lp-tone-2">Or use certified.app on its own.</span>
         </p>
       </div>
     </section>

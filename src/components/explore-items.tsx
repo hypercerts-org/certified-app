@@ -189,43 +189,46 @@ function ProjectsTable({ projects }: { projects: ExploreProject[] }) {
             </tr>
           </thead>
           <tbody>
-            {projects.map((project) => (
-              <tr key={project.uri} className="work-table-row">
-                <td className="work-table-cell-project">
-                  <IntentLink href={projectHref(project)} className="work-table-project-link">
-                    <span className="work-table-thumb" aria-hidden>
-                      {project.imageUrl ? (
-                        // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
-                        <img src={project.imageUrl} alt="" loading="lazy" />
-                      ) : (
-                        <Folder size={16} strokeWidth={1.5} />
-                      )}
-                    </span>
-                    <span className="work-table-title" dir="auto">
-                      {project.title}
-                    </span>
-                  </IntentLink>
-                </td>
-                <td className="work-table-cell-owner">
-                  <IntentLink href={actorHref(project.author)} className="work-table-owner-link">
-                    <OwnerPill
-                      label={nameOf(project.author)}
-                      isGroup={project.author.isOrganization}
-                    />
-                  </IntentLink>
-                </td>
-                <td className="work-table-cell-location" dir="auto">
-                  {project.location ?? <span className="work-table-empty">–</span>}
-                </td>
-                <td className="work-table-cell-period">
-                  {project.age ? (
-                    <AgeText age={project.age} />
-                  ) : (
-                    (project.createdAt ?? <span className="work-table-empty">–</span>)
-                  )}
-                </td>
-              </tr>
-            ))}
+            {projects.map((project) => {
+              const thumbUrl = project.avatarUrl ?? project.imageUrl;
+              return (
+                <tr key={project.uri} className="work-table-row">
+                  <td className="work-table-cell-project">
+                    <IntentLink href={projectHref(project)} className="work-table-project-link">
+                      <span className="work-table-thumb" aria-hidden>
+                        {thumbUrl ? (
+                          // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
+                          <img src={thumbUrl} alt="" loading="lazy" />
+                        ) : (
+                          <Folder size={16} strokeWidth={1.5} />
+                        )}
+                      </span>
+                      <span className="work-table-title" dir="auto">
+                        {project.title}
+                      </span>
+                    </IntentLink>
+                  </td>
+                  <td className="work-table-cell-owner">
+                    <IntentLink href={actorHref(project.author)} className="work-table-owner-link">
+                      <OwnerPill
+                        label={nameOf(project.author)}
+                        isGroup={project.author.isOrganization}
+                      />
+                    </IntentLink>
+                  </td>
+                  <td className="work-table-cell-location" dir="auto">
+                    {project.location ?? <span className="work-table-empty">–</span>}
+                  </td>
+                  <td className="work-table-cell-period">
+                    {project.age ? (
+                      <AgeText age={project.age} />
+                    ) : (
+                      (project.createdAt ?? <span className="work-table-empty">–</span>)
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -269,8 +272,8 @@ function AccountsTable({ accounts }: { accounts: ExploreAccount[] }) {
           <thead>
             <tr>
               <TableHeaderCell label="Account" />
-              <TableHeaderCell label="Handle" />
-              <TableHeaderCell label="Active" alignEnd className="work-table-col-period" />
+              <TableHeaderCell label="Username" />
+              <TableHeaderCell label="Joined" alignEnd className="work-table-col-period" />
             </tr>
           </thead>
           <tbody>

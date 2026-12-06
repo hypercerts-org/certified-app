@@ -17,10 +17,10 @@ import {
   ErrorMessage,
   Field,
   FileDropzone,
-  formatFileSize,
   fromISODate,
   Input,
   Skeleton,
+  Text,
   Textarea,
   toISODate,
 } from "@hypercerts-org/ui-react";
@@ -30,10 +30,14 @@ import {
   revalidateLogic,
   useStore,
 } from "@tanstack/react-form";
-import { X } from "lucide-react";
+import { Crop, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { ImageCropDialog } from "@/components/image-crop-dialog";
 import { type ImageChoice, isKept } from "@/lib/image-choice";
+import { IMAGE_CROP_PRESETS, MAX_RAW_CROP_BYTES } from "@/lib/image-crop";
+import { useObjectUrl } from "@/lib/use-object-url";
 
 const { fieldContext, useFieldContext, formContext, useFormContext } = createFormHookContexts();
 
@@ -107,18 +111,25 @@ function TextField({
 /** An image: a drop zone, or the chosen (or, editing, current) picture with Remove. */
 function ImageField({
   label,
+  description,
+  dropLabel,
+  shape = "default",
   limits,
 }: {
   label: string;
+  description?: string;
+  dropLabel?: string;
+  /** Preview and dropzone proportions: 16:9 default, 3:1 horizontal banner, or 1:1 square avatar. */
+  shape?: "default" | "banner" | "square";
   limits: { accept: string[]; maxSize: number | null };
 }) {
   const field = useFieldContext<ImageChoice>();
   const value = field.state.value;
   const file = value instanceof Blob ? value : null;
-  const local = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
-  useEffect(() => () => void (local && URL.revokeObjectURL(local)), [local]);
+  const local = useObjectUrl(file);
   const preview = isKept(value) ? value.kept : local;
   const [rejected, setRejected] = useState<string | null>(null);
+  const [cropFile, setCropFile] = useState<File | null>(null);
   const message = useShownError() ?? rejected ?? undefined;
   const choose = (next: ImageChoice) => {
     setRejected(null);
@@ -126,31 +137,52 @@ function ImageField({
     field.handleBlur();
   };
   const types = "JPEG, PNG or WebP";
+  const shapeClass = shape === "default" ? "" : ` record-form-image--${shape}`;
+  const presetId = shape === "banner" ? "banner" : shape === "square" ? "icon" : "cover";
+  const preset = IMAGE_CROP_PRESETS[presetId];
 
   return (
-    <div className="record-form-image">
+    <div className={`record-form-image${shapeClass}`}>
       <span className="record-form-legend">{label}</span>
+      {description && (
+        <Text size="body-sm" tone="muted" className="record-form-image-desc">
+          {description}
+        </Text>
+      )}
       {preview ? (
         <div className="record-form-image-preview">
           {/* biome-ignore lint/performance/noImgElement: a local preview (object URL), or the record's own picture */}
           <img src={preview} alt="" />
-          <Button
-            variant="secondary"
-            size="sm"
-            className="record-form-image-remove"
-            onClick={() => choose(null)}
-          >
-            <X size={16} aria-hidden />
-            Remove
-          </Button>
+          <div className="record-form-image-actions">
+            {file instanceof File && (
+              <Button variant="secondary" size="sm" onClick={() => setCropFile(file)}>
+                <Crop size={15} aria-hidden />
+                Crop
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              size="sm"
+              className="record-form-image-remove"
+              onClick={() => choose(null)}
+            >
+              <X size={16} aria-hidden />
+              Remove
+            </Button>
+          </div>
         </div>
       ) : (
         <FileDropzone
-          label="Drop an image here, or click to choose one"
-          hint={limits.maxSize ? `${types}, up to ${formatFileSize(limits.maxSize)}.` : `${types}.`}
+          className="record-form-image-dropzone"
+          label={dropLabel ?? "Drop an image here, or click to choose one"}
+          hint={`Recommended: ${preset.recommendation}. ${types}.`}
           accept={limits.accept.join(",")}
-          maxSize={limits.maxSize ?? undefined}
-          onSelect={([chosen]) => chosen && choose(chosen)}
+          maxSize={MAX_RAW_CROP_BYTES}
+          onSelect={([chosen]) => {
+            if (!chosen) return;
+            setRejected(null);
+            setCropFile(chosen);
+          }}
           onReject={([rejection]) =>
             setRejected(
               rejection?.reason === "size" ? "The image is too large." : `Use a ${types} image.`,
@@ -159,6 +191,15 @@ function ImageField({
         />
       )}
       {message && <ErrorMessage live>{message}</ErrorMessage>}
+      <ImageCropDialog
+        file={cropFile}
+        preset={presetId}
+        onCancel={() => setCropFile(null)}
+        onConfirm={(cropped) => {
+          setCropFile(null);
+          choose(cropped);
+        }}
+      />
     </div>
   );
 }
@@ -278,7 +319,7 @@ const { useAppForm } = createFormHook({
 
 /** What publishing (or saving) returns: where the record is, or what is wrong (by field name). */
 export type PublishResult =
-  | { ok: true; href: string }
+  | { ok: true; href: string; notice?: string }
   | { ok: false; message: string; fields?: Record<string, string> };
 
 /**
@@ -317,8 +358,8 @@ export function useRecordForm<T extends object>({
       if (result.ok) {
         // Published or saved: nothing left to lose by leaving.
         formApi.reset();
+        if (result.notice) toast(result.notice);
         router.push(result.href);
-        router.refresh();
         return;
       }
       for (const [name, message] of Object.entries(result.fields ?? {})) {

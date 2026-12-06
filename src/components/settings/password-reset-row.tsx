@@ -14,7 +14,7 @@ import { SettingsAction, SettingsFormActions, SettingsRow } from "./settings-fra
  */
 export function PasswordResetRow({
   email,
-  description = "Lets you sign in with your handle on connected apps and Bluesky.",
+  description = "Lets you sign in with your Certified account on connected apps and Bluesky.",
   actionLabel = "Edit",
   emailLabel = "Account email",
   emailDescription = "Enter the sign-in email for your account.",

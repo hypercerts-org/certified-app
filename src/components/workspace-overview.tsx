@@ -29,6 +29,7 @@ import { ActorHandle, avatarOf, identityOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
 import { IntentLink } from "@/components/intent-link";
 import { RecordRowSkeleton } from "@/components/records";
+import { OverviewOrganizationsList } from "@/components/workspace-groups-list";
 import { WorkspaceTitle } from "@/components/workspace-nav";
 import {
   OverviewDossier,
@@ -38,15 +39,27 @@ import {
 import { WorkspaceTrail, WorkspaceTrailSkeleton } from "@/components/workspace-trail";
 import { SessionUnavailableError } from "@/lib/auth/dal";
 import {
+  countPendingBadgeDefsDelta,
+  countPendingProjectsDelta,
+  hasPendingEntries,
+  mergePendingEndorsementCounts,
+  mergePendingFollowCounts,
+} from "@/lib/hypercerts/pending-writes";
+import {
   type Count,
   getAcceptedBadgeCount,
   getActor,
   getCombinedWorkspaceTrail,
   getEndorsements,
   getFollowCounts,
+  getIssuedBadges,
   getRecordCounts,
   getWorkspaceTrail,
   getYourBadgeCount,
+  listEndorsements,
+  listFollows,
+  listProjectsFollowed,
+  listProjectsPage,
 } from "@/lib/hypercerts/queries";
 import type { ActorDetail } from "@/lib/hypercerts/views";
 import { logError } from "@/lib/log";
@@ -192,7 +205,7 @@ function IdentitySkeleton() {
 
 export function OrganizationsSkeleton() {
   return (
-    <Section title="Your groups">
+    <Section title="Your organizations">
       <RowsSkeleton rows={2} />
     </Section>
   );
@@ -280,19 +293,74 @@ function sumRawStats(rows: readonly AccountRawStats[]): AccountRawStats {
 }
 
 async function loadAccountStats(did: string): Promise<AccountRawStats> {
-  const [records, endorsements, follows, badgesReceived, badgesCreated] = await Promise.all([
+  const [
+    records,
+    endorsements,
+    follows,
+    badgesReceived,
+    badgesCreated,
+    hasPendingProjects,
+    hasPendingBadgeDefs,
+    hasPendingBadgeResponses,
+    hasPendingEndorsementsGiven,
+    hasPendingFollows,
+  ] = await Promise.all([
     getRecordCounts(did),
     getEndorsements(did),
     getFollowCounts(did),
     getAcceptedBadgeCount(did),
     getYourBadgeCount(did),
+    hasPendingEntries("projects", did),
+    hasPendingEntries("badgeDefs", did),
+    hasPendingEntries("badgeResponses", did),
+    hasPendingEntries("endorsementsGiven", did),
+    hasPendingEntries("follows", did),
   ]);
+  const hasPendingEndorsements = hasPendingBadgeResponses || hasPendingEndorsementsGiven;
+
+  const [projectsDelta, badgeDefsDelta, mergedEndorsements, mergedFollows] = await Promise.all([
+    hasPendingProjects
+      ? listProjectsPage({ author: did, limit: 100 }).then((page) =>
+          countPendingProjectsDelta(did, new Set(page.items.map((item) => item.uri))),
+        )
+      : Promise.resolve(0),
+    hasPendingBadgeDefs
+      ? getIssuedBadges(did).then(({ badges }) =>
+          countPendingBadgeDefsDelta(did, new Set(badges.map((badge) => badge.uri))),
+        )
+      : Promise.resolve(0),
+    hasPendingEndorsements
+      ? listEndorsements(did, "received", true).then((received) =>
+          mergePendingEndorsementCounts(did, endorsements, received.rows),
+        )
+      : Promise.resolve({
+          receivedCount: endorsements.receivedCount,
+          hiddenCount: endorsements.hiddenCount,
+          given: endorsements.given,
+          hasPending: false,
+        }),
+    hasPendingFollows
+      ? Promise.all([listFollows(did, "following"), listProjectsFollowed(did)]).then(
+          ([followingAccounts, followingProjects]) =>
+            mergePendingFollowCounts(
+              did,
+              follows,
+              new Set(followingAccounts.items.map((row) => row.actor.did)),
+              new Set(followingProjects.items.map((row) => row.project.uri)),
+            ),
+        )
+      : Promise.resolve({ counts: follows, hasPending: false }),
+  ]);
+
   return {
-    projects: records.projects,
-    badges: badgesReceived + badgesCreated,
-    endorsementsReceived: endorsements.receivedCount,
-    followers: follows.followers,
-    following: follows.following,
+    projects: {
+      ...records.projects,
+      value: Math.max(0, records.projects.value + projectsDelta),
+    },
+    badges: Math.max(0, badgesReceived + badgesCreated + badgeDefsDelta),
+    endorsementsReceived: mergedEndorsements.receivedCount,
+    followers: mergedFollows.counts.followers,
+    following: mergedFollows.counts.following,
   };
 }
 
@@ -445,12 +513,12 @@ function IdentityView({ did, actor }: { did: string; actor: ActorDetail | null }
       <dl className="facts">
         {account.handle && (
           <div className="fact">
-            <dt>Handle</dt>
+            <dt>Username</dt>
             <dd>
               <CopyableId
                 value={account.handle}
                 displayValue={`@${account.handle}`}
-                label="Handle"
+                label="Username"
                 wrap
               />
             </dd>
@@ -491,22 +559,7 @@ export function OrganizationsSection({
           You don&apos;t belong to any organization yet.
         </Text>
       ) : (
-        <ul className="overview-rows divided">
-          {organizations.map((organization) => (
-            <li key={organization.did}>
-              <IdentityRow
-                {...identityOf(organization)}
-                href={workspaceHref(organization.did)}
-                secondary={[
-                  organization.roleLabel,
-                  organization.handle && `@${organization.handle}`,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              />
-            </li>
-          ))}
-        </ul>
+        <OverviewOrganizationsList organizations={organizations} />
       )}
     </Section>
   );

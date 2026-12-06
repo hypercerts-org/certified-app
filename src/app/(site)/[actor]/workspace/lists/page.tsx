@@ -4,10 +4,12 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Empty } from "@/components/empty";
 import { NewListDialog } from "@/components/list-dialogs";
+import { PendingSync } from "@/components/pending-sync";
 import { ListGroupsSkeleton } from "@/components/profile-lists";
 import { workspaceDid } from "@/components/workspace-access";
 import { WorkspaceListsTable } from "@/components/workspace-endorsements";
 import { RecognitionTabs, WorkspaceSectionHead } from "@/components/workspace-section-head";
+import { mergePendingLists } from "@/lib/hypercerts/pending-writes";
 import { listLists } from "@/lib/hypercerts/queries";
 import { workspaceHref } from "@/lib/routes";
 
@@ -20,18 +22,23 @@ export const metadata: Metadata = { title: "Lists", robots: { index: false } };
 async function Lists({ params }: { params: Promise<{ actor: string }> }) {
   const did = await workspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
-  const { lists, more } = await listLists(did);
+  const { lists: indexedLists, more } = await listLists(did);
+  const { items: lists, hasPending } = await mergePendingLists(did, indexedLists);
   if (lists.length === 0) {
     return (
-      <Empty
-        icon={ListChecks}
-        title="No lists yet"
-        description="A list gathers activities, projects, accounts or endorsements to show together on the profile, like a funding round's applicants."
-      />
+      <>
+        <PendingSync active={hasPending} repo={did} bucket="lists" />
+        <Empty
+          icon={ListChecks}
+          title="No lists yet"
+          description="A list gathers projects, accounts, endorsements, or badges to show together on the profile, like a funding round's applicants."
+        />
+      </>
     );
   }
   return (
     <>
+      <PendingSync active={hasPending} repo={did} bucket="lists" />
       <WorkspaceListsTable lists={lists} base={`${workspaceHref(did)}/lists`} showType />
       {more && (
         <Text size="body-sm" tone="muted">

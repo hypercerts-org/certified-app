@@ -6,10 +6,10 @@
 // (components/project-form); they are checked again here, as the arguments
 // come from the browser.
 
-import type { l } from "@atproto/lex";
+import { jsonToLex, type LexMap, type l, lexToJson } from "@atproto/lex";
 import { uploadBlob } from "@hypercerts-org/sdk/blob";
 import { createLocation } from "@hypercerts-org/sdk/location";
-import { createProject } from "@hypercerts-org/sdk/project";
+import { createProject, type LeafletDocument } from "@hypercerts-org/sdk/project";
 import { updateTag } from "next/cache";
 import { checkField as checkActivityField } from "@/lib/activity-rules";
 import { getOAuthSession } from "@/lib/auth/dal";
@@ -17,9 +17,16 @@ import { isMember } from "@/lib/cgs";
 import { titleProblem } from "@/lib/form-rules";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
+import {
+  clearPendingProject,
+  clearPendingProjectEdit,
+  recordPendingProject,
+  recordPendingProjectDelete,
+  recordPendingProjectEdit,
+} from "@/lib/hypercerts/pending-writes";
 import { getIndexedProjectCid, projectIndexed } from "@/lib/hypercerts/queries";
 import { sdkContext, type WriteFailure, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
-import { rkeyOf } from "@/lib/hypercerts/views";
+import { formatDate, rkeyOf } from "@/lib/hypercerts/views";
 import {
   deleteProjectRecord,
   editableRepository,
@@ -29,8 +36,16 @@ import {
 } from "@/lib/hypercerts/writes";
 import { type ImageChoice, imageProblem, isImageChoice, isKept } from "@/lib/image-choice";
 import { detectImageMime } from "@/lib/image-mime";
+import { asLinearDocument, isEmptyLinearDocument } from "@/lib/leaflet/guards";
+import type { LeafletBlobRef } from "@/lib/leaflet/types";
 import { type LocationChoice, locationProblem, newLocationRecord } from "@/lib/location-choice";
-import { bannerLimits, checkProjectField, shortDescriptionProblem } from "@/lib/project-rules";
+import {
+  avatarLimits,
+  bannerLimits,
+  checkProjectField,
+  shortDescriptionProblem,
+} from "@/lib/project-rules";
+import { richTextOf } from "@/lib/rich-text";
 import { projectHref, workspaceHref } from "@/lib/routes";
 import { isAtUri, isDid, isRkey } from "@/lib/validate";
 
@@ -40,11 +55,21 @@ export type NewProjectActivity = {
   shortDescription: string;
 };
 
+/**
+ * Non-recursive wire shape for `ProjectDraft.description` so TanStack Form's
+ * `DeepKeys<ProjectDraft>` doesn't recurse infinitely into nested list items.
+ */
+type ProjectDescriptionDraft =
+  | string
+  | { $type?: "pub.leaflet.pages.linearDocument"; blocks: unknown[] };
+
 /** The form's values. `activities`: URIs of the account's own activities to put in it. */
 export type ProjectDraft = {
   title: string;
   shortDescription: string;
-  description: string;
+  description: ProjectDescriptionDraft;
+  /** A new square project avatar, the current one kept (editing), or none. */
+  avatar?: ImageChoice;
   /** A new picture, the current one kept (editing), or none. */
   banner: ImageChoice;
   activities: string[];
@@ -56,7 +81,7 @@ export type ProjectDraft = {
 
 /** `fields`: messages for the fields at fault, by the form's field names. */
 export type PublishProjectResult =
-  | { ok: true; href: string; indexed: boolean }
+  | { ok: true; href: string; indexed: boolean; notice?: string }
   | { ok: false; message: string; fields?: Record<string, string> };
 
 export type DeleteProjectResult =
@@ -107,9 +132,12 @@ function isNewProjectActivity(value: unknown): value is NewProjectActivity {
 
 function wellFormed(draft: unknown): draft is ProjectDraft {
   const d = draft as ProjectDraft | null;
+  const validDescription =
+    d !== null && (isText(d.description) || asLinearDocument(d.description) !== null);
   return (
     !!d &&
-    [d.title, d.shortDescription, d.description].every(isText) &&
+    [d.title, d.shortDescription].every(isText) &&
+    validDescription &&
     Array.isArray(d.activities) &&
     d.activities.length <= 1000 &&
     d.activities.every(isText) &&
@@ -117,10 +145,14 @@ function wellFormed(draft: unknown): draft is ProjectDraft {
       (Array.isArray(d.newActivities) &&
         d.newActivities.length <= 100 &&
         d.newActivities.every(isNewProjectActivity))) &&
+    (d.avatar === undefined || isImageChoice(d.avatar)) &&
     isImageChoice(d.banner) &&
     (d.location === null || typeof d.location === "object")
   );
 }
+
+const MAX_LEAFLET_DOC_BYTES = 250_000;
+const encoder = new TextEncoder();
 
 /** What is wrong with the draft, by field, before anything is written. */
 function problems(
@@ -140,7 +172,16 @@ function problems(
     shortDescriptionProblem(draft.shortDescription, options?.editing ? 1 : totalActivities),
   );
   if (!options?.keptDescription) {
-    add("description", checkProjectField.description({ value: draft.description.trim() }));
+    if (typeof draft.description === "string") {
+      add("description", checkProjectField.description({ value: draft.description.trim() }));
+    } else {
+      const doc = asLinearDocument(draft.description);
+      if (!doc || doc.blocks.length > 200) {
+        add("description", "Description has too many blocks.");
+      } else if (encoder.encode(JSON.stringify(doc)).length > MAX_LEAFLET_DOC_BYTES) {
+        add("description", "Description is too long.");
+      }
+    }
   }
   // Only the account's own activities are offered.
   const own = `at://${repo}/org.hypercerts.claim.activity/`;
@@ -159,6 +200,7 @@ function problems(
     );
   }
   add("location", locationProblem(draft.location, repo));
+  add("avatar", imageProblem(draft.avatar ?? null, avatarLimits));
   add("banner", imageProblem(draft.banner, bannerLimits));
   return fields;
 }
@@ -182,6 +224,14 @@ export async function publishProject(
     if (!(await isMember(session, repo))) return fail("forbidden");
 
     const text = (value: string) => value.trim() || undefined;
+    const descriptionInput: string | LeafletDocument | undefined =
+      typeof draft.description === "string"
+        ? text(draft.description)
+        : isEmptyLinearDocument(draft.description)
+          ? undefined
+          : (jsonToLex(
+              asLinearDocument(draft.description) as unknown as Parameters<typeof jsonToLex>[0],
+            ) as unknown as LeafletDocument);
     const activityEntries = [
       ...draft.activities.map((uri) => ({ activity: { uri } })),
       ...(draft.newActivities ?? []).map((item) => ({
@@ -191,13 +241,33 @@ export async function publishProject(
         },
       })),
     ];
+    let avatarBlob: Blob | undefined;
+    if (draft.avatar instanceof Blob) {
+      const bytes = new Uint8Array(await draft.avatar.arrayBuffer());
+      const mimeType = detectImageMime(bytes);
+      if (!mimeType) {
+        return fail("invalid", { avatar: "Use a JPEG, PNG or WebP image." });
+      }
+      avatarBlob = new Blob([bytes], { type: mimeType });
+    }
+    let bannerBlob: Blob | undefined;
+    if (draft.banner instanceof Blob) {
+      const bytes = new Uint8Array(await draft.banner.arrayBuffer());
+      const mimeType = detectImageMime(bytes);
+      if (!mimeType) {
+        return fail("invalid", { banner: "Use a JPEG, PNG or WebP image." });
+      }
+      bannerBlob = new Blob([bytes], { type: mimeType });
+    }
+
     const created = await createProject(
       await sdkContext(session),
       {
         title: draft.title.trim(),
         shortDescription: text(draft.shortDescription),
-        description: text(draft.description),
-        banner: draft.banner instanceof Blob ? draft.banner : undefined,
+        description: descriptionInput,
+        avatar: avatarBlob,
+        banner: bannerBlob,
         activities: activityEntries,
         location: !draft.location
           ? undefined
@@ -208,16 +278,46 @@ export async function publishProject(
       writeTo(session, repo),
     );
 
-    const indexed = await waitForIndex(() => projectIndexed(created.uri));
-    // The account's projects and activities (a default activity may be new),
-    // its profile feed, and Explore's lists.
-    updateTag(tags.projects(repo));
-    updateTag(tags.activities(repo));
-    updateTag(tags.feed(repo));
-    updateTag(tags.explore());
-    if (draft.location?.kind === "new") updateTag(tags.locations(repo));
+    const indexed = await waitForIndex(() => projectIndexed(created.uri), 8_000);
     const [, , , , rkey] = created.uri.split("/");
-    return { ok: true, href: projectHref({ authorDid: repo, rkey }), indexed };
+    if (indexed) {
+      // The account's projects and activities (a default activity may be new),
+      // the project page itself, its profile feed, and Explore's lists.
+      updateTag(tags.project(created.uri));
+      updateTag(tags.projects(repo));
+      updateTag(tags.activities(repo));
+      updateTag(tags.feed(repo));
+      updateTag(tags.explore());
+      if (draft.location?.kind === "new") updateTag(tags.locations(repo));
+    } else {
+      const nowIso = new Date().toISOString();
+      await recordPendingProject(repo, {
+        uri: created.uri,
+        rkey,
+        authorDid: repo,
+        title: draft.title.trim(),
+        summary: text(draft.shortDescription) ?? null,
+        activityCount: Math.max(1, activityEntries.length),
+        activityUris: draft.activities,
+        imageUrl: null,
+        avatarUrl: null,
+        location: draft.location?.name ?? null,
+        point: draft.location?.point ?? null,
+        createdAt: formatDate(nowIso),
+        createdAtIso: nowIso,
+      });
+    }
+    return {
+      ok: true,
+      href: indexed ? projectHref({ authorDid: repo, rkey }) : `${workspaceHref(repo)}/projects`,
+      indexed,
+      ...(indexed
+        ? {}
+        : {
+            notice:
+              "Project published. It's listed below and its full page will finish syncing shortly.",
+          }),
+    };
   } catch (err) {
     return fail(writeFailure(err, "publish project"));
   }
@@ -271,6 +371,22 @@ export async function updateProject(
     let context: Awaited<ReturnType<typeof sdkContext>> | null = null;
     const getContext = async () => (context ??= await sdkContext(session));
     const target = writeTo(session, repo);
+
+    let avatarPatch: Awaited<ReturnType<typeof uploadBlob>> | null | undefined;
+    if (draft.avatar === null) {
+      avatarPatch = null;
+    } else if (draft.avatar !== undefined && !isKept(draft.avatar)) {
+      const bytes = new Uint8Array(await draft.avatar.arrayBuffer());
+      const mimeType = detectImageMime(bytes);
+      if (!mimeType) {
+        return {
+          ok: false,
+          message: EDIT_MESSAGES.invalid,
+          fields: { avatar: "Use a JPEG, PNG or WebP image." },
+        };
+      }
+      avatarPatch = await uploadBlob(await getContext(), bytes, { mimeType, ...target });
+    }
 
     let bannerPatch: Awaited<ReturnType<typeof uploadBlob>> | null | undefined;
     if (draft.banner === null) {
@@ -334,10 +450,21 @@ export async function updateProject(
       };
     }
 
+    const descriptionPatch: string | LexMap | null | undefined = keptDescription
+      ? undefined
+      : typeof draft.description === "string"
+        ? draft.description
+        : isEmptyLinearDocument(draft.description)
+          ? null
+          : (jsonToLex(
+              asLinearDocument(draft.description) as unknown as Parameters<typeof jsonToLex>[0],
+            ) as LexMap);
+
     const stored = await updateProjectRecord(repository, rkey, expectedCid, {
       title: draft.title,
       shortDescription: draft.shortDescription,
-      ...(keptDescription ? {} : { description: draft.description }),
+      ...(descriptionPatch !== undefined ? { description: descriptionPatch } : {}),
+      ...(avatarPatch !== undefined ? { avatar: avatarPatch } : {}),
       banner: bannerPatch,
       activities: resolvedActivities as { uri: string; cid: string }[],
       location: locationPatch,
@@ -346,14 +473,59 @@ export async function updateProject(
     const indexed = await waitForIndex(
       async () => (await getIndexedProjectCid(stored.uri)) === stored.cid,
     );
-    updateTag(tags.projects(repo));
-    updateTag(tags.project(stored.uri));
-    updateTag(tags.feed(repo));
-    updateTag(tags.explore());
-    if (createdNewLocation) updateTag(tags.locations(repo));
+    if (indexed) {
+      await clearPendingProjectEdit(stored.uri);
+      updateTag(tags.projects(repo));
+      updateTag(tags.project(stored.uri));
+      updateTag(tags.feed(repo));
+      updateTag(tags.explore());
+      if (createdNewLocation) updateTag(tags.locations(repo));
+    } else {
+      await recordPendingProjectEdit(stored.uri, {
+        title: draft.title.trim() || "Untitled project",
+        summary: draft.shortDescription.trim() || null,
+        ...(descriptionPatch !== undefined
+          ? { description: descriptionPatch ? richTextOf(descriptionPatch, repo) : null }
+          : {}),
+      });
+    }
     return { ok: true, href: projectHref({ authorDid: repo, rkey }), indexed };
   } catch (err) {
     return editFailure(err);
+  }
+}
+
+/**
+ * Uploads an inline image blob (max 1 MB) for a Leaflet linearDocument block
+ * inside a project description. Authenticates and verifies repo membership first.
+ */
+export async function uploadProjectDocumentImage(
+  repo: string,
+  file: File,
+): Promise<{ ok: true; blob: LeafletBlobRef } | { ok: false; message: string }> {
+  if (!isText(repo) || !isDid(repo) || !(file instanceof Blob)) {
+    return { ok: false, message: "Invalid image upload." };
+  }
+  const MAX_BYTES = 1_048_576;
+  if (file.size === 0 || file.size > MAX_BYTES) {
+    return { ok: false, message: "Embedded images must be 1 MB or smaller." };
+  }
+  try {
+    const session = await getOAuthSession();
+    if (!session) return { ok: false, message: MESSAGES["signed-out"] };
+    if (!(await isMember(session, repo))) return { ok: false, message: MESSAGES.forbidden };
+
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const mimeType = detectImageMime(bytes);
+    if (!mimeType) return { ok: false, message: "Use a JPEG, PNG, or WebP image." };
+
+    const uploaded = await uploadBlob(await sdkContext(session), bytes, {
+      mimeType,
+      ...writeTo(session, repo),
+    });
+    return { ok: true, blob: lexToJson(uploaded) as unknown as LeafletBlobRef };
+  } catch (err) {
+    return { ok: false, message: MESSAGES[writeFailure(err, "upload project image")] };
   }
 }
 
@@ -373,13 +545,18 @@ export async function deleteProject(repo: string, rkey: string): Promise<DeleteP
     await deleteProjectRecord(repository, rkey);
     const indexed = await waitForIndex(async () => !(await projectIndexed(uri)));
 
-    updateTag(tags.projects(repo));
-    updateTag(tags.project(uri));
-    updateTag(tags.feed(repo));
-    updateTag(tags.explore());
-    updateTag(tags.context(uri));
-    updateTag(tags.likes(uri));
-    updateTag(tags.reposts(uri));
+    if (indexed) {
+      await Promise.all([clearPendingProject(repo, uri), clearPendingProjectEdit(uri)]);
+      updateTag(tags.projects(repo));
+      updateTag(tags.project(uri));
+      updateTag(tags.feed(repo));
+      updateTag(tags.explore());
+      updateTag(tags.context(uri));
+      updateTag(tags.likes(uri));
+      updateTag(tags.reposts(uri));
+    } else {
+      await recordPendingProjectDelete(repo, uri);
+    }
     return { ok: true, href: `${workspaceHref(repo)}/projects`, indexed };
   } catch (err) {
     if (err instanceof WriteError) {

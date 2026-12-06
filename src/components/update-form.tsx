@@ -18,13 +18,18 @@ import {
   Text,
   Textarea,
 } from "@hypercerts-org/ui-react";
-import { Plus, Trash2, X } from "lucide-react";
+import { Crop, Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ImageCropDialog } from "@/components/image-crop-dialog";
+import LeafletEditor from "@/components/leaflet/leaflet-editor-dynamic";
+import { uploadProjectDocumentImage } from "@/lib/hypercerts/project-actions";
 import * as updateActions from "@/lib/hypercerts/update-actions";
 import type { EditableUpdate, EditableUpdateImage } from "@/lib/hypercerts/writes";
-import { safeUrl } from "@/lib/safe-url";
+import { IMAGE_CROP_PRESETS, MAX_RAW_CROP_BYTES } from "@/lib/image-crop";
+import type { LeafletBlobRef, LinearDocument } from "@/lib/leaflet/types";
+import { normalizeUrl } from "@/lib/safe-url";
 
 const MAX_IMAGES = 10;
 const MAX_IMAGE_BYTES = 10_000_000;
@@ -69,10 +74,22 @@ export function UpdateForm(props: UpdateFormProps) {
 
   const [title, setTitle] = useState(initial?.title ?? "");
   const [shortDescription, setShortDescription] = useState(initial?.shortDescription ?? "");
-  const [description, setDescription] = useState(initial?.description ?? "");
+  const [description, setDescription] = useState<string | LinearDocument>(
+    initial?.description ?? "",
+  );
+  const [descriptionChanged, setDescriptionChanged] = useState(false);
   const descriptionReadOnly = initial?.descriptionReadOnly ?? false;
+  const handleDocumentImageUpload = useCallback(
+    async (file: File): Promise<LeafletBlobRef> => {
+      const result = await uploadProjectDocumentImage(repo, file);
+      if (!result.ok) throw new Error(result.message);
+      return result.blob;
+    },
+    [repo],
+  );
   const [keptImages, setKeptImages] = useState<EditableUpdateImage[]>(initial?.images ?? []);
   const [newPhotos, setNewPhotos] = useState<NewPhoto[]>([]);
+  const [cropTarget, setCropTarget] = useState<{ file: File; replaceId?: string } | null>(null);
   const [links, setLinks] = useState<LinkRow[]>(() =>
     (initial?.links ?? []).map((value) => ({ id: rowId(), value })),
   );
@@ -95,7 +112,7 @@ export function UpdateForm(props: UpdateFormProps) {
   const dirty =
     title !== (initial?.title ?? "") ||
     shortDescription !== (initial?.shortDescription ?? "") ||
-    (!descriptionReadOnly && description !== (initial?.description ?? "")) ||
+    (!descriptionReadOnly && descriptionChanged) ||
     newPhotos.length > 0 ||
     keptImages.length !== (initial?.images.length ?? 0) ||
     currentLinks.length !== initialLinks.length ||
@@ -117,9 +134,22 @@ export function UpdateForm(props: UpdateFormProps) {
       setPhotoError(`You can attach at most ${MAX_IMAGES} images.`);
       return;
     }
+    // Single-file selection opens the cropper directly; multi-select attaches
+    // them at once with a Crop button on each thumbnail.
+    if (files.length === 1) {
+      setCropTarget({ file: files[0] });
+      return;
+    }
     const chosen = files.slice(0, available);
     if (files.length > available) {
       setPhotoError(`Only the first ${available} image(s) were added (max ${MAX_IMAGES}).`);
+    }
+    const oversized = chosen.filter((f) => f.size > MAX_IMAGE_BYTES);
+    if (oversized.length > 0) {
+      setPhotoError(
+        `One or more images exceed ${formatFileSize(MAX_IMAGE_BYTES)}. Upload large photos one at a time to resize them, or click Crop on the thumbnail.`,
+      );
+      return;
     }
     const added: NewPhoto[] = chosen.map((file) => {
       const preview = URL.createObjectURL(file);
@@ -127,6 +157,26 @@ export function UpdateForm(props: UpdateFormProps) {
       return { id: rowId(), file, preview };
     });
     setNewPhotos((prev) => [...prev, ...added]);
+  };
+
+  const applyCroppedPhoto = (cropped: File) => {
+    const target = cropTarget;
+    setCropTarget(null);
+    if (!target) return;
+    const preview = URL.createObjectURL(cropped);
+    previewUrlsRef.current.add(preview);
+    if (target.replaceId) {
+      setNewPhotos((prev) =>
+        prev.map((photo) => {
+          if (photo.id !== target.replaceId) return photo;
+          URL.revokeObjectURL(photo.preview);
+          previewUrlsRef.current.delete(photo.preview);
+          return { ...photo, file: cropped, preview };
+        }),
+      );
+    } else {
+      setNewPhotos((prev) => [...prev, { id: rowId(), file: cropped, preview }]);
+    }
   };
 
   const removeNewPhoto = (id: string) => {
@@ -147,11 +197,15 @@ export function UpdateForm(props: UpdateFormProps) {
       setSubmitError("Add a title for this update.");
       return;
     }
-    const cleanedLinks = links.map((l) => l.value.trim()).filter(Boolean);
-    const badLink = cleanedLinks.find((u) => !safeUrl(u));
-    if (badLink) {
-      setSubmitError(`Link "${badLink}" must start with https:// or http://.`);
-      return;
+    const rawLinks = links.map((l) => l.value.trim()).filter(Boolean);
+    const cleanedLinks: string[] = [];
+    for (const raw of rawLinks) {
+      const normalized = normalizeUrl(raw);
+      if (!normalized) {
+        setSubmitError(`Link "${raw}" must be a valid URL.`);
+        return;
+      }
+      cleanedLinks.push(normalized);
     }
 
     setSubmitting(true);
@@ -163,7 +217,12 @@ export function UpdateForm(props: UpdateFormProps) {
       fd.set("title", trimmedTitle);
       fd.set("shortDescription", shortDescription.trim());
       if (!descriptionReadOnly) {
-        fd.set("description", description.trim());
+        if (typeof description === "string") {
+          fd.set("description", description.trim());
+        } else {
+          fd.set("description", "");
+          fd.set("descriptionDoc", JSON.stringify(description));
+        }
       }
       fd.set("links", JSON.stringify(cleanedLinks));
       for (const photo of newPhotos) {
@@ -180,7 +239,7 @@ export function UpdateForm(props: UpdateFormProps) {
           setSubmitError(res.message);
           return;
         }
-        toast(res.indexed ? "Update posted" : "Update posted — it may take a moment to appear");
+        toast(res.indexed ? "Update posted" : "Update posted. It may take a moment to appear.");
       } else {
         fd.set("rkey", props.rkey);
         fd.set("expectedCid", props.initial.cid);
@@ -194,7 +253,7 @@ export function UpdateForm(props: UpdateFormProps) {
           setSubmitError(res.message);
           return;
         }
-        toast(res.indexed ? "Update saved" : "Update saved — it may take a moment to appear");
+        toast(res.indexed ? "Update saved" : "Update saved. It may take a moment to appear.");
       }
 
       router.push(cancelHref);
@@ -216,7 +275,7 @@ export function UpdateForm(props: UpdateFormProps) {
       >
         <div className="record-form-columns">
           <div className="record-form-main">
-            <Field label="Title">
+            <Field label="Title (required)">
               {(field) => (
                 <Input
                   {...field}
@@ -231,7 +290,7 @@ export function UpdateForm(props: UpdateFormProps) {
               )}
             </Field>
 
-            <Field label="Summary (optional)" description="Short preview shown in feeds.">
+            <Field label="Summary" description="Short preview shown in feeds.">
               {(field) => (
                 <>
                   <Textarea
@@ -248,20 +307,31 @@ export function UpdateForm(props: UpdateFormProps) {
 
             {descriptionReadOnly ? (
               <div className="record-form-kept">
-                <span className="record-form-legend">Details</span>
+                <span className="record-form-legend">Description</span>
                 <Text size="body-sm" tone="muted">
-                  This update uses a rich-text document that will be preserved as-is when you save.
+                  This update links to an external document that will be preserved as-is when you
+                  save.
                 </Text>
               </div>
             ) : (
-              <Field label="Details (optional)" description="Full text or Markdown.">
-                {(field) => (
-                  <Textarea
-                    {...field}
+              <Field
+                label="Description"
+                description="Add headings, lists, links, images, or videos to share your update."
+              >
+                {(wiring) => (
+                  <LeafletEditor
+                    id={wiring.id}
+                    ariaDescribedBy={wiring["aria-describedby"]}
+                    invalid={wiring.invalid}
                     value={description}
-                    onChange={(event) => setDescription(event.currentTarget.value)}
-                    rows={10}
-                    disabled={submitting}
+                    onChange={(next: LinearDocument) => {
+                      setDescription(next);
+                      setDescriptionChanged(true);
+                    }}
+                    placeholder="Share progress, milestones, or field notes..."
+                    ariaLabel="Update description"
+                    did={repo}
+                    onImageUpload={handleDocumentImageUpload}
                   />
                 )}
               </Field>
@@ -269,7 +339,7 @@ export function UpdateForm(props: UpdateFormProps) {
 
             <div className="update-links-section">
               <div className="update-links-head">
-                <span className="record-form-legend">Links (optional)</span>
+                <span className="record-form-legend">Links</span>
                 {links.length < MAX_LINKS && (
                   <Button
                     type="button"
@@ -297,6 +367,16 @@ export function UpdateForm(props: UpdateFormProps) {
                         prev.map((item) => (item.id === link.id ? { ...item, value: next } : item)),
                       );
                     }}
+                    onBlur={() => {
+                      const normalized = normalizeUrl(link.value);
+                      if (normalized) {
+                        setLinks((prev) =>
+                          prev.map((item) =>
+                            item.id === link.id ? { ...item, value: normalized } : item,
+                          ),
+                        );
+                      }
+                    }}
                   />
                   <Button
                     type="button"
@@ -315,17 +395,17 @@ export function UpdateForm(props: UpdateFormProps) {
 
           <aside className="record-form-details" aria-label="Photos">
             <div className="update-media-section">
-              <span className="record-form-legend">Photos (optional)</span>
+              <span className="record-form-legend">Photos</span>
               {(keptImages.length > 0 || newPhotos.length > 0) && (
                 <div className="update-photo-grid">
-                  {keptImages.map((img) => (
+                  {keptImages.map((img, index) => (
                     <div key={img.cid} className="update-photo-tile">
                       {/* biome-ignore lint/performance/noImgElement: indexed image thumbnail */}
                       <img src={img.thumbnailUrl} alt="" />
                       <button
                         type="button"
                         className="update-photo-remove"
-                        aria-label="Remove photo"
+                        aria-label={`Remove photo ${index + 1}`}
                         disabled={submitting}
                         onClick={() =>
                           setKeptImages((prev) => prev.filter((item) => item.cid !== img.cid))
@@ -335,14 +415,23 @@ export function UpdateForm(props: UpdateFormProps) {
                       </button>
                     </div>
                   ))}
-                  {newPhotos.map((photo) => (
+                  {newPhotos.map((photo, index) => (
                     <div key={photo.id} className="update-photo-tile">
                       {/* biome-ignore lint/performance/noImgElement: local object URL preview */}
                       <img src={photo.preview} alt="" />
                       <button
                         type="button"
+                        className="update-photo-crop"
+                        aria-label={`Crop photo ${keptImages.length + index + 1}`}
+                        disabled={submitting}
+                        onClick={() => setCropTarget({ file: photo.file, replaceId: photo.id })}
+                      >
+                        <Crop size={13} aria-hidden />
+                      </button>
+                      <button
+                        type="button"
                         className="update-photo-remove"
-                        aria-label="Remove photo"
+                        aria-label={`Remove photo ${keptImages.length + index + 1}`}
                         disabled={submitting}
                         onClick={() => removeNewPhoto(photo.id)}
                       >
@@ -355,22 +444,28 @@ export function UpdateForm(props: UpdateFormProps) {
               {totalImages < MAX_IMAGES && (
                 <FileDropzone
                   label="Drop photos here, or click to choose"
-                  hint={`JPEG, PNG or WebP, up to ${formatFileSize(MAX_IMAGE_BYTES)} each (${totalImages}/${MAX_IMAGES}).`}
+                  hint={`Recommended: ${IMAGE_CROP_PRESETS.photo.recommendation}. JPEG, PNG or WebP (${totalImages}/${MAX_IMAGES}).`}
                   accept={ACCEPTED_IMAGES}
-                  maxSize={MAX_IMAGE_BYTES}
+                  maxSize={MAX_RAW_CROP_BYTES}
                   multiple
                   disabled={submitting}
                   onSelect={addPhotos}
                   onReject={([rejection]) =>
                     setPhotoError(
                       rejection?.reason === "size"
-                        ? `Each image must be under ${formatFileSize(MAX_IMAGE_BYTES)}.`
+                        ? "Image is too large to process."
                         : "Use JPEG, PNG, or WebP images.",
                     )
                   }
                 />
               )}
               {photoError && <ErrorMessage live>{photoError}</ErrorMessage>}
+              <ImageCropDialog
+                file={cropTarget?.file ?? null}
+                preset="photo"
+                onCancel={() => setCropTarget(null)}
+                onConfirm={applyCroppedPhoto}
+              />
             </div>
           </aside>
         </div>

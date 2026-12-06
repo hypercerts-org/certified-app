@@ -156,12 +156,12 @@ export function ProfileRail({ actor, base }: { actor: ActorDetail; base: string 
           )}
           {actor.handle && (
             <div className="fact">
-              <dt>Handle</dt>
+              <dt>Username</dt>
               <dd>
                 <CopyableId
                   value={actor.handle}
                   displayValue={`@${actor.handle}`}
-                  label="Handle"
+                  label="Username"
                   wrap
                 />
               </dd>

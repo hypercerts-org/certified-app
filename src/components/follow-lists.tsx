@@ -74,7 +74,7 @@ export function FollowAccountsList({
                     <span className="work-table-heading">Account</span>
                   </th>
                   <th scope="col">
-                    <span className="work-table-heading">Handle</span>
+                    <span className="work-table-heading">Username</span>
                   </th>
                   <th scope="col" className="work-table-col-period">
                     <span className="work-table-heading work-table-heading-end">Followed</span>

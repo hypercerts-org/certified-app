@@ -345,7 +345,7 @@ export function BlueskySyncSection({
               <div className="settings-sync-toolbar">
                 <SearchInput
                   label="Filter accounts"
-                  placeholder="Filter by name or handle"
+                  placeholder="Filter by name or username"
                   value={query}
                   onChange={setQuery}
                   disabled={syncing}

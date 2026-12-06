@@ -2,12 +2,13 @@ import { ipAddress } from "@vercel/functions";
 import { unstable_rethrow } from "next/navigation";
 import { connection, type NextRequest } from "next/server";
 import { PRIVATE_NO_STORE_HEADERS } from "@/lib/api-response";
-import { getUser, SessionUnavailableError } from "@/lib/auth/dal";
+import { getOAuthSession, getUser, SessionUnavailableError } from "@/lib/auth/dal";
+import { callOAuthPds } from "@/lib/auth/elevated-session";
 import { store, storeKey } from "@/lib/auth/valkey";
 import { logError } from "@/lib/log";
 import { isEmail, returnPath } from "@/lib/validate";
 
-const VALID_KINDS = new Set(["bug", "idea", "other"]);
+const VALID_KINDS = new Set(["feedback", "support", "bug", "idea", "other"]);
 const MAX_BODY_BYTES = 16_384;
 const MAX_MESSAGE = 4_000;
 const MIN_MESSAGE = 5;
@@ -55,6 +56,41 @@ async function allowFeedback(subject: string): Promise<"ok" | "limited" | "unava
     logError("[feedback] rate limit check failed", err);
     return "unavailable";
   }
+}
+
+/**
+ * Best-effort lookup of the signed-in account's PDS email to pre-fill the
+ * "Send us a message" dialog without making public pages dynamic.
+ */
+export async function GET(request: NextRequest) {
+  await connection();
+  if (!isSameOrigin(request)) {
+    return Response.json(
+      { error: "Forbidden", message: "Cross-origin requests are not allowed." },
+      { status: 403, headers: PRIVATE_NO_STORE_HEADERS },
+    );
+  }
+
+  let email: string | null = null;
+  try {
+    const session = await getOAuthSession();
+    if (session) {
+      const res = await callOAuthPds(session, "com.atproto.server.getSession");
+      if (res.ok) {
+        const info = (await res.json()) as { email?: unknown } | null;
+        if (typeof info?.email === "string" && isEmail(info.email.trim())) {
+          email = info.email.trim();
+        }
+      }
+    }
+  } catch (err) {
+    unstable_rethrow(err);
+    if (!(err instanceof SessionUnavailableError)) {
+      logError("[feedback] email prefill lookup failed", err);
+    }
+  }
+
+  return Response.json({ email }, { headers: PRIVATE_NO_STORE_HEADERS });
 }
 
 /**

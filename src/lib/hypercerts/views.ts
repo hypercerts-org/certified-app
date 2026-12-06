@@ -113,7 +113,10 @@ export type ProjectCard = {
   activityCount: number;
   /** Those activities' addresses. */
   activityUris: string[];
+  /** Cover image: the project's banner when present, else its avatar. */
   imageUrl: string | null;
+  /** The project's square avatar thumbnail, when present. */
+  avatarUrl: string | null;
   /** Short place name when the project carries a hydrated location ("Nairobi, Kenya"). */
   location: string | null;
   /** Coordinates when the project carries a located place, for map views. */
@@ -587,6 +590,8 @@ export function toProjectCard(collection: CollectionView): ProjectCard {
     .filter((uri) => collectionOf(uri) === "org.hypercerts.claim.activity");
   const locationRecord = collection.location?.record?.record;
   const place = locationRecord ? toPlace(locationRecord) : null;
+  const bannerCardUrl = imageUrl(collection.did, record.banner, "card");
+  const avatarCardUrl = imageUrl(collection.did, record.avatar, "card");
   return {
     uri: collection.uri,
     rkey: rkeyOf(collection.uri),
@@ -595,7 +600,8 @@ export function toProjectCard(collection: CollectionView): ProjectCard {
     summary: record.shortDescription || null,
     activityCount: activityUris.length,
     activityUris,
-    imageUrl: imageUrl(collection.did, record.avatar ?? record.banner, "card"),
+    imageUrl: bannerCardUrl ?? avatarCardUrl,
+    avatarUrl: avatarUrl(collection.did, record.avatar),
     location: place?.short ?? null,
     point: place?.point ?? null,
     createdAt: formatDate(record.createdAt),
@@ -606,7 +612,7 @@ export function toProjectCard(collection: CollectionView): ProjectCard {
 export function toProjectDetail(collection: CollectionView): ProjectDetail {
   return {
     ...toProjectCard(collection),
-    description: richTextOf(collection.record.description),
+    description: richTextOf(collection.record.description, collection.did),
     locationUri: asString(asRecord(collection.record.location)?.uri),
     bannerUrl: imageUrl(collection.did, collection.record.banner, "banner"),
     author: toActorCard(collection.author),
@@ -777,6 +783,15 @@ export type ListItem =
       issuer: ActorCard;
       subject: ActorCard | null;
       date: string | null;
+    }
+  | {
+      kind: "badge";
+      uri: string;
+      badge: BadgeCard;
+      recipient:
+        | { kind: "account"; actor: ActorCard }
+        | { kind: "record"; title: string; href: string }
+        | null;
     }
   | { kind: "missing"; uri: string };
 
@@ -1330,7 +1345,7 @@ export function toAttachment(view: AttachmentRecordView, blobBase: string | null
     kind: asString(record.contentType)?.trim().toLowerCase() || "attachment",
     title: asString(record.title)?.trim() || "Untitled",
     date: formatDate(record.capturedAt ?? record.createdAt),
-    body: richTextOf(record.description) ?? (short ? richTextOf(short) : null),
+    body: richTextOf(record.description, view.did) ?? (short ? richTextOf(short) : null),
     files: fileLinks(record.content, view.did, blobBase),
   };
 }

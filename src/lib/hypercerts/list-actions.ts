@@ -16,15 +16,34 @@ import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import {
   badgeAwardIndexed,
+  getActorCards,
   getIndexedEndorsement,
   getIndexedList,
   getIndexedListsByType,
 } from "@/lib/hypercerts/queries";
+import {
+  clearPendingEndorsementGiven,
+  clearPendingList,
+  clearPendingListItems,
+  recordPendingEndorsementRevoked,
+  recordPendingList,
+  recordPendingListDelete,
+  recordPendingListItemsAdded,
+  recordPendingListItemsRemoved,
+} from "@/lib/hypercerts/pending-writes";
 import { parseTarget } from "@/lib/hypercerts/resolve-target";
 import { sdkContext, type WriteFailure, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
-import { didOf, ENDORSEMENT_BADGE_TYPE, PLAIN_ENDORSEMENT, rkeyOf } from "@/lib/hypercerts/views";
+import {
+  didOf,
+  ENDORSEMENT_BADGE_TYPE,
+  formatDate,
+  type ListItem,
+  PLAIN_ENDORSEMENT,
+  rkeyOf,
+} from "@/lib/hypercerts/views";
 import {
   addItemsToList,
+  deleteBadgeAward,
   deleteCollectionRecord,
   findEndorsementDefinition,
   removeItemsFromList,
@@ -47,6 +66,7 @@ const COLLECTION_TYPES: Record<ListKind["label"], string> = {
   Projects: "list:projects",
   Accounts: "list:accounts",
   Endorsements: "list:endorsements",
+  Badges: "list:badges",
 };
 
 type ListFailure = WriteFailure | "signed-out" | "conflict";
@@ -68,6 +88,9 @@ export type AddListItemsResult =
   | ListActionFailed;
 export type RemoveListItemsResult =
   | { ok: true; removed: number; indexed: boolean }
+  | ListActionFailed;
+type RemoveAndDeleteEndorsementsResult =
+  | { ok: true; removed: number; deleted: number; indexed: boolean }
   | ListActionFailed;
 export type DeleteListResult = { ok: true; href: string; indexed: boolean } | ListActionFailed;
 
@@ -158,9 +181,11 @@ async function withListAccess<T>(
 
 async function waitAndExpireList(uri: string, cid: string, repo: string, expireActor = false) {
   const indexed = await waitForIndex(async () => (await getIndexedList(uri))?.cid === cid);
-  updateTag(tags.list(uri));
-  updateTag(tags.projects(repo));
-  if (expireActor) updateTag(tags.feed(repo));
+  if (indexed) {
+    updateTag(tags.list(uri));
+    updateTag(tags.projects(repo));
+    if (expireActor) updateTag(tags.feed(repo));
+  }
   return indexed;
 }
 
@@ -210,9 +235,21 @@ export async function createList(
       writeTo(session, repoDid),
     );
     const indexed = await waitForIndex(async () => (await getIndexedList(created.uri)) !== null);
-    updateTag(tags.projects(repoDid));
-    updateTag(tags.feed(repoDid));
-    return { ok: true, href: `${workspaceHref(repoDid)}/lists/${rkeyOf(created.uri)}`, indexed };
+    const createdRkey = rkeyOf(created.uri);
+    if (indexed) {
+      updateTag(tags.projects(repoDid));
+      updateTag(tags.feed(repoDid));
+    } else {
+      await recordPendingList(repoDid, {
+        uri: created.uri,
+        rkey: createdRkey,
+        title: meta.title,
+        kind: input.kind,
+        itemCount: 0,
+        summary: meta.description || null,
+      });
+    }
+    return { ok: true, href: `${workspaceHref(repoDid)}/lists/${createdRkey}`, indexed };
   });
 }
 
@@ -473,6 +510,63 @@ export async function addListItems(
     const { stored, added, skipped } = addResult;
     const indexed =
       added === 0 ? true : await waitAndExpireList(listUri(repoDid, rkey), stored.cid, repoDid);
+    if (added > 0 && indexed) {
+      await clearPendingListItems(
+        listUri(repoDid, rkey),
+        refs.map((ref) => ref.uri),
+      );
+    } else if (!indexed && added > 0) {
+      const isProfileCol = (col?: string) =>
+        col === "app.certified.actor.profile" || col === "app.bsky.actor.profile";
+      const accountDids = [
+        ...new Set([
+          repoDid,
+          ...refs.flatMap((ref) => {
+            const [, , did, col] = ref.uri.split("/");
+            return isProfileCol(col) && did ? [did] : [];
+          }),
+        ]),
+      ];
+      const cards = new Map(
+        (await getActorCards(accountDids).catch(() => [])).map((c) => [c.did, c]),
+      );
+      const pendingItems = refs.map((ref): { uri: string; item?: ListItem } => {
+        const [, , did, col] = ref.uri.split("/");
+        if (isProfileCol(col) && did) {
+          const actor = cards.get(did) ?? {
+            did,
+            handle: null,
+            displayName: did,
+            description: null,
+            avatarUrl: null,
+            isOrganization: false,
+          };
+          return { uri: ref.uri, item: { kind: "account", uri: ref.uri, actor } };
+        }
+        if (col === "app.certified.badge.award" && did) {
+          const issuer = cards.get(did) ?? {
+            did,
+            handle: null,
+            displayName: did,
+            description: null,
+            avatarUrl: null,
+            isOrganization: false,
+          };
+          return {
+            uri: ref.uri,
+            item: {
+              kind: "endorsement",
+              uri: ref.uri,
+              issuer,
+              subject: null,
+              date: formatDate(new Date().toISOString()),
+            },
+          };
+        }
+        return { uri: ref.uri };
+      });
+      await recordPendingListItemsAdded(listUri(repoDid, rkey), pendingItems);
+    }
     return { ok: true, added, skipped, unresolved, wrongKind, indexed };
   });
 }
@@ -499,8 +593,122 @@ export async function removeListItems(
     const { stored, removed } = await removeItemsFromList(repository, rkey, new Set(uris));
     const indexed =
       removed === 0 ? true : await waitAndExpireList(listUri(repoDid, rkey), stored.cid, repoDid);
+    if (removed > 0) {
+      if (indexed) {
+        await clearPendingListItems(listUri(repoDid, rkey), uris);
+      } else {
+        await recordPendingListItemsRemoved(listUri(repoDid, rkey), uris);
+      }
+    }
     return { ok: true, removed, indexed };
   });
+}
+
+/**
+ * Removes selected URIs from an endorsement list AND permanently deletes any
+ * selected `app.certified.badge.award` records owned by `repo`.
+ */
+export async function removeAndDeleteEndorsements(
+  repo: string,
+  rkey: string,
+  items: Array<{ uri: string; subjectDid?: string }>,
+): Promise<RemoveAndDeleteEndorsementsResult> {
+  if (
+    typeof rkey !== "string" ||
+    !isRkey(rkey) ||
+    !Array.isArray(items) ||
+    items.length === 0 ||
+    items.length > 500 ||
+    items.some(
+      (item) =>
+        !item ||
+        typeof item !== "object" ||
+        typeof item.uri !== "string" ||
+        !isAtUri(item.uri) ||
+        (item.subjectDid !== undefined &&
+          (typeof item.subjectDid !== "string" || !isDid(item.subjectDid))),
+    )
+  ) {
+    return fail("invalid", "remove and delete items");
+  }
+
+  return withListAccess(
+    repo,
+    "remove and delete items",
+    "remove and delete list endorsements",
+    async (session, repoDid) => {
+      const repository = await repositoryFor(session, repoDid);
+      const uris = items.map((item) => item.uri);
+      const { stored, removed } = await removeItemsFromList(repository, rkey, new Set(uris));
+
+      const ownAwards = uris.flatMap((uri) => {
+        const [, , did, collection, awardRkey] = uri.split("/");
+        if (did !== repoDid || collection !== "app.certified.badge.award" || !isRkey(awardRkey)) {
+          return [];
+        }
+        return [{ uri, rkey: awardRkey }];
+      });
+
+      let deleted = 0;
+      const definitions: (string | null)[] = [];
+      try {
+        for (const award of ownAwards) {
+          definitions.push(await deleteBadgeAward(repository, award.rkey));
+          deleted += 1;
+        }
+      } catch (err) {
+        logError("[write] removeAndDeleteEndorsements failed after list update", err, {
+          removed,
+          deleted,
+        });
+        throw new WriteError("unknown", "removeAndDeleteEndorsements partially completed");
+      }
+
+      const indexed =
+        removed === 0 ? true : await waitAndExpireList(listUri(repoDid, rkey), stored.cid, repoDid);
+
+      if (removed > 0) {
+        if (indexed) {
+          await clearPendingListItems(listUri(repoDid, rkey), uris);
+        } else {
+          await recordPendingListItemsRemoved(listUri(repoDid, rkey), uris);
+        }
+      }
+
+      if (deleted > 0) {
+        const awardsIndexed = await waitForIndex(async () => {
+          const checks = await Promise.all(ownAwards.map((award) => badgeAwardIndexed(award.uri)));
+          return checks.every((stillIndexed) => !stillIndexed);
+        });
+        if (awardsIndexed) {
+          await clearPendingEndorsementGiven(
+            repoDid,
+            ownAwards.map((award) => award.uri),
+          );
+          updateTag(tags.endorsements(repoDid));
+          updateTag(tags.badges(repoDid));
+          updateTag(tags.feed(repoDid));
+          updateTag(tags.explore());
+          for (const subjectDid of new Set(
+            items.map((item) => item.subjectDid).filter((d): d is string => Boolean(d)),
+          )) {
+            updateTag(tags.endorsements(subjectDid));
+            updateTag(tags.badges(subjectDid));
+            updateTag(tags.feed(subjectDid));
+          }
+          for (const def of new Set(definitions.filter((d): d is string => Boolean(d)))) {
+            updateTag(tags.badge(def));
+          }
+        } else {
+          await Promise.all(
+            ownAwards.map((award) => recordPendingEndorsementRevoked(repoDid, award.uri)),
+          );
+        }
+      }
+
+      return { ok: true, removed, deleted, indexed };
+    },
+  );
 }
 
 /** Deletes a list record from `repo`. The items themselves are untouched. */
@@ -512,9 +720,14 @@ export async function deleteList(repo: string, rkey: string): Promise<DeleteList
     await deleteCollectionRecord(repository, rkey);
     const uri = listUri(repoDid, rkey);
     const indexed = await waitForIndex(async () => (await getIndexedList(uri)) === null);
-    updateTag(tags.list(uri));
-    updateTag(tags.projects(repoDid));
-    updateTag(tags.feed(repoDid));
+    if (indexed) {
+      await clearPendingList(repoDid, uri);
+      updateTag(tags.list(uri));
+      updateTag(tags.projects(repoDid));
+      updateTag(tags.feed(repoDid));
+    } else {
+      await recordPendingListDelete(repoDid, uri);
+    }
     return { ok: true, href: `${workspaceHref(repoDid)}/lists`, indexed };
   });
 }

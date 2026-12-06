@@ -41,7 +41,7 @@ export function HandleRow({
   did,
   initialHandle,
   pdsDomain,
-  description = "The @handle people use to find and mention you.",
+  description = "The @username people use to find and mention you.",
   onSave,
 }: {
   did: string;
@@ -107,10 +107,10 @@ export function HandleRow({
       }
       setHandle(next);
       setMode("view");
-      toast(`Handle updated to @${next}`);
+      toast(`Username updated to @${next}`);
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
     } catch {
-      setError("Couldn't confirm whether your handle was updated. Reload to check.");
+      setError("Couldn't confirm whether your username was updated. Reload to check.");
     } finally {
       setSaving(false);
     }
@@ -140,10 +140,10 @@ export function HandleRow({
       }
       setHandle(normalizedDomain);
       setDomainStep("done");
-      toast(`Handle updated to @${normalizedDomain}`);
+      toast(`Username updated to @${normalizedDomain}`);
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
     } catch {
-      setDomainError("Couldn't confirm whether your handle was updated. Reload to check.");
+      setDomainError("Couldn't confirm whether your username was updated. Reload to check.");
     } finally {
       setVerifying(false);
     }
@@ -151,7 +151,7 @@ export function HandleRow({
 
   return (
     <SettingsRow
-      label="Handle"
+      label="Username"
       description={description}
       actions={
         mode !== "view" ? null : (
@@ -173,7 +173,7 @@ export function HandleRow({
             void submitSubdomain();
           }}
         >
-          <Field label="New handle" error={error ?? undefined}>
+          <Field label="New username" error={error ?? undefined}>
             {(field) => (
               <InputGroup>
                 <InputGroupInput
@@ -202,10 +202,10 @@ export function HandleRow({
       ) : (
         <>
           {handle ? (
-            <CopyableId value={handle} displayValue={`@${handle}`} label="Handle" wrap />
+            <CopyableId value={handle} displayValue={`@${handle}`} label="Username" wrap />
           ) : (
             <Text size="body-sm" tone="muted">
-              No handle set
+              No username set
             </Text>
           )}
 
@@ -218,7 +218,7 @@ export function HandleRow({
                   </Text>
                   <Text as="p" size="body-sm" tone="muted">
                     {domainStep === "enter"
-                      ? "Use a web domain you control (such as example.org or team.example.org) as your handle."
+                      ? "Use a web domain you control (such as example.org or team.example.org) as your username."
                       : domainStep === "dns"
                         ? "Add this TXT record in your domain's DNS settings, then verify."
                         : "Your custom domain is active."}
@@ -323,7 +323,7 @@ export function HandleRow({
               {domainStep === "done" && (
                 <div className="stack">
                   <Banner tone="success">
-                    Your handle is now <strong>@{normalizedDomain}</strong>.
+                    Your username is now <strong>@{normalizedDomain}</strong>.
                   </Banner>
                   <div className="settings-form-actions">
                     <Button variant="primary" size="sm" onClick={closeDomain}>
