@@ -30,6 +30,11 @@ const STATIC_ENTRIES: MetadataRoute.Sitemap = [
     priority: 0.85,
   },
   {
+    url: `${SITE_URL}/map`,
+    changeFrequency: "daily",
+    priority: 0.85,
+  },
+  {
     url: `${SITE_URL}/help`,
     changeFrequency: "weekly",
     priority: 0.6,

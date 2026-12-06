@@ -74,6 +74,14 @@ export {
   getNetworkGraphKindData,
   type NetworkGraphKindSlice,
 } from "./network-graph";
+export {
+  getNetworkMapData,
+  type MapPinKind,
+  type NetworkMapArea,
+  type NetworkMapData,
+  type NetworkMapPin,
+  type NetworkMapRegion,
+} from "./network-map";
 export { getProfileFeed } from "./profile-feed";
 export {
   type Endorsements,
