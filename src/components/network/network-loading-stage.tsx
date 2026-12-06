@@ -5,19 +5,23 @@
 // indeterminate mineral-teal progress bar, and honest stage copy so first-load
 // waits never feel stuck.
 
-import { Card, Eyebrow, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { useEffect, useState } from "react";
+import { Card, Eyebrow, Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { type ReactNode, useEffect, useState } from "react";
 
 export function NetworkLoadingStage({
   eyebrow,
   title,
   stages,
   statSlots = 5,
+  controls,
+  splitClassName,
 }: {
   eyebrow: string;
   title: string;
   stages: readonly string[];
   statSlots?: number;
+  controls?: ReactNode;
+  splitClassName?: string;
 }) {
   const [stageIdx, setStageIdx] = useState(0);
   const [longWait, setLongWait] = useState(false);
@@ -48,7 +52,9 @@ export function NetworkLoadingStage({
         </div>
       )}
 
-      <div className="network-split">
+      {controls}
+
+      <div className={splitClassName ? `network-split ${splitClassName}` : "network-split"}>
         <Card variant="panel" className="network-canvas-card">
           <div className="network-loading-stage" role="status" aria-live="polite">
             <div className="network-loading-art" aria-hidden="true">
@@ -63,7 +69,9 @@ export function NetworkLoadingStage({
 
             <div className="network-loading-inner">
               <Eyebrow as="p">{eyebrow}</Eyebrow>
-              <p className="network-loading-title">{title}</p>
+              <Heading level={2} size="heading" className="network-loading-title">
+                {title}
+              </Heading>
 
               <div className="network-loading-bar-track" aria-hidden="true">
                 <div className="network-loading-bar-sweep" />
@@ -81,9 +89,23 @@ export function NetworkLoadingStage({
           </div>
         </Card>
 
-        <Card variant="panel" className="network-inspector-card" aria-hidden>
-          <Skeleton variant="text" lines={8} />
-        </Card>
+        <aside className="network-side-panel" aria-hidden>
+          <Card variant="panel" className="network-inspector-card">
+            <div className="network-leaderboard-head">
+              <Skeleton variant="line" className="skeleton-meta" />
+              <Skeleton variant="box" className="network-skeleton-switch" />
+            </div>
+            <div className="network-skeleton-rows">
+              {Array.from({ length: 6 }, (_, i) => `row-${i}`).map((key) => (
+                <div key={key} className="network-skeleton-row">
+                  <Skeleton variant="circle" className="network-skeleton-avatar" />
+                  <Skeleton variant="line" className="network-skeleton-name" />
+                  <Skeleton variant="line" className="network-skeleton-count" />
+                </div>
+              ))}
+            </div>
+          </Card>
+        </aside>
       </div>
     </div>
   );

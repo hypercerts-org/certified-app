@@ -1,8 +1,8 @@
 "use client";
 
-// Interactive Network Graph (/graph) explorer: stats strip, account search,
-// trusted-evaluator scope & badge-kind filters, layout switcher, clickable
-// leaderboards, and a full named-neighbor + edge detail inspector synced to URL.
+// Interactive Network Graph (/graph) explorer: account search, customizable
+// trusted-evaluator scope & connection-type filters, focused ego-graph mode,
+// clickable leaderboards, and account/connection detail inspectors synced to URL.
 
 import {
   Avatar,
@@ -16,8 +16,10 @@ import {
   Input,
   Popover,
   PopoverContent,
+  Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -31,11 +33,11 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
+import { avatarOf } from "@/components/actor";
 import { Empty } from "@/components/empty";
 import { GraphCanvas } from "@/components/network/graph-canvas";
+import { NetworkLoadingStage } from "@/components/network/network-loading-stage";
 import { formatCount } from "@/lib/format";
-import type { NetworkGraphKindSlice } from "@/lib/hypercerts/queries";
 import {
   extractNeighborhood,
   filterNetworkGraph,
@@ -49,6 +51,7 @@ import {
   type NetworkGraphData,
   pairKey,
 } from "@/lib/network/graph-model";
+import { networkGraphKindQuery } from "@/lib/query-keys";
 import { actorHref, badgeHref } from "@/lib/routes";
 
 const DEFAULT_KINDS: readonly GraphBadgeKind[] = ["endorsement", "award"];
@@ -113,20 +116,42 @@ function shortDid(did: string): string {
   return did.length > 22 ? `${did.slice(0, 12)}…${did.slice(-6)}` : did;
 }
 
-function nodeAvatarProps(node: GraphNode) {
-  return {
-    src: node.avatarUrl ?? undefined,
-    name: node.displayName,
-    shape: (node.isOrganization ? "square" : "circle") as "square" | "circle",
-  };
+const GRAPH_LOADING_STAGES = [
+  "Reading public endorsements, awards, and recognitions…",
+  "Resolving account profiles and handles…",
+  "Computing trust neighborhoods and network layout…",
+] as const;
+
+/** Co-located Suspense fallback matching `/graph`'s 2-row toolbar, canvas stage, and side panel. */
+export function GraphExplorerSkeleton() {
+  return (
+    <NetworkLoadingStage
+      eyebrow="Endorsement network"
+      title="Mapping who vouches for whom"
+      stages={GRAPH_LOADING_STAGES}
+      statSlots={0}
+      splitClassName="network-graph-split"
+      controls={
+        <div className="network-controls-stack" aria-hidden>
+          <div className="network-toolbar">
+            <Skeleton variant="box" className="network-skeleton-search" />
+            <Skeleton variant="box" className="network-skeleton-scope" />
+          </div>
+          <div className="feed-kind-bar network-kind-bar">
+            {GRAPH_BADGE_KINDS.map((kind) => (
+              <Skeleton key={kind} variant="box" className="network-skeleton-chip" />
+            ))}
+          </div>
+        </div>
+      }
+    />
+  );
 }
 
 export function GraphExplorer({ data: initialData }: { data: NetworkGraphData }) {
-  const [data, setData] = useState<NetworkGraphData>(initialData);
-  const [loadingKinds, setLoadingKinds] = useState<Set<GraphBadgeKind>>(() => new Set());
-  const inFlightRef = useRef<Set<GraphBadgeKind>>(new Set());
+  const [warmupReady, setWarmupReady] = useState(false);
 
-  const hasTrusted = data.trustedDids.length > 0;
+  const hasTrusted = initialData.trustedDids.length > 0;
 
   const [scope, setScope] = useState<GraphScopeMode>(hasTrusted ? "trusted" : "everyone");
   const [selectedTrustedDids, setSelectedTrustedDids] = useState<Set<string>>(
@@ -134,8 +159,6 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   );
   const [trustedMenuOpen, setTrustedMenuOpen] = useState(false);
   const [kinds, setKinds] = useState<Set<GraphBadgeKind>>(() => new Set(DEFAULT_KINDS));
-  const kindsRef = useRef(kinds);
-  kindsRef.current = kinds;
   const [focusRootDid, setFocusRootDid] = useState<string | null>(null);
   const [focusDepth, setFocusDepth] = useState<GraphFocusDepth>(1);
   const [focusDirection, setFocusDirection] = useState<GraphFocusDirection>("both");
@@ -150,25 +173,87 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   const [fullscreen, setFullscreen] = useState(false);
   const explorerRef = useRef<HTMLDivElement>(null);
   const searchWrapRef = useRef<HTMLDivElement>(null);
-  const trustedMenuOpenRef = useRef(trustedMenuOpen);
-  trustedMenuOpenRef.current = trustedMenuOpen;
+  const trustedTriggerRef = useRef<HTMLButtonElement>(null);
+
+  // Quietly warm up participation in the background right after initial paint
+  // so toggling it on later is instant.
+  useEffect(() => {
+    const timer = window.setTimeout(() => setWarmupReady(true), 250);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const participationNeeded =
+    !initialData.loadedKinds.includes("participation") &&
+    (kinds.has("participation") || warmupReady);
+  const participationQuery = useQuery(networkGraphKindQuery("participation", participationNeeded));
+
+  const data = useMemo<NetworkGraphData>(() => {
+    const slice = participationQuery.data;
+    if (!slice || initialData.loadedKinds.includes(slice.kind)) return initialData;
+    const nodeMap = new Map(initialData.nodes.map((n) => [n.did, n]));
+    for (const n of slice.nodes) {
+      const existing = nodeMap.get(n.did);
+      if (!existing) {
+        nodeMap.set(n.did, n);
+      } else if (!existing.handle && n.handle) {
+        nodeMap.set(n.did, { ...existing, handle: n.handle });
+      }
+    }
+    const seenUris = new Set(initialData.edges.map((e) => e.uri));
+    const mergedEdges = [...initialData.edges];
+    for (const e of slice.edges) {
+      if (!seenUris.has(e.uri)) mergedEdges.push(e);
+    }
+    return {
+      ...initialData,
+      nodes: [...nodeMap.values()],
+      edges: mergedEdges,
+      loadedKinds: [...initialData.loadedKinds, slice.kind],
+      truncatedKinds: slice.truncated
+        ? [...new Set([...initialData.truncatedKinds, slice.kind])]
+        : initialData.truncatedKinds,
+    };
+  }, [initialData, participationQuery.data]);
+
+  const isLoadingParticipation =
+    kinds.has("participation") &&
+    !data.loadedKinds.includes("participation") &&
+    participationQuery.isFetching;
+
+  const showParticipationError =
+    kinds.has("participation") &&
+    !data.loadedKinds.includes("participation") &&
+    participationQuery.isError;
 
   useEffect(() => {
     const onFsChange = () => {
       const target = explorerRef.current;
       setFullscreen(Boolean(target && document.fullscreenElement === target));
     };
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
+
+  useEffect(() => {
+    if (!fullscreen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !trustedMenuOpenRef.current && !document.fullscreenElement) {
+      if (e.key === "Escape" && !trustedMenuOpen && !document.fullscreenElement) {
         setFullscreen(false);
       }
     };
-    document.addEventListener("fullscreenchange", onFsChange);
     document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("fullscreenchange", onFsChange);
-      document.removeEventListener("keydown", onKeyDown);
-    };
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [fullscreen, trustedMenuOpen]);
+
+  const handleTrustedMenuChange = useCallback((open: boolean) => {
+    setTrustedMenuOpen(open);
+    if (!open) {
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) {
+          trustedTriggerRef.current?.focus();
+        }
+      });
+    }
   }, []);
 
   const toggleFullscreen = useCallback(() => {
@@ -191,81 +276,6 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
       setFullscreen(true);
     }
   }, [fullscreen]);
-
-  const ensureKindLoaded = useCallback((kind: GraphBadgeKind) => {
-    if (kind !== "participation") return;
-    if (inFlightRef.current.has(kind)) return;
-    inFlightRef.current.add(kind);
-    setLoadingKinds((prev) => new Set([...prev, kind]));
-
-    void fetch(`/api/network-graph?kind=${encodeURIComponent(kind)}`)
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return (await res.json()) as NetworkGraphKindSlice;
-      })
-      .then((slice) => {
-        setData((prev) => {
-          if (prev.loadedKinds.includes(slice.kind)) return prev;
-          const nodeMap = new Map(prev.nodes.map((n) => [n.did, n]));
-          for (const n of slice.nodes) {
-            const existing = nodeMap.get(n.did);
-            if (!existing) {
-              nodeMap.set(n.did, n);
-            } else if (!existing.handle && n.handle) {
-              nodeMap.set(n.did, { ...existing, handle: n.handle });
-            }
-          }
-          const seenUris = new Set(prev.edges.map((e) => e.uri));
-          const mergedEdges = [...prev.edges];
-          for (const e of slice.edges) {
-            if (!seenUris.has(e.uri)) mergedEdges.push(e);
-          }
-          return {
-            ...prev,
-            nodes: [...nodeMap.values()],
-            edges: mergedEdges,
-            loadedKinds: [...prev.loadedKinds, slice.kind],
-            truncatedKinds: slice.truncated
-              ? [...new Set([...prev.truncatedKinds, slice.kind])]
-              : prev.truncatedKinds,
-          };
-        });
-      })
-      .catch(() => {
-        // Only surface an error toast when the user actually toggled this kind on.
-        if (kindsRef.current.has(kind)) {
-          toast.error(`Couldn't load ${KIND_META[kind].label.toLowerCase()} right now.`);
-        }
-      })
-      .finally(() => {
-        inFlightRef.current.delete(kind);
-        setLoadingKinds((prev) => {
-          const next = new Set(prev);
-          next.delete(kind);
-          return next;
-        });
-      });
-  }, []);
-
-  // Automatically fetch any on-demand kind whenever it becomes active.
-  useEffect(() => {
-    for (const kind of kinds) {
-      if (!data.loadedKinds.includes(kind)) {
-        ensureKindLoaded(kind);
-      }
-    }
-  }, [kinds, data.loadedKinds, ensureKindLoaded]);
-
-  // Quietly warm up participation in the background right after initial render
-  // so toggling it on later is instant.
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      if (!initialData.loadedKinds.includes("participation")) {
-        ensureKindLoaded("participation");
-      }
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [initialData.loadedKinds, ensureKindLoaded]);
 
   // Hydrate deep-linked URL state once on mount (?focus=, ?depth=, ?dir=, ?select=, ?scope=, ?trusted=, ?kinds=).
   useEffect(() => {
@@ -306,45 +316,6 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     }
     setHydratedUrl(true);
   }, [hasTrusted, initialData.trustedDids]);
-
-  // Sync URL cleanly without triggering Next.js server re-fetches.
-  useEffect(() => {
-    if (!hydratedUrl) return;
-    const params = new URLSearchParams();
-    const defaultScope: GraphScopeMode = hasTrusted ? "trusted" : "everyone";
-    if (scope !== defaultScope) params.set("scope", scope);
-    if (
-      scope === "trusted" &&
-      selectedTrustedDids.size > 0 &&
-      selectedTrustedDids.size < data.trustedDids.length
-    ) {
-      params.set("trusted", [...selectedTrustedDids].sort().join(","));
-    }
-    const sortedKinds = [...kinds].sort().join(",");
-    const defaultKindsStr = [...DEFAULT_KINDS].sort().join(",");
-    if (sortedKinds !== defaultKindsStr) params.set("kinds", sortedKinds);
-    if (focusRootDid) {
-      params.set("focus", focusRootDid);
-      if (focusDepth !== 1) params.set("depth", String(focusDepth));
-      if (focusDirection !== "both") params.set("dir", focusDirection);
-    } else if (selectedDid) {
-      params.set("select", selectedDid);
-    }
-    const qs = params.toString();
-    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
-    window.history.replaceState(null, "", nextUrl);
-  }, [
-    hydratedUrl,
-    scope,
-    selectedTrustedDids,
-    data.trustedDids.length,
-    kinds,
-    focusRootDid,
-    focusDepth,
-    focusDirection,
-    selectedDid,
-    hasTrusted,
-  ]);
 
   const activeTrustedDids = scope === "trusted" ? selectedTrustedDids : undefined;
 
@@ -528,7 +499,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     ? (nodeByDid.get(focusRootDid) ?? allNodesByDid.get(focusRootDid) ?? null)
     : null;
 
-  // Selected node's grouped connections (with full names, not capped avatar-only grids).
+  // Selected node's grouped connections for the detail inspector.
   const selectedDetails = useMemo(() => {
     if (!selectedDid) return null;
     const node = nodeByDid.get(selectedDid);
@@ -549,8 +520,48 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     return { node, metric, fullMetric, outgoing, incoming, mutualDids };
   }, [selectedDid, nodeByDid, filtered, neighborhood, focusRootDid, baseFiltered]);
 
+  const activeSelectedDid = selectedDetails?.node.did ?? null;
   const activeEdge =
     selectedEdge && filtered.edges.some((e) => e.uri === selectedEdge.uri) ? selectedEdge : null;
+
+  // Sync URL cleanly without triggering Next.js server re-fetches.
+  useEffect(() => {
+    if (!hydratedUrl) return;
+    const params = new URLSearchParams();
+    const defaultScope: GraphScopeMode = hasTrusted ? "trusted" : "everyone";
+    if (scope !== defaultScope) params.set("scope", scope);
+    if (
+      scope === "trusted" &&
+      selectedTrustedDids.size > 0 &&
+      selectedTrustedDids.size < data.trustedDids.length
+    ) {
+      params.set("trusted", [...selectedTrustedDids].sort().join(","));
+    }
+    const sortedKinds = [...kinds].sort().join(",");
+    const defaultKindsStr = [...DEFAULT_KINDS].sort().join(",");
+    if (sortedKinds !== defaultKindsStr) params.set("kinds", sortedKinds);
+    if (focusRootDid) {
+      params.set("focus", focusRootDid);
+      if (focusDepth !== 1) params.set("depth", String(focusDepth));
+      if (focusDirection !== "both") params.set("dir", focusDirection);
+    } else if (activeSelectedDid) {
+      params.set("select", activeSelectedDid);
+    }
+    const qs = params.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    window.history.replaceState(null, "", nextUrl);
+  }, [
+    hydratedUrl,
+    scope,
+    selectedTrustedDids,
+    data.trustedDids.length,
+    kinds,
+    focusRootDid,
+    focusDepth,
+    focusDirection,
+    activeSelectedDid,
+    hasTrusted,
+  ]);
 
   const activeTruncatedKinds = data.truncatedKinds.filter((kind) => kinds.has(kind));
   const showEveryoneWarning = hasTrusted && scope === "everyone";
@@ -561,7 +572,11 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
       ref={explorerRef}
       className="network-explorer"
       data-fullscreen={fullscreen || undefined}
-      data-has-banner={showEveryoneWarning || activeTruncatedKinds.length > 0 ? "true" : undefined}
+      data-has-banner={
+        showEveryoneWarning || activeTruncatedKinds.length > 0 || showParticipationError
+          ? "true"
+          : undefined
+      }
       data-focused={neighborhood ? "true" : undefined}
     >
       {activeTruncatedKinds.length > 0 && (
@@ -581,7 +596,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
               type="search"
               role="combobox"
               aria-expanded={showSearchList}
-              aria-controls="graph-search-listbox"
+              aria-controls={showSearchList ? "graph-search-listbox" : undefined}
               aria-activedescendant={
                 showSearchList && searchActiveIdx >= 0 && searchMatches[searchActiveIdx]
                   ? `graph-search-option-${searchActiveIdx}`
@@ -620,6 +635,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                     setSearchActiveIdx(-1);
                   }
                 } else if (e.key === "Escape") {
+                  e.stopPropagation();
                   setSearchOpen(false);
                   setSearchActiveIdx(-1);
                 }
@@ -646,9 +662,11 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                       id={`graph-search-option-${idx}`}
                       type="button"
                       role="option"
+                      tabIndex={-1}
                       aria-selected={idx === searchActiveIdx}
                       className="network-search-option"
                       data-active={idx === searchActiveIdx || undefined}
+                      onMouseEnter={() => setSearchActiveIdx(idx)}
                       onMouseDown={(e) => {
                         e.preventDefault();
                         focusAccount(node.did, { expandScope: outsideTrusted });
@@ -659,7 +677,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                         setSearchActiveIdx(-1);
                       }}
                     >
-                      <Avatar {...nodeAvatarProps(node)} size="sm" />
+                      <Avatar {...avatarOf(node)} size="sm" />
                       <span className="network-search-option-copy">
                         <span className="network-search-option-name">{node.displayName}</span>
                         <span className="network-search-option-handle">
@@ -680,17 +698,18 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
               <Popover
                 kind="dialog"
                 open={trustedMenuOpen}
-                onOpenChange={setTrustedMenuOpen}
+                onOpenChange={handleTrustedMenuChange}
                 className="network-trusted-wrap"
               >
                 {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
                 <div className="work-filter-switch" role="group" aria-label="Network scope">
                   <button
+                    ref={trustedTriggerRef}
                     type="button"
                     className="work-filter-option network-trusted-trigger"
                     aria-pressed={scope === "trusted"}
-                    aria-expanded={trustedMenuOpen}
-                    aria-haspopup="dialog"
+                    aria-expanded={scope === "trusted" ? trustedMenuOpen : undefined}
+                    aria-haspopup={scope === "trusted" ? "dialog" : undefined}
                     onClick={() => {
                       if (scope !== "trusted") {
                         setScope("trusted");
@@ -776,7 +795,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                               onChange={() => toggleTrustedEvaluator(did)}
                               label={
                                 <span className="network-trusted-label">
-                                  <Avatar {...nodeAvatarProps(node)} size="sm" />
+                                  <Avatar {...avatarOf(node)} size="sm" />
                                   <span className="network-trusted-row-copy">
                                     <span className="network-trusted-row-name">{label}</span>
                                     <span className="network-trusted-row-meta">
@@ -814,7 +833,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
           {GRAPH_BADGE_KINDS.map((kind) => {
             const active = kinds.has(kind);
             const isLastActive = active && kinds.size <= 1;
-            const loading = active && loadingKinds.has(kind);
+            const loading = kind === "participation" && isLoadingParticipation;
             const loaded = data.loadedKinds.includes(kind);
             const meta = KIND_META[kind];
             return (
@@ -860,23 +879,32 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
         </Banner>
       )}
 
-      {(() => {
-        const activeLoading = [...loadingKinds].filter((k) => kinds.has(k));
-        if (activeLoading.length === 0) return null;
-        return (
-          <div className="network-inline-loading" role="status" aria-live="polite">
-            <div
-              className="network-loading-bar-track network-loading-bar-inline"
-              aria-hidden="true"
+      {showParticipationError && (
+        <Banner tone="warning" className="network-slim-banner">
+          <span className="network-banner-inline">
+            <span>Couldn&apos;t load participation records right now.</span>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => void participationQuery.refetch()}
             >
-              <div className="network-loading-bar-sweep" />
-            </div>
-            <Text size="body-sm" tone="muted">
-              Loading {activeLoading.map((k) => KIND_META[k].label.toLowerCase()).join(" and ")}…
-            </Text>
+              Retry
+            </Button>
+          </span>
+        </Banner>
+      )}
+
+      {isLoadingParticipation && (
+        <div className="network-inline-loading" role="status" aria-live="polite">
+          <div className="network-loading-bar-track network-loading-bar-inline" aria-hidden="true">
+            <div className="network-loading-bar-sweep" />
           </div>
-        );
-      })()}
+          <Text size="body-sm" tone="muted">
+            Loading participation…
+          </Text>
+        </div>
+      )}
 
       {neighborhood && focusRootNode && (
         <section className="network-focus-bar" aria-label="Focused account connections">
@@ -888,7 +916,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
               setSelectedDid(focusRootNode.did);
             }}
           >
-            <Avatar {...nodeAvatarProps(focusRootNode)} size="sm" />
+            <Avatar {...avatarOf(focusRootNode)} size="sm" />
             <span className="network-focus-identity-copy">
               <span className="network-focus-eyebrow">Focused account</span>
               <span className="network-focus-name">
@@ -951,42 +979,42 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
       )}
 
       {/* Main split: interactive canvas + right inspector / leaderboards */}
-      <div className="network-split">
+      <div className="network-split network-graph-split">
         <Card variant="panel" className="network-canvas-card">
           {filtered.nodes.length === 0 ? (
             <div className="network-empty-stage">
-              <div className="network-empty-inner">
-                <Empty
-                  icon={Network}
-                  title={
-                    scope === "trusted" && selectedTrustedDids.size === 0
-                      ? "No trusted evaluators selected"
-                      : "No connections match these filters"
-                  }
-                  description={
-                    scope === "trusted" && selectedTrustedDids.size === 0
-                      ? "Select one or more evaluators from the Trusted evaluators menu, or switch to Everyone."
-                      : scope === "trusted"
-                        ? "Try selecting additional evaluators, switching to Everyone, or enabling more connection types."
-                        : "Try enabling additional connection types."
-                  }
-                />
-                {scope === "trusted" && selectedTrustedDids.size < data.trustedDids.length && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={selectAllTrustedEvaluators}
-                  >
-                    Select all trusted evaluators
-                  </Button>
-                )}
-              </div>
+              <Empty
+                icon={Network}
+                title={
+                  scope === "trusted" && selectedTrustedDids.size === 0
+                    ? "No trusted evaluators selected"
+                    : "No connections match these filters"
+                }
+                description={
+                  scope === "trusted" && selectedTrustedDids.size === 0
+                    ? "Select one or more evaluators from the Trusted evaluators menu, or switch to Everyone."
+                    : scope === "trusted"
+                      ? "Try selecting additional evaluators, switching to Everyone, or enabling more connection types."
+                      : "Try enabling additional connection types."
+                }
+                action={
+                  scope === "trusted" && selectedTrustedDids.size < data.trustedDids.length ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={selectAllTrustedEvaluators}
+                    >
+                      Select all trusted evaluators
+                    </Button>
+                  ) : undefined
+                }
+              />
             </div>
           ) : (
             <GraphCanvas
               graph={filtered}
-              selectedDid={selectedDid}
+              selectedDid={activeSelectedDid}
               selectedEdgeUri={activeEdge?.uri ?? null}
               focusRootDid={neighborhood ? neighborhood.rootDid : null}
               hopByDid={neighborhood ? neighborhood.hopByDid : null}
@@ -1005,7 +1033,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
             <Card variant="panel" className="network-inspector-card">
               <div className="network-inspector-head">
                 <div className="network-inspector-identity">
-                  <Avatar {...nodeAvatarProps(selectedDetails.node)} size="md" />
+                  <Avatar {...avatarOf(selectedDetails.node)} size="md" />
                   <div className="network-inspector-title-wrap">
                     <Heading level={2} size="heading" className="network-inspector-name">
                       {selectedDetails.node.displayName}
@@ -1034,6 +1062,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                   variant="ghost"
                   size="icon-sm"
                   tooltip=""
+                  className="network-icon-close"
                   aria-label="Close inspector"
                   onClick={() => setSelectedDid(null)}
                 >
@@ -1109,7 +1138,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                               className="network-neighbor-row"
                               onClick={() => focusNode(peer.did)}
                             >
-                              <Avatar {...nodeAvatarProps(peer)} size="sm" />
+                              <Avatar {...avatarOf(peer)} size="sm" />
                               <span className="network-neighbor-copy">
                                 <span className="network-neighbor-name">{peer.displayName}</span>
                                 <span className="network-neighbor-meta">
@@ -1142,7 +1171,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                               className="network-neighbor-row"
                               onClick={() => focusNode(peer.did)}
                             >
-                              <Avatar {...nodeAvatarProps(peer)} size="sm" />
+                              <Avatar {...avatarOf(peer)} size="sm" />
                               <span className="network-neighbor-copy">
                                 <span className="network-neighbor-name">{peer.displayName}</span>
                                 <span className="network-neighbor-meta">
@@ -1181,6 +1210,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                   variant="ghost"
                   size="icon-sm"
                   tooltip=""
+                  className="network-icon-close"
                   aria-label="Close connection details"
                   onClick={() => setSelectedEdge(null)}
                 >
@@ -1199,7 +1229,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                           className="network-neighbor-row"
                           onClick={() => focusNode(issuer.did)}
                         >
-                          <Avatar {...nodeAvatarProps(issuer)} size="sm" />
+                          <Avatar {...avatarOf(issuer)} size="sm" />
                           <span className="network-neighbor-copy">
                             <span className="network-neighbor-meta">From</span>
                             <span className="network-neighbor-name">{issuer.displayName}</span>
@@ -1212,7 +1242,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                           className="network-neighbor-row"
                           onClick={() => focusNode(subject.did)}
                         >
-                          <Avatar {...nodeAvatarProps(subject)} size="sm" />
+                          <Avatar {...avatarOf(subject)} size="sm" />
                           <span className="network-neighbor-copy">
                             <span className="network-neighbor-meta">To</span>
                             <span className="network-neighbor-name">{subject.displayName}</span>
@@ -1288,7 +1318,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                             className="network-leaderboard-row"
                             onClick={() => focusNode(node.did)}
                           >
-                            <Avatar {...nodeAvatarProps(node)} size="sm" />
+                            <Avatar {...avatarOf(node)} size="sm" />
                             <span className="network-leaderboard-name">{node.displayName}</span>
                             <span className="network-leaderboard-count">{count}</span>
                           </button>
@@ -1309,7 +1339,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                           className="network-leaderboard-row"
                           onClick={() => focusNode(node.did)}
                         >
-                          <Avatar {...nodeAvatarProps(node)} size="sm" />
+                          <Avatar {...avatarOf(node)} size="sm" />
                           <span className="network-leaderboard-name">{node.displayName}</span>
                           <span className="network-leaderboard-count">{count}</span>
                         </button>

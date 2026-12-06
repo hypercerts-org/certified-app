@@ -20,6 +20,7 @@ import {
   settleSimulation,
   stepSimulation,
 } from "@/lib/network/graph-model";
+import { safeUrl } from "@/lib/safe-url";
 
 const KIND_VAR: Record<GraphBadgeKind, string> = {
   endorsement: "--accent-indigo",
@@ -233,14 +234,20 @@ export function GraphCanvas({
     simNodesRef.current = simNodes;
     simEdgesRef.current = simEdges;
     nodeIndexRef.current = new Map(simNodes.map((n, i) => [n.did, i]));
+    hoveredDidRef.current = null;
+    hoveredEdgeRef.current = null;
+    if (canvasRef.current) canvasRef.current.style.cursor = "grab";
     alphaRef.current = 0.16;
     fitToView(false);
   }, [graph, focusLayout, fitToView]);
 
-  // Animate camera smoothly to selected node when chosen from search/leaderboard
-  // (skipped when centering on the active focus root because fitToView already frames its rings).
+  // Animate camera smoothly to selected node only when focusNonce increments
+  // (e.g. chosen from search/leaderboard or initial ?select=), never on direct canvas clicks.
+  const lastFocusNonceRef = useRef(0);
   useEffect(() => {
-    if (!selectedDid || focusNonce === 0 || selectedDid === focusRootDid) return;
+    if (focusNonce === lastFocusNonceRef.current) return;
+    lastFocusNonceRef.current = focusNonce;
+    if (!selectedDid || selectedDid === focusRootDid) return;
     const idx = nodeIndexRef.current.get(selectedDid);
     const canvas = canvasRef.current;
     if (idx === undefined || !canvas) return;
@@ -261,7 +268,8 @@ export function GraphCanvas({
   useEffect(() => {
     const cache = avatarsRef.current;
     for (const node of graph.nodes.slice(0, 500)) {
-      if (!node.avatarUrl || cache.has(node.did)) continue;
+      const safeAvatar = safeUrl(node.avatarUrl, true);
+      if (!safeAvatar || cache.has(node.did)) continue;
       cache.set(node.did, "loading");
       const img = new Image();
       img.decoding = "async";
@@ -273,9 +281,19 @@ export function GraphCanvas({
       img.onerror = () => {
         cache.set(node.did, "error");
       };
-      img.src = node.avatarUrl;
+      img.src = safeAvatar;
     }
   }, [graph.nodes]);
+
+  // Keep selection props in refs so clicking a node/edge repaints cleanly
+  // without tearing down observers or clearing the canvas buffer.
+  const selectedDidRef = useRef(selectedDid);
+  const selectedEdgeUriRef = useRef(selectedEdgeUri);
+  useEffect(() => {
+    selectedDidRef.current = selectedDid;
+    selectedEdgeUriRef.current = selectedEdgeUri;
+    redrawRef.current();
+  }, [selectedDid, selectedEdgeUri]);
 
   // Re-fit graph smoothly when entering or exiting fullscreen.
   const prevFullscreenRef = useRef(fullscreen);
@@ -302,10 +320,34 @@ export function GraphCanvas({
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const rect = canvas.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
-      canvas.width = Math.round(rect.width * dpr);
-      canvas.height = Math.round(rect.height * dpr);
+      const nextWidth = Math.round(rect.width * dpr);
+      const nextHeight = Math.round(rect.height * dpr);
+      if (canvas.width !== nextWidth || canvas.height !== nextHeight) {
+        canvas.width = nextWidth;
+        canvas.height = nextHeight;
+      }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
+
+    const readTheme = () => ({
+      bgColor: readCssColor(stage, "--hc-surface-panel", "#ffffff"),
+      inkColor: readCssColor(stage, "--hc-text-ink", "#121211"),
+      mutedColor: readCssColor(stage, "--hc-text-muted", "#686762"),
+      lineColor: readCssColor(stage, "--hc-line-hairline", "#e4e2da"),
+      focusColor: readCssColor(stage, "--hc-focus-ring", "#0f6e74"),
+      trustedColor: readCssColor(stage, "--accent-mineral", "#0f6e74"),
+      bodyFont: readCssColor(stage, "--hc-font-body", "ui-sans-serif, system-ui, sans-serif"),
+      monoFont: readCssColor(stage, "--hc-font-mono", "ui-monospace, Menlo, monospace"),
+      isDark: document.documentElement.getAttribute("data-hc-mode") === "dark",
+      kindColors: {
+        endorsement: readCssColor(stage, KIND_VAR.endorsement, KIND_FALLBACK.endorsement),
+        award: readCssColor(stage, KIND_VAR.award, KIND_FALLBACK.award),
+        recognition: readCssColor(stage, KIND_VAR.recognition, KIND_FALLBACK.recognition),
+        participation: readCssColor(stage, KIND_VAR.participation, KIND_FALLBACK.participation),
+      } satisfies Record<GraphBadgeKind, string>,
+    });
+
+    let theme = readTheme();
 
     const draw = () => {
       const rect = canvas.getBoundingClientRect();
@@ -314,27 +356,18 @@ export function GraphCanvas({
       const simNodes = simNodesRef.current;
       const idxMap = nodeIndexRef.current;
       const { x: tx, y: ty, k } = transformRef.current;
-
-      const bgColor = readCssColor(stage, "--hc-surface-panel", "#ffffff");
-      const inkColor = readCssColor(stage, "--hc-text-ink", "#121211");
-      const mutedColor = readCssColor(stage, "--hc-text-muted", "#686762");
-      const lineColor = readCssColor(stage, "--hc-line-hairline", "#e4e2da");
-      const focusColor = readCssColor(stage, "--hc-focus-ring", "#0f6e74");
-      const trustedColor = readCssColor(stage, "--accent-mineral", "#0f6e74");
-      const bodyFont = readCssColor(
-        stage,
-        "--hc-font-body",
-        "ui-sans-serif, system-ui, sans-serif",
-      );
-      const monoFont = readCssColor(stage, "--hc-font-mono", "ui-monospace, Menlo, monospace");
-      const isDark = document.documentElement.getAttribute("data-hc-mode") === "dark";
-
-      const kindColors: Record<GraphBadgeKind, string> = {
-        endorsement: readCssColor(stage, KIND_VAR.endorsement, KIND_FALLBACK.endorsement),
-        award: readCssColor(stage, KIND_VAR.award, KIND_FALLBACK.award),
-        recognition: readCssColor(stage, KIND_VAR.recognition, KIND_FALLBACK.recognition),
-        participation: readCssColor(stage, KIND_VAR.participation, KIND_FALLBACK.participation),
-      };
+      const {
+        bgColor,
+        inkColor,
+        mutedColor,
+        lineColor,
+        focusColor,
+        trustedColor,
+        bodyFont,
+        monoFont,
+        isDark,
+        kindColors,
+      } = theme;
 
       ctx.clearRect(0, 0, rect.width, rect.height);
       ctx.save();
@@ -343,9 +376,12 @@ export function GraphCanvas({
 
       // When inspecting the focus root itself without hovering another node, keep
       // the full focused neighborhood (1st/2nd/3rd degree) legible instead of dimming outer rings.
+      const currentSelectedDid = selectedDidRef.current;
+      const currentSelectedEdgeUri = selectedEdgeUriRef.current;
       const hoveredDid = hoveredDidRef.current;
       const activeDid =
-        hoveredDid ?? (focusRootDid && selectedDid === focusRootDid ? null : selectedDid);
+        hoveredDid ??
+        (focusRootDid && currentSelectedDid === focusRootDid ? null : currentSelectedDid);
       const activeNeighbors = activeDid ? neighborsByDid.get(activeDid) : undefined;
 
       // 0. Draw subtle concentric degree guide rings in focused neighborhood mode.
@@ -401,12 +437,13 @@ export function GraphCanvas({
         const b = simNodes[ti];
 
         const isMutual = graph.mutualPairs.has(pairKey(edge.issuerDid, edge.subjectDid));
-        const isSelectedEdge = selectedEdgeUri === edge.uri || hoveredEdgeRef.current === edge.uri;
+        const isSelectedEdge =
+          currentSelectedEdgeUri === edge.uri || hoveredEdgeRef.current === edge.uri;
         const touchesActive =
           activeDid !== null && (edge.issuerDid === activeDid || edge.subjectDid === activeDid);
         const dimmed =
           (activeDid !== null && !touchesActive && !isSelectedEdge) ||
-          (selectedEdgeUri !== null && !isSelectedEdge && activeDid === null);
+          (currentSelectedEdgeUri !== null && !isSelectedEdge && activeDid === null);
         const maxEdgeHop = focusLayout
           ? Math.max(
               focusLayout.hopByDid.get(edge.issuerDid) ?? 1,
@@ -516,7 +553,7 @@ export function GraphCanvas({
       for (const sn of simNodes) {
         const meta = nodeByDid.get(sn.did);
         const metric = graph.metrics.get(sn.did);
-        const isSelected = selectedDid === sn.did;
+        const isSelected = currentSelectedDid === sn.did;
         const isFocusRoot = focusRootDid === sn.did;
         const nodeHop = focusLayout ? (focusLayout.hopByDid.get(sn.did) ?? 1) : null;
         const isHovered = hoveredDidRef.current === sn.did;
@@ -761,6 +798,7 @@ export function GraphCanvas({
 
     // Repaint immediately when light/dark mode or theme attributes change.
     const themeObserver = new MutationObserver(() => {
+      theme = readTheme();
       schedule();
     });
     themeObserver.observe(document.documentElement, {
@@ -768,7 +806,10 @@ export function GraphCanvas({
       attributeFilter: ["data-hc-mode", "data-hc-theme"],
     });
     const colorSchemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
-    const onSchemeChange = () => schedule();
+    const onSchemeChange = () => {
+      theme = readTheme();
+      schedule();
+    };
     colorSchemeQuery.addEventListener("change", onSchemeChange);
 
     return () => {
@@ -777,7 +818,7 @@ export function GraphCanvas({
       colorSchemeQuery.removeEventListener("change", onSchemeChange);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [graph, selectedDid, selectedEdgeUri, focusRootDid, focusLayout, nodeByDid, neighborsByDid]);
+  }, [graph, focusRootDid, focusLayout, nodeByDid, neighborsByDid]);
 
   // Pointer interactions: pan, zoom, node drag, node & edge selection.
   useEffect(() => {
@@ -867,8 +908,8 @@ export function GraphCanvas({
       canvas.setPointerCapture(e.pointerId);
       activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-      // Two-finger pinch-zoom on touch screens.
-      if (activePointers.size === 2) {
+      // Two-finger (or multi-touch) pinch-zoom on touch screens.
+      if (activePointers.size >= 2) {
         if (draggingNode) {
           draggingNode.pinned = false;
           draggingNode = null;
@@ -876,7 +917,7 @@ export function GraphCanvas({
         panning = false;
         moved = true;
         const pinch = getPinchMetrics();
-        if (pinch) {
+        if (pinch && pinchStartDist === 0) {
           pinchStartDist = pinch.dist;
           pinchStartK = transformRef.current.k;
         }
@@ -903,7 +944,7 @@ export function GraphCanvas({
         activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       }
 
-      if (activePointers.size === 2 && pinchStartDist > 0) {
+      if (activePointers.size >= 2 && pinchStartDist > 0) {
         const pinch = getPinchMetrics();
         if (pinch) {
           const rect = canvas.getBoundingClientRect();
@@ -927,6 +968,7 @@ export function GraphCanvas({
       if (Math.hypot(dx, dy) > 7) moved = true;
 
       if (draggingNode) {
+        if (!moved) return;
         const { wx, wy } = toWorld(e.clientX, e.clientY);
         draggingNode.x = wx;
         draggingNode.y = wy;
@@ -972,7 +1014,7 @@ export function GraphCanvas({
         canvas.releasePointerCapture(e.pointerId);
       }
 
-      if (!moved && activePointers.size === 0) {
+      if (e.type !== "pointercancel" && !moved && activePointers.size === 0) {
         const { wx, wy } = toWorld(e.clientX, e.clientY);
         const node = hitNode(wx, wy);
         if (node) {
@@ -988,6 +1030,16 @@ export function GraphCanvas({
             onSelectEdge(null);
           }
         }
+      }
+    };
+
+    const onPointerLeave = () => {
+      if (draggingNode || panning) return;
+      if (hoveredDidRef.current !== null || hoveredEdgeRef.current !== null) {
+        hoveredDidRef.current = null;
+        hoveredEdgeRef.current = null;
+        canvas.style.cursor = "grab";
+        redrawRef.current();
       }
     };
 
@@ -1022,6 +1074,7 @@ export function GraphCanvas({
     canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("pointerup", onPointerUp);
     canvas.addEventListener("pointercancel", onPointerUp);
+    canvas.addEventListener("pointerleave", onPointerLeave);
     canvas.addEventListener("dblclick", onDoubleClick);
     canvas.addEventListener("wheel", onWheel, { passive: false });
     return () => {
@@ -1029,6 +1082,7 @@ export function GraphCanvas({
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUp);
       canvas.removeEventListener("pointercancel", onPointerUp);
+      canvas.removeEventListener("pointerleave", onPointerLeave);
       canvas.removeEventListener("dblclick", onDoubleClick);
       canvas.removeEventListener("wheel", onWheel);
     };
