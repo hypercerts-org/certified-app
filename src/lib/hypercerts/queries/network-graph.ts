@@ -6,6 +6,7 @@ import "server-only";
 
 import { app } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import { resolveHandleFresh } from "@/lib/identity";
 import { logError } from "@/lib/log";
 import type {
   GraphBadgeKind,
@@ -14,10 +15,12 @@ import type {
   NetworkGraphData,
 } from "@/lib/network/graph-model";
 import { readPages } from "@/lib/read-pages";
-import { getTrustedEvaluatorDids } from "@/lib/views-service";
+import { isDid } from "@/lib/validate";
+import { TRUSTED_EVALUATORS_URI } from "@/lib/views-service";
 import { tags } from "../cache";
 import { awardSubject, didOf, formatDate, toActorCard } from "../views";
-import { api, chunks, type Did, read, withHandles } from "./client";
+import { api, chunks, type Did, read } from "./client";
+import { getIndexedList } from "./lists";
 
 /** Loaded on initial /graph visit: all endorsements, awards, and recognitions. */
 const INITIAL_GRAPH_KINDS: readonly GraphBadgeKind[] = ["endorsement", "award", "recognition"];
@@ -35,8 +38,48 @@ const MAX_PAGES_BY_KIND: Record<GraphBadgeKind, number> = {
   certification: 25,
 };
 
-/** Resolve verified `@handle`s via DID docs for priority accounts. */
-const HANDLE_RESOLVE_CAP = 350;
+/** Resolve verified `@handle`s via DID docs for top hubs within a bounded time budget. */
+const HANDLE_RESOLVE_CAP = 150;
+const HANDLE_BATCH_SIZE = 25;
+const HANDLE_CALL_TIMEOUT_MS = 1_500;
+const HANDLE_BUDGET_MS = 2_500;
+
+async function resolveOneHandle(did: string): Promise<string | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      resolveHandleFresh(did),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), HANDLE_CALL_TIMEOUT_MS);
+      }),
+    ]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Resolves handles directly (no nested `"use cache: remote"` per DID) in bounded
+ * batches so cold `/graph` loads stay fast and don't attach hundreds of per-DID
+ * cache entries/tags to the outer cached graph snapshot.
+ */
+async function resolveHandlesBounded(
+  dids: string[],
+  budgetMs = HANDLE_BUDGET_MS,
+): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
+  const deadline = Date.now() + budgetMs;
+  for (const batch of chunks(dids, HANDLE_BATCH_SIZE)) {
+    if (out.size > 0 && Date.now() >= deadline) break;
+    const pairs = await Promise.all(
+      batch.map(async (did) => [did, await resolveOneHandle(did)] as const),
+    );
+    for (const [did, handle] of pairs) out.set(did, handle);
+  }
+  return out;
+}
 
 async function fetchKindAwards(kind: GraphBadgeKind) {
   return readPages(
@@ -156,26 +199,15 @@ async function assembleKinds(
   const handleCandidates =
     resolveHandlesCap > 0
       ? [...allDids]
+          .filter((did) => !(hydratedByDid.get(did)?.handle ?? issuerSeed.get(did)?.handle))
           .sort((a, b) => (degreeByDid.get(b) ?? 0) - (degreeByDid.get(a) ?? 0))
           .slice(0, resolveHandlesCap)
       : [];
 
-  const handleByDid = new Map<string, string | null>();
-  if (handleCandidates.length > 0) {
-    const cardsForHandles = handleCandidates.map((did) => {
-      const base = hydratedByDid.get(did) ?? issuerSeed.get(did);
-      return {
-        did,
-        handle: base?.handle ?? null,
-        displayName: base?.displayName ?? did,
-        description: null,
-        avatarUrl: base?.avatarUrl ?? null,
-        isOrganization: base?.isOrganization ?? false,
-      };
-    });
-    const resolved = await withHandles(cardsForHandles);
-    for (const c of resolved) handleByDid.set(c.did, c.handle);
-  }
+  const handleByDid =
+    handleCandidates.length > 0
+      ? await resolveHandlesBounded(handleCandidates)
+      : new Map<string, string | null>();
 
   const nodes: GraphNode[] = [...allDids].map((did) => {
     const base = hydratedByDid.get(did) ?? issuerSeed.get(did);
@@ -195,12 +227,24 @@ async function assembleKinds(
 export async function getNetworkGraphData(): Promise<NetworkGraphData> {
   "use cache: remote";
   cacheLife("hours");
-  cacheTag(tags.explore());
+  cacheTag(tags.explore(), tags.list(TRUSTED_EVALUATORS_URI));
 
-  const trustedDids = await getTrustedEvaluatorDids().catch((err) => {
-    logError("[network-graph] trusted evaluators lookup failed", err);
-    return [] as string[];
-  });
+  // Read the trusted-evaluators list directly (not via `"use cache"` helpers)
+  // so we never nest an in-memory `"use cache"` (60s `public` lifetime) inside
+  // `"use cache: remote"` (`hours`), which clamps the cache lifetime and can
+  // stall revalidation in Next.js 16 Cache Components.
+  const trustedDids = await getIndexedList(TRUSTED_EVALUATORS_URI)
+    .then((list) =>
+      list
+        ? [...new Set(list.itemUris.map((uri) => uri.split("/")[2]))].filter(
+            (did): did is string => Boolean(did) && isDid(did),
+          )
+        : [],
+    )
+    .catch((err) => {
+      logError("[network-graph] trusted evaluators lookup failed", err);
+      return [] as string[];
+    });
 
   const { nodes, edges, truncatedKinds } = await assembleKinds(
     INITIAL_GRAPH_KINDS,
@@ -232,7 +276,7 @@ export async function getNetworkGraphKindData(
   cacheLife("hours");
   cacheTag(tags.explore());
 
-  const { nodes, edges, truncatedKinds } = await assembleKinds([kind], [], 120);
+  const { nodes, edges, truncatedKinds } = await assembleKinds([kind], [], 80);
   return {
     kind,
     nodes,

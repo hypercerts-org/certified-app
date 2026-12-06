@@ -53,7 +53,7 @@ const HYPERCERTS_FEED_VIEW_TYPE = "org.hypercerts.feed.defs#hypercertsFeedView";
  */
 const TRUSTED_EVALUATORS_DID = "did:plc:apun3uo5jqm34pxzqq6on754";
 const TRUSTED_EVALUATORS_RKEY = "3moknbntllx2s";
-const TRUSTED_EVALUATORS_URI = `at://${TRUSTED_EVALUATORS_DID}/org.hypercerts.collection/${TRUSTED_EVALUATORS_RKEY}`;
+export const TRUSTED_EVALUATORS_URI = `at://${TRUSTED_EVALUATORS_DID}/org.hypercerts.collection/${TRUSTED_EVALUATORS_RKEY}`;
 
 const FEED_TIMEOUT_MS = 10_000;
 const DEFAULT_FEED_LIMIT = 30;
