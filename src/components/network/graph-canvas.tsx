@@ -40,7 +40,24 @@ function readCssColor(el: HTMLElement, varName: string, fallback: string): strin
   return value || fallback;
 }
 
-/** Distance from point `(px, py)` to quadratic Bezier curve `(x0,y0)-(cx,cy)-(x1,y1)` sampled cleanly. */
+/** Shortest distance from point `(px, py)` to line segment `(ax, ay)-(bx, by)`. */
+function distToSegment(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return Math.hypot(px - ax, py - ay);
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+/** Continuous distance from point `(px, py)` to quadratic Bezier curve `(x0,y0)-(cx,cy)-(x1,y1)` with zero dead spots. */
 function distToQuadBezier(
   px: number,
   py: number,
@@ -52,14 +69,18 @@ function distToQuadBezier(
   y1: number,
 ): number {
   let best = Number.POSITIVE_INFINITY;
-  const steps = 12;
-  for (let i = 0; i <= steps; i++) {
+  const steps = 16;
+  let prevX = x0;
+  let prevY = y0;
+  for (let i = 1; i <= steps; i++) {
     const t = i / steps;
     const inv = 1 - t;
     const bx = inv * inv * x0 + 2 * inv * t * cx + t * t * x1;
     const by = inv * inv * y0 + 2 * inv * t * cy + t * t * y1;
-    const d = Math.hypot(px - bx, py - by);
+    const d = distToSegment(px, py, prevX, prevY, bx, by);
     if (d < best) best = d;
+    prevX = bx;
+    prevY = by;
   }
   return best;
 }
@@ -372,6 +393,28 @@ export function GraphCanvas({
         const midX = (startX + endX) / 2 - uy * curveOffset;
         const midY = (startY + endY) / 2 + ux * curveOffset;
 
+        const traceEdgePath = () => {
+          ctx.beginPath();
+          ctx.moveTo(startX, startY);
+          if (curveOffset !== 0) {
+            ctx.quadraticCurveTo(midX, midY, endX, endY);
+          } else {
+            ctx.lineTo(endX, endY);
+          }
+        };
+
+        // Soft hover/selection halo so it's immediately obvious when the cursor is over a line.
+        if (isSelectedEdge) {
+          ctx.save();
+          ctx.strokeStyle = focusColor;
+          ctx.globalAlpha = 0.2;
+          ctx.lineWidth = 10 / k;
+          ctx.lineCap = "round";
+          traceEdgePath();
+          ctx.stroke();
+          ctx.restore();
+        }
+
         ctx.save();
         ctx.strokeStyle = isSelectedEdge
           ? focusColor
@@ -381,7 +424,7 @@ export function GraphCanvas({
         ctx.globalAlpha = dimmed ? 0.12 : isSelectedEdge ? 1 : touchesActive ? 0.88 : baseEdgeAlpha;
         ctx.lineWidth =
           (isSelectedEdge
-            ? 2.6
+            ? 2.8
             : touchesActive
               ? 1.8
               : focusLayout && maxEdgeHop <= 1
@@ -391,13 +434,7 @@ export function GraphCanvas({
           ctx.setLineDash([4 / k, 4 / k]);
         }
 
-        ctx.beginPath();
-        ctx.moveTo(startX, startY);
-        if (curveOffset !== 0) {
-          ctx.quadraticCurveTo(midX, midY, endX, endY);
-        } else {
-          ctx.lineTo(endX, endY);
-        }
+        traceEdgePath();
         ctx.stroke();
 
         // Arrowhead when zoomed enough or highlighted.
@@ -633,7 +670,7 @@ export function GraphCanvas({
     const hitEdge = (wx: number, wy: number): GraphEdge | null => {
       const idxMap = nodeIndexRef.current;
       const nodes = simNodesRef.current;
-      const threshold = 7 / transformRef.current.k;
+      const threshold = 14 / transformRef.current.k;
       let best: { edge: GraphEdge; dist: number } | null = null;
       for (const edge of graph.edges) {
         const si = idxMap.get(edge.issuerDid);
@@ -645,10 +682,19 @@ export function GraphCanvas({
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const dist = Math.hypot(dx, dy) || 1;
+        const ux = dx / dist;
+        const uy = dy / dist;
+        const startX = a.x + ux * (a.radius + 2);
+        const startY = a.y + uy * (a.radius + 2);
+        const endX = b.x - ux * (b.radius + 5);
+        const endY = b.y - uy * (b.radius + 5);
         const curveOffset = isMutual ? Math.min(26, dist * 0.16) : 0;
-        const cx = (a.x + b.x) / 2 - (dy / dist) * curveOffset;
-        const cy = (a.y + b.y) / 2 + (dx / dist) * curveOffset;
-        const d = distToQuadBezier(wx, wy, a.x, a.y, cx, cy, b.x, b.y);
+        const midX = (startX + endX) / 2 - uy * curveOffset;
+        const midY = (startY + endY) / 2 + ux * curveOffset;
+        const d =
+          curveOffset !== 0
+            ? distToQuadBezier(wx, wy, startX, startY, midX, midY, endX, endY)
+            : distToSegment(wx, wy, startX, startY, endX, endY);
         if (d <= threshold && (!best || d < best.dist)) {
           best = { edge, dist: d };
         }
@@ -685,7 +731,7 @@ export function GraphCanvas({
     const onPointerMove = (e: PointerEvent) => {
       const dx = e.clientX - startX;
       const dy = e.clientY - startY;
-      if (Math.hypot(dx, dy) > 4) moved = true;
+      if (Math.hypot(dx, dy) > 7) moved = true;
 
       if (draggingNode) {
         const { wx, wy } = toWorld(e.clientX, e.clientY);
@@ -697,6 +743,7 @@ export function GraphCanvas({
       }
 
       if (panning) {
+        if (!moved) return;
         transformRef.current = {
           ...transformRef.current,
           x: panOrigin.x + dx,
