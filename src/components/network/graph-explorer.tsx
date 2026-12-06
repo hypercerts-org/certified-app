@@ -456,14 +456,6 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
           <dt>Accounts</dt>
           <dd>{formatCount(filtered.stats.accounts)}</dd>
         </div>
-        <div className="network-stat">
-          <dt>Mutual pairs</dt>
-          <dd>{formatCount(filtered.stats.mutualPairs)}</dd>
-        </div>
-        <div className="network-stat">
-          <dt>Reciprocity</dt>
-          <dd>{filtered.stats.reciprocityPct}%</dd>
-        </div>
       </dl>
 
       {/* Top filter bar: search + scope + layout */}
