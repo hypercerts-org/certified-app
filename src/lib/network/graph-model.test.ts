@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  extractNeighborhood,
   filterNetworkGraph,
   type GraphEdge,
   type GraphNode,
@@ -125,5 +126,102 @@ describe("filterNetworkGraph", () => {
     }
 
     expect(avgDist(settled.spread)).toBeGreaterThan(avgDist(settled.network));
+  });
+});
+
+describe("extractNeighborhood", () => {
+  const CHAIN: NetworkGraphData = {
+    nodes: [
+      node("did:plc:root", "Root"),
+      node("did:plc:in1", "IncomingFirst"),
+      node("did:plc:out1", "OutgoingFirst"),
+      node("did:plc:deg2", "SecondDegree"),
+      node("did:plc:deg3", "ThirdDegree"),
+      node("did:plc:deg4", "FourthDegree"),
+    ],
+    edges: [
+      // Both incoming and outgoing count as 1st-degree direct connections.
+      edge("at://c1", "did:plc:in1", "did:plc:root", "endorsement"),
+      edge("at://c2", "did:plc:root", "did:plc:out1", "endorsement"),
+      // Interconnection between two 1st-degree peers should stay visible at depth 1.
+      edge("at://c3", "did:plc:in1", "did:plc:out1", "award"),
+      // 2nd, 3rd, and 4th degree chain.
+      edge("at://c4", "did:plc:out1", "did:plc:deg2", "endorsement"),
+      edge("at://c5", "did:plc:deg3", "did:plc:deg2", "endorsement"),
+      edge("at://c6", "did:plc:deg3", "did:plc:deg4", "endorsement"),
+    ],
+    trustedDids: [],
+    loadedKinds: ["endorsement", "award", "recognition"],
+    truncatedKinds: [],
+  };
+
+  it("extracts undirected 1st, 2nd, and 3rd degree neighborhoods with accurate per-degree counts", () => {
+    const base = filterNetworkGraph(CHAIN, {
+      scope: "everyone",
+      kinds: new Set(["endorsement", "award"]),
+    });
+
+    const d1 = extractNeighborhood(base, "did:plc:root", 1);
+    expect(d1).not.toBeNull();
+    expect(d1?.countsByDegree).toEqual({ 1: 2, 2: 1, 3: 1 });
+    expect(d1?.graph.nodes.map((n) => n.did).sort()).toEqual([
+      "did:plc:in1",
+      "did:plc:out1",
+      "did:plc:root",
+    ]);
+    // Includes both direct edges and the peer-to-peer edge between 1st-degree connections.
+    expect(d1?.graph.edges).toHaveLength(3);
+
+    const d2 = extractNeighborhood(base, "did:plc:root", 2);
+    expect(d2?.graph.nodes.map((n) => n.did).sort()).toEqual([
+      "did:plc:deg2",
+      "did:plc:in1",
+      "did:plc:out1",
+      "did:plc:root",
+    ]);
+
+    const d3 = extractNeighborhood(base, "did:plc:root", 3);
+    expect(d3?.graph.nodes.map((n) => n.did).sort()).toEqual([
+      "did:plc:deg2",
+      "did:plc:deg3",
+      "did:plc:in1",
+      "did:plc:out1",
+      "did:plc:root",
+    ]);
+    // 4th-degree node must stay outside 3rd-degree neighborhood.
+    expect(d3?.hopByDid.has("did:plc:deg4")).toBe(false);
+  });
+
+  it("anchors the focused account at the origin and separates degrees into concentric rings", () => {
+    const base = filterNetworkGraph(CHAIN, {
+      scope: "everyone",
+      kinds: new Set(["endorsement", "award"]),
+    });
+    const d3 = extractNeighborhood(base, "did:plc:root", 3);
+    expect(d3).not.toBeNull();
+    if (!d3) return;
+
+    const focus = { rootDid: d3.rootDid, hopByDid: d3.hopByDid };
+    const { simNodes, simEdges } = initSimulation(
+      d3.graph.nodes,
+      d3.graph.edges,
+      d3.graph.metrics,
+      "network",
+      focus,
+    );
+    settleSimulation(simNodes, simEdges, "network", undefined, focus);
+
+    const byDid = new Map(simNodes.map((n) => [n.did, n]));
+    const root = byDid.get("did:plc:root");
+    const deg1 = byDid.get("did:plc:out1");
+    const deg2 = byDid.get("did:plc:deg2");
+    const deg3 = byDid.get("did:plc:deg3");
+    expect(root).toMatchObject({ x: 0, y: 0 });
+    expect(deg1).toBeDefined();
+    expect(deg2).toBeDefined();
+    expect(deg3).toBeDefined();
+    if (!deg1 || !deg2 || !deg3) return;
+    expect(Math.hypot(deg2.x, deg2.y)).toBeGreaterThan(Math.hypot(deg1.x, deg1.y));
+    expect(Math.hypot(deg3.x, deg3.y)).toBeGreaterThan(Math.hypot(deg2.x, deg2.y));
   });
 });

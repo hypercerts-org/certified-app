@@ -9,6 +9,8 @@ import { Maximize2, Minimize2, Minus, Plus, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   type FilteredGraph,
+  type FocusLayoutOptions,
+  focusRingRadii,
   type GraphBadgeKind,
   type GraphEdge,
   type GraphLayoutMode,
@@ -70,6 +72,8 @@ export function GraphCanvas({
   layout,
   selectedDid,
   selectedEdgeUri,
+  focusRootDid,
+  hopByDid,
   focusNonce,
   fullscreen,
   onToggleFullscreen,
@@ -80,6 +84,10 @@ export function GraphCanvas({
   layout: GraphLayoutMode;
   selectedDid: string | null;
   selectedEdgeUri: string | null;
+  /** When set, centers the graph around this account with concentric degree rings. */
+  focusRootDid?: string | null;
+  /** Hop distance from `focusRootDid` (0 = focused account, 1 = direct, 2 = 2nd, 3 = 3rd). */
+  hopByDid?: ReadonlyMap<string, number> | null;
   /** Incremented whenever the user picks a node from search/leaderboard to animate camera to it. */
   focusNonce: number;
   fullscreen: boolean;
@@ -167,20 +175,32 @@ export function GraphCanvas({
     redrawRef.current();
   }, []);
 
-  // Re-initialize deterministic simulation when graph data or layout mode changes.
+  const focusLayout = useMemo<FocusLayoutOptions | undefined>(
+    () => (focusRootDid && hopByDid ? { rootDid: focusRootDid, hopByDid } : undefined),
+    [focusRootDid, hopByDid],
+  );
+
+  // Re-initialize deterministic simulation when graph data, layout mode, or focus neighborhood changes.
   useEffect(() => {
-    const { simNodes, simEdges } = initSimulation(graph.nodes, graph.edges, graph.metrics, layout);
-    settleSimulation(simNodes, simEdges, layout);
+    const { simNodes, simEdges } = initSimulation(
+      graph.nodes,
+      graph.edges,
+      graph.metrics,
+      layout,
+      focusLayout,
+    );
+    settleSimulation(simNodes, simEdges, layout, undefined, focusLayout);
     simNodesRef.current = simNodes;
     simEdgesRef.current = simEdges;
     nodeIndexRef.current = new Map(simNodes.map((n, i) => [n.did, i]));
     alphaRef.current = 0.16;
     fitToView(false);
-  }, [graph, layout, fitToView]);
+  }, [graph, layout, focusLayout, fitToView]);
 
-  // Animate camera smoothly to selected node when chosen from search/leaderboard.
+  // Animate camera smoothly to selected node when chosen from search/leaderboard
+  // (skipped when centering on the active focus root because fitToView already frames its rings).
   useEffect(() => {
-    if (!selectedDid || focusNonce === 0) return;
+    if (!selectedDid || focusNonce === 0 || selectedDid === focusRootDid) return;
     const idx = nodeIndexRef.current.get(selectedDid);
     const canvas = canvasRef.current;
     if (idx === undefined || !canvas) return;
@@ -194,7 +214,7 @@ export function GraphCanvas({
       k,
     };
     redrawRef.current();
-  }, [selectedDid, focusNonce]);
+  }, [selectedDid, focusNonce, focusRootDid]);
 
   // Load profile images lazily as nodes appear (no crossOrigin header because
   // we only draw onto Canvas 2D and never read back pixels, avoiding CDN CORS rejections).
@@ -275,8 +295,45 @@ export function GraphCanvas({
       ctx.translate(tx, ty);
       ctx.scale(k, k);
 
-      const activeDid = hoveredDidRef.current ?? selectedDid;
+      // When inspecting the focus root itself without hovering another node, keep
+      // the full focused neighborhood (1st/2nd/3rd degree) legible instead of dimming outer rings.
+      const hoveredDid = hoveredDidRef.current;
+      const activeDid =
+        hoveredDid ?? (focusRootDid && selectedDid === focusRootDid ? null : selectedDid);
       const activeNeighbors = activeDid ? neighborsByDid.get(activeDid) : undefined;
+
+      // 0. Draw subtle concentric degree guide rings in focused neighborhood mode.
+      if (focusLayout) {
+        const rings = focusRingRadii(focusLayout.hopByDid, layout);
+        const maxHopPresent = Math.max(0, ...focusLayout.hopByDid.values());
+        const ringLabels: Record<1 | 2 | 3, string> = {
+          1: "1ST DEGREE",
+          2: "2ND DEGREE",
+          3: "3RD DEGREE",
+        };
+        for (const hop of [1, 2, 3] as const) {
+          if (hop > maxHopPresent) continue;
+          const r = rings[hop];
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.strokeStyle = lineColor;
+          ctx.globalAlpha = hop === 1 ? 0.85 : hop === 2 ? 0.65 : 0.5;
+          ctx.lineWidth = 1 / k;
+          ctx.setLineDash([4 / k, 5 / k]);
+          ctx.stroke();
+
+          ctx.setLineDash([]);
+          const labelFontSize = Math.max(8.5, 9.5 / Math.max(0.65, Math.min(1.4, k)));
+          ctx.font = `500 ${labelFontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+          ctx.fillStyle = mutedColor;
+          ctx.globalAlpha = 0.72;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "bottom";
+          ctx.fillText(ringLabels[hop], 0, -r - 5 / k);
+          ctx.restore();
+        }
+      }
 
       // 1. Draw edges.
       for (const edge of graph.edges) {
@@ -293,6 +350,19 @@ export function GraphCanvas({
         const dimmed =
           (activeDid !== null && !touchesActive && !isSelectedEdge) ||
           (selectedEdgeUri !== null && !isSelectedEdge && activeDid === null);
+        const maxEdgeHop = focusLayout
+          ? Math.max(
+              focusLayout.hopByDid.get(edge.issuerDid) ?? 1,
+              focusLayout.hopByDid.get(edge.subjectDid) ?? 1,
+            )
+          : 0;
+        const baseEdgeAlpha = focusLayout
+          ? maxEdgeHop <= 1
+            ? 0.62
+            : maxEdgeHop === 2
+              ? 0.36
+              : 0.22
+          : 0.45;
 
         const dx = b.x - a.x;
         const dy = b.y - a.y;
@@ -315,8 +385,15 @@ export function GraphCanvas({
           : isMutual && edge.kind === "endorsement"
             ? mutualColor
             : kindColors[edge.kind];
-        ctx.globalAlpha = dimmed ? 0.12 : isSelectedEdge ? 1 : touchesActive ? 0.88 : 0.45;
-        ctx.lineWidth = isSelectedEdge ? 2.6 / k : touchesActive ? 1.8 / k : 1.15 / k;
+        ctx.globalAlpha = dimmed ? 0.12 : isSelectedEdge ? 1 : touchesActive ? 0.88 : baseEdgeAlpha;
+        ctx.lineWidth =
+          (isSelectedEdge
+            ? 2.6
+            : touchesActive
+              ? 1.8
+              : focusLayout && maxEdgeHop <= 1
+                ? 1.45
+                : 1.15) / k;
         if (edge.kind === "participation") {
           ctx.setLineDash([4 / k, 4 / k]);
         }
@@ -356,12 +433,14 @@ export function GraphCanvas({
         const meta = nodeByDid.get(sn.did);
         const metric = graph.metrics.get(sn.did);
         const isSelected = selectedDid === sn.did;
+        const isFocusRoot = focusRootDid === sn.did;
+        const nodeHop = focusLayout ? (focusLayout.hopByDid.get(sn.did) ?? 1) : null;
         const isHovered = hoveredDidRef.current === sn.did;
         const isNeighbor = activeDid ? Boolean(activeNeighbors?.has(sn.did)) : false;
         const dimmed = activeDid !== null && !isSelected && !isHovered && !isNeighbor;
 
         ctx.save();
-        ctx.globalAlpha = dimmed ? 0.24 : 1;
+        ctx.globalAlpha = dimmed ? 0.24 : nodeHop === 3 ? 0.86 : 1;
 
         // Node shape: rounded square for organizations, circle for people.
         const traceShape = (r: number) => {
@@ -418,24 +497,46 @@ export function GraphCanvas({
           ctx.fillText(initials, sn.x, sn.y + 0.5);
         }
 
-        // Border ring (strong focus ring for selected, mineral accent for trusted evaluators).
+        // Outer halo ring for the focused root account so the center stands out immediately.
+        if (isFocusRoot) {
+          traceShape(sn.radius + 5.5 / k);
+          ctx.strokeStyle = focusColor;
+          ctx.globalAlpha = dimmed ? 0.25 : 0.32;
+          ctx.lineWidth = 2 / k;
+          ctx.stroke();
+          ctx.globalAlpha = dimmed ? 0.24 : 1;
+        }
+
+        // Border ring (strong focus ring for selected/root, mineral accent for trusted evaluators).
         traceShape(sn.radius);
         ctx.strokeStyle =
-          isSelected || isHovered ? focusColor : metric?.trusted ? kindColors.award : lineColor;
-        ctx.lineWidth = (isSelected || isHovered ? 3 : metric?.trusted ? 2.2 : 1.2) / k;
+          isFocusRoot || isSelected || isHovered
+            ? focusColor
+            : metric?.trusted
+              ? kindColors.award
+              : lineColor;
+        ctx.lineWidth =
+          (isFocusRoot || isSelected || isHovered ? 3 : metric?.trusted ? 2.2 : 1.2) / k;
         ctx.stroke();
 
-        // Crisp label for hubs, selected/hovered nodes, or zoomed-in views.
+        // Crisp label for focused root, direct 1st-degree connections, hubs, selected/hovered, or zoomed views.
         const showLabel =
-          isSelected || isHovered || (isNeighbor && k >= 0.6) || sn.degree >= 5 || k >= 1.15;
+          isFocusRoot ||
+          isSelected ||
+          isHovered ||
+          (nodeHop === 1 && simNodes.length <= 45) ||
+          (nodeHop === 1 && k >= 0.55) ||
+          (isNeighbor && k >= 0.6) ||
+          sn.degree >= 5 ||
+          k >= 1.15;
         if (showLabel && meta) {
           const label =
             meta.displayName.length > 24 ? `${meta.displayName.slice(0, 22)}…` : meta.displayName;
           const fontSize = Math.max(9.5, 11 / Math.max(0.7, Math.min(1.4, k)));
-          ctx.font = `${isSelected || isHovered ? 600 : 500} ${fontSize}px system-ui, sans-serif`;
+          ctx.font = `${isFocusRoot || isSelected || isHovered ? 600 : 500} ${fontSize}px system-ui, sans-serif`;
           ctx.textAlign = "center";
           ctx.textBaseline = "top";
-          const labelY = sn.y + sn.radius + 4 / k;
+          const labelY = sn.y + sn.radius + (isFocusRoot ? 8 : 4) / k;
           const tw = ctx.measureText(label).width;
           const padX = 4 / k;
           const padY = 2 / k;
@@ -444,7 +545,7 @@ export function GraphCanvas({
           ctx.globalAlpha = dimmed ? 0.35 : 0.88;
           ctx.fillRect(sn.x - tw / 2 - padX, labelY - padY, tw + padX * 2, fontSize + padY * 2);
 
-          ctx.fillStyle = isSelected || isHovered ? inkColor : mutedColor;
+          ctx.fillStyle = isFocusRoot || isSelected || isHovered ? inkColor : mutedColor;
           ctx.globalAlpha = dimmed ? 0.3 : 1;
           ctx.fillText(label, sn.x, labelY);
         }
@@ -459,7 +560,13 @@ export function GraphCanvas({
       let keepGoing = false;
 
       if (alphaRef.current > 0.004) {
-        stepSimulation(simNodesRef.current, simEdgesRef.current, layout, alphaRef.current);
+        stepSimulation(
+          simNodesRef.current,
+          simEdgesRef.current,
+          layout,
+          alphaRef.current,
+          focusLayout,
+        );
         alphaRef.current *= 0.94;
         keepGoing = true;
       }
@@ -509,7 +616,16 @@ export function GraphCanvas({
       observer.disconnect();
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [graph, layout, selectedDid, selectedEdgeUri, nodeByDid, neighborsByDid]);
+  }, [
+    graph,
+    layout,
+    selectedDid,
+    selectedEdgeUri,
+    focusRootDid,
+    focusLayout,
+    nodeByDid,
+    neighborsByDid,
+  ]);
 
   // Pointer interactions: pan, zoom, node drag, node & edge selection.
   useEffect(() => {

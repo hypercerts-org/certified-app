@@ -9,6 +9,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Check,
+  Focus,
   Loader2,
   Network,
   Search,
@@ -23,10 +24,12 @@ import { GraphCanvas } from "@/components/network/graph-canvas";
 import { formatCount } from "@/lib/format";
 import type { NetworkGraphKindSlice } from "@/lib/hypercerts/queries";
 import {
+  extractNeighborhood,
   filterNetworkGraph,
   GRAPH_BADGE_KINDS,
   type GraphBadgeKind,
   type GraphEdge,
+  type GraphFocusDepth,
   type GraphLayoutMode,
   type GraphNode,
   type GraphScopeMode,
@@ -50,6 +53,19 @@ const LAYOUT_OPTIONS: readonly { value: GraphLayoutMode; label: string }[] = [
   { value: "radial", label: "Radial" },
   { value: "spread", label: "Spread" },
 ];
+
+const DEGREE_OPTIONS: readonly { value: GraphFocusDepth; label: string }[] = [
+  { value: 1, label: "1st degree" },
+  { value: 2, label: "2nd degree" },
+  { value: 3, label: "3rd degree" },
+];
+
+function hopLabel(hop: number): string {
+  if (hop === 0) return "Focused account";
+  if (hop === 1) return "1st-degree connection";
+  if (hop === 2) return "2nd-degree connection";
+  return "3rd-degree connection";
+}
 
 function badgeHrefFromUri(uri: string): string | null {
   const parts = uri.slice("at://".length).split("/");
@@ -77,6 +93,8 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   const kindsRef = useRef(kinds);
   kindsRef.current = kinds;
   const [layout, setLayout] = useState<GraphLayoutMode>("network");
+  const [focusRootDid, setFocusRootDid] = useState<string | null>(null);
+  const [focusDepth, setFocusDepth] = useState<GraphFocusDepth>(1);
   const [selectedDid, setSelectedDid] = useState<string | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<GraphEdge | null>(null);
   const [focusNonce, setFocusNonce] = useState(0);
@@ -202,7 +220,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     return () => window.clearTimeout(timer);
   }, [initialData.loadedKinds, ensureKindLoaded]);
 
-  // Hydrate deep-linked URL state once on mount (?focus=, ?scope=, ?kinds=, ?layout=).
+  // Hydrate deep-linked URL state once on mount (?focus=, ?depth=, ?select=, ?scope=, ?kinds=, ?layout=).
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const rawScope = params.get("scope");
@@ -220,9 +238,17 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
         .filter((k): k is GraphBadgeKind => (GRAPH_BADGE_KINDS as readonly string[]).includes(k));
       if (parsed.length > 0) setKinds(new Set(parsed));
     }
+    const rawDepth = params.get("depth");
+    if (rawDepth === "1" || rawDepth === "2" || rawDepth === "3") {
+      setFocusDepth(Number(rawDepth) as GraphFocusDepth);
+    }
     const focus = params.get("focus");
+    const select = params.get("select");
     if (focus) {
+      setFocusRootDid(focus);
       setSelectedDid(focus);
+    } else if (select) {
+      setSelectedDid(select);
       setFocusNonce((n) => n + 1);
     }
     setHydratedUrl(true);
@@ -238,18 +264,68 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     const sortedKinds = [...kinds].sort().join(",");
     const defaultKindsStr = [...DEFAULT_KINDS].sort().join(",");
     if (sortedKinds !== defaultKindsStr) params.set("kinds", sortedKinds);
-    if (selectedDid) params.set("focus", selectedDid);
+    if (focusRootDid) {
+      params.set("focus", focusRootDid);
+      if (focusDepth !== 1) params.set("depth", String(focusDepth));
+    } else if (selectedDid) {
+      params.set("select", selectedDid);
+    }
     const qs = params.toString();
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     window.history.replaceState(null, "", nextUrl);
-  }, [hydratedUrl, scope, layout, kinds, selectedDid, hasTrusted]);
+  }, [hydratedUrl, scope, layout, kinds, focusRootDid, focusDepth, selectedDid, hasTrusted]);
 
-  const filtered = useMemo(() => filterNetworkGraph(data, { scope, kinds }), [data, scope, kinds]);
+  const baseFiltered = useMemo(
+    () => filterNetworkGraph(data, { scope, kinds }),
+    [data, scope, kinds],
+  );
+
+  // Full-network fallback map so searching still finds accounts outside Trusted scope
+  // and auto-switches to Everyone when picked.
+  const allScopedFiltered = useMemo(
+    () =>
+      scope === "trusted" ? filterNetworkGraph(data, { scope: "everyone", kinds }) : baseFiltered,
+    [data, scope, kinds, baseFiltered],
+  );
+
+  const allNodesByDid = useMemo(() => new Map(data.nodes.map((n) => [n.did, n])), [data.nodes]);
+
+  const neighborhood = useMemo(() => {
+    if (!focusRootDid) return null;
+    return extractNeighborhood(
+      baseFiltered,
+      focusRootDid,
+      focusDepth,
+      data.trustedDids,
+      allNodesByDid.get(focusRootDid),
+    );
+  }, [baseFiltered, focusRootDid, focusDepth, data.trustedDids, allNodesByDid]);
+
+  const filtered = neighborhood ? neighborhood.graph : baseFiltered;
 
   const nodeByDid = useMemo(
     () => new Map(filtered.nodes.map((node) => [node.did, node])),
     [filtered.nodes],
   );
+
+  const focusAccount = useCallback(
+    (did: string, options?: { expandScope?: boolean; depth?: GraphFocusDepth }) => {
+      if (options?.expandScope) setScope("everyone");
+      setFocusRootDid(did);
+      setFocusDepth(options?.depth ?? 1);
+      setSelectedEdge(null);
+      setSelectedDid(did);
+      setSearch("");
+      setSearchOpen(false);
+    },
+    [],
+  );
+
+  const clearFocus = useCallback(() => {
+    setFocusRootDid(null);
+    setFocusDepth(1);
+    setSelectedEdge(null);
+  }, []);
 
   const focusNode = useCallback((did: string) => {
     setSelectedEdge(null);
@@ -275,15 +351,41 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   const searchMatches = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return [];
-    return filtered.nodes
-      .filter(
-        (node) =>
-          node.displayName.toLowerCase().includes(q) ||
-          (node.handle?.toLowerCase().includes(q) ?? false) ||
-          node.did.toLowerCase().includes(q),
-      )
-      .slice(0, 8);
-  }, [filtered.nodes, search]);
+    const matchesNode = (node: GraphNode) =>
+      node.displayName.toLowerCase().includes(q) ||
+      (node.handle?.toLowerCase().includes(q) ?? false) ||
+      node.did.toLowerCase().includes(q);
+
+    const inScope: { node: GraphNode; connections: number; outsideTrusted: boolean }[] = [];
+    const seen = new Set<string>();
+    for (const node of baseFiltered.nodes) {
+      if (!matchesNode(node)) continue;
+      seen.add(node.did);
+      inScope.push({
+        node,
+        connections: baseFiltered.metrics.get(node.did)?.totalDegree ?? 0,
+        outsideTrusted: false,
+      });
+      if (inScope.length >= 8) return inScope;
+    }
+
+    if (scope === "trusted") {
+      for (const node of allScopedFiltered.nodes) {
+        if (seen.has(node.did) || !matchesNode(node)) continue;
+        inScope.push({
+          node,
+          connections: allScopedFiltered.metrics.get(node.did)?.totalDegree ?? 0,
+          outsideTrusted: true,
+        });
+        if (inScope.length >= 8) break;
+      }
+    }
+    return inScope;
+  }, [baseFiltered, allScopedFiltered, scope, search]);
+
+  const focusRootNode = focusRootDid
+    ? (nodeByDid.get(focusRootDid) ?? allNodesByDid.get(focusRootDid) ?? null)
+    : null;
 
   // Selected node's grouped connections (with full names, not capped avatar-only grids).
   const selectedDetails = useMemo(() => {
@@ -348,8 +450,8 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
           <Input
             type="search"
             value={search}
-            placeholder="Find account…"
-            aria-label="Find account in graph"
+            placeholder="Search account to explore connections…"
+            aria-label="Search account to explore its connections"
             className="network-search-input"
             onFocus={() => setSearchOpen(true)}
             onBlur={() => setTimeout(() => setSearchOpen(false), 160)}
@@ -360,23 +462,25 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
           />
           {searchOpen && searchMatches.length > 0 && (
             <ul className="network-search-results" aria-label="Matching accounts">
-              {searchMatches.map((node) => (
+              {searchMatches.map(({ node, connections, outsideTrusted }) => (
                 <li key={node.did}>
                   <button
                     type="button"
                     className="network-search-option"
                     onMouseDown={(e) => {
                       e.preventDefault();
-                      focusNode(node.did);
+                      focusAccount(node.did, { expandScope: outsideTrusted });
                     }}
                   >
                     <Avatar {...nodeAvatarProps(node)} size="sm" />
                     <span className="network-search-option-copy">
                       <span className="network-search-option-name">{node.displayName}</span>
-                      {node.handle && (
-                        <span className="network-search-option-handle">@{node.handle}</span>
-                      )}
+                      <span className="network-search-option-handle">
+                        {node.handle ? `@${node.handle}` : node.did}
+                        {outsideTrusted ? " · Outside trusted" : ""}
+                      </span>
                     </span>
+                    <span className="network-search-option-count">{connections}</span>
                   </button>
                 </li>
               ))}
@@ -474,6 +578,60 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
         );
       })()}
 
+      {neighborhood && focusRootNode && (
+        <section className="network-focus-bar" aria-label="Focused account connections">
+          <button
+            type="button"
+            className="network-focus-identity"
+            onClick={() => {
+              setSelectedEdge(null);
+              setSelectedDid(focusRootNode.did);
+            }}
+          >
+            <Avatar {...nodeAvatarProps(focusRootNode)} size="sm" />
+            <span className="network-focus-identity-copy">
+              <span className="network-focus-eyebrow">Focused account</span>
+              <span className="network-focus-name">
+                {focusRootNode.displayName}
+                {focusRootNode.handle && (
+                  <span className="network-focus-handle"> @{focusRootNode.handle}</span>
+                )}
+              </span>
+            </span>
+          </button>
+
+          {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
+          <div
+            className="work-filter-switch network-focus-degrees"
+            role="group"
+            aria-label="Degrees of connection"
+          >
+            {DEGREE_OPTIONS.map((opt) => {
+              const count = neighborhood.countsByDegree[opt.value];
+              const disabled = opt.value > 1 && count === 0;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className="work-filter-option network-degree-option"
+                  aria-pressed={focusDepth === opt.value}
+                  disabled={disabled}
+                  onClick={() => setFocusDepth(opt.value)}
+                >
+                  <span>{opt.label}</span>
+                  <span className="network-degree-count">{formatCount(count)}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <button type="button" className="network-focus-clear" onClick={clearFocus}>
+            <X size={14} aria-hidden />
+            <span>Full graph</span>
+          </button>
+        </section>
+      )}
+
       {/* Main split: interactive canvas + right inspector / leaderboards */}
       <div ref={splitRef} className="network-split" data-fullscreen={fullscreen || undefined}>
         <Card variant="panel" className="network-canvas-card">
@@ -495,6 +653,8 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
               layout={layout}
               selectedDid={selectedDid}
               selectedEdgeUri={activeEdge?.uri ?? null}
+              focusRootDid={neighborhood ? neighborhood.rootDid : null}
+              hopByDid={neighborhood ? neighborhood.hopByDid : null}
               focusNonce={focusNonce}
               fullscreen={fullscreen}
               onToggleFullscreen={toggleFullscreen}
@@ -519,12 +679,19 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                         @{selectedDetails.node.handle}
                       </Text>
                     )}
-                    {selectedDetails.metric?.trusted && (
-                      <span className="network-trusted-pill">
-                        <ShieldCheck size={13} aria-hidden />
-                        Trusted evaluator
-                      </span>
-                    )}
+                    <div className="network-inspector-badges">
+                      {neighborhood?.hopByDid.has(selectedDetails.node.did) && (
+                        <span className="network-degree-pill">
+                          {hopLabel(neighborhood.hopByDid.get(selectedDetails.node.did) ?? 0)}
+                        </span>
+                      )}
+                      {selectedDetails.metric?.trusted && (
+                        <span className="network-trusted-pill">
+                          <ShieldCheck size={13} aria-hidden />
+                          Trusted evaluator
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
                 <button
@@ -553,6 +720,25 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
               </dl>
 
               <div className="network-inspector-actions">
+                {focusRootDid !== selectedDetails.node.did ? (
+                  <button
+                    type="button"
+                    className="network-action-link network-action-primary"
+                    onClick={() => focusAccount(selectedDetails.node.did)}
+                  >
+                    <Focus size={14} aria-hidden />
+                    {focusRootDid ? "Center graph here" : "Focus connections"}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="network-action-link network-action-secondary"
+                    onClick={clearFocus}
+                  >
+                    <X size={14} aria-hidden />
+                    Full graph
+                  </button>
+                )}
                 <IntentLink
                   href={actorHref(selectedDetails.node)}
                   className="network-action-link network-action-secondary"
