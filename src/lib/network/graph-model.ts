@@ -98,20 +98,11 @@ export function pairKey(a: string, b: string): string {
   return a < b ? `${a}|${b}` : `${b}|${a}`;
 }
 
-export function normalizeBadgeKind(raw: string | null | undefined): GraphBadgeKind {
-  const value = raw?.trim().toLowerCase() ?? "";
-  if (value === "endorsement") return "endorsement";
-  if (value === "award") return "award";
-  if (value === "recognition") return "recognition";
-  if (value === "participation") return "participation";
-  return "recognition";
-}
-
 /**
  * Computes outward directed reachability from `trustedDids` over `edges`.
  * Any account reachable in 0+ directed hops (issuer -> subject) is included.
  */
-export function trustedReachableDids(
+function trustedReachableDids(
   edges: readonly GraphEdge[],
   trustedDids: readonly string[],
 ): Set<string> {
@@ -406,7 +397,7 @@ export type SimEdge = {
   targetIdx: number;
 };
 
-export function nodeRadius(degree: number): number {
+function nodeRadius(degree: number): number {
   return Math.min(24, 11 + Math.sqrt(Math.max(1, degree)) * 2.5);
 }
 

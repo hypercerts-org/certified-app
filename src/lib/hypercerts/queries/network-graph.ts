@@ -3,7 +3,7 @@
 // while participation can be loaded on demand via getNetworkGraphKindData().
 import "server-only";
 
-import { app } from "@hypercerts-org/api";
+import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { resolveHandleFresh } from "@/lib/identity";
 import { logError } from "@/lib/log";
@@ -14,12 +14,12 @@ import type {
   NetworkGraphData,
 } from "@/lib/network/graph-model";
 import { readPages } from "@/lib/read-pages";
-import { isDid } from "@/lib/validate";
+import { safeUrl } from "@/lib/safe-url";
+import { isDid, isHandle } from "@/lib/validate";
 import { TRUSTED_EVALUATORS_URI } from "@/lib/views-service";
 import { tags } from "../cache";
 import { awardSubject, didOf, formatDate, toActorCard } from "../views";
-import { api, chunks, type Did, read } from "./client";
-import { getIndexedList } from "./lists";
+import { type AtUri, api, chunks, type Did, read, readOrNull } from "./client";
 
 /** Loaded on initial /graph visit: all endorsements, awards, and recognitions. */
 const INITIAL_GRAPH_KINDS: readonly GraphBadgeKind[] = ["endorsement", "award", "recognition"];
@@ -55,8 +55,8 @@ type BskyFallbackProfile = {
  * (e.g. trusted evaluators whose profile lives on Bluesky). Best-effort with a short
  * timeout so it never blocks or breaks `/graph`.
  */
-async function fetchBskyProfiles(dids: string[]): Promise<Map<string, BskyFallbackProfile>> {
-  const out = new Map<string, BskyFallbackProfile>();
+async function fetchBskyProfiles(dids: Did[]): Promise<Map<Did, BskyFallbackProfile>> {
+  const out = new Map<Did, BskyFallbackProfile>();
   if (dids.length === 0) return out;
   await Promise.all(
     chunks(dids, 25).map(async (batch) => {
@@ -67,25 +67,31 @@ async function fetchBskyProfiles(dids: string[]): Promise<Map<string, BskyFallba
           `https://public.api.bsky.app/xrpc/app.bsky.actor.getProfiles?${params.toString()}`,
           { signal: AbortSignal.timeout(BSKY_PROFILE_TIMEOUT_MS) },
         );
-        if (!res.ok) return;
-        const body = (await res.json()) as {
-          profiles?: Array<{
-            did?: string;
-            handle?: string;
-            displayName?: string;
-            avatar?: string;
-          }>;
-        };
-        for (const p of body.profiles ?? []) {
-          if (!p.did) continue;
-          const handle = p.handle && p.handle !== "handle.invalid" ? p.handle.trim() : null;
-          const displayName = p.displayName?.trim() || null;
-          const avatarUrl =
-            typeof p.avatar === "string" && p.avatar.startsWith("https://") ? p.avatar : null;
+        if (!res.ok) {
+          logError("[network-graph] bsky profile lookup failed", new Error(`HTTP ${res.status}`), {
+            batchSize: batch.length,
+          });
+          return;
+        }
+        const body: unknown = await res.json();
+        const profiles =
+          body && typeof body === "object" && "profiles" in body && Array.isArray(body.profiles)
+            ? body.profiles
+            : [];
+        for (const raw of profiles) {
+          if (!raw || typeof raw !== "object") continue;
+          const p = raw as Record<string, unknown>;
+          if (typeof p.did !== "string" || !isDid(p.did)) continue;
+          const rawHandle = typeof p.handle === "string" ? p.handle.trim() : "";
+          const handle =
+            rawHandle && rawHandle !== "handle.invalid" && isHandle(rawHandle) ? rawHandle : null;
+          const displayName =
+            typeof p.displayName === "string" ? p.displayName.trim() || null : null;
+          const avatarUrl = safeUrl(p.avatar, true);
           out.set(p.did, { handle, displayName, avatarUrl });
         }
-      } catch {
-        // Best-effort enrichment only.
+      } catch (err) {
+        logError("[network-graph] bsky profile lookup failed", err, { batchSize: batch.length });
       }
     }),
   );
@@ -150,7 +156,7 @@ async function fetchKindAwards(kind: GraphBadgeKind) {
 
 async function assembleKinds(
   kinds: readonly GraphBadgeKind[],
-  extraDids: readonly string[] = [],
+  extraDids: readonly Did[] = [],
   resolveHandlesCap = HANDLE_RESOLVE_CAP,
 ): Promise<{
   nodes: GraphNode[];
@@ -165,9 +171,9 @@ async function assembleKinds(
   );
 
   const truncatedKinds: GraphBadgeKind[] = [];
-  const issuerSeed = new Map<string, GraphNode>();
-  const allDids = new Set<string>(extraDids);
-  const degreeByDid = new Map<string, number>();
+  const issuerSeed = new Map<Did, GraphNode>();
+  const allDids = new Set<Did>(extraDids);
+  const degreeByDid = new Map<Did, number>();
   const seenEdgeUris = new Set<string>();
   const edges: GraphEdge[] = [];
 
@@ -177,6 +183,7 @@ async function assembleKinds(
     for (const award of page.items) {
       if (award.responseStatus === "rejected" || seenEdgeUris.has(award.uri)) continue;
       const issuerDid = award.author.did;
+      if (!isDid(issuerDid)) continue;
       const subjectRaw = awardSubject(award.record.subject);
       if (!subjectRaw) continue;
       const subjectDid = subjectRaw.startsWith("did:")
@@ -184,7 +191,7 @@ async function assembleKinds(
         : subjectRaw.startsWith("at://")
           ? didOf(subjectRaw)
           : null;
-      if (!subjectDid || subjectDid === issuerDid) continue;
+      if (!subjectDid || !isDid(subjectDid) || subjectDid === issuerDid) continue;
 
       seenEdgeUris.add(award.uri);
 
@@ -226,9 +233,10 @@ async function assembleKinds(
   const hydratedByDid = new Map<string, GraphNode>();
   const actorPages = await Promise.all(
     chunks([...allDids], 100).map((batch) =>
-      api
-        .call(app.certified.actor.getActors, { actors: batch as Did[] }, read())
-        .catch(() => ({ actors: [] })),
+      api.call(app.certified.actor.getActors, { actors: batch }, read()).catch((err) => {
+        logError("[network-graph] getActors batch failed", err, { batchSize: batch.length });
+        return { actors: [] };
+      }),
     ),
   );
   for (const { actors } of actorPages) {
@@ -244,8 +252,8 @@ async function assembleKinds(
     }
   }
 
-  const prioritySet = new Set(extraDids);
-  const sortPriority = (a: string, b: string) => {
+  const prioritySet = new Set<Did>(extraDids);
+  const sortPriority = (a: Did, b: Did) => {
     const pa = prioritySet.has(a) ? 1 : 0;
     const pb = prioritySet.has(b) ? 1 : 0;
     if (pa !== pb) return pb - pa;
@@ -308,24 +316,20 @@ async function assembleKinds(
 export async function getNetworkGraphData(): Promise<NetworkGraphData> {
   "use cache: remote";
   cacheLife("hours");
-  cacheTag(tags.explore(), tags.list(TRUSTED_EVALUATORS_URI));
+  cacheTag(tags.networkGraph(), tags.list(TRUSTED_EVALUATORS_URI));
 
-  // Read the trusted-evaluators list directly (not via `"use cache"` helpers)
-  // so we never nest an in-memory `"use cache"` (60s `public` lifetime) inside
-  // `"use cache: remote"` (`hours`), which clamps the cache lifetime and can
-  // stall revalidation in Next.js 16 Cache Components.
-  const trustedDids = await getIndexedList(TRUSTED_EVALUATORS_URI)
-    .then((list) =>
-      list
-        ? [...new Set(list.itemUris.map((uri) => uri.split("/")[2]))].filter(
-            (did): did is string => Boolean(did) && isDid(did),
-          )
-        : [],
-    )
-    .catch((err) => {
-      logError("[network-graph] trusted evaluators lookup failed", err);
-      return [] as string[];
-    });
+  // Read the trusted-evaluators list via `readOrNull` (not `"use cache"` helpers
+  // so we never nest 60s `public` cache inside `"use cache: remote"`, and not
+  // `getIndexedList` so an API outage throws instead of caching `trustedDids: []`).
+  const body = await readOrNull(org.hypercerts.collection.getCollection, {
+    params: { uri: TRUSTED_EVALUATORS_URI as AtUri },
+  });
+  const itemUris = body
+    ? (body.collection.record.items ?? []).flatMap((item) => item.itemIdentifier?.uri ?? [])
+    : [];
+  const trustedDids = [...new Set(itemUris.map((uri) => uri.split("/")[2]))].filter(
+    (did): did is Did => Boolean(did) && isDid(did),
+  );
 
   const { nodes, edges, truncatedKinds } = await assembleKinds(
     INITIAL_GRAPH_KINDS,
@@ -355,7 +359,7 @@ export async function getNetworkGraphKindData(
 ): Promise<NetworkGraphKindSlice> {
   "use cache: remote";
   cacheLife("hours");
-  cacheTag(tags.explore());
+  cacheTag(tags.networkGraph());
 
   const { nodes, edges, truncatedKinds } = await assembleKinds([kind], [], 80);
   return {

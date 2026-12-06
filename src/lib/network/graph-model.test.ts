@@ -41,11 +41,14 @@ const FIXTURE: NetworkGraphData = {
     node("did:plc:bob", "Bob"),
     node("did:plc:isolated", "Isolated"),
     node("did:plc:outside", "Outside"),
+    node("did:plc:untrusted", "Untrusted"),
   ],
   edges: [
     edge("at://1", "did:plc:trust", "did:plc:alice", "endorsement"),
     edge("at://2", "did:plc:alice", "did:plc:trust", "endorsement"),
     edge("at://3", "did:plc:alice", "did:plc:bob", "award"),
+    // Incoming-only edge into a trusted evaluator must NOT make the sender trusted-reachable.
+    edge("at://5", "did:plc:untrusted", "did:plc:trust", "endorsement"),
     // Disconnected component unreachable from Trusted evaluator
     edge("at://4", "did:plc:isolated", "did:plc:outside", "endorsement"),
   ],
@@ -80,14 +83,35 @@ describe("filterNetworkGraph", () => {
     });
   });
 
-  it("includes disconnected components in Everyone scope and computes mutual pair reciprocity", () => {
+  it("includes disconnected and incoming-only accounts in Everyone scope and computes mutual pair reciprocity", () => {
     const everyone = filterNetworkGraph(FIXTURE, {
       scope: "everyone",
       kinds: new Set(["endorsement"]),
     });
-    expect(everyone.nodes).toHaveLength(4);
+    expect(everyone.nodes).toHaveLength(5);
     expect(everyone.stats.mutualPairs).toBe(1);
-    expect(everyone.stats.reciprocityPct).toBe(50);
+    expect(everyone.stats.reciprocityPct).toBe(33);
+  });
+
+  it("caps reciprocity per unique pair even with parallel edges and ignores self-loops in mutual pairs", () => {
+    const parallel: NetworkGraphData = {
+      nodes: [node("did:plc:a", "A"), node("did:plc:b", "B")],
+      edges: [
+        edge("at://p1", "did:plc:a", "did:plc:b", "endorsement"),
+        edge("at://p2", "did:plc:a", "did:plc:b", "award"),
+        edge("at://p3", "did:plc:b", "did:plc:a", "endorsement"),
+        edge("at://self", "did:plc:a", "did:plc:a", "endorsement"),
+      ],
+      trustedDids: [],
+      loadedKinds: ["endorsement", "award"],
+      truncatedKinds: [],
+    };
+    const res = filterNetworkGraph(parallel, {
+      scope: "everyone",
+      kinds: new Set(["endorsement", "award"]),
+    });
+    expect(res.stats.mutualPairs).toBe(1);
+    expect(res.stats.reciprocityPct).toBe(100);
   });
 
   it("filters trusted scope to only networks reachable from selected activeTrustedDids, returning empty when none are checked", () => {
@@ -217,6 +241,31 @@ describe("extractNeighborhood", () => {
     expect(inc?.countsByDegree).toEqual({ 1: 1, 2: 0, 3: 0 });
     expect(inc?.graph.nodes.map((n) => n.did).sort()).toEqual(["did:plc:in1", "did:plc:root"]);
     expect(inc?.graph.edges.map((e) => e.uri)).toEqual(["at://c1"]);
+  });
+
+  it("drops back-edges in directed mode and supports fallbackNode or null when root is absent", () => {
+    const cyclic: NetworkGraphData = {
+      ...CHAIN,
+      edges: [
+        ...CHAIN.edges,
+        // Back-edge from out1 -> root should NOT appear in outgoing-only view.
+        edge("at://back", "did:plc:out1", "did:plc:root", "endorsement"),
+      ],
+    };
+    const base = filterNetworkGraph(cyclic, {
+      scope: "everyone",
+      kinds: new Set(["endorsement", "award"]),
+    });
+    const out = extractNeighborhood(base, "did:plc:root", 2, "outgoing");
+    expect(out?.graph.edges.map((e) => e.uri)).not.toContain("at://back");
+    expect(out?.graph.edges.map((e) => e.uri).sort()).toEqual(["at://c2", "at://c4"]);
+
+    // Missing root returns null without fallbackNode, and a single-node graph with fallbackNode.
+    expect(extractNeighborhood(base, "did:plc:ghost", 1)).toBeNull();
+    const fallback = node("did:plc:ghost", "Ghost");
+    const withFallback = extractNeighborhood(base, "did:plc:ghost", 1, "both", [], fallback);
+    expect(withFallback?.graph.nodes.map((n) => n.did)).toEqual(["did:plc:ghost"]);
+    expect(withFallback?.countsByDegree).toEqual({ 1: 0, 2: 0, 3: 0 });
   });
 
   it("anchors the focused account at the origin and separates degrees into concentric rings", () => {

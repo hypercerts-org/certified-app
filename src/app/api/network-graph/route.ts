@@ -1,22 +1,16 @@
-import { NextResponse } from "next/server";
-import { apiUnavailable, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
+import type { NextRequest } from "next/server";
+import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
 import { getNetworkGraphKindData } from "@/lib/hypercerts/queries";
 
-const ON_DEMAND_KINDS = new Set(["participation"] as const);
-
 /** Loads the optional `participation` badge kind for `/graph`. */
-export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const kind = searchParams.get("kind");
-  if (!kind || !ON_DEMAND_KINDS.has(kind as "participation")) {
-    return NextResponse.json(
-      { error: "InvalidKind", message: "kind must be 'participation'" },
-      { status: 400 },
-    );
+export async function GET(request: NextRequest) {
+  const kind = request.nextUrl.searchParams.get("kind");
+  if (kind !== "participation") {
+    return jsonError("InvalidKind", 400);
   }
   try {
-    const slice = await getNetworkGraphKindData(kind as "participation");
-    return NextResponse.json(slice, { headers: PUBLIC_CACHE_HEADERS });
+    const slice = await getNetworkGraphKindData(kind);
+    return Response.json(slice, { headers: PUBLIC_CACHE_HEADERS });
   } catch (err) {
     return apiUnavailable("api/network-graph", err, { context: { kind } });
   }
