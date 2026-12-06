@@ -40,6 +40,57 @@ const HANDLE_RESOLVE_CAP = 150;
 const HANDLE_BATCH_SIZE = 25;
 const HANDLE_CALL_TIMEOUT_MS = 1_500;
 const HANDLE_BUDGET_MS = 2_500;
+const BSKY_PROFILE_CAP = 50;
+const BSKY_PROFILE_TIMEOUT_MS = 2_500;
+
+type BskyFallbackProfile = {
+  handle: string | null;
+  displayName: string | null;
+  avatarUrl: string | null;
+};
+
+/**
+ * Batch-hydrates display names, handles, and avatars from the public Bluesky AppView
+ * for ATProto accounts that don't yet have an `app.certified.actor.profile` record
+ * (e.g. trusted evaluators whose profile lives on Bluesky). Best-effort with a short
+ * timeout so it never blocks or breaks `/graph`.
+ */
+async function fetchBskyProfiles(dids: string[]): Promise<Map<string, BskyFallbackProfile>> {
+  const out = new Map<string, BskyFallbackProfile>();
+  if (dids.length === 0) return out;
+  await Promise.all(
+    chunks(dids, 25).map(async (batch) => {
+      try {
+        const params = new URLSearchParams();
+        for (const did of batch) params.append("actors", did);
+        const res = await fetch(
+          `https://public.api.bsky.app/xrpc/app.bsky.actor.getProfiles?${params.toString()}`,
+          { signal: AbortSignal.timeout(BSKY_PROFILE_TIMEOUT_MS) },
+        );
+        if (!res.ok) return;
+        const body = (await res.json()) as {
+          profiles?: Array<{
+            did?: string;
+            handle?: string;
+            displayName?: string;
+            avatar?: string;
+          }>;
+        };
+        for (const p of body.profiles ?? []) {
+          if (!p.did) continue;
+          const handle = p.handle && p.handle !== "handle.invalid" ? p.handle.trim() : null;
+          const displayName = p.displayName?.trim() || null;
+          const avatarUrl =
+            typeof p.avatar === "string" && p.avatar.startsWith("https://") ? p.avatar : null;
+          out.set(p.did, { handle, displayName, avatarUrl });
+        }
+      } catch {
+        // Best-effort enrichment only.
+      }
+    }),
+  );
+  return out;
+}
 
 async function resolveOneHandle(did: string): Promise<string | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -193,11 +244,39 @@ async function assembleKinds(
     }
   }
 
+  const prioritySet = new Set(extraDids);
+  const sortPriority = (a: string, b: string) => {
+    const pa = prioritySet.has(a) ? 1 : 0;
+    const pb = prioritySet.has(b) ? 1 : 0;
+    if (pa !== pb) return pb - pa;
+    return (degreeByDid.get(b) ?? 0) - (degreeByDid.get(a) ?? 0);
+  };
+
+  // Enrich accounts without a Certified profile (e.g. Bluesky-native trusted evaluators)
+  // via a single fast public Bluesky batch lookup.
+  const bskyCandidates = [...allDids]
+    .filter((did) => {
+      const base = hydratedByDid.get(did) ?? issuerSeed.get(did);
+      const name = base?.displayName;
+      return !name || name.startsWith("did:");
+    })
+    .sort(sortPriority)
+    .slice(0, BSKY_PROFILE_CAP);
+
+  const bskyByDid = await fetchBskyProfiles(bskyCandidates);
+
   const handleCandidates =
     resolveHandlesCap > 0
       ? [...allDids]
-          .filter((did) => !(hydratedByDid.get(did)?.handle ?? issuerSeed.get(did)?.handle))
-          .sort((a, b) => (degreeByDid.get(b) ?? 0) - (degreeByDid.get(a) ?? 0))
+          .filter(
+            (did) =>
+              !(
+                hydratedByDid.get(did)?.handle ??
+                issuerSeed.get(did)?.handle ??
+                bskyByDid.get(did)?.handle
+              ),
+          )
+          .sort(sortPriority)
           .slice(0, resolveHandlesCap)
       : [];
 
@@ -208,11 +287,16 @@ async function assembleKinds(
 
   const nodes: GraphNode[] = [...allDids].map((did) => {
     const base = hydratedByDid.get(did) ?? issuerSeed.get(did);
+    const bsky = bskyByDid.get(did);
+    const handle = handleByDid.get(did) ?? base?.handle ?? bsky?.handle ?? null;
+    const certName =
+      base?.displayName && !base.displayName.startsWith("did:") ? base.displayName : null;
+    const displayName = certName ?? bsky?.displayName ?? handle ?? did;
     return {
       did,
-      handle: handleByDid.get(did) ?? base?.handle ?? null,
-      displayName: base?.displayName ?? did,
-      avatarUrl: base?.avatarUrl ?? null,
+      handle,
+      displayName,
+      avatarUrl: base?.avatarUrl ?? bsky?.avatarUrl ?? null,
       isOrganization: base?.isOrganization ?? false,
     };
   });

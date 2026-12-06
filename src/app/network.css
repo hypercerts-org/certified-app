@@ -1707,13 +1707,12 @@
 
 .network-trusted-only {
   flex-shrink: 0;
-  opacity: 0;
-  transition: opacity 120ms ease;
+  color: var(--hc-text-muted);
 }
 
-.network-trusted-item:hover .network-trusted-only,
-.network-trusted-item:focus-within .network-trusted-only {
-  opacity: 1;
+.network-trusted-only:hover,
+.network-trusted-only:focus-visible {
+  color: var(--hc-text-ink);
 }
 
 .network-trusted-panel-foot {
@@ -1786,10 +1785,6 @@
   .network-neighbor-row,
   .network-leaderboard-row {
     min-block-size: 2.75rem;
-  }
-
-  .network-trusted-only {
-    opacity: 1;
   }
 
   .network-close-btn,
