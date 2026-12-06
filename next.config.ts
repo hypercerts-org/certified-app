@@ -62,6 +62,7 @@ const nextConfig: NextConfig = {
         permanent: true,
       },
       { source: "/explore/activities", destination: "/explore/projects", permanent: true },
+      { source: "/endorsement-graph", destination: "/graph", permanent: true },
       { source: "/search", destination: "/explore", permanent: true },
       { source: "/connected-apps", destination: "/apps", permanent: true },
       { source: "/profile/:handle", destination: "/:handle", permanent: true },

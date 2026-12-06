@@ -1,7 +1,15 @@
 "use client";
 
 import { Eyebrow } from "@hypercerts-org/ui-react";
-import { Compass, LayoutGrid, type LucideIcon, Newspaper } from "lucide-react";
+import {
+  Compass,
+  HandCoins,
+  LayoutGrid,
+  type LucideIcon,
+  Map as MapIcon,
+  Network,
+  Newspaper,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense, useId } from "react";
@@ -56,6 +64,9 @@ const FEED: readonly Item[] = [
 
 const NETWORK: readonly Item[] = [
   { label: "Explore", icon: Compass, href: "/explore", isActive: under("/explore") },
+  { label: "Graph", icon: Network, href: "/graph", isActive: under("/graph") },
+  { label: "Map", icon: MapIcon, href: "/map", isActive: under("/map") },
+  { label: "Funding", icon: HandCoins, href: "/funding", isActive: under("/funding") },
 ];
 
 const ECOSYSTEM: readonly Item[] = [

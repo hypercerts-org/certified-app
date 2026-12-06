@@ -18,10 +18,13 @@ import {
   ChevronsUpDown,
   Compass,
   FolderOpen,
+  HandCoins,
   LayoutGrid,
   LogIn,
   LogOut,
   type LucideIcon,
+  Map as MapIcon,
+  Network,
   Newspaper,
   Plus,
   X,
@@ -70,6 +73,43 @@ type Destination = {
 const under = (base: string) => (pathname: string) =>
   pathname === base || pathname.startsWith(`${base}/`);
 
+const NETWORK_PAGES: readonly {
+  label: string;
+  description: string;
+  href: string;
+  icon: LucideIcon;
+  isActive: (pathname: string) => boolean;
+}[] = [
+  {
+    label: "Explore",
+    description: "Projects and accounts",
+    href: "/explore",
+    icon: Compass,
+    isActive: under("/explore"),
+  },
+  {
+    label: "Graph",
+    description: "Endorsements and badges",
+    href: "/graph",
+    icon: Network,
+    isActive: under("/graph"),
+  },
+  {
+    label: "Map",
+    description: "Projects and sites worldwide",
+    href: "/map",
+    icon: MapIcon,
+    isActive: under("/map"),
+  },
+  {
+    label: "Funding",
+    description: "Receipts and funding flows",
+    href: "/funding",
+    icon: HandCoins,
+    isActive: under("/funding"),
+  },
+];
+
 const DESTINATIONS: readonly Destination[] = [
   {
     key: "workspace",
@@ -87,10 +127,10 @@ const DESTINATIONS: readonly Destination[] = [
   },
   {
     key: "network",
-    label: "Explore",
+    label: "Network",
     href: "/explore",
     icon: Compass,
-    isActive: under("/explore"),
+    isActive: (pathname) => NETWORK_PAGES.some((page) => page.isActive(pathname)),
   },
   {
     key: "apps",
@@ -100,6 +140,88 @@ const DESTINATIONS: readonly Destination[] = [
     isActive: under("/apps"),
   },
 ];
+
+function NetworkMenuList({
+  pathname,
+  onNavigate,
+}: {
+  pathname: string | null;
+  onNavigate: () => void;
+}) {
+  return (
+    <ul className="menu-list">
+      {NETWORK_PAGES.map((page) => {
+        const active = pathname !== null && page.isActive(pathname);
+        return (
+          <li key={page.href}>
+            <Link
+              prefetch
+              href={page.href}
+              className="menu-row"
+              aria-current={active ? "page" : undefined}
+              onClick={onNavigate}
+            >
+              <page.icon size={16} strokeWidth={active ? 2 : 1.5} aria-hidden />
+              <span className="menu-row-text">
+                <span>{page.label}</span>
+                <Text as="span" size="body-sm" tone="muted">
+                  {page.description}
+                </Text>
+              </span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function NetworkDestinationMenu({
+  destination,
+  variant,
+  pathname,
+}: {
+  destination: Destination;
+  variant: Variant;
+  pathname: string | null;
+}) {
+  const [open, setOpen] = useState(false);
+  const active = pathname !== null && destination.isActive(pathname);
+
+  if (variant === "bottom") {
+    return (
+      <>
+        <button
+          type="button"
+          className="bottom-nav-item"
+          aria-current={active ? "page" : undefined}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen(true)}
+        >
+          <destination.icon size={22} strokeWidth={1.5} aria-hidden />
+          {destination.label}
+        </button>
+        <BottomSheet open={open} onClose={() => setOpen(false)} title="Network">
+          <NetworkMenuList pathname={pathname} onNavigate={() => setOpen(false)} />
+        </BottomSheet>
+      </>
+    );
+  }
+
+  return (
+    <Popover kind="navigation" open={open} onOpenChange={setOpen}>
+      <PopoverTrigger className="nav-link" aria-current={active ? "page" : undefined}>
+        <destination.icon size={18} strokeWidth={1.5} aria-hidden />
+        {destination.label}
+        <ChevronDown size={14} aria-hidden />
+      </PopoverTrigger>
+      <PopoverContent label="Network" align="start" className="menu-panel">
+        <NetworkMenuList pathname={pathname} onNavigate={() => setOpen(false)} />
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 function useDecodedPathname() {
   return safeDecodePathname(usePathname());
@@ -116,19 +238,28 @@ function DestinationLinks({
   variant: Variant;
   pathname: string | null;
 }) {
-  return items.map((destination) => (
-    <Link
-      prefetch
-      key={destination.key}
-      href={destination.href}
-      className={variant === "top" ? "nav-link" : "bottom-nav-item"}
-      aria-current={pathname !== null && destination.isActive(pathname) ? "page" : undefined}
-    >
-      <destination.icon size={variant === "top" ? 18 : 22} strokeWidth={1.5} aria-hidden />
-      {destination.label}
-      <LinkPending />
-    </Link>
-  ));
+  return items.map((destination) =>
+    destination.key === "network" ? (
+      <NetworkDestinationMenu
+        key={destination.key}
+        destination={destination}
+        variant={variant}
+        pathname={pathname}
+      />
+    ) : (
+      <Link
+        prefetch
+        key={destination.key}
+        href={destination.href}
+        className={variant === "top" ? "nav-link" : "bottom-nav-item"}
+        aria-current={pathname !== null && destination.isActive(pathname) ? "page" : undefined}
+      >
+        <destination.icon size={variant === "top" ? 18 : 22} strokeWidth={1.5} aria-hidden />
+        {destination.label}
+        <LinkPending />
+      </Link>
+    ),
+  );
 }
 
 function DestinationLinksHere(props: { items: readonly Destination[]; variant: Variant }) {
