@@ -90,21 +90,67 @@ export function OverviewDossier({
   );
 }
 
-export function WorkspaceOverviewMain({
+export function WorkspaceOverviewStats({
   did,
   hasGroups,
   figuresByScope,
+}: {
+  did: string;
+  hasGroups: boolean;
+  figuresByScope: Record<WorkspaceTrailScope, OverviewFigure[]>;
+}) {
+  const [scope, setScope] = useWorkspaceScope(did);
+  const statsHeadingId = useId();
+  const activeScope: WorkspaceTrailScope = hasGroups ? scope : "personal";
+
+  return (
+    <div className="overview-top-group">
+      {hasGroups && (
+        <div className="overview-scope-bar">
+          {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
+          <div className="work-filter-switch" role="group" aria-label="Filter overview by account">
+            {SCOPE_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={scope === option.value}
+                className="work-filter-option"
+                onClick={() => setScope(option.value)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <section className="overview-section" aria-labelledby={statsHeadingId}>
+        <div className="overview-section-head">
+          <Heading id={statsHeadingId} level={2} size="heading">
+            At a glance
+          </Heading>
+        </div>
+        <OverviewDossier
+          figures={figuresByScope[activeScope]}
+          stamp={hasGroups ? SCOPE_STAMPS[activeScope] : undefined}
+        />
+      </section>
+    </div>
+  );
+}
+
+export function WorkspaceOverviewTrail({
+  did,
+  hasGroups,
   initialScope,
   initialTrail,
 }: {
   did: string;
   hasGroups: boolean;
-  figuresByScope: Record<WorkspaceTrailScope, OverviewFigure[]>;
   initialScope: WorkspaceTrailScope;
   initialTrail: Page<WorkspaceTrailItem>;
 }) {
-  const [scope, setScope] = useWorkspaceScope(did);
-  const statsHeadingId = useId();
+  const [scope] = useWorkspaceScope(did);
   const trailHeadingId = useId();
 
   const activeScope: WorkspaceTrailScope = hasGroups ? scope : "personal";
@@ -116,74 +162,35 @@ export function WorkspaceOverviewMain({
   const activeTrail = needsFetch ? scopedTrail.data : initialTrail;
 
   return (
-    <>
-      <div className="overview-top-group">
-        {hasGroups && (
-          <div className="overview-scope-bar">
-            {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
-            <div
-              className="work-filter-switch"
-              role="group"
-              aria-label="Filter overview by account"
-            >
-              {SCOPE_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={scope === option.value}
-                  className="work-filter-option"
-                  onClick={() => setScope(option.value)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <section className="overview-section" aria-labelledby={statsHeadingId}>
-          <div className="overview-section-head">
-            <Heading id={statsHeadingId} level={2} size="heading">
-              At a glance
-            </Heading>
-          </div>
-          <OverviewDossier
-            figures={figuresByScope[activeScope]}
-            stamp={hasGroups ? SCOPE_STAMPS[activeScope] : undefined}
-          />
-        </section>
-      </div>
-
-      <section className="overview-section" aria-labelledby={trailHeadingId}>
-        <div className="overview-section-head">
-          <div>
-            <Heading id={trailHeadingId} level={2} size="heading">
-              Recent activity
-            </Heading>
-            <Text size="body-sm" tone="muted">
-              {TRAIL_DESCRIPTIONS[activeScope]}
-            </Text>
-          </div>
+    <section className="overview-section" aria-labelledby={trailHeadingId}>
+      <div className="overview-section-head">
+        <div>
+          <Heading id={trailHeadingId} level={2} size="heading">
+            Recent activity
+          </Heading>
+          <Text size="body-sm" tone="muted">
+            {TRAIL_DESCRIPTIONS[activeScope]}
+          </Text>
         </div>
-        {needsFetch && scopedTrail.isPending ? (
-          <WorkspaceTrailSkeleton />
-        ) : needsFetch && scopedTrail.isError ? (
-          <Banner tone="danger">
-            Couldn&apos;t load this activity view right now.{" "}
-            <Button variant="ghost" size="sm" onClick={() => void scopedTrail.refetch()}>
-              Try again
-            </Button>
-          </Banner>
-        ) : activeTrail ? (
-          <WorkspaceTrail
-            key={activeScope}
-            did={did}
-            initial={activeTrail}
-            includeGroups={activeScope !== "personal"}
-            scope={activeScope}
-          />
-        ) : null}
-      </section>
-    </>
+      </div>
+      {needsFetch && scopedTrail.isPending ? (
+        <WorkspaceTrailSkeleton />
+      ) : needsFetch && scopedTrail.isError ? (
+        <Banner tone="danger">
+          Couldn&apos;t load this activity view right now.{" "}
+          <Button variant="ghost" size="sm" onClick={() => void scopedTrail.refetch()}>
+            Try again
+          </Button>
+        </Banner>
+      ) : activeTrail ? (
+        <WorkspaceTrail
+          key={activeScope}
+          did={did}
+          initial={activeTrail}
+          includeGroups={activeScope !== "personal"}
+          scope={activeScope}
+        />
+      ) : null}
+    </section>
   );
 }

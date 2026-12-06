@@ -34,16 +34,17 @@ import { WorkspaceTitle } from "@/components/workspace-nav";
 import {
   OverviewDossier,
   type OverviewFigure,
-  WorkspaceOverviewMain,
+  WorkspaceOverviewStats,
+  WorkspaceOverviewTrail,
 } from "@/components/workspace-overview-main";
 import { WorkspaceTrail, WorkspaceTrailSkeleton } from "@/components/workspace-trail";
 import { SessionUnavailableError } from "@/lib/auth/dal";
 import {
   countPendingBadgeDefsDelta,
   countPendingProjectsDelta,
-  hasPendingEntries,
   mergePendingEndorsementCounts,
   mergePendingFollowCounts,
+  readPendingStatsSnapshot,
 } from "@/lib/hypercerts/pending-writes";
 import {
   type Count,
@@ -53,7 +54,7 @@ import {
   getEndorsements,
   getFollowCounts,
   getIssuedBadges,
-  getRecordCounts,
+  getProjectCount,
   getWorkspaceTrail,
   getYourBadgeCount,
   listEndorsements,
@@ -84,9 +85,26 @@ export function WorkspaceOverview({
       <div className="overview">
         <div className="overview-main">
           {own ? (
-            <Suspense fallback={<OverviewMainSkeleton />}>
-              <PersonalOverviewMain did={did} />
-            </Suspense>
+            <>
+              <Suspense
+                fallback={
+                  <Section title="At a glance">
+                    <StatsGridSkeleton />
+                  </Section>
+                }
+              >
+                <PersonalOverviewStats did={did} />
+              </Suspense>
+              <Suspense
+                fallback={
+                  <Section title="Recent activity">
+                    <WorkspaceTrailSkeleton />
+                  </Section>
+                }
+              >
+                <PersonalOverviewTrail did={did} />
+              </Suspense>
+            </>
           ) : (
             <>
               <Section title="At a glance">
@@ -211,19 +229,6 @@ export function OrganizationsSkeleton() {
   );
 }
 
-function OverviewMainSkeleton() {
-  return (
-    <>
-      <Section title="At a glance">
-        <StatsGridSkeleton />
-      </Section>
-      <Section title="Recent activity">
-        <WorkspaceTrailSkeleton />
-      </Section>
-    </>
-  );
-}
-
 /** The whole overview, while the page works out whose workspace it is. */
 export function OverviewSkeleton() {
   return (
@@ -293,45 +298,40 @@ function sumRawStats(rows: readonly AccountRawStats[]): AccountRawStats {
 }
 
 async function loadAccountStats(did: string): Promise<AccountRawStats> {
-  const [
-    records,
-    endorsements,
-    follows,
-    badgesReceived,
-    badgesCreated,
-    hasPendingProjects,
-    hasPendingBadgeDefs,
-    hasPendingBadgeResponses,
-    hasPendingEndorsementsGiven,
-    hasPendingFollows,
-  ] = await Promise.all([
-    getRecordCounts(did),
-    getEndorsements(did),
-    getFollowCounts(did),
-    getAcceptedBadgeCount(did),
-    getYourBadgeCount(did),
-    hasPendingEntries("projects", did),
-    hasPendingEntries("badgeDefs", did),
-    hasPendingEntries("badgeResponses", did),
-    hasPendingEntries("endorsementsGiven", did),
-    hasPendingEntries("follows", did),
-  ]);
-  const hasPendingEndorsements = hasPendingBadgeResponses || hasPendingEndorsementsGiven;
+  const [projects, endorsements, follows, badgesReceived, badgesCreated, pending] =
+    await Promise.all([
+      getProjectCount(did),
+      getEndorsements(did),
+      getFollowCounts(did),
+      getAcceptedBadgeCount(did),
+      getYourBadgeCount(did),
+      readPendingStatsSnapshot(did),
+    ]);
+  const hasPendingEndorsements =
+    pending.badgeResponses.size > 0 || pending.endorsementsGiven.size > 0;
 
   const [projectsDelta, badgeDefsDelta, mergedEndorsements, mergedFollows] = await Promise.all([
-    hasPendingProjects
+    pending.projects.size > 0
       ? listProjectsPage({ author: did, limit: 100 }).then((page) =>
-          countPendingProjectsDelta(did, new Set(page.items.map((item) => item.uri))),
+          countPendingProjectsDelta(
+            did,
+            new Set(page.items.map((item) => item.uri)),
+            pending.projects,
+          ),
         )
       : Promise.resolve(0),
-    hasPendingBadgeDefs
+    pending.badgeDefs.size > 0
       ? getIssuedBadges(did).then(({ badges }) =>
-          countPendingBadgeDefsDelta(did, new Set(badges.map((badge) => badge.uri))),
+          countPendingBadgeDefsDelta(
+            did,
+            new Set(badges.map((badge) => badge.uri)),
+            pending.badgeDefs,
+          ),
         )
       : Promise.resolve(0),
     hasPendingEndorsements
       ? listEndorsements(did, "received", true).then((received) =>
-          mergePendingEndorsementCounts(did, endorsements, received.rows),
+          mergePendingEndorsementCounts(did, endorsements, received.rows, undefined, pending),
         )
       : Promise.resolve({
           receivedCount: endorsements.receivedCount,
@@ -339,7 +339,7 @@ async function loadAccountStats(did: string): Promise<AccountRawStats> {
           given: endorsements.given,
           hasPending: false,
         }),
-    hasPendingFollows
+    pending.follows.size > 0
       ? Promise.all([listFollows(did, "following"), listProjectsFollowed(did)]).then(
           ([followingAccounts, followingProjects]) =>
             mergePendingFollowCounts(
@@ -347,6 +347,7 @@ async function loadAccountStats(did: string): Promise<AccountRawStats> {
               follows,
               new Set(followingAccounts.items.map((row) => row.actor.did)),
               new Set(followingProjects.items.map((row) => row.project.uri)),
+              pending.follows,
             ),
         )
       : Promise.resolve({ counts: follows, hasPending: false }),
@@ -354,8 +355,8 @@ async function loadAccountStats(did: string): Promise<AccountRawStats> {
 
   return {
     projects: {
-      ...records.projects,
-      value: Math.max(0, records.projects.value + projectsDelta),
+      ...projects,
+      value: Math.max(0, projects.value + projectsDelta),
     },
     badges: Math.max(0, badgesReceived + badgesCreated + badgeDefsDelta),
     endorsementsReceived: mergedEndorsements.receivedCount,
@@ -407,12 +408,12 @@ async function TrailSection({ did }: { did: string }) {
   return <WorkspaceTrail did={did} initial={initial} />;
 }
 
-async function PersonalOverviewMain({ did }: { did: string }) {
-  let groupDids: string[] = [];
+/** Reads the user's organization DIDs via request-cached `getMemberships()`. */
+async function loadOverviewGroupDids(did: string): Promise<string[]> {
   try {
     const memberships = await getMemberships();
     if (Array.isArray(memberships)) {
-      groupDids = [...new Set(memberships.map((m) => m.groupDid).filter((g) => g !== did))];
+      return [...new Set(memberships.map((m) => m.groupDid).filter((g) => g !== did))];
     }
   } catch (err) {
     unstable_rethrow(err);
@@ -420,14 +421,14 @@ async function PersonalOverviewMain({ did }: { did: string }) {
       logError("[workspace/overview] membership lookup failed", err, { did });
     }
   }
+  return [];
+}
 
-  const initialScope = groupDids.length > 0 ? ("all" as const) : ("personal" as const);
-  const [personalStats, groupStats, initialTrail] = await Promise.all([
+async function PersonalOverviewStats({ did }: { did: string }) {
+  const groupDids = await loadOverviewGroupDids(did);
+  const [personalStats, groupStats] = await Promise.all([
     loadAccountStats(did),
     Promise.all(groupDids.map(loadAccountStats)),
-    groupDids.length > 0
-      ? getCombinedWorkspaceTrail(did, groupDids, undefined, "all")
-      : getWorkspaceTrail(did),
   ]);
 
   const combinedGroupsStats = sumRawStats(groupStats);
@@ -443,7 +444,7 @@ async function PersonalOverviewMain({ did }: { did: string }) {
         );
 
   return (
-    <WorkspaceOverviewMain
+    <WorkspaceOverviewStats
       did={did}
       hasGroups={groupDids.length > 0}
       figuresByScope={{
@@ -451,6 +452,22 @@ async function PersonalOverviewMain({ did }: { did: string }) {
         groups: groupFigures,
         personal: toOverviewFigures(did, personalStats),
       }}
+    />
+  );
+}
+
+async function PersonalOverviewTrail({ did }: { did: string }) {
+  const groupDids = await loadOverviewGroupDids(did);
+  const initialScope = groupDids.length > 0 ? ("all" as const) : ("personal" as const);
+  const initialTrail =
+    groupDids.length > 0
+      ? await getCombinedWorkspaceTrail(did, groupDids, undefined, "all")
+      : await getWorkspaceTrail(did);
+
+  return (
+    <WorkspaceOverviewTrail
+      did={did}
+      hasGroups={groupDids.length > 0}
       initialScope={initialScope}
       initialTrail={initialTrail}
     />

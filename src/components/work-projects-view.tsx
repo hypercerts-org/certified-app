@@ -6,7 +6,7 @@
 // alphabetical), and Map (MapLibre + OpenFreeMap + Esri Satellite), with the
 // synced All / My groups / Only mine filter on personal workspaces.
 
-import { Card, Heading, Text } from "@hypercerts-org/ui-react";
+import { Card, Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
 import {
   ArrowDown,
   ArrowUp,
@@ -16,16 +16,32 @@ import {
   List,
   Map as MapIcon,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
 import { OwnerPill } from "@/components/owner-pill";
 import { ProjectCoverFallback } from "@/components/project-cover-fallback";
-import { ProjectsMap } from "@/components/projects-map";
 import type { ProjectRole, WorkOwner, WorkspaceTrailScope } from "@/lib/hypercerts/queries";
 import type { ProjectCard } from "@/lib/hypercerts/views";
 import { projectHref } from "@/lib/routes";
 import { useWorkspaceScope } from "@/lib/workspace-scope";
+
+const ProjectsMap = dynamic(
+  () => import("@/components/projects-map").then((mod) => mod.ProjectsMap),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="projects-map-wrap">
+        <Card variant="panel" className="projects-map-card">
+          <div className="projects-map-stage">
+            <Skeleton variant="box" className="location-map-skeleton" />
+          </div>
+        </Card>
+      </div>
+    ),
+  },
+);
 
 export type ProjectLane = {
   project: ProjectCard;
