@@ -23,16 +23,16 @@ import {
 
 const KIND_VAR: Record<GraphBadgeKind, string> = {
   endorsement: "--accent-indigo",
-  award: "--accent-mineral",
+  award: "--accent-ochre",
   recognition: "--accent-pine",
-  participation: "--hc-text-muted",
+  participation: "--accent-terracotta",
 };
 
 const KIND_FALLBACK: Record<GraphBadgeKind, string> = {
   endorsement: "#4f5fc2",
-  award: "#0f6e74",
+  award: "#b57717",
   recognition: "#0f7a5c",
-  participation: "#686762",
+  participation: "#c74b2b",
 };
 
 function readCssColor(el: HTMLElement, varName: string, fallback: string): string {
@@ -320,6 +320,7 @@ export function GraphCanvas({
       const mutedColor = readCssColor(stage, "--hc-text-muted", "#686762");
       const lineColor = readCssColor(stage, "--hc-line-hairline", "#e4e2da");
       const focusColor = readCssColor(stage, "--hc-focus-ring", "#0f6e74");
+      const trustedColor = readCssColor(stage, "--accent-mineral", "#0f6e74");
       const bodyFont = readCssColor(
         stage,
         "--hc-font-body",
@@ -568,7 +569,7 @@ export function GraphCanvas({
           );
           ctx.restore();
         } else {
-          ctx.fillStyle = metric?.trusted ? kindColors.award : kindColors.endorsement;
+          ctx.fillStyle = metric?.trusted ? trustedColor : kindColors.endorsement;
           ctx.globalAlpha = dimmed ? 0.12 : 0.18;
           ctx.fill();
           ctx.globalAlpha = dimmed ? 0.24 : 1;
@@ -596,7 +597,7 @@ export function GraphCanvas({
           isFocusRoot || isSelected || isHovered
             ? focusColor
             : metric?.trusted
-              ? kindColors.award
+              ? trustedColor
               : lineColor;
         ctx.lineWidth =
           (isFocusRoot || isSelected || isHovered ? 3 : metric?.trusted ? 2.2 : 1.2) / k;

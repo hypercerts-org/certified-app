@@ -245,7 +245,7 @@
   border: 0;
   border-radius: 0;
   background: transparent;
-  border-block-start: 2px dashed var(--hc-text-muted);
+  border-block-start: 2px dashed var(--accent-terracotta, #c74b2b);
 }
 
 .network-kind-chip {
@@ -313,11 +313,6 @@
 .network-kind-chip[aria-pressed="true"] .network-swatch,
 .network-filter-chip[aria-pressed="true"] .network-swatch {
   opacity: 1;
-}
-
-.network-kind-chip[aria-pressed="true"] .network-swatch-dashed,
-.network-filter-chip[aria-pressed="true"] .network-swatch-dashed {
-  border-block-start-color: var(--hc-text-ink);
 }
 
 .network-explorer .network-slim-banner {

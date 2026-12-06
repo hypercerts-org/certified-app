@@ -21,7 +21,6 @@ import {
 import {
   ArrowRight,
   ArrowUpRight,
-  Check,
   ChevronDown,
   Focus,
   Loader2,
@@ -63,12 +62,12 @@ const KIND_META: Record<
     singular: "Endorsement",
     toneClass: "network-swatch-indigo",
   },
-  award: { label: "Awards", singular: "Award", toneClass: "network-swatch-mineral" },
+  award: { label: "Awards", singular: "Award", toneClass: "network-swatch-ochre" },
   recognition: { label: "Recognitions", singular: "Recognition", toneClass: "network-swatch-pine" },
   participation: {
     label: "Participation",
     singular: "Participation",
-    toneClass: "network-swatch-muted",
+    toneClass: "network-swatch-terracotta",
     dashed: true,
   },
 };
@@ -859,9 +858,6 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                   {meta.label}
                   {loaded ? ` (${formatCount(kindCounts[kind])})` : ""}
                 </span>
-                {active && !loading && (
-                  <Check size={13} strokeWidth={2.5} className="network-chip-check" aria-hidden />
-                )}
               </button>
             );
           })}
