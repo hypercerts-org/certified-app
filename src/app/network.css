@@ -763,6 +763,473 @@
   border-block-start: var(--divider);
 }
 
+/* Funding Treemap */
+.network-explorer .network-treemap-card {
+  padding: var(--space-2);
+}
+
+.network-treemap {
+  position: relative;
+  inline-size: 100%;
+  block-size: clamp(24rem, 58vh, 38rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: calc(var(--hc-radius-card) - 4px);
+  overflow: hidden;
+  background: var(--hc-fill-subtle);
+}
+
+.network-treemap-cell {
+  position: absolute;
+}
+
+.network-treemap-tile {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: 0.65rem;
+  border: 2px solid var(--hc-surface-panel);
+  background: color-mix(in srgb, var(--accent-terracotta, #b4532a) 18%, var(--hc-surface-panel));
+  color: var(--hc-text-on-media);
+  text-align: start;
+  overflow: hidden;
+  cursor: pointer;
+  transition: filter 140ms ease;
+}
+
+.network-treemap-tile:hover {
+  filter: brightness(1.06);
+}
+
+.network-treemap-tile[data-selected="true"] {
+  outline: 2px solid var(--hc-focus-ring);
+  outline-offset: -3px;
+  z-index: 2;
+}
+
+.network-treemap-bg {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.network-treemap-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    rgb(18 18 16 / 0.82) 0%,
+    rgb(18 18 16 / 0.34) 55%,
+    rgb(18 18 16 / 0.14) 100%
+  );
+}
+
+.network-treemap-label {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.network-treemap-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.network-treemap-amount {
+  font-family: var(--hc-font-mono);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.92;
+}
+
+/* Funding Sparkline */
+.network-sparkline {
+  inline-size: 100%;
+  block-size: 2.75rem;
+}
+
+.network-sparkline-area {
+  fill: color-mix(in srgb, var(--accent-terracotta, #b4532a) 18%, transparent);
+}
+
+.network-sparkline-line {
+  fill: none;
+  stroke: var(--accent-terracotta, #b4532a);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Funding 2-column leaderboards */
+.network-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+@media (width < 52rem) {
+  .network-two-col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.network-rank-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.network-rank-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0.55rem 0.25rem;
+  border-bottom: 1px solid var(--hc-line-hairline);
+}
+
+.network-rank-row:last-child {
+  border-bottom: 0;
+}
+
+.network-rank-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.network-rank-copy {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.network-rank-link,
+.network-rank-name {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--hc-text-ink);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.network-rank-link:hover {
+  text-decoration: underline;
+}
+
+.network-rank-meta {
+  font-size: 0.78rem;
+  color: var(--hc-text-muted);
+}
+
+.network-rank-amount-btn {
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--hc-line-hairline);
+  border-radius: var(--hc-radius-control);
+  background: transparent;
+  font-family: var(--hc-font-mono);
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--hc-text-ink);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.network-rank-amount-btn:hover {
+  border-color: var(--hc-text-ink);
+  background: var(--hc-fill-subtle);
+}
+
+/* Sankey & Timeline cards */
+.network-chart-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.network-chart-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.network-sankey-wrap,
+.network-timeline-wrap {
+  inline-size: 100%;
+  overflow-x: auto;
+}
+
+.network-sankey-svg {
+  display: block;
+  inline-size: 100%;
+  min-inline-size: 40rem;
+  block-size: auto;
+}
+
+.network-sankey-col-label {
+  font-family: var(--hc-font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  fill: var(--hc-text-muted);
+}
+
+.network-sankey-link {
+  fill: none;
+  stroke: var(--accent-terracotta, #b4532a);
+  stroke-opacity: 0.22;
+  transition: stroke-opacity 140ms ease;
+}
+
+.network-sankey-link[data-highlighted="true"] {
+  stroke-opacity: 0.65;
+}
+
+.network-sankey-link[data-dimmed="true"] {
+  stroke-opacity: 0.06;
+}
+
+.network-sankey-node {
+  cursor: pointer;
+}
+
+.network-sankey-node[data-col="0"] .network-sankey-rect {
+  fill: var(--accent-ochre, #b07b28);
+}
+
+.network-sankey-node[data-col="1"] .network-sankey-rect {
+  fill: var(--accent-mineral, #0f6e74);
+}
+
+.network-sankey-node[data-col="2"] .network-sankey-rect {
+  fill: var(--accent-terracotta, #b4532a);
+}
+
+.network-sankey-label {
+  font-size: 11.5px;
+  fill: var(--hc-text-ink);
+}
+
+.network-timeline-readout {
+  min-block-size: 1.5rem;
+  margin-block-end: var(--space-2);
+  font-size: 0.85rem;
+  color: var(--hc-text-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.network-timeline-svg {
+  display: block;
+  inline-size: 100%;
+  min-inline-size: 32rem;
+  block-size: auto;
+}
+
+.network-chart-grid {
+  stroke: var(--hc-line-hairline);
+  stroke-dasharray: 3 3;
+}
+
+.network-chart-axis {
+  font-family: var(--hc-font-mono);
+  font-size: 10.5px;
+  fill: var(--hc-text-muted);
+}
+
+.network-timeline-bar {
+  fill: color-mix(in srgb, var(--accent-terracotta, #b4532a) 68%, transparent);
+  cursor: pointer;
+  transition: fill 120ms ease;
+}
+
+.network-timeline-bar[data-hovered="true"] {
+  fill: var(--accent-terracotta, #b4532a);
+}
+
+.network-timeline-cum-line {
+  fill: none;
+  stroke: var(--accent-mineral, #0f6e74);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+/* Receipts Ledger */
+.network-explorer .network-ledger-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.network-ledger-scroll {
+  overflow-x: auto;
+}
+
+.network-ledger-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.network-ledger-table th {
+  padding: 0.7rem 0.9rem;
+  border-bottom: 1px solid var(--hc-line-hairline);
+  text-align: start;
+  font-family: var(--hc-font-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--hc-text-muted);
+  white-space: nowrap;
+}
+
+.network-ledger-row {
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.network-ledger-row:hover {
+  background: var(--hc-fill-subtle);
+}
+
+.network-ledger-table td {
+  padding: 0.68rem 0.9rem;
+  border-bottom: 1px solid var(--hc-line-hairline);
+  vertical-align: middle;
+}
+
+.network-ledger-date {
+  font-family: var(--hc-font-mono);
+  font-size: 0.8rem;
+  color: var(--hc-text-muted);
+  white-space: nowrap;
+}
+
+.network-ledger-amount {
+  font-family: var(--hc-font-mono);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.network-ledger-target {
+  font-weight: 500;
+}
+
+.network-ledger-sub {
+  color: var(--hc-text-muted);
+  font-size: 0.82rem;
+}
+
+.network-provenance-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.5rem;
+  border-radius: var(--hc-radius-chip, 9999px);
+  font-size: 0.75rem;
+  font-weight: 500;
+  background: var(--hc-fill-subtle);
+  color: var(--hc-text-ink);
+  white-space: nowrap;
+}
+
+.network-provenance-tag[data-kind="platform"] {
+  background: color-mix(in srgb, var(--accent-terracotta, #b4532a) 12%, transparent);
+  color: var(--accent-terracotta, #b4532a);
+}
+
+.network-provenance-tag[data-kind="funder"] {
+  background: color-mix(in srgb, var(--accent-mineral, #0f6e74) 12%, transparent);
+  color: var(--accent-mineral, #0f6e74);
+}
+
+.network-provenance-tag[data-kind="recipient"] {
+  background: color-mix(in srgb, var(--accent-pine, #2e6f56) 12%, transparent);
+  color: var(--accent-pine, #2e6f56);
+}
+
+.network-ledger-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+/* Receipt detail dialog */
+.network-receipt-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.network-receipt-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.network-receipt-amount {
+  font-size: 1.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--hc-text-ink);
+}
+
+.network-receipt-fields {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.network-receipt-fields > div {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: baseline;
+}
+
+.network-receipt-fields dt {
+  font-size: 0.8rem;
+  color: var(--hc-text-muted);
+}
+
+.network-receipt-fields dd {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--hc-text-ink);
+  overflow-wrap: anywhere;
+}
+
+.network-tx-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-family: var(--hc-font-mono);
+  font-size: 0.82rem;
+}
+
 .inline-icon {
   display: inline-block;
   vertical-align: -0.12em;

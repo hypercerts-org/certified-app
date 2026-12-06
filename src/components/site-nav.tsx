@@ -18,6 +18,7 @@ import {
   ChevronsUpDown,
   Compass,
   FolderOpen,
+  HandCoins,
   LayoutGrid,
   LogIn,
   LogOut,
@@ -91,6 +92,13 @@ const NETWORK_PAGES: readonly {
     href: "/graph",
     icon: Network,
     isActive: under("/graph"),
+  },
+  {
+    label: "Funding",
+    description: "Receipts and funding flows",
+    href: "/funding",
+    icon: HandCoins,
+    isActive: under("/funding"),
   },
 ];
 

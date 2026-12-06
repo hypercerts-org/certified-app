@@ -69,6 +69,7 @@ export {
   listLists,
 } from "./lists";
 export { getPlace, listSavedPlaces, type SavedPlace } from "./locations";
+export { getNetworkFundingData } from "./network-funding";
 export {
   getNetworkGraphData,
   getNetworkGraphKindData,
