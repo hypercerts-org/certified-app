@@ -824,9 +824,9 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
           </div>
         </div>
 
-        {/* Edge-kind filter chips */}
+        {/* Edge-kind filter chips (shares Tier-2 .feed-kind-bar pattern with /feed) */}
         {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks flex wrap chip bar layout in WebKit */}
-        <div className="network-chip-bar" role="group" aria-label="Connection types">
+        <div className="feed-kind-bar network-kind-bar" role="group" aria-label="Connection types">
           {GRAPH_BADGE_KINDS.map((kind) => {
             const active = kinds.has(kind);
             const isLastActive = active && kinds.size <= 1;
@@ -837,7 +837,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
               <button
                 key={kind}
                 type="button"
-                className="network-filter-chip"
+                className="feed-kind-chip network-kind-chip"
                 aria-pressed={active}
                 aria-disabled={isLastActive || undefined}
                 title={
