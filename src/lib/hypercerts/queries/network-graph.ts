@@ -1,7 +1,6 @@
 // Cached network-wide trust & recognition graph assembly for /graph.
 // Loads endorsement, award, and recognition upfront (fast, 100% complete),
-// while high-volume kinds (participation, certification) can be loaded on
-// demand via getNetworkGraphKindData() when toggled on.
+// while participation can be loaded on demand via getNetworkGraphKindData().
 import "server-only";
 
 import { app } from "@hypercerts-org/api";
@@ -28,14 +27,12 @@ const INITIAL_GRAPH_KINDS: readonly GraphBadgeKind[] = ["endorsement", "award", 
 /**
  * Per-kind page ceilings (100 awards per page):
  * - Endorsements get a 20,000-record cap so 100% of endorsements are always loaded.
- * - High-volume certifications are capped at 2,500 so on-demand loads stay fast.
  */
 const MAX_PAGES_BY_KIND: Record<GraphBadgeKind, number> = {
   endorsement: 200,
   award: 50,
   recognition: 50,
   participation: 30,
-  certification: 25,
 };
 
 /** Resolve verified `@handle`s via DID docs for top hubs within a bounded time budget. */
@@ -268,9 +265,9 @@ export type NetworkGraphKindSlice = {
   truncated: boolean;
 };
 
-/** On-demand cached loader for high-volume badge kinds (`participation`, `certification`). */
+/** On-demand cached loader for `participation` badges. */
 export async function getNetworkGraphKindData(
-  kind: "participation" | "certification",
+  kind: "participation",
 ): Promise<NetworkGraphKindSlice> {
   "use cache: remote";
   cacheLife("hours");

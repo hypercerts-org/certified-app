@@ -44,7 +44,6 @@ const KIND_META: Record<GraphBadgeKind, { label: string; toneClass: string; dash
   endorsement: { label: "Endorsements", toneClass: "network-swatch-indigo" },
   award: { label: "Awards", toneClass: "network-swatch-mineral" },
   recognition: { label: "Recognitions", toneClass: "network-swatch-pine" },
-  certification: { label: "Certifications", toneClass: "network-swatch-ochre" },
   participation: { label: "Participation", toneClass: "network-swatch-muted", dashed: true },
 };
 
@@ -156,7 +155,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   }, [fullscreen]);
 
   const ensureKindLoaded = useCallback((kind: GraphBadgeKind) => {
-    if (kind !== "participation" && kind !== "certification") return;
+    if (kind !== "participation") return;
     if (inFlightRef.current.has(kind)) return;
     inFlightRef.current.add(kind);
     setLoadingKinds((prev) => new Set([...prev, kind]));
@@ -219,14 +218,12 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     }
   }, [kinds, data.loadedKinds, ensureKindLoaded]);
 
-  // Quietly warm up participation & certification in the background right after
-  // initial render so toggling them on later is instant.
+  // Quietly warm up participation in the background right after initial render
+  // so toggling it on later is instant.
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      for (const kind of ["participation", "certification"] as const) {
-        if (!initialData.loadedKinds.includes(kind)) {
-          ensureKindLoaded(kind);
-        }
+      if (!initialData.loadedKinds.includes("participation")) {
+        ensureKindLoaded("participation");
       }
     }, 250);
     return () => window.clearTimeout(timer);

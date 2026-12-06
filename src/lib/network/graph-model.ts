@@ -2,13 +2,7 @@
 // for the Network Graph (/graph). Kept framework-free so both server/client and
 // unit tests share the exact same trust & ranking rules.
 
-export const GRAPH_BADGE_KINDS = [
-  "endorsement",
-  "award",
-  "recognition",
-  "certification",
-  "participation",
-] as const;
+export const GRAPH_BADGE_KINDS = ["endorsement", "award", "recognition", "participation"] as const;
 
 export type GraphBadgeKind = (typeof GRAPH_BADGE_KINDS)[number];
 
@@ -107,7 +101,6 @@ export function normalizeBadgeKind(raw: string | null | undefined): GraphBadgeKi
   if (value === "endorsement") return "endorsement";
   if (value === "award") return "award";
   if (value === "recognition") return "recognition";
-  if (value === "certification") return "certification";
   if (value === "participation") return "participation";
   return "recognition";
 }

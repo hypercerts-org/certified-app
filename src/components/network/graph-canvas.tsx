@@ -25,7 +25,6 @@ const KIND_VAR: Record<GraphBadgeKind, string> = {
   endorsement: "--accent-indigo",
   award: "--accent-mineral",
   recognition: "--accent-pine",
-  certification: "--accent-ochre",
   participation: "--hc-text-muted",
 };
 
@@ -33,7 +32,6 @@ const KIND_FALLBACK: Record<GraphBadgeKind, string> = {
   endorsement: "#4f46e5",
   award: "#0f6e74",
   recognition: "#2e6f56",
-  certification: "#b07b28",
   participation: "#76756f",
 };
 
@@ -282,7 +280,6 @@ export function GraphCanvas({
         endorsement: readCssColor(stage, KIND_VAR.endorsement, KIND_FALLBACK.endorsement),
         award: readCssColor(stage, KIND_VAR.award, KIND_FALLBACK.award),
         recognition: readCssColor(stage, KIND_VAR.recognition, KIND_FALLBACK.recognition),
-        certification: readCssColor(stage, KIND_VAR.certification, KIND_FALLBACK.certification),
         participation: readCssColor(stage, KIND_VAR.participation, KIND_FALLBACK.participation),
       };
 

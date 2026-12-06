@@ -136,3 +136,24 @@ export async function getPdsUrl(did: string): Promise<string> {
   cacheTag(tags.identity(did));
   return extractPdsUrl(await didDocument(did)).origin;
 }
+
+/**
+ * Uncached PDS URL lookup for batch queries inside an outer `"use cache: remote"`
+ * snapshot (avoids attaching hundreds of nested per-DID cache entries).
+ */
+export async function resolvePdsUrlFresh(did: string): Promise<string | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const doc = await Promise.race([
+      resolver.getDocumentFromDid(did as AtprotoDid, { noCache: true }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("PDS lookup timed out")), 3_000);
+      }),
+    ]);
+    return extractPdsUrl(doc).origin;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}

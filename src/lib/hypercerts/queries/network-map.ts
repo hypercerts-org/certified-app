@@ -4,7 +4,8 @@ import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
-import { getBlobText } from "@/lib/blobs";
+import { readBlobTextDirect } from "@/lib/blobs";
+import { resolveHandleFresh, resolvePdsUrlFresh } from "@/lib/identity";
 import { logError } from "@/lib/log";
 import {
   GAINFOREST_ISSUER_DID,
@@ -25,7 +26,7 @@ import { isDid } from "@/lib/validate";
 import { TRUSTED_EVALUATORS_URI } from "@/lib/views-service";
 import { tags } from "../cache";
 import { awardSubject, didOf, locationBlobCid, toActorCard, toProjectCard } from "../views";
-import { api, read, withHandles } from "./client";
+import { api, chunks, read } from "./client";
 import { getIndexedList } from "./lists";
 
 const MAX_PROJECT_PAGES = 15;
@@ -34,8 +35,12 @@ const MAX_LOCATION_PAGES = 10;
 const MAX_ENDORSEMENT_PAGES = 15;
 const MAX_AWARD_PAGES = 5;
 const MAX_PARTICIPATION_PAGES = 25;
-/** Cap blob fetches on cold build so drawn GeoJSON sites load quickly without stalling. */
-const MAX_BLOB_FETCHES = 40;
+/** Generous ceiling covering all project & org blob-backed coordinates and polygons. */
+const MAX_BLOB_FETCHES = 1_200;
+const PDS_BATCH_SIZE = 35;
+const BLOB_BATCH_SIZE = 40;
+const HANDLE_BATCH_SIZE = 25;
+const HANDLE_BUDGET_MS = 2_000;
 
 export type MapPinKind = "project" | "organization";
 
@@ -286,35 +291,80 @@ export async function getNetworkMapData(): Promise<NetworkMapData> {
     if (orgLoc?.record) registerLocation(orgLoc.uri, orgView.did, orgLoc.record);
   }
 
-  // Track which location URIs are referenced by projects or organizations so we
-  // prioritize fetching blobs for actually-used GeoJSON sites first.
-  const referencedLocationUris = new Set<string>();
+  // Track which location URIs are referenced by projects or organizations (and prioritize
+  // curated cohorts first so RestorLife, Ma Earth Round 3, Trusted, and GainForest always resolve).
+  const locationPriority = new Map<string, number>();
+  const bumpPriority = (uri: string | null | undefined, weight: number) => {
+    if (!uri) return;
+    locationPriority.set(uri, Math.max(locationPriority.get(uri) ?? 0, weight));
+  };
   for (const col of projectsPage.items) {
     const uri = col.location?.uri ?? col.location?.record?.uri;
-    if (uri) referencedLocationUris.add(uri);
+    const authorDid = didOf(col.uri);
+    const cohorts = cohortsForProject(col.uri, authorDid);
+    const weight =
+      cohorts.includes("restorlife") || cohorts.includes("ma-earth-r3")
+        ? 4
+        : cohorts.includes("trusted") || cohorts.includes("gainforest")
+          ? 3
+          : 2;
+    bumpPriority(uri, weight);
   }
   for (const orgView of orgsPage.items) {
     const uri = orgView.location?.uri ?? orgView.organization?.record.location?.uri;
-    if (uri) referencedLocationUris.add(uri);
+    bumpPriority(uri, cohortsForOrg(orgView.did).length > 0 ? 3 : 2);
   }
 
-  // Resolve up to MAX_BLOB_FETCHES blob-backed GeoJSON locations in parallel.
+  // Fetch all referenced blob-backed locations directly in bounded batches (no nested
+  // per-DID / per-blob `"use cache: remote"` fan-out inside this cached snapshot).
   const blobCandidates = [...locationByUri.values()]
     .filter((c) => !c.inlineValue && c.blobCid)
-    .sort(
-      (a, b) =>
-        Number(referencedLocationUris.has(b.uri)) - Number(referencedLocationUris.has(a.uri)),
-    )
+    .sort((a, b) => (locationPriority.get(b.uri) ?? 1) - (locationPriority.get(a.uri) ?? 1))
     .slice(0, MAX_BLOB_FETCHES);
 
+  const uniqueBlobDids = [...new Set(blobCandidates.map((c) => c.did))];
+  const pdsByDid = new Map<string, string>();
+  for (const batch of chunks(uniqueBlobDids, PDS_BATCH_SIZE)) {
+    const resolved = await Promise.all(
+      batch.map(async (did) => [did, await resolvePdsUrlFresh(did)] as const),
+    );
+    for (const [did, origin] of resolved) {
+      if (origin) pdsByDid.set(did, origin);
+    }
+  }
+
+  // Deduplicate by (did, cid) so shared blobs are fetched once.
+  const blobTextByKey = new Map<string, string>();
+  const uniqueBlobs: { key: string; did: string; cid: string; pdsOrigin: string }[] = [];
+  const seenBlobKeys = new Set<string>();
+  for (const candidate of blobCandidates) {
+    if (!candidate.blobCid) continue;
+    const pdsOrigin = pdsByDid.get(candidate.did);
+    if (!pdsOrigin) continue;
+    const key = `${candidate.did}:${candidate.blobCid}`;
+    if (seenBlobKeys.has(key)) continue;
+    seenBlobKeys.add(key);
+    uniqueBlobs.push({ key, did: candidate.did, cid: candidate.blobCid, pdsOrigin });
+  }
+
+  for (const batch of chunks(uniqueBlobs, BLOB_BATCH_SIZE)) {
+    const fetched = await Promise.all(
+      batch.map(
+        async (item) =>
+          [item.key, await readBlobTextDirect(item.did, item.cid, item.pdsOrigin)] as const,
+      ),
+    );
+    for (const [key, text] of fetched) {
+      if (text) blobTextByKey.set(key, text);
+    }
+  }
+
   const blobTextByUri = new Map<string, string>();
-  await Promise.all(
-    blobCandidates.map(async (candidate) => {
-      if (!candidate.blobCid) return;
-      const text = await getBlobText(candidate.did, candidate.blobCid).catch(() => null);
-      if (text) blobTextByUri.set(candidate.uri, text);
-    }),
-  );
+  for (const candidate of blobCandidates) {
+    if (!candidate.blobCid) continue;
+    const text = blobTextByKey.get(`${candidate.did}:${candidate.blobCid}`);
+    if (text) blobTextByUri.set(candidate.uri, text);
+  }
 
   // Parse geometry for every registered location once.
   const geometryByUri = new Map<string, ReturnType<typeof parseLocationGeometry>>();
@@ -323,8 +373,43 @@ export async function getNetworkMapData(): Promise<NetworkMapData> {
     geometryByUri.set(uri, parseLocationGeometry(candidate.locationType, raw));
   }
 
-  // Hydrate handles for organizations so profile links use clean handles where available.
-  const orgCards = await withHandles(orgsPage.items.map(toActorCard));
+  // Hydrate handles only for organizations that actually have a location, within a bounded budget.
+  const rawOrgCards = orgsPage.items.map(toActorCard);
+  const locatedOrgDids = new Set<string>();
+  for (let i = 0; i < orgsPage.items.length; i++) {
+    const orgView = orgsPage.items[i];
+    const locUri = orgView.location?.uri ?? orgView.organization?.record.location?.uri ?? null;
+    if (locUri && geometryByUri.get(locUri)?.point && !rawOrgCards[i].handle) {
+      locatedOrgDids.add(orgView.did);
+    }
+  }
+  const orgHandleByDid = new Map<string, string>();
+  const handleDeadline = Date.now() + HANDLE_BUDGET_MS;
+  for (const batch of chunks([...locatedOrgDids], HANDLE_BATCH_SIZE)) {
+    if (orgHandleByDid.size > 0 && Date.now() >= handleDeadline) break;
+    const pairs = await Promise.all(
+      batch.map(async (did) => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          const handle = await Promise.race([
+            resolveHandleFresh(did),
+            new Promise<null>((resolve) => {
+              timer = setTimeout(() => resolve(null), 1_500);
+            }),
+          ]);
+          return [did, handle] as const;
+        } finally {
+          clearTimeout(timer);
+        }
+      }),
+    );
+    for (const [did, handle] of pairs) {
+      if (handle) orgHandleByDid.set(did, handle);
+    }
+  }
+  const orgCards = rawOrgCards.map((card) =>
+    card.handle ? card : { ...card, handle: orgHandleByDid.get(card.did) ?? null },
+  );
 
   const pins: NetworkMapPin[] = [];
   const areaUsages = new Map<string, NetworkMapArea["usages"]>();
