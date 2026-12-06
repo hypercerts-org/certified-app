@@ -81,13 +81,13 @@ const FLOW_KEYTIMES = "0;0.333;0.667;1";
 
 /** One continuous linear lap through the three shapes (same point
  *  count each — SMIL d interpolation requires matching structures). */
-function MorphPath({ id, shapes }: { id: string; shapes: string[] }) {
+function MorphPath({ id, shapes, dur = FLOW_DUR }: { id: string; shapes: string[]; dur?: string }) {
   const values = [shapes[0], shapes[1], shapes[2], shapes[0]].join(";");
   return (
     <path id={id} d={shapes[0]} pathLength={100}>
       <animate
         attributeName="d"
-        dur={FLOW_DUR}
+        dur={dur}
         repeatCount="indefinite"
         values={values}
         keyTimes={FLOW_KEYTIMES}
@@ -97,11 +97,11 @@ function MorphPath({ id, shapes }: { id: string; shapes: string[] }) {
 }
 
 /** Opacity ride along the cycle: one value per keyTime. */
-function CycleFade({ values }: { values: string }) {
+function CycleFade({ values, dur = FLOW_DUR }: { values: string; dur?: string }) {
   return (
     <animate
       attributeName="opacity"
-      dur={FLOW_DUR}
+      dur={dur}
       repeatCount="indefinite"
       values={values}
       keyTimes={FLOW_KEYTIMES}
@@ -160,6 +160,7 @@ function Wanderer({
   delay,
   dash = 8,
   reverse = false,
+  color = "currentColor",
 }: {
   href: string;
   rotate: number;
@@ -167,6 +168,7 @@ function Wanderer({
   delay: number;
   dash?: number;
   reverse?: boolean;
+  color?: string;
 }) {
   const transform = `rotate(${rotate} ${CX} ${CY})`;
   const timing: React.CSSProperties = {
@@ -180,10 +182,10 @@ function Wanderer({
         href={href}
         transform={transform}
         className="lp-guilloche__wander"
-        stroke="currentColor"
-        strokeWidth={1.1}
+        stroke={color}
+        strokeWidth={1.05}
         strokeLinecap="round"
-        opacity={0.5}
+        opacity={0.42}
         strokeDasharray={`${dash} ${100 - dash}`}
         vectorEffect="non-scaling-stroke"
         style={timing}
@@ -192,10 +194,10 @@ function Wanderer({
         href={href}
         transform={transform}
         className="lp-guilloche__wander-dot"
-        stroke="currentColor"
-        strokeWidth={3.2}
+        stroke={color}
+        strokeWidth={2.3}
         strokeLinecap="round"
-        opacity={0.65}
+        opacity={0.46}
         strokeDasharray="0.001 99.999"
         vectorEffect="non-scaling-stroke"
         style={{ ...timing, animationName: reverse ? "lpRingSpin" : `lpWanderDot${dash}` }}
@@ -230,8 +232,8 @@ export function GuillocheQuiet() {
           opacity={0.3}
           vectorEffect="non-scaling-stroke"
         />
-        <Layer dur={260}>{stamps("#lpg-quiet-outer", 16, 360, () => 0.3)}</Layer>
-        <Layer dur={180} reverse>
+        <Layer dur={104}>{stamps("#lpg-quiet-outer", 16, 360, () => 0.3)}</Layer>
+        <Layer dur={72} reverse>
           {stamps("#lpg-quiet-inner", 12, 360, () => 0.24)}
         </Layer>
       </svg>
@@ -259,6 +261,7 @@ export default function GuillocheArt({
   idPrefix = "lpg",
   flat = false,
   frame = true,
+  speed = 2.5,
 }: {
   /** Unique SVG-id namespace — required when the plate renders more
    *  than once per page (defs/use references are document-global). */
@@ -269,8 +272,13 @@ export default function GuillocheArt({
   /** Containment rings around the plate. Off in the closing corner,
    *  where the quadrant should fan out unbounded. */
   frame?: boolean;
+  /** Playback speed multiplier (>1 moves faster). */
+  speed?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const s = speed > 0 ? speed : 1;
+  const flowDur = `${(60 / s).toFixed(1)}s`;
+  const t = (seconds: number) => Number((seconds / s).toFixed(2));
 
   useEffect(() => {
     const el = ref.current;
@@ -281,7 +289,22 @@ export default function GuillocheArt({
       el.querySelectorAll("svg").forEach((svg) => svg.pauseAnimations());
       return;
     }
-    if (flat) return;
+
+    // Pause SMIL morphing when scrolled out of view so off-screen plates
+    // don't keep recalculating 200-point paths every frame.
+    const svgs = [...el.querySelectorAll("svg")];
+    const visibilityObserver = new IntersectionObserver((entries) => {
+      const visible = entries.some((entry) => entry.isIntersecting);
+      for (const svg of svgs) {
+        if (visible) svg.unpauseAnimations();
+        else svg.pauseAnimations();
+      }
+    });
+    visibilityObserver.observe(el);
+
+    if (flat) {
+      return () => visibilityObserver.disconnect();
+    }
     let raf = 0;
     const update = () => {
       raf = 0;
@@ -295,6 +318,7 @@ export default function GuillocheArt({
     update();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
+      visibilityObserver.disconnect();
       window.removeEventListener("scroll", onScroll);
       if (raf) cancelAnimationFrame(raf);
     };
@@ -302,10 +326,10 @@ export default function GuillocheArt({
 
   const plate = (
     <div className="lp-guilloche__plate">
-      <svg viewBox="0 0 800 800" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <svg key={s} viewBox="0 0 800 800" fill="none" xmlns="http://www.w3.org/2000/svg">
         <defs>
-          <MorphPath id={`${idPrefix}-outer`} shapes={OUTER_SHAPES} />
-          <MorphPath id={`${idPrefix}-inner`} shapes={INNER_SHAPES} />
+          <MorphPath id={`${idPrefix}-outer`} shapes={OUTER_SHAPES} dur={flowDur} />
+          <MorphPath id={`${idPrefix}-inner`} shapes={INNER_SHAPES} dur={flowDur} />
           <path id={`${idPrefix}-star`} d={STAR_PATH} pathLength={100} />
         </defs>
 
@@ -334,23 +358,58 @@ export default function GuillocheArt({
         )}
 
         {/* Morphing fan — outer and inner counter-rotating zones */}
-        <Layer dur={190}>
-          <CycleFade values={FAN_FADE} />
+        <Layer dur={t(190)}>
+          <CycleFade values={FAN_FADE} dur={flowDur} />
           {stamps(`#${idPrefix}-outer`, 24, 360, (i) => (i % 2 === 0 ? 0.17 : 0.12))}
-          <Wanderer href={`#${idPrefix}-outer`} rotate={15} dur={30} delay={-8} />
-          <Wanderer href={`#${idPrefix}-outer`} rotate={105} dur={34} delay={-16} reverse />
-          <Wanderer href={`#${idPrefix}-outer`} rotate={195} dur={38} delay={-21} reverse />
+          <Wanderer
+            href={`#${idPrefix}-outer`}
+            rotate={15}
+            dur={t(30)}
+            delay={t(-8)}
+            color="var(--accent-pine)"
+          />
+          <Wanderer
+            href={`#${idPrefix}-outer`}
+            rotate={105}
+            dur={t(34)}
+            delay={t(-16)}
+            color="var(--accent-terracotta)"
+            reverse
+          />
+          <Wanderer
+            href={`#${idPrefix}-outer`}
+            rotate={195}
+            dur={t(38)}
+            delay={t(-21)}
+            color="var(--accent-ochre)"
+            reverse
+          />
         </Layer>
-        <Layer dur={130} reverse>
-          <CycleFade values={FAN_FADE} />
+        <Layer dur={t(130)} reverse>
+          <CycleFade values={FAN_FADE} dur={flowDur} />
           {stamps(`#${idPrefix}-inner`, 16, 360, () => 0.2)}
-          <Wanderer href={`#${idPrefix}-inner`} rotate={45} dur={26} delay={-13} dash={6} reverse />
-          <Wanderer href={`#${idPrefix}-inner`} rotate={225} dur={34} delay={-3} dash={6} />
+          <Wanderer
+            href={`#${idPrefix}-inner`}
+            rotate={45}
+            dur={t(26)}
+            delay={t(-13)}
+            dash={6}
+            color="var(--accent-indigo)"
+            reverse
+          />
+          <Wanderer
+            href={`#${idPrefix}-inner`}
+            rotate={225}
+            dur={t(34)}
+            delay={t(-3)}
+            dash={6}
+            color="var(--accent-pine)"
+          />
         </Layer>
 
         {/* The nested star swirl, cross-fading in around the star passage */}
-        <Layer dur={200}>
-          <CycleFade values={NEST_FADE} />
+        <Layer dur={t(200)}>
+          <CycleFade values={NEST_FADE} dur={flowDur} />
           {NEST_SCALES.map((s, i) => (
             <use
               key={i}
@@ -362,14 +421,28 @@ export default function GuillocheArt({
               vectorEffect="non-scaling-stroke"
             />
           ))}
-          <Wanderer href={`#${idPrefix}-star`} rotate={0} dur={28} delay={-7} dash={8} />
-          <Wanderer href={`#${idPrefix}-star`} rotate={120} dur={34} delay={-19} dash={8} reverse />
-          <Wanderer href={`#${idPrefix}-star`} rotate={240} dur={31} delay={-12} dash={8} />
+          <Wanderer href={`#${idPrefix}-star`} rotate={0} dur={t(28)} delay={t(-7)} dash={8} />
+          <Wanderer
+            href={`#${idPrefix}-star`}
+            rotate={120}
+            dur={t(34)}
+            delay={t(-19)}
+            dash={8}
+            reverse
+          />
+          <Wanderer href={`#${idPrefix}-star`} rotate={240} dur={t(31)} delay={t(-12)} dash={8} />
         </Layer>
-        <Layer dur={160} reverse>
-          <CycleFade values={NEST_FADE} />
-          <Wanderer href={`#${idPrefix}-star`} rotate={30} dur={26} delay={-4} dash={6} reverse />
-          <Wanderer href={`#${idPrefix}-star`} rotate={210} dur={36} delay={-23} dash={6} />
+        <Layer dur={t(160)} reverse>
+          <CycleFade values={NEST_FADE} dur={flowDur} />
+          <Wanderer
+            href={`#${idPrefix}-star`}
+            rotate={30}
+            dur={t(26)}
+            delay={t(-4)}
+            dash={6}
+            reverse
+          />
+          <Wanderer href={`#${idPrefix}-star`} rotate={210} dur={t(36)} delay={t(-23)} dash={6} />
           {COUNTER_SCALES.map((s, i) => (
             <use
               key={i}

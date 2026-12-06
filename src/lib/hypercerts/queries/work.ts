@@ -254,12 +254,13 @@ export async function getRecordCounts(did: string): Promise<RecordCounts> {
   return { activities, projects, lists };
 }
 
-/** The network's size, for the landing page: each kind counted up to MAX_COUNTED. */
+/** The network's size, for the landing page: exact counts cached for hours. */
 export type NetworkCounts = {
   people: Count | null;
   organizations: Count | null;
   projects: Count | null;
   activities: Count | null;
+  badges: Count | null;
   endorsements: Count | null;
 };
 
@@ -273,10 +274,10 @@ type NetworkKind = keyof NetworkCounts;
  * and organizations still page through, capped at MAX_COUNTED.
  */
 async function countNetwork(kind: NetworkKind): Promise<Count | null> {
-  "use cache";
+  "use cache: remote";
   try {
     const count = await fetchNetworkCount(kind);
-    cacheLife("hours");
+    cacheLife("days");
     return count;
   } catch (err) {
     logError("[network counts] count failed", err, { kind });
@@ -318,10 +319,37 @@ async function fetchNetworkCount(kind: NetworkKind): Promise<Count> {
       );
       return totalOf(r.totalCount, r.activities);
     }
+    case "badges": {
+      const [all, end] = await Promise.all([
+        api.call(
+          app.certified.badge.listBadgeAwards,
+          { responses: ["accepted", "unanswered"], includeTotal: true, limit: 1 },
+          read(),
+        ),
+        api.call(
+          app.certified.badge.listBadgeAwards,
+          {
+            badgeTypes: ["endorsement"],
+            responses: ["accepted", "unanswered"],
+            includeTotal: true,
+            limit: 1,
+          },
+          read(),
+        ),
+      ]);
+      const total = all.totalCount ?? all.badgeAwards.length;
+      const endorsements = end.totalCount ?? end.badgeAwards.length;
+      return { value: Math.max(0, total - endorsements), capped: false };
+    }
     case "endorsements": {
       const r = await api.call(
         app.certified.badge.listBadgeAwards,
-        { badgeTypes: ["endorsement"], includeTotal: true, limit: 1 },
+        {
+          badgeTypes: ["endorsement"],
+          responses: ["accepted", "unanswered"],
+          includeTotal: true,
+          limit: 1,
+        },
         read(),
       );
       return totalOf(r.totalCount, r.badgeAwards);
@@ -334,6 +362,7 @@ const NETWORK_KINDS: NetworkKind[] = [
   "organizations",
   "projects",
   "activities",
+  "badges",
   "endorsements",
 ];
 

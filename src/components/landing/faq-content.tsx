@@ -1,98 +1,130 @@
 import { Fragment } from "react";
+import { IntentLink } from "@/components/intent-link";
 import ContactCta from "@/components/landing/contact-cta";
+import LpArrow from "@/components/landing/lp-arrow";
 
 // Also feeds the FAQPage JSON-LD in src/app/welcome/page.tsx.
 export const FAQ_ITEMS = [
   {
-    question: "Is this like 'Sign in with Google'?",
+    question: "I already used Ma Earth, GainForest, or Simocracy. Do I already have an account?",
     answer:
-      "The convenience is the same: one account that works across apps. The difference is who holds it. A Google account lives at Google; your Certified account belongs to you, with your record and supporters attached, and no company can lock you out of it.",
+      "Yes. If you signed in on a connected app using your email, Google, or Bluesky, your account and records are already here. Click Sign in and use the exact same login so you don't create a duplicate account.",
   },
   {
-    question: "What if I already have an account on a partner app?",
+    question: "Does Certified certify projects, and how is it related to Hypercerts?",
     answer:
-      "On supported apps you can connect Certified to the account you already have. From then on, the work you do there is saved to your record. It doesn't matter where you first signed up: it's the same account, and it works everywhere.",
+      'Certified does not certify, grade, or vouch for projects itself. "Certified" is the name of our portable accounts and workspace, not a certification scheme. Hypercerts is the open protocol underneath, maintained by the nonprofit Hypercerts Foundation. Trust comes from funders, evaluators, and peers who issue badges and endorsements under their own accounts.',
   },
   {
-    question: "What is AT Protocol?",
+    question: "Can my team manage a shared organization account?",
     answer:
-      "An open, decentralized network for building social applications. Identities are user-owned: your account and data belong to you, work across apps, and can move between providers. Bluesky runs on it, and so does Certified.",
+      "Yes. You can create a shared organization account under Organizations in your workspace with Owner, Admin, and Member roles, so your organization's profile, projects, and endorsements stay intact as team members change.",
   },
   {
-    question: "Can I use my Bluesky account?",
+    question: "How does Certified handle fake accounts or self-dealing?",
     answer:
-      "Yes. Certified is built on AT Protocol, the same open network behind Bluesky, so you can sign in with any AT Protocol account, including your Bluesky handle. A Certified account is just one home among many in that ecosystem.",
+      "Every record, funding receipt, and badge is attributed to its author's permanent account ID and can be anchored to a verified web domain (such as @yourorg.org). Funders and apps filter by the issuers and organizations they trust rather than raw counts, and badge creators control who is allowed to award their badges so unauthorized awards are ignored.",
   },
   {
-    question: "What does it cost?",
+    question: "Can I use my Bluesky or existing Atmosphere account?",
     answer:
-      "Nothing. Accounts are free for people and organizations. Funders and platforms can integrate with the open network directly, without asking us and without paying.\n\nWe're happy to support any integration. Only hands-on help is a paid service: get in touch.",
+      "Yes. Certified runs on AT Protocol, the open standard behind Bluesky. You can create a new account with email or Google, or sign in directly with a Bluesky account or an account on any other AT Protocol server. Your records stay in your own account's repository.",
   },
   {
-    question: "Is Certified only for environmental work?",
+    question: "What is public vs. private?",
     answer:
-      "No. Our founding community works in ecological regeneration — that's why many early profiles are land and climate projects — but accounts, records, and endorsements work the same way for any impact domain: open-source software, journalism, science, community events, and more.",
+      "Published profiles, projects, badges, and endorsements are stored as public, open records so any funder or app can inspect them. Organizations can set their visibility to unlisted to stay out of Certified's directory (their direct page and public records remain reachable). Your email address and sign-in credentials stay private on your account server.",
   },
   {
-    question: "What happens if Certified disappears?",
+    question: "What does it cost, and what happens if Certified disappears?",
     answer:
-      "Your account lives on open standards and open-source software, operated by the Hypercerts Foundation. You can move it to another provider at any time, and everything you've published stays verifiable. The network doesn't depend on one organization's survival.",
+      "Personal and organization accounts are free, and funders or platforms can integrate directly through our developer docs at no cost and without asking permission. If you want hands-on integration support from our team, get in touch.\n\nEverything you publish lives in an open repository tied to your permanent account ID, running on open-source software stewarded by the nonprofit Hypercerts Foundation. If Certified ever shut down, you could move your account to another server without losing your history, and other apps could keep reading your records.",
   },
 ];
 
-/** "get in touch" in an answer becomes the contact link. */
-function withContactLinks(text: string) {
-  const parts = text.split("get in touch");
-  return parts.map((part, i) => (
-    <Fragment key={i}>
-      {i > 0 && <ContactCta className="lp-faq__cta">get in touch</ContactCta>}
-      {part}
-    </Fragment>
-  ));
+/** Replaces inline tokens ("get in touch", "developer docs") with real links. */
+function renderAnswerParagraph(text: string) {
+  const parts = text.split(/(get in touch|developer docs)/g);
+  return parts.map((part, i) => {
+    if (part === "get in touch") {
+      return (
+        <ContactCta key={i} className="lp-faq__cta">
+          get in touch
+        </ContactCta>
+      );
+    }
+    if (part === "developer docs") {
+      return (
+        <a
+          key={i}
+          href="https://docs.hypercerts.org/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="lp-faq__cta"
+        >
+          developer docs
+          <span className="visually-hidden"> (opens in a new tab)</span>
+        </a>
+      );
+    }
+    return <Fragment key={i}>{part}</Fragment>;
+  });
 }
 
 export default function FaqSection() {
   return (
-    <section id="faq" className="lp-section" aria-labelledby="lp-faq-title">
-      <div className="lp-section__inner">
-        <header className="lp-section__header lp-section__header--centerblock">
-          <span className="lp-eyebrow">Common questions</span>
-          <h2 id="lp-faq-title" className="lp-h2">
-            Frequently asked questions
-          </h2>
-        </header>
-        <div className="lp-faq">
-          {FAQ_ITEMS.map((item) => (
-            <details key={item.question} className="lp-faq__item">
-              <summary className="lp-faq__btn">
-                <h3 className="lp-faq__q">{item.question}</h3>
-                <svg
-                  className="lp-faq__icon"
-                  width="18"
-                  height="18"
-                  viewBox="0 0 18 18"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <line x1="2" y1="9" x2="16" y2="9" stroke="currentColor" strokeWidth="1.5" />
-                  <line
-                    className="lp-faq__icon-v"
-                    x1="9"
-                    y1="2"
-                    x2="9"
-                    y2="16"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                  />
-                </svg>
-              </summary>
-              <div className="lp-faq__answer-inner">
-                {item.answer.split("\n\n").map((paragraph) => (
-                  <p key={paragraph}>{withContactLinks(paragraph)}</p>
-                ))}
-              </div>
-            </details>
-          ))}
+    <section id="faq" className="lp-frame lp-block" aria-labelledby="lp-faq-title">
+      <div className="lp-panel lp-panel-pad">
+        <div className="lp-split">
+          <header className="lp-split__head">
+            <p className="lp-label lp-index">
+              <span className="lp-index__num">07</span>
+              <span>Common questions</span>
+            </p>
+            <h2 id="lp-faq-title" className="lp-title">
+              Frequently asked questions
+            </h2>
+            <p className="lp-split__lead">
+              How accounts, connected apps, shared organizations, and open records work in practice.
+            </p>
+            <IntentLink href="/help" className="lp-pill lp-pill--soft lp-pill--sm">
+              Visit Help &amp; FAQ <LpArrow />
+            </IntentLink>
+          </header>
+
+          <div className="lp-faq">
+            {FAQ_ITEMS.map((item) => (
+              <details key={item.question} className="lp-faq__item">
+                <summary className="lp-faq__btn">
+                  <h3 className="lp-faq__q">{item.question}</h3>
+                  <svg
+                    className="lp-faq__icon"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 18 18"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <line x1="2" y1="9" x2="16" y2="9" stroke="currentColor" strokeWidth="1.5" />
+                    <line
+                      className="lp-faq__icon-v"
+                      x1="9"
+                      y1="2"
+                      x2="9"
+                      y2="16"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                    />
+                  </svg>
+                </summary>
+                <div className="lp-faq__answer-inner">
+                  {item.answer.split("\n\n").map((paragraph) => (
+                    <p key={paragraph}>{renderAnswerParagraph(paragraph)}</p>
+                  ))}
+                </div>
+              </details>
+            ))}
+          </div>
         </div>
       </div>
     </section>
