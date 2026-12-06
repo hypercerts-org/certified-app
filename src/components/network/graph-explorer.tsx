@@ -113,11 +113,11 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   const [searchOpen, setSearchOpen] = useState(false);
   const [hydratedUrl, setHydratedUrl] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const splitRef = useRef<HTMLDivElement>(null);
+  const explorerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onFsChange = () => {
-      const target = splitRef.current;
+      const target = explorerRef.current;
       setFullscreen(Boolean(target && document.fullscreenElement === target));
     };
     const onKeyDown = (e: KeyboardEvent) => {
@@ -134,7 +134,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   }, []);
 
   const toggleFullscreen = useCallback(() => {
-    const target = splitRef.current;
+    const target = explorerRef.current;
     if (!target) return;
     if (document.fullscreenElement === target) {
       void document.exitFullscreen().catch(() => setFullscreen(false));
@@ -448,7 +448,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   const activeTruncatedKinds = data.truncatedKinds.filter((kind) => kinds.has(kind));
 
   return (
-    <div className="network-explorer">
+    <div ref={explorerRef} className="network-explorer" data-fullscreen={fullscreen || undefined}>
       {activeTruncatedKinds.length > 0 && (
         <Banner tone="info">
           Showing the most recent{" "}
@@ -457,7 +457,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
         </Banner>
       )}
 
-      {/* Compact 2-row control header: (1) search + stats, (2) connection chips + scope */}
+      {/* Compact 2-row control header: (1) search + scope, (2) connection chips */}
       <div className="network-controls-stack">
         <div className="network-toolbar">
           <div className="network-search-wrap">
@@ -503,59 +503,6 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
             )}
           </div>
 
-          <dl className="network-stats-inline" aria-label="Graph summary">
-            <div className="network-stat">
-              <dd>{formatCount(filtered.stats.endorsements)}</dd>
-              <dt>Endorsements</dt>
-            </div>
-            <div className="network-stat">
-              <dd>{formatCount(filtered.stats.otherBadges)}</dd>
-              <dt>Other badges</dt>
-            </div>
-            <div className="network-stat">
-              <dd>{formatCount(filtered.stats.accounts)}</dd>
-              <dt>Accounts</dt>
-            </div>
-          </dl>
-        </div>
-
-        <div className="network-filter-row">
-          {/* Edge-kind filter chips */}
-          {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks flex wrap chip bar layout in WebKit */}
-          <div className="network-chip-bar" role="group" aria-label="Connection types">
-            {GRAPH_BADGE_KINDS.map((kind) => {
-              const active = kinds.has(kind);
-              const loading = active && loadingKinds.has(kind);
-              const loaded = data.loadedKinds.includes(kind);
-              const meta = KIND_META[kind];
-              return (
-                <button
-                  key={kind}
-                  type="button"
-                  className="network-filter-chip"
-                  aria-pressed={active}
-                  onClick={() => toggleKind(kind)}
-                >
-                  {loading ? (
-                    <Loader2 size={12} className="network-spin" aria-hidden />
-                  ) : (
-                    <span
-                      className={`network-swatch ${meta.toneClass}${meta.dashed ? " network-swatch-dashed" : ""}`}
-                      aria-hidden
-                    />
-                  )}
-                  <span>
-                    {meta.label}
-                    {loaded ? ` (${formatCount(kindCounts[kind])})` : ""}
-                  </span>
-                  {active && !loading && (
-                    <Check size={13} strokeWidth={2.5} className="network-chip-check" aria-hidden />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
           {hasTrusted && (
             <div className="network-toolbar-controls">
               {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
@@ -579,6 +526,42 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
               </div>
             </div>
           )}
+        </div>
+
+        {/* Edge-kind filter chips */}
+        {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks flex wrap chip bar layout in WebKit */}
+        <div className="network-chip-bar" role="group" aria-label="Connection types">
+          {GRAPH_BADGE_KINDS.map((kind) => {
+            const active = kinds.has(kind);
+            const loading = active && loadingKinds.has(kind);
+            const loaded = data.loadedKinds.includes(kind);
+            const meta = KIND_META[kind];
+            return (
+              <button
+                key={kind}
+                type="button"
+                className="network-filter-chip"
+                aria-pressed={active}
+                onClick={() => toggleKind(kind)}
+              >
+                {loading ? (
+                  <Loader2 size={12} className="network-spin" aria-hidden />
+                ) : (
+                  <span
+                    className={`network-swatch ${meta.toneClass}${meta.dashed ? " network-swatch-dashed" : ""}`}
+                    aria-hidden
+                  />
+                )}
+                <span>
+                  {meta.label}
+                  {loaded ? ` (${formatCount(kindCounts[kind])})` : ""}
+                </span>
+                {active && !loading && (
+                  <Check size={13} strokeWidth={2.5} className="network-chip-check" aria-hidden />
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -680,7 +663,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
       )}
 
       {/* Main split: interactive canvas + right inspector / leaderboards */}
-      <div ref={splitRef} className="network-split" data-fullscreen={fullscreen || undefined}>
+      <div className="network-split">
         <Card variant="panel" className="network-canvas-card">
           {filtered.nodes.length === 0 ? (
             <div className="network-empty-stage">

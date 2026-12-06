@@ -40,7 +40,7 @@ export default function GraphPage() {
             eyebrow="Endorsement network"
             title="Mapping who vouches for whom"
             stages={GRAPH_STAGES}
-            statSlots={3}
+            statSlots={0}
           />
         }
       >

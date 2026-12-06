@@ -37,14 +37,16 @@ export function NetworkLoadingStage({
 
   return (
     <div className="network-explorer" aria-busy="true">
-      <div className="network-stats-strip" aria-hidden>
-        {Array.from({ length: statSlots }, (_, i) => `slot-${i}`).map((key) => (
-          <div key={key} className="network-stat">
-            <Skeleton variant="line" className="skeleton-meta" />
-            <Skeleton variant="line" className="skeleton-heading" />
-          </div>
-        ))}
-      </div>
+      {statSlots > 0 && (
+        <div className="network-stats-strip" aria-hidden>
+          {Array.from({ length: statSlots }, (_, i) => `slot-${i}`).map((key) => (
+            <div key={key} className="network-stat">
+              <Skeleton variant="line" className="skeleton-meta" />
+              <Skeleton variant="line" className="skeleton-heading" />
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="network-split">
         <Card variant="panel" className="network-canvas-card">
