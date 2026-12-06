@@ -457,31 +457,30 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
         </Banner>
       )}
 
-      {/* Compact 1-row summary ledger */}
-      <dl className="network-stats-strip network-stats-strip-compact" aria-label="Graph summary">
-        <div className="network-stat">
-          <dd>{formatCount(filtered.stats.endorsements)}</dd>
-          <dt>Endorsements</dt>
-        </div>
-        <div className="network-stat">
-          <dd>{formatCount(filtered.stats.otherBadges)}</dd>
-          <dt>Other badges</dt>
-        </div>
-        <div className="network-stat">
-          <dd>{formatCount(filtered.stats.accounts)}</dd>
-          <dt>Accounts</dt>
-        </div>
-      </dl>
-
-      {/* Unified control group: search + scope + badge-type chips */}
+      {/* Compact 2-row control header: (1) stats + search, (2) scope + connection chips */}
       <div className="network-controls-stack">
-        <div className="network-toolbar">
+        <div className="network-summary-bar">
+          <dl className="network-stats-inline" aria-label="Graph summary">
+            <div className="network-stat">
+              <dd>{formatCount(filtered.stats.endorsements)}</dd>
+              <dt>Endorsements</dt>
+            </div>
+            <div className="network-stat">
+              <dd>{formatCount(filtered.stats.otherBadges)}</dd>
+              <dt>Other badges</dt>
+            </div>
+            <div className="network-stat">
+              <dd>{formatCount(filtered.stats.accounts)}</dd>
+              <dt>Accounts</dt>
+            </div>
+          </dl>
+
           <div className="network-search-wrap">
             <Search size={15} className="network-search-icon" aria-hidden />
             <Input
               type="search"
               value={search}
-              placeholder="Search account to explore connections…"
+              placeholder="Search account…"
               aria-label="Search account to explore its connections"
               className="network-search-input"
               onFocus={() => setSearchOpen(true)}
@@ -518,7 +517,9 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
               </ul>
             )}
           </div>
+        </div>
 
+        <div className="network-filter-row">
           {hasTrusted && (
             <div className="network-toolbar-controls">
               {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
@@ -542,42 +543,42 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
               </div>
             </div>
           )}
-        </div>
 
-        {/* Edge-kind filter chips */}
-        {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks flex wrap chip bar layout in WebKit */}
-        <div className="network-chip-bar" role="group" aria-label="Connection types">
-          {GRAPH_BADGE_KINDS.map((kind) => {
-            const active = kinds.has(kind);
-            const loading = active && loadingKinds.has(kind);
-            const loaded = data.loadedKinds.includes(kind);
-            const meta = KIND_META[kind];
-            return (
-              <button
-                key={kind}
-                type="button"
-                className="network-filter-chip"
-                aria-pressed={active}
-                onClick={() => toggleKind(kind)}
-              >
-                {loading ? (
-                  <Loader2 size={12} className="network-spin" aria-hidden />
-                ) : (
-                  <span
-                    className={`network-swatch ${meta.toneClass}${meta.dashed ? " network-swatch-dashed" : ""}`}
-                    aria-hidden
-                  />
-                )}
-                <span>
-                  {meta.label}
-                  {loaded ? ` (${formatCount(kindCounts[kind])})` : ""}
-                </span>
-                {active && !loading && (
-                  <Check size={13} strokeWidth={2.5} className="network-chip-check" aria-hidden />
-                )}
-              </button>
-            );
-          })}
+          {/* Edge-kind filter chips */}
+          {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks flex wrap chip bar layout in WebKit */}
+          <div className="network-chip-bar" role="group" aria-label="Connection types">
+            {GRAPH_BADGE_KINDS.map((kind) => {
+              const active = kinds.has(kind);
+              const loading = active && loadingKinds.has(kind);
+              const loaded = data.loadedKinds.includes(kind);
+              const meta = KIND_META[kind];
+              return (
+                <button
+                  key={kind}
+                  type="button"
+                  className="network-filter-chip"
+                  aria-pressed={active}
+                  onClick={() => toggleKind(kind)}
+                >
+                  {loading ? (
+                    <Loader2 size={12} className="network-spin" aria-hidden />
+                  ) : (
+                    <span
+                      className={`network-swatch ${meta.toneClass}${meta.dashed ? " network-swatch-dashed" : ""}`}
+                      aria-hidden
+                    />
+                  )}
+                  <span>
+                    {meta.label}
+                    {loaded ? ` (${formatCount(kindCounts[kind])})` : ""}
+                  </span>
+                  {active && !loading && (
+                    <Check size={13} strokeWidth={2.5} className="network-chip-check" aria-hidden />
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 

@@ -57,23 +57,46 @@
   color: var(--hc-text-muted);
 }
 
-/* Slim single-row summary strip (used on /graph to give the canvas more vertical room) */
-.network-stats-strip-compact {
+/* Compact combined summary + search bar (/graph row 1) */
+.network-summary-bar {
+  position: relative;
+  z-index: 40;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3) var(--space-5);
-  padding: 0.65rem var(--space-4);
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  padding: 0.45rem var(--space-4);
+  background: var(--hc-surface-panel);
+  border: 1px solid var(--hc-line-hairline);
+  border-radius: var(--hc-radius-card);
 }
 
-.network-stats-strip-compact .network-stat {
+.network-stats-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+
+.network-stats-inline .network-stat {
   flex-direction: row;
   align-items: baseline;
-  gap: 0.5rem;
+  gap: 0.45rem;
 }
 
-.network-stats-strip-compact dd {
+.network-stats-inline dd {
   font-size: 1.05rem;
+}
+
+/* Combined scope switch + connection-type chips (/graph row 2) */
+.network-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
 }
 
 /* Tier-1 view tabs */
@@ -111,6 +134,11 @@
   z-index: 50;
   flex: 1 1 15rem;
   max-inline-size: 24rem;
+}
+
+.network-summary-bar .network-search-wrap {
+  flex: 1 1 13rem;
+  max-inline-size: 19rem;
 }
 
 .network-search-icon {
@@ -350,8 +378,14 @@
 .network-graph-stage {
   position: relative;
   inline-size: 100%;
-  block-size: clamp(28rem, 70vh, 48rem);
+  block-size: clamp(22rem, calc(100dvh - 22rem), 46rem);
   background: var(--hc-surface-panel);
+}
+
+@media (width >= 64rem) {
+  .network-graph-stage {
+    block-size: clamp(24rem, calc(100dvh - 18rem), 56rem);
+  }
 }
 
 .network-graph-canvas {
