@@ -91,16 +91,111 @@ async function fetchBlueskyActors(
   }
 }
 
+/** Direct Bluesky profile lookup for a DID or handle not yet on Certified. */
+async function fetchBlueskyProfile(actor: string): Promise<BlueskyActor | null> {
+  try {
+    const url = new URL("/xrpc/app.bsky.actor.getProfile", PUBLIC_BSKY_APPVIEW);
+    url.searchParams.set("actor", actor);
+    const res = await fetch(url, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(3_500),
+    });
+    if (!res.ok) return null;
+    const a = (await res.json()) as RawBlueskyActor;
+    if (typeof a.did !== "string" || !a.did) return null;
+    const handle = typeof a.handle === "string" && a.handle ? a.handle : null;
+    return {
+      did: a.did,
+      handle,
+      displayName: a.displayName?.trim() || (handle ? `@${handle}` : a.did),
+      avatarUrl: typeof a.avatar === "string" ? (safeUrl(a.avatar, true) ?? null) : null,
+      href: handle ? `/${encodeURIComponent(handle)}` : `/${a.did}`,
+    };
+  } catch (err) {
+    logError("[search] bluesky getProfile failed", err);
+    return null;
+  }
+}
+
+/** True when `getActor` found an actual Certified profile/org record rather than an empty projection. */
+function hasCertifiedProfile(actor: NonNullable<Awaited<ReturnType<typeof getActor>>>): boolean {
+  return Boolean(
+    actor.isOrganization ||
+      actor.profile?.displayName ||
+      actor.profile?.description ||
+      (actor.displayName && actor.displayName !== actor.did) ||
+      actor.avatarUrl ||
+      actor.joined,
+  );
+}
+
+/** Resolves a pasted DID (or handle) to a rich Certified or Bluesky account hit. */
+async function lookupDirectAccount(identifier: string): Promise<SearchActorHit | null> {
+  const actor = await getActor(identifier).catch((err) => {
+    logError("[search] direct actor lookup failed", err);
+    return null;
+  });
+  if (actor && hasCertifiedProfile(actor)) {
+    const handle =
+      actor.handle ??
+      (await getHandle(actor.did).catch((err) => {
+        logError("[search] handle lookup failed", err);
+        return null;
+      }));
+    const hydrated = { ...actor, handle };
+    return {
+      did: hydrated.did,
+      handle,
+      displayName: nameOf(hydrated),
+      avatarUrl: hydrated.avatarUrl,
+      isOrganization: hydrated.isOrganization,
+      certified: true,
+      href: actorHref(hydrated),
+    };
+  }
+  const bsky = await fetchBlueskyProfile(identifier);
+  if (bsky) {
+    return {
+      ...bsky,
+      isOrganization: false,
+      certified: false,
+    };
+  }
+  if (actor) {
+    const handle =
+      actor.handle ??
+      (await getHandle(actor.did).catch((err) => {
+        logError("[search] handle lookup failed", err);
+        return null;
+      }));
+    if (handle) {
+      return {
+        did: actor.did,
+        handle,
+        displayName: `@${handle}`,
+        avatarUrl: null,
+        isOrganization: false,
+        certified: false,
+        href: `/${encodeURIComponent(handle)}`,
+      };
+    }
+  }
+  return null;
+}
+
 async function searchActors(q: string, limit: number): Promise<SearchActorHit[]> {
   const cleaned = q.replace(/^@/, "").trim();
+  const isIdentifier = isDid(cleaned) || isHandle(cleaned);
   const [direct, certifiedPage, bsky] = await Promise.all([
-    isDid(cleaned) || isHandle(cleaned)
-      ? getActor(cleaned).catch(softFail(null, "[search] direct actor lookup failed"))
-      : Promise.resolve(null),
-    exploreAccounts({ query: cleaned, sort: "newest", type: "all", limit }).catch(
-      softFail({ items: [], cursor: null }, "[search] certified accounts failed"),
-    ),
-    fetchBlueskyActors("searchActorsTypeahead", cleaned, limit),
+    isIdentifier ? lookupDirectAccount(cleaned) : Promise.resolve(null),
+    isDid(cleaned)
+      ? Promise.resolve({ items: [], cursor: null })
+      : exploreAccounts({ query: cleaned, sort: "newest", type: "all", limit }).catch(
+          softFail({ items: [], cursor: null }, "[search] certified accounts failed"),
+        ),
+    isDid(cleaned)
+      ? Promise.resolve([])
+      : fetchBlueskyActors("searchActorsTypeahead", cleaned, limit),
   ]);
 
   // The first hit for an account wins: direct, then Certified, then Bluesky.
@@ -109,7 +204,9 @@ async function searchActors(q: string, limit: number): Promise<SearchActorHit[]>
     if (!merged.has(hit.did)) merged.set(hit.did, hit);
   };
 
-  for (const account of [...(direct ? [direct] : []), ...certifiedPage.items]) {
+  if (direct) add(direct);
+
+  for (const account of certifiedPage.items) {
     add({
       did: account.did,
       handle: account.handle,
@@ -146,8 +243,48 @@ export async function GET(request: NextRequest) {
   const empty: SearchResults = { go: null, activities: [], projects: [], accounts: [] };
   if (!query) return Response.json(empty, { headers: cacheHeaders });
 
+  const toDirectRow = (direct: SearchActorHit): SearchRow => {
+    const meta = direct.certified
+      ? direct.handle && direct.displayName !== `@${direct.handle}`
+        ? `@${direct.handle}`
+        : null
+      : direct.handle
+        ? `@${direct.handle} · On Bluesky`
+        : "On Bluesky";
+    return {
+      id: direct.did,
+      kind: "account",
+      href: direct.href,
+      title: direct.displayName,
+      meta,
+      imageUrl: direct.avatarUrl,
+      round: !direct.isOrganization,
+    };
+  };
+
+  const cleaned = query.replace(/^@/, "").trim();
+
+  // A pasted DID resolves straight to its account without running irrelevant
+  // full-text searches over titles and bios.
+  if (isDid(cleaned)) {
+    const direct = await lookupDirectAccount(cleaned);
+    if (direct) {
+      return Response.json(
+        {
+          go: null,
+          activities: [],
+          projects: [],
+          accounts: [toDirectRow(direct)],
+        } satisfies SearchResults,
+        { headers: cacheHeaders },
+      );
+    }
+    return Response.json({ ...empty, go: goRow(query) }, { headers: cacheHeaders });
+  }
+
   const options = { query, sort: "newest", limit: SEARCH_CANDIDATES } as const;
-  const [activities, projects, accounts, bluesky] = await Promise.all([
+  const [directHandle, activities, projects, accounts, bluesky] = await Promise.all([
+    isHandle(cleaned) ? lookupDirectAccount(cleaned) : Promise.resolve(null),
     exploreActivities({ ...options, resolveHandles: false }).catch(
       softFail({ items: [] }, "[search] activities failed"),
     ),
@@ -155,9 +292,9 @@ export async function GET(request: NextRequest) {
       softFail({ items: [] }, "[search] projects failed"),
     ),
     exploreAccounts({ ...options, type: "all", limit: ACCOUNT_CANDIDATES }).catch(
-      softFail({ items: [] }, "[search] accounts failed"),
+      softFail({ items: [], cursor: null }, "[search] accounts failed"),
     ),
-    fetchBlueskyActors("searchActors", query, ACCOUNT_CANDIDATES),
+    fetchBlueskyActors("searchActors", cleaned, ACCOUNT_CANDIDATES),
   ]);
 
   const topActivities = rank(query, activities.items, (a) => ({
@@ -180,14 +317,47 @@ export async function GET(request: NextRequest) {
   ];
   const resolvedHandles = new Map<string, string | null>(
     await Promise.all(
-      unresolvedDids.map(async (did) => [did, await getHandle(did).catch(() => null)] as const),
+      unresolvedDids.map(
+        async (did) =>
+          [
+            did,
+            await getHandle(did).catch((err) => {
+              logError("[search] author handle lookup failed", err);
+              return null;
+            }),
+          ] as const,
+      ),
     ),
   );
   const authorMeta = (author: { did: string; handle: string | null; displayName: string }) =>
     nameOf({ ...author, handle: author.handle ?? resolvedHandles.get(author.did) ?? null });
 
+  const certifiedRows: SearchRow[] = [
+    ...(directHandle ? [toDirectRow(directHandle)] : []),
+    ...rank(query, accounts.items, (a) => ({
+      primary: `${a.displayName} ${a.handle ?? ""}`,
+      secondary: a.description ?? "",
+    }))
+      .filter((a) => !directHandle || a.did !== directHandle.did)
+      .map(
+        (a): SearchRow => ({
+          id: a.did,
+          kind: "account",
+          href: a.handle ? `/${encodeURIComponent(a.handle)}` : `/${a.did}`,
+          title: nameOf(a),
+          meta: a.handle && nameOf(a) !== `@${a.handle}` ? `@${a.handle}` : null,
+          imageUrl: a.avatarUrl,
+          round: !a.isOrganization,
+        }),
+      ),
+  ];
+  const seenAccountDids = new Set<string>([
+    ...(directHandle ? [directHandle.did] : []),
+    ...accounts.items.map((a) => a.did),
+  ]);
+
   const results: SearchResults = {
-    go: goRow(query),
+    go: directHandle ? null : goRow(query),
     activities: topActivities.map(
       (a): SearchRow => ({
         id: a.uri,
@@ -211,25 +381,12 @@ export async function GET(request: NextRequest) {
       }),
     ),
     accounts: mergeAccounts(
-      rank(query, accounts.items, (a) => ({
-        primary: `${a.displayName} ${a.handle ?? ""}`,
-        secondary: a.description ?? "",
-      })).map(
-        (a): SearchRow => ({
-          id: a.did,
-          kind: "account",
-          href: a.handle ? `/${encodeURIComponent(a.handle)}` : `/${a.did}`,
-          title: nameOf(a),
-          meta: a.handle && nameOf(a) !== `@${a.handle}` ? `@${a.handle}` : null,
-          imageUrl: a.avatarUrl,
-          round: !a.isOrganization,
-        }),
-      ),
+      certifiedRows,
       // Bluesky's search also matches bios, loosely: only accounts whose
       // name or handle has what was typed, best match first.
       rank(
-        query,
-        bluesky.filter((a) => a.handle && relevance(query, `${a.displayName} ${a.handle}`) > 0),
+        cleaned,
+        bluesky.filter((a) => a.handle && relevance(cleaned, `${a.displayName} ${a.handle}`) > 0),
         (a) => ({ primary: `${a.displayName} ${a.handle ?? ""}` }),
       ).map((a) => ({
         did: a.did,
@@ -241,7 +398,7 @@ export async function GET(request: NextRequest) {
         imageUrl: a.avatarUrl,
         round: true,
       })),
-      new Set(accounts.items.map((a) => a.did)),
+      seenAccountDids,
     ),
   };
   return Response.json(results, { headers: cacheHeaders });

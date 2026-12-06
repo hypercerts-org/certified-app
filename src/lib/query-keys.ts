@@ -5,7 +5,8 @@
 
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
 import type { CommentItem } from "@/lib/comments";
-import type { ActorCard, Page } from "@/lib/hypercerts/views";
+import type { WorkspaceTrailItem, WorkspaceTrailScope } from "@/lib/hypercerts/queries";
+import type { ActorCard, Page, PersonRow } from "@/lib/hypercerts/views";
 import type { Organization } from "@/lib/organizations";
 import type { SearchActorHit, SearchResults } from "@/lib/search";
 
@@ -34,7 +35,14 @@ export type LikesBatchResponse = {
   actor: string | null;
   likes: Record<string, LikeEntry>;
 };
+type ActorListPage = Page<ActorCard> & { total?: number };
 export type LikesListPage = Page<ActorCard> & { total: number };
+export type RepostEntry = { count: number; repostUri: string | null };
+export type RepostsBatchResponse = {
+  actor: string | null;
+  reposts: Record<string, RepostEntry>;
+};
+export type RepostsListPage = Page<ActorCard> & { total: number };
 export type CommentsBatchResponse = {
   actor: string | null;
   counts: Record<string, number>;
@@ -45,10 +53,16 @@ export type ActorPickerItem = SearchActorHit & { id: string };
 /** Canonical query keys for invalidation, cache updates, and deduplication. */
 export const queryKeys = {
   myOrganizations: ["me", "organizations"] as const,
+  feedbackEmail: ["me", "feedback-email"] as const,
   likesAll: ["likes"] as const,
   likesBatchAll: ["likes", "batch"] as const,
   likesBatch: (subjects: readonly string[]) => ["likes", "batch", ...subjects] as const,
   likesList: (subject: string) => ["likes", "list", subject] as const,
+  repostsAll: ["reposts"] as const,
+  repostsBatchAll: ["reposts", "batch"] as const,
+  repostsBatch: (subjects: readonly string[]) => ["reposts", "batch", ...subjects] as const,
+  repostsList: (subject: string) => ["reposts", "list", subject] as const,
+  projectFollowersList: (entity: string) => ["project-followers", "list", entity] as const,
   commentsAll: ["comments"] as const,
   commentsBatch: (subjects: readonly string[]) => ["comments", "counts", ...subjects] as const,
   commentThread: (subject: string) => ["comments", "thread", subject] as const,
@@ -73,7 +87,24 @@ export const queryKeys = {
       includeUnrated,
       kindsParam,
     ] as const,
+  workspaceTrail: (did: string, scope: WorkspaceTrailScope) =>
+    ["workspace-trail", did, scope] as const,
 };
+
+/** One initial page of a workspace activity trail for a switched scope tab. */
+export function workspaceTrailQuery(did: string, scope: WorkspaceTrailScope) {
+  return queryOptions({
+    queryKey: queryKeys.workspaceTrail(did, scope),
+    queryFn: ({ signal }): Promise<Page<WorkspaceTrailItem>> => {
+      const params = new URLSearchParams({ did });
+      if (scope !== "all") params.set("scope", scope);
+      return fetchJson<Page<WorkspaceTrailItem>>(`/api/workspace-trail?${params.toString()}`, {
+        signal,
+      });
+    },
+    staleTime: 60_000,
+  });
+}
 
 /** The signed-in user's organizations, kept fresh for 5 minutes like the server cache. */
 export function myOrganizationsQuery() {
@@ -86,6 +117,19 @@ export function myOrganizationsQuery() {
       return data.organizations;
     },
     staleTime: 5 * 60_000,
+  });
+}
+
+/** Prefill email for the signed-in user's feedback form. */
+export function feedbackEmailQuery() {
+  return queryOptions({
+    queryKey: queryKeys.feedbackEmail,
+    queryFn: async ({ signal }): Promise<string> => {
+      const data = await fetchJson<{ email?: string | null }>("/api/feedback", { signal });
+      return typeof data.email === "string" ? data.email.trim() : "";
+    },
+    staleTime: 5 * 60_000,
+    retry: false,
   });
 }
 
@@ -126,7 +170,43 @@ function subjectPagesQuery<TPage extends { cursor: string | null }>(
 
 /** Paginated list of actors who liked a single subject AT-URI via `/api/likes?subject=`. */
 export function likesListQuery(subject: string) {
-  return subjectPagesQuery<LikesListPage>(queryKeys.likesList(subject), "/api/likes", subject);
+  return subjectPagesQuery<ActorListPage>(queryKeys.likesList(subject), "/api/likes", subject);
+}
+
+/** Paginated list of actors who follow a project AT-URI via `/api/follows?kind=project-followers`. */
+export function projectFollowersListQuery(entity: string) {
+  return infiniteQueryOptions<ActorListPage, Error>({
+    queryKey: queryKeys.projectFollowersList(entity),
+    queryFn: async ({ pageParam, signal }) => {
+      const params = new URLSearchParams({ kind: "project-followers", entity });
+      if (typeof pageParam === "string" && pageParam) params.set("cursor", pageParam);
+      const page = await fetchJson<Page<PersonRow>>(`/api/follows?${params.toString()}`, {
+        signal,
+      });
+      return { items: page.items.map((row) => row.actor), cursor: page.cursor };
+    },
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.cursor ?? undefined,
+    staleTime: 60_000,
+  });
+}
+
+/** One batched `/api/reposts` fetch for up to 50 sorted subject AT-URIs. */
+export function repostsBatchQuery(subjects: readonly string[]) {
+  return queryOptions({
+    queryKey: queryKeys.repostsBatch(subjects),
+    queryFn: async ({ signal }): Promise<RepostsBatchResponse> => {
+      const params = new URLSearchParams();
+      for (const uri of subjects) params.append("subjects", uri);
+      return fetchJson<RepostsBatchResponse>(`/api/reposts?${params.toString()}`, { signal });
+    },
+    staleTime: 60_000,
+  });
+}
+
+/** Paginated list of actors who reposted a single subject AT-URI via `/api/reposts?subject=`. */
+export function repostsListQuery(subject: string) {
+  return subjectPagesQuery<ActorListPage>(queryKeys.repostsList(subject), "/api/reposts", subject);
 }
 
 /** Groups unseen subject AT-URIs into sorted immutable batches so prior pages stay cache hits. */

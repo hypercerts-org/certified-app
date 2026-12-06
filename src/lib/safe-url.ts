@@ -1,3 +1,28 @@
+const EXPLICIT_NON_URL_SCHEME = /^[a-z][a-z0-9+-]*:/i;
+
+/**
+ * Normalizes a user-entered website or link URL: if no scheme is given and
+ * the value looks like a hostname (e.g. `hypercerts.org` or `holka.xyz/about`),
+ * prepends `https://`. Explicit `http://` and `https://` URLs are kept as-is;
+ * non-http(s) schemes (like `javascript:` or `mailto:`) and bare words return null.
+ */
+export function normalizeUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed || /\s/.test(trimmed) || trimmed.startsWith("/")) return null;
+  if (trimmed.includes("://") || EXPLICIT_NON_URL_SCHEME.test(trimmed)) {
+    return safeUrl(trimmed);
+  }
+  const candidate = `https://${trimmed}`;
+  const verified = safeUrl(candidate);
+  if (!verified) return null;
+  const { hostname } = new URL(verified);
+  if (!hostname.includes(".") || hostname.startsWith(".") || hostname.endsWith(".")) {
+    return null;
+  }
+  return verified;
+}
+
 /**
  * A URL from a record, if it is http(s): anything else (javascript:, data:,
  * ftp:) never reaches an href. `httpsOnly` for what browsers load on their

@@ -74,6 +74,37 @@ export async function listLists(did: string): Promise<{ lists: ListCard[]; more:
   };
 }
 
+export type EndorsementListMembership = {
+  uri: string;
+  rkey: string;
+  title: string;
+  itemUris: string[];
+};
+
+/**
+ * The account's own endorsement lists (`list:endorsements`) with their item
+ * URIs, so Workspace → Endorsements → Given can show which lists include each
+ * endorsement.
+ */
+export async function listEndorsementListsWithItems(
+  did: string,
+): Promise<EndorsementListMembership[]> {
+  "use cache";
+  publicData(tags.projects(did));
+
+  const { collections } = await api.call(
+    org.hypercerts.collection.listCollections,
+    { authors: [did as Did], types: ["list:endorsements"], limit: LIST_PAGE },
+    read(),
+  );
+  return collections.map((collection) => ({
+    uri: collection.uri,
+    rkey: rkeyOf(collection.uri),
+    title: collection.record.title || "Untitled list",
+    itemUris: (collection.record.items ?? []).flatMap((item) => item.itemIdentifier?.uri ?? []),
+  }));
+}
+
 // One list, and its items a page at a time.
 
 export type ListDetail = ListCard & {

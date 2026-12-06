@@ -4,6 +4,7 @@ import {
   imageUrl,
   locationBlobCid,
   plainLocation,
+  projectTimeframe,
   safeUrl,
   toActorCard,
   toActorDetail,
@@ -122,5 +123,53 @@ describe("toActorCard", () => {
       toActorCard({ did, handle: "handle.invalid", profile: null, organization: null }).handle,
     ).toBeNull();
     expect(toActorCard({ did, profile: null, organization: null }).handle).toBeNull();
+  });
+});
+
+// Project cards summarize the timeframe of their activities; undated activities
+// display their creation date, so that date must participate in the span too.
+describe("projectTimeframe", () => {
+  it("spans earliest to latest across explicit start/end dates and undated activities' createdAt", () => {
+    expect(
+      projectTimeframe([
+        { startDateIso: null, endDateIso: null, createdAtIso: "2026-12-02T17:00:00.000Z" },
+        {
+          startDateIso: "2026-12-03T00:00:00.000Z",
+          endDateIso: "2026-12-20T00:00:00.000Z",
+          createdAtIso: "2026-12-02T17:05:00.000Z",
+        },
+      ]).label,
+    ).toBe("2 Dec 2026 – 20 Dec 2026");
+  });
+
+  it("collapses to a single date when earliest and latest fall on the same day", () => {
+    expect(
+      projectTimeframe([
+        {
+          startDateIso: "2026-12-05T09:00:00.000Z",
+          endDateIso: "2026-12-05T18:00:00.000Z",
+          createdAtIso: "2026-12-01T12:00:00.000Z",
+        },
+      ]).label,
+    ).toBe("5 Dec 2026");
+  });
+
+  it("ignores createdAt when explicit work dates are present", () => {
+    expect(
+      projectTimeframe([
+        {
+          startDateIso: "2026-12-10T00:00:00.000Z",
+          endDateIso: "2026-12-15T00:00:00.000Z",
+          createdAtIso: "2026-12-02T12:00:00.000Z",
+        },
+      ]).label,
+    ).toBe("10 Dec 2026 – 15 Dec 2026");
+  });
+
+  it("returns null label for an empty or completely undated list", () => {
+    expect(projectTimeframe([]).label).toBeNull();
+    expect(
+      projectTimeframe([{ startDateIso: null, endDateIso: null, createdAtIso: null }]).label,
+    ).toBeNull();
   });
 });

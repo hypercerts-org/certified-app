@@ -63,10 +63,12 @@ export {
   type ReceiptRow,
 } from "./funding";
 export {
+  type EndorsementListMembership,
   getIndexedList,
   getIndexedListsByType,
   getList,
   getListItems,
+  listEndorsementListsWithItems,
   listLists,
 } from "./lists";
 export { getPlace, listSavedPlaces, type SavedPlace } from "./locations";
@@ -75,6 +77,7 @@ export {
   type Endorsements,
   type FollowCounts,
   getActorLikesForSubjects,
+  getActorRepostsForSubjects,
   getEndorsement,
   getEndorsements,
   getEndorsers,
@@ -83,6 +86,7 @@ export {
   getFollowCounts,
   getGivenEndorsementCount,
   getIndexedActorLike,
+  getIndexedActorRepost,
   getIndexedEndorsement,
   getIndexedEndorsements,
   getIndexedEntityFollow,
@@ -90,10 +94,12 @@ export {
   getLikeCounts,
   getProjectFollowerCount,
   getProjectFollowers,
+  getRepostCounts,
   listEndorsements,
   listFollows,
   listLikes,
   listProjectsFollowed,
+  listReposts,
   type PeoplePage,
   type ProjectFollowRow,
 } from "./social";
@@ -106,12 +112,6 @@ export {
   type TimelineOn,
 } from "./timeline";
 export {
-  getWorkspaceTrail,
-  type TrailLink,
-  type WorkspaceTrailItem,
-  type WorkspaceTrailKind,
-} from "./workspace-trail";
-export {
   activityIndexed,
   type Count,
   getActivityContributors,
@@ -120,16 +120,30 @@ export {
   getIndexedProjectCid,
   getListCount,
   getNetworkCounts,
+  getProjectCount,
   getProjectPlace,
   getProjectRecord,
   getProjectsWith,
   getRecordCounts,
   getWork,
+  getWorkspaceProjects,
   listActivitiesPage,
   listOwnActivities,
+  listOwnProjects,
   listProjectActivitiesPage,
   listProjectsPage,
+  type ProjectRole,
   projectIndexed,
   resolveRecordTitles,
   type Work,
+  type WorkOwner,
+  type WorkspaceProjectEntry,
 } from "./work";
+export {
+  getCombinedWorkspaceTrail,
+  getWorkspaceTrail,
+  type TrailLink,
+  type WorkspaceTrailItem,
+  type WorkspaceTrailKind,
+  type WorkspaceTrailScope,
+} from "./workspace-trail";

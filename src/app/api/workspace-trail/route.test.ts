@@ -5,7 +5,9 @@ const mocks = vi.hoisted(() => ({
   connection: vi.fn(async () => {}),
   getUser: vi.fn(),
   mayPublishForAccount: vi.fn(),
+  getMemberships: vi.fn(),
   getWorkspaceTrail: vi.fn(),
+  getCombinedWorkspaceTrail: vi.fn(),
   logError: vi.fn(),
 }));
 
@@ -17,8 +19,14 @@ vi.mock("@/lib/auth/dal", () => ({
   getUser: mocks.getUser,
   SessionUnavailableError: class SessionUnavailableError extends Error {},
 }));
-vi.mock("@/lib/memberships", () => ({ mayPublishForAccount: mocks.mayPublishForAccount }));
-vi.mock("@/lib/hypercerts/queries", () => ({ getWorkspaceTrail: mocks.getWorkspaceTrail }));
+vi.mock("@/lib/memberships", () => ({
+  mayPublishForAccount: mocks.mayPublishForAccount,
+  getMemberships: mocks.getMemberships,
+}));
+vi.mock("@/lib/hypercerts/queries", () => ({
+  getWorkspaceTrail: mocks.getWorkspaceTrail,
+  getCombinedWorkspaceTrail: mocks.getCombinedWorkspaceTrail,
+}));
 vi.mock("@/lib/log", () => ({ logError: mocks.logError }));
 
 const { GET } = await import("./route");
@@ -30,7 +38,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.getUser.mockResolvedValue({ did: userDid });
   mocks.mayPublishForAccount.mockResolvedValue(true);
+  mocks.getMemberships.mockResolvedValue([{ groupDid: orgDid, role: "owner" }]);
   mocks.getWorkspaceTrail.mockResolvedValue({ items: [], cursor: null });
+  mocks.getCombinedWorkspaceTrail.mockResolvedValue({ items: [], cursor: null });
 });
 
 describe("GET /api/workspace-trail", () => {
@@ -69,8 +79,8 @@ describe("GET /api/workspace-trail", () => {
     expect(mocks.getWorkspaceTrail).not.toHaveBeenCalled();
   });
 
-  it("returns trail items with private no-store headers and drops oversized cursors", async () => {
-    mocks.getWorkspaceTrail.mockResolvedValueOnce({
+  it("combines user and group trails on the personal workspace and drops oversized cursors", async () => {
+    mocks.getCombinedWorkspaceTrail.mockResolvedValueOnce({
       items: [
         {
           key: "at://did:plc:user11111111111111111111/org.hypercerts.claim.activity/a1",
@@ -93,20 +103,36 @@ describe("GET /api/workspace-trail", () => {
     );
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
-    expect(mocks.getWorkspaceTrail).toHaveBeenCalledWith(userDid, "c1");
+    expect(mocks.getCombinedWorkspaceTrail).toHaveBeenCalledWith(userDid, [orgDid], "c1", "all");
     expect(await res.json()).toMatchObject({ cursor: "next-cursor" });
 
-    const hugeCursor = "a".repeat(2500);
+    const hugeCursor = "a".repeat(17_000);
     await GET(
       new NextRequest(
-        `http://localhost:3000/api/workspace-trail?did=${encodeURIComponent(userDid)}&cursor=${hugeCursor}`,
+        `http://localhost:3000/api/workspace-trail?did=${encodeURIComponent(userDid)}&cursor=${hugeCursor}&scope=groups`,
       ),
     );
-    expect(mocks.getWorkspaceTrail).toHaveBeenLastCalledWith(userDid, undefined);
+    expect(mocks.getCombinedWorkspaceTrail).toHaveBeenLastCalledWith(
+      userDid,
+      [orgDid],
+      undefined,
+      "groups",
+    );
+  });
+
+  it("queries only the group's own trail when viewing a group workspace", async () => {
+    const res = await GET(
+      new NextRequest(
+        `http://localhost:3000/api/workspace-trail?did=${encodeURIComponent(orgDid)}&cursor=g1`,
+      ),
+    );
+    expect(res.status).toBe(200);
+    expect(mocks.getWorkspaceTrail).toHaveBeenCalledWith(orgDid, "g1");
+    expect(mocks.getCombinedWorkspaceTrail).not.toHaveBeenCalled();
   });
 
   it("returns 503 with private no-store when upstream fails", async () => {
-    mocks.getWorkspaceTrail.mockRejectedValueOnce(new Error("indexer unavailable"));
+    mocks.getCombinedWorkspaceTrail.mockRejectedValueOnce(new Error("indexer unavailable"));
     const res = await GET(
       new NextRequest(
         `http://localhost:3000/api/workspace-trail?did=${encodeURIComponent(userDid)}`,
@@ -115,5 +141,33 @@ describe("GET /api/workspace-trail", () => {
     expect(res.status).toBe(503);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(await res.json()).toEqual({ error: "WorkspaceTrailUnavailable" });
+  });
+
+  it("surfaces membership outages and expiry instead of silently dropping groups", async () => {
+    mocks.getMemberships.mockRejectedValueOnce(new Error("cgs down"));
+    const errRes = await GET(
+      new NextRequest(
+        `http://localhost:3000/api/workspace-trail?did=${encodeURIComponent(userDid)}&scope=groups`,
+      ),
+    );
+    expect(errRes.status).toBe(503);
+    expect(mocks.getCombinedWorkspaceTrail).not.toHaveBeenCalled();
+
+    mocks.getMemberships.mockResolvedValueOnce("expired");
+    const expiredRes = await GET(
+      new NextRequest(
+        `http://localhost:3000/api/workspace-trail?did=${encodeURIComponent(userDid)}&scope=all`,
+      ),
+    );
+    expect(expiredRes.status).toBe(401);
+    expect(await expiredRes.json()).toEqual({ error: "SessionExpired" });
+
+    const personalRes = await GET(
+      new NextRequest(
+        `http://localhost:3000/api/workspace-trail?did=${encodeURIComponent(userDid)}&scope=personal&cursor=p1`,
+      ),
+    );
+    expect(personalRes.status).toBe(200);
+    expect(mocks.getWorkspaceTrail).toHaveBeenCalledWith(userDid, "p1");
   });
 });

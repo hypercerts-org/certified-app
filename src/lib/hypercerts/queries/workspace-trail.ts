@@ -8,7 +8,7 @@ import { cacheTag } from "next/cache";
 import { COMMENT_CONTENT_TYPE } from "@/lib/comments";
 import { humanize, nameOf } from "@/lib/format";
 import { isListType } from "@/lib/lists";
-import { activityHref, actorHref, badgeHref, projectHref, workspaceHref } from "@/lib/routes";
+import { actorHref, badgeHref, projectHref, workspaceHref } from "@/lib/routes";
 import { tags } from "../cache";
 import {
   type ActorCard,
@@ -17,12 +17,13 @@ import {
   didOf,
   formatDate,
   formatValue,
+  imageUrl,
   type Page,
   plainText,
   rkeyOf,
   toActorCard,
 } from "../views";
-import { actorCards } from "./actors";
+import { actorCards, getActorCards } from "./actors";
 import {
   type AtUri,
   api,
@@ -33,12 +34,6 @@ import {
   read,
   withHandles,
 } from "./client";
-import {
-  decodeMergedCursor,
-  encodeMergedCursor,
-  type MergedFeedState,
-  timeOf,
-} from "./merged-feed";
 import { resolveRecordTitles } from "./work";
 
 export type WorkspaceTrailKind =
@@ -60,6 +55,10 @@ export type TrailLink = { label: string; href: string };
 export type WorkspaceTrailItem = {
   key: string;
   kind: WorkspaceTrailKind;
+  /** Optional thumbnail of the activity, project, badge, or account this action relates to. */
+  imageUrl?: string | null;
+  /** Optional group attribution on a combined personal + groups trail. */
+  actor?: TrailLink | null;
   /** Short verb describing the action ("Liked", "Commented on", "Published activity", ...). */
   action: string;
   /** Primary linked record, account, list, or badge. */
@@ -72,10 +71,9 @@ export type WorkspaceTrailItem = {
   time: number;
 };
 
-/** What a trail item says happened. */
-type TrailDescription = Pick<WorkspaceTrailItem, "action" | "target" | "context" | "snippet">;
-
-const TRAIL_SOURCES = ["a", "c", "t", "k", "b", "e", "m", "f", "pf"] as const;
+// Activity creation ("org.hypercerts.claim.activity") is intentionally omitted
+// from Recent activity on the workspace overview.
+const TRAIL_SOURCES = ["c", "t", "k", "b", "e", "m", "f", "pf"] as const;
 type TrailSource = (typeof TRAIL_SOURCES)[number];
 
 const SOURCE_PAGE = 20;
@@ -84,19 +82,13 @@ const MAX_SOURCE_PAGES_PER_REQUEST = 4;
 
 type RawEvent =
   | {
-      kind: "activity";
-      key: string;
-      time: number;
-      uri: string;
-      title: string;
-    }
-  | {
       kind: "project" | "list";
       key: string;
       time: number;
       uri: string;
       rkey: string;
       title: string;
+      imageUrl: string | null;
     }
   | {
       kind: "update" | "comment" | "attachment";
@@ -126,6 +118,7 @@ type RawEvent =
       time: number;
       badgeTitle: string;
       badgeHref: string;
+      imageUrl: string | null;
       recipient: string | null;
     }
   | {
@@ -149,6 +142,11 @@ type RawEvent =
       actor?: ActorCard;
       subjectUri?: string;
     };
+
+const timeOf = (value: unknown) => {
+  const t = typeof value === "string" ? new Date(value).getTime() : Number.NaN;
+  return Number.isNaN(t) ? 0 : t;
+};
 
 function firstSubjectUri(value: unknown): string | null {
   const list = Array.isArray(value) ? value : [value];
@@ -185,24 +183,6 @@ async function trailSourcePage(
   const authors = [did as Did];
 
   switch (source) {
-    case "a": {
-      const out = await api.call(
-        org.hypercerts.claim.listActivities,
-        { authors, limit, cursor },
-        read(),
-      );
-      return {
-        events: out.activities.map((view) => ({
-          kind: "activity",
-          key: view.uri,
-          time: timeOf(view.record.createdAt),
-          uri: view.uri,
-          title: String(view.record.title ?? "").trim() || "Untitled activity",
-        })),
-        cursor: out.cursor ?? null,
-      };
-    }
-
     case "c": {
       const out = await api.call(
         org.hypercerts.collection.listCollections,
@@ -220,6 +200,7 @@ async function trailSourcePage(
             uri: view.uri,
             rkey: rkeyOf(view.uri),
             title: String(rec.title ?? "").trim() || (list ? "Untitled list" : "Untitled project"),
+            imageUrl: list ? null : imageUrl(did, rec.avatar ?? rec.banner, "card"),
           };
         }),
         cursor: out.cursor ?? null,
@@ -233,7 +214,7 @@ async function trailSourcePage(
         read(),
       );
       return {
-        events: out.attachments.map((view) => {
+        events: out.attachments.flatMap((view): RawEvent[] => {
           const rec = view.record as Record<string, unknown>;
           const contentType = String(rec.contentType ?? "")
             .trim()
@@ -245,42 +226,52 @@ async function trailSourcePage(
               plainText(rec.description) ??
               (typeof rec.shortDescription === "string" ? rec.shortDescription : null) ??
               title;
-            return {
-              kind: "comment",
-              key: view.uri,
-              time: timeOf(rec.createdAt),
-              title,
-              snippet: trimSnippet(text),
-              subjectUri,
-              contentType,
-            };
+            return [
+              {
+                kind: "comment",
+                key: view.uri,
+                time: timeOf(rec.createdAt),
+                title,
+                snippet: trimSnippet(text),
+                subjectUri,
+                contentType,
+              },
+            ];
           }
           if (contentType === "update") {
-            return {
-              kind: "update",
+            // Updates posted to an activity are intentionally omitted from Recent activity.
+            if (subjectUri && collectionOf(subjectUri) === "org.hypercerts.claim.activity") {
+              return [];
+            }
+            return [
+              {
+                kind: "update",
+                key: view.uri,
+                time: timeOf(rec.capturedAt ?? rec.createdAt),
+                title,
+                snippet: trimSnippet(
+                  typeof rec.shortDescription === "string"
+                    ? rec.shortDescription
+                    : plainText(rec.description),
+                ),
+                subjectUri,
+                contentType,
+              },
+            ];
+          }
+          return [
+            {
+              kind: "attachment",
               key: view.uri,
               time: timeOf(rec.capturedAt ?? rec.createdAt),
               title,
               snippet: trimSnippet(
-                typeof rec.shortDescription === "string"
-                  ? rec.shortDescription
-                  : plainText(rec.description),
+                typeof rec.shortDescription === "string" ? rec.shortDescription : null,
               ),
               subjectUri,
-              contentType,
-            };
-          }
-          return {
-            kind: "attachment",
-            key: view.uri,
-            time: timeOf(rec.capturedAt ?? rec.createdAt),
-            title,
-            snippet: trimSnippet(
-              typeof rec.shortDescription === "string" ? rec.shortDescription : null,
-            ),
-            subjectUri,
-            contentType: contentType || "attachment",
-          };
+              contentType: contentType || "attachment",
+            },
+          ];
         }),
         cursor: out.cursor ?? null,
       };
@@ -341,6 +332,9 @@ async function trailSourcePage(
                   rkey: rkeyOf(badgeUri),
                 })
               : "",
+            imageUrl: badgeUri
+              ? imageUrl(didOf(badgeUri), award.badge?.record.icon, "avatar")
+              : null,
             recipient: subject,
           };
         }),
@@ -407,7 +401,11 @@ async function trailSourcePage(
           kind: "follow",
           key: view.follow.uri,
           time: timeOf(view.follow.record.createdAt),
-          actor: toActorCard(view),
+          actor: toActorCard({
+            did: view.did,
+            profile: view.profile,
+            organization: view.organization,
+          }),
         })),
         cursor: out.cursor ?? null,
       };
@@ -432,14 +430,43 @@ async function trailSourcePage(
   }
 }
 
-type TrailState = MergedFeedState<TrailSource>;
+type TrailState = Partial<Record<TrailSource, { c: string | null; o: number } | "done">>;
 
 export function encodeTrailCursor(state: TrailState): string {
-  return encodeMergedCursor(state);
+  return Buffer.from(JSON.stringify(state)).toString("base64url");
 }
 
 export function decodeTrailCursor(cursor: string | undefined): TrailState | null {
-  return decodeMergedCursor(cursor, TRAIL_SOURCES);
+  if (!cursor) return null;
+  try {
+    const parsed: unknown = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    const raw = parsed as Record<string, unknown>;
+    const out: TrailState = {};
+    for (const source of TRAIL_SOURCES) {
+      const entry = raw[source];
+      if (entry === undefined) continue;
+      if (entry === "done") {
+        out[source] = "done";
+      } else if (
+        entry &&
+        typeof entry === "object" &&
+        !Array.isArray(entry) &&
+        ((entry as { c?: unknown }).c === null ||
+          typeof (entry as { c?: unknown }).c === "string") &&
+        typeof (entry as { o?: unknown }).o === "number" &&
+        Number.isInteger((entry as { o: number }).o) &&
+        (entry as { o: number }).o >= 0
+      ) {
+        out[source] = { c: (entry as { c: string | null }).c, o: (entry as { o: number }).o };
+      } else {
+        return null;
+      }
+    }
+    return Object.keys(out).length > 0 ? out : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Fetches referenced attachment/update titles and their parent subject URIs in batches. */
@@ -608,17 +635,25 @@ export async function getWorkspaceTrail(
   ): {
     target: TrailLink | null;
     context: TrailLink | null;
+    imageUrl: string | null;
   } => {
-    if (!uri) return { target: null, context: null };
+    if (!uri) return { target: null, context: null, imageUrl: null };
     if (uri.startsWith("did:")) {
       const actor = cardsMap.get(uri) ?? inlineByDid.get(uri);
       return {
         target: actor ? { label: nameOf(actor), href: actorHref(actor) } : null,
         context: null,
+        imageUrl: actor?.avatarUrl ?? null,
       };
     }
     const rec = records.get(uri);
-    if (rec) return { target: { label: rec.title, href: rec.href }, context: null };
+    if (rec) {
+      return {
+        target: { label: rec.title, href: rec.href },
+        context: null,
+        imageUrl: rec.imageUrl,
+      };
+    }
     const att = attachments.get(uri);
     if (att) {
       const parent = att.parentUri ? records.get(att.parentUri) : null;
@@ -627,117 +662,359 @@ export async function getWorkspaceTrail(
           ? { label: att.title, href: parent.href }
           : { label: att.title, href: `/${didOf(uri)}` },
         context: parent ? { label: parent.title, href: parent.href } : null,
+        imageUrl: parent?.imageUrl ?? null,
       };
     }
-    return { target: null, context: null };
+    return { target: null, context: null, imageUrl: null };
   };
 
-  // What was done to a subject, worded by whether the subject links. Its
-  // context is the record an update or attachment subject belongs to.
-  const actOn = (uri: string | null | undefined, [linked, unlinked]: [string, string]) => {
-    const subject = linkForSubject(uri);
-    return { action: subject.target ? linked : unlinked, ...subject };
-  };
-
-  const describe = (event: RawEvent): TrailDescription => {
+  const formatEvent = (event: RawEvent): WorkspaceTrailItem => {
+    const date = event.time ? formatDate(new Date(event.time).toISOString()) : null;
     switch (event.kind) {
-      case "activity":
-        return {
-          action: "Published activity",
-          target: { label: event.title, href: activityHref(event.uri) },
-          context: null,
-          snippet: null,
-        };
       case "project":
         return {
+          key: event.key,
+          kind: "project",
+          imageUrl: event.imageUrl,
           action: "Started project",
           target: { label: event.title, href: projectHref({ authorDid: did, rkey: event.rkey }) },
           context: null,
           snippet: null,
+          date,
+          time: event.time,
         };
       case "list":
         return {
+          key: event.key,
+          kind: "list",
+          imageUrl: null,
           action: "Created list",
           target: { label: event.title, href: `${workspaceHref(did)}/lists/${event.rkey}` },
           context: null,
           snippet: null,
+          date,
+          time: event.time,
         };
-      case "update":
+      case "update": {
+        const subject = linkForSubject(event.subjectUri);
         return {
-          ...actOn(event.subjectUri, ["Posted update on", "Posted update"]),
+          key: event.key,
+          kind: "update",
+          imageUrl: subject.imageUrl,
+          action: subject.target ? "Posted update on" : "Posted update",
+          target: subject.target,
           context: null,
           snippet: event.title,
-        };
-      case "comment":
-        return {
-          ...actOn(event.subjectUri, ["Commented on", "Commented"]),
-          snippet: event.snippet,
-        };
-      case "attachment": {
-        const noun = humanize(event.contentType).toLowerCase();
-        return {
-          ...actOn(event.subjectUri, [`Added ${noun} on`, `Added ${noun}`]),
-          context: null,
-          snippet: event.title,
+          date,
+          time: event.time,
         };
       }
-      case "like":
-        return { ...actOn(event.subjectUri, ["Liked", "Liked a record"]), snippet: null };
-      case "endorsement":
+      case "comment": {
+        const subject = linkForSubject(event.subjectUri);
         return {
-          ...actOn(event.subject, ["Endorsed", "Endorsed a record"]),
+          key: event.key,
+          kind: "comment",
+          imageUrl: subject.imageUrl,
+          action: subject.target ? "Commented on" : "Commented",
+          target: subject.target,
+          context: subject.context,
+          snippet: event.snippet,
+          date,
+          time: event.time,
+        };
+      }
+      case "attachment": {
+        const subject = linkForSubject(event.subjectUri);
+        const noun = humanize(event.contentType).toLowerCase();
+        return {
+          key: event.key,
+          kind: "attachment",
+          imageUrl: subject.imageUrl,
+          action: subject.target ? `Added ${noun} on` : `Added ${noun}`,
+          target: subject.target,
+          context: null,
+          snippet: event.title,
+          date,
+          time: event.time,
+        };
+      }
+      case "like": {
+        const subject = linkForSubject(event.subjectUri);
+        return {
+          key: event.key,
+          kind: "like",
+          imageUrl: subject.imageUrl,
+          action: subject.target ? "Liked" : "Liked a record",
+          target: subject.target,
+          context: subject.context,
+          snippet: null,
+          date,
+          time: event.time,
+        };
+      }
+      case "endorsement": {
+        const subject = linkForSubject(event.subject);
+        return {
+          key: event.key,
+          kind: "endorsement",
+          imageUrl: subject.imageUrl,
+          action: subject.target ? "Endorsed" : "Endorsed a record",
+          target: subject.target,
           context: null,
           snippet: event.note,
+          date,
+          time: event.time,
         };
-      case "badge":
+      }
+      case "badge": {
+        const recipient = linkForSubject(event.recipient);
         return {
+          key: event.key,
+          kind: "badge",
+          imageUrl: event.imageUrl ?? recipient.imageUrl,
           action: "Awarded badge",
           target: event.badgeHref ? { label: event.badgeTitle, href: event.badgeHref } : null,
-          context: linkForSubject(event.recipient).target,
+          context: recipient.target,
           snippet: null,
+          date,
+          time: event.time,
         };
-      case "evaluation":
+      }
+      case "evaluation": {
+        const subject = linkForSubject(event.subjectUri);
         return {
-          ...actOn(event.subjectUri, ["Evaluated", "Evaluated a record"]),
+          key: event.key,
+          kind: "evaluation",
+          imageUrl: subject.imageUrl,
+          action: subject.target ? "Evaluated" : "Evaluated a record",
+          target: subject.target,
           context: null,
           snippet: event.snippet,
+          date,
+          time: event.time,
         };
-      case "measurement":
+      }
+      case "measurement": {
+        const subject = linkForSubject(event.subjectUri);
         return {
-          ...actOn(event.subjectUri, ["Recorded measurement on", "Recorded measurement"]),
+          key: event.key,
+          kind: "measurement",
+          imageUrl: subject.imageUrl,
+          action: subject.target ? "Recorded measurement on" : "Recorded measurement",
+          target: subject.target,
           context: null,
           snippet: event.snippet,
+          date,
+          time: event.time,
         };
+      }
       case "follow": {
         if (event.actor) {
           const hydrated = inlineByDid.get(event.actor.did) ?? event.actor;
           return {
+            key: event.key,
+            kind: "follow",
+            imageUrl: hydrated.avatarUrl,
             action: "Followed",
             target: { label: nameOf(hydrated), href: actorHref(hydrated) },
             context: null,
             snippet: null,
+            date,
+            time: event.time,
           };
         }
+        const subject = linkForSubject(event.subjectUri);
         return {
-          ...actOn(event.subjectUri, ["Followed project", "Followed a project"]),
+          key: event.key,
+          kind: "follow",
+          imageUrl: subject.imageUrl,
+          action: subject.target ? "Followed project" : "Followed a project",
+          target: subject.target,
           context: null,
           snippet: null,
+          date,
+          time: event.time,
         };
       }
     }
   };
-
-  const formatEvent = (event: RawEvent): WorkspaceTrailItem => ({
-    key: event.key,
-    kind: event.kind,
-    ...describe(event),
-    date: event.time ? formatDate(new Date(event.time).toISOString()) : null,
-    time: event.time,
-  });
   const items: WorkspaceTrailItem[] = taken.map(formatEvent);
 
   return {
     items,
     cursor: hasMore ? encodeTrailCursor(state) : null,
+  };
+}
+
+type CombinedTrailState = Record<string, { c: string | null; o: number } | "done">;
+
+function encodeCombinedTrailCursor(state: CombinedTrailState): string {
+  return Buffer.from(JSON.stringify({ v: 2, s: state })).toString("base64url");
+}
+
+function decodeCombinedTrailCursor(
+  cursor: string | undefined,
+  dids: readonly string[],
+): CombinedTrailState | null {
+  if (!cursor) return null;
+  try {
+    const parsed: unknown = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    const envelope = parsed as { v?: unknown; s?: unknown };
+    if (
+      envelope.v !== 2 ||
+      !envelope.s ||
+      typeof envelope.s !== "object" ||
+      Array.isArray(envelope.s)
+    ) {
+      return null;
+    }
+    const raw = envelope.s as Record<string, unknown>;
+    const out: CombinedTrailState = {};
+    for (const did of dids) {
+      const entry = raw[did];
+      if (entry === undefined) {
+        out[did] = { c: null, o: 0 };
+      } else if (entry === "done") {
+        out[did] = "done";
+      } else if (
+        entry &&
+        typeof entry === "object" &&
+        !Array.isArray(entry) &&
+        ((entry as { c?: unknown }).c === null ||
+          typeof (entry as { c?: unknown }).c === "string") &&
+        typeof (entry as { o?: unknown }).o === "number" &&
+        Number.isInteger((entry as { o: number }).o) &&
+        (entry as { o: number }).o >= 0
+      ) {
+        out[did] = { c: (entry as { c: string | null }).c, o: (entry as { o: number }).o };
+      } else {
+        return null;
+      }
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+const MAX_COMBINED_PAGES_PER_DID = 2;
+
+export type WorkspaceTrailScope = "all" | "groups" | "personal";
+
+/**
+ * Chronological trail across `did` and any `groupDids`, newest first, with a
+ * merged multi-account cursor for "Load more". Every entry in a multi-account
+ * view carries `actor` (the individual's or group's name and profile link) so
+ * it is always clear who performed each action.
+ */
+export async function getCombinedWorkspaceTrail(
+  did: string,
+  groupDids: readonly string[],
+  cursor?: string,
+  scope: WorkspaceTrailScope = "all",
+): Promise<Page<WorkspaceTrailItem>> {
+  if (scope === "personal") {
+    return getWorkspaceTrail(did, cursor);
+  }
+
+  const groups = [...new Set(groupDids.filter((g) => g && g !== did))].sort();
+  if (scope === "groups" && groups.length === 0) {
+    return { items: [], cursor: null };
+  }
+  if (scope === "all" && groups.length === 0) {
+    const page = await getWorkspaceTrail(did, cursor);
+    if (page.items.length === 0) return page;
+    const [card] = await getActorCards([did]);
+    const actor: TrailLink = card
+      ? { label: nameOf(card), href: actorHref(card) }
+      : { label: did, href: actorHref(did) };
+    return {
+      ...page,
+      items: page.items.map((item) => ({ ...item, actor })),
+    };
+  }
+
+  const allDids = scope === "groups" ? groups : [did, ...groups];
+  const state: CombinedTrailState =
+    decodeCombinedTrailCursor(cursor, allDids) ??
+    Object.fromEntries(allDids.map((d) => [d, { c: null, o: 0 }]));
+
+  const pages = new Map<string, Page<WorkspaceTrailItem>>();
+  const fetches = new Map<string, number>();
+  const paused = new Set<string>();
+
+  const load = async (actorDid: string) => {
+    const pos = state[actorDid];
+    if (!pos || pos === "done") return;
+    const count = fetches.get(actorDid) ?? 0;
+    if (count >= MAX_COMBINED_PAGES_PER_DID) {
+      paused.add(actorDid);
+      return;
+    }
+    fetches.set(actorDid, count + 1);
+    const page = await getWorkspaceTrail(actorDid, pos.c ?? undefined);
+    pages.set(actorDid, page);
+    if (pos.o >= page.items.length) {
+      if (page.cursor && page.cursor !== pos.c) {
+        state[actorDid] = { c: page.cursor, o: 0 };
+        await load(actorDid);
+      } else {
+        state[actorDid] = "done";
+      }
+    }
+  };
+
+  await Promise.all(allDids.map(load));
+
+  const taken: { actorDid: string; item: WorkspaceTrailItem }[] = [];
+  while (taken.length < TRAIL_PAGE) {
+    let best: { actorDid: string; item: WorkspaceTrailItem } | null = null;
+    for (const actorDid of allDids) {
+      if (paused.has(actorDid)) continue;
+      const pos = state[actorDid];
+      if (!pos || pos === "done") continue;
+      const item = pages.get(actorDid)?.items[pos.o];
+      if (item && (!best || item.time > best.item.time)) {
+        best = { actorDid, item };
+      }
+    }
+    if (!best) break;
+    taken.push(best);
+    const pos = state[best.actorDid] as { c: string | null; o: number };
+    const page = pages.get(best.actorDid);
+    if (page && pos.o + 1 < page.items.length) {
+      state[best.actorDid] = { c: pos.c, o: pos.o + 1 };
+    } else if (page?.cursor && page.cursor !== pos.c) {
+      state[best.actorDid] = { c: page.cursor, o: 0 };
+      await load(best.actorDid);
+    } else {
+      state[best.actorDid] = "done";
+    }
+  }
+
+  const usedActors = [...new Set(taken.map((entry) => entry.actorDid))];
+  const cards = new Map<string, ActorCard>(
+    (usedActors.length > 0 ? await getActorCards(usedActors) : []).map((card) => [card.did, card]),
+  );
+
+  const items: WorkspaceTrailItem[] = taken.map(({ actorDid, item }) => {
+    const card = cards.get(actorDid);
+    return {
+      ...item,
+      actor: card
+        ? { label: nameOf(card), href: actorHref(card) }
+        : { label: actorDid, href: actorHref(actorDid) },
+    };
+  });
+
+  const hasMore = allDids.some((actorDid) => {
+    const pos = state[actorDid];
+    return pos !== undefined && pos !== "done";
+  });
+
+  return {
+    items,
+    cursor: hasMore ? encodeCombinedTrailCursor(state) : null,
   };
 }

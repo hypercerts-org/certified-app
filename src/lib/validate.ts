@@ -12,6 +12,11 @@ export function isAtUri(value: string): boolean {
   );
 }
 
+/** Extracts the repository DID from an AT-URI (`at://<did>/<collection>/<rkey>`). */
+export function didOfUri(uri: string): string {
+  return uri.split("/")[2] ?? "";
+}
+
 export function isRkey(value: string): boolean {
   return value !== "." && value !== ".." && /^[A-Za-z0-9._:~-]{1,512}$/.test(value);
 }
@@ -28,6 +33,19 @@ export function isHandle(value: string): boolean {
 /** A typed handle in the form handles are compared in: trimmed, without "@", lowercase. */
 export function normalizeHandle(value: string): string {
   return value.trim().replace(/^@/, "").toLowerCase();
+}
+
+/** Certified / ATProto PDS subdomain handle prefix bounds (enforced by `@atproto/pds`). */
+export const PDS_HANDLE_MIN = 3;
+export const PDS_HANDLE_MAX = 18;
+
+/** Syntactically valid PDS subdomain handle prefix (3–18 chars, lowercase alphanumeric/hyphen). */
+export function isPdsHandleLabel(value: string): boolean {
+  return (
+    value.length >= PDS_HANDLE_MIN &&
+    value.length <= PDS_HANDLE_MAX &&
+    /^[a-z0-9][a-z0-9-]{1,16}[a-z0-9]$/i.test(value)
+  );
 }
 
 /** Syntactically valid single DNS label for a PDS subdomain handle prefix. */

@@ -50,6 +50,21 @@ export const SEARCH_CANDIDATES = 25;
 /** Accounts asked of each account source (Certified, Bluesky). */
 export const ACCOUNT_CANDIDATES = 6;
 
+const STOP_WORDS = new Set([
+  "a",
+  "an",
+  "and",
+  "at",
+  "by",
+  "for",
+  "in",
+  "of",
+  "on",
+  "or",
+  "the",
+  "to",
+]);
+
 /** Lowercase, accents folded, spaces collapsed: "Bioacústico" finds "bioacustico". */
 export function normalize(text: string): string {
   return text
@@ -58,6 +73,38 @@ export function normalize(text: string): string {
     .toLocaleLowerCase()
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/**
+ * Significant words in `query` (deduplicated, punctuation stripped, common stop
+ * words dropped when other words are present). Used both for multi-word
+ * matching and to work around the upstream API's single-token search.
+ */
+export function searchTerms(query: string): string[] {
+  const raw = normalize(query)
+    .split(/[\s,;:|()[\]{}"'&/\\!?]+/)
+    .map((word) => word.replace(/^[-.]+|[-.]+$/g, ""))
+    .filter(Boolean);
+  const unique = [...new Set(raw)];
+  const content = unique.filter((word) => word.length > 1 && !STOP_WORDS.has(word));
+  return content.length > 0 ? content : unique;
+}
+
+/** Up to `max` most selective words in `query` (longest first, ties keep order). */
+export function selectiveSearchTerms(query: string, max = 3): string[] {
+  return searchTerms(query)
+    .map((term, index) => ({ term, index }))
+    .sort((a, b) => b.term.length - a.term.length || a.index - b.index)
+    .slice(0, max)
+    .map(({ term }) => term);
+}
+
+/** Whether every significant word in `query` appears in `primary` or `secondary`. */
+export function matchesAllTerms(query: string, primary: string, secondary = ""): boolean {
+  const terms = searchTerms(query);
+  if (terms.length === 0) return false;
+  const haystack = normalize(`${primary} ${secondary}`);
+  return terms.every((term) => haystack.includes(term));
 }
 
 /** How well `query` matches: higher is better, 0 for no match in either text. */
@@ -69,7 +116,14 @@ export function relevance(query: string, primary: string, secondary = ""): numbe
   if (name.startsWith(q)) return 4;
   if (name.split(/[\s\-_.@/]+/).some((word) => word.startsWith(q))) return 3;
   if (name.includes(q)) return 2;
-  if (normalize(secondary).includes(q)) return 1;
+  const sec = normalize(secondary);
+  if (sec.includes(q)) return 1;
+  const terms = searchTerms(query);
+  if (terms.length > 1) {
+    if (terms.every((term) => name.includes(term))) return 2;
+    const combined = `${name} ${sec}`;
+    if (terms.every((term) => combined.includes(term))) return 1;
+  }
   return 0;
 }
 

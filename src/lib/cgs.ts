@@ -81,13 +81,13 @@ export const cgsCall: {
     session: OAuthSession,
     method: l.Main<M>,
     body?: l.InferMethodInputBody<M, Uint8Array>,
-    options?: { params?: l.InferMethodParams<M> },
+    options?: { params?: l.InferMethodParams<M>; validateResponse?: boolean },
   ): Promise<l.InferMethodOutputBody<M, Uint8Array>>;
 } = async (
   session: OAuthSession,
   method: l.Main<l.Query> | l.Main<l.Procedure>,
   input?: unknown,
-  options?: { params?: unknown },
+  options?: { params?: unknown; validateResponse?: boolean },
 ) => {
   const lxm = "main" in method ? method.main.nsid : method.nsid;
   const headers = await cgsAuth(session, lxm);
@@ -274,7 +274,15 @@ export async function setGroupMemberRole(
   memberDid: l.DidString,
   role: "member" | "admin",
 ) {
-  return cgsCall(session, app.certified.group.role.set, { repo: groupDid, memberDid, role });
+  // CGS's role.set handler currently returns `{ memberDid, role }` without
+  // `updatedAt`, which the published lexicon marks required. Skipping response
+  // schema validation avoids rejecting a successful 200 from CGS.
+  return cgsCall(
+    session,
+    app.certified.group.role.set,
+    { repo: groupDid, memberDid, role },
+    { validateResponse: false },
+  );
 }
 
 export type GroupAuditEntry = app.certified.group.audit.query.AuditEntry;
@@ -388,11 +396,15 @@ export function cgsErrorMessage(
     if (err.status === 401 || err.status === 403) {
       return "You don't have permission to do that for this group.";
     }
-    if (err.status >= 500) return unknownMessage;
+    if (err.status >= 500) {
+      logError(`[groups] ${fallback}`, err);
+      return unknownMessage;
+    }
     if (err.status >= 400 && err.status < 500 && err.message?.trim()) {
       return err.message.trim();
     }
   } else if (err instanceof XrpcError) {
+    logError(`[groups] ${fallback}`, err);
     return unknownMessage;
   }
   if (!(err instanceof SessionUnavailableError) && !(err instanceof CgsAuthError)) {
