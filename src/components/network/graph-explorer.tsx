@@ -419,11 +419,6 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     });
   }, []);
 
-  const selectOnlyTrustedEvaluator = useCallback((did: string) => {
-    setScope("trusted");
-    setSelectedTrustedDids(new Set([did]));
-  }, []);
-
   const selectAllTrustedEvaluators = useCallback(() => {
     setScope("trusted");
     setSelectedTrustedDids(new Set(data.trustedDids));
@@ -792,16 +787,6 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                                 </span>
                               }
                             />
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              className="network-trusted-only"
-                              aria-label={`Show only ${label}`}
-                              onClick={() => selectOnlyTrustedEvaluator(did)}
-                            >
-                              Only
-                            </Button>
                           </li>
                         );
                       })}

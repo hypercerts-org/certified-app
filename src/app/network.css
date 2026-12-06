@@ -1705,16 +1705,6 @@
   white-space: nowrap;
 }
 
-.network-trusted-only {
-  flex-shrink: 0;
-  color: var(--hc-text-muted);
-}
-
-.network-trusted-only:hover,
-.network-trusted-only:focus-visible {
-  color: var(--hc-text-ink);
-}
-
 .network-trusted-panel-foot {
   margin: 0;
   padding-block-start: var(--space-2);
