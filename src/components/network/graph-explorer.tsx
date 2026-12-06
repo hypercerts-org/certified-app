@@ -457,30 +457,15 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
         </Banner>
       )}
 
-      {/* Compact 2-row control header: (1) stats + search, (2) scope + connection chips */}
+      {/* Compact 2-row control header: (1) search + stats, (2) connection chips + scope */}
       <div className="network-controls-stack">
-        <div className="network-summary-bar">
-          <dl className="network-stats-inline" aria-label="Graph summary">
-            <div className="network-stat">
-              <dd>{formatCount(filtered.stats.endorsements)}</dd>
-              <dt>Endorsements</dt>
-            </div>
-            <div className="network-stat">
-              <dd>{formatCount(filtered.stats.otherBadges)}</dd>
-              <dt>Other badges</dt>
-            </div>
-            <div className="network-stat">
-              <dd>{formatCount(filtered.stats.accounts)}</dd>
-              <dt>Accounts</dt>
-            </div>
-          </dl>
-
+        <div className="network-toolbar">
           <div className="network-search-wrap">
             <Search size={15} className="network-search-icon" aria-hidden />
             <Input
               type="search"
               value={search}
-              placeholder="Search account…"
+              placeholder="Search account to explore connections…"
               aria-label="Search account to explore its connections"
               className="network-search-input"
               onFocus={() => setSearchOpen(true)}
@@ -517,33 +502,24 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
               </ul>
             )}
           </div>
+
+          <dl className="network-stats-inline" aria-label="Graph summary">
+            <div className="network-stat">
+              <dd>{formatCount(filtered.stats.endorsements)}</dd>
+              <dt>Endorsements</dt>
+            </div>
+            <div className="network-stat">
+              <dd>{formatCount(filtered.stats.otherBadges)}</dd>
+              <dt>Other badges</dt>
+            </div>
+            <div className="network-stat">
+              <dd>{formatCount(filtered.stats.accounts)}</dd>
+              <dt>Accounts</dt>
+            </div>
+          </dl>
         </div>
 
         <div className="network-filter-row">
-          {hasTrusted && (
-            <div className="network-toolbar-controls">
-              {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
-              <div className="work-filter-switch" role="group" aria-label="Network scope">
-                <button
-                  type="button"
-                  className="work-filter-option"
-                  aria-pressed={scope === "trusted"}
-                  onClick={() => setScope("trusted")}
-                >
-                  Trusted evaluators
-                </button>
-                <button
-                  type="button"
-                  className="work-filter-option"
-                  aria-pressed={scope === "everyone"}
-                  onClick={() => setScope("everyone")}
-                >
-                  Everyone
-                </button>
-              </div>
-            </div>
-          )}
-
           {/* Edge-kind filter chips */}
           {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks flex wrap chip bar layout in WebKit */}
           <div className="network-chip-bar" role="group" aria-label="Connection types">
@@ -579,6 +555,30 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
               );
             })}
           </div>
+
+          {hasTrusted && (
+            <div className="network-toolbar-controls">
+              {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
+              <div className="work-filter-switch" role="group" aria-label="Network scope">
+                <button
+                  type="button"
+                  className="work-filter-option"
+                  aria-pressed={scope === "trusted"}
+                  onClick={() => setScope("trusted")}
+                >
+                  Trusted evaluators
+                </button>
+                <button
+                  type="button"
+                  className="work-filter-option"
+                  aria-pressed={scope === "everyone"}
+                  onClick={() => setScope("everyone")}
+                >
+                  Everyone
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
