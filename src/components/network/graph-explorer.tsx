@@ -11,6 +11,7 @@ import {
   Check,
   Focus,
   Loader2,
+  Minimize2,
   Network,
   Search,
   ShieldCheck,
@@ -40,11 +41,23 @@ import { actorHref, badgeHref } from "@/lib/routes";
 
 const DEFAULT_KINDS: readonly GraphBadgeKind[] = ["endorsement", "award"];
 
-const KIND_META: Record<GraphBadgeKind, { label: string; toneClass: string; dashed?: boolean }> = {
-  endorsement: { label: "Endorsements", toneClass: "network-swatch-indigo" },
-  award: { label: "Awards", toneClass: "network-swatch-mineral" },
-  recognition: { label: "Recognitions", toneClass: "network-swatch-pine" },
-  participation: { label: "Participation", toneClass: "network-swatch-muted", dashed: true },
+const KIND_META: Record<
+  GraphBadgeKind,
+  { label: string; singular: string; toneClass: string; dashed?: boolean }
+> = {
+  endorsement: {
+    label: "Endorsements",
+    singular: "Endorsement",
+    toneClass: "network-swatch-indigo",
+  },
+  award: { label: "Awards", singular: "Award", toneClass: "network-swatch-mineral" },
+  recognition: { label: "Recognitions", singular: "Recognition", toneClass: "network-swatch-pine" },
+  participation: {
+    label: "Participation",
+    singular: "Participation",
+    toneClass: "network-swatch-muted",
+    dashed: true,
+  },
 };
 
 const DEGREE_OPTIONS: readonly { value: GraphFocusDepth; label: string }[] = [
@@ -62,12 +75,12 @@ const DIRECTION_OPTIONS: readonly {
   {
     value: "outgoing",
     label: "Given",
-    title: "Who this account endorsed, and who those accounts endorsed",
+    title: "Connections issued by this account and their onward chain",
   },
   {
     value: "incoming",
     label: "Received",
-    title: "Who endorsed this account, and who endorsed those accounts",
+    title: "Connections received by this account and who issued them",
   },
 ];
 
@@ -111,9 +124,12 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   const [focusNonce, setFocusNonce] = useState(0);
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchActiveIdx, setSearchActiveIdx] = useState(-1);
+  const [leaderboardTab, setLeaderboardTab] = useState<"received" | "given">("received");
   const [hydratedUrl, setHydratedUrl] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const explorerRef = useRef<HTMLDivElement>(null);
+  const searchWrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -431,6 +447,10 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     const node = nodeByDid.get(selectedDid);
     if (!node) return null;
     const metric = filtered.metrics.get(selectedDid);
+    const fullMetric =
+      neighborhood && selectedDid !== focusRootDid
+        ? baseFiltered.metrics.get(selectedDid)
+        : undefined;
     const outgoing = filtered.edges.filter((e) => e.issuerDid === selectedDid);
     const incoming = filtered.edges.filter((e) => e.subjectDid === selectedDid);
     const mutualDids = new Set<string>();
@@ -439,52 +459,117 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
         mutualDids.add(e.subjectDid);
       }
     }
-    return { node, metric, outgoing, incoming, mutualDids };
-  }, [selectedDid, nodeByDid, filtered]);
+    return { node, metric, fullMetric, outgoing, incoming, mutualDids };
+  }, [selectedDid, nodeByDid, filtered, neighborhood, focusRootDid, baseFiltered]);
 
   const activeEdge =
     selectedEdge && filtered.edges.some((e) => e.uri === selectedEdge.uri) ? selectedEdge : null;
 
   const activeTruncatedKinds = data.truncatedKinds.filter((kind) => kinds.has(kind));
+  const showEveryoneWarning = hasTrusted && scope === "everyone";
+  const showSearchList = searchOpen && search.trim().length > 0;
 
   return (
-    <div ref={explorerRef} className="network-explorer" data-fullscreen={fullscreen || undefined}>
+    <div
+      ref={explorerRef}
+      className="network-explorer"
+      data-fullscreen={fullscreen || undefined}
+      data-has-banner={showEveryoneWarning || activeTruncatedKinds.length > 0 ? "true" : undefined}
+      data-focused={neighborhood ? "true" : undefined}
+    >
       {activeTruncatedKinds.length > 0 && (
         <Banner tone="info">
           Showing the most recent{" "}
-          {activeTruncatedKinds.map((k) => KIND_META[k].label.toLowerCase()).join(", ")} (all
-          endorsements are included).
+          {activeTruncatedKinds.map((k) => KIND_META[k].label.toLowerCase()).join(", ")}
+          {kinds.has("endorsement") ? " (all endorsements are included)." : "."}
         </Banner>
       )}
 
       {/* Compact 2-row control header: (1) search + scope, (2) connection chips */}
       <div className="network-controls-stack">
         <div className="network-toolbar">
-          <div className="network-search-wrap">
+          <div ref={searchWrapRef} className="network-search-wrap">
             <Search size={15} className="network-search-icon" aria-hidden />
             <Input
               type="search"
+              role="combobox"
+              aria-expanded={showSearchList}
+              aria-controls="graph-search-listbox"
+              aria-activedescendant={
+                showSearchList && searchActiveIdx >= 0 && searchMatches[searchActiveIdx]
+                  ? `graph-search-option-${searchActiveIdx}`
+                  : undefined
+              }
+              aria-autocomplete="list"
               value={search}
-              placeholder="Search account to explore connections…"
-              aria-label="Search account to explore its connections"
+              placeholder="Search accounts…"
+              aria-label="Search accounts to explore connections"
               className="network-search-input"
               onFocus={() => setSearchOpen(true)}
-              onBlur={() => setTimeout(() => setSearchOpen(false), 160)}
+              onBlur={(e) => {
+                if (searchWrapRef.current?.contains(e.relatedTarget as Node | null)) return;
+                setSearchOpen(false);
+                setSearchActiveIdx(-1);
+              }}
+              onKeyDown={(e) => {
+                if (!showSearchList) return;
+                if (e.key === "ArrowDown") {
+                  e.preventDefault();
+                  setSearchActiveIdx((prev) =>
+                    searchMatches.length === 0 ? -1 : (prev + 1) % searchMatches.length,
+                  );
+                } else if (e.key === "ArrowUp") {
+                  e.preventDefault();
+                  setSearchActiveIdx((prev) =>
+                    searchMatches.length === 0
+                      ? -1
+                      : (prev - 1 + searchMatches.length) % searchMatches.length,
+                  );
+                } else if (e.key === "Enter" && searchMatches.length > 0) {
+                  e.preventDefault();
+                  const picked = searchMatches[Math.max(searchActiveIdx, 0)];
+                  if (picked) {
+                    focusAccount(picked.node.did, { expandScope: picked.outsideTrusted });
+                    setSearchActiveIdx(-1);
+                  }
+                } else if (e.key === "Escape") {
+                  setSearchOpen(false);
+                  setSearchActiveIdx(-1);
+                }
+              }}
               onChange={(e) => {
                 setSearch(e.target.value);
                 setSearchOpen(true);
+                setSearchActiveIdx(-1);
               }}
             />
-            {searchOpen && searchMatches.length > 0 && (
-              <ul className="network-search-results" aria-label="Matching accounts">
-                {searchMatches.map(({ node, connections, outsideTrusted }) => (
-                  <li key={node.did}>
+            {showSearchList && (
+              <div
+                id="graph-search-listbox"
+                role="listbox"
+                className="network-search-results"
+                aria-label="Matching accounts"
+              >
+                {searchMatches.length === 0 ? (
+                  <p className="network-search-empty">No matching accounts</p>
+                ) : (
+                  searchMatches.map(({ node, connections, outsideTrusted }, idx) => (
                     <button
+                      key={node.did}
+                      id={`graph-search-option-${idx}`}
                       type="button"
+                      role="option"
+                      aria-selected={idx === searchActiveIdx}
                       className="network-search-option"
+                      data-active={idx === searchActiveIdx || undefined}
                       onMouseDown={(e) => {
                         e.preventDefault();
                         focusAccount(node.did, { expandScope: outsideTrusted });
+                        setSearchActiveIdx(-1);
+                      }}
+                      onClick={() => {
+                        focusAccount(node.did, { expandScope: outsideTrusted });
+                        setSearchActiveIdx(-1);
                       }}
                     >
                       <Avatar {...nodeAvatarProps(node)} size="sm" />
@@ -497,15 +582,15 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                       </span>
                       <span className="network-search-option-count">{connections}</span>
                     </button>
-                  </li>
-                ))}
-              </ul>
+                  ))
+                )}
+              </div>
             )}
           </div>
 
-          {hasTrusted && (
-            <div className="network-toolbar-controls">
-              {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
+          <div className="network-toolbar-controls">
+            {hasTrusted && (
+              // biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit
               <div className="work-filter-switch" role="group" aria-label="Network scope">
                 <button
                   type="button"
@@ -524,8 +609,18 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                   Everyone
                 </button>
               </div>
-            </div>
-          )}
+            )}
+            {fullscreen && (
+              <button
+                type="button"
+                className="network-action-link network-action-secondary network-fs-exit"
+                onClick={toggleFullscreen}
+              >
+                <Minimize2 size={14} aria-hidden />
+                Exit full screen
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Edge-kind filter chips */}
@@ -533,6 +628,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
         <div className="network-chip-bar" role="group" aria-label="Connection types">
           {GRAPH_BADGE_KINDS.map((kind) => {
             const active = kinds.has(kind);
+            const isLastActive = active && kinds.size <= 1;
             const loading = active && loadingKinds.has(kind);
             const loaded = data.loadedKinds.includes(kind);
             const meta = KIND_META[kind];
@@ -542,6 +638,12 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                 type="button"
                 className="network-filter-chip"
                 aria-pressed={active}
+                aria-disabled={isLastActive || undefined}
+                title={
+                  isLastActive
+                    ? "At least one connection type must remain active"
+                    : `${active ? "Hide" : "Show"} ${meta.label.toLowerCase()}`
+                }
                 onClick={() => toggleKind(kind)}
               >
                 {loading ? (
@@ -565,10 +667,18 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
         </div>
       </div>
 
-      {hasTrusted && scope === "everyone" && (
+      {showEveryoneWarning && (
         <Banner tone="warning">
-          Showing all public network records, including unverified accounts, test data, and
-          potential spam. Switch back to Trusted evaluators for a curated view.
+          <span className="network-banner-inline">
+            <span>Showing all public records, including unverified accounts and test data.</span>
+            <button
+              type="button"
+              className="network-banner-action"
+              onClick={() => setScope("trusted")}
+            >
+              Trusted only
+            </button>
+          </span>
         </Banner>
       )}
 
@@ -657,7 +767,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
 
           <button type="button" className="network-focus-clear" onClick={clearFocus}>
             <X size={14} aria-hidden />
-            <span>Full graph</span>
+            <span>Exit focus</span>
           </button>
         </section>
       )}
@@ -672,8 +782,8 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                 title="No connections match these filters"
                 description={
                   scope === "trusted"
-                    ? "Try switching to Everyone or enabling additional badge types."
-                    : "Try enabling additional badge types."
+                    ? "Try switching to Everyone or enabling additional connection types."
+                    : "Try enabling additional connection types."
                 }
               />
             </div>
@@ -688,6 +798,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
               fullscreen={fullscreen}
               onToggleFullscreen={toggleFullscreen}
               onSelectNode={setSelectedDid}
+              onFocusNode={focusAccount}
               onSelectEdge={setSelectedEdge}
             />
           )}
@@ -736,11 +847,29 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
               <dl className="network-inspector-metrics">
                 <div>
                   <dt>Given</dt>
-                  <dd>{selectedDetails.metric?.outDegree ?? 0}</dd>
+                  <dd>
+                    {selectedDetails.metric?.outDegree ?? 0}
+                    {selectedDetails.fullMetric &&
+                      selectedDetails.fullMetric.outDegree >
+                        (selectedDetails.metric?.outDegree ?? 0) && (
+                        <span className="network-metric-total">
+                          /{selectedDetails.fullMetric.outDegree}
+                        </span>
+                      )}
+                  </dd>
                 </div>
                 <div>
                   <dt>Received</dt>
-                  <dd>{selectedDetails.metric?.inDegree ?? 0}</dd>
+                  <dd>
+                    {selectedDetails.metric?.inDegree ?? 0}
+                    {selectedDetails.fullMetric &&
+                      selectedDetails.fullMetric.inDegree >
+                        (selectedDetails.metric?.inDegree ?? 0) && (
+                        <span className="network-metric-total">
+                          /{selectedDetails.fullMetric.inDegree}
+                        </span>
+                      )}
+                  </dd>
                 </div>
                 <div>
                   <dt>Mutual</dt>
@@ -749,7 +878,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
               </dl>
 
               <div className="network-inspector-actions">
-                {focusRootDid !== selectedDetails.node.did ? (
+                {focusRootDid !== selectedDetails.node.did && (
                   <button
                     type="button"
                     className="network-action-link network-action-primary"
@@ -757,15 +886,6 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                   >
                     <Focus size={14} aria-hidden />
                     {focusRootDid ? "Center graph here" : "Focus connections"}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="network-action-link network-action-secondary"
-                    onClick={clearFocus}
-                  >
-                    <X size={14} aria-hidden />
-                    Full graph
                   </button>
                 )}
                 <IntentLink
@@ -777,67 +897,80 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                 </IntentLink>
               </div>
 
-              {selectedDetails.outgoing.length > 0 && (
-                <div className="network-neighbor-group">
-                  <Eyebrow as="p">Recognized ({selectedDetails.outgoing.length})</Eyebrow>
-                  <ul className="network-neighbor-list">
-                    {selectedDetails.outgoing.map((edge) => {
-                      const peer = nodeByDid.get(edge.subjectDid);
-                      if (!peer) return null;
-                      return (
-                        <li key={edge.uri}>
-                          <button
-                            type="button"
-                            className="network-neighbor-row"
-                            onClick={() => focusNode(peer.did)}
-                          >
-                            <Avatar {...nodeAvatarProps(peer)} size="sm" />
-                            <span className="network-neighbor-copy">
-                              <span className="network-neighbor-name">{peer.displayName}</span>
-                              <span className="network-neighbor-meta">
-                                {edge.badgeTitle ?? KIND_META[edge.kind].label}
-                                {selectedDetails.mutualDids.has(peer.did) ? " · Mutual" : ""}
+              <div className="network-inspector-scroll">
+                {selectedDetails.outgoing.length > 0 && (
+                  <div className="network-neighbor-group">
+                    <h3 className="network-heading-eyebrow">
+                      <Eyebrow as="span">Given ({selectedDetails.outgoing.length})</Eyebrow>
+                    </h3>
+                    <ul className="network-neighbor-list">
+                      {selectedDetails.outgoing.map((edge) => {
+                        const peer = nodeByDid.get(edge.subjectDid);
+                        if (!peer) return null;
+                        return (
+                          <li key={edge.uri}>
+                            <button
+                              type="button"
+                              className="network-neighbor-row"
+                              onClick={() => focusNode(peer.did)}
+                            >
+                              <Avatar {...nodeAvatarProps(peer)} size="sm" />
+                              <span className="network-neighbor-copy">
+                                <span className="network-neighbor-name">{peer.displayName}</span>
+                                <span className="network-neighbor-meta">
+                                  {edge.badgeTitle ?? KIND_META[edge.kind].singular}
+                                  {selectedDetails.mutualDids.has(peer.did) ? " · Mutual" : ""}
+                                </span>
                               </span>
-                            </span>
-                            <ArrowRight size={13} aria-hidden />
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
+                              <ArrowRight size={13} aria-hidden />
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
 
-              {selectedDetails.incoming.length > 0 && (
-                <div className="network-neighbor-group">
-                  <Eyebrow as="p">Recognized by ({selectedDetails.incoming.length})</Eyebrow>
-                  <ul className="network-neighbor-list">
-                    {selectedDetails.incoming.map((edge) => {
-                      const peer = nodeByDid.get(edge.issuerDid);
-                      if (!peer) return null;
-                      return (
-                        <li key={edge.uri}>
-                          <button
-                            type="button"
-                            className="network-neighbor-row"
-                            onClick={() => focusNode(peer.did)}
-                          >
-                            <Avatar {...nodeAvatarProps(peer)} size="sm" />
-                            <span className="network-neighbor-copy">
-                              <span className="network-neighbor-name">{peer.displayName}</span>
-                              <span className="network-neighbor-meta">
-                                {edge.badgeTitle ?? KIND_META[edge.kind].label}
-                                {edge.date ? ` · ${edge.date}` : ""}
+                {selectedDetails.incoming.length > 0 && (
+                  <div className="network-neighbor-group">
+                    <h3 className="network-heading-eyebrow">
+                      <Eyebrow as="span">Received ({selectedDetails.incoming.length})</Eyebrow>
+                    </h3>
+                    <ul className="network-neighbor-list">
+                      {selectedDetails.incoming.map((edge) => {
+                        const peer = nodeByDid.get(edge.issuerDid);
+                        if (!peer) return null;
+                        return (
+                          <li key={edge.uri}>
+                            <button
+                              type="button"
+                              className="network-neighbor-row"
+                              onClick={() => focusNode(peer.did)}
+                            >
+                              <Avatar {...nodeAvatarProps(peer)} size="sm" />
+                              <span className="network-neighbor-copy">
+                                <span className="network-neighbor-name">{peer.displayName}</span>
+                                <span className="network-neighbor-meta">
+                                  {edge.badgeTitle ?? KIND_META[edge.kind].singular}
+                                  {edge.date ? ` · ${edge.date}` : ""}
+                                </span>
                               </span>
-                            </span>
-                            <ArrowRight size={13} aria-hidden />
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
+                              <ArrowRight size={13} aria-hidden />
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
+
+                {selectedDetails.outgoing.length === 0 && selectedDetails.incoming.length === 0 && (
+                  <Text size="body-sm" tone="muted">
+                    No {focusDirection === "both" ? "" : `${focusDirection} `}connections in this
+                    view.
+                  </Text>
+                )}
+              </div>
             </Card>
           ) : activeEdge ? (
             <Card variant="panel" className="network-inspector-card">
@@ -845,7 +978,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                 <div>
                   <Eyebrow as="p">{KIND_META[activeEdge.kind].label}</Eyebrow>
                   <Heading level={2} size="heading">
-                    {activeEdge.badgeTitle ?? "Endorsement"}
+                    {activeEdge.badgeTitle ?? KIND_META[activeEdge.kind].singular}
                   </Heading>
                 </div>
                 <button
@@ -900,7 +1033,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
               )}
               {activeEdge.date && (
                 <Text size="body-sm" tone="muted">
-                  Awarded {activeEdge.date}
+                  Issued {activeEdge.date}
                 </Text>
               )}
               {(() => {
@@ -920,37 +1053,58 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
               })()}
             </Card>
           ) : (
-            <Card variant="panel" className="network-inspector-card">
-              <div className="network-leaderboard-section">
-                <Eyebrow as="p">Most recognized</Eyebrow>
-                {filtered.mostRecognized.length === 0 ? (
-                  <Text size="body-sm" tone="muted">
-                    No accounts in current view.
-                  </Text>
-                ) : (
-                  <ol className="network-leaderboard-list">
-                    {filtered.mostRecognized.map(({ node, count }) => (
-                      <li key={node.did}>
-                        <button
-                          type="button"
-                          className="network-leaderboard-row"
-                          onClick={() => focusNode(node.did)}
-                        >
-                          <Avatar {...nodeAvatarProps(node)} size="sm" />
-                          <span className="network-leaderboard-name">{node.displayName}</span>
-                          <span className="network-leaderboard-count">{count}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ol>
-                )}
+            <Card variant="panel" className="network-inspector-card network-leaderboard-card">
+              <div className="network-leaderboard-head">
+                <h2 className="network-heading-eyebrow">
+                  <Eyebrow as="span">Accounts</Eyebrow>
+                </h2>
+                {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
+                <div className="work-filter-switch" role="group" aria-label="Leaderboard view">
+                  <button
+                    type="button"
+                    className="work-filter-option"
+                    aria-pressed={leaderboardTab === "received"}
+                    onClick={() => setLeaderboardTab("received")}
+                  >
+                    Most received
+                  </button>
+                  <button
+                    type="button"
+                    className="work-filter-option"
+                    aria-pressed={leaderboardTab === "given"}
+                    onClick={() => setLeaderboardTab("given")}
+                  >
+                    Top issuers
+                  </button>
+                </div>
               </div>
 
-              <div className="network-leaderboard-section">
-                <Eyebrow as="p">Top endorsers</Eyebrow>
-                {filtered.topIssuers.length === 0 ? (
+              <div className="network-inspector-scroll">
+                {leaderboardTab === "received" ? (
+                  filtered.mostRecognized.length === 0 ? (
+                    <Text size="body-sm" tone="muted">
+                      No accounts in current view.
+                    </Text>
+                  ) : (
+                    <ol className="network-leaderboard-list">
+                      {filtered.mostRecognized.map(({ node, count }) => (
+                        <li key={node.did}>
+                          <button
+                            type="button"
+                            className="network-leaderboard-row"
+                            onClick={() => focusNode(node.did)}
+                          >
+                            <Avatar {...nodeAvatarProps(node)} size="sm" />
+                            <span className="network-leaderboard-name">{node.displayName}</span>
+                            <span className="network-leaderboard-count">{count}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ol>
+                  )
+                ) : filtered.topIssuers.length === 0 ? (
                   <Text size="body-sm" tone="muted">
-                    No endorsers in current view.
+                    No issuers in current view.
                   </Text>
                 ) : (
                   <ol className="network-leaderboard-list">
@@ -972,8 +1126,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
               </div>
 
               <Text size="body-sm" tone="muted" className="network-side-hint">
-                Click any account or line to inspect endorsements and notes. Drag nodes or scroll to
-                zoom.
+                Select an account or line to inspect details. Double-click an account to focus.
               </Text>
             </Card>
           )}

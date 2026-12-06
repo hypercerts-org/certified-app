@@ -29,15 +29,38 @@ const KIND_VAR: Record<GraphBadgeKind, string> = {
 };
 
 const KIND_FALLBACK: Record<GraphBadgeKind, string> = {
-  endorsement: "#4f46e5",
+  endorsement: "#4f5fc2",
   award: "#0f6e74",
-  recognition: "#2e6f56",
-  participation: "#76756f",
+  recognition: "#0f7a5c",
+  participation: "#686762",
 };
 
 function readCssColor(el: HTMLElement, varName: string, fallback: string): string {
   const value = getComputedStyle(el).getPropertyValue(varName).trim();
   return value || fallback;
+}
+
+function nodeInitials(
+  displayName: string | undefined,
+  handle: string | null | undefined,
+  did: string,
+): string {
+  const name = displayName?.trim() ?? "";
+  if (name && !name.startsWith("did:")) {
+    const words = name.split(/[\s._-]+/).filter(Boolean);
+    if (words.length >= 2) {
+      return `${words[0][0] ?? ""}${words[1][0] ?? ""}`.toUpperCase();
+    }
+    return name.slice(0, 2).toUpperCase();
+  }
+  const cleanHandle = handle?.replace(/^@/, "").split(".")[0] ?? "";
+  if (cleanHandle) return cleanHandle.slice(0, 2).toUpperCase();
+  const tail =
+    did
+      .split(":")
+      .pop()
+      ?.replace(/[^a-z0-9]/gi, "") ?? "";
+  return tail.length >= 2 ? tail.slice(-2).toUpperCase() : "••";
 }
 
 /** Shortest distance from point `(px, py)` to line segment `(ax, ay)-(bx, by)`. */
@@ -95,6 +118,7 @@ export function GraphCanvas({
   fullscreen,
   onToggleFullscreen,
   onSelectNode,
+  onFocusNode,
   onSelectEdge,
 }: {
   graph: FilteredGraph;
@@ -109,6 +133,7 @@ export function GraphCanvas({
   fullscreen: boolean;
   onToggleFullscreen: () => void;
   onSelectNode: (did: string | null) => void;
+  onFocusNode?: (did: string) => void;
   onSelectEdge: (edge: GraphEdge | null) => void;
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -291,11 +316,17 @@ export function GraphCanvas({
       const { x: tx, y: ty, k } = transformRef.current;
 
       const bgColor = readCssColor(stage, "--hc-surface-panel", "#ffffff");
-      const inkColor = readCssColor(stage, "--hc-text-ink", "#181816");
-      const mutedColor = readCssColor(stage, "--hc-text-muted", "#6a6963");
+      const inkColor = readCssColor(stage, "--hc-text-ink", "#121211");
+      const mutedColor = readCssColor(stage, "--hc-text-muted", "#686762");
       const lineColor = readCssColor(stage, "--hc-line-hairline", "#e4e2da");
       const focusColor = readCssColor(stage, "--hc-focus-ring", "#0f6e74");
-      const mutualColor = readCssColor(stage, "--accent-pine", "#2e6f56");
+      const bodyFont = readCssColor(
+        stage,
+        "--hc-font-body",
+        "ui-sans-serif, system-ui, sans-serif",
+      );
+      const monoFont = readCssColor(stage, "--hc-font-mono", "ui-monospace, Menlo, monospace");
+      const isDark = document.documentElement.getAttribute("data-hc-mode") === "dark";
 
       const kindColors: Record<GraphBadgeKind, string> = {
         endorsement: readCssColor(stage, KIND_VAR.endorsement, KIND_FALLBACK.endorsement),
@@ -338,18 +369,29 @@ export function GraphCanvas({
           ctx.stroke();
 
           ctx.setLineDash([]);
-          const labelFontSize = Math.max(8.5, 9.5 / Math.max(0.65, Math.min(1.4, k)));
-          ctx.font = `500 ${labelFontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+          const labelFontSize = Math.max(10.5, 11 / Math.max(0.7, Math.min(1.4, k)));
+          ctx.font = `500 ${labelFontSize}px ${monoFont}`;
           ctx.fillStyle = mutedColor;
-          ctx.globalAlpha = 0.72;
-          ctx.textAlign = "center";
+          ctx.globalAlpha = 0.85;
+          ctx.textAlign = "left";
           ctx.textBaseline = "bottom";
-          ctx.fillText(ringLabels[hop], 0, -r - 5 / k);
+          // Place ring label on the upper-right diagonal (~45 deg) so it avoids 12 o'clock ring nodes.
+          const labelAngle = -Math.PI / 4;
+          const labelDist = r + 6 / k;
+          ctx.fillText(
+            ringLabels[hop],
+            Math.cos(labelAngle) * labelDist,
+            Math.sin(labelAngle) * labelDist,
+          );
           ctx.restore();
         }
       }
 
-      // 1. Draw edges.
+      // 1. Draw edges (scale density opacity smoothly so large Everyone views remain readable).
+      const edgeCount = graph.edges.length;
+      const densityAlpha = edgeCount <= 120 ? 0.42 : edgeCount <= 300 ? 0.24 : 0.15;
+      const darkBoost = isDark ? 0.14 : 0;
+
       for (const edge of graph.edges) {
         const si = idxMap.get(edge.issuerDid);
         const ti = idxMap.get(edge.subjectDid);
@@ -370,13 +412,12 @@ export function GraphCanvas({
               focusLayout.hopByDid.get(edge.subjectDid) ?? 1,
             )
           : 0;
-        const baseEdgeAlpha = focusLayout
-          ? maxEdgeHop <= 1
-            ? 0.62
-            : maxEdgeHop === 2
-              ? 0.36
-              : 0.22
-          : 0.45;
+        const baseEdgeAlpha = Math.min(
+          0.78,
+          (focusLayout ? (maxEdgeHop <= 1 ? 0.62 : maxEdgeHop === 2 ? 0.36 : 0.22) : densityAlpha) +
+            darkBoost +
+            (isMutual ? 0.08 : 0),
+        );
 
         const dx = b.x - a.x;
         const dy = b.y - a.y;
@@ -407,7 +448,7 @@ export function GraphCanvas({
         if (isSelectedEdge) {
           ctx.save();
           ctx.strokeStyle = focusColor;
-          ctx.globalAlpha = 0.2;
+          ctx.globalAlpha = 0.22;
           ctx.lineWidth = 10 / k;
           ctx.lineCap = "round";
           traceEdgePath();
@@ -416,20 +457,18 @@ export function GraphCanvas({
         }
 
         ctx.save();
-        ctx.strokeStyle = isSelectedEdge
-          ? focusColor
-          : isMutual && edge.kind === "endorsement"
-            ? mutualColor
-            : kindColors[edge.kind];
-        ctx.globalAlpha = dimmed ? 0.12 : isSelectedEdge ? 1 : touchesActive ? 0.88 : baseEdgeAlpha;
+        ctx.strokeStyle = isSelectedEdge ? focusColor : kindColors[edge.kind];
+        ctx.globalAlpha = dimmed ? 0.12 : isSelectedEdge ? 1 : touchesActive ? 0.9 : baseEdgeAlpha;
         ctx.lineWidth =
           (isSelectedEdge
             ? 2.8
             : touchesActive
               ? 1.8
-              : focusLayout && maxEdgeHop <= 1
-                ? 1.45
-                : 1.15) / k;
+              : isMutual
+                ? 1.4
+                : focusLayout && maxEdgeHop <= 1
+                  ? 1.45
+                  : 1.15) / k;
         if (edge.kind === "participation") {
           ctx.setLineDash([4 / k, 4 / k]);
         }
@@ -437,8 +476,10 @@ export function GraphCanvas({
         traceEdgePath();
         ctx.stroke();
 
-        // Arrowhead when zoomed enough or highlighted.
-        if (k >= 0.45 || touchesActive || isSelectedEdge) {
+        // Arrowhead when zoomed enough, highlighted, or in less dense graphs.
+        const showArrow =
+          touchesActive || isSelectedEdge || (edgeCount <= 180 ? k >= 0.45 : k >= 0.85);
+        if (showArrow) {
           const angle = Math.atan2(endY - midY, endX - midX);
           const headLen = (isSelectedEdge ? 8 : 6.2) / Math.max(0.7, Math.min(1.5, k));
           ctx.fillStyle = ctx.strokeStyle;
@@ -458,7 +499,19 @@ export function GraphCanvas({
         ctx.restore();
       }
 
-      // 2. Draw nodes.
+      // 2. Draw all node bodies/avatars/borders first, collecting label candidates for Pass 3
+      // so sibling nodes never slice through another account's name.
+      interface LabelCandidate {
+        sn: SimNode;
+        label: string;
+        priority: number;
+        mustShow: boolean;
+        emphasized: boolean;
+        dimmed: boolean;
+        isFocusRoot: boolean;
+      }
+      const labelCandidates: LabelCandidate[] = [];
+
       for (const sn of simNodes) {
         const meta = nodeByDid.get(sn.did);
         const metric = graph.metrics.get(sn.did);
@@ -516,12 +569,12 @@ export function GraphCanvas({
           ctx.restore();
         } else {
           ctx.fillStyle = metric?.trusted ? kindColors.award : kindColors.endorsement;
-          ctx.globalAlpha = dimmed ? 0.12 : 0.16;
+          ctx.globalAlpha = dimmed ? 0.12 : 0.18;
           ctx.fill();
           ctx.globalAlpha = dimmed ? 0.24 : 1;
-          const initials = (meta?.displayName ?? sn.did).slice(0, 2).toUpperCase();
+          const initials = nodeInitials(meta?.displayName, meta?.handle, sn.did);
           ctx.fillStyle = inkColor;
-          ctx.font = `600 ${Math.max(8, sn.radius * 0.68)}px system-ui, sans-serif`;
+          ctx.font = `600 ${Math.max(8, sn.radius * 0.66)}px ${bodyFont}`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.fillText(initials, sn.x, sn.y + 0.5);
@@ -531,7 +584,7 @@ export function GraphCanvas({
         if (isFocusRoot) {
           traceShape(sn.radius + 5.5 / k);
           ctx.strokeStyle = focusColor;
-          ctx.globalAlpha = dimmed ? 0.25 : 0.32;
+          ctx.globalAlpha = dimmed ? 0.25 : 0.35;
           ctx.lineWidth = 2 / k;
           ctx.stroke();
           ctx.globalAlpha = dimmed ? 0.24 : 1;
@@ -549,7 +602,8 @@ export function GraphCanvas({
           (isFocusRoot || isSelected || isHovered ? 3 : metric?.trusted ? 2.2 : 1.2) / k;
         ctx.stroke();
 
-        // Crisp label for focused root, direct 1st-degree connections, hubs, selected/hovered, or zoomed views.
+        ctx.restore();
+
         const showLabel =
           isFocusRoot ||
           isSelected ||
@@ -562,24 +616,92 @@ export function GraphCanvas({
         if (showLabel && meta) {
           const label =
             meta.displayName.length > 24 ? `${meta.displayName.slice(0, 22)}…` : meta.displayName;
-          const fontSize = Math.max(9.5, 11 / Math.max(0.7, Math.min(1.4, k)));
-          ctx.font = `${isFocusRoot || isSelected || isHovered ? 600 : 500} ${fontSize}px system-ui, sans-serif`;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "top";
-          const labelY = sn.y + sn.radius + (isFocusRoot ? 8 : 4) / k;
-          const tw = ctx.measureText(label).width;
-          const padX = 4 / k;
-          const padY = 2 / k;
-
-          ctx.fillStyle = bgColor;
-          ctx.globalAlpha = dimmed ? 0.35 : 0.88;
-          ctx.fillRect(sn.x - tw / 2 - padX, labelY - padY, tw + padX * 2, fontSize + padY * 2);
-
-          ctx.fillStyle = isFocusRoot || isSelected || isHovered ? inkColor : mutedColor;
-          ctx.globalAlpha = dimmed ? 0.3 : 1;
-          ctx.fillText(label, sn.x, labelY);
+          const priority =
+            (isHovered ? 10_000 : 0) +
+            (isSelected ? 5_000 : 0) +
+            (isFocusRoot ? 2_500 : 0) +
+            (nodeHop === 1 ? 400 : 0) +
+            (isNeighbor ? 200 : 0) +
+            sn.degree;
+          labelCandidates.push({
+            sn,
+            label,
+            priority,
+            mustShow: isHovered || isSelected || isFocusRoot,
+            emphasized: isFocusRoot || isSelected || isHovered,
+            dimmed,
+            isFocusRoot,
+          });
         }
+      }
 
+      // 3. Draw labels on a dedicated top pass with screen-space collision culling
+      // so text is never sliced by neighboring nodes or piled into an unreadable stack.
+      labelCandidates.sort((a, b) => b.priority - a.priority);
+      const placedBoxes: { x0: number; y0: number; x1: number; y1: number }[] = [];
+      const toDraw: {
+        cand: LabelCandidate;
+        fontSize: number;
+        bx: number;
+        by: number;
+        bw: number;
+        bh: number;
+        labelY: number;
+      }[] = [];
+
+      for (const cand of labelCandidates) {
+        const fontSize = Math.max(11, 11.5 / Math.max(0.7, Math.min(1.4, k)));
+        ctx.font = `${cand.emphasized ? 600 : 500} ${fontSize}px ${bodyFont}`;
+        const tw = ctx.measureText(cand.label).width;
+        const padX = 5 / k;
+        const padY = 2.5 / k;
+        const labelY = cand.sn.y + cand.sn.radius + (cand.isFocusRoot ? 8 : 4.5) / k;
+        const bx = cand.sn.x - tw / 2 - padX;
+        const by = labelY - padY;
+        const bw = tw + padX * 2;
+        const bh = fontSize + padY * 2;
+
+        // Screen-space box with a tiny breathing margin for collision checks.
+        const sx0 = bx * k + tx - 2;
+        const sy0 = by * k + ty - 1;
+        const sx1 = (bx + bw) * k + tx + 2;
+        const sy1 = (by + bh) * k + ty + 1;
+
+        if (!cand.mustShow) {
+          let overlaps = false;
+          for (const box of placedBoxes) {
+            if (sx0 < box.x1 && sx1 > box.x0 && sy0 < box.y1 && sy1 > box.y0) {
+              overlaps = true;
+              break;
+            }
+          }
+          if (overlaps) continue;
+        }
+        placedBoxes.push({ x0: sx0, y0: sy0, x1: sx1, y1: sy1 });
+        toDraw.push({ cand, fontSize, bx, by, bw, bh, labelY });
+      }
+
+      // Draw lowest priority first so hovered/selected/focusRoot always paint last on top.
+      for (let i = toDraw.length - 1; i >= 0; i--) {
+        const { cand, fontSize, bx, by, bw, bh, labelY } = toDraw[i];
+        ctx.save();
+        ctx.font = `${cand.emphasized ? 600 : 500} ${fontSize}px ${bodyFont}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+
+        ctx.fillStyle = bgColor;
+        ctx.globalAlpha = cand.dimmed ? 0.35 : 0.92;
+        ctx.beginPath();
+        if (typeof ctx.roundRect === "function") {
+          ctx.roundRect(bx, by, bw, bh, 4 / k);
+        } else {
+          ctx.rect(bx, by, bw, bh);
+        }
+        ctx.fill();
+
+        ctx.fillStyle = cand.emphasized ? inkColor : mutedColor;
+        ctx.globalAlpha = cand.dimmed ? 0.3 : 1;
+        ctx.fillText(cand.label, cand.sn.x, labelY);
         ctx.restore();
       }
 
@@ -636,8 +758,22 @@ export function GraphCanvas({
     });
     observer.observe(canvas);
 
+    // Repaint immediately when light/dark mode or theme attributes change.
+    const themeObserver = new MutationObserver(() => {
+      schedule();
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-hc-mode", "data-hc-theme"],
+    });
+    const colorSchemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    const onSchemeChange = () => schedule();
+    colorSchemeQuery.addEventListener("change", onSchemeChange);
+
     return () => {
       observer.disconnect();
+      themeObserver.disconnect();
+      colorSchemeQuery.removeEventListener("change", onSchemeChange);
       if (rafId) cancelAnimationFrame(rafId);
     };
   }, [graph, selectedDid, selectedEdgeUri, focusRootDid, focusLayout, nodeByDid, neighborsByDid]);
@@ -702,6 +838,9 @@ export function GraphCanvas({
       return best?.edge ?? null;
     };
 
+    const activePointers = new Map<number, { x: number; y: number }>();
+    let pinchStartDist = 0;
+    let pinchStartK = 1;
     let draggingNode: SimNode | null = null;
     let panning = false;
     let moved = false;
@@ -709,10 +848,40 @@ export function GraphCanvas({
     let startY = 0;
     let panOrigin = { x: 0, y: 0 };
 
+    const getPinchMetrics = () => {
+      const pts = [...activePointers.values()];
+      if (pts.length < 2) return null;
+      const dx = pts[1].x - pts[0].x;
+      const dy = pts[1].y - pts[0].y;
+      return {
+        dist: Math.hypot(dx, dy) || 1,
+        midX: (pts[0].x + pts[1].x) / 2,
+        midY: (pts[0].y + pts[1].y) / 2,
+      };
+    };
+
     const onPointerDown = (e: PointerEvent) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 && e.pointerType === "mouse") return;
       targetTransformRef.current = null;
       canvas.setPointerCapture(e.pointerId);
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      // Two-finger pinch-zoom on touch screens.
+      if (activePointers.size === 2) {
+        if (draggingNode) {
+          draggingNode.pinned = false;
+          draggingNode = null;
+        }
+        panning = false;
+        moved = true;
+        const pinch = getPinchMetrics();
+        if (pinch) {
+          pinchStartDist = pinch.dist;
+          pinchStartK = transformRef.current.k;
+        }
+        return;
+      }
+
       startX = e.clientX;
       startY = e.clientY;
       moved = false;
@@ -729,6 +898,29 @@ export function GraphCanvas({
     };
 
     const onPointerMove = (e: PointerEvent) => {
+      if (activePointers.has(e.pointerId)) {
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
+      if (activePointers.size === 2 && pinchStartDist > 0) {
+        const pinch = getPinchMetrics();
+        if (pinch) {
+          const rect = canvas.getBoundingClientRect();
+          const px = pinch.midX - rect.left;
+          const py = pinch.midY - rect.top;
+          const cur = transformRef.current;
+          const nextK = Math.max(0.15, Math.min(4.5, pinchStartK * (pinch.dist / pinchStartDist)));
+          const ratio = nextK / cur.k;
+          transformRef.current = {
+            x: px - (px - cur.x) * ratio,
+            y: py - (py - cur.y) * ratio,
+            k: nextK,
+          };
+          redrawRef.current();
+        }
+        return;
+      }
+
       const dx = e.clientX - startX;
       const dy = e.clientY - startY;
       if (Math.hypot(dx, dy) > 7) moved = true;
@@ -767,6 +959,9 @@ export function GraphCanvas({
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size < 2) pinchStartDist = 0;
+
       if (draggingNode) {
         draggingNode.pinned = false;
         draggingNode = null;
@@ -776,7 +971,7 @@ export function GraphCanvas({
         canvas.releasePointerCapture(e.pointerId);
       }
 
-      if (!moved) {
+      if (!moved && activePointers.size === 0) {
         const { wx, wy } = toWorld(e.clientX, e.clientY);
         const node = hitNode(wx, wy);
         if (node) {
@@ -792,6 +987,15 @@ export function GraphCanvas({
             onSelectEdge(null);
           }
         }
+      }
+    };
+
+    const onDoubleClick = (e: MouseEvent) => {
+      if (!onFocusNode) return;
+      const { wx, wy } = toWorld(e.clientX, e.clientY);
+      const node = hitNode(wx, wy);
+      if (node) {
+        onFocusNode(node.did);
       }
     };
 
@@ -816,14 +1020,18 @@ export function GraphCanvas({
     canvas.addEventListener("pointerdown", onPointerDown);
     canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("pointerup", onPointerUp);
+    canvas.addEventListener("pointercancel", onPointerUp);
+    canvas.addEventListener("dblclick", onDoubleClick);
     canvas.addEventListener("wheel", onWheel, { passive: false });
     return () => {
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUp);
+      canvas.removeEventListener("pointercancel", onPointerUp);
+      canvas.removeEventListener("dblclick", onDoubleClick);
       canvas.removeEventListener("wheel", onWheel);
     };
-  }, [graph, onSelectNode, onSelectEdge]);
+  }, [graph, onSelectNode, onFocusNode, onSelectEdge]);
 
   const zoomBy = (factor: number) => {
     const canvas = canvasRef.current;
@@ -844,9 +1052,25 @@ export function GraphCanvas({
     <div ref={stageRef} className="network-graph-stage">
       <canvas
         ref={canvasRef}
+        role="img"
         className="network-graph-canvas"
         aria-label={`Interactive endorsement and badge graph showing ${graph.nodes.length} accounts and ${graph.edges.length} connections`}
       />
+      <div className="network-canvas-key" aria-hidden="true">
+        <span className="network-key-item">
+          <span className="network-key-shape network-key-person" />
+          Person
+        </span>
+        <span className="network-key-item">
+          <span className="network-key-shape network-key-org" />
+          Org
+        </span>
+        <span className="network-key-item">
+          <span className="network-key-shape network-key-trusted" />
+          Trusted
+        </span>
+        <span className="network-key-item">Curved: Mutual</span>
+      </div>
       <div className="projects-map-controls" role="toolbar" aria-label="Graph controls">
         <div className="projects-map-control-group">
           <button
