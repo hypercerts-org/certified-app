@@ -536,6 +536,13 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
         )}
       </div>
 
+      {hasTrusted && scope === "everyone" && (
+        <Banner tone="warning">
+          Showing all public network records, including unverified accounts, test data, and
+          potential spam. Switch back to Trusted evaluators for a curated view.
+        </Banner>
+      )}
+
       {/* Edge-kind filter chips */}
       {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks flex wrap chip bar layout in WebKit */}
       <div className="network-chip-bar" role="group" aria-label="Connection types">
