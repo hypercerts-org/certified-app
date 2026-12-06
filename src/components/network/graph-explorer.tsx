@@ -298,6 +298,24 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     [data, scope, kinds],
   );
 
+  // Scoped per-kind edge counts so each chip previews how many connections exist before toggling.
+  const kindCounts = useMemo(() => {
+    const allForScope = filterNetworkGraph(data, {
+      scope,
+      kinds: new Set(GRAPH_BADGE_KINDS),
+    });
+    const counts: Record<GraphBadgeKind, number> = {
+      endorsement: 0,
+      award: 0,
+      recognition: 0,
+      participation: 0,
+    };
+    for (const edge of allForScope.edges) {
+      counts[edge.kind] += 1;
+    }
+    return counts;
+  }, [data, scope]);
+
   // Full-network fallback map so searching still finds accounts outside Trusted scope
   // and auto-switches to Everyone when picked.
   const allScopedFiltered = useMemo(
@@ -439,90 +457,128 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
         </Banner>
       )}
 
-      {/* Live summary stats strip */}
-      <dl className="network-stats-strip" aria-label="Graph summary">
+      {/* Compact 1-row summary ledger */}
+      <dl className="network-stats-strip network-stats-strip-compact" aria-label="Graph summary">
         <div className="network-stat">
-          <dt>Endorsements</dt>
           <dd>{formatCount(filtered.stats.endorsements)}</dd>
+          <dt>Endorsements</dt>
         </div>
         <div className="network-stat">
-          <dt>Other badges</dt>
           <dd>{formatCount(filtered.stats.otherBadges)}</dd>
+          <dt>Other badges</dt>
         </div>
         <div className="network-stat">
-          <dt>Accounts</dt>
           <dd>{formatCount(filtered.stats.accounts)}</dd>
+          <dt>Accounts</dt>
         </div>
       </dl>
 
-      {/* Top filter bar: search + scope + layout */}
-      <div className="network-toolbar">
-        <div className="network-search-wrap">
-          <Search size={15} className="network-search-icon" aria-hidden />
-          <Input
-            type="search"
-            value={search}
-            placeholder="Search account to explore connections…"
-            aria-label="Search account to explore its connections"
-            className="network-search-input"
-            onFocus={() => setSearchOpen(true)}
-            onBlur={() => setTimeout(() => setSearchOpen(false), 160)}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setSearchOpen(true);
-            }}
-          />
-          {searchOpen && searchMatches.length > 0 && (
-            <ul className="network-search-results" aria-label="Matching accounts">
-              {searchMatches.map(({ node, connections, outsideTrusted }) => (
-                <li key={node.did}>
-                  <button
-                    type="button"
-                    className="network-search-option"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      focusAccount(node.did, { expandScope: outsideTrusted });
-                    }}
-                  >
-                    <Avatar {...nodeAvatarProps(node)} size="sm" />
-                    <span className="network-search-option-copy">
-                      <span className="network-search-option-name">{node.displayName}</span>
-                      <span className="network-search-option-handle">
-                        {node.handle ? `@${node.handle}` : node.did}
-                        {outsideTrusted ? " · Outside trusted" : ""}
+      {/* Unified control group: search + scope + badge-type chips */}
+      <div className="network-controls-stack">
+        <div className="network-toolbar">
+          <div className="network-search-wrap">
+            <Search size={15} className="network-search-icon" aria-hidden />
+            <Input
+              type="search"
+              value={search}
+              placeholder="Search account to explore connections…"
+              aria-label="Search account to explore its connections"
+              className="network-search-input"
+              onFocus={() => setSearchOpen(true)}
+              onBlur={() => setTimeout(() => setSearchOpen(false), 160)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setSearchOpen(true);
+              }}
+            />
+            {searchOpen && searchMatches.length > 0 && (
+              <ul className="network-search-results" aria-label="Matching accounts">
+                {searchMatches.map(({ node, connections, outsideTrusted }) => (
+                  <li key={node.did}>
+                    <button
+                      type="button"
+                      className="network-search-option"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        focusAccount(node.did, { expandScope: outsideTrusted });
+                      }}
+                    >
+                      <Avatar {...nodeAvatarProps(node)} size="sm" />
+                      <span className="network-search-option-copy">
+                        <span className="network-search-option-name">{node.displayName}</span>
+                        <span className="network-search-option-handle">
+                          {node.handle ? `@${node.handle}` : node.did}
+                          {outsideTrusted ? " · Outside trusted" : ""}
+                        </span>
                       </span>
-                    </span>
-                    <span className="network-search-option-count">{connections}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+                      <span className="network-search-option-count">{connections}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {hasTrusted && (
+            <div className="network-toolbar-controls">
+              {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
+              <div className="work-filter-switch" role="group" aria-label="Network scope">
+                <button
+                  type="button"
+                  className="work-filter-option"
+                  aria-pressed={scope === "trusted"}
+                  onClick={() => setScope("trusted")}
+                >
+                  Trusted evaluators
+                </button>
+                <button
+                  type="button"
+                  className="work-filter-option"
+                  aria-pressed={scope === "everyone"}
+                  onClick={() => setScope("everyone")}
+                >
+                  Everyone
+                </button>
+              </div>
+            </div>
           )}
         </div>
 
-        {hasTrusted && (
-          <div className="network-toolbar-controls">
-            {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
-            <div className="work-filter-switch" role="group" aria-label="Network scope">
+        {/* Edge-kind filter chips */}
+        {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks flex wrap chip bar layout in WebKit */}
+        <div className="network-chip-bar" role="group" aria-label="Connection types">
+          {GRAPH_BADGE_KINDS.map((kind) => {
+            const active = kinds.has(kind);
+            const loading = active && loadingKinds.has(kind);
+            const loaded = data.loadedKinds.includes(kind);
+            const meta = KIND_META[kind];
+            return (
               <button
+                key={kind}
                 type="button"
-                className="work-filter-option"
-                aria-pressed={scope === "trusted"}
-                onClick={() => setScope("trusted")}
+                className="network-filter-chip"
+                aria-pressed={active}
+                onClick={() => toggleKind(kind)}
               >
-                Trusted evaluators
+                {loading ? (
+                  <Loader2 size={12} className="network-spin" aria-hidden />
+                ) : (
+                  <span
+                    className={`network-swatch ${meta.toneClass}${meta.dashed ? " network-swatch-dashed" : ""}`}
+                    aria-hidden
+                  />
+                )}
+                <span>
+                  {meta.label}
+                  {loaded ? ` (${formatCount(kindCounts[kind])})` : ""}
+                </span>
+                {active && !loading && (
+                  <Check size={13} strokeWidth={2.5} className="network-chip-check" aria-hidden />
+                )}
               </button>
-              <button
-                type="button"
-                className="work-filter-option"
-                aria-pressed={scope === "everyone"}
-                onClick={() => setScope("everyone")}
-              >
-                Everyone
-              </button>
-            </div>
-          </div>
-        )}
+            );
+          })}
+        </div>
       </div>
 
       {hasTrusted && scope === "everyone" && (
@@ -531,38 +587,6 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
           potential spam. Switch back to Trusted evaluators for a curated view.
         </Banner>
       )}
-
-      {/* Edge-kind filter chips */}
-      {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks flex wrap chip bar layout in WebKit */}
-      <div className="network-chip-bar" role="group" aria-label="Connection types">
-        {GRAPH_BADGE_KINDS.map((kind) => {
-          const active = kinds.has(kind);
-          const loading = active && loadingKinds.has(kind);
-          const meta = KIND_META[kind];
-          return (
-            <button
-              key={kind}
-              type="button"
-              className="network-filter-chip"
-              aria-pressed={active}
-              onClick={() => toggleKind(kind)}
-            >
-              {loading ? (
-                <Loader2 size={12} className="network-spin" aria-hidden />
-              ) : (
-                <span
-                  className={`network-swatch ${meta.toneClass}${meta.dashed ? " network-swatch-dashed" : ""}`}
-                  aria-hidden
-                />
-              )}
-              <span>{meta.label}</span>
-              {active && !loading && (
-                <Check size={13} strokeWidth={2.5} className="network-chip-check" aria-hidden />
-              )}
-            </button>
-          );
-        })}
-      </div>
 
       {(() => {
         const activeLoading = [...loadingKinds].filter((k) => kinds.has(k));

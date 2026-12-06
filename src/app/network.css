@@ -57,9 +57,35 @@
   color: var(--hc-text-muted);
 }
 
+/* Slim single-row summary strip (used on /graph to give the canvas more vertical room) */
+.network-stats-strip-compact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  padding: 0.65rem var(--space-4);
+}
+
+.network-stats-strip-compact .network-stat {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.network-stats-strip-compact dd {
+  font-size: 1.05rem;
+}
+
 /* Tier-1 view tabs */
 .network-view-tabs {
   margin-block: 0;
+}
+
+/* Unified toolbar + chips stack */
+.network-controls-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
 /* Toolbars, search, and filter chips */
@@ -98,7 +124,16 @@
 
 .network-search-wrap .network-search-input {
   inline-size: 100%;
+  block-size: 2.25rem;
+  min-block-size: 0;
+  padding-block: var(--space-1);
   padding-inline-start: 2.2rem;
+}
+
+@media (pointer: coarse) {
+  .network-search-wrap .network-search-input {
+    block-size: 3.125rem;
+  }
 }
 
 .network-search-results {
@@ -315,7 +350,7 @@
 .network-graph-stage {
   position: relative;
   inline-size: 100%;
-  block-size: clamp(26rem, 64vh, 42rem);
+  block-size: clamp(28rem, 70vh, 48rem);
   background: var(--hc-surface-panel);
 }
 
