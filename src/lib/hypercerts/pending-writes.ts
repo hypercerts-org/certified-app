@@ -112,34 +112,96 @@ async function prunePending(bucket: PendingBucket, scope: string, fields: string
   }
 }
 
+/** Parses raw Valkey hash fields for `(bucket, scope)` and prunes expired/corrupt entries. */
+function parsePendingHash<B extends PendingBucket>(
+  bucket: B,
+  scope: string,
+  raw: Record<string, string>,
+): Map<string, BucketEntryMap[B]> {
+  const out = new Map<string, BucketEntryMap[B]>();
+  const cutoff = Date.now() - PENDING_TTL_SECONDS * 1000;
+  const expired: string[] = [];
+  for (const [field, json] of Object.entries(raw)) {
+    try {
+      const parsed = JSON.parse(json) as BucketEntryMap[B];
+      if (parsed && typeof parsed.at === "number" && parsed.at >= cutoff) {
+        out.set(field, parsed);
+      } else {
+        expired.push(field);
+      }
+    } catch {
+      expired.push(field);
+    }
+  }
+  if (expired.length > 0) void prunePending(bucket, scope, expired);
+  return out;
+}
+
 /** Best-effort Valkey read of all pending entries for `(bucket, scope)`. */
 async function readPending<B extends PendingBucket>(
   bucket: B,
   scope: string,
 ): Promise<Map<string, BucketEntryMap[B]>> {
-  const out = new Map<string, BucketEntryMap[B]>();
-  if (!process.env.VALKEY_URL && !process.env.REDIS_URL) return out;
+  if (!process.env.VALKEY_URL && !process.env.REDIS_URL) return new Map();
   try {
     const raw = await store((valkey) => valkey.hGetAll(bucketKey(bucket, scope)));
-    const cutoff = Date.now() - PENDING_TTL_SECONDS * 1000;
-    const expired: string[] = [];
-    for (const [field, json] of Object.entries(raw)) {
-      try {
-        const parsed = JSON.parse(json) as BucketEntryMap[B];
-        if (parsed && typeof parsed.at === "number" && parsed.at >= cutoff) {
-          out.set(field, parsed);
-        } else {
-          expired.push(field);
-        }
-      } catch {
-        expired.push(field);
-      }
-    }
-    if (expired.length > 0) void prunePending(bucket, scope, expired);
+    return parsePendingHash(bucket, scope, raw);
   } catch (err) {
     logError("[pending-writes] read failed", err, { bucket, scope });
+    return new Map();
   }
-  return out;
+}
+
+/**
+ * Preloaded pending-write maps for the 5 workspace overview stats buckets,
+ * fetched in a single pipelined Valkey round-trip and passed directly into
+ * delta/merge helpers to avoid redundant `HGETALL` calls.
+ */
+export type PendingStatsSnapshot = {
+  projects: Map<string, PendingProjectEntry>;
+  badgeDefs: Map<string, PendingBadgeDefEntry>;
+  badgeResponses: Map<string, PendingBadgeResponseEntry>;
+  endorsementsGiven: Map<string, PendingEndorsementGivenEntry>;
+  follows: Map<string, PendingFollowEntry>;
+};
+
+const EMPTY_STATS_SNAPSHOT = (): PendingStatsSnapshot => ({
+  projects: new Map(),
+  badgeDefs: new Map(),
+  badgeResponses: new Map(),
+  endorsementsGiven: new Map(),
+  follows: new Map(),
+});
+
+/** Reads all 5 pending-write buckets used by workspace overview stats in one Valkey pipeline. */
+export async function readPendingStatsSnapshot(repo: string): Promise<PendingStatsSnapshot> {
+  if (!process.env.VALKEY_URL && !process.env.REDIS_URL) return EMPTY_STATS_SNAPSHOT();
+  try {
+    const results = await store((valkey) =>
+      valkey
+        .multi()
+        .hGetAll(bucketKey("projects", repo))
+        .hGetAll(bucketKey("badgeDefs", repo))
+        .hGetAll(bucketKey("badgeResponses", repo))
+        .hGetAll(bucketKey("endorsementsGiven", repo))
+        .hGetAll(bucketKey("follows", repo))
+        .exec(),
+    );
+    const asHash = (value: unknown): Record<string, string> =>
+      value && typeof value === "object" && !Array.isArray(value)
+        ? (value as Record<string, string>)
+        : {};
+    return {
+      projects: parsePendingHash("projects", repo, asHash(results[0])),
+      badgeDefs: parsePendingHash("badgeDefs", repo, asHash(results[1])),
+      badgeResponses: parsePendingHash("badgeResponses", repo, asHash(results[2])),
+      endorsementsGiven: parsePendingHash("endorsementsGiven", repo, asHash(results[3])),
+      follows: parsePendingHash("follows", repo, asHash(results[4])),
+    };
+  } catch (err) {
+    logError("[pending-writes] stats batch read failed", err, { scope: repo });
+    return EMPTY_STATS_SNAPSHOT();
+  }
 }
 
 /** Whether `(bucket, scope)` currently holds any unexpired pending entries. */
@@ -682,16 +744,19 @@ export async function mergePendingEndorsementCounts(
   indexed: { receivedCount: number; hiddenCount: number; given: number },
   indexedReceivedRows?: PersonRow[],
   indexedGivenRows?: PersonRow[],
+  preloaded?: Pick<PendingStatsSnapshot, "endorsementsGiven" | "badgeResponses">,
 ): Promise<{
   receivedCount: number;
   hiddenCount: number;
   given: number;
   hasPending: boolean;
 }> {
-  const [pendingGiven, pendingResponses] = await Promise.all([
-    readPending("endorsementsGiven", repo),
-    readPending("badgeResponses", repo),
-  ]);
+  const [pendingGiven, pendingResponses] = preloaded
+    ? [preloaded.endorsementsGiven, preloaded.badgeResponses]
+    : await Promise.all([
+        readPending("endorsementsGiven", repo),
+        readPending("badgeResponses", repo),
+      ]);
 
   let givenDelta = 0;
   let hasPending = false;
@@ -810,8 +875,9 @@ export async function mergePendingFollowCounts(
   indexed: FollowCounts,
   indexedFollowingDids?: ReadonlySet<string>,
   indexedFollowingProjectUris?: ReadonlySet<string>,
+  preloaded?: PendingStatsSnapshot["follows"],
 ): Promise<{ counts: FollowCounts; hasPending: boolean }> {
-  const pending = await readPending("follows", repo);
+  const pending = preloaded ?? (await readPending("follows", repo));
   if (pending.size === 0) return { counts: indexed, hasPending: false };
 
   let followingDelta = 0;
@@ -840,8 +906,9 @@ export async function mergePendingFollowCounts(
 export async function countPendingProjectsDelta(
   repo: string,
   indexedUris?: ReadonlySet<string>,
+  preloaded?: PendingStatsSnapshot["projects"],
 ): Promise<number> {
-  const pending = await readPending("projects", repo);
+  const pending = preloaded ?? (await readPending("projects", repo));
   if (pending.size === 0) return 0;
   let delta = 0;
   const settled: string[] = [];
@@ -862,8 +929,9 @@ export async function countPendingProjectsDelta(
 export async function countPendingBadgeDefsDelta(
   repo: string,
   indexedUris?: ReadonlySet<string>,
+  preloaded?: PendingStatsSnapshot["badgeDefs"],
 ): Promise<number> {
-  const pending = await readPending("badgeDefs", repo);
+  const pending = preloaded ?? (await readPending("badgeDefs", repo));
   if (pending.size === 0) return 0;
   let delta = 0;
   const settled: string[] = [];

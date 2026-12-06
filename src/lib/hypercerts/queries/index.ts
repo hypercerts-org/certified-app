@@ -117,6 +117,7 @@ export {
   getIndexedProjectCid,
   getListCount,
   getNetworkCounts,
+  getProjectCount,
   getProjectPlace,
   getProjectRecord,
   getProjectsWith,

@@ -3,11 +3,32 @@ import type { RichText } from "@/lib/rich-text";
 import type { Attachment, ListCard, ProjectCard } from "./views";
 
 const hashes = new Map<string, Map<string, string>>();
+const hGetAllSpy = vi.fn();
+const multiExecSpy = vi.fn();
+
+const readHash = (key: string) => {
+  const map = hashes.get(key);
+  return map ? Object.fromEntries(map.entries()) : {};
+};
 
 const fakeValkey = {
   async hGetAll(key: string) {
-    const map = hashes.get(key);
-    return map ? Object.fromEntries(map.entries()) : {};
+    hGetAllSpy(key);
+    return readHash(key);
+  },
+  multi() {
+    const keys: string[] = [];
+    const chain = {
+      hGetAll(key: string) {
+        keys.push(key);
+        return chain;
+      },
+      async exec() {
+        multiExecSpy(keys);
+        return keys.map(readHash);
+      },
+    };
+    return chain;
   },
   async hSet(key: string, field: string, value: string) {
     let map = hashes.get(key);
@@ -41,11 +62,17 @@ vi.mock("@/lib/auth/valkey", () => ({
 vi.mock("@/lib/log", () => ({ logError: vi.fn() }));
 
 const {
+  countPendingBadgeDefsDelta,
   countPendingProjectsDelta,
   findPendingList,
+  mergePendingEndorsementCounts,
+  mergePendingFollowCounts,
   mergePendingLists,
   mergePendingTimelineUpdates,
   readPendingProjectEdit,
+  readPendingStatsSnapshot,
+  recordPendingBadgeDef,
+  recordPendingFollow,
   recordPendingList,
   recordPendingListDelete,
   recordPendingProject,
@@ -71,6 +98,8 @@ afterAll(() => {
 
 beforeEach(() => {
   hashes.clear();
+  hGetAllSpy.mockClear();
+  multiExecSpy.mockClear();
 });
 
 describe("pending-writes overlay", () => {
@@ -191,5 +220,95 @@ describe("pending-writes overlay", () => {
 
     expect(await countPendingProjectsDelta(REPO, new Set())).toBe(1);
     expect(await countPendingProjectsDelta(REPO, new Set([PROJECT_URI]))).toBe(0);
+  });
+
+  it("readPendingStatsSnapshot batches all 5 stats buckets into one pipeline and reuses preloaded maps without extra reads", async () => {
+    const project: ProjectCard = {
+      uri: PROJECT_URI,
+      rkey: "proj1",
+      authorDid: REPO,
+      title: "Solar",
+      summary: null,
+      activityCount: 0,
+      activityUris: [],
+      imageUrl: null,
+      avatarUrl: null,
+      location: null,
+      point: null,
+      createdAt: "Dec 6, 2026",
+      createdAtIso: "2026-12-06T00:00:00.000Z",
+    };
+    await recordPendingProject(REPO, project);
+    await recordPendingBadgeDef(REPO, {
+      uri: `at://${REPO}/app.certified.badge.definition/b1`,
+      ownerDid: REPO,
+      rkey: "b1",
+      title: "Guardian",
+      type: "recognition",
+      description: null,
+      iconUrl: null,
+      issuer: {
+        did: REPO,
+        handle: "alice.certified.one",
+        displayName: "Alice",
+        description: null,
+        avatarUrl: null,
+        isOrganization: false,
+      },
+      allowedIssuers: [REPO],
+      holders: 0,
+    });
+    await recordPendingFollow(
+      REPO,
+      "project",
+      PROJECT_URI,
+      `at://${REPO}/app.certified.graph.entityFollow/f1`,
+    );
+
+    hGetAllSpy.mockClear();
+    multiExecSpy.mockClear();
+
+    const snapshot = await readPendingStatsSnapshot(REPO);
+    expect(multiExecSpy).toHaveBeenCalledTimes(1);
+    expect(hGetAllSpy).not.toHaveBeenCalled();
+
+    expect(await countPendingProjectsDelta(REPO, new Set(), snapshot.projects)).toBe(1);
+    expect(await countPendingBadgeDefsDelta(REPO, new Set(), snapshot.badgeDefs)).toBe(1);
+    expect(
+      await mergePendingEndorsementCounts(
+        REPO,
+        { receivedCount: 2, hiddenCount: 0, given: 1 },
+        [],
+        [],
+        snapshot,
+      ),
+    ).toEqual({ receivedCount: 2, hiddenCount: 0, given: 1, hasPending: false });
+    expect(
+      await mergePendingFollowCounts(
+        REPO,
+        {
+          followers: 3,
+          following: 4,
+          followingAccounts: 2,
+          followingProjects: 2,
+          followingMore: false,
+        },
+        new Set(),
+        new Set(),
+        snapshot.follows,
+      ),
+    ).toEqual({
+      counts: {
+        followers: 3,
+        following: 5,
+        followingAccounts: 2,
+        followingProjects: 2,
+        followingMore: false,
+      },
+      hasPending: true,
+    });
+
+    // Reusing the snapshot must not trigger any follow-up Valkey HGETALL calls.
+    expect(hGetAllSpy).not.toHaveBeenCalled();
   });
 });
