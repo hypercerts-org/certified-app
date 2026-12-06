@@ -69,6 +69,11 @@ export {
   listLists,
 } from "./lists";
 export { getPlace, listSavedPlaces, type SavedPlace } from "./locations";
+export {
+  getNetworkGraphData,
+  getNetworkGraphKindData,
+  type NetworkGraphKindSlice,
+} from "./network-graph";
 export { getProfileFeed } from "./profile-feed";
 export {
   type Endorsements,

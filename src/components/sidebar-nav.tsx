@@ -1,7 +1,7 @@
 "use client";
 
 import { Eyebrow } from "@hypercerts-org/ui-react";
-import { Compass, LayoutGrid, type LucideIcon, Newspaper } from "lucide-react";
+import { Compass, LayoutGrid, type LucideIcon, Network, Newspaper } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense, useId } from "react";
@@ -56,6 +56,7 @@ const FEED: readonly Item[] = [
 
 const NETWORK: readonly Item[] = [
   { label: "Explore", icon: Compass, href: "/explore", isActive: under("/explore") },
+  { label: "Graph", icon: Network, href: "/graph", isActive: under("/graph") },
 ];
 
 const ECOSYSTEM: readonly Item[] = [

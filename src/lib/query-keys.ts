@@ -5,7 +5,11 @@
 
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
 import type { CommentItem } from "@/lib/comments";
-import type { WorkspaceTrailItem, WorkspaceTrailScope } from "@/lib/hypercerts/queries";
+import type {
+  NetworkGraphKindSlice,
+  WorkspaceTrailItem,
+  WorkspaceTrailScope,
+} from "@/lib/hypercerts/queries";
 import type { ActorCard, Page, PersonRow } from "@/lib/hypercerts/views";
 import type { Organization } from "@/lib/organizations";
 import type { SearchActorHit, SearchResults } from "@/lib/search";
@@ -89,7 +93,21 @@ export const queryKeys = {
     ] as const,
   workspaceTrail: (did: string, scope: WorkspaceTrailScope) =>
     ["workspace-trail", did, scope] as const,
+  networkGraphKind: (kind: "participation") => ["network-graph", kind] as const,
 };
+
+/** On-demand slice of optional `/graph` badge records (`participation`). */
+export function networkGraphKindQuery(kind: "participation", enabled: boolean) {
+  return queryOptions({
+    queryKey: queryKeys.networkGraphKind(kind),
+    queryFn: ({ signal }): Promise<NetworkGraphKindSlice> =>
+      fetchJson<NetworkGraphKindSlice>(`/api/network-graph?kind=${encodeURIComponent(kind)}`, {
+        signal,
+      }),
+    enabled,
+    staleTime: 5 * 60_000,
+  });
+}
 
 /** One initial page of a workspace activity trail for a switched scope tab. */
 export function workspaceTrailQuery(did: string, scope: WorkspaceTrailScope) {
