@@ -4,7 +4,20 @@
 // trusted-evaluator scope & badge-kind filters, layout switcher, clickable
 // leaderboards, and a full named-neighbor + edge detail inspector synced to URL.
 
-import { Avatar, Banner, Card, Eyebrow, Heading, Input, Text } from "@hypercerts-org/ui-react";
+import {
+  Avatar,
+  Badge,
+  Banner,
+  Button,
+  Card,
+  Checkbox,
+  Eyebrow,
+  Heading,
+  Input,
+  Popover,
+  PopoverContent,
+  Text,
+} from "@hypercerts-org/ui-react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -21,7 +34,6 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Empty } from "@/components/empty";
-import { IntentLink } from "@/components/intent-link";
 import { GraphCanvas } from "@/components/network/graph-canvas";
 import { formatCount } from "@/lib/format";
 import type { NetworkGraphKindSlice } from "@/lib/hypercerts/queries";
@@ -139,7 +151,6 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   const [fullscreen, setFullscreen] = useState(false);
   const explorerRef = useRef<HTMLDivElement>(null);
   const searchWrapRef = useRef<HTMLDivElement>(null);
-  const trustedMenuRef = useRef<HTMLDivElement>(null);
   const trustedMenuOpenRef = useRef(trustedMenuOpen);
   trustedMenuOpenRef.current = trustedMenuOpen;
 
@@ -149,33 +160,15 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
       setFullscreen(Boolean(target && document.fullscreenElement === target));
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (trustedMenuOpenRef.current) {
-          e.stopPropagation();
-          setTrustedMenuOpen(false);
-          return;
-        }
-        if (!document.fullscreenElement) {
-          setFullscreen(false);
-        }
-      }
-    };
-    const onPointerDown = (e: PointerEvent) => {
-      if (
-        trustedMenuOpenRef.current &&
-        trustedMenuRef.current &&
-        !trustedMenuRef.current.contains(e.target as Node)
-      ) {
-        setTrustedMenuOpen(false);
+      if (e.key === "Escape" && !trustedMenuOpenRef.current && !document.fullscreenElement) {
+        setFullscreen(false);
       }
     };
     document.addEventListener("fullscreenchange", onFsChange);
     document.addEventListener("keydown", onKeyDown);
-    document.addEventListener("pointerdown", onPointerDown);
     return () => {
       document.removeEventListener("fullscreenchange", onFsChange);
       document.removeEventListener("keydown", onKeyDown);
-      document.removeEventListener("pointerdown", onPointerDown);
     };
   }, []);
 
@@ -690,7 +683,12 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
 
           <div className="network-toolbar-controls">
             {hasTrusted && (
-              <div ref={trustedMenuRef} className="network-trusted-wrap">
+              <Popover
+                kind="dialog"
+                open={trustedMenuOpen}
+                onOpenChange={setTrustedMenuOpen}
+                className="network-trusted-wrap"
+              >
                 {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
                 <div className="work-filter-switch" role="group" aria-label="Network scope">
                   <button
@@ -733,101 +731,95 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                   </button>
                 </div>
 
-                {trustedMenuOpen && (
-                  <div
-                    className="network-trusted-popover"
-                    role="dialog"
-                    aria-label="Filter trusted evaluators"
-                  >
-                    <div className="network-trusted-popover-head">
-                      <span className="network-trusted-popover-title">
+                <PopoverContent
+                  align="end"
+                  label="Filter trusted evaluators"
+                  className="network-trusted-panel"
+                >
+                  <div className="network-trusted-panel-body">
+                    <div className="network-trusted-panel-head">
+                      <Text
+                        as="p"
+                        size="body-sm"
+                        tone="ink"
+                        className="network-trusted-panel-title"
+                      >
                         Trusted evaluators ({selectedTrustedDids.size}/{data.trustedDids.length})
-                      </span>
-                      <div className="network-trusted-popover-actions">
-                        <button
+                      </Text>
+                      <div className="network-trusted-panel-actions">
+                        <Button
                           type="button"
-                          className="network-trusted-bulk-btn"
+                          variant="ghost"
+                          size="sm"
                           disabled={selectedTrustedDids.size === data.trustedDids.length}
                           onClick={selectAllTrustedEvaluators}
                         >
                           All
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           type="button"
-                          className="network-trusted-bulk-btn"
+                          variant="ghost"
+                          size="sm"
                           disabled={selectedTrustedDids.size === 0}
                           onClick={clearTrustedEvaluators}
                         >
                           None
-                        </button>
+                        </Button>
                       </div>
                     </div>
 
-                    <div className="network-trusted-list">
+                    <ul className="network-trusted-list divided">
                       {trustedEvaluators.map(({ did, node, issuedCount }) => {
                         const checked = selectedTrustedDids.has(did);
                         const label = node.displayName.startsWith("did:")
                           ? shortDid(did)
                           : node.displayName;
                         return (
-                          <div key={did} className="network-trusted-item">
-                            <label className="network-trusted-row">
-                              <input
-                                type="checkbox"
-                                className="network-trusted-input"
-                                checked={checked}
-                                onChange={() => toggleTrustedEvaluator(did)}
-                              />
-                              <span
-                                className="network-trusted-checkbox"
-                                data-checked={checked || undefined}
-                                aria-hidden
-                              >
-                                {checked && <Check size={11} strokeWidth={3} />}
-                              </span>
-                              <Avatar {...nodeAvatarProps(node)} size="sm" />
-                              <span className="network-trusted-row-copy">
-                                <span className="network-trusted-row-name">{label}</span>
-                                <span className="network-trusted-row-meta">
-                                  {node.handle ? `@${node.handle}` : shortDid(did)}
+                          <li key={did} className="network-trusted-item">
+                            <Checkbox
+                              align="center"
+                              checked={checked}
+                              onChange={() => toggleTrustedEvaluator(did)}
+                              label={
+                                <span className="network-trusted-label">
+                                  <Avatar {...nodeAvatarProps(node)} size="sm" />
+                                  <span className="network-trusted-row-copy">
+                                    <span className="network-trusted-row-name">{label}</span>
+                                    <span className="network-trusted-row-meta">
+                                      {node.handle ? `@${node.handle}` : shortDid(did)}
+                                      {` · ${issuedCount}`}
+                                    </span>
+                                  </span>
                                 </span>
-                              </span>
-                              <span
-                                className="network-trusted-row-count"
-                                title={`${issuedCount} issued in active connection types`}
-                              >
-                                {issuedCount}
-                              </span>
-                            </label>
-                            <button
+                              }
+                            />
+                            <Button
                               type="button"
+                              variant="ghost"
+                              size="sm"
                               className="network-trusted-only"
                               aria-label={`Show only ${label}`}
                               onClick={() => selectOnlyTrustedEvaluator(did)}
                             >
                               Only
-                            </button>
-                          </div>
+                            </Button>
+                          </li>
                         );
                       })}
-                    </div>
+                    </ul>
 
-                    <p className="network-trusted-popover-foot">
+                    <Text as="p" size="body-sm" tone="muted" className="network-trusted-panel-foot">
                       Includes accounts reachable through the selected evaluators&apos; connections.
-                    </p>
+                    </Text>
                   </div>
-                )}
-              </div>
+                </PopoverContent>
+              </Popover>
             )}
             {fullscreen && (
-              <button
-                type="button"
-                className="network-action-link network-action-secondary network-fs-exit"
-                onClick={toggleFullscreen}
-              >
+              <Button type="button" variant="secondary" size="sm" onClick={toggleFullscreen}>
                 <Minimize2 size={14} aria-hidden />
                 Exit full screen
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -859,7 +851,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                   <Loader2 size={12} className="network-spin" aria-hidden />
                 ) : (
                   <span
-                    className={`network-swatch ${meta.toneClass}${meta.dashed ? " network-swatch-dashed" : ""}`}
+                    className={`network-swatch network-swatch-line ${meta.toneClass}${meta.dashed ? " network-swatch-dashed" : ""}`}
                     aria-hidden
                   />
                 )}
@@ -880,13 +872,9 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
         <Banner tone="warning" className="network-slim-banner">
           <span className="network-banner-inline">
             <span>Showing all public records, including unverified accounts and test data.</span>
-            <button
-              type="button"
-              className="network-banner-action"
-              onClick={() => setScope("trusted")}
-            >
+            <Button type="button" variant="secondary" size="sm" onClick={() => setScope("trusted")}>
               Trusted only
-            </button>
+            </Button>
           </span>
         </Banner>
       )}
@@ -974,10 +962,10 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
             </div>
           </div>
 
-          <button type="button" className="network-focus-clear" onClick={clearFocus}>
+          <Button type="button" variant="secondary" size="sm" onClick={clearFocus}>
             <X size={14} aria-hidden />
-            <span>Exit focus</span>
-          </button>
+            Exit focus
+          </Button>
         </section>
       )}
 
@@ -1003,13 +991,14 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                   }
                 />
                 {scope === "trusted" && selectedTrustedDids.size < data.trustedDids.length && (
-                  <button
+                  <Button
                     type="button"
-                    className="network-action-link network-action-secondary"
+                    variant="secondary"
+                    size="sm"
                     onClick={selectAllTrustedEvaluators}
                   >
                     Select all trusted evaluators
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
@@ -1047,27 +1036,28 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                     )}
                     <div className="network-inspector-badges">
                       {neighborhood?.hopByDid.has(selectedDetails.node.did) && (
-                        <span className="network-degree-pill">
+                        <Badge variant="neutral">
                           {hopLabel(neighborhood.hopByDid.get(selectedDetails.node.did) ?? 0)}
-                        </span>
+                        </Badge>
                       )}
                       {selectedDetails.metric?.trusted && (
-                        <span className="network-trusted-pill">
-                          <ShieldCheck size={13} aria-hidden />
+                        <Badge variant="success" icon={<ShieldCheck size={12} aria-hidden />}>
                           Trusted evaluator
-                        </span>
+                        </Badge>
                       )}
                     </div>
                   </div>
                 </div>
-                <button
+                <Button
                   type="button"
-                  className="network-close-btn"
+                  variant="ghost"
+                  size="icon-sm"
+                  tooltip=""
                   aria-label="Close inspector"
                   onClick={() => setSelectedDid(null)}
                 >
                   <X size={15} aria-hidden />
-                </button>
+                </Button>
               </div>
 
               <dl className="network-inspector-metrics">
@@ -1105,22 +1095,20 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
 
               <div className="network-inspector-actions">
                 {focusRootDid !== selectedDetails.node.did && (
-                  <button
+                  <Button
                     type="button"
-                    className="network-action-link network-action-primary"
+                    variant="primary"
+                    size="sm"
                     onClick={() => focusAccount(selectedDetails.node.did)}
                   >
                     <Focus size={14} aria-hidden />
                     {focusRootDid ? "Center graph here" : "Focus connections"}
-                  </button>
+                  </Button>
                 )}
-                <IntentLink
-                  href={actorHref(selectedDetails.node)}
-                  className="network-action-link network-action-secondary"
-                >
+                <Button variant="secondary" size="sm" href={actorHref(selectedDetails.node)}>
                   View profile
                   <ArrowUpRight size={14} aria-hidden />
-                </IntentLink>
+                </Button>
               </div>
 
               <div className="network-inspector-scroll">
@@ -1207,14 +1195,16 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                     {activeEdge.badgeTitle ?? KIND_META[activeEdge.kind].singular}
                   </Heading>
                 </div>
-                <button
+                <Button
                   type="button"
-                  className="network-close-btn"
+                  variant="ghost"
+                  size="icon-sm"
+                  tooltip=""
                   aria-label="Close connection details"
                   onClick={() => setSelectedEdge(null)}
                 >
                   <X size={15} aria-hidden />
-                </button>
+                </Button>
               </div>
               <div className="network-edge-parties">
                 {(() => {
@@ -1267,13 +1257,10 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                 if (!href) return null;
                 return (
                   <div className="network-inspector-actions">
-                    <IntentLink
-                      href={href}
-                      className="network-action-link network-action-secondary"
-                    >
+                    <Button variant="secondary" size="sm" href={href}>
                       Open badge
                       <ArrowUpRight size={14} aria-hidden />
-                    </IntentLink>
+                    </Button>
                   </div>
                 );
               })()}
