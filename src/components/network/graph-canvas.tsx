@@ -5,7 +5,7 @@
 // endorsement arrows, 1-hop neighborhood focus highlighting, node & edge
 // hit-testing, camera focus animation, and fullscreen mode.
 
-import { Maximize2, Minimize2, Minus, Plus, RotateCcw } from "lucide-react";
+import { Maximize2, Minimize2, Minus, Plus, Scan } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   type FilteredGraph,
@@ -1064,13 +1064,8 @@ export function GraphCanvas({
         </span>
         <span className="network-key-item">
           <span className="network-key-shape network-key-org" />
-          Org
+          Organization
         </span>
-        <span className="network-key-item">
-          <span className="network-key-shape network-key-trusted" />
-          Trusted
-        </span>
-        <span className="network-key-item">Curved: Mutual</span>
       </div>
       <div className="projects-map-controls" role="toolbar" aria-label="Graph controls">
         <div className="projects-map-control-group">
@@ -1099,7 +1094,7 @@ export function GraphCanvas({
             title="Fit graph to view"
             onClick={() => fitToView(true)}
           >
-            <RotateCcw size={15} aria-hidden />
+            <Scan size={15} aria-hidden />
           </button>
         </div>
         <div className="projects-map-control-group">

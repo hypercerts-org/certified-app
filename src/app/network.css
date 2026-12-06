@@ -440,11 +440,6 @@
   border-radius: 2px;
 }
 
-.network-key-trusted {
-  border-radius: 9999px;
-  border-color: var(--accent-mineral, #0f6e74);
-}
-
 @media (width < 40rem) {
   .network-canvas-key {
     display: none;
