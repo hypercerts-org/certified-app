@@ -22,6 +22,7 @@ import {
   LogIn,
   LogOut,
   type LucideIcon,
+  Map as MapIcon,
   Network,
   Newspaper,
   Plus,
@@ -91,6 +92,13 @@ const NETWORK_PAGES: readonly {
     href: "/graph",
     icon: Network,
     isActive: under("/graph"),
+  },
+  {
+    label: "Map",
+    description: "Projects and sites worldwide",
+    href: "/map",
+    icon: MapIcon,
+    isActive: under("/map"),
   },
 ];
 
