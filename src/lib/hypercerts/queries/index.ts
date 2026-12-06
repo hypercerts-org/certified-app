@@ -70,7 +70,11 @@ export {
 } from "./lists";
 export { getPlace, listSavedPlaces, type SavedPlace } from "./locations";
 export { getNetworkFundingData } from "./network-funding";
-export { getNetworkGraphData } from "./network-graph";
+export {
+  getNetworkGraphData,
+  getNetworkGraphKindData,
+  type NetworkGraphKindSlice,
+} from "./network-graph";
 export {
   getNetworkMapData,
   type MapPinKind,

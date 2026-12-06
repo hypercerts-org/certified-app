@@ -1,8 +1,8 @@
 import "@/app/network.css";
-import { Card, Skeleton } from "@hypercerts-org/ui-react";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { GraphExplorer } from "@/components/network/graph-explorer";
+import { NetworkLoadingStage } from "@/components/network/network-loading-stage";
 import { PageHeader } from "@/components/page-title";
 import { getNetworkGraphData } from "@/lib/hypercerts/queries";
 import { pageMetadata } from "@/lib/seo";
@@ -21,30 +21,11 @@ async function GraphContent() {
   return <GraphExplorer data={data} />;
 }
 
-function GraphSkeleton() {
-  return (
-    <div className="network-explorer" aria-hidden>
-      <div className="network-stats-strip">
-        {["a", "b", "c", "d", "e"].map((k) => (
-          <div key={k} className="network-stat">
-            <Skeleton variant="line" className="skeleton-meta" />
-            <Skeleton variant="line" className="skeleton-heading" />
-          </div>
-        ))}
-      </div>
-      <div className="network-split">
-        <Card variant="panel" className="network-canvas-card">
-          <div className="network-graph-stage">
-            <Skeleton variant="box" className="location-map-skeleton" />
-          </div>
-        </Card>
-        <Card variant="panel" className="network-inspector-card">
-          <Skeleton variant="text" lines={8} />
-        </Card>
-      </div>
-    </div>
-  );
-}
+const GRAPH_STAGES = [
+  "Reading public endorsements, awards, and recognitions…",
+  "Resolving account profiles and handles…",
+  "Computing trust neighborhoods and network layout…",
+] as const;
 
 export default function GraphPage() {
   return (
@@ -53,7 +34,16 @@ export default function GraphPage() {
         title="Graph"
         description="Who vouches for whom across the network through endorsements and badges."
       />
-      <Suspense fallback={<GraphSkeleton />}>
+      <Suspense
+        fallback={
+          <NetworkLoadingStage
+            eyebrow="Endorsement network"
+            title="Mapping who vouches for whom"
+            stages={GRAPH_STAGES}
+            statSlots={5}
+          />
+        }
+      >
         <GraphContent />
       </Suspense>
     </div>

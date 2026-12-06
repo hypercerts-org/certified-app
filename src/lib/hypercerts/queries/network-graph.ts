@@ -1,17 +1,17 @@
 // Cached network-wide trust & recognition graph assembly for /graph.
-// Fetches each badge kind in its own parallel scan so high-volume kinds
-// (such as certifications) can never crowd out or truncate endorsements.
+// Loads endorsement, award, and recognition upfront (fast, 100% complete),
+// while high-volume kinds (participation, certification) can be loaded on
+// demand via getNetworkGraphKindData() when toggled on.
 import "server-only";
 
 import { app } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { logError } from "@/lib/log";
-import {
-  GRAPH_BADGE_KINDS,
-  type GraphBadgeKind,
-  type GraphEdge,
-  type GraphNode,
-  type NetworkGraphData,
+import type {
+  GraphBadgeKind,
+  GraphEdge,
+  GraphNode,
+  NetworkGraphData,
 } from "@/lib/network/graph-model";
 import { readPages } from "@/lib/read-pages";
 import { getTrustedEvaluatorDids } from "@/lib/views-service";
@@ -19,10 +19,13 @@ import { tags } from "../cache";
 import { awardSubject, didOf, formatDate, toActorCard } from "../views";
 import { api, chunks, type Did, read, withHandles } from "./client";
 
+/** Loaded on initial /graph visit: all endorsements, awards, and recognitions. */
+const INITIAL_GRAPH_KINDS: readonly GraphBadgeKind[] = ["endorsement", "award", "recognition"];
+
 /**
  * Per-kind page ceilings (100 awards per page):
  * - Endorsements get a 20,000-record cap so 100% of endorsements are always loaded.
- * - High-volume certifications are capped at 2,500 so cold loads stay fast.
+ * - High-volume certifications are capped at 2,500 so on-demand loads stay fast.
  */
 const MAX_PAGES_BY_KIND: Record<GraphBadgeKind, number> = {
   endorsement: 200,
@@ -32,7 +35,7 @@ const MAX_PAGES_BY_KIND: Record<GraphBadgeKind, number> = {
   certification: 25,
 };
 
-/** Resolve verified `@handle`s via DID docs for priority accounts (all endorsement/award/recognition nodes + hubs). */
+/** Resolve verified `@handle`s via DID docs for priority accounts. */
 const HANDLE_RESOLVE_CAP = 350;
 
 async function fetchKindAwards(kind: GraphBadgeKind) {
@@ -54,28 +57,25 @@ async function fetchKindAwards(kind: GraphBadgeKind) {
   );
 }
 
-export async function getNetworkGraphData(): Promise<NetworkGraphData> {
-  "use cache: remote";
-  cacheLife("hours");
-  cacheTag(tags.explore());
-
-  const [kindResults, trustedDids] = await Promise.all([
-    Promise.all(
-      GRAPH_BADGE_KINDS.map(async (kind) => ({
-        kind,
-        page: await fetchKindAwards(kind),
-      })),
-    ),
-    getTrustedEvaluatorDids().catch((err) => {
-      logError("[network-graph] trusted evaluators lookup failed", err);
-      return [] as string[];
-    }),
-  ]);
+async function assembleKinds(
+  kinds: readonly GraphBadgeKind[],
+  extraDids: readonly string[] = [],
+  resolveHandlesCap = HANDLE_RESOLVE_CAP,
+): Promise<{
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  truncatedKinds: GraphBadgeKind[];
+}> {
+  const kindResults = await Promise.all(
+    kinds.map(async (kind) => ({
+      kind,
+      page: await fetchKindAwards(kind),
+    })),
+  );
 
   const truncatedKinds: GraphBadgeKind[] = [];
   const issuerSeed = new Map<string, GraphNode>();
-  const allDids = new Set<string>();
-  const priorityHandleDids = new Set<string>(trustedDids);
+  const allDids = new Set<string>(extraDids);
   const degreeByDid = new Map<string, number>();
   const seenEdgeUris = new Set<string>();
   const edges: GraphEdge[] = [];
@@ -113,11 +113,6 @@ export async function getNetworkGraphData(): Promise<NetworkGraphData> {
       degreeByDid.set(issuerDid, (degreeByDid.get(issuerDid) ?? 0) + 1);
       degreeByDid.set(subjectDid, (degreeByDid.get(subjectDid) ?? 0) + 1);
 
-      if (kind === "endorsement" || kind === "award" || kind === "recognition") {
-        priorityHandleDids.add(issuerDid);
-        priorityHandleDids.add(subjectDid);
-      }
-
       const defRecord = award.badge?.record;
       const createdAt = typeof award.record.createdAt === "string" ? award.record.createdAt : null;
       const parsedTime = createdAt ? new Date(createdAt).getTime() : 0;
@@ -136,9 +131,7 @@ export async function getNetworkGraphData(): Promise<NetworkGraphData> {
     }
   }
 
-  for (const did of trustedDids) allDids.add(did);
-
-  // Fast batch profile/avatar hydration via `getActors` (100 DIDs per call, no per-DID HTTP fan-out).
+  // Fast batch profile/avatar hydration via `getActors` (100 DIDs per call).
   const hydratedByDid = new Map<string, GraphNode>();
   const actorPages = await Promise.all(
     chunks([...allDids], 100).map((batch) =>
@@ -160,29 +153,29 @@ export async function getNetworkGraphData(): Promise<NetworkGraphData> {
     }
   }
 
-  // Attach verified `@handle`s for priority nodes (all endorsement/award/recognition nodes + top hubs).
-  const handleCandidates = [...allDids]
-    .sort((a, b) => {
-      const pa = Number(priorityHandleDids.has(a));
-      const pb = Number(priorityHandleDids.has(b));
-      if (pa !== pb) return pb - pa;
-      return (degreeByDid.get(b) ?? 0) - (degreeByDid.get(a) ?? 0);
-    })
-    .slice(0, HANDLE_RESOLVE_CAP);
+  const handleCandidates =
+    resolveHandlesCap > 0
+      ? [...allDids]
+          .sort((a, b) => (degreeByDid.get(b) ?? 0) - (degreeByDid.get(a) ?? 0))
+          .slice(0, resolveHandlesCap)
+      : [];
 
-  const cardsForHandles = handleCandidates.map((did) => {
-    const base = hydratedByDid.get(did) ?? issuerSeed.get(did);
-    return {
-      did,
-      handle: base?.handle ?? null,
-      displayName: base?.displayName ?? did,
-      description: null,
-      avatarUrl: base?.avatarUrl ?? null,
-      isOrganization: base?.isOrganization ?? false,
-    };
-  });
-  const resolvedHandles = await withHandles(cardsForHandles);
-  const handleByDid = new Map(resolvedHandles.map((c) => [c.did, c.handle]));
+  const handleByDid = new Map<string, string | null>();
+  if (handleCandidates.length > 0) {
+    const cardsForHandles = handleCandidates.map((did) => {
+      const base = hydratedByDid.get(did) ?? issuerSeed.get(did);
+      return {
+        did,
+        handle: base?.handle ?? null,
+        displayName: base?.displayName ?? did,
+        description: null,
+        avatarUrl: base?.avatarUrl ?? null,
+        isOrganization: base?.isOrganization ?? false,
+      };
+    });
+    const resolved = await withHandles(cardsForHandles);
+    for (const c of resolved) handleByDid.set(c.did, c.handle);
+  }
 
   const nodes: GraphNode[] = [...allDids].map((did) => {
     const base = hydratedByDid.get(did) ?? issuerSeed.get(did);
@@ -195,10 +188,55 @@ export async function getNetworkGraphData(): Promise<NetworkGraphData> {
     };
   });
 
+  return { nodes, edges, truncatedKinds };
+}
+
+/** Initial /graph snapshot: all endorsements, awards, and recognitions + trusted evaluators. */
+export async function getNetworkGraphData(): Promise<NetworkGraphData> {
+  "use cache: remote";
+  cacheLife("hours");
+  cacheTag(tags.explore());
+
+  const trustedDids = await getTrustedEvaluatorDids().catch((err) => {
+    logError("[network-graph] trusted evaluators lookup failed", err);
+    return [] as string[];
+  });
+
+  const { nodes, edges, truncatedKinds } = await assembleKinds(
+    INITIAL_GRAPH_KINDS,
+    trustedDids,
+    HANDLE_RESOLVE_CAP,
+  );
+
   return {
     nodes,
     edges,
     trustedDids,
+    loadedKinds: [...INITIAL_GRAPH_KINDS],
     truncatedKinds,
+  };
+}
+
+export type NetworkGraphKindSlice = {
+  kind: GraphBadgeKind;
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  truncated: boolean;
+};
+
+/** On-demand cached loader for high-volume badge kinds (`participation`, `certification`). */
+export async function getNetworkGraphKindData(
+  kind: "participation" | "certification",
+): Promise<NetworkGraphKindSlice> {
+  "use cache: remote";
+  cacheLife("hours");
+  cacheTag(tags.explore());
+
+  const { nodes, edges, truncatedKinds } = await assembleKinds([kind], [], 120);
+  return {
+    kind,
+    nodes,
+    edges,
+    truncated: truncatedKinds.includes(kind),
   };
 }

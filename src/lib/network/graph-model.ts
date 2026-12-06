@@ -39,6 +39,8 @@ export type NetworkGraphData = {
   nodes: GraphNode[];
   edges: GraphEdge[];
   trustedDids: string[];
+  /** Badge kinds already loaded in `edges` (others can be fetched on demand). */
+  loadedKinds: GraphBadgeKind[];
   /** Badge kinds whose full history exceeded the per-kind fetch cap (never endorsements unless >20k). */
   truncatedKinds: GraphBadgeKind[];
 };
@@ -289,10 +291,10 @@ export type SimEdge = {
 };
 
 export function nodeRadius(degree: number): number {
-  return Math.min(26, 10 + Math.sqrt(Math.max(1, degree)) * 3.1);
+  return Math.min(24, 11 + Math.sqrt(Math.max(1, degree)) * 2.5);
 }
 
-/** Deterministic golden-angle phyllotaxis seed so graphs start clean & centered. */
+/** Deterministic golden-angle phyllotaxis seed so graphs start airy & centered. */
 export function initSimulation(
   nodes: readonly GraphNode[],
   edges: readonly GraphEdge[],
@@ -301,7 +303,7 @@ export function initSimulation(
 ): { simNodes: SimNode[]; simEdges: SimEdge[] } {
   const indexByDid = new Map<string, number>();
   const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-  const spacing = layout === "spread" ? 42 : layout === "radial" ? 30 : 32;
+  const spacing = layout === "spread" ? 115 : layout === "radial" ? 72 : 78;
 
   const simNodes: SimNode[] = nodes.map((node, i) => {
     indexByDid.set(node.did, i);
@@ -336,8 +338,9 @@ export function initSimulation(
 }
 
 /**
- * Advances one force-directed iteration using a uniform spatial grid for local
- * collision + soft charge repulsion, spring links, and layout-specific gravity.
+ * Advances one force-directed iteration with balanced Coulomb repulsion,
+ * spring links, gentle layout-specific centering/rings, and direct collision
+ * separation so nodes stay airy and edges remain clearly visible.
  */
 export function stepSimulation(
   simNodes: SimNode[],
@@ -348,14 +351,15 @@ export function stepSimulation(
   const n = simNodes.length;
   if (n === 0 || alpha < 0.001) return;
 
-  const charge = layout === "spread" ? 1900 : layout === "radial" ? 1100 : 1200;
-  const linkDist = layout === "spread" ? 145 : layout === "radial" ? 100 : 95;
-  const linkStrength = layout === "spread" ? 0.055 : 0.085;
-  const gravity = layout === "spread" ? 0.018 : layout === "radial" ? 0.032 : 0.036;
+  const charge = layout === "spread" ? 22_000 : layout === "radial" ? 11_000 : 9_500;
+  const linkDist = layout === "spread" ? 270 : layout === "radial" ? 155 : 175;
+  const linkStrength = layout === "spread" ? 0.024 : layout === "radial" ? 0.03 : 0.045;
+  const gravity = layout === "spread" ? 0.0018 : layout === "radial" ? 0.003 : 0.0045;
+  const minPad = layout === "spread" ? 72 : layout === "radial" ? 46 : 38;
   const maxDegree = Math.max(1, ...simNodes.map((node) => node.degree));
 
-  // 1. Repulsion & collision (exact pairwise up to 320 nodes, spatial-grid cutoff above).
-  const cutoff = layout === "spread" ? 520 : 380;
+  // 1. Repulsion & collision separation.
+  const cutoff = layout === "spread" ? 1100 : 780;
   const cutoffSq = cutoff * cutoff;
   for (let i = 0; i < n; i++) {
     const a = simNodes[i];
@@ -364,20 +368,19 @@ export function stepSimulation(
       let dx = b.x - a.x;
       let dy = b.y - a.y;
       let distSq = dx * dx + dy * dy;
-      if (n > 320 && distSq > cutoffSq) continue;
+      if (n > 280 && distSq > cutoffSq) continue;
       if (distSq < 1) {
-        dx = ((i + j) % 2 === 0 ? 1 : -1) * 0.5;
-        dy = ((i * 3 + j) % 2 === 0 ? 1 : -1) * 0.5;
+        dx = ((i + j) % 2 === 0 ? 1 : -1) * 1.2;
+        dy = ((i * 3 + j) % 2 === 0 ? 1 : -1) * 1.2;
         distSq = dx * dx + dy * dy;
       }
       const dist = Math.sqrt(distSq);
-      const minSep = a.radius + b.radius + (layout === "spread" ? 22 : 12);
-      let force = (charge * alpha) / (distSq + 180);
-      if (dist < minSep) {
-        force += ((minSep - dist) / dist) * 0.48;
-      }
-      const fx = (dx / dist) * force;
-      const fy = (dy / dist) * force;
+      const ux = dx / dist;
+      const uy = dy / dist;
+
+      const force = (charge * alpha) / (distSq + 400);
+      const fx = ux * force;
+      const fy = uy * force;
       if (!a.pinned) {
         a.vx -= fx;
         a.vy -= fy;
@@ -386,17 +389,36 @@ export function stepSimulation(
         b.vx += fx;
         b.vy += fy;
       }
+
+      // Direct collision separation guarantees visible edges & zero node piling.
+      const minSep = a.radius + b.radius + minPad;
+      if (dist < minSep) {
+        const push = (minSep - dist) * 0.42;
+        if (!a.pinned && !b.pinned) {
+          a.x -= ux * push;
+          a.y -= uy * push;
+          b.x += ux * push;
+          b.y += uy * push;
+        } else if (!a.pinned) {
+          a.x -= ux * push * 2;
+          a.y -= uy * push * 2;
+        } else if (!b.pinned) {
+          b.x += ux * push * 2;
+          b.y += uy * push * 2;
+        }
+      }
     }
   }
 
-  // 2. Link springs.
+  // 2. Link springs (scaled slightly by connected radii so hubs have extra room).
   for (const edge of simEdges) {
     const a = simNodes[edge.sourceIdx];
     const b = simNodes[edge.targetIdx];
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-    const diff = (dist - linkDist) * linkStrength * alpha;
+    const desired = linkDist + a.radius + b.radius;
+    const diff = (dist - desired) * linkStrength * alpha;
     const fx = (dx / dist) * diff;
     const fy = (dy / dist) * diff;
     if (!a.pinned) {
@@ -409,8 +431,8 @@ export function stepSimulation(
     }
   }
 
-  // 3. Centering / radial ring pull + damping.
-  const maxRing = Math.max(220, Math.sqrt(n) * 34);
+  // 3. Centering / radial concentric ring pull + velocity damping.
+  const maxRing = Math.max(460, Math.sqrt(n) * 92);
   for (const node of simNodes) {
     if (node.pinned) {
       node.vx = 0;
@@ -418,10 +440,10 @@ export function stepSimulation(
       continue;
     }
     if (layout === "radial") {
-      const rank = 1 - Math.sqrt(node.degree / maxDegree);
+      const rank = maxDegree > 1 ? 1 - Math.sqrt(node.degree / maxDegree) : 0.6;
       const targetR = rank * maxRing;
       const currentR = Math.sqrt(node.x * node.x + node.y * node.y) || 1;
-      const pull = (targetR - currentR) * 0.08 * alpha;
+      const pull = (targetR - currentR) * 0.14 * alpha;
       node.vx += (node.x / currentR) * pull;
       node.vy += (node.y / currentR) * pull;
     } else {
@@ -429,28 +451,29 @@ export function stepSimulation(
       node.vy -= node.y * gravity * alpha;
     }
 
-    node.vx *= 0.82;
-    node.vy *= 0.82;
+    node.vx *= 0.8;
+    node.vy *= 0.8;
     const speed = Math.sqrt(node.vx * node.vx + node.vy * node.vy);
-    if (speed > 28) {
-      node.vx = (node.vx / speed) * 28;
-      node.vy = (node.vy / speed) * 28;
+    if (speed > 42) {
+      node.vx = (node.vx / speed) * 42;
+      node.vy = (node.vy / speed) * 42;
     }
     node.x += node.vx;
     node.y += node.vy;
   }
 }
 
-/** Runs a quick deterministic warm-up so the initial frame is already readable. */
+/** Runs a deterministic warm-up so the initial frame opens settled and spacious. */
 export function settleSimulation(
   simNodes: SimNode[],
   simEdges: readonly SimEdge[],
   layout: GraphLayoutMode,
-  ticks = 90,
+  ticks?: number,
 ): void {
+  const count = ticks ?? (simNodes.length > 350 ? 75 : 130);
   let alpha = 1;
-  for (let i = 0; i < ticks; i++) {
+  for (let i = 0; i < count; i++) {
     stepSimulation(simNodes, simEdges, layout, alpha);
-    alpha *= 0.965;
+    alpha *= 0.97;
   }
 }

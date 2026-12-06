@@ -49,6 +49,7 @@ const FIXTURE: NetworkGraphData = {
     edge("at://4", "did:plc:isolated", "did:plc:outside", "endorsement"),
   ],
   trustedDids: ["did:plc:trust"],
+  loadedKinds: ["endorsement", "award", "recognition"],
   truncatedKinds: [],
 };
 
@@ -97,16 +98,42 @@ describe("filterNetworkGraph", () => {
     expect(mutual.stats.reciprocityPct).toBe(100);
   });
 
-  it("settles deterministic finite coordinates across all layout modes", () => {
+  it("settles non-overlapping finite coordinates and spreads nodes wider in Spread than Network", () => {
     const res = filterNetworkGraph(FIXTURE, {
       scope: "everyone",
       kinds: new Set(["endorsement", "award"]),
       mutualOnly: false,
     });
+    const avgDist = (nodes: { x: number; y: number }[]) => {
+      let sum = 0;
+      let count = 0;
+      for (let i = 0; i < nodes.length; i++) {
+        for (let j = i + 1; j < nodes.length; j++) {
+          sum += Math.hypot(nodes[i].x - nodes[j].x, nodes[i].y - nodes[j].y);
+          count++;
+        }
+      }
+      return sum / Math.max(1, count);
+    };
+
+    const settled = {} as Record<
+      "network" | "radial" | "spread",
+      { x: number; y: number; radius: number }[]
+    >;
     for (const mode of ["network", "radial", "spread"] as const) {
       const { simNodes, simEdges } = initSimulation(res.nodes, res.edges, res.metrics, mode);
-      settleSimulation(simNodes, simEdges, mode, 40);
+      settleSimulation(simNodes, simEdges, mode);
       expect(simNodes.every((n) => Number.isFinite(n.x) && Number.isFinite(n.y))).toBe(true);
+      // No two settled nodes should overlap.
+      for (let i = 0; i < simNodes.length; i++) {
+        for (let j = i + 1; j < simNodes.length; j++) {
+          const dist = Math.hypot(simNodes[i].x - simNodes[j].x, simNodes[i].y - simNodes[j].y);
+          expect(dist).toBeGreaterThan(simNodes[i].radius + simNodes[j].radius);
+        }
+      }
+      settled[mode] = simNodes;
     }
+
+    expect(avgDist(settled.spread)).toBeGreaterThan(avgDist(settled.network));
   });
 });

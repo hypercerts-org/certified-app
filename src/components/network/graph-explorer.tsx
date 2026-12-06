@@ -5,12 +5,23 @@
 // leaderboards, and a full named-neighbor + edge detail inspector synced to URL.
 
 import { Avatar, Banner, Card, Eyebrow, Heading, Input, Text } from "@hypercerts-org/ui-react";
-import { ArrowRight, ArrowUpRight, Network, Search, ShieldCheck, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  Loader2,
+  Network,
+  Search,
+  ShieldCheck,
+  X,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
 import { GraphCanvas } from "@/components/network/graph-canvas";
 import { formatCount } from "@/lib/format";
+import type { NetworkGraphKindSlice } from "@/lib/hypercerts/queries";
 import {
   filterNetworkGraph,
   GRAPH_BADGE_KINDS,
@@ -54,11 +65,17 @@ function nodeAvatarProps(node: GraphNode) {
   };
 }
 
-export function GraphExplorer({ data }: { data: NetworkGraphData }) {
+export function GraphExplorer({ data: initialData }: { data: NetworkGraphData }) {
+  const [data, setData] = useState<NetworkGraphData>(initialData);
+  const [loadingKinds, setLoadingKinds] = useState<Set<GraphBadgeKind>>(() => new Set());
+  const inFlightRef = useRef<Set<GraphBadgeKind>>(new Set());
+
   const hasTrusted = data.trustedDids.length > 0;
 
   const [scope, setScope] = useState<GraphScopeMode>(hasTrusted ? "trusted" : "everyone");
   const [kinds, setKinds] = useState<Set<GraphBadgeKind>>(() => new Set(DEFAULT_KINDS));
+  const kindsRef = useRef(kinds);
+  kindsRef.current = kinds;
   const [layout, setLayout] = useState<GraphLayoutMode>("network");
   const [mutualOnly, setMutualOnly] = useState(false);
   const [selectedDid, setSelectedDid] = useState<string | null>(null);
@@ -67,6 +84,124 @@ export function GraphExplorer({ data }: { data: NetworkGraphData }) {
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [hydratedUrl, setHydratedUrl] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const splitRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      const target = splitRef.current;
+      setFullscreen(Boolean(target && document.fullscreenElement === target));
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.fullscreenElement) {
+        setFullscreen(false);
+      }
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFsChange);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    const target = splitRef.current;
+    if (!target) return;
+    if (document.fullscreenElement === target) {
+      void document.exitFullscreen().catch(() => setFullscreen(false));
+      return;
+    }
+    if (fullscreen) {
+      setFullscreen(false);
+      return;
+    }
+    if (typeof target.requestFullscreen === "function") {
+      void target.requestFullscreen().catch(() => {
+        // Fallback to fixed viewport overlay when native fullscreen is blocked.
+        setFullscreen(true);
+      });
+    } else {
+      setFullscreen(true);
+    }
+  }, [fullscreen]);
+
+  const ensureKindLoaded = useCallback((kind: GraphBadgeKind) => {
+    if (kind !== "participation" && kind !== "certification") return;
+    if (inFlightRef.current.has(kind)) return;
+    inFlightRef.current.add(kind);
+    setLoadingKinds((prev) => new Set([...prev, kind]));
+
+    void fetch(`/api/network-graph?kind=${encodeURIComponent(kind)}`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return (await res.json()) as NetworkGraphKindSlice;
+      })
+      .then((slice) => {
+        setData((prev) => {
+          if (prev.loadedKinds.includes(slice.kind)) return prev;
+          const nodeMap = new Map(prev.nodes.map((n) => [n.did, n]));
+          for (const n of slice.nodes) {
+            const existing = nodeMap.get(n.did);
+            if (!existing) {
+              nodeMap.set(n.did, n);
+            } else if (!existing.handle && n.handle) {
+              nodeMap.set(n.did, { ...existing, handle: n.handle });
+            }
+          }
+          const seenUris = new Set(prev.edges.map((e) => e.uri));
+          const mergedEdges = [...prev.edges];
+          for (const e of slice.edges) {
+            if (!seenUris.has(e.uri)) mergedEdges.push(e);
+          }
+          return {
+            ...prev,
+            nodes: [...nodeMap.values()],
+            edges: mergedEdges,
+            loadedKinds: [...prev.loadedKinds, slice.kind],
+            truncatedKinds: slice.truncated
+              ? [...new Set([...prev.truncatedKinds, slice.kind])]
+              : prev.truncatedKinds,
+          };
+        });
+      })
+      .catch(() => {
+        // Only surface an error toast when the user actually toggled this kind on.
+        if (kindsRef.current.has(kind)) {
+          toast.error(`Couldn't load ${KIND_META[kind].label.toLowerCase()} right now.`);
+        }
+      })
+      .finally(() => {
+        inFlightRef.current.delete(kind);
+        setLoadingKinds((prev) => {
+          const next = new Set(prev);
+          next.delete(kind);
+          return next;
+        });
+      });
+  }, []);
+
+  // Automatically fetch any on-demand kind whenever it becomes active.
+  useEffect(() => {
+    for (const kind of kinds) {
+      if (!data.loadedKinds.includes(kind)) {
+        ensureKindLoaded(kind);
+      }
+    }
+  }, [kinds, data.loadedKinds, ensureKindLoaded]);
+
+  // Quietly warm up participation & certification in the background right after
+  // initial render so toggling them on later is instant.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      for (const kind of ["participation", "certification"] as const) {
+        if (!initialData.loadedKinds.includes(kind)) {
+          ensureKindLoaded(kind);
+        }
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [initialData.loadedKinds, ensureKindLoaded]);
 
   // Hydrate deep-linked URL state once on mount (?focus=, ?scope=, ?kinds=, ?layout=, ?mutual=1).
   useEffect(() => {
@@ -300,6 +435,7 @@ export function GraphExplorer({ data }: { data: NetworkGraphData }) {
       <div className="network-chip-bar" role="group" aria-label="Connection types">
         {GRAPH_BADGE_KINDS.map((kind) => {
           const active = kinds.has(kind);
+          const loading = active && loadingKinds.has(kind);
           const meta = KIND_META[kind];
           return (
             <button
@@ -309,11 +445,18 @@ export function GraphExplorer({ data }: { data: NetworkGraphData }) {
               aria-pressed={active}
               onClick={() => toggleKind(kind)}
             >
-              <span
-                className={`network-swatch ${meta.toneClass}${meta.dashed ? " network-swatch-dashed" : ""}`}
-                aria-hidden
-              />
-              {meta.label}
+              {loading ? (
+                <Loader2 size={12} className="network-spin" aria-hidden />
+              ) : (
+                <span
+                  className={`network-swatch ${meta.toneClass}${meta.dashed ? " network-swatch-dashed" : ""}`}
+                  aria-hidden
+                />
+              )}
+              <span>{meta.label}</span>
+              {active && !loading && (
+                <Check size={13} strokeWidth={2.5} className="network-chip-check" aria-hidden />
+              )}
             </button>
           );
         })}
@@ -324,12 +467,33 @@ export function GraphExplorer({ data }: { data: NetworkGraphData }) {
           onClick={() => setMutualOnly((prev) => !prev)}
         >
           <span className="network-swatch network-swatch-pine" aria-hidden />
-          Mutual only
+          <span>Mutual only</span>
+          {mutualOnly && (
+            <Check size={13} strokeWidth={2.5} className="network-chip-check" aria-hidden />
+          )}
         </button>
       </div>
 
+      {(() => {
+        const activeLoading = [...loadingKinds].filter((k) => kinds.has(k));
+        if (activeLoading.length === 0) return null;
+        return (
+          <div className="network-inline-loading" role="status" aria-live="polite">
+            <div
+              className="network-loading-bar-track network-loading-bar-inline"
+              aria-hidden="true"
+            >
+              <div className="network-loading-bar-sweep" />
+            </div>
+            <Text size="body-sm" tone="muted">
+              Loading {activeLoading.map((k) => KIND_META[k].label.toLowerCase()).join(" and ")}…
+            </Text>
+          </div>
+        );
+      })()}
+
       {/* Main split: interactive canvas + right inspector / leaderboards */}
-      <div className="network-split">
+      <div ref={splitRef} className="network-split" data-fullscreen={fullscreen || undefined}>
         <Card variant="panel" className="network-canvas-card">
           {filtered.nodes.length === 0 ? (
             <div className="network-empty-stage">
@@ -350,6 +514,8 @@ export function GraphExplorer({ data }: { data: NetworkGraphData }) {
               selectedDid={selectedDid}
               selectedEdgeUri={activeEdge?.uri ?? null}
               focusNonce={focusNonce}
+              fullscreen={fullscreen}
+              onToggleFullscreen={toggleFullscreen}
               onSelectNode={setSelectedDid}
               onSelectEdge={setSelectedEdge}
             />
@@ -411,12 +577,6 @@ export function GraphExplorer({ data }: { data: NetworkGraphData }) {
                 >
                   View profile
                   <ArrowUpRight size={14} aria-hidden />
-                </IntentLink>
-                <IntentLink
-                  href={`/funding?actor=${encodeURIComponent(selectedDetails.node.did)}`}
-                  className="network-action-link"
-                >
-                  Funding
                 </IntentLink>
               </div>
 

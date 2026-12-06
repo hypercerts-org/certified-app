@@ -1,8 +1,8 @@
 import "@/app/network.css";
-import { Card, Skeleton } from "@hypercerts-org/ui-react";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { FundingExplorer } from "@/components/network/funding-explorer";
+import { NetworkLoadingStage } from "@/components/network/network-loading-stage";
 import { PageHeader } from "@/components/page-title";
 import { getNetworkFundingData } from "@/lib/hypercerts/queries";
 import { pageMetadata } from "@/lib/seo";
@@ -22,30 +22,11 @@ async function FundingContent() {
   return <FundingExplorer data={data} />;
 }
 
-function FundingSkeleton() {
-  return (
-    <div className="network-explorer" aria-hidden>
-      <div className="network-stats-strip">
-        {["a", "b", "c", "d", "e"].map((k) => (
-          <div key={k} className="network-stat">
-            <Skeleton variant="line" className="skeleton-meta" />
-            <Skeleton variant="line" className="skeleton-heading" />
-          </div>
-        ))}
-      </div>
-      <div className="network-split">
-        <Card variant="panel" className="network-canvas-card">
-          <div className="network-treemap">
-            <Skeleton variant="box" className="location-map-skeleton" />
-          </div>
-        </Card>
-        <Card variant="panel" className="network-inspector-card">
-          <Skeleton variant="text" lines={8} />
-        </Card>
-      </div>
-    </div>
-  );
-}
+const FUNDING_STAGES = [
+  "Reading public funding receipts across the network…",
+  "Matching receipts to projects, funders, and recorders…",
+  "Aggregating totals, flows, and timelines…",
+] as const;
 
 export default function FundingPage() {
   return (
@@ -54,7 +35,16 @@ export default function FundingPage() {
         title="Funding"
         description="Funding receipts, funded projects, and who recorded them across the network."
       />
-      <Suspense fallback={<FundingSkeleton />}>
+      <Suspense
+        fallback={
+          <NetworkLoadingStage
+            eyebrow="Network funding"
+            title="Gathering funding receipts and provenance"
+            stages={FUNDING_STAGES}
+            statSlots={5}
+          />
+        }
+      >
         <FundingContent />
       </Suspense>
     </div>

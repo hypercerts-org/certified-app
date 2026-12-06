@@ -1,8 +1,8 @@
 import "@/app/network.css";
-import { Card, Skeleton } from "@hypercerts-org/ui-react";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { MapExplorer } from "@/components/network/map-explorer";
+import { NetworkLoadingStage } from "@/components/network/network-loading-stage";
 import { PageHeader } from "@/components/page-title";
 import { getNetworkMapData } from "@/lib/hypercerts/queries";
 import { pageMetadata } from "@/lib/seo";
@@ -22,30 +22,11 @@ async function MapContent() {
   return <MapExplorer data={data} />;
 }
 
-function MapSkeleton() {
-  return (
-    <div className="network-explorer" aria-hidden>
-      <div className="network-stats-strip">
-        {["a", "b", "c", "d"].map((k) => (
-          <div key={k} className="network-stat">
-            <Skeleton variant="line" className="skeleton-meta" />
-            <Skeleton variant="line" className="skeleton-heading" />
-          </div>
-        ))}
-      </div>
-      <div className="network-split">
-        <Card variant="panel" className="network-canvas-card">
-          <div className="projects-map-stage network-map-stage">
-            <Skeleton variant="box" className="location-map-skeleton" />
-          </div>
-        </Card>
-        <Card variant="panel" className="network-inspector-card">
-          <Skeleton variant="text" lines={8} />
-        </Card>
-      </div>
-    </div>
-  );
-}
+const MAP_STAGES = [
+  "Reading projects, organizations, and published locations…",
+  "Loading drawn GeoJSON site boundaries…",
+  "Grouping places and regions for the map…",
+] as const;
 
 export default function MapPage() {
   return (
@@ -54,7 +35,16 @@ export default function MapPage() {
         title="Map"
         description="Where projects, organizations, and drawn land boundaries happen across the network."
       />
-      <Suspense fallback={<MapSkeleton />}>
+      <Suspense
+        fallback={
+          <NetworkLoadingStage
+            eyebrow="Network map"
+            title="Locating projects and sites worldwide"
+            stages={MAP_STAGES}
+            statSlots={4}
+          />
+        }
+      >
         <MapContent />
       </Suspense>
     </div>

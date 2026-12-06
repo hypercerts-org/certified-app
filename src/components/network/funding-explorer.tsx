@@ -19,7 +19,7 @@ import {
   Input,
   Text,
 } from "@hypercerts-org/ui-react";
-import { ArrowUpRight, ExternalLink, HandCoins, Search, ShieldCheck, X } from "lucide-react";
+import { ArrowUpRight, Check, ExternalLink, HandCoins, Search, ShieldCheck, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
@@ -356,7 +356,10 @@ export function FundingExplorer({ data }: { data: NetworkFundingData }) {
             }}
           >
             <span className="network-swatch network-swatch-terracotta" aria-hidden />
-            All platforms ({formatCount(provenanceCounts.platform)})
+            <span>All platforms ({formatCount(provenanceCounts.platform)})</span>
+            {roles.has("platform") && selectedPlatforms.size === 0 && (
+              <Check size={13} strokeWidth={2.5} className="network-chip-check" aria-hidden />
+            )}
           </button>
 
           {data.topPlatforms.map((plat) => {
@@ -370,7 +373,12 @@ export function FundingExplorer({ data }: { data: NetworkFundingData }) {
                 aria-pressed={active}
                 onClick={() => togglePlatform(plat.did)}
               >
-                {actor?.displayName ?? plat.did.slice(0, 12)} ({formatCount(plat.count)})
+                <span>
+                  {actor?.displayName ?? plat.did.slice(0, 12)} ({formatCount(plat.count)})
+                </span>
+                {active && (
+                  <Check size={13} strokeWidth={2.5} className="network-chip-check" aria-hidden />
+                )}
               </button>
             );
           })}
@@ -382,7 +390,10 @@ export function FundingExplorer({ data }: { data: NetworkFundingData }) {
             onClick={() => toggleRole("funder")}
           >
             <span className="network-swatch network-swatch-mineral" aria-hidden />
-            Funder recorded ({formatCount(provenanceCounts.funder)})
+            <span>Funder recorded ({formatCount(provenanceCounts.funder)})</span>
+            {roles.has("funder") && (
+              <Check size={13} strokeWidth={2.5} className="network-chip-check" aria-hidden />
+            )}
           </button>
           <button
             type="button"
@@ -391,7 +402,10 @@ export function FundingExplorer({ data }: { data: NetworkFundingData }) {
             onClick={() => toggleRole("recipient")}
           >
             <span className="network-swatch network-swatch-pine" aria-hidden />
-            Recipient recorded ({formatCount(provenanceCounts.recipient)})
+            <span>Recipient recorded ({formatCount(provenanceCounts.recipient)})</span>
+            {roles.has("recipient") && (
+              <Check size={13} strokeWidth={2.5} className="network-chip-check" aria-hidden />
+            )}
           </button>
         </div>
       </div>

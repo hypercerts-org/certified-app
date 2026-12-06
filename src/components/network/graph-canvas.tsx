@@ -6,7 +6,7 @@
 // hit-testing, camera focus animation, and fullscreen mode.
 
 import { Maximize2, Minimize2, Minus, Plus, RotateCcw } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   type FilteredGraph,
   type GraphBadgeKind,
@@ -71,6 +71,8 @@ export function GraphCanvas({
   selectedDid,
   selectedEdgeUri,
   focusNonce,
+  fullscreen,
+  onToggleFullscreen,
   onSelectNode,
   onSelectEdge,
 }: {
@@ -80,6 +82,8 @@ export function GraphCanvas({
   selectedEdgeUri: string | null;
   /** Incremented whenever the user picks a node from search/leaderboard to animate camera to it. */
   focusNonce: number;
+  fullscreen: boolean;
+  onToggleFullscreen: () => void;
   onSelectNode: (did: string | null) => void;
   onSelectEdge: (edge: GraphEdge | null) => void;
 }) {
@@ -95,10 +99,15 @@ export function GraphCanvas({
   const hoveredDidRef = useRef<string | null>(null);
   const hoveredEdgeRef = useRef<string | null>(null);
   const avatarsRef = useRef<Map<string, HTMLImageElement | "loading" | "error">>(new Map());
+  const mountedRef = useRef(true);
   const redrawRef = useRef<() => void>(() => {});
 
-  const [fullscreen, setFullscreen] = useState(false);
-  const [canFullscreen, setCanFullscreen] = useState(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const nodeByDid = useMemo(() => new Map(graph.nodes.map((n) => [n.did, n])), [graph.nodes]);
 
@@ -122,7 +131,8 @@ export function GraphCanvas({
     return map;
   }, [graph.edges]);
 
-  // Fit entire graph comfortably inside the canvas viewport.
+  // Fit graph comfortably inside the canvas viewport (using inner 94% quantile
+  // on larger graphs so 1-2 distant outliers don't shrink the core cluster).
   const fitToView = useCallback((animate = false) => {
     const canvas = canvasRef.current;
     const nodes = simNodesRef.current;
@@ -130,23 +140,20 @@ export function GraphCanvas({
     const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
 
-    let minX = Number.POSITIVE_INFINITY;
-    let minY = Number.POSITIVE_INFINITY;
-    let maxX = Number.NEGATIVE_INFINITY;
-    let maxY = Number.NEGATIVE_INFINITY;
-    for (const n of nodes) {
-      if (n.x - n.radius < minX) minX = n.x - n.radius;
-      if (n.y - n.radius < minY) minY = n.y - n.radius;
-      if (n.x + n.radius > maxX) maxX = n.x + n.radius;
-      if (n.y + n.radius > maxY) maxY = n.y + n.radius;
-    }
+    const xs = nodes.map((n) => n.x).sort((a, b) => a - b);
+    const ys = nodes.map((n) => n.y).sort((a, b) => a - b);
+    const trim = nodes.length > 24 ? Math.floor(nodes.length * 0.03) : 0;
+    const minX = xs[trim] - 32;
+    const maxX = xs[xs.length - 1 - trim] + 32;
+    const minY = ys[trim] - 32;
+    const maxY = ys[ys.length - 1 - trim] + 32;
 
-    const spanX = Math.max(80, maxX - minX);
-    const spanY = Math.max(80, maxY - minY);
-    const pad = 48;
+    const spanX = Math.max(160, maxX - minX);
+    const spanY = Math.max(160, maxY - minY);
+    const pad = 40;
     const k = Math.max(
-      0.18,
-      Math.min(1.6, Math.min((rect.width - pad * 2) / spanX, (rect.height - pad * 2) / spanY)),
+      0.24,
+      Math.min(1.45, Math.min((rect.width - pad * 2) / spanX, (rect.height - pad * 2) / spanY)),
     );
     const cx = (minX + maxX) / 2;
     const cy = (minY + maxY) / 2;
@@ -163,11 +170,11 @@ export function GraphCanvas({
   // Re-initialize deterministic simulation when graph data or layout mode changes.
   useEffect(() => {
     const { simNodes, simEdges } = initSimulation(graph.nodes, graph.edges, graph.metrics, layout);
-    settleSimulation(simNodes, simEdges, layout, 95);
+    settleSimulation(simNodes, simEdges, layout);
     simNodesRef.current = simNodes;
     simEdgesRef.current = simEdges;
     nodeIndexRef.current = new Map(simNodes.map((n, i) => [n.did, i]));
-    alphaRef.current = 0.25;
+    alphaRef.current = 0.16;
     fitToView(false);
   }, [graph, layout, fitToView]);
 
@@ -189,41 +196,37 @@ export function GraphCanvas({
     redrawRef.current();
   }, [selectedDid, focusNonce]);
 
-  // Load avatar images lazily as nodes appear (capped gently for browser efficiency).
+  // Load profile images lazily as nodes appear (no crossOrigin header because
+  // we only draw onto Canvas 2D and never read back pixels, avoiding CDN CORS rejections).
   useEffect(() => {
     const cache = avatarsRef.current;
-    let active = true;
-    for (const node of graph.nodes.slice(0, 160)) {
+    for (const node of graph.nodes.slice(0, 500)) {
       if (!node.avatarUrl || cache.has(node.did)) continue;
       cache.set(node.did, "loading");
       const img = new Image();
-      img.crossOrigin = "anonymous";
       img.decoding = "async";
+      img.referrerPolicy = "no-referrer";
       img.onload = () => {
-        if (!active) return;
         cache.set(node.did, img);
-        redrawRef.current();
+        if (mountedRef.current) redrawRef.current();
       };
       img.onerror = () => {
         cache.set(node.did, "error");
       };
       img.src = node.avatarUrl;
     }
-    return () => {
-      active = false;
-    };
   }, [graph.nodes]);
 
-  // Fullscreen listener.
+  // Re-fit graph smoothly when entering or exiting fullscreen.
+  const prevFullscreenRef = useRef(fullscreen);
   useEffect(() => {
-    setCanFullscreen(Boolean(document.fullscreenEnabled));
-    const onChange = () => {
-      setFullscreen(document.fullscreenElement === stageRef.current);
-      requestAnimationFrame(() => redrawRef.current());
-    };
-    document.addEventListener("fullscreenchange", onChange);
-    return () => document.removeEventListener("fullscreenchange", onChange);
-  }, []);
+    if (prevFullscreenRef.current === fullscreen) return;
+    prevFullscreenRef.current = fullscreen;
+    const raf = requestAnimationFrame(() => {
+      fitToView(false);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [fullscreen, fitToView]);
 
   // Main render & physics animation loop.
   useEffect(() => {
@@ -252,10 +255,10 @@ export function GraphCanvas({
       const idxMap = nodeIndexRef.current;
       const { x: tx, y: ty, k } = transformRef.current;
 
-      const bgColor = readCssColor(stage, "--hc-surface-card", "#ffffff");
+      const bgColor = readCssColor(stage, "--hc-surface-panel", "#ffffff");
       const inkColor = readCssColor(stage, "--hc-text-ink", "#181816");
       const mutedColor = readCssColor(stage, "--hc-text-muted", "#6a6963");
-      const lineColor = readCssColor(stage, "--hc-line-subtle", "#dfddd5");
+      const lineColor = readCssColor(stage, "--hc-line-hairline", "#e4e2da");
       const focusColor = readCssColor(stage, "--hc-focus-ring", "#0f6e74");
       const mutualColor = readCssColor(stage, "--accent-pine", "#2e6f56");
 
@@ -360,19 +363,47 @@ export function GraphCanvas({
         ctx.save();
         ctx.globalAlpha = dimmed ? 0.24 : 1;
 
+        // Node shape: rounded square for organizations, circle for people.
+        const traceShape = (r: number) => {
+          ctx.beginPath();
+          if (meta?.isOrganization && typeof ctx.roundRect === "function") {
+            ctx.roundRect(sn.x - r, sn.y - r, r * 2, r * 2, Math.max(4, r * 0.32));
+          } else {
+            ctx.arc(sn.x, sn.y, r, 0, Math.PI * 2);
+          }
+        };
+
         // Node fill / avatar.
-        ctx.beginPath();
-        ctx.arc(sn.x, sn.y, sn.radius, 0, Math.PI * 2);
+        traceShape(sn.radius);
         ctx.fillStyle = bgColor;
         ctx.fill();
 
         const avatar = avatarsRef.current.get(sn.did);
-        if (avatar && avatar !== "loading" && avatar !== "error" && avatar.complete) {
+        if (
+          avatar &&
+          avatar !== "loading" &&
+          avatar !== "error" &&
+          avatar.complete &&
+          avatar.naturalWidth > 0 &&
+          avatar.naturalHeight > 0
+        ) {
           ctx.save();
-          ctx.beginPath();
-          ctx.arc(sn.x, sn.y, sn.radius - 1, 0, Math.PI * 2);
+          traceShape(Math.max(1, sn.radius - 0.75));
           ctx.clip();
-          ctx.drawImage(avatar, sn.x - sn.radius, sn.y - sn.radius, sn.radius * 2, sn.radius * 2);
+          const srcSide = Math.min(avatar.naturalWidth, avatar.naturalHeight);
+          const sx = (avatar.naturalWidth - srcSide) / 2;
+          const sy = (avatar.naturalHeight - srcSide) / 2;
+          ctx.drawImage(
+            avatar,
+            sx,
+            sy,
+            srcSide,
+            srcSide,
+            sn.x - sn.radius,
+            sn.y - sn.radius,
+            sn.radius * 2,
+            sn.radius * 2,
+          );
           ctx.restore();
         } else {
           ctx.fillStyle = metric?.trusted ? kindColors.award : kindColors.endorsement;
@@ -388,8 +419,7 @@ export function GraphCanvas({
         }
 
         // Border ring (strong focus ring for selected, mineral accent for trusted evaluators).
-        ctx.beginPath();
-        ctx.arc(sn.x, sn.y, sn.radius, 0, Math.PI * 2);
+        traceShape(sn.radius);
         ctx.strokeStyle =
           isSelected || isHovered ? focusColor : metric?.trusted ? kindColors.award : lineColor;
         ctx.lineWidth = (isSelected || isHovered ? 3 : metric?.trusted ? 2.2 : 1.2) / k;
@@ -669,16 +699,6 @@ export function GraphCanvas({
     redrawRef.current();
   };
 
-  const toggleFullscreen = () => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    if (document.fullscreenElement === stage) {
-      void document.exitFullscreen().catch(() => {});
-    } else {
-      void stage.requestFullscreen().catch(() => {});
-    }
-  };
-
   return (
     <div ref={stageRef} className="network-graph-stage">
       <canvas
@@ -716,23 +736,17 @@ export function GraphCanvas({
             <RotateCcw size={15} aria-hidden />
           </button>
         </div>
-        {canFullscreen && (
-          <div className="projects-map-control-group">
-            <button
-              type="button"
-              className="projects-map-control-btn"
-              aria-label={fullscreen ? "Exit full screen" : "Full screen"}
-              title={fullscreen ? "Exit full screen" : "Full screen"}
-              onClick={toggleFullscreen}
-            >
-              {fullscreen ? (
-                <Minimize2 size={15} aria-hidden />
-              ) : (
-                <Maximize2 size={15} aria-hidden />
-              )}
-            </button>
-          </div>
-        )}
+        <div className="projects-map-control-group">
+          <button
+            type="button"
+            className="projects-map-control-btn"
+            aria-label={fullscreen ? "Exit full screen" : "Full screen"}
+            title={fullscreen ? "Exit full screen" : "Full screen"}
+            onClick={onToggleFullscreen}
+          >
+            {fullscreen ? <Minimize2 size={15} aria-hidden /> : <Maximize2 size={15} aria-hidden />}
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -14,7 +14,7 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { ArrowUpRight, Folder, Globe, Layers, MapPin, Search, Users, X } from "lucide-react";
+import { ArrowUpRight, Check, Folder, Globe, Layers, MapPin, Search, Users, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Empty } from "@/components/empty";
@@ -287,7 +287,10 @@ export function MapExplorer({ data }: { data: NetworkMapData }) {
             onClick={() => toggleLayer("project")}
           >
             <span className="network-swatch network-swatch-mineral" aria-hidden />
-            Projects ({formatCount(data.stats.projectsLocated)})
+            <span>Projects ({formatCount(data.stats.projectsLocated)})</span>
+            {layers.has("project") && (
+              <Check size={13} strokeWidth={2.5} className="network-chip-check" aria-hidden />
+            )}
           </button>
           <button
             type="button"
@@ -296,7 +299,10 @@ export function MapExplorer({ data }: { data: NetworkMapData }) {
             onClick={() => toggleLayer("organization")}
           >
             <span className="network-swatch network-swatch-indigo" aria-hidden />
-            Organizations ({formatCount(data.stats.organizationsLocated)})
+            <span>Organizations ({formatCount(data.stats.organizationsLocated)})</span>
+            {layers.has("organization") && (
+              <Check size={13} strokeWidth={2.5} className="network-chip-check" aria-hidden />
+            )}
           </button>
           <button
             type="button"
@@ -305,7 +311,10 @@ export function MapExplorer({ data }: { data: NetworkMapData }) {
             onClick={() => setShowAreas((prev) => !prev)}
           >
             <span className="network-swatch network-swatch-ochre" aria-hidden />
-            Drawn areas ({formatCount(data.stats.drawnAreas)})
+            <span>Drawn areas ({formatCount(data.stats.drawnAreas)})</span>
+            {showAreas && (
+              <Check size={13} strokeWidth={2.5} className="network-chip-check" aria-hidden />
+            )}
           </button>
         </div>
       </div>
