@@ -6,6 +6,7 @@
 
 import {
   Avatar,
+  Badge,
   Banner,
   Card,
   Eyebrow,
@@ -446,13 +447,13 @@ export function MapExplorer({ data }: { data: NetworkMapData }) {
                     {selectedPin.cohorts.length > 0 && (
                       <div className="network-inspector-badges">
                         {selectedPin.cohorts.map((id) => (
-                          <span key={id} className="network-degree-pill">
+                          <Badge key={id} variant="neutral">
                             <span
                               className={`network-swatch ${MAP_COHORT_META[id].toneClass}`}
                               aria-hidden
                             />
                             {MAP_COHORT_META[id].label}
-                          </span>
+                          </Badge>
                         ))}
                       </div>
                     )}

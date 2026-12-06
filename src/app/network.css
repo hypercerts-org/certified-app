@@ -48,8 +48,8 @@
 }
 
 .network-stat dt {
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: var(--hc-type-meta, 0.75rem);
+  font-family: var(--hc-font-mono);
+  font-size: var(--hc-type-label, 0.75rem);
   color: var(--hc-text-muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -141,7 +141,7 @@
   background: var(--hc-surface-panel);
   border: 1px solid var(--hc-line-strong);
   border-radius: var(--hc-radius-control);
-  box-shadow: 0 6px 18px rgb(0 0 0 / 0.08);
+  box-shadow: var(--hc-shadow-md);
   max-block-size: 18rem;
   overflow-y: auto;
 }
@@ -180,15 +180,15 @@
 }
 
 .network-search-option-name {
-  font-size: 0.875rem;
-  font-weight: 500;
+  font-size: var(--hc-type-body, 0.875rem);
+  font-weight: var(--hc-weight-medium, 500);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .network-search-option-handle {
-  font-size: 0.75rem;
+  font-size: var(--hc-type-micro, 0.75rem);
   color: var(--hc-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -274,10 +274,6 @@
     border-color 140ms ease,
     background-color 140ms ease,
     color 140ms ease;
-}
-
-.network-filter-chip[aria-disabled="true"] {
-  cursor: default;
 }
 
 .network-filter-chip:hover {
@@ -645,8 +641,7 @@
   background: color-mix(in srgb, var(--hc-text-ink) 88%, transparent);
 }
 
-.network-neighbor-group,
-.network-leaderboard-section {
+.network-neighbor-group {
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
@@ -660,8 +655,7 @@
 .network-neighbor-list,
 .network-leaderboard-list,
 .network-place-list,
-.network-bar-list,
-.network-rank-list {
+.network-bar-list {
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
@@ -719,8 +713,8 @@
 .network-neighbor-name,
 .network-leaderboard-name,
 .network-place-title {
-  font-size: 0.85rem;
-  font-weight: 500;
+  font-size: var(--hc-type-body-sm, 0.8125rem);
+  font-weight: var(--hc-weight-medium, 500);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -735,7 +729,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  font-size: 0.75rem;
+  font-size: var(--hc-type-micro, 0.75rem);
   color: var(--hc-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -743,8 +737,8 @@
 }
 
 .network-leaderboard-count {
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: 0.8rem;
+  font-family: var(--hc-font-mono);
+  font-size: var(--hc-type-micro, 0.75rem);
   font-variant-numeric: tabular-nums;
   color: var(--hc-text-muted);
   flex-shrink: 0;
@@ -758,14 +752,15 @@
 
 .network-edge-note {
   padding: var(--space-2) var(--space-3);
-  border-inline-start: 2px solid var(--accent-indigo, #4f46e5);
+  border-inline-start: 2px solid var(--accent-indigo);
   background: var(--hc-fill-subtle);
   border-radius: 0 var(--hc-radius-control) var(--hc-radius-control) 0;
 }
 
 .network-side-hint {
+  margin-block-start: auto;
   padding-block-start: var(--space-2);
-  border-top: 1px solid var(--hc-line-hairline);
+  border-block-start: var(--divider);
 }
 
 .network-list-panel-head {
@@ -828,7 +823,7 @@
 }
 
 .network-bar-value {
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-family: var(--hc-font-mono);
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
   color: var(--hc-text-muted);
@@ -882,7 +877,7 @@
   padding: 0.65rem;
   border: 2px solid var(--hc-surface-panel);
   background: color-mix(in srgb, var(--accent-terracotta, #b4532a) 18%, var(--hc-surface-panel));
-  color: #ffffff;
+  color: var(--hc-text-on-media);
   text-align: start;
   overflow: hidden;
   cursor: pointer;
@@ -938,7 +933,7 @@
 }
 
 .network-treemap-amount {
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-family: var(--hc-font-mono);
   font-size: 0.78rem;
   font-variant-numeric: tabular-nums;
   opacity: 0.92;
@@ -976,7 +971,12 @@
 }
 
 .network-rank-list {
-  max-block-size: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .network-rank-row {
@@ -1030,7 +1030,7 @@
   border: 1px solid var(--hc-line-hairline);
   border-radius: var(--hc-radius-control);
   background: transparent;
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-family: var(--hc-font-mono);
   font-size: 0.82rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -1072,7 +1072,7 @@
 }
 
 .network-sankey-col-label {
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-family: var(--hc-font-mono);
   font-size: 11px;
   text-transform: uppercase;
   fill: var(--hc-text-muted);
@@ -1135,7 +1135,7 @@
 }
 
 .network-chart-axis {
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-family: var(--hc-font-mono);
   font-size: 10.5px;
   fill: var(--hc-text-muted);
 }
@@ -1179,7 +1179,7 @@
   padding: 0.7rem 0.9rem;
   border-bottom: 1px solid var(--hc-line-hairline);
   text-align: start;
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-family: var(--hc-font-mono);
   font-size: 0.72rem;
   font-weight: 500;
   text-transform: uppercase;
@@ -1204,14 +1204,14 @@
 }
 
 .network-ledger-date {
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-family: var(--hc-font-mono);
   font-size: 0.8rem;
   color: var(--hc-text-muted);
   white-space: nowrap;
 }
 
 .network-ledger-amount {
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-family: var(--hc-font-mono);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1310,7 +1310,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-family: var(--hc-font-mono);
   font-size: 0.82rem;
 }
 
@@ -1361,10 +1361,71 @@
 
 .network-loading-title {
   margin: 0;
-  font-size: 1.15rem;
-  font-weight: 600;
-  color: var(--hc-text-ink);
-  letter-spacing: -0.01em;
+}
+
+.network-graph-split .network-loading-stage {
+  block-size: clamp(20rem, 52dvh, 28rem);
+}
+
+@media (width >= 68rem) {
+  .network-graph-split .network-loading-stage {
+    block-size: clamp(22rem, calc(100dvh - var(--network-stage-offset, 17.5rem)), 56rem);
+  }
+}
+
+.network-skeleton-search {
+  flex: 1 1 15rem;
+  max-inline-size: 24rem;
+  block-size: 2.25rem;
+  border-radius: var(--hc-radius-control);
+}
+
+.network-skeleton-scope {
+  inline-size: 16rem;
+  block-size: 2.25rem;
+  border-radius: var(--hc-radius-control);
+}
+
+.network-skeleton-chip {
+  inline-size: 7.5rem;
+  block-size: 1.85rem;
+  border-radius: var(--hc-radius-chip, 9999px);
+}
+
+.network-skeleton-switch {
+  inline-size: 10rem;
+  block-size: 1.75rem;
+  border-radius: var(--hc-radius-control);
+}
+
+.network-skeleton-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.network-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0.35rem 0.25rem;
+}
+
+.network-skeleton-avatar {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  flex-shrink: 0;
+}
+
+.network-skeleton-name {
+  flex: 1 1 auto;
+  block-size: 0.85rem;
+}
+
+.network-skeleton-count {
+  inline-size: 2rem;
+  block-size: 0.85rem;
+  flex-shrink: 0;
 }
 
 .network-loading-bar-track {
@@ -1461,10 +1522,10 @@
 .network-search-option-count {
   margin-inline-start: auto;
   padding: 0.1rem 0.45rem;
-  border-radius: 9999px;
+  border-radius: var(--hc-radius-chip, 9999px);
   background: var(--hc-fill-subtle);
   color: var(--hc-text-muted);
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-family: var(--hc-font-mono);
   font-size: var(--hc-type-micro, 0.75rem);
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
@@ -1477,24 +1538,9 @@
   justify-content: space-between;
   gap: var(--space-2) var(--space-3);
   padding: var(--space-2) var(--space-3);
-  border: 1px solid color-mix(in srgb, var(--accent-mineral, #0f6e74) 28%, var(--hc-line-hairline));
+  border: 1px solid color-mix(in srgb, var(--accent-mineral) 28%, var(--hc-line-hairline));
   border-radius: var(--hc-radius-card);
   background: var(--hc-surface-panel);
-}
-
-@media (width >= 68rem) {
-  .network-focus-bar {
-    flex-wrap: nowrap;
-  }
-
-  .network-focus-identity {
-    flex: 1 1 0;
-  }
-
-  .network-focus-controls {
-    flex-wrap: nowrap;
-    flex-shrink: 0;
-  }
 }
 
 .network-focus-identity {
@@ -1523,17 +1569,17 @@
 }
 
 .network-focus-eyebrow {
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-family: var(--hc-font-mono);
   font-size: var(--hc-type-micro, 0.75rem);
-  font-weight: 500;
+  font-weight: var(--hc-weight-medium, 500);
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--accent-mineral, #0f6e74);
+  color: var(--accent-mineral);
 }
 
 .network-focus-name {
-  font-size: 0.9rem;
-  font-weight: 600;
+  font-size: var(--hc-type-body, 0.875rem);
+  font-weight: var(--hc-weight-strong, 600);
   color: var(--hc-text-ink);
   white-space: nowrap;
   overflow: hidden;
@@ -1550,6 +1596,21 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+@media (width >= 68rem) {
+  .network-focus-bar {
+    flex-wrap: nowrap;
+  }
+
+  .network-focus-identity {
+    flex: 1 1 0;
+  }
+
+  .network-focus-controls {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
 }
 
 .network-focus-degrees {
@@ -1569,9 +1630,9 @@
 
 .network-degree-count {
   padding: 0.05rem 0.38rem;
-  border-radius: 9999px;
+  border-radius: var(--hc-radius-chip, 9999px);
   background: var(--hc-fill-subtle);
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-family: var(--hc-font-mono);
   font-size: var(--hc-type-micro, 0.75rem);
   font-variant-numeric: tabular-nums;
   color: inherit;
@@ -1608,7 +1669,7 @@
   border-radius: var(--hc-radius-chip, 9999px);
   background: var(--hc-fill-subtle);
   color: var(--hc-text-muted);
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-family: var(--hc-font-mono);
   font-size: var(--hc-type-micro, 0.75rem);
   font-variant-numeric: tabular-nums;
 }
@@ -1665,14 +1726,7 @@
 .network-trusted-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
   padding-block: var(--space-2);
-}
-
-.network-trusted-item > label {
-  flex: 1 1 auto;
-  min-inline-size: 0;
 }
 
 .network-trusted-label {
@@ -1711,14 +1765,7 @@
   border-block-start: var(--divider);
 }
 
-.network-empty-inner {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-/* Keyboard focus rings across custom /graph interactive elements */
+/* Keyboard focus rings across custom network interactive elements */
 .network-filter-chip:focus-visible,
 .network-close-btn:focus-visible,
 .network-action-link:focus-visible,
@@ -1729,12 +1776,6 @@
 .network-search-option:focus-visible {
   outline: 2px solid var(--hc-focus-ring);
   outline-offset: 2px;
-}
-
-.network-leaderboard-card .network-side-hint {
-  margin-block-start: auto;
-  padding-block-start: var(--space-2);
-  border-block-start: var(--divider);
 }
 
 /* Mobile toolbar compaction: equal-width scope toggle + single-row scrolling chips */
@@ -1778,23 +1819,24 @@
   }
 
   .network-close-btn,
+  .network-icon-close,
   .network-graph-stage .projects-map-control-btn {
     min-inline-size: 2.75rem;
     min-block-size: 2.75rem;
   }
 }
 
-/* Desktop side-panel height lock + Fullscreen overrides (kept last to preserve CSS specificity order) */
+/* Desktop /graph side-panel height lock + Fullscreen overrides (scoped to .network-graph-split so /map & /funding flow naturally) */
 @media (width >= 68rem) {
-  .network-explorer .network-split {
+  .network-explorer .network-graph-split {
     align-items: stretch;
   }
 
-  .network-side-panel {
+  .network-graph-split .network-side-panel {
     max-block-size: clamp(22rem, calc(100dvh - var(--network-stage-offset, 17.5rem)), 56rem);
   }
 
-  .network-side-panel > .network-inspector-card {
+  .network-graph-split .network-side-panel > .network-inspector-card {
     flex: 1 1 auto;
     min-block-size: 0;
     overflow: hidden;
