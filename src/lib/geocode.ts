@@ -1,8 +1,7 @@
 import "server-only";
 
 import { cacheLife } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
-import { logError } from "@/lib/log";
+import { softFail } from "@/lib/soft-fail";
 
 // Places with Nominatim, OpenStreetMap's geocoder (the same data as the map
 // tiles): a point's short name, "Corvallis, United States", for a profile or
@@ -67,7 +66,12 @@ function nextSlot(): Promise<void> {
   return slot;
 }
 
-async function reverse(lat: number, lng: number): Promise<string | null> {
+/** What is at a point, at Nominatim's `zoom` level: its full name and its address parts. */
+async function reverse(
+  lat: number,
+  lng: number,
+  zoom: number,
+): Promise<{ name: string | null; address: NominatimAddress | null }> {
   "use cache: remote";
   cacheLife("max");
   const url = new URL(`${NOMINATIM}/reverse`);
@@ -75,12 +79,12 @@ async function reverse(lat: number, lng: number): Promise<string | null> {
     lat: String(lat),
     lon: String(lng),
     format: "jsonv2",
-    zoom: "10", // city level
+    zoom: String(zoom),
     addressdetails: "1",
     "accept-language": "en",
   }).toString();
-  const body = await ask<{ address?: NominatimAddress }>(url);
-  return body.address ? placeLabel(body.address) : null;
+  const body = await ask<{ display_name?: string; address?: NominatimAddress }>(url);
+  return { name: body.display_name ?? null, address: body.address ?? null };
 }
 
 /**
@@ -88,15 +92,12 @@ async function reverse(lat: number, lng: number): Promise<string | null> {
  * answer now (a failure isn't cached, so it's asked again next time).
  */
 export async function getPlaceLabel(point: { lat: number; lng: number }): Promise<string | null> {
-  try {
-    // Rounded to about 100 m: one cache entry (and one request) per spot.
-    const round = (value: number) => Math.round(value * 1_000) / 1_000;
-    return await reverse(round(point.lat), round(point.lng));
-  } catch (err) {
-    unstable_rethrow(err); // Next's own signals (prerendering) pass through
-    logError("[geocode] reverse lookup failed", err, point);
-    return null;
-  }
+  // Rounded to about 100 m: one cache entry (and one request) per spot.
+  const round = (value: number) => Math.round(value * 1_000) / 1_000;
+  // Zoom 10: city level.
+  return reverse(round(point.lat), round(point.lng), 10)
+    .then(({ address }) => (address ? placeLabel(address) : null))
+    .catch(softFail(null, "[geocode] reverse lookup failed", point));
 }
 
 /** A place found by name: what Nominatim calls it, and its point. */
@@ -137,38 +138,14 @@ async function search(query: string): Promise<PlaceHit[]> {
 export async function searchPlaces(query: string): Promise<PlaceHit[]> {
   const q = query.trim().replace(/\s+/g, " ").toLowerCase();
   if (q.length < 3) return [];
-  try {
-    return await search(q);
-  } catch (err) {
-    unstable_rethrow(err);
-    logError("[geocode] search failed", err, { query: q });
-    return [];
-  }
-}
-
-async function nameAt(lat: number, lng: number): Promise<string | null> {
-  "use cache: remote";
-  cacheLife("max");
-  const url = new URL(`${NOMINATIM}/reverse`);
-  url.search = new URLSearchParams({
-    lat: String(lat),
-    lon: String(lng),
-    format: "jsonv2",
-    zoom: "14", // a neighbourhood or village: specific, not a street address
-    "accept-language": "en",
-  }).toString();
-  const body = await ask<{ display_name?: string }>(url);
-  return body.display_name ?? null;
+  return search(q).catch(softFail([], "[geocode] search failed", { query: q }));
 }
 
 /** What is at a dropped pin, for its name ("Kitale, Trans-Nzoia, Kenya"); null when unknown. */
 export async function nameOfPoint(point: { lat: number; lng: number }): Promise<string | null> {
-  try {
-    const round = (value: number) => Math.round(value * 10_000) / 10_000;
-    return await nameAt(round(point.lat), round(point.lng));
-  } catch (err) {
-    unstable_rethrow(err);
-    logError("[geocode] naming a point failed", err, point);
-    return null;
-  }
+  const round = (value: number) => Math.round(value * 10_000) / 10_000;
+  // Zoom 14: a neighbourhood or village, specific, not a street address.
+  return reverse(round(point.lat), round(point.lng), 14)
+    .then(({ name }) => name)
+    .catch(softFail(null, "[geocode] naming a point failed", point));
 }

@@ -4,30 +4,28 @@
 // or an organization through CGS). Endorsing uses the Hypercerts SDK's
 // awardBadge: on the first endorsement it creates the account's plain
 // "Endorsement" badge definition (badgeType "endorsement") alongside the award;
-// on subsequent endorsements it reuses that definition by URI. Revoking deletes
-// the award record(s) through writes.ts until the SDK supports award deletion.
-// Each action waits for the index to show the change, then expires every cached
-// page it affects.
+// on subsequent endorsements it reuses that definition by URI. Revoking uses
+// the SDK's deleteBadgeAward. Each action waits for the index to show the
+// change, then expires every cached page it affects.
 
 import type { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
-import { awardBadge } from "@hypercerts-org/sdk/badge";
-import { updateTag } from "next/cache";
-import { getOAuthSession } from "@/lib/auth/dal";
-import { isMember } from "@/lib/cgs";
+import { app } from "@hypercerts-org/lexicon";
+import { awardBadge, deleteBadgeAward } from "@hypercerts-org/sdk/badge";
 import { tags } from "@/lib/hypercerts/cache";
-import { waitForIndex } from "@/lib/hypercerts/index-wait";
+import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
+import {
+  clearPendingEndorsementGiven,
+  recordPendingEndorsementGiven,
+  recordPendingEndorsementRevoked,
+} from "@/lib/hypercerts/pending-writes";
 import {
   badgeAwardIndexed,
   getActorCards,
   getIndexedEndorsement,
   getIndexedEndorsements,
 } from "@/lib/hypercerts/queries";
-import {
-  clearPendingEndorsementGiven,
-  recordPendingEndorsementGiven,
-  recordPendingEndorsementRevoked,
-} from "@/lib/hypercerts/pending-writes";
+import { findEndorsementDefinition, readRepositoryFor } from "@/lib/hypercerts/repo-reads";
 import { resolveAccountDid } from "@/lib/hypercerts/resolve-target";
 import { sdkContext, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import {
@@ -37,12 +35,10 @@ import {
   type EndorsementRef,
   formatDate,
   PLAIN_ENDORSEMENT,
+  rkeyOf,
 } from "@/lib/hypercerts/views";
-import {
-  deleteBadgeAward,
-  findEndorsementDefinition,
-  repositoryFor,
-} from "@/lib/hypercerts/writes";
+import { authorizeWrite } from "@/lib/hypercerts/write-access";
+import { SIGN_IN_DOESNT_ALLOW } from "@/lib/hypercerts/write-messages";
 import { logError } from "@/lib/log";
 import { isAtUri, isDid } from "@/lib/validate";
 
@@ -59,44 +55,39 @@ export type EndorseResult =
   | EndorseFailed;
 export type UnendorseResult = { ok: true; endorsement: null; indexed: boolean } | EndorseFailed;
 
-const AWARD_COLLECTION = "app.certified.badge.award";
+const AWARD_COLLECTION = app.certified.badge.award.$type;
+
+/** What went wrong, for the toast. */
+const MESSAGES: Record<Action, Record<EndorseFailure, string>> = {
+  endorse: {
+    "signed-out": "Your session has ended. Sign in again to endorse accounts.",
+    forbidden: "The group refused the endorsement. Check that you're still a member.",
+    invalid: "This account can't be endorsed.",
+    unknown: "We couldn't confirm the endorsement. Reload to check.",
+    unavailable: "The endorsement didn't go through. Please try again.",
+  },
+  unendorse: {
+    "signed-out": "Your session has ended. Sign in again to revoke endorsements.",
+    forbidden: "Only the group's admins and owners can revoke an endorsement another member made.",
+    invalid: "This endorsement couldn't be revoked.",
+    unknown: "We couldn't confirm revoking the endorsement. Reload to check.",
+    unavailable: "Revoking the endorsement didn't go through. Please try again.",
+  },
+};
 
 /**
- * What went wrong, for the toast. `asOrganization`: the write went through
- * CGS, where any member may endorse, but only admins and owners may delete a
- * record another member made.
+ * `asOrganization`: the write went through CGS, where any member may endorse,
+ * but only admins and owners may delete a record another member made; refused
+ * for a personal account, the sign-in is at fault.
  */
 function message(reason: EndorseFailure, action: Action, asOrganization: boolean) {
-  switch (reason) {
-    case "signed-out":
-      return action === "endorse"
-        ? "Your session has ended. Sign in again to endorse accounts."
-        : "Your session has ended. Sign in again to revoke endorsements.";
-    case "forbidden":
-      if (!asOrganization) {
-        return "Your sign-in doesn't allow this. Sign out and sign in again.";
-      }
-      return action === "endorse"
-        ? "The group refused the endorsement. Check that you're still a member."
-        : "Only the group's admins and owners can revoke an endorsement another member made.";
-    case "invalid":
-      return action === "endorse"
-        ? "This account can't be endorsed."
-        : "This endorsement couldn't be revoked.";
-    case "unknown":
-      return action === "endorse"
-        ? "We couldn't confirm the endorsement. Reload to check."
-        : "We couldn't confirm revoking the endorsement. Reload to check.";
-    case "unavailable":
-      return action === "endorse"
-        ? "The endorsement didn't go through. Please try again."
-        : "Revoking the endorsement didn't go through. Please try again.";
-  }
+  if (reason === "forbidden" && !asOrganization) return SIGN_IN_DOESNT_ALLOW;
+  return MESSAGES[action][reason];
 }
 
 /** Who writes, and how: known once the request checks out. */
 type Writer = {
-  session: NonNullable<Awaited<ReturnType<typeof getOAuthSession>>>;
+  session: OAuthSession;
   actor: l.DidString;
   subject: l.DidString;
   asOrganization: boolean;
@@ -108,20 +99,6 @@ const failure = (reason: EndorseFailure, action: Action, w?: Partial<Writer>): E
   message: message(reason, action, w?.asOrganization ?? false),
 });
 
-/** Authenticates the session and verifies membership in `repo`. */
-async function requireMember(
-  repo: l.DidString,
-  action: Action,
-): Promise<{ session: OAuthSession; asOrganization: boolean } | EndorseFailed> {
-  const session = await getOAuthSession();
-  if (!session) return failure("signed-out", action);
-  const asOrganization = repo !== session.did;
-  if (!(await isMember(session, repo))) {
-    return failure("forbidden", action, { asOrganization });
-  }
-  return { session, asOrganization };
-}
-
 /** The session, and the explicit repository `repo`, when it may endorse `subject`. */
 async function writer(
   repo: unknown,
@@ -131,11 +108,13 @@ async function writer(
   if (typeof repo !== "string" || !isDid(repo) || typeof subject !== "string" || !isDid(subject)) {
     return failure("invalid", action);
   }
-  const auth = await requireMember(repo as l.DidString, action);
-  if ("ok" in auth) return auth;
-  if (repo === subject) return failure("invalid", action, { asOrganization: auth.asOrganization });
+  const access = await authorizeWrite(repo, "member");
+  const asOrganization = access.asOrg;
+  if (!access.ok) return failure(access.reason, action, { asOrganization });
+  if (repo === subject) return failure("invalid", action, { asOrganization });
   return {
-    ...auth,
+    session: access.session,
+    asOrganization,
     actor: repo as l.DidString,
     subject: subject as l.DidString,
   };
@@ -146,19 +125,24 @@ function awardRkey(uri: string, actor: string): string | null {
   if (!isAtUri(uri) || didOf(uri) !== actor || collectionOf(uri) !== AWARD_COLLECTION) {
     return null;
   }
-  const parts = uri.slice("at://".length).split("/");
-  return parts.length === 3 && parts[2] ? parts[2] : null;
+  return rkeyOf(uri);
 }
 
-/** Cache tags an endorsement of `subject` by `actor` changes. */
-/** Refreshes what shows the endorsement: both accounts' pages and its badge's page. */
-function expire(actor: string, subject: string, definitions: (string | null | undefined)[] = []) {
-  updateTag(tags.badges(actor));
-  for (const uri of new Set(definitions)) if (uri) updateTag(tags.badge(uri));
-  for (const did of [actor, subject]) {
-    updateTag(tags.endorsements(did));
-    updateTag(tags.feed(did));
-  }
+/**
+ * Cache tags an endorsement of `subject` by `actor` changes: what shows it,
+ * both accounts' pages and its badge's page.
+ */
+function endorsementTags(
+  actor: string,
+  subject: string,
+  definitions: (string | null | undefined)[],
+): string[] {
+  const badgePages = [...new Set(definitions)].flatMap((uri) => (uri ? [tags.badge(uri)] : []));
+  return [
+    tags.badges(actor),
+    ...badgePages,
+    ...[actor, subject].flatMap((did) => [tags.endorsements(did), tags.feed(did)]),
+  ];
 }
 
 async function issueEndorsement(
@@ -168,7 +152,7 @@ async function issueEndorsement(
   note: string | undefined,
   waitUntilIndexed: (uri: string) => Promise<boolean>,
 ): Promise<EndorseResult> {
-  const repository = await repositoryFor(session, actor);
+  const repository = await readRepositoryFor(session, actor);
   const definitionUri = await findEndorsementDefinition(repository);
   const made = await awardBadge(
     await sdkContext(session),
@@ -181,10 +165,11 @@ async function issueEndorsement(
     },
     writeTo(session, actor),
   );
-  const indexed = await waitForIndex(() => waitUntilIndexed(made.uri));
-  if (indexed) {
-    expire(actor, target, [definitionUri]);
-  } else {
+  const indexed = await waitAndExpire(
+    () => waitUntilIndexed(made.uri),
+    endorsementTags(actor, target, [definitionUri]),
+  );
+  if (!indexed) {
     const cards = await getActorCards([target]).catch(() => []);
     const targetCard = cards[0] ?? {
       did: target,
@@ -260,22 +245,29 @@ export async function unendorse(input: {
       return [];
     });
     const removed = [...new Set([...known, ...shown.map((award) => award.uri)])];
-    const repo = await repositoryFor(session, actor);
+    const repo = await readRepositoryFor(session, actor);
+    const context = await sdkContext(session);
+    const targetOpt = writeTo(session, actor);
     // One at a time: each is its own write, and a failure stops the rest.
     const definitions: (string | null)[] = [];
     for (const uri of removed) {
       const rkey = awardRkey(uri, actor);
       if (!rkey) return failure("invalid", "unendorse", w);
-      definitions.push(await deleteBadgeAward(repo, rkey));
+      const award = await repo.getRecord(AWARD_COLLECTION, rkey).catch(() => null);
+      await deleteBadgeAward(context, { award: { uri } }, targetOpt);
+      const badge = (award?.value as { badge?: { uri?: unknown } } | undefined)?.badge;
+      definitions.push(typeof badge?.uri === "string" ? badge.uri : null);
     }
     // Done once the index shows none of the removed awards.
-    const indexed = await waitForIndex(async () => {
-      const left = await getIndexedEndorsements(actor, target);
-      return left.every((award) => !removed.includes(award.uri));
-    });
+    const indexed = await waitAndExpire(
+      async () => {
+        const left = await getIndexedEndorsements(actor, target);
+        return left.every((award) => !removed.includes(award.uri));
+      },
+      endorsementTags(actor, target, definitions),
+    );
     if (indexed) {
       await clearPendingEndorsementGiven(actor, removed);
-      expire(actor, target, definitions);
     } else {
       await Promise.all(removed.map((uri) => recordPendingEndorsementRevoked(actor, uri)));
     }
@@ -308,10 +300,10 @@ export async function endorseFromWorkspace(
   }
   let asOrganization = false;
   try {
-    const auth = await requireMember(repo as l.DidString, "endorse");
-    if ("ok" in auth) return auth;
-    const { session } = auth;
-    asOrganization = auth.asOrganization;
+    const access = await authorizeWrite(repo, "member");
+    asOrganization = access.asOrg;
+    if (!access.ok) return failure(access.reason, "endorse", { asOrganization });
+    const { session } = access;
     const target = await resolveAccountDid(input.target);
     if (!target) {
       return {
@@ -366,16 +358,25 @@ export async function revokeEndorsement(
 
   let asOrganization = false;
   try {
-    const auth = await requireMember(repo as l.DidString, "unendorse");
-    if ("ok" in auth) return auth;
-    const { session } = auth;
-    asOrganization = auth.asOrganization;
-    const repository = await repositoryFor(session, repo);
-    const definition = await deleteBadgeAward(repository, rkey);
-    const indexed = await waitForIndex(async () => !(await badgeAwardIndexed(input.awardUri)));
+    const access = await authorizeWrite(repo, "member");
+    asOrganization = access.asOrg;
+    if (!access.ok) return failure(access.reason, "unendorse", { asOrganization });
+    const { session } = access;
+    const repository = await readRepositoryFor(session, repo as l.DidString);
+    const award = await repository.getRecord(AWARD_COLLECTION, rkey).catch(() => null);
+    await deleteBadgeAward(
+      await sdkContext(session),
+      { award: { uri: input.awardUri } },
+      writeTo(session, repo),
+    );
+    const badge = (award?.value as { badge?: { uri?: unknown } } | undefined)?.badge;
+    const definition = typeof badge?.uri === "string" ? badge.uri : null;
+    const indexed = await waitAndExpire(
+      async () => !(await badgeAwardIndexed(input.awardUri)),
+      endorsementTags(repo, input.subjectDid, [definition]),
+    );
     if (indexed) {
       await clearPendingEndorsementGiven(repo, [input.awardUri]);
-      expire(repo, input.subjectDid, [definition]);
     } else {
       await recordPendingEndorsementRevoked(repo, input.awardUri);
     }

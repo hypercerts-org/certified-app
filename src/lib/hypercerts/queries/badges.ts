@@ -2,7 +2,8 @@
 import "server-only";
 
 import { app } from "@hypercerts-org/api";
-import { cacheLife, cacheTag } from "next/cache";
+import { cacheTag } from "next/cache";
+import { readPages } from "@/lib/read-pages";
 import { tags } from "../cache";
 import {
   type ActorCard,
@@ -23,11 +24,10 @@ import { actorCards } from "./actors";
 import {
   type AtUri,
   api,
-  type BadgeAwardView,
   type Did,
-  notFound,
   publicData,
   read,
+  readOrNull,
   withHandles,
   withHandlesIn,
 } from "./client";
@@ -53,24 +53,23 @@ export type Badges = {
 async function cachedBadgeCards(did: string, response: "accepted" | "unanswered" | "rejected") {
   "use cache";
   publicData(tags.badges(did));
-  const cards: BadgeCard[] = [];
   const withRejected = response === "rejected";
   const now = Date.now();
-  let cursor: string | undefined;
-  for (let page = 0; page < BADGE_PAGES; page++) {
-    const out = await api.call(
-      app.certified.badge.listBadgeAwards,
-      { subjects: [did], responses: [response], limit: 100, cursor },
-      read(),
-    );
-    for (const award of out.badgeAwards) {
-      const card = toBadgeCard(award, now, withRejected ? { withRejected: true } : undefined);
-      if (card) cards.push(card);
-    }
-    cursor = out.cursor;
-    if (!cursor) return { cards, more: false };
-  }
-  return { cards, more: true };
+  const { items: cards, more } = await readPages(
+    async (cursor) => {
+      const out = await api.call(
+        app.certified.badge.listBadgeAwards,
+        { subjects: [did], responses: [response], limit: 100, cursor },
+        read(),
+      );
+      const items = out.badgeAwards.flatMap(
+        (award) => toBadgeCard(award, now, withRejected ? { withRejected: true } : undefined) ?? [],
+      );
+      return { items, cursor: out.cursor };
+    },
+    { pages: BADGE_PAGES },
+  );
+  return { cards, more };
 }
 
 /** The badges awarded to `did`, each list in force first, then newest; expired last. */
@@ -181,25 +180,22 @@ async function awardedBadgeCards(did: string) {
   "use cache";
   publicData(tags.badges(did));
 
-  const awards: BadgeAwardView[] = [];
-  let cursor: string | undefined;
-  let more = false;
-  for (let page = 0; page < BADGE_PAGES; page++) {
-    const out = await api.call(
-      app.certified.badge.listBadgeAwards,
-      {
-        authors: [did as Did],
-        responses: ["unanswered", "accepted", "rejected"],
-        limit: 100,
-        cursor,
-      },
-      read(),
-    );
-    awards.push(...out.badgeAwards);
-    cursor = out.cursor;
-    more = Boolean(cursor);
-    if (!cursor) break;
-  }
+  const { items: awards, more } = await readPages(
+    async (cursor) => {
+      const out = await api.call(
+        app.certified.badge.listBadgeAwards,
+        {
+          authors: [did as Did],
+          responses: ["unanswered", "accepted", "rejected"],
+          limit: 100,
+          cursor,
+        },
+        read(),
+      );
+      return { items: out.badgeAwards, cursor: out.cursor };
+    },
+    { pages: BADGE_PAGES },
+  );
   const now = Date.now();
   const cards = awards.flatMap((award) => {
     const card = toBadgeCard(award, now, { withRejected: true });
@@ -367,19 +363,10 @@ export async function getBadge(uri: string): Promise<BadgeDetail | null> {
   "use cache";
   cacheTag(tags.badge(uri));
 
-  const result = await api.xrpcSafe(app.certified.badge.getBadgeDefinition, {
+  const body = await readOrNull(app.certified.badge.getBadgeDefinition, {
     params: { uri: uri as AtUri },
-    ...read(),
   });
-  if (result.success) {
-    cacheLife("public");
-    return toBadgeDetail(result.body.badgeDefinition);
-  }
-  if (notFound(result)) {
-    cacheLife({ stale: 0, revalidate: 2, expire: 5 });
-    return null;
-  }
-  throw result;
+  return body ? toBadgeDetail(body.badgeDefinition) : null;
 }
 
 /** Whether badge definition `uri` is in the index. Never cached (waitForIndex). */

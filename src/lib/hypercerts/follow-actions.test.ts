@@ -124,6 +124,15 @@ describe("follow", () => {
     expect(mocks.followAccount).not.toHaveBeenCalled();
   });
 
+  // An organization following itself is a bad request, whatever CGS would say.
+  it("refuses an organization following itself without asking CGS", async () => {
+    expect(await follow({ repo: ORG, subject: ORG })).toMatchObject({
+      ok: false,
+      reason: "invalid",
+    });
+    expect(mocks.mayPublish).not.toHaveBeenCalled();
+  });
+
   it("returns an already-indexed follow instead of writing a duplicate", async () => {
     const existing = { uri: `at://${USER}/app.certified.graph.follow/old`, cid: "bafyold" };
     mocks.getIndexedFollow.mockResolvedValueOnce(existing);

@@ -17,7 +17,16 @@ import {
   toActorDetail,
   toProfileVersion,
 } from "../views";
-import { api, chunks, type Did, notFound, placeOf, publicData, read, withHandles } from "./client";
+import {
+  api,
+  chunks,
+  type Did,
+  placeOf,
+  publicData,
+  read,
+  readOrNull,
+  withHandles,
+} from "./client";
 
 async function fetchActor(did: Did) {
   "use cache";
@@ -42,12 +51,10 @@ async function resolveHandleToDid(handle: string): Promise<Did | null> {
   "use cache";
   cacheTag(tags.handle(handle));
 
-  const profile = await api.xrpcSafe(app.certified.actor.getProfile, {
+  const indexed = await readOrNull(app.certified.actor.getProfile, {
     params: { actor: handle as l.AtIdentifierString },
-    ...read(),
   });
-  if (!profile.success && !notFound(profile)) throw profile;
-  const did = profile.success ? profile.body.profile.did : ((await getDid(handle)) as Did | null);
+  const did = indexed ? indexed.profile.did : ((await getDid(handle)) as Did | null);
   if (!did) {
     cacheLife({ stale: 0, revalidate: 10, expire: 30 });
     return null;
@@ -114,13 +121,10 @@ export async function getActorPlace(did: string): Promise<Place | null> {
  * before expiring tags; a cached answer could confirm nothing.
  */
 export async function getIndexedProfile(did: string): Promise<ProfileVersion | null> {
-  const result = await api.xrpcSafe(app.certified.actor.getProfile, {
+  const body = await readOrNull(app.certified.actor.getProfile, {
     params: { actor: did as Did },
-    ...read(),
   });
-  if (result.success) return toProfileVersion(result.body.profile);
-  if (notFound(result)) return null;
-  throw result;
+  return body ? toProfileVersion(body.profile) : null;
 }
 
 /**
@@ -129,13 +133,10 @@ export async function getIndexedProfile(did: string): Promise<ProfileVersion | n
  * `waitForIndex`, as profile saves poll `getIndexedProfile`.
  */
 export async function getIndexedOrganizationCid(did: string): Promise<string | null> {
-  const result = await api.xrpcSafe(app.certified.actor.getOrganization, {
+  const body = await readOrNull(app.certified.actor.getOrganization, {
     params: { actor: did as Did },
-    ...read(),
   });
-  if (result.success) return result.body.actor.organization?.cid ?? null;
-  if (notFound(result)) return null;
-  throw result;
+  return body?.actor.organization?.cid ?? null;
 }
 
 /**

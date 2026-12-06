@@ -1,5 +1,9 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
-import { WriteOutcomeUnknownError } from "@hypercerts-org/sdk/activity";
+import {
+  RecordResolutionError,
+  WriteOutcomeUnknownError,
+  WriteRejectedError,
+} from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActivityDraft } from "./activity-actions";
 
@@ -8,17 +12,14 @@ vi.mock("server-only", () => ({}));
 const mocks = {
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   mayPublish: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
+  canEdit: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
   createActivity: vi.fn(),
-  addActivityToProject: vi.fn(),
-  uploadBlob: vi.fn(),
-  createLocation: vi.fn(),
+  sdkUpdateActivity: vi.fn(),
+  sdkDeleteActivity: vi.fn(),
   activityIndexed: vi.fn(),
   getIndexedActivityCid: vi.fn(),
   getProjectsWith: vi.fn(),
-  editableRepository: vi.fn(),
-  updateActivityRecord: vi.fn(),
-  deleteActivityRecord: vi.fn(),
-  resolvePublicRecordRef: vi.fn(),
+  readRepositoryFor: vi.fn(),
   getDid: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
@@ -32,6 +33,7 @@ vi.mock("@/lib/auth/dal", () => ({
 vi.mock("@/lib/cgs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/cgs")>()),
   isMember: (...args: unknown[]) => mocks.mayPublish(...args),
+  canEdit: (...args: unknown[]) => mocks.canEdit(...args),
 }));
 vi.mock("@/lib/hypercerts/index-wait", () => ({
   waitForIndex: (check: () => Promise<boolean>) => mocks.waitForIndex(check),
@@ -41,39 +43,24 @@ vi.mock("@/lib/hypercerts/queries", () => ({
   getIndexedActivityCid: (...args: unknown[]) => mocks.getIndexedActivityCid(...args),
   getProjectsWith: (...args: unknown[]) => mocks.getProjectsWith(...args),
 }));
-vi.mock("@/lib/hypercerts/writes", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/hypercerts/writes")>();
-  return {
-    WriteError: actual.WriteError,
-    editableRepository: (...args: unknown[]) => mocks.editableRepository(...args),
-    updateActivityRecord: (...args: unknown[]) => mocks.updateActivityRecord(...args),
-    deleteActivityRecord: (...args: unknown[]) => mocks.deleteActivityRecord(...args),
-    resolvePublicRecordRef: (...args: unknown[]) => mocks.resolvePublicRecordRef(...args),
-  };
-});
+vi.mock("@/lib/hypercerts/repo-reads", () => ({
+  readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
+}));
 vi.mock("@/lib/identity", () => ({
   getDid: (...args: unknown[]) => mocks.getDid(...args),
+  safeFetch: fetch,
 }));
 vi.mock("@/lib/log", () => ({ logError: vi.fn() }));
 vi.mock("@hypercerts-org/sdk/activity", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@hypercerts-org/sdk/activity")>();
-  return { ...actual, createActivity: (...args: unknown[]) => mocks.createActivity(...args) };
-});
-vi.mock("@hypercerts-org/sdk/blob", () => ({
-  uploadBlob: (...args: unknown[]) => mocks.uploadBlob(...args),
-}));
-vi.mock("@hypercerts-org/sdk/location", () => ({
-  createLocation: (...args: unknown[]) => mocks.createLocation(...args),
-}));
-vi.mock("@hypercerts-org/sdk/project", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@hypercerts-org/sdk/project")>();
   return {
     ...actual,
-    addActivityToProject: (...args: unknown[]) => mocks.addActivityToProject(...args),
+    createActivity: (...args: unknown[]) => mocks.createActivity(...args),
+    updateActivity: (...args: unknown[]) => mocks.sdkUpdateActivity(...args),
+    deleteActivity: (...args: unknown[]) => mocks.sdkDeleteActivity(...args),
   };
 });
 
-const { WriteError } = await import("@/lib/hypercerts/writes");
 const { deleteActivity, publishActivity, updateActivity } = await import("./activity-actions");
 
 const USER = "did:plc:user11111111111111111111";
@@ -98,22 +85,51 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.mayPublish.mockResolvedValue(true);
+  mocks.canEdit.mockResolvedValue(true);
   mocks.waitForIndex.mockResolvedValue(true);
   mocks.getDid.mockResolvedValue(ALICE);
   mocks.createActivity.mockResolvedValue({
     uri: `at://${ORG}/org.hypercerts.claim.activity/act1`,
     cid: "bafyact",
   });
-  mocks.editableRepository.mockResolvedValue({ did: ORG });
+  mocks.readRepositoryFor.mockResolvedValue({
+    did: ORG,
+    getRecord: vi.fn(async () => ({
+      cid: "bafy1",
+      value: {
+        $type: "org.hypercerts.claim.activity",
+        title: "Old",
+        shortDescription: "Old summary",
+        startDate: "2026-03-01T12:34:56Z",
+      },
+    })),
+  });
   mocks.getProjectsWith.mockResolvedValue([]);
-  mocks.updateActivityRecord.mockResolvedValue({
+  mocks.sdkUpdateActivity.mockResolvedValue({
     uri: `at://${ORG}/org.hypercerts.claim.activity/act1`,
     cid: "bafyact2",
   });
-  mocks.deleteActivityRecord.mockResolvedValue(undefined);
+  mocks.sdkDeleteActivity.mockResolvedValue(undefined);
 });
 
 describe("publishActivity", () => {
+  // The browser names a file's type; only the bytes say what it is.
+  it("stores an uploaded image as the type its bytes show, and refuses one that is no image", async () => {
+    const notImage = new Blob(["<svg onload=alert(1)>"], { type: "image/png" });
+    const refused = await publishActivity(USER, baseDraft({ image: notImage }));
+    expect(refused).toMatchObject({
+      ok: false,
+      fields: { image: "Use a JPEG, PNG or WebP image." },
+    });
+    expect(mocks.createActivity).not.toHaveBeenCalled();
+
+    const jpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: "image/png" });
+    await publishActivity(USER, baseDraft({ image: jpeg }));
+    const stored = mocks.createActivity.mock.calls[0][1].image;
+    expect(stored).toBeInstanceOf(Blob);
+    expect(stored.type).toBe("image/jpeg");
+  });
+
   it("validates dates and required fields before calling auth or SDK", async () => {
     const bad = await publishActivity(
       USER,
@@ -158,41 +174,6 @@ describe("publishActivity", () => {
     ]);
   });
 
-  it("attaches a new activity to the chosen project atomically and rejects foreign project URIs", async () => {
-    const projectUri = `at://${ORG}/org.hypercerts.collection/proj1`;
-    mocks.addActivityToProject.mockResolvedValueOnce({
-      uri: projectUri,
-      cid: "bafyproj2",
-      activity: { uri: `at://${ORG}/org.hypercerts.claim.activity/act2`, cid: "bafyact2" },
-    });
-
-    const foreign = await publishActivity(
-      ORG,
-      baseDraft({ projectUri: `at://${ALICE}/org.hypercerts.collection/proj1` }),
-    );
-    expect(foreign.ok).toBe(false);
-    if (!foreign.ok) expect(foreign.fields?.projectUri).toBeDefined();
-    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
-
-    const res = await publishActivity(ORG, baseDraft({ projectUri }));
-    expect(res).toEqual({
-      ok: true,
-      href: `/${ORG}/activity/act2`,
-      indexed: true,
-    });
-    expect(mocks.createActivity).not.toHaveBeenCalled();
-    expect(mocks.addActivityToProject).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        project: { uri: projectUri },
-        activity: expect.objectContaining({ title: "Tree planting" }),
-      }),
-      { repo: ORG },
-    );
-    expect(mocks.updateTag).toHaveBeenCalledWith(`project:${projectUri}`);
-    expect(mocks.updateTag).toHaveBeenCalledWith(`projects:${ORG}`);
-  });
-
   it("returns field error for unresolvable contributor handle and maps forbidden/unknown failures", async () => {
     mocks.getDid.mockResolvedValueOnce(null);
     const missing = await publishActivity(
@@ -216,27 +197,44 @@ describe("publishActivity", () => {
 
 describe("updateActivity & deleteActivity", () => {
   const PROJ_URI = `at://${ORG}/org.hypercerts.collection/proj1`;
+  const ACT_URI = `at://${ORG}/org.hypercerts.claim.activity/act1`;
 
-  it("enforces editableRepository authorization and reports CAS conflicts on updateActivity", async () => {
-    mocks.editableRepository.mockResolvedValueOnce(null);
+  it("enforces edit authorization and reports CAS conflicts and missing saved locations on updateActivity", async () => {
+    mocks.canEdit.mockResolvedValueOnce(false);
     const forbidden = await updateActivity(ORG, "act1", "bafy1", baseDraft(), {
       description: false,
       workScope: false,
     });
     expect(forbidden.ok).toBe(false);
     if (!forbidden.ok) expect(forbidden.message).toContain("admins and owners");
-    expect(mocks.updateActivityRecord).not.toHaveBeenCalled();
+    expect(mocks.sdkUpdateActivity).not.toHaveBeenCalled();
 
-    mocks.updateActivityRecord.mockRejectedValueOnce(new WriteError("conflict", "stale"));
+    mocks.sdkUpdateActivity.mockRejectedValueOnce(
+      new WriteRejectedError("stale", [], { status: 400, code: "InvalidSwap" }),
+    );
     const conflict = await updateActivity(ORG, "act1", "bafy1", baseDraft(), {
       description: false,
       workScope: false,
     });
     expect(conflict.ok).toBe(false);
     if (!conflict.ok) expect(conflict.message).toContain("changed somewhere else");
+
+    const savedUri = `at://${ORG}/app.certified.location/loc1`;
+    mocks.sdkUpdateActivity.mockRejectedValueOnce(
+      new RecordResolutionError("missing", { target: savedUri, reason: "not_found" }),
+    );
+    const missingLoc = await updateActivity(
+      ORG,
+      "act1",
+      "bafy1",
+      baseDraft({ location: { kind: "saved", uri: savedUri, name: "Site", point: null } }),
+      { description: false, workScope: false },
+    );
+    expect(missingLoc.ok).toBe(false);
+    if (!missingLoc.ok) expect(missingLoc.fields?.location).toContain("saved location");
   });
 
-  it("updates an activity, skips kept fields, and expires containing project tags", async () => {
+  it("updates an activity via SDK, skips kept fields, preserves timestamp suffix, and expires containing project tags", async () => {
     mocks.getProjectsWith.mockResolvedValueOnce([{ uri: PROJ_URI }]);
     const res = await updateActivity(
       ORG,
@@ -247,27 +245,34 @@ describe("updateActivity & deleteActivity", () => {
     );
 
     expect(res).toEqual({ ok: true, href: `/${ORG}/activity/act1`, indexed: true });
-    expect(mocks.updateActivityRecord).toHaveBeenCalledWith(
-      { did: ORG },
-      "act1",
-      "bafy1",
-      expect.not.objectContaining({
-        description: expect.anything(),
-        workScope: expect.anything(),
+    expect(mocks.sdkUpdateActivity).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        activity: { uri: ACT_URI, cid: "bafy1" },
+        startDate: "2026-03-01T12:34:56Z",
       }),
+      { repo: ORG },
     );
+    const patchArg = mocks.sdkUpdateActivity.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect("description" in patchArg).toBe(false);
+    expect("workScope" in patchArg).toBe(false);
+    expect("image" in patchArg).toBe(false);
     expect(mocks.updateTag).toHaveBeenCalledWith(`project:${PROJ_URI}`);
   });
 
-  it("deletes an activity and expires activity, feed, explore, and containing project tags", async () => {
+  it("deletes an activity via SDK and expires activity, feed, explore, and containing project tags", async () => {
     mocks.getProjectsWith.mockResolvedValueOnce([{ uri: PROJ_URI }]);
     const res = await deleteActivity(ORG, "act1");
     expect(res).toEqual({
       ok: true,
-      href: `/${ORG}/workspace/projects`,
+      href: `/${ORG}/workspace/projects/activities`,
       indexed: true,
     });
-    expect(mocks.deleteActivityRecord).toHaveBeenCalledWith({ did: ORG }, "act1");
+    expect(mocks.sdkDeleteActivity).toHaveBeenCalledWith(
+      expect.anything(),
+      { activity: { uri: ACT_URI } },
+      { repo: ORG },
+    );
     expect(mocks.updateTag).toHaveBeenCalledWith(`activities:${ORG}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`project:${PROJ_URI}`);
   });

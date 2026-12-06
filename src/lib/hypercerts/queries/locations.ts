@@ -5,7 +5,7 @@ import { app } from "@hypercerts-org/api";
 import { getBlobText } from "@/lib/blobs";
 import { tags } from "../cache";
 import { didOf, locationBlobCid, type Place, toPlace } from "../views";
-import { type AtUri, api, type Did, notFound, placeOf, publicData, read } from "./client";
+import { type AtUri, api, type Did, placeOf, publicData, read, readOrNull } from "./client";
 
 /** A location record (app.certified.location) as a place, with a short name from its point. */
 export async function getPlace(
@@ -15,16 +15,11 @@ export async function getPlace(
   "use cache";
   publicData(tags.context(uri));
 
-  const result = await api.xrpcSafe(app.certified.location.getLocation, {
+  const body = await readOrNull(app.certified.location.getLocation, {
     params: { uri: uri as AtUri },
-    ...read(),
   });
-  if (!result.success) {
-    if (notFound(result)) return null;
-    throw result;
-  }
   const opts = typeof options === "boolean" ? { geocodeName: options } : options;
-  return placeOf(result.body.location.record, didOf(uri), opts);
+  return body ? placeOf(body.location.record, didOf(uri), opts) : null;
 }
 
 /** A location an account published, to pick again: its record, its name, its point. */

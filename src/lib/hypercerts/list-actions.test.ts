@@ -1,6 +1,6 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
+import { WriteOutcomeUnknownError, WriteRejectedError } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { WriteError } from "./writes";
 
 vi.mock("server-only", () => ({}));
 
@@ -8,17 +8,13 @@ const mocks = {
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   mayPublish: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
   createCollection: vi.fn(),
-  awardBadge: vi.fn(),
-  badgeAwardIndexed: vi.fn(),
-  getIndexedEndorsement: vi.fn(),
+  updateCollection: vi.fn(),
+  addCollectionItems: vi.fn(),
+  removeCollectionItems: vi.fn(),
+  deleteCollection: vi.fn(),
   getIndexedList: vi.fn(),
   getIndexedListsByType: vi.fn(),
-  repositoryFor: vi.fn(),
-  findEndorsementDefinition: vi.fn(),
-  updateListDetails: vi.fn(),
-  addItemsToList: vi.fn(),
-  removeItemsFromList: vi.fn(),
-  deleteCollectionRecord: vi.fn(),
+  readRepositoryFor: vi.fn(),
   resolvePublicRecord: vi.fn(),
   resolveAccountProfileRef: vi.fn(),
   getDid: vi.fn(),
@@ -39,36 +35,29 @@ vi.mock("@/lib/hypercerts/index-wait", () => ({
   waitForIndex: (check: () => Promise<boolean>) => mocks.waitForIndex(check),
 }));
 vi.mock("@/lib/hypercerts/queries", () => ({
-  badgeAwardIndexed: (...args: unknown[]) => mocks.badgeAwardIndexed(...args),
-  getIndexedEndorsement: (...args: unknown[]) => mocks.getIndexedEndorsement(...args),
   getIndexedList: (...args: unknown[]) => mocks.getIndexedList(...args),
   getIndexedListsByType: (...args: unknown[]) => mocks.getIndexedListsByType(...args),
 }));
 vi.mock("@/lib/identity", () => ({
   getDid: (...args: unknown[]) => mocks.getDid(...args),
+  safeFetch: fetch,
 }));
-vi.mock("@hypercerts-org/sdk/badge", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@hypercerts-org/sdk/badge")>();
-  return { ...actual, awardBadge: (...args: unknown[]) => mocks.awardBadge(...args) };
-});
 vi.mock("@hypercerts-org/sdk/collection", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@hypercerts-org/sdk/collection")>();
-  return { ...actual, createCollection: (...args: unknown[]) => mocks.createCollection(...args) };
-});
-vi.mock("@/lib/hypercerts/writes", async (importOriginal) => {
-  const writesActual = await importOriginal<typeof import("./writes")>();
   return {
-    ...writesActual,
-    repositoryFor: (...args: unknown[]) => mocks.repositoryFor(...args),
-    findEndorsementDefinition: (...args: unknown[]) => mocks.findEndorsementDefinition(...args),
-    updateListDetails: (...args: unknown[]) => mocks.updateListDetails(...args),
-    addItemsToList: (...args: unknown[]) => mocks.addItemsToList(...args),
-    removeItemsFromList: (...args: unknown[]) => mocks.removeItemsFromList(...args),
-    deleteCollectionRecord: (...args: unknown[]) => mocks.deleteCollectionRecord(...args),
-    resolvePublicRecord: (...args: unknown[]) => mocks.resolvePublicRecord(...args),
-    resolveAccountProfileRef: (...args: unknown[]) => mocks.resolveAccountProfileRef(...args),
+    ...actual,
+    createCollection: (...args: unknown[]) => mocks.createCollection(...args),
+    updateCollection: (...args: unknown[]) => mocks.updateCollection(...args),
+    addCollectionItems: (...args: unknown[]) => mocks.addCollectionItems(...args),
+    removeCollectionItems: (...args: unknown[]) => mocks.removeCollectionItems(...args),
+    deleteCollection: (...args: unknown[]) => mocks.deleteCollection(...args),
   };
 });
+vi.mock("@/lib/hypercerts/repo-reads", () => ({
+  readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
+  resolvePublicRecord: (...args: unknown[]) => mocks.resolvePublicRecord(...args),
+  resolveAccountProfileRef: (...args: unknown[]) => mocks.resolveAccountProfileRef(...args),
+}));
 
 const {
   createList,
@@ -86,7 +75,7 @@ const ORG = "did:plc:org111111111111111111111";
 const OTHER = "did:plc:other1111111111111111111";
 const LIST_URI = `at://${USER}/org.hypercerts.collection/list1`;
 const FAKE_SESSION = { did: USER, fetchHandler: vi.fn() } as unknown as OAuthSession;
-/** The list being added to: an activities list. */
+/** The list being edited/mutated: an activities list. */
 const FAKE_REPO = {
   did: USER,
   getRecord: vi.fn<() => Promise<{ cid: string; value: Record<string, unknown> } | null>>(
@@ -98,32 +87,13 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.mayPublish.mockResolvedValue(true);
-  mocks.repositoryFor.mockResolvedValue(FAKE_REPO);
+  mocks.readRepositoryFor.mockResolvedValue(FAKE_REPO);
   mocks.waitForIndex.mockResolvedValue(true);
-  mocks.getIndexedEndorsement.mockResolvedValue(null);
-  mocks.badgeAwardIndexed.mockResolvedValue(true);
-  mocks.findEndorsementDefinition.mockResolvedValue(null);
-  mocks.awardBadge.mockResolvedValue({
-    uri: `at://${USER}/app.certified.badge.award/award1`,
-    cid: "bafyaward1",
-    definition: {
-      uri: `at://${USER}/app.certified.badge.definition/def1`,
-      cid: "bafydef1",
-      created: true,
-    },
-  });
   mocks.createCollection.mockResolvedValue({ uri: LIST_URI, cid: "bafylist", tags: [], items: [] });
-  mocks.updateListDetails.mockResolvedValue({ uri: LIST_URI, cid: "bafyupdated" });
-  mocks.addItemsToList.mockResolvedValue({
-    stored: { uri: LIST_URI, cid: "bafyadded" },
-    added: 1,
-    skipped: 0,
-  });
-  mocks.removeItemsFromList.mockResolvedValue({
-    stored: { uri: LIST_URI, cid: "bafyremoved" },
-    removed: 1,
-  });
-  mocks.deleteCollectionRecord.mockResolvedValue(undefined);
+  mocks.updateCollection.mockResolvedValue({ uri: LIST_URI, cid: "bafyupdated" });
+  mocks.addCollectionItems.mockResolvedValue({ uri: LIST_URI, cid: "bafyadded", items: [] });
+  mocks.removeCollectionItems.mockResolvedValue({ uri: LIST_URI, cid: "bafyremoved", removed: 1 });
+  mocks.deleteCollection.mockResolvedValue(undefined);
   mocks.getDid.mockResolvedValue(OTHER);
   mocks.resolveAccountProfileRef.mockResolvedValue({
     uri: `at://${OTHER}/app.certified.actor.profile/self`,
@@ -168,13 +138,18 @@ describe("createList", () => {
 });
 
 describe("editList & deleteList", () => {
-  it("updates list details and expires list + projects + actor tags", async () => {
+  it("updates list details via SDK updateCollection and expires list + projects + actor tags", async () => {
     const res = await editList(USER, "list1", { title: "Renamed", description: "Updated" });
     expect(res).toEqual({ ok: true, indexed: true });
-    expect(mocks.updateListDetails).toHaveBeenCalledWith(FAKE_REPO, "list1", {
-      title: "Renamed",
-      description: "Updated",
-    });
+    expect(mocks.updateCollection).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        collection: { uri: LIST_URI, cid: "bafylist" },
+        title: "Renamed",
+        description: "Updated",
+      },
+      undefined,
+    );
     expect(mocks.updateTag.mock.calls.flat()).toEqual([
       `list:${LIST_URI}`,
       `projects:${USER}`,
@@ -182,14 +157,20 @@ describe("editList & deleteList", () => {
     ]);
   });
 
-  it("deletes a list and returns the workspace lists URL", async () => {
+  it("deletes a list via SDK deleteCollection and returns the workspace lists URL", async () => {
     const res = await deleteList(USER, "list1");
     expect(res).toEqual({ ok: true, href: `/${USER}/workspace/lists`, indexed: true });
-    expect(mocks.deleteCollectionRecord).toHaveBeenCalledWith(FAKE_REPO, "list1");
+    expect(mocks.deleteCollection).toHaveBeenCalledWith(
+      expect.anything(),
+      { collection: { uri: LIST_URI } },
+      undefined,
+    );
   });
 
-  it("maps WriteError conflict cleanly", async () => {
-    mocks.updateListDetails.mockRejectedValueOnce(new WriteError("conflict", "changed"));
+  it("maps InvalidSwap conflict cleanly", async () => {
+    mocks.updateCollection.mockRejectedValueOnce(
+      new WriteRejectedError("changed", [], { status: 400, code: "InvalidSwap" }),
+    );
     expect(await editList(USER, "list1", { title: "X", description: "" })).toMatchObject({
       ok: false,
       reason: "conflict",
@@ -198,7 +179,7 @@ describe("editList & deleteList", () => {
 });
 
 describe("addListItems & removeListItems", () => {
-  it("adds what the list holds, and reports lines not found or of another kind", async () => {
+  it("adds what the list holds via SDK addCollectionItems, and reports lines not found or of another kind", async () => {
     mocks.getDid.mockImplementation(async (handle: string) =>
       handle === "alice.bsky.social" ? OTHER : null,
     );
@@ -209,7 +190,6 @@ describe("addListItems & removeListItems", () => {
       `at://${OTHER}/org.hypercerts.collection/p1`,
     ]);
 
-    // An activities list: the activity goes in; the account and the project don't.
     expect(res).toMatchObject({
       ok: true,
       added: 1,
@@ -217,11 +197,13 @@ describe("addListItems & removeListItems", () => {
       unresolved: ["not-a-valid-entry"],
       wrongKind: ["@alice.bsky.social", `at://${OTHER}/org.hypercerts.collection/p1`],
     });
-    expect(mocks.addItemsToList).toHaveBeenCalledWith(
-      FAKE_REPO,
-      "list1",
-      [{ uri: `at://${OTHER}/org.hypercerts.claim.activity/a1`, cid: "bafyact" }],
-      expect.objectContaining({ cid: "bafylist" }),
+    expect(mocks.addCollectionItems).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        collection: { uri: LIST_URI, cid: "bafylist" },
+        items: [{ uri: `at://${OTHER}/org.hypercerts.claim.activity/a1` }],
+      },
+      undefined,
     );
   });
 
@@ -232,94 +214,10 @@ describe("addListItems & removeListItems", () => {
       added: 0,
       wrongKind: [`at://${OTHER}/org.hypercerts.collection/p1`],
     });
-    expect(mocks.addItemsToList).not.toHaveBeenCalled();
+    expect(mocks.addCollectionItems).not.toHaveBeenCalled();
   });
 
-  it("resolves handles in an endorsement list by reusing existing endorsements and auto-endorsing new ones", async () => {
-    const BOB = "did:plc:bob222222222222222222222";
-    const endorsementRepo = {
-      did: USER,
-      getRecord: vi.fn(async () => ({
-        cid: "bafyelist",
-        value: { type: "list:endorsements", items: [] },
-      })),
-    };
-    mocks.repositoryFor.mockResolvedValueOnce(endorsementRepo);
-    mocks.getDid.mockImplementation(async (handle: string) =>
-      handle === "alice.bsky.social"
-        ? OTHER
-        : handle === "bob.bsky.social"
-          ? BOB
-          : handle === "me.bsky.social"
-            ? USER
-            : null,
-    );
-    mocks.getIndexedEndorsement.mockImplementation(async (_actor: string, subject: string) =>
-      subject === OTHER
-        ? { uri: `at://${USER}/app.certified.badge.award/existing`, cid: "bafyexisting" }
-        : null,
-    );
-    mocks.addItemsToList.mockResolvedValueOnce({
-      stored: { uri: LIST_URI, cid: "bafyadded2" },
-      added: 2,
-      skipped: 0,
-    });
-
-    const res = await addListItems(USER, "list1", [
-      "@alice.bsky.social",
-      "@bob.bsky.social",
-      "@me.bsky.social",
-    ]);
-
-    expect(res).toMatchObject({
-      ok: true,
-      added: 2,
-      skipped: 0,
-      unresolved: [],
-      wrongKind: ["@me.bsky.social"],
-    });
-    expect(mocks.awardBadge).toHaveBeenCalledTimes(1);
-    expect(mocks.awardBadge).toHaveBeenCalledWith(
-      expect.anything(),
-      {
-        definition: { title: "Endorsement", badgeType: "endorsement" },
-        subject: { did: BOB },
-      },
-      undefined,
-    );
-    expect(mocks.addItemsToList).toHaveBeenCalledWith(
-      endorsementRepo,
-      "list1",
-      [
-        { uri: `at://${USER}/app.certified.badge.award/existing`, cid: "bafyexisting" },
-        { uri: `at://${USER}/app.certified.badge.award/award1`, cid: "bafyaward1" },
-      ],
-      undefined,
-    );
-  });
-
-  it("reports unknown and still expires tags if a later write fails after creating an endorsement", async () => {
-    const BOB = "did:plc:bob222222222222222222222";
-    const endorsementRepo = {
-      did: USER,
-      getRecord: vi.fn(async () => ({
-        cid: "bafyelist",
-        value: { type: "list:endorsements", items: [] },
-      })),
-    };
-    mocks.repositoryFor.mockResolvedValueOnce(endorsementRepo);
-    mocks.getDid.mockResolvedValueOnce(BOB);
-    mocks.getIndexedEndorsement.mockResolvedValueOnce(null);
-    mocks.addItemsToList.mockRejectedValueOnce(new Error("boom"));
-
-    const res = await addListItems(USER, "list1", ["@bob.bsky.social"]);
-
-    expect(res).toMatchObject({ ok: false, reason: "unknown" });
-    expect(mocks.updateTag).toHaveBeenCalledWith(`endorsements:${USER}`);
-    expect(mocks.updateTag).toHaveBeenCalledWith(`endorsements:${BOB}`);
-  });
-
-  it("removes selected AT-URIs and rejects non-URI inputs", async () => {
+  it("removes selected AT-URIs via SDK removeCollectionItems and rejects non-URI inputs", async () => {
     expect(await removeListItems(USER, "list1", ["not-a-uri"])).toMatchObject({
       ok: false,
       reason: "invalid",
@@ -327,7 +225,11 @@ describe("addListItems & removeListItems", () => {
     const uri = `at://${OTHER}/org.hypercerts.claim.activity/a1`;
     const res = await removeListItems(USER, "list1", [uri]);
     expect(res).toEqual({ ok: true, removed: 1, indexed: true });
-    expect(mocks.removeItemsFromList).toHaveBeenCalledWith(FAKE_REPO, "list1", new Set([uri]));
+    expect(mocks.removeCollectionItems).toHaveBeenCalledWith(
+      expect.anything(),
+      { collection: { uri: LIST_URI, cid: "bafylist" }, items: [{ uri }] },
+      undefined,
+    );
   });
 });
 
@@ -375,7 +277,6 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
     const activityUri = `at://${OTHER}/org.hypercerts.claim.activity/a1`;
     const projectUri = `at://${OTHER}/org.hypercerts.collection/p1`;
 
-    // Target rkey is actually a Project (type: "project"), not a list:certs record.
     FAKE_REPO.getRecord.mockResolvedValueOnce({
       cid: "bafyproj",
       value: { type: "project", items: [] },
@@ -387,9 +288,8 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
         include: true,
       }),
     ).toMatchObject({ ok: false, reason: "invalid" });
-    expect(mocks.addItemsToList).not.toHaveBeenCalled();
+    expect(mocks.addCollectionItems).not.toHaveBeenCalled();
 
-    // Target rkey is an Activities list, but the item is a Project (fails fitsList).
     expect(
       await setListMembership(USER, "list1", {
         kind: "Activities",
@@ -397,9 +297,8 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
         include: true,
       }),
     ).toMatchObject({ ok: false, reason: "invalid" });
-    expect(mocks.addItemsToList).not.toHaveBeenCalled();
+    expect(mocks.addCollectionItems).not.toHaveBeenCalled();
 
-    // Happy path: add activity, then remove it.
     expect(
       await setListMembership(USER, "list1", {
         kind: "Activities",
@@ -407,11 +306,10 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
         include: true,
       }),
     ).toEqual({ ok: true, included: true, indexed: true });
-    expect(mocks.addItemsToList).toHaveBeenCalledWith(
-      FAKE_REPO,
-      "list1",
-      [{ uri: activityUri, cid: "bafyact" }],
-      expect.objectContaining({ cid: "bafylist" }),
+    expect(mocks.addCollectionItems).toHaveBeenCalledWith(
+      expect.anything(),
+      { collection: { uri: LIST_URI, cid: "bafylist" }, items: [{ uri: activityUri }] },
+      undefined,
     );
 
     FAKE_REPO.getRecord.mockResolvedValueOnce({
@@ -425,19 +323,17 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
         include: false,
       }),
     ).toEqual({ ok: true, included: false, indexed: true });
-    expect(mocks.removeItemsFromList).toHaveBeenCalledWith(
-      FAKE_REPO,
-      "list1",
-      new Set([activityUri]),
-      expect.objectContaining({ cid: "bafylist" }),
+    expect(mocks.removeCollectionItems).toHaveBeenCalledWith(
+      expect.anything(),
+      { collection: { uri: LIST_URI, cid: "bafylist" }, items: [{ uri: activityUri }] },
+      undefined,
     );
   });
 
-  it("createListWithItem rejects wrong-kind targets before creating and handles partial failure cleanly", async () => {
+  it("createListWithItem rejects wrong-kind targets before creating and creates atomically with initial item", async () => {
     const projectUri = `at://${OTHER}/org.hypercerts.collection/p1`;
     const activityUri = `at://${OTHER}/org.hypercerts.claim.activity/a1`;
 
-    // Rejects project passed into an Activities list before creating any collection.
     expect(
       await createListWithItem(USER, {
         kind: "Activities",
@@ -447,7 +343,6 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
     ).toMatchObject({ ok: false, reason: "invalid" });
     expect(mocks.createCollection).not.toHaveBeenCalled();
 
-    // Happy path.
     expect(
       await createListWithItem(USER, {
         kind: "Activities",
@@ -459,33 +354,19 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
       list: { uri: LIST_URI, rkey: "list1", title: "Round 4", itemCount: 1, included: true },
       indexed: true,
     });
+    expect(mocks.createCollection).toHaveBeenCalledWith(
+      expect.anything(),
+      { title: "Round 4", type: "list:certs", items: [{ uri: activityUri }] },
+      undefined,
+    );
 
-    // Partial failure: createCollection succeeds, addItemsToList has unknown outcome.
-    mocks.updateTag.mockClear();
-    mocks.addItemsToList.mockRejectedValueOnce(new WriteError("unknown", "timeout"));
-    const partial = await createListWithItem(USER, {
-      kind: "Activities",
-      title: "Round 5",
-      target: activityUri,
-    });
-    expect(partial.ok).toBe(false);
-    if (!partial.ok) {
-      expect(partial.reason).toBe("unknown");
-      expect(partial.message).toMatch(
-        /Created "Round 5", but couldn't confirm whether this item was added/i,
-      );
-      expect(partial.createdList).toEqual({
-        uri: LIST_URI,
-        rkey: "list1",
+    mocks.createCollection.mockRejectedValueOnce(new WriteOutcomeUnknownError("timeout", []));
+    expect(
+      await createListWithItem(USER, {
+        kind: "Activities",
         title: "Round 5",
-        itemCount: 0,
-        included: false,
-      });
-    }
-    expect(mocks.updateTag.mock.calls.flat()).toEqual([
-      `list:${LIST_URI}`,
-      `projects:${USER}`,
-      `feed:${USER}`,
-    ]);
+        target: activityUri,
+      }),
+    ).toMatchObject({ ok: false, reason: "unknown" });
   });
 });

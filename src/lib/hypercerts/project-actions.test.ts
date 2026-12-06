@@ -1,5 +1,9 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
-import { WriteOutcomeUnknownError } from "@hypercerts-org/sdk/project";
+import {
+  RecordResolutionError,
+  WriteOutcomeUnknownError,
+  WriteRejectedError,
+} from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProjectDraft } from "./project-actions";
 
@@ -8,15 +12,12 @@ vi.mock("server-only", () => ({}));
 const mocks = {
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   mayPublish: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
+  canEdit: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
   createProject: vi.fn(),
-  uploadBlob: vi.fn(),
-  createLocation: vi.fn(),
+  sdkUpdateProject: vi.fn(),
+  sdkDeleteProject: vi.fn(),
   projectIndexed: vi.fn(),
   getIndexedProjectCid: vi.fn(),
-  editableRepository: vi.fn(),
-  updateProjectRecord: vi.fn(),
-  deleteProjectRecord: vi.fn(),
-  resolvePublicRecordRef: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
 };
@@ -29,6 +30,7 @@ vi.mock("@/lib/auth/dal", () => ({
 vi.mock("@/lib/cgs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/cgs")>()),
   isMember: (...args: unknown[]) => mocks.mayPublish(...args),
+  canEdit: (...args: unknown[]) => mocks.canEdit(...args),
 }));
 vi.mock("@/lib/hypercerts/index-wait", () => ({
   waitForIndex: (check: () => Promise<boolean>) => mocks.waitForIndex(check),
@@ -37,33 +39,23 @@ vi.mock("@/lib/hypercerts/queries", () => ({
   projectIndexed: (...args: unknown[]) => mocks.projectIndexed(...args),
   getIndexedProjectCid: (...args: unknown[]) => mocks.getIndexedProjectCid(...args),
 }));
-vi.mock("@/lib/hypercerts/writes", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/hypercerts/writes")>();
-  return {
-    WriteError: actual.WriteError,
-    editableRepository: (...args: unknown[]) => mocks.editableRepository(...args),
-    updateProjectRecord: (...args: unknown[]) => mocks.updateProjectRecord(...args),
-    deleteProjectRecord: (...args: unknown[]) => mocks.deleteProjectRecord(...args),
-    resolvePublicRecordRef: (...args: unknown[]) => mocks.resolvePublicRecordRef(...args),
-  };
-});
+vi.mock("@/lib/identity", () => ({ safeFetch: fetch }));
 vi.mock("@hypercerts-org/sdk/project", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@hypercerts-org/sdk/project")>();
-  return { ...actual, createProject: (...args: unknown[]) => mocks.createProject(...args) };
+  return {
+    ...actual,
+    createProject: (...args: unknown[]) => mocks.createProject(...args),
+    updateProject: (...args: unknown[]) => mocks.sdkUpdateProject(...args),
+    deleteProject: (...args: unknown[]) => mocks.sdkDeleteProject(...args),
+  };
 });
-vi.mock("@hypercerts-org/sdk/blob", () => ({
-  uploadBlob: (...args: unknown[]) => mocks.uploadBlob(...args),
-}));
-vi.mock("@hypercerts-org/sdk/location", () => ({
-  createLocation: (...args: unknown[]) => mocks.createLocation(...args),
-}));
 
-const { WriteError } = await import("@/lib/hypercerts/writes");
 const { deleteProject, publishProject, updateProject } = await import("./project-actions");
 
 const USER = "did:plc:user11111111111111111111";
 const ORG = "did:plc:org111111111111111111111";
 const OTHER = "did:plc:othr11111111111111111111";
+const PROJ_URI = `at://${ORG}/org.hypercerts.collection/proj1`;
 const FAKE_SESSION = { did: USER, fetchHandler: vi.fn() } as unknown as OAuthSession;
 
 const baseDraft = (overrides: Partial<ProjectDraft> = {}): ProjectDraft => ({
@@ -80,23 +72,31 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.mayPublish.mockResolvedValue(true);
+  mocks.canEdit.mockResolvedValue(true);
   mocks.waitForIndex.mockResolvedValue(true);
-  mocks.createProject.mockResolvedValue({
-    uri: `at://${ORG}/org.hypercerts.collection/proj1`,
-    cid: "bafyproj",
-  });
-  mocks.editableRepository.mockResolvedValue({
-    did: ORG,
-    getRecord: vi.fn(async () => ({ cid: "bafyact1", value: {} })),
-  });
-  mocks.updateProjectRecord.mockResolvedValue({
-    uri: `at://${ORG}/org.hypercerts.collection/proj1`,
-    cid: "bafyproj2",
-  });
-  mocks.deleteProjectRecord.mockResolvedValue(undefined);
+  mocks.createProject.mockResolvedValue({ uri: PROJ_URI, cid: "bafyproj" });
+  mocks.sdkUpdateProject.mockResolvedValue({ uri: PROJ_URI, cid: "bafyproj2" });
+  mocks.sdkDeleteProject.mockResolvedValue(undefined);
 });
 
 describe("publishProject", () => {
+  // The browser names a file's type; only the bytes say what it is.
+  it("stores an uploaded banner as the type its bytes show, and refuses one that is no image", async () => {
+    const notImage = new Blob(["<svg onload=alert(1)>"], { type: "image/png" });
+    const refused = await publishProject(USER, baseDraft({ banner: notImage }));
+    expect(refused).toMatchObject({
+      ok: false,
+      fields: { banner: "Use a JPEG, PNG or WebP image." },
+    });
+    expect(mocks.createProject).not.toHaveBeenCalled();
+
+    const jpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: "image/png" });
+    await publishProject(USER, baseDraft({ banner: jpeg }));
+    const stored = mocks.createProject.mock.calls[0][1].banner;
+    expect(stored).toBeInstanceOf(Blob);
+    expect(stored.type).toBe("image/jpeg");
+  });
+
   it("rejects foreign or malformed activity URIs and empty shortDescription with no activities", async () => {
     const foreign = await publishProject(
       USER,
@@ -209,7 +209,7 @@ describe("publishProject", () => {
 });
 
 describe("updateProject & deleteProject", () => {
-  it("resolves chosen activity CIDs from PDS and updates a project with CAS", async () => {
+  it("updates a project via SDK with CAS and expires project tags", async () => {
     const ownActivity = `at://${ORG}/org.hypercerts.claim.activity/a1`;
     const res = await updateProject(
       ORG,
@@ -224,51 +224,54 @@ describe("updateProject & deleteProject", () => {
     );
 
     expect(res).toEqual({ ok: true, href: `/${ORG}/project/proj1`, indexed: true });
-    expect(mocks.updateProjectRecord).toHaveBeenCalledWith(
-      expect.objectContaining({ did: ORG }),
-      "proj1",
-      "bafy1",
+    expect(mocks.sdkUpdateProject).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({
+        project: { uri: PROJ_URI, cid: "bafy1" },
         title: "Watershed restoration",
-        activities: [{ uri: ownActivity, cid: "bafyact1" }],
+        shortDescription: null,
+        activities: [{ activity: { uri: ownActivity } }],
       }),
+      { repo: ORG },
     );
-    expect(mocks.updateTag).toHaveBeenCalledWith(
-      `project:at://${ORG}/org.hypercerts.collection/proj1`,
-    );
+    const patchArg = mocks.sdkUpdateProject.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect("description" in patchArg).toBe(false);
+    expect("banner" in patchArg).toBe(false);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`project:${PROJ_URI}`);
   });
 
   it("reports missing activity and CAS conflict errors cleanly on updateProject", async () => {
-    mocks.editableRepository.mockResolvedValueOnce({
-      did: ORG,
-      getRecord: vi.fn(async () => null),
-    });
+    const missingUri = `at://${ORG}/org.hypercerts.claim.activity/gone`;
+    mocks.sdkUpdateProject.mockRejectedValueOnce(
+      new RecordResolutionError("not found", { target: missingUri, reason: "not_found" }),
+    );
     const missing = await updateProject(
       ORG,
       "proj1",
       "bafy1",
-      baseDraft({ activities: [`at://${ORG}/org.hypercerts.claim.activity/gone`] }),
+      baseDraft({ activities: [missingUri] }),
       false,
     );
     expect(missing.ok).toBe(false);
     if (!missing.ok) expect(missing.fields?.activities).toBeDefined();
 
-    mocks.updateProjectRecord.mockRejectedValueOnce(new WriteError("conflict", "stale"));
+    mocks.sdkUpdateProject.mockRejectedValueOnce(
+      new WriteRejectedError("stale", [], { status: 400, code: "InvalidSwap" }),
+    );
     const conflict = await updateProject(ORG, "proj1", "bafy1", baseDraft(), false);
     expect(conflict.ok).toBe(false);
     if (!conflict.ok) expect(conflict.message).toContain("changed somewhere else");
   });
 
-  it("deletes a project and expires project, feed, and explore tags", async () => {
+  it("deletes a project via SDK and expires project, feed, and explore tags", async () => {
     const res = await deleteProject(ORG, "proj1");
     expect(res).toEqual({ ok: true, href: `/${ORG}/workspace/projects`, indexed: true });
-    expect(mocks.deleteProjectRecord).toHaveBeenCalledWith(
-      expect.objectContaining({ did: ORG }),
-      "proj1",
+    expect(mocks.sdkDeleteProject).toHaveBeenCalledWith(
+      expect.anything(),
+      { project: { uri: PROJ_URI } },
+      { repo: ORG },
     );
     expect(mocks.updateTag).toHaveBeenCalledWith(`projects:${ORG}`);
-    expect(mocks.updateTag).toHaveBeenCalledWith(
-      `project:at://${ORG}/org.hypercerts.collection/proj1`,
-    );
+    expect(mocks.updateTag).toHaveBeenCalledWith(`project:${PROJ_URI}`);
   });
 });

@@ -1,5 +1,5 @@
 import { connection, type NextRequest } from "next/server";
-import { apiUnavailable, PRIVATE_NO_STORE_HEADERS } from "@/lib/api-response";
+import { apiUnavailable, jsonError, PRIVATE_NO_STORE_HEADERS } from "@/lib/api-response";
 import { getUser } from "@/lib/auth/dal";
 import {
   getCombinedWorkspaceTrail,
@@ -22,12 +22,7 @@ export async function GET(request: NextRequest) {
   await connection();
   const { searchParams } = request.nextUrl;
   const did = searchParams.get("did")?.trim() ?? "";
-  if (!isDid(did)) {
-    return Response.json(
-      { error: "InvalidDid" },
-      { status: 400, headers: PRIVATE_NO_STORE_HEADERS },
-    );
-  }
+  if (!isDid(did)) return jsonError("InvalidDid", 400, PRIVATE_NO_STORE_HEADERS);
 
   const rawCursor = searchParams.get("cursor");
   const cursor = rawCursor && rawCursor.length <= MAX_TRAIL_CURSOR ? rawCursor : undefined;
@@ -37,17 +32,9 @@ export async function GET(request: NextRequest) {
 
   try {
     const user = await getUser();
-    if (!user) {
-      return Response.json(
-        { error: "Unauthorized" },
-        { status: 401, headers: PRIVATE_NO_STORE_HEADERS },
-      );
-    }
+    if (!user) return jsonError("Unauthorized", 401, PRIVATE_NO_STORE_HEADERS);
     if (!(await mayPublishForAccount(did))) {
-      return Response.json(
-        { error: "Forbidden" },
-        { status: 403, headers: PRIVATE_NO_STORE_HEADERS },
-      );
+      return jsonError("Forbidden", 403, PRIVATE_NO_STORE_HEADERS);
     }
 
     let page: Awaited<ReturnType<typeof getWorkspaceTrail>>;

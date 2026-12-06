@@ -9,7 +9,7 @@ import {
   editableRepository,
   getOrganizationDetails,
   getProfileDetails,
-} from "@/lib/hypercerts/writes";
+} from "@/lib/hypercerts/repo-reads";
 import { logError } from "@/lib/log";
 
 /** Shared server loader for `/settings/profile` and `/[actor]/settings/profile`. */

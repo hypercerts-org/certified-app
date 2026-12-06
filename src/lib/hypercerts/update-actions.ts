@@ -1,19 +1,22 @@
 "use server";
 
 // Create, edit, and delete Updates (`org.hypercerts.context.attachment` with
-// `contentType: "update"`) on a project or activity. Creation goes through
-// `@hypercerts-org/sdk/context`; editing and deletion go through `writes.ts`
-// (compare-and-swap on CID) until the SDK supports attachment edits/deletes.
+// `contentType: "update"`) on a project or activity using
+// `@hypercerts-org/sdk/context`.
 
-import { jsonToLex, type LexMap, type l } from "@atproto/lex";
-import { uploadBlob } from "@hypercerts-org/sdk/blob";
-import { createAttachment, type LeafletDocument } from "@hypercerts-org/sdk/context";
-import { updateTag } from "next/cache";
-import { getOAuthSession } from "@/lib/auth/dal";
-import { isMember } from "@/lib/cgs";
-import { characters } from "@/lib/form-rules";
+import { jsonToLex, l } from "@atproto/lex";
+import { org } from "@hypercerts-org/lexicon";
+import {
+  createAttachment,
+  deleteAttachment,
+  type LeafletDocument,
+  type UpdateAttachmentContentItem,
+  updateAttachment,
+} from "@hypercerts-org/sdk/context";
+import { stringFieldValidator } from "@/lib/form-rules";
+import { atUri, did, parseInput, rkey } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
-import { waitForIndex } from "@/lib/hypercerts/index-wait";
+import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import {
   clearPendingUpdate,
   recordPendingUpdate,
@@ -24,30 +27,38 @@ import {
   getActorCards,
   getIndexedAttachmentCid,
 } from "@/lib/hypercerts/queries";
-import { sdkContext, type WriteFailure, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
-import { formatDate } from "@/lib/hypercerts/views";
 import {
-  deleteAttachmentRecord,
-  editableRepository,
-  updateAttachmentRecord,
-  WriteError,
-} from "@/lib/hypercerts/writes";
-import { detectImageMime } from "@/lib/image-mime";
+  classifyAttachmentContentEntry,
+  type EditableUpdate,
+  getAttachmentForEditing,
+  readRepositoryFor,
+} from "@/lib/hypercerts/repo-reads";
+import { editFailureReason, sdkContext, type WriteFailure, writeTo } from "@/lib/hypercerts/sdk";
+import { formatDate } from "@/lib/hypercerts/views";
+import { authorizeWrite } from "@/lib/hypercerts/write-access";
+import { sniffImage } from "@/lib/image-mime";
 import { asLinearDocument, isEmptyLinearDocument } from "@/lib/leaflet/guards";
 import { richTextOf } from "@/lib/rich-text";
 import { normalizeUrl } from "@/lib/safe-url";
 import { isAtUri, isDid, isRkey } from "@/lib/validate";
 
-const MAX_TITLE_BYTES = 256;
-const MAX_SHORT_GRAPHEMES = 300;
-const MAX_SHORT_BYTES = 3_000;
-const MAX_DESC_GRAPHEMES = 25_000;
+const ATTACHMENT = org.hypercerts.context.attachment.$type;
 const MAX_DESC_BYTES = 250_000;
 const MAX_IMAGE_BYTES = 10_000_000;
 const MAX_IMAGES = 10;
 const MAX_LINKS = 20;
-
 const encoder = new TextEncoder();
+
+// An update's text limits: its title in bytes; its summary and details in
+// characters (graphemes) and bytes.
+const checkUpdate = {
+  title: stringFieldValidator({ maxLength: 256 }),
+  shortDescription: stringFieldValidator({ maxLength: 3_000, maxGraphemes: 300 }),
+  description: stringFieldValidator({ maxLength: 250_000, maxGraphemes: 25_000 }),
+};
+
+const UPDATE_REF = l.object({ repo: did, rkey });
+const DELETE_INPUT = l.object({ repo: did, rkey, subjectUri: atUri });
 
 export type UpdateActionFailure = {
   ok: false;
@@ -56,6 +67,7 @@ export type UpdateActionFailure = {
 };
 
 export type PublishUpdateResult = { ok: true; uri: string; indexed: boolean } | UpdateActionFailure;
+export type LoadUpdateResult = { ok: true; update: EditableUpdate } | UpdateActionFailure;
 export type SaveUpdateResult =
   | { ok: true; uri: string; cid: string; indexed: boolean }
   | UpdateActionFailure;
@@ -70,15 +82,11 @@ const MESSAGES: Record<UpdateActionFailure["reason"], string> = {
   unavailable: "Couldn't save right now. Please try again.",
 };
 
+/** Posting needs only membership, so its refusal says so. */
+const POST_FORBIDDEN = "You can't post updates for this account. Check that you're still a member.";
+
 function mapError(err: unknown, label: string): UpdateActionFailure {
-  if (err instanceof WriteError) {
-    return {
-      ok: false,
-      reason: err.reason,
-      message: err.reason === "invalid" ? err.message : MESSAGES[err.reason],
-    };
-  }
-  const reason = writeFailure(err, `update ${label}`);
+  const reason = editFailureReason(err, `update ${label}`);
   return { ok: false, reason, message: MESSAGES[reason] };
 }
 
@@ -99,7 +107,7 @@ function parseDescriptionDoc(
   raw: FormDataEntryValue | null,
 ):
   | { ok: true; present: false }
-  | { ok: true; present: true; lex: LexMap | null }
+  | { ok: true; present: true; doc: LeafletDocument | null }
   | { ok: false; message: string } {
   if (raw === null || raw === "") return { ok: true, present: false };
   if (typeof raw !== "string") return { ok: false, message: MESSAGES.invalid };
@@ -107,16 +115,18 @@ function parseDescriptionDoc(
     return { ok: false, message: "Description is too long." };
   }
   try {
-    const doc = asLinearDocument(JSON.parse(raw));
-    if (!doc) return { ok: false, message: MESSAGES.invalid };
-    if (doc.blocks.length > 200) {
+    const parsed = asLinearDocument(JSON.parse(raw));
+    if (!parsed) return { ok: false, message: MESSAGES.invalid };
+    if (parsed.blocks.length > 200) {
       return { ok: false, message: "Description has too many blocks." };
     }
-    if (isEmptyLinearDocument(doc)) {
-      return { ok: true, present: true, lex: null };
+    if (isEmptyLinearDocument(parsed)) {
+      return { ok: true, present: true, doc: null };
     }
-    const lex = jsonToLex(doc as unknown as Parameters<typeof jsonToLex>[0]) as LexMap;
-    return { ok: true, present: true, lex };
+    const lex = jsonToLex(
+      parsed as unknown as Parameters<typeof jsonToLex>[0],
+    ) as unknown as LeafletDocument;
+    return { ok: true, present: true, doc: lex };
   } catch {
     return { ok: false, message: MESSAGES.invalid };
   }
@@ -129,24 +139,12 @@ function validateTextFields(
 ): string | null {
   const trimmedTitle = title.trim();
   if (!trimmedTitle) return "Add a title for this update.";
-  if (encoder.encode(trimmedTitle).length > MAX_TITLE_BYTES) {
-    return "Title is too long (at most 256 bytes).";
+  if (checkUpdate.title({ value: trimmedTitle })) return "Title is too long (at most 256 bytes).";
+  if (checkUpdate.shortDescription({ value: shortDescription.trim() })) {
+    return "Summary can be at most 300 characters.";
   }
-  const trimmedShort = shortDescription.trim();
-  if (
-    characters(trimmedShort) > MAX_SHORT_GRAPHEMES ||
-    encoder.encode(trimmedShort).length > MAX_SHORT_BYTES
-  ) {
-    return `Summary can be at most ${MAX_SHORT_GRAPHEMES} characters.`;
-  }
-  if (description !== undefined) {
-    const trimmedDesc = description.trim();
-    if (
-      characters(trimmedDesc) > MAX_DESC_GRAPHEMES ||
-      encoder.encode(trimmedDesc).length > MAX_DESC_BYTES
-    ) {
-      return "Description is too long.";
-    }
+  if (description !== undefined && checkUpdate.description({ value: description.trim() })) {
+    return "Details are too long.";
   }
   return null;
 }
@@ -173,10 +171,7 @@ function validateLinks(
 async function readImageFiles(
   entries: FormDataEntryValue[],
   maxCount: number,
-): Promise<
-  | { ok: true; images: { bytes: Uint8Array; mimeType: string; blob: Blob }[] }
-  | { ok: false; message: string }
-> {
+): Promise<{ ok: true; images: Blob[] } | { ok: false; message: string }> {
   const blobs: Blob[] = [];
   for (const entry of entries) {
     if (entry instanceof Blob && entry.size > 0) blobs.push(entry);
@@ -184,21 +179,16 @@ async function readImageFiles(
   if (blobs.length > maxCount) {
     return { ok: false, message: `Attach at most ${MAX_IMAGES} images.` };
   }
-  const images: { bytes: Uint8Array; mimeType: string; blob: Blob }[] = [];
+  const images: Blob[] = [];
   for (const file of blobs) {
     if (file.size > MAX_IMAGE_BYTES) {
       return { ok: false, message: "Each image must be under 10 MB." };
     }
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const mimeType = detectImageMime(bytes);
-    if (!mimeType) {
+    const image = await sniffImage(file);
+    if (!image) {
       return { ok: false, message: "Unsupported image format. Use JPEG, PNG, or WebP." };
     }
-    images.push({
-      bytes,
-      mimeType,
-      blob: new Blob([bytes], { type: mimeType }),
-    });
+    images.push(image);
   }
   return { ok: true, images };
 }
@@ -244,10 +234,9 @@ async function pendingUpdateAttachment(input: {
   };
 }
 
-function expireUpdateTags(subjectUri: string, repo: string) {
-  updateTag(tags.context(subjectUri));
-  updateTag(tags.project(subjectUri));
-  updateTag(tags.feed(repo));
+/** Cache tags an update on `subjectUri` by `repo` changes. */
+function updateTags(subjectUri: string, repo: string) {
+  return [tags.context(subjectUri), tags.project(subjectUri), tags.feed(repo)];
 }
 
 /** Publishes a new `contentType: "update"` attachment on a project or activity. */
@@ -287,26 +276,23 @@ export async function publishUpdate(formData: FormData): Promise<PublishUpdateRe
   if (!linksCheck.ok) return { ok: false, reason: "invalid", message: linksCheck.message };
 
   try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, reason: "signed-out", message: MESSAGES["signed-out"] };
-    if (!(await isMember(session, repo))) {
+    const access = await authorizeWrite(repo, "member");
+    if (!access.ok) {
+      const { reason } = access;
       return {
         ok: false,
-        reason: "forbidden",
-        message: "You can't post updates for this account. Check that you're still a member.",
+        reason,
+        message: reason === "forbidden" ? POST_FORBIDDEN : MESSAGES[reason],
       };
     }
+    const { session } = access;
 
     const imagesCheck = await readImageFiles(formData.getAll("files"), MAX_IMAGES);
     if (!imagesCheck.ok) return { ok: false, reason: "invalid", message: imagesCheck.message };
 
-    const content: (Blob | string)[] = [
-      ...imagesCheck.images.map((img) => img.blob),
-      ...linksCheck.cleaned,
-    ];
-
+    const content: (Blob | string)[] = [...imagesCheck.images, ...linksCheck.cleaned];
     const descriptionInput: string | LeafletDocument | undefined = descriptionDocCheck.present
-      ? ((descriptionDocCheck.lex as unknown as LeafletDocument | null) ?? undefined)
+      ? (descriptionDocCheck.doc ?? undefined)
       : description.trim() || undefined;
 
     const created = await createAttachment(
@@ -322,10 +308,11 @@ export async function publishUpdate(formData: FormData): Promise<PublishUpdateRe
       writeTo(session, repo),
     );
 
-    const indexed = await waitForIndex(() => attachmentIndexed(created.uri));
-    if (indexed) {
-      expireUpdateTags(subjectUri, repo);
-    } else {
+    const indexed = await waitAndExpire(
+      () => attachmentIndexed(created.uri),
+      updateTags(subjectUri, repo),
+    );
+    if (!indexed) {
       await recordPendingUpdate(
         subjectUri,
         await pendingUpdateAttachment({
@@ -342,6 +329,29 @@ export async function publishUpdate(formData: FormData): Promise<PublishUpdateRe
     return { ok: true, uri: created.uri, indexed };
   } catch (err) {
     return mapError(err, "publish");
+  }
+}
+
+/** Loads an existing update record from its authoritative PDS for editing. */
+export async function loadUpdateForEditing(input: {
+  repo: string;
+  rkey: string;
+}): Promise<LoadUpdateResult> {
+  const ref = parseInput(UPDATE_REF, input);
+  if (!ref) return { ok: false, reason: "invalid", message: "Invalid update reference." };
+
+  try {
+    const access = await authorizeWrite(ref.repo, "editor");
+    if (!access.ok) return { ok: false, reason: access.reason, message: MESSAGES[access.reason] };
+    const repository = await readRepositoryFor(access.session, ref.repo);
+
+    const update = await getAttachmentForEditing(repository, ref.rkey);
+    if (!update) {
+      return { ok: false, reason: "invalid", message: "This update no longer exists." };
+    }
+    return { ok: true, update };
+  } catch (err) {
+    return mapError(err, "load");
   }
 }
 
@@ -393,46 +403,64 @@ export async function saveUpdate(formData: FormData): Promise<SaveUpdateResult> 
   const remainingSlots = Math.max(0, MAX_IMAGES - keptRaw.length);
 
   try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, reason: "signed-out", message: MESSAGES["signed-out"] };
-    const repository = await editableRepository(session, repo as l.DidString);
-    if (!repository) return { ok: false, reason: "forbidden", message: MESSAGES.forbidden };
+    const access = await authorizeWrite(repo, "editor");
+    if (!access.ok) return { ok: false, reason: access.reason, message: MESSAGES[access.reason] };
+    const { session } = access;
+    const repository = await readRepositoryFor(session, repo);
 
     const imagesCheck = await readImageFiles(formData.getAll("files"), remainingSlots);
     if (!imagesCheck.ok) return { ok: false, reason: "invalid", message: imagesCheck.message };
 
-    const addedImages: Awaited<ReturnType<typeof uploadBlob>>[] = [];
-    if (imagesCheck.images.length > 0) {
-      const context = await sdkContext(session);
-      const target = writeTo(session, repo);
-      for (const img of imagesCheck.images) {
-        const ref = await uploadBlob(context, img.bytes, {
-          mimeType: img.mimeType,
-          ...target,
-        });
-        addedImages.push(ref);
+    const current = await repository.getRecord(ATTACHMENT, rkey);
+    if (!current) {
+      return { ok: false, reason: "invalid", message: "This update no longer exists." };
+    }
+
+    // Preserve selected existing images and any non-image blobs (e.g. PDFs) by blobCid.
+    const keptSet = new Set(keptRaw);
+    const preservedBlobs: UpdateAttachmentContentItem[] = [];
+    if (Array.isArray(current.value.content)) {
+      for (const entry of current.value.content) {
+        const parsed = classifyAttachmentContentEntry(repo, entry);
+        if (parsed.kind === "image" && keptSet.has(parsed.cid)) {
+          preservedBlobs.push({ blobCid: parsed.cid });
+        } else if (parsed.kind === "other-blob") {
+          preservedBlobs.push({ blobCid: parsed.cid });
+        }
       }
     }
 
-    const descriptionPatch: string | LexMap | undefined = descriptionDocCheck.present
-      ? (descriptionDocCheck.lex ?? "")
-      : description;
+    const content: UpdateAttachmentContentItem[] = [
+      ...preservedBlobs,
+      ...imagesCheck.images,
+      ...linksCheck.cleaned,
+    ];
+    const descriptionPatch: string | LeafletDocument | null | undefined =
+      descriptionDocCheck.present
+        ? descriptionDocCheck.doc
+        : description === undefined
+          ? undefined
+          : description.trim() || null;
 
-    const stored = await updateAttachmentRecord(repository, rkey, expectedCid, {
-      title,
-      shortDescription,
-      description: descriptionPatch,
-      keptImageCids: new Set(keptRaw),
-      addedImages,
-      links: linksCheck.cleaned,
-    });
+    const uri = `at://${repo}/${ATTACHMENT}/${rkey}`;
+    const stored = await updateAttachment(
+      await sdkContext(session),
+      {
+        attachment: { uri, cid: expectedCid },
+        title: title.trim(),
+        shortDescription: shortDescription.trim() || null,
+        ...(descriptionPatch !== undefined ? { description: descriptionPatch } : {}),
+        content: content.length > 0 ? content : null,
+      },
+      writeTo(session, repo),
+    );
 
-    const indexed = await waitForIndex(
+    const indexed = await waitAndExpire(
       async () => (await getIndexedAttachmentCid(stored.uri)) === stored.cid,
+      updateTags(subjectUri, repo),
     );
     if (indexed) {
       await clearPendingUpdate(subjectUri, stored.uri);
-      expireUpdateTags(subjectUri, repo);
     } else {
       await recordPendingUpdate(
         subjectUri,
@@ -459,31 +487,29 @@ export async function deleteUpdate(input: {
   rkey: string;
   subjectUri: string;
 }): Promise<DeleteUpdateResult> {
-  if (
-    typeof input?.repo !== "string" ||
-    !isDid(input.repo) ||
-    typeof input?.rkey !== "string" ||
-    !isRkey(input.rkey) ||
-    typeof input?.subjectUri !== "string" ||
-    !isAtUri(input.subjectUri)
-  ) {
-    return { ok: false, reason: "invalid", message: "Invalid update reference." };
-  }
+  const checked = parseInput(DELETE_INPUT, input);
+  if (!checked) return { ok: false, reason: "invalid", message: "Invalid update reference." };
+  const { repo, subjectUri } = checked;
 
   try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, reason: "signed-out", message: MESSAGES["signed-out"] };
-    const repository = await editableRepository(session, input.repo as l.DidString);
-    if (!repository) return { ok: false, reason: "forbidden", message: MESSAGES.forbidden };
+    const access = await authorizeWrite(repo, "editor");
+    if (!access.ok) return { ok: false, reason: access.reason, message: MESSAGES[access.reason] };
+    const { session } = access;
 
-    await deleteAttachmentRecord(repository, input.rkey);
-    const uri = `at://${input.repo}/org.hypercerts.context.attachment/${input.rkey}`;
-    const indexed = await waitForIndex(async () => !(await attachmentIndexed(uri)));
+    const uri = `at://${repo}/${ATTACHMENT}/${checked.rkey}`;
+    await deleteAttachment(
+      await sdkContext(session),
+      { attachment: { uri } },
+      writeTo(session, repo),
+    );
+    const indexed = await waitAndExpire(
+      async () => !(await attachmentIndexed(uri)),
+      updateTags(subjectUri, repo),
+    );
     if (indexed) {
-      await clearPendingUpdate(input.subjectUri, uri);
-      expireUpdateTags(input.subjectUri, input.repo);
+      await clearPendingUpdate(subjectUri, uri);
     } else {
-      await recordPendingUpdateDelete(input.subjectUri, uri);
+      await recordPendingUpdateDelete(subjectUri, uri);
     }
     return { ok: true, indexed };
   } catch (err) {

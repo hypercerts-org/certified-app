@@ -5,12 +5,10 @@
 // and email management. Pass `groupDid` to act on a non-self group (verified live
 // against CGS as admin/owner); omit `groupDid` for the signed-in personal account.
 
-import { updateTag } from "next/cache";
 import { getOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
 import {
   callOAuthPds,
   callPublicPds,
-  type ElevatedScope,
   endElevatedSession,
   establishElevatedSession,
   hasElevatedSession,
@@ -18,20 +16,18 @@ import {
   verifyGroupPassword,
 } from "@/lib/auth/elevated-session";
 import { tags } from "@/lib/hypercerts/cache";
-import { waitForIndex } from "@/lib/hypercerts/index-wait";
+import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { resolveHandleFresh } from "@/lib/identity";
 import { logError } from "@/lib/log";
 import {
   callElevated,
   cleanEmail,
   cleanHandle,
-  groupAdminScope,
-  personalScope,
+  runWithScope,
+  type ScopeTarget,
   unlockMessage,
 } from "./scope";
 import type { ActionFailure, EmailInfoResult, SimpleResult, UnlockActionResult } from "./types";
-
-type ScopeTarget = { kind: "personal" } | { kind: "group"; groupDid: string };
 
 const UNKNOWN_OUTCOME = "We couldn't confirm whether the change succeeded. Reload to check.";
 
@@ -39,33 +35,12 @@ const UNKNOWN_OUTCOME = "We couldn't confirm whether the change succeeded. Reloa
 const scopeTarget = (groupDid?: string): ScopeTarget =>
   groupDid === undefined ? { kind: "personal" } : { kind: "group", groupDid };
 
-async function runWithScope<T>(
-  target: ScopeTarget,
-  logName: string,
-  fallbackError: string,
-  work: (scope: ElevatedScope) => Promise<T | ActionFailure>,
-): Promise<T | ActionFailure> {
-  try {
-    const resolved =
-      target.kind === "group" ? await groupAdminScope(target.groupDid) : await personalScope();
-    if (!resolved.ok) return resolved;
-    return await work(resolved.scope);
-  } catch (err) {
-    logError(
-      `[settings] ${logName} failed`,
-      err,
-      target.kind === "group" ? { groupDid: target.groupDid } : undefined,
-    );
-    return { ok: false, message: fallbackError };
-  }
-}
-
 async function expireHandleTags(did: string, handle: string) {
-  await waitForIndex(async () => (await resolveHandleFresh(did)) === handle, 5_000);
-  updateTag(tags.actor(did));
-  updateTag(tags.identity(did));
-  updateTag(tags.handle(handle));
-  updateTag(tags.explore());
+  await waitAndExpire(
+    async () => (await resolveHandleFresh(did)) === handle,
+    [tags.actor(did), tags.identity(did), tags.handle(handle), tags.explore()],
+    5_000,
+  );
 }
 
 // ---------------------------------------------------------------------------

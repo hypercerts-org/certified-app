@@ -3,22 +3,23 @@
 // Server Actions for Bluesky sync: comparing and syncing follows between
 // Certified (`app.certified.graph.follow`) and Bluesky (`app.bsky.graph.follow`).
 
-import { type l, XrpcResponseError } from "@atproto/lex";
+import { Client, currentDatetimeString, type l, XrpcResponseError } from "@atproto/lex";
 import { followAccount } from "@hypercerts-org/sdk/social";
 import { updateTag } from "next/cache";
 import { getOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
-import { isMember } from "@/lib/cgs";
 import { tags } from "@/lib/hypercerts/cache";
 import { actorCards } from "@/lib/hypercerts/queries/actors";
+import { type ReadRepository, readRepositoryFor } from "@/lib/hypercerts/repo-reads";
 import { sdkContext, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import type { ActorCard } from "@/lib/hypercerts/views";
-import { createBlueskyFollow, repositoryFor, WriteError } from "@/lib/hypercerts/writes";
+import { authorizeWrite } from "@/lib/hypercerts/write-access";
 import { logError } from "@/lib/log";
 import { isDid } from "@/lib/validate";
 import type { ActionFailure, SocialGraphComparison, SocialGraphSyncBatchResult } from "./types";
 
 const MAX_FOLLOW_SCAN = 10_000;
 const MAX_SYNC_BATCH = 25;
+const SESSION_ENDED = "Your session has ended. Sign in again.";
 
 function extractSubjectDid(value: Record<string, unknown>): string | null {
   const subject = value.subject;
@@ -31,7 +32,7 @@ function extractSubjectDid(value: Record<string, unknown>): string | null {
 }
 
 async function listFollowSubjects(
-  repo: Awaited<ReturnType<typeof repositoryFor>>,
+  repo: ReadRepository,
   collection: l.NsidString,
 ): Promise<{ subjects: Set<string>; truncated: boolean }> {
   const subjects = new Set<string>();
@@ -66,13 +67,17 @@ export async function compareSocialGraph(
     return { ok: false, message: "Invalid account." };
   }
   try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
-    if (!(await isMember(session, repoDid))) {
-      return { ok: false, message: "You don't have access to sync this account's follows." };
+    const access = await authorizeWrite(repoDid, "member");
+    if (!access.ok) {
+      const message =
+        access.reason === "signed-out"
+          ? SESSION_ENDED
+          : "You don't have access to sync this account's follows.";
+      return { ok: false, message };
     }
+    const { session } = access;
 
-    const repo = await repositoryFor(session, repoDid as l.DidString);
+    const repo = await readRepositoryFor(session, repoDid as l.DidString);
     const [certified, bluesky] = await Promise.all([
       listFollowSubjects(repo, "app.certified.graph.follow"),
       listFollowSubjects(repo, "app.bsky.graph.follow"),
@@ -145,11 +150,15 @@ export async function importBlueskyFollows(
   }
 
   try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
-    if (!(await isMember(session, repoDid))) {
-      return { ok: false, message: "You don't have permission to follow as this account." };
+    const access = await authorizeWrite(repoDid, "member");
+    if (!access.ok) {
+      const message =
+        access.reason === "signed-out"
+          ? SESSION_ENDED
+          : "You don't have permission to follow as this account.";
+      return { ok: false, message };
     }
+    const { session } = access;
 
     const context = await sdkContext(session);
     const repoOpt = writeTo(session, repoDid);
@@ -204,8 +213,8 @@ export async function revalidateBlueskySync(
   importedDids: string[],
 ): Promise<void> {
   if (typeof repoDid !== "string" || !isDid(repoDid) || !Array.isArray(importedDids)) return;
-  const session = await getOAuthSession();
-  if (!session || !(await isMember(session, repoDid))) return;
+  const access = await authorizeWrite(repoDid, "member");
+  if (!access.ok) return;
   updateTag(tags.follows(repoDid));
   updateTag(tags.feed(repoDid));
   const capped = [...new Set(importedDids)]
@@ -229,7 +238,7 @@ export async function exportCertifiedFollowsToBluesky(
   }
   try {
     const session = await getOAuthSession();
-    if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
+    if (!session) return { ok: false, message: SESSION_ENDED };
 
     const uniqueDids = [...new Set(subjectDids)]
       .filter((did): did is string => typeof did === "string" && isDid(did) && did !== session.did)
@@ -238,18 +247,21 @@ export async function exportCertifiedFollowsToBluesky(
       return { ok: true, imported: 0, failed: 0, unknown: 0, errors: [] };
     }
 
+    const client = new Client(session);
     let imported = 0;
     let unknownCount = 0;
     const errors: { subjectDid: string; message: string; unknown?: boolean }[] = [];
 
     for (const subjectDid of uniqueDids) {
       try {
-        await createBlueskyFollow(session, subjectDid as l.DidString);
+        await client.createRecord({
+          $type: "app.bsky.graph.follow" as l.NsidString,
+          subject: subjectDid as l.DidString,
+          createdAt: currentDatetimeString(),
+        });
         imported++;
       } catch (err) {
-        const isUnknown =
-          (err instanceof WriteError && err.reason === "unknown") ||
-          (!(err instanceof WriteError) && !(err instanceof XrpcResponseError));
+        const isUnknown = !(err instanceof XrpcResponseError) || err.status >= 500;
         if (isUnknown) unknownCount++;
         logError("[settings] exportCertifiedFollow failed", err, { subjectDid });
         errors.push({

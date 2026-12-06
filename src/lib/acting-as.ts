@@ -7,14 +7,13 @@
 // It decides only what pages show. Every form carries the DID it writes to,
 // and writes ask CGS (canEdit) whatever is stored here, so a tab opened before
 // a switch still writes as what it showed.
-import { unstable_rethrow } from "next/navigation";
 import "server-only";
 
 import { cache } from "react";
 import { getUser } from "@/lib/auth/dal";
 import { readActingAs } from "@/lib/auth/session";
-import { logError } from "@/lib/log";
 import { getMemberships } from "@/lib/memberships";
+import { softFail } from "@/lib/soft-fail";
 
 /**
  * The DID the signed-in user acts as, or null when signed out: the stored
@@ -28,16 +27,12 @@ export const getActingAs = cache(async (): Promise<string | null> => {
   if (!user) return null;
   const stored = await readActingAs();
   if (!stored || stored === user.did) return user.did;
-  try {
-    // Remembered per session (memberships.ts), so this costs no OAuth restore.
-    const memberships = await getMemberships();
-    if (!Array.isArray(memberships)) return user.did;
-    return memberships.some((m) => m.groupDid === stored) ? stored : user.did;
-  } catch (err) {
-    unstable_rethrow(err); // Next's own signals (prerendering, redirects) pass through
-    // Memberships can't be read: show the user's own account rather than
-    // trust the cookie unchecked (it only decides what pages show).
-    logError("[acting-as] membership check failed", err);
-    return user.did;
-  }
+  // Remembered per session (memberships.ts), so this costs no OAuth restore.
+  // When they can't be read, show the user's own account rather than trust
+  // the cookie unchecked (it only decides what pages show).
+  const memberships = await getMemberships().catch(
+    softFail(null, "[acting-as] membership check failed"),
+  );
+  if (!Array.isArray(memberships)) return user.did;
+  return memberships.some((m) => m.groupDid === stored) ? stored : user.did;
 });

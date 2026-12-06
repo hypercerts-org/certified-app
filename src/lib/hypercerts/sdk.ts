@@ -3,19 +3,25 @@
 // signed-in session as is; organizations' writes go through CGS.
 import "server-only";
 
-import { Client, type l } from "@atproto/lex";
+import { Client, type l, XrpcResponseError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
-import { createSDKContext, type SDKContext, type WriteOptions } from "@hypercerts-org/sdk";
 import {
+  createSDKContext,
   PartialWriteError,
+  PermissionError,
+  RecordAlreadyExistsError,
+  RecordResolutionError,
+  type SDKContext,
+  ServiceAuthError,
+  type WriteOptions,
   WriteOutcomeUnknownError,
   WriteRejectedError,
   WriteResultMismatchError,
-} from "@hypercerts-org/sdk/social";
+} from "@hypercerts-org/sdk";
 import { SessionUnavailableError } from "@/lib/auth/dal";
 import { getOAuthClient } from "@/lib/auth/oauth-client";
 import { CGS_DID, CGS_URL } from "@/lib/cgs";
-import { WriteError } from "@/lib/hypercerts/writes";
+import { safeFetch } from "@/lib/identity";
 import { logError } from "@/lib/log";
 
 export async function sdkContext(session: OAuthSession): Promise<SDKContext> {
@@ -24,6 +30,7 @@ export async function sdkContext(session: OAuthSession): Promise<SDKContext> {
     client: new Client(session),
     didResolver: oauthClient.identityResolver,
     cgs: { url: CGS_URL.href, did: CGS_DID as l.DidString },
+    fetch: safeFetch,
   });
 }
 
@@ -40,12 +47,30 @@ export function writeTo(session: OAuthSession, actor: string): WriteOptions | un
  */
 export type WriteFailure = "forbidden" | "invalid" | "unknown" | "unavailable";
 
-/** Sorts a failed SDK or writes.ts write; logs what isn't the user's to fix. */
+/** True when a compare-and-swap check failed because the record changed concurrently. */
+export function isConflict(err: unknown): boolean {
+  return (
+    err instanceof WriteRejectedError &&
+    err.code === "InvalidSwap" &&
+    !(err instanceof RecordAlreadyExistsError)
+  );
+}
+
+/** True when the write failed because record `target` it refers to could not be found. */
+export function isNotFound(err: unknown, target: string): boolean {
+  return (
+    err instanceof RecordResolutionError && err.reason === "not_found" && err.target === target
+  );
+}
+
+/** Like `writeFailure`, but surfaces compare-and-swap conflicts separately as `"conflict"`. */
+export function editFailureReason(err: unknown, what: string): WriteFailure | "conflict" {
+  if (isConflict(err)) return "conflict";
+  return writeFailure(err, what);
+}
+
+/** Sorts a failed SDK write; logs what isn't the user's to fix. */
 export function writeFailure(err: unknown, what: string): WriteFailure {
-  if (err instanceof WriteError) {
-    if (err.reason === "unknown") logError(`[write] ${what} outcome unknown`, err);
-    return err.reason === "conflict" ? "unavailable" : err.reason;
-  }
   if (
     err instanceof WriteOutcomeUnknownError ||
     err instanceof PartialWriteError ||
@@ -54,8 +79,31 @@ export function writeFailure(err: unknown, what: string): WriteFailure {
     logError(`[write] ${what} outcome unknown`, err);
     return "unknown";
   }
+  if (err instanceof PermissionError) return "forbidden";
+  if (err instanceof ServiceAuthError) {
+    logError(`[write] ${what} service auth failed`, err);
+    if (err.cause instanceof XrpcResponseError) {
+      const { status, error, message } = err.cause;
+      if (
+        status === 401 ||
+        status === 403 ||
+        (status === 400 && /scope|auth|forbidden/i.test(`${error ?? ""} ${message}`))
+      ) {
+        return "forbidden";
+      }
+    }
+    return "unavailable";
+  }
+  if (err instanceof RecordResolutionError) {
+    if (err.reason === "unavailable") {
+      logError(`[write] ${what} record resolution unavailable`, err);
+      return "unavailable";
+    }
+    return "invalid";
+  }
   if (err instanceof WriteRejectedError) {
     if (err.status === 401 || err.status === 403) return "forbidden";
+    if (err instanceof RecordAlreadyExistsError) return "invalid";
     if (err.status === 408 || err.status === 429 || err.code === "InvalidSwap") {
       return "unavailable";
     }

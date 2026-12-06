@@ -141,13 +141,6 @@ function AddToListPanel({
         }));
       if (targetKeyRef.current !== keyAtStart) return;
       if (!res.ok) {
-        if ("createdList" in res && res.createdList) {
-          const added = res.createdList;
-          setLists((prev) =>
-            prev?.some((item) => item.rkey === added.rkey) ? prev : [added, ...(prev ?? [])],
-          );
-          setNewTitle("");
-        }
         setCreateError(res.message);
         return;
       }

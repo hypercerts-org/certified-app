@@ -12,6 +12,7 @@ import { app, com } from "@hypercerts-org/certified-group-service";
 import { SessionUnavailableError } from "@/lib/auth/dal";
 import { jsonStore } from "@/lib/auth/stores";
 import { logError } from "@/lib/log";
+import { readPages } from "@/lib/read-pages";
 
 export const CGS_URL = new URL(process.env.CGS_URL || "https://groups.certified.app");
 if (
@@ -106,18 +107,20 @@ const MAX_PAGES = 10;
 
 /** Every organization the session's user belongs to on CGS, with their role. */
 export async function listMemberships(session: OAuthSession): Promise<Membership[]> {
-  const memberships: Membership[] = [];
-  let cursor: string | undefined;
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const result = await cgsCall(session, app.certified.groups.membership.list, {
-      limit: 100,
-      cursor,
-    });
-    memberships.push(...result.groups.map(({ groupDid, role }) => ({ groupDid, role })));
-    if (!result.cursor || result.cursor === cursor) break;
-    cursor = result.cursor;
-  }
-  return memberships;
+  const { items } = await readPages(
+    async (cursor) => {
+      const result = await cgsCall(session, app.certified.groups.membership.list, {
+        limit: 100,
+        cursor,
+      });
+      return {
+        items: result.groups.map(({ groupDid, role }) => ({ groupDid, role })),
+        cursor: result.cursor,
+      };
+    },
+    { pages: MAX_PAGES },
+  );
+  return items;
 }
 
 // Memberships for display (the account menu, pages, acting as), kept in Valkey
@@ -175,12 +178,7 @@ export async function canEdit(session: OAuthSession, did: string): Promise<boole
   return (await listMemberships(session)).some((m) => m.groupDid === did && manages(m));
 }
 
-export type GroupMember = {
-  did: string;
-  role: "member" | "admin" | "owner" | string;
-  addedBy?: string;
-  addedAt: string;
-};
+export type GroupMember = app.certified.group.member.list.Member;
 
 /** Registers a new group account on CGS with the signed-in user as owner. */
 export async function registerGroup(
@@ -199,26 +197,26 @@ export async function listGroupMembers(
   session: OAuthSession,
   groupDid: l.DidString,
 ): Promise<GroupMember[]> {
-  const members: GroupMember[] = [];
-  let cursor: string | undefined;
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const result = await cgsCall(session, app.certified.group.member.list, {
-      repo: groupDid,
-      limit: 100,
-      cursor,
-    });
-    members.push(
-      ...result.members.map(({ did, role, addedBy, addedAt }) => ({
-        did,
-        role,
-        addedBy,
-        addedAt,
-      })),
-    );
-    if (!result.cursor || result.cursor === cursor) break;
-    cursor = result.cursor;
-  }
-  return members;
+  const { items } = await readPages(
+    async (cursor) => {
+      const result = await cgsCall(session, app.certified.group.member.list, {
+        repo: groupDid,
+        limit: 100,
+        cursor,
+      });
+      return {
+        items: result.members.map(({ did, role, addedBy, addedAt }) => ({
+          did,
+          role,
+          addedBy,
+          addedAt,
+        })),
+        cursor: result.cursor,
+      };
+    },
+    { pages: MAX_PAGES },
+  );
+  return items;
 }
 
 /** Cached member list for `groupDid` (without asking CGS), or undefined on miss. */
@@ -287,18 +285,12 @@ export async function setGroupMemberRole(
   );
 }
 
-export type GroupAuditEntry = {
-  id: string;
-  actorDid: string;
-  targetDid?: string;
-  action: string;
-  collection?: string;
-  rkey?: string;
-  result: string;
-  detail?: Record<string, unknown>;
-  createdAt: string;
-};
+export type GroupAuditEntry = app.certified.group.audit.query.AuditEntry;
 
+/**
+ * CGS's answer to ownershipTransfer.status, with plain strings: the settings
+ * page also sets it itself after accepting or cancelling a transfer.
+ */
 export type OwnershipTransferStatus = {
   groupDid: string;
   pending: boolean;
@@ -340,6 +332,7 @@ export async function queryGroupAuditLog(
     limit: options?.limit ?? 50,
     ...(options?.cursor && { cursor: options.cursor }),
   });
+  // Only the fields the page shows: whatever else CGS sends stays on the server.
   return {
     cursor: result.cursor,
     entries: result.entries.map((entry) => ({
@@ -350,7 +343,7 @@ export async function queryGroupAuditLog(
       collection: entry.collection,
       rkey: entry.rkey,
       result: entry.result,
-      detail: entry.detail as Record<string, unknown> | undefined,
+      detail: entry.detail,
       createdAt: entry.createdAt,
     })),
   };

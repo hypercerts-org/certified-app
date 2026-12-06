@@ -10,7 +10,7 @@ import { unstable_rethrow } from "next/navigation";
 import type { ReactNode } from "react";
 import { SignInAgain } from "@/components/sign-out-form";
 import { readOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
-import { editableRepository, type Repository } from "@/lib/hypercerts/writes";
+import { editableRepository, type ReadRepository } from "@/lib/hypercerts/repo-reads";
 import { logError } from "@/lib/log";
 
 /**
@@ -27,7 +27,7 @@ export async function RecordEditor({
   did: string;
   here: string;
   what: string;
-  children: (repository: Repository) => Promise<ReactNode>;
+  children: (repository: ReadRepository) => Promise<ReactNode>;
 }) {
   try {
     const session = await readOAuthSession();

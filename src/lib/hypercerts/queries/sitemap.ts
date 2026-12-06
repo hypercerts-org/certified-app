@@ -4,6 +4,7 @@ import "server-only";
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { logError } from "@/lib/log";
+import { readPages } from "@/lib/read-pages";
 import { actorSegment } from "@/lib/routes";
 import { tags } from "../cache";
 import { rkeyOf } from "../views";
@@ -19,74 +20,67 @@ export type SitemapRecord = {
 const PAGE_LIMIT = 100;
 const MAX_PAGES = 5;
 
-async function paginate<T>(
-  fetchPage: (cursor?: string) => Promise<{ items: T[]; cursor?: string }>,
-  maxPages = MAX_PAGES,
-): Promise<T[]> {
-  const out: T[] = [];
-  let cursor: string | undefined;
-  for (let i = 0; i < maxPages; i++) {
-    const page = await fetchPage(cursor);
-    out.push(...page.items);
-    if (!page.cursor || page.cursor === cursor) break;
-    cursor = page.cursor;
-  }
-  return out;
-}
-
 async function cachedSitemapRecords(): Promise<SitemapRecord[]> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.explore());
 
   const [profilesRes, orgsRes, projectsRes, activitiesRes, badgesRes] = await Promise.allSettled([
-    paginate((cursor) =>
-      api
-        .call(
-          app.certified.actor.listProfiles,
-          { limit: PAGE_LIMIT, sortDirection: "desc", cursor },
-          read(),
-        )
-        .then((r) => ({ items: r.profiles, cursor: r.cursor })),
+    readPages(
+      (cursor) =>
+        api
+          .call(
+            app.certified.actor.listProfiles,
+            { limit: PAGE_LIMIT, sortDirection: "desc", cursor },
+            read(),
+          )
+          .then((r) => ({ items: r.profiles, cursor: r.cursor })),
+      { pages: MAX_PAGES },
     ),
-    paginate((cursor) =>
-      api
-        .call(
-          app.certified.actor.listOrganizations,
-          { limit: PAGE_LIMIT, sortDirection: "desc", cursor },
-          read(),
-        )
-        .then((r) => ({ items: r.actors, cursor: r.cursor })),
+    readPages(
+      (cursor) =>
+        api
+          .call(
+            app.certified.actor.listOrganizations,
+            { limit: PAGE_LIMIT, sortDirection: "desc", cursor },
+            read(),
+          )
+          .then((r) => ({ items: r.actors, cursor: r.cursor })),
+      { pages: MAX_PAGES },
     ),
-    paginate((cursor) =>
-      api
-        .call(
-          org.hypercerts.collection.listCollections,
-          { types: ["project"], limit: PAGE_LIMIT, sortDirection: "desc", cursor },
-          read(),
-        )
-        .then((r) => ({ items: r.collections, cursor: r.cursor })),
+    readPages(
+      (cursor) =>
+        api
+          .call(
+            org.hypercerts.collection.listCollections,
+            { types: ["project"], limit: PAGE_LIMIT, sortDirection: "desc", cursor },
+            read(),
+          )
+          .then((r) => ({ items: r.collections, cursor: r.cursor })),
+      { pages: MAX_PAGES },
     ),
-    paginate((cursor) =>
-      api
-        .call(
-          org.hypercerts.claim.listActivities,
-          { limit: PAGE_LIMIT, sortDirection: "desc", cursor },
-          read(),
-        )
-        .then((r) => ({ items: r.activities, cursor: r.cursor })),
+    readPages(
+      (cursor) =>
+        api
+          .call(
+            org.hypercerts.claim.listActivities,
+            { limit: PAGE_LIMIT, sortDirection: "desc", cursor },
+            read(),
+          )
+          .then((r) => ({ items: r.activities, cursor: r.cursor })),
+      { pages: MAX_PAGES },
     ),
-    paginate(
+    readPages(
       (cursor) =>
         api
           .call(app.certified.badge.listBadgeDefinitions, { limit: PAGE_LIMIT, cursor }, read())
           .then((r) => ({ items: r.badgeDefinitions, cursor: r.cursor })),
-      2,
+      { pages: 2 },
     ),
   ]);
 
-  const settled = <T>(res: PromiseSettledResult<T[]>, label: string): T[] => {
-    if (res.status === "fulfilled") return res.value;
+  const settled = <T>(res: PromiseSettledResult<{ items: T[] }>, label: string): T[] => {
+    if (res.status === "fulfilled") return res.value.items;
     logError(`[sitemap] ${label} failed`, res.reason);
     return [];
   };

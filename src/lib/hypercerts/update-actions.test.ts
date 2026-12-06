@@ -1,48 +1,55 @@
+import { WriteRejectedError } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn(),
   isMember: vi.fn(),
+  canEdit: vi.fn(),
   sdkContext: vi.fn(),
   createAttachment: vi.fn(),
-  uploadBlob: vi.fn(),
-  editableRepository: vi.fn(),
-  updateAttachmentRecord: vi.fn(),
-  deleteAttachmentRecord: vi.fn(),
+  updateAttachment: vi.fn(),
+  deleteAttachment: vi.fn(),
+  readRepositoryFor: vi.fn(),
+  getAttachmentForEditing: vi.fn(),
   attachmentIndexed: vi.fn(),
   getIndexedAttachmentCid: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
 }));
 
+vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ updateTag: mocks.updateTag }));
-vi.mock("@hypercerts-org/sdk/context", () => ({ createAttachment: mocks.createAttachment }));
-vi.mock("@hypercerts-org/sdk/blob", () => ({ uploadBlob: mocks.uploadBlob }));
+vi.mock("@hypercerts-org/sdk/context", () => ({
+  createAttachment: mocks.createAttachment,
+  updateAttachment: mocks.updateAttachment,
+  deleteAttachment: mocks.deleteAttachment,
+}));
 vi.mock("@/lib/auth/dal", () => ({ getOAuthSession: mocks.getOAuthSession }));
-vi.mock("@/lib/cgs", () => ({ isMember: mocks.isMember }));
+vi.mock("@/lib/cgs", () => ({ isMember: mocks.isMember, canEdit: mocks.canEdit }));
 vi.mock("@/lib/hypercerts/queries", () => ({
   attachmentIndexed: mocks.attachmentIndexed,
   getIndexedAttachmentCid: mocks.getIndexedAttachmentCid,
 }));
-vi.mock("@/lib/hypercerts/sdk", () => ({
-  sdkContext: mocks.sdkContext,
-  writeTo: (session: { did: string }, repo: string) =>
-    repo === session.did ? undefined : { repo },
-  writeFailure: () => "unknown",
-}));
-vi.mock("@/lib/hypercerts/writes", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/hypercerts/writes")>();
+vi.mock("@/lib/hypercerts/sdk", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/hypercerts/sdk")>();
   return {
-    WriteError: actual.WriteError,
-    editableRepository: mocks.editableRepository,
-    updateAttachmentRecord: mocks.updateAttachmentRecord,
-    deleteAttachmentRecord: mocks.deleteAttachmentRecord,
+    ...actual,
+    sdkContext: mocks.sdkContext,
+    writeTo: (session: { did: string }, repo: string) =>
+      repo === session.did ? undefined : { repo },
+  };
+});
+vi.mock("@/lib/hypercerts/repo-reads", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/hypercerts/repo-reads")>();
+  return {
+    ...actual,
+    readRepositoryFor: mocks.readRepositoryFor,
+    getAttachmentForEditing: mocks.getAttachmentForEditing,
   };
 });
 vi.mock("@/lib/hypercerts/index-wait", () => ({ waitForIndex: mocks.waitForIndex }));
 
-import { WriteError } from "@/lib/hypercerts/writes";
-import { deleteUpdate, publishUpdate, saveUpdate } from "./update-actions";
+import { deleteUpdate, loadUpdateForEditing, publishUpdate, saveUpdate } from "./update-actions";
 
 const USER = "did:plc:user11111111111111111111";
 const ORG = "did:plc:org222222222222222222222";
@@ -65,8 +72,12 @@ describe("update-actions", () => {
     vi.clearAllMocks();
     mocks.getOAuthSession.mockResolvedValue({ did: USER });
     mocks.isMember.mockResolvedValue(true);
+    mocks.canEdit.mockResolvedValue(true);
     mocks.sdkContext.mockResolvedValue({});
-    mocks.editableRepository.mockResolvedValue({ did: USER });
+    mocks.readRepositoryFor.mockResolvedValue({
+      did: USER,
+      getRecord: vi.fn(async () => ({ cid: "bafy1", value: { content: [] } })),
+    });
     mocks.waitForIndex.mockResolvedValue(true);
   });
 
@@ -114,8 +125,8 @@ describe("update-actions", () => {
   });
 
   it("reports compare-and-swap conflict on saveUpdate", async () => {
-    mocks.updateAttachmentRecord.mockRejectedValue(
-      new WriteError("conflict", "The record changed since it was read"),
+    mocks.updateAttachment.mockRejectedValue(
+      new WriteRejectedError("stale", [], { status: 400, code: "InvalidSwap" }),
     );
     const fd = new FormData();
     fd.set("repo", USER);
@@ -132,11 +143,23 @@ describe("update-actions", () => {
     expect(res).toMatchObject({ ok: false, reason: "conflict" });
   });
 
-  it("deletes an update and expires cache tags", async () => {
-    mocks.deleteAttachmentRecord.mockResolvedValue(undefined);
+  it("loads an update for editing only when the caller may edit the account", async () => {
+    mocks.canEdit.mockResolvedValue(false);
+    const res = await loadUpdateForEditing({ repo: ORG, rkey: "3k2u" });
+    expect(res).toMatchObject({ ok: false, reason: "forbidden" });
+    expect(mocks.readRepositoryFor).not.toHaveBeenCalled();
+    expect(mocks.getAttachmentForEditing).not.toHaveBeenCalled();
+  });
+
+  it("deletes an update via SDK deleteAttachment and expires cache tags", async () => {
+    mocks.deleteAttachment.mockResolvedValue(undefined);
     const res = await deleteUpdate({ repo: USER, rkey: "3k2u", subjectUri: SUBJECT });
     expect(res).toEqual({ ok: true, indexed: true });
-    expect(mocks.deleteAttachmentRecord).toHaveBeenCalledWith({ did: USER }, "3k2u");
+    expect(mocks.deleteAttachment).toHaveBeenCalledWith(
+      {},
+      { attachment: { uri: UPDATE_URI } },
+      undefined,
+    );
     expect(mocks.updateTag).toHaveBeenCalledWith(`context:${SUBJECT}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`project:${SUBJECT}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`feed:${USER}`);

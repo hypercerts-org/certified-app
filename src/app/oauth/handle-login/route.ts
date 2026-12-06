@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { connection, type NextRequest, NextResponse } from "next/server";
 import { pendingReturnTo } from "@/lib/auth/sign-in-state";
 import { signInErrorHref, signInUrl } from "@/lib/auth/start-sign-in";
+import { normalizeHandle } from "@/lib/validate";
 
 // Certified's sign-in page hands a sign-in over here when someone chooses
 // "Sign in with Atmosphere" and types a handle on another server (named in the
@@ -16,7 +17,7 @@ import { signInErrorHref, signInUrl } from "@/lib/auth/start-sign-in";
 // site, starts the sign-in.
 
 function handleOf(value: unknown): string | null {
-  const handle = typeof value === "string" ? value.trim().replace(/^@/, "").toLowerCase() : "";
+  const handle = typeof value === "string" ? normalizeHandle(value) : "";
   return l.isHandleString(handle) ? handle : null;
 }
 

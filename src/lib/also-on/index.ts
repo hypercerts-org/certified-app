@@ -1,10 +1,9 @@
 import "server-only";
 
 import { cacheLife } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
 import { getIssuerBadgesForSubject } from "@/lib/hypercerts/queries";
 import { didOf, rkeyOf } from "@/lib/hypercerts/views";
-import { logError } from "@/lib/log";
+import { softFail } from "@/lib/soft-fail";
 import gainforestIcon from "./icons/gainforest.png";
 import goodmarketIcon from "./icons/goodmarket.png";
 import maearthIcon from "./icons/maearth.png";
@@ -118,13 +117,7 @@ async function gainforestPages(): Promise<{ projects: string[]; accounts: string
 
 /** A source's link, or none when it has none or can't be read now (logged). */
 async function source(name: string, read: () => Promise<AlsoOnLink | null>) {
-  try {
-    return await read();
-  } catch (err) {
-    unstable_rethrow(err);
-    logError(`[also-on] ${name} unavailable`, err);
-    return null;
-  }
+  return read().catch(softFail(null, `[also-on] ${name} unavailable`));
 }
 
 async function forProject(uri: string): Promise<(AlsoOnLink | null)[]> {

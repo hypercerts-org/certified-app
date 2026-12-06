@@ -74,3 +74,14 @@ export function storeKey(key: string): string {
   const namespace = mode.kind === "web" ? new URL(mode.publicUrl).host : "loopback";
   return `${namespace}:${key}`;
 }
+
+/**
+ * Counts one more request against `name` in the current fixed window of
+ * `seconds`, and returns the count so far in that window. Each caller sets
+ * its own limit and decides what a Valkey failure means.
+ */
+export async function countInWindow(name: string, seconds: number): Promise<number> {
+  const key = storeKey(`ratelimit:${name}:${Math.floor(Date.now() / (seconds * 1_000))}`);
+  const [count] = await store((r) => r.multi().incr(key).expire(key, seconds).exec());
+  return Number(count);
+}

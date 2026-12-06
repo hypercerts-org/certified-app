@@ -1,22 +1,23 @@
 "use server";
 
-// Publishing a new project (an org.hypercerts.collection of type "project"),
-// to the user's own repository or (through CGS) an organization's they belong
-// to, with the Hypercerts SDK. The form checks the same rules as it goes
-// (components/project-form); they are checked again here, as the arguments
-// come from the browser.
+// Publishing, editing, and deleting projects (`org.hypercerts.collection` with
+// `type: "project"`), to the user's own repository or (through CGS) an
+// organization's they belong to, with the Hypercerts SDK.
 
-import { jsonToLex, type LexMap, type l, lexToJson } from "@atproto/lex";
+import { jsonToLex, lexToJson } from "@atproto/lex";
+import { org } from "@hypercerts-org/lexicon";
 import { uploadBlob } from "@hypercerts-org/sdk/blob";
-import { createLocation } from "@hypercerts-org/sdk/location";
-import { createProject, type LeafletDocument } from "@hypercerts-org/sdk/project";
-import { updateTag } from "next/cache";
+import {
+  createProject,
+  deleteProject as sdkDeleteProject,
+  type LeafletDocument,
+  updateProject as sdkUpdateProject,
+} from "@hypercerts-org/sdk/project";
 import { checkField as checkActivityField } from "@/lib/activity-rules";
-import { getOAuthSession } from "@/lib/auth/dal";
-import { isMember } from "@/lib/cgs";
 import { titleProblem } from "@/lib/form-rules";
+import { isText } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
-import { waitForIndex } from "@/lib/hypercerts/index-wait";
+import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import {
   clearPendingProject,
   clearPendingProjectEdit,
@@ -25,20 +26,21 @@ import {
   recordPendingProjectEdit,
 } from "@/lib/hypercerts/pending-writes";
 import { getIndexedProjectCid, projectIndexed } from "@/lib/hypercerts/queries";
-import { sdkContext, type WriteFailure, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
-import { formatDate, rkeyOf } from "@/lib/hypercerts/views";
 import {
-  deleteProjectRecord,
-  editableRepository,
-  resolvePublicRecordRef,
-  updateProjectRecord,
-  WriteError,
-} from "@/lib/hypercerts/writes";
+  editFailureReason,
+  isNotFound,
+  sdkContext,
+  writeFailure,
+  writeTo,
+} from "@/lib/hypercerts/sdk";
+import { formatDate, rkeyOf } from "@/lib/hypercerts/views";
+import { authorizeWrite } from "@/lib/hypercerts/write-access";
+import { recordMessages } from "@/lib/hypercerts/write-messages";
 import { type ImageChoice, imageProblem, isImageChoice, isKept } from "@/lib/image-choice";
-import { detectImageMime } from "@/lib/image-mime";
+import { sniffImage } from "@/lib/image-mime";
 import { asLinearDocument, isEmptyLinearDocument } from "@/lib/leaflet/guards";
 import type { LeafletBlobRef } from "@/lib/leaflet/types";
-import { type LocationChoice, locationProblem, newLocationRecord } from "@/lib/location-choice";
+import { type LocationChoice, locationProblem, locationRef } from "@/lib/location-choice";
 import {
   avatarLimits,
   bannerLimits,
@@ -48,6 +50,10 @@ import {
 import { richTextOf } from "@/lib/rich-text";
 import { projectHref, workspaceHref } from "@/lib/routes";
 import { isAtUri, isDid, isRkey } from "@/lib/validate";
+
+const COLLECTION = org.hypercerts.collection.$type;
+const MAX_LEAFLET_DOC_BYTES = 250_000;
+const encoder = new TextEncoder();
 
 /** A new activity created inline alongside a new project. */
 export type NewProjectActivity = {
@@ -88,42 +94,17 @@ export type DeleteProjectResult =
   | { ok: true; href: string; indexed: boolean }
   | { ok: false; message: string };
 
-const MESSAGES: Record<WriteFailure | "signed-out", string> = {
-  "signed-out": "Your session has ended. Sign in again to publish.",
-  forbidden: "You can't publish for this account. Check that you're still a member.",
-  invalid: "The project couldn't be published as entered.",
-  unknown:
-    "We couldn't confirm whether the project was published. Check your workspace before trying again.",
-  unavailable:
-    "The project couldn't be published right now. Your draft is still here; please try again.",
-};
-
-const EDIT_MESSAGES: Record<WriteFailure | "signed-out" | "conflict", string> = {
-  "signed-out": "Your session has ended. Sign in again to save changes.",
-  conflict: "This project was changed somewhere else. Reload to see the latest version.",
-  forbidden: "Only the account itself and a group's admins and owners can edit this project.",
-  invalid: "The changes couldn't be saved as entered.",
-  unknown:
-    "We couldn't confirm whether your changes were saved. Reload the project before trying again.",
-  unavailable: "Couldn't save right now. Your changes are still here; please try again.",
-};
-
-const DELETE_MESSAGES: Record<WriteFailure | "signed-out" | "conflict", string> = {
-  "signed-out": "Your session has ended. Sign in again to delete this project.",
-  conflict: "This project changed while deleting. Reload and try again.",
-  forbidden: "Only the account itself and a group's admins and owners can delete this project.",
-  invalid: "This project couldn't be deleted.",
-  unknown: "We couldn't confirm whether the project was deleted. Reload to check.",
-  unavailable: "Couldn't delete the project right now. Please try again.",
-};
+const {
+  publish: MESSAGES,
+  edit: EDIT_MESSAGES,
+  delete: DELETE_MESSAGES,
+} = recordMessages("project");
 
 const fail = (reason: keyof typeof MESSAGES, fields?: Record<string, string>) => ({
   ok: false as const,
   message: MESSAGES[reason],
   fields,
 });
-
-const isText = (value: unknown): value is string => typeof value === "string";
 
 function isNewProjectActivity(value: unknown): value is NewProjectActivity {
   const row = value as NewProjectActivity | null;
@@ -150,9 +131,6 @@ function wellFormed(draft: unknown): draft is ProjectDraft {
     (d.location === null || typeof d.location === "object")
   );
 }
-
-const MAX_LEAFLET_DOC_BYTES = 250_000;
-const encoder = new TextEncoder();
 
 /** What is wrong with the draft, by field, before anything is written. */
 function problems(
@@ -219,9 +197,15 @@ export async function publishProject(
   if (Object.keys(fields).length > 0) return fail("invalid", fields);
 
   try {
-    const session = await getOAuthSession();
-    if (!session) return fail("signed-out");
-    if (!(await isMember(session, repo))) return fail("forbidden");
+    const access = await authorizeWrite(repo, "member");
+    if (!access.ok) return fail(access.reason);
+    const { session } = access;
+
+    // The browser names the file's type; its bytes decide what is stored.
+    const avatar = draft.avatar instanceof Blob ? await sniffImage(draft.avatar) : undefined;
+    if (avatar === null) return fail("invalid", { avatar: "Use a JPEG, PNG or WebP image." });
+    const banner = draft.banner instanceof Blob ? await sniffImage(draft.banner) : undefined;
+    if (banner === null) return fail("invalid", { banner: "Use a JPEG, PNG or WebP image." });
 
     const text = (value: string) => value.trim() || undefined;
     const descriptionInput: string | LeafletDocument | undefined =
@@ -241,55 +225,34 @@ export async function publishProject(
         },
       })),
     ];
-    let avatarBlob: Blob | undefined;
-    if (draft.avatar instanceof Blob) {
-      const bytes = new Uint8Array(await draft.avatar.arrayBuffer());
-      const mimeType = detectImageMime(bytes);
-      if (!mimeType) {
-        return fail("invalid", { avatar: "Use a JPEG, PNG or WebP image." });
-      }
-      avatarBlob = new Blob([bytes], { type: mimeType });
-    }
-    let bannerBlob: Blob | undefined;
-    if (draft.banner instanceof Blob) {
-      const bytes = new Uint8Array(await draft.banner.arrayBuffer());
-      const mimeType = detectImageMime(bytes);
-      if (!mimeType) {
-        return fail("invalid", { banner: "Use a JPEG, PNG or WebP image." });
-      }
-      bannerBlob = new Blob([bytes], { type: mimeType });
-    }
-
     const created = await createProject(
       await sdkContext(session),
       {
         title: draft.title.trim(),
         shortDescription: text(draft.shortDescription),
         description: descriptionInput,
-        avatar: avatarBlob,
-        banner: bannerBlob,
+        avatar,
+        banner,
         activities: activityEntries,
-        location: !draft.location
-          ? undefined
-          : draft.location.kind === "saved"
-            ? { uri: draft.location.uri }
-            : newLocationRecord(draft.location),
+        location: draft.location ? locationRef(draft.location) : undefined,
       },
       writeTo(session, repo),
     );
 
-    const indexed = await waitForIndex(() => projectIndexed(created.uri), 8_000);
-    const [, , , , rkey] = created.uri.split("/");
-    if (indexed) {
-      // The account's projects and activities (a default activity may be new),
-      // the project page itself, its profile feed, and Explore's lists.
-      updateTag(tags.project(created.uri));
-      updateTag(tags.projects(repo));
-      updateTag(tags.activities(repo));
-      updateTag(tags.feed(repo));
-      updateTag(tags.explore());
-      if (draft.location?.kind === "new") updateTag(tags.locations(repo));
-    } else {
+    const rkey = rkeyOf(created.uri);
+    const indexed = await waitAndExpire(
+      () => projectIndexed(created.uri),
+      [
+        tags.project(created.uri),
+        tags.projects(repo),
+        tags.activities(repo),
+        tags.feed(repo),
+        tags.explore(),
+        ...(draft.location?.kind === "new" ? [tags.locations(repo)] : []),
+      ],
+      8_000,
+    );
+    if (!indexed) {
       const nowIso = new Date().toISOString();
       await recordPendingProject(repo, {
         uri: created.uri,
@@ -323,20 +286,10 @@ export async function publishProject(
   }
 }
 
-function editFailure(err: unknown): PublishProjectResult {
-  if (err instanceof WriteError) {
-    return {
-      ok: false,
-      message: err.reason === "invalid" ? err.message : EDIT_MESSAGES[err.reason],
-    };
-  }
-  return { ok: false, message: EDIT_MESSAGES[writeFailure(err, "update project")] };
-}
-
 /**
- * Updates an existing project (`org.hypercerts.collection`) of account `repo`
- * with compare-and-swap on `expectedCid`, preserving untouched fields,
- * non-activity items, and existing weights. Never retried automatically.
+ * Updates an existing project (`org.hypercerts.collection` with `type: "project"`)
+ * of account `repo` with compare-and-swap on `expectedCid`, preserving untouched
+ * fields, non-activity items, and existing weights. Never retried automatically.
  */
 export async function updateProject(
   repo: string,
@@ -362,124 +315,81 @@ export async function updateProject(
     return { ok: false, message: EDIT_MESSAGES.invalid, fields };
   }
 
+  const savedLocationUri = draft.location?.kind === "saved" ? draft.location.uri : null;
+  const uniqueActivityUris = [...new Set(draft.activities)];
+  const uri = `at://${repo}/${COLLECTION}/${rkey}`;
   try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, message: EDIT_MESSAGES["signed-out"] };
-    const repository = await editableRepository(session, repo as l.DidString);
-    if (!repository) return { ok: false, message: EDIT_MESSAGES.forbidden };
+    const access = await authorizeWrite(repo, "editor");
+    if (!access.ok) return { ok: false, message: EDIT_MESSAGES[access.reason] };
+    const { session } = access;
 
-    let context: Awaited<ReturnType<typeof sdkContext>> | null = null;
-    const getContext = async () => (context ??= await sdkContext(session));
-    const target = writeTo(session, repo);
-
-    let avatarPatch: Awaited<ReturnType<typeof uploadBlob>> | null | undefined;
+    let avatarPatch: Blob | null | undefined;
     if (draft.avatar === null) {
       avatarPatch = null;
     } else if (draft.avatar !== undefined && !isKept(draft.avatar)) {
-      const bytes = new Uint8Array(await draft.avatar.arrayBuffer());
-      const mimeType = detectImageMime(bytes);
-      if (!mimeType) {
+      const sniffed = await sniffImage(draft.avatar);
+      if (!sniffed) {
         return {
           ok: false,
           message: EDIT_MESSAGES.invalid,
           fields: { avatar: "Use a JPEG, PNG or WebP image." },
         };
       }
-      avatarPatch = await uploadBlob(await getContext(), bytes, { mimeType, ...target });
+      avatarPatch = sniffed;
     }
 
-    let bannerPatch: Awaited<ReturnType<typeof uploadBlob>> | null | undefined;
+    let bannerPatch: Blob | null | undefined;
     if (draft.banner === null) {
       bannerPatch = null;
     } else if (!isKept(draft.banner)) {
-      const bytes = new Uint8Array(await draft.banner.arrayBuffer());
-      const mimeType = detectImageMime(bytes);
-      if (!mimeType) {
+      const sniffed = await sniffImage(draft.banner);
+      if (!sniffed) {
         return {
           ok: false,
           message: EDIT_MESSAGES.invalid,
           fields: { banner: "Use a JPEG, PNG or WebP image." },
         };
       }
-      bannerPatch = await uploadBlob(await getContext(), bytes, { mimeType, ...target });
+      bannerPatch = sniffed;
     }
 
-    let locationPatch: { uri: string; cid: string } | null = null;
-    let createdNewLocation = false;
-    if (draft.location) {
-      if (draft.location.kind === "saved") {
-        const ref = await resolvePublicRecordRef(draft.location.uri);
-        if (!ref) {
-          return {
-            ok: false,
-            message: EDIT_MESSAGES.invalid,
-            fields: { location: "That saved location could not be found. Pick another location." },
-          };
-        }
-        locationPatch = ref;
-      } else {
-        const createdLoc = await createLocation(
-          await getContext(),
-          newLocationRecord(draft.location),
-          target,
-        );
-        locationPatch = { uri: createdLoc.uri, cid: createdLoc.cid };
-        createdNewLocation = true;
-      }
-    }
-
-    const uniqueActivityUris = [...new Set(draft.activities)];
-    const resolvedActivities = await Promise.all(
-      uniqueActivityUris.map(async (uri) => {
-        const actRkey = rkeyOf(uri);
-        if (!isRkey(actRkey)) return null;
-        const found = await repository.getRecord(
-          "org.hypercerts.claim.activity" as l.NsidString,
-          actRkey,
-        );
-        return found ? { uri, cid: found.cid } : null;
-      }),
-    );
-    if (resolvedActivities.some((ref) => ref === null)) {
-      return {
-        ok: false,
-        message: EDIT_MESSAGES.invalid,
-        fields: {
-          activities: "One or more chosen activities could not be found. Reload and try again.",
-        },
-      };
-    }
-
-    const descriptionPatch: string | LexMap | null | undefined = keptDescription
+    const descriptionPatch: string | LeafletDocument | null | undefined = keptDescription
       ? undefined
       : typeof draft.description === "string"
-        ? draft.description
+        ? draft.description.trim() || null
         : isEmptyLinearDocument(draft.description)
           ? null
           : (jsonToLex(
               asLinearDocument(draft.description) as unknown as Parameters<typeof jsonToLex>[0],
-            ) as LexMap);
+            ) as unknown as LeafletDocument);
 
-    const stored = await updateProjectRecord(repository, rkey, expectedCid, {
-      title: draft.title,
-      shortDescription: draft.shortDescription,
-      ...(descriptionPatch !== undefined ? { description: descriptionPatch } : {}),
-      ...(avatarPatch !== undefined ? { avatar: avatarPatch } : {}),
-      banner: bannerPatch,
-      activities: resolvedActivities as { uri: string; cid: string }[],
-      location: locationPatch,
-    });
+    const stored = await sdkUpdateProject(
+      await sdkContext(session),
+      {
+        project: { uri, cid: expectedCid },
+        title: draft.title.trim(),
+        shortDescription: draft.shortDescription.trim() || null,
+        ...(descriptionPatch !== undefined ? { description: descriptionPatch } : {}),
+        ...(avatarPatch !== undefined ? { avatar: avatarPatch } : {}),
+        ...(bannerPatch !== undefined ? { banner: bannerPatch } : {}),
+        location: draft.location ? locationRef(draft.location) : null,
+        activities: uniqueActivityUris.map((activityUri) => ({ activity: { uri: activityUri } })),
+      },
+      writeTo(session, repo),
+    );
 
-    const indexed = await waitForIndex(
+    const indexed = await waitAndExpire(
       async () => (await getIndexedProjectCid(stored.uri)) === stored.cid,
+      [
+        tags.projects(repo),
+        tags.project(stored.uri),
+        tags.feed(repo),
+        tags.explore(),
+        ...(draft.location?.kind === "new" ? [tags.locations(repo)] : []),
+      ],
     );
     if (indexed) {
       await clearPendingProjectEdit(stored.uri);
-      updateTag(tags.projects(repo));
-      updateTag(tags.project(stored.uri));
-      updateTag(tags.feed(repo));
-      updateTag(tags.explore());
-      if (createdNewLocation) updateTag(tags.locations(repo));
     } else {
       await recordPendingProjectEdit(stored.uri, {
         title: draft.title.trim() || "Untitled project",
@@ -491,13 +401,32 @@ export async function updateProject(
     }
     return { ok: true, href: projectHref({ authorDid: repo, rkey }), indexed };
   } catch (err) {
-    return editFailure(err);
+    if (isNotFound(err, uri)) {
+      return { ok: false, message: "This project no longer exists." };
+    }
+    if (savedLocationUri && isNotFound(err, savedLocationUri)) {
+      return {
+        ok: false,
+        message: EDIT_MESSAGES.invalid,
+        fields: { location: "That saved location could not be found. Pick another location." },
+      };
+    }
+    if (uniqueActivityUris.some((activityUri) => isNotFound(err, activityUri))) {
+      return {
+        ok: false,
+        message: EDIT_MESSAGES.invalid,
+        fields: {
+          activities: "One or more chosen activities could not be found. Reload and try again.",
+        },
+      };
+    }
+    return { ok: false, message: EDIT_MESSAGES[editFailureReason(err, "update project")] };
   }
 }
 
 /**
  * Uploads an inline image blob (max 1 MB) for a Leaflet linearDocument block
- * inside a project description. Authenticates and verifies repo membership first.
+ * inside a project or update description. Authenticates and verifies repo membership first.
  */
 export async function uploadProjectDocumentImage(
   repo: string,
@@ -511,16 +440,16 @@ export async function uploadProjectDocumentImage(
     return { ok: false, message: "Embedded images must be 1 MB or smaller." };
   }
   try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, message: MESSAGES["signed-out"] };
-    if (!(await isMember(session, repo))) return { ok: false, message: MESSAGES.forbidden };
+    const access = await authorizeWrite(repo, "member");
+    if (!access.ok) return { ok: false, message: MESSAGES[access.reason] };
+    const { session } = access;
 
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const mimeType = detectImageMime(bytes);
-    if (!mimeType) return { ok: false, message: "Use a JPEG, PNG, or WebP image." };
+    const sniffed = await sniffImage(file);
+    if (!sniffed) return { ok: false, message: "Use a JPEG, PNG, or WebP image." };
 
+    const bytes = new Uint8Array(await sniffed.arrayBuffer());
     const uploaded = await uploadBlob(await sdkContext(session), bytes, {
-      mimeType,
+      mimeType: sniffed.type,
       ...writeTo(session, repo),
     });
     return { ok: true, blob: lexToJson(uploaded) as unknown as LeafletBlobRef };
@@ -529,42 +458,38 @@ export async function uploadProjectDocumentImage(
   }
 }
 
-/** Deletes a project (`org.hypercerts.collection`) from account `repo`. */
+/** Deletes a project (`org.hypercerts.collection` with `type: "project"`) from account `repo`. */
 export async function deleteProject(repo: string, rkey: string): Promise<DeleteProjectResult> {
   if (!isText(repo) || !isDid(repo) || !isText(rkey) || !isRkey(rkey)) {
     return { ok: false, message: DELETE_MESSAGES.invalid };
   }
 
   try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, message: DELETE_MESSAGES["signed-out"] };
-    const repository = await editableRepository(session, repo as l.DidString);
-    if (!repository) return { ok: false, message: DELETE_MESSAGES.forbidden };
+    const access = await authorizeWrite(repo, "editor");
+    if (!access.ok) return { ok: false, message: DELETE_MESSAGES[access.reason] };
+    const { session } = access;
 
-    const uri = `at://${repo}/org.hypercerts.collection/${rkey}`;
-    await deleteProjectRecord(repository, rkey);
-    const indexed = await waitForIndex(async () => !(await projectIndexed(uri)));
-
+    const uri = `at://${repo}/${COLLECTION}/${rkey}`;
+    await sdkDeleteProject(await sdkContext(session), { project: { uri } }, writeTo(session, repo));
+    const indexed = await waitAndExpire(
+      async () => !(await projectIndexed(uri)),
+      [
+        tags.projects(repo),
+        tags.project(uri),
+        tags.feed(repo),
+        tags.explore(),
+        tags.context(uri),
+        tags.likes(uri),
+        tags.reposts(uri),
+      ],
+    );
     if (indexed) {
       await Promise.all([clearPendingProject(repo, uri), clearPendingProjectEdit(uri)]);
-      updateTag(tags.projects(repo));
-      updateTag(tags.project(uri));
-      updateTag(tags.feed(repo));
-      updateTag(tags.explore());
-      updateTag(tags.context(uri));
-      updateTag(tags.likes(uri));
-      updateTag(tags.reposts(uri));
     } else {
       await recordPendingProjectDelete(repo, uri);
     }
     return { ok: true, href: `${workspaceHref(repo)}/projects`, indexed };
   } catch (err) {
-    if (err instanceof WriteError) {
-      return {
-        ok: false,
-        message: err.reason === "invalid" ? err.message : DELETE_MESSAGES[err.reason],
-      };
-    }
-    return { ok: false, message: DELETE_MESSAGES[writeFailure(err, "delete project")] };
+    return { ok: false, message: DELETE_MESSAGES[editFailureReason(err, "delete project")] };
   }
 }

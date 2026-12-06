@@ -5,13 +5,18 @@
 // written with @hypercerts-org/sdk/badge (personal PDS, or CGS for an
 // organization). Each waits briefly for the index, then expires affected tags.
 
+import { l } from "@atproto/lex";
 import { awardBadge, createBadgeDefinition, respondToBadgeAward } from "@hypercerts-org/sdk/badge";
-import { updateTag } from "next/cache";
-import { getOAuthSession } from "@/lib/auth/dal";
-import { isMember } from "@/lib/cgs";
 import { stringFieldValidator } from "@/lib/form-rules";
+import { atUri, parseInput, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
-import { waitForIndex } from "@/lib/hypercerts/index-wait";
+import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
+import {
+  clearPendingBadgeResponse,
+  recordPendingBadgeAward,
+  recordPendingBadgeDef,
+  recordPendingBadgeResponse,
+} from "@/lib/hypercerts/pending-writes";
 import {
   badgeAwardIndexed,
   badgeDefinitionIndexed,
@@ -19,16 +24,11 @@ import {
   getBadge,
   getIndexedBadgeAwardResponse,
 } from "@/lib/hypercerts/queries";
-import {
-  clearPendingBadgeResponse,
-  recordPendingBadgeAward,
-  recordPendingBadgeDef,
-  recordPendingBadgeResponse,
-} from "@/lib/hypercerts/pending-writes";
 import { resolveAccountDid, resolveAwardSubject } from "@/lib/hypercerts/resolve-target";
 import { sdkContext, type WriteFailure, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import { collectionOf, didOf, formatDate, rkeyOf } from "@/lib/hypercerts/views";
-import { detectImageMime } from "@/lib/image-mime";
+import { authorizeWrite } from "@/lib/hypercerts/write-access";
+import { sniffImage } from "@/lib/image-mime";
 import { badgeHref, subjectHref } from "@/lib/routes";
 import { normalizeUrl } from "@/lib/safe-url";
 import { isAtUri, isDid } from "@/lib/validate";
@@ -54,6 +54,9 @@ export type AwardBadgeActionResult =
 type BatchAwardBadgeResult =
   | { ok: true; count: number; uris: string[]; indexed: boolean }
   | (BadgeActionFailure & { unresolved?: string[] });
+
+const RESPOND_INPUT = l.object({ awardUri: atUri, response: l.enum(["accepted", "rejected"]) });
+const AWARD_INPUT = l.object({ definitionUri: atUri, subject: text });
 
 const ALLOWED_ICON_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const MAX_ICON_BYTES = 1_048_576; // 1 MiB, per app.certified.badge.definition lexicon
@@ -110,44 +113,43 @@ export async function respondToBadge(
     response: "accepted" | "rejected";
   },
 ): Promise<RespondBadgeResult> {
+  const checked = parseInput(RESPOND_INPUT, input);
   if (
     typeof repo !== "string" ||
     !isDid(repo) ||
-    typeof input?.awardUri !== "string" ||
-    !isAtUri(input.awardUri) ||
-    collectionOf(input.awardUri) !== "app.certified.badge.award" ||
-    (input.response !== "accepted" && input.response !== "rejected")
+    !checked ||
+    collectionOf(checked.awardUri) !== "app.certified.badge.award"
   ) {
     return fail("respond", "invalid");
   }
+  const { awardUri, response } = checked;
 
   try {
-    const session = await getOAuthSession();
-    if (!session) return fail("respond", "signed-out");
-    if (!(await isMember(session, repo))) return fail("respond", "forbidden");
+    const access = await authorizeWrite(repo, "member");
+    if (!access.ok) return fail("respond", access.reason);
+    const { session } = access;
 
     await respondToBadgeAward(
       await sdkContext(session),
-      { award: { uri: input.awardUri }, response: input.response },
+      { award: { uri: awardUri }, response },
       writeTo(session, repo),
     );
-    const indexed = await waitForIndex(
-      async () => (await getIndexedBadgeAwardResponse(input.awardUri)) === input.response,
+    const expired = [tags.badges(repo), tags.endorsements(repo), tags.feed(repo)];
+    if (input.badgeUri && isAtUri(input.badgeUri)) {
+      expired.push(tags.badge(input.badgeUri));
+      const owner = didOf(input.badgeUri);
+      if (owner && owner !== repo) expired.push(tags.badges(owner));
+    }
+    const indexed = await waitAndExpire(
+      async () => (await getIndexedBadgeAwardResponse(awardUri)) === response,
+      expired,
     );
     if (indexed) {
-      await clearPendingBadgeResponse(repo, input.awardUri);
-      updateTag(tags.badges(repo));
-      updateTag(tags.endorsements(repo));
-      updateTag(tags.feed(repo));
-      if (input.badgeUri && isAtUri(input.badgeUri)) {
-        updateTag(tags.badge(input.badgeUri));
-        const owner = didOf(input.badgeUri);
-        if (owner && owner !== repo) updateTag(tags.badges(owner));
-      }
+      await clearPendingBadgeResponse(repo, awardUri);
     } else {
-      await recordPendingBadgeResponse(repo, input.awardUri, input.response);
+      await recordPendingBadgeResponse(repo, awardUri, response);
     }
-    return { ok: true, response: input.response, indexed };
+    return { ok: true, response, indexed };
   } catch (err) {
     return fail("respond", writeFailure(err, "respond to badge"));
   }
@@ -217,18 +219,17 @@ export async function createBadge(repo: string, formData: FormData): Promise<Cre
   }
 
   try {
-    const session = await getOAuthSession();
-    if (!session) return fail("create", "signed-out");
-    if (!(await isMember(session, repo))) return fail("create", "forbidden");
+    const access = await authorizeWrite(repo, "member");
+    if (!access.ok) return fail("create", access.reason);
+    const { session } = access;
 
     let icon: Blob | undefined;
     if (iconEntry instanceof File && iconEntry.size > 0) {
-      const bytes = new Uint8Array(await iconEntry.arrayBuffer());
-      const detected = detectImageMime(bytes);
-      if (!detected) {
+      const sniffed = await sniffImage(iconEntry);
+      if (!sniffed) {
         return fail("create", "invalid", "Icon must be a valid PNG, JPEG, or WebP image.");
       }
-      icon = new Blob([bytes], { type: detected });
+      icon = sniffed;
     }
 
     let allowedIssuers: string[] | undefined;
@@ -268,12 +269,12 @@ export async function createBadge(repo: string, formData: FormData): Promise<Cre
       },
       writeTo(session, repo),
     );
-    const indexed = await waitForIndex(() => badgeDefinitionIndexed(created.uri));
+    const indexed = await waitAndExpire(
+      () => badgeDefinitionIndexed(created.uri),
+      [tags.badges(repo), tags.feed(repo)],
+    );
     const rkey = rkeyOf(created.uri);
-    if (indexed) {
-      updateTag(tags.badges(repo));
-      updateTag(tags.feed(repo));
-    } else {
+    if (!indexed) {
       const formattedType = badgeType.charAt(0).toUpperCase() + badgeType.slice(1);
       const issuerCards = await getActorCards([repo]).catch(() => []);
       const issuer = issuerCards[0] ?? {
@@ -319,19 +320,19 @@ export async function awardBadgeToSubject(
     validUntil?: string;
   },
 ): Promise<AwardBadgeActionResult> {
+  const checked = parseInput(AWARD_INPUT, input);
   if (
     typeof repo !== "string" ||
     !isDid(repo) ||
-    typeof input?.definitionUri !== "string" ||
-    !isAtUri(input.definitionUri) ||
-    collectionOf(input.definitionUri) !== "app.certified.badge.definition" ||
-    typeof input.subject !== "string" ||
+    !checked ||
+    collectionOf(checked.definitionUri) !== "app.certified.badge.definition" ||
     (input.note !== undefined && typeof input.note !== "string") ||
     (input.url !== undefined && typeof input.url !== "string") ||
     (input.validUntil !== undefined && typeof input.validUntil !== "string")
   ) {
     return fail("award", "invalid");
   }
+  const { definitionUri } = checked;
 
   const note = (input.note ?? "").trim();
   if (note.length > 500) return fail("award", "invalid", "Note must be 500 characters or fewer.");
@@ -350,23 +351,23 @@ export async function awardBadgeToSubject(
   const validUntil = rawUntil ? `${rawUntil}T23:59:59Z` : undefined;
 
   try {
-    const session = await getOAuthSession();
-    if (!session) return fail("award", "signed-out");
-    if (!(await isMember(session, repo))) return fail("award", "forbidden");
+    const access = await authorizeWrite(repo, "member");
+    if (!access.ok) return fail("award", access.reason);
+    const { session } = access;
 
-    const subject = await resolveAwardSubject(input.subject);
+    const subject = await resolveAwardSubject(checked.subject);
     if (!subject) {
       return fail(
         "award",
         "invalid",
-        "Couldn't find that account or record. Enter a username, DID, Certified link, or AT-URI.",
+        "Couldn't find that account or record. Enter a handle, DID, Certified link, or AT-URI.",
       );
     }
 
     const created = await awardBadge(
       await sdkContext(session),
       {
-        definition: { uri: input.definitionUri },
+        definition: { uri: definitionUri },
         subject,
         note: note || undefined,
         url: checkedUrl ?? undefined,
@@ -374,33 +375,31 @@ export async function awardBadgeToSubject(
       },
       writeTo(session, repo),
     );
-    const indexed = await waitForIndex(() => badgeAwardIndexed(created.uri));
-
-    if (indexed) {
-      updateTag(tags.badge(input.definitionUri));
-      updateTag(tags.badges(repo));
-      updateTag(tags.endorsements(repo));
-      updateTag(tags.feed(repo));
-      const definitionOwner = didOf(input.definitionUri);
-      if (definitionOwner && definitionOwner !== repo) {
-        updateTag(tags.badges(definitionOwner));
-      }
-      if ("did" in subject) {
-        updateTag(tags.badges(subject.did));
-        updateTag(tags.endorsements(subject.did));
-        updateTag(tags.feed(subject.did));
-      } else {
-        updateTag(tags.badges(subject.uri));
-        updateTag(tags.project(subject.uri));
-        const owner = didOf(subject.uri);
-        if (owner) {
-          updateTag(tags.badges(owner));
-          updateTag(tags.feed(owner));
-        }
-      }
+    const expired = [
+      tags.badge(definitionUri),
+      tags.badges(repo),
+      tags.endorsements(repo),
+      tags.feed(repo),
+    ];
+    const definitionOwner = didOf(definitionUri);
+    if (definitionOwner && definitionOwner !== repo) {
+      expired.push(tags.badges(definitionOwner));
+    }
+    if ("did" in subject) {
+      expired.push(
+        tags.badges(subject.did),
+        tags.endorsements(subject.did),
+        tags.feed(subject.did),
+      );
     } else {
+      expired.push(tags.badges(subject.uri), tags.project(subject.uri));
+      const owner = didOf(subject.uri);
+      if (owner) expired.push(tags.badges(owner), tags.feed(owner));
+    }
+    const indexed = await waitAndExpire(() => badgeAwardIndexed(created.uri), expired);
+    if (!indexed) {
       const [def, issuerCards, recipientCards] = await Promise.all([
-        getBadge(input.definitionUri).catch(() => null),
+        getBadge(definitionUri).catch(() => null),
         getActorCards([repo]).catch(() => []),
         "did" in subject ? getActorCards([subject.did]).catch(() => []) : Promise.resolve([]),
       ]);
@@ -433,8 +432,8 @@ export async function awardBadgeToSubject(
       const nowIso = new Date().toISOString();
       await recordPendingBadgeAward(repo, {
         uri: created.uri,
-        ownerDid: def?.ownerDid ?? didOf(input.definitionUri),
-        rkey: def?.rkey ?? rkeyOf(input.definitionUri),
+        ownerDid: def?.ownerDid ?? didOf(definitionUri),
+        rkey: def?.rkey ?? rkeyOf(definitionUri),
         title: def?.title ?? "Badge",
         type: def?.type ?? null,
         description: def?.description ?? null,
@@ -517,9 +516,9 @@ export async function awardBadgeToSubjects(
 
   let createdAwards: Array<{ uri: string; subject: { did: string } | { uri: string } }> = [];
   try {
-    const session = await getOAuthSession();
-    if (!session) return fail("award", "signed-out");
-    if (!(await isMember(session, repo))) return fail("award", "forbidden");
+    const access = await authorizeWrite(repo, "member");
+    if (!access.ok) return fail("award", access.reason);
+    const { session } = access;
 
     const resolvedEntries = await Promise.all(
       rawSubjects.map(async (raw) => ({ raw, subject: await resolveAwardSubject(raw) })),
@@ -538,7 +537,6 @@ export async function awardBadgeToSubjects(
       };
     }
 
-    // Deduplicate by resolved DID or AT-URI so pasting both @handle and DID awards once.
     const seenKeys = new Set<string>();
     const targets: Array<{ did: string } | { uri: string }> = [];
     for (const { subject } of resolvedEntries) {
@@ -567,34 +565,31 @@ export async function awardBadgeToSubjects(
       createdAwards.push({ uri: created.uri, subject });
     }
 
-    const lastUri = createdAwards.at(-1)?.uri;
-    const indexed = lastUri ? await waitForIndex(() => badgeAwardIndexed(lastUri)) : true;
+    const expired = [
+      tags.badge(input.definitionUri),
+      tags.badges(repo),
+      tags.endorsements(repo),
+      tags.feed(repo),
+    ];
+    const definitionOwner = didOf(input.definitionUri);
+    if (definitionOwner && definitionOwner !== repo) expired.push(tags.badges(definitionOwner));
+    for (const { subject } of createdAwards) {
+      if ("did" in subject) {
+        expired.push(
+          tags.badges(subject.did),
+          tags.endorsements(subject.did),
+          tags.feed(subject.did),
+        );
+      } else {
+        expired.push(tags.badges(subject.uri), tags.project(subject.uri));
+        const owner = didOf(subject.uri);
+        if (owner) expired.push(tags.badges(owner), tags.feed(owner));
+      }
+    }
 
-    if (indexed) {
-      updateTag(tags.badge(input.definitionUri));
-      updateTag(tags.badges(repo));
-      updateTag(tags.endorsements(repo));
-      updateTag(tags.feed(repo));
-      const definitionOwner = didOf(input.definitionUri);
-      if (definitionOwner && definitionOwner !== repo) {
-        updateTag(tags.badges(definitionOwner));
-      }
-      for (const { subject } of createdAwards) {
-        if ("did" in subject) {
-          updateTag(tags.badges(subject.did));
-          updateTag(tags.endorsements(subject.did));
-          updateTag(tags.feed(subject.did));
-        } else {
-          updateTag(tags.badges(subject.uri));
-          updateTag(tags.project(subject.uri));
-          const owner = didOf(subject.uri);
-          if (owner) {
-            updateTag(tags.badges(owner));
-            updateTag(tags.feed(owner));
-          }
-        }
-      }
-    } else {
+    const lastUri = createdAwards.at(-1)?.uri;
+    const indexed = lastUri ? await waitAndExpire(() => badgeAwardIndexed(lastUri), expired) : true;
+    if (!indexed) {
       const accountDids = [
         ...new Set(createdAwards.flatMap(({ subject }) => ("did" in subject ? [subject.did] : []))),
       ];

@@ -5,8 +5,7 @@ const mocks = vi.hoisted(() => ({
   isMember: vi.fn(),
   sdkContext: vi.fn(),
   createAttachment: vi.fn(),
-  repositoryFor: vi.fn(),
-  deleteAttachmentRecord: vi.fn(),
+  deleteAttachment: vi.fn(),
   attachmentIndexed: vi.fn(),
   getActorCards: vi.fn(),
   getHandle: vi.fn(),
@@ -15,7 +14,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/cache", () => ({ updateTag: mocks.updateTag }));
-vi.mock("@hypercerts-org/sdk/context", () => ({ createAttachment: mocks.createAttachment }));
+vi.mock("@hypercerts-org/sdk/context", () => ({
+  createAttachment: mocks.createAttachment,
+  deleteAttachment: mocks.deleteAttachment,
+}));
 vi.mock("@/lib/auth/dal", () => ({ getOAuthSession: mocks.getOAuthSession }));
 vi.mock("@/lib/cgs", () => ({ isMember: mocks.isMember }));
 vi.mock("@/lib/hypercerts/queries", () => ({
@@ -27,10 +29,6 @@ vi.mock("@/lib/hypercerts/sdk", () => ({
   writeTo: (session: { did: string }, repo: string) =>
     repo === session.did ? undefined : { repo },
   writeFailure: () => "unknown",
-}));
-vi.mock("@/lib/hypercerts/writes", () => ({
-  repositoryFor: mocks.repositoryFor,
-  deleteAttachmentRecord: mocks.deleteAttachmentRecord,
 }));
 vi.mock("@/lib/identity", () => ({ getHandle: mocks.getHandle }));
 vi.mock("@/lib/hypercerts/index-wait", () => ({ waitForIndex: mocks.waitForIndex }));
@@ -50,7 +48,6 @@ describe("comment helpers & actions", () => {
     mocks.getOAuthSession.mockResolvedValue({ did: USER });
     mocks.isMember.mockResolvedValue(true);
     mocks.sdkContext.mockResolvedValue({});
-    mocks.repositoryFor.mockResolvedValue({ did: USER });
     mocks.waitForIndex.mockResolvedValue(true);
     mocks.getActorCards.mockResolvedValue([
       {
@@ -124,17 +121,21 @@ describe("comment helpers & actions", () => {
     expect(mocks.updateTag).toHaveBeenCalledWith(`feed:${USER}`);
   });
 
-  it("deletes a comment record and expires context cache", async () => {
-    mocks.deleteAttachmentRecord.mockResolvedValue(undefined);
+  it("deletes a comment record via SDK deleteAttachment and expires context cache", async () => {
+    mocks.deleteAttachment.mockResolvedValue(undefined);
     const res = await deleteComment({ commentUri: COMMENT_URI, subject: SUBJECT });
     expect(res).toEqual({ ok: true, indexed: true });
-    expect(mocks.deleteAttachmentRecord).toHaveBeenCalledWith({ did: USER }, "3k2c");
+    expect(mocks.deleteAttachment).toHaveBeenCalledWith(
+      {},
+      { attachment: { uri: COMMENT_URI } },
+      undefined,
+    );
     expect(mocks.updateTag).toHaveBeenCalledWith(`context:${SUBJECT}`);
   });
 
   it("rejects deleting non-attachment URIs", async () => {
     const res = await deleteComment({ commentUri: SUBJECT, subject: SUBJECT });
     expect(res).toMatchObject({ ok: false, reason: "invalid" });
-    expect(mocks.deleteAttachmentRecord).not.toHaveBeenCalled();
+    expect(mocks.deleteAttachment).not.toHaveBeenCalled();
   });
 });

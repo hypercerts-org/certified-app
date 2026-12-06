@@ -112,6 +112,22 @@ export const getGroupMembers = cache(
 );
 
 /**
+ * The memberships for a decision about account `did`, or none when they can't
+ * be read now. A session-store outage is already logged by the DAL; anything
+ * else is logged as `check` failing.
+ */
+async function membershipsFor(check: string, did: string): Promise<Membership[]> {
+  const memberships = await getMemberships().catch((err) => {
+    unstable_rethrow(err);
+    if (!(err instanceof SessionUnavailableError)) {
+      logError(`[memberships] ${check} check failed`, err, { did });
+    }
+    return null;
+  });
+  return Array.isArray(memberships) ? memberships : [];
+}
+
+/**
  * Whether the signed-in user may edit account `did`'s profile and records,
  * for showing "Edit profile" and a record's menu: their own, or an
  * organization where they're an admin or owner. Acting as an organization
@@ -122,14 +138,8 @@ export const mayEditAccount = cache(async (did: string): Promise<boolean> => {
   const user = await getUser();
   if (!user) return false;
   if (user.did === did) return true;
-  const memberships = await getMemberships().catch((err) => {
-    unstable_rethrow(err);
-    if (!(err instanceof SessionUnavailableError)) {
-      logError("[memberships] mayEditAccount check failed", err, { did });
-    }
-    return null;
-  });
-  return Array.isArray(memberships) && memberships.some((m) => m.groupDid === did && manages(m));
+  const memberships = await membershipsFor("mayEditAccount", did);
+  return memberships.some((m) => m.groupDid === did && manages(m));
 });
 
 /**
@@ -140,12 +150,6 @@ export const mayPublishForAccount = cache(async (did: string): Promise<boolean> 
   const user = await getUser();
   if (!user) return false;
   if (user.did === did) return true;
-  const memberships = await getMemberships().catch((err) => {
-    unstable_rethrow(err);
-    if (!(err instanceof SessionUnavailableError)) {
-      logError("[memberships] mayPublishForAccount check failed", err, { did });
-    }
-    return null;
-  });
-  return Array.isArray(memberships) && memberships.some((m) => m.groupDid === did);
+  const memberships = await membershipsFor("mayPublishForAccount", did);
+  return memberships.some((m) => m.groupDid === did);
 });

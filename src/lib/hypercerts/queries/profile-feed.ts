@@ -28,12 +28,18 @@ import { actorCards } from "./actors";
 import {
   api,
   type BadgeAwardView,
-  type CollectionViewLike,
   type Did,
+  isCollectionView,
   publicData,
   read,
   withHandles,
 } from "./client";
+import {
+  decodeMergedCursor,
+  encodeMergedCursor,
+  type MergedFeedState,
+  timeOf,
+} from "./merged-feed";
 import { resolveRecordTitles } from "./work";
 
 // Profile feed
@@ -63,11 +69,6 @@ type FeedSource = (typeof FEED_SOURCES)[number];
 const FEED_SOURCE_PAGE = 25;
 /** Events per page of the feed, before grouping. */
 const FEED_EVENTS = 40;
-
-const timeOf = (value: unknown) => {
-  const time = typeof value === "string" ? new Date(value).getTime() : Number.NaN;
-  return Number.isNaN(time) ? 0 : time;
-};
 
 const isEndorsement = (award: BadgeAwardView) => award.badge?.record.badgeType === "endorsement";
 
@@ -187,11 +188,7 @@ async function feedSourcePage(
           kind: source === "followers" ? "follower" : "followed",
           key: view.follow.uri,
           time: timeOf(view.follow.record.createdAt),
-          actor: toActorCard({
-            did: view.did,
-            profile: view.profile,
-            organization: view.organization,
-          }),
+          actor: toActorCard(view),
         })),
         cursor: out.cursor ?? null,
       };
@@ -205,11 +202,8 @@ async function feedSourcePage(
       return {
         events: out.entities.flatMap((item): FeedEvent[] => {
           // Null when the followed project is gone (deleted, or not indexed): skip it.
-          const entity = item.entity as ({ $type?: string } & CollectionViewLike) | null;
-          if (entity?.$type !== "org.hypercerts.collection.getCollection#collectionView") {
-            return [];
-          }
-          const project = toProjectCard(entity as Parameters<typeof toProjectCard>[0]);
+          if (!isCollectionView(item.entity)) return [];
+          const project = toProjectCard(item.entity);
           return [
             {
               kind: "followedProject",
@@ -248,7 +242,6 @@ async function feedSourcePage(
     }
   }
 }
-type ReceiptView = org.hypercerts.funding.listReceipts.$OutputBody["receipts"][number];
 
 /**
  * A receipt as a feed event: for gifts received, it names the donor; for
@@ -256,7 +249,7 @@ type ReceiptView = org.hypercerts.funding.listReceipts.$OutputBody["receipts"][n
  * the bare address it went to).
  */
 export function giftEvent(
-  view: ReceiptView,
+  view: org.hypercerts.funding.getReceipt.ReceiptView,
   direction: "received" | "given" | "recorded",
 ): Extract<FeedEvent, { kind: "gift" }> {
   const receipt = toReceipt(view);
@@ -285,46 +278,7 @@ export function giftEvent(
   };
 }
 
-/** Where each kind stopped: the page it is reading (null: the first) and how far into it. */
-type FeedState = Partial<Record<FeedSource, { c: string | null; o: number } | "done">>;
-
-const encodeFeedCursor = (state: FeedState) =>
-  Buffer.from(JSON.stringify(state)).toString("base64url");
-
 const MAX_SOURCE_PAGES_PER_REQUEST = 5;
-
-function decodeFeedCursor(cursor: string | undefined): FeedState | null {
-  if (!cursor) return null;
-  try {
-    const parsed: unknown = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-    const raw = parsed as Record<string, unknown>;
-    const out: FeedState = {};
-    for (const source of FEED_SOURCES) {
-      const entry = raw[source];
-      if (entry === undefined) continue;
-      if (entry === "done") {
-        out[source] = "done";
-      } else if (
-        entry &&
-        typeof entry === "object" &&
-        !Array.isArray(entry) &&
-        ((entry as { c?: unknown }).c === null ||
-          typeof (entry as { c?: unknown }).c === "string") &&
-        typeof (entry as { o?: unknown }).o === "number" &&
-        Number.isInteger((entry as { o: number }).o) &&
-        (entry as { o: number }).o >= 0
-      ) {
-        out[source] = { c: (entry as { c: string | null }).c, o: (entry as { o: number }).o };
-      } else {
-        return null;
-      }
-    }
-    return Object.keys(out).length > 0 ? out : null;
-  } catch {
-    return null;
-  }
-}
 
 const asNetwork = (value: unknown) => (typeof value === "string" && value.trim() ? value : null);
 
@@ -344,8 +298,8 @@ export async function getProfileFeed(did: string, cursor?: string): Promise<Page
   "use cache";
   publicData(tags.feed(did));
 
-  const state: FeedState =
-    decodeFeedCursor(cursor) ??
+  const state: MergedFeedState<FeedSource> =
+    decodeMergedCursor(cursor, FEED_SOURCES) ??
     Object.fromEntries(FEED_SOURCES.map((source) => [source, { c: null, o: 0 }]));
   const pages = new Map<FeedSource, { events: FeedEvent[]; cursor: string | null }>();
   const load = async (source: FeedSource) => {
@@ -430,12 +384,17 @@ export async function getProfileFeed(did: string, cursor?: string): Promise<Page
 
   return {
     items: await withFeedHandles(groupFeed(shown, cards, records)),
-    cursor: more ? encodeFeedCursor(state) : null,
+    cursor: more ? encodeMergedCursor(state) : null,
   };
 }
 
 /** How many accounts a grouped row names; the rest it counts. */
 const GROUP_NAMED = 3;
+
+/** Adds `item` to the ones a grouped row names, while it names fewer than GROUP_NAMED. */
+function nameIn<T>(named: T[], item: T | undefined): void {
+  if (item && named.length < GROUP_NAMED) named.push(item);
+}
 
 /**
  * Rows from events, newest first: gifts, followers, follows and badges
@@ -451,6 +410,12 @@ export function groupFeed(
   const sums = new Map<string, Map<string, number>>();
   const donors = new Map<string, Set<string>>();
   const targetKeys = new Map<string, Set<string>>();
+  // A new group: its first event's row, kept in that place.
+  const start = <R extends FeedRow>(id: string, row: R): R => {
+    groups.set(id, row);
+    rows.push(row);
+    return row;
+  };
   for (const event of events) {
     const date = formatDate(new Date(event.time).toISOString());
     const day = dayOf(event.time);
@@ -465,87 +430,74 @@ export function groupFeed(
         break;
       case "endorsed": {
         const id = `endorsed:${day}:${event.badge ?? ""}`;
-        const row = groups.get(id);
-        const subject = event.subject ? cards.get(event.subject) : undefined;
+        let row = groups.get(id);
         if (row?.kind === "endorsed") {
-          row.count += 1;
           row.note = null;
-          if (subject && row.subjects.length < GROUP_NAMED) row.subjects.push(subject);
         } else {
-          const created: FeedRow = {
+          row = start(id, {
             key: event.key,
             date,
             kind: "endorsed",
-            subjects: subject ? [subject] : [],
-            count: 1,
+            subjects: [],
+            count: 0,
             badge: event.badge,
             note: event.note,
-          };
-          groups.set(id, created);
-          rows.push(created);
+          });
         }
+        row.count += 1;
+        nameIn(row.subjects, event.subject ? cards.get(event.subject) : undefined);
         break;
       }
       case "awarded": {
         const id = `awarded:${day}:${event.badge.href}`;
-        const row = groups.get(id);
-        const recipient = event.recipient ? cards.get(event.recipient) : undefined;
-        if (row?.kind === "awarded") {
-          row.count += 1;
-          if (recipient && row.recipients.length < GROUP_NAMED) row.recipients.push(recipient);
-        } else {
-          const created: FeedRow = {
+        let row = groups.get(id);
+        if (row?.kind !== "awarded") {
+          row = start(id, {
             key: event.key,
             date,
             kind: "awarded",
             badge: event.badge,
-            count: 1,
-            recipients: recipient ? [recipient] : [],
-          };
-          groups.set(id, created);
-          rows.push(created);
+            count: 0,
+            recipients: [],
+          });
         }
+        row.count += 1;
+        nameIn(row.recipients, event.recipient ? cards.get(event.recipient) : undefined);
         break;
       }
       case "follower":
       case "followed": {
         const kind = event.kind === "follower" ? "followers" : "following";
         const id = `${kind}:${day}`;
-        const row = groups.get(id);
-        if (row && (row.kind === "followers" || row.kind === "following")) {
-          row.count += 1;
-          if (row.actors.length < GROUP_NAMED) row.actors.push(event.actor);
-        } else {
-          const created: FeedRow = { key: event.key, date, kind, count: 1, actors: [event.actor] };
-          groups.set(id, created);
-          rows.push(created);
+        let row = groups.get(id);
+        if (row?.kind !== "followers" && row?.kind !== "following") {
+          row = start(id, { key: event.key, date, kind, count: 0, actors: [] });
         }
+        row.count += 1;
+        nameIn(row.actors, event.actor);
         break;
       }
       case "followedProject": {
         const id = `projectsFollowed:${day}`;
-        const row = groups.get(id);
-        if (row?.kind === "projectsFollowed") {
-          row.count += 1;
-          if (row.projects.length < GROUP_NAMED) row.projects.push(event.project);
-        } else {
-          const created: FeedRow = {
+        let row = groups.get(id);
+        if (row?.kind !== "projectsFollowed") {
+          row = start(id, {
             key: event.key,
             date,
             kind: "projectsFollowed",
-            count: 1,
-            projects: [event.project],
-          };
-          groups.set(id, created);
-          rows.push(created);
+            count: 0,
+            projects: [],
+          });
         }
+        row.count += 1;
+        nameIn(row.projects, event.project);
         break;
       }
       case "gift": {
         const id = `gifts:${event.direction}:${day}`;
         let row = groups.get(id);
         if (row?.kind !== "gifts") {
-          row = {
+          row = start(id, {
             key: event.key,
             date,
             kind: "gifts",
@@ -555,11 +507,9 @@ export function groupFeed(
             donors: 0,
             targets: [],
             targetCount: 0,
-          };
-          groups.set(id, row);
+          });
           sums.set(id, new Map());
           donors.set(id, new Set());
-          rows.push(row);
         }
         row.count += 1;
         if (event.value !== null && Number.isFinite(event.value) && event.currency) {
@@ -585,7 +535,7 @@ export function groupFeed(
         if (key && !seen.has(key)) {
           seen.add(key);
           row.targetCount += 1;
-          if (named && row.targets.length < GROUP_NAMED) row.targets.push(named);
+          nameIn(row.targets, named);
         }
         row.totals = [...(sums.get(id) ?? new Map<string, number>()).entries()]
           .sort((a, b) => b[1] - a[1])
@@ -597,35 +547,41 @@ export function groupFeed(
   return rows;
 }
 
+/** Every account the row names. */
+function rowActors(row: FeedRow): ActorCard[] {
+  if (row.kind === "endorsed") return row.subjects;
+  if (row.kind === "endorsedBy") return [row.issuer];
+  if (row.kind === "awarded") return row.recipients;
+  if (row.kind === "followers" || row.kind === "following") return row.actors;
+  if (row.kind === "gifts") {
+    return row.targets.flatMap((target) => (target.kind === "account" ? [target.actor] : []));
+  }
+  return [];
+}
+
+/** The row with every account it names passed through `card`. */
+function mapRowActors(row: FeedRow, card: (actor: ActorCard) => ActorCard): FeedRow {
+  if (row.kind === "endorsed") return { ...row, subjects: row.subjects.map(card) };
+  if (row.kind === "endorsedBy") return { ...row, issuer: card(row.issuer) };
+  if (row.kind === "awarded") return { ...row, recipients: row.recipients.map(card) };
+  if (row.kind === "followers" || row.kind === "following") {
+    return { ...row, actors: row.actors.map(card) };
+  }
+  if (row.kind === "gifts") {
+    return {
+      ...row,
+      targets: row.targets.map((target) =>
+        target.kind === "account" ? { ...target, actor: card(target.actor) } : target,
+      ),
+    };
+  }
+  return row;
+}
+
 /** The rows' accounts with their verified handles, for links. */
 export async function withFeedHandles(rows: FeedRow[]): Promise<FeedRow[]> {
-  const all = rows.flatMap((row): ActorCard[] => {
-    if (row.kind === "endorsed") return row.subjects;
-    if (row.kind === "endorsedBy") return [row.issuer];
-    if (row.kind === "awarded") return row.recipients;
-    if (row.kind === "followers" || row.kind === "following") return row.actors;
-    if (row.kind === "gifts") {
-      return row.targets.flatMap((target) => (target.kind === "account" ? [target.actor] : []));
-    }
-    return [];
-  });
-  const named = new Map((await withHandles(all)).map((card) => [card.did, card]));
-  const card = (actor: ActorCard) => named.get(actor.did) ?? actor;
-  return rows.map((row) => {
-    if (row.kind === "endorsed") return { ...row, subjects: row.subjects.map(card) };
-    if (row.kind === "endorsedBy") return { ...row, issuer: card(row.issuer) };
-    if (row.kind === "awarded") return { ...row, recipients: row.recipients.map(card) };
-    if (row.kind === "followers" || row.kind === "following") {
-      return { ...row, actors: row.actors.map(card) };
-    }
-    if (row.kind === "gifts") {
-      return {
-        ...row,
-        targets: row.targets.map((target) =>
-          target.kind === "account" ? { ...target, actor: card(target.actor) } : target,
-        ),
-      };
-    }
-    return row;
-  });
+  const named = new Map(
+    (await withHandles(rows.flatMap(rowActors))).map((card) => [card.did, card]),
+  );
+  return rows.map((row) => mapRowActors(row, (actor) => named.get(actor.did) ?? actor));
 }

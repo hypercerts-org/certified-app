@@ -6,7 +6,7 @@ import { RecordEditor } from "@/components/record-editor";
 import { RecordFormSkeleton } from "@/components/record-form";
 import { UpdateForm } from "@/components/update-form";
 import { workspaceDid } from "@/components/workspace-access";
-import { getAttachmentForEditing } from "@/lib/hypercerts/writes";
+import { getAttachmentForEditing } from "@/lib/hypercerts/repo-reads";
 import { editUpdateHref, subjectHref, workspaceHref } from "@/lib/routes";
 import { isAtUri, isRkey } from "@/lib/validate";
 

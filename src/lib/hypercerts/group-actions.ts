@@ -34,7 +34,7 @@ import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import { getIndexedProfile } from "@/lib/hypercerts/queries";
 import { resolveAccountDid } from "@/lib/hypercerts/resolve-target";
 import { sdkContext } from "@/lib/hypercerts/sdk";
-import { detectImageMime } from "@/lib/image-mime";
+import { sniffImage } from "@/lib/image-mime";
 import { logError } from "@/lib/log";
 import { type AuditEntryView, hydrateAuditEntries } from "@/lib/organizations";
 import { avatarLimits, bannerLimits } from "@/lib/project-rules";
@@ -57,12 +57,11 @@ async function validateImageBlob(
     const mb = Math.round(maxSize / (1024 * 1024));
     return { ok: false, message: `${label} must be under ${mb} MB.` };
   }
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const mimeType = detectImageMime(bytes);
-  if (!mimeType) {
+  const sniffed = await sniffImage(file);
+  if (!sniffed) {
     return { ok: false, message: `${label} must be a JPEG, PNG, or WebP image.` };
   }
-  return { ok: true, blob: new Blob([bytes], { type: mimeType }) };
+  return { ok: true, blob: sniffed };
 }
 
 export type GroupActionFailure = { ok: false; message: string };

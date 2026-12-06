@@ -3,8 +3,9 @@ import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
-import { matchesAllTerms, rank, selectiveSearchTerms } from "@/lib/search";
 import { logError } from "@/lib/log";
+import { readPages } from "@/lib/read-pages";
+import { matchesAllTerms, rank, selectiveSearchTerms } from "@/lib/search";
 import { isDid, isHandle } from "@/lib/validate";
 import { tags } from "../cache";
 import { didOfSegment } from "./actors";
@@ -419,26 +420,27 @@ const FEATURED_PAGES = 5;
 
 /** The projects the featured badge was awarded to (not rejected), each once. */
 async function featuredProjectUris(): Promise<string[]> {
+  const { items: awards } = await readPages(
+    async (cursor) => {
+      const out = await api.call(
+        app.certified.badge.listBadgeAwards,
+        {
+          badgeUris: [FEATURED_BADGE as AtUri],
+          authors: [didOf(FEATURED_BADGE) as Did],
+          responses: ["accepted", "unanswered"],
+          limit: 100,
+          cursor,
+        },
+        read(),
+      );
+      return { items: out.badgeAwards, cursor: out.cursor };
+    },
+    { pages: FEATURED_PAGES },
+  );
   const uris = new Set<string>();
-  let cursor: string | undefined;
-  for (let page = 0; page < FEATURED_PAGES; page++) {
-    const out = await api.call(
-      app.certified.badge.listBadgeAwards,
-      {
-        badgeUris: [FEATURED_BADGE as AtUri],
-        authors: [didOf(FEATURED_BADGE) as Did],
-        responses: ["accepted", "unanswered"],
-        limit: 100,
-        cursor,
-      },
-      read(),
-    );
-    for (const award of out.badgeAwards) {
-      const subject = awardSubject(award.record.subject);
-      if (subject && collectionOf(subject) === "org.hypercerts.collection") uris.add(subject);
-    }
-    cursor = out.cursor;
-    if (!cursor) break;
+  for (const award of awards) {
+    const subject = awardSubject(award.record.subject);
+    if (subject && collectionOf(subject) === "org.hypercerts.collection") uris.add(subject);
   }
   return [...uris];
 }

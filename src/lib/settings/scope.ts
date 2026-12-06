@@ -8,7 +8,8 @@ import {
   readPdsError,
 } from "@/lib/auth/elevated-session";
 import { canEdit } from "@/lib/cgs";
-import { isDid, isEmail, isHandle } from "@/lib/validate";
+import { logError } from "@/lib/log";
+import { isDid, isEmail, isHandle, normalizeHandle } from "@/lib/validate";
 import type { ActionFailure } from "./types";
 
 const LOCKED: ActionFailure = { ok: false, locked: true, message: "Unlock to continue." };
@@ -38,7 +39,7 @@ export async function callElevated(
 
 export function cleanHandle(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
-  const normalized = raw.trim().replace(/^@/, "").toLowerCase();
+  const normalized = normalizeHandle(raw);
   return isHandle(normalized) ? normalized : null;
 }
 
@@ -59,7 +60,7 @@ export function unlockMessage(status: EstablishResult["status"]): string | undef
   }
 }
 
-export async function personalScope(): Promise<
+async function personalScope(): Promise<
   { ok: true; scope: ElevatedScope; did: string } | ActionFailure
 > {
   const session = await getOAuthSession();
@@ -67,7 +68,7 @@ export async function personalScope(): Promise<
   return { ok: true, scope: { kind: "personal", callerDid: session.did }, did: session.did };
 }
 
-export async function groupAdminScope(
+async function groupAdminScope(
   groupDid: string,
 ): Promise<{ ok: true; scope: ElevatedScope; callerDid: string } | ActionFailure> {
   if (typeof groupDid !== "string" || !isDid(groupDid)) {
@@ -83,4 +84,33 @@ export async function groupAdminScope(
     scope: { kind: "group", callerDid: session.did, groupDid },
     callerDid: session.did,
   };
+}
+
+/** Whose elevated session an action uses: the signed-in account's, or a group's it manages. */
+export type ScopeTarget = { kind: "personal" } | { kind: "group"; groupDid: string };
+
+/**
+ * Runs `work` in `target`'s elevated scope. A failure to resolve the scope is
+ * returned as is; anything thrown is logged as `logName` and answered with
+ * `fallbackError`.
+ */
+export async function runWithScope<T>(
+  target: ScopeTarget,
+  logName: string,
+  fallbackError: string,
+  work: (scope: ElevatedScope) => Promise<T | ActionFailure>,
+): Promise<T | ActionFailure> {
+  try {
+    const resolved =
+      target.kind === "group" ? await groupAdminScope(target.groupDid) : await personalScope();
+    if (!resolved.ok) return resolved;
+    return await work(resolved.scope);
+  } catch (err) {
+    logError(
+      `[settings] ${logName} failed`,
+      err,
+      target.kind === "group" ? { groupDid: target.groupDid } : undefined,
+    );
+    return { ok: false, message: fallbackError };
+  }
 }

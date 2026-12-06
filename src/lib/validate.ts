@@ -30,6 +30,11 @@ export function isHandle(value: string): boolean {
   );
 }
 
+/** A typed handle in the form handles are compared in: trimmed, without "@", lowercase. */
+export function normalizeHandle(value: string): string {
+  return value.trim().replace(/^@/, "").toLowerCase();
+}
+
 /** Certified / ATProto PDS subdomain handle prefix bounds (enforced by `@atproto/pds`). */
 export const PDS_HANDLE_MIN = 3;
 export const PDS_HANDLE_MAX = 18;
@@ -43,6 +48,13 @@ export function isPdsHandleLabel(value: string): boolean {
   );
 }
 
+/** Syntactically valid single DNS label for a PDS subdomain handle prefix. */
+export function isHandleLabel(value: string): boolean {
+  return (
+    value.length > 0 && value.length <= 63 && /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i.test(value)
+  );
+}
+
 /** Basic email address format check (bounded to RFC 5321 max length). */
 export function isEmail(value: string): boolean {
   return value.length > 0 && value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
@@ -50,6 +62,25 @@ export function isEmail(value: string): boolean {
 
 export function cursorParam(value: string | null): string | undefined {
   return value && value.length <= 512 ? value : undefined;
+}
+
+/** An opaque base64url cursor, as the feeds make them (where each kind stopped). */
+export function isOpaqueCursor(value: string): boolean {
+  return value.length <= 4096 && /^[\w-]*$/.test(value);
+}
+
+const MAX_SUBJECTS = 50;
+
+/**
+ * The distinct AT-URIs in `subjects` (repeated, comma-separated, or both):
+ * at most 50, sorted. Anything else in it is dropped.
+ */
+export function subjectsParam(params: URLSearchParams): string[] {
+  const raw = params.getAll("subjects").flatMap((value) => value.split(","));
+  return [...new Set(raw.map((s) => s.trim()))]
+    .filter((s) => isAtUri(s))
+    .slice(0, MAX_SUBJECTS)
+    .sort();
 }
 
 /**

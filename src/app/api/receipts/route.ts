@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { apiUnavailable, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
+import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
 import { listReceiptsPage, type ReceiptFilter } from "@/lib/hypercerts/queries";
 import { cursorParam, isAtUri, isDid } from "@/lib/validate";
 
@@ -20,7 +20,7 @@ function filterOf(params: URLSearchParams): ReceiptFilter | null {
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const filter = filterOf(params);
-  if (!filter) return Response.json({ error: "InvalidFilter" }, { status: 400 });
+  if (!filter) return jsonError("InvalidFilter", 400);
   try {
     return Response.json(await listReceiptsPage(filter, cursorParam(params.get("cursor"))), {
       headers: PUBLIC_CACHE_HEADERS,

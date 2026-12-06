@@ -36,29 +36,11 @@ vi.mock("@/lib/auth/stores", () => ({
 }));
 
 vi.mock("@/lib/auth/valkey", () => ({
-  storeKey: (k: string) => `test:${k}`,
-  store: async <T>(fn: (r: unknown) => Promise<T>) => {
+  countInWindow: async (name: string) => {
     if (valkey.down) throw new Error("Valkey down");
-    const fakeRedis = {
-      multi: () => {
-        let lastKey = "";
-        const api = {
-          incr(key: string) {
-            lastKey = key;
-            valkey.counters.set(key, (valkey.counters.get(key) ?? 0) + 1);
-            return api;
-          },
-          expire() {
-            return api;
-          },
-          async exec() {
-            return [valkey.counters.get(lastKey) ?? 0];
-          },
-        };
-        return api;
-      },
-    };
-    return fn(fakeRedis);
+    const count = (valkey.counters.get(name) ?? 0) + 1;
+    valkey.counters.set(name, count);
+    return count;
   },
 }));
 
@@ -95,6 +77,23 @@ describe("elevated PDS sessions", () => {
     const res = await establishElevatedSession({ kind: "personal", callerDid: alice }, "secret");
     expect(res).toEqual({ status: "unavailable" });
     expect(pdsMocks.safeFetch).not.toHaveBeenCalled();
+  });
+
+  it("limits unlock attempts per caller and per target before asking the PDS", async () => {
+    pdsMocks.safeFetch.mockImplementation(async () =>
+      Response.json({ error: "AuthenticationRequired" }, { status: 401 }),
+    );
+    const scope = { kind: "group" as const, callerDid: alice, groupDid: group };
+    for (let i = 0; i < 10; i++) {
+      expect(await establishElevatedSession(scope, "wrong")).toEqual({ status: "invalid" });
+    }
+    expect(await establishElevatedSession(scope, "wrong")).toEqual({ status: "rateLimited" });
+
+    // Other callers share the target's budget of 20, so guessing stays bounded.
+    const other = { kind: "group" as const, callerDid: "did:plc:other", groupDid: group };
+    for (let i = 0; i < 9; i++) await establishElevatedSession(other, "wrong");
+    expect(await establishElevatedSession(other, "wrong")).toEqual({ status: "rateLimited" });
+    expect(pdsMocks.safeFetch).toHaveBeenCalledTimes(19);
   });
 
   it("maps 2FA required, invalid code, and wrong password to distinct outcomes", async () => {

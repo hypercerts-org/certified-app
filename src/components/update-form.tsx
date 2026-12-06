@@ -26,7 +26,7 @@ import { ImageCropDialog } from "@/components/image-crop-dialog";
 import LeafletEditor from "@/components/leaflet/leaflet-editor-dynamic";
 import { uploadProjectDocumentImage } from "@/lib/hypercerts/project-actions";
 import * as updateActions from "@/lib/hypercerts/update-actions";
-import type { EditableUpdate, EditableUpdateImage } from "@/lib/hypercerts/writes";
+import type { EditableUpdate, EditableUpdateImage } from "@/lib/hypercerts/repo-reads";
 import { IMAGE_CROP_PRESETS, MAX_RAW_CROP_BYTES } from "@/lib/image-crop";
 import type { LeafletBlobRef, LinearDocument } from "@/lib/leaflet/types";
 import { normalizeUrl } from "@/lib/safe-url";

@@ -1,0 +1,190 @@
+import { type LexMap, parseCid } from "@atproto/lex";
+import { describe, expect, it, vi } from "vitest";
+import {
+  findEndorsementDefinition,
+  getAttachmentForEditing,
+  getOrganizationDetails,
+  getProfileDetails,
+  type ReadRepository,
+} from "./repo-reads";
+
+vi.mock("server-only", () => ({}));
+
+const USER = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
+const ORG = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
+
+function repoFrom(
+  records: Record<string, { cid: string; value: LexMap }>,
+  pages: { records: { uri: string; cid: string; value: LexMap }[]; cursor?: string }[] = [],
+  did = USER,
+): ReadRepository {
+  let page = 0;
+  return {
+    did: did as ReadRepository["did"],
+    getRecord: async (collection, rkey) => records[`${collection}/${rkey}`] ?? null,
+    listRecords: async () => pages[page++] ?? { records: [] },
+  };
+}
+
+describe("findEndorsementDefinition", () => {
+  const defRecord = (
+    rkey: string,
+    overrides: Record<string, unknown> = {},
+    did: string = USER,
+  ) => ({
+    uri: `at://${did}/app.certified.badge.definition/${rkey}`,
+    cid: `bafy${rkey}`,
+    value: {
+      $type: "app.certified.badge.definition",
+      badgeType: "endorsement",
+      title: "Endorsement",
+      createdAt: "2026-06-01T00:00:00.000Z",
+      ...overrides,
+    },
+  });
+
+  it("returns null when the repository has no matching Endorsement definition", async () => {
+    const repo = repoFrom({}, [
+      {
+        records: [
+          defRecord("custom", { title: "Trusted Evaluator" }),
+          defRecord("lowercase", { title: "endorsement" }),
+          defRecord("other-type", { badgeType: "recognition", title: "Endorsement" }),
+          defRecord("disallowed", { allowedIssuers: [{ did: ORG }] }),
+          defRecord("empty-issuers", { allowedIssuers: [] }),
+          defRecord("invalid", { createdAt: "not-a-datetime" }),
+        ],
+      },
+    ]);
+    expect(await findEndorsementDefinition(repo)).toBeNull();
+  });
+
+  it("matches title 'Endorsement' and badgeType 'endorsement' across pages, picking the oldest", async () => {
+    const repo = repoFrom({}, [
+      {
+        records: [
+          defRecord("custom", {
+            title: "Trusted Evaluator",
+            createdAt: "2025-01-01T00:00:00.000Z",
+          }),
+          defRecord("newer", { createdAt: "2026-08-01T00:00:00.000Z" }),
+        ],
+        cursor: "page2",
+      },
+      {
+        records: [
+          defRecord("older", {
+            createdAt: "2026-02-01T00:00:00.000Z",
+            allowedIssuers: [{ did: USER }],
+          }),
+        ],
+      },
+    ]);
+    expect(await findEndorsementDefinition(repo)).toBe(
+      `at://${USER}/app.certified.badge.definition/older`,
+    );
+  });
+});
+
+describe("profile, organization, and attachment edit readers", () => {
+  it("reads profile and organization details with defaults when records are absent or present", async () => {
+    const empty = repoFrom({});
+    expect(await getProfileDetails(empty)).toMatchObject({
+      cid: null,
+      displayName: "",
+      avatarUrl: null,
+    });
+    expect(await getOrganizationDetails(empty)).toMatchObject({
+      exists: false,
+      cid: null,
+      visibility: "public",
+    });
+
+    const populated = repoFrom({
+      "app.certified.actor.profile/self": {
+        cid: "bafyprof",
+        value: {
+          $type: "app.certified.actor.profile",
+          displayName: "Ada",
+          pronouns: "she/her",
+          langs: ["en"],
+        },
+      },
+      "app.certified.actor.organization/self": {
+        cid: "bafyorg",
+        value: {
+          $type: "app.certified.actor.organization",
+          legalName: "Valley Trust",
+          foundedDate: "2020-05-01T00:00:00.000Z",
+          longDescription: { $type: "pub.leaflet.pages.linearDocument", blocks: [] },
+          visibility: "unlisted",
+        },
+      },
+    });
+    expect(await getProfileDetails(populated)).toMatchObject({
+      cid: "bafyprof",
+      displayName: "Ada",
+      pronouns: "she/her",
+      langs: ["en"],
+    });
+    expect(await getOrganizationDetails(populated)).toMatchObject({
+      exists: true,
+      cid: "bafyorg",
+      legalName: "Valley Trust",
+      foundedDate: "2020-05-01",
+      longDescriptionReadOnly: true,
+      visibility: "unlisted",
+    });
+  });
+
+  it("reads attachment images, links, and Leaflet descriptions for inline editing while flagging external refs read-only", async () => {
+    const cid = "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku";
+    const repo = repoFrom({
+      "org.hypercerts.context.attachment/upd1": {
+        cid: "bafyupd",
+        value: {
+          $type: "org.hypercerts.context.attachment",
+          title: "Field report",
+          shortDescription: "Summary",
+          description: { $type: "pub.leaflet.pages.linearDocument", blocks: [] },
+          subjects: [{ uri: `at://${USER}/org.hypercerts.collection/proj1` }],
+          content: [
+            {
+              $type: "org.hypercerts.defs#smallBlob",
+              blob: { $type: "blob", ref: parseCid(cid), mimeType: "image/jpeg", size: 123 },
+            },
+            { $type: "org.hypercerts.defs#uri", uri: "https://example.org/report" },
+          ],
+        },
+      },
+      "org.hypercerts.context.attachment/upd2": {
+        cid: "bafyupd2",
+        value: {
+          $type: "org.hypercerts.context.attachment",
+          title: "External report",
+          description: { $type: "org.hypercerts.defs#uri", uri: "https://example.org/doc" },
+        },
+      },
+    });
+
+    const editable = await getAttachmentForEditing(repo, "upd1");
+    expect(editable).toMatchObject({
+      cid: "bafyupd",
+      title: "Field report",
+      shortDescription: "Summary",
+      description: { $type: "pub.leaflet.pages.linearDocument", blocks: [] },
+      descriptionReadOnly: false,
+      links: ["https://example.org/report"],
+      subjectUri: `at://${USER}/org.hypercerts.collection/proj1`,
+    });
+    expect(editable?.images).toHaveLength(1);
+    expect(editable?.images[0]?.cid).toBe(cid);
+
+    const external = await getAttachmentForEditing(repo, "upd2");
+    expect(external).toMatchObject({
+      cid: "bafyupd2",
+      description: "",
+      descriptionReadOnly: true,
+    });
+  });
+});

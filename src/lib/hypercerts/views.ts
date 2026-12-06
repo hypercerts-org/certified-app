@@ -23,9 +23,11 @@ type ActivityView = org.hypercerts.claim.getActivity.ActivityView;
 type ActorView = org.hypercerts.api.defs.ActorView;
 type BadgeAwardView = app.certified.badge.getBadgeAward.BadgeAwardView;
 type BadgeDefinitionView = app.certified.badge.getBadgeDefinition.BadgeDefinitionView;
+type BadgeDefinitionRecordView = app.certified.badge.getBadgeAward.BadgeDefinitionRecordView;
 type CollectionActorView = org.hypercerts.collection.getCollection.CollectionActorView;
 type CollectionView = org.hypercerts.collection.getCollection.CollectionView;
 type ProfileView = org.hypercerts.api.defs.ProfileView;
+type ReceiptView = org.hypercerts.funding.getReceipt.ReceiptView;
 
 /** The profile fields this app edits. */
 export type ProfileFields = { displayName: string; description: string };
@@ -307,12 +309,20 @@ export function rkeyOf(uri: string): string {
 /** A contributor's account: its profile, but not whether it is an organization. */
 type ContributorActorView = org.hypercerts.claim.getActivity.ContributorActorView;
 type AnyActorView = ActorView | CollectionActorView;
+/** A follow, with the account that follows (or is followed). */
+type FollowView =
+  | app.certified.graph.getFollow.ActorFollowView
+  | app.certified.graph.listEntityFollowers.EntityFollowerView;
+/** A like, with the account that liked. */
+type LikeView = app.certified.feed.getLikes.LikeView;
 
 /**
  * An account's name, as every page shows it. One without a Certified profile
  * has only its DID for a name: its handle reads better.
  */
-export function toActorCard(actor: AnyActorView | ContributorActorView): ActorCard {
+export function toActorCard(
+  actor: AnyActorView | ContributorActorView | FollowView | LikeView,
+): ActorCard {
   const profile = actor.profile?.record;
   const organization = "organization" in actor ? actor.organization?.record : undefined;
   const rawHandle = "handle" in actor ? asString(actor.handle) : null;
@@ -619,6 +629,16 @@ export function toProjectDetail(collection: CollectionView): ProjectDetail {
   };
 }
 
+/** A follow as a row of people: the account, and when it followed. */
+export function toFollowRow(view: FollowView): PersonRow {
+  return {
+    uri: view.follow.uri,
+    actor: toActorCard(view),
+    note: null,
+    date: formatDate(view.follow.record.createdAt),
+  };
+}
+
 export function toEndorsementCard(award: BadgeAwardView): EndorsementCard {
   return {
     uri: award.uri,
@@ -680,10 +700,12 @@ export function toBadgeCard(
   { withRejected = false } = {},
 ): BadgeCard | null {
   if (!award.badge || (award.responseStatus === "rejected" && !withRejected)) return null;
+  const badge = toBadgeDefinition(award.badge);
+  if (!badge) return null;
   const definition = award.badge.record;
-  const title = asString(definition.title)?.trim();
-  if (!title) return null;
-  if (definition.badgeType === ENDORSEMENT_BADGE_TYPE && title === PLAIN_ENDORSEMENT) return null;
+  if (definition.badgeType === ENDORSEMENT_BADGE_TYPE && badge.title === PLAIN_ENDORSEMENT) {
+    return null;
+  }
   const allowed = (definition.allowedIssuers ?? []).map((issuer) =>
     asString(asRecord(issuer)?.did),
   );
@@ -692,15 +714,9 @@ export function toBadgeCard(
   const until = asString(award.record.validUntil);
   const untilTime = until ? new Date(until).getTime() : Number.NaN;
   const weight = Number(asString(award.recipientResponse?.record.weight));
-  const type = asString(definition.badgeType);
   return {
     uri: award.uri,
-    title,
-    type: badgeTypeLabel(type),
-    description: asString(definition.description)?.trim() || null,
-    ownerDid: award.badge.did,
-    rkey: rkeyOf(award.badge.uri),
-    iconUrl: badgeIconUrl(award.badge.did, definition.icon),
+    ...badge,
     issuer: toActorCard(award.author),
     awarded: formatDate(award.record.createdAt),
     validUntil: formatMonth(until),
@@ -733,6 +749,23 @@ function badgeIconUrl(ownerDid: string, icon: unknown): string | null {
     : null;
 }
 
+/** What a badge definition says of itself, and its page; null without a title. */
+function toBadgeDefinition(
+  view: BadgeDefinitionView | BadgeDefinitionRecordView,
+): Pick<BadgeCard, "ownerDid" | "rkey" | "title" | "type" | "description" | "iconUrl"> | null {
+  const definition = view.record;
+  const title = asString(definition.title)?.trim();
+  if (!title) return null;
+  return {
+    ownerDid: view.did,
+    rkey: rkeyOf(view.uri),
+    title,
+    type: badgeTypeLabel(asString(definition.badgeType)),
+    description: asString(definition.description)?.trim() || null,
+    iconUrl: badgeIconUrl(view.did, definition.icon),
+  };
+}
+
 /** A badge definition, for its own page. */
 export type BadgeDetail = {
   uri: string;
@@ -749,19 +782,13 @@ export type BadgeDetail = {
 };
 
 export function toBadgeDetail(view: BadgeDefinitionView): BadgeDetail | null {
-  const definition = view.record;
-  const title = asString(definition.title)?.trim();
-  if (!title) return null;
+  const badge = toBadgeDefinition(view);
+  if (!badge) return null;
   return {
     uri: view.uri,
-    ownerDid: view.did,
-    rkey: rkeyOf(view.uri),
-    title,
-    type: badgeTypeLabel(asString(definition.badgeType)),
-    description: asString(definition.description)?.trim() || null,
-    iconUrl: badgeIconUrl(view.did, definition.icon),
+    ...badge,
     issuer: toActorCard(view.author),
-    allowedIssuers: (definition.allowedIssuers ?? []).flatMap(
+    allowedIssuers: (view.record.allowedIssuers ?? []).flatMap(
       (issuer) => asString(asRecord(issuer)?.did) ?? [],
     ),
   };
@@ -795,10 +822,6 @@ export type ListItem =
     }
   | { kind: "missing"; uri: string };
 
-/**
- * The line under an endorsement's account, the same wherever one is listed:
- * what kind of endorsement it is (its badge's title), then the endorser's note.
- */
 // Funding receipts ------------------------------------------------------------
 //
 // A payment from a sender to a recipient (org.hypercerts.funding.receipt),
@@ -926,11 +949,7 @@ export function toWalletTarget(address: string, network: string | null): FeedTar
   };
 }
 
-export function toReceipt(view: {
-  uri: string;
-  did: string;
-  record: Record<string, unknown>;
-}): Receipt {
+export function toReceipt(view: ReceiptView): Receipt {
   const record = view.record;
   const amount = asString(record.amount) ?? asString(record.netAmount);
   const currency =

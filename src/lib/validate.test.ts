@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { isPdsHandleLabel, isRkey, returnPath } from "./validate";
+import {
+  isOpaqueCursor,
+  isPdsHandleLabel,
+  isRkey,
+  normalizeHandle,
+  returnPath,
+  subjectsParam,
+} from "./validate";
 
 describe("isPdsHandleLabel", () => {
   it("enforces the 3–18 character PDS subdomain handle limit so registration cannot fail silently upstream", () => {
@@ -40,5 +47,40 @@ describe("returnPath", () => {
     ]) {
       expect(returnPath(value)).toBe("/");
     }
+  });
+});
+
+describe("subjectsParam", () => {
+  const a = "at://did:plc:aaaa/org.hypercerts.claim.activity/1";
+  const b = "at://did:plc:bbbb/org.hypercerts.claim.activity/2";
+
+  it("reads repeated and comma-separated subjects as one sorted set of AT-URIs", () => {
+    const params = new URLSearchParams([
+      ["subjects", `${b}, ${a}`],
+      ["subjects", a],
+      ["subjects", "https://example.com,not-a-uri"],
+    ]);
+    expect(subjectsParam(params)).toEqual([a, b]);
+  });
+
+  it("caps a batch at 50 subjects, so one request can't fan out without bound", () => {
+    const many = Array.from({ length: 60 }, (_, i) => `at://did:plc:x/app.like/${i}`);
+    expect(subjectsParam(new URLSearchParams({ subjects: many.join(",") }))).toHaveLength(50);
+  });
+});
+
+describe("isOpaqueCursor", () => {
+  it("accepts base64url up to 4096 characters and nothing else", () => {
+    expect(isOpaqueCursor("eyJhIjoxfQ")).toBe(true);
+    expect(isOpaqueCursor("a".repeat(4096))).toBe(true);
+    expect(isOpaqueCursor("a".repeat(4097))).toBe(false);
+    expect(isOpaqueCursor("abc/def")).toBe(false);
+    expect(isOpaqueCursor("a=b")).toBe(false);
+  });
+});
+
+describe("normalizeHandle", () => {
+  it("reads a typed handle the way handles compare", () => {
+    expect(normalizeHandle("  @Alice.Certified.One ")).toBe("alice.certified.one");
   });
 });
