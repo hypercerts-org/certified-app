@@ -622,7 +622,7 @@ export function toProjectCard(collection: CollectionView): ProjectCard {
 export function toProjectDetail(collection: CollectionView): ProjectDetail {
   return {
     ...toProjectCard(collection),
-    description: richTextOf(collection.record.description),
+    description: richTextOf(collection.record.description, collection.did),
     locationUri: asString(asRecord(collection.record.location)?.uri),
     bannerUrl: imageUrl(collection.did, collection.record.banner, "banner"),
     author: toActorCard(collection.author),
@@ -1355,7 +1355,7 @@ export function toAttachment(view: AttachmentRecordView, blobBase: string | null
     kind: asString(record.contentType)?.trim().toLowerCase() || "attachment",
     title: asString(record.title)?.trim() || "Untitled",
     date: formatDate(record.capturedAt ?? record.createdAt),
-    body: richTextOf(record.description) ?? (short ? richTextOf(short) : null),
+    body: richTextOf(record.description, view.did) ?? (short ? richTextOf(short) : null),
     files: fileLinks(record.content, view.did, blobBase),
   };
 }

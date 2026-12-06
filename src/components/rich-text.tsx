@@ -5,6 +5,7 @@
 
 import { ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
+import { isAllowedEmbedHost } from "@/lib/leaflet/embed-url";
 import type { Block, ListItem, RichText as RichTextModel, Span } from "@/lib/rich-text";
 
 function Spans({ spans }: { spans: Span[] }) {
@@ -26,17 +27,29 @@ function Spans({ spans }: { spans: Span[] }) {
   });
 }
 
-function Items({ items }: { items: ListItem[] }) {
+function Items({
+  items,
+  ordered = false,
+  start,
+}: {
+  items: ListItem[];
+  ordered?: boolean;
+  start?: number;
+}) {
+  const Tag = ordered ? "ol" : "ul";
   return (
-    <ul>
+    <Tag start={ordered && start && start > 1 ? start : undefined}>
       {items.map((item, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: a static list
         <li key={i}>
           <Spans spans={item.spans} />
           {item.children.length > 0 && <Items items={item.children} />}
+          {item.orderedChildren && item.orderedChildren.length > 0 && (
+            <Items items={item.orderedChildren} ordered />
+          )}
         </li>
       ))}
-    </ul>
+    </Tag>
   );
 }
 
@@ -60,6 +73,8 @@ function BlockView({ block }: { block: Block }) {
     }
     case "list":
       return <Items items={block.items} />;
+    case "orderedList":
+      return <Items items={block.items} ordered start={block.start} />;
     case "quote":
       return (
         <blockquote>
@@ -68,7 +83,41 @@ function BlockView({ block }: { block: Block }) {
       );
     case "rule":
       return <hr />;
+    case "image":
+      return (
+        <figure className="leaflet-doc__image">
+          {/* biome-ignore lint/performance/noImgElement: remote PDS blob image with aspect ratio from record */}
+          <img
+            src={block.src}
+            alt={block.alt ?? ""}
+            style={
+              block.aspectRatio
+                ? { aspectRatio: `${block.aspectRatio.width} / ${block.aspectRatio.height}` }
+                : undefined
+            }
+            loading="lazy"
+          />
+          {block.alt && <figcaption className="leaflet-doc__image-caption">{block.alt}</figcaption>}
+        </figure>
+      );
     case "embed":
+      if (isAllowedEmbedHost(block.href)) {
+        const ratio = block.aspectRatio
+          ? `${block.aspectRatio.width} / ${block.aspectRatio.height}`
+          : "16 / 9";
+        return (
+          <div className="leaflet-doc__embed" style={{ aspectRatio: ratio }}>
+            <iframe
+              src={block.href}
+              title={`Embedded video from ${domainOf(block.href)}`}
+              loading="lazy"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+              allowFullScreen
+              referrerPolicy="origin"
+            />
+          </div>
+        );
+      }
       return (
         <p className="rich-text-embed">
           <a href={block.href} target="_blank" rel="noopener noreferrer">
