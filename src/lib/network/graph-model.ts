@@ -39,7 +39,8 @@ export type NetworkGraphData = {
   nodes: GraphNode[];
   edges: GraphEdge[];
   trustedDids: string[];
-  truncated: boolean;
+  /** Badge kinds whose full history exceeded the per-kind fetch cap (never endorsements unless >20k). */
+  truncatedKinds: GraphBadgeKind[];
 };
 
 export type GraphFilterOptions = {

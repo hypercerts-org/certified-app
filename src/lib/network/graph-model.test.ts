@@ -49,7 +49,7 @@ const FIXTURE: NetworkGraphData = {
     edge("at://4", "did:plc:isolated", "did:plc:outside", "endorsement"),
   ],
   trustedDids: ["did:plc:trust"],
-  truncated: false,
+  truncatedKinds: [],
 };
 
 describe("filterNetworkGraph", () => {

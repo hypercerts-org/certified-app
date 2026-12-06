@@ -176,11 +176,15 @@ export function GraphExplorer({ data }: { data: NetworkGraphData }) {
   const activeEdge =
     selectedEdge && filtered.edges.some((e) => e.uri === selectedEdge.uri) ? selectedEdge : null;
 
+  const activeTruncatedKinds = data.truncatedKinds.filter((kind) => kinds.has(kind));
+
   return (
     <div className="network-explorer">
-      {data.truncated && (
+      {activeTruncatedKinds.length > 0 && (
         <Banner tone="info">
-          Showing the most recent {formatCount(data.edges.length)} network badges and endorsements.
+          Showing the most recent{" "}
+          {activeTruncatedKinds.map((k) => KIND_META[k].label.toLowerCase()).join(", ")} (all
+          endorsements are included).
         </Banner>
       )}
 
