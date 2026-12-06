@@ -77,7 +77,6 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   const kindsRef = useRef(kinds);
   kindsRef.current = kinds;
   const [layout, setLayout] = useState<GraphLayoutMode>("network");
-  const [mutualOnly, setMutualOnly] = useState(false);
   const [selectedDid, setSelectedDid] = useState<string | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<GraphEdge | null>(null);
   const [focusNonce, setFocusNonce] = useState(0);
@@ -203,7 +202,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     return () => window.clearTimeout(timer);
   }, [initialData.loadedKinds, ensureKindLoaded]);
 
-  // Hydrate deep-linked URL state once on mount (?focus=, ?scope=, ?kinds=, ?layout=, ?mutual=1).
+  // Hydrate deep-linked URL state once on mount (?focus=, ?scope=, ?kinds=, ?layout=).
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const rawScope = params.get("scope");
@@ -221,7 +220,6 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
         .filter((k): k is GraphBadgeKind => (GRAPH_BADGE_KINDS as readonly string[]).includes(k));
       if (parsed.length > 0) setKinds(new Set(parsed));
     }
-    if (params.get("mutual") === "1") setMutualOnly(true);
     const focus = params.get("focus");
     if (focus) {
       setSelectedDid(focus);
@@ -240,17 +238,13 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     const sortedKinds = [...kinds].sort().join(",");
     const defaultKindsStr = [...DEFAULT_KINDS].sort().join(",");
     if (sortedKinds !== defaultKindsStr) params.set("kinds", sortedKinds);
-    if (mutualOnly) params.set("mutual", "1");
     if (selectedDid) params.set("focus", selectedDid);
     const qs = params.toString();
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     window.history.replaceState(null, "", nextUrl);
-  }, [hydratedUrl, scope, layout, kinds, mutualOnly, selectedDid, hasTrusted]);
+  }, [hydratedUrl, scope, layout, kinds, selectedDid, hasTrusted]);
 
-  const filtered = useMemo(
-    () => filterNetworkGraph(data, { scope, kinds, mutualOnly }),
-    [data, scope, kinds, mutualOnly],
-  );
+  const filtered = useMemo(() => filterNetworkGraph(data, { scope, kinds }), [data, scope, kinds]);
 
   const nodeByDid = useMemo(
     () => new Map(filtered.nodes.map((node) => [node.did, node])),
@@ -460,18 +454,6 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
             </button>
           );
         })}
-        <button
-          type="button"
-          className="network-filter-chip"
-          aria-pressed={mutualOnly}
-          onClick={() => setMutualOnly((prev) => !prev)}
-        >
-          <span className="network-swatch network-swatch-pine" aria-hidden />
-          <span>Mutual only</span>
-          {mutualOnly && (
-            <Check size={13} strokeWidth={2.5} className="network-chip-check" aria-hidden />
-          )}
-        </button>
       </div>
 
       {(() => {
@@ -503,7 +485,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                 description={
                   scope === "trusted"
                     ? "Try switching to Everyone or enabling additional badge types."
-                    : "Try turning off Mutual only or enabling additional badge types."
+                    : "Try enabling additional badge types."
                 }
               />
             </div>

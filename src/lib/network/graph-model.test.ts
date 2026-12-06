@@ -58,7 +58,6 @@ describe("filterNetworkGraph", () => {
     const res = filterNetworkGraph(FIXTURE, {
       scope: "trusted",
       kinds: new Set(["endorsement", "award"]),
-      mutualOnly: false,
     });
 
     expect(res.nodes.map((n) => n.did).sort()).toEqual([
@@ -80,29 +79,20 @@ describe("filterNetworkGraph", () => {
     });
   });
 
-  it("includes disconnected components in Everyone scope and filters cleanly to mutual pairs", () => {
+  it("includes disconnected components in Everyone scope and computes mutual pair reciprocity", () => {
     const everyone = filterNetworkGraph(FIXTURE, {
       scope: "everyone",
       kinds: new Set(["endorsement"]),
-      mutualOnly: false,
     });
     expect(everyone.nodes).toHaveLength(4);
     expect(everyone.stats.mutualPairs).toBe(1);
-
-    const mutual = filterNetworkGraph(FIXTURE, {
-      scope: "everyone",
-      kinds: new Set(["endorsement"]),
-      mutualOnly: true,
-    });
-    expect(mutual.nodes.map((n) => n.did).sort()).toEqual(["did:plc:alice", "did:plc:trust"]);
-    expect(mutual.stats.reciprocityPct).toBe(100);
+    expect(everyone.stats.reciprocityPct).toBe(50);
   });
 
   it("settles non-overlapping finite coordinates and spreads nodes wider in Spread than Network", () => {
     const res = filterNetworkGraph(FIXTURE, {
       scope: "everyone",
       kinds: new Set(["endorsement", "award"]),
-      mutualOnly: false,
     });
     const avgDist = (nodes: { x: number; y: number }[]) => {
       let sum = 0;

@@ -48,7 +48,6 @@ export type NetworkGraphData = {
 export type GraphFilterOptions = {
   scope: GraphScopeMode;
   kinds: ReadonlySet<GraphBadgeKind>;
-  mutualOnly: boolean;
 };
 
 export type GraphNodeMetrics = {
@@ -128,9 +127,9 @@ export function trustedReachableDids(
 }
 
 /**
- * Filters the network graph by badge kinds, trusted-evaluator scope, and
- * mutual-only toggle, then computes consistent per-node metrics, mutual pairs,
- * reciprocity, and leaderboards over the visible edges.
+ * Filters the network graph by badge kinds and trusted-evaluator scope, then
+ * computes consistent per-node metrics, mutual pairs, reciprocity, and
+ * leaderboards over the visible edges.
  */
 export function filterNetworkGraph(
   data: NetworkGraphData,
@@ -162,12 +161,7 @@ export function filterNetworkGraph(
     }
   }
 
-  // 4. Optionally restrict to mutual pairs only.
-  if (options.mutualOnly) {
-    edges = edges.filter((edge) => mutualPairs.has(pairKey(edge.issuerDid, edge.subjectDid)));
-  }
-
-  // 5. Collect active nodes and per-node metrics (using distinct directed pairs for reciprocity,
+  // 4. Collect active nodes and per-node metrics (using distinct directed pairs for reciprocity,
   //    and total visible edges for counts so rankings match every visible line).
   const metrics = new Map<string, GraphNodeMetrics>();
   const ensureMetric = (did: string) => {
