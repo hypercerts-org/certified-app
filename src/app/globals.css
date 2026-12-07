@@ -382,6 +382,7 @@ p + p {
   color: var(--hc-text-ink);
   font-size: var(--hc-type-body);
   text-decoration: none;
+  transition: background-color var(--motion-fast) var(--hc-motion-ease);
 }
 
 button.menu-row:disabled {
@@ -398,9 +399,9 @@ button.menu-row {
   cursor: pointer;
 }
 
+/* Hover as in every menu; the current account is marked by its check alone. */
 a.menu-row:hover,
-button.menu-row:hover,
-.menu-row[aria-current] {
+button.menu-row:hover:not(:disabled) {
   background: var(--hc-fill-subtle);
 }
 
