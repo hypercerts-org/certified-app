@@ -129,7 +129,6 @@ export {
   getRecordCounts,
   getWork,
   getWorkspaceProjects,
-  listActivitiesPage,
   listOwnProjects,
   listProjectActivitiesPage,
   listProjectsPage,

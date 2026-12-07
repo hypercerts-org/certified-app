@@ -12,10 +12,11 @@ import { workspaceHref } from "@/lib/routes";
 const RECOGNITION_TABS = [
   { label: "Endorsements", path: "/endorsements", nested: true },
   { label: "Badges", path: "/badges", nested: true },
+  { label: "Followers", path: "/followers", nested: true },
   { label: "Lists", path: "/lists", nested: true },
 ] as const;
 
-/** Primary Recognition tab bar (Endorsements, Badges, Lists). */
+/** Primary Recognition tab bar (Endorsements, Badges, Followers, Lists). */
 export function RecognitionTabs() {
   return (
     <Suspense fallback={<ProfileTabsSkeleton labels={RECOGNITION_TABS.map((t) => t.label)} />}>
@@ -126,10 +127,10 @@ async function WorkspaceAction({
 
 /**
  * Shared layout shell for the unified Recognition section in Workspace:
- * primary tabs for Endorsements, Badges, and Followers (with the active
+ * primary tabs for Endorsements, Badges, Followers and Lists (with the active
  * section's action button in the tab bar), followed by a segmented switch for
- * the section's sub-views (Received / Given / Lists, Received / Awarded / Your
- * badges, Followers / Following).
+ * the section's sub-views (Received / Given / Endorsement lists, Received /
+ * Awarded, Followers / Following).
  */
 export function WorkspaceTabbedLayout({
   title,

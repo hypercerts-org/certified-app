@@ -8,29 +8,24 @@ import type { ActivityCard, Page } from "@/lib/hypercerts/views";
 import { useCursorPages } from "@/lib/use-cursor-pages";
 import { ActivityPost } from "./cards";
 
-export type ActivitySource = { kind: "author"; did: string } | { kind: "project"; uri: string };
-
-function pageUrl(source: ActivitySource, cursor: string) {
-  const params = new URLSearchParams({ cursor });
-  if (source.kind === "author") params.set("author", source.did);
-  else params.set("project", source.uri);
-  return `/api/activities?${params}`;
+function pageUrl(projectUri: string, cursor: string) {
+  return `/api/activities?${new URLSearchParams({ cursor, project: projectUri })}`;
 }
 
 const activityKey = (activity: ActivityCard) => activity.uri;
 
-/** Activities as posts (ActivityPost), with Load more. */
+/** A project's activities as posts (ActivityPost), with Load more. */
 export function ActivityList({
   initial,
-  source,
+  projectUri,
   ownerDid,
 }: {
   initial: Page<ActivityCard>;
-  source: ActivitySource;
+  projectUri: string;
   /** Whose page this is: its own activities don't name their author. */
   ownerDid?: string;
 }) {
-  const nextPageUrl = useCallback((cursor: string) => pageUrl(source, cursor), [source]);
+  const nextPageUrl = useCallback((cursor: string) => pageUrl(projectUri, cursor), [projectUri]);
   const { items, hasMore, loading, error, loadMore } = useCursorPages(
     initial,
     nextPageUrl,

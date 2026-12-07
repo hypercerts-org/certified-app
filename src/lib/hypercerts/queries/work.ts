@@ -46,25 +46,6 @@ import {
 } from "./client";
 import { getPlace } from "./locations";
 
-export async function listActivitiesPage(options: {
-  author: string;
-  cursor?: string;
-  limit: number;
-}): Promise<Page<ActivityCard>> {
-  "use cache";
-  publicData(tags.activities(options.author));
-
-  const { activities, cursor } = await api.call(
-    org.hypercerts.claim.listActivities,
-    { authors: [options.author as Did], cursor: options.cursor, limit: options.limit },
-    read(),
-  );
-  return {
-    items: await withHandlesIn(activities.map(toActivityCard), "author"),
-    cursor: cursor ?? null,
-  };
-}
-
 export async function listProjectsPage(options: {
   author: string;
   cursor?: string;
