@@ -34,6 +34,14 @@ export function workspaceSection(pathname: string): string {
   return pathname.match(/^\/did:[^/]+\/workspace(\/[^/]+)/)?.[1] ?? "";
 }
 
+/**
+ * A workspace view (Overview, Projects) in an account scope: `?scope=` holds
+ * "groups" or "personal", and All is left out (see useWorkspaceScope).
+ */
+export function withScope(path: string, scope: "all" | "groups" | "personal"): string {
+  return scope === "all" ? path : `${path}?scope=${scope}`;
+}
+
 /** Personal settings (`/settings/...`) or group settings (`/{actor}/settings/...`). */
 export const SETTINGS_PATH = /^\/(?:[^/]+\/)?settings(?:\/|$)/;
 

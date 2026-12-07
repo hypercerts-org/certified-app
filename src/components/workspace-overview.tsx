@@ -54,7 +54,7 @@ import type { ActorDetail } from "@/lib/hypercerts/views";
 import { logError } from "@/lib/log";
 import { getMemberships } from "@/lib/memberships";
 import type { GroupMemberRow, Organization } from "@/lib/organizations";
-import { actorHref, workspaceHref } from "@/lib/routes";
+import { actorHref, withScope, workspaceHref } from "@/lib/routes";
 
 export function WorkspaceOverview({
   did,
@@ -371,27 +371,30 @@ async function PersonalOverviewStats({ did }: { did: string }) {
   const combinedGroupsStats = sumRawStats(groupStats);
   const combinedAllStats = sumRawStats([personalStats, ...groupStats]);
 
-  // With several organizations, Projects keeps your own Projects page: it
-  // shares this scope (useWorkspaceScope), so it opens on "My organizations"
-  // and lists their projects. The other figures have no such page and open
-  // the Groups list.
+  // With several organizations, Projects opens your own Projects page in the
+  // same scope ("My organizations"), which lists their projects. The other
+  // figures have no such page and open the Groups list.
   const groupsBase =
     groupDids.length === 1 ? workspaceHref(groupDids[0]) : `${workspaceHref(did)}/groups`;
   const groupFigures =
     groupDids.length === 1
       ? toOverviewFigures(groupDids[0], combinedGroupsStats)
       : toOverviewFigures(did, combinedGroupsStats).map((figure, idx) =>
-          idx === 0 ? figure : { ...figure, href: groupsBase },
+          idx === 0
+            ? { ...figure, href: withScope(figure.href, "groups") }
+            : { ...figure, href: groupsBase },
         );
+  const personalFigures = toOverviewFigures(did, personalStats).map((figure, idx) =>
+    idx === 0 ? { ...figure, href: withScope(figure.href, "personal") } : figure,
+  );
 
   return (
     <WorkspaceOverviewStats
-      did={did}
       hasGroups={groupDids.length > 0}
       figuresByScope={{
         all: toOverviewFigures(did, combinedAllStats),
         groups: groupFigures,
-        personal: toOverviewFigures(did, personalStats),
+        personal: personalFigures,
       }}
     />
   );

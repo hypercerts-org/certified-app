@@ -91,15 +91,13 @@ export function OverviewDossier({
 }
 
 export function WorkspaceOverviewStats({
-  did,
   hasGroups,
   figuresByScope,
 }: {
-  did: string;
   hasGroups: boolean;
   figuresByScope: Record<WorkspaceTrailScope, OverviewFigure[]>;
 }) {
-  const [scope, setScope] = useWorkspaceScope(did);
+  const [scope, setScope] = useWorkspaceScope();
   const statsHeadingId = useId();
   const activeScope: WorkspaceTrailScope = hasGroups ? scope : "personal";
 
@@ -142,7 +140,7 @@ export function WorkspaceOverviewTrail({
   initialScope: WorkspaceTrailScope;
   initialTrail: Page<WorkspaceTrailItem>;
 }) {
-  const [scope] = useWorkspaceScope(did);
+  const [scope] = useWorkspaceScope();
   const trailHeadingId = useId();
 
   const activeScope: WorkspaceTrailScope = hasGroups ? scope : "personal";

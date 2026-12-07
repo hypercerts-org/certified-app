@@ -157,7 +157,7 @@ export function WorkProjectsView({
   isGroup?: boolean;
 }) {
   const selfDid = mode === "workspace" ? did : undefined;
-  const [scope, setScope] = useWorkspaceScope(did);
+  const [scope, setScope] = useWorkspaceScope();
   const [role, setRole] = useState<ProjectRole>("created");
   const [view, setView] = useState<ProjectsViewMode>("gallery");
   const [sortColumn, setSortColumn] = useState<SortColumn>("period");
