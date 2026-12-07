@@ -116,20 +116,10 @@ function shortDid(did: string): string {
   return did.length > 22 ? `${did.slice(0, 12)}…${did.slice(-6)}` : did;
 }
 
-const GRAPH_LOADING_STAGES = [
-  "Reading public endorsements, awards, and recognitions…",
-  "Resolving account profiles and handles…",
-  "Computing trust neighborhoods and network layout…",
-] as const;
-
 /** Co-located Suspense fallback matching `/graph`'s 2-row toolbar, canvas stage, and side panel. */
 export function GraphExplorerSkeleton() {
   return (
     <NetworkLoadingStage
-      eyebrow="Endorsement network"
-      title="Mapping who vouches for whom"
-      stages={GRAPH_LOADING_STAGES}
-      statSlots={0}
       splitClassName="network-graph-split"
       controls={
         <div className="network-controls-stack" aria-hidden>

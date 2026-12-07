@@ -21,49 +21,6 @@
   --network-stage-offset: 24.75rem;
 }
 
-/* Summary stats strip */
-.network-stats-strip {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
-  gap: var(--space-3);
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  background: var(--hc-surface-panel);
-  border: 1px solid var(--hc-line-hairline);
-  border-radius: var(--hc-radius-card);
-}
-
-.network-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  min-inline-size: 0;
-}
-
-@media (width >= 42rem) {
-  .network-stat + .network-stat {
-    padding-inline-start: var(--space-4);
-    border-inline-start: 1px solid var(--hc-line-hairline);
-  }
-}
-
-.network-stat dt {
-  font-family: var(--hc-font-mono);
-  font-size: var(--hc-type-label, 0.75rem);
-  color: var(--hc-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.network-stat dd {
-  margin: 0;
-  font-size: clamp(1.125rem, 1.5vw, 1.45rem);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--hc-text-ink);
-  line-height: 1.2;
-}
-
 /* Unified toolbar + chips stack */
 .network-controls-stack {
   display: flex;
@@ -609,10 +566,6 @@
   gap: var(--space-2);
   max-inline-size: 26rem;
   text-align: center;
-}
-
-.network-loading-title {
-  margin: 0;
 }
 
 .network-graph-split .network-loading-stage {
