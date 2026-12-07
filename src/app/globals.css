@@ -2958,24 +2958,28 @@ a.post-amount:hover {
   text-decoration: none;
 }
 
-.sidebar-toggle-btn {
+/* The toggle's tooltip wrapper holds its place: stuck to the rail's foot. */
+.sidebar-toggle-tip {
   position: sticky;
   inset-block-end: 1.5rem; /* clears the 22px bottom-left shell radius */
-  display: inline-flex;
   flex: none;
+  margin-block-end: 1.5rem;
+  margin-inline-start: calc(-1rem + 1px); /* welds flush over .site-main's 1px left border */
+  pointer-events: auto;
+}
+
+.sidebar-toggle-btn {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   inline-size: 1rem;
   block-size: 1.75rem;
-  margin-block-end: 1.5rem;
-  margin-inline-start: calc(-1rem + 1px); /* welds flush over .site-main's 1px left border */
   padding: 0;
   border: 1px solid var(--hc-line-hairline);
   border-inline-end: 0;
   border-radius: 0.5rem 0 0 0.5rem;
   background: var(--hc-surface-page);
   color: var(--hc-text-muted);
-  pointer-events: auto;
   cursor: pointer;
   transition:
     background-color 120ms ease,

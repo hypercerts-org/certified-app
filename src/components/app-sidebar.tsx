@@ -21,7 +21,7 @@ import { Wordmark } from "@/components/wordmark";
 // Settings in the footer, and Feed. Signed out, they render nothing; signed in, they take their place.
 export function AppSidebar() {
   return (
-    <header className="app-sidebar">
+    <header id="app-sidebar" className="app-sidebar">
       <div className="sidebar-top">
         <Link
           href="/"
