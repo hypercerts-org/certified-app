@@ -42,6 +42,11 @@ function subscribe(onChange: () => void) {
 export function SidebarToggleButton() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // Not while typing: in a field or the rich-text editor, Cmd/Ctrl+B is
+      // bold (or whatever the field makes of it).
+      const target = event.target as HTMLElement | null;
+      if (event.defaultPrevented || target?.closest("input, textarea, select, [contenteditable]"))
+        return;
       if (
         (event.metaKey || event.ctrlKey) &&
         !event.altKey &&
