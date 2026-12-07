@@ -20,6 +20,9 @@ import {
   FileDropzone,
   fromISODate,
   Input,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
   Skeleton,
   Text,
   Textarea,
@@ -52,7 +55,10 @@ function useShownError(): string | undefined {
     : undefined;
 }
 
-/** A text field: one line, or several (`rows`), with a counter when it has a `limit`. */
+/**
+ * A text field: one line, or several (`rows`), with a counter when it has a
+ * `limit`, and fixed text after it (`suffix`, such as a handle's domain).
+ */
 function TextField({
   label,
   description,
@@ -61,6 +67,8 @@ function TextField({
   limit,
   className,
   inputMode,
+  type,
+  suffix,
 }: {
   label: string;
   description?: string;
@@ -71,6 +79,8 @@ function TextField({
   limit?: number;
   className?: string;
   inputMode?: "decimal";
+  type?: "email" | "url";
+  suffix?: string;
 }) {
   const field = useFieldContext<string>();
   const error = useShownError();
@@ -91,11 +101,25 @@ function TextField({
               rows={rows}
               onChange={(event) => field.handleChange(event.target.value)}
             />
+          ) : suffix ? (
+            <InputGroup>
+              <InputGroupInput
+                {...wiring}
+                {...common}
+                type={type}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                onChange={(event) => field.handleChange(event.target.value)}
+              />
+              <InputGroupAddon>{suffix}</InputGroupAddon>
+            </InputGroup>
           ) : (
             <Input
               {...wiring}
               {...common}
               inputMode={inputMode}
+              type={type}
               autoComplete="off"
               onChange={(event) => field.handleChange(event.target.value)}
             />
@@ -208,7 +232,7 @@ function ImageField({
 }
 
 /** A date (YYYY-MM-DD, or "" for none), with a way to clear it. */
-function DateField({ label }: { label: string }) {
+function DateField({ label, description }: { label: string; description?: string }) {
   const field = useFieldContext<string>();
   const error = useShownError();
   const set = (value: string) => {
@@ -216,7 +240,7 @@ function DateField({ label }: { label: string }) {
     field.handleBlur();
   };
   return (
-    <Field label={label} error={error}>
+    <Field label={label} description={description} error={error}>
       {(wiring) => (
         <div className="date-field">
           <DatePicker
@@ -320,9 +344,12 @@ const { useAppForm } = createFormHook({
   formComponents: { PublishBar },
 });
 
-/** What publishing (or saving) returns: where the record is, or what is wrong (by field name). */
+/**
+ * What publishing (or saving) returns: where the record is (none: the page
+ * stays, to show what comes next), or what is wrong (by field name).
+ */
 export type PublishResult =
-  | { ok: true; href: string }
+  | { ok: true; href?: string }
   | { ok: false; message: string; fields?: Record<string, string> };
 
 /**
@@ -364,7 +391,7 @@ export function useRecordForm<T extends object>({
       if (result.ok) {
         // Published or saved: nothing left to lose by leaving.
         formApi.reset();
-        router.push(result.href);
+        if (result.href) router.push(result.href);
         return;
       }
       for (const [name, message] of Object.entries(result.fields ?? {})) {
