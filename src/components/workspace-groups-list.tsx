@@ -10,18 +10,16 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { avatarOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
 import { IntentLink } from "@/components/intent-link";
-import { switchActingAs } from "@/lib/acting-as-actions";
 import { nameOf } from "@/lib/format";
 import type { GroupMemberRow, Organization } from "@/lib/organizations";
-import { queryKeys } from "@/lib/query-keys";
 import { actorHref, workspaceHref } from "@/lib/routes";
+import { useActAs } from "@/lib/use-act-as";
 
 export type WorkspaceGroupEntry = {
   group: Organization;
@@ -33,21 +31,17 @@ function memberCountLabel(count: number | null): string {
   return count === 1 ? "1 member" : `${count} members`;
 }
 
-function useOpenWorkspace(groupDid: string) {
+function useOpenWorkspace(did: string, name: string) {
   const router = useRouter();
-  const queryClient = useQueryClient();
+  const actAs = useActAs();
   const [opening, setOpening] = useState(false);
 
   const openWorkspace = async () => {
     if (opening) return;
     setOpening(true);
-    const switched = await switchActingAs(groupDid).catch(() => null);
-    if (switched?.ok) {
-      void queryClient.resetQueries({ queryKey: queryKeys.reactionsAll });
-      void queryClient.resetQueries({ queryKey: queryKeys.commentsAll });
-    }
+    const switched = await actAs(did, name);
     setOpening(false);
-    router.push(workspaceHref(groupDid));
+    if (switched) router.push(workspaceHref(did));
   };
 
   return { opening, openWorkspace };
@@ -56,9 +50,8 @@ function useOpenWorkspace(groupDid: string) {
 function GroupCard({ entry }: { entry: WorkspaceGroupEntry }) {
   const { group, members } = entry;
   const [membersOpen, setMembersOpen] = useState(false);
-  const { opening, openWorkspace } = useOpenWorkspace(group.did);
-
   const groupName = nameOf(group);
+  const { opening, openWorkspace } = useOpenWorkspace(group.did, groupName);
   const profileHref = actorHref(group);
   const memberCount = members?.length ?? null;
   const description = group.description?.trim() || null;
@@ -167,7 +160,7 @@ function GroupCard({ entry }: { entry: WorkspaceGroupEntry }) {
 }
 
 function OverviewOrganizationRow({ organization }: { organization: Organization }) {
-  const { opening, openWorkspace } = useOpenWorkspace(organization.did);
+  const { opening, openWorkspace } = useOpenWorkspace(organization.did, nameOf(organization));
   const secondary = [organization.roleLabel, organization.handle && `@${organization.handle}`]
     .filter(Boolean)
     .join(" · ");

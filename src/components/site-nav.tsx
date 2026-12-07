@@ -11,7 +11,7 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { usePrefetchQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { usePrefetchQuery, useQuery } from "@tanstack/react-query";
 import {
   Check,
   ChevronDown,
@@ -35,9 +35,8 @@ import { type ActorLike, ActorName, avatarOf } from "@/components/actor";
 import { LinkPending } from "@/components/link-pending";
 import { SignInButton } from "@/components/sign-in-button";
 import { SignOutForm } from "@/components/sign-out-form";
-import { switchActingAs } from "@/lib/acting-as-actions";
 import { nameOf } from "@/lib/format";
-import { myOrganizationsQuery, queryKeys } from "@/lib/query-keys";
+import { myOrganizationsQuery } from "@/lib/query-keys";
 import {
   groupSettingsHref,
   SETTINGS_PATH,
@@ -46,6 +45,7 @@ import {
   workspaceHref,
   workspaceSection,
 } from "@/lib/routes";
+import { useActAs } from "@/lib/use-act-as";
 import { safeDecodePathname } from "@/lib/validate";
 
 /** The signed-in account, as the header shows it. */
@@ -320,7 +320,7 @@ function byline(account: Account): string | null {
  */
 function useSwitchActingAs(account: Account) {
   const router = useRouter();
-  const queryClient = useQueryClient();
+  const actAs = useActAs();
   const [, startTransition] = useTransition();
 
   const livePathname = () => safeDecodePathname(window.location.pathname);
@@ -351,14 +351,7 @@ function useSwitchActingAs(account: Account) {
 
   const switchTo = (target: Identity, previous: Identity | null) =>
     startTransition(async () => {
-      // A dropped connection rejects: the same toast, not the error page.
-      const result = await switchActingAs(target.did).catch(() => null);
-      if (!result?.ok) {
-        toast.error(`Couldn't switch to ${nameOf(target)}. Try again.`);
-        return;
-      }
-      void queryClient.resetQueries({ queryKey: queryKeys.reactionsAll });
-      void queryClient.resetQueries({ queryKey: queryKeys.commentsAll });
+      if (!(await actAs(target.did, nameOf(target)))) return;
       const path = livePathname();
       if (WORKSPACE_PATH.test(path)) toWorkspace(target.did);
       else if (SETTINGS_PATH.test(path)) toSettings(target.did);

@@ -15,20 +15,20 @@ import {
   Input,
   Text,
 } from "@hypercerts-org/ui-react";
-import { useQueryClient } from "@tanstack/react-query";
 import { useStore } from "@tanstack/react-form";
+import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useRecordForm } from "@/components/record-form";
-import { switchActingAs } from "@/lib/acting-as-actions";
 import { characters } from "@/lib/form-rules";
 import { type CreateGroupResult, createGroup } from "@/lib/hypercerts/group-actions";
 import { type ImageChoice, imageProblem } from "@/lib/image-choice";
 import { avatarLimits, bannerLimits } from "@/lib/project-rules";
 import { queryKeys } from "@/lib/query-keys";
 import { normalizeUrl } from "@/lib/safe-url";
+import { useActAs } from "@/lib/use-act-as";
 import { isEmail, isPdsHandleLabel, PDS_HANDLE_MAX, PDS_HANDLE_MIN } from "@/lib/validate";
 
 const MAX_DISPLAY_NAME = 64;
@@ -447,7 +447,7 @@ function OrganizationForm({
  */
 function OrganizationCreated({ created, cancelHref }: { created: Created; cancelHref: string }) {
   const router = useRouter();
-  const queryClient = useQueryClient();
+  const actAs = useActAs();
   const [openingDest, setOpeningDest] = useState<"workspace" | "members" | null>(null);
   const [passwordSaved, setPasswordSaved] = useState(false);
   const needsPasswordConfirm = Boolean(created.accountPassword && !passwordSaved);
@@ -464,13 +464,9 @@ function OrganizationCreated({ created, cancelHref }: { created: Created; cancel
     if (openingDest !== null) return;
     const { groupDid, href } = created;
     setOpeningDest(dest);
-    const switched = await switchActingAs(groupDid).catch(() => null);
-    if (switched?.ok) {
-      void queryClient.resetQueries({ queryKey: queryKeys.reactionsAll });
-      void queryClient.resetQueries({ queryKey: queryKeys.commentsAll });
-    }
+    const switched = await actAs(groupDid, "your new organization");
     setOpeningDest(null);
-    router.push(dest === "members" ? `${href}/members` : href);
+    if (switched) router.push(dest === "members" ? `${href}/members` : href);
   };
   return (
     <Card variant="panel" className="record-form-panel">
