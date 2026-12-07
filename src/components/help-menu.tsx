@@ -4,7 +4,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@hypercerts-org/ui-reac
 import { ArrowUpRight, CircleHelp } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { LinkPending } from "@/components/link-pending";
 
 const EXTERNAL_LINKS = [
@@ -13,11 +13,40 @@ const EXTERNAL_LINKS = [
 ];
 
 /**
- * `className` styles the trigger as a row of the list it sits in. The menu is
- * open on the page it was opened on: Help & FAQ stays in view, marked, while
- * its page loads, and the menu is gone once it arrives.
+ * `className` styles the trigger as a row of the list it sits in. The menu
+ * needs the address (below), so the prerendered shell shows the same Help
+ * row until it is read.
  */
 export function HelpMenu({ className }: { className: string }) {
+  return (
+    <Suspense fallback={<HelpRow className={className} />}>
+      <HelpMenuHere className={className} />
+    </Suspense>
+  );
+}
+
+function HelpRow({ className }: { className: string }) {
+  return (
+    <button type="button" className={className} data-tooltip="Help" aria-label="Help">
+      <HelpLabel />
+    </button>
+  );
+}
+
+function HelpLabel() {
+  return (
+    <>
+      <CircleHelp size={18} strokeWidth={1.5} aria-hidden />
+      <span className="sidebar-item-label">Help</span>
+    </>
+  );
+}
+
+/**
+ * The menu is open on the page it was opened on: Help & FAQ stays in view,
+ * marked, while its page loads, and the menu is gone once it arrives.
+ */
+function HelpMenuHere({ className }: { className: string }) {
   const pathname = usePathname();
   const [openOn, setOpenOn] = useState<string | null>(null);
   const open = openOn === pathname;
@@ -30,8 +59,7 @@ export function HelpMenu({ className }: { className: string }) {
       className="sidebar-account-popover"
     >
       <PopoverTrigger className={className} data-tooltip="Help" aria-label="Help">
-        <CircleHelp size={18} strokeWidth={1.5} aria-hidden />
-        <span className="sidebar-item-label">Help</span>
+        <HelpLabel />
       </PopoverTrigger>
       <PopoverContent label="Help" className="menu-panel">
         <ul className="menu-list">
