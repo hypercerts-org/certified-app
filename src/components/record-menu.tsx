@@ -132,7 +132,12 @@ export function RecordMenu({
             <MenuTrigger asChild>
               {/* The full name for screen readers; on hover, a short tooltip. */}
               {/* Beside small buttons (Follow, Like, Share), so small too. */}
-              <MenuButton label={`More actions for ${title}`} tooltip="More actions" size="sm" />
+              <MenuButton
+                label={`More actions for ${title}`}
+                tooltip="More actions"
+                size="sm"
+                className="record-utility-end"
+              />
             </MenuTrigger>
             <MenuContent label={`Actions for this ${what}`} align="end">
               <MenuItem

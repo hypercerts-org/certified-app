@@ -9234,18 +9234,22 @@ a.overview-dossier-link:hover .overview-dossier-label {
   accent-color: var(--hc-text-muted);
 }
 
-/* Joined hairline button-group radii on record header utility actions
-   (gap: ButtonGroup). */
-.record-utility-group > :not(:first-child),
-.record-utility-group > :not(:first-child) > button:first-child {
-  border-start-start-radius: 0;
-  border-end-start-radius: 0;
+/* Record header actions joined into one bar (gap: ButtonGroup): every
+   button square, the bar's ends rounded. The buttons sit at different
+   depths (tooltip and menu wrappers), so the ends are named: the first
+   button of the first control, and the More button (.record-utility-end). */
+.record-utility-group button {
+  border-radius: 0;
 }
 
-.record-utility-group > :not(:last-child),
-.record-utility-group > :not(:last-child) > button:last-child {
-  border-start-end-radius: 0;
-  border-end-end-radius: 0;
+[role="group"].record-utility-group > :first-child > :first-child button {
+  border-start-start-radius: var(--hc-radius-control);
+  border-end-start-radius: var(--hc-radius-control);
+}
+
+.record-utility-group button.record-utility-end {
+  border-start-end-radius: var(--hc-radius-control);
+  border-end-end-radius: var(--hc-radius-control);
 }
 
 .record-utility-group button:hover,
