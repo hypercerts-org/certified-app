@@ -70,7 +70,7 @@ export async function BadgePage({ params, which }: { params: BadgeParams; which:
           <PageTitle>
             <span dir="auto">{badge.title}</span>
           </PageTitle>
-          <Text as="span" size="body-sm">
+          <Text as="span" size="body-sm" tone="muted" className="byline">
             Issued by <AuthorLink author={badge.issuer} />
           </Text>
           {badge.description && (

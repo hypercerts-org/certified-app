@@ -178,7 +178,7 @@ export async function ProjectHeader({ params }: { params: ProjectParams }) {
         <span dir="auto">{project.title}</span>
       </PageTitle>
       <div className="project-meta">
-        <Text as="span" size="body-sm" tone="muted" className="project-byline">
+        <Text as="span" size="body-sm" tone="muted" className="byline">
           By <AuthorLink author={project.author} />
         </Text>
         <Suspense fallback={null}>

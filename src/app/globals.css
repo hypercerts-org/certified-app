@@ -111,6 +111,9 @@
   --text-on-media-soft: color-mix(in srgb, var(--hc-text-on-media) 84%, transparent);
   --surface-deep: radial-gradient(ellipse 90% 140% at 88% 20%, #155e6b 0%, #0a2230 78%);
   --radius-hairline: 2px; /* swatches and bars a few pixels high */
+  /* An option inside a switcher track: the track's corner minus its padding
+     and border, so the inner and outer curves run parallel. */
+  --radius-nested: calc(var(--hc-radius-control) - var(--space-0-5) - 1px);
   --type-field-touch: 1rem; /* 16px: iOS Safari zooms into smaller fields */
   --type-monogram: 3.25rem; /* a project cover's initials */
 
@@ -2765,7 +2768,7 @@ a.post-amount:hover {
   min-block-size: 1.875rem;
   padding: var(--space-1) var(--space-3);
   border: 1px solid transparent;
-  border-radius: var(--hc-radius-chip);
+  border-radius: var(--radius-nested);
   background: transparent;
   color: var(--hc-text-muted);
   font-family: var(--hc-font-body);
@@ -4518,7 +4521,8 @@ a.attachment-title:hover {
   border-radius: var(--hc-radius-control);
 }
 
-.project-byline {
+/* "By …" and "Issued by …": the label centred on the author link's avatar. */
+.byline {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
