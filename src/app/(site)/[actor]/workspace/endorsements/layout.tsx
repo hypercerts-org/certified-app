@@ -1,12 +1,7 @@
 import { EndorsementsAction } from "@/components/workspace-endorsements";
 import { WorkspaceTabbedLayout, type WorkspaceTabSpec } from "@/components/workspace-section-head";
 import { formatCount } from "@/lib/format";
-import {
-  hasPendingEntries,
-  mergePendingEndorsementCounts,
-  mergePendingLists,
-} from "@/lib/hypercerts/pending-writes";
-import { getEndorsements, listEndorsements, listLists } from "@/lib/hypercerts/queries";
+import { getEndorsements, listLists } from "@/lib/hypercerts/queries";
 
 // Workspace → Endorsements: received, given and the endorsement lists, each
 // its own page under the tab bar. Every count and row is public data about
@@ -19,22 +14,9 @@ const TABS: readonly WorkspaceTabSpec[] = [
 ];
 
 async function loadCounts(did: string) {
-  const [endorsements, { lists: indexedLists }, hasPendingResponses, hasPendingGiven] =
-    await Promise.all([
-      getEndorsements(did),
-      listLists(did),
-      hasPendingEntries("badgeResponses", did),
-      hasPendingEntries("endorsementsGiven", did),
-    ]);
-  const [receivedPage, givenPage] = await Promise.all([
-    hasPendingResponses ? listEndorsements(did, "received", true) : Promise.resolve(null),
-    hasPendingGiven ? listEndorsements(did, "given") : Promise.resolve(null),
-  ]);
-  const [{ receivedCount, hiddenCount, given }, { items: lists }] = await Promise.all([
-    hasPendingResponses || hasPendingGiven
-      ? mergePendingEndorsementCounts(did, endorsements, receivedPage?.rows, givenPage?.rows)
-      : Promise.resolve({ ...endorsements, hasPending: false }),
-    mergePendingLists(did, indexedLists),
+  const [{ receivedCount, hiddenCount, given }, { lists }] = await Promise.all([
+    getEndorsements(did),
+    listLists(did),
   ]);
   const totalReceived = receivedCount + hiddenCount;
   const shown = formatCount(receivedCount);

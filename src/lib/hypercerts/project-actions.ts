@@ -18,13 +18,6 @@ import { titleProblem } from "@/lib/form-rules";
 import { isText } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
-import {
-  clearPendingProject,
-  clearPendingProjectEdit,
-  recordPendingProject,
-  recordPendingProjectDelete,
-  recordPendingProjectEdit,
-} from "@/lib/hypercerts/pending-writes";
 import { getIndexedProjectCid, projectIndexed } from "@/lib/hypercerts/queries";
 import {
   editFailureReason,
@@ -33,7 +26,7 @@ import {
   writeFailure,
   writeTo,
 } from "@/lib/hypercerts/sdk";
-import { formatDate, rkeyOf } from "@/lib/hypercerts/views";
+import { rkeyOf } from "@/lib/hypercerts/views";
 import { authorizeWrite } from "@/lib/hypercerts/write-access";
 import { recordMessages } from "@/lib/hypercerts/write-messages";
 import { type ImageChoice, imageProblem, isImageChoice, isKept } from "@/lib/image-choice";
@@ -47,7 +40,6 @@ import {
   checkProjectField,
   shortDescriptionProblem,
 } from "@/lib/project-rules";
-import { richTextOf } from "@/lib/rich-text";
 import { projectHref, workspaceHref } from "@/lib/routes";
 import { isAtUri, isDid, isRkey } from "@/lib/validate";
 
@@ -87,7 +79,7 @@ export type ProjectDraft = {
 
 /** `fields`: messages for the fields at fault, by the form's field names. */
 export type PublishProjectResult =
-  | { ok: true; href: string; indexed: boolean; notice?: string }
+  | { ok: true; href: string; indexed: boolean }
   | { ok: false; message: string; fields?: Record<string, string> };
 
 export type DeleteProjectResult =
@@ -239,6 +231,8 @@ export async function publishProject(
       writeTo(session, repo),
     );
 
+    // The account's projects and activities (a default activity may be new),
+    // its profile feed, and Explore's lists.
     const rkey = rkeyOf(created.uri);
     const indexed = await waitAndExpire(
       () => projectIndexed(created.uri),
@@ -250,37 +244,8 @@ export async function publishProject(
         tags.explore(),
         ...(draft.location?.kind === "new" ? [tags.locations(repo)] : []),
       ],
-      8_000,
     );
-    if (!indexed) {
-      const nowIso = new Date().toISOString();
-      await recordPendingProject(repo, {
-        uri: created.uri,
-        rkey,
-        authorDid: repo,
-        title: draft.title.trim(),
-        summary: text(draft.shortDescription) ?? null,
-        activityCount: Math.max(1, activityEntries.length),
-        activityUris: draft.activities,
-        imageUrl: null,
-        avatarUrl: null,
-        location: draft.location?.name ?? null,
-        point: draft.location?.point ?? null,
-        createdAt: formatDate(nowIso),
-        createdAtIso: nowIso,
-      });
-    }
-    return {
-      ok: true,
-      href: indexed ? projectHref({ authorDid: repo, rkey }) : `${workspaceHref(repo)}/projects`,
-      indexed,
-      ...(indexed
-        ? {}
-        : {
-            notice:
-              "Project published. It's listed below and its full page will finish syncing shortly.",
-          }),
-    };
+    return { ok: true, href: projectHref({ authorDid: repo, rkey }), indexed };
   } catch (err) {
     return fail(writeFailure(err, "publish project"));
   }
@@ -388,17 +353,6 @@ export async function updateProject(
         ...(draft.location?.kind === "new" ? [tags.locations(repo)] : []),
       ],
     );
-    if (indexed) {
-      await clearPendingProjectEdit(stored.uri);
-    } else {
-      await recordPendingProjectEdit(stored.uri, {
-        title: draft.title.trim() || "Untitled project",
-        summary: draft.shortDescription.trim() || null,
-        ...(descriptionPatch !== undefined
-          ? { description: descriptionPatch ? richTextOf(descriptionPatch, repo) : null }
-          : {}),
-      });
-    }
     return { ok: true, href: projectHref({ authorDid: repo, rkey }), indexed };
   } catch (err) {
     if (isNotFound(err, uri)) {
@@ -483,11 +437,6 @@ export async function deleteProject(repo: string, rkey: string): Promise<DeleteP
         tags.reposts(uri),
       ],
     );
-    if (indexed) {
-      await Promise.all([clearPendingProject(repo, uri), clearPendingProjectEdit(uri)]);
-    } else {
-      await recordPendingProjectDelete(repo, uri);
-    }
     return { ok: true, href: `${workspaceHref(repo)}/projects`, indexed };
   } catch (err) {
     return { ok: false, message: DELETE_MESSAGES[editFailureReason(err, "delete project")] };

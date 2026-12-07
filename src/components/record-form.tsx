@@ -33,7 +33,6 @@ import {
 import { Crop, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { ImageCropDialog } from "@/components/image-crop-dialog";
 import { type ImageChoice, isKept } from "@/lib/image-choice";
 import { IMAGE_CROP_PRESETS, MAX_RAW_CROP_BYTES } from "@/lib/image-crop";
@@ -319,7 +318,7 @@ const { useAppForm } = createFormHook({
 
 /** What publishing (or saving) returns: where the record is, or what is wrong (by field name). */
 export type PublishResult =
-  | { ok: true; href: string; notice?: string }
+  | { ok: true; href: string }
   | { ok: false; message: string; fields?: Record<string, string> };
 
 /**
@@ -358,7 +357,6 @@ export function useRecordForm<T extends object>({
       if (result.ok) {
         // Published or saved: nothing left to lose by leaving.
         formApi.reset();
-        if (result.notice) toast(result.notice);
         router.push(result.href);
         return;
       }

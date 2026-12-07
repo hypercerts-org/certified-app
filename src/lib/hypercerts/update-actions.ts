@@ -17,16 +17,7 @@ import { stringFieldValidator } from "@/lib/form-rules";
 import { atUri, did, parseInput, rkey } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
-import {
-  clearPendingUpdate,
-  recordPendingUpdate,
-  recordPendingUpdateDelete,
-} from "@/lib/hypercerts/pending-writes";
-import {
-  attachmentIndexed,
-  getActorCards,
-  getIndexedAttachmentCid,
-} from "@/lib/hypercerts/queries";
+import { attachmentIndexed, getIndexedAttachmentCid } from "@/lib/hypercerts/queries";
 import {
   classifyAttachmentContentEntry,
   type EditableUpdate,
@@ -34,11 +25,9 @@ import {
   readRepositoryFor,
 } from "@/lib/hypercerts/repo-reads";
 import { editFailureReason, sdkContext, type WriteFailure, writeTo } from "@/lib/hypercerts/sdk";
-import { formatDate } from "@/lib/hypercerts/views";
 import { authorizeWrite } from "@/lib/hypercerts/write-access";
 import { sniffImage } from "@/lib/image-mime";
 import { asLinearDocument, isEmptyLinearDocument } from "@/lib/leaflet/guards";
-import { richTextOf } from "@/lib/rich-text";
 import { normalizeUrl } from "@/lib/safe-url";
 import { isAtUri, isDid, isRkey } from "@/lib/validate";
 
@@ -193,47 +182,6 @@ async function readImageFiles(
   return { ok: true, images };
 }
 
-function linkLabelOf(href: string): string {
-  try {
-    return new URL(href).hostname.replace(/^www\./, "");
-  } catch {
-    return href;
-  }
-}
-
-async function pendingUpdateAttachment(input: {
-  uri: string;
-  repo: string;
-  subjectUri: string;
-  title: string;
-  shortDescription: string;
-  description: unknown;
-  links: string[];
-}) {
-  const cards = await getActorCards([input.repo]).catch(() => []);
-  const author = cards.find((card) => card.did === input.repo) ?? {
-    did: input.repo,
-    handle: null,
-    displayName: input.repo,
-    description: null,
-    avatarUrl: null,
-    isOrganization: false,
-  };
-  const nowIso = new Date().toISOString();
-  const short = input.shortDescription.trim();
-  return {
-    uri: input.uri,
-    subjects: [input.subjectUri],
-    author,
-    time: Date.now(),
-    kind: "update",
-    title: input.title.trim() || "Untitled",
-    date: formatDate(nowIso),
-    body: richTextOf(input.description, input.repo) ?? (short ? richTextOf(short) : null),
-    files: input.links.map((href) => ({ href, label: linkLabelOf(href) })),
-  };
-}
-
 /** Cache tags an update on `subjectUri` by `repo` changes. */
 function updateTags(subjectUri: string, repo: string) {
   return [tags.context(subjectUri), tags.project(subjectUri), tags.feed(repo)];
@@ -312,20 +260,6 @@ export async function publishUpdate(formData: FormData): Promise<PublishUpdateRe
       () => attachmentIndexed(created.uri),
       updateTags(subjectUri, repo),
     );
-    if (!indexed) {
-      await recordPendingUpdate(
-        subjectUri,
-        await pendingUpdateAttachment({
-          uri: created.uri,
-          repo,
-          subjectUri,
-          title,
-          shortDescription,
-          description: descriptionInput,
-          links: linksCheck.cleaned,
-        }),
-      );
-    }
     return { ok: true, uri: created.uri, indexed };
   } catch (err) {
     return mapError(err, "publish");
@@ -459,22 +393,6 @@ export async function saveUpdate(formData: FormData): Promise<SaveUpdateResult> 
       async () => (await getIndexedAttachmentCid(stored.uri)) === stored.cid,
       updateTags(subjectUri, repo),
     );
-    if (indexed) {
-      await clearPendingUpdate(subjectUri, stored.uri);
-    } else {
-      await recordPendingUpdate(
-        subjectUri,
-        await pendingUpdateAttachment({
-          uri: stored.uri,
-          repo,
-          subjectUri,
-          title,
-          shortDescription,
-          description: descriptionPatch,
-          links: linksCheck.cleaned,
-        }),
-      );
-    }
     return { ok: true, uri: stored.uri, cid: stored.cid, indexed };
   } catch (err) {
     return mapError(err, "save");
@@ -506,11 +424,6 @@ export async function deleteUpdate(input: {
       async () => !(await attachmentIndexed(uri)),
       updateTags(subjectUri, repo),
     );
-    if (indexed) {
-      await clearPendingUpdate(subjectUri, uri);
-    } else {
-      await recordPendingUpdateDelete(subjectUri, uri);
-    }
     return { ok: true, indexed };
   } catch (err) {
     return mapError(err, "delete");

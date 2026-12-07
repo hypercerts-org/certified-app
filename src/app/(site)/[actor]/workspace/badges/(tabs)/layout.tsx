@@ -1,9 +1,7 @@
 import { NewBadge } from "@/components/workspace-badges";
 import { WorkspaceTabbedLayout, type WorkspaceTabSpec } from "@/components/workspace-section-head";
-import { hasPendingEntries, mergePendingBadgeAwards } from "@/lib/hypercerts/pending-writes";
 import {
   getAcceptedBadgeCount,
-  getAwardedBadges,
   getRejectedBadgeCount,
   getUnclaimedBadgeCount,
   getWorkspaceAwardedBadgeCount,
@@ -19,15 +17,12 @@ const TABS: readonly WorkspaceTabSpec[] = [
 ];
 
 async function loadCounts(did: string) {
-  const [accepted, unclaimed, rejected, hasPendingAwards] = await Promise.all([
+  const [accepted, unclaimed, rejected, awardedCount] = await Promise.all([
     getAcceptedBadgeCount(did),
     getUnclaimedBadgeCount(did),
     getRejectedBadgeCount(did),
-    hasPendingEntries("badgeAwards", did),
+    getWorkspaceAwardedBadgeCount(did),
   ]);
-  const awardedCount = hasPendingAwards
-    ? (await mergePendingBadgeAwards(did, (await getAwardedBadges(did)).badges)).items.length
-    : await getWorkspaceAwardedBadgeCount(did);
   return [accepted + unclaimed + rejected, awardedCount].map((n) =>
     n > 0 ? String(n) : undefined,
   );

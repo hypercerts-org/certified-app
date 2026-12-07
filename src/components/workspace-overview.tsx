@@ -40,27 +40,15 @@ import {
 import { WorkspaceTrail, WorkspaceTrailSkeleton } from "@/components/workspace-trail";
 import { SessionUnavailableError } from "@/lib/auth/dal";
 import {
-  countPendingBadgeDefsDelta,
-  countPendingProjectsDelta,
-  mergePendingEndorsementCounts,
-  mergePendingFollowCounts,
-  readPendingStatsSnapshot,
-} from "@/lib/hypercerts/pending-writes";
-import {
   type Count,
   getAcceptedBadgeCount,
   getActor,
   getCombinedWorkspaceTrail,
   getEndorsements,
   getFollowCounts,
-  getIssuedBadges,
   getProjectCount,
   getWorkspaceTrail,
   getYourBadgeCount,
-  listEndorsements,
-  listFollows,
-  listProjectsFollowed,
-  listProjectsPage,
 } from "@/lib/hypercerts/queries";
 import type { ActorDetail } from "@/lib/hypercerts/views";
 import { logError } from "@/lib/log";
@@ -298,70 +286,19 @@ function sumRawStats(rows: readonly AccountRawStats[]): AccountRawStats {
 }
 
 async function loadAccountStats(did: string): Promise<AccountRawStats> {
-  const [projects, endorsements, follows, badgesReceived, badgesCreated, pending] =
-    await Promise.all([
-      getProjectCount(did),
-      getEndorsements(did),
-      getFollowCounts(did),
-      getAcceptedBadgeCount(did),
-      getYourBadgeCount(did),
-      readPendingStatsSnapshot(did),
-    ]);
-  const hasPendingEndorsements =
-    pending.badgeResponses.size > 0 || pending.endorsementsGiven.size > 0;
-
-  const [projectsDelta, badgeDefsDelta, mergedEndorsements, mergedFollows] = await Promise.all([
-    pending.projects.size > 0
-      ? listProjectsPage({ author: did, limit: 100 }).then((page) =>
-          countPendingProjectsDelta(
-            did,
-            new Set(page.items.map((item) => item.uri)),
-            pending.projects,
-          ),
-        )
-      : Promise.resolve(0),
-    pending.badgeDefs.size > 0
-      ? getIssuedBadges(did).then(({ badges }) =>
-          countPendingBadgeDefsDelta(
-            did,
-            new Set(badges.map((badge) => badge.uri)),
-            pending.badgeDefs,
-          ),
-        )
-      : Promise.resolve(0),
-    hasPendingEndorsements
-      ? listEndorsements(did, "received", true).then((received) =>
-          mergePendingEndorsementCounts(did, endorsements, received.rows, undefined, pending),
-        )
-      : Promise.resolve({
-          receivedCount: endorsements.receivedCount,
-          hiddenCount: endorsements.hiddenCount,
-          given: endorsements.given,
-          hasPending: false,
-        }),
-    pending.follows.size > 0
-      ? Promise.all([listFollows(did, "following"), listProjectsFollowed(did)]).then(
-          ([followingAccounts, followingProjects]) =>
-            mergePendingFollowCounts(
-              did,
-              follows,
-              new Set(followingAccounts.items.map((row) => row.actor.did)),
-              new Set(followingProjects.items.map((row) => row.project.uri)),
-              pending.follows,
-            ),
-        )
-      : Promise.resolve({ counts: follows, hasPending: false }),
+  const [projects, endorsements, follows, badgesReceived, badgesCreated] = await Promise.all([
+    getProjectCount(did),
+    getEndorsements(did),
+    getFollowCounts(did),
+    getAcceptedBadgeCount(did),
+    getYourBadgeCount(did),
   ]);
-
   return {
-    projects: {
-      ...projects,
-      value: Math.max(0, projects.value + projectsDelta),
-    },
-    badges: Math.max(0, badgesReceived + badgesCreated + badgeDefsDelta),
-    endorsementsReceived: mergedEndorsements.receivedCount,
-    followers: mergedFollows.counts.followers,
-    following: mergedFollows.counts.following,
+    projects,
+    badges: badgesReceived + badgesCreated,
+    endorsementsReceived: endorsements.receivedCount,
+    followers: follows.followers,
+    following: follows.following,
   };
 }
 

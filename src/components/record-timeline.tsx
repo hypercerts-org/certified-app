@@ -22,7 +22,6 @@ import { CommentScope, PostCommentButton, PostCommentThread } from "@/components
 import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
 import { LikeScope, PostLikeButton } from "@/components/like-button";
-import { PendingSync } from "@/components/pending-sync";
 import { PostShareButton } from "@/components/profile-actions";
 import { FeedPost, Name, PageLink, Post, type PostProvenance } from "@/components/profile-feed";
 import {
@@ -35,7 +34,6 @@ import {
 import { PostRepostButton, RepostScope } from "@/components/repost-button";
 import { PostUpdateButton, UpdateOwnerMenu } from "@/components/update-post-controls";
 import { humanize } from "@/lib/format";
-import { mergePendingTimelineUpdates } from "@/lib/hypercerts/pending-writes";
 import { getTimeline, type TimelineItem, type TimelineOn } from "@/lib/hypercerts/queries";
 import { type ActorCard, didOf, rkeyOf } from "@/lib/hypercerts/views";
 import { getHandle } from "@/lib/identity";
@@ -359,11 +357,7 @@ export async function RecordTimeline({
     owner.handle ? owner.handle : getHandle(owner.did),
     mayPublishForAccount(owner.did),
   ]);
-  const baseItems =
-    noun === "project" ? rawItems.filter((item) => item.kind !== "activity") : rawItems;
-  const { items, hasPending: hasPendingUpdates } = canPostUpdate
-    ? await mergePendingTimelineUpdates(uri, baseItems)
-    : { items: baseItems, hasPending: false };
+  const items = noun === "project" ? rawItems.filter((item) => item.kind !== "activity") : rawItems;
   owner = { ...owner, handle: ownerHandle };
 
   const updateAuthorDids = [
@@ -374,36 +368,26 @@ export async function RecordTimeline({
   );
   const editableDids = new Set(editableFlags.flatMap(([did, ok]) => (ok ? [did] : [])));
 
-  const sync = (
-    <PendingSync active={hasPendingUpdates} repo={owner.did} bucket="updates" listUri={uri} />
-  );
-
   if (items.length === 0) {
     if (emptyless) {
-      if (!canPostUpdate) return hasPendingUpdates ? sync : null;
+      if (!canPostUpdate) return null;
       return (
-        <>
-          {sync}
-          <div className="timeline-toolbar">
-            <PostUpdateButton repo={owner.did} subjectUri={uri} />
-          </div>
-        </>
+        <div className="timeline-toolbar">
+          <PostUpdateButton repo={owner.did} subjectUri={uri} />
+        </div>
       );
     }
     return (
-      <>
-        {sync}
-        <Empty
-          icon={CalendarClock}
-          title="Nothing here yet"
-          description="Updates, evaluations, badges, and funding receipts show here as they come in."
-          action={
-            canPostUpdate ? (
-              <PostUpdateButton repo={owner.did} subjectUri={uri} variant="primary" />
-            ) : undefined
-          }
-        />
-      </>
+      <Empty
+        icon={CalendarClock}
+        title="Nothing here yet"
+        description="Updates, evaluations, badges, and funding receipts show here as they come in."
+        action={
+          canPostUpdate ? (
+            <PostUpdateButton repo={owner.did} subjectUri={uri} variant="primary" />
+          ) : undefined
+        }
+      />
     );
   }
   const likeSubjects = items.flatMap((item) => {
@@ -425,7 +409,6 @@ export async function RecordTimeline({
     <LikeScope subjects={likeSubjects}>
       <RepostScope subjects={likeSubjects}>
         <CommentScope subjects={commentSubjects}>
-          {sync}
           <div className="stack">
             {canPostUpdate && (
               <div className="timeline-toolbar">

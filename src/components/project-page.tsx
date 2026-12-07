@@ -14,14 +14,12 @@ import { AuthorLink } from "@/components/author-link";
 import { ProjectFollowersButton } from "@/components/likes-dialog";
 import { LocationCard } from "@/components/location-card";
 import { PageTitle } from "@/components/page-title";
-import { PendingSync } from "@/components/pending-sync";
 import { FollowControl } from "@/components/profile-actions";
 import { RecordActions, RecordActionsFallback } from "@/components/record-actions";
 import { RecordFacts, RecordFigures } from "@/components/record-rail";
 import { ProfileTabsSkeleton, RouteTabs } from "@/components/route-tabs";
 import { TileSlot } from "@/components/tile-slot";
 import { getActingAs } from "@/lib/acting-as";
-import { readPendingProjectEdit } from "@/lib/hypercerts/pending-writes";
 import {
   didOfSegment,
   getEntityFollow,
@@ -154,28 +152,34 @@ export async function ProjectBanner({ params }: { params: ProjectParams }) {
   );
 }
 
-function ProjectHeaderBody({
-  title,
-  summary,
-  author,
-  uri,
-  editHref,
-}: {
-  title: string;
-  summary: string | null;
-  author: Awaited<ReturnType<typeof projectFrom>>["project"]["author"];
-  uri: string;
-  editHref?: string | null;
-}) {
+/** Prompts the project's editors to add a summary when it has none. */
+async function AddSummaryAction({ author, rkey }: { author: string; rkey: string }) {
+  if (!(await mayEditAccount(author))) return null;
+  return (
+    <div>
+      <Button
+        variant="secondary"
+        size="sm"
+        href={`${workspaceHref(author)}/projects/edit-project/${rkey}`}
+      >
+        <Plus size={15} aria-hidden />
+        Add a summary
+      </Button>
+    </div>
+  );
+}
+
+export async function ProjectHeader({ params }: { params: ProjectParams }) {
+  const { project, uri } = await projectFrom(params);
   return (
     <div className="project-intro stack">
       <Eyebrow>Project</Eyebrow>
       <PageTitle>
-        <span dir="auto">{title}</span>
+        <span dir="auto">{project.title}</span>
       </PageTitle>
       <div className="project-meta">
         <Text as="span" size="body-sm" tone="muted" className="project-byline">
-          By <AuthorLink author={author} />
+          By <AuthorLink author={project.author} />
         </Text>
         <Suspense fallback={null}>
           <FollowerCount uri={uri} />
@@ -184,78 +188,16 @@ function ProjectHeaderBody({
       <Suspense fallback={null}>
         <AlsoOn subject={uri} what="project" />
       </Suspense>
-      {summary ? (
+      {project.summary ? (
         <Text className="project-lead measure" dir="auto">
-          {summary}
+          {project.summary}
         </Text>
       ) : (
-        editHref && (
-          <div>
-            <Button variant="secondary" size="sm" href={editHref}>
-              <Plus size={15} aria-hidden />
-              Add a summary
-            </Button>
-          </div>
-        )
+        <Suspense fallback={null}>
+          <AddSummaryAction author={project.authorDid} rkey={project.rkey} />
+        </Suspense>
       )}
     </div>
-  );
-}
-
-async function ProjectHeaderLive({
-  project,
-  uri,
-}: {
-  project: Awaited<ReturnType<typeof projectFrom>>["project"];
-  uri: string;
-}) {
-  await connection();
-  const canEdit = await mayEditAccount(project.authorDid);
-  const pending = canEdit
-    ? await readPendingProjectEdit(uri, {
-        title: project.title,
-        summary: project.summary,
-        description: project.description,
-      })
-    : { edit: null, hasPending: false };
-  const title = pending.edit?.title ?? project.title;
-  const summary = pending.edit ? pending.edit.summary : project.summary;
-  const editHref = canEdit
-    ? `${workspaceHref(project.authorDid)}/projects/edit-project/${project.rkey}`
-    : null;
-  return (
-    <>
-      <PendingSync
-        active={pending.hasPending}
-        repo={project.authorDid}
-        bucket="projectEdits"
-        listUri={uri}
-      />
-      <ProjectHeaderBody
-        title={title}
-        summary={summary}
-        author={project.author}
-        uri={uri}
-        editHref={editHref}
-      />
-    </>
-  );
-}
-
-export async function ProjectHeader({ params }: { params: ProjectParams }) {
-  const { project, uri } = await projectFrom(params);
-  const staticBody = (
-    <ProjectHeaderBody
-      title={project.title}
-      summary={project.summary}
-      author={project.author}
-      uri={uri}
-    />
-  );
-  return (
-    <Suspense fallback={staticBody}>
-      <ProjectHeaderLive project={project} uri={uri} />
-    </Suspense>
   );
 }
 

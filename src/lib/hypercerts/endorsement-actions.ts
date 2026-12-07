@@ -15,13 +15,7 @@ import { awardBadge, deleteBadgeAward } from "@hypercerts-org/sdk/badge";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import {
-  clearPendingEndorsementGiven,
-  recordPendingEndorsementGiven,
-  recordPendingEndorsementRevoked,
-} from "@/lib/hypercerts/pending-writes";
-import {
   badgeAwardIndexed,
-  getActorCards,
   getIndexedEndorsement,
   getIndexedEndorsements,
 } from "@/lib/hypercerts/queries";
@@ -33,7 +27,6 @@ import {
   didOf,
   ENDORSEMENT_BADGE_TYPE,
   type EndorsementRef,
-  formatDate,
   PLAIN_ENDORSEMENT,
   rkeyOf,
 } from "@/lib/hypercerts/views";
@@ -169,23 +162,6 @@ async function issueEndorsement(
     () => waitUntilIndexed(made.uri),
     endorsementTags(actor, target, [definitionUri]),
   );
-  if (!indexed) {
-    const cards = await getActorCards([target]).catch(() => []);
-    const targetCard = cards[0] ?? {
-      did: target,
-      handle: null,
-      displayName: target,
-      description: null,
-      avatarUrl: null,
-      isOrganization: false,
-    };
-    await recordPendingEndorsementGiven(actor, {
-      uri: made.uri,
-      actor: targetCard,
-      note: note ?? null,
-      date: formatDate(new Date().toISOString()),
-    });
-  }
   return { ok: true, endorsement: { uri: made.uri, cid: made.cid }, indexed };
 }
 
@@ -266,11 +242,6 @@ export async function unendorse(input: {
       },
       endorsementTags(actor, target, definitions),
     );
-    if (indexed) {
-      await clearPendingEndorsementGiven(actor, removed);
-    } else {
-      await Promise.all(removed.map((uri) => recordPendingEndorsementRevoked(actor, uri)));
-    }
     return { ok: true, endorsement: null, indexed };
   } catch (err) {
     return failure(writeFailure(err, "unendorse"), "unendorse", w && !("ok" in w) ? w : undefined);
@@ -375,11 +346,6 @@ export async function revokeEndorsement(
       async () => !(await badgeAwardIndexed(input.awardUri)),
       endorsementTags(repo, input.subjectDid, [definition]),
     );
-    if (indexed) {
-      await clearPendingEndorsementGiven(repo, [input.awardUri]);
-    } else {
-      await recordPendingEndorsementRevoked(repo, input.awardUri);
-    }
     return { ok: true, endorsement: null, indexed };
   } catch (err) {
     return failure(writeFailure(err, "unendorse"), "unendorse", { asOrganization });

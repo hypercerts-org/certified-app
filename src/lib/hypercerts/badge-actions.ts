@@ -12,24 +12,16 @@ import { atUri, parseInput, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import {
-  clearPendingBadgeResponse,
-  recordPendingBadgeAward,
-  recordPendingBadgeDef,
-  recordPendingBadgeResponse,
-} from "@/lib/hypercerts/pending-writes";
-import {
   badgeAwardIndexed,
   badgeDefinitionIndexed,
-  getActorCards,
-  getBadge,
   getIndexedBadgeAwardResponse,
 } from "@/lib/hypercerts/queries";
 import { resolveAccountDid, resolveAwardSubject } from "@/lib/hypercerts/resolve-target";
 import { sdkContext, type WriteFailure, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
-import { collectionOf, didOf, formatDate, rkeyOf } from "@/lib/hypercerts/views";
+import { collectionOf, didOf, rkeyOf } from "@/lib/hypercerts/views";
 import { authorizeWrite } from "@/lib/hypercerts/write-access";
 import { sniffImage } from "@/lib/image-mime";
-import { badgeHref, subjectHref } from "@/lib/routes";
+import { badgeHref } from "@/lib/routes";
 import { normalizeUrl } from "@/lib/safe-url";
 import { isAtUri, isDid } from "@/lib/validate";
 
@@ -144,11 +136,6 @@ export async function respondToBadge(
       async () => (await getIndexedBadgeAwardResponse(awardUri)) === response,
       expired,
     );
-    if (indexed) {
-      await clearPendingBadgeResponse(repo, awardUri);
-    } else {
-      await recordPendingBadgeResponse(repo, awardUri, response);
-    }
     return { ok: true, response, indexed };
   } catch (err) {
     return fail("respond", writeFailure(err, "respond to badge"));
@@ -274,30 +261,6 @@ export async function createBadge(repo: string, formData: FormData): Promise<Cre
       [tags.badges(repo), tags.feed(repo)],
     );
     const rkey = rkeyOf(created.uri);
-    if (!indexed) {
-      const formattedType = badgeType.charAt(0).toUpperCase() + badgeType.slice(1);
-      const issuerCards = await getActorCards([repo]).catch(() => []);
-      const issuer = issuerCards[0] ?? {
-        did: repo,
-        handle: null,
-        displayName: repo,
-        description: null,
-        avatarUrl: null,
-        isOrganization: false,
-      };
-      await recordPendingBadgeDef(repo, {
-        uri: created.uri,
-        ownerDid: repo,
-        rkey,
-        title,
-        type: formattedType,
-        description: description || null,
-        iconUrl: null,
-        issuer,
-        allowedIssuers: allowedIssuers ?? [],
-        holders: 0,
-      });
-    }
     return {
       ok: true,
       uri: created.uri,
@@ -397,59 +360,6 @@ export async function awardBadgeToSubject(
       if (owner) expired.push(tags.badges(owner), tags.feed(owner));
     }
     const indexed = await waitAndExpire(() => badgeAwardIndexed(created.uri), expired);
-    if (!indexed) {
-      const [def, issuerCards, recipientCards] = await Promise.all([
-        getBadge(definitionUri).catch(() => null),
-        getActorCards([repo]).catch(() => []),
-        "did" in subject ? getActorCards([subject.did]).catch(() => []) : Promise.resolve([]),
-      ]);
-      const issuer = issuerCards[0] ?? {
-        did: repo,
-        handle: null,
-        displayName: repo,
-        description: null,
-        avatarUrl: null,
-        isOrganization: false,
-      };
-      const recipient =
-        "did" in subject
-          ? {
-              kind: "account" as const,
-              actor: recipientCards[0] ?? {
-                did: subject.did,
-                handle: null,
-                displayName: subject.did,
-                description: null,
-                avatarUrl: null,
-                isOrganization: false,
-              },
-            }
-          : {
-              kind: "record" as const,
-              title: rkeyOf(subject.uri) || "Record",
-              href: subjectHref(subject.uri) ?? "#",
-            };
-      const nowIso = new Date().toISOString();
-      await recordPendingBadgeAward(repo, {
-        uri: created.uri,
-        ownerDid: def?.ownerDid ?? didOf(definitionUri),
-        rkey: def?.rkey ?? rkeyOf(definitionUri),
-        title: def?.title ?? "Badge",
-        type: def?.type ?? null,
-        description: def?.description ?? null,
-        iconUrl: def?.iconUrl ?? null,
-        issuer,
-        note: note || null,
-        url: checkedUrl,
-        awarded: formatDate(nowIso),
-        time: Date.now(),
-        weight: 0,
-        validUntil: validUntil ? formatDate(validUntil) : null,
-        expired: false,
-        status: "unanswered",
-        recipient,
-      });
-    }
     return { ok: true, uri: created.uri, indexed };
   } catch (err) {
     return fail("award", writeFailure(err, "award badge"));
@@ -589,69 +499,6 @@ export async function awardBadgeToSubjects(
 
     const lastUri = createdAwards.at(-1)?.uri;
     const indexed = lastUri ? await waitAndExpire(() => badgeAwardIndexed(lastUri), expired) : true;
-    if (!indexed) {
-      const accountDids = [
-        ...new Set(createdAwards.flatMap(({ subject }) => ("did" in subject ? [subject.did] : []))),
-      ];
-      const [def, issuerCards, recipientCards] = await Promise.all([
-        getBadge(input.definitionUri).catch(() => null),
-        getActorCards([repo]).catch(() => []),
-        accountDids.length > 0 ? getActorCards(accountDids).catch(() => []) : Promise.resolve([]),
-      ]);
-      const issuer = issuerCards[0] ?? {
-        did: repo,
-        handle: null,
-        displayName: repo,
-        description: null,
-        avatarUrl: null,
-        isOrganization: false,
-      };
-      const cardsByDid = new Map(recipientCards.map((c) => [c.did, c]));
-      const nowIso = new Date().toISOString();
-      const nowMs = Date.now();
-      await Promise.all(
-        createdAwards.map(({ uri, subject }) => {
-          const recipient =
-            "did" in subject
-              ? {
-                  kind: "account" as const,
-                  actor: cardsByDid.get(subject.did) ?? {
-                    did: subject.did,
-                    handle: null,
-                    displayName: subject.did,
-                    description: null,
-                    avatarUrl: null,
-                    isOrganization: false,
-                  },
-                }
-              : {
-                  kind: "record" as const,
-                  title: rkeyOf(subject.uri) || "Record",
-                  href: subjectHref(subject.uri) ?? "#",
-                };
-          return recordPendingBadgeAward(repo, {
-            uri,
-            ownerDid: def?.ownerDid ?? didOf(input.definitionUri),
-            rkey: def?.rkey ?? rkeyOf(input.definitionUri),
-            title: def?.title ?? "Badge",
-            type: def?.type ?? null,
-            description: def?.description ?? null,
-            iconUrl: def?.iconUrl ?? null,
-            issuer,
-            note: note || null,
-            url: checkedUrl,
-            awarded: formatDate(nowIso),
-            time: nowMs,
-            weight: 0,
-            validUntil: validUntil ? formatDate(validUntil) : null,
-            expired: false,
-            status: "unanswered",
-            recipient,
-          });
-        }),
-      );
-    }
-
     return {
       ok: true,
       count: createdAwards.length,
