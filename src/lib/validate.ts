@@ -12,11 +12,6 @@ export function isAtUri(value: string): boolean {
   );
 }
 
-/** Extracts the repository DID from an AT-URI (`at://<did>/<collection>/<rkey>`). */
-export function didOfUri(uri: string): string {
-  return uri.split("/")[2] ?? "";
-}
-
 export function isRkey(value: string): boolean {
   return value !== "." && value !== ".." && /^[A-Za-z0-9._:~-]{1,512}$/.test(value);
 }

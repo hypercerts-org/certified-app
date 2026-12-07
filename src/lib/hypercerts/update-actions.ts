@@ -17,12 +17,7 @@ import { atUri, did, parseInput, rkey } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { attachmentIndexed, getIndexedAttachmentCid } from "@/lib/hypercerts/queries";
-import {
-  classifyAttachmentContentEntry,
-  type EditableUpdate,
-  getAttachmentForEditing,
-  readRepositoryFor,
-} from "@/lib/hypercerts/repo-reads";
+import { classifyAttachmentContentEntry, readRepositoryFor } from "@/lib/hypercerts/repo-reads";
 import { editFailureReason, sdkContext, type WriteFailure, writeTo } from "@/lib/hypercerts/sdk";
 import { authorizeWrite } from "@/lib/hypercerts/write-access";
 import { sniffImage } from "@/lib/image-mime";
@@ -46,7 +41,6 @@ const encoder = new TextEncoder();
 // An update's text limits: its title in bytes; its summary and details in
 // characters (graphemes) and bytes.
 
-const UPDATE_REF = l.object({ repo: did, rkey });
 const DELETE_INPUT = l.object({ repo: did, rkey, subjectUri: atUri });
 
 export type UpdateActionFailure = {
@@ -56,7 +50,6 @@ export type UpdateActionFailure = {
 };
 
 export type PublishUpdateResult = { ok: true; uri: string; indexed: boolean } | UpdateActionFailure;
-export type LoadUpdateResult = { ok: true; update: EditableUpdate } | UpdateActionFailure;
 export type SaveUpdateResult =
   | { ok: true; uri: string; cid: string; indexed: boolean }
   | UpdateActionFailure;
@@ -264,29 +257,6 @@ export async function publishUpdate(formData: FormData): Promise<PublishUpdateRe
     return { ok: true, uri: created.uri, indexed };
   } catch (err) {
     return mapError(err, "publish");
-  }
-}
-
-/** Loads an existing update record from its authoritative PDS for editing. */
-export async function loadUpdateForEditing(input: {
-  repo: string;
-  rkey: string;
-}): Promise<LoadUpdateResult> {
-  const ref = parseInput(UPDATE_REF, input);
-  if (!ref) return { ok: false, reason: "invalid", message: "Invalid update reference." };
-
-  try {
-    const access = await authorizeWrite(ref.repo, "editor");
-    if (!access.ok) return { ok: false, reason: access.reason, message: MESSAGES[access.reason] };
-    const repository = await readRepositoryFor(access.session, ref.repo);
-
-    const update = await getAttachmentForEditing(repository, ref.rkey);
-    if (!update) {
-      return { ok: false, reason: "invalid", message: "This update no longer exists." };
-    }
-    return { ok: true, update };
-  } catch (err) {
-    return mapError(err, "load");
   }
 }
 

@@ -38,6 +38,7 @@ import { Empty } from "@/components/empty";
 import { GraphCanvas } from "@/components/network/graph-canvas";
 import { NetworkLoadingStage } from "@/components/network/network-loading-stage";
 import { formatCount } from "@/lib/format";
+import { didOf, rkeyOf } from "@/lib/hypercerts/views";
 import {
   extractNeighborhood,
   filterNetworkGraph,
@@ -53,6 +54,7 @@ import {
 } from "@/lib/network/graph-model";
 import { networkGraphKindQuery } from "@/lib/query-keys";
 import { actorHref, badgeHref } from "@/lib/routes";
+import { isAtUri } from "@/lib/validate";
 
 const DEFAULT_KINDS: readonly GraphBadgeKind[] = ["endorsement", "award"];
 
@@ -107,9 +109,7 @@ function hopLabel(hop: number): string {
 }
 
 function badgeHrefFromUri(uri: string): string | null {
-  const parts = uri.slice("at://".length).split("/");
-  if (parts.length !== 3 || !parts[0] || !parts[2]) return null;
-  return badgeHref({ ownerDid: parts[0], rkey: parts[2] });
+  return isAtUri(uri) ? badgeHref({ ownerDid: didOf(uri), rkey: rkeyOf(uri) }) : null;
 }
 
 function shortDid(did: string): string {

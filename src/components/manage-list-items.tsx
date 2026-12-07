@@ -13,9 +13,8 @@ import { ListItemRows } from "@/components/list-items";
 import { LoadMoreFooter } from "@/components/load-more-footer";
 import { nameOf } from "@/lib/format";
 import * as listActions from "@/lib/hypercerts/list-actions";
-import type { ListItem, Page } from "@/lib/hypercerts/views";
+import { didOf, type ListItem, type Page } from "@/lib/hypercerts/views";
 import { useCursorPages } from "@/lib/use-cursor-pages";
-import { didOfUri } from "@/lib/validate";
 
 const itemKey = (item: ListItem) => item.uri;
 
@@ -87,7 +86,7 @@ export function ManageListItems({
     ? selectedItems.filter(
         (item) =>
           item.kind === "endorsement" &&
-          didOfUri(item.uri) === repo &&
+          didOf(item.uri) === repo &&
           item.uri.includes("/app.certified.badge.award/"),
       ).length
     : 0;
