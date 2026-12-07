@@ -6,25 +6,15 @@
 // Map view is active.
 
 import { Button, Card, Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
-import {
-  ArrowRight,
-  Folder,
-  Map as MapIcon,
-  Maximize2,
-  Minimize2,
-  Minus,
-  Plus,
-  Satellite,
-  User,
-  Users,
-  X,
-} from "lucide-react";
+import { ArrowRight, Folder, Map as MapIcon, Satellite, User, Users, X } from "lucide-react";
 import type { Map as MapLibreMap, Marker, StyleSpecification } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { IntentLink } from "@/components/intent-link";
 import { MapAttribution } from "@/components/map-attribution";
+import { MapControls } from "@/components/map-controls";
 import type { WorkOwner } from "@/lib/hypercerts/queries";
 import type { ProjectCard } from "@/lib/hypercerts/views";
+import { BASEMAP_STYLE, loadMapLibre } from "@/lib/maplibre";
 import { projectHref } from "@/lib/routes";
 
 export type MapProjectItem = {
@@ -35,7 +25,6 @@ export type MapProjectItem = {
 
 type Basemap = "map" | "satellite";
 
-const OPENFREEMAP_STYLE = "https://tiles.openfreemap.org/styles/positron";
 const WORLD = { center: [0, 20] as [number, number], zoom: 1.4 };
 const SINGLE_PIN_ZOOM = 9;
 const ESRI_API_KEY = process.env.NEXT_PUBLIC_ESRI_API_KEY?.trim() || undefined;
@@ -70,7 +59,7 @@ function esriSatelliteStyle(apiKey: string | undefined): StyleSpecification {
 }
 
 function styleFor(basemap: Basemap): string | StyleSpecification {
-  return basemap === "satellite" ? esriSatelliteStyle(ESRI_API_KEY) : OPENFREEMAP_STYLE;
+  return basemap === "satellite" ? esriSatelliteStyle(ESRI_API_KEY) : BASEMAP_STYLE;
 }
 
 function projectPinElement(item: MapProjectItem, selected: boolean): HTMLButtonElement {
@@ -108,8 +97,6 @@ export function ProjectsMap({
   const [maplibre, setMaplibre] = useState<typeof import("maplibre-gl") | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [basemap, setBasemap] = useState<Basemap>("map");
-  const [fullscreen, setFullscreen] = useState(false);
-  const [canFullscreen, setCanFullscreen] = useState(false);
   const [selectedUri, setSelectedUri] = useState<string | null>(null);
   const selectedUriRef = useRef<string | null>(null);
   selectedUriRef.current = selectedUri;
@@ -137,14 +124,8 @@ export function ProjectsMap({
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [library] = await Promise.all([
-        import("maplibre-gl"),
-        import("maplibre-gl/dist/maplibre-gl.css"),
-      ]);
+      const library = await loadMapLibre();
       if (cancelled || !container.current) return;
-      library.setWorkerUrl(
-        new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString(),
-      );
       const created = new library.Map({
         container: container.current,
         style: styleFor(initialBasemapRef.current),
@@ -240,27 +221,6 @@ export function ProjectsMap({
     }
   }, [selectedUri]);
 
-  // Track fullscreen capability and active state on the map stage.
-  useEffect(() => {
-    setCanFullscreen(Boolean(document.fullscreenEnabled));
-    const onFullscreenChange = () => {
-      setFullscreen(document.fullscreenElement === stageRef.current);
-      mapRef.current?.resize();
-    };
-    document.addEventListener("fullscreenchange", onFullscreenChange);
-    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
-  }, []);
-
-  const toggleFullscreen = () => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    if (document.fullscreenElement === stage) {
-      void document.exitFullscreen().catch(() => {});
-    } else {
-      void stage.requestFullscreen().catch(() => {});
-    }
-  };
-
   const unlocatedCount = items.length - located.length;
 
   return (
@@ -306,42 +266,7 @@ export function ProjectsMap({
                 </button>
               </div>
 
-              <div className="projects-map-controls" role="toolbar" aria-label="Map controls">
-                <div className="projects-map-control-group">
-                  <button
-                    type="button"
-                    className="projects-map-control-btn"
-                    aria-label="Zoom in"
-                    onClick={() => mapRef.current?.zoomIn()}
-                  >
-                    <Plus size={15} strokeWidth={1.75} aria-hidden />
-                  </button>
-                  <button
-                    type="button"
-                    className="projects-map-control-btn"
-                    aria-label="Zoom out"
-                    onClick={() => mapRef.current?.zoomOut()}
-                  >
-                    <Minus size={15} strokeWidth={1.75} aria-hidden />
-                  </button>
-                </div>
-                {canFullscreen && (
-                  <div className="projects-map-control-group">
-                    <button
-                      type="button"
-                      className="projects-map-control-btn"
-                      aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-                      onClick={toggleFullscreen}
-                    >
-                      {fullscreen ? (
-                        <Minimize2 size={15} strokeWidth={1.75} aria-hidden />
-                      ) : (
-                        <Maximize2 size={15} strokeWidth={1.75} aria-hidden />
-                      )}
-                    </button>
-                  </div>
-                )}
-              </div>
+              <MapControls map={mapRef} stage={stageRef} fullscreen />
 
               <MapAttribution satellite={basemap === "satellite"} />
             </>
