@@ -297,5 +297,7 @@ describe("awardBadgeToSubjects", () => {
 
     expect(res).toMatchObject({ ok: false, reason: "unknown" });
     expect(res.ok === false && res.message).toMatch(/^Awarded 1 before an error/);
+    // The award that was written shows on reload, so a retry won't duplicate it.
+    expect(mocks.updateTag).toHaveBeenCalledWith(`badges:${SUBJECT}`);
   });
 });

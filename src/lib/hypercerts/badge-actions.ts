@@ -263,6 +263,43 @@ const MAX_BATCH_AWARDS = 50;
  * the same note, reference link, and expiration date. Resolves all recipients
  * before writing so typos fail cleanly without partial batches.
  */
+type CreatedAward = { uri: string; subject: { did: string } | { uri: string } };
+
+/**
+ * After awards were written (all of a batch, or the ones before an error):
+ * waits for the last in the index, then expires every page they change.
+ */
+async function expireAwards(
+  repo: string,
+  definitionUri: string,
+  created: CreatedAward[],
+): Promise<boolean> {
+  const lastUri = created.at(-1)?.uri;
+  if (!lastUri) return true;
+  const expired = [
+    tags.badge(definitionUri),
+    tags.badges(repo),
+    tags.endorsements(repo),
+    tags.feed(repo),
+  ];
+  const definitionOwner = didOf(definitionUri);
+  if (definitionOwner && definitionOwner !== repo) expired.push(tags.badges(definitionOwner));
+  for (const { subject } of created) {
+    if ("did" in subject) {
+      expired.push(
+        tags.badges(subject.did),
+        tags.endorsements(subject.did),
+        tags.feed(subject.did),
+      );
+    } else {
+      expired.push(tags.badges(subject.uri), tags.project(subject.uri));
+      const owner = didOf(subject.uri);
+      if (owner) expired.push(tags.badges(owner), tags.feed(owner));
+    }
+  }
+  return waitAndExpire(() => badgeAwardIndexed(lastUri), expired);
+}
+
 export async function awardBadgeToSubjects(
   repo: string,
   input: {
@@ -314,7 +351,7 @@ export async function awardBadgeToSubjects(
   }
   const validUntil = rawUntil ? `${rawUntil}T23:59:59Z` : undefined;
 
-  let createdAwards: Array<{ uri: string; subject: { did: string } | { uri: string } }> = [];
+  let createdAwards: CreatedAward[] = [];
   try {
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) return fail("award", access.reason);
@@ -365,30 +402,7 @@ export async function awardBadgeToSubjects(
       createdAwards.push({ uri: created.uri, subject });
     }
 
-    const expired = [
-      tags.badge(input.definitionUri),
-      tags.badges(repo),
-      tags.endorsements(repo),
-      tags.feed(repo),
-    ];
-    const definitionOwner = didOf(input.definitionUri);
-    if (definitionOwner && definitionOwner !== repo) expired.push(tags.badges(definitionOwner));
-    for (const { subject } of createdAwards) {
-      if ("did" in subject) {
-        expired.push(
-          tags.badges(subject.did),
-          tags.endorsements(subject.did),
-          tags.feed(subject.did),
-        );
-      } else {
-        expired.push(tags.badges(subject.uri), tags.project(subject.uri));
-        const owner = didOf(subject.uri);
-        if (owner) expired.push(tags.badges(owner), tags.feed(owner));
-      }
-    }
-
-    const lastUri = createdAwards.at(-1)?.uri;
-    const indexed = lastUri ? await waitAndExpire(() => badgeAwardIndexed(lastUri), expired) : true;
+    const indexed = await expireAwards(repo, input.definitionUri, createdAwards);
     return {
       ok: true,
       count: createdAwards.length,
@@ -397,6 +411,8 @@ export async function awardBadgeToSubjects(
     };
   } catch (err) {
     if (createdAwards.length > 0) {
+      // Some were written: pages must show them, or a retry duplicates them.
+      await expireAwards(repo, input.definitionUri, createdAwards);
       return fail(
         "award",
         "unknown",
