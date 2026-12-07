@@ -164,7 +164,7 @@ function ProjectsTable({ projects }: { projects: ExploreProject[] }) {
             <tr>
               <TableHeaderCell label="Project" />
               <TableHeaderCell label="Owner" />
-              <TableHeaderCell label="Location" />
+              <TableHeaderCell label="Location" className="work-table-col-location" />
               <TableHeaderCell label="Published" alignEnd className="work-table-col-period" />
             </tr>
           </thead>

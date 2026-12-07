@@ -5305,8 +5305,34 @@ a.badge-title:hover {
   box-shadow: var(--hc-shadow-card);
 }
 
+/* Tables never scroll sideways: as their box narrows they drop columns,
+   first the place and the date, then all but the item and its action. */
 .work-table-scroll {
-  overflow-x: auto;
+  container: work-table / inline-size;
+}
+
+@container work-table (inline-size < 56rem) {
+  .work-table :is(.work-table-col-location, .work-table-cell-location),
+  .work-table :is(.work-table-col-period, .work-table-cell-period) {
+    display: none;
+  }
+}
+
+@container work-table (inline-size < 36rem) {
+  .work-table
+    :is(th, td):not(
+      :first-child,
+      .work-table-col-action,
+      .work-table-cell-action,
+      .work-table-col-chevron,
+      .work-table-cell-chevron
+    ) {
+    display: none;
+  }
+
+  .work-table .work-table-cell-project {
+    min-inline-size: 0;
+  }
 }
 
 .work-table {

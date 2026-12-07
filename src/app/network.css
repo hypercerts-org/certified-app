@@ -979,7 +979,7 @@
   outline-offset: 2px;
 }
 
-/* Mobile toolbar compaction: equal-width scope toggle + single-row scrolling chips */
+/* Mobile toolbar compaction: equal-width scope toggle; the chips wrap */
 @media (width < 48rem) {
   .network-toolbar-controls,
   .network-trusted-wrap {
@@ -993,17 +993,6 @@
   .network-toolbar-controls .work-filter-option {
     flex: 1 1 0;
     justify-content: center;
-  }
-
-  .network-kind-bar {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    padding-block: 2px;
-  }
-
-  .network-kind-bar::-webkit-scrollbar {
-    display: none;
   }
 }
 

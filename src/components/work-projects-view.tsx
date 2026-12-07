@@ -381,7 +381,11 @@ export function WorkProjectsView({
                       </button>
                     </th>
                   )}
-                  <th scope="col" aria-sort={ariaSortFor("location")}>
+                  <th
+                    scope="col"
+                    aria-sort={ariaSortFor("location")}
+                    className="work-table-col-location"
+                  >
                     <button
                       type="button"
                       className="work-table-sort"
