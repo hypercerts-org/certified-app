@@ -6,6 +6,7 @@ import { skeletonSlots } from "@/components/cards";
 import {
   type ProjectLane,
   ScopedWorkProjectsView,
+  WorkLanesToolbarSkeleton,
   WorkProjectsView,
 } from "@/components/work-projects-view";
 import type { WorkspaceProjectEntry } from "@/lib/hypercerts/queries";
@@ -57,10 +58,11 @@ export function WorkLanes({
   );
 }
 
-/** Gallery card skeletons while projects load. */
+/** The toolbar as it will be (inert), then gallery card skeletons. */
 export function WorkLanesSkeleton() {
   return (
     <div className="work-lanes" aria-hidden>
+      <WorkLanesToolbarSkeleton />
       <div className="work-gallery-grid">
         {skeletonSlots(6).map((slot) => (
           <div key={slot} className="work-gallery-card">

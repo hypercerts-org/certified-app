@@ -141,6 +141,93 @@ function SortIcon({
   return <Icon size={13} className="work-table-sort-icon" data-active="true" aria-hidden />;
 }
 
+/**
+ * Account filter (a workspace with organizations), Created/Funded, and
+ * Gallery/List/Map. The skeleton renders it too, inert, so nothing moves
+ * when the projects arrive.
+ */
+export function WorkLanesToolbar({
+  scope,
+  role,
+  onRoleChange,
+  roleCounts,
+  view,
+  onViewChange,
+}: {
+  scope: { value: WorkspaceTrailScope; onChange: (scope: WorkspaceTrailScope) => void } | null;
+  role: ProjectRole;
+  onRoleChange: (role: ProjectRole) => void;
+  roleCounts: Record<ProjectRole, number> | null;
+  view: ProjectsViewMode;
+  onViewChange: (view: ProjectsViewMode) => void;
+}) {
+  return (
+    <div className="work-lanes-toolbar">
+      <div className="work-lanes-filters">
+        {scope && (
+          <SegmentedControl
+            label="Filter by account"
+            value={scope.value}
+            onChange={(next) => scope.onChange(next as WorkspaceTrailScope)}
+            options={[...OWNER_OPTIONS]}
+          />
+        )}
+
+        <SegmentedControl
+          label="Filter by involvement"
+          value={role}
+          onChange={(next) => onRoleChange(next as ProjectRole)}
+          options={ROLE_OPTIONS.map((option) => ({
+            value: option.value,
+            label: (
+              <>
+                {option.label}
+                {roleCounts && roleCounts[option.value] > 0 && (
+                  <span className="work-role-chip-count">{roleCounts[option.value]}</span>
+                )}
+              </>
+            ),
+          }))}
+        />
+      </div>
+
+      <SegmentedControl
+        label="Projects view"
+        className="work-view-switch"
+        value={view}
+        onChange={(next) => onViewChange(next as ProjectsViewMode)}
+        options={VIEW_OPTIONS.map(({ value, label, icon: Icon }) => ({
+          value,
+          label: (
+            <>
+              <Icon size={15} aria-hidden />
+              {label}
+            </>
+          ),
+        }))}
+      />
+    </div>
+  );
+}
+
+const noop = () => {};
+
+/** The toolbar while projects load: the default choices, inert. */
+export function WorkLanesToolbarSkeleton() {
+  return (
+    <div inert>
+      <WorkLanesToolbar
+        scope={null}
+        role="created"
+        onRoleChange={noop}
+        roleCounts={null}
+        view="gallery"
+        onViewChange={noop}
+      />
+    </div>
+  );
+}
+
 type WorkProjectsViewProps = {
   did: string;
   lanes: ProjectLane[];
@@ -240,51 +327,14 @@ export function WorkProjectsView({
 
   return (
     <div className="work-lanes">
-      <div className="work-lanes-toolbar">
-        <div className="work-lanes-filters">
-          {hasGroups && onScopeChange && (
-            <SegmentedControl
-              label="Filter by account"
-              value={scope}
-              onChange={(next) => onScopeChange(next as WorkspaceTrailScope)}
-              options={[...OWNER_OPTIONS]}
-            />
-          )}
-
-          <SegmentedControl
-            label="Filter by involvement"
-            value={role}
-            onChange={(next) => setRole(next as ProjectRole)}
-            options={ROLE_OPTIONS.map((option) => ({
-              value: option.value,
-              label: (
-                <>
-                  {option.label}
-                  {roleCounts[option.value] > 0 && (
-                    <span className="work-role-chip-count">{roleCounts[option.value]}</span>
-                  )}
-                </>
-              ),
-            }))}
-          />
-        </div>
-
-        <SegmentedControl
-          label="Projects view"
-          className="work-view-switch"
-          value={view}
-          onChange={(next) => setView(next as ProjectsViewMode)}
-          options={VIEW_OPTIONS.map(({ value, label, icon: Icon }) => ({
-            value,
-            label: (
-              <>
-                <Icon size={15} aria-hidden />
-                {label}
-              </>
-            ),
-          }))}
-        />
-      </div>
+      <WorkLanesToolbar
+        scope={hasGroups && onScopeChange ? { value: scope, onChange: onScopeChange } : null}
+        role={role}
+        onRoleChange={setRole}
+        roleCounts={roleCounts}
+        view={view}
+        onViewChange={setView}
+      />
 
       {visibleLanes.length === 0 ? (
         <Empty
