@@ -116,7 +116,7 @@
 .network-search-option:hover,
 .network-search-option:focus-visible,
 .network-search-option[data-active="true"] {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .network-search-option-copy {
@@ -467,7 +467,7 @@
 .network-neighbor-row:hover,
 .network-leaderboard-row:hover,
 .network-leaderboard-row[data-selected="true"] {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .network-neighbor-copy {
@@ -763,7 +763,7 @@
 }
 
 .network-focus-identity:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .network-focus-identity-copy {

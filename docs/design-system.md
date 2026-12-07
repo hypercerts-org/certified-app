@@ -87,7 +87,7 @@ the cover and avatar palettes, which are tokens too.
   (the stone tray around the app, and switcher tracks), `--hc-surface-page`
   (the white sheet the page sits on), `--hc-surface-panel` (cards),
   `--hc-surface-tint` (placeholders, table headers, image backdrops),
-  `--hc-fill-subtle` (hover, the current sidebar row, notices).
+  `--hc-fill-subtle` (the current nav item, notices, small backgrounds).
 - **Lines**: `--divider` (1px `--hc-line-hairline`) between rows and around
   boxes; `--border-strong` (1px `--hc-line-strong`) for a hovered card and the
   current switcher option.
@@ -127,9 +127,10 @@ One of each, used everywhere:
 - **Focus**: `--focus-outline` on `:focus-visible`; `--focus-halo` around
   the rich-text editor.
 - **Hover**, one kind per kind of thing: rows and small buttons fill with
-  `--hc-fill-subtle`; links underline at `--link-underline-offset`; cards and
-  bordered links strengthen to `--border-strong`; a card's picture zooms by
-  `--hover-zoom`.
+  `--fill-hover`, a faint ink tint that darkens any surface by the same
+  step (stone sidebar or white menu); links underline at
+  `--link-underline-offset`; cards and bordered links strengthen to
+  `--border-strong`; a card's picture zooms by `--hover-zoom`.
 - **Pending**: a clicked link shows at once that its page is loading
   (`LinkPending`): tabs look current, other links dim.
 

@@ -102,6 +102,9 @@
     transparent
   ); /* guide lines over a photo */
   --hover-zoom: scale(1.03); /* a card's picture when the card is hovered */
+  /* Every hover fill: a faint ink tint, so a hover darkens whatever it sits
+     on (stone sidebar, white menu, card) by the same small step. */
+  --fill-hover: rgb(18 18 17 / 0.035);
   --tracking-caps: 0.04em;
   --tracking-tight: -0.02em;
   --shadow-float: 0 2px 6px rgb(18 18 17 / 0.18);
@@ -152,6 +155,7 @@
   --hc-surface-panel: #191f1e;
   --hc-surface-tint: #1e2523;
   --hc-fill-subtle: rgb(255 255 255 / 0.06);
+  --fill-hover: rgb(255 255 255 / 0.06);
   --hc-line-hairline: rgb(255 255 255 / 0.1);
   --hc-line-strong: rgb(255 255 255 / 0.18);
   --hc-text-ink: #f3f3ef;
@@ -402,7 +406,7 @@ button.menu-row {
 /* Hover as in every menu; the current account is marked by its check alone. */
 a.menu-row:hover,
 button.menu-row:hover:not(:disabled) {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .menu-label {
@@ -1542,7 +1546,7 @@ button.menu-row:disabled:not([aria-current]) {
 
 .stat-link:hover,
 .stat-link:focus-visible {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .stat-value {
@@ -1958,7 +1962,7 @@ button.menu-row:disabled:not([aria-current]) {
 
 .profile-handle-copy-btn:hover {
   color: var(--hc-text-ink);
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .profile-handle-copy-btn:focus-visible {
@@ -3038,7 +3042,7 @@ a.post-amount:hover {
 
 .sidebar-toggle-btn:hover {
   border-color: var(--hc-line-strong);
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
   color: var(--hc-text-ink);
 }
 
@@ -3079,7 +3083,7 @@ a.post-amount:hover {
 }
 
 .sidebar-account:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .sidebar-account:focus-visible {
@@ -3099,7 +3103,7 @@ a.post-amount:hover {
 
 .sidebar-sign-in:hover {
   border-color: var(--hc-line-strong);
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .sidebar-sign-in-avatar {
@@ -3266,7 +3270,7 @@ a.post-amount:hover {
 
 a.sidebar-item:hover,
 button.sidebar-item:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
   color: var(--hc-text-ink);
 }
 
@@ -3334,7 +3338,7 @@ button.sidebar-item:hover {
   }
 
   html[data-sidebar-collapsed="true"] .sidebar-brand:hover {
-    background: var(--hc-fill-subtle);
+    background: var(--fill-hover);
   }
 
   html[data-sidebar-collapsed="true"] .sidebar-wordmark-full,
@@ -3363,7 +3367,7 @@ button.sidebar-item:hover {
 
   html[data-sidebar-collapsed="true"] .sidebar-toggle-btn:hover {
     border-color: var(--hc-line-strong);
-    background: var(--hc-fill-subtle);
+    background: var(--fill-hover);
     color: var(--hc-text-ink);
   }
 
@@ -3563,7 +3567,7 @@ button.sidebar-item:hover {
 }
 
 .list-row:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .list-row-text,
@@ -3762,7 +3766,7 @@ a.explore-account-link:hover .list-item-title {
 }
 
 .ledger tbody tr:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .ledger .ledger-amount {
@@ -4220,7 +4224,7 @@ html:has(.picture-viewer[open]) {
 }
 
 .picture-original:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .picture-original:focus-visible {
@@ -4447,7 +4451,7 @@ a.attachment-title:hover {
 
 .also-on-link:hover {
   border-color: var(--hc-line-strong);
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 /* Each app's own icon, as an app tile: rounded, with a hairline so a light
@@ -4760,7 +4764,7 @@ a.badge-title:hover {
 
 .badge-reaction-trigger:hover {
   border-color: var(--hc-line-strong);
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .badge-reaction-trigger:focus-visible {
@@ -4970,7 +4974,7 @@ a.badge-title:hover {
 }
 
 .record-row-linked:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .record-row-link {
@@ -5480,7 +5484,7 @@ a.badge-title:hover {
 }
 
 .work-table-row:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .work-table .work-table-row td {
@@ -5655,7 +5659,7 @@ a.badge-title:hover {
 
 .work-table-list-pill:hover {
   border-color: var(--hc-line-strong);
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
   text-decoration: underline;
   text-underline-offset: var(--link-underline-offset);
 }
@@ -5926,7 +5930,7 @@ a.badge-title:hover {
 }
 
 .projects-map-control-btn:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
   color: var(--hc-text-ink);
 }
 
@@ -6112,7 +6116,7 @@ a.badge-title:hover {
 }
 
 .projects-map-preview-close:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
   color: var(--hc-text-ink);
 }
 
@@ -6472,7 +6476,7 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
 
 .overview-dossier-link:hover,
 .overview-dossier-link:focus-visible {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .overview-dossier-link:hover::after,
@@ -6632,7 +6636,7 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
 
 .workspace-group-card-toggle:hover,
 .workspace-group-card-toggle[aria-expanded="true"] {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
   color: var(--hc-text-ink);
 }
 
@@ -7432,7 +7436,7 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
 }
 
 .leaflet-editor__btn:hover:not(:disabled) {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
   color: var(--hc-text-ink);
 }
 
@@ -8140,7 +8144,7 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
 
 .post-like-button:hover,
 .post-like-count:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
   color: var(--hc-text-ink);
 }
 
@@ -8556,7 +8560,7 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
 }
 
 .faq-question:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .faq-question:focus-visible {
@@ -8826,7 +8830,7 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
 
 .likes-dialog-link:hover,
 .likes-dialog-link:focus-visible {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .likes-dialog-text {
@@ -9085,7 +9089,7 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
 }
 
 .comment-delete-button:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
   color: var(--hc-status-danger-text);
 }
 
