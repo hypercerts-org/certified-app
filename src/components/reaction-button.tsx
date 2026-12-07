@@ -233,7 +233,7 @@ export function ReactionButton({
 
   return (
     <>
-      <span className="header-like-group">
+      <span className="record-utility-group">
         <Button
           variant="secondary"
           size="sm"
