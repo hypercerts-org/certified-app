@@ -371,6 +371,10 @@ async function PersonalOverviewStats({ did }: { did: string }) {
   const combinedGroupsStats = sumRawStats(groupStats);
   const combinedAllStats = sumRawStats([personalStats, ...groupStats]);
 
+  // With several organizations, Projects keeps your own Projects page: it
+  // shares this scope (useWorkspaceScope), so it opens on "My organizations"
+  // and lists their projects. The other figures have no such page and open
+  // the Groups list.
   const groupsBase =
     groupDids.length === 1 ? workspaceHref(groupDids[0]) : `${workspaceHref(did)}/groups`;
   const groupFigures =
