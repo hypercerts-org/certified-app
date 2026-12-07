@@ -19,7 +19,6 @@ import {
   toISODate,
 } from "@hypercerts-org/ui-react";
 import { Award, Check, Plus, X } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { FormDialog } from "@/components/action-dialogs";
@@ -42,7 +41,6 @@ export function BadgeResponseButtons({
   badgeUri: string;
   kind: "awaiting" | "accepted" | "rejected";
 }) {
-  const router = useRouter();
   const [acting, setActing] = useState<"accepted" | "rejected" | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -66,7 +64,6 @@ export function BadgeResponseButtons({
             ? "Badge accepted. Shown on your profile."
             : "Badge rejected. Hidden from your profile.",
         );
-        router.refresh();
       } finally {
         setActing(null);
       }
@@ -165,7 +162,6 @@ export function AwardBadgeDialog({
   definitionUri: string;
   badgeTitle: string;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [inputMode, setInputMode] = useState<"search" | "bulk">("search");
   const [subjectInput, setSubjectInput] = useState("");
@@ -295,7 +291,6 @@ export function AwardBadgeDialog({
           ? `Awarded "${badgeTitle}"`
           : `Awarded "${badgeTitle}" to ${result.count} recipients`,
       );
-      router.refresh();
     } finally {
       setSubmitting(false);
     }

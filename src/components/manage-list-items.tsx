@@ -6,7 +6,6 @@
 
 import { Button, Card, Checkbox, ResponsiveDialog } from "@hypercerts-org/ui-react";
 import { ListChecks } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useCallback, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Empty } from "@/components/empty";
@@ -53,7 +52,6 @@ export function ManageListItems({
   initial: Page<ListItem>;
   revision?: string;
 }) {
-  const router = useRouter();
   const pageUrl = useCallback(
     (cursor: string) => {
       const params = new URLSearchParams({ list, cursor });
@@ -120,7 +118,6 @@ export function ManageListItems({
           ? "Removed 1 item from list"
           : `Removed ${result.removed} items from list`,
       );
-      router.refresh();
     });
   };
 
@@ -149,7 +146,6 @@ export function ManageListItems({
           : `Removed and deleted ${result.deleted} endorsements`,
         result.indexed ? undefined : { description: "It may take a moment to update." },
       );
-      router.refresh();
     });
   };
 

@@ -410,7 +410,6 @@ export function FollowControl({
   actor: string | null | undefined;
   follow: Streamed<FollowRef | null>;
 }) {
-  const router = useRouter();
   return (
     <StreamedToggleControl
       path={path}
@@ -432,7 +431,6 @@ export function FollowControl({
           if (!result.ok) {
             return result;
           }
-          router.refresh();
           return { ok: true, record: result.follow, indexed: result.indexed };
         },
       }}

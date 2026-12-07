@@ -89,7 +89,6 @@ export function RecordMenu({
       const label = `${what.charAt(0).toUpperCase()}${what.slice(1)}`;
       toast(res.indexed ? `${label} deleted` : `${label} deleted — it may take a moment to clear`);
       router.push(res.href);
-      router.refresh();
     } finally {
       setDeleting(false);
     }

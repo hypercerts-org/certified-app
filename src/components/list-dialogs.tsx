@@ -138,7 +138,6 @@ export function NewListDialog({
       reset();
       toast(fixedKind === "Endorsements" ? "Endorsement list created" : "List created");
       router.push(result.href);
-      router.refresh();
     } finally {
       setSubmitting(false);
     }
@@ -267,7 +266,6 @@ const lines = (text: string) =>
 
 /** "Add items": one or many, pasted one per line. */
 export function AddItemsDialog({ repo, rkey, noun }: { repo: string; rkey: string; noun: string }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -308,7 +306,6 @@ export function AddItemsDialog({ repo, rkey, noun }: { repo: string; rkey: strin
           ? { description: "Syncing with the index in the background." }
           : undefined,
       );
-      if (result.added > 0) router.refresh();
 
       const kept = [...result.unresolved, ...result.wrongKind];
       if (kept.length > 0) {
@@ -426,7 +423,6 @@ export function DeleteListDialog({
       setOpen(false);
       toast(`Deleted "${title}"`);
       router.push(result.href);
-      router.refresh();
     } finally {
       setSubmitting(false);
     }

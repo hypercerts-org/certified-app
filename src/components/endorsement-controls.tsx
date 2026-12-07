@@ -34,7 +34,6 @@ export function EndorsementVisibilityButton({
   awardUri: string;
   renderedHidden: boolean;
 }) {
-  const router = useRouter();
   const [written, setWritten] = useState<{ hidden: boolean; over: boolean } | null>(null);
   const current = written && written.over === renderedHidden ? written.hidden : renderedHidden;
   const [hidden, setHidden] = useOptimistic(current);
@@ -60,7 +59,6 @@ export function EndorsementVisibilityButton({
         setWritten(result.indexed ? null : { hidden: next, over: renderedHidden }),
       );
       toast(next ? "Endorsement hidden from profile" : "Endorsement shown on profile");
-      router.refresh();
     });
   };
 
@@ -131,7 +129,6 @@ export function RevokeEndorsementButton({
   subjectDid: string;
   subjectName: string;
 }) {
-  const router = useRouter();
   const revoked = useContext(RevokedContext);
   const [confirming, setConfirming] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -152,7 +149,6 @@ export function RevokeEndorsementButton({
       setConfirming(false);
       revoked(awardUri);
       toast("Endorsement revoked");
-      router.refresh();
     });
   };
 
@@ -219,7 +215,6 @@ function EndorseSomeoneDialog({ repo }: { repo: string }) {
       reset();
       toast("Endorsement sent");
       router.push(`${workspaceHref(repo)}/endorsements/given`);
-      router.refresh();
     } finally {
       setSubmitting(false);
     }
