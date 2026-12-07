@@ -1,6 +1,7 @@
 "use client";
 
-// What the forms that publish or edit a record share (activities, projects), on
+// What the forms that publish or edit a record share (activities, projects,
+// badges, updates, organizations), on
 // TanStack Form's composition API: field components that show a field's label,
 // hint and error (once the field has been left, or after Publish, then as you
 // type), and the publish flow: Cancel and Publish, a summary of what to fix,
@@ -35,7 +36,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ImageCropDialog } from "@/components/image-crop-dialog";
 import { type ImageChoice, isKept } from "@/lib/image-choice";
-import { IMAGE_CROP_PRESETS, MAX_RAW_CROP_BYTES } from "@/lib/image-crop";
+import { IMAGE_CROP_PRESETS, type ImageCropPresetId, MAX_RAW_CROP_BYTES } from "@/lib/image-crop";
 import { useObjectUrl } from "@/lib/use-object-url";
 
 const { fieldContext, useFieldContext, formContext, useFormContext } = createFormHookContexts();
@@ -113,6 +114,7 @@ function ImageField({
   description,
   dropLabel,
   shape = "default",
+  crop,
   limits,
 }: {
   label: string;
@@ -120,6 +122,8 @@ function ImageField({
   dropLabel?: string;
   /** Preview and dropzone proportions: 16:9 default, 3:1 horizontal banner, or 1:1 square avatar. */
   shape?: "default" | "banner" | "square";
+  /** The crop preset, when not the shape's own (cover, banner or icon). */
+  crop?: ImageCropPresetId;
   limits: { accept: string[]; maxSize: number | null };
 }) {
   const field = useFieldContext<ImageChoice>();
@@ -137,7 +141,7 @@ function ImageField({
   };
   const types = "JPEG, PNG or WebP";
   const shapeClass = shape === "default" ? "" : ` record-form-image--${shape}`;
-  const presetId = shape === "banner" ? "banner" : shape === "square" ? "icon" : "cover";
+  const presetId = crop ?? (shape === "banner" ? "banner" : shape === "square" ? "icon" : "cover");
   const preset = IMAGE_CROP_PRESETS[presetId];
 
   return (

@@ -7,7 +7,7 @@
 
 import { l } from "@atproto/lex";
 import { awardBadge, createBadgeDefinition, respondToBadgeAward } from "@hypercerts-org/sdk/badge";
-import { stringFieldValidator } from "@/lib/form-rules";
+import { checkBadgeField as checkBadge, iconLimits } from "@/lib/badge-rules";
 import { atUri, parseInput, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
@@ -49,17 +49,6 @@ type BatchAwardBadgeResult =
 
 const RESPOND_INPUT = l.object({ awardUri: atUri, response: l.enum(["accepted", "rejected"]) });
 const AWARD_INPUT = l.object({ definitionUri: atUri, subject: text });
-
-const ALLOWED_ICON_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
-const MAX_ICON_BYTES = 1_048_576; // 1 MiB, per app.certified.badge.definition lexicon
-
-// Limits mirrored from @hypercerts-org/lexicon app.certified.badge.definition
-// (verified against the schema in src/lib/activity-rules.test.ts).
-const checkBadge = {
-  title: stringFieldValidator({ maxLength: 256 }),
-  badgeType: stringFieldValidator({ maxLength: 100 }),
-  description: stringFieldValidator({ optional: true, maxLength: 5000, maxGraphemes: 500 }),
-};
 
 const MESSAGES: Record<
   "respond" | "create" | "award",
@@ -197,10 +186,10 @@ export async function createBadge(repo: string, formData: FormData): Promise<Cre
   }
 
   if (iconEntry instanceof File && iconEntry.size > 0) {
-    if (!ALLOWED_ICON_TYPES.has(iconEntry.type)) {
+    if (!iconLimits.accept.includes(iconEntry.type)) {
       return fail("create", "invalid", "Icon must be a PNG, JPEG, or WebP image.");
     }
-    if (iconEntry.size > MAX_ICON_BYTES) {
+    if (iconLimits.maxSize !== null && iconEntry.size > iconLimits.maxSize) {
       return fail("create", "invalid", "Icon must be 1 MB or smaller.");
     }
   }
