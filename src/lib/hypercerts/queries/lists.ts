@@ -117,7 +117,7 @@ export type ListDetail = ListCard & {
 };
 
 /** How many of a list's items a page resolves. */
-export const LIST_ITEMS_PAGE = 50;
+const LIST_ITEMS_PAGE = 50;
 
 /** The list `rkey` of `did`, or null when there is none (or it isn't a list). */
 export async function getList(did: string, rkey: string): Promise<ListDetail | null> {

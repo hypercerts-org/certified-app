@@ -209,7 +209,7 @@ function isoDate(value: unknown): string | null {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-export function formatMonth(value: unknown): string | null {
+function formatMonth(value: unknown): string | null {
   const text = asString(value);
   if (!text) return null;
   const date = new Date(text);
@@ -1013,7 +1013,7 @@ export function toAge(value: unknown, now: number): Age | null {
  * (`scope.hasAny(['forest_protection'])`) whose tags, referenced by URI, the
  * API doesn't resolve: the tokens in the expression are the readable part.
  */
-export function workScopeWords(value: unknown): string | null {
+function workScopeWords(value: unknown): string | null {
   let tokens: string[] = [];
   const text = asString(value);
   const record = asRecord(value);
@@ -1223,7 +1223,7 @@ function fileKind(mimeType: string): string {
  * only), blobs at the author's server (`blobBase`: its getBlob address),
  * anything else (an at:// reference to a record of another app) left out.
  */
-export function fileLinks(items: unknown, did: string, blobBase: string | null): FileLink[] {
+function fileLinks(items: unknown, did: string, blobBase: string | null): FileLink[] {
   return (Array.isArray(items) ? items : []).flatMap((entry): FileLink[] => {
     const item = asRecord(entry);
     const uri = safeUrl(typeof entry === "string" ? entry : item?.uri);

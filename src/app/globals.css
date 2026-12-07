@@ -1711,33 +1711,6 @@ button.menu-row:disabled:not([aria-current]) {
   }
 }
 
-.badge-icon-preview-card {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border: var(--divider);
-  border-radius: var(--hc-radius-control);
-  background: var(--hc-surface-page);
-}
-
-.badge-icon-preview-meta {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-inline-size: 0;
-}
-
-.badge-icon-preview-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.badge-icon-preview-size {
-  font-family: var(--hc-font-mono);
-}
-
 /* The identity box: avatar beside name, bio, website; then the ID. */
 .overview-identity {
   display: flex;
@@ -3257,27 +3230,6 @@ button.sidebar-item:hover {
   color: var(--hc-text-muted);
   opacity: 0.55;
   cursor: default;
-}
-
-/* Unclaimed-items notification dot with count on Workspace → Badges. */
-.nav-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-inline-size: 1.125rem; /* aligns with the 18px sidebar icon */
-  block-size: 1.125rem;
-  padding-inline: var(--space-1);
-  border-radius: var(--hc-radius-pill);
-  background: var(--hc-status-danger-text);
-  color: var(--hc-text-on-fill);
-  font-size: var(--hc-type-micro);
-  font-weight: var(--hc-weight-strong);
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-.sidebar-item .nav-badge {
-  margin-inline-start: auto;
 }
 
 .sidebar-foot {
@@ -7032,23 +6984,6 @@ a.badge-title:hover {
   }
 }
 
-.card-gallery {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
-  gap: var(--space-8) var(--space-6);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.project-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-inline-size: 0;
-}
-
 .explore-account-link {
   display: flex;
   align-items: center;
@@ -7056,31 +6991,6 @@ a.badge-title:hover {
   min-inline-size: 0;
   color: inherit;
   text-decoration: none;
-}
-
-.project-card-image {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  aspect-ratio: 1;
-  overflow: hidden;
-  background: var(--hc-surface-tint);
-  color: var(--hc-text-muted);
-}
-
-.project-card-image > img {
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: cover;
-  object-position: center;
-}
-
-.project-card-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .explore-accounts-grid {

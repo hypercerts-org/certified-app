@@ -235,7 +235,7 @@ function wordsOf(text: string): string {
 }
 
 /** The model's plain text. */
-export function plainTextOf(text: RichText): string {
+function plainTextOf(text: RichText): string {
   const items = (list: ListItem[]): string[] =>
     list.flatMap((item) => [
       item.spans.map((span) => span.text).join(""),

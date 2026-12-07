@@ -46,27 +46,6 @@ import {
 } from "./client";
 import { getPlace } from "./locations";
 
-export async function listProjectsPage(options: {
-  author: string;
-  cursor?: string;
-  limit?: number;
-}): Promise<Page<ProjectCard>> {
-  "use cache";
-  publicData(tags.projects(options.author));
-
-  const { collections, cursor } = await api.call(
-    org.hypercerts.collection.listCollections,
-    {
-      authors: [options.author as Did],
-      types: ["project"],
-      cursor: options.cursor,
-      limit: options.limit ?? 10,
-    },
-    read(),
-  );
-  return { items: collections.map(toProjectCard), cursor: cursor ?? null };
-}
-
 async function fetchCollection(uri: string) {
   "use cache";
   cacheTag(tags.project(uri));

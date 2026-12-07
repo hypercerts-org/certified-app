@@ -37,7 +37,7 @@ export function workspaceSection(pathname: string): string {
 /** Personal settings (`/settings/...`) or group settings (`/{actor}/settings/...`). */
 export const SETTINGS_PATH = /^\/(?:[^/]+\/)?settings(?:\/|$)/;
 
-/** The section of settings a path is in ("/bluesky-sync"), or "" for Account. */
+/** The section of settings a path is in ("/appearance"), or "" for Account. */
 export function settingsSection(pathname: string): string {
   return pathname.match(/^\/(?:[^/]+\/)?settings(\/[^/]+)/)?.[1] ?? "";
 }

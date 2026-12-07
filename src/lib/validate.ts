@@ -48,13 +48,6 @@ export function isPdsHandleLabel(value: string): boolean {
   );
 }
 
-/** Syntactically valid single DNS label for a PDS subdomain handle prefix. */
-export function isHandleLabel(value: string): boolean {
-  return (
-    value.length > 0 && value.length <= 63 && /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i.test(value)
-  );
-}
-
 /** Basic email address format check (bounded to RFC 5321 max length). */
 export function isEmail(value: string): boolean {
   return value.length > 0 && value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);

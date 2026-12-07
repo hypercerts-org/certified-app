@@ -442,7 +442,7 @@ export function FollowControl({
  * plain `endorsement` of `subject` if any; signed out (`actor` null), it leads
  * to signing in and back to `path`. Inert until both are known, like Follow.
  */
-export function EndorseControl({
+function EndorseControl({
   subject,
   path,
   actor,

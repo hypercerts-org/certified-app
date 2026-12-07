@@ -8,7 +8,7 @@
 import { l } from "@atproto/lex";
 import { awardBadge, createBadgeDefinition, respondToBadgeAward } from "@hypercerts-org/sdk/badge";
 import { checkBadgeField as checkBadge, iconLimits } from "@/lib/badge-rules";
-import { atUri, parseInput, text } from "@/lib/hypercerts/action-input";
+import { atUri, parseInput } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import {
@@ -39,16 +39,11 @@ export type CreateBadgeResult =
   | { ok: true; uri: string; href: string; indexed: boolean }
   | BadgeActionFailure;
 
-export type AwardBadgeActionResult =
-  | { ok: true; uri: string; indexed: boolean }
-  | BadgeActionFailure;
-
 type BatchAwardBadgeResult =
   | { ok: true; count: number; uris: string[]; indexed: boolean }
   | (BadgeActionFailure & { unresolved?: string[] });
 
 const RESPOND_INPUT = l.object({ awardUri: atUri, response: l.enum(["accepted", "rejected"]) });
-const AWARD_INPUT = l.object({ definitionUri: atUri, subject: text });
 
 const MESSAGES: Record<
   "respond" | "create" | "award",
@@ -258,100 +253,6 @@ export async function createBadge(repo: string, formData: FormData): Promise<Cre
     };
   } catch (err) {
     return fail("create", writeFailure(err, "create badge definition"));
-  }
-}
-
-/** Awards an existing badge definition to an account or record, as `repo`. */
-export async function awardBadgeToSubject(
-  repo: string,
-  input: {
-    definitionUri: string;
-    subject: string;
-    note?: string;
-    url?: string;
-    validUntil?: string;
-  },
-): Promise<AwardBadgeActionResult> {
-  const checked = parseInput(AWARD_INPUT, input);
-  if (
-    typeof repo !== "string" ||
-    !isDid(repo) ||
-    !checked ||
-    collectionOf(checked.definitionUri) !== "app.certified.badge.definition" ||
-    (input.note !== undefined && typeof input.note !== "string") ||
-    (input.url !== undefined && typeof input.url !== "string") ||
-    (input.validUntil !== undefined && typeof input.validUntil !== "string")
-  ) {
-    return fail("award", "invalid");
-  }
-  const { definitionUri } = checked;
-
-  const note = (input.note ?? "").trim();
-  if (note.length > 500) return fail("award", "invalid", "Note must be 500 characters or fewer.");
-
-  const rawUrl = (input.url ?? "").trim();
-  if (rawUrl.length > 2048) return fail("award", "invalid", "Link is too long.");
-  const checkedUrl = rawUrl ? normalizeUrl(rawUrl) : null;
-  if (rawUrl && !checkedUrl) {
-    return fail("award", "invalid", "Enter a valid website URL (for example, example.org).");
-  }
-
-  const rawUntil = (input.validUntil ?? "").trim();
-  if (rawUntil && !/^\d{4}-\d{2}-\d{2}$/.test(rawUntil)) {
-    return fail("award", "invalid", "Use a valid expiration date (YYYY-MM-DD).");
-  }
-  const validUntil = rawUntil ? `${rawUntil}T23:59:59Z` : undefined;
-
-  try {
-    const access = await authorizeWrite(repo, "member");
-    if (!access.ok) return fail("award", access.reason);
-    const { session } = access;
-
-    const subject = await resolveAwardSubject(checked.subject);
-    if (!subject) {
-      return fail(
-        "award",
-        "invalid",
-        "Couldn't find that account or record. Enter a handle, DID, Certified link, or AT-URI.",
-      );
-    }
-
-    const created = await awardBadge(
-      await sdkContext(session),
-      {
-        definition: { uri: definitionUri },
-        subject,
-        note: note || undefined,
-        url: checkedUrl ?? undefined,
-        validUntil,
-      },
-      writeTo(session, repo),
-    );
-    const expired = [
-      tags.badge(definitionUri),
-      tags.badges(repo),
-      tags.endorsements(repo),
-      tags.feed(repo),
-    ];
-    const definitionOwner = didOf(definitionUri);
-    if (definitionOwner && definitionOwner !== repo) {
-      expired.push(tags.badges(definitionOwner));
-    }
-    if ("did" in subject) {
-      expired.push(
-        tags.badges(subject.did),
-        tags.endorsements(subject.did),
-        tags.feed(subject.did),
-      );
-    } else {
-      expired.push(tags.badges(subject.uri), tags.project(subject.uri));
-      const owner = didOf(subject.uri);
-      if (owner) expired.push(tags.badges(owner), tags.feed(owner));
-    }
-    const indexed = await waitAndExpire(() => badgeAwardIndexed(created.uri), expired);
-    return { ok: true, uri: created.uri, indexed };
-  } catch (err) {
-    return fail("award", writeFailure(err, "award badge"));
   }
 }
 

@@ -2,7 +2,7 @@
 // both together (`app.certified.feed.getReactionCounts`, `getActorReactions`),
 // so the app reads, batches and caches them together too.
 
-export const REACTION_KINDS = ["like", "repost"] as const;
+const REACTION_KINDS = ["like", "repost"] as const;
 export type ReactionKind = (typeof REACTION_KINDS)[number];
 
 /** One reaction on a record: how many, and the acting account's own (its URI), if any. */

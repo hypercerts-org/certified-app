@@ -4,7 +4,6 @@ import type { ExploreKind, ExploreState } from "@/lib/explore-state";
 import {
   EXPLORE_PAGE,
   exploreAccounts,
-  exploreActivities,
   exploreFeatured,
   exploreProjects,
 } from "@/lib/hypercerts/queries";
@@ -26,7 +25,6 @@ export function explorePage(kind: ExploreKind, state: ExploreState, cursor?: str
     cursor,
     limit: EXPLORE_PAGE,
   };
-  if (kind === "activities") return exploreActivities(options);
   if (kind === "projects") return exploreProjects(options);
   return exploreAccounts({ ...options, type: state.type });
 }

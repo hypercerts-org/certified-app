@@ -1,7 +1,7 @@
 "use client";
 
-// Explore's controls, as on staging: the tabs (All, Activities, Projects,
-// Accounts), then a toolbar with the search, list or gallery, and the sort;
+// Explore's controls, as on staging: the tabs (All, Projects, Accounts),
+// then a toolbar with the search, list or gallery, and the sort;
 // on Accounts, All, People or Organizations. All of it lives in the address
 // (see lib/explore-state).
 
@@ -30,7 +30,7 @@ function useExploreState(): ExploreState {
   return exploreFrom(Object.fromEntries(useSearchParams()));
 }
 
-/** The tabs, each keeping the search: a search on All carries over to Activities. */
+/** The tabs, each keeping the search: a search on All carries over to Projects. */
 export function ExploreTabs() {
   const pathname = usePathname();
   const { query } = useExploreState();
@@ -60,7 +60,6 @@ export function ExploreTabsSkeleton() {
 
 const PLACEHOLDER: Record<ExploreKind | "all", string> = {
   all: "Search all of Explore",
-  activities: "Search activities",
   projects: "Search projects",
   accounts: "Search accounts",
 };

@@ -71,7 +71,7 @@ async function cgsAuth(session: OAuthSession, lxm: l.NsidString) {
 }
 
 /** Calls `method` on CGS with a fresh single-use service-auth token minted for that method. */
-export const cgsCall: {
+const cgsCall: {
   <const M extends l.Query>(
     session: OAuthSession,
     method: l.Main<M>,

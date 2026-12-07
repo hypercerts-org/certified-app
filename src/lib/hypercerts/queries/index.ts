@@ -126,7 +126,6 @@ export {
   getWorkspaceProjects,
   listOwnProjects,
   listProjectActivitiesPage,
-  listProjectsPage,
   type ProjectRole,
   projectIndexed,
   resolveRecordTitles,

@@ -2,20 +2,20 @@
 // and sortable panel List table. Plain view models only: the first page renders
 // on the server, later ones in the browser.
 
-import { Avatar, Card, Heading, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Avatar, Card, Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { Folder } from "lucide-react";
-import { ActorHandle, ActorName, avatarOf, identityOf } from "@/components/actor";
-import { ActivityPost, skeletonSlots } from "@/components/cards";
+import { ActorHandle, ActorName, avatarOf } from "@/components/actor";
+import { skeletonSlots } from "@/components/cards";
 import { IntentLink } from "@/components/intent-link";
 import { OwnerPill } from "@/components/owner-pill";
 import { hashSeed, ProjectCoverFallback } from "@/components/project-cover-fallback";
-import { ActivityRow, RecordRowSkeleton } from "@/components/records";
+import { RecordRowSkeleton } from "@/components/records";
 import type { ExploreKind, ExploreView } from "@/lib/explore-state";
 import { nameOf } from "@/lib/format";
-import type { Age, ExploreAccount, ExploreActivity, ExploreProject } from "@/lib/hypercerts/views";
+import type { Age, ExploreAccount, ExploreProject } from "@/lib/hypercerts/views";
 import { actorHref, projectHref } from "@/lib/routes";
 
-export type ExploreItem = ExploreActivity | ExploreProject | ExploreAccount;
+export type ExploreItem = ExploreProject | ExploreAccount;
 
 /** An item's key: a record's URI, an account's DID. */
 export const exploreKey = (item: ExploreItem) => ("uri" in item ? item.uri : item.did);
@@ -42,26 +42,6 @@ function TableHeaderCell({
         {label}
       </span>
     </th>
-  );
-}
-
-function ExploreActivityRow({ activity }: { activity: ExploreActivity }) {
-  return (
-    <li className="list-item explore-row">
-      <ActivityRow
-        activity={activity}
-        end={
-          <>
-            <IdentityLink
-              {...identityOf(activity.author)}
-              href={actorHref(activity.author)}
-              className="list-item-who"
-            />
-            <AgeText age={activity.age} />
-          </>
-        }
-      />
-    </li>
   );
 }
 
@@ -320,25 +300,6 @@ export function ExploreItems({
   items: ExploreItem[];
   view?: ExploreView;
 }) {
-  if (kind === "activities") {
-    if (view === "gallery") {
-      return (
-        <ul className="posts divided">
-          {(items as ExploreActivity[]).map((activity) => (
-            <ActivityPost key={activity.uri} activity={activity} />
-          ))}
-        </ul>
-      );
-    }
-    return (
-      <ul className="list-items explore-rows divided">
-        {(items as ExploreActivity[]).map((activity) => (
-          <ExploreActivityRow key={activity.uri} activity={activity} />
-        ))}
-      </ul>
-    );
-  }
-
   if (kind === "projects") {
     return view === "gallery" ? (
       <ProjectsGallery projects={items as ExploreProject[]} />

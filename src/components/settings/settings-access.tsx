@@ -51,7 +51,7 @@ function safeCall<T>(
 function redirectSelfGroup(did: string, path: string): never {
   const suffix = path === "/settings" ? "" : path.slice("/settings".length);
   const target =
-    suffix === "/profile" || suffix === "/appearance" || suffix === "/bluesky-sync"
+    suffix === "/profile" || suffix === "/appearance"
       ? `${groupSettingsHref(did)}${suffix}`
       : groupSettingsHref(did);
   redirect(target);
