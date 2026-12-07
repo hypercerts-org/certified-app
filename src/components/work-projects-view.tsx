@@ -141,6 +141,25 @@ function SortIcon({
   return <Icon size={13} className="work-table-sort-icon" data-active="true" aria-hidden />;
 }
 
+type WorkProjectsViewProps = {
+  did: string;
+  lanes: ProjectLane[];
+  hasGroups: boolean;
+  truncatedNote: string | null;
+  mode?: "workspace" | "profile";
+  isGroup?: boolean;
+};
+
+/**
+ * A workspace with organizations: the account filter is the `?scope=` in
+ * the address, shared with the Overview. Only this reads the address, so a
+ * public profile's Projects needs nothing from the request and prerenders.
+ */
+export function ScopedWorkProjectsView(props: WorkProjectsViewProps) {
+  const [scope, setScope] = useWorkspaceScope();
+  return <WorkProjectsView {...props} scope={scope} onScopeChange={setScope} />;
+}
+
 export function WorkProjectsView({
   did,
   lanes,
@@ -148,16 +167,14 @@ export function WorkProjectsView({
   truncatedNote,
   mode = "workspace",
   isGroup = false,
-}: {
-  did: string;
-  lanes: ProjectLane[];
-  hasGroups: boolean;
-  truncatedNote: string | null;
-  mode?: "workspace" | "profile";
-  isGroup?: boolean;
+  scope = "all",
+  onScopeChange,
+}: WorkProjectsViewProps & {
+  scope?: WorkspaceTrailScope;
+  /** Shows the account filter: you, your organizations, or both. */
+  onScopeChange?: (scope: WorkspaceTrailScope) => void;
 }) {
   const selfDid = mode === "workspace" ? did : undefined;
-  const [scope, setScope] = useWorkspaceScope();
   const [role, setRole] = useState<ProjectRole>("created");
   const [view, setView] = useState<ProjectsViewMode>("gallery");
   const [sortColumn, setSortColumn] = useState<SortColumn>("period");
@@ -225,11 +242,11 @@ export function WorkProjectsView({
     <div className="work-lanes">
       <div className="work-lanes-toolbar">
         <div className="work-lanes-filters">
-          {hasGroups && (
+          {hasGroups && onScopeChange && (
             <SegmentedControl
               label="Filter by account"
               value={scope}
-              onChange={(next) => setScope(next as WorkspaceTrailScope)}
+              onChange={(next) => onScopeChange(next as WorkspaceTrailScope)}
               options={[...OWNER_OPTIONS]}
             />
           )}

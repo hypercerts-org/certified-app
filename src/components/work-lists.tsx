@@ -3,7 +3,11 @@
 
 import { Skeleton } from "@hypercerts-org/ui-react";
 import { skeletonSlots } from "@/components/cards";
-import { type ProjectLane, WorkProjectsView } from "@/components/work-projects-view";
+import {
+  type ProjectLane,
+  ScopedWorkProjectsView,
+  WorkProjectsView,
+} from "@/components/work-projects-view";
 import type { WorkspaceProjectEntry } from "@/lib/hypercerts/queries";
 import { projectTimeframe } from "@/lib/hypercerts/views";
 
@@ -37,15 +41,19 @@ export function WorkLanes({
     };
   });
 
-  return (
-    <WorkProjectsView
-      did={did}
-      lanes={lanes}
-      hasGroups={hasGroups}
-      truncatedNote={truncated ? "Showing the first 500 projects." : null}
-      mode={mode}
-      isGroup={isGroup}
-    />
+  const props = {
+    did,
+    lanes,
+    hasGroups,
+    truncatedNote: truncated ? "Showing the first 500 projects." : null,
+    mode,
+    isGroup,
+  };
+  // Only a workspace with organizations filters by account (?scope=).
+  return mode === "workspace" && hasGroups ? (
+    <ScopedWorkProjectsView {...props} />
+  ) : (
+    <WorkProjectsView {...props} />
   );
 }
 
