@@ -25,7 +25,6 @@ import { toast } from "sonner";
 import { FormDialog } from "@/components/action-dialogs";
 import { avatarOf } from "@/components/actor";
 import { ActorPicker } from "@/components/actor-picker";
-import { useWorkspaceTabCounts } from "@/components/workspace-tab-counts";
 import { ROW_ACTION } from "@/lib/button-roles";
 import * as badgeActions from "@/lib/hypercerts/badge-actions";
 import { normalizeUrl } from "@/lib/safe-url";
@@ -167,7 +166,6 @@ export function AwardBadgeDialog({
   badgeTitle: string;
 }) {
   const router = useRouter();
-  const tabCounts = useWorkspaceTabCounts();
   const [open, setOpen] = useState(false);
   const [inputMode, setInputMode] = useState<"search" | "bulk">("search");
   const [subjectInput, setSubjectInput] = useState("");
@@ -290,8 +288,6 @@ export function AwardBadgeDialog({
         setError(result.message);
         return;
       }
-      const token = tabCounts.push("Awarded", { main: result.count });
-      tabCounts.settle(token);
       setOpen(false);
       reset();
       toast(

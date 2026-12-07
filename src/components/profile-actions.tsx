@@ -28,7 +28,6 @@ import { Suspense, use, useEffect, useOptimistic, useRef, useState, useTransitio
 import { toast } from "sonner";
 import { AddToListPopover } from "@/components/add-to-list-popover";
 import { getPreviousHref } from "@/components/scroll-to-top";
-import { useWorkspaceTabCounts } from "@/components/workspace-tab-counts";
 import * as endorsementActions from "@/lib/hypercerts/endorsement-actions";
 import * as followActions from "@/lib/hypercerts/follow-actions";
 import type { EndorsementRef, FollowRef } from "@/lib/hypercerts/views";
@@ -409,7 +408,6 @@ export function FollowControl({
   follow: Streamed<FollowRef | null>;
 }) {
   const router = useRouter();
-  const tabCounts = useWorkspaceTabCounts();
   return (
     <StreamedToggleControl
       path={path}
@@ -423,17 +421,14 @@ export function FollowControl({
         activeTitle: "Unfollow",
         onToggle: async (next, current) => {
           const repo = actor ?? "";
-          const token = tabCounts.push("Following", { main: next ? 1 : -1 });
           const result = next
             ? await followActions.follow({ repo, subject }).catch(() => lost("follow"))
             : await followActions
                 .unfollow({ repo, subject, uris: current ? [current.uri] : [] })
                 .catch(() => lost("unfollow"));
           if (!result.ok) {
-            tabCounts.cancel(token);
             return result;
           }
-          tabCounts.settle(token);
           router.refresh();
           return { ok: true, record: result.follow, indexed: result.indexed };
         },
