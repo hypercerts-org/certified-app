@@ -8172,62 +8172,6 @@ a.overview-dossier-link:hover .overview-dossier-label {
   outline-offset: 2px;
 }
 
-/* Instant hover/focus tooltips on compact icon-only post and header actions
-   (Comment, Repost, Like, Share) matching the sidebar rail and toolkit Button tooltips. */
-.post-like-button[data-tooltip],
-.post-like-count[data-tooltip],
-.header-icon-action[data-tooltip] {
-  position: relative;
-}
-
-.post-like-button[data-tooltip]::after,
-.post-like-count[data-tooltip]::after,
-.header-icon-action[data-tooltip]::after {
-  content: attr(data-tooltip);
-  position: absolute;
-  inset-inline-start: 50%;
-  inset-block-end: calc(100% + var(--space-1));
-  z-index: 30;
-  transform: translateX(-50%) translateY(2px);
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--hc-radius-control);
-  background: var(--hc-fill-solid);
-  color: var(--hc-text-on-fill);
-  font-family: var(--hc-font-body);
-  font-size: var(--hc-type-micro);
-  font-weight: var(--hc-weight-medium);
-  line-height: 1.3;
-  white-space: nowrap;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition:
-    opacity var(--motion-fast) var(--hc-motion-ease),
-    transform var(--motion-fast) var(--hc-motion-ease);
-}
-
-.post-share-button[data-tooltip]::after {
-  inset-inline-start: auto;
-  inset-inline-end: 0;
-  transform: translateY(2px);
-}
-
-.post-like-button[data-tooltip]:not([aria-expanded="true"]):hover::after,
-.post-like-button[data-tooltip]:not([aria-expanded="true"]):focus-visible::after,
-.header-icon-action[data-tooltip]:not([aria-expanded="true"]):hover::after,
-.header-icon-action[data-tooltip]:not([aria-expanded="true"]):focus-visible::after,
-.post-like-count[data-tooltip]:hover::after,
-.post-like-count[data-tooltip]:focus-visible::after {
-  opacity: 1;
-  visibility: visible;
-  transform: translateX(-50%) translateY(0);
-}
-
-.post-share-button[data-tooltip]:not([aria-expanded="true"]):hover::after,
-.post-share-button[data-tooltip]:not([aria-expanded="true"]):focus-visible::after {
-  transform: translateY(0);
-}
-
 .header-like-toggle,
 .header-icon-action {
   padding-inline: var(--space-2);

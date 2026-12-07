@@ -5,7 +5,7 @@
 // both, through TanStack Query (`reactionsBatchQuery`). Writes go through
 // `addReaction` / `removeReaction` (@hypercerts-org/sdk/social).
 
-import { Button } from "@hypercerts-org/ui-react";
+import { Button, Tooltip } from "@hypercerts-org/ui-react";
 import { type QueryClient, useQueries, useQueryClient } from "@tanstack/react-query";
 import { Heart, Repeat2 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
@@ -203,27 +203,29 @@ export function ReactionButton({
     return (
       <>
         <span className="post-like-group">
-          <button
-            type="button"
-            className="post-like-button"
-            aria-pressed={on}
-            aria-label={label}
-            data-tooltip={label}
-            disabled={pending || hydrating}
-            onClick={toggle}
-          >
-            <ui.Icon size={15} strokeWidth={1.75} aria-hidden className={iconClass} />
-          </button>
-          {countText && (
+          <Tooltip content={label}>
             <button
               type="button"
-              className="post-like-count"
-              aria-label={countLabel}
-              data-tooltip={countLabel}
-              onClick={() => setListOpen(true)}
+              className="post-like-button"
+              aria-pressed={on}
+              aria-label={label}
+              disabled={pending || hydrating}
+              onClick={toggle}
             >
-              {countText}
+              <ui.Icon size={15} strokeWidth={1.75} aria-hidden className={iconClass} />
             </button>
+          </Tooltip>
+          {countText && (
+            <Tooltip content={countLabel}>
+              <button
+                type="button"
+                className="post-like-count"
+                aria-label={countLabel}
+                onClick={() => setListOpen(true)}
+              >
+                {countText}
+              </button>
+            </Tooltip>
           )}
         </span>
         {dialog}
@@ -252,6 +254,7 @@ export function ReactionButton({
             size="sm"
             onClick={() => setListOpen(true)}
             aria-label={countLabel}
+            tooltip={countLabel}
             className="header-like-count"
           >
             {countText}
