@@ -1,11 +1,12 @@
-import { ipAddress } from "@vercel/functions";
 import { unstable_rethrow } from "next/navigation";
 import { connection, type NextRequest } from "next/server";
 import { PRIVATE_NO_STORE_HEADERS } from "@/lib/api-response";
 import { getOAuthSession, getUser, SessionUnavailableError } from "@/lib/auth/dal";
 import { callOAuthPds } from "@/lib/auth/elevated-session";
-import { store, storeKey } from "@/lib/auth/valkey";
+import { countInWindow } from "@/lib/auth/valkey";
+import { clientIp } from "@/lib/client-ip";
 import { logError } from "@/lib/log";
+import { escapeSlackText } from "@/lib/slack";
 import { isEmail, returnPath } from "@/lib/validate";
 
 const VALID_KINDS = new Set(["feedback", "support", "bug", "idea", "other"]);
@@ -39,23 +40,31 @@ function isSameOrigin(request: NextRequest): boolean {
   return Boolean(origin && origin === request.nextUrl.origin);
 }
 
-function clientIp(request: NextRequest): string {
-  const raw =
-    ipAddress(request) ??
-    request.headers.get("x-real-ip") ??
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return raw || "unknown";
-}
-
 async function allowFeedback(subject: string): Promise<"ok" | "limited" | "unavailable"> {
   try {
-    const key = storeKey(`ratelimit:feedback:${subject}:${Math.floor(Date.now() / 60_000)}`);
-    const [count] = await store((r) => r.multi().incr(key).expire(key, 60).exec());
-    return Number(count) <= MAX_PER_MINUTE ? "ok" : "limited";
+    return (await countInWindow(`feedback:${subject}`, 60)) <= MAX_PER_MINUTE ? "ok" : "limited";
   } catch (err) {
     logError("[feedback] rate limit check failed", err);
     return "unavailable";
   }
+}
+
+/**
+ * The webhook message: `FEEDBACK_WEBHOOK_URL` is a Slack incoming webhook,
+ * which reads `text` as mrkdwn, so every value from the request is escaped.
+ */
+function feedbackText(feedback: {
+  kind: string;
+  message: string;
+  email: string | null;
+  page: string | null;
+  actorDid: string | null;
+}): string {
+  const lines = [`[${feedback.kind.toUpperCase()}] ${feedback.message}`];
+  if (feedback.page) lines.push(`Page: ${feedback.page}`);
+  if (feedback.actorDid) lines.push(`Account: ${feedback.actorDid}`);
+  if (feedback.email) lines.push(`Reply to: ${feedback.email}`);
+  return escapeSlackText(lines.join("\n"));
 }
 
 /**
@@ -175,7 +184,7 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const rateLimitSubject = actorDid ?? `ip:${clientIp(request)}`;
+  const rateLimitSubject = actorDid ?? `ip:${clientIp(request.headers)}`;
   const rateLimit = await allowFeedback(rateLimitSubject);
   if (rateLimit === "limited") {
     return Response.json(
@@ -214,7 +223,7 @@ export async function POST(request: NextRequest) {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          text: `[${kind.toUpperCase()}] ${message}${payload.page ? `\nPage: ${payload.page}` : ""}${payload.actorDid ? `\nAccount: ${payload.actorDid}` : ""}${payload.email ? `\nReply to: ${payload.email}` : ""}`,
+          text: feedbackText(payload),
           feedback: payload,
         }),
         redirect: "error",

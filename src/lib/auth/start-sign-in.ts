@@ -1,8 +1,8 @@
 import "server-only";
 
 import { OAuthResolverError } from "@atproto/oauth-client-node";
-import { ipAddress } from "@vercel/functions";
 import { headers } from "next/headers";
+import { clientIp } from "@/lib/client-ip";
 import { logError } from "@/lib/log";
 import { OAUTH_SCOPE } from "./config";
 import { getOAuthClient } from "./oauth-client";
@@ -25,11 +25,6 @@ export function signInErrorHref(reason: SignInError, returnTo: string): string {
 // Starting a sign-in costs DNS, DID and metadata lookups and a Valkey write,
 // on behalf of an anonymous visitor: at most 10 per IP address per minute.
 // A plain fixed window; @upstash/ratelimit would need Upstash-hosted Redis.
-function clientIp(h: Headers): string {
-  const raw = ipAddress(h) ?? h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return raw || "unknown";
-}
-
 async function allowSignIn(): Promise<boolean> {
   const ip = clientIp(await headers());
   return (await countInWindow(`sign-in:${ip}`, 60)) <= 10;
