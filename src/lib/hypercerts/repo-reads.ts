@@ -6,12 +6,13 @@ import "server-only";
 import { Client, type LexMap, type l, lexToJson, XrpcResponseError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app, org } from "@hypercerts-org/lexicon";
+import { blobCid } from "@/lib/blob-image";
 import { canEdit } from "@/lib/cgs";
 import { getPdsUrl, safeFetch } from "@/lib/identity";
 import { asLinearDocument } from "@/lib/leaflet/guards";
 import type { LinearDocument } from "@/lib/leaflet/types";
 import { logError } from "@/lib/log";
-import { avatarUrl, blobCid, ENDORSEMENT_BADGE_TYPE, imageUrl, PLAIN_ENDORSEMENT } from "./views";
+import { avatarUrl, ENDORSEMENT_BADGE_TYPE, imageUrl, PLAIN_ENDORSEMENT } from "./views";
 
 const profile = app.certified.actor.profile;
 const organization = app.certified.actor.organization;
