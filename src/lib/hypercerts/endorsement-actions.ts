@@ -19,7 +19,11 @@ import {
   getIndexedEndorsement,
   getIndexedEndorsements,
 } from "@/lib/hypercerts/queries";
-import { findEndorsementDefinition, readRepositoryFor } from "@/lib/hypercerts/repo-reads";
+import {
+  awardedBadgeUri,
+  findEndorsementDefinition,
+  readRepositoryFor,
+} from "@/lib/hypercerts/repo-reads";
 import { resolveAccountDid } from "@/lib/hypercerts/resolve-target";
 import { sdkContext, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import {
@@ -229,10 +233,9 @@ export async function unendorse(input: {
     for (const uri of removed) {
       const rkey = awardRkey(uri, actor);
       if (!rkey) return failure("invalid", "unendorse", w);
-      const award = await repo.getRecord(AWARD_COLLECTION, rkey).catch(() => null);
+      const definition = await awardedBadgeUri(repo, rkey);
       await deleteBadgeAward(context, { award: { uri } }, targetOpt);
-      const badge = (award?.value as { badge?: { uri?: unknown } } | undefined)?.badge;
-      definitions.push(typeof badge?.uri === "string" ? badge.uri : null);
+      definitions.push(definition);
     }
     // Done once the index shows none of the removed awards.
     const indexed = await waitAndExpire(
@@ -334,14 +337,12 @@ export async function revokeEndorsement(
     if (!access.ok) return failure(access.reason, "unendorse", { asOrganization });
     const { session } = access;
     const repository = await readRepositoryFor(session, repo as l.DidString);
-    const award = await repository.getRecord(AWARD_COLLECTION, rkey).catch(() => null);
+    const definition = await awardedBadgeUri(repository, rkey);
     await deleteBadgeAward(
       await sdkContext(session),
       { award: { uri: input.awardUri } },
       writeTo(session, repo),
     );
-    const badge = (award?.value as { badge?: { uri?: unknown } } | undefined)?.badge;
-    const definition = typeof badge?.uri === "string" ? badge.uri : null;
     const indexed = await waitAndExpire(
       async () => !(await badgeAwardIndexed(input.awardUri)),
       endorsementTags(repo, input.subjectDid, [definition]),

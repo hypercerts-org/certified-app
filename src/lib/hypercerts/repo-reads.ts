@@ -51,6 +51,22 @@ async function getRecordFrom(
   }
 }
 
+/**
+ * The badge an award in `repo` (by rkey) is for, read before deleting it so
+ * the badge's page can be refreshed. Null when the award or its badge is
+ * gone; a failed read is logged, and the delete goes ahead without it.
+ */
+export async function awardedBadgeUri(repo: ReadRepository, rkey: string): Promise<string | null> {
+  try {
+    const award = await repo.getRecord(app.certified.badge.award.$type, rkey);
+    const badge = (award?.value as { badge?: { uri?: unknown } } | undefined)?.badge;
+    return typeof badge?.uri === "string" ? badge.uri : null;
+  } catch (err) {
+    logError("[repo-reads] award read failed", err, { repo: repo.did, rkey });
+    return null;
+  }
+}
+
 async function listRecordsFrom(
   client: Client,
   repo: l.DidString,

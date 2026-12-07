@@ -63,7 +63,9 @@ vi.mock("@hypercerts-org/sdk/collection", async (importOriginal) => {
     deleteCollection: (...args: unknown[]) => mocks.deleteCollection(...args),
   };
 });
-vi.mock("@/lib/hypercerts/repo-reads", () => ({
+vi.mock("@/lib/hypercerts/repo-reads", async (importOriginal) => ({
+  awardedBadgeUri: (await importOriginal<typeof import("@/lib/hypercerts/repo-reads")>())
+    .awardedBadgeUri,
   readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
   resolvePublicRecord: (...args: unknown[]) => mocks.resolvePublicRecord(...args),
   resolveAccountProfileRef: (...args: unknown[]) => mocks.resolveAccountProfileRef(...args),

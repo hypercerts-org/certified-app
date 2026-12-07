@@ -138,7 +138,9 @@ async function runGroupAction<T>(
     // On an unknown outcome (5xx / transport error), drop the cached member
     // list so "Reload to check" actually reads live state from CGS.
     if (err instanceof XrpcError && (!(err instanceof XrpcResponseError) || err.status >= 500)) {
-      await forgetGroupMembers(groupDid).catch(() => {});
+      await forgetGroupMembers(groupDid).catch((cacheErr) =>
+        logError("[groups] failed to clear member cache", cacheErr, { groupDid }),
+      );
       updateTag(tags.groupMembers(groupDid));
     }
     return { ok: false, message: cgsErrorMessage(err, fallbackError, knownErrors) };

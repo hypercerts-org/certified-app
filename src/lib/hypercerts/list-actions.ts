@@ -24,6 +24,7 @@ import {
   getIndexedListsByType,
 } from "@/lib/hypercerts/queries";
 import {
+  awardedBadgeUri,
   findEndorsementDefinition,
   type ReadRepository,
   readRepositoryFor,
@@ -621,10 +622,9 @@ export async function removeAndDeleteEndorsements(
       const definitions: (string | null)[] = [];
       let deleted = 0;
       for (const award of ownAwards) {
-        const record = await repository.getRecord(AWARD_COLLECTION, award.rkey).catch(() => null);
+        const definition = await awardedBadgeUri(repository, award.rkey);
         await deleteBadgeAward(context, { award: { uri: award.uri } }, targetOpt);
-        const badge = (record?.value as { badge?: { uri?: unknown } } | undefined)?.badge;
-        definitions.push(typeof badge?.uri === "string" ? badge.uri : null);
+        definitions.push(definition);
         deleted++;
       }
 
