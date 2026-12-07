@@ -8,6 +8,19 @@ export const SITE_URL = "https://certified.app";
 export const SITE_NAME = "Certified";
 
 /**
+ * Base URL for Next.js `metadataBase`. On Vercel preview deployments, resolves
+ * to the preview host so OG image links resolve against the preview build
+ * instead of production. In production (and local/test defaults), uses `SITE_URL`.
+ */
+export function metadataBaseUrl(env: NodeJS.ProcessEnv = process.env): URL {
+  if (env.VERCEL_ENV === "preview") {
+    const previewHost = env.VERCEL_BRANCH_URL || env.VERCEL_URL;
+    if (previewHost) return new URL(`https://${previewHost}`);
+  }
+  return new URL(SITE_URL);
+}
+
+/**
  * Default social sharing image (1200×630) rendered by `src/app/opengraph-image.tsx`.
  */
 export const DEFAULT_OG_IMAGE = {

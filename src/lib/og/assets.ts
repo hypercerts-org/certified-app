@@ -13,11 +13,19 @@ export type OgFont = {
 };
 
 const FONTS_DIR = join(process.cwd(), "src/lib/og/fonts");
+const PUBLIC_APPS_DIR = join(process.cwd(), "public/apps");
 const MAX_REMOTE_IMAGE_BYTES = 2 * 1024 * 1024;
 const REMOTE_IMAGE_TIMEOUT_MS = 2500;
 const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/gif"]);
 
+export type HeroAppTile = {
+  name: string;
+  category: string;
+  logoDataUrl: string;
+};
+
 let fontsPromise: Promise<OgFont[]> | null = null;
+let heroAppLogosPromise: Promise<HeroAppTile[]> | null = null;
 
 /** Loads self-hosted Instrument Sans and Geist Mono TTFs once per server process. */
 export function loadOgFonts(): Promise<OgFont[]> {
@@ -37,6 +45,34 @@ export function loadOgFonts(): Promise<OgFont[]> {
     ]);
   }
   return fontsPromise;
+}
+
+/** Loads the featured landing-page partner app logos once per server process. */
+export function loadHeroAppLogos(): Promise<HeroAppTile[]> {
+  if (!heroAppLogosPromise) {
+    heroAppLogosPromise = Promise.all([
+      readFile(join(PUBLIC_APPS_DIR, "ma-earth.jpeg")),
+      readFile(join(PUBLIC_APPS_DIR, "gainforest.png")),
+      readFile(join(PUBLIC_APPS_DIR, "silvi.png")),
+    ]).then(([maEarth, gainForest, silvi]) => [
+      {
+        name: "Ma Earth",
+        category: "Funding",
+        logoDataUrl: `data:image/jpeg;base64,${maEarth.toString("base64")}`,
+      },
+      {
+        name: "GainForest",
+        category: "Field data",
+        logoDataUrl: `data:image/png;base64,${gainForest.toString("base64")}`,
+      },
+      {
+        name: "Silvi",
+        category: "Reforestation",
+        logoDataUrl: `data:image/png;base64,${silvi.toString("base64")}`,
+      },
+    ]);
+  }
+  return heroAppLogosPromise;
 }
 
 /**

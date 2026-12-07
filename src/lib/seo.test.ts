@@ -3,12 +3,37 @@ import robots from "@/app/robots";
 import {
   DEFAULT_OG_IMAGE,
   jsonLdScript,
+  metadataBaseUrl,
   pageMetadata,
   profileJsonLd,
   SITE_URL,
   trimMetaDescription,
   welcomeJsonLd,
 } from "./seo";
+
+describe("metadataBaseUrl", () => {
+  it("uses the Vercel preview host on preview deployments so OG previews resolve against the branch build", () => {
+    expect(
+      metadataBaseUrl({
+        NODE_ENV: "production",
+        VERCEL_ENV: "preview",
+        VERCEL_BRANCH_URL: "certified-app-git-v2-pr-8.vercel.app",
+        VERCEL_URL: "certified-app-abc123.vercel.app",
+      }).href,
+    ).toBe("https://certified-app-git-v2-pr-8.vercel.app/");
+  });
+
+  it("uses SITE_URL in production and when VERCEL_ENV is unset", () => {
+    expect(
+      metadataBaseUrl({
+        NODE_ENV: "production",
+        VERCEL_ENV: "production",
+        VERCEL_URL: "certified-app-abc123.vercel.app",
+      }).href,
+    ).toBe(`${SITE_URL}/`);
+    expect(metadataBaseUrl({ NODE_ENV: "test" }).href).toBe(`${SITE_URL}/`);
+  });
+});
 
 describe("trimMetaDescription", () => {
   it("falls back when text is blank", () => {

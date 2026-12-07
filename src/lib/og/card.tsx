@@ -2,7 +2,7 @@ import "server-only";
 
 import { ImageResponse } from "next/og";
 import type { ReactElement } from "react";
-import { loadOgFonts } from "./assets";
+import { loadHeroAppLogos, loadOgFonts } from "./assets";
 import { initialOf, OG_SIZE, titleFontSize, truncateText } from "./text";
 
 export type OgAccent = "mineral" | "pine" | "indigo" | "ochre";
@@ -120,13 +120,14 @@ export async function renderOgImage(element: ReactElement): Promise<ImageRespons
   });
 }
 
-/** Root default and landing social preview card (1200×630). */
-export function renderBrandHeroCard(): Promise<ImageResponse> {
+/** Root default and `/welcome` landing hero social preview card (1200×630). */
+export async function renderBrandHeroCard(): Promise<ImageResponse> {
+  const heroApps = await loadHeroAppLogos();
   const pillars = [
     { label: "Projects", color: "#1fb88d" },
     { label: "Funding", color: "#e57654" },
-    { label: "Badges", color: "#808ee8" },
     { label: "Endorsements", color: "#e0a543" },
+    { label: "Badges", color: "#808ee8" },
   ];
 
   return renderOgImage(
@@ -149,45 +150,45 @@ export function renderBrandHeroCard(): Promise<ImageResponse> {
           justifyContent: "space-between",
           backgroundColor: THEME.night,
           backgroundImage:
-            "radial-gradient(circle at 86% 22%, rgba(15, 110, 116, 0.52) 0%, rgba(15, 110, 116, 0.14) 38%, rgba(13, 18, 16, 0) 70%), radial-gradient(circle at 18% 92%, rgba(15, 122, 92, 0.24) 0%, rgba(13, 18, 16, 0) 54%)",
+            "radial-gradient(circle at 78% 42%, rgba(15, 110, 116, 0.56) 0%, rgba(15, 110, 116, 0.16) 40%, rgba(13, 18, 16, 0) 72%), radial-gradient(circle at 14% 92%, rgba(15, 122, 92, 0.24) 0%, rgba(13, 18, 16, 0) 52%)",
           borderRadius: 24,
           border: "1px solid rgba(255, 255, 255, 0.1)",
-          padding: "48px 56px 40px 56px",
+          padding: "38px 48px 32px 48px",
           position: "relative",
           overflow: "hidden",
         }}
       >
-        {/* Subtle guilloché-inspired concentric seal arcs */}
+        {/* Subtle guilloché-inspired concentric seal arcs behind passport */}
         <svg
-          width={480}
-          height={480}
-          viewBox="0 0 480 480"
+          width={560}
+          height={560}
+          viewBox="0 0 560 560"
           fill="none"
           aria-hidden="true"
-          style={{ position: "absolute", right: -70, top: -60, opacity: 0.24 }}
+          style={{ position: "absolute", right: -40, top: 10, opacity: 0.22 }}
         >
-          <circle cx="240" cy="240" r="220" stroke="#7ac4c7" strokeWidth="1" />
+          <circle cx="280" cy="280" r="260" stroke="#7ac4c7" strokeWidth="1" />
           <circle
-            cx="240"
-            cy="240"
-            r="186"
+            cx="280"
+            cy="280"
+            r="220"
             stroke="#7ac4c7"
             strokeWidth="1"
             strokeDasharray="5 7"
           />
-          <circle cx="240" cy="240" r="152" stroke="#7ac4c7" strokeWidth="1" />
+          <circle cx="280" cy="280" r="180" stroke="#7ac4c7" strokeWidth="1" />
           <circle
-            cx="240"
-            cy="240"
-            r="118"
+            cx="280"
+            cy="280"
+            r="140"
             stroke="#7ac4c7"
             strokeWidth="1"
             strokeDasharray="3 6"
           />
-          <circle cx="240" cy="240" r="84" stroke="#7ac4c7" strokeWidth="1" />
+          <circle cx="280" cy="280" r="100" stroke="#7ac4c7" strokeWidth="1" />
         </svg>
 
-        {/* Top row */}
+        {/* Top bar */}
         <div
           style={{
             display: "flex",
@@ -196,108 +197,303 @@ export function renderBrandHeroCard(): Promise<ImageResponse> {
             width: "100%",
           }}
         >
-          <CertifiedWordmark tone="light" height={32} />
+          <CertifiedWordmark tone="light" height={28} />
           <div
             style={{
               display: "flex",
               alignItems: "center",
               gap: 8,
-              padding: "8px 16px",
+              padding: "6px 14px",
               borderRadius: 999,
               border: `1px solid ${THEME.nightLine}`,
-              backgroundColor: "rgba(255, 255, 255, 0.05)",
+              backgroundColor: "rgba(255, 255, 255, 0.06)",
               fontFamily: THEME.mono,
-              fontSize: 15,
+              fontSize: 13,
               letterSpacing: "0.06em",
               color: THEME.mineralLight,
             }}
           >
-            HYPERCERTS NETWORK
+            <div
+              style={{
+                width: 7,
+                height: 7,
+                borderRadius: 999,
+                backgroundColor: "#5eead4",
+              }}
+            />
+            BUILT ON AT PROTOCOL
           </div>
         </div>
 
-        {/* Editorial headline */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 20, maxWidth: 860 }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            <div
-              style={{
-                fontSize: 74,
-                fontWeight: 500,
-                lineHeight: 1.05,
-                letterSpacing: "-0.035em",
-                color: "#ffffff",
-              }}
-            >
-              One account.
+        {/* Two-column landing hero composition */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 36,
+            width: "100%",
+            flex: 1,
+          }}
+        >
+          {/* Left: Hero headline + subline */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 18, width: 510 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <div
+                style={{
+                  fontSize: 66,
+                  fontWeight: 500,
+                  lineHeight: 1.04,
+                  letterSpacing: "-0.035em",
+                  color: "#ffffff",
+                }}
+              >
+                One account.
+              </div>
+              <div
+                style={{
+                  fontSize: 66,
+                  fontWeight: 500,
+                  lineHeight: 1.04,
+                  letterSpacing: "-0.035em",
+                  color: THEME.mineralLight,
+                }}
+              >
+                Your data.
+              </div>
             </div>
             <div
               style={{
-                fontSize: 74,
-                fontWeight: 500,
-                lineHeight: 1.05,
-                letterSpacing: "-0.035em",
-                color: THEME.mineralLight,
+                fontSize: 21,
+                fontWeight: 400,
+                lineHeight: 1.45,
+                color: "#cad2ce",
               }}
             >
-              Your data.
+              Sign in to apps across the open network. Your projects, funding history, and
+              endorsements work across apps, and stay yours.
             </div>
           </div>
+
+          {/* Right: Certified Account Passport + connected app tiles */}
           <div
             style={{
-              fontSize: 25,
-              fontWeight: 400,
-              lineHeight: 1.45,
-              color: "#cad2ce",
-              maxWidth: 800,
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              width: 500,
             }}
           >
-            Projects, funding history, badges, and endorsements — synced across Ma Earth,
-            GainForest, Silvi, and Simocracy.
+            {/* Passport card */}
+            <div
+              style={{
+                width: "100%",
+                display: "flex",
+                flexDirection: "column",
+                gap: 14,
+                padding: "20px 22px",
+                borderRadius: 18,
+                backgroundColor: "rgba(18, 27, 25, 0.88)",
+                border: "1px solid rgba(255, 255, 255, 0.16)",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  width: "100%",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    fontFamily: THEME.mono,
+                    fontSize: 13,
+                    color: "#c7d4d0",
+                  }}
+                >
+                  <div
+                    style={{
+                      width: 7,
+                      height: 7,
+                      borderRadius: 999,
+                      backgroundColor: "#5eead4",
+                    }}
+                  />
+                  Your Certified account
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  {pillars.map((pillar) => (
+                    <div
+                      key={pillar.label}
+                      style={{
+                        width: 7,
+                        height: 7,
+                        borderRadius: 999,
+                        backgroundColor: pillar.color,
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "baseline",
+                    fontFamily: THEME.mono,
+                    fontSize: 25,
+                    fontWeight: 500,
+                    letterSpacing: "-0.02em",
+                  }}
+                >
+                  <span style={{ color: "#ffffff" }}>your-org</span>
+                  <span style={{ color: "#7ba9ab" }}>.certified.one</span>
+                </div>
+                <div style={{ fontSize: 14, color: "#9ba8a3" }}>
+                  Portable AT Protocol identity · bring your own domain anytime
+                </div>
+              </div>
+
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                {pillars.map((pillar) => (
+                  <div
+                    key={pillar.label}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 7,
+                      padding: "5px 11px",
+                      borderRadius: 999,
+                      backgroundColor: "rgba(255, 255, 255, 0.06)",
+                      border: "1px solid rgba(255, 255, 255, 0.1)",
+                      fontSize: 13,
+                      fontWeight: 500,
+                      color: "#e6ebe8",
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: 7,
+                        height: 7,
+                        borderRadius: 999,
+                        backgroundColor: pillar.color,
+                      }}
+                    />
+                    {pillar.label}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Dashed connector tree */}
+            <svg width={500} height={36} viewBox="0 0 500 36" fill="none" aria-hidden="true">
+              <path
+                d="M250 0 L250 32 M250 16 L80 16 L80 32 M250 16 L420 16 L420 32"
+                stroke="rgba(153, 246, 228, 0.55)"
+                strokeWidth="1.5"
+                strokeDasharray="4 4"
+              />
+              <circle cx="80" cy="32" r="3.5" fill="#5eead4" />
+              <circle cx="250" cy="32" r="3.5" fill="#5eead4" />
+              <circle cx="420" cy="32" r="3.5" fill="#5eead4" />
+            </svg>
+
+            {/* Connected app tiles */}
+            <div style={{ display: "flex", gap: 12, width: "100%" }}>
+              {heroApps.map((app) => (
+                <div
+                  key={app.name}
+                  style={{
+                    flex: 1,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 8,
+                    padding: "12px 13px",
+                    borderRadius: 14,
+                    backgroundColor: "rgba(18, 27, 25, 0.82)",
+                    border: "1px solid rgba(255, 255, 255, 0.14)",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+                    <div
+                      style={{
+                        width: 24,
+                        height: 24,
+                        borderRadius: 6,
+                        overflow: "hidden",
+                        backgroundColor: "#ffffff",
+                        display: "flex",
+                        flexShrink: 0,
+                      }}
+                    >
+                      {/* biome-ignore lint/performance/noImgElement: Satori ImageResponse requires raw <img> */}
+                      <img
+                        src={app.logoDataUrl}
+                        alt=""
+                        width={24}
+                        height={24}
+                        style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                      />
+                    </div>
+                    <div style={{ fontSize: 15, fontWeight: 500, color: "#ffffff" }}>
+                      {app.name}
+                    </div>
+                  </div>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 6,
+                    }}
+                  >
+                    <div style={{ fontSize: 11, color: "#9ba8a3" }}>{app.category}</div>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 4,
+                        fontFamily: THEME.mono,
+                        fontSize: 10,
+                        color: "#5eead4",
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: 6,
+                          height: 6,
+                          borderRadius: 999,
+                          backgroundColor: "#5eead4",
+                        }}
+                      />
+                      Synced
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
 
-        {/* Footer strip */}
+        {/* Footer */}
         <div
           style={{
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
             borderTop: `1px solid ${THEME.nightLine}`,
-            paddingTop: 22,
+            paddingTop: 18,
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 24 }}>
-            {pillars.map((pillar) => (
-              <div
-                key={pillar.label}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 9,
-                  fontSize: 17,
-                  fontWeight: 500,
-                  color: "#e6ebe8",
-                }}
-              >
-                <div
-                  style={{
-                    width: 9,
-                    height: 9,
-                    borderRadius: 999,
-                    backgroundColor: pillar.color,
-                  }}
-                />
-                <span>{pillar.label}</span>
-              </div>
-            ))}
+          <div style={{ fontSize: 15, color: THEME.mist }}>
+            Ma Earth · GainForest · Silvi · Simocracy
           </div>
-          <div
-            style={{
-              fontFamily: THEME.mono,
-              fontSize: 17,
-              color: THEME.mist,
-            }}
-          >
+          <div style={{ fontFamily: THEME.mono, fontSize: 16, color: THEME.mist }}>
             certified.app
           </div>
         </div>
