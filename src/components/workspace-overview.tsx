@@ -32,6 +32,8 @@ import { RecordRowSkeleton } from "@/components/records";
 import { OverviewOrganizationsList } from "@/components/workspace-groups-list";
 import { WorkspaceTitle } from "@/components/workspace-nav";
 import {
+  DossierFigures,
+  DossierFiguresSkeleton,
   OverviewDossier,
   type OverviewFigure,
   WorkspaceOverviewStats,
@@ -49,6 +51,7 @@ import {
   getProjectCount,
   getWorkspaceTrail,
   getYourBadgeCount,
+  type WorkspaceTrailScope,
 } from "@/lib/hypercerts/queries";
 import type { ActorDetail } from "@/lib/hypercerts/views";
 import { logError } from "@/lib/log";
@@ -96,9 +99,11 @@ export function WorkspaceOverview({
           ) : (
             <>
               <Section title="At a glance">
-                <Suspense fallback={<StatsGridSkeleton />}>
-                  <StatsSection did={did} />
-                </Suspense>
+                <OverviewDossier>
+                  <Suspense fallback={<DossierFiguresSkeleton />}>
+                    <StatsFigures did={did} />
+                  </Suspense>
+                </OverviewDossier>
               </Section>
 
               <Section
@@ -182,18 +187,12 @@ function RowsSkeleton({ rows }: { rows: number }) {
   );
 }
 
+/** The band and its cells as they will be, with blocks for the numbers. */
 function StatsGridSkeleton() {
   return (
-    <div className="overview-dossier" aria-hidden>
-      <div className="overview-dossier-figures">
-        {skeletonSlots(5).map((slot) => (
-          <div key={slot} className="overview-dossier-link">
-            <Skeleton variant="line" className="skeleton-heading" />
-            <Skeleton variant="line" className="skeleton-meta" />
-          </div>
-        ))}
-      </div>
-    </div>
+    <OverviewDossier>
+      <DossierFiguresSkeleton />
+    </OverviewDossier>
   );
 }
 
@@ -333,9 +332,9 @@ function toOverviewFigures(did: string, raw: AccountRawStats): OverviewFigure[] 
   ];
 }
 
-async function StatsSection({ did }: { did: string }) {
+async function StatsFigures({ did }: { did: string }) {
   const raw = await loadAccountStats(did);
-  return <OverviewDossier figures={toOverviewFigures(did, raw)} />;
+  return <DossierFigures figures={toOverviewFigures(did, raw)} />;
 }
 
 // Personal Activity Trail ----------------------------------------------------
@@ -361,8 +360,25 @@ async function loadOverviewGroupDids(did: string): Promise<string[]> {
   return [];
 }
 
+/**
+ * Your overview's band: drawn once your organizations are known (cached, so
+ * at once), with the figures streaming into it when their counts arrive.
+ */
 async function PersonalOverviewStats({ did }: { did: string }) {
   const groupDids = await loadOverviewGroupDids(did);
+  return (
+    <WorkspaceOverviewStats
+      hasGroups={groupDids.length > 0}
+      figuresByScope={loadFiguresByScope(did, groupDids)}
+    />
+  );
+}
+
+/** The figures for each scope: All, My organizations, and Personal. */
+async function loadFiguresByScope(
+  did: string,
+  groupDids: string[],
+): Promise<Record<WorkspaceTrailScope, OverviewFigure[]>> {
   const [personalStats, groupStats] = await Promise.all([
     loadAccountStats(did),
     Promise.all(groupDids.map(loadAccountStats)),
@@ -388,16 +404,11 @@ async function PersonalOverviewStats({ did }: { did: string }) {
     idx === 0 ? { ...figure, href: withScope(figure.href, "personal") } : figure,
   );
 
-  return (
-    <WorkspaceOverviewStats
-      hasGroups={groupDids.length > 0}
-      figuresByScope={{
-        all: toOverviewFigures(did, combinedAllStats),
-        groups: groupFigures,
-        personal: personalFigures,
-      }}
-    />
-  );
+  return {
+    all: toOverviewFigures(did, combinedAllStats),
+    groups: groupFigures,
+    personal: personalFigures,
+  };
 }
 
 async function PersonalOverviewTrail({ did }: { did: string }) {

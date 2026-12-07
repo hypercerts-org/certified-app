@@ -6474,12 +6474,12 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
     transform var(--motion-fast) var(--hc-motion-ease);
 }
 
-.overview-dossier-link:hover,
+a.overview-dossier-link:hover,
 .overview-dossier-link:focus-visible {
   background: var(--fill-hover);
 }
 
-.overview-dossier-link:hover::after,
+a.overview-dossier-link:hover::after,
 .overview-dossier-link:focus-visible::after {
   opacity: 0.9;
   transform: translate(1px, -1px);
@@ -6493,6 +6493,19 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
   letter-spacing: var(--hc-type-display-2-ls);
   font-weight: var(--hc-weight-display);
   font-variant-numeric: tabular-nums;
+}
+
+/* Where a number will be: its line's height, about two digits wide. */
+.overview-dossier-value-skeleton {
+  inline-size: 2.5em;
+  block-size: calc(var(--hc-type-display-2) * var(--hc-type-display-2-lh));
+  font-size: var(--hc-type-display-2);
+  border-radius: var(--hc-radius-tag);
+}
+
+/* A cell while loading is not a link: no arrow, no hover. */
+.overview-dossier-link[data-loading]::after {
+  content: none;
 }
 
 .overview-dossier-label {
@@ -6511,7 +6524,7 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
   opacity: 0.72;
 }
 
-.overview-dossier-link:hover .overview-dossier-label {
+a.overview-dossier-link:hover .overview-dossier-label {
   color: var(--hc-text-ink);
 }
 
