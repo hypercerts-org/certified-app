@@ -13,7 +13,6 @@ import {
   type UpdateAttachmentContentItem,
   updateAttachment,
 } from "@hypercerts-org/sdk/context";
-import { stringFieldValidator } from "@/lib/form-rules";
 import { atUri, did, parseInput, rkey } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
@@ -29,22 +28,23 @@ import { authorizeWrite } from "@/lib/hypercerts/write-access";
 import { sniffImage } from "@/lib/image-mime";
 import { asLinearDocument, isEmptyLinearDocument } from "@/lib/leaflet/guards";
 import { normalizeUrl } from "@/lib/safe-url";
+import {
+  checkUpdateField,
+  MAX_UPDATE_IMAGE_BYTES,
+  MAX_UPDATE_IMAGES,
+  MAX_UPDATE_LINKS,
+} from "@/lib/update-rules";
 import { isAtUri, isDid, isRkey } from "@/lib/validate";
 
 const ATTACHMENT = org.hypercerts.context.attachment.$type;
 const MAX_DESC_BYTES = 250_000;
-const MAX_IMAGE_BYTES = 10_000_000;
-const MAX_IMAGES = 10;
-const MAX_LINKS = 20;
+const MAX_IMAGE_BYTES = MAX_UPDATE_IMAGE_BYTES;
+const MAX_IMAGES = MAX_UPDATE_IMAGES;
+const MAX_LINKS = MAX_UPDATE_LINKS;
 const encoder = new TextEncoder();
 
 // An update's text limits: its title in bytes; its summary and details in
 // characters (graphemes) and bytes.
-const checkUpdate = {
-  title: stringFieldValidator({ maxLength: 256 }),
-  shortDescription: stringFieldValidator({ maxLength: 3_000, maxGraphemes: 300 }),
-  description: stringFieldValidator({ maxLength: 250_000, maxGraphemes: 25_000 }),
-};
 
 const UPDATE_REF = l.object({ repo: did, rkey });
 const DELETE_INPUT = l.object({ repo: did, rkey, subjectUri: atUri });
@@ -128,11 +128,12 @@ function validateTextFields(
 ): string | null {
   const trimmedTitle = title.trim();
   if (!trimmedTitle) return "Add a title for this update.";
-  if (checkUpdate.title({ value: trimmedTitle })) return "Title is too long (at most 256 bytes).";
-  if (checkUpdate.shortDescription({ value: shortDescription.trim() })) {
+  if (checkUpdateField.title({ value: trimmedTitle }))
+    return "Title is too long (at most 256 bytes).";
+  if (checkUpdateField.shortDescription({ value: shortDescription.trim() })) {
     return "Summary can be at most 300 characters.";
   }
-  if (description !== undefined && checkUpdate.description({ value: description.trim() })) {
+  if (description !== undefined && checkUpdateField.description({ value: description.trim() })) {
     return "Details are too long.";
   }
   return null;
