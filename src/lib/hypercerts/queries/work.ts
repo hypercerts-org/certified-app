@@ -37,6 +37,7 @@ import {
   fetchActivitiesByUris,
   fetchCollectionsByUris,
   LIST_TYPES,
+  missingData,
   placeOf,
   publicData,
   read,
@@ -53,7 +54,11 @@ async function fetchCollection(uri: string) {
   const body = await readOrNull(org.hypercerts.collection.getCollection, {
     params: { uri: uri as AtUri },
   });
-  if (!body) return null;
+  if (!body) {
+    missingData();
+    return null;
+  }
+  cacheLife("public");
   const view = body.collection;
   const hydrated = view.location?.record;
   // Map inside `"use cache"`: raw @atproto/lex views contain CID instances
@@ -86,7 +91,7 @@ export async function getProjectPlace(uri: string): Promise<Place | null> {
   cacheTag(tags.project(uri));
   const collection = await fetchCollection(uri);
   if (!collection) {
-    cacheLife({ stale: 0, revalidate: 2, expire: 5 });
+    missingData();
     return null;
   }
   cacheLife("public");
@@ -771,7 +776,11 @@ export async function getActivityRecord(uri: string): Promise<ActivityDetail | n
   const body = await readOrNull(org.hypercerts.claim.getActivity, {
     params: { uri: uri as AtUri },
   });
-  if (!body) return null;
+  if (!body) {
+    missingData();
+    return null;
+  }
+  cacheLife("public");
   const { activity } = body;
   return {
     ...toActivityCard(activity),
@@ -787,7 +796,7 @@ export async function getActivityContributors(uri: string): Promise<Contributor[
   cacheTag(tags.activities(didOf(uri)));
   const activity = await getActivityRecord(uri);
   if (!activity) {
-    cacheLife({ stale: 0, revalidate: 2, expire: 5 });
+    missingData();
     return null;
   }
   cacheLife("public");

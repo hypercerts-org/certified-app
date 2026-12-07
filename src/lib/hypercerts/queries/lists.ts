@@ -30,6 +30,7 @@ import {
   fetchActivitiesByUris,
   fetchCollectionsByUris,
   LIST_TYPES,
+  missingData,
   PEOPLE_PAGE,
   publicData,
   read,
@@ -128,7 +129,11 @@ export async function getList(did: string, rkey: string): Promise<ListDetail | n
   const body = await readOrNull(org.hypercerts.collection.getCollection, {
     params: { uri: uri as AtUri },
   });
-  if (!body) return null;
+  if (!body) {
+    missingData();
+    return null;
+  }
+  cacheLife("public");
   const { record } = body.collection;
   if (!LIST_TYPES.includes(record.type ?? "")) return null;
   const itemUris = itemUrisOf(record);
