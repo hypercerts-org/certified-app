@@ -7,6 +7,7 @@
 import "server-only";
 
 import type { app, org } from "@hypercerts-org/api";
+import { collectionOf, didOf, rkeyOf } from "@/lib/at-uri";
 import { blobCid, blobImageUrl, type ImageSize } from "@/lib/blob-image";
 import { humanize } from "@/lib/format";
 import { type RichText, richTextOf } from "@/lib/rich-text";
@@ -257,21 +258,11 @@ export function avatarUrl(did: string, avatar: unknown): string | null {
 
 // A badge award's subject is an account (`{ did }`) or a record
 // (`{ uri, cid }`). Returns the DID or AT-URI, or null for anything else.
+export { collectionOf, didOf, rkeyOf };
+
 export function awardSubject(subject: unknown): string | null {
   const record = asRecord(subject);
   return asString(record?.did) ?? asString(record?.uri);
-}
-
-export function didOf(uri: string): string {
-  return uri.split("/")[2] ?? uri;
-}
-
-export function collectionOf(uri: string): string | null {
-  return uri.split("/")[3] ?? null;
-}
-
-export function rkeyOf(uri: string): string {
-  return uri.split("/").pop() ?? uri;
 }
 
 // The mappers take the typed API views. Where indexed data is known to diverge

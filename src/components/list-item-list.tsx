@@ -8,7 +8,8 @@ import { useCallback } from "react";
 import { Empty } from "@/components/empty";
 import { ListItemRows } from "@/components/list-items";
 import { LoadMoreFooter } from "@/components/load-more-footer";
-import { didOf, type ListItem, type Page } from "@/lib/hypercerts/views";
+import { didOf } from "@/lib/at-uri";
+import type { ListItem, Page } from "@/lib/hypercerts/views";
 import { useCursorPages } from "@/lib/use-cursor-pages";
 
 const itemKey = (item: ListItem) => item.uri;

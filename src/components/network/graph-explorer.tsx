@@ -37,8 +37,8 @@ import { avatarOf } from "@/components/actor";
 import { Empty } from "@/components/empty";
 import { GraphCanvas } from "@/components/network/graph-canvas";
 import { NetworkLoadingStage } from "@/components/network/network-loading-stage";
+import { didOf, rkeyOf } from "@/lib/at-uri";
 import { formatCount } from "@/lib/format";
-import { didOf, rkeyOf } from "@/lib/hypercerts/views";
 import {
   extractNeighborhood,
   filterNetworkGraph,

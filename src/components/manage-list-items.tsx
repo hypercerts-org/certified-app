@@ -11,9 +11,10 @@ import { toast } from "sonner";
 import { Empty } from "@/components/empty";
 import { ListItemRows } from "@/components/list-items";
 import { LoadMoreFooter } from "@/components/load-more-footer";
+import { didOf } from "@/lib/at-uri";
 import { nameOf } from "@/lib/format";
 import * as listActions from "@/lib/hypercerts/list-actions";
-import { didOf, type ListItem, type Page } from "@/lib/hypercerts/views";
+import type { ListItem, Page } from "@/lib/hypercerts/views";
 import { useCursorPages } from "@/lib/use-cursor-pages";
 
 const itemKey = (item: ListItem) => item.uri;
