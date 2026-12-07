@@ -16,11 +16,10 @@ import { skeletonSlots } from "@/components/cards";
 import { CommentScope, PostCommentButton, PostCommentThread } from "@/components/comments";
 import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
-import { LikeScope, PostLikeButton } from "@/components/like-button";
 import { LoadMoreFooter } from "@/components/load-more-footer";
 import { PostShareButton } from "@/components/profile-actions";
+import { PostReactions, ReactionScope } from "@/components/reaction-button";
 import { activityMeta, projectMeta } from "@/components/records";
-import { PostRepostButton, RepostScope } from "@/components/repost-button";
 import { formatCount } from "@/lib/format";
 import type { ActorCard, FeedLink, FeedRow, FeedTarget, Page } from "@/lib/hypercerts/views";
 import { activityHref, actorHref, badgeHref, projectHref } from "@/lib/routes";
@@ -245,8 +244,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
         actions: (
           <>
             <PostCommentButton subject={row.activity.uri} />
-            <PostRepostButton subject={row.activity.uri} />
-            <PostLikeButton subject={row.activity.uri} />
+            <PostReactions subject={row.activity.uri} />
             <PostShareButton path={href} title={row.activity.title} what="Activity link" />
           </>
         ),
@@ -270,8 +268,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
         actions: (
           <>
             <PostCommentButton subject={row.project.uri} />
-            <PostRepostButton subject={row.project.uri} />
-            <PostLikeButton subject={row.project.uri} />
+            <PostReactions subject={row.project.uri} />
             <PostShareButton path={href} title={row.project.title} what="Project link" />
           </>
         ),
@@ -441,8 +438,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
         actions: singleReceiptUri ? (
           <>
             <PostCommentButton subject={singleReceiptUri} />
-            <PostRepostButton subject={singleReceiptUri} />
-            <PostLikeButton subject={singleReceiptUri} />
+            <PostReactions subject={singleReceiptUri} />
             <PostShareButton
               path={tab}
               title={main ? `${main.amount} funding` : "Funding receipt"}
@@ -582,25 +578,18 @@ export function ProfileFeed({ owner, initial }: { owner: ActorCard; initial: Pag
     return uri ? [uri] : [];
   });
   return (
-    <LikeScope subjects={likeSubjects}>
-      <RepostScope subjects={likeSubjects}>
-        <CommentScope subjects={likeSubjects}>
-          <div className="stack">
-            <ul className="post-feed">
-              {items.map((row) => (
-                <FeedPost key={row.key} row={row} owner={owner} provenance={feedTagFor(row)} />
-              ))}
-            </ul>
-            <LoadMoreFooter
-              error={error}
-              hasMore={hasMore}
-              loading={loading}
-              onLoadMore={loadMore}
-            />
-          </div>
-        </CommentScope>
-      </RepostScope>
-    </LikeScope>
+    <ReactionScope subjects={likeSubjects}>
+      <CommentScope subjects={likeSubjects}>
+        <div className="stack">
+          <ul className="post-feed">
+            {items.map((row) => (
+              <FeedPost key={row.key} row={row} owner={owner} provenance={feedTagFor(row)} />
+            ))}
+          </ul>
+          <LoadMoreFooter error={error} hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
+        </div>
+      </CommentScope>
+    </ReactionScope>
   );
 }
 

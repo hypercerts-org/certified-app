@@ -8087,7 +8087,7 @@ a.badge-title:hover {
   min-inline-size: 0;
 }
 
-/* Likes (src/components/like-button.tsx) in record headers and timeline posts. */
+/* Likes and reposts (src/components/reaction-button.tsx) in record headers and timeline posts. */
 .like-heart {
   transition:
     transform 140ms ease,

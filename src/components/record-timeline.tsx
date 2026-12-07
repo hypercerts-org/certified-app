@@ -21,9 +21,9 @@ import type { ReactNode } from "react";
 import { CommentScope, PostCommentButton, PostCommentThread } from "@/components/comments";
 import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
-import { LikeScope, PostLikeButton } from "@/components/like-button";
 import { PostShareButton } from "@/components/profile-actions";
 import { FeedPost, Name, PageLink, Post, type PostProvenance } from "@/components/profile-feed";
+import { PostReactions, ReactionScope } from "@/components/reaction-button";
 import {
   AttachmentBody,
   EvaluationBody,
@@ -31,7 +31,6 @@ import {
   MeasurementBody,
   UpdateBody,
 } from "@/components/record-context";
-import { PostRepostButton, RepostScope } from "@/components/repost-button";
 import { PostUpdateButton, UpdateOwnerMenu } from "@/components/update-post-controls";
 import { humanize } from "@/lib/format";
 import { getTimeline, type TimelineItem, type TimelineOn } from "@/lib/hypercerts/queries";
@@ -202,8 +201,7 @@ function TimelinePost({
           actions={
             <>
               <PostCommentButton subject={item.update.uri} />
-              <PostRepostButton subject={item.update.uri} />
-              <PostLikeButton subject={item.update.uri} />
+              <PostReactions subject={item.update.uri} />
               <PostShareButton
                 path={item.on?.href ?? href}
                 title={item.update.title || item.on?.title || "Update"}
@@ -230,8 +228,7 @@ function TimelinePost({
           body={<AttachmentBody attachment={item.attachment} />}
           actions={
             <>
-              <PostRepostButton subject={item.attachment.uri} />
-              <PostLikeButton subject={item.attachment.uri} />
+              <PostReactions subject={item.attachment.uri} />
               <PostShareButton
                 path={item.on?.href ?? href}
                 title={item.attachment.title || item.on?.title || "Attachment"}
@@ -258,8 +255,7 @@ function TimelinePost({
           body={<EvaluationBody evaluation={item.evaluation} />}
           actions={
             <>
-              <PostRepostButton subject={item.evaluation.uri} />
-              <PostLikeButton subject={item.evaluation.uri} />
+              <PostReactions subject={item.evaluation.uri} />
               <PostShareButton
                 path={item.on?.href ?? href}
                 title={item.on?.title ?? "Evaluation"}
@@ -285,8 +281,7 @@ function TimelinePost({
           body={<MeasurementBody measurement={item.measurement} />}
           actions={
             <>
-              <PostRepostButton subject={item.measurement.uri} />
-              <PostLikeButton subject={item.measurement.uri} />
+              <PostReactions subject={item.measurement.uri} />
               <PostShareButton
                 path={item.on?.href ?? href}
                 title={item.on?.title ?? "Measurement"}
@@ -406,50 +401,48 @@ export async function RecordTimeline({
   const shown = items.slice(0, SHOWN);
   const rest = items.slice(SHOWN);
   return (
-    <LikeScope subjects={likeSubjects}>
-      <RepostScope subjects={likeSubjects}>
-        <CommentScope subjects={commentSubjects}>
-          <div className="stack">
-            {canPostUpdate && (
-              <div className="timeline-toolbar">
-                <PostUpdateButton repo={owner.did} subjectUri={uri} />
-              </div>
-            )}
-            <ul className="post-feed provenance-spine">
-              {shown.map((item) => (
-                <TimelinePost
-                  key={item.key}
-                  item={item}
-                  owner={owner}
-                  href={href}
-                  noun={noun}
-                  recordUri={uri}
-                  editableDids={editableDids}
-                />
-              ))}
-            </ul>
-            {rest.length > 0 && (
-              // A disclosure: opens without JavaScript, and its posts stay in the page for find.
-              <details className="updates-more">
-                <summary>Show {rest.length} older</summary>
-                <ul className="post-feed provenance-spine">
-                  {rest.map((item) => (
-                    <TimelinePost
-                      key={item.key}
-                      item={item}
-                      owner={owner}
-                      href={href}
-                      noun={noun}
-                      recordUri={uri}
-                      editableDids={editableDids}
-                    />
-                  ))}
-                </ul>
-              </details>
-            )}
-          </div>
-        </CommentScope>
-      </RepostScope>
-    </LikeScope>
+    <ReactionScope subjects={likeSubjects}>
+      <CommentScope subjects={commentSubjects}>
+        <div className="stack">
+          {canPostUpdate && (
+            <div className="timeline-toolbar">
+              <PostUpdateButton repo={owner.did} subjectUri={uri} />
+            </div>
+          )}
+          <ul className="post-feed provenance-spine">
+            {shown.map((item) => (
+              <TimelinePost
+                key={item.key}
+                item={item}
+                owner={owner}
+                href={href}
+                noun={noun}
+                recordUri={uri}
+                editableDids={editableDids}
+              />
+            ))}
+          </ul>
+          {rest.length > 0 && (
+            // A disclosure: opens without JavaScript, and its posts stay in the page for find.
+            <details className="updates-more">
+              <summary>Show {rest.length} older</summary>
+              <ul className="post-feed provenance-spine">
+                {rest.map((item) => (
+                  <TimelinePost
+                    key={item.key}
+                    item={item}
+                    owner={owner}
+                    href={href}
+                    noun={noun}
+                    recordUri={uri}
+                    editableDids={editableDids}
+                  />
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      </CommentScope>
+    </ReactionScope>
   );
 }

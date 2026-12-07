@@ -20,7 +20,6 @@ import { avatarOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
 import { CommentScope, PostCommentButton, PostCommentThread } from "@/components/comments";
 import { Empty } from "@/components/empty";
-import { LikeScope, PostLikeButton } from "@/components/like-button";
 import { PageHeader } from "@/components/page-title";
 import { PostShareButton } from "@/components/profile-actions";
 import {
@@ -32,7 +31,7 @@ import {
   ProfileFeedSkeleton,
   RecordText,
 } from "@/components/profile-feed";
-import { PostRepostButton, RepostScope } from "@/components/repost-button";
+import { PostReactions, ReactionScope } from "@/components/reaction-button";
 import {
   DEFAULT_FEED_KINDS,
   DEFAULT_ORG_QUALITY,
@@ -129,8 +128,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
           actions={
             <>
               <PostCommentButton subject={entry.uri} />
-              <PostRepostButton subject={entry.uri} />
-              <PostLikeButton subject={entry.uri} />
+              <PostReactions subject={entry.uri} />
               <PostShareButton path={entry.href} title={entry.title} what="Project link" />
             </>
           }
@@ -185,8 +183,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
           actions={
             <>
               <PostCommentButton subject={entry.uri} />
-              <PostRepostButton subject={entry.uri} />
-              <PostLikeButton subject={entry.uri} />
+              <PostReactions subject={entry.uri} />
               {targetHref && (
                 <PostShareButton
                   path={targetHref}
@@ -221,8 +218,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
           }
           actions={
             <>
-              <PostRepostButton subject={entry.uri} />
-              <PostLikeButton subject={entry.uri} />
+              <PostReactions subject={entry.uri} />
               {entry.target?.href && (
                 <PostShareButton path={entry.target.href} title={entry.target.title} what="Link" />
               )}
@@ -256,8 +252,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
           }
           actions={
             <>
-              <PostRepostButton subject={entry.uri} />
-              <PostLikeButton subject={entry.uri} />
+              <PostReactions subject={entry.uri} />
               {entry.target?.href && (
                 <PostShareButton path={entry.target.href} title={entry.target.title} what="Link" />
               )}
@@ -618,28 +613,26 @@ function FeedList({
   return (
     // Likes, reposts, and comments for every post that supports them, fetched
     // in batches. Keyed by filter combination so changing filters drops prior batches.
-    <LikeScope key={filterKey} subjects={reactionSubjects}>
-      <RepostScope key={filterKey} subjects={reactionSubjects}>
-        <CommentScope subjects={commentSubjects}>
-          <div className="stack">
-            <ul className="post-feed">
-              {grouped.map((item) => (
-                <NetworkFeedPost key={item.key} item={item} />
-              ))}
-            </ul>
-            {query.isFetchNextPageError && (
-              <ErrorMessage live>Couldn&apos;t load more items. Try again.</ErrorMessage>
-            )}
-            <LoadMoreSentinel
-              onLoadMore={() => void query.fetchNextPage()}
-              loading={query.isFetchingNextPage}
-              hasMore={query.hasNextPage}
-              label="Load more"
-            />
-          </div>
-        </CommentScope>
-      </RepostScope>
-    </LikeScope>
+    <ReactionScope key={filterKey} subjects={reactionSubjects}>
+      <CommentScope subjects={commentSubjects}>
+        <div className="stack">
+          <ul className="post-feed">
+            {grouped.map((item) => (
+              <NetworkFeedPost key={item.key} item={item} />
+            ))}
+          </ul>
+          {query.isFetchNextPageError && (
+            <ErrorMessage live>Couldn&apos;t load more items. Try again.</ErrorMessage>
+          )}
+          <LoadMoreSentinel
+            onLoadMore={() => void query.fetchNextPage()}
+            loading={query.isFetchingNextPage}
+            hasMore={query.hasNextPage}
+            label="Load more"
+          />
+        </div>
+      </CommentScope>
+    </ReactionScope>
   );
 }
 

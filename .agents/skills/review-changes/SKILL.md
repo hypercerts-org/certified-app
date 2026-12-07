@@ -87,8 +87,8 @@ report what you could not check (signed-in pages need a sign-in).
   - Public (`PUBLIC_CACHE_HEADERS`): `/api/activities`, `/api/explore`,
     `/api/profile-feed`, `/api/follows`, `/api/lists/items`,
     `/api/badges/holders`, `/api/receipts`, `/api/search`, plus
-    `/api/likes?subject=` and `/api/comments?subject=`.
-  - Private (`PRIVATE_NO_STORE_HEADERS`): `/api/feed`, `/api/likes?subjects=`,
+    `/api/reactions?subject=` and `/api/comments?subject=`.
+  - Private (`PRIVATE_NO_STORE_HEADERS`): `/api/feed`, `/api/reactions?subjects=`,
     `/api/comments?counts=1`, `/api/places`, `/api/me/organizations`,
     `/api/workspace-trail`.
   - Auth: `/oauth/*`, `/.well-known/*`.

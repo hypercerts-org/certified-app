@@ -43,8 +43,7 @@ function useOpenWorkspace(groupDid: string) {
     setOpening(true);
     const switched = await switchActingAs(groupDid).catch(() => null);
     if (switched?.ok) {
-      void queryClient.resetQueries({ queryKey: queryKeys.likesAll });
-      void queryClient.resetQueries({ queryKey: queryKeys.repostsAll });
+      void queryClient.resetQueries({ queryKey: queryKeys.reactionsAll });
       void queryClient.resetQueries({ queryKey: queryKeys.commentsAll });
     }
     setOpening(false);

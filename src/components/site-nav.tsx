@@ -351,8 +351,7 @@ function useSwitchActingAs(account: Account) {
         toast.error(`Couldn't switch to ${nameOf(target)}. Try again.`);
         return;
       }
-      void queryClient.resetQueries({ queryKey: queryKeys.likesAll });
-      void queryClient.resetQueries({ queryKey: queryKeys.repostsAll });
+      void queryClient.resetQueries({ queryKey: queryKeys.reactionsAll });
       void queryClient.resetQueries({ queryKey: queryKeys.commentsAll });
       const path = livePathname();
       if (WORKSPACE_PATH.test(path)) toWorkspace(target.did);

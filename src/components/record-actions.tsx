@@ -4,14 +4,10 @@
 import { unstable_rethrow } from "next/navigation";
 import { RecordMenu } from "@/components/record-menu";
 import { getActingAs } from "@/lib/acting-as";
-import {
-  getActorLikesForSubjects,
-  getActorRepostsForSubjects,
-  getLikeCounts,
-  getRepostCounts,
-} from "@/lib/hypercerts/queries";
+import { getReactions } from "@/lib/hypercerts/queries";
 import type { ListKind } from "@/lib/lists";
 import { logError } from "@/lib/log";
+import { NO_REACTIONS } from "@/lib/reactions";
 import { mayEditAccount, mayPublishForAccount } from "@/lib/memberships";
 import { workspaceHref } from "@/lib/routes";
 
@@ -77,38 +73,19 @@ export async function RecordActions({
   const [, , did, nsid, rkey] = uri.split("/");
   const kind = KINDS[nsid];
   if (!kind || !did || !rkey) return null;
-  const safeReaction = <T,>(promise: Promise<T>, fallback: T, label: string) =>
-    promise.catch((err) => {
-      unstable_rethrow(err);
-      logError(`[record-actions] ${label} failed`, err, { uri });
-      return fallback;
-    });
-
   const actorPromise = getActingAs();
-  const actorLikesPromise = actorPromise.then((a) =>
-    a
-      ? safeReaction(getActorLikesForSubjects(a, [uri]), {}, "actor likes")
-      : ({} as Record<string, string | null>),
-  );
-  const actorRepostsPromise = showRepost
-    ? actorPromise.then((a) =>
-        a
-          ? safeReaction(getActorRepostsForSubjects(a, [uri]), {}, "actor reposts")
-          : ({} as Record<string, string | null>),
-      )
-    : Promise.resolve({} as Record<string, string | null>);
-  const [actor, canEdit, canPostUpdate, counts, repostCounts, actorLikes, actorReposts] =
-    await Promise.all([
-      actorPromise,
-      mayEditAccount(did),
-      mayPublishForAccount(did),
-      safeReaction(getLikeCounts([uri]), {} as Record<string, number>, "like counts"),
-      showRepost
-        ? safeReaction(getRepostCounts([uri]), {} as Record<string, number>, "repost counts")
-        : Promise.resolve({} as Record<string, number>),
-      actorLikesPromise,
-      actorRepostsPromise,
-    ]);
+  const [actor, canEdit, canPostUpdate, reactions] = await Promise.all([
+    actorPromise,
+    mayEditAccount(did),
+    mayPublishForAccount(did),
+    getReactions([uri], actorPromise)
+      .then((byUri) => byUri[uri] ?? NO_REACTIONS)
+      .catch((err) => {
+        unstable_rethrow(err);
+        logError("[record-actions] reactions failed", err, { uri });
+        return NO_REACTIONS;
+      }),
+  ]);
   return (
     <RecordMenu
       uri={uri}
@@ -117,11 +94,8 @@ export async function RecordActions({
       listKind={kind.listKind}
       title={title}
       actor={actor}
-      likeCount={counts[uri] ?? 0}
-      likeUri={actorLikes[uri] ?? null}
+      reactions={reactions}
       showRepost={showRepost}
-      repostCount={repostCounts[uri] ?? 0}
-      repostUri={actorReposts[uri] ?? null}
       editHref={canEdit ? `${workspaceHref(did)}/projects/${kind.form}/${rkey}` : null}
       postUpdateRepo={canPostUpdate ? did : null}
       consequence={kind.consequence}
