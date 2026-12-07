@@ -5,7 +5,7 @@
 // on Accounts, All, People or Organizations. All of it lives in the address
 // (see lib/explore-state).
 
-import { LoadingSpinner, SearchInput } from "@hypercerts-org/ui-react";
+import { LoadingSpinner, SearchInput, SegmentedControl } from "@hypercerts-org/ui-react";
 import { LayoutGrid, List } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -100,27 +100,32 @@ export function ExploreToolbar({ kind }: { kind: ExploreKind | "all" }) {
         {pending && <LoadingSpinner size={16} label="Updating results" />}
         {kind !== "all" && (
           <div className="explore-actions">
-            {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
-            <div className="work-filter-switch work-view-switch" role="group" aria-label="View">
-              <button
-                type="button"
-                aria-pressed={state.view === "gallery"}
-                className="work-filter-option work-view-option"
-                onClick={() => setView("gallery")}
-              >
-                <LayoutGrid size={15} aria-hidden />
-                Gallery
-              </button>
-              <button
-                type="button"
-                aria-pressed={state.view === "list"}
-                className="work-filter-option work-view-option"
-                onClick={() => setView("list")}
-              >
-                <List size={15} aria-hidden />
-                List
-              </button>
-            </div>
+            <SegmentedControl
+              label="View"
+              className="work-view-switch"
+              value={state.view}
+              onChange={(next) => setView(next as ExploreState["view"])}
+              options={[
+                {
+                  value: "gallery",
+                  label: (
+                    <>
+                      <LayoutGrid size={15} aria-hidden />
+                      Gallery
+                    </>
+                  ),
+                },
+                {
+                  value: "list",
+                  label: (
+                    <>
+                      <List size={15} aria-hidden />
+                      List
+                    </>
+                  ),
+                },
+              ]}
+            />
           </div>
         )}
       </div>

@@ -8,6 +8,7 @@ import {
   Field,
   Input,
   ResponsiveDialog,
+  SegmentedControl,
   Textarea,
 } from "@hypercerts-org/ui-react";
 import { useQuery } from "@tanstack/react-query";
@@ -173,28 +174,21 @@ function FeedbackDialog({
       }
     >
       <form id="feedback-form" className="feedback-form" onSubmit={(e) => void handleSubmit(e)}>
-        {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
-        <div
-          className="work-filter-switch feedback-kind-switch"
-          role="group"
-          aria-label="Message type"
-        >
-          {KIND_OPTIONS.map((option) => {
-            const Icon = option.icon;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={kind === option.value}
-                className="work-filter-option feedback-kind-option"
-                onClick={() => setKind(option.value)}
-              >
+        <SegmentedControl
+          label="Message type"
+          className="feedback-kind-switch"
+          value={kind}
+          onChange={(next) => setKind(next as FeedbackKind)}
+          options={KIND_OPTIONS.map(({ value, label, icon: Icon }) => ({
+            value,
+            label: (
+              <>
                 <Icon size={14} aria-hidden />
-                {option.label}
-              </button>
-            );
-          })}
-        </div>
+                {label}
+              </>
+            ),
+          }))}
+        />
 
         <Field label="Message">
           {(field) => (

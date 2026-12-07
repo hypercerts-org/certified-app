@@ -5066,10 +5066,6 @@ a.badge-title:hover {
   gap: var(--space-3);
 }
 
-.work-role-option {
-  gap: var(--space-1);
-}
-
 .work-role-chip-count {
   color: var(--hc-text-muted);
   font-family: var(--hc-font-mono);
@@ -8668,12 +8664,6 @@ a.badge-title:hover {
   max-inline-size: 100%;
 }
 
-.feedback-kind-option {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
 .feedback-context {
   padding-block-start: var(--space-1);
 }
@@ -9284,6 +9274,7 @@ a.badge-title:hover {
 /* Toolkit SegmentedControl bridge (gap: bordered track & framed active chip
    matching the Unified Swiss Folio shadowless switcher). */
 [role="radiogroup"]:has(> button[role="radio"]) {
+  flex-wrap: wrap;
   inline-size: fit-content;
   max-inline-size: 100%;
   gap: var(--space-0-5);
@@ -9292,6 +9283,9 @@ a.badge-title:hover {
 }
 
 [role="radiogroup"] > button[role="radio"] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   border: 1px solid transparent;
   padding: var(--space-1) var(--space-3);
   font-weight: var(--hc-weight-body);

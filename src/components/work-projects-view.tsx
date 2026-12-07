@@ -6,7 +6,7 @@
 // alphabetical), and Map (MapLibre + OpenFreeMap + Esri Satellite), with the
 // synced All / My groups / Only mine filter on personal workspaces.
 
-import { Card, Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Card, Heading, SegmentedControl, Skeleton, Text } from "@hypercerts-org/ui-react";
 import {
   ArrowDown,
   ArrowUp,
@@ -226,65 +226,47 @@ export function WorkProjectsView({
       <div className="work-lanes-toolbar">
         <div className="work-lanes-filters">
           {hasGroups && (
-            /* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */
-            <div className="work-filter-switch" role="group" aria-label="Filter by account">
-              {OWNER_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={scope === option.value}
-                  className="work-filter-option"
-                  onClick={() => setScope(option.value)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              label="Filter by account"
+              value={scope}
+              onChange={(next) => setScope(next as WorkspaceTrailScope)}
+              options={[...OWNER_OPTIONS]}
+            />
           )}
 
-          {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
-          <div className="work-filter-switch" role="group" aria-label="Filter by involvement">
-            {ROLE_OPTIONS.map((option) => {
-              const active = role === option.value;
-              const count = roleCounts[option.value];
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={active}
-                  className="work-filter-option work-role-option"
-                  onClick={() => setRole(option.value)}
-                >
-                  <span>{option.label}</span>
-                  {count > 0 && <span className="work-role-chip-count">{count}</span>}
-                </button>
-              );
-            })}
-          </div>
+          <SegmentedControl
+            label="Filter by involvement"
+            value={role}
+            onChange={(next) => setRole(next as ProjectRole)}
+            options={ROLE_OPTIONS.map((option) => ({
+              value: option.value,
+              label: (
+                <>
+                  {option.label}
+                  {roleCounts[option.value] > 0 && (
+                    <span className="work-role-chip-count">{roleCounts[option.value]}</span>
+                  )}
+                </>
+              ),
+            }))}
+          />
         </div>
 
-        {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
-        <div
-          className="work-filter-switch work-view-switch"
-          role="group"
-          aria-label="Projects view"
-        >
-          {VIEW_OPTIONS.map((option) => {
-            const Icon = option.icon;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={view === option.value}
-                className="work-filter-option work-view-option"
-                onClick={() => setView(option.value)}
-              >
+        <SegmentedControl
+          label="Projects view"
+          className="work-view-switch"
+          value={view}
+          onChange={(next) => setView(next as ProjectsViewMode)}
+          options={VIEW_OPTIONS.map(({ value, label, icon: Icon }) => ({
+            value,
+            label: (
+              <>
                 <Icon size={15} aria-hidden />
-                {option.label}
-              </button>
-            );
-          })}
-        </div>
+                {label}
+              </>
+            ),
+          }))}
+        />
       </div>
 
       {visibleLanes.length === 0 ? (

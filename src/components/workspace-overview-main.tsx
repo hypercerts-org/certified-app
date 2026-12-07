@@ -4,7 +4,7 @@
 // user switch between All (personal + groups), My groups, and Only mine,
 // updating both the "At a glance" Certified dossier band and "Recent activity".
 
-import { Banner, Button, Eyebrow, Heading, Text } from "@hypercerts-org/ui-react";
+import { Banner, Button, Eyebrow, Heading, SegmentedControl, Text } from "@hypercerts-org/ui-react";
 import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
 import { IntentLink } from "@/components/intent-link";
@@ -107,20 +107,12 @@ export function WorkspaceOverviewStats({
     <div className="overview-top-group">
       {hasGroups && (
         <div className="overview-scope-bar">
-          {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
-          <div className="work-filter-switch" role="group" aria-label="Filter overview by account">
-            {SCOPE_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={scope === option.value}
-                className="work-filter-option"
-                onClick={() => setScope(option.value)}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            label="Filter overview by account"
+            value={scope}
+            onChange={(next) => setScope(next as WorkspaceTrailScope)}
+            options={[...SCOPE_OPTIONS]}
+          />
         </div>
       )}
 

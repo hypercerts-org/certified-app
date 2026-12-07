@@ -5,7 +5,7 @@
 // NEXT_PUBLIC_ESRI_API_KEY when configured). Lazy-loads MapLibre only when the
 // Map view is active.
 
-import { Button, Card, Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Button, Card, Heading, SegmentedControl, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { ArrowRight, Folder, Map as MapIcon, Satellite, User, Users, X } from "lucide-react";
 import type { Map as MapLibreMap, Marker, StyleSpecification } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -240,31 +240,32 @@ export function ProjectsMap({
 
           {state !== "failed" && (
             <>
-              {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
-              <div
-                className="projects-map-basemap work-filter-switch"
-                role="group"
-                aria-label="Map style"
-              >
-                <button
-                  type="button"
-                  className="work-filter-option projects-map-basemap-btn"
-                  aria-pressed={basemap === "map"}
-                  onClick={() => setBasemap("map")}
-                >
-                  <MapIcon size={15} aria-hidden />
-                  Map
-                </button>
-                <button
-                  type="button"
-                  className="work-filter-option projects-map-basemap-btn"
-                  aria-pressed={basemap === "satellite"}
-                  onClick={() => setBasemap("satellite")}
-                >
-                  <Satellite size={15} aria-hidden />
-                  Satellite
-                </button>
-              </div>
+              <SegmentedControl
+                label="Map style"
+                className="projects-map-basemap"
+                value={basemap}
+                onChange={(next) => setBasemap(next as Basemap)}
+                options={[
+                  {
+                    value: "map",
+                    label: (
+                      <>
+                        <MapIcon size={15} aria-hidden />
+                        Map
+                      </>
+                    ),
+                  },
+                  {
+                    value: "satellite",
+                    label: (
+                      <>
+                        <Satellite size={15} aria-hidden />
+                        Satellite
+                      </>
+                    ),
+                  },
+                ]}
+              />
 
               <MapControls map={mapRef} stage={stageRef} fullscreen />
 
