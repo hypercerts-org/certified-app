@@ -44,7 +44,7 @@ import {
   withHandles,
   withHandlesIn,
 } from "./client";
-import { getPlace } from "./locations";
+import { getPlace, getPlaces } from "./locations";
 
 async function fetchCollection(uri: string) {
   "use cache";
@@ -420,7 +420,7 @@ export async function getWork(did: string): Promise<Work> {
           { authors: [did as Did], types: ["project"], limit: 100, cursor },
           read(),
         );
-        const items = await Promise.all(page.collections.map(hydrateProjectCard));
+        const items = await hydrateProjectCards(page.collections);
         return { items, cursor: page.cursor };
       },
       { items: MAX_WORK },
@@ -472,26 +472,49 @@ export type WorkspaceProjectEntry = {
   involvement: Record<ProjectRole, { personal: boolean; group: boolean }>;
 };
 
-async function hydrateProjectCard(
-  collection: Parameters<typeof toProjectCard>[0],
-): Promise<ProjectCard> {
-  const card = toProjectCard(collection);
-  // Locations stored as a blob or unhydrated ref need placeOf / getPlace for coordinates.
-  if (card.point || (!collection.location && !collection.record.location)) return card;
+/**
+ * Project cards with their places. Locations the API returned only by
+ * reference are read together (`getPlaces`), not one request per card.
+ */
+async function hydrateProjectCards(
+  collections: Parameters<typeof toProjectCard>[0][],
+): Promise<ProjectCard[]> {
+  const cards = collections.map(toProjectCard);
+  const refs = collections.flatMap((collection, i) =>
+    !cards[i].point && !collection.location?.record && collection.location?.uri
+      ? [collection.location.uri]
+      : [],
+  );
+  const byRef =
+    refs.length > 0
+      ? await getPlaces(refs).catch((err) => {
+          unstable_rethrow(err);
+          logError("[work] project locations read failed", err, { count: refs.length });
+          return new Map<string, Place>();
+        })
+      : new Map<string, Place>();
+  return Promise.all(
+    collections.map(async (collection, i) => {
+      const card = cards[i];
+      if (card.point) return card;
+      const place = collection.location?.record
+        ? await inlinePlace(collection)
+        : byRef.get(collection.location?.uri ?? "");
+      return place ? { ...card, location: place.short ?? card.location, point: place.point } : card;
+    }),
+  );
+}
+
+/** The place of a location the API returned in full (stored as a blob, it is read). */
+async function inlinePlace(collection: Parameters<typeof toProjectCard>[0]): Promise<Place | null> {
   const hydrated = collection.location?.record;
-  const locationUri = collection.location?.uri;
+  if (!hydrated) return null;
   try {
-    const place = hydrated
-      ? await placeOf(plainLocation(hydrated.record), hydrated.did, { reverseGeocode: false })
-      : locationUri
-        ? await getPlace(locationUri, { reverseGeocode: false })
-        : null;
-    if (!place) return card;
-    return { ...card, location: place.short ?? card.location, point: place.point };
+    return await placeOf(plainLocation(hydrated.record), hydrated.did, { reverseGeocode: false });
   } catch (err) {
     unstable_rethrow(err);
     logError("[work] project location hydration failed", err, { uri: collection.uri });
-    return card;
+    return null;
   }
 }
 
@@ -520,7 +543,7 @@ async function fetchProjectsForItemUris(uris: string[]): Promise<ProjectCard[]> 
   for (const page of pages) {
     for (const collection of page.collections) byUri.set(collection.uri, collection);
   }
-  return Promise.all([...byUri.values()].map(hydrateProjectCard));
+  return hydrateProjectCards([...byUri.values()]);
 }
 
 async function getFundedProjects(
@@ -559,8 +582,8 @@ async function getFundedProjects(
     fetchProjectsForItemUris(fundedActivityUris),
   ]);
 
-  const fundedDirect = await Promise.all(
-    fundedDirectViews.filter((view) => view.record.type === "project").map(hydrateProjectCard),
+  const fundedDirect = await hydrateProjectCards(
+    fundedDirectViews.filter((view) => view.record.type === "project"),
   );
   const fundedMap = new Map<string, ProjectCard>();
   for (const p of fundedDirect) fundedMap.set(p.uri, p);
