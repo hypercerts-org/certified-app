@@ -9196,6 +9196,24 @@ a.overview-dossier-link:hover .overview-dossier-label {
   color: var(--avatar-tint-fg);
 }
 
+/* Record header actions joined into one bar (gap: ButtonGroup): every
+   button square, the bar's ends rounded. The buttons sit at different
+   depths (tooltip and menu wrappers), so the ends are named: the first
+   button of the first control, and the More button (.record-utility-end). */
+.record-utility-group :where(button) {
+  border-radius: 0;
+}
+
+[role="group"].record-utility-group > :first-child > :first-child :where(button) {
+  border-start-start-radius: var(--hc-radius-control);
+  border-end-start-radius: var(--hc-radius-control);
+}
+
+.record-utility-group button.record-utility-end {
+  border-start-end-radius: var(--hc-radius-control);
+  border-end-end-radius: var(--hc-radius-control);
+}
+
 /* Frosted overlay buttons on top of uploaded image previews so Crop / Remove
    stay legible over busy photos (gap: Button overlay/frosted variant). */
 .record-form-image-preview .record-form-image-actions button {
@@ -9232,24 +9250,6 @@ a.overview-dossier-link:hover .overview-dossier-label {
    (gap: Checkbox tone="muted"). */
 .feed-rail-card input[type="checkbox"] {
   accent-color: var(--hc-text-muted);
-}
-
-/* Record header actions joined into one bar (gap: ButtonGroup): every
-   button square, the bar's ends rounded. The buttons sit at different
-   depths (tooltip and menu wrappers), so the ends are named: the first
-   button of the first control, and the More button (.record-utility-end). */
-.record-utility-group button {
-  border-radius: 0;
-}
-
-[role="group"].record-utility-group > :first-child > :first-child button {
-  border-start-start-radius: var(--hc-radius-control);
-  border-end-start-radius: var(--hc-radius-control);
-}
-
-.record-utility-group button.record-utility-end {
-  border-start-end-radius: var(--hc-radius-control);
-  border-end-end-radius: var(--hc-radius-control);
 }
 
 .record-utility-group button:hover,
