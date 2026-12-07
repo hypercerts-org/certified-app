@@ -19,7 +19,7 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -139,8 +139,6 @@ export function GraphExplorerSkeleton() {
 }
 
 export function GraphExplorer({ data: initialData }: { data: NetworkGraphData }) {
-  const [warmupReady, setWarmupReady] = useState(false);
-
   const hasTrusted = initialData.trustedDids.length > 0;
 
   const [scope, setScope] = useState<GraphScopeMode>(hasTrusted ? "trusted" : "everyone");
@@ -165,17 +163,19 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   const searchWrapRef = useRef<HTMLDivElement>(null);
   const trustedTriggerRef = useRef<HTMLButtonElement>(null);
 
-  // Quietly warm up participation in the background right after initial paint
-  // so toggling it on later is instant.
-  useEffect(() => {
-    const timer = window.setTimeout(() => setWarmupReady(true), 250);
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  const participationNeeded =
-    !initialData.loadedKinds.includes("participation") &&
-    (kinds.has("participation") || warmupReady);
-  const participationQuery = useQuery(networkGraphKindQuery("participation", participationNeeded));
+  // Participation is the largest slice: loaded when it's shown, and fetched
+  // ahead when the pointer or focus reaches its toggle, so showing it is
+  // quick without every visit downloading it.
+  const queryClient = useQueryClient();
+  const participationLoaded = initialData.loadedKinds.includes("participation");
+  const participationQuery = useQuery(
+    networkGraphKindQuery("participation", !participationLoaded && kinds.has("participation")),
+  );
+  const prefetchParticipation = () => {
+    if (!participationLoaded) {
+      void queryClient.prefetchQuery(networkGraphKindQuery("participation", true));
+    }
+  };
 
   const data = useMemo<NetworkGraphData>(() => {
     const slice = participationQuery.data;
@@ -839,6 +839,8 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                     : `${active ? "Hide" : "Show"} ${meta.label.toLowerCase()}`
                 }
                 onClick={() => toggleKind(kind)}
+                onPointerEnter={kind === "participation" ? prefetchParticipation : undefined}
+                onFocus={kind === "participation" ? prefetchParticipation : undefined}
               >
                 {loading ? (
                   <Loader2 size={12} className="network-spin" aria-hidden />
