@@ -3,16 +3,25 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@hypercerts-org/ui-react";
 import { ArrowUpRight, CircleHelp } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { LinkPending } from "@/components/link-pending";
 
 const EXTERNAL_LINKS = [
   { label: "Documentation", href: "https://docs.hypercerts.org" },
   { label: "About Hypercerts", href: "https://hypercerts.org" },
 ];
 
-/** `className` styles the trigger as a row of the list it sits in. */
+/**
+ * `className` styles the trigger as a row of the list it sits in. The menu is
+ * open on the page it was opened on: Help & FAQ stays in view, marked, while
+ * its page loads, and the menu is gone once it arrives.
+ */
 export function HelpMenu({ className }: { className: string }) {
-  const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  const open = openOn === pathname;
+  const setOpen = (next: boolean) => setOpenOn(next ? pathname : null);
   return (
     <Popover
       kind="navigation"
@@ -27,8 +36,14 @@ export function HelpMenu({ className }: { className: string }) {
       <PopoverContent label="Help" className="menu-panel">
         <ul className="menu-list">
           <li>
-            <Link href="/help" className="menu-row" onClick={() => setOpen(false)}>
+            <Link
+              href="/help"
+              className="menu-row"
+              // Already there: nothing loads, so the menu closes now.
+              onClick={() => pathname === "/help" && setOpen(false)}
+            >
               <span className="menu-row-text">Help &amp; FAQ</span>
+              <LinkPending look="dim" />
             </Link>
           </li>
           {EXTERNAL_LINKS.map((link) => (

@@ -6162,6 +6162,12 @@ a.badge-title:hover {
   display: none;
 }
 
+/* Any other link (a card, a row, a figure) dims while its page loads. */
+a:has(> .link-pending[data-look="dim"][data-pending]) {
+  opacity: 0.6;
+  cursor: progress;
+}
+
 .profile-tab:has(> .link-pending[data-pending]) {
   border-block-end-color: var(--hc-text-ink);
   color: var(--hc-text-ink);

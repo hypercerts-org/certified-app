@@ -5,7 +5,6 @@ import { Suspense } from "react";
 import { avatarOf } from "@/components/actor";
 import { IntentLink } from "@/components/intent-link";
 import LandingTopBarShell from "@/components/landing/landing-topbar-shell";
-import { LinkPending } from "@/components/link-pending";
 import { getAccount } from "@/components/site-header";
 import { Wordmark } from "@/components/wordmark";
 
@@ -25,15 +24,12 @@ export default function LandingTopBar() {
       <nav className="lp-topbar__nav" aria-label="Primary">
         <IntentLink href="/explore" className="lp-topbar__link">
           Explore
-          <LinkPending />
         </IntentLink>
         <IntentLink href="/apps" className="lp-topbar__link lp-topbar__link--desktop">
           Apps
-          <LinkPending />
         </IntentLink>
         <IntentLink href="/help" className="lp-topbar__link lp-topbar__link--desktop">
           Help
-          <LinkPending />
         </IntentLink>
       </nav>
 
@@ -63,7 +59,6 @@ async function AccountButton() {
       <Link href="/workspace" className="lp-pill lp-pill--soft lp-pill--account">
         <Avatar {...avatarOf(account)} size="sm" />
         Open app
-        <LinkPending />
       </Link>
     );
   }
