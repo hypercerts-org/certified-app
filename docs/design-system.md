@@ -124,7 +124,7 @@ Only the theme's tokens; no hex values in app CSS outside the `[data-hc-theme="c
 - **Tabs & switchers (2-tier system)**:
   - **Tier 1 — Page tabs** (`.profile-tabs`): consistent left-aligned underline
     tabs across every page (`2px` bottom `--hc-text-ink` bar over a full-width
-    hairline baseline, monospace tabular counts).
+    hairline baseline, tabular counts).
   - **Tier 2 — Unified switcher** (`.segmented-links`, `.work-filter-switch`,
     `.feed-kind-bar`, and toolkit `SegmentedControl`): recessed `--hc-surface-tray`
     stone track (`1px` hairline border, `2px` radius, `2px` padding) with a
