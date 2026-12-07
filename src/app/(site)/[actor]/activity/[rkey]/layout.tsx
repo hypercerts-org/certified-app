@@ -44,8 +44,8 @@ export async function generateMetadata({
     title: activity.title,
     description: trimMetaDescription(activity.summary, fallback),
     path: `/${actorSegment(slug)}/activity/${rkeyOf(activity.uri)}`,
-    image: activity.imageUrl,
     type: "article",
+    routeOgImage: true,
   });
 }
 

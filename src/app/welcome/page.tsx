@@ -14,9 +14,9 @@ import WhatLivesHere from "@/components/landing/what-lives-here";
 import { pageMetadata, welcomeJsonLd } from "@/lib/seo";
 import "../landing.css";
 
-const TITLE = "Certified | One account. Your work. Recognized everywhere.";
+const TITLE = "Certified | One account. Your data.";
 const DESCRIPTION =
-  "Personal and organization accounts for your projects, funding history, and endorsements, synced across Ma Earth, GainForest, Simocracy, and connected platforms.";
+  "Personal and organization accounts for your projects, funding history, badges, and endorsements, synced across Ma Earth, GainForest, Silvi, Simocracy, and connected apps.";
 
 export const ensureStatic = "prefetch";
 

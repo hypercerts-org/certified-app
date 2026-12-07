@@ -29,6 +29,7 @@ export async function generateMetadata({
       `${list.kind} list curated by ${owner} on Certified.`,
     ),
     path: `/${actorSegment(slug)}/lists/${encodeURIComponent(rkey)}`,
+    routeOgImage: true,
   });
 }
 

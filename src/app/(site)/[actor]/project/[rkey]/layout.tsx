@@ -46,8 +46,8 @@ export async function generateMetadata({
     title: project.title,
     description: trimMetaDescription(project.summary, fallback),
     path: `/${actorSegment(slug)}/project/${project.rkey}`,
-    image: project.bannerUrl ?? project.imageUrl,
     type: "website",
+    routeOgImage: true,
   });
 }
 

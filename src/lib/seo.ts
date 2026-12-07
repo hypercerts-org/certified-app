@@ -2,19 +2,19 @@ import type { Metadata } from "next";
 import { nameOf } from "@/lib/format";
 import type { ActivityCard, ActorDetail, BadgeDetail, ProjectDetail } from "@/lib/hypercerts/views";
 import { actorSegment } from "@/lib/routes";
+import { safeUrl } from "@/lib/safe-url";
 
 export const SITE_URL = "https://certified.app";
 export const SITE_NAME = "Certified";
 
 /**
- * Default social sharing image (1200×630) used when a page does not have a
- * dedicated hero/banner image of its own.
+ * Default social sharing image (1200×630) rendered by `src/app/opengraph-image.tsx`.
  */
 export const DEFAULT_OG_IMAGE = {
-  url: "/assets/certs-hero-1200x630.png",
+  url: "/opengraph-image",
   width: 1200,
   height: 630,
-  alt: "Certified | One account. Your work. Recognized everywhere.",
+  alt: "Certified | One account. Your data.",
 } as const;
 
 const MAX_DESCRIPTION = 200;
@@ -35,18 +35,30 @@ export type OgImageInput =
   | null
   | undefined;
 
+function sanitizeImageUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  // Allow same-origin root-relative paths (e.g. "/opengraph-image") but reject protocol-relative URLs.
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
+  return safeUrl(trimmed, true);
+}
+
 function normalizeImage(image: OgImageInput, fallbackAlt: string) {
-  if (!image) return DEFAULT_OG_IMAGE;
+  if (!image) return null;
   if (typeof image === "string") {
-    return image.trim() ? { url: image.trim(), alt: fallbackAlt } : DEFAULT_OG_IMAGE;
+    const url = sanitizeImageUrl(image);
+    return url ? { url, alt: fallbackAlt } : null;
   }
-  return image.url.trim() ? { ...image, alt: image.alt ?? fallbackAlt } : DEFAULT_OG_IMAGE;
+  const url = sanitizeImageUrl(image.url);
+  return url ? { ...image, url, alt: image.alt ?? fallbackAlt } : null;
 }
 
 /**
  * Builds consistent Next.js Metadata with canonical URL, OpenGraph, and Twitter
  * card fields so link previews render cleanly on Facebook, LinkedIn, X, and
- * messaging apps.
+ * messaging apps. Pass `routeOgImage: true` on routes that colocate their own
+ * `opengraph-image.tsx` so Next.js injects that generated image automatically;
+ * all other pages fall back to `DEFAULT_OG_IMAGE` (`/opengraph-image`).
  */
 export function pageMetadata({
   title,
@@ -54,6 +66,7 @@ export function pageMetadata({
   description,
   path,
   image,
+  routeOgImage = false,
   card = "summary_large_image",
   type = "website",
   noIndex = false,
@@ -63,14 +76,17 @@ export function pageMetadata({
   description: string;
   /** Path starting with `/` for canonical and OpenGraph URL. */
   path?: string;
-  /** Custom hero/banner/avatar image; falls back to `DEFAULT_OG_IMAGE`. */
+  /** Optional explicit social image override. */
   image?: OgImageInput;
+  /** True on routes with a colocated `opengraph-image.tsx` so Next.js supplies `og:image` and `twitter:image`. */
+  routeOgImage?: boolean;
   card?: "summary_large_image" | "summary";
   type?: "website" | "article" | "profile";
   noIndex?: boolean;
 }): Metadata {
   const displayTitle = absoluteTitle ?? (title ? `${title} | ${SITE_NAME}` : SITE_NAME);
-  const ogImage = normalizeImage(image, displayTitle);
+  const customImage = normalizeImage(image, displayTitle);
+  const ogImage = customImage ?? (routeOgImage ? null : DEFAULT_OG_IMAGE);
   const canonicalPath = path ? (path.startsWith("/") ? path : `/${path}`) : undefined;
 
   return {
@@ -82,15 +98,16 @@ export function pageMetadata({
       title: displayTitle,
       description,
       siteName: SITE_NAME,
+      locale: "en_US",
       type,
       ...(canonicalPath ? { url: canonicalPath } : {}),
-      images: [ogImage],
+      ...(ogImage ? { images: [ogImage] } : {}),
     },
     twitter: {
       card,
       title: displayTitle,
       description,
-      images: [ogImage.url],
+      ...(ogImage ? { images: [ogImage.url] } : {}),
     },
   };
 }

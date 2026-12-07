@@ -51,13 +51,8 @@ export async function profileTabMetadata(
     title: `${name}: ${section}`,
     description: `${section} for ${name} on Certified.`,
     path: subpath ? `/${actorSegment(slug)}${subpath}` : undefined,
-    image: actor.bannerUrl ?? actor.avatarFullUrl,
-    card: actor.bannerUrl
-      ? "summary_large_image"
-      : actor.avatarFullUrl
-        ? "summary"
-        : "summary_large_image",
     type: "profile",
+    routeOgImage: true,
   });
 }
 

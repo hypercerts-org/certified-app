@@ -24,8 +24,7 @@ export async function generateMetadata({
       `Accounts awaiting response for ${badge.title}, issued by ${issuer} on Certified.`,
     ),
     path: `/${actorSegment(slug)}/badge/${badge.rkey}/awaiting`,
-    image: badge.iconUrl,
-    card: badge.iconUrl ? "summary" : "summary_large_image",
+    routeOgImage: true,
   });
 }
 

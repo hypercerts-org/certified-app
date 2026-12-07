@@ -35,21 +35,37 @@ describe("pageMetadata", () => {
 
     expect(meta.title).toBe("Terms of Service");
     expect(meta.alternates).toEqual({ canonical: "/terms" });
-    expect(meta.openGraph).toMatchObject({
+    expect(meta.openGraph).toEqual({
       title: "Terms of Service | Certified",
       description: "Terms for Certified.",
       siteName: "Certified",
+      locale: "en_US",
       type: "website",
       url: "/terms",
       images: [DEFAULT_OG_IMAGE],
     });
-    expect(meta.twitter).toMatchObject({
+    expect(meta.twitter).toEqual({
       card: "summary_large_image",
+      title: "Terms of Service | Certified",
+      description: "Terms for Certified.",
       images: [DEFAULT_OG_IMAGE.url],
     });
+    expect(DEFAULT_OG_IMAGE.url).toBe("/opengraph-image");
   });
 
-  it("uses custom record image and respects summary card when requested", () => {
+  it("defers image tags to a colocated opengraph-image.tsx when routeOgImage is true", () => {
+    const meta = pageMetadata({
+      title: "Graph",
+      description: "Explore who vouches for whom.",
+      path: "/graph",
+      routeOgImage: true,
+    });
+
+    expect((meta.openGraph as Record<string, unknown> | undefined)?.images).toBeUndefined();
+    expect((meta.twitter as Record<string, unknown> | undefined)?.images).toBeUndefined();
+  });
+
+  it("uses custom HTTPS image and respects summary card when explicitly provided", () => {
     const meta = pageMetadata({
       title: "Alice",
       description: "Bio",
@@ -72,6 +88,26 @@ describe("pageMetadata", () => {
       card: "summary",
       images: ["https://cdn.bsky.app/img/avatar/plain/did:plc:abc/cid@jpeg"],
     });
+  });
+
+  it("drops unsafe or non-HTTPS image URLs and falls back to DEFAULT_OG_IMAGE", () => {
+    for (const bad of [
+      "javascript:alert(1)",
+      "http://insecure.example/img.png",
+      "//protocol-relative.example/img.png",
+    ]) {
+      const meta = pageMetadata({
+        title: "Unsafe",
+        description: "Desc",
+        image: bad,
+      });
+      expect((meta.openGraph as Record<string, unknown> | undefined)?.images).toEqual([
+        DEFAULT_OG_IMAGE,
+      ]);
+      expect((meta.twitter as Record<string, unknown> | undefined)?.images).toEqual([
+        DEFAULT_OG_IMAGE.url,
+      ]);
+    }
   });
 });
 
