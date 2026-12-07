@@ -353,6 +353,9 @@ export function useRecordForm<T extends object>({
   const form = useAppForm({
     defaultValues,
     validationLogic: revalidateLogic({ mode: "change", modeAfterSubmission: "change" }),
+    // Publish checks every field, even when one is already known to be wrong:
+    // otherwise TanStack stops at the known problem and the summary misses the rest.
+    canSubmitWhenInvalid: true,
     onSubmit: async ({ value, formApi }) => {
       setFailure(null);
       const result = await publish(value).catch(
