@@ -9248,8 +9248,9 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
   }
 }
 
-/* Toolkit SegmentedControl bridge (gap: bordered track & framed active chip
-   matching the Unified Swiss Folio shadowless switcher). */
+/* Toolkit SegmentedControl bridge: a bordered track, a framed current
+   option, and option corners nested inside the track's, like the app's own
+   switchers (.segmented-links). */
 [role="radiogroup"]:has(> button[role="radio"]) {
   flex-wrap: wrap;
   inline-size: fit-content;
@@ -9264,6 +9265,7 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
   align-items: center;
   gap: var(--space-2);
   border: 1px solid transparent;
+  border-radius: var(--radius-nested);
   padding: var(--space-1) var(--space-3);
   font-weight: var(--hc-weight-body);
 }
