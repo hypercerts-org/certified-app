@@ -148,15 +148,15 @@ function SortIcon({
  */
 export function WorkLanesToolbar({
   scope,
-  role,
-  onRoleChange,
+  involvement,
+  onInvolvementChange,
   roleCounts,
   view,
   onViewChange,
 }: {
   scope: { value: WorkspaceTrailScope; onChange: (scope: WorkspaceTrailScope) => void } | null;
-  role: ProjectRole;
-  onRoleChange: (role: ProjectRole) => void;
+  involvement: ProjectRole;
+  onInvolvementChange: (involvement: ProjectRole) => void;
   roleCounts: Record<ProjectRole, number> | null;
   view: ProjectsViewMode;
   onViewChange: (view: ProjectsViewMode) => void;
@@ -175,8 +175,8 @@ export function WorkLanesToolbar({
 
         <SegmentedControl
           label="Filter by involvement"
-          value={role}
-          onChange={(next) => onRoleChange(next as ProjectRole)}
+          value={involvement}
+          onChange={(next) => onInvolvementChange(next as ProjectRole)}
           options={ROLE_OPTIONS.map((option) => ({
             value: option.value,
             label: (
@@ -218,8 +218,8 @@ export function WorkLanesToolbarSkeleton() {
     <div inert>
       <WorkLanesToolbar
         scope={null}
-        role="created"
-        onRoleChange={noop}
+        involvement="created"
+        onInvolvementChange={noop}
         roleCounts={null}
         view="gallery"
         onViewChange={noop}
@@ -329,8 +329,8 @@ export function WorkProjectsView({
     <div className="work-lanes">
       <WorkLanesToolbar
         scope={hasGroups && onScopeChange ? { value: scope, onChange: onScopeChange } : null}
-        role={role}
-        onRoleChange={setRole}
+        involvement={role}
+        onInvolvementChange={setRole}
         roleCounts={roleCounts}
         view={view}
         onViewChange={setView}
