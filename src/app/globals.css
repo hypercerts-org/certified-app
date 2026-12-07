@@ -2080,7 +2080,8 @@ button.menu-row:disabled:not([aria-current]) {
 }
 
 .profile-tab[aria-current="page"],
-.profile-tab[aria-selected="true"] {
+.profile-tab[aria-selected="true"],
+.profile-tab:has(> .link-pending[data-pending]) {
   border-block-end-color: var(--hc-text-ink);
   color: var(--hc-text-ink);
   font-weight: var(--hc-weight-strong);
@@ -2796,6 +2797,7 @@ a.post-amount:hover {
 }
 
 .segmented-link[aria-current="page"],
+.segmented-link:has(> .link-pending[data-pending]),
 .work-filter-option[aria-pressed="true"],
 .feed-kind-chip[aria-pressed="true"] {
   border-color: var(--hc-line-strong);
@@ -3274,8 +3276,10 @@ button.sidebar-item:hover {
   color: var(--hc-text-ink);
 }
 
-/* The current page: a crisp white plate pill with subtle hairline ring. */
-.sidebar-item[aria-current="page"] {
+/* The current page, or the one a click is loading (LinkPending): a crisp
+   white plate pill with subtle hairline ring. */
+.sidebar-item[aria-current="page"],
+.sidebar-item:has(> .link-pending[data-pending]) {
   background: var(--hc-surface-panel);
   color: var(--hc-text-ink);
   font-weight: var(--hc-weight-medium);
@@ -6253,23 +6257,10 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
   cursor: progress;
 }
 
-.profile-tab:has(> .link-pending[data-pending]) {
-  border-block-end-color: var(--hc-text-ink);
-  color: var(--hc-text-ink);
-  font-weight: var(--hc-weight-strong);
-}
-
 .profile-tabs:has(.link-pending[data-pending]) .profile-tab[aria-current="page"] {
   border-block-end-color: transparent;
   color: var(--hc-text-muted);
   font-weight: inherit;
-}
-
-.segmented-link:has(> .link-pending[data-pending]) {
-  border-color: var(--hc-line-strong);
-  background: var(--hc-surface-panel);
-  color: var(--hc-text-ink);
-  font-weight: var(--hc-weight-strong);
 }
 
 .segmented-links:has(.link-pending[data-pending]) .segmented-link[aria-current="page"] {
@@ -6279,14 +6270,11 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
   font-weight: var(--hc-weight-body);
 }
 
-.sidebar-item:has(> .link-pending[data-pending]) {
-  background: var(--hc-fill-subtle);
-  font-weight: var(--hc-weight-strong);
-}
-
 .app-sidebar:has(.link-pending[data-pending]) .sidebar-item[aria-current="page"] {
   background: none;
+  color: var(--hc-text-body);
   font-weight: inherit;
+  box-shadow: none;
 }
 
 /* Workspace overview: section head, consolidated stats panel, personal trail,
