@@ -37,6 +37,7 @@ import {
 import { Crop, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { ImageCropDialog } from "@/components/image-crop-dialog";
 import { type ImageChoice, isKept } from "@/lib/image-choice";
 import { IMAGE_CROP_PRESETS, type ImageCropPresetId, MAX_RAW_CROP_BYTES } from "@/lib/image-crop";
@@ -346,10 +347,11 @@ const { useAppForm } = createFormHook({
 
 /**
  * What publishing (or saving) returns: where the record is (none: the page
- * stays, to show what comes next), or what is wrong (by field name).
+ * stays, to show what comes next), what to say (`done`), and whether the
+ * index shows it yet; or what is wrong (by field name).
  */
 export type PublishResult =
-  | { ok: true; href?: string }
+  | { ok: true; href?: string; done?: string; indexed?: boolean }
   | { ok: false; message: string; fields?: Record<string, string> };
 
 /**
@@ -391,6 +393,12 @@ export function useRecordForm<T extends object>({
       if (result.ok) {
         // Published or saved: nothing left to lose by leaving.
         formApi.reset();
+        // A slow index leaves the next page without the record for a while: say so.
+        if (result.indexed === false) {
+          toast(`${result.done ?? "Saved"}. It may take a moment to appear.`);
+        } else if (result.done) {
+          toast(result.done);
+        }
         if (result.href) router.push(result.href);
         return;
       }

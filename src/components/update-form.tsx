@@ -16,7 +16,6 @@ import {
 } from "@hypercerts-org/ui-react";
 import { Crop, Plus, Trash2, X } from "lucide-react";
 import { useCallback, useState } from "react";
-import { toast } from "sonner";
 import { ImageCropDialog } from "@/components/image-crop-dialog";
 import LeafletEditor from "@/components/leaflet/leaflet-editor-dynamic";
 import { KeptField, useRecordForm } from "@/components/record-form";
@@ -120,9 +119,12 @@ export function UpdateForm(props: UpdateFormProps) {
       }
       const result = mode === "edit" ? await saveUpdate(data) : await publishUpdate(data);
       if (!result.ok) return result;
-      const done = mode === "edit" ? "Update saved" : "Update posted";
-      toast(result.indexed ? done : `${done}. It may take a moment to appear.`);
-      return { ok: true, href: cancelHref };
+      return {
+        ok: true,
+        href: cancelHref,
+        done: mode === "edit" ? "Update saved" : "Update posted",
+        indexed: result.indexed,
+      };
     },
     labelOf,
     lost:

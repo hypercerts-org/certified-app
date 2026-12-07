@@ -17,7 +17,6 @@ import {
 import { Award, Plus, X } from "lucide-react";
 import { useStore } from "@tanstack/react-form";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
 import { avatarOf } from "@/components/actor";
 import { ActorPicker } from "@/components/actor-picker";
 import { useRecordForm } from "@/components/record-form";
@@ -153,8 +152,12 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
       if (draft.icon instanceof Blob) data.set("icon", draft.icon);
       const result = await createBadge(repo, data);
       if (!result.ok) return result;
-      toast("Badge created");
-      return { ok: true, href: `${workspaceHref(repo)}/badges/awarded` };
+      return {
+        ok: true,
+        href: `${workspaceHref(repo)}/badges/awarded`,
+        done: "Badge created",
+        indexed: result.indexed,
+      };
     },
     labelOf: (name) => LABELS[name] ?? name,
     lost: "We couldn't confirm whether the badge was created. Reload to check.",
