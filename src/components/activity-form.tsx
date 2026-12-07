@@ -1,13 +1,14 @@
 "use client";
 
-// The activity form, for a new activity or (`editing`) an existing one. Each
+// The form for editing an existing activity. (Activities are created only as
+// a new project's default one, by the SDK; there is no form for a new one.) Each
 // field is validated with its own schema from the lexicon, the one the SDK
 // checks the record with, and the limits it shows come from there too; the
 // few rules the lexicon doesn't have are shared with the server
 // (lib/activity-rules, lib/form-rules). The fields and the publish flow are
 // the ones the project form uses (record-form).
 
-import { Button, Field, Heading, Select, Text } from "@hypercerts-org/ui-react";
+import { Button, Field, Heading, Text } from "@hypercerts-org/ui-react";
 import { Plus, Trash2, UserPlus } from "lucide-react";
 import { ActorPicker } from "@/components/actor-picker";
 import { LocationField } from "@/components/location-picker";
@@ -23,7 +24,6 @@ import { TITLE_MIN, titleProblem } from "@/lib/form-rules";
 import {
   type ActivityDraft,
   type ContributorDraft,
-  publishActivity,
   updateActivity,
 } from "@/lib/hypercerts/activity-actions";
 import type { SavedPlace } from "@/lib/hypercerts/queries";
@@ -32,22 +32,6 @@ import { imageProblem } from "@/lib/image-choice";
 import { locationProblem } from "@/lib/location-choice";
 
 const summaryLimit = activityFieldLimits.shortDescription.maxGraphemes;
-
-const EMPTY: ActivityDraft = {
-  title: "",
-  shortDescription: "",
-  description: "",
-  startDate: "",
-  endDate: "",
-  workScope: "",
-  contributors: [],
-  image: null,
-  location: null,
-  projectUri: "",
-};
-
-/** One of the account's projects, as the project selector lists it. */
-export type ProjectChoice = { uri: string; title: string };
 
 /** An existing activity to edit: its record, the version read, and its values. */
 export type ActivityEditing = {
@@ -69,25 +53,22 @@ const LABELS: Record<string, string> = {
   endDate: "Time period",
   workScope: "Work areas",
   location: "Location",
-  projectUri: "Project",
 };
 const labelOf = (name: string) =>
   LABELS[name] ?? (name.startsWith("contributors") ? "Contributors" : name);
 
 /**
- * A new activity for account `repo` (the workspace's): the user's own, or an
- * organization's; or, with `editing`, one of its activities. `self` is how
- * "Add …" names that account among the contributors (its handle, else its
- * DID), `selfName` how the button says it for an organization (null: the
- * user's own, "Add yourself"); `cancelHref` where Cancel leads.
+ * One of account `repo`'s activities (the workspace's: the user's own, or an
+ * organization's), to edit. `self` is how "Add …" names that account among the
+ * contributors (its handle, else its DID), `selfName` how the button says it
+ * for an organization (null: the user's own, "Add yourself"); `cancelHref`
+ * where Cancel leads.
  */
 export function ActivityForm({
   repo,
   self,
   selfName,
   places,
-  projects,
-  initialProjectUri,
   cancelHref,
   editing,
 }: {
@@ -96,28 +77,20 @@ export function ActivityForm({
   selfName: string | null;
   /** The account's published places, to pick again. */
   places: SavedPlace[];
-  /** Existing projects owned by `repo` to optionally attach a new activity to. */
-  projects?: ProjectChoice[];
-  /** Project URI pre-selected when arriving from a project's "+ New activity" row. */
-  initialProjectUri?: string;
   cancelHref: string;
-  editing?: ActivityEditing;
+  editing: ActivityEditing;
 }) {
-  const kept = editing?.kept;
-  const rkey = editing?.uri.split("/")[4] ?? "";
+  const { kept } = editing;
+  const rkey = editing.uri.split("/")[4] ?? "";
   const { form, formProps, failure } = useRecordForm({
-    defaultValues: editing?.initial ?? { ...EMPTY, projectUri: initialProjectUri ?? "" },
+    defaultValues: editing.initial,
     publish: (values) =>
-      editing
-        ? updateActivity(repo, rkey, editing.cid, values, {
-            description: editing.kept.description,
-            workScope: editing.kept.workScope,
-          })
-        : publishActivity(repo, values),
+      updateActivity(repo, rkey, editing.cid, values, {
+        description: kept.description,
+        workScope: kept.workScope,
+      }),
     labelOf,
-    lost: editing
-      ? "We couldn't confirm whether your changes were saved. Reload the activity before trying again."
-      : "We couldn't confirm whether the activity was published. Check your workspace before trying again.",
+    lost: "We couldn't confirm whether your changes were saved. Reload the activity before trying again.",
   });
 
   return (
@@ -157,7 +130,7 @@ export function ActivityForm({
               )}
             </form.AppField>
 
-            {kept?.description ? (
+            {kept.description ? (
               <KeptField label="Description">
                 Written in another app's format, so it can't be changed here. It stays as it is.
               </KeptField>
@@ -268,7 +241,7 @@ export function ActivityForm({
                       ))}
                     </ul>
                   )}
-                  {kept && kept.contributors > 0 && (
+                  {kept.contributors > 0 && (
                     <Text size="body-sm" tone="muted">
                       {kept.contributors === 1
                         ? "One more contributor is linked as a record of its own, and stays as it is."
@@ -301,37 +274,6 @@ export function ActivityForm({
           </div>
 
           <aside className="record-form-details" aria-label="Details">
-            {!editing && projects && projects.length > 0 && (
-              <form.AppField name="projectUri">
-                {(field) => {
-                  const err = field.state.meta.errors.find(Boolean) as string | undefined;
-                  return (
-                    <Field
-                      label="Project"
-                      description="Add this activity to one of your projects right away."
-                      error={err}
-                    >
-                      {(wiring) => (
-                        <Select
-                          {...wiring}
-                          value={field.state.value ?? ""}
-                          onChange={(event) => field.handleChange(event.currentTarget.value)}
-                          onBlur={field.handleBlur}
-                        >
-                          <option value="">None (standalone activity)</option>
-                          {projects.map((project) => (
-                            <option key={project.uri} value={project.uri}>
-                              {project.title}
-                            </option>
-                          ))}
-                        </Select>
-                      )}
-                    </Field>
-                  );
-                }}
-              </form.AppField>
-            )}
-
             <form.AppField
               name="image"
               validators={{ onDynamic: ({ value }) => imageProblem(value, imageLimits) }}
@@ -351,7 +293,7 @@ export function ActivityForm({
                   saved={places}
                   error={field.state.meta.errors.find(Boolean) as string | undefined}
                   note={
-                    kept && kept.locations > 0
+                    kept.locations > 0
                       ? `${kept.locations === 1 ? "One more location stays" : `${kept.locations} more locations stay`} as they are.`
                       : undefined
                   }
@@ -378,7 +320,7 @@ export function ActivityForm({
               </form.AppField>
             </fieldset>
 
-            {kept?.workScope ? (
+            {kept.workScope ? (
               <KeptField label="Work areas">
                 Written in another app's format, so it can't be changed here. It stays as it is.
               </KeptField>
@@ -400,12 +342,7 @@ export function ActivityForm({
           </aside>
         </div>
 
-        <form.PublishBar
-          label={editing ? "Save changes" : "Publish activity"}
-          cancelHref={cancelHref}
-          failure={failure}
-          editing={Boolean(editing)}
-        />
+        <form.PublishBar label="Save changes" cancelHref={cancelHref} failure={failure} editing />
       </form.AppForm>
     </form>
   );

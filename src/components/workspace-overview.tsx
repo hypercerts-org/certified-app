@@ -142,7 +142,7 @@ function Section({
   title: string;
   titleHref?: string;
   description?: string;
-  /** Beside the title, on the right ("New activity", "New group"). */
+  /** Beside the title, on the right ("New group"). */
   action?: ReactNode;
   children: ReactNode;
 }) {
