@@ -56,7 +56,9 @@ vi.mock("@hypercerts-org/sdk/badge", async (importOriginal) => {
     respondToBadgeAward: (...args: unknown[]) => mocks.respondToBadgeAward(...args),
   };
 });
-vi.mock("@/lib/hypercerts/repo-reads", () => ({
+vi.mock("@/lib/hypercerts/repo-reads", async (importOriginal) => ({
+  awardedBadgeUri: (await importOriginal<typeof import("@/lib/hypercerts/repo-reads")>())
+    .awardedBadgeUri,
   findEndorsementDefinition: (...args: unknown[]) => mocks.findEndorsementDefinition(...args),
   readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
 }));

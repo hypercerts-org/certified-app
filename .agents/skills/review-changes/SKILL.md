@@ -69,28 +69,33 @@ report what you could not check (signed-in pages need a sign-in).
   `components/landing/*`, `landing.css`, `welcome/error.tsx`.
 - `(site)/layout.tsx`: the chrome (sidebar from 64rem, top bar below).
   The account parts stream in through `getAccount()`.
-  - Public and cached (`ensureStatic = "prefetch"`): `/apps`, `/terms`,
-    `/privacy`, `/imprint`, `/dsa`, profiles `/{handle}` with tabs (the
-    `(profile)` group), `/{did}/project/{rkey}/*`, `/{did}/activity/{rkey}/*`,
+  - Public and cached (`ensureStatic = "prefetch"`): `/apps`, `/help`,
+    `/graph`, `/terms`, `/privacy`, `/imprint`, `/dsa`, profiles `/{handle}`
+    with tabs (the `(profile)` group), `/{did}/project/{rkey}` (and
+    `/activities`, `/badges`, `/funding`, `/comments`),
+    `/{did}/activity/{rkey}` (and `/contributors`, `/badges`, `/funding`),
     `/{did}/badge/{rkey}` (and `/awaiting`).
   - Public `searchParams`-driven (`ensureStatic = "shell"`): `/explore/*`
     (so default links stay static while `<Link prefetch>` tabs pre-resolve
     cached query results).
   - Per viewer (`ensureStatic = "shell"` or `"prefetch"` with dynamic auth
     slot): `/feed`, `/workspace`, `/{did}/workspace/**` (Overview,
-    `/projects/*`, `/badges/*`, `/endorsements/*`, `/followers/*`,
-    `/lists/*`), `/{did}/edit`, `/settings/**`, `/{did}/settings/**`,
-    `/sign-in`.
+    `/projects/*`, `/groups` (`/new`), `/members` (`/activity`), `/profile`,
+    `/badges/*`, `/endorsements/*`, `/followers/*`, `/lists/*`), `/{did}/edit`,
+    `/settings/**`, `/{did}/settings/**`, `/sign-in`. Old settings paths
+    (`/settings/profile`, `/settings/groups`, `/{did}/settings/profile`)
+    redirect to the workspace.
   - Metadata & crawl routes: `/sitemap.xml`, `/robots.txt`.
   - `(site)/not-found.tsx`, `(site)/error.tsx`.
 - Route handlers:
   - Public (`PUBLIC_CACHE_HEADERS`): `/api/activities`, `/api/explore`,
     `/api/profile-feed`, `/api/follows`, `/api/lists/items`,
-    `/api/badges/holders`, `/api/receipts`, `/api/search`, plus
-    `/api/likes?subject=` and `/api/comments?subject=`.
-  - Private (`PRIVATE_NO_STORE_HEADERS`): `/api/feed`, `/api/likes?subjects=`,
+    `/api/badges/holders`, `/api/receipts`, `/api/search`,
+    `/api/network-graph`, plus `/api/reactions?subject=` and
+    `/api/comments?subject=`.
+  - Private (`PRIVATE_NO_STORE_HEADERS`): `/api/feed`, `/api/reactions?subjects=`,
     `/api/comments?counts=1`, `/api/places`, `/api/me/organizations`,
-    `/api/workspace-trail`.
+    `/api/workspace-trail`, `/api/feedback`, `/api/health`.
   - Auth: `/oauth/*`, `/.well-known/*`.
 
 **Modules** (`src/lib`), each the only place for its job:
@@ -275,12 +280,17 @@ Before judging a Next.js API, read its guide in
   toolkit one; if the toolkit lacks something or needs a CSS bridge, update
   `docs/toolkit-gaps.md` in the same change.
 - D2. Headings: `PageTitle` for each app page's one `h1`; `Heading`
-  `size="heading"` for every heading below it, a section's or a box's. Never
-  a heading in the sans; labels are `Eyebrow`. (Marketing landing `/welcome`
-  and legal prose pages follow their own typography scale.)
+  `size="heading"` for every heading below it, a section's or a box's;
+  labels are `Eyebrow`. (Marketing landing `/welcome` and legal prose pages
+  follow their own typography scale.)
 - D3. No `font-family`, `font-size` or `font-weight` on heading classes in
   CSS; type comes from components or `--hc-type-*` / `--hc-weight-*` tokens.
-  Colours, radii and shadows from `--hc-*` tokens.
+  Every colour, size, spacing, radius, shadow, tracking and duration is a
+  token from the theme block of `globals.css` (`docs/design-system.md`);
+  `design-tokens.test.ts` fails on a literal. Mono (`--hc-font-mono`) only
+  for identifiers; numbers are the body font with tabular figures. Hover is
+  one of the four kinds in the design doc, and an option inside a rounded
+  track takes `--radius-nested`.
 - D4. Never select a toolkit component's internals (`.rounded-full`,
   `.text-hc-*`, `*` inside one), except the bridged rules at the end of
   `globals.css`, each listed in `docs/toolkit-gaps.md`.
@@ -290,12 +300,11 @@ Before judging a Next.js API, read its guide in
   is used on others.
 - D6. Organizations show square avatars, people round, everywhere (including
   search results, pickers, and rows: use `avatarOf` / `identityOf`).
-- D7. Placeholders for writes not built yet are `ComingSoonButton`.
-- D8. Skeletons have the size and shape of what they stand for, at every
+- D7. Skeletons have the size and shape of what they stand for, at every
   breakpoint, and reuse the existing skeleton for the pattern.
-- D9. Form fields have text of at least 16px on touch screens, and small icon
+- D8. Form fields have text of at least 16px on touch screens, and small icon
   action buttons expand to 44px (`2.75rem`) under `@media (pointer: coarse)`.
-- D10. Never put `overflow: hidden` on a card or container that holds a
+- D9. Never put `overflow: hidden` on a card or container that holds a
   `MenuButton`, tooltip, or popover — it clips positioned overlays. Clip only
   the edge-to-edge media child instead.
 

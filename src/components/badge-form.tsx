@@ -1,35 +1,29 @@
 "use client";
 
-// Dedicated page form for creating a badge definition
-// (`app.certified.badge.definition`) in `repo`. Two columns on wide workspaces,
-// matching ProjectForm and ActivityForm: fields on the left, live preview and
-// icon upload on the right.
+// The form that creates a badge definition (`app.certified.badge.definition`)
+// in `repo`, on the shared record form (record-form): fields on the left, a
+// live preview and the icon on the right, then Cancel and Create. Each field is
+// checked with the lexicon's limits (lib/badge-rules), the ones the server
+// checks too.
 
 import {
   Avatar,
-  Banner,
   Button,
-  CharacterCount,
   Checkbox,
-  ConfirmDialog,
   Field,
-  FileDropzone,
-  formatFileSize,
-  Input,
   SegmentedControl,
   Select,
-  Text,
-  Textarea,
 } from "@hypercerts-org/ui-react";
-import { Award, Crop, Plus, X } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { Award, Plus, X } from "lucide-react";
+import { useStore } from "@tanstack/react-form";
+import { useRef, useState } from "react";
 import { avatarOf } from "@/components/actor";
 import { ActorPicker } from "@/components/actor-picker";
-import { ImageCropDialog } from "@/components/image-crop-dialog";
-import * as badgeActions from "@/lib/hypercerts/badge-actions";
-import { IMAGE_CROP_PRESETS, MAX_RAW_CROP_BYTES } from "@/lib/image-crop";
+import { useRecordForm } from "@/components/record-form";
+import { badgeFieldLimits, checkBadgeField, iconLimits } from "@/lib/badge-rules";
+import { createBadge } from "@/lib/hypercerts/badge-actions";
+import type { ImageChoice } from "@/lib/image-choice";
+import { imageProblem } from "@/lib/image-choice";
 import { workspaceHref } from "@/lib/routes";
 import type { SearchActorHit } from "@/lib/search";
 import { useObjectUrl } from "@/lib/use-object-url";
@@ -44,8 +38,15 @@ const BADGE_TYPES = [
   { value: "custom", label: "Other…" },
 ] as const;
 
-const MAX_ICON_BYTES = 1_048_576;
 const MAX_ALLOWED_ISSUERS = 100;
+
+type IssuerPolicy = "self" | "specific" | "anyone";
+
+const POLICY_HINTS: Record<IssuerPolicy, string> = {
+  self: "Only this account can hand out this badge.",
+  specific: "Only the accounts listed below can hand out this badge.",
+  anyone: "Any account on Certified can hand out this badge.",
+};
 
 type AddedIssuer = {
   /** Deduplication key (DID when picked/pasted as DID, else lowercased input). */
@@ -58,491 +59,394 @@ type AddedIssuer = {
   isOrganization: boolean;
 };
 
+type BadgeDraft = {
+  title: string;
+  preset: string;
+  customType: string;
+  description: string;
+  issuerPolicy: IssuerPolicy;
+  includeSelf: boolean;
+  issuers: AddedIssuer[];
+  icon: ImageChoice;
+};
+
+const EMPTY: BadgeDraft = {
+  title: "",
+  preset: "certification",
+  customType: "",
+  description: "",
+  issuerPolicy: "self",
+  includeSelf: true,
+  issuers: [],
+  icon: null,
+};
+
+const LABELS: Record<string, string> = {
+  title: "Title",
+  customType: "Custom type",
+  description: "Description",
+  issuers: "Allowed accounts",
+  icon: "Icon",
+};
+
+/** The badge type as stored: the chosen one, or the one typed for Other. */
+const badgeTypeOf = (draft: BadgeDraft) =>
+  draft.preset === "custom" ? draft.customType.trim() : draft.preset;
+
+/** An account the issuer picker found, as an allowed issuer. */
+function issuerOf(actor: SearchActorHit): AddedIssuer {
+  return {
+    key: actor.did,
+    value: actor.did,
+    label: actor.displayName || (actor.handle ? `@${actor.handle}` : actor.did),
+    handle: actor.handle,
+    avatarUrl: actor.avatarUrl,
+    isOrganization: actor.isOrganization,
+  };
+}
+
+/** What was typed in the issuer picker (a handle, link or DID), as an allowed issuer. */
+function typedIssuer(raw: string): AddedIssuer {
+  return {
+    key: raw.replace(/^@/, "").toLowerCase(),
+    value: raw,
+    label: raw,
+    handle: null,
+    avatarUrl: null,
+    isOrganization: false,
+  };
+}
+
+/** True when `issuer` is already in `list`, by DID, typed text or handle. */
+function listed(list: AddedIssuer[], issuer: AddedIssuer): boolean {
+  return list.some(
+    (item) =>
+      item.key === issuer.key ||
+      item.key === issuer.value ||
+      (item.handle !== null && item.handle.toLowerCase() === issuer.key),
+  );
+}
+
 export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: string }) {
-  const router = useRouter();
-  const [title, setTitle] = useState("");
-  const [preset, setPreset] = useState<string>("certification");
-  const [customType, setCustomType] = useState("");
-  const [description, setDescription] = useState("");
-  const [issuerPolicy, setIssuerPolicy] = useState<"self" | "specific" | "anyone">("self");
-  const [includeSelf, setIncludeSelf] = useState(true);
+  // What is typed in the issuer picker but not added yet: sent along on Create.
   const [issuerInput, setIssuerInput] = useState("");
-  const [addedIssuers, setAddedIssuers] = useState<AddedIssuer[]>([]);
-  const [icon, setIcon] = useState<File | null>(null);
-  const [iconError, setIconError] = useState<string | null>(null);
-  const [cropIconFile, setCropIconFile] = useState<File | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [confirmLeave, setConfirmLeave] = useState(false);
+  const typed = useRef("");
+  typed.current = issuerInput.trim();
 
-  const iconPreviewUrl = useObjectUrl(icon);
-
-  const dirty =
-    title.trim() !== "" ||
-    preset !== "certification" ||
-    customType.trim() !== "" ||
-    description.trim() !== "" ||
-    issuerPolicy !== "self" ||
-    addedIssuers.length > 0 ||
-    icon !== null;
-
-  const totalSpecificIssuers = (includeSelf ? 1 : 0) + addedIssuers.length;
-
-  const addActorHit = (actor: SearchActorHit) => {
-    if (actor.did === repo) {
-      setIncludeSelf(true);
-      setIssuerInput("");
-      return;
-    }
-    setAddedIssuers((prev) => {
-      if (prev.some((item) => item.key === actor.did)) return prev;
-      if ((includeSelf ? 1 : 0) + prev.length >= MAX_ALLOWED_ISSUERS) return prev;
-      return [
-        ...prev,
-        {
-          key: actor.did,
-          value: actor.did,
-          label: actor.displayName || (actor.handle ? `@${actor.handle}` : actor.did),
-          handle: actor.handle,
-          avatarUrl: actor.avatarUrl,
-          isOrganization: actor.isOrganization,
-        },
-      ];
-    });
-    setIssuerInput("");
-    setError(null);
-  };
-
-  const addTypedIssuer = () => {
-    const raw = issuerInput.trim();
-    if (!raw) return;
-    if (raw === repo) {
-      setIncludeSelf(true);
-      setIssuerInput("");
-      return;
-    }
-    const normalizedKey = raw.replace(/^@/, "").toLowerCase();
-    setAddedIssuers((prev) => {
-      if (
-        prev.some(
-          (item) =>
-            item.key === normalizedKey ||
-            item.key === raw ||
-            (item.handle && item.handle.toLowerCase() === normalizedKey),
-        )
-      ) {
-        return prev;
-      }
-      if ((includeSelf ? 1 : 0) + prev.length >= MAX_ALLOWED_ISSUERS) return prev;
-      return [
-        ...prev,
-        {
-          key: normalizedKey,
-          value: raw,
-          label: raw,
-          handle: null,
-          avatarUrl: null,
-          isOrganization: false,
-        },
-      ];
-    });
-    setIssuerInput("");
-    setError(null);
-  };
-
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
-
-  const previewTypeLabel =
-    preset === "custom"
-      ? customType.trim() || "Custom"
-      : (BADGE_TYPES.find((option) => option.value === preset)?.label ?? preset);
-
-  const submit = async () => {
-    if (submitting) return;
-    const badgeType = preset === "custom" ? customType.trim() : preset;
-    if (!title.trim()) {
-      setError("Add a title for the badge.");
-      return;
-    }
-    if (!badgeType) {
-      setError("Enter a badge type.");
-      return;
-    }
-    const specificList =
-      issuerPolicy === "specific"
-        ? [
-            ...(includeSelf ? [repo] : []),
-            ...addedIssuers.map((item) => item.value),
-            ...(issuerInput.trim() ? [issuerInput.trim()] : []),
-          ]
-        : [];
-    if (issuerPolicy === "specific" && specificList.length === 0) {
-      setError("Add at least one account allowed to award this badge.");
-      return;
-    }
-    setSubmitting(true);
-    setError(null);
-    try {
+  const { form, formProps, failure } = useRecordForm({
+    defaultValues: EMPTY,
+    publish: async (draft) => {
       const data = new FormData();
-      data.set("title", title.trim());
-      data.set("badgeType", badgeType);
-      if (description.trim()) data.set("description", description.trim());
-      data.set("issuerPolicy", issuerPolicy);
-      if (issuerPolicy === "specific") {
-        data.set("allowedIssuers", JSON.stringify(specificList));
+      data.set("title", draft.title.trim());
+      data.set("badgeType", badgeTypeOf(draft));
+      if (draft.description.trim()) data.set("description", draft.description.trim());
+      data.set("issuerPolicy", draft.issuerPolicy);
+      if (draft.issuerPolicy === "specific") {
+        const allowed = [
+          ...(draft.includeSelf ? [repo] : []),
+          ...draft.issuers.map((item) => item.value),
+          ...(typed.current ? [typed.current] : []),
+        ];
+        data.set("allowedIssuers", JSON.stringify(allowed));
       }
-      if (icon) data.set("icon", icon);
-
-      const result = await badgeActions.createBadge(repo, data).catch(() => ({
-        ok: false as const,
-        message: "We couldn't confirm whether the badge was created. Reload to check.",
-      }));
-      if (!result.ok) {
-        setError(result.message);
-        return;
-      }
-      toast("Badge created");
-      router.push(`${workspaceHref(repo)}/badges/awarded`);
-      router.refresh();
-    } finally {
-      setSubmitting(false);
-    }
-  };
+      if (draft.icon instanceof Blob) data.set("icon", draft.icon);
+      const result = await createBadge(repo, data);
+      if (!result.ok) return result;
+      return {
+        ok: true,
+        href: `${workspaceHref(repo)}/badges/awarded`,
+        done: "Badge created",
+        indexed: result.indexed,
+      };
+    },
+    labelOf: (name) => LABELS[name] ?? name,
+    lost: "We couldn't confirm whether the badge was created. Reload to check.",
+  });
+  // The issuer list's problem shows once Create was pressed, like the other fields'.
+  const attempted = useStore(form.store, (state) => state.submissionAttempts > 0);
 
   return (
-    <>
-      <form
-        className="record-form"
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault();
-          void submit();
-        }}
-      >
+    <form {...formProps} className="record-form">
+      <form.AppForm>
         <div className="record-form-columns">
           <div className="record-form-main">
             <div className="badge-form-row">
-              <Field label="Title (required)">
+              <form.AppField
+                name="title"
+                validators={{
+                  onDynamic: ({ value }) =>
+                    value.trim()
+                      ? checkBadgeField.title({ value: value.trim() })
+                      : "Add a title for the badge.",
+                }}
+              >
                 {(field) => (
-                  <Input
-                    {...field}
-                    value={title}
-                    onChange={(e) => setTitle(e.currentTarget.value)}
-                    placeholder="e.g. Verified Steward"
-                    maxLength={256}
-                    disabled={submitting}
-                    required
-                  />
+                  <field.TextField label="Title (required)" placeholder="e.g. Verified Steward" />
                 )}
-              </Field>
-              <Field label="Type">
+              </form.AppField>
+              <form.Field name="preset">
                 {(field) => (
-                  <Select
-                    {...field}
-                    value={preset}
-                    onChange={(e) => setPreset(e.currentTarget.value)}
-                    disabled={submitting}
-                  >
-                    {BADGE_TYPES.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </Select>
+                  <Field label="Type">
+                    {(wiring) => (
+                      <Select
+                        {...wiring}
+                        value={field.state.value}
+                        onChange={(event) => field.handleChange(event.currentTarget.value)}
+                      >
+                        {BADGE_TYPES.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                  </Field>
                 )}
-              </Field>
+              </form.Field>
             </div>
 
-            {preset === "custom" && (
-              <Field label="Custom type (required)">
-                {(field) => (
-                  <Input
-                    {...field}
-                    value={customType}
-                    onChange={(e) => setCustomType(e.currentTarget.value)}
-                    placeholder="e.g. grantee"
-                    maxLength={100}
-                    disabled={submitting}
-                    required
-                  />
-                )}
-              </Field>
-            )}
-
-            <Field label="Description" description="What earning this badge represents.">
-              {(field) => (
-                <>
-                  <Textarea
-                    {...field}
-                    value={description}
-                    onChange={(e) => setDescription(e.currentTarget.value)}
-                    rows={4}
-                    disabled={submitting}
-                  />
-                  <CharacterCount value={description} max={500} />
-                </>
-              )}
-            </Field>
-
-            <Field
-              label="Who can award this badge"
-              description={
-                issuerPolicy === "self"
-                  ? "Only this account can hand out this badge."
-                  : issuerPolicy === "specific"
-                    ? "Only the accounts listed below can hand out this badge."
-                    : "Any account on Certified can hand out this badge."
+            <form.Subscribe selector={(state) => state.values.preset === "custom"}>
+              {(custom) =>
+                custom && (
+                  <form.AppField
+                    name="customType"
+                    validators={{
+                      onDynamic: ({ value }) =>
+                        value.trim()
+                          ? checkBadgeField.badgeType({ value: value.trim() })
+                          : "Enter a badge type.",
+                    }}
+                  >
+                    {(field) => (
+                      <field.TextField label="Custom type (required)" placeholder="e.g. grantee" />
+                    )}
+                  </form.AppField>
+                )
               }
+            </form.Subscribe>
+
+            <form.AppField
+              name="description"
+              validators={{
+                onDynamic: ({ value }) => checkBadgeField.description({ value: value.trim() }),
+              }}
             >
-              {() => (
-                <SegmentedControl
-                  label="Who can award this badge"
-                  options={[
-                    { value: "self", label: "Only this account" },
-                    { value: "specific", label: "Specific accounts" },
-                    { value: "anyone", label: "Anyone" },
-                  ]}
-                  value={issuerPolicy}
-                  onChange={(next) => {
-                    setIssuerPolicy(next as "self" | "specific" | "anyone");
-                    setError(null);
-                  }}
+              {(field) => (
+                <field.TextField
+                  label="Description"
+                  description="What earning this badge represents."
+                  rows={4}
+                  limit={badgeFieldLimits.description.maxGraphemes}
                 />
               )}
-            </Field>
+            </form.AppField>
 
-            {issuerPolicy === "specific" && (
-              <div className="badge-issuers-panel">
-                <Checkbox
-                  label="Include this account"
-                  checked={includeSelf}
-                  disabled={submitting}
-                  onChange={(e) => setIncludeSelf(e.currentTarget.checked)}
-                />
-
+            <form.Field name="issuerPolicy">
+              {(field) => (
                 <Field
-                  label="Add allowed accounts"
-                  description="Search by name or @username, or paste a username, profile link, or Permanent ID."
+                  label="Who can award this badge"
+                  description={POLICY_HINTS[field.state.value]}
                 >
-                  {(field) => (
-                    <div className="badge-issuers-add-row">
-                      <div className="badge-issuers-picker">
-                        <ActorPicker
-                          {...field}
-                          label="Add allowed account"
-                          placeholder="Search by name, @username, or did:plc:…"
-                          value={issuerInput}
-                          onChange={setIssuerInput}
-                          onSelectActor={addActorHit}
-                          disabled={submitting || totalSpecificIssuers >= MAX_ALLOWED_ISSUERS}
-                        />
-                      </div>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        disabled={
-                          submitting ||
-                          !issuerInput.trim() ||
-                          totalSpecificIssuers >= MAX_ALLOWED_ISSUERS
-                        }
-                        onClick={addTypedIssuer}
-                      >
-                        <Plus size={15} aria-hidden />
-                        Add
-                      </Button>
-                    </div>
+                  {() => (
+                    <SegmentedControl
+                      label="Who can award this badge"
+                      options={[
+                        { value: "self", label: "Only this account" },
+                        { value: "specific", label: "Specific accounts" },
+                        { value: "anyone", label: "Anyone" },
+                      ]}
+                      value={field.state.value}
+                      onChange={(next) => field.handleChange(next as IssuerPolicy)}
+                    />
                   )}
                 </Field>
+              )}
+            </form.Field>
 
-                {addedIssuers.length > 0 && (
-                  <ul className="badge-issuers-list divided" aria-label="Allowed accounts">
-                    {addedIssuers.map((issuer) => (
-                      <li key={issuer.key} className="badge-issuer-row">
-                        <div className="badge-issuer-identity">
-                          <Avatar
-                            {...avatarOf({
-                              did: issuer.value,
-                              displayName: issuer.label,
-                              handle: issuer.handle,
-                              avatarUrl: issuer.avatarUrl,
-                              isOrganization: issuer.isOrganization,
-                            })}
-                            size="sm"
-                          />
-                          <div className="badge-issuer-text">
-                            <span className="badge-issuer-name" dir="auto">
-                              {issuer.label}
-                            </span>
-                            {issuer.handle && (
-                              <span className="badge-issuer-handle">@{issuer.handle}</span>
-                            )}
-                          </div>
-                        </div>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Remove ${issuer.label}`}
-                          disabled={submitting}
-                          onClick={() =>
-                            setAddedIssuers((prev) =>
-                              prev.filter((item) => item.key !== issuer.key),
-                            )
+            <form.Subscribe selector={(state) => state.values.issuerPolicy === "specific"}>
+              {(specific) =>
+                specific && (
+                  <div className="badge-issuers-panel">
+                    <form.Field name="includeSelf">
+                      {(field) => (
+                        <Checkbox
+                          label="Include this account"
+                          checked={field.state.value}
+                          onChange={(event) => field.handleChange(event.currentTarget.checked)}
+                        />
+                      )}
+                    </form.Field>
+
+                    <form.Field
+                      name="issuers"
+                      mode="array"
+                      validators={{
+                        onChangeListenTo: ["includeSelf", "issuerPolicy"],
+                        onDynamic: ({ value, fieldApi }) =>
+                          fieldApi.form.getFieldValue("issuerPolicy") === "specific" &&
+                          !fieldApi.form.getFieldValue("includeSelf") &&
+                          value.length === 0 &&
+                          !typed.current
+                            ? "Add at least one account allowed to award this badge."
+                            : undefined,
+                      }}
+                    >
+                      {(list) => {
+                        const includeSelf = form.getFieldValue("includeSelf");
+                        const full =
+                          (includeSelf ? 1 : 0) + list.state.value.length >= MAX_ALLOWED_ISSUERS;
+                        const add = (issuer: AddedIssuer) => {
+                          setIssuerInput("");
+                          if (issuer.key === repo || issuer.value === repo) {
+                            form.setFieldValue("includeSelf", true);
+                            return;
                           }
-                        >
-                          <X size={15} aria-hidden />
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
+                          if (full || listed(list.state.value, issuer)) return;
+                          list.pushValue(issuer);
+                        };
+                        const error = attempted
+                          ? (list.state.meta.errors.find(Boolean) as string | undefined)
+                          : undefined;
+                        return (
+                          <>
+                            <Field
+                              label="Add allowed accounts"
+                              description="Search by name or @username, or paste a username, profile link, or Permanent ID."
+                              error={error}
+                            >
+                              {(wiring) => (
+                                <div className="badge-issuers-add-row">
+                                  <div className="badge-issuers-picker">
+                                    <ActorPicker
+                                      {...wiring}
+                                      label="Add allowed account"
+                                      placeholder="Search by name, @username, or did:plc:…"
+                                      value={issuerInput}
+                                      onChange={setIssuerInput}
+                                      onSelectActor={(actor) => add(issuerOf(actor))}
+                                      disabled={full}
+                                    />
+                                  </div>
+                                  <Button
+                                    type="button"
+                                    variant="secondary"
+                                    disabled={!issuerInput.trim() || full}
+                                    onClick={() => add(typedIssuer(issuerInput.trim()))}
+                                  >
+                                    <Plus size={15} aria-hidden />
+                                    Add
+                                  </Button>
+                                </div>
+                              )}
+                            </Field>
+
+                            {list.state.value.length > 0 && (
+                              <ul
+                                className="badge-issuers-list divided"
+                                aria-label="Allowed accounts"
+                              >
+                                {list.state.value.map((issuer, index) => (
+                                  <li key={issuer.key} className="badge-issuer-row">
+                                    <div className="badge-issuer-identity">
+                                      <Avatar
+                                        {...avatarOf({
+                                          did: issuer.value,
+                                          displayName: issuer.label,
+                                          handle: issuer.handle,
+                                          avatarUrl: issuer.avatarUrl,
+                                          isOrganization: issuer.isOrganization,
+                                        })}
+                                        size="sm"
+                                      />
+                                      <div className="badge-issuer-text">
+                                        <span className="badge-issuer-name" dir="auto">
+                                          {issuer.label}
+                                        </span>
+                                        {issuer.handle && (
+                                          <span className="badge-issuer-handle">
+                                            @{issuer.handle}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      aria-label={`Remove ${issuer.label}`}
+                                      onClick={() => list.removeValue(index)}
+                                    >
+                                      <X size={15} aria-hidden />
+                                    </Button>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </>
+                        );
+                      }}
+                    </form.Field>
+                  </div>
+                )
+              }
+            </form.Subscribe>
           </div>
 
           <aside className="record-form-details" aria-label="Preview and icon">
-            <div className="record-form-image">
-              <span className="record-form-legend">Preview</span>
-              <section className="badge-live-preview" aria-label="Badge preview">
-                <span className="badge-preview-icon" aria-hidden>
-                  {iconPreviewUrl ? (
-                    // biome-ignore lint/performance/noImgElement: local File object URL preview
-                    <img src={iconPreviewUrl} alt="" />
-                  ) : (
-                    <Award size={20} strokeWidth={1.6} />
-                  )}
-                </span>
-                <div className="badge-preview-text">
-                  <span className="badge-preview-title" dir="auto">
-                    {title.trim() || "Badge title"}
-                  </span>
-                  <span className="badge-preview-meta">{previewTypeLabel}</span>
-                </div>
-              </section>
-            </div>
+            <form.Subscribe selector={(state) => state.values}>
+              {(draft) => <BadgePreview draft={draft} />}
+            </form.Subscribe>
 
-            <Field
-              label="Icon"
-              description={`Recommended: ${IMAGE_CROP_PRESETS.badge.recommendation}. PNG, JPEG, or WebP.`}
-              error={iconError ?? undefined}
+            <form.AppField
+              name="icon"
+              validators={{ onDynamic: ({ value }) => imageProblem(value, iconLimits) }}
             >
-              {() =>
-                icon && iconPreviewUrl ? (
-                  <div className="badge-icon-preview-card">
-                    <span className="badge-preview-icon" aria-hidden>
-                      {/* biome-ignore lint/performance/noImgElement: local File object URL preview */}
-                      <img src={iconPreviewUrl} alt="" />
-                    </span>
-                    <div className="badge-icon-preview-meta">
-                      <Text as="span" size="body-sm" tone="ink" className="badge-icon-preview-name">
-                        {icon.name}
-                      </Text>
-                      <Text as="span" size="micro" tone="muted" className="badge-icon-preview-size">
-                        {formatFileSize(icon.size)}
-                      </Text>
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={submitting}
-                      onClick={() => setCropIconFile(icon)}
-                    >
-                      <Crop size={15} aria-hidden />
-                      Crop
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={submitting}
-                      onClick={() => {
-                        setIcon(null);
-                        setIconError(null);
-                      }}
-                    >
-                      <X size={15} aria-hidden />
-                      Remove
-                    </Button>
-                  </div>
-                ) : (
-                  <FileDropzone
-                    accept="image/png,image/jpeg,image/webp"
-                    maxSize={MAX_RAW_CROP_BYTES}
-                    label="Choose an icon or drop one here"
-                    hint={`Recommended: ${IMAGE_CROP_PRESETS.badge.recommendation} · PNG, JPEG, or WebP`}
-                    disabled={submitting}
-                    onSelect={(files) => {
-                      const chosen = files[0];
-                      if (!chosen) return;
-                      setIconError(null);
-                      setCropIconFile(chosen);
-                    }}
-                    onReject={(rejections) => {
-                      const reason = rejections[0]?.reason;
-                      setIconError(
-                        reason === "size"
-                          ? "Image is too large to process."
-                          : "Icon must be a PNG, JPEG, or WebP image.",
-                      );
-                    }}
-                  />
-                )
-              }
-            </Field>
-            <ImageCropDialog
-              file={cropIconFile}
-              preset="badge"
-              onCancel={() => setCropIconFile(null)}
-              onConfirm={(cropped) => {
-                setCropIconFile(null);
-                if (cropped.size > MAX_ICON_BYTES) {
-                  setIconError("Cropped icon is still over 1 MB. Try a smaller image.");
-                  return;
-                }
-                setIconError(null);
-                setIcon(cropped);
-              }}
-            />
+              {(field) => (
+                <field.ImageField
+                  label="Icon"
+                  shape="square"
+                  crop="badge"
+                  limits={iconLimits}
+                  dropLabel="Choose an icon or drop one here"
+                />
+              )}
+            </form.AppField>
           </aside>
         </div>
 
-        {error && (
-          <Banner tone="danger" role="alert">
-            {error}
-          </Banner>
-        )}
+        <form.PublishBar label="Create badge" cancelHref={cancelHref} failure={failure} />
+      </form.AppForm>
+    </form>
+  );
+}
 
-        <div className="form-action-bar">
-          <Button
-            variant="ghost"
-            disabled={submitting}
-            onClick={() => (dirty ? setConfirmLeave(true) : router.push(cancelHref))}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" variant="primary" loading={submitting}>
-            Create badge
-          </Button>
+/** How the badge will look in lists: its icon, title and type, as they are typed. */
+function BadgePreview({ draft }: { draft: BadgeDraft }) {
+  const icon = draft.icon instanceof Blob ? draft.icon : null;
+  const iconUrl = useObjectUrl(icon);
+  const typeLabel =
+    draft.preset === "custom"
+      ? draft.customType.trim() || "Custom"
+      : (BADGE_TYPES.find((option) => option.value === draft.preset)?.label ?? draft.preset);
+  return (
+    <div className="record-form-image">
+      <span className="record-form-legend">Preview</span>
+      <section className="badge-live-preview" aria-label="Badge preview">
+        <span className="badge-preview-icon" aria-hidden>
+          {iconUrl ? (
+            // biome-ignore lint/performance/noImgElement: local File object URL preview
+            <img src={iconUrl} alt="" />
+          ) : (
+            <Award size={20} strokeWidth={1.6} />
+          )}
+        </span>
+        <div className="badge-preview-text">
+          <span className="badge-preview-title" dir="auto">
+            {draft.title.trim() || "Badge title"}
+          </span>
+          <span className="badge-preview-meta">{typeLabel}</span>
         </div>
-      </form>
-
-      <ConfirmDialog
-        open={confirmLeave}
-        title="Discard this badge draft?"
-        description="It hasn't been created yet. What you entered will be lost."
-        confirmLabel="Discard"
-        cancelLabel="Keep editing"
-        destructive
-        onCancel={() => setConfirmLeave(false)}
-        onConfirm={() => {
-          setConfirmLeave(false);
-          router.push(cancelHref);
-        }}
-      />
-    </>
+      </section>
+    </div>
   );
 }

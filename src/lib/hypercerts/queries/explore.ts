@@ -27,7 +27,6 @@ import {
   type AtUri,
   api,
   type Did,
-  fetchActivitiesByUris,
   fetchCollectionsByUris,
   publicData,
   read,
@@ -406,12 +405,12 @@ export async function exploreAccounts(options: {
   return { items: await withHandles(result.items), cursor: result.cursor };
 }
 
-export type FeaturedKind = "activities" | "projects" | "accounts";
+export type FeaturedKind = "projects" | "accounts";
 
 /**
  * Featured: the projects in Ma Earth's Funding Round 3, as Ma Earth's own
  * account marked them (its "Ma Earth Round 3" badge, awarded to each project),
- * with their activities and the organizations behind them.
+ * and the organizations behind them.
  */
 const FEATURED_BADGE =
   "at://did:plc:7ffezlhobzihdt3nbazysgvr/app.certified.badge.definition/3mxttbmcbgc2e";
@@ -473,8 +472,8 @@ async function featuredProjects(): Promise<
 
 /**
  * The featured records of one kind, by URI (accounts by DID), each once and
- * newest first: projects and activities by their own createdAt, accounts by
- * their newest featured project.
+ * newest first: projects by their own createdAt, accounts by their newest
+ * featured project.
  */
 async function featuredUris(kind: FeaturedKind): Promise<string[]> {
   "use cache";
@@ -482,13 +481,7 @@ async function featuredUris(kind: FeaturedKind): Promise<string[]> {
   cacheTag(tags.badge(FEATURED_BADGE));
   const projects = await featuredProjects();
   const newestProjects = byCreated(projects);
-  if (kind === "projects") return newestProjects;
-  if (kind === "accounts") return [...new Set(newestProjects.map(didOf))];
-  const activityUris = [...new Set(projects.flatMap((project) => project.activityUris))];
-  const activities = await fetchActivitiesByUris(activityUris);
-  return byCreated(
-    activities.map((a) => ({ uri: a.uri, createdAt: String(a.record.createdAt ?? "") })),
-  );
+  return kind === "projects" ? newestProjects : [...new Set(newestProjects.map(didOf))];
 }
 
 /** A page of Featured, from `offset` (its cursor), newest or oldest first. */
@@ -516,24 +509,14 @@ export async function exploreFeatured<K extends FeaturedKind>(
     const items = cards.map((card) => ({ ...card, age: null }));
     return { items: items as ExploreItem<K>[], cursor };
   }
-  if (kind === "projects") {
-    const collections = await fetchCollectionsByUris(uris);
-    const items = await withHandlesIn(
-      inOrder(collections.map((collection) => toExploreProject(collection, now))),
-      "author",
-    );
-    return { items: items as ExploreItem<K>[], cursor };
-  }
-  const activities = await fetchActivitiesByUris(uris);
+  const collections = await fetchCollectionsByUris(uris);
   const items = await withHandlesIn(
-    inOrder(activities.map((activity) => toExploreActivity(activity, now))),
+    inOrder(collections.map((collection) => toExploreProject(collection, now))),
     "author",
   );
   return { items: items as ExploreItem<K>[], cursor };
 }
 
-export type ExploreItem<K extends FeaturedKind> = K extends "activities"
-  ? ExploreActivity
-  : K extends "projects"
-    ? ExploreProject
-    : ExploreAccount;
+export type ExploreItem<K extends FeaturedKind> = K extends "projects"
+  ? ExploreProject
+  : ExploreAccount;

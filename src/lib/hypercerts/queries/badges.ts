@@ -2,7 +2,7 @@
 import "server-only";
 
 import { app } from "@hypercerts-org/api";
-import { cacheTag } from "next/cache";
+import { cacheLife, cacheTag } from "next/cache";
 import { readPages } from "@/lib/read-pages";
 import { tags } from "../cache";
 import {
@@ -25,6 +25,7 @@ import {
   type AtUri,
   api,
   type Did,
+  missingData,
   publicData,
   read,
   readOrNull,
@@ -366,7 +367,12 @@ export async function getBadge(uri: string): Promise<BadgeDetail | null> {
   const body = await readOrNull(app.certified.badge.getBadgeDefinition, {
     params: { uri: uri as AtUri },
   });
-  return body ? toBadgeDetail(body.badgeDefinition) : null;
+  if (!body) {
+    missingData();
+    return null;
+  }
+  cacheLife("public");
+  return toBadgeDetail(body.badgeDefinition);
 }
 
 /** Whether badge definition `uri` is in the index. Never cached (waitForIndex). */

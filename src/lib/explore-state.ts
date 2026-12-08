@@ -1,11 +1,11 @@
 // Explore's state lives in its address, so a search or a view can be shared:
-// the tab is the path (/explore/activities), the rest is the query string:
+// the tab is the path (/explore/projects), the rest is the query string:
 // q (search), sort=oldest, type=people|organizations (accounts), list=featured
 // and view=gallery. Defaults are left out. Shared by the server and the browser.
 
 import type { AccountType, ExploreSort } from "@/lib/hypercerts/queries";
 
-export type ExploreKind = "activities" | "projects" | "accounts";
+export type ExploreKind = "projects" | "accounts";
 export type ExploreView = "list" | "gallery";
 
 export type ExploreState = {

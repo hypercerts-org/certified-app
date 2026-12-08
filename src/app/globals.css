@@ -4,8 +4,10 @@
 /* Layout only. Colors, type, radii and spacing scale come from the theme. */
 
 /* Self-hosted faces matching hypercerts.org v2 (src/app/layout.tsx):
-   Instrument Sans for calm editorial UI & display hierarchy, Geist Mono for
-   handles, AT-URIs, section labels, and tabular numerals. */
+   Instrument Sans for all text, numbers included (tabular where they line
+   up); Geist Mono only for identifiers (DIDs, AT-URIs, codes, wallet
+   addresses, domains). Every design value outside this block is a token
+   from it; src/app/design-tokens.test.ts fails on a literal. */
 [data-hc-theme="certified"] {
   /* Every dividing line in the app: between a list's items (.divided), under
      the site header, above a form's buttons. Change the lines here. */
@@ -76,6 +78,48 @@
   --hc-shadow-card-hover: none;
   --hc-shadow-sm: none;
 
+  /* One of each interaction value, used everywhere: how fast things move,
+     the focus outline and halo, the strong border, a link's underline, the
+     tracking of uppercase labels and tight titles, the shadow of a control
+     floating over a photo, and the backdrop behind anything modal (fixed
+     dark, like the toolkit dialog's, in both modes). */
+  --motion-fast: 120ms;
+  --motion-base: 180ms;
+  --focus-outline: 2px solid var(--hc-focus-ring);
+  --focus-halo: 0 0 0 3px color-mix(in srgb, var(--hc-focus-ring) 16%, transparent);
+  --border-strong: 1px solid var(--hc-line-strong);
+  --link-underline-offset: 0.2em;
+  --scrim-fade: linear-gradient(
+    180deg,
+    rgb(12 15 14 / 0.08) 0%,
+    rgb(12 15 14 / 0.24) 44%,
+    rgb(10 13 12 / 0.88) 100%
+  ); /* text over a photo: clear at the top, dark under the text */
+  --line-on-media: color-mix(in srgb, var(--hc-text-on-media) 85%, transparent);
+  --scrim-soft-light: color-mix(
+    in srgb,
+    var(--hc-text-on-media) 35%,
+    transparent
+  ); /* guide lines over a photo */
+  --hover-zoom: scale(1.03); /* a card's picture when the card is hovered */
+  /* Every hover fill: a faint ink tint, so a hover darkens whatever it sits
+     on (stone sidebar, white menu, card) by the same small step. */
+  --fill-hover: rgb(18 18 17 / 0.035);
+  --tracking-caps: 0.04em;
+  --tracking-tight: -0.02em;
+  --shadow-float: 0 2px 6px rgb(18 18 17 / 0.18);
+  --shadow-text-media: 0 1px 2px rgb(0 0 0 / 0.35);
+  --scrim: rgb(18 18 17 / 0.5);
+  --scrim-soft: rgb(18 18 17 / 0.22);
+  --text-on-media-soft: color-mix(in srgb, var(--hc-text-on-media) 84%, transparent);
+  --surface-deep: radial-gradient(ellipse 90% 140% at 88% 20%, #155e6b 0%, #0a2230 78%);
+  --radius-hairline: 2px; /* swatches and bars a few pixels high */
+  /* An option inside a switcher track: the track's corner minus its padding
+     and border, so the inner and outer curves run parallel. */
+  --radius-nested: calc(var(--hc-radius-control) - var(--space-0-5) - 1px);
+  --type-field-touch: 1rem; /* 16px: iOS Safari zooms into smaller fields */
+  --type-monogram: 3.25rem; /* a project cover's initials */
+
   /* Semantic provenance accents shared across /welcome and hypercerts.org. */
   --accent-pine: #0f7a5c;
   --accent-pine-solid: #0f7a5c;
@@ -111,6 +155,7 @@
   --hc-surface-panel: #191f1e;
   --hc-surface-tint: #1e2523;
   --hc-fill-subtle: rgb(255 255 255 / 0.06);
+  --fill-hover: rgb(255 255 255 / 0.06);
   --hc-line-hairline: rgb(255 255 255 / 0.1);
   --hc-line-strong: rgb(255 255 255 / 0.18);
   --hc-text-ink: #f3f3ef;
@@ -245,7 +290,7 @@ p + p {
 @media (forced-colors: active) {
   .nav-link[aria-current="page"] {
     text-decoration: underline;
-    text-underline-offset: 0.25em;
+    text-underline-offset: var(--link-underline-offset);
   }
 }
 
@@ -264,7 +309,7 @@ p + p {
   .profile-link-icon,
   .likes-dialog-link
 ):focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 2px;
 }
 
@@ -295,7 +340,7 @@ p + p {
 .account-avatar {
   position: relative;
   display: inline-flex;
-  transition: filter 150ms ease-out;
+  transition: filter var(--motion-fast) var(--hc-motion-ease);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -341,6 +386,7 @@ p + p {
   color: var(--hc-text-ink);
   font-size: var(--hc-type-body);
   text-decoration: none;
+  transition: background-color var(--motion-fast) var(--hc-motion-ease);
 }
 
 button.menu-row:disabled {
@@ -357,10 +403,10 @@ button.menu-row {
   cursor: pointer;
 }
 
+/* Hover as in every menu; the current account is marked by its check alone. */
 a.menu-row:hover,
-button.menu-row:hover,
-.menu-row[aria-current] {
-  background: var(--hc-fill-subtle);
+button.menu-row:hover:not(:disabled) {
+  background: var(--fill-hover);
 }
 
 .menu-label {
@@ -651,13 +697,13 @@ button.menu-row:disabled:not([aria-current]) {
   color: var(--hc-text-ink);
   text-decoration: underline;
   text-decoration-color: var(--hc-line-strong);
-  text-underline-offset: 4px;
+  text-underline-offset: var(--link-underline-offset);
   cursor: pointer;
   background: transparent;
   border: 0;
   transition:
-    color 120ms ease,
-    text-decoration-color 120ms ease;
+    color var(--motion-fast) var(--hc-motion-ease),
+    text-decoration-color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .settings-action:hover:not(:disabled) {
@@ -665,7 +711,7 @@ button.menu-row:disabled:not([aria-current]) {
 }
 
 .settings-action:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 3px;
   border-radius: var(--hc-radius-control);
 }
@@ -702,7 +748,7 @@ button.menu-row:disabled:not([aria-current]) {
   block-size: 3.5rem;
   object-fit: cover;
   border: var(--divider);
-  border-radius: 9999px;
+  border-radius: var(--hc-radius-chip);
   background: var(--hc-surface-tint);
 }
 
@@ -1057,9 +1103,9 @@ button.menu-row:disabled:not([aria-current]) {
   background: var(--hc-surface-panel);
   box-shadow: var(--hc-shadow-card);
   transition:
-    border-color 150ms ease,
-    box-shadow 180ms ease,
-    background-color 150ms ease;
+    border-color var(--motion-fast) var(--hc-motion-ease),
+    box-shadow var(--motion-base) var(--hc-motion-ease),
+    background-color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .apps-showcase-card:hover {
@@ -1077,7 +1123,7 @@ button.menu-row:disabled:not([aria-current]) {
 }
 
 .apps-showcase-link:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: -2px;
 }
 
@@ -1095,11 +1141,11 @@ button.menu-row:disabled:not([aria-current]) {
 .apps-showcase-preview {
   object-fit: cover;
   object-position: center;
-  transition: transform 280ms var(--hc-motion-ease);
+  transition: transform var(--motion-base) var(--hc-motion-ease);
 }
 
 .apps-showcase-card:hover .apps-showcase-preview {
-  transform: scale(1.025);
+  transform: var(--hover-zoom);
 }
 
 .apps-showcase-body {
@@ -1124,7 +1170,7 @@ button.menu-row:disabled:not([aria-current]) {
   flex: none;
   inline-size: 2.5rem;
   block-size: 2.5rem;
-  padding: 3px;
+  padding: var(--space-0-5);
   border: var(--divider);
   border-radius: var(--hc-radius-control);
   background: var(--hc-text-on-media);
@@ -1170,7 +1216,7 @@ button.menu-row:disabled:not([aria-current]) {
   flex: none;
   inline-size: 6px;
   block-size: 6px;
-  border-radius: 999px;
+  border-radius: var(--hc-radius-chip);
   background: var(--accent-pine);
 }
 
@@ -1200,7 +1246,7 @@ button.menu-row:disabled:not([aria-current]) {
   font-size: var(--hc-type-micro);
   line-height: var(--hc-type-micro-lh);
   font-weight: var(--hc-weight-medium);
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
@@ -1257,8 +1303,8 @@ button.menu-row:disabled:not([aria-current]) {
   flex: none;
   color: var(--hc-text-muted);
   transition:
-    transform 140ms ease,
-    color 140ms ease;
+    transform var(--motion-fast) var(--hc-motion-ease),
+    color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .apps-showcase-card:hover .apps-showcase-arrow {
@@ -1301,34 +1347,6 @@ button.menu-row:disabled:not([aria-current]) {
   min-block-size: 2rem;
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
-  gap: var(--space-4);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-}
-
-.links {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
 .clamp {
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -1347,7 +1365,7 @@ button.menu-row:disabled:not([aria-current]) {
   gap: var(--space-3);
   inline-size: min(22rem, calc(100vw - 2rem));
   padding: var(--space-4);
-  border: 1px solid var(--hc-line-hairline);
+  border: var(--divider);
   border-radius: var(--hc-radius-control);
   background: var(--hc-surface-panel);
   box-shadow: var(--hc-shadow-lg);
@@ -1370,7 +1388,7 @@ button.menu-row:disabled:not([aria-current]) {
   inline-size: 1.75rem;
   block-size: 1.75rem;
   /* Outset by the button's own padding, so its icon lines up with the edge. */
-  margin: -0.25rem -0.25rem 0 0;
+  margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0 0;
   border: 0;
   border-radius: 50%;
   background: var(--hc-surface-tint);
@@ -1495,12 +1513,12 @@ button.menu-row:disabled:not([aria-current]) {
 }
 
 .stat-link {
-  transition: background-color 150ms ease;
+  transition: background-color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .stat-link:hover,
 .stat-link:focus-visible {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .stat-value {
@@ -1519,10 +1537,11 @@ button.menu-row:disabled:not([aria-current]) {
 }
 
 .rail-figures .stat-label {
-  font-family: var(--hc-font-mono);
+  font-family: var(--hc-font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--hc-type-micro);
   line-height: var(--hc-type-micro-lh);
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
@@ -1558,7 +1577,7 @@ button.menu-row:disabled:not([aria-current]) {
 .overview-org-text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-0-5);
   min-inline-size: 0;
 }
 
@@ -1598,11 +1617,11 @@ button.menu-row:disabled:not([aria-current]) {
 
 .overview-section-link:hover {
   text-decoration: underline;
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .overview-section-link:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 2px;
   border-radius: var(--hc-radius-control);
 }
@@ -1616,7 +1635,7 @@ button.menu-row:disabled:not([aria-current]) {
   font-size: var(--hc-type-body-sm);
   font-weight: var(--hc-weight-medium);
   text-decoration: none;
-  transition: color 120ms ease;
+  transition: color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .back-link:hover {
@@ -1624,7 +1643,7 @@ button.menu-row:disabled:not([aria-current]) {
 }
 
 .back-link:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 2px;
   border-radius: var(--hc-radius-control);
 }
@@ -1693,9 +1712,10 @@ button.menu-row:disabled:not([aria-current]) {
 
 .badge-preview-meta {
   color: var(--hc-text-muted);
-  font-family: var(--hc-font-mono);
+  font-family: var(--hc-font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--hc-type-micro);
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
@@ -1709,33 +1729,6 @@ button.menu-row:disabled:not([aria-current]) {
   .badge-form-row {
     grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
   }
-}
-
-.badge-icon-preview-card {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border: var(--divider);
-  border-radius: var(--hc-radius-control);
-  background: var(--hc-surface-page);
-}
-
-.badge-icon-preview-meta {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-inline-size: 0;
-}
-
-.badge-icon-preview-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.badge-icon-preview-size {
-  font-family: var(--hc-font-mono);
 }
 
 /* The identity box: avatar beside name, bio, website; then the ID. */
@@ -1772,7 +1765,7 @@ button.menu-row:disabled:not([aria-current]) {
   color: var(--hc-text-ink);
   font-size: var(--hc-type-body);
   text-decoration: none;
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .overview-website:hover {
@@ -1858,7 +1851,7 @@ button.menu-row:disabled:not([aria-current]) {
   inline-size: fit-content;
   border-radius: 50%;
   background: none;
-  transition: filter 150ms ease-out;
+  transition: filter var(--motion-fast) var(--hc-motion-ease);
 }
 
 .picture-trigger.profile-avatar-trigger-org {
@@ -1916,7 +1909,7 @@ button.menu-row:disabled:not([aria-current]) {
 .profile-handle-item {
   display: inline-flex;
   align-items: center;
-  gap: 0.2rem;
+  gap: var(--space-1);
   vertical-align: baseline;
 }
 
@@ -1926,7 +1919,7 @@ button.menu-row:disabled:not([aria-current]) {
   justify-content: center;
   inline-size: 1.5rem;
   block-size: 1.5rem;
-  margin-inline-start: 0.1rem;
+  margin-inline-start: var(--space-0-5);
   padding: 0;
   border: 0;
   border-radius: var(--hc-radius-control);
@@ -1935,17 +1928,17 @@ button.menu-row:disabled:not([aria-current]) {
   cursor: pointer;
   vertical-align: middle;
   transition:
-    color 120ms ease,
-    background 120ms ease;
+    color var(--motion-fast) var(--hc-motion-ease),
+    background var(--motion-fast) var(--hc-motion-ease);
 }
 
 .profile-handle-copy-btn:hover {
   color: var(--hc-text-ink);
-  background: var(--hc-surface-tint);
+  background: var(--fill-hover);
 }
 
 .profile-handle-copy-btn:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 2px;
 }
 
@@ -1996,7 +1989,7 @@ button.menu-row:disabled:not([aria-current]) {
 
 .profile-links a:hover {
   text-decoration: underline;
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .profile-actions {
@@ -2045,8 +2038,8 @@ button.menu-row:disabled:not([aria-current]) {
   text-decoration: none;
   cursor: pointer;
   transition:
-    color 120ms ease,
-    border-color 120ms ease;
+    color var(--motion-fast) var(--hc-motion-ease),
+    border-color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .profile-tab:hover {
@@ -2054,12 +2047,13 @@ button.menu-row:disabled:not([aria-current]) {
 }
 
 .profile-tab:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: -2px;
 }
 
 .profile-tab[aria-current="page"],
-.profile-tab[aria-selected="true"] {
+.profile-tab[aria-selected="true"],
+.profile-tab:has(> .link-pending[data-pending]) {
   border-block-end-color: var(--hc-text-ink);
   color: var(--hc-text-ink);
   font-weight: var(--hc-weight-strong);
@@ -2067,7 +2061,7 @@ button.menu-row:disabled:not([aria-current]) {
 
 .profile-tab-count {
   color: var(--hc-text-muted);
-  font-family: var(--hc-font-mono);
+  font-family: var(--hc-font-body);
   font-size: var(--hc-type-micro);
   font-variant-numeric: tabular-nums;
   font-weight: var(--hc-weight-body);
@@ -2106,7 +2100,7 @@ button.menu-row:disabled:not([aria-current]) {
 
 .about-card,
 .post-card {
-  border: 1px solid var(--hc-line-hairline);
+  border: var(--divider);
   border-radius: var(--hc-radius-card);
   background: var(--hc-surface-panel);
   box-shadow: var(--hc-shadow-card);
@@ -2147,7 +2141,7 @@ button.menu-row:disabled:not([aria-current]) {
    square monograph semantic nodes connected by a 1.5px archival hairline. */
 .provenance-spine {
   position: relative;
-  padding-inline-start: 2.25rem;
+  padding-inline-start: calc(var(--space-8) + var(--space-1));
 }
 
 .provenance-spine::before {
@@ -2206,11 +2200,12 @@ button.menu-row:disabled:not([aria-current]) {
   border-radius: var(--hc-radius-tag);
   background: var(--accent-pine-bg);
   color: var(--accent-pine);
-  font-family: var(--hc-font-mono);
+  font-family: var(--hc-font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--hc-type-micro);
   line-height: var(--hc-type-micro-lh);
   font-weight: var(--hc-weight-strong);
-  letter-spacing: 0.05em;
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
@@ -2269,9 +2264,9 @@ button.menu-row:disabled:not([aria-current]) {
 }
 
 .post-date {
-  font-family: var(--hc-font-mono);
+  font-family: var(--hc-font-body);
   font-size: var(--hc-type-micro);
-  letter-spacing: 0.03em;
+  letter-spacing: var(--tracking-caps);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2299,7 +2294,7 @@ button.menu-row:disabled:not([aria-current]) {
 .post-name:hover,
 .post-title:hover {
   text-decoration: underline;
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .post-note {
@@ -2312,7 +2307,8 @@ button.menu-row:disabled:not([aria-current]) {
 /* Gift posts: the projects', activities' and accounts' pictures, small. */
 /* A wallet address, in the identifiers' type. */
 .post-wallet {
-  font-family: var(--hc-font-mono, ui-monospace, monospace);
+  font-family: var(--hc-font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--hc-type-body-sm);
   font-weight: var(--hc-weight-medium);
 }
@@ -2325,7 +2321,7 @@ a.post-amount {
 
 a.post-amount:hover {
   text-decoration: underline;
-  text-underline-offset: 0.15em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .post-amount {
@@ -2446,7 +2442,7 @@ a.post-amount:hover {
   font-size: var(--hc-type-body-sm);
   cursor: pointer;
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .feed-filter-link:hover {
@@ -2538,7 +2534,7 @@ a.post-amount:hover {
   position: relative;
   overflow: hidden;
   block-size: 12.5rem;
-  border: 1px solid var(--hc-line-hairline);
+  border: var(--divider);
   border-radius: var(--hc-radius-control);
   background: var(--hc-surface-tint);
 }
@@ -2597,7 +2593,7 @@ a.post-amount:hover {
 }
 
 .location-map-pin:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 2px;
 }
 
@@ -2669,7 +2665,7 @@ a.post-amount:hover {
 
 .card-link:hover {
   text-decoration: underline;
-  text-underline-offset: 0.15em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 /* The header's trust line: who endorsed the account, and its follows. */
@@ -2699,7 +2695,7 @@ a.post-amount:hover {
 
 .trust-endorsed:hover .trust-name {
   text-decoration: underline;
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .trust-counts {
@@ -2719,7 +2715,7 @@ a.post-amount:hover {
 
 .trust-count:hover {
   text-decoration: underline;
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 /* Unified Tier 2 switcher (sub-route links, feed filters, workspace filters,
@@ -2750,7 +2746,7 @@ a.post-amount:hover {
   min-block-size: 1.875rem;
   padding: var(--space-1) var(--space-3);
   border: 1px solid transparent;
-  border-radius: var(--hc-radius-chip);
+  border-radius: var(--radius-nested);
   background: transparent;
   color: var(--hc-text-muted);
   font-family: var(--hc-font-body);
@@ -2761,9 +2757,9 @@ a.post-amount:hover {
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease,
-    color 120ms ease;
+    background-color var(--motion-fast) var(--hc-motion-ease),
+    border-color var(--motion-fast) var(--hc-motion-ease),
+    color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .segmented-link:hover,
@@ -2773,6 +2769,7 @@ a.post-amount:hover {
 }
 
 .segmented-link[aria-current="page"],
+.segmented-link:has(> .link-pending[data-pending]),
 .work-filter-option[aria-pressed="true"],
 .feed-kind-chip[aria-pressed="true"] {
   border-color: var(--hc-line-strong);
@@ -2784,7 +2781,7 @@ a.post-amount:hover {
 .segmented-link:focus-visible,
 .work-filter-option:focus-visible,
 .feed-kind-chip:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 1px;
 }
 
@@ -2884,7 +2881,7 @@ a.post-amount:hover {
 }
 
 .workspace-switch:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 2px;
 }
 
@@ -2916,7 +2913,7 @@ a.post-amount:hover {
     display: grid;
     grid-template-columns: 15.5rem minmax(0, 1fr);
     background: var(--hc-surface-tray);
-    transition: grid-template-columns 180ms ease;
+    transition: grid-template-columns var(--motion-base) var(--hc-motion-ease);
   }
 
   /* Pages use up to 80rem beside the sidebar, framed in a crisp 4px inset
@@ -2930,7 +2927,6 @@ a.post-amount:hover {
     background: var(--hc-surface-page);
     border: var(--divider);
     border-radius: var(--hc-radius-shell);
-    box-shadow: 0 1px 2px rgb(18 18 17 / 0.03);
   }
 
   .site-main-inner {
@@ -2985,39 +2981,47 @@ a.post-amount:hover {
   text-decoration: none;
 }
 
-.sidebar-toggle-btn {
+/* The toggle's tooltip wrapper holds its place: stuck to the rail's foot. */
+.sidebar-toggle-tip {
   position: sticky;
   inset-block-end: 1.5rem; /* clears the 22px bottom-left shell radius */
-  display: inline-flex;
   flex: none;
+  margin-block-end: var(--space-6);
+  margin-inline-start: calc(
+    -1 *
+    var(--space-4) +
+    1px
+  ); /* welds flush over .site-main's 1px left border */
+  pointer-events: auto;
+}
+
+.sidebar-toggle-btn {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   inline-size: 1rem;
   block-size: 1.75rem;
-  margin-block-end: 1.5rem;
-  margin-inline-start: calc(-1rem + 1px); /* welds flush over .site-main's 1px left border */
   padding: 0;
-  border: 1px solid var(--hc-line-hairline);
+  border: var(--divider);
   border-inline-end: 0;
-  border-radius: 0.5rem 0 0 0.5rem;
+  border-radius: var(--hc-radius-tag) 0 0 var(--hc-radius-tag);
   background: var(--hc-surface-page);
   color: var(--hc-text-muted);
-  pointer-events: auto;
   cursor: pointer;
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease,
-    color 120ms ease;
+    background-color var(--motion-fast) var(--hc-motion-ease),
+    border-color var(--motion-fast) var(--hc-motion-ease),
+    color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .sidebar-toggle-btn:hover {
   border-color: var(--hc-line-strong);
-  background: var(--hc-surface-panel);
+  background: var(--fill-hover);
   color: var(--hc-text-ink);
 }
 
 .sidebar-toggle-btn:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 2px;
 }
 
@@ -3049,15 +3053,15 @@ a.post-amount:hover {
   font: inherit;
   text-align: start;
   cursor: pointer;
-  transition: background-color 120ms ease;
+  transition: background-color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .sidebar-account:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .sidebar-account:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 2px;
 }
 
@@ -3073,7 +3077,7 @@ a.post-amount:hover {
 
 .sidebar-sign-in:hover {
   border-color: var(--hc-line-strong);
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .sidebar-sign-in-avatar {
@@ -3081,13 +3085,13 @@ a.post-amount:hover {
   align-items: center;
   justify-content: center;
   flex: none;
-  border: 1px solid var(--hc-line-hairline);
+  border: var(--divider);
   border-radius: var(--hc-radius-pill);
   background: var(--hc-surface-tint);
   color: var(--hc-text-ink);
   transition:
-    border-color 120ms ease,
-    color 120ms ease;
+    border-color var(--motion-fast) var(--hc-motion-ease),
+    color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .sidebar-sign-in:hover .sidebar-sign-in-avatar {
@@ -3129,7 +3133,7 @@ a.post-amount:hover {
 .sidebar-search-kbd {
   display: block;
   padding: var(--space-0-5) var(--space-2);
-  border: 1px solid var(--hc-line-hairline);
+  border: var(--divider);
   border-radius: var(--space-1);
   font-family: inherit;
   font-size: var(--hc-type-label);
@@ -3151,7 +3155,7 @@ a.post-amount:hover {
   color: var(--hc-text-muted);
   font-size: var(--hc-type-label);
   font-weight: var(--hc-weight-medium);
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
@@ -3223,7 +3227,7 @@ a.post-amount:hover {
   min-block-size: 2.125rem;
   padding-inline: var(--space-3);
   border: 0;
-  border-radius: 9999px;
+  border-radius: var(--hc-radius-chip);
   background: none;
   color: var(--hc-text-body);
   font: inherit;
@@ -3233,19 +3237,21 @@ a.post-amount:hover {
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color 160ms ease,
-    color 160ms ease,
-    box-shadow 160ms ease;
+    background-color var(--motion-fast) var(--hc-motion-ease),
+    color var(--motion-fast) var(--hc-motion-ease),
+    box-shadow var(--motion-fast) var(--hc-motion-ease);
 }
 
 a.sidebar-item:hover,
 button.sidebar-item:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
   color: var(--hc-text-ink);
 }
 
-/* The current page: a crisp white plate pill with subtle hairline ring. */
-.sidebar-item[aria-current="page"] {
+/* The current page, or the one a click is loading (LinkPending): a crisp
+   white plate pill with subtle hairline ring. */
+.sidebar-item[aria-current="page"],
+.sidebar-item:has(> .link-pending[data-pending]) {
   background: var(--hc-surface-panel);
   color: var(--hc-text-ink);
   font-weight: var(--hc-weight-medium);
@@ -3259,34 +3265,13 @@ button.sidebar-item:hover {
   cursor: default;
 }
 
-/* Unclaimed-items notification dot with count on Workspace → Badges. */
-.nav-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-inline-size: 1.125rem; /* aligns with the 18px sidebar icon */
-  block-size: 1.125rem;
-  padding-inline: var(--space-1);
-  border-radius: var(--hc-radius-pill);
-  background: var(--hc-status-danger-text);
-  color: var(--hc-text-on-fill);
-  font-size: var(--hc-type-micro);
-  font-weight: var(--hc-weight-strong);
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-.sidebar-item .nav-badge {
-  margin-inline-start: auto;
-}
-
 .sidebar-foot {
   padding-block-start: var(--space-2);
   border-block-start: var(--divider);
 }
 
 :where(.sidebar-item, .sidebar-account, .sidebar-brand):focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 2px;
 }
 
@@ -3329,7 +3314,7 @@ button.sidebar-item:hover {
   }
 
   html[data-sidebar-collapsed="true"] .sidebar-brand:hover {
-    background: var(--hc-fill-subtle);
+    background: var(--fill-hover);
   }
 
   html[data-sidebar-collapsed="true"] .sidebar-wordmark-full,
@@ -3350,7 +3335,7 @@ button.sidebar-item:hover {
      welded into the grey sidebar tray so it clears the Help icon cleanly. */
   html[data-sidebar-collapsed="true"] .sidebar-toggle-btn {
     margin-inline-start: 0;
-    border: 1px solid var(--hc-line-hairline);
+    border: var(--divider);
     border-inline-start: 0;
     border-radius: 0 var(--hc-radius-control) var(--hc-radius-control) 0;
     background: var(--hc-surface-tray);
@@ -3358,7 +3343,7 @@ button.sidebar-item:hover {
 
   html[data-sidebar-collapsed="true"] .sidebar-toggle-btn:hover {
     border-color: var(--hc-line-strong);
-    background: var(--hc-surface-tint);
+    background: var(--fill-hover);
     color: var(--hc-text-ink);
   }
 
@@ -3449,8 +3434,8 @@ button.sidebar-item:hover {
     visibility: hidden;
     pointer-events: none;
     transition:
-      opacity 100ms ease,
-      transform 100ms ease;
+      opacity var(--motion-fast) var(--hc-motion-ease),
+      transform var(--motion-fast) var(--hc-motion-ease);
   }
 
   html[data-sidebar-collapsed="true"]
@@ -3511,7 +3496,7 @@ button.sidebar-item:hover {
   padding: var(--space-0-5);
   border-radius: var(--hc-radius-tag);
   color: var(--hc-text-muted);
-  transition: color 120ms ease;
+  transition: color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .profile-link-icon:hover,
@@ -3558,7 +3543,7 @@ button.sidebar-item:hover {
 }
 
 .list-row:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .list-row-text,
@@ -3604,7 +3589,7 @@ a.list-item-title:hover,
 a.list-item-main:hover .list-item-title,
 a.explore-account-link:hover .list-item-title {
   text-decoration: underline;
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .list-item-meta {
@@ -3652,7 +3637,7 @@ a.explore-account-link:hover .list-item-title {
   inline-size: 2.75rem;
   block-size: 2.75rem;
   overflow: hidden;
-  border: 1px solid var(--hc-line-hairline);
+  border: var(--divider);
   border-radius: var(--hc-radius-control);
   background: var(--hc-surface-panel);
   color: var(--hc-text-muted);
@@ -3757,7 +3742,7 @@ a.explore-account-link:hover .list-item-title {
 }
 
 .ledger tbody tr:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .ledger .ledger-amount {
@@ -3982,7 +3967,7 @@ a.explore-account-link:hover .list-item-title {
 
 .rich-text a {
   color: var(--hc-text-ink);
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .rich-text-embed a {
@@ -4051,7 +4036,7 @@ a.explore-account-link:hover .list-item-title {
   align-items: center;
   gap: var(--space-1);
   color: var(--hc-text-ink);
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 /* A record's pictures: small thumbnails in a grid, each opening the full
@@ -4085,7 +4070,7 @@ a.explore-account-link:hover .list-item-title {
   inline-size: 100%;
   block-size: 100%;
   object-fit: cover;
-  transition: opacity 150ms ease;
+  transition: opacity var(--motion-fast) var(--hc-motion-ease);
 }
 
 .context-pictures :where(.context-picture:hover) img {
@@ -4134,7 +4119,7 @@ a.explore-account-link:hover .list-item-title {
 
 .picture-trigger:focus-visible,
 .context-picture:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 2px;
 }
 
@@ -4155,9 +4140,9 @@ a.explore-account-link:hover .list-item-title {
   color: var(--hc-text-ink);
   opacity: 0;
   transition:
-    opacity 180ms var(--hc-motion-ease),
-    overlay 180ms allow-discrete,
-    display 180ms allow-discrete;
+    opacity var(--motion-base) var(--hc-motion-ease),
+    overlay var(--motion-base) allow-discrete,
+    display var(--motion-base) allow-discrete;
 }
 
 .picture-viewer[open] {
@@ -4215,11 +4200,11 @@ html:has(.picture-viewer[open]) {
 }
 
 .picture-original:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .picture-original:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
 }
 
 .picture-track {
@@ -4328,7 +4313,7 @@ html:has(.picture-viewer[open]) {
   color: var(--hc-text-ink);
   font-size: var(--hc-type-body-sm);
   text-decoration: underline;
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
   cursor: pointer;
   list-style: none;
 }
@@ -4390,7 +4375,7 @@ html:has(.picture-viewer[open]) {
 
 a.attachment-title:hover {
   text-decoration: underline;
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .attachment-meta {
@@ -4428,7 +4413,7 @@ a.attachment-title:hover {
   gap: var(--space-2);
   block-size: 2rem;
   padding-inline: var(--space-1) var(--space-3);
-  border: 1px solid var(--hc-line-hairline);
+  border: var(--divider);
   border-radius: var(--hc-radius-chip);
   background: var(--hc-surface-panel);
   color: var(--hc-text-ink);
@@ -4436,13 +4421,13 @@ a.attachment-title:hover {
   font-weight: var(--hc-weight-medium);
   text-decoration: none;
   transition:
-    background-color 150ms ease,
-    border-color 150ms ease;
+    background-color var(--motion-fast) var(--hc-motion-ease),
+    border-color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .also-on-link:hover {
-  border-color: var(--hc-text-muted);
-  background: var(--hc-fill-subtle);
+  border-color: var(--hc-line-strong);
+  background: var(--fill-hover);
 }
 
 /* Each app's own icon, as an app tile: rounded, with a hairline so a light
@@ -4451,7 +4436,7 @@ a.attachment-title:hover {
   flex: none;
   inline-size: 1.5rem;
   block-size: 1.5rem;
-  padding: 2px;
+  padding: var(--space-0-5);
   border-radius: calc(var(--hc-radius-control) - 2px);
   background: var(--hc-text-on-media);
   outline: 1px solid var(--hc-line-hairline);
@@ -4466,7 +4451,7 @@ a.attachment-title:hover {
 
 .also-on-arrow {
   color: var(--hc-text-muted);
-  transition: translate 150ms ease;
+  transition: translate var(--motion-fast) var(--hc-motion-ease);
 }
 
 .also-on-link:hover .also-on-arrow {
@@ -4508,16 +4493,17 @@ a.attachment-title:hover {
 .project-followers-trigger:hover {
   color: var(--hc-text-ink);
   text-decoration: underline;
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .project-followers-trigger:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 2px;
   border-radius: var(--hc-radius-control);
 }
 
-.project-byline {
+/* "By …" and "Issued by …": the label centred on the author link's avatar. */
+.byline {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -4638,7 +4624,7 @@ a.badge-title {
 
 a.badge-title:hover {
   text-decoration: underline;
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .badge-title {
@@ -4742,7 +4728,7 @@ a.badge-title:hover {
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--hc-line-hairline);
+  border: var(--divider);
   border-radius: var(--hc-radius-control);
   background: var(--hc-surface-panel);
   color: var(--hc-text-ink);
@@ -4754,7 +4740,7 @@ a.badge-title:hover {
 
 .badge-reaction-trigger:hover {
   border-color: var(--hc-line-strong);
-  background: var(--hc-surface-tray);
+  background: var(--fill-hover);
 }
 
 .badge-reaction-trigger:focus-visible {
@@ -4775,7 +4761,7 @@ a.badge-title:hover {
 
 .badge-reaction-count {
   color: var(--hc-text-muted);
-  font-family: var(--hc-font-mono);
+  font-family: var(--hc-font-body);
   font-size: var(--hc-type-label);
   font-variant-numeric: tabular-nums;
 }
@@ -4787,7 +4773,7 @@ a.badge-title:hover {
 .badge-reaction-chevron {
   flex: none;
   color: var(--hc-text-muted);
-  transition: transform 0.14s ease;
+  transition: transform var(--motion-fast) var(--hc-motion-ease);
 }
 
 .badge-reaction-trigger[data-open] .badge-reaction-chevron {
@@ -4796,7 +4782,7 @@ a.badge-title:hover {
 }
 
 .badge-reaction-panel {
-  border: 1px solid var(--hc-line-hairline);
+  border: var(--divider);
   border-radius: var(--hc-radius-card);
   background: var(--hc-surface-page);
   padding: var(--space-2) var(--space-3);
@@ -4831,12 +4817,13 @@ a.badge-title:hover {
 
 .badge-reaction-record:hover {
   text-decoration: underline;
-  text-underline-offset: 0.16em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .badge-reaction-meta {
   color: var(--hc-text-muted);
-  font-family: var(--hc-font-mono);
+  font-family: var(--hc-font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--hc-type-label);
 }
 
@@ -4963,7 +4950,7 @@ a.badge-title:hover {
 }
 
 .record-row-linked:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .record-row-link {
@@ -5066,13 +5053,9 @@ a.badge-title:hover {
   gap: var(--space-3);
 }
 
-.work-role-option {
-  gap: var(--space-1);
-}
-
 .work-role-chip-count {
   color: var(--hc-text-muted);
-  font-family: var(--hc-font-mono);
+  font-family: var(--hc-font-body);
   font-size: var(--hc-type-micro);
   font-variant-numeric: tabular-nums;
   font-weight: var(--hc-weight-body);
@@ -5128,9 +5111,9 @@ a.badge-title:hover {
   background: var(--hc-surface-panel);
   box-shadow: var(--hc-shadow-card);
   transition:
-    border-color 140ms ease,
-    box-shadow 180ms ease,
-    background-color 120ms ease;
+    border-color var(--motion-fast) var(--hc-motion-ease),
+    box-shadow var(--motion-base) var(--hc-motion-ease),
+    background-color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .work-gallery-card:hover {
@@ -5150,7 +5133,7 @@ a.badge-title:hover {
 }
 
 .work-gallery-link:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: -2px;
 }
 
@@ -5194,62 +5177,63 @@ a.badge-title:hover {
   justify-content: flex-end;
   padding: var(--space-4) var(--space-5);
   overflow: hidden;
-  background:
+  background: var(--cover-paper);
+  --cover-paper:
     radial-gradient(circle at 82% 22%, rgb(165 146 116 / 0.2), transparent 58%),
     linear-gradient(145deg, #f7f5f0 0%, #eae5dc 100%);
   color: var(--hc-text-ink);
 }
 
 .project-cover-plate[data-palette="1"] {
-  background:
+  --cover-paper:
     radial-gradient(circle at 82% 22%, rgb(92 134 102 / 0.18), transparent 58%),
     linear-gradient(145deg, #f3f6f2 0%, #e3eae2 100%);
 }
 
 .project-cover-plate[data-palette="2"] {
-  background:
+  --cover-paper:
     radial-gradient(circle at 82% 22%, rgb(92 118 152 / 0.18), transparent 58%),
     linear-gradient(145deg, #f2f4f7 0%, #e1e6ee 100%);
 }
 
 .project-cover-plate[data-palette="3"] {
-  background:
+  --cover-paper:
     radial-gradient(circle at 82% 22%, rgb(176 122 86 / 0.18), transparent 58%),
     linear-gradient(145deg, #f7f2ec 0%, #ebe1d6 100%);
 }
 
 .project-cover-plate[data-palette="4"] {
-  background:
+  --cover-paper:
     radial-gradient(circle at 82% 22%, rgb(150 104 122 / 0.17), transparent 58%),
     linear-gradient(145deg, #f6f2f4 0%, #e9e1e5 100%);
 }
 
 [data-hc-mode="dark"] .project-cover-plate {
-  background:
+  --cover-paper:
     radial-gradient(circle at 82% 22%, rgb(210 192 160 / 0.14), transparent 58%),
     linear-gradient(145deg, #26252a 0%, #1b1a1f 100%);
 }
 
 [data-hc-mode="dark"] .project-cover-plate[data-palette="1"] {
-  background:
+  --cover-paper:
     radial-gradient(circle at 82% 22%, rgb(134 184 146 / 0.15), transparent 58%),
     linear-gradient(145deg, #212824 0%, #181d1a 100%);
 }
 
 [data-hc-mode="dark"] .project-cover-plate[data-palette="2"] {
-  background:
+  --cover-paper:
     radial-gradient(circle at 82% 22%, rgb(136 168 206 / 0.15), transparent 58%),
     linear-gradient(145deg, #21252d 0%, #181b21 100%);
 }
 
 [data-hc-mode="dark"] .project-cover-plate[data-palette="3"] {
-  background:
+  --cover-paper:
     radial-gradient(circle at 82% 22%, rgb(214 156 118 / 0.15), transparent 58%),
     linear-gradient(145deg, #2a2420 0%, #1e1a18 100%);
 }
 
 [data-hc-mode="dark"] .project-cover-plate[data-palette="4"] {
-  background:
+  --cover-paper:
     radial-gradient(circle at 82% 22%, rgb(198 148 168 / 0.14), transparent 58%),
     linear-gradient(145deg, #282226 0%, #1d191c 100%);
 }
@@ -5276,10 +5260,10 @@ a.badge-title:hover {
   position: relative;
   z-index: 1;
   font-family: var(--hc-font-display);
-  font-size: 3.25rem;
+  font-size: var(--type-monogram);
   line-height: 1;
   font-weight: var(--hc-weight-body);
-  letter-spacing: -0.04em;
+  letter-spacing: var(--tracking-tight);
   color: var(--hc-text-ink);
   opacity: 0.22;
 }
@@ -5290,7 +5274,7 @@ a.badge-title:hover {
   margin-block-start: var(--space-1);
   font-family: var(--hc-font-body);
   font-size: var(--hc-type-micro);
-  letter-spacing: 0.14em;
+  letter-spacing: var(--hc-tracking-tag);
   text-transform: uppercase;
   color: var(--hc-text-muted);
 }
@@ -5353,8 +5337,34 @@ a.badge-title:hover {
   box-shadow: var(--hc-shadow-card);
 }
 
+/* Tables never scroll sideways: as their box narrows they drop columns,
+   first the place and the date, then all but the item and its action. */
 .work-table-scroll {
-  overflow-x: auto;
+  container: work-table / inline-size;
+}
+
+@container work-table (inline-size < 56rem) {
+  .work-table :is(.work-table-col-location, .work-table-cell-location),
+  .work-table :is(.work-table-col-period, .work-table-cell-period) {
+    display: none;
+  }
+}
+
+@container work-table (inline-size < 36rem) {
+  .work-table
+    :is(th, td):not(
+      :first-child,
+      .work-table-col-action,
+      .work-table-cell-action,
+      .work-table-col-chevron,
+      .work-table-cell-chevron
+    ) {
+    display: none;
+  }
+
+  .work-table .work-table-cell-project {
+    min-inline-size: 0;
+  }
 }
 
 .work-table {
@@ -5384,17 +5394,18 @@ a.badge-title:hover {
   border: 0;
   background: transparent;
   color: var(--hc-text-muted);
-  font-family: var(--hc-font-mono);
+  font-family: var(--hc-font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--hc-type-micro);
   line-height: var(--hc-type-micro-lh);
   font-weight: var(--hc-weight-medium);
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
 .work-table-sort {
   cursor: pointer;
-  transition: color 120ms ease;
+  transition: color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .work-table-sort-end,
@@ -5425,7 +5436,7 @@ a.badge-title:hover {
 }
 
 .work-table-sort:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: -2px;
 }
 
@@ -5441,7 +5452,7 @@ a.badge-title:hover {
 
 .work-table-row {
   border-block-start: var(--divider);
-  transition: background-color 120ms ease;
+  transition: background-color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .work-table tbody tr:first-child {
@@ -5449,7 +5460,7 @@ a.badge-title:hover {
 }
 
 .work-table-row:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .work-table .work-table-row td {
@@ -5482,11 +5493,11 @@ a.badge-title:hover {
 
 .work-table-project-link:hover .work-table-title {
   text-decoration: underline;
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .work-table-project-link:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 2px;
   border-radius: var(--hc-radius-control);
 }
@@ -5533,9 +5544,9 @@ a.badge-title:hover {
 
 .work-table-cell-period {
   color: var(--hc-text-muted);
-  font-family: var(--hc-font-mono);
+  font-family: var(--hc-font-body);
   font-size: var(--hc-type-micro);
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
   font-variant-numeric: tabular-nums;
 }
@@ -5583,11 +5594,11 @@ a.badge-title:hover {
 
 .work-table-list-link:hover .work-table-title {
   text-decoration: underline;
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .work-table-list-link:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 2px;
   border-radius: var(--hc-radius-control);
 }
@@ -5612,8 +5623,8 @@ a.badge-title:hover {
   font-weight: var(--hc-weight-medium);
   text-decoration: none;
   transition:
-    border-color 140ms ease,
-    background-color 140ms ease;
+    border-color var(--motion-fast) var(--hc-motion-ease),
+    background-color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .work-table-list-pill-label {
@@ -5624,13 +5635,13 @@ a.badge-title:hover {
 
 .work-table-list-pill:hover {
   border-color: var(--hc-line-strong);
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
   text-decoration: underline;
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .work-table-list-pill:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 2px;
 }
 
@@ -5648,16 +5659,17 @@ a.badge-title:hover {
 .badge-response-state {
   display: inline-flex;
   align-items: center;
-  gap: 0.3125rem;
-  padding: 0.25rem 0.625rem;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
   border-radius: var(--hc-radius-pill);
   background: var(--hc-surface-tint);
   color: var(--hc-text-muted);
-  font-family: var(--hc-font-mono);
+  font-family: var(--hc-font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--hc-type-micro);
   line-height: var(--hc-type-micro-lh);
   font-weight: var(--hc-weight-medium);
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -5782,11 +5794,12 @@ a.badge-title:hover {
   border-radius: var(--hc-radius-chip);
   background: var(--hc-surface-tint);
   color: var(--hc-text-muted);
-  font-family: var(--hc-font-mono);
+  font-family: var(--hc-font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--hc-type-micro);
   line-height: var(--hc-type-micro-lh);
   font-weight: var(--hc-weight-medium);
-  letter-spacing: 0.01em;
+  letter-spacing: normal;
 }
 
 /* Floating owner badge over project cover photos: high-contrast frosted tag
@@ -5822,7 +5835,7 @@ a.badge-title:hover {
 
 .work-table-owner-link:hover .work-owner-pill-label {
   text-decoration: underline;
-  text-underline-offset: 0.16em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 /* Map view (MapLibre + OpenFreeMap + Esri Satellite) */
@@ -5884,8 +5897,8 @@ a.badge-title:hover {
   color: var(--hc-text-muted);
   cursor: pointer;
   transition:
-    background-color 120ms ease,
-    color 120ms ease;
+    background-color var(--motion-fast) var(--hc-motion-ease),
+    color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .projects-map-control-btn + .projects-map-control-btn {
@@ -5893,12 +5906,12 @@ a.badge-title:hover {
 }
 
 .projects-map-control-btn:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
   color: var(--hc-text-ink);
 }
 
 .projects-map-control-btn:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: -2px;
 }
 
@@ -5942,7 +5955,7 @@ a.badge-title:hover {
 .map-attribution-text a:hover {
   color: var(--hc-text-ink);
   text-decoration: underline;
-  text-underline-offset: 0.16em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .map-attribution[data-open] .map-attribution-btn {
@@ -6007,7 +6020,7 @@ a.badge-title:hover {
   font-weight: var(--hc-weight-strong);
   box-shadow: var(--hc-shadow-md);
   cursor: pointer;
-  transition: transform 120ms ease;
+  transition: transform var(--motion-fast) var(--hc-motion-ease);
 }
 
 .projects-map-pin:hover,
@@ -6018,7 +6031,7 @@ a.badge-title:hover {
 }
 
 .projects-map-pin:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 2px;
 }
 
@@ -6079,7 +6092,7 @@ a.badge-title:hover {
 }
 
 .projects-map-preview-close:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
   color: var(--hc-text-ink);
 }
 
@@ -6136,7 +6149,7 @@ a.badge-title:hover {
 
 .projects-map-preview-title a:hover {
   text-decoration: underline;
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .projects-map-preview-foot {
@@ -6210,23 +6223,16 @@ a.badge-title:hover {
   display: none;
 }
 
-.profile-tab:has(> .link-pending[data-pending]) {
-  border-block-end-color: var(--hc-text-ink);
-  color: var(--hc-text-ink);
-  font-weight: var(--hc-weight-strong);
+/* Any other link (a card, a row, a figure) dims while its page loads. */
+a:has(> .link-pending[data-look="dim"][data-pending]) {
+  opacity: 0.6;
+  cursor: progress;
 }
 
 .profile-tabs:has(.link-pending[data-pending]) .profile-tab[aria-current="page"] {
   border-block-end-color: transparent;
   color: var(--hc-text-muted);
   font-weight: inherit;
-}
-
-.segmented-link:has(> .link-pending[data-pending]) {
-  border-color: var(--hc-line-strong);
-  background: var(--hc-surface-panel);
-  color: var(--hc-text-ink);
-  font-weight: var(--hc-weight-strong);
 }
 
 .segmented-links:has(.link-pending[data-pending]) .segmented-link[aria-current="page"] {
@@ -6236,14 +6242,11 @@ a.badge-title:hover {
   font-weight: var(--hc-weight-body);
 }
 
-.sidebar-item:has(> .link-pending[data-pending]) {
-  background: var(--hc-fill-subtle);
-  font-weight: var(--hc-weight-strong);
-}
-
 .app-sidebar:has(.link-pending[data-pending]) .sidebar-item[aria-current="page"] {
   background: none;
+  color: var(--hc-text-body);
   font-weight: inherit;
+  box-shadow: none;
 }
 
 /* Workspace overview: section head, consolidated stats panel, personal trail,
@@ -6415,7 +6418,7 @@ a.badge-title:hover {
   padding: var(--space-4) var(--space-5) var(--space-5);
   color: inherit;
   text-decoration: none;
-  transition: background-color 140ms ease;
+  transition: background-color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .overview-dossier-link::after {
@@ -6427,16 +6430,16 @@ a.badge-title:hover {
   font-size: var(--hc-type-micro);
   opacity: 0.4;
   transition:
-    opacity 140ms ease,
-    transform 140ms ease;
+    opacity var(--motion-fast) var(--hc-motion-ease),
+    transform var(--motion-fast) var(--hc-motion-ease);
 }
 
-.overview-dossier-link:hover,
+a.overview-dossier-link:hover,
 .overview-dossier-link:focus-visible {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
-.overview-dossier-link:hover::after,
+a.overview-dossier-link:hover::after,
 .overview-dossier-link:focus-visible::after {
   opacity: 0.9;
   transform: translate(1px, -1px);
@@ -6452,11 +6455,24 @@ a.badge-title:hover {
   font-variant-numeric: tabular-nums;
 }
 
+/* Where a number will be: its line's height, about two digits wide. */
+.overview-dossier-value-skeleton {
+  inline-size: 2.5em;
+  block-size: calc(var(--hc-type-display-2) * var(--hc-type-display-2-lh));
+  font-size: var(--hc-type-display-2);
+  border-radius: var(--hc-radius-tag);
+}
+
+/* A cell while loading is not a link: no arrow, no hover. */
+.overview-dossier-link[data-loading]::after {
+  content: none;
+}
+
 .overview-dossier-label {
   color: var(--hc-text-muted);
   font-size: var(--hc-type-body-sm);
   line-height: var(--hc-type-body-sm-lh);
-  transition: color 120ms ease;
+  transition: color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .overview-dossier-item[data-zero="true"] .overview-dossier-value {
@@ -6468,7 +6484,7 @@ a.badge-title:hover {
   opacity: 0.72;
 }
 
-.overview-dossier-link:hover .overview-dossier-label {
+a.overview-dossier-link:hover .overview-dossier-label {
   color: var(--hc-text-ink);
 }
 
@@ -6541,7 +6557,7 @@ a.badge-title:hover {
 
 .workspace-group-card-identity:hover .workspace-group-card-name {
   text-decoration: underline;
-  text-underline-offset: 0.16em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .workspace-group-card-handle {
@@ -6587,13 +6603,13 @@ a.badge-title:hover {
   line-height: var(--hc-type-body-sm-lh);
   cursor: pointer;
   transition:
-    background-color 120ms ease,
-    color 120ms ease;
+    background-color var(--motion-fast) var(--hc-motion-ease),
+    color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .workspace-group-card-toggle:hover,
 .workspace-group-card-toggle[aria-expanded="true"] {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
   color: var(--hc-text-ink);
 }
 
@@ -6603,7 +6619,7 @@ a.badge-title:hover {
 }
 
 .workspace-group-card-chevron {
-  transition: transform 150ms ease;
+  transition: transform var(--motion-fast) var(--hc-motion-ease);
 }
 
 .workspace-group-card-chevron[data-open] {
@@ -6626,7 +6642,7 @@ a.badge-title:hover {
 .workspace-group-card-link:hover {
   color: var(--hc-text-ink);
   text-decoration: underline;
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .workspace-group-members {
@@ -6679,7 +6695,7 @@ a.badge-title:hover {
 
 .workspace-group-member-link:hover .workspace-group-member-name {
   text-decoration: underline;
-  text-underline-offset: 0.16em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .workspace-group-member-handle {
@@ -6710,7 +6726,7 @@ a.badge-title:hover {
   flex: none;
   inline-size: 2rem;
   block-size: 2rem;
-  margin-block-start: 0.1rem;
+  margin-block-start: var(--space-0-5);
   border-radius: var(--hc-radius-pill);
   background: var(--hc-fill-subtle);
   color: var(--hc-text-muted);
@@ -6718,7 +6734,7 @@ a.badge-title:hover {
 
 .trail-icon-image {
   overflow: hidden;
-  border: 1px solid var(--hc-line-hairline);
+  border: var(--divider);
   background: var(--hc-surface-tint);
 }
 
@@ -6761,7 +6777,7 @@ a.badge-title:hover {
   color: var(--hc-text-ink);
   font-weight: var(--hc-weight-strong);
   text-decoration: none;
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .trail-actor:hover,
@@ -6778,7 +6794,7 @@ a.badge-title:hover {
 .trail-date {
   flex: none;
   color: var(--hc-text-muted);
-  font-size: var(--hc-type-caption);
+  font-size: var(--hc-type-micro);
   line-height: var(--hc-type-body-sm-lh);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -6875,7 +6891,7 @@ a.badge-title:hover {
 }
 
 .explore-featured-link:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: -2px;
 }
 
@@ -6898,11 +6914,11 @@ a.badge-title:hover {
   block-size: 100%;
   object-fit: cover;
   object-position: 50% 25%;
-  transition: transform 280ms var(--hc-motion-ease);
+  transition: transform var(--motion-base) var(--hc-motion-ease);
 }
 
 .explore-featured-link:hover .explore-featured-img {
-  transform: scale(1.03);
+  transform: var(--hover-zoom);
 }
 
 .explore-featured-scrim {
@@ -6913,12 +6929,7 @@ a.badge-title:hover {
   justify-content: space-between;
   align-items: flex-start;
   padding: var(--space-3) var(--space-4) var(--space-4);
-  background: linear-gradient(
-    180deg,
-    rgb(12 15 14 / 0.08) 0%,
-    rgb(12 15 14 / 0.24) 44%,
-    rgb(10 13 12 / 0.88) 100%
-  );
+  background: var(--scrim-fade);
 }
 
 .explore-featured-owner {
@@ -6931,11 +6942,12 @@ a.badge-title:hover {
   border-radius: var(--hc-radius-chip);
   background: color-mix(in srgb, var(--hc-surface-panel) 94%, transparent);
   color: var(--hc-text-ink);
-  font-family: var(--hc-font-mono);
+  font-family: var(--hc-font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--hc-type-micro);
   line-height: var(--hc-type-micro-lh);
   font-weight: var(--hc-weight-strong);
-  letter-spacing: 0.05em;
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
@@ -6955,18 +6967,19 @@ a.badge-title:hover {
   -webkit-line-clamp: 2;
   line-clamp: 2;
   color: var(--hc-text-on-media);
-  text-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+  text-shadow: var(--shadow-text-media);
 }
 
 .explore-featured-meta {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: rgb(255 255 255 / 0.84);
-  font-family: var(--hc-font-mono);
+  color: var(--text-on-media-soft);
+  font-family: var(--hc-font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--hc-type-micro);
   line-height: var(--hc-type-micro-lh);
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
@@ -7036,23 +7049,6 @@ a.badge-title:hover {
   }
 }
 
-.card-gallery {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
-  gap: var(--space-8) var(--space-6);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.project-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-inline-size: 0;
-}
-
 .explore-account-link {
   display: flex;
   align-items: center;
@@ -7060,31 +7056,6 @@ a.badge-title:hover {
   min-inline-size: 0;
   color: inherit;
   text-decoration: none;
-}
-
-.project-card-image {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  aspect-ratio: 1;
-  overflow: hidden;
-  background: var(--hc-surface-tint);
-  color: var(--hc-text-muted);
-}
-
-.project-card-image > img {
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: cover;
-  object-position: center;
-}
-
-.project-card-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .explore-accounts-grid {
@@ -7101,8 +7072,8 @@ a.badge-title:hover {
   border-radius: var(--hc-radius-card);
   box-shadow: var(--hc-shadow-card);
   transition:
-    border-color 140ms ease,
-    box-shadow 180ms ease;
+    border-color var(--motion-fast) var(--hc-motion-ease),
+    box-shadow var(--motion-base) var(--hc-motion-ease);
 }
 
 .explore-account-card:hover {
@@ -7158,12 +7129,7 @@ a.badge-title:hover {
   --avatar-tint-fg: #a9d4cf;
 }
 
-.explore-account-card [class*="avatar-tint-"] {
-  background-color: var(--avatar-tint-bg);
-  color: var(--avatar-tint-fg);
-}
-
-/* New activity and New project (src/components/record-form.tsx and the
+/* The activity and project forms (src/components/record-form.tsx and the
    forms on it). Laid out like the record's page: the text on the left, the
    image and details on the right (from 52rem of workspace), one column below
    that, the details after the text. Then the action bar. */
@@ -7389,17 +7355,17 @@ a.badge-title:hover {
 .leaflet-editor {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--hc-line-hairline);
+  border: var(--divider);
   border-radius: var(--hc-radius-control);
   background: var(--hc-surface-page);
   transition:
-    border-color 160ms ease,
-    box-shadow 160ms ease;
+    border-color var(--motion-fast) var(--hc-motion-ease),
+    box-shadow var(--motion-fast) var(--hc-motion-ease);
 }
 
 .leaflet-editor:focus-within {
   border-color: var(--hc-focus-ring);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--hc-focus-ring) 16%, transparent);
+  box-shadow: var(--focus-halo);
 }
 
 .leaflet-editor--loading {
@@ -7413,7 +7379,7 @@ a.badge-title:hover {
   align-items: center;
   gap: var(--space-0-5);
   padding: var(--space-1-5) var(--space-2);
-  border-block-end: 1px solid var(--hc-line-hairline);
+  border-block-end: var(--divider);
   background: var(--hc-surface-tint);
   border-start-start-radius: calc(var(--hc-radius-control) - 1px);
   border-start-end-radius: calc(var(--hc-radius-control) - 1px);
@@ -7438,17 +7404,17 @@ a.badge-title:hover {
   color: var(--hc-text-body);
   cursor: pointer;
   transition:
-    background-color 140ms ease,
-    color 140ms ease;
+    background-color var(--motion-fast) var(--hc-motion-ease),
+    color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .leaflet-editor__btn:hover:not(:disabled) {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
   color: var(--hc-text-ink);
 }
 
 .leaflet-editor__btn:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 1px;
 }
 
@@ -7479,7 +7445,7 @@ a.badge-title:hover {
 }
 
 .leaflet-editor__surface > * + * {
-  margin-block-start: 0.65rem;
+  margin-block-start: var(--space-3);
 }
 
 .leaflet-editor__surface p {
@@ -7491,34 +7457,34 @@ a.badge-title:hover {
 .leaflet-editor__surface h3 {
   font-family: var(--hc-font-display);
   font-weight: var(--hc-weight-strong);
-  letter-spacing: -0.02em;
+  letter-spacing: var(--tracking-tight);
   line-height: 1.25;
   color: var(--hc-text-ink);
   margin: 0;
 }
 
 .leaflet-editor__surface h1 {
-  font-size: 1.45rem;
+  font-size: var(--hc-type-display-3);
 }
 
 .leaflet-editor__surface h2 {
-  font-size: 1.2rem;
+  font-size: var(--hc-type-heading);
 }
 
 .leaflet-editor__surface h3 {
-  font-size: 1.05rem;
+  font-size: var(--hc-type-body);
 }
 
 .leaflet-editor__surface > h1 {
-  margin-block-start: 1.35rem;
+  margin-block-start: var(--space-5);
 }
 
 .leaflet-editor__surface > h2 {
-  margin-block-start: 1.15rem;
+  margin-block-start: var(--space-5);
 }
 
 .leaflet-editor__surface > h3 {
-  margin-block-start: 0.95rem;
+  margin-block-start: var(--space-4);
 }
 
 .leaflet-editor__surface > :first-child {
@@ -7528,7 +7494,7 @@ a.badge-title:hover {
 .leaflet-editor__surface ul,
 .leaflet-editor__surface ol {
   margin: 0;
-  padding-inline-start: 1.4em;
+  padding-inline-start: var(--space-5);
 }
 
 .leaflet-editor__surface ul {
@@ -7540,13 +7506,13 @@ a.badge-title:hover {
 }
 
 .leaflet-editor__surface li + li {
-  margin-block-start: 0.25rem;
+  margin-block-start: var(--space-1);
 }
 
 .leaflet-editor__surface a {
   color: var(--hc-text-ink);
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .leaflet-editor__surface p.is-editor-empty:first-child::before {
@@ -7564,7 +7530,7 @@ a.badge-title:hover {
 .leaflet-editor__error {
   margin: 0;
   padding: var(--space-2) var(--space-4);
-  border-block-start: 1px solid var(--hc-line-hairline);
+  border-block-start: var(--divider);
   font-size: var(--hc-type-body-sm);
   color: var(--hc-status-danger-text);
 }
@@ -7602,7 +7568,7 @@ a.badge-title:hover {
 
 .leaflet-doc__image--selected img,
 .leaflet-doc__embed--selected {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 2px;
 }
 
@@ -7868,7 +7834,7 @@ a.badge-title:hover {
   color: inherit;
   text-decoration: underline;
   text-decoration-color: var(--hc-line-strong);
-  text-underline-offset: 3px;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .site-footer-foundation:hover {
@@ -7899,7 +7865,7 @@ a.badge-title:hover {
 .site-footer-link:focus-visible,
 .legal-link:focus-visible {
   border-radius: var(--hc-radius-control);
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 2px;
 }
 
@@ -7992,7 +7958,7 @@ a.badge-title:hover {
   color: var(--hc-text-ink);
   text-decoration: underline;
   text-decoration-color: var(--hc-line-strong);
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .legal-link:hover {
@@ -8015,7 +7981,7 @@ a.badge-title:hover {
   padding: var(--space-2) var(--space-4) var(--space-2) 0;
   text-align: left;
   vertical-align: top;
-  border-block-end: 1px solid var(--hc-line-hairline);
+  border-block-end: var(--divider);
   color: var(--hc-text-body);
 }
 
@@ -8087,11 +8053,11 @@ a.badge-title:hover {
   min-inline-size: 0;
 }
 
-/* Likes (src/components/like-button.tsx) in record headers and timeline posts. */
+/* Likes and reposts (src/components/reaction-button.tsx) in record headers and timeline posts. */
 .like-heart {
   transition:
-    transform 140ms ease,
-    color 140ms ease;
+    transform var(--motion-fast) var(--hc-motion-ease),
+    color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .like-heart--on {
@@ -8101,8 +8067,8 @@ a.badge-title:hover {
 
 .repost-icon {
   transition:
-    transform 140ms ease,
-    color 140ms ease;
+    transform var(--motion-fast) var(--hc-motion-ease),
+    color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .repost-icon--on {
@@ -8151,7 +8117,7 @@ a.badge-title:hover {
 
 .post-like-button:hover,
 .post-like-count:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
   color: var(--hc-text-ink);
 }
 
@@ -8162,87 +8128,8 @@ a.badge-title:hover {
 
 .post-like-button:focus-visible,
 .post-like-count:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 2px;
-}
-
-/* Instant hover/focus tooltips on compact icon-only post and header actions
-   (Comment, Repost, Like, Share) matching the sidebar rail and toolkit Button tooltips. */
-.post-like-button[data-tooltip],
-.post-like-count[data-tooltip],
-.header-icon-action[data-tooltip] {
-  position: relative;
-}
-
-.post-like-button[data-tooltip]::after,
-.post-like-count[data-tooltip]::after,
-.header-icon-action[data-tooltip]::after {
-  content: attr(data-tooltip);
-  position: absolute;
-  inset-inline-start: 50%;
-  inset-block-end: calc(100% + var(--space-1));
-  z-index: 30;
-  transform: translateX(-50%) translateY(2px);
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--hc-radius-control);
-  background: var(--hc-fill-solid);
-  color: var(--hc-text-on-fill);
-  font-family: var(--hc-font-body);
-  font-size: var(--hc-type-micro);
-  font-weight: var(--hc-weight-medium);
-  line-height: 1.3;
-  white-space: nowrap;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition:
-    opacity 100ms ease,
-    transform 100ms ease;
-}
-
-.post-share-button[data-tooltip]::after {
-  inset-inline-start: auto;
-  inset-inline-end: 0;
-  transform: translateY(2px);
-}
-
-.post-like-button[data-tooltip]:not([aria-expanded="true"]):hover::after,
-.post-like-button[data-tooltip]:not([aria-expanded="true"]):focus-visible::after,
-.header-icon-action[data-tooltip]:not([aria-expanded="true"]):hover::after,
-.header-icon-action[data-tooltip]:not([aria-expanded="true"]):focus-visible::after,
-.post-like-count[data-tooltip]:hover::after,
-.post-like-count[data-tooltip]:focus-visible::after {
-  opacity: 1;
-  visibility: visible;
-  transform: translateX(-50%) translateY(0);
-}
-
-.post-share-button[data-tooltip]:not([aria-expanded="true"]):hover::after,
-.post-share-button[data-tooltip]:not([aria-expanded="true"]):focus-visible::after {
-  transform: translateY(0);
-}
-
-.header-like-group {
-  display: inline-flex;
-  align-items: stretch;
-  gap: 0;
-}
-
-.header-like-group > button:hover,
-.header-like-group > button:focus-visible {
-  position: relative;
-  z-index: 1;
-}
-
-.header-like-group > button:has(+ button) {
-  border-start-end-radius: 0;
-  border-end-end-radius: 0;
-}
-
-.header-like-group > button + button {
-  margin-inline-start: -1px;
-  border-start-start-radius: 0;
-  border-end-start-radius: 0;
 }
 
 .header-like-toggle,
@@ -8271,7 +8158,7 @@ a.badge-title:hover {
 .error-view {
   display: flex;
   justify-content: center;
-  padding-block: clamp(var(--space-6), 8vh, 5rem);
+  padding-block: clamp(var(--space-6), 8vh, calc(var(--space-16) + var(--space-4)));
 }
 
 .error-view-card {
@@ -8390,8 +8277,8 @@ a.badge-title:hover {
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-6);
-  background: radial-gradient(ellipse 90% 140% at 88% 20%, #155e6b 0%, #0a2230 78%);
-  color: #f7fafa;
+  background: var(--surface-deep);
+  color: var(--hc-text-on-media);
   --accent-pine: #5eead4;
   --accent-terracotta: #f59e7a;
   --accent-ochre: #fbbf24;
@@ -8399,13 +8286,14 @@ a.badge-title:hover {
 }
 
 .sign-in-folio-eyebrow {
-  font-family: var(--hc-font-mono);
+  font-family: var(--hc-font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--hc-type-micro);
   line-height: var(--hc-type-micro-lh);
   font-weight: var(--hc-weight-medium);
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
-  color: rgb(255 255 255 / 0.84);
+  color: var(--text-on-media-soft);
 }
 
 .sign-in-folio-dots {
@@ -8454,7 +8342,7 @@ a.badge-title:hover {
   justify-content: center;
   inline-size: 1.5rem;
   block-size: 1.5rem;
-  padding: 2px;
+  padding: var(--space-0-5);
   border: var(--divider);
   border-radius: var(--hc-radius-control);
   background: var(--hc-text-on-media);
@@ -8477,7 +8365,7 @@ a.badge-title:hover {
 
 .sign-in-folio-steward svg {
   flex: none;
-  margin-block-start: 2px;
+  margin-block-start: var(--space-0-5);
 }
 
 /* FAQ page (/help, src/app/(site)/help/page.tsx). */
@@ -8540,7 +8428,7 @@ a.badge-title:hover {
 .faq-toc-link:hover {
   color: var(--hc-text-ink);
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .faq-sections {
@@ -8581,7 +8469,7 @@ a.badge-title:hover {
   line-height: var(--hc-type-body-lh);
   cursor: pointer;
   list-style: none;
-  transition: background-color 140ms var(--hc-motion-ease);
+  transition: background-color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .faq-question::-webkit-details-marker {
@@ -8589,18 +8477,18 @@ a.badge-title:hover {
 }
 
 .faq-question:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .faq-question:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: -2px;
 }
 
 .faq-chevron {
   flex: none;
   color: var(--hc-text-muted);
-  transition: transform 180ms var(--hc-motion-ease);
+  transition: transform var(--motion-base) var(--hc-motion-ease);
 }
 
 .faq-item[open] .faq-chevron {
@@ -8646,7 +8534,7 @@ a.badge-title:hover {
   font-size: var(--hc-type-body-sm);
   font-weight: var(--hc-weight-medium);
   text-decoration: underline;
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
   cursor: pointer;
 }
 
@@ -8666,12 +8554,6 @@ a.badge-title:hover {
   align-self: flex-start;
   flex-wrap: wrap;
   max-inline-size: 100%;
-}
-
-.feedback-kind-option {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
 }
 
 .feedback-context {
@@ -8714,7 +8596,7 @@ a.badge-title:hover {
 }
 
 .image-crop-stage:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 2px;
 }
 
@@ -8723,8 +8605,8 @@ a.badge-title:hover {
   overflow: hidden;
   border-radius: var(--hc-radius-tag);
   box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.85),
-    0 0 0 9999px rgb(18 18 17 / 0.48);
+    0 0 0 1px var(--line-on-media),
+    0 0 0 100vmax var(--scrim);
   background: var(--hc-surface-page);
 }
 
@@ -8742,8 +8624,8 @@ a.badge-title:hover {
   inset: 0;
   pointer-events: none;
   background-image:
-    linear-gradient(to right, rgb(255 255 255 / 0.35) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(255 255 255 / 0.35) 1px, transparent 1px);
+    linear-gradient(to right, var(--scrim-soft-light) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--scrim-soft-light) 1px, transparent 1px);
   background-size: 33.333% 33.333%;
   background-position: -0.5px -0.5px;
 }
@@ -8752,8 +8634,8 @@ a.badge-title:hover {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 1.5px dashed rgb(255 255 255 / 0.85);
-  box-shadow: 0 0 0 999px rgb(18 18 17 / 0.22);
+  border: 1.5px dashed var(--line-on-media);
+  box-shadow: 0 0 0 100vmax var(--scrim-soft);
   pointer-events: none;
 }
 
@@ -8784,7 +8666,7 @@ a.badge-title:hover {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  font-family: var(--hc-font-mono);
+  font-family: var(--hc-font-body);
   font-variant-numeric: tabular-nums;
 }
 
@@ -8811,13 +8693,13 @@ a.badge-title:hover {
   inline-size: 1.625rem;
   block-size: 1.625rem;
   padding: 0;
-  border: 1px solid var(--hc-line-strong);
+  border: var(--border-strong);
   border-radius: var(--hc-radius-chip);
   background: color-mix(in srgb, var(--hc-surface-panel) 94%, transparent);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   color: var(--hc-text-ink);
-  box-shadow: 0 2px 6px rgb(18 18 17 / 0.18);
+  box-shadow: var(--shadow-float);
   cursor: pointer;
 }
 
@@ -8827,7 +8709,7 @@ a.badge-title:hover {
 }
 
 .update-photo-crop:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 2px;
 }
 
@@ -8860,12 +8742,12 @@ a.badge-title:hover {
   border-radius: var(--hc-radius-control);
   color: inherit;
   text-decoration: none;
-  transition: background-color 120ms ease;
+  transition: background-color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .likes-dialog-link:hover,
 .likes-dialog-link:focus-visible {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
 }
 
 .likes-dialog-text {
@@ -8899,9 +8781,9 @@ a.badge-title:hover {
   color: var(--hc-text-muted);
   opacity: 0.45;
   transition:
-    opacity 120ms ease,
-    transform 120ms ease,
-    color 120ms ease;
+    opacity var(--motion-fast) var(--hc-motion-ease),
+    transform var(--motion-fast) var(--hc-motion-ease),
+    color var(--motion-fast) var(--hc-motion-ease);
 }
 
 .likes-dialog-link:hover .likes-dialog-chevron,
@@ -8998,13 +8880,13 @@ a.badge-title:hover {
   justify-content: center;
   inline-size: 1.625rem;
   block-size: 1.625rem;
-  border: 1px solid var(--hc-line-strong);
+  border: var(--border-strong);
   border-radius: var(--hc-radius-chip);
   background: color-mix(in srgb, var(--hc-surface-panel) 94%, transparent);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   color: var(--hc-text-ink);
-  box-shadow: 0 2px 6px rgb(18 18 17 / 0.18);
+  box-shadow: var(--shadow-float);
   cursor: pointer;
 }
 
@@ -9014,7 +8896,7 @@ a.badge-title:hover {
 }
 
 .update-photo-remove:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 2px;
 }
 
@@ -9124,12 +9006,12 @@ a.badge-title:hover {
 }
 
 .comment-delete-button:hover {
-  background: var(--hc-fill-subtle);
+  background: var(--fill-hover);
   color: var(--hc-status-danger-text);
 }
 
 .comment-delete-button:focus-visible {
-  outline: 2px solid var(--hc-focus-ring);
+  outline: var(--focus-outline);
   outline-offset: 2px;
 }
 
@@ -9197,7 +9079,7 @@ a.badge-title:hover {
   }
 
   .leaflet-editor__surface {
-    font-size: 1rem;
+    font-size: var(--type-field-touch);
   }
 
   .post-like-count,
@@ -9211,6 +9093,31 @@ a.badge-title:hover {
    docs/toolkit-gaps.md). Nowhere else may app CSS reach into a toolkit
    component. */
 
+/* Photo-less account avatars on Explore take a tint by account
+   (.avatar-tint-0 to -4 above; gap: an Avatar tint prop). */
+.explore-account-card [class*="avatar-tint-"] {
+  background-color: var(--avatar-tint-bg);
+  color: var(--avatar-tint-fg);
+}
+
+/* Record header actions joined into one bar (gap: ButtonGroup): every
+   button square, the bar's ends rounded. The buttons sit at different
+   depths (tooltip and menu wrappers), so the ends are named: the first
+   button of the first control, and the More button (.record-utility-end). */
+.record-utility-group :where(button) {
+  border-radius: 0;
+}
+
+[role="group"].record-utility-group > :first-child > :first-child :where(button) {
+  border-start-start-radius: var(--hc-radius-control);
+  border-end-start-radius: var(--hc-radius-control);
+}
+
+.record-utility-group button.record-utility-end {
+  border-start-end-radius: var(--hc-radius-control);
+  border-end-end-radius: var(--hc-radius-control);
+}
+
 /* Frosted overlay buttons on top of uploaded image previews so Crop / Remove
    stay legible over busy photos (gap: Button overlay/frosted variant). */
 .record-form-image-preview .record-form-image-actions button {
@@ -9219,7 +9126,7 @@ a.badge-title:hover {
   -webkit-backdrop-filter: blur(8px);
   border-color: var(--hc-line-strong);
   color: var(--hc-text-ink);
-  box-shadow: 0 2px 8px rgb(18 18 17 / 0.18);
+  box-shadow: var(--shadow-float);
 }
 
 .record-form-image-preview .record-form-image-actions button:hover:not(:disabled) {
@@ -9249,20 +9156,6 @@ a.badge-title:hover {
   accent-color: var(--hc-text-muted);
 }
 
-/* Joined hairline button-group radii on record header utility actions
-   (gap: ButtonGroup). */
-.record-utility-group > :not(:first-child),
-.record-utility-group > :not(:first-child) > button:first-child {
-  border-start-start-radius: 0;
-  border-end-start-radius: 0;
-}
-
-.record-utility-group > :not(:last-child),
-.record-utility-group > :not(:last-child) > button:last-child {
-  border-start-end-radius: 0;
-  border-end-end-radius: 0;
-}
-
 .record-utility-group button:hover,
 .record-utility-group button:focus-visible {
   position: relative;
@@ -9281,9 +9174,11 @@ a.badge-title:hover {
   }
 }
 
-/* Toolkit SegmentedControl bridge (gap: bordered track & framed active chip
-   matching the Unified Swiss Folio shadowless switcher). */
+/* Toolkit SegmentedControl bridge: a bordered track, a framed current
+   option, and option corners nested inside the track's, like the app's own
+   switchers (.segmented-links). */
 [role="radiogroup"]:has(> button[role="radio"]) {
+  flex-wrap: wrap;
   inline-size: fit-content;
   max-inline-size: 100%;
   gap: var(--space-0-5);
@@ -9292,7 +9187,11 @@ a.badge-title:hover {
 }
 
 [role="radiogroup"] > button[role="radio"] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   border: 1px solid transparent;
+  border-radius: var(--radius-nested);
   padding: var(--space-1) var(--space-3);
   font-weight: var(--hc-weight-body);
 }
@@ -9353,7 +9252,7 @@ a.badge-title:hover {
   color: var(--hc-text-ink);
   font-size: var(--hc-type-body-sm);
   text-decoration: underline;
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--link-underline-offset);
 }
 
 .expandable-fade > button[aria-expanded] > svg {
@@ -9366,7 +9265,7 @@ a.badge-title:hover {
 @media (pointer: coarse) {
   textarea,
   select {
-    font-size: 1rem;
+    font-size: var(--type-field-touch);
   }
 }
 

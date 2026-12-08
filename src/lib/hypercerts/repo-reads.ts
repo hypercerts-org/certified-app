@@ -6,12 +6,13 @@ import "server-only";
 import { Client, type LexMap, type l, lexToJson, XrpcResponseError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app, org } from "@hypercerts-org/lexicon";
+import { blobCid } from "@/lib/blob-image";
 import { canEdit } from "@/lib/cgs";
 import { getPdsUrl, safeFetch } from "@/lib/identity";
 import { asLinearDocument } from "@/lib/leaflet/guards";
 import type { LinearDocument } from "@/lib/leaflet/types";
 import { logError } from "@/lib/log";
-import { avatarUrl, blobCid, ENDORSEMENT_BADGE_TYPE, imageUrl, PLAIN_ENDORSEMENT } from "./views";
+import { avatarUrl, ENDORSEMENT_BADGE_TYPE, imageUrl, PLAIN_ENDORSEMENT } from "./views";
 
 const profile = app.certified.actor.profile;
 const organization = app.certified.actor.organization;
@@ -47,6 +48,22 @@ async function getRecordFrom(
   } catch (err) {
     if (err instanceof XrpcResponseError && err.error === "RecordNotFound") return null;
     throw err;
+  }
+}
+
+/**
+ * The badge an award in `repo` (by rkey) is for, read before deleting it so
+ * the badge's page can be refreshed. Null when the award or its badge is
+ * gone; a failed read is logged, and the delete goes ahead without it.
+ */
+export async function awardedBadgeUri(repo: ReadRepository, rkey: string): Promise<string | null> {
+  try {
+    const award = await repo.getRecord(app.certified.badge.award.$type, rkey);
+    const badge = (award?.value as { badge?: { uri?: unknown } } | undefined)?.badge;
+    return typeof badge?.uri === "string" ? badge.uri : null;
+  } catch (err) {
+    logError("[repo-reads] award read failed", err, { repo: repo.did, rkey });
+    return null;
   }
 }
 

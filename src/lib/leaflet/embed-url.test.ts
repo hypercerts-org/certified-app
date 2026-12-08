@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { isAllowedEmbedHost, normaliseEmbedUrl } from "./embed-url";
+
+const ID = "dQw4w9WgXcQ";
+const NOCOOKIE = `https://www.youtube-nocookie.com/embed/${ID}`;
+
+describe("normaliseEmbedUrl", () => {
+  it("turns YouTube watch, share, embed and Shorts links into privacy-enhanced embeds", () => {
+    for (const url of [
+      `https://www.youtube.com/watch?v=${ID}`,
+      `youtu.be/${ID}`,
+      `https://m.youtube.com/embed/${ID}`,
+    ]) {
+      expect(normaliseEmbedUrl(url)).toEqual({
+        embedUrl: NOCOOKIE,
+        aspectRatio: { width: 16, height: 9 },
+        provider: "youtube",
+      });
+    }
+    expect(normaliseEmbedUrl(`https://youtube.com/shorts/${ID}`)?.aspectRatio).toEqual({
+      width: 9,
+      height: 16,
+    });
+  });
+
+  it("turns Vimeo links into do-not-track player embeds", () => {
+    const embed = "https://player.vimeo.com/video/123456789?dnt=1";
+    expect(normaliseEmbedUrl("https://vimeo.com/123456789")?.embedUrl).toBe(embed);
+    expect(normaliseEmbedUrl("https://player.vimeo.com/video/123456789")?.embedUrl).toBe(embed);
+  });
+
+  it("refuses other sites and malformed IDs", () => {
+    for (const url of [
+      "",
+      `https://evil.com/watch?v=${ID}`,
+      "https://youtube.com/watch?v=bad!",
+      "https://vimeo.com/abc",
+    ]) {
+      expect(normaliseEmbedUrl(url)).toBeNull();
+    }
+  });
+});
+
+describe("isAllowedEmbedHost", () => {
+  it("allows only https YouTube and Vimeo embed paths", () => {
+    expect(isAllowedEmbedHost(NOCOOKIE)).toBe(true);
+    expect(isAllowedEmbedHost(`https://www.youtube.com/embed/${ID}`)).toBe(true);
+    expect(isAllowedEmbedHost("https://player.vimeo.com/video/123456789?dnt=1")).toBe(true);
+
+    expect(isAllowedEmbedHost(`http://www.youtube.com/embed/${ID}`)).toBe(false);
+    expect(isAllowedEmbedHost(`https://www.youtube.com/watch?v=${ID}`)).toBe(false);
+    expect(isAllowedEmbedHost(`https://user:pw@www.youtube.com/embed/${ID}`)).toBe(false);
+    expect(isAllowedEmbedHost(`https://www.youtube.com:8443/embed/${ID}`)).toBe(false);
+    expect(isAllowedEmbedHost("https://evil.com/video/123456789")).toBe(false);
+  });
+});

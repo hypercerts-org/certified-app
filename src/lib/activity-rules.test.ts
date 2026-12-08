@@ -12,6 +12,7 @@ import {
   isShare,
   looksLikeHandle,
 } from "./activity-rules";
+import { badgeFieldLimits } from "./badge-rules";
 import { characters, type StringFieldLimit } from "./form-rules";
 import { bannerLimits, checkProjectField, projectFieldLimits } from "./project-rules";
 
@@ -102,11 +103,7 @@ describe("activity rules", () => {
       title: readLexiconStringLimit(fieldOf(badgeDefinition.main.schema, "title")),
       badgeType: readLexiconStringLimit(fieldOf(badgeDefinition.main.schema, "badgeType")),
       description: readLexiconStringLimit(fieldOf(badgeDefinition.main.schema, "description")),
-    }).toEqual({
-      title: { maxLength: 256 },
-      badgeType: { maxLength: 100 },
-      description: { optional: true, maxLength: 5000, maxGraphemes: 500 },
-    });
+    }).toEqual(badgeFieldLimits);
 
     expect(checkField.shortDescription({ value: "a".repeat(301) })).toBe(
       "Use at most 300 characters.",

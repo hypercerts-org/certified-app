@@ -14,6 +14,10 @@ const mocks = {
   deleteCollection: vi.fn(),
   getIndexedList: vi.fn(),
   getIndexedListsByType: vi.fn(),
+  getIndexedEndorsement: vi.fn(),
+  badgeAwardIndexed: vi.fn(),
+  findEndorsementDefinition: vi.fn(),
+  awardBadge: vi.fn(),
   readRepositoryFor: vi.fn(),
   resolvePublicRecord: vi.fn(),
   resolveAccountProfileRef: vi.fn(),
@@ -37,6 +41,12 @@ vi.mock("@/lib/hypercerts/index-wait", () => ({
 vi.mock("@/lib/hypercerts/queries", () => ({
   getIndexedList: (...args: unknown[]) => mocks.getIndexedList(...args),
   getIndexedListsByType: (...args: unknown[]) => mocks.getIndexedListsByType(...args),
+  getIndexedEndorsement: (...args: unknown[]) => mocks.getIndexedEndorsement(...args),
+  badgeAwardIndexed: (...args: unknown[]) => mocks.badgeAwardIndexed(...args),
+}));
+vi.mock("@hypercerts-org/sdk/badge", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@hypercerts-org/sdk/badge")>()),
+  awardBadge: (...args: unknown[]) => mocks.awardBadge(...args),
 }));
 vi.mock("@/lib/identity", () => ({
   getDid: (...args: unknown[]) => mocks.getDid(...args),
@@ -53,10 +63,13 @@ vi.mock("@hypercerts-org/sdk/collection", async (importOriginal) => {
     deleteCollection: (...args: unknown[]) => mocks.deleteCollection(...args),
   };
 });
-vi.mock("@/lib/hypercerts/repo-reads", () => ({
+vi.mock("@/lib/hypercerts/repo-reads", async (importOriginal) => ({
+  awardedBadgeUri: (await importOriginal<typeof import("@/lib/hypercerts/repo-reads")>())
+    .awardedBadgeUri,
   readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
   resolvePublicRecord: (...args: unknown[]) => mocks.resolvePublicRecord(...args),
   resolveAccountProfileRef: (...args: unknown[]) => mocks.resolveAccountProfileRef(...args),
+  findEndorsementDefinition: (...args: unknown[]) => mocks.findEndorsementDefinition(...args),
 }));
 
 const {
@@ -215,6 +228,96 @@ describe("addListItems & removeListItems", () => {
       wrongKind: [`at://${OTHER}/org.hypercerts.collection/p1`],
     });
     expect(mocks.addCollectionItems).not.toHaveBeenCalled();
+  });
+
+  describe("on an Endorsements list, pasted accounts are endorsed", () => {
+    const SECOND = "did:plc:second111111111111111111";
+    const awardUri = (n: number) => `at://${USER}/app.certified.badge.award/a${n}`;
+    const endorsementsList = (count: number) => ({
+      cid: "bafylist",
+      value: {
+        type: "list:endorsements",
+        items: Array.from({ length: count }, (_, i) => ({
+          itemIdentifier: { uri: `at://${USER}/app.certified.badge.award/old${i}` },
+        })),
+      },
+    });
+
+    beforeEach(() => {
+      mocks.getIndexedEndorsement.mockResolvedValue(null);
+      mocks.findEndorsementDefinition.mockResolvedValue(
+        `at://${USER}/app.certified.badge.definition/endorse`,
+      );
+      let n = 0;
+      mocks.awardBadge.mockImplementation(async () => {
+        n++;
+        return {
+          uri: awardUri(n),
+          cid: `bafyaward${n}`,
+          definition: { uri: `at://${USER}/app.certified.badge.definition/endorse` },
+        };
+      });
+    });
+
+    it("endorses, then adds the new endorsements to the list", async () => {
+      FAKE_REPO.getRecord.mockResolvedValueOnce(endorsementsList(0));
+      const res = await addListItems(USER, "list1", [OTHER, SECOND]);
+      expect(res).toMatchObject({ ok: true, added: 2 });
+      expect(mocks.awardBadge).toHaveBeenCalledTimes(2);
+      expect(mocks.addCollectionItems).toHaveBeenCalledWith(
+        expect.anything(),
+        {
+          collection: { uri: LIST_URI, cid: "bafylist" },
+          items: [{ uri: awardUri(1) }, { uri: awardUri(2) }],
+        },
+        undefined,
+      );
+    });
+
+    it("refuses a list that the new endorsements would overfill before writing anything", async () => {
+      FAKE_REPO.getRecord.mockResolvedValueOnce(endorsementsList(999));
+      const res = await addListItems(USER, "list1", [OTHER, SECOND]);
+      expect(res).toMatchObject({ ok: false, reason: "invalid" });
+      expect(mocks.awardBadge).not.toHaveBeenCalled();
+      expect(mocks.addCollectionItems).not.toHaveBeenCalled();
+    });
+
+    it("reports unknown, not invalid, when an award fails after another was written", async () => {
+      FAKE_REPO.getRecord.mockResolvedValueOnce(endorsementsList(0));
+      mocks.awardBadge
+        .mockResolvedValueOnce({
+          uri: awardUri(1),
+          cid: "bafyaward1",
+          definition: { uri: `at://${USER}/app.certified.badge.definition/endorse` },
+        })
+        .mockRejectedValueOnce(
+          new WriteRejectedError("awardBadge", [], { status: 400, code: "InvalidRequest" }),
+        );
+      const res = await addListItems(USER, "list1", [OTHER, SECOND]);
+      expect(res).toMatchObject({ ok: false, reason: "unknown" });
+      expect(mocks.addCollectionItems).not.toHaveBeenCalled();
+      // The endorsement that was written still shows: its pages are expired.
+      expect(mocks.updateTag).toHaveBeenCalledWith(expect.stringContaining(OTHER));
+    });
+
+    it("reports unknown, not invalid, when adding to the list fails after endorsing", async () => {
+      FAKE_REPO.getRecord.mockResolvedValueOnce(endorsementsList(0));
+      mocks.addCollectionItems.mockRejectedValueOnce(
+        new WriteRejectedError("addCollectionItems", [], { status: 400, code: "InvalidRequest" }),
+      );
+      const res = await addListItems(USER, "list1", [OTHER]);
+      expect(res).toMatchObject({ ok: false, reason: "unknown" });
+    });
+
+    it("refuses when the first award is rejected, since nothing was written", async () => {
+      FAKE_REPO.getRecord.mockResolvedValueOnce(endorsementsList(0));
+      mocks.awardBadge.mockRejectedValueOnce(
+        new WriteRejectedError("awardBadge", [], { status: 400, code: "InvalidRequest" }),
+      );
+      const res = await addListItems(USER, "list1", [OTHER]);
+      expect(res).toMatchObject({ ok: false, reason: "invalid" });
+      expect(mocks.addCollectionItems).not.toHaveBeenCalled();
+    });
   });
 
   it("removes selected AT-URIs via SDK removeCollectionItems and rejects non-URI inputs", async () => {

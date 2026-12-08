@@ -12,11 +12,6 @@ export function isAtUri(value: string): boolean {
   );
 }
 
-/** Extracts the repository DID from an AT-URI (`at://<did>/<collection>/<rkey>`). */
-export function didOfUri(uri: string): string {
-  return uri.split("/")[2] ?? "";
-}
-
 export function isRkey(value: string): boolean {
   return value !== "." && value !== ".." && /^[A-Za-z0-9._:~-]{1,512}$/.test(value);
 }
@@ -45,13 +40,6 @@ export function isPdsHandleLabel(value: string): boolean {
     value.length >= PDS_HANDLE_MIN &&
     value.length <= PDS_HANDLE_MAX &&
     /^[a-z0-9][a-z0-9-]{1,16}[a-z0-9]$/i.test(value)
-  );
-}
-
-/** Syntactically valid single DNS label for a PDS subdomain handle prefix. */
-export function isHandleLabel(value: string): boolean {
-  return (
-    value.length > 0 && value.length <= 63 && /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i.test(value)
   );
 }
 

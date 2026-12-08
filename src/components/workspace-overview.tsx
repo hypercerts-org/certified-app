@@ -32,6 +32,8 @@ import { RecordRowSkeleton } from "@/components/records";
 import { OverviewOrganizationsList } from "@/components/workspace-groups-list";
 import { WorkspaceTitle } from "@/components/workspace-nav";
 import {
+  DossierFigures,
+  DossierFiguresSkeleton,
   OverviewDossier,
   type OverviewFigure,
   WorkspaceOverviewStats,
@@ -40,33 +42,22 @@ import {
 import { WorkspaceTrail, WorkspaceTrailSkeleton } from "@/components/workspace-trail";
 import { SessionUnavailableError } from "@/lib/auth/dal";
 import {
-  countPendingBadgeDefsDelta,
-  countPendingProjectsDelta,
-  mergePendingEndorsementCounts,
-  mergePendingFollowCounts,
-  readPendingStatsSnapshot,
-} from "@/lib/hypercerts/pending-writes";
-import {
   type Count,
   getAcceptedBadgeCount,
   getActor,
   getCombinedWorkspaceTrail,
   getEndorsements,
   getFollowCounts,
-  getIssuedBadges,
   getProjectCount,
   getWorkspaceTrail,
   getYourBadgeCount,
-  listEndorsements,
-  listFollows,
-  listProjectsFollowed,
-  listProjectsPage,
+  type WorkspaceTrailScope,
 } from "@/lib/hypercerts/queries";
 import type { ActorDetail } from "@/lib/hypercerts/views";
 import { logError } from "@/lib/log";
 import { getMemberships } from "@/lib/memberships";
 import type { GroupMemberRow, Organization } from "@/lib/organizations";
-import { actorHref, workspaceHref } from "@/lib/routes";
+import { actorHref, withScope, workspaceHref } from "@/lib/routes";
 
 export function WorkspaceOverview({
   did,
@@ -108,9 +99,11 @@ export function WorkspaceOverview({
           ) : (
             <>
               <Section title="At a glance">
-                <Suspense fallback={<StatsGridSkeleton />}>
-                  <StatsSection did={did} />
-                </Suspense>
+                <OverviewDossier>
+                  <Suspense fallback={<DossierFiguresSkeleton />}>
+                    <StatsFigures did={did} />
+                  </Suspense>
+                </OverviewDossier>
               </Section>
 
               <Section
@@ -154,7 +147,7 @@ function Section({
   title: string;
   titleHref?: string;
   description?: string;
-  /** Beside the title, on the right ("New activity", "New group"). */
+  /** Beside the title, on the right ("New group"). */
   action?: ReactNode;
   children: ReactNode;
 }) {
@@ -194,18 +187,12 @@ function RowsSkeleton({ rows }: { rows: number }) {
   );
 }
 
+/** The band and its cells as they will be, with blocks for the numbers. */
 function StatsGridSkeleton() {
   return (
-    <div className="overview-dossier" aria-hidden>
-      <div className="overview-dossier-figures">
-        {skeletonSlots(5).map((slot) => (
-          <div key={slot} className="overview-dossier-link">
-            <Skeleton variant="line" className="skeleton-heading" />
-            <Skeleton variant="line" className="skeleton-meta" />
-          </div>
-        ))}
-      </div>
-    </div>
+    <OverviewDossier>
+      <DossierFiguresSkeleton />
+    </OverviewDossier>
   );
 }
 
@@ -298,70 +285,19 @@ function sumRawStats(rows: readonly AccountRawStats[]): AccountRawStats {
 }
 
 async function loadAccountStats(did: string): Promise<AccountRawStats> {
-  const [projects, endorsements, follows, badgesReceived, badgesCreated, pending] =
-    await Promise.all([
-      getProjectCount(did),
-      getEndorsements(did),
-      getFollowCounts(did),
-      getAcceptedBadgeCount(did),
-      getYourBadgeCount(did),
-      readPendingStatsSnapshot(did),
-    ]);
-  const hasPendingEndorsements =
-    pending.badgeResponses.size > 0 || pending.endorsementsGiven.size > 0;
-
-  const [projectsDelta, badgeDefsDelta, mergedEndorsements, mergedFollows] = await Promise.all([
-    pending.projects.size > 0
-      ? listProjectsPage({ author: did, limit: 100 }).then((page) =>
-          countPendingProjectsDelta(
-            did,
-            new Set(page.items.map((item) => item.uri)),
-            pending.projects,
-          ),
-        )
-      : Promise.resolve(0),
-    pending.badgeDefs.size > 0
-      ? getIssuedBadges(did).then(({ badges }) =>
-          countPendingBadgeDefsDelta(
-            did,
-            new Set(badges.map((badge) => badge.uri)),
-            pending.badgeDefs,
-          ),
-        )
-      : Promise.resolve(0),
-    hasPendingEndorsements
-      ? listEndorsements(did, "received", true).then((received) =>
-          mergePendingEndorsementCounts(did, endorsements, received.rows, undefined, pending),
-        )
-      : Promise.resolve({
-          receivedCount: endorsements.receivedCount,
-          hiddenCount: endorsements.hiddenCount,
-          given: endorsements.given,
-          hasPending: false,
-        }),
-    pending.follows.size > 0
-      ? Promise.all([listFollows(did, "following"), listProjectsFollowed(did)]).then(
-          ([followingAccounts, followingProjects]) =>
-            mergePendingFollowCounts(
-              did,
-              follows,
-              new Set(followingAccounts.items.map((row) => row.actor.did)),
-              new Set(followingProjects.items.map((row) => row.project.uri)),
-              pending.follows,
-            ),
-        )
-      : Promise.resolve({ counts: follows, hasPending: false }),
+  const [projects, endorsements, follows, badgesReceived, badgesCreated] = await Promise.all([
+    getProjectCount(did),
+    getEndorsements(did),
+    getFollowCounts(did),
+    getAcceptedBadgeCount(did),
+    getYourBadgeCount(did),
   ]);
-
   return {
-    projects: {
-      ...projects,
-      value: Math.max(0, projects.value + projectsDelta),
-    },
-    badges: Math.max(0, badgesReceived + badgesCreated + badgeDefsDelta),
-    endorsementsReceived: mergedEndorsements.receivedCount,
-    followers: mergedFollows.counts.followers,
-    following: mergedFollows.counts.following,
+    projects,
+    badges: badgesReceived + badgesCreated,
+    endorsementsReceived: endorsements.receivedCount,
+    followers: follows.followers,
+    following: follows.following,
   };
 }
 
@@ -396,9 +332,9 @@ function toOverviewFigures(did: string, raw: AccountRawStats): OverviewFigure[] 
   ];
 }
 
-async function StatsSection({ did }: { did: string }) {
+async function StatsFigures({ did }: { did: string }) {
   const raw = await loadAccountStats(did);
-  return <OverviewDossier figures={toOverviewFigures(did, raw)} />;
+  return <DossierFigures figures={toOverviewFigures(did, raw)} />;
 }
 
 // Personal Activity Trail ----------------------------------------------------
@@ -424,8 +360,25 @@ async function loadOverviewGroupDids(did: string): Promise<string[]> {
   return [];
 }
 
+/**
+ * Your overview's band: drawn once your organizations are known (cached, so
+ * at once), with the figures streaming into it when their counts arrive.
+ */
 async function PersonalOverviewStats({ did }: { did: string }) {
   const groupDids = await loadOverviewGroupDids(did);
+  return (
+    <WorkspaceOverviewStats
+      hasGroups={groupDids.length > 0}
+      figuresByScope={loadFiguresByScope(did, groupDids)}
+    />
+  );
+}
+
+/** The figures for each scope: All, My organizations, and Personal. */
+async function loadFiguresByScope(
+  did: string,
+  groupDids: string[],
+): Promise<Record<WorkspaceTrailScope, OverviewFigure[]>> {
   const [personalStats, groupStats] = await Promise.all([
     loadAccountStats(did),
     Promise.all(groupDids.map(loadAccountStats)),
@@ -434,26 +387,28 @@ async function PersonalOverviewStats({ did }: { did: string }) {
   const combinedGroupsStats = sumRawStats(groupStats);
   const combinedAllStats = sumRawStats([personalStats, ...groupStats]);
 
+  // With several organizations, Projects opens your own Projects page in the
+  // same scope ("My organizations"), which lists their projects. The other
+  // figures have no such page and open the Groups list.
   const groupsBase =
     groupDids.length === 1 ? workspaceHref(groupDids[0]) : `${workspaceHref(did)}/groups`;
   const groupFigures =
     groupDids.length === 1
       ? toOverviewFigures(groupDids[0], combinedGroupsStats)
       : toOverviewFigures(did, combinedGroupsStats).map((figure, idx) =>
-          idx === 0 ? figure : { ...figure, href: groupsBase },
+          idx === 0
+            ? { ...figure, href: withScope(figure.href, "groups") }
+            : { ...figure, href: groupsBase },
         );
-
-  return (
-    <WorkspaceOverviewStats
-      did={did}
-      hasGroups={groupDids.length > 0}
-      figuresByScope={{
-        all: toOverviewFigures(did, combinedAllStats),
-        groups: groupFigures,
-        personal: toOverviewFigures(did, personalStats),
-      }}
-    />
+  const personalFigures = toOverviewFigures(did, personalStats).map((figure, idx) =>
+    idx === 0 ? { ...figure, href: withScope(figure.href, "personal") } : figure,
   );
+
+  return {
+    all: toOverviewFigures(did, combinedAllStats),
+    groups: groupFigures,
+    personal: personalFigures,
+  };
 }
 
 async function PersonalOverviewTrail({ did }: { did: string }) {

@@ -15,17 +15,15 @@ import { awardBadge, deleteBadgeAward } from "@hypercerts-org/sdk/badge";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import {
-  clearPendingEndorsementGiven,
-  recordPendingEndorsementGiven,
-  recordPendingEndorsementRevoked,
-} from "@/lib/hypercerts/pending-writes";
-import {
   badgeAwardIndexed,
-  getActorCards,
   getIndexedEndorsement,
   getIndexedEndorsements,
 } from "@/lib/hypercerts/queries";
-import { findEndorsementDefinition, readRepositoryFor } from "@/lib/hypercerts/repo-reads";
+import {
+  awardedBadgeUri,
+  findEndorsementDefinition,
+  readRepositoryFor,
+} from "@/lib/hypercerts/repo-reads";
 import { resolveAccountDid } from "@/lib/hypercerts/resolve-target";
 import { sdkContext, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import {
@@ -33,7 +31,6 @@ import {
   didOf,
   ENDORSEMENT_BADGE_TYPE,
   type EndorsementRef,
-  formatDate,
   PLAIN_ENDORSEMENT,
   rkeyOf,
 } from "@/lib/hypercerts/views";
@@ -169,23 +166,6 @@ async function issueEndorsement(
     () => waitUntilIndexed(made.uri),
     endorsementTags(actor, target, [definitionUri]),
   );
-  if (!indexed) {
-    const cards = await getActorCards([target]).catch(() => []);
-    const targetCard = cards[0] ?? {
-      did: target,
-      handle: null,
-      displayName: target,
-      description: null,
-      avatarUrl: null,
-      isOrganization: false,
-    };
-    await recordPendingEndorsementGiven(actor, {
-      uri: made.uri,
-      actor: targetCard,
-      note: note ?? null,
-      date: formatDate(new Date().toISOString()),
-    });
-  }
   return { ok: true, endorsement: { uri: made.uri, cid: made.cid }, indexed };
 }
 
@@ -253,10 +233,9 @@ export async function unendorse(input: {
     for (const uri of removed) {
       const rkey = awardRkey(uri, actor);
       if (!rkey) return failure("invalid", "unendorse", w);
-      const award = await repo.getRecord(AWARD_COLLECTION, rkey).catch(() => null);
+      const definition = await awardedBadgeUri(repo, rkey);
       await deleteBadgeAward(context, { award: { uri } }, targetOpt);
-      const badge = (award?.value as { badge?: { uri?: unknown } } | undefined)?.badge;
-      definitions.push(typeof badge?.uri === "string" ? badge.uri : null);
+      definitions.push(definition);
     }
     // Done once the index shows none of the removed awards.
     const indexed = await waitAndExpire(
@@ -266,11 +245,6 @@ export async function unendorse(input: {
       },
       endorsementTags(actor, target, definitions),
     );
-    if (indexed) {
-      await clearPendingEndorsementGiven(actor, removed);
-    } else {
-      await Promise.all(removed.map((uri) => recordPendingEndorsementRevoked(actor, uri)));
-    }
     return { ok: true, endorsement: null, indexed };
   } catch (err) {
     return failure(writeFailure(err, "unendorse"), "unendorse", w && !("ok" in w) ? w : undefined);
@@ -363,23 +337,16 @@ export async function revokeEndorsement(
     if (!access.ok) return failure(access.reason, "unendorse", { asOrganization });
     const { session } = access;
     const repository = await readRepositoryFor(session, repo as l.DidString);
-    const award = await repository.getRecord(AWARD_COLLECTION, rkey).catch(() => null);
+    const definition = await awardedBadgeUri(repository, rkey);
     await deleteBadgeAward(
       await sdkContext(session),
       { award: { uri: input.awardUri } },
       writeTo(session, repo),
     );
-    const badge = (award?.value as { badge?: { uri?: unknown } } | undefined)?.badge;
-    const definition = typeof badge?.uri === "string" ? badge.uri : null;
     const indexed = await waitAndExpire(
       async () => !(await badgeAwardIndexed(input.awardUri)),
       endorsementTags(repo, input.subjectDid, [definition]),
     );
-    if (indexed) {
-      await clearPendingEndorsementGiven(repo, [input.awardUri]);
-    } else {
-      await recordPendingEndorsementRevoked(repo, input.awardUri);
-    }
     return { ok: true, endorsement: null, indexed };
   } catch (err) {
     return failure(writeFailure(err, "unendorse"), "unendorse", { asOrganization });

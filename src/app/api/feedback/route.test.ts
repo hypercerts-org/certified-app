@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   connection: vi.fn(async () => {}),
   getUser: vi.fn(),
-  store: vi.fn(),
+  countInWindow: vi.fn(),
   logError: vi.fn(),
 }));
 
@@ -16,10 +16,8 @@ vi.mock("@/lib/auth/dal", () => ({
   getUser: mocks.getUser,
   SessionUnavailableError: class SessionUnavailableError extends Error {},
 }));
-vi.mock("@/lib/auth/valkey", () => ({
-  store: mocks.store,
-  storeKey: (k: string) => `test:${k}`,
-}));
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/auth/valkey", () => ({ countInWindow: mocks.countInWindow }));
 vi.mock("@/lib/log", () => ({ logError: mocks.logError }));
 
 const { POST } = await import("./route");
@@ -43,7 +41,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   delete process.env.FEEDBACK_WEBHOOK_URL;
   mocks.getUser.mockResolvedValue({ did: "did:plc:user11111111111111111111" });
-  mocks.store.mockResolvedValue([1]);
+  mocks.countInWindow.mockResolvedValue(1);
 });
 
 afterEach(() => {
@@ -62,13 +60,13 @@ describe("POST /api/feedback", () => {
     );
     expect(res.status).toBe(403);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
-    expect(mocks.store).not.toHaveBeenCalled();
+    expect(mocks.countInWindow).not.toHaveBeenCalled();
   });
 
   it("rejects oversized payloads with 413", async () => {
     const res = await POST(makeRequest({ kind: "idea", message: "x".repeat(20_000) }));
     expect(res.status).toBe(413);
-    expect(mocks.store).not.toHaveBeenCalled();
+    expect(mocks.countInWindow).not.toHaveBeenCalled();
   });
 
   it("validates kind, message length, and optional email with 400", async () => {
@@ -88,18 +86,18 @@ describe("POST /api/feedback", () => {
     });
     const res = await POST(req);
     expect(res.status).toBe(403);
-    expect(mocks.store).not.toHaveBeenCalled();
+    expect(mocks.countInWindow).not.toHaveBeenCalled();
   });
 
   it("returns 503 when Valkey is unavailable instead of 429 rate-limited", async () => {
-    mocks.store.mockRejectedValueOnce(new Error("ECONNREFUSED"));
+    mocks.countInWindow.mockRejectedValueOnce(new Error("ECONNREFUSED"));
     const res = await POST(makeRequest({ kind: "bug", message: "Valkey outage test." }));
     expect(res.status).toBe(503);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
   });
 
   it("rate-limits abusive bursts with 429", async () => {
-    mocks.store.mockResolvedValueOnce([6]);
+    mocks.countInWindow.mockResolvedValueOnce(6);
     const res = await POST(makeRequest({ kind: "bug", message: "Repeated submission attempt" }));
     expect(res.status).toBe(429);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
@@ -126,6 +124,33 @@ describe("POST /api/feedback", () => {
     expect(sent.feedback.page).toBeNull();
     expect(sent.feedback.email).toBe("alice@example.org");
     expect(sent.feedback.actorDid).toBe("did:plc:user11111111111111111111");
+  });
+
+  it("escapes Slack mrkdwn in the webhook text so users can't ping or link", async () => {
+    process.env.FEEDBACK_WEBHOOK_URL = "https://hooks.example.org/feedback";
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const message = "<!channel> see <https://evil.example|this> & <@U123>";
+    const res = await POST(makeRequest({ kind: "bug", message }));
+    expect(res.status).toBe(201);
+    const sent = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
+      text: string;
+      feedback: { message: string };
+    };
+    expect(sent.text).toContain(
+      "&lt;!channel&gt; see &lt;https://evil.example|this&gt; &amp; &lt;@U123&gt;",
+    );
+    expect(sent.text).not.toMatch(/[<>]/);
+    expect(sent.feedback.message).toBe(message);
+  });
+
+  it("rate-limits per account in a 60 s window", async () => {
+    await POST(makeRequest({ kind: "bug", message: "Counting this submission." }));
+    expect(mocks.countInWindow).toHaveBeenCalledWith(
+      "feedback:did:plc:user11111111111111111111",
+      60,
+    );
   });
 
   it("ignores non-http loopback webhook URLs and logs without PII when unconfigured", async () => {

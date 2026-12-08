@@ -7,6 +7,8 @@
 import "server-only";
 
 import type { app, org } from "@hypercerts-org/api";
+import { collectionOf, didOf, rkeyOf } from "@/lib/at-uri";
+import { blobCid, blobImageUrl, type ImageSize } from "@/lib/blob-image";
 import { humanize } from "@/lib/format";
 import { type RichText, richTextOf } from "@/lib/rich-text";
 import { safeUrl } from "@/lib/safe-url";
@@ -208,7 +210,7 @@ function isoDate(value: unknown): string | null {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-export function formatMonth(value: unknown): string | null {
+function formatMonth(value: unknown): string | null {
   const text = asString(value);
   if (!text) return null;
   const date = new Date(text);
@@ -239,37 +241,6 @@ export function plainText(value: unknown): string | null {
   return null;
 }
 
-export function blobCid(image: unknown): string | null {
-  const ref = asRecord(image)?.ref;
-  const refRecord = asRecord(ref);
-  const link = refRecord?.$link ?? refRecord?.["/"];
-  // A string, a { $link }, a DAG-JSON { "/" }, or a parsed CID (which
-  // stringifies to its base32 form). Some records hold junk ("[object Object]"):
-  // only a CID's shape passes.
-  const cid =
-    typeof ref === "string" ? ref : typeof link === "string" ? link : ref ? String(ref) : "";
-  return /^(?:b[a-z2-7]{20,}|Qm[1-9A-HJ-NP-Za-km-z]{44})$/.test(cid) ? cid : null;
-}
-
-// Images are blobs on the author's PDS, up to 5 MB (10 MB for large images),
-// and the API returns only their references. They are served through the
-// Bluesky CDN, which fetches the blob from the account's PDS (for any record,
-// not only Bluesky's), resizes it and caches it. That is Bluesky's
-// infrastructure, not a service offered to other apps: a dependency to replace
-// once the API returns image URLs of its own.
-//
-// Each use asks for the size it shows: a 128px square for avatars and row
-// thumbnails (about 6 KB), 1000px for the full-size avatar viewer and card
-// images, and the banner preset for banners.
-const IMAGE_PRESET = {
-  thumbnail: "avatar_thumbnail",
-  avatar: "avatar",
-  card: "feed_thumbnail",
-  banner: "banner",
-} as const;
-
-export type ImageSize = keyof typeof IMAGE_PRESET;
-
 export function imageUrl(did: string, image: unknown, size: ImageSize): string | null {
   const record = asRecord(image);
   if (!record) return null;
@@ -277,7 +248,7 @@ export function imageUrl(did: string, image: unknown, size: ImageSize): string |
   // over https. (Blobs go through the CDN below.)
   if (record.$type === "org.hypercerts.defs#uri") return safeUrl(record.uri, true);
   const cid = blobCid(record.image);
-  return cid ? `https://cdn.bsky.app/img/${IMAGE_PRESET[size]}/plain/${did}/${cid}@jpeg` : null;
+  return cid ? blobImageUrl(did, cid, size) : null;
 }
 
 /** An avatar or row thumbnail: the 128px square. */
@@ -287,21 +258,11 @@ export function avatarUrl(did: string, avatar: unknown): string | null {
 
 // A badge award's subject is an account (`{ did }`) or a record
 // (`{ uri, cid }`). Returns the DID or AT-URI, or null for anything else.
+export { collectionOf, didOf, rkeyOf };
+
 export function awardSubject(subject: unknown): string | null {
   const record = asRecord(subject);
   return asString(record?.did) ?? asString(record?.uri);
-}
-
-export function didOf(uri: string): string {
-  return uri.split("/")[2] ?? uri;
-}
-
-export function collectionOf(uri: string): string | null {
-  return uri.split("/")[3] ?? null;
-}
-
-export function rkeyOf(uri: string): string {
-  return uri.split("/").pop() ?? uri;
 }
 
 // The mappers take the typed API views. Where indexed data is known to diverge
@@ -744,9 +705,7 @@ function badgeTypeLabel(type: string | null): string | null {
 /** A badge's icon: a blob in the repository of the account that defined it. */
 function badgeIconUrl(ownerDid: string, icon: unknown): string | null {
   const cid = blobCid(icon);
-  return cid
-    ? `https://cdn.bsky.app/img/${IMAGE_PRESET.thumbnail}/plain/${ownerDid}/${cid}@jpeg`
-    : null;
+  return cid ? blobImageUrl(ownerDid, cid, "thumbnail") : null;
 }
 
 /** What a badge definition says of itself, and its page; null without a title. */
@@ -1045,7 +1004,7 @@ export function toAge(value: unknown, now: number): Age | null {
  * (`scope.hasAny(['forest_protection'])`) whose tags, referenced by URI, the
  * API doesn't resolve: the tokens in the expression are the readable part.
  */
-export function workScopeWords(value: unknown): string | null {
+function workScopeWords(value: unknown): string | null {
   let tokens: string[] = [];
   const text = asString(value);
   const record = asRecord(value);
@@ -1255,7 +1214,7 @@ function fileKind(mimeType: string): string {
  * only), blobs at the author's server (`blobBase`: its getBlob address),
  * anything else (an at:// reference to a record of another app) left out.
  */
-export function fileLinks(items: unknown, did: string, blobBase: string | null): FileLink[] {
+function fileLinks(items: unknown, did: string, blobBase: string | null): FileLink[] {
   return (Array.isArray(items) ? items : []).flatMap((entry): FileLink[] => {
     const item = asRecord(entry);
     const uri = safeUrl(typeof entry === "string" ? entry : item?.uri);
@@ -1277,10 +1236,15 @@ export function fileLinks(items: unknown, did: string, blobBase: string | null):
     const cid = blobCid(blob);
     if (!cid) return [];
     const mimeType = asString(blob?.mimeType) ?? "";
-    // Pictures through the image CDN, as every record image (see IMAGE_PRESET).
+    // Pictures through the image CDN, as every record image.
     if (mimeType.startsWith("image/")) {
-      const at = (preset: string) => `https://cdn.bsky.app/img/${preset}/plain/${did}/${cid}@jpeg`;
-      return [{ href: at("feed_fullsize"), label: "Image", thumbnail: at("feed_thumbnail") }];
+      return [
+        {
+          href: blobImageUrl(did, cid, "full"),
+          label: "Image",
+          thumbnail: blobImageUrl(did, cid, "card"),
+        },
+      ];
     }
     if (!blobBase) return [];
     const href = `${blobBase}?${new URLSearchParams({ did, cid })}`;

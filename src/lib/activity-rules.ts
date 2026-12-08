@@ -1,5 +1,5 @@
-// The new-activity form's checks, shared by the form and the action that
-// publishes it, so both apply the same ones. The numeric limits mirror
+// The activity form's checks, shared by the form and the action that
+// saves it, so both apply the same ones. The numeric limits mirror
 // @hypercerts-org/lexicon (verified by activity-rules.test.ts) so the client
 // form doesn't bundle @atproto/lex.
 

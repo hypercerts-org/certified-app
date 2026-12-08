@@ -6,17 +6,16 @@
 
 import { Button, Card, Checkbox, ResponsiveDialog } from "@hypercerts-org/ui-react";
 import { ListChecks } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useCallback, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Empty } from "@/components/empty";
 import { ListItemRows } from "@/components/list-items";
 import { LoadMoreFooter } from "@/components/load-more-footer";
+import { didOf } from "@/lib/at-uri";
 import { nameOf } from "@/lib/format";
 import * as listActions from "@/lib/hypercerts/list-actions";
 import type { ListItem, Page } from "@/lib/hypercerts/views";
 import { useCursorPages } from "@/lib/use-cursor-pages";
-import { didOfUri } from "@/lib/validate";
 
 const itemKey = (item: ListItem) => item.uri;
 
@@ -53,7 +52,6 @@ export function ManageListItems({
   initial: Page<ListItem>;
   revision?: string;
 }) {
-  const router = useRouter();
   const pageUrl = useCallback(
     (cursor: string) => {
       const params = new URLSearchParams({ list, cursor });
@@ -89,7 +87,7 @@ export function ManageListItems({
     ? selectedItems.filter(
         (item) =>
           item.kind === "endorsement" &&
-          didOfUri(item.uri) === repo &&
+          didOf(item.uri) === repo &&
           item.uri.includes("/app.certified.badge.award/"),
       ).length
     : 0;
@@ -120,7 +118,6 @@ export function ManageListItems({
           ? "Removed 1 item from list"
           : `Removed ${result.removed} items from list`,
       );
-      router.refresh();
     });
   };
 
@@ -149,7 +146,6 @@ export function ManageListItems({
           : `Removed and deleted ${result.deleted} endorsements`,
         result.indexed ? undefined : { description: "It may take a moment to update." },
       );
-      router.refresh();
     });
   };
 

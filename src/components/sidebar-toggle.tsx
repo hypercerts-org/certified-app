@@ -1,7 +1,8 @@
 "use client";
 
+import { Tooltip } from "@hypercerts-org/ui-react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { SIDEBAR_STORAGE_KEY } from "@/lib/theme";
 
 const ATTR = "data-sidebar-collapsed";
@@ -21,9 +22,17 @@ function setSidebarCollapsed(collapsed: boolean) {
   requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
 }
 
+const isCollapsed = () => document.documentElement.getAttribute(ATTR) === "true";
+
 function toggleSidebar() {
-  const collapsed = document.documentElement.getAttribute(ATTR) === "true";
-  setSidebarCollapsed(!collapsed);
+  setSidebarCollapsed(!isCollapsed());
+}
+
+/** Calls `onChange` when the sidebar collapses or expands (the button, ⌘B, the boot script). */
+function subscribe(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: [ATTR] });
+  return () => observer.disconnect();
 }
 
 /**
@@ -33,6 +42,11 @@ function toggleSidebar() {
 export function SidebarToggleButton() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // Not while typing: in a field or the rich-text editor, Cmd/Ctrl+B is
+      // bold (or whatever the field makes of it).
+      const target = event.target as HTMLElement | null;
+      if (event.defaultPrevented || target?.closest("input, textarea, select, [contenteditable]"))
+        return;
       if (
         (event.metaKey || event.ctrlKey) &&
         !event.altKey &&
@@ -47,16 +61,25 @@ export function SidebarToggleButton() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  const collapsed = useSyncExternalStore(subscribe, isCollapsed, () => false);
+
   return (
-    <button
-      type="button"
-      className="sidebar-toggle-btn"
-      aria-label="Toggle sidebar"
-      title="Toggle sidebar (⌘B)"
-      onClick={toggleSidebar}
+    <Tooltip
+      content={`${collapsed ? "Expand" : "Collapse"} sidebar (⌘B)`}
+      side="top"
+      className="sidebar-toggle-tip"
     >
-      <ChevronLeft size={12} strokeWidth={1.85} className="sidebar-icon-close" aria-hidden />
-      <ChevronRight size={12} strokeWidth={1.85} className="sidebar-icon-open" aria-hidden />
-    </button>
+      <button
+        type="button"
+        className="sidebar-toggle-btn"
+        aria-label="Sidebar"
+        aria-expanded={!collapsed}
+        aria-controls="app-sidebar"
+        onClick={toggleSidebar}
+      >
+        <ChevronLeft size={12} strokeWidth={1.85} className="sidebar-icon-close" aria-hidden />
+        <ChevronRight size={12} strokeWidth={1.85} className="sidebar-icon-open" aria-hidden />
+      </button>
+    </Tooltip>
   );
 }

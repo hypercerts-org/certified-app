@@ -38,8 +38,8 @@ export function workspaceSettingsItem(options: {
 /**
  * A workspace's navigation items, in order, shared by the desktop sidebar and
  * the mobile workspace switcher:
- * - Individual: Overview, Projects, Groups, Profile, Settings
- * - Group:      Overview, Projects, Members, Profile, Settings
+ * - Individual: Overview, Projects, Organizations, Recognition, Profile, Settings
+ * - Group:      Overview, Projects, Members, Recognition, Profile, Settings
  */
 export function workspaceNavItems(options: {
   did?: string;

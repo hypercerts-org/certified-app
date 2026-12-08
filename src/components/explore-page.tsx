@@ -1,6 +1,6 @@
 // Explore's pages. All: a section per type (Featured first, unless
-// searching), five rows each and a link to the rest. Activities, Projects,
-// Accounts: one type in full, with the toolbar's controls.
+// searching), five rows each and a link to the rest. Projects, Accounts:
+// one type in full, with the toolbar's controls.
 
 import { Heading, Text } from "@hypercerts-org/ui-react";
 import { ChevronRight } from "lucide-react";
@@ -24,18 +24,12 @@ import {
   exploreHref,
   exploreSearch,
 } from "@/lib/explore-state";
-import {
-  exploreAccounts,
-  exploreActivities,
-  exploreFeatured,
-  exploreProjects,
-} from "@/lib/hypercerts/queries";
+import { exploreAccounts, exploreFeatured, exploreProjects } from "@/lib/hypercerts/queries";
 import type { Page } from "@/lib/hypercerts/views";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 const NOUN: Record<ExploreKind, string> = {
-  activities: "activities",
   projects: "projects",
   accounts: "accounts",
 };
@@ -106,11 +100,9 @@ async function SectionRows({
 function TypeSection({ kind, state }: { kind: ExploreKind; state: ExploreState }) {
   const options = { query: state.query || undefined, sort: "newest", limit: SECTION_ROWS } as const;
   const load =
-    kind === "activities"
-      ? () => exploreActivities(options)
-      : kind === "projects"
-        ? () => exploreProjects(options)
-        : () => exploreAccounts({ ...options, type: "all" });
+    kind === "projects"
+      ? () => exploreProjects(options)
+      : () => exploreAccounts({ ...options, type: "all" });
   const title = NOUN[kind][0].toUpperCase() + NOUN[kind].slice(1);
   return (
     <Section

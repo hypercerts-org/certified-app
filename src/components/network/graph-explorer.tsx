@@ -19,7 +19,7 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -37,6 +37,7 @@ import { avatarOf } from "@/components/actor";
 import { Empty } from "@/components/empty";
 import { GraphCanvas } from "@/components/network/graph-canvas";
 import { NetworkLoadingStage } from "@/components/network/network-loading-stage";
+import { didOf, rkeyOf } from "@/lib/at-uri";
 import { formatCount } from "@/lib/format";
 import {
   extractNeighborhood,
@@ -53,6 +54,7 @@ import {
 } from "@/lib/network/graph-model";
 import { networkGraphKindQuery } from "@/lib/query-keys";
 import { actorHref, badgeHref } from "@/lib/routes";
+import { isAtUri } from "@/lib/validate";
 
 const DEFAULT_KINDS: readonly GraphBadgeKind[] = ["endorsement", "award"];
 
@@ -107,29 +109,17 @@ function hopLabel(hop: number): string {
 }
 
 function badgeHrefFromUri(uri: string): string | null {
-  const parts = uri.slice("at://".length).split("/");
-  if (parts.length !== 3 || !parts[0] || !parts[2]) return null;
-  return badgeHref({ ownerDid: parts[0], rkey: parts[2] });
+  return isAtUri(uri) ? badgeHref({ ownerDid: didOf(uri), rkey: rkeyOf(uri) }) : null;
 }
 
 function shortDid(did: string): string {
   return did.length > 22 ? `${did.slice(0, 12)}…${did.slice(-6)}` : did;
 }
 
-const GRAPH_LOADING_STAGES = [
-  "Reading public endorsements, awards, and recognitions…",
-  "Resolving account profiles and handles…",
-  "Computing trust neighborhoods and network layout…",
-] as const;
-
 /** Co-located Suspense fallback matching `/graph`'s 2-row toolbar, canvas stage, and side panel. */
 export function GraphExplorerSkeleton() {
   return (
     <NetworkLoadingStage
-      eyebrow="Endorsement network"
-      title="Mapping who vouches for whom"
-      stages={GRAPH_LOADING_STAGES}
-      statSlots={0}
       splitClassName="network-graph-split"
       controls={
         <div className="network-controls-stack" aria-hidden>
@@ -149,8 +139,6 @@ export function GraphExplorerSkeleton() {
 }
 
 export function GraphExplorer({ data: initialData }: { data: NetworkGraphData }) {
-  const [warmupReady, setWarmupReady] = useState(false);
-
   const hasTrusted = initialData.trustedDids.length > 0;
 
   const [scope, setScope] = useState<GraphScopeMode>(hasTrusted ? "trusted" : "everyone");
@@ -175,17 +163,19 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   const searchWrapRef = useRef<HTMLDivElement>(null);
   const trustedTriggerRef = useRef<HTMLButtonElement>(null);
 
-  // Quietly warm up participation in the background right after initial paint
-  // so toggling it on later is instant.
-  useEffect(() => {
-    const timer = window.setTimeout(() => setWarmupReady(true), 250);
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  const participationNeeded =
-    !initialData.loadedKinds.includes("participation") &&
-    (kinds.has("participation") || warmupReady);
-  const participationQuery = useQuery(networkGraphKindQuery("participation", participationNeeded));
+  // Participation is the largest slice: loaded when it's shown, and fetched
+  // ahead when the pointer or focus reaches its toggle, so showing it is
+  // quick without every visit downloading it.
+  const queryClient = useQueryClient();
+  const participationLoaded = initialData.loadedKinds.includes("participation");
+  const participationQuery = useQuery(
+    networkGraphKindQuery("participation", !participationLoaded && kinds.has("participation")),
+  );
+  const prefetchParticipation = () => {
+    if (!participationLoaded) {
+      void queryClient.prefetchQuery(networkGraphKindQuery("participation", true));
+    }
+  };
 
   const data = useMemo<NetworkGraphData>(() => {
     const slice = participationQuery.data;
@@ -849,6 +839,8 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                     : `${active ? "Hide" : "Show"} ${meta.label.toLowerCase()}`
                 }
                 onClick={() => toggleKind(kind)}
+                onPointerEnter={kind === "participation" ? prefetchParticipation : undefined}
+                onFocus={kind === "participation" ? prefetchParticipation : undefined}
               >
                 {loading ? (
                   <Loader2 size={12} className="network-spin" aria-hidden />

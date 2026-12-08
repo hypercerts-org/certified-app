@@ -69,7 +69,6 @@ export function UpdateOwnerMenu({
       }
       setConfirming(false);
       toast(res.indexed ? "Update deleted" : "Update deleted — it may take a moment to clear");
-      router.refresh();
     } finally {
       setDeleting(false);
     }

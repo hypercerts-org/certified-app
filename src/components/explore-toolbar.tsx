@@ -1,11 +1,11 @@
 "use client";
 
-// Explore's controls, as on staging: the tabs (All, Activities, Projects,
-// Accounts), then a toolbar with the search, list or gallery, and the sort;
+// Explore's controls, as on staging: the tabs (All, Projects, Accounts),
+// then a toolbar with the search, list or gallery, and the sort;
 // on Accounts, All, People or Organizations. All of it lives in the address
 // (see lib/explore-state).
 
-import { LoadingSpinner, SearchInput } from "@hypercerts-org/ui-react";
+import { LoadingSpinner, SearchInput, SegmentedControl } from "@hypercerts-org/ui-react";
 import { LayoutGrid, List } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -30,7 +30,7 @@ function useExploreState(): ExploreState {
   return exploreFrom(Object.fromEntries(useSearchParams()));
 }
 
-/** The tabs, each keeping the search: a search on All carries over to Activities. */
+/** The tabs, each keeping the search: a search on All carries over to Projects. */
 export function ExploreTabs() {
   const pathname = usePathname();
   const { query } = useExploreState();
@@ -60,7 +60,6 @@ export function ExploreTabsSkeleton() {
 
 const PLACEHOLDER: Record<ExploreKind | "all", string> = {
   all: "Search all of Explore",
-  activities: "Search activities",
   projects: "Search projects",
   accounts: "Search accounts",
 };
@@ -100,27 +99,32 @@ export function ExploreToolbar({ kind }: { kind: ExploreKind | "all" }) {
         {pending && <LoadingSpinner size={16} label="Updating results" />}
         {kind !== "all" && (
           <div className="explore-actions">
-            {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
-            <div className="work-filter-switch work-view-switch" role="group" aria-label="View">
-              <button
-                type="button"
-                aria-pressed={state.view === "gallery"}
-                className="work-filter-option work-view-option"
-                onClick={() => setView("gallery")}
-              >
-                <LayoutGrid size={15} aria-hidden />
-                Gallery
-              </button>
-              <button
-                type="button"
-                aria-pressed={state.view === "list"}
-                className="work-filter-option work-view-option"
-                onClick={() => setView("list")}
-              >
-                <List size={15} aria-hidden />
-                List
-              </button>
-            </div>
+            <SegmentedControl
+              label="View"
+              className="work-view-switch"
+              value={state.view}
+              onChange={(next) => setView(next as ExploreState["view"])}
+              options={[
+                {
+                  value: "gallery",
+                  label: (
+                    <>
+                      <LayoutGrid size={15} aria-hidden />
+                      Gallery
+                    </>
+                  ),
+                },
+                {
+                  value: "list",
+                  label: (
+                    <>
+                      <List size={15} aria-hidden />
+                      List
+                    </>
+                  ),
+                },
+              ]}
+            />
           </div>
         )}
       </div>

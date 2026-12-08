@@ -3,7 +3,12 @@
 
 import { Skeleton } from "@hypercerts-org/ui-react";
 import { skeletonSlots } from "@/components/cards";
-import { type ProjectLane, WorkProjectsView } from "@/components/work-projects-view";
+import {
+  type ProjectLane,
+  ScopedWorkProjectsView,
+  WorkLanesToolbarSkeleton,
+  WorkProjectsView,
+} from "@/components/work-projects-view";
 import type { WorkspaceProjectEntry } from "@/lib/hypercerts/queries";
 import { projectTimeframe } from "@/lib/hypercerts/views";
 
@@ -37,22 +42,27 @@ export function WorkLanes({
     };
   });
 
-  return (
-    <WorkProjectsView
-      did={did}
-      lanes={lanes}
-      hasGroups={hasGroups}
-      truncatedNote={truncated ? "Showing the first 500 projects." : null}
-      mode={mode}
-      isGroup={isGroup}
-    />
+  const props = {
+    did,
+    lanes,
+    hasGroups,
+    truncatedNote: truncated ? "Showing the first 500 projects." : null,
+    mode,
+    isGroup,
+  };
+  // Only a workspace with organizations filters by account (?scope=).
+  return mode === "workspace" && hasGroups ? (
+    <ScopedWorkProjectsView {...props} />
+  ) : (
+    <WorkProjectsView {...props} />
   );
 }
 
-/** Gallery card skeletons while projects load. */
+/** The toolbar as it will be (inert), then gallery card skeletons. */
 export function WorkLanesSkeleton() {
   return (
     <div className="work-lanes" aria-hidden>
+      <WorkLanesToolbarSkeleton />
       <div className="work-gallery-grid">
         {skeletonSlots(6).map((slot) => (
           <div key={slot} className="work-gallery-card">

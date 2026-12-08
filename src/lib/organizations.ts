@@ -30,7 +30,7 @@ export type AuditEntryView = GroupAuditEntry & {
   actorDisplayName: string;
 };
 
-export const ROLE_LABEL: Record<string, string> = {
+const ROLE_LABEL: Record<string, string> = {
   owner: "Owner",
   admin: "Admin",
   member: "Member",

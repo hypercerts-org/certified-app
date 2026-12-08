@@ -19,7 +19,6 @@ import { toast } from "sonner";
 import { ConfirmDialog, FormDialog } from "@/components/action-dialogs";
 import { ActorPicker } from "@/components/actor-picker";
 import { NewListDialog } from "@/components/list-dialogs";
-import { useWorkspaceTabCounts } from "@/components/workspace-tab-counts";
 import { ROW_ACTION, SECTION_ACTION } from "@/lib/button-roles";
 import { respondToBadge } from "@/lib/hypercerts/badge-actions";
 import * as endorsementActions from "@/lib/hypercerts/endorsement-actions";
@@ -35,8 +34,6 @@ export function EndorsementVisibilityButton({
   awardUri: string;
   renderedHidden: boolean;
 }) {
-  const router = useRouter();
-  const tabCounts = useWorkspaceTabCounts();
   const [written, setWritten] = useState<{ hidden: boolean; over: boolean } | null>(null);
   const current = written && written.over === renderedHidden ? written.hidden : renderedHidden;
   const [hidden, setHidden] = useOptimistic(current);
@@ -45,10 +42,6 @@ export function EndorsementVisibilityButton({
   const toggle = () => {
     if (pending) return;
     const next = !hidden;
-    const token = tabCounts.push(
-      "Received",
-      next ? { main: -1, hidden: 1 } : { main: 1, hidden: -1 },
-    );
     startTransition(async () => {
       setHidden(next);
       const result = await respondToBadge(repo, {
@@ -59,16 +52,13 @@ export function EndorsementVisibilityButton({
         message: "We couldn't confirm whether the change was saved. Reload to check.",
       }));
       if (!result.ok) {
-        tabCounts.cancel(token);
         toast.error(result.message);
         return;
       }
-      tabCounts.settle(token);
       startTransition(() =>
         setWritten(result.indexed ? null : { hidden: next, over: renderedHidden }),
       );
       toast(next ? "Endorsement hidden from profile" : "Endorsement shown on profile");
-      router.refresh();
     });
   };
 
@@ -139,15 +129,12 @@ export function RevokeEndorsementButton({
   subjectDid: string;
   subjectName: string;
 }) {
-  const router = useRouter();
   const revoked = useContext(RevokedContext);
-  const tabCounts = useWorkspaceTabCounts();
   const [confirming, setConfirming] = useState(false);
   const [pending, startTransition] = useTransition();
 
   const confirm = () => {
     if (pending) return;
-    const token = tabCounts.push("Given", { main: -1 });
     startTransition(async () => {
       const result = await endorsementActions
         .revokeEndorsement(repo, { awardUri, subjectDid })
@@ -156,15 +143,12 @@ export function RevokeEndorsementButton({
           message: "We couldn't confirm revoking the endorsement. Reload to check.",
         }));
       if (!result.ok) {
-        tabCounts.cancel(token);
         toast.error(result.message);
         return;
       }
-      tabCounts.settle(token);
       setConfirming(false);
       revoked(awardUri);
       toast("Endorsement revoked");
-      router.refresh();
     });
   };
 
@@ -193,7 +177,6 @@ export function RevokeEndorsementButton({
  */
 function EndorseSomeoneDialog({ repo }: { repo: string }) {
   const router = useRouter();
-  const tabCounts = useWorkspaceTabCounts();
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState("");
   const [note, setNote] = useState("");
@@ -228,13 +211,10 @@ function EndorseSomeoneDialog({ repo }: { repo: string }) {
         setError(result.message);
         return;
       }
-      const token = tabCounts.push("Given", { main: 1 });
-      tabCounts.settle(token);
       setOpen(false);
       reset();
       toast("Endorsement sent");
       router.push(`${workspaceHref(repo)}/endorsements/given`);
-      router.refresh();
     } finally {
       setSubmitting(false);
     }

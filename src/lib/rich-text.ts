@@ -7,11 +7,11 @@
 // what it shows, so no third-party frame loads on our pages. Anything else is
 // left out. Links are http(s) only.
 
+import { blobCid, blobImageUrl } from "@/lib/blob-image";
 import { safeUrl } from "@/lib/safe-url";
 import { isDid } from "@/lib/validate";
 
 const MAX_LIST_DEPTH = 8;
-const CID_RE = /^(?:b[a-z2-7]{20,}|Qm[1-9A-HJ-NP-Za-km-z]{44})$/;
 
 /** A run of text with one set of styles. */
 export type Span = {
@@ -132,23 +132,6 @@ function listItems(children: unknown, ordered: boolean, depth = 0): ListItem[] {
   });
 }
 
-function blobCidOf(blob: unknown): string | null {
-  const obj = asObject(blob);
-  if (!obj) return null;
-  const ref = obj.ref;
-  let candidate: string | null = null;
-  if (typeof ref === "string") candidate = ref;
-  else {
-    const refObj = asObject(ref);
-    if (typeof refObj?.$link === "string") candidate = refObj.$link;
-    else if (ref && typeof (ref as { toString?: unknown }).toString === "function") {
-      const str = String(ref);
-      if (str && str !== "[object Object]") candidate = str;
-    }
-  }
-  return candidate && CID_RE.test(candidate) ? candidate : null;
-}
-
 function aspectRatioOf(value: unknown): { width: number; height: number } | undefined {
   const obj = asObject(value);
   const width = Number(obj?.width);
@@ -195,13 +178,13 @@ function blockOf(value: unknown, ownerDid?: string): Block | null {
       return { kind: "rule" };
     case "pub.leaflet.blocks.image": {
       if (!ownerDid || !isDid(ownerDid)) return null;
-      const cid = blobCidOf(block?.image);
+      const cid = blobCid(block?.image);
       if (!cid) return null;
       const alt = asText(block?.alt)?.trim();
       const aspectRatio = aspectRatioOf(block?.aspectRatio);
       return {
         kind: "image",
-        src: `https://cdn.bsky.app/img/feed_thumbnail/plain/${ownerDid}/${cid}@jpeg`,
+        src: blobImageUrl(ownerDid, cid, "card"),
         ...(alt ? { alt } : {}),
         ...(aspectRatio ? { aspectRatio } : {}),
       };
@@ -252,7 +235,7 @@ function wordsOf(text: string): string {
 }
 
 /** The model's plain text. */
-export function plainTextOf(text: RichText): string {
+function plainTextOf(text: RichText): string {
   const items = (list: ListItem[]): string[] =>
     list.flatMap((item) => [
       item.spans.map((span) => span.text).join(""),

@@ -1,5 +1,5 @@
-// Rules the publishing forms share beyond the lexicon's (New activity, New
-// project), used by the forms and by the actions that publish them.
+// Rules the activity and project forms share beyond the lexicon's, used by
+// the forms and by the actions that save them.
 
 /** A title needs at least this many characters: a product floor, as on staging. */
 export const TITLE_MIN = 5;

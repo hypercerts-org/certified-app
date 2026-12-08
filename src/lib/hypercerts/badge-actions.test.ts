@@ -20,8 +20,6 @@ const mocks = {
   resolveAwardSubject: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
-  clearPendingBadgeResponse: vi.fn(),
-  recordPendingBadgeResponse: vi.fn(),
 };
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
@@ -44,11 +42,6 @@ vi.mock("@/lib/hypercerts/queries", () => ({
 vi.mock("@/lib/hypercerts/resolve-target", () => ({
   resolveAwardSubject: (...args: unknown[]) => mocks.resolveAwardSubject(...args),
 }));
-vi.mock("@/lib/hypercerts/pending-writes", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/hypercerts/pending-writes")>()),
-  clearPendingBadgeResponse: (...args: unknown[]) => mocks.clearPendingBadgeResponse(...args),
-  recordPendingBadgeResponse: (...args: unknown[]) => mocks.recordPendingBadgeResponse(...args),
-}));
 vi.mock("@hypercerts-org/sdk/badge", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@hypercerts-org/sdk/badge")>();
   return {
@@ -59,7 +52,7 @@ vi.mock("@hypercerts-org/sdk/badge", async (importOriginal) => {
   };
 });
 
-const { respondToBadge, createBadge, awardBadgeToSubject } = await import("./badge-actions");
+const { respondToBadge, createBadge, awardBadgeToSubjects } = await import("./badge-actions");
 
 const USER = "did:plc:user11111111111111111111";
 const ORG = "did:plc:org111111111111111111111";
@@ -115,25 +108,6 @@ describe("respondToBadge", () => {
       { award: { uri: AWARD_URI }, response: "rejected" },
       { repo: ORG },
     );
-  });
-
-  it("clears any stale pending response when indexed so toggling back and forth doesn't stick", async () => {
-    mocks.waitForIndex.mockResolvedValueOnce(false);
-    expect(await respondToBadge(USER, { awardUri: AWARD_URI, response: "accepted" })).toEqual({
-      ok: true,
-      response: "accepted",
-      indexed: false,
-    });
-    expect(mocks.recordPendingBadgeResponse).toHaveBeenCalledWith(USER, AWARD_URI, "accepted");
-    expect(mocks.clearPendingBadgeResponse).not.toHaveBeenCalled();
-
-    mocks.waitForIndex.mockResolvedValueOnce(true);
-    expect(await respondToBadge(USER, { awardUri: AWARD_URI, response: "rejected" })).toEqual({
-      ok: true,
-      response: "rejected",
-      indexed: true,
-    });
-    expect(mocks.clearPendingBadgeResponse).toHaveBeenCalledWith(USER, AWARD_URI);
   });
 
   it("reports WriteOutcomeUnknownError and WriteResultMismatchError as unknown", async () => {
@@ -221,17 +195,17 @@ describe("createBadge", () => {
   });
 });
 
-describe("awardBadgeToSubject", () => {
+describe("awardBadgeToSubjects", () => {
   it("awards a badge to a resolved account with note, url, and validUntil", async () => {
-    const res = await awardBadgeToSubject(USER, {
+    const res = await awardBadgeToSubjects(USER, {
       definitionUri: DEF_URI,
-      subject: "@alice.bsky.social",
+      subjects: ["@alice.bsky.social"],
       note: "Great work",
       url: "https://example.org/report",
       validUntil: "2027-06-01",
     });
 
-    expect(res).toEqual({ ok: true, uri: AWARD_URI, indexed: true });
+    expect(res).toEqual({ ok: true, count: 1, uris: [AWARD_URI], indexed: true });
     expect(mocks.awardBadge).toHaveBeenCalledWith(
       expect.anything(),
       {
@@ -247,11 +221,54 @@ describe("awardBadgeToSubject", () => {
     expect(mocks.updateTag.mock.calls.flat()).toContain(`badge:${DEF_URI}`);
   });
 
+  it("writes once per recipient, even when two entries name the same one", async () => {
+    const other = "did:plc:other1111111111111111111";
+    mocks.resolveAwardSubject.mockImplementation(async (raw: string) =>
+      raw === "bob" ? { did: other } : { did: SUBJECT },
+    );
+
+    const res = await awardBadgeToSubjects(USER, {
+      definitionUri: DEF_URI,
+      subjects: ["alice", SUBJECT, "bob", " alice "],
+    });
+
+    expect(res).toMatchObject({ ok: true, count: 2 });
+    expect(mocks.awardBadge.mock.calls.map((call) => call[1].subject)).toEqual([
+      { did: SUBJECT },
+      { did: other },
+    ]);
+  });
+
+  it("writes nothing when any recipient can't be found", async () => {
+    mocks.resolveAwardSubject.mockImplementation(async (raw: string) =>
+      raw === "nobody" ? null : { did: SUBJECT },
+    );
+
+    const res = await awardBadgeToSubjects(USER, {
+      definitionUri: DEF_URI,
+      subjects: ["alice", "nobody"],
+    });
+
+    expect(res).toMatchObject({ ok: false, reason: "invalid", unresolved: ["nobody"] });
+    expect(mocks.awardBadge).not.toHaveBeenCalled();
+  });
+
+  it("rejects an empty or oversized batch", async () => {
+    expect(
+      await awardBadgeToSubjects(USER, { definitionUri: DEF_URI, subjects: [" "] }),
+    ).toMatchObject({ ok: false, message: "Add at least one recipient." });
+    const many = Array.from({ length: 51 }, (_, i) => `user${i}`);
+    expect(
+      await awardBadgeToSubjects(USER, { definitionUri: DEF_URI, subjects: many }),
+    ).toMatchObject({ ok: false, reason: "invalid" });
+    expect(mocks.awardBadge).not.toHaveBeenCalled();
+  });
+
   it("rejects non-http(s) links and reports 403 as forbidden", async () => {
     expect(
-      await awardBadgeToSubject(USER, {
+      await awardBadgeToSubjects(USER, {
         definitionUri: DEF_URI,
-        subject: SUBJECT,
+        subjects: [SUBJECT],
         url: "javascript:alert(1)",
       }),
     ).toMatchObject({ ok: false, reason: "invalid" });
@@ -260,7 +277,27 @@ describe("awardBadgeToSubject", () => {
       new WriteRejectedError("awardBadge", [], { status: 403, code: "Forbidden" }),
     );
     expect(
-      await awardBadgeToSubject(USER, { definitionUri: DEF_URI, subject: SUBJECT }),
+      await awardBadgeToSubjects(USER, { definitionUri: DEF_URI, subjects: [SUBJECT] }),
     ).toMatchObject({ ok: false, reason: "forbidden" });
+  });
+
+  it("says how many were awarded when a later write fails", async () => {
+    const other = "did:plc:other1111111111111111111";
+    mocks.resolveAwardSubject.mockImplementation(async (raw: string) =>
+      raw === "bob" ? { did: other } : { did: SUBJECT },
+    );
+    mocks.awardBadge
+      .mockResolvedValueOnce({ uri: AWARD_URI, cid: "bafyawd" })
+      .mockRejectedValueOnce(new Error("network"));
+
+    const res = await awardBadgeToSubjects(USER, {
+      definitionUri: DEF_URI,
+      subjects: ["alice", "bob"],
+    });
+
+    expect(res).toMatchObject({ ok: false, reason: "unknown" });
+    expect(res.ok === false && res.message).toMatch(/^Awarded 1 before an error/);
+    // The award that was written shows on reload, so a retry won't duplicate it.
+    expect(mocks.updateTag).toHaveBeenCalledWith(`badges:${SUBJECT}`);
   });
 });

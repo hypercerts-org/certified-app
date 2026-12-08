@@ -11,7 +11,7 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { usePrefetchQuery, useQuery } from "@tanstack/react-query";
 import {
   Check,
   ChevronDown,
@@ -35,9 +35,8 @@ import { type ActorLike, ActorName, avatarOf } from "@/components/actor";
 import { LinkPending } from "@/components/link-pending";
 import { SignInButton } from "@/components/sign-in-button";
 import { SignOutForm } from "@/components/sign-out-form";
-import { switchActingAs } from "@/lib/acting-as-actions";
 import { nameOf } from "@/lib/format";
-import { myOrganizationsQuery, queryKeys } from "@/lib/query-keys";
+import { myOrganizationsQuery } from "@/lib/query-keys";
 import {
   groupSettingsHref,
   SETTINGS_PATH,
@@ -46,6 +45,7 @@ import {
   workspaceHref,
   workspaceSection,
 } from "@/lib/routes";
+import { useActAs } from "@/lib/use-act-as";
 import { safeDecodePathname } from "@/lib/validate";
 
 /** The signed-in account, as the header shows it. */
@@ -286,11 +286,17 @@ export function HeaderAccountMenus({ account }: { account: Account }) {
 // Account -------------------------------------------------------------------
 
 /**
- * Your organizations, loaded on first menu open (not on every page load), then
- * kept for five minutes like the server's cache of them.
+ * Your organizations for the "Act as" list. The account control prefetches
+ * them when it mounts (usePrefetchQuery), so the list is there when the menu
+ * opens instead of loading in; kept for five minutes like the server's cache.
  */
-function useOrganizations(enabled: boolean) {
-  return useQuery({ ...myOrganizationsQuery(), enabled });
+function useOrganizations() {
+  return useQuery(myOrganizationsQuery());
+}
+
+/** Starts loading your organizations as soon as the account control shows. */
+function usePrefetchOrganizations() {
+  usePrefetchQuery(myOrganizationsQuery());
 }
 
 /** An identity you can act as: you, or an organization you belong to. */
@@ -314,7 +320,7 @@ function byline(account: Account): string | null {
  */
 function useSwitchActingAs(account: Account) {
   const router = useRouter();
-  const queryClient = useQueryClient();
+  const actAs = useActAs();
   const [, startTransition] = useTransition();
 
   const livePathname = () => safeDecodePathname(window.location.pathname);
@@ -345,15 +351,7 @@ function useSwitchActingAs(account: Account) {
 
   const switchTo = (target: Identity, previous: Identity | null) =>
     startTransition(async () => {
-      // A dropped connection rejects: the same toast, not the error page.
-      const result = await switchActingAs(target.did).catch(() => null);
-      if (!result?.ok) {
-        toast.error(`Couldn't switch to ${nameOf(target)}. Try again.`);
-        return;
-      }
-      void queryClient.resetQueries({ queryKey: queryKeys.likesAll });
-      void queryClient.resetQueries({ queryKey: queryKeys.repostsAll });
-      void queryClient.resetQueries({ queryKey: queryKeys.commentsAll });
+      if (!(await actAs(target.did, nameOf(target)))) return;
       const path = livePathname();
       if (WORKSPACE_PATH.test(path)) toWorkspace(target.did);
       else if (SETTINGS_PATH.test(path)) toSettings(target.did);
@@ -477,17 +475,15 @@ function ActAsRow({
 /** You, then every organization you belong to; the current one checked. */
 function ActAsList({
   account,
-  enabled,
   onSwitch,
   onNavigate,
 }: {
   account: Account;
-  enabled: boolean;
   onSwitch: (target: Identity) => void;
   onNavigate: () => void;
 }) {
   const labelId = useId();
-  const organizations = useOrganizations(enabled);
+  const organizations = useOrganizations();
   const activeDid = current(account).did;
   const you: Identity = account;
   return (
@@ -540,12 +536,10 @@ function ActAsList({
 
 function AccountMenuContent({
   account,
-  open,
   onNavigate,
   onSwitch,
 }: {
   account: Account;
-  open: boolean;
   onNavigate: () => void;
   onSwitch: (target: Identity) => void;
 }) {
@@ -554,7 +548,6 @@ function AccountMenuContent({
     <div className="menu-list">
       <ActAsList
         account={account}
-        enabled={open}
         onNavigate={onNavigate}
         onSwitch={(target) => {
           onNavigate();
@@ -611,6 +604,7 @@ function DesktopAccountMenu({
   account: Account;
   onSwitch: (target: Identity) => void;
 }) {
+  usePrefetchOrganizations();
   const [open, setOpen] = useState(false);
   const identity = current(account);
   return (
@@ -625,7 +619,6 @@ function DesktopAccountMenu({
       <PopoverContent label="Account" align="end" className="menu-panel">
         <AccountMenuContent
           account={account}
-          open={open}
           onNavigate={() => setOpen(false)}
           onSwitch={onSwitch}
         />
@@ -641,6 +634,7 @@ function PhoneAccountMenu({
   account: Account;
   onSwitch: (target: Identity) => void;
 }) {
+  usePrefetchOrganizations();
   const [open, setOpen] = useState(false);
   const identity = current(account);
   return (
@@ -659,7 +653,6 @@ function PhoneAccountMenu({
       <BottomSheet open={open} onClose={() => setOpen(false)} title="Account">
         <AccountMenuContent
           account={account}
-          open={open}
           onNavigate={() => setOpen(false)}
           onSwitch={onSwitch}
         />
@@ -673,6 +666,7 @@ function PhoneAccountMenu({
  * opening the same account menu as the top bar's avatar.
  */
 export function SidebarAccountMenu({ account }: { account: Account }) {
+  usePrefetchOrganizations();
   const [open, setOpen] = useState(false);
   const switchTo = useSwitchActingAs(account);
   const identity = current(account);
@@ -704,7 +698,6 @@ export function SidebarAccountMenu({ account }: { account: Account }) {
       <PopoverContent label="Account" align="start" className="menu-panel">
         <AccountMenuContent
           account={account}
-          open={open}
           onNavigate={() => setOpen(false)}
           onSwitch={switchTo}
         />

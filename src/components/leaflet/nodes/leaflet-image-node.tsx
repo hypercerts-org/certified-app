@@ -2,6 +2,7 @@
 
 import { mergeAttributes, Node } from "@tiptap/core";
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
+import { blobImageUrl } from "@/lib/blob-image";
 
 export interface LeafletImageOptions {
   /** Initial DID of the repository owning blobs referenced by image nodes. */
@@ -83,8 +84,7 @@ function LeafletImageNodeView({ node, editor, selected }: NodeViewProps) {
     );
   }
 
-  const src =
-    pendingLocalUrl ?? `https://cdn.bsky.app/img/feed_thumbnail/plain/${did}/${blobCid}@jpeg`;
+  const src = pendingLocalUrl ?? blobImageUrl(did, blobCid, "card");
   const aspect = width > 0 && height > 0 ? `${width} / ${height}` : undefined;
   const className = [
     "leaflet-doc__image",

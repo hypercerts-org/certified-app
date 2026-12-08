@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BadgeListSkeleton } from "@/components/badges";
-import { PendingSync } from "@/components/pending-sync";
 import { workspaceDid } from "@/components/workspace-access";
 import { ReceivedBadges } from "@/components/workspace-badges";
-import { mergePendingBadgeResponses } from "@/lib/hypercerts/pending-writes";
 import { getBadges, getRejectedBadges } from "@/lib/hypercerts/queries";
 
 export const metadata: Metadata = { title: "Badges received", robots: { index: false } };
@@ -16,17 +14,7 @@ async function Content({ params }: { params: Promise<{ actor: string }> }) {
     getBadges(did),
     getRejectedBadges(did),
   ]);
-  const { items, hasPending } = await mergePendingBadgeResponses(did, [
-    ...awaiting,
-    ...accepted,
-    ...rejected,
-  ]);
-  return (
-    <>
-      <PendingSync active={hasPending} repo={did} bucket="badgeResponses" />
-      <ReceivedBadges repo={did} badges={items} />
-    </>
-  );
+  return <ReceivedBadges repo={did} badges={[...awaiting, ...accepted, ...rejected]} />;
 }
 
 /** Badges awarded to the workspace's account: awaiting its response first. */

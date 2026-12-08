@@ -1,6 +1,6 @@
 "use client";
 
-import { Folder, SearchX, SquareCheckBig, Users } from "lucide-react";
+import { Folder, SearchX, Users } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 import { Empty } from "@/components/empty";
@@ -40,13 +40,7 @@ export function ExploreList({
   );
 
   if (items.length === 0) {
-    const icon = state.query
-      ? SearchX
-      : kind === "activities"
-        ? SquareCheckBig
-        : kind === "projects"
-          ? Folder
-          : Users;
+    const icon = state.query ? SearchX : kind === "projects" ? Folder : Users;
     return <Empty icon={icon} title={empty} />;
   }
   return (

@@ -8,8 +8,8 @@ import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
 import "./globals.css";
 
-// Shared faces matching hypercerts.org v2: Instrument Sans for UI & display
-// hierarchy, Geist Mono for labels, handles, AT-URIs, and tabular metadata.
+// Shared faces matching hypercerts.org v2: Instrument Sans for all text,
+// Geist Mono only for identifiers (DIDs, AT-URIs, codes, wallet addresses).
 // next/font self-hosts them at build time so no request goes to Google.
 const instrument = Instrument_Sans({
   subsets: ["latin"],

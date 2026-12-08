@@ -7,19 +7,16 @@ import {
 } from "@/components/route-tabs";
 import { workspaceDid } from "@/components/workspace-access";
 import { WorkspaceTitle } from "@/components/workspace-nav";
-import {
-  WorkspaceProfileTabs,
-  WorkspaceTabCountsProvider,
-} from "@/components/workspace-tab-counts";
 import { workspaceHref } from "@/lib/routes";
 
 const RECOGNITION_TABS = [
   { label: "Endorsements", path: "/endorsements", nested: true },
   { label: "Badges", path: "/badges", nested: true },
+  { label: "Followers", path: "/followers", nested: true },
   { label: "Lists", path: "/lists", nested: true },
 ] as const;
 
-/** Primary Recognition tab bar (Endorsements, Badges, Lists). */
+/** Primary Recognition tab bar (Endorsements, Badges, Followers, Lists). */
 export function RecognitionTabs() {
   return (
     <Suspense fallback={<ProfileTabsSkeleton labels={RECOGNITION_TABS.map((t) => t.label)} />}>
@@ -82,7 +79,7 @@ async function SubTabsWithCounts({
   loadCounts: (did: string) => Promise<(string | undefined)[]>;
 }) {
   const counts = await loadCounts(did);
-  return <WorkspaceProfileTabs label={label} tabs={buildTabs(base, specs, counts)} />;
+  return <ProfileTabs label={label} variant="segmented" tabs={buildTabs(base, specs, counts)} />;
 }
 
 async function WorkspaceSubTabs({
@@ -130,10 +127,10 @@ async function WorkspaceAction({
 
 /**
  * Shared layout shell for the unified Recognition section in Workspace:
- * primary tabs for Endorsements, Badges, and Followers (with the active
+ * primary tabs for Endorsements, Badges, Followers and Lists (with the active
  * section's action button in the tab bar), followed by a segmented switch for
- * the section's sub-views (Received / Given / Lists, Received / Awarded / Your
- * badges, Followers / Following).
+ * the section's sub-views (Received / Given / Endorsement lists, Received /
+ * Awarded, Followers / Following).
  */
 export function WorkspaceTabbedLayout({
   title,
@@ -154,7 +151,7 @@ export function WorkspaceTabbedLayout({
   children: ReactNode;
 }) {
   return (
-    <WorkspaceTabCountsProvider>
+    <>
       <WorkspaceSectionHead
         title="Recognition"
         tabs={<RecognitionTabs />}
@@ -184,6 +181,6 @@ export function WorkspaceTabbedLayout({
       </Suspense>
       {/* Each page shows its own skeleton while it loads, so a tab switches at once. */}
       {children}
-    </WorkspaceTabCountsProvider>
+    </>
   );
 }

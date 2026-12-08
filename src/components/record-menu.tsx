@@ -19,12 +19,12 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AddToListPopover } from "@/components/add-to-list-popover";
-import { LikeButton } from "@/components/like-button";
 import { copyToClipboard, ShareButton } from "@/components/profile-actions";
-import { RepostButton } from "@/components/repost-button";
+import { ReactionButton } from "@/components/reaction-button";
 import { deleteActivity } from "@/lib/hypercerts/activity-actions";
 import { deleteProject } from "@/lib/hypercerts/project-actions";
 import type { ListKind } from "@/lib/lists";
+import { NO_REACTIONS, type Reactions } from "@/lib/reactions";
 import { newUpdateHref } from "@/lib/routes";
 import { signInHref } from "@/lib/validate";
 
@@ -35,11 +35,8 @@ export function RecordMenu({
   listKind,
   title,
   actor,
-  likeCount = 0,
-  likeUri = null,
+  reactions = NO_REACTIONS,
   showRepost = true,
-  repostCount = 0,
-  repostUri = null,
   editHref,
   postUpdateRepo = null,
   consequence,
@@ -56,16 +53,10 @@ export function RecordMenu({
   title: string;
   /** The signed-in acting account DID, null when signed out, or undefined while loading. */
   actor: string | null | undefined;
-  /** Indexed number of likes on this record. */
-  likeCount?: number;
-  /** Acting account's like record AT-URI if already liked, else null. */
-  likeUri?: string | null;
+  /** Likes and reposts on this record, and the acting account's own. */
+  reactions?: Reactions;
   /** Whether to show the Repost action button. */
   showRepost?: boolean;
-  /** Indexed number of reposts on this record. */
-  repostCount?: number;
-  /** Acting account's repost record AT-URI if already reposted, else null. */
-  repostUri?: string | null;
   /** Its edit form when the viewer may edit it, else null. */
   editHref: string | null;
   /** Repository DID when the viewer may post updates on this record, else null. */
@@ -98,7 +89,6 @@ export function RecordMenu({
       const label = `${what.charAt(0).toUpperCase()}${what.slice(1)}`;
       toast(res.indexed ? `${label} deleted` : `${label} deleted — it may take a moment to clear`);
       router.push(res.href);
-      router.refresh();
     } finally {
       setDeleting(false);
     }
@@ -109,21 +99,23 @@ export function RecordMenu({
       {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
       <div className="record-utility-group" role="group" aria-label={`Actions for ${title}`}>
         {showRepost && (
-          <RepostButton
+          <ReactionButton
+            kind="repost"
             subject={uri}
             path={path}
             actor={actor}
-            initialCount={repostCount}
-            initialRepostUri={repostUri}
+            initialCount={reactions.repost.count}
+            initialUri={reactions.repost.uri}
             variant="header"
           />
         )}
-        <LikeButton
+        <ReactionButton
+          kind="like"
           subject={uri}
           path={path}
           actor={actor}
-          initialCount={likeCount}
-          initialLikeUri={likeUri}
+          initialCount={reactions.like.count}
+          initialUri={reactions.like.uri}
           variant="header"
         />
         <ShareButton path={path} title={title} what={shareWhat} iconOnly />
@@ -139,7 +131,12 @@ export function RecordMenu({
             <MenuTrigger asChild>
               {/* The full name for screen readers; on hover, a short tooltip. */}
               {/* Beside small buttons (Follow, Like, Share), so small too. */}
-              <MenuButton label={`More actions for ${title}`} tooltip="More actions" size="sm" />
+              <MenuButton
+                label={`More actions for ${title}`}
+                tooltip="More actions"
+                size="sm"
+                className="record-utility-end"
+              />
             </MenuTrigger>
             <MenuContent label={`Actions for this ${what}`} align="end">
               <MenuItem

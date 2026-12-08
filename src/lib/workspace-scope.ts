@@ -1,58 +1,31 @@
 "use client";
 
-// Shared All / My groups / Only mine selection for a personal workspace, kept
-// in sync between Overview and Projects across sidebar and stat-card navigation.
+// The All / My organizations / Personal choice on a personal workspace's
+// Overview and Projects. It lives in the address (?scope=groups|personal; All
+// is left out), so it is there on the first render, survives a reload, and
+// links carry it: the Overview's figures open Projects in the same scope.
 
-import { useCallback, useSyncExternalStore } from "react";
+import { useSearchParams } from "next/navigation";
+import { useCallback } from "react";
 import type { WorkspaceTrailScope } from "@/lib/hypercerts/queries";
 
-const STORAGE_PREFIX = "certified:workspace-scope:";
-const memory = new Map<string, WorkspaceTrailScope>();
-const listeners = new Set<() => void>();
-
-function isScope(value: unknown): value is WorkspaceTrailScope {
-  return value === "all" || value === "groups" || value === "personal";
+function scopeFrom(value: string | null): WorkspaceTrailScope {
+  return value === "groups" || value === "personal" ? value : "all";
 }
 
-function readScope(did: string): WorkspaceTrailScope {
-  const cached = memory.get(did);
-  if (cached) return cached;
-  try {
-    const stored = window.sessionStorage.getItem(`${STORAGE_PREFIX}${did}`);
-    if (isScope(stored)) {
-      memory.set(did, stored);
-      return stored;
-    }
-  } catch {
-    // Private browsing or blocked storage: fall back to in-memory default.
-  }
-  return "all";
-}
-
-function writeScope(did: string, scope: WorkspaceTrailScope) {
-  memory.set(did, scope);
-  try {
-    window.sessionStorage.setItem(`${STORAGE_PREFIX}${did}`, scope);
-  } catch {
-    // Ignore storage quota / privacy errors; in-memory state still syncs the tab.
-  }
-  for (const listener of listeners) listener();
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-const serverSnapshot = (): WorkspaceTrailScope => "all";
-
-/** Persisted personal-workspace scope ("all" | "groups" | "personal") for `did`. */
-export function useWorkspaceScope(
-  did: string,
-): readonly [WorkspaceTrailScope, (next: WorkspaceTrailScope) => void] {
-  const scope = useSyncExternalStore(subscribe, () => readScope(did), serverSnapshot);
-  const setScope = useCallback((next: WorkspaceTrailScope) => writeScope(did, next), [did]);
+/** The page's scope, and a setter that changes the address without a reload. */
+export function useWorkspaceScope(): readonly [
+  WorkspaceTrailScope,
+  (next: WorkspaceTrailScope) => void,
+] {
+  const params = useSearchParams();
+  const scope = scopeFrom(params.get("scope"));
+  const setScope = useCallback((next: WorkspaceTrailScope) => {
+    const url = new URL(window.location.href);
+    if (next === "all") url.searchParams.delete("scope");
+    else url.searchParams.set("scope", next);
+    // Next keeps useSearchParams in step with the History API, without a server round trip.
+    window.history.replaceState(null, "", url);
+  }, []);
   return [scope, setScope] as const;
 }

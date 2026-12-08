@@ -9,6 +9,7 @@ import {
   MenuContent,
   MenuItem,
   MenuTrigger,
+  Tooltip,
 } from "@hypercerts-org/ui-react";
 import {
   ArrowLeft,
@@ -28,7 +29,6 @@ import { Suspense, use, useEffect, useOptimistic, useRef, useState, useTransitio
 import { toast } from "sonner";
 import { AddToListPopover } from "@/components/add-to-list-popover";
 import { getPreviousHref } from "@/components/scroll-to-top";
-import { useWorkspaceTabCounts } from "@/components/workspace-tab-counts";
 import * as endorsementActions from "@/lib/hypercerts/endorsement-actions";
 import * as followActions from "@/lib/hypercerts/follow-actions";
 import type { EndorsementRef, FollowRef } from "@/lib/hypercerts/views";
@@ -141,7 +141,7 @@ export function ShareButton({
       variant="secondary"
       size="sm"
       aria-label={`Share ${title}`}
-      data-tooltip="Share"
+      tooltip="Share"
       className="header-icon-action"
     >
       <Share size={16} aria-hidden />
@@ -217,36 +217,38 @@ export function PostShareButton({
 
   if (nativeShare) {
     return (
-      <button
-        type="button"
-        className="post-like-button post-share-button"
-        aria-label={`Share ${title}`}
-        data-tooltip="Share"
-        onClick={async () => {
-          try {
-            await navigator.share({ title, url: urlOf() });
-          } catch {
-            // Closing the share sheet rejects too: nothing to report.
-          }
-        }}
-      >
-        <Share size={15} strokeWidth={1.75} aria-hidden />
-      </button>
+      <Tooltip content="Share">
+        <button
+          type="button"
+          className="post-like-button post-share-button"
+          aria-label={`Share ${title}`}
+          onClick={async () => {
+            try {
+              await navigator.share({ title, url: urlOf() });
+            } catch {
+              // Closing the share sheet rejects too: nothing to report.
+            }
+          }}
+        >
+          <Share size={15} strokeWidth={1.75} aria-hidden />
+        </button>
+      </Tooltip>
     );
   }
 
   return (
     <Menu className="post-share-menu">
-      <MenuTrigger asChild>
-        <button
-          type="button"
-          className="post-like-button post-share-button"
-          aria-label={`Share ${title}`}
-          data-tooltip="Share"
-        >
-          <Share size={15} strokeWidth={1.75} aria-hidden />
-        </button>
-      </MenuTrigger>
+      <Tooltip content="Share">
+        <MenuTrigger asChild>
+          <button
+            type="button"
+            className="post-like-button post-share-button"
+            aria-label={`Share ${title}`}
+          >
+            <Share size={15} strokeWidth={1.75} aria-hidden />
+          </button>
+        </MenuTrigger>
+      </Tooltip>
       <MenuContent label={`Share ${title}`} align="end">
         <MenuItem onClick={() => void copyToClipboard(urlOf(), what)}>
           <Link2 size={15} aria-hidden />
@@ -408,8 +410,6 @@ export function FollowControl({
   actor: string | null | undefined;
   follow: Streamed<FollowRef | null>;
 }) {
-  const router = useRouter();
-  const tabCounts = useWorkspaceTabCounts();
   return (
     <StreamedToggleControl
       path={path}
@@ -423,18 +423,14 @@ export function FollowControl({
         activeTitle: "Unfollow",
         onToggle: async (next, current) => {
           const repo = actor ?? "";
-          const token = tabCounts.push("Following", { main: next ? 1 : -1 });
           const result = next
             ? await followActions.follow({ repo, subject }).catch(() => lost("follow"))
             : await followActions
                 .unfollow({ repo, subject, uris: current ? [current.uri] : [] })
                 .catch(() => lost("unfollow"));
           if (!result.ok) {
-            tabCounts.cancel(token);
             return result;
           }
-          tabCounts.settle(token);
-          router.refresh();
           return { ok: true, record: result.follow, indexed: result.indexed };
         },
       }}
@@ -447,7 +443,7 @@ export function FollowControl({
  * plain `endorsement` of `subject` if any; signed out (`actor` null), it leads
  * to signing in and back to `path`. Inert until both are known, like Follow.
  */
-export function EndorseControl({
+function EndorseControl({
   subject,
   path,
   actor,

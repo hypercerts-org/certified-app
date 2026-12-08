@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
+import { type BlueskyProfile, getBlueskyProfile, searchBlueskyActors } from "@/lib/bluesky";
 import { nameOf } from "@/lib/format";
 import {
   exploreAccounts,
@@ -10,7 +11,6 @@ import {
 import { getHandle } from "@/lib/identity";
 import { logError } from "@/lib/log";
 import { activityHref, actorHref, projectHref } from "@/lib/routes";
-import { safeUrl } from "@/lib/safe-url";
 import {
   ACCOUNT_CANDIDATES,
   goRow,
@@ -38,83 +38,19 @@ import { isDid, isHandle } from "@/lib/validate";
 // accounts, then Bluesky's.
 
 const MAX_QUERY = 200;
-const PUBLIC_BSKY_APPVIEW = "https://public.api.bsky.app";
 const cacheHeaders = PUBLIC_CACHE_HEADERS;
 
-type RawBlueskyActor = {
-  did?: string;
-  handle?: string;
-  displayName?: string;
-  avatar?: string;
-};
-
-type BlueskyActor = {
-  did: string;
-  handle: string | null;
-  displayName: string;
-  avatarUrl: string | null;
-  href: string;
-};
-
-/** Accounts on Bluesky matching `query`; none when Bluesky doesn't answer in time. */
-async function fetchBlueskyActors(
-  endpoint: "searchActors" | "searchActorsTypeahead",
-  query: string,
-  limit: number,
-): Promise<BlueskyActor[]> {
-  try {
-    const url = new URL(`/xrpc/app.bsky.actor.${endpoint}`, PUBLIC_BSKY_APPVIEW);
-    url.searchParams.set("q", query);
-    url.searchParams.set("limit", String(limit));
-    const res = await fetch(url, {
-      headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(3_500),
-    });
-    if (!res.ok) return [];
-    const data = (await res.json()) as { actors?: RawBlueskyActor[] };
-    return (data.actors ?? [])
-      .filter((a): a is RawBlueskyActor & { did: string } => typeof a.did === "string")
-      .map((a) => {
-        // Checked, so the handle is safe to put in a link as it is.
-        const handle = typeof a.handle === "string" && isHandle(a.handle) ? a.handle : null;
-        return {
-          did: a.did,
-          handle,
-          displayName: a.displayName?.trim() || (handle ? `@${handle}` : a.did),
-          avatarUrl: typeof a.avatar === "string" ? (safeUrl(a.avatar, true) ?? null) : null,
-          href: actorHref({ did: a.did, handle }),
-        };
-      });
-  } catch (err) {
-    logError(`[search] bluesky ${endpoint} failed`, err);
-    return [];
-  }
-}
-
-/** Direct Bluesky profile lookup for a DID or handle not yet on Certified. */
-async function fetchBlueskyProfile(actor: string): Promise<BlueskyActor | null> {
-  try {
-    const url = new URL("/xrpc/app.bsky.actor.getProfile", PUBLIC_BSKY_APPVIEW);
-    url.searchParams.set("actor", actor);
-    const res = await fetch(url, {
-      headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(3_500),
-    });
-    if (!res.ok) return null;
-    const a = (await res.json()) as RawBlueskyActor;
-    if (typeof a.did !== "string" || !a.did) return null;
-    const handle = typeof a.handle === "string" && a.handle ? a.handle : null;
-    return {
-      did: a.did,
-      handle,
-      displayName: a.displayName?.trim() || (handle ? `@${handle}` : a.did),
-      avatarUrl: typeof a.avatar === "string" ? (safeUrl(a.avatar, true) ?? null) : null,
-      href: handle ? `/${encodeURIComponent(handle)}` : `/${a.did}`,
-    };
-  } catch (err) {
-    logError("[search] bluesky getProfile failed", err);
-    return null;
-  }
+/** A Bluesky account as a search hit, after the Certified ones. */
+function blueskyHit({ did, handle, displayName, avatarUrl }: BlueskyProfile): SearchActorHit {
+  return {
+    did,
+    handle,
+    displayName: displayName ?? (handle ? `@${handle}` : did),
+    avatarUrl,
+    isOrganization: false,
+    certified: false,
+    href: actorHref({ did, handle }),
+  };
 }
 
 /** True when `getActor` found an actual Certified profile/org record rather than an empty projection. */
@@ -153,14 +89,8 @@ async function lookupDirectAccount(identifier: string): Promise<SearchActorHit |
       href: actorHref(hydrated),
     };
   }
-  const bsky = await fetchBlueskyProfile(identifier);
-  if (bsky) {
-    return {
-      ...bsky,
-      isOrganization: false,
-      certified: false,
-    };
-  }
+  const bsky = await getBlueskyProfile(identifier);
+  if (bsky) return blueskyHit(bsky);
   if (actor) {
     const handle =
       actor.handle ??
@@ -193,9 +123,7 @@ async function searchActors(q: string, limit: number): Promise<SearchActorHit[]>
       : exploreAccounts({ query: cleaned, sort: "newest", type: "all", limit }).catch(
           softFail({ items: [], cursor: null }, "[search] certified accounts failed"),
         ),
-    isDid(cleaned)
-      ? Promise.resolve([])
-      : fetchBlueskyActors("searchActorsTypeahead", cleaned, limit),
+    isDid(cleaned) ? Promise.resolve([]) : searchBlueskyActors(cleaned, limit, true),
   ]);
 
   // The first hit for an account wins: direct, then Certified, then Bluesky.
@@ -218,13 +146,7 @@ async function searchActors(q: string, limit: number): Promise<SearchActorHit[]>
     });
   }
 
-  for (const actor of bsky) {
-    add({
-      ...actor,
-      isOrganization: false,
-      certified: false,
-    });
-  }
+  for (const profile of bsky) add(blueskyHit(profile));
 
   return [...merged.values()].slice(0, limit);
 }
@@ -294,7 +216,7 @@ export async function GET(request: NextRequest) {
     exploreAccounts({ ...options, type: "all", limit: ACCOUNT_CANDIDATES }).catch(
       softFail({ items: [], cursor: null }, "[search] accounts failed"),
     ),
-    fetchBlueskyActors("searchActors", cleaned, ACCOUNT_CANDIDATES),
+    searchBlueskyActors(cleaned, ACCOUNT_CANDIDATES, false).then((list) => list.map(blueskyHit)),
   ]);
 
   const topActivities = rank(query, activities.items, (a) => ({

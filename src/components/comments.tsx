@@ -15,6 +15,7 @@ import {
   Skeleton,
   Text,
   Textarea,
+  Tooltip,
 } from "@hypercerts-org/ui-react";
 import {
   type InfiniteData,
@@ -169,17 +170,18 @@ export function PostCommentButton({ subject }: { subject: string }) {
   const label = open ? "Hide comments" : "Comments";
 
   return (
-    <button
-      type="button"
-      className="post-like-button"
-      aria-expanded={open}
-      aria-label={countText ? `${label} (${countText})` : label}
-      data-tooltip={label}
-      onClick={() => ctx?.toggle(subject)}
-    >
-      <MessageCircle size={15} strokeWidth={1.75} aria-hidden />
-      {countText && <span>{countText}</span>}
-    </button>
+    <Tooltip content={label}>
+      <button
+        type="button"
+        className="post-like-button"
+        aria-expanded={open}
+        aria-label={countText ? `${label} (${countText})` : label}
+        onClick={() => ctx?.toggle(subject)}
+      >
+        <MessageCircle size={15} strokeWidth={1.75} aria-hidden />
+        {countText && <span>{countText}</span>}
+      </button>
+    </Tooltip>
   );
 }
 

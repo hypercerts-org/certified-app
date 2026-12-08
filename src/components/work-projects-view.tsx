@@ -6,7 +6,7 @@
 // alphabetical), and Map (MapLibre + OpenFreeMap + Esri Satellite), with the
 // synced All / My groups / Only mine filter on personal workspaces.
 
-import { Card, Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Card, Heading, SegmentedControl, Skeleton, Text } from "@hypercerts-org/ui-react";
 import {
   ArrowDown,
   ArrowUp,
@@ -141,6 +141,112 @@ function SortIcon({
   return <Icon size={13} className="work-table-sort-icon" data-active="true" aria-hidden />;
 }
 
+/**
+ * Account filter (a workspace with organizations), Created/Funded, and
+ * Gallery/List/Map. The skeleton renders it too, inert, so nothing moves
+ * when the projects arrive.
+ */
+export function WorkLanesToolbar({
+  scope,
+  involvement,
+  onInvolvementChange,
+  roleCounts,
+  view,
+  onViewChange,
+}: {
+  scope: { value: WorkspaceTrailScope; onChange: (scope: WorkspaceTrailScope) => void } | null;
+  involvement: ProjectRole;
+  onInvolvementChange: (involvement: ProjectRole) => void;
+  roleCounts: Record<ProjectRole, number> | null;
+  view: ProjectsViewMode;
+  onViewChange: (view: ProjectsViewMode) => void;
+}) {
+  return (
+    <div className="work-lanes-toolbar">
+      <div className="work-lanes-filters">
+        {scope && (
+          <SegmentedControl
+            label="Filter by account"
+            value={scope.value}
+            onChange={(next) => scope.onChange(next as WorkspaceTrailScope)}
+            options={[...OWNER_OPTIONS]}
+          />
+        )}
+
+        <SegmentedControl
+          label="Filter by involvement"
+          value={involvement}
+          onChange={(next) => onInvolvementChange(next as ProjectRole)}
+          options={ROLE_OPTIONS.map((option) => ({
+            value: option.value,
+            label: (
+              <>
+                {option.label}
+                {roleCounts && roleCounts[option.value] > 0 && (
+                  <span className="work-role-chip-count">{roleCounts[option.value]}</span>
+                )}
+              </>
+            ),
+          }))}
+        />
+      </div>
+
+      <SegmentedControl
+        label="Projects view"
+        className="work-view-switch"
+        value={view}
+        onChange={(next) => onViewChange(next as ProjectsViewMode)}
+        options={VIEW_OPTIONS.map(({ value, label, icon: Icon }) => ({
+          value,
+          label: (
+            <>
+              <Icon size={15} aria-hidden />
+              {label}
+            </>
+          ),
+        }))}
+      />
+    </div>
+  );
+}
+
+const noop = () => {};
+
+/** The toolbar while projects load: the default choices, inert. */
+export function WorkLanesToolbarSkeleton() {
+  return (
+    <div inert>
+      <WorkLanesToolbar
+        scope={null}
+        involvement="created"
+        onInvolvementChange={noop}
+        roleCounts={null}
+        view="gallery"
+        onViewChange={noop}
+      />
+    </div>
+  );
+}
+
+type WorkProjectsViewProps = {
+  did: string;
+  lanes: ProjectLane[];
+  hasGroups: boolean;
+  truncatedNote: string | null;
+  mode?: "workspace" | "profile";
+  isGroup?: boolean;
+};
+
+/**
+ * A workspace with organizations: the account filter is the `?scope=` in
+ * the address, shared with the Overview. Only this reads the address, so a
+ * public profile's Projects needs nothing from the request and prerenders.
+ */
+export function ScopedWorkProjectsView(props: WorkProjectsViewProps) {
+  const [scope, setScope] = useWorkspaceScope();
+  return <WorkProjectsView {...props} scope={scope} onScopeChange={setScope} />;
+}
+
 export function WorkProjectsView({
   did,
   lanes,
@@ -148,16 +254,14 @@ export function WorkProjectsView({
   truncatedNote,
   mode = "workspace",
   isGroup = false,
-}: {
-  did: string;
-  lanes: ProjectLane[];
-  hasGroups: boolean;
-  truncatedNote: string | null;
-  mode?: "workspace" | "profile";
-  isGroup?: boolean;
+  scope = "all",
+  onScopeChange,
+}: WorkProjectsViewProps & {
+  scope?: WorkspaceTrailScope;
+  /** Shows the account filter: you, your organizations, or both. */
+  onScopeChange?: (scope: WorkspaceTrailScope) => void;
 }) {
   const selfDid = mode === "workspace" ? did : undefined;
-  const [scope, setScope] = useWorkspaceScope(did);
   const [role, setRole] = useState<ProjectRole>("created");
   const [view, setView] = useState<ProjectsViewMode>("gallery");
   const [sortColumn, setSortColumn] = useState<SortColumn>("period");
@@ -223,69 +327,14 @@ export function WorkProjectsView({
 
   return (
     <div className="work-lanes">
-      <div className="work-lanes-toolbar">
-        <div className="work-lanes-filters">
-          {hasGroups && (
-            /* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */
-            <div className="work-filter-switch" role="group" aria-label="Filter by account">
-              {OWNER_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={scope === option.value}
-                  className="work-filter-option"
-                  onClick={() => setScope(option.value)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
-          <div className="work-filter-switch" role="group" aria-label="Filter by involvement">
-            {ROLE_OPTIONS.map((option) => {
-              const active = role === option.value;
-              const count = roleCounts[option.value];
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={active}
-                  className="work-filter-option work-role-option"
-                  onClick={() => setRole(option.value)}
-                >
-                  <span>{option.label}</span>
-                  {count > 0 && <span className="work-role-chip-count">{count}</span>}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
-        <div
-          className="work-filter-switch work-view-switch"
-          role="group"
-          aria-label="Projects view"
-        >
-          {VIEW_OPTIONS.map((option) => {
-            const Icon = option.icon;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={view === option.value}
-                className="work-filter-option work-view-option"
-                onClick={() => setView(option.value)}
-              >
-                <Icon size={15} aria-hidden />
-                {option.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <WorkLanesToolbar
+        scope={hasGroups && onScopeChange ? { value: scope, onChange: onScopeChange } : null}
+        involvement={role}
+        onInvolvementChange={setRole}
+        roleCounts={roleCounts}
+        view={view}
+        onViewChange={setView}
+      />
 
       {visibleLanes.length === 0 ? (
         <Empty
@@ -399,7 +448,11 @@ export function WorkProjectsView({
                       </button>
                     </th>
                   )}
-                  <th scope="col" aria-sort={ariaSortFor("location")}>
+                  <th
+                    scope="col"
+                    aria-sort={ariaSortFor("location")}
+                    className="work-table-col-location"
+                  >
                     <button
                       type="button"
                       className="work-table-sort"

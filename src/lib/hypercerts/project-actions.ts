@@ -13,18 +13,10 @@ import {
   type LeafletDocument,
   updateProject as sdkUpdateProject,
 } from "@hypercerts-org/sdk/project";
-import { checkField as checkActivityField } from "@/lib/activity-rules";
 import { titleProblem } from "@/lib/form-rules";
 import { isText } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
-import {
-  clearPendingProject,
-  clearPendingProjectEdit,
-  recordPendingProject,
-  recordPendingProjectDelete,
-  recordPendingProjectEdit,
-} from "@/lib/hypercerts/pending-writes";
 import { getIndexedProjectCid, projectIndexed } from "@/lib/hypercerts/queries";
 import {
   editFailureReason,
@@ -33,7 +25,7 @@ import {
   writeFailure,
   writeTo,
 } from "@/lib/hypercerts/sdk";
-import { formatDate, rkeyOf } from "@/lib/hypercerts/views";
+import { rkeyOf } from "@/lib/hypercerts/views";
 import { authorizeWrite } from "@/lib/hypercerts/write-access";
 import { recordMessages } from "@/lib/hypercerts/write-messages";
 import { type ImageChoice, imageProblem, isImageChoice, isKept } from "@/lib/image-choice";
@@ -47,19 +39,12 @@ import {
   checkProjectField,
   shortDescriptionProblem,
 } from "@/lib/project-rules";
-import { richTextOf } from "@/lib/rich-text";
 import { projectHref, workspaceHref } from "@/lib/routes";
 import { isAtUri, isDid, isRkey } from "@/lib/validate";
 
 const COLLECTION = org.hypercerts.collection.$type;
 const MAX_LEAFLET_DOC_BYTES = 250_000;
 const encoder = new TextEncoder();
-
-/** A new activity created inline alongside a new project. */
-export type NewProjectActivity = {
-  title: string;
-  shortDescription: string;
-};
 
 /**
  * Non-recursive wire shape for `ProjectDraft.description` so TanStack Form's
@@ -79,15 +64,13 @@ export type ProjectDraft = {
   /** A new picture, the current one kept (editing), or none. */
   banner: ImageChoice;
   activities: string[];
-  /** Brand-new activities to create atomically with a new project (ignored when editing). */
-  newActivities?: NewProjectActivity[];
   /** Where the work happens: one of the account's places, or a new one; or none. */
   location: LocationChoice | null;
 };
 
 /** `fields`: messages for the fields at fault, by the form's field names. */
 export type PublishProjectResult =
-  | { ok: true; href: string; indexed: boolean; notice?: string }
+  | { ok: true; href: string; indexed: boolean }
   | { ok: false; message: string; fields?: Record<string, string> };
 
 export type DeleteProjectResult =
@@ -106,11 +89,6 @@ const fail = (reason: keyof typeof MESSAGES, fields?: Record<string, string>) =>
   fields,
 });
 
-function isNewProjectActivity(value: unknown): value is NewProjectActivity {
-  const row = value as NewProjectActivity | null;
-  return !!row && typeof row === "object" && isText(row.title) && isText(row.shortDescription);
-}
-
 function wellFormed(draft: unknown): draft is ProjectDraft {
   const d = draft as ProjectDraft | null;
   const validDescription =
@@ -122,10 +100,6 @@ function wellFormed(draft: unknown): draft is ProjectDraft {
     Array.isArray(d.activities) &&
     d.activities.length <= 1000 &&
     d.activities.every(isText) &&
-    (d.newActivities === undefined ||
-      (Array.isArray(d.newActivities) &&
-        d.newActivities.length <= 100 &&
-        d.newActivities.every(isNewProjectActivity))) &&
     (d.avatar === undefined || isImageChoice(d.avatar)) &&
     isImageChoice(d.banner) &&
     (d.location === null || typeof d.location === "object")
@@ -142,12 +116,10 @@ function problems(
   const add = (name: string, message: string | undefined) => {
     if (message && !fields[name]) fields[name] = message;
   };
-  const newActs = options?.editing ? [] : (draft.newActivities ?? []);
-  const totalActivities = draft.activities.length + newActs.length;
   add("title", titleProblem(draft.title, checkProjectField.title));
   add(
     "shortDescription",
-    shortDescriptionProblem(draft.shortDescription, options?.editing ? 1 : totalActivities),
+    shortDescriptionProblem(draft.shortDescription, options?.editing ? 1 : draft.activities.length),
   );
   if (!options?.keptDescription) {
     if (typeof draft.description === "string") {
@@ -165,17 +137,6 @@ function problems(
   const own = `at://${repo}/org.hypercerts.claim.activity/`;
   if (draft.activities.some((uri) => !isAtUri(uri) || !uri.startsWith(own))) {
     add("activities", "Choose from this account's activities.");
-  }
-  for (let i = 0; i < newActs.length; i++) {
-    const row = newActs[i];
-    add(`newActivities[${i}].title`, titleProblem(row.title, checkActivityField.title));
-    const summary = row.shortDescription.trim();
-    add(
-      `newActivities[${i}].shortDescription`,
-      summary
-        ? checkActivityField.shortDescription({ value: summary })
-        : "Add a short description for this activity.",
-    );
   }
   add("location", locationProblem(draft.location, repo));
   add("avatar", imageProblem(draft.avatar ?? null, avatarLimits));
@@ -216,15 +177,6 @@ export async function publishProject(
           : (jsonToLex(
               asLinearDocument(draft.description) as unknown as Parameters<typeof jsonToLex>[0],
             ) as unknown as LeafletDocument);
-    const activityEntries = [
-      ...draft.activities.map((uri) => ({ activity: { uri } })),
-      ...(draft.newActivities ?? []).map((item) => ({
-        activity: {
-          title: item.title.trim(),
-          shortDescription: item.shortDescription.trim(),
-        },
-      })),
-    ];
     const created = await createProject(
       await sdkContext(session),
       {
@@ -233,12 +185,14 @@ export async function publishProject(
         description: descriptionInput,
         avatar,
         banner,
-        activities: activityEntries,
+        activities: draft.activities.map((uri) => ({ activity: { uri } })),
         location: draft.location ? locationRef(draft.location) : undefined,
       },
       writeTo(session, repo),
     );
 
+    // The account's projects and activities (a default activity may be new),
+    // its profile feed, and Explore's lists.
     const rkey = rkeyOf(created.uri);
     const indexed = await waitAndExpire(
       () => projectIndexed(created.uri),
@@ -250,37 +204,8 @@ export async function publishProject(
         tags.explore(),
         ...(draft.location?.kind === "new" ? [tags.locations(repo)] : []),
       ],
-      8_000,
     );
-    if (!indexed) {
-      const nowIso = new Date().toISOString();
-      await recordPendingProject(repo, {
-        uri: created.uri,
-        rkey,
-        authorDid: repo,
-        title: draft.title.trim(),
-        summary: text(draft.shortDescription) ?? null,
-        activityCount: Math.max(1, activityEntries.length),
-        activityUris: draft.activities,
-        imageUrl: null,
-        avatarUrl: null,
-        location: draft.location?.name ?? null,
-        point: draft.location?.point ?? null,
-        createdAt: formatDate(nowIso),
-        createdAtIso: nowIso,
-      });
-    }
-    return {
-      ok: true,
-      href: indexed ? projectHref({ authorDid: repo, rkey }) : `${workspaceHref(repo)}/projects`,
-      indexed,
-      ...(indexed
-        ? {}
-        : {
-            notice:
-              "Project published. It's listed below and its full page will finish syncing shortly.",
-          }),
-    };
+    return { ok: true, href: projectHref({ authorDid: repo, rkey }), indexed };
   } catch (err) {
     return fail(writeFailure(err, "publish project"));
   }
@@ -388,17 +313,6 @@ export async function updateProject(
         ...(draft.location?.kind === "new" ? [tags.locations(repo)] : []),
       ],
     );
-    if (indexed) {
-      await clearPendingProjectEdit(stored.uri);
-    } else {
-      await recordPendingProjectEdit(stored.uri, {
-        title: draft.title.trim() || "Untitled project",
-        summary: draft.shortDescription.trim() || null,
-        ...(descriptionPatch !== undefined
-          ? { description: descriptionPatch ? richTextOf(descriptionPatch, repo) : null }
-          : {}),
-      });
-    }
     return { ok: true, href: projectHref({ authorDid: repo, rkey }), indexed };
   } catch (err) {
     if (isNotFound(err, uri)) {
@@ -483,11 +397,6 @@ export async function deleteProject(repo: string, rkey: string): Promise<DeleteP
         tags.reposts(uri),
       ],
     );
-    if (indexed) {
-      await Promise.all([clearPendingProject(repo, uri), clearPendingProjectEdit(uri)]);
-    } else {
-      await recordPendingProjectDelete(repo, uri);
-    }
     return { ok: true, href: `${workspaceHref(repo)}/projects`, indexed };
   } catch (err) {
     return { ok: false, message: DELETE_MESSAGES[editFailureReason(err, "delete project")] };

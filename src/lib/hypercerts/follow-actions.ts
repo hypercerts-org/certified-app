@@ -18,11 +18,6 @@ import {
 } from "@hypercerts-org/sdk/social";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
-import {
-  clearPendingFollow,
-  recordPendingFollow,
-  recordPendingUnfollow,
-} from "@/lib/hypercerts/pending-writes";
 import { getIndexedEntityFollow, getIndexedFollow } from "@/lib/hypercerts/queries";
 import { sdkContext, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import { collectionOf, didOf, type FollowRef } from "@/lib/hypercerts/views";
@@ -175,11 +170,6 @@ export async function follow(input: { repo: string; subject: string }): Promise<
       async () => (await how.indexed(actor, target)) !== null,
       how.expire(actor, target),
     );
-    if (indexed) {
-      await clearPendingFollow(actor, w.kind, target);
-    } else {
-      await recordPendingFollow(actor, w.kind, target, made.uri);
-    }
     return { ok: true, follow: { uri: made.uri, cid: made.cid }, indexed };
   } catch (err) {
     return failure(writeFailure(err, "follow"), "follow", w && !("ok" in w) ? w : undefined);
@@ -222,11 +212,6 @@ export async function unfollow(input: {
       },
       how.expire(actor, target),
     );
-    if (indexed) {
-      await clearPendingFollow(actor, w.kind, target);
-    } else {
-      await recordPendingUnfollow(actor, w.kind, target);
-    }
     return { ok: true, follow: null, indexed };
   } catch (err) {
     return failure(writeFailure(err, "unfollow"), "unfollow", w && !("ok" in w) ? w : undefined);

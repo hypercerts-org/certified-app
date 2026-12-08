@@ -13,51 +13,34 @@ import {
   type UpdateAttachmentContentItem,
   updateAttachment,
 } from "@hypercerts-org/sdk/context";
-import { stringFieldValidator } from "@/lib/form-rules";
 import { atUri, did, parseInput, rkey } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
-import {
-  clearPendingUpdate,
-  recordPendingUpdate,
-  recordPendingUpdateDelete,
-} from "@/lib/hypercerts/pending-writes";
-import {
-  attachmentIndexed,
-  getActorCards,
-  getIndexedAttachmentCid,
-} from "@/lib/hypercerts/queries";
-import {
-  classifyAttachmentContentEntry,
-  type EditableUpdate,
-  getAttachmentForEditing,
-  readRepositoryFor,
-} from "@/lib/hypercerts/repo-reads";
+import { attachmentIndexed, getIndexedAttachmentCid } from "@/lib/hypercerts/queries";
+import { classifyAttachmentContentEntry, readRepositoryFor } from "@/lib/hypercerts/repo-reads";
 import { editFailureReason, sdkContext, type WriteFailure, writeTo } from "@/lib/hypercerts/sdk";
-import { formatDate } from "@/lib/hypercerts/views";
 import { authorizeWrite } from "@/lib/hypercerts/write-access";
 import { sniffImage } from "@/lib/image-mime";
 import { asLinearDocument, isEmptyLinearDocument } from "@/lib/leaflet/guards";
-import { richTextOf } from "@/lib/rich-text";
 import { normalizeUrl } from "@/lib/safe-url";
+import {
+  checkUpdateField,
+  MAX_UPDATE_IMAGE_BYTES,
+  MAX_UPDATE_IMAGES,
+  MAX_UPDATE_LINKS,
+} from "@/lib/update-rules";
 import { isAtUri, isDid, isRkey } from "@/lib/validate";
 
 const ATTACHMENT = org.hypercerts.context.attachment.$type;
 const MAX_DESC_BYTES = 250_000;
-const MAX_IMAGE_BYTES = 10_000_000;
-const MAX_IMAGES = 10;
-const MAX_LINKS = 20;
+const MAX_IMAGE_BYTES = MAX_UPDATE_IMAGE_BYTES;
+const MAX_IMAGES = MAX_UPDATE_IMAGES;
+const MAX_LINKS = MAX_UPDATE_LINKS;
 const encoder = new TextEncoder();
 
 // An update's text limits: its title in bytes; its summary and details in
 // characters (graphemes) and bytes.
-const checkUpdate = {
-  title: stringFieldValidator({ maxLength: 256 }),
-  shortDescription: stringFieldValidator({ maxLength: 3_000, maxGraphemes: 300 }),
-  description: stringFieldValidator({ maxLength: 250_000, maxGraphemes: 25_000 }),
-};
 
-const UPDATE_REF = l.object({ repo: did, rkey });
 const DELETE_INPUT = l.object({ repo: did, rkey, subjectUri: atUri });
 
 export type UpdateActionFailure = {
@@ -67,7 +50,6 @@ export type UpdateActionFailure = {
 };
 
 export type PublishUpdateResult = { ok: true; uri: string; indexed: boolean } | UpdateActionFailure;
-export type LoadUpdateResult = { ok: true; update: EditableUpdate } | UpdateActionFailure;
 export type SaveUpdateResult =
   | { ok: true; uri: string; cid: string; indexed: boolean }
   | UpdateActionFailure;
@@ -139,11 +121,12 @@ function validateTextFields(
 ): string | null {
   const trimmedTitle = title.trim();
   if (!trimmedTitle) return "Add a title for this update.";
-  if (checkUpdate.title({ value: trimmedTitle })) return "Title is too long (at most 256 bytes).";
-  if (checkUpdate.shortDescription({ value: shortDescription.trim() })) {
+  if (checkUpdateField.title({ value: trimmedTitle }))
+    return "Title is too long (at most 256 bytes).";
+  if (checkUpdateField.shortDescription({ value: shortDescription.trim() })) {
     return "Summary can be at most 300 characters.";
   }
-  if (description !== undefined && checkUpdate.description({ value: description.trim() })) {
+  if (description !== undefined && checkUpdateField.description({ value: description.trim() })) {
     return "Details are too long.";
   }
   return null;
@@ -191,47 +174,6 @@ async function readImageFiles(
     images.push(image);
   }
   return { ok: true, images };
-}
-
-function linkLabelOf(href: string): string {
-  try {
-    return new URL(href).hostname.replace(/^www\./, "");
-  } catch {
-    return href;
-  }
-}
-
-async function pendingUpdateAttachment(input: {
-  uri: string;
-  repo: string;
-  subjectUri: string;
-  title: string;
-  shortDescription: string;
-  description: unknown;
-  links: string[];
-}) {
-  const cards = await getActorCards([input.repo]).catch(() => []);
-  const author = cards.find((card) => card.did === input.repo) ?? {
-    did: input.repo,
-    handle: null,
-    displayName: input.repo,
-    description: null,
-    avatarUrl: null,
-    isOrganization: false,
-  };
-  const nowIso = new Date().toISOString();
-  const short = input.shortDescription.trim();
-  return {
-    uri: input.uri,
-    subjects: [input.subjectUri],
-    author,
-    time: Date.now(),
-    kind: "update",
-    title: input.title.trim() || "Untitled",
-    date: formatDate(nowIso),
-    body: richTextOf(input.description, input.repo) ?? (short ? richTextOf(short) : null),
-    files: input.links.map((href) => ({ href, label: linkLabelOf(href) })),
-  };
 }
 
 /** Cache tags an update on `subjectUri` by `repo` changes. */
@@ -312,46 +254,9 @@ export async function publishUpdate(formData: FormData): Promise<PublishUpdateRe
       () => attachmentIndexed(created.uri),
       updateTags(subjectUri, repo),
     );
-    if (!indexed) {
-      await recordPendingUpdate(
-        subjectUri,
-        await pendingUpdateAttachment({
-          uri: created.uri,
-          repo,
-          subjectUri,
-          title,
-          shortDescription,
-          description: descriptionInput,
-          links: linksCheck.cleaned,
-        }),
-      );
-    }
     return { ok: true, uri: created.uri, indexed };
   } catch (err) {
     return mapError(err, "publish");
-  }
-}
-
-/** Loads an existing update record from its authoritative PDS for editing. */
-export async function loadUpdateForEditing(input: {
-  repo: string;
-  rkey: string;
-}): Promise<LoadUpdateResult> {
-  const ref = parseInput(UPDATE_REF, input);
-  if (!ref) return { ok: false, reason: "invalid", message: "Invalid update reference." };
-
-  try {
-    const access = await authorizeWrite(ref.repo, "editor");
-    if (!access.ok) return { ok: false, reason: access.reason, message: MESSAGES[access.reason] };
-    const repository = await readRepositoryFor(access.session, ref.repo);
-
-    const update = await getAttachmentForEditing(repository, ref.rkey);
-    if (!update) {
-      return { ok: false, reason: "invalid", message: "This update no longer exists." };
-    }
-    return { ok: true, update };
-  } catch (err) {
-    return mapError(err, "load");
   }
 }
 
@@ -459,22 +364,6 @@ export async function saveUpdate(formData: FormData): Promise<SaveUpdateResult> 
       async () => (await getIndexedAttachmentCid(stored.uri)) === stored.cid,
       updateTags(subjectUri, repo),
     );
-    if (indexed) {
-      await clearPendingUpdate(subjectUri, stored.uri);
-    } else {
-      await recordPendingUpdate(
-        subjectUri,
-        await pendingUpdateAttachment({
-          uri: stored.uri,
-          repo,
-          subjectUri,
-          title,
-          shortDescription,
-          description: descriptionPatch,
-          links: linksCheck.cleaned,
-        }),
-      );
-    }
     return { ok: true, uri: stored.uri, cid: stored.cid, indexed };
   } catch (err) {
     return mapError(err, "save");
@@ -506,11 +395,6 @@ export async function deleteUpdate(input: {
       async () => !(await attachmentIndexed(uri)),
       updateTags(subjectUri, repo),
     );
-    if (indexed) {
-      await clearPendingUpdate(subjectUri, uri);
-    } else {
-      await recordPendingUpdateDelete(subjectUri, uri);
-    }
     return { ok: true, indexed };
   } catch (err) {
     return mapError(err, "delete");

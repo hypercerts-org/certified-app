@@ -5,6 +5,7 @@ import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import { getBlueskyProfiles } from "@/lib/bluesky";
 import { resolveHandleFresh } from "@/lib/identity";
 import { logError } from "@/lib/log";
 import type {
@@ -14,8 +15,7 @@ import type {
   NetworkGraphData,
 } from "@/lib/network/graph-model";
 import { readPages } from "@/lib/read-pages";
-import { safeUrl } from "@/lib/safe-url";
-import { isDid, isHandle } from "@/lib/validate";
+import { isDid } from "@/lib/validate";
 import { TRUSTED_EVALUATORS_URI } from "@/lib/views-service";
 import { tags } from "../cache";
 import { awardSubject, didOf, formatDate, toActorCard } from "../views";
@@ -41,63 +41,6 @@ const HANDLE_BATCH_SIZE = 25;
 const HANDLE_CALL_TIMEOUT_MS = 1_500;
 const HANDLE_BUDGET_MS = 2_500;
 const BSKY_PROFILE_CAP = 50;
-const BSKY_PROFILE_TIMEOUT_MS = 2_500;
-
-type BskyFallbackProfile = {
-  handle: string | null;
-  displayName: string | null;
-  avatarUrl: string | null;
-};
-
-/**
- * Batch-hydrates display names, handles, and avatars from the public Bluesky AppView
- * for ATProto accounts that don't yet have an `app.certified.actor.profile` record
- * (e.g. trusted evaluators whose profile lives on Bluesky). Best-effort with a short
- * timeout so it never blocks or breaks `/graph`.
- */
-async function fetchBskyProfiles(dids: Did[]): Promise<Map<Did, BskyFallbackProfile>> {
-  const out = new Map<Did, BskyFallbackProfile>();
-  if (dids.length === 0) return out;
-  await Promise.all(
-    chunks(dids, 25).map(async (batch) => {
-      try {
-        const params = new URLSearchParams();
-        for (const did of batch) params.append("actors", did);
-        const res = await fetch(
-          `https://public.api.bsky.app/xrpc/app.bsky.actor.getProfiles?${params.toString()}`,
-          { signal: AbortSignal.timeout(BSKY_PROFILE_TIMEOUT_MS) },
-        );
-        if (!res.ok) {
-          logError("[network-graph] bsky profile lookup failed", new Error(`HTTP ${res.status}`), {
-            batchSize: batch.length,
-          });
-          return;
-        }
-        const body: unknown = await res.json();
-        const profiles =
-          body && typeof body === "object" && "profiles" in body && Array.isArray(body.profiles)
-            ? body.profiles
-            : [];
-        for (const raw of profiles) {
-          if (!raw || typeof raw !== "object") continue;
-          const p = raw as Record<string, unknown>;
-          if (typeof p.did !== "string" || !isDid(p.did)) continue;
-          const rawHandle = typeof p.handle === "string" ? p.handle.trim() : "";
-          const handle =
-            rawHandle && rawHandle !== "handle.invalid" && isHandle(rawHandle) ? rawHandle : null;
-          const displayName =
-            typeof p.displayName === "string" ? p.displayName.trim() || null : null;
-          const avatarUrl = safeUrl(p.avatar, true);
-          out.set(p.did, { handle, displayName, avatarUrl });
-        }
-      } catch (err) {
-        logError("[network-graph] bsky profile lookup failed", err, { batchSize: batch.length });
-      }
-    }),
-  );
-  return out;
-}
-
 async function resolveOneHandle(did: string): Promise<string | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -271,7 +214,9 @@ async function assembleKinds(
     .sort(sortPriority)
     .slice(0, BSKY_PROFILE_CAP);
 
-  const bskyByDid = await fetchBskyProfiles(bskyCandidates);
+  const bskyByDid = new Map(
+    (await getBlueskyProfiles(bskyCandidates)).map((profile) => [profile.did, profile]),
+  );
 
   const handleCandidates =
     resolveHandlesCap > 0
