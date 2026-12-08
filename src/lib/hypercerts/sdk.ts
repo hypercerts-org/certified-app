@@ -1,0 +1,116 @@
+// The Hypercerts SDK context and write helpers (activities, projects,
+// organizations, follows, badges, likes, lists, blobs, locations). Takes the
+// signed-in session as is; organizations' writes go through CGS.
+import "server-only";
+
+import { Client, type l, XrpcResponseError } from "@atproto/lex";
+import type { OAuthSession } from "@atproto/oauth-client-node";
+import {
+  createSDKContext,
+  PartialWriteError,
+  PermissionError,
+  RecordAlreadyExistsError,
+  RecordResolutionError,
+  type SDKContext,
+  ServiceAuthError,
+  type WriteOptions,
+  WriteOutcomeUnknownError,
+  WriteRejectedError,
+  WriteResultMismatchError,
+} from "@hypercerts-org/sdk";
+import { SessionUnavailableError } from "@/lib/auth/dal";
+import { getOAuthClient } from "@/lib/auth/oauth-client";
+import { CGS_DID, CGS_URL } from "@/lib/cgs";
+import { safeFetch } from "@/lib/identity";
+import { logError } from "@/lib/log";
+
+export async function sdkContext(session: OAuthSession): Promise<SDKContext> {
+  const oauthClient = await getOAuthClient();
+  return createSDKContext({
+    client: new Client(session),
+    didResolver: oauthClient.identityResolver,
+    cgs: { url: CGS_URL.href, did: CGS_DID as l.DidString },
+    fetch: safeFetch,
+  });
+}
+
+/** Where a write as `actor` goes: the user's own repository, or (through CGS) an organization's. */
+export function writeTo(session: OAuthSession, actor: string): WriteOptions | undefined {
+  return actor === session.did ? undefined : { repo: actor as l.DidString };
+}
+
+/**
+ * Why an SDK write failed. "unknown": it was sent but no answer came back, or
+ * only some of its records were written (organizations' writes go one record
+ * at a time), or the PDS returned a mismatched URI/CID after applying it;
+ * reading is the only way to tell. Every other reason means nothing was written.
+ */
+export type WriteFailure = "forbidden" | "invalid" | "unknown" | "unavailable";
+
+/** True when a compare-and-swap check failed because the record changed concurrently. */
+export function isConflict(err: unknown): boolean {
+  return (
+    err instanceof WriteRejectedError &&
+    err.code === "InvalidSwap" &&
+    !(err instanceof RecordAlreadyExistsError)
+  );
+}
+
+/** True when the write failed because record `target` it refers to could not be found. */
+export function isNotFound(err: unknown, target: string): boolean {
+  return (
+    err instanceof RecordResolutionError && err.reason === "not_found" && err.target === target
+  );
+}
+
+/** Like `writeFailure`, but surfaces compare-and-swap conflicts separately as `"conflict"`. */
+export function editFailureReason(err: unknown, what: string): WriteFailure | "conflict" {
+  if (isConflict(err)) return "conflict";
+  return writeFailure(err, what);
+}
+
+/** Sorts a failed SDK write; logs what isn't the user's to fix. */
+export function writeFailure(err: unknown, what: string): WriteFailure {
+  if (
+    err instanceof WriteOutcomeUnknownError ||
+    err instanceof PartialWriteError ||
+    err instanceof WriteResultMismatchError
+  ) {
+    logError(`[write] ${what} outcome unknown`, err);
+    return "unknown";
+  }
+  if (err instanceof PermissionError) return "forbidden";
+  if (err instanceof ServiceAuthError) {
+    logError(`[write] ${what} service auth failed`, err);
+    if (err.cause instanceof XrpcResponseError) {
+      const { status, error, message } = err.cause;
+      if (
+        status === 401 ||
+        status === 403 ||
+        (status === 400 && /scope|auth|forbidden/i.test(`${error ?? ""} ${message}`))
+      ) {
+        return "forbidden";
+      }
+    }
+    return "unavailable";
+  }
+  if (err instanceof RecordResolutionError) {
+    if (err.reason === "unavailable") {
+      logError(`[write] ${what} record resolution unavailable`, err);
+      return "unavailable";
+    }
+    return "invalid";
+  }
+  if (err instanceof WriteRejectedError) {
+    if (err.status === 401 || err.status === 403) return "forbidden";
+    if (err instanceof RecordAlreadyExistsError) return "invalid";
+    if (err.status === 408 || err.status === 429 || err.code === "InvalidSwap") {
+      return "unavailable";
+    }
+    return "invalid";
+  }
+  if (err instanceof TypeError) return "invalid";
+  // Errors can carry upstream requests and tokens: only logError strips them.
+  if (!(err instanceof SessionUnavailableError)) logError(`[write] ${what} failed`, err);
+  return "unavailable";
+}

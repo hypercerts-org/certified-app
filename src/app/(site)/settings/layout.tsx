@@ -1,0 +1,90 @@
+import type { Metadata } from "next";
+import { redirect, unstable_rethrow } from "next/navigation";
+import { type ReactNode, Suspense } from "react";
+import { ProfileTabs, ProfileTabsSkeleton } from "@/components/route-tabs";
+import {
+  personalSettingsLayoutAccess,
+  SettingsRowsSkeleton,
+} from "@/components/settings/settings-access";
+import { SettingsHashRedirect } from "@/components/settings/settings-hash-redirect";
+import { SettingsHeader, SettingsHeaderSkeleton } from "@/components/settings/settings-header";
+import { getActor } from "@/lib/hypercerts/queries";
+import { logError } from "@/lib/log";
+import { groupSettingsHref, workspaceHref } from "@/lib/routes";
+import { signInHref } from "@/lib/validate";
+
+export const ensureStatic = "shell";
+
+export const metadata: Metadata = {
+  title: { default: "Settings", template: "%s · Settings | Certified" },
+  robots: { index: false },
+};
+
+const PERSONAL_TABS = [
+  { label: "Account", href: "/settings" },
+  { label: "Appearance", href: "/settings/appearance" },
+];
+
+/** v1 `/settings#…` links, sent straight to where each section lives now. */
+function legacyHashes(did: string): Record<string, string> {
+  return {
+    profile: `${workspaceHref(did)}/profile`,
+    appearance: "/settings/appearance",
+    theme: "/settings/appearance",
+    "app-passwords": "/settings",
+    group: `${workspaceHref(did)}/groups`,
+    groups: `${workspaceHref(did)}/groups`,
+  };
+}
+
+async function PersonalSettingsHeader({ did }: { did: string }) {
+  const actor = await getActor(did).catch((err) => {
+    unstable_rethrow(err);
+    logError("[settings/layout] actor lookup failed", err, { did });
+    return null;
+  });
+  const handle = actor?.handle ?? null;
+  const avatarActor = {
+    did,
+    handle,
+    displayName: actor?.displayName ?? "",
+    avatarUrl: actor?.avatarUrl ?? null,
+    isOrganization: actor?.isOrganization ?? false,
+  };
+  return <SettingsHeader title="Personal settings" actor={avatarActor} />;
+}
+
+async function PersonalSettingsGate({ children }: { children: ReactNode }) {
+  const access = await personalSettingsLayoutAccess();
+  if (access.status === "signed-out") redirect(signInHref("/settings"));
+  if (access.status === "self-group") redirect(groupSettingsHref(access.did));
+
+  return (
+    <div className="page">
+      <Suspense fallback={<SettingsHeaderSkeleton title="Personal settings" />}>
+        <PersonalSettingsHeader did={access.user.did} />
+      </Suspense>
+      <SettingsHashRedirect routes={legacyHashes(access.user.did)} />
+      <ProfileTabs label="Settings sections" tabs={PERSONAL_TABS} />
+      {children}
+    </div>
+  );
+}
+
+function PersonalSettingsShell() {
+  return (
+    <div className="page">
+      <SettingsHeaderSkeleton title="Personal settings" />
+      <ProfileTabsSkeleton labels={PERSONAL_TABS.map((t) => t.label)} />
+      <SettingsRowsSkeleton rows={5} />
+    </div>
+  );
+}
+
+export default function PersonalSettingsLayout({ children }: { children: ReactNode }) {
+  return (
+    <Suspense fallback={<PersonalSettingsShell />}>
+      <PersonalSettingsGate>{children}</PersonalSettingsGate>
+    </Suspense>
+  );
+}

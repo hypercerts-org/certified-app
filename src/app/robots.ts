@@ -1,41 +1,27 @@
 import type { MetadataRoute } from "next";
+import { SITE_URL } from "@/lib/seo";
 
+// Public pages (profiles, projects, activities, badges, explore, apps, legal)
+// are open to search engines and AI crawlers. Signed-in and per-viewer routes
+// are disallowed to preserve crawl budget (and also carry noindex metadata).
+// Served at /robots.txt (otherwise it would be read as a handle by [actor]).
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: [
-      {
-        userAgent: "*",
-        allow: [
-          "/",
-          "/welcome",
-          "/apps",
-          "/help",
-          "/terms",
-          "/privacy",
-          "/dsa",
-          "/imprint",
-        ],
-        disallow: [
-          "/home",
-          "/explore",
-          "/activity",
-          "/activity/*",
-          "/settings",
-          "/settings/*",
-          "/create",
-          "/endorsements",
-          "/endorsement-graph",
-          "/groups",
-          "/groups/*",
-          "/oauth",
-          "/oauth/*",
-          "/workspace",
-          "/profile",
-          "/api",
-          "/api/*",
-        ],
-      },
-    ],
-    sitemap: "https://certified.app/sitemap.xml",
+    rules: {
+      userAgent: "*",
+      allow: "/",
+      disallow: [
+        "/api/",
+        "/oauth/",
+        "/sign-in",
+        "/workspace",
+        "/feed",
+        "/settings",
+        "/*/workspace",
+        "/*/settings",
+        "/*/edit",
+      ],
+    },
+    sitemap: `${SITE_URL}/sitemap.xml`,
   };
 }

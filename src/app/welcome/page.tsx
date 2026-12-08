@@ -1,92 +1,56 @@
-import { Metadata } from "next";
-import LandingPage from "@/components/landing/landing-page";
-import { FAQ_ITEMS } from "@/components/landing/sections/faq-content";
+import { Suspense } from "react";
+import { JsonLd } from "@/components/json-ld";
+import ClosingCta from "@/components/landing/closing-cta";
+import ExploreProfiles, { ExploreProfilesSkeleton } from "@/components/landing/explore-profiles";
+import FaqSection, { FAQ_ITEMS } from "@/components/landing/faq-content";
+import Hero from "@/components/landing/hero";
+import LandingFooter from "@/components/landing/landing-footer";
+import LandingTopBar from "@/components/landing/landing-topbar";
+import MayaWalkthrough from "@/components/landing/maya-walkthrough";
+import NetworkStats, { NetworkStatsSkeleton } from "@/components/landing/network-stats";
+import OrganizationsStrip from "@/components/landing/organizations-strip";
+import PartnerApps from "@/components/landing/partner-apps";
+import WhatLivesHere from "@/components/landing/what-lives-here";
+import { pageMetadata, welcomeJsonLd } from "@/lib/seo";
+import "../landing.css";
 
-export const metadata: Metadata = {
-  // absolute: the root layout's "%s — Certified" template would
-  // otherwise append a second "— Certified" to a title that already
-  // leads with the brand.
-  title: {
-    absolute: "Certified — One account. Your work. Recognized everywhere.",
-  },
-  description:
-    "Your profile, your work, and your supporters in one account — recognized on every app in the network, independent of any single platform.",
-  alternates: {
-    canonical: "https://certified.app/welcome",
-  },
-  openGraph: {
-    title: "Certified — One account. Your work. Recognized everywhere.",
-    description:
-      "Your profile, your work, and your supporters in one account — recognized on every app in the network, independent of any single platform.",
-    url: "https://certified.app/welcome",
-    siteName: "Certified",
-    images: [
-      {
-        url: "https://certified.app/assets/certs-hero-1200x630.png",
-        width: 1200,
-        height: 630,
-        alt: "Certified — One account. Your work. Recognized everywhere.",
-      },
-    ],
-    locale: "en_US",
-    type: "website",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Certified — One account. Your work. Recognized everywhere.",
-    description:
-      "Your profile, your work, and your supporters in one account — recognized on every app in the network, independent of any single platform.",
-    images: ["https://certified.app/assets/certs-hero-1200x630.png"],
-  },
-};
+const TITLE = "Certified | One account. Your work. Recognized everywhere.";
+const DESCRIPTION =
+  "Personal and organization accounts for your projects, funding history, and endorsements, synced across Ma Earth, GainForest, Simocracy, and connected platforms.";
 
-const softwareAppJsonLd = {
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  name: "Certified",
-  url: "https://certified.app",
-  applicationCategory: "SecurityApplication",
-  operatingSystem: "Web",
-  description:
-    "Certified is where your profile, your work, and your supporters live — one account, built on AT Protocol, recognized across every app in the network. Operated by the Hypercerts Foundation with full data portability and no vendor lock-in.",
-  offers: {
-    "@type": "Offer",
-    price: "0",
-    priceCurrency: "USD",
-  },
-  creator: {
-    "@type": "Organization",
-    name: "Hypercerts Foundation",
-    url: "https://hypercerts.org",
-  },
-  isAccessibleForFree: true,
-};
+export const ensureStatic = "prefetch";
 
-const faqJsonLd = {
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  mainEntity: FAQ_ITEMS.map((item) => ({
-    "@type": "Question",
-    name: item.question,
-    acceptedAnswer: {
-      "@type": "Answer",
-      text: item.answer,
-    },
-  })),
-};
+export const metadata = pageMetadata({
+  absoluteTitle: TITLE,
+  description: DESCRIPTION,
+  path: "/welcome",
+});
 
+// Product-first landing page built from rounded plates on a warm stone canvas,
+// sharing hypercerts.org v2's visual language while keeping Certified's dusk
+// mineral-teal identity. Cached as static HTML with dynamic topbar session and
+// live network sections behind Suspense boundaries.
 export default function WelcomePage() {
   return (
-    <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareAppJsonLd) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
-      />
-      <LandingPage />
-    </>
+    <div className="lp">
+      <JsonLd data={welcomeJsonLd(FAQ_ITEMS)} />
+      <LandingTopBar />
+      <main>
+        <Hero />
+        <PartnerApps />
+        <WhatLivesHere />
+        <MayaWalkthrough />
+        <Suspense fallback={<NetworkStatsSkeleton />}>
+          <NetworkStats />
+        </Suspense>
+        <Suspense fallback={<ExploreProfilesSkeleton />}>
+          <ExploreProfiles />
+        </Suspense>
+        <OrganizationsStrip />
+        <FaqSection />
+        <ClosingCta />
+      </main>
+      <LandingFooter />
+    </div>
   );
 }

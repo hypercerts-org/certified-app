@@ -1,0 +1,187 @@
+// Account, profile, and actor-card read queries.
+import "server-only";
+
+import { l } from "@atproto/lex";
+import { app } from "@hypercerts-org/api";
+import { cacheLife, cacheTag } from "next/cache";
+import { getDid } from "@/lib/identity";
+import { isDid as isDidParam } from "@/lib/validate";
+import { tags } from "../cache";
+import {
+  type ActorCard,
+  type ActorDetail,
+  type Place,
+  type ProfileVersion,
+  plainLocation,
+  toActorCard,
+  toActorDetail,
+  toProfileVersion,
+} from "../views";
+import {
+  api,
+  chunks,
+  type Did,
+  placeOf,
+  publicData,
+  read,
+  readOrNull,
+  withHandles,
+} from "./client";
+
+async function fetchActor(did: Did) {
+  "use cache";
+  publicData(tags.actor(did));
+  const { actor } = await api.call(app.certified.actor.getActor, { actor: did }, read());
+  // Map inside `"use cache"`: raw @atproto/lex views contain CID instances
+  // whose prototypes are stripped on cache serialization, breaking blobCid().
+  return {
+    detail: toActorDetail(actor),
+    location: actor.location?.record ? plainLocation(actor.location.record) : null,
+  };
+}
+
+/**
+ * Resolves a lowercased handle to its DID via the API's indexed profile first,
+ * falling back to direct ATProto resolution for unindexed accounts. Resolved
+ * DIDs are cached for hours so handle visits don't repeat a 2-step waterfall
+ * every minute; unresolved handles use a short non-stale lifetime so a
+ * transient Slingshot/DNS hiccup never caches a 404/noindex for hours.
+ */
+async function resolveHandleToDid(handle: string): Promise<Did | null> {
+  "use cache";
+  cacheTag(tags.handle(handle));
+
+  const indexed = await readOrNull(app.certified.actor.getProfile, {
+    params: { actor: handle as l.AtIdentifierString },
+  });
+  const did = indexed ? indexed.profile.did : ((await getDid(handle)) as Did | null);
+  if (!did) {
+    cacheLife({ stale: 0, revalidate: 10, expire: 30 });
+    return null;
+  }
+  cacheLife("hours");
+  cacheTag(tags.identity(did));
+  return did;
+}
+
+/**
+ * An account as the API has it: its profile and organization records, read
+ * via `getActor` (with best-effort handle from the API's resolver). Geocoded
+ * places are fetched separately via `getActorPlace`.
+ */
+export async function getActor(actor: string): Promise<ActorDetail | null> {
+  "use cache";
+  // Anything else in the URL (a stray /favicon.png, a probe) is no account:
+  // answered without an API call or cache tag pollution.
+  if (!isDidParam(actor) && !l.isHandleString(actor)) {
+    cacheLife("hours");
+    return null;
+  }
+  const isDid = actor.startsWith("did:");
+  cacheTag(isDid ? tags.actor(actor) : tags.handle(actor.toLowerCase()));
+
+  if (isDid) {
+    cacheLife("public");
+    // getActor always returns a projection (empty sidecars when unindexed), so
+    // links from followers and endorsements still reach an account page.
+    return (await fetchActor(actor as Did)).detail;
+  }
+
+  // getActor requires a DID; reuse the hours-cached handle → DID lookup so
+  // 60s profile revalidations and edits pay only 1 API call instead of 2.
+  const did = await resolveHandleToDid(actor.toLowerCase());
+  if (!did) {
+    // Keep failed handle lookups brief and non-stale so a transient Slingshot
+    // or DNS blip cannot serve a cached 404 / noindex to crawlers.
+    cacheLife({ stale: 0, revalidate: 10, expire: 30 });
+    return null;
+  }
+  cacheLife("public");
+  // Always tag by DID so a profile save (which expires tags.actor(did)) clears
+  // pages opened by handle too.
+  cacheTag(tags.actor(did));
+  return (await fetchActor(did)).detail;
+}
+
+/**
+ * Where an organization is, as a place with a short name: its location
+ * record (reusing `getActor`'s cached view), coordinates from a blob when
+ * the record keeps them there, and the name from the geocoder.
+ */
+export async function getActorPlace(did: string): Promise<Place | null> {
+  "use cache";
+  publicData(tags.actor(did));
+  const { location } = await fetchActor(did as Did);
+  return location ? placeOf(location, did, { geocodeName: true }) : null;
+}
+
+/**
+ * The indexed version of an account's profile, read past every cache. Save
+ * actions poll this via `waitForIndex` to confirm the index has caught up
+ * before expiring tags; a cached answer could confirm nothing.
+ */
+export async function getIndexedProfile(did: string): Promise<ProfileVersion | null> {
+  const body = await readOrNull(app.certified.actor.getProfile, {
+    params: { actor: did as Did },
+  });
+  return body ? toProfileVersion(body.profile) : null;
+}
+
+/**
+ * The CID of an account's indexed organization record, read past every cache,
+ * or null when none is indexed. Organization saves poll this via
+ * `waitForIndex`, as profile saves poll `getIndexedProfile`.
+ */
+export async function getIndexedOrganizationCid(did: string): Promise<string | null> {
+  const body = await readOrNull(app.certified.actor.getOrganization, {
+    params: { actor: did as Did },
+  });
+  return body?.actor.organization?.cid ?? null;
+}
+
+/**
+ * The DID a route's account segment names: itself when it is one; for a
+ * handle, from the hours-cached handle → DID lookup without fetching the full
+ * actor projection. For record pages, whose records are found by DID.
+ */
+export async function didOfSegment(segment: string): Promise<string | null> {
+  if (isDidParam(segment)) return segment;
+  if (!l.isHandleString(segment)) return null;
+  return resolveHandleToDid(segment.toLowerCase());
+}
+
+/**
+ * Cards for these accounts, in their order (an account the API doesn't know
+ * is left out): batched, one call per hundred, never one per account.
+ */
+export async function getActorCards(dids: string[]): Promise<ActorCard[]> {
+  "use cache";
+  cacheLife("public");
+  for (const did of dids) cacheTag(tags.actor(did));
+  const cards = await actorCards(dids);
+  return dids.flatMap((did) => cards.get(did) ?? []);
+}
+
+// One batched getActors call per hundred DIDs returns profile + organization
+// together. Unknown DIDs come back with both sidecars null and are omitted.
+export async function actorCards(
+  dids: string[],
+  resolveHandles = true,
+): Promise<Map<string, ActorCard>> {
+  const cards = new Map<string, ActorCard>();
+  const pages = await Promise.all(
+    chunks(dids).map((batch) =>
+      api.call(app.certified.actor.getActors, { actors: batch as Did[] }, read()),
+    ),
+  );
+  for (const { actors } of pages) {
+    for (const actor of actors) {
+      if (actor.profile || actor.organization) cards.set(actor.did, toActorCard(actor));
+    }
+  }
+  if (!resolveHandles) return cards;
+  const named = await withHandles([...cards.values()]);
+  return new Map(named.map((card) => [card.did, card]));
+}
+
+// Workspace overview

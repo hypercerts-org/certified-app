@@ -1,145 +1,128 @@
-"use client"
+"use client";
 
-import { useCallback, useEffect, useState } from "react"
-import { useOrg } from "@/lib/groups/org-context"
-import { importGroup, RegisterGroupError } from "@/lib/groups/api"
-import { createAppPassword, revokeAppPassword } from "@/lib/atproto/app-passwords"
-import { authFetch } from "@/lib/auth/fetch"
-import { GROUP_PROMOTED_FLAG } from "@/lib/groups/constants"
-import Button from "@/components/ui/button"
-import ErrorMessage from "@/components/ui/error-message"
-import {
-  useUnlockAppPasswords,
-  UnlockAppPasswordFields,
-} from "./unlock-app-passwords-fields"
+import { Banner, Text } from "@hypercerts-org/ui-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/action-dialogs";
+import { queryKeys } from "@/lib/query-keys";
+import { groupSettingsHref } from "@/lib/routes";
+import { promotePersonalAccountToGroup } from "@/lib/settings/group-import-action";
+import { SettingsAction, SettingsFormActions, SettingsRow } from "./settings-frame";
+import { UnlockFields, useUnlockSession } from "./unlock-session";
 
 /**
- * Settings section that promotes the signed-in account into a Certified group
- * via the CGS `app.certified.group.import` procedure (wrapped by
- * `importGroup`). The account being converted is always the one you're signed
- * in as — CGS requires the service-auth token's `iss` to equal the imported
- * account.
- *
- * The import needs an app password of the account being imported. Rather than
- * make the user mint and paste one, this collects only the **account
- * password** (+ emailed 2FA code if enabled, via the shared unlock fields):
- * on unlock it mints a throwaway app password in the background, imports with
- * it, then revokes it — so the credential is never shown or kept.
- *
- * Unlike the standalone `/groups/import` page, this stays inline (no
- * redirect): on success it shows a confirmation and the new group appears in
- * the account switcher via `refetchOrgs`.
+ * Promote the signed-in personal account into a CGS group (`app.certified.group.import`),
+ * shown as a row inside Settings → Account.
  */
-export default function ImportAsGroupSection({ did }: { did: string }) {
-  const { refetchOrgs } = useOrg()
-  const [handle, setHandle] = useState<string | null>(null)
-  // True while minting the app password → importing → revoking, after a
-  // successful unlock. Separate from the unlock hook's own `submitting`.
-  const [working, setWorking] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+export function TurnAccountIntoGroupRow({ did, handle }: { did: string; handle: string | null }) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [converting, setConverting] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const [promotedError, setPromotedError] = useState<string | null>(null);
 
-  // Resolve the signed-in account's handle so the copy can name which
-  // account gets converted.
-  useEffect(() => {
-    let cancelled = false
-    authFetch(`/api/resolve-did?did=${encodeURIComponent(did)}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && data?.handle) setHandle(data.handle as string)
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
+  const accountLabel = handle ? `@${handle}` : did;
+
+  const unlock = useUnlockSession(async ({ password, authFactorToken }) => {
+    setPromotedError(null);
+    const res = await promotePersonalAccountToGroup({ password, authFactorToken });
+    if (!res.ok) {
+      setPromotedError(res.message);
+      return { ok: false, message: res.message };
     }
-  }, [did])
-
-  // Runs once the account password (+ 2FA) has opened the elevated session:
-  // mint a one-time app password, import with it, then revoke it no matter
-  // what so nothing is left behind.
-  const runImport = useCallback(async () => {
-    setWorking(true)
-    setError(null)
-    let appPwName: string | null = null
-    let promotedHandle: string | null = null
-    try {
-      const created = await createAppPassword(
-        `group-import-${Math.random().toString(36).slice(2, 8)}`,
-      )
-      appPwName = created.name
-      const result = await importGroup(created.password)
-      promotedHandle = result.handle || handle
-    } catch (err) {
-      if (
-        err instanceof RegisterGroupError &&
-        err.code === "GroupAlreadyRegistered"
-      ) {
-        setError("This account is already registered as a group.")
-      } else {
-        setError(err instanceof Error ? err.message : "Import failed")
-      }
-    } finally {
-      // Revoke the throwaway app password — on success and on failure.
-      if (appPwName) {
-        try {
-          await revokeAppPassword(appPwName)
-        } catch (err) {
-          console.error("[settings/import-group] revoke failed", err)
-        }
-      }
+    if (res.status === "ok") {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
+      toast(`@${res.handle || handle || did} is now an organization account`);
+      router.push(groupSettingsHref(res.groupDid));
+      return { ok: true, status: "ok" };
     }
-
-    // On success, hand off to the group settings: flag the celebration, point
-    // the hash at #members, then refetch so the panel swaps to OrgSettings —
-    // which reads the flag on arrival and shows the celebration there. Keep
-    // `working` true so the button stays spinning through the redirect (the
-    // panel swap unmounts this component); only re-enable it on failure.
-    if (promotedHandle) {
-      if (typeof window !== "undefined") {
-        sessionStorage.setItem(GROUP_PROMOTED_FLAG, promotedHandle)
-        window.location.hash = "members"
-      }
-      await refetchOrgs()
-    } else {
-      setWorking(false)
-    }
-  }, [handle, refetchOrgs])
-
-  const unlock = useUnlockAppPasswords(() => void runImport())
-
-  const accountLabel = handle ? `@${handle}` : did
-  const busy = unlock.submitting || working
+    return { ok: true, status: res.status, message: res.message };
+  });
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault()
-        void unlock.submit()
-      }}
-      className="import-group"
-    >
-      <p className="text-sm text-[var(--fg-secondary)]">
-        Converts the account you&apos;re signed in as —{" "}
-        <strong>{accountLabel}</strong> — into a group, with you as its owner.
-        The account, its handle, and its records are kept; nothing is deleted.
-      </p>
+    <>
+      <SettingsRow
+        label="Turn into an organization account"
+        description={
+          <>
+            Convert <strong>{accountLabel}</strong> into an organization account so teammates can
+            manage it together. Its username and published work stay, and you can convert it back at
+            any time.
+          </>
+        }
+        actions={
+          converting ? null : (
+            <SettingsAction
+              onClick={() => {
+                setPromotedError(null);
+                setConverting(true);
+              }}
+            >
+              Convert
+            </SettingsAction>
+          )
+        }
+      >
+        {converting ? (
+          <form
+            className="settings-form"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!unlock.canSubmit) return;
+              if (confirmed) void unlock.submit();
+              else setAsking(true);
+            }}
+          >
+            <UnlockFields
+              state={unlock}
+              intro="Enter your account password to confirm. It's used once to authorize organization account access and is never stored."
+            />
+            {promotedError && !unlock.error && (
+              <Banner tone="danger" role="alert">
+                {promotedError}
+              </Banner>
+            )}
+            <SettingsFormActions
+              saveLabel="Turn into an organization account"
+              saving={unlock.submitting}
+              saveDisabled={!unlock.canSubmit}
+              onCancel={() => {
+                unlock.reset();
+                setConverting(false);
+                setConfirmed(false);
+                setPromotedError(null);
+              }}
+            />
+          </form>
+        ) : (
+          <Text size="body-sm" tone="muted">
+            Personal account
+          </Text>
+        )}
+      </SettingsRow>
 
-      <UnlockAppPasswordFields
-        state={unlock}
-        intro="Enter your account password to confirm. We create a one-time app password in the background and revoke it as soon as the group is created — nothing is shown or stored."
-      />
-
-      {error && <ErrorMessage message={error} />}
-
-      <div className="import-group__actions">
-        <Button
-          type="submit"
-          variant="primary"
-          loading={busy}
-          disabled={!unlock.canSubmit || busy}
-        >
-          Turn into a group
-        </Button>
-      </div>
-    </form>
-  )
+      <ConfirmDialog
+        open={asking}
+        onClose={() => setAsking(false)}
+        title={`Turn ${accountLabel} into a shared organization?`}
+        confirmLabel="Turn into an organization account"
+        confirmVariant="primary"
+        onConfirm={() => {
+          setAsking(false);
+          setConfirmed(true);
+          void unlock.submit();
+        }}
+      >
+        <Text>
+          This account becomes a shared organization with you as its owner, and you can add
+          teammates to act for it. Its username, profile, and published work stay as they are, and
+          you can turn it back into a personal account any time from its settings.
+        </Text>
+      </ConfirmDialog>
+    </>
+  );
 }

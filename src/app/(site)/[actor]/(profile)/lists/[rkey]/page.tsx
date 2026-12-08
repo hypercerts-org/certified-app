@@ -1,0 +1,66 @@
+import { Heading, Text } from "@hypercerts-org/ui-react";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { BackLink } from "@/components/back-link";
+import { ListItemList } from "@/components/list-item-list";
+import { ListItemsSkeleton } from "@/components/list-items";
+import { nameOf } from "@/lib/format";
+import { getActor, getList, getListItems } from "@/lib/hypercerts/queries";
+import { profileActor } from "@/lib/profile-route";
+import { actorSegment } from "@/lib/routes";
+import { pageMetadata, trimMetaDescription } from "@/lib/seo";
+import { isRkey, safeDecode } from "@/lib/validate";
+
+export async function generateMetadata({
+  params,
+}: PageProps<"/[actor]/lists/[rkey]">): Promise<Metadata> {
+  const { actor: rawId, rkey } = await params;
+  const id = safeDecode(rawId);
+  const actor = id ? await getActor(id) : null;
+  const list = actor && isRkey(rkey) ? await getList(actor.did, rkey) : null;
+  if (!actor || !list) return { title: "Not found", robots: { index: false } };
+  const owner = nameOf(actor);
+  const slug = actor.handle ?? actor.did;
+  return pageMetadata({
+    title: `${list.title} (${owner})`,
+    description: trimMetaDescription(
+      list.description ?? list.summary,
+      `${list.kind} list curated by ${owner} on Certified.`,
+    ),
+    path: `/${actorSegment(slug)}/lists/${encodeURIComponent(rkey)}`,
+  });
+}
+
+async function Content({ params }: Pick<PageProps<"/[actor]/lists/[rkey]">, "params">) {
+  const { rkey } = await params;
+  if (!isRkey(rkey)) notFound();
+  const { actor, base } = await profileActor(params);
+  const list = await getList(actor.did, rkey);
+  if (!list) notFound();
+  const first = await getListItems(list);
+  return (
+    <div className="profile-list-page">
+      <BackLink fallbackHref={`${base}/lists`} />
+      <Heading level={2} size="heading">
+        <span dir="auto">{list.title}</span>
+        <span className="profile-section-count"> {list.itemCount}</span>
+      </Heading>
+      {(list.description ?? list.summary) && (
+        <Text className="prewrap" dir="auto">
+          {list.description ?? list.summary}
+        </Text>
+      )}
+      <ListItemList list={list.uri} initial={first} />
+    </div>
+  );
+}
+
+/** One of the account's lists, and its items. */
+export default function ListPage(props: PageProps<"/[actor]/lists/[rkey]">) {
+  return (
+    <Suspense fallback={<ListItemsSkeleton />}>
+      <Content params={props.params} />
+    </Suspense>
+  );
+}

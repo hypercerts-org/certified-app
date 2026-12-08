@@ -1,0 +1,174 @@
+import type { l } from "@atproto/lex";
+import { Banner, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { History, Lock } from "lucide-react";
+import type { Metadata } from "next";
+import { unstable_rethrow } from "next/navigation";
+import { Suspense } from "react";
+import { BackLink } from "@/components/back-link";
+import { skeletonSlots } from "@/components/cards";
+import { Empty } from "@/components/empty";
+import { GroupAuditLogSection } from "@/components/settings/group-sections";
+import { SettingsSection } from "@/components/settings/settings-frame";
+import { SignInAgain } from "@/components/sign-out-form";
+import { workspaceDid } from "@/components/workspace-access";
+import { WorkspaceTitle } from "@/components/workspace-nav";
+import { getUser, readOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
+import { queryGroupAuditLog } from "@/lib/cgs";
+import { logError } from "@/lib/log";
+import { getGroupMembers } from "@/lib/memberships";
+import { type AuditEntryView, hydrateAuditEntries } from "@/lib/organizations";
+import { workspaceHref } from "@/lib/routes";
+
+export const metadata: Metadata = { title: "Activity log", robots: { index: false } };
+
+async function ActivityLogHeader({ params }: { params: Promise<{ actor: string }> }) {
+  const did = await workspaceDid(params);
+  const fallbackHref = did ? `${workspaceHref(did)}/members` : "/workspace";
+  return (
+    <div className="activity-log-head">
+      <BackLink fallbackHref={fallbackHref} label="Back" />
+      <WorkspaceTitle>Activity log</WorkspaceTitle>
+    </div>
+  );
+}
+
+async function ActivityLogContent({ params }: { params: Promise<{ actor: string }> }) {
+  const did = await workspaceDid(params);
+  if (!did) return null; // no access: the workspace layout says why
+
+  const user = await getUser();
+  if (!user) return null;
+
+  let rawMembers: Awaited<ReturnType<typeof getGroupMembers>>;
+  try {
+    rawMembers = await getGroupMembers(did as l.DidString);
+  } catch (err) {
+    unstable_rethrow(err);
+    if (!(err instanceof SessionUnavailableError)) {
+      logError("[workspace/members/activity] failed to load group members", err, { did });
+    }
+    return (
+      <Banner tone="danger">
+        Couldn&apos;t load the activity log right now. Reload the page to try again.
+      </Banner>
+    );
+  }
+
+  if (rawMembers === null) {
+    return (
+      <Empty
+        icon={History}
+        title="No activity log"
+        description="Activity logs are only available on organization workspaces."
+      />
+    );
+  }
+  if (rawMembers === "expired") {
+    return (
+      <Empty
+        icon={History}
+        title="Sign in again"
+        description="Sign in again to view this organization's activity log."
+      />
+    );
+  }
+
+  const viewerRole = rawMembers.find((member) => member.did === user.did)?.role ?? null;
+  const isAdmin = viewerRole === "admin" || viewerRole === "owner";
+  if (!isAdmin) {
+    return (
+      <Empty
+        icon={Lock}
+        title="Admins only"
+        description="Only admins and owners can view this organization's activity log."
+      />
+    );
+  }
+
+  let session: Awaited<ReturnType<typeof readOAuthSession>>;
+  try {
+    session = await readOAuthSession();
+  } catch (err) {
+    unstable_rethrow(err);
+    if (!(err instanceof SessionUnavailableError)) {
+      logError("[workspace/members/activity] session read failed", err, { did });
+    }
+    return (
+      <Banner tone="danger">
+        Couldn&apos;t load the activity log right now. Reload the page to try again.
+      </Banner>
+    );
+  }
+  if (session === null || session === "expired") {
+    return (
+      <SignInAgain path={`${workspaceHref(did)}/members/activity`}>
+        Your sign-in has expired. Sign in again to view this organization&apos;s activity log.
+      </SignInAgain>
+    );
+  }
+
+  let entries: AuditEntryView[] = [];
+  let cursor: string | undefined;
+  let loadError = false;
+
+  try {
+    const result = await queryGroupAuditLog(session, did as l.DidString, { limit: 50 });
+    cursor = result.cursor;
+    entries = await hydrateAuditEntries(result.entries);
+  } catch (err) {
+    unstable_rethrow(err);
+    logError("[workspace/members/activity] audit log failed", err, { did });
+    loadError = true;
+  }
+
+  if (loadError) {
+    return (
+      <Banner tone="danger">
+        Couldn&apos;t load the activity log right now. Reload the page to try again.
+      </Banner>
+    );
+  }
+
+  return (
+    <div className="stack">
+      <Text tone="muted">Recorded actions taken on this organization&apos;s behalf.</Text>
+      <SettingsSection>
+        <GroupAuditLogSection
+          groupDid={did}
+          initialEntries={entries}
+          initialCursor={cursor}
+          hideHeading
+        />
+      </SettingsSection>
+    </div>
+  );
+}
+
+function ActivityLogSkeleton() {
+  return (
+    <div className="divided settings-list" aria-hidden>
+      {skeletonSlots(5).map((slot) => (
+        <div key={slot} className="settings-audit-item">
+          <Skeleton variant="line" className="skeleton-heading" />
+          <Skeleton variant="line" className="skeleton-meta" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** A group workspace's CGS audit log, linked from Members. */
+export default function GroupActivityLogPage({
+  params,
+}: PageProps<"/[actor]/workspace/members/activity">) {
+  return (
+    <>
+      <Suspense fallback={<WorkspaceTitle>Activity log</WorkspaceTitle>}>
+        <ActivityLogHeader params={params} />
+      </Suspense>
+      <Suspense fallback={<ActivityLogSkeleton />}>
+        <ActivityLogContent params={params} />
+      </Suspense>
+    </>
+  );
+}

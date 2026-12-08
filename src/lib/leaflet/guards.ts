@@ -1,51 +1,51 @@
-import type {
-  LinearDocument,
-  LinearBlockEntry,
-} from "./types"
-import { LINEAR_DOC_TYPE } from "./types"
+import {
+  BLOCK_HEADER,
+  BLOCK_IFRAME,
+  BLOCK_IMAGE,
+  BLOCK_TEXT,
+  LINEAR_DOC_TYPE,
+  type LinearBlockEntry,
+  type LinearDocument,
+} from "./types";
 
 /**
- * Recognise a value as a leaflet linear document. Accepts both the
- * canonical `{ $type: "pub.leaflet.pages.linearDocument", blocks }`
- * shape and the bare-blocks shape seen in some legacy records.
+ * Recognise a value as a Leaflet linear document. Accepts both the canonical
+ * `{ $type: "pub.leaflet.pages.linearDocument", blocks }` shape and bare-blocks
+ * shapes seen in legacy records.
  */
 export function asLinearDocument(value: unknown): LinearDocument | null {
-  if (!value || typeof value !== "object") return null
-  const obj = value as Record<string, unknown>
-  const blocks = obj.blocks
-  if (!Array.isArray(blocks)) return null
-  const type = obj.$type
+  if (!value || typeof value !== "object") return null;
+  const obj = value as Record<string, unknown>;
+  const blocks = obj.blocks;
+  if (!Array.isArray(blocks)) return null;
+  const type = obj.$type;
   if (type !== undefined && type !== LINEAR_DOC_TYPE) {
-    // Some records may carry a slightly different `$type` (e.g. the
-    // version suffix `...linearDocument#v1`). Accept anything that
-    // starts with the canonical id — strict equality is too narrow.
     if (typeof type !== "string" || !type.startsWith(LINEAR_DOC_TYPE)) {
-      return null
+      return null;
     }
   }
   return {
     $type: LINEAR_DOC_TYPE,
     blocks: blocks as LinearBlockEntry[],
-  }
+  };
 }
 
-/** True when the value is "empty" — useful for the save handler to
- *  decide between persisting the field or dropping it entirely. */
-export function isEmptyLongDescription(value: unknown): boolean {
-  if (value === null || value === undefined) return true
-  if (typeof value === "string") return value.trim().length === 0
-  const doc = asLinearDocument(value)
-  if (!doc) return true
-  if (doc.blocks.length === 0) return true
-  // All blocks are empty text / list with empty items → treat as empty.
+/** True when a description value has no meaningful content to persist. */
+export function isEmptyLinearDocument(value: unknown): boolean {
+  if (value === null || value === undefined) return true;
+  if (typeof value === "string") return value.trim().length === 0;
+  const doc = asLinearDocument(value);
+  if (!doc || doc.blocks.length === 0) return true;
   return doc.blocks.every((entry) => {
-    const block = entry.block as unknown as Record<string, unknown>
-    const type = block.$type
-    if (type === "pub.leaflet.blocks.text" || type === "pub.leaflet.blocks.header") {
-      const text = block.plaintext
-      return typeof text !== "string" || text.trim().length === 0
+    const block = entry?.block as unknown as Record<string, unknown> | undefined;
+    if (!block || typeof block !== "object") return true;
+    const type = block.$type;
+    if (type === BLOCK_IMAGE || type === BLOCK_IFRAME) return false;
+    if (type === BLOCK_TEXT || type === BLOCK_HEADER) {
+      const text = block.plaintext;
+      return typeof text !== "string" || text.trim().length === 0;
     }
-    const children = block.children
-    return !Array.isArray(children) || children.length === 0
-  })
+    const children = block.children;
+    return !Array.isArray(children) || children.length === 0;
+  });
 }

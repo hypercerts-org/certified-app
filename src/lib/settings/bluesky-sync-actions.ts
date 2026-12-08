@@ -1,0 +1,290 @@
+"use server";
+
+// Server Actions for Bluesky sync: comparing and syncing follows between
+// Certified (`app.certified.graph.follow`) and Bluesky (`app.bsky.graph.follow`).
+
+import { Client, currentDatetimeString, type l, XrpcResponseError } from "@atproto/lex";
+import { followAccount } from "@hypercerts-org/sdk/social";
+import { updateTag } from "next/cache";
+import { getOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
+import { tags } from "@/lib/hypercerts/cache";
+import { actorCards } from "@/lib/hypercerts/queries/actors";
+import { type ReadRepository, readRepositoryFor } from "@/lib/hypercerts/repo-reads";
+import { sdkContext, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
+import type { ActorCard } from "@/lib/hypercerts/views";
+import { authorizeWrite } from "@/lib/hypercerts/write-access";
+import { logError } from "@/lib/log";
+import { isDid } from "@/lib/validate";
+import type { ActionFailure, SocialGraphComparison, SocialGraphSyncBatchResult } from "./types";
+
+const MAX_FOLLOW_SCAN = 10_000;
+const MAX_SYNC_BATCH = 25;
+const SESSION_ENDED = "Your session has ended. Sign in again.";
+
+function extractSubjectDid(value: Record<string, unknown>): string | null {
+  const subject = value.subject;
+  if (typeof subject === "string" && isDid(subject)) return subject;
+  if (subject && typeof subject === "object") {
+    const did = (subject as { did?: unknown }).did;
+    if (typeof did === "string" && isDid(did)) return did;
+  }
+  return null;
+}
+
+async function listFollowSubjects(
+  repo: ReadRepository,
+  collection: l.NsidString,
+): Promise<{ subjects: Set<string>; truncated: boolean }> {
+  const subjects = new Set<string>();
+  let cursor: string | undefined;
+  let scanned = 0;
+  let truncated = false;
+  while (scanned < MAX_FOLLOW_SCAN) {
+    const page = await repo.listRecords(collection, { limit: 100, cursor });
+    for (const record of page.records) {
+      scanned++;
+      const did = extractSubjectDid(record.value);
+      if (did) subjects.add(did);
+    }
+    if (!page.cursor || page.cursor === cursor) break;
+    cursor = page.cursor;
+    if (scanned >= MAX_FOLLOW_SCAN) {
+      truncated = true;
+      break;
+    }
+  }
+  return { subjects, truncated };
+}
+
+/**
+ * Compares `repoDid`'s Certified follows (`app.certified.graph.follow`) with
+ * its Bluesky follows (`app.bsky.graph.follow`) directly from its PDS.
+ */
+export async function compareSocialGraph(
+  repoDid: string,
+): Promise<({ ok: true } & SocialGraphComparison) | ActionFailure> {
+  if (typeof repoDid !== "string" || !isDid(repoDid)) {
+    return { ok: false, message: "Invalid account." };
+  }
+  try {
+    const access = await authorizeWrite(repoDid, "member");
+    if (!access.ok) {
+      const message =
+        access.reason === "signed-out"
+          ? SESSION_ENDED
+          : "You don't have access to sync this account's follows.";
+      return { ok: false, message };
+    }
+    const { session } = access;
+
+    const repo = await readRepositoryFor(session, repoDid as l.DidString);
+    const [certified, bluesky] = await Promise.all([
+      listFollowSubjects(repo, "app.certified.graph.follow"),
+      listFollowSubjects(repo, "app.bsky.graph.follow"),
+    ]);
+
+    let inBothCount = 0;
+    const onlyCertifiedDids: string[] = [];
+    const onlyBlueskyDids: string[] = [];
+    for (const did of certified.subjects) {
+      if (bluesky.subjects.has(did)) inBothCount++;
+      else onlyCertifiedDids.push(did);
+    }
+    for (const did of bluesky.subjects) {
+      if (!certified.subjects.has(did)) onlyBlueskyDids.push(did);
+    }
+
+    // Resolve actor cards uncached: follow diffs are user-specific and can
+    // exceed Next.js's 128-tag cache ceiling.
+    const allCandidateDids = [...new Set([...onlyBlueskyDids, ...onlyCertifiedDids])];
+    const cardsByDid =
+      allCandidateDids.length > 0
+        ? await actorCards(allCandidateDids)
+        : new Map<string, ActorCard>();
+    const toCard = (did: string): ActorCard =>
+      cardsByDid.get(did) ?? {
+        did,
+        handle: null,
+        displayName: did,
+        description: null,
+        avatarUrl: null,
+        isOrganization: false,
+      };
+
+    return {
+      ok: true,
+      certifiedCount: certified.subjects.size,
+      blueskyCount: bluesky.subjects.size,
+      inBothCount,
+      onlyBluesky: onlyBlueskyDids.map(toCard),
+      onlyCertified: onlyCertifiedDids.map(toCard),
+      certifiedTruncated: certified.truncated,
+      blueskyTruncated: bluesky.truncated,
+    };
+  } catch (err) {
+    if (!(err instanceof SessionUnavailableError)) {
+      logError("[settings] compareSocialGraph failed", err, { repoDid });
+    }
+    return { ok: false, message: "Couldn't compare your follow graphs right now." };
+  }
+}
+
+/**
+ * Imports selected Bluesky follows into `repoDid`'s Certified graph using
+ * `@hypercerts-org/sdk/social` (`followAccount`). Pass `{ skipRevalidate: true }`
+ * during 1-by-1 streaming loops and call `revalidateBlueskySync` once at the end.
+ */
+export async function importBlueskyFollows(
+  repoDid: string,
+  subjectDids: string[],
+  options?: { skipRevalidate?: boolean },
+): Promise<SocialGraphSyncBatchResult | ActionFailure> {
+  if (typeof repoDid !== "string" || !isDid(repoDid) || !Array.isArray(subjectDids)) {
+    return { ok: false, message: "Invalid sync request." };
+  }
+  const uniqueDids = [...new Set(subjectDids)]
+    .filter((did): did is string => typeof did === "string" && isDid(did) && did !== repoDid)
+    .slice(0, MAX_SYNC_BATCH);
+  if (uniqueDids.length === 0) {
+    return { ok: true, imported: 0, failed: 0, unknown: 0, errors: [] };
+  }
+
+  try {
+    const access = await authorizeWrite(repoDid, "member");
+    if (!access.ok) {
+      const message =
+        access.reason === "signed-out"
+          ? SESSION_ENDED
+          : "You don't have permission to follow as this account.";
+      return { ok: false, message };
+    }
+    const { session } = access;
+
+    const context = await sdkContext(session);
+    const repoOpt = writeTo(session, repoDid);
+    const importedDids: string[] = [];
+    let unknownCount = 0;
+    const errors: { subjectDid: string; message: string; unknown?: boolean }[] = [];
+
+    for (const subjectDid of uniqueDids) {
+      try {
+        await followAccount(context, { subject: { did: subjectDid } }, repoOpt);
+        importedDids.push(subjectDid);
+      } catch (err) {
+        const reason = writeFailure(err, "importBlueskyFollow");
+        const isUnknown = reason === "unknown";
+        if (isUnknown) unknownCount++;
+        errors.push({
+          subjectDid,
+          unknown: isUnknown,
+          message: isUnknown
+            ? "Couldn't confirm whether this follow was imported. Reload to check."
+            : "Couldn't import this follow.",
+        });
+      }
+    }
+
+    if (importedDids.length > 0 && !options?.skipRevalidate) {
+      updateTag(tags.follows(repoDid));
+      updateTag(tags.feed(repoDid));
+      for (const subjectDid of importedDids) {
+        updateTag(tags.follows(subjectDid));
+        updateTag(tags.feed(subjectDid));
+      }
+    }
+    return {
+      ok: true,
+      imported: importedDids.length,
+      failed: errors.length - unknownCount,
+      unknown: unknownCount,
+      errors,
+    };
+  } catch (err) {
+    if (!(err instanceof SessionUnavailableError)) {
+      logError("[settings] importBlueskyFollows failed", err, { repoDid });
+    }
+    return { ok: false, message: "Couldn't import follows right now. Please try again." };
+  }
+}
+
+/** Flushes follow and feed cache tags once after a multi-step Bluesky import finishes. */
+export async function revalidateBlueskySync(
+  repoDid: string,
+  importedDids: string[],
+): Promise<void> {
+  if (typeof repoDid !== "string" || !isDid(repoDid) || !Array.isArray(importedDids)) return;
+  const access = await authorizeWrite(repoDid, "member");
+  if (!access.ok) return;
+  updateTag(tags.follows(repoDid));
+  updateTag(tags.feed(repoDid));
+  const capped = [...new Set(importedDids)]
+    .filter((d) => typeof d === "string" && isDid(d))
+    .slice(0, 100);
+  for (const subjectDid of capped) {
+    updateTag(tags.follows(subjectDid));
+    updateTag(tags.feed(subjectDid));
+  }
+}
+
+/**
+ * Exports selected Certified follows to the signed-in user's Bluesky graph
+ * (`app.bsky.graph.follow`). Personal accounts only.
+ */
+export async function exportCertifiedFollowsToBluesky(
+  subjectDids: string[],
+): Promise<SocialGraphSyncBatchResult | ActionFailure> {
+  if (!Array.isArray(subjectDids)) {
+    return { ok: false, message: "Invalid sync request." };
+  }
+  try {
+    const session = await getOAuthSession();
+    if (!session) return { ok: false, message: SESSION_ENDED };
+
+    const uniqueDids = [...new Set(subjectDids)]
+      .filter((did): did is string => typeof did === "string" && isDid(did) && did !== session.did)
+      .slice(0, MAX_SYNC_BATCH);
+    if (uniqueDids.length === 0) {
+      return { ok: true, imported: 0, failed: 0, unknown: 0, errors: [] };
+    }
+
+    const client = new Client(session);
+    let imported = 0;
+    let unknownCount = 0;
+    const errors: { subjectDid: string; message: string; unknown?: boolean }[] = [];
+
+    for (const subjectDid of uniqueDids) {
+      try {
+        await client.createRecord({
+          $type: "app.bsky.graph.follow" as l.NsidString,
+          subject: subjectDid as l.DidString,
+          createdAt: currentDatetimeString(),
+        });
+        imported++;
+      } catch (err) {
+        const isUnknown = !(err instanceof XrpcResponseError) || err.status >= 500;
+        if (isUnknown) unknownCount++;
+        logError("[settings] exportCertifiedFollow failed", err, { subjectDid });
+        errors.push({
+          subjectDid,
+          unknown: isUnknown,
+          message: isUnknown
+            ? "Couldn't confirm whether this follow was added on Bluesky. Reload to check."
+            : "Couldn't add this follow on Bluesky.",
+        });
+      }
+    }
+
+    return {
+      ok: true,
+      imported,
+      failed: errors.length - unknownCount,
+      unknown: unknownCount,
+      errors,
+    };
+  } catch (err) {
+    if (!(err instanceof SessionUnavailableError)) {
+      logError("[settings] exportCertifiedFollowsToBluesky failed", err);
+    }
+    return { ok: false, message: "Couldn't export follows right now. Please try again." };
+  }
+}

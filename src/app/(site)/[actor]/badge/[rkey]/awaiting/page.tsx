@@ -1,0 +1,41 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { BadgePage, BadgePageSkeleton, badgeFrom } from "@/components/badge-page";
+import { nameOf } from "@/lib/format";
+import { actorSegment } from "@/lib/routes";
+import { pageMetadata, trimMetaDescription } from "@/lib/seo";
+
+export const ensureStatic = "prefetch";
+
+export async function generateStaticParams() {
+  return [{ actor: "did:plc:ipcx4wzsuz3c6nkqgas75rxw", rkey: "3mz62dbgyff2t" }];
+}
+
+export async function generateMetadata({
+  params,
+}: PageProps<"/[actor]/badge/[rkey]/awaiting">): Promise<Metadata> {
+  const { badge } = await badgeFrom(params);
+  const issuer = nameOf(badge.issuer);
+  const slug = badge.issuer.handle ?? badge.issuer.did;
+  return pageMetadata({
+    title: `${badge.title}: awaiting response`,
+    description: trimMetaDescription(
+      badge.description,
+      `Accounts awaiting response for ${badge.title}, issued by ${issuer} on Certified.`,
+    ),
+    path: `/${actorSegment(slug)}/badge/${badge.rkey}/awaiting`,
+    image: badge.iconUrl,
+    card: badge.iconUrl ? "summary" : "summary_large_image",
+  });
+}
+
+/** A badge, and the accounts that haven't answered its award yet. */
+export default function Page(props: PageProps<"/[actor]/badge/[rkey]/awaiting">) {
+  return (
+    <div className="page">
+      <Suspense fallback={<BadgePageSkeleton which="awaiting" />}>
+        <BadgePage params={props.params} which="awaiting" />
+      </Suspense>
+    </div>
+  );
+}

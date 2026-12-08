@@ -1,80 +1,83 @@
-"use client"
+"use client";
 
-import { useRef, useState } from "react"
-import FormDialog from "@/components/ui/form-dialog"
-import { normaliseEmbedUrl } from "@/lib/leaflet/embed-url"
+import { Button, Field, Input, ResponsiveDialog } from "@hypercerts-org/ui-react";
+import { useState } from "react";
+import { normaliseEmbedUrl } from "@/lib/leaflet/embed-url";
 
 export interface EmbedDialogResult {
-  url: string
-  aspectRatio: { width: number; height: number }
+  url: string;
+  aspectRatio: { width: number; height: number };
 }
 
-export interface EmbedDialogProps {
-  initialUrl?: string
-  onCancel: () => void
-  onConfirm: (result: EmbedDialogResult) => void
+interface EmbedDialogProps {
+  open: boolean;
+  initialUrl?: string;
+  onClose: () => void;
+  onConfirm: (result: EmbedDialogResult) => void;
 }
 
-/**
- * Site-styled URL input for embedding a video (YouTube / Vimeo).
- * Validates the URL against `normaliseEmbedUrl` and only enables
- * the confirm button when the input matches a recognised provider.
- *
- * FormDialog owns the AppDialog chrome, header, body <form>, the
- * submit preventDefault + stopPropagation guard (so the inner submit
- * doesn't bubble through the React tree to the LeafletEditor's parent
- * <form> on /create and /project/new and publish the cert/project),
- * and the standardized Cancel/Submit footer.
- */
 export default function EmbedDialog({
+  open,
   initialUrl = "",
-  onCancel,
+  onClose,
   onConfirm,
 }: EmbedDialogProps) {
-  const urlInputRef = useRef<HTMLInputElement>(null)
+  const [url, setUrl] = useState(initialUrl);
+  const normalised = normaliseEmbedUrl(url);
+  const isValid = normalised !== null;
 
-  const [url, setUrl] = useState(initialUrl)
-  const normalised = normaliseEmbedUrl(url)
-  const isValid = normalised !== null
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!normalised) return;
+    onConfirm({ url: normalised.embedUrl, aspectRatio: normalised.aspectRatio });
+  };
 
   return (
-    <FormDialog
-      title="Embed video"
-      onClose={onCancel}
-      onSubmit={() => {
-        if (!normalised) return
-        onConfirm({
-          url: normalised.embedUrl,
-          aspectRatio: normalised.aspectRatio,
-        })
-      }}
-      canSubmit={isValid}
-      submitLabel="Embed"
-      autoFocusFirst
-      initialFocusRef={urlInputRef}
-    >
-      <label className="link-dialog__field">
-        <span className="link-dialog__label">YouTube or Vimeo URL</span>
-        <input
-          ref={urlInputRef}
-          type="url"
-          inputMode="url"
-          className="link-dialog__input"
-          value={url}
-          placeholder="https://www.youtube.com/watch?v=…"
-          onChange={(e) => setUrl(e.target.value)}
-          autoCorrect="off"
-          autoCapitalize="off"
-          spellCheck={false}
-        />
-        <span className="link-dialog__hint">
-          {url.length === 0
-            ? "Paste a YouTube or Vimeo URL — we'll convert it to an embed."
-            : isValid
-              ? `Recognised as ${normalised.provider}.`
-              : "Doesn't look like a supported YouTube or Vimeo URL."}
-        </span>
-      </label>
-    </FormDialog>
-  )
+    <ResponsiveDialog open={open} onClose={onClose} title="Embed video" size="sm">
+      <form className="leaflet-dialog-form" onSubmit={handleSubmit} noValidate>
+        <Field
+          label="YouTube or Vimeo URL"
+          description={
+            url.length === 0
+              ? "Paste a YouTube or Vimeo link to embed it in your description."
+              : isValid
+                ? `Recognized as ${normalised.provider}.`
+                : undefined
+          }
+          error={
+            url.length > 0 && !isValid
+              ? "Doesn't look like a supported YouTube or Vimeo URL."
+              : undefined
+          }
+        >
+          {(wiring) => (
+            <Input
+              {...wiring}
+              type="url"
+              inputMode="url"
+              value={url}
+              placeholder="https://www.youtube.com/watch?v=..."
+              onChange={(event) => setUrl(event.target.value)}
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              autoFocus
+            />
+          )}
+        </Field>
+
+        <div className="leaflet-dialog-actions">
+          <div className="leaflet-dialog-actions-right">
+            <Button type="button" variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" disabled={!isValid}>
+              Embed
+            </Button>
+          </div>
+        </div>
+      </form>
+    </ResponsiveDialog>
+  );
 }

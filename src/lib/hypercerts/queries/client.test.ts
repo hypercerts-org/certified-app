@@ -1,0 +1,67 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  getBlobText: vi.fn(),
+  getPlaceLabel: vi.fn(),
+  searchPlaces: vi.fn(),
+  getHandle: vi.fn(),
+  getPdsUrl: vi.fn(),
+}));
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
+vi.mock("@/lib/blobs", () => ({ getBlobText: mocks.getBlobText }));
+vi.mock("@/lib/geocode", () => ({
+  getPlaceLabel: mocks.getPlaceLabel,
+  searchPlaces: mocks.searchPlaces,
+}));
+vi.mock("@/lib/identity", () => ({
+  getHandle: mocks.getHandle,
+  getPdsUrl: mocks.getPdsUrl,
+}));
+
+const { placeOf } = await import("./client");
+
+const DID = "did:plc:place1111111111111111111";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("placeOf", () => {
+  it("does not geocode name-only locations unless geocodeName is explicitly enabled", async () => {
+    const place = await placeOf({ name: "New Zealand" }, DID);
+    expect(place).toMatchObject({ name: "New Zealand", point: null });
+    expect(mocks.searchPlaces).not.toHaveBeenCalled();
+    expect(mocks.getPlaceLabel).not.toHaveBeenCalled();
+  });
+
+  it("geocodes name-only locations when geocodeName is true", async () => {
+    mocks.searchPlaces.mockResolvedValueOnce([{ name: "New Zealand", lat: -41.5, lng: 172.8 }]);
+    const place = await placeOf({ name: "New Zealand" }, DID, { geocodeName: true });
+    expect(place?.point).toEqual({ lat: -41.5, lng: 172.8 });
+    expect(mocks.searchPlaces).toHaveBeenCalledWith("New Zealand");
+  });
+
+  it("skips name geocoding for non-geographic terms like Global or Remote", async () => {
+    for (const label of ["Global", "Remote", "online", "Worldwide"]) {
+      const place = await placeOf({ name: label }, DID, { geocodeName: true });
+      expect(place).toMatchObject({ name: label, point: null });
+    }
+    expect(mocks.searchPlaces).not.toHaveBeenCalled();
+  });
+
+  it("skips reverse geocoding when reverseGeocode is false (batch list hydration)", async () => {
+    const place = await placeOf(
+      {
+        name: "Corvallis",
+        locationType: "coordinate-decimal",
+        location: { string: "44.5646, -123.262" },
+      },
+      DID,
+      { reverseGeocode: false },
+    );
+    expect(place?.point).toEqual({ lat: 44.5646, lng: -123.262 });
+    expect(mocks.getPlaceLabel).not.toHaveBeenCalled();
+  });
+});

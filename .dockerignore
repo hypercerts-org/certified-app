@@ -1,0 +1,15 @@
+.git
+.gitignore
+.next
+node_modules
+.env
+.env.*
+!.env.example
+*.log
+coverage
+.agents
+.claude
+.vscode
+docs
+docker-compose.yml
+README.md

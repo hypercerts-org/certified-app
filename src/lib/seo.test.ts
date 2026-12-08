@@ -1,0 +1,148 @@
+import { describe, expect, it } from "vitest";
+import robots from "@/app/robots";
+import {
+  DEFAULT_OG_IMAGE,
+  jsonLdScript,
+  pageMetadata,
+  profileJsonLd,
+  SITE_URL,
+  trimMetaDescription,
+  welcomeJsonLd,
+} from "./seo";
+
+describe("trimMetaDescription", () => {
+  it("falls back when text is blank", () => {
+    expect(trimMetaDescription("   \n  ", "Fallback")).toBe("Fallback");
+    expect(trimMetaDescription(null, "Fallback")).toBe("Fallback");
+  });
+
+  it("collapses whitespace and truncates cleanly on word boundary", () => {
+    const long = `${"impact ".repeat(40)}end`;
+    const result = trimMetaDescription(long, "Fallback");
+    expect(result.length).toBeLessThanOrEqual(200);
+    expect(result.endsWith("…")).toBe(true);
+    expect(result).not.toMatch(/\s…$/);
+  });
+});
+
+describe("pageMetadata", () => {
+  it("populates canonical, OpenGraph, and Twitter fields with default OG image", () => {
+    const meta = pageMetadata({
+      title: "Terms of Service",
+      description: "Terms for Certified.",
+      path: "/terms",
+    });
+
+    expect(meta.title).toBe("Terms of Service");
+    expect(meta.alternates).toEqual({ canonical: "/terms" });
+    expect(meta.openGraph).toMatchObject({
+      title: "Terms of Service | Certified",
+      description: "Terms for Certified.",
+      siteName: "Certified",
+      type: "website",
+      url: "/terms",
+      images: [DEFAULT_OG_IMAGE],
+    });
+    expect(meta.twitter).toMatchObject({
+      card: "summary_large_image",
+      images: [DEFAULT_OG_IMAGE.url],
+    });
+  });
+
+  it("uses custom record image and respects summary card when requested", () => {
+    const meta = pageMetadata({
+      title: "Alice",
+      description: "Bio",
+      path: "/alice.bsky.social",
+      image: "https://cdn.bsky.app/img/avatar/plain/did:plc:abc/cid@jpeg",
+      card: "summary",
+      type: "profile",
+    });
+
+    expect(meta.openGraph).toMatchObject({
+      type: "profile",
+      images: [
+        {
+          url: "https://cdn.bsky.app/img/avatar/plain/did:plc:abc/cid@jpeg",
+          alt: "Alice | Certified",
+        },
+      ],
+    });
+    expect(meta.twitter).toMatchObject({
+      card: "summary",
+      images: ["https://cdn.bsky.app/img/avatar/plain/did:plc:abc/cid@jpeg"],
+    });
+  });
+});
+
+describe("jsonLdScript", () => {
+  it("escapes HTML/script-breaking characters in user-authored strings", () => {
+    const out = jsonLdScript({ description: "</script><script>alert('xss')&</script>" });
+    expect(out).not.toContain("</script>");
+    expect(out).not.toContain("<");
+    expect(out).toContain("\\u003c/script\\u003e");
+  });
+});
+
+describe("structured data builders", () => {
+  it("builds welcomeJsonLd with Organization, WebSite SearchAction, SoftwareApplication, and FAQPage", () => {
+    const data = welcomeJsonLd([{ question: "What is Certified?", answer: "Open identity." }]);
+    const graph = data["@graph"] as Record<string, unknown>[];
+    expect(graph.map((n) => n["@type"])).toEqual([
+      "Organization",
+      "WebSite",
+      "SoftwareApplication",
+      "FAQPage",
+    ]);
+  });
+
+  it("builds ProfilePage wrapping Organization vs Person with canonical URL and sameAs", () => {
+    const org = profileJsonLd({
+      did: "did:plc:org1",
+      handle: "trees.example",
+      displayName: "Trees Org",
+      description: "Planting trees",
+      avatarUrl: "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:org1/cid@jpeg",
+      avatarFullUrl: "https://cdn.bsky.app/img/avatar/plain/did:plc:org1/cid@jpeg",
+      bannerUrl: null,
+      isOrganization: true,
+      profile: { displayName: "Trees Org", description: "Planting trees" },
+      organizationTypes: ["nonprofit"],
+      urls: [{ url: "https://trees.example", label: "Site" }],
+      legalName: "Trees Foundation",
+      publicEmail: "hi@trees.example",
+      website: "https://trees.example",
+      longDescription: null,
+      foundedDate: "Jan 2024",
+      foundedDateIso: "2024-01-15",
+      hasLocation: false,
+      pronouns: null,
+      joined: null,
+    });
+    expect(org["@type"]).toBe("ProfilePage");
+    expect(org.mainEntity).toMatchObject({
+      "@type": "Organization",
+      name: "Trees Org",
+      legalName: "Trees Foundation",
+      alternateName: "@trees.example",
+      identifier: "did:plc:org1",
+      url: `${SITE_URL}/trees.example`,
+      image: "https://cdn.bsky.app/img/avatar/plain/did:plc:org1/cid@jpeg",
+      sameAs: ["https://trees.example"],
+      email: "hi@trees.example",
+      foundingDate: "2024-01-15",
+    });
+  });
+});
+
+describe("robots.ts", () => {
+  it("points to sitemap.xml, allows public pages, and disallows signed-in app paths", () => {
+    const config = robots();
+    expect(config.sitemap).toBe(`${SITE_URL}/sitemap.xml`);
+    const rules = Array.isArray(config.rules) ? config.rules[0] : config.rules;
+    expect(rules.allow).toBe("/");
+    expect(rules.disallow).toEqual(
+      expect.arrayContaining(["/api/", "/oauth/", "/workspace", "/settings", "/*/workspace"]),
+    );
+  });
+});

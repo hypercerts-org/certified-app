@@ -1,65 +1,82 @@
 "use client";
 
-export default function GlobalError({
-  error,
-  reset,
-}: {
-  error: Error & { digest?: string };
-  reset: () => void;
-}) {
-  // Styles are inlined with raw hex + literal radius on purpose: this is the
-  // root error boundary, which renders when the root layout (and thus the
-  // CSS-token stylesheet) may have failed to load, so design tokens
-  // (var(--radius), --bg-canvas, …) are not reliably available here. The 2px
-  // radius mirrors var(--radius).
+// When even the root layout fails: the site's chrome and providers are gone,
+// so this page brings its own <html> and self-contained styling.
+export default function GlobalError({ retry }: { error: unknown; retry: () => void }) {
   return (
     <html lang="en">
       <body
         style={{
           margin: 0,
-          fontFamily: "system-ui, -apple-system, sans-serif",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
           minHeight: "100vh",
-          backgroundColor: "#111",
-          color: "#eee",
+          display: "grid",
+          placeItems: "center",
+          padding: "1.5rem",
+          background: "#fafaf8",
+          color: "#18181b",
+          fontFamily: "system-ui, -apple-system, sans-serif",
         }}
       >
-        <div style={{ textAlign: "center", padding: "2rem" }}>
-          <h1 style={{ fontSize: "1.5rem", marginBottom: "0.5rem" }}>Something went wrong</h1>
-          <p style={{ opacity: 0.7, marginBottom: "1.5rem" }}>An unexpected error occurred.</p>
-          {error.digest && (
-            <p style={{ fontSize: "0.85rem", opacity: 0.5, marginBottom: "1rem" }}>
-              Reference: {error.digest}
-            </p>
-          )}
-          <div style={{ display: "flex", gap: "1rem", justifyContent: "center" }}>
+        <div
+          style={{
+            maxWidth: "30rem",
+            width: "100%",
+            padding: "2rem",
+            borderRadius: "6px",
+            border: "1px solid rgba(24, 24, 27, 0.1)",
+            background: "#ffffff",
+          }}
+        >
+          <p
+            style={{
+              margin: "0 0 0.5rem",
+              fontSize: "0.75rem",
+              letterSpacing: "0.08em",
+              textTransform: "uppercase",
+              color: "#71717a",
+            }}
+          >
+            Temporary hiccup
+          </p>
+          <h1 style={{ margin: "0 0 0.75rem", fontSize: "1.5rem", lineHeight: 1.2 }}>
+            We couldn&apos;t load Certified right now
+          </h1>
+          <p
+            style={{
+              margin: "0 0 1.5rem",
+              fontSize: "0.9375rem",
+              lineHeight: 1.6,
+              color: "#52525b",
+            }}
+          >
+            Nothing was lost. This is usually a brief connection issue. Try reloading in a moment.
+          </p>
+          <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
             <button
-              onClick={reset}
+              type="button"
+              onClick={() => retry()}
               style={{
-                padding: "0.5rem 1.25rem",
-                border: "1px solid #555",
-                borderRadius: "2px",
-                background: "#222",
-                color: "#eee",
+                padding: "0.5rem 1rem",
+                borderRadius: "4px",
+                border: "none",
+                background: "#18181b",
+                color: "#ffffff",
+                fontSize: "0.875rem",
+                fontWeight: 500,
                 cursor: "pointer",
-                fontSize: "0.95rem",
               }}
             >
               Try again
             </button>
-            {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- global-error renders when the root layout itself has failed; the Next.js router may be broken, so a plain <a> with a full document load is the safer fallback than <Link>. */}
             <a
               href="/"
               style={{
-                padding: "0.5rem 1.25rem",
-                border: "1px solid #555",
-                borderRadius: "2px",
-                background: "#222",
-                color: "#eee",
+                padding: "0.5rem 1rem",
+                borderRadius: "4px",
+                border: "1px solid rgba(24, 24, 27, 0.16)",
+                color: "#18181b",
+                fontSize: "0.875rem",
                 textDecoration: "none",
-                fontSize: "0.95rem",
               }}
             >
               Go home

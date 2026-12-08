@@ -1,0 +1,11 @@
+"use client";
+
+import { ErrorView } from "@/components/error-view";
+
+export default function SiteError({ error, retry }: { error: unknown; retry: () => void }) {
+  return (
+    <div className="page">
+      <ErrorView error={error} retry={retry} />
+    </div>
+  );
+}

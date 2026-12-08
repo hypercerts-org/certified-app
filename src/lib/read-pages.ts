@@ -1,0 +1,24 @@
+// Reading a cursor-paged list (the Hypercerts API's, CGS's) up to a limit.
+
+/**
+ * Pages from `load`, each from the previous page's cursor, until there are no
+ * more or a limit is reached (`pages` read, or `items` gathered). `more` says
+ * a limit stopped it with more to read. A cursor that comes back unchanged
+ * ends it, so a repeating cursor can't read the same page again.
+ */
+export async function readPages<T>(
+  load: (cursor: string | undefined) => Promise<{ items: T[]; cursor?: string }>,
+  limits: { pages?: number; items?: number },
+): Promise<{ items: T[]; more: boolean }> {
+  const items: T[] = [];
+  let cursor: string | undefined;
+  for (let pages = 1; ; pages++) {
+    const page = await load(cursor);
+    items.push(...page.items);
+    if (!page.cursor || page.cursor === cursor) return { items, more: false };
+    cursor = page.cursor;
+    if (pages >= (limits.pages ?? Infinity) || items.length >= (limits.items ?? Infinity)) {
+      return { items, more: true };
+    }
+  }
+}

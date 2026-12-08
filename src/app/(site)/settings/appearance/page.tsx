@@ -1,0 +1,31 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { requirePersonalPage, SettingsRowsSkeleton } from "@/components/settings/settings-access";
+import { SettingsGroup, SettingsRow, SettingsSection } from "@/components/settings/settings-frame";
+import { ThemeModeControl } from "@/components/theme-control";
+
+export const metadata: Metadata = { title: "Appearance" };
+
+async function AppearanceSettings() {
+  await requirePersonalPage("/settings/appearance");
+  return (
+    <SettingsSection>
+      <SettingsGroup>
+        <SettingsRow
+          label="Theme"
+          description="Choose light mode, dark mode, or follow your operating system preference."
+        >
+          <ThemeModeControl />
+        </SettingsRow>
+      </SettingsGroup>
+    </SettingsSection>
+  );
+}
+
+export default function PersonalAppearanceSettingsPage() {
+  return (
+    <Suspense fallback={<SettingsRowsSkeleton rows={1} />}>
+      <AppearanceSettings />
+    </Suspense>
+  );
+}

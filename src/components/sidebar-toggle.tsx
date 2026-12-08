@@ -1,0 +1,85 @@
+"use client";
+
+import { Tooltip } from "@hypercerts-org/ui-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useSyncExternalStore } from "react";
+import { SIDEBAR_STORAGE_KEY } from "@/lib/theme";
+
+const ATTR = "data-sidebar-collapsed";
+
+function setSidebarCollapsed(collapsed: boolean) {
+  if (collapsed) {
+    document.documentElement.setAttribute(ATTR, "true");
+  } else {
+    document.documentElement.removeAttribute(ATTR);
+  }
+  try {
+    localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? "1" : "0");
+  } catch {
+    // Ignore storage failures in restricted contexts.
+  }
+  // Notify maps and resize-aware components once the grid width changes.
+  requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
+}
+
+const isCollapsed = () => document.documentElement.getAttribute(ATTR) === "true";
+
+function toggleSidebar() {
+  setSidebarCollapsed(!isCollapsed());
+}
+
+/** Calls `onChange` when the sidebar collapses or expands (the button, ⌘B, the boot script). */
+function subscribe(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: [ATTR] });
+  return () => observer.disconnect();
+}
+
+/**
+ * Toggle button in the sidebar header to collapse the desktop sidebar to an
+ * icon rail or expand it again, plus global Cmd/Ctrl+B keyboard shortcut.
+ */
+export function SidebarToggleButton() {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      // Not while typing: in a field or the rich-text editor, Cmd/Ctrl+B is
+      // bold (or whatever the field makes of it).
+      const target = event.target as HTMLElement | null;
+      if (event.defaultPrevented || target?.closest("input, textarea, select, [contenteditable]"))
+        return;
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "b"
+      ) {
+        event.preventDefault();
+        toggleSidebar();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const collapsed = useSyncExternalStore(subscribe, isCollapsed, () => false);
+
+  return (
+    <Tooltip
+      content={`${collapsed ? "Expand" : "Collapse"} sidebar (⌘B)`}
+      side="top"
+      className="sidebar-toggle-tip"
+    >
+      <button
+        type="button"
+        className="sidebar-toggle-btn"
+        aria-label="Sidebar"
+        aria-expanded={!collapsed}
+        aria-controls="app-sidebar"
+        onClick={toggleSidebar}
+      >
+        <ChevronLeft size={12} strokeWidth={1.85} className="sidebar-icon-close" aria-hidden />
+        <ChevronRight size={12} strokeWidth={1.85} className="sidebar-icon-open" aria-hidden />
+      </button>
+    </Tooltip>
+  );
+}

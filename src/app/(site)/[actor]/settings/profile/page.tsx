@@ -1,0 +1,27 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { resolveGroupParam, SettingsRowsSkeleton } from "@/components/settings/settings-access";
+import { workspaceHref } from "@/lib/routes";
+
+export const metadata: Metadata = { title: "Profile" };
+
+async function RedirectToWorkspaceProfile({
+  params,
+}: {
+  params: Promise<{ actor: string }>;
+}): Promise<never> {
+  const { actor } = await params;
+  const did = await resolveGroupParam(actor);
+  redirect(`${workspaceHref(did)}/profile`);
+}
+
+export default function GroupProfileSettingsPage({
+  params,
+}: PageProps<"/[actor]/settings/profile">) {
+  return (
+    <Suspense fallback={<SettingsRowsSkeleton rows={6} />}>
+      <RedirectToWorkspaceProfile params={params} />
+    </Suspense>
+  );
+}

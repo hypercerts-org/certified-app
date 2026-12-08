@@ -1,21 +1,13 @@
-"use client"
+"use client";
 
-import { Node, mergeAttributes } from "@tiptap/core"
-import { NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react"
-import type { NodeViewProps } from "@tiptap/react"
-import { isAllowedEmbedHost } from "@/lib/leaflet/embed-url"
-import { safeHttpUrl } from "@/lib/utils/safe-url"
+import { mergeAttributes, Node } from "@tiptap/core";
+import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
+import { isAllowedEmbedHost } from "@/lib/leaflet/embed-url";
+import { safeUrl } from "@/lib/safe-url";
 
 /**
- * TipTap custom node for `pub.leaflet.blocks.iframe`. Used for
- * YouTube / Vimeo embeds. The URL is stored verbatim; the editor
- * relies on the embed-url helper to convert user-pasted watch URLs
- * to embed-form URLs before reaching this node.
- *
- * Inside the editor the iframe still loads — the user wants to see
- * what they pasted. Renderer-side, the same sandbox attributes apply.
+ * TipTap custom block node for `pub.leaflet.blocks.iframe` (YouTube / Vimeo).
  */
-
 export const LeafletIframe = Node.create({
   name: "leafletIframe",
   group: "block",
@@ -28,37 +20,32 @@ export const LeafletIframe = Node.create({
       url: { default: "" },
       aspectWidth: { default: 16 },
       aspectHeight: { default: 9 },
-    }
+    };
   },
 
   parseHTML() {
-    return [{ tag: "div[data-leaflet-iframe]" }]
+    return [{ tag: "div[data-leaflet-iframe]" }];
   },
 
   renderHTML({ HTMLAttributes }) {
-    return ["div", mergeAttributes(HTMLAttributes, { "data-leaflet-iframe": "" })]
+    return ["div", mergeAttributes(HTMLAttributes, { "data-leaflet-iframe": "" })];
   },
 
   addNodeView() {
-    return ReactNodeViewRenderer(LeafletIframeNodeView)
+    return ReactNodeViewRenderer(LeafletIframeNodeView);
   },
-})
+});
 
 function LeafletIframeNodeView({ node, selected }: NodeViewProps) {
   const { url, aspectWidth, aspectHeight } = node.attrs as {
-    url: string
-    aspectWidth: number
-    aspectHeight: number
-  }
+    url: string;
+    aspectWidth: number;
+    aspectHeight: number;
+  };
   if (!url || !isAllowedEmbedHost(url)) {
-    // Rejected URLs include `javascript:`/`data:` URIs; safeHttpUrl
-    // keeps them out of the fallback link's href.
-    const safe = url ? safeHttpUrl(url) : null
+    const safe = url ? safeUrl(url) : null;
     return (
-      <NodeViewWrapper
-        as="div"
-        className="leaflet-doc__embed leaflet-doc__embed--unsupported"
-      >
+      <NodeViewWrapper as="div" className="leaflet-doc__embed leaflet-doc__embed--unsupported">
         {!url ? (
           <span>Embed URL not set</span>
         ) : safe ? (
@@ -69,11 +56,13 @@ function LeafletIframeNodeView({ node, selected }: NodeViewProps) {
           <span>{url}</span>
         )}
       </NodeViewWrapper>
-    )
+    );
   }
-  const ratio = `${aspectWidth} / ${aspectHeight}`
-  const className =
-    "leaflet-doc__embed" + (selected ? " leaflet-doc__embed--selected" : "")
+  const ratio = `${aspectWidth} / ${aspectHeight}`;
+  const className = ["leaflet-doc__embed", selected && "leaflet-doc__embed--selected"]
+    .filter(Boolean)
+    .join(" ");
+
   return (
     <NodeViewWrapper as="div" className={className} style={{ aspectRatio: ratio }}>
       <iframe
@@ -85,5 +74,5 @@ function LeafletIframeNodeView({ node, selected }: NodeViewProps) {
         referrerPolicy="origin"
       />
     </NodeViewWrapper>
-  )
+  );
 }

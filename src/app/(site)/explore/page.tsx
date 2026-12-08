@@ -1,0 +1,12 @@
+import { ExploreAll } from "@/components/explore-page";
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata({
+  title: "Explore",
+  description: "Projects and accounts across the network.",
+  path: "/explore",
+});
+
+export default function ExplorePage(props: PageProps<"/explore">) {
+  return <ExploreAll searchParams={props.searchParams} />;
+}

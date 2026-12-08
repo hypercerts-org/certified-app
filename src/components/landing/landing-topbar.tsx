@@ -1,94 +1,73 @@
-"use client";
-
-import { useEffect, useState } from "react";
+import { Avatar } from "@hypercerts-org/ui-react";
+import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
-import { useTheme } from "next-themes";
-import { Moon, Sun } from "lucide-react";
-import { useAuth } from "@/lib/auth/auth-context";
-import { useProfile } from "@/hooks/use-profile";
-import Avatar from "@/components/ui/avatar";
-import Button from "@/components/ui/button";
-import { getInitials } from "@/lib/utils/initials";
+import { Suspense } from "react";
+import { avatarOf } from "@/components/actor";
+import { IntentLink } from "@/components/intent-link";
+import LandingTopBarShell from "@/components/landing/landing-topbar-shell";
+import { getAccount } from "@/components/site-header";
+import { Wordmark } from "@/components/wordmark";
 
 /**
- * Landing light/dark switch: the canonical icon <Button>, re-skinned via
- * .lp-topbar__theme to match the sign-in button (off-white, hairline
- * border). Binary on purpose — the full Light/Dark/System control lives in
- * Settings. The icon reflects the CURRENT theme (Sun in
- * light, Moon in dark), matching the app's other theme controls. Renders a
- * stable Sun until mounted so SSR (default light) and the client agree.
+ * Floating sticky topbar matching hypercerts.org v2: Certified.app wordmark
+ * left, centered primary navigation on desktop, Docs + pill Sign in (or Open
+ * app with avatar when signed in) right. Only AccountButton reads the session,
+ * behind its own Suspense boundary so /welcome stays cached.
  */
-function LandingThemeToggle() {
-  const { resolvedTheme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    // Canonical next-themes SSR guard: defer reading the resolved theme until
-    // after mount so the server (default light) and client first paint agree.
-    // Intentional setState in effect (TECH-814).
-    setMounted(true);
-  }, []);
-
-  const isDark = mounted && resolvedTheme === "dark";
-  const label = isDark ? "Switch to light mode" : "Switch to dark mode";
-
+export default function LandingTopBar() {
   return (
-    <Button
-      variant="secondary"
-      size="icon"
-      className="lp-topbar__theme"
-      onClick={() => setTheme(isDark ? "light" : "dark")}
-      aria-label={label}
-    >
-      {isDark ? <Moon size={16} aria-hidden /> : <Sun size={16} aria-hidden />}
-    </Button>
+    <LandingTopBarShell>
+      <Link href="/welcome" className="lp-topbar__home" aria-label="Certified.app home">
+        <Wordmark variant="certified-app" faded height={20} decorative />
+      </Link>
+
+      <nav className="lp-topbar__nav" aria-label="Primary">
+        <IntentLink href="/explore" className="lp-topbar__link">
+          Explore
+        </IntentLink>
+        <IntentLink href="/apps" className="lp-topbar__link lp-topbar__link--desktop">
+          Apps
+        </IntentLink>
+        <IntentLink href="/help" className="lp-topbar__link lp-topbar__link--desktop">
+          Help
+        </IntentLink>
+      </nav>
+
+      <div className="lp-topbar__actions">
+        <a
+          href="https://docs.hypercerts.org/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="lp-topbar__link lp-topbar__link--desktop"
+        >
+          Docs
+          <ArrowUpRight size={13} strokeWidth={1.65} aria-hidden />
+          <span className="visually-hidden"> (opens in a new tab)</span>
+        </a>
+        <Suspense fallback={null}>
+          <AccountButton />
+        </Suspense>
+      </div>
+    </LandingTopBarShell>
   );
 }
 
-export default function LandingTopBar() {
-  const { isLoading, isAuthenticated, openSignInModal, did } = useAuth();
-  const { profile, avatarUrl } = useProfile();
-
+async function AccountButton() {
+  const account = await getAccount();
+  if (account) {
+    return (
+      <Link href="/workspace" className="lp-pill lp-pill--soft lp-pill--account">
+        <Avatar {...avatarOf(account)} size="sm" />
+        Open app
+      </Link>
+    );
+  }
   return (
-    <>
-      {/* Centered wordmark — in normal page flow, scrolls away */}
-      <div className="lp-topbar">
-        <Link href="/welcome" className="lp-topbar__home" aria-label="Certified — home">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/brand/wordmark/certified_wordmark_black.svg"
-            alt="Certified"
-            className="lp-topbar__wordmark"
-          />
-        </Link>
-      </div>
-      {/* Theme switch + sign-in / open-app button — position: fixed, persists
-          on scroll. The theme toggle doesn't depend on auth, so it renders
-          immediately; the auth button waits for the session to resolve. */}
-      <div className="lp-topbar__actions">
-        <LandingThemeToggle />
-        {!isLoading &&
-          (isAuthenticated ? (
-            <Link href="/home" className="lp-topbar__btn lp-topbar__btn--account">
-              <Avatar
-                size="xs"
-                src={avatarUrl || undefined}
-                fallbackInitials={getInitials(profile?.displayName)}
-                seed={did ?? undefined}
-                className="lp-topbar__avatar"
-              />
-              Open app
-            </Link>
-          ) : (
-            <button
-              type="button"
-              className="lp-topbar__btn"
-              onClick={() => openSignInModal()}
-            >
-              Sign in
-            </button>
-          ))}
-      </div>
-    </>
+    <form method="post" action="/oauth/sign-in">
+      <input type="hidden" name="returnTo" value="/workspace" />
+      <button type="submit" className="lp-pill lp-pill--solid lp-pill--sm">
+        Sign in
+      </button>
+    </form>
   );
 }

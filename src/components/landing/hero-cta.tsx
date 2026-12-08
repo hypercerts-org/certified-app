@@ -1,31 +1,33 @@
-"use client";
-
-import Button from "@/components/ui/button";
-import { useAuth } from "@/lib/auth/auth-context";
+import { ArrowRight } from "lucide-react";
+import { IntentLink } from "@/components/intent-link";
 
 /**
- * The two hero CTAs. "Sign in with your email" opens the sign-in
- * modal directly (the label promises an email field, so the silent
- * default bounce would contradict it); "Create your account" runs the
- * silent-default flow — new users land on the PDS's account-creation
- * UI, returning users with a live PDS session sign straight in.
+ * Pill CTAs matching hypercerts.org v2's shape language (rounded-full means
+ * clickable): primary creates or signs into an account via POST /oauth/sign-in,
+ * secondary opens Explore. `tone="dark"` renders white + outline-light pills on
+ * dark gradient plates.
  */
-export default function HeroCta() {
-  const { openSignInModal, openSignIn } = useAuth();
+export default function HeroCta({ tone = "light" }: { tone?: "light" | "dark" }) {
+  const primary =
+    tone === "dark" ? "lp-pill lp-pill--light lp-pill--lg" : "lp-pill lp-pill--solid lp-pill--lg";
+  const secondary =
+    tone === "dark"
+      ? "lp-pill lp-pill--outline-light lp-pill--lg"
+      : "lp-pill lp-pill--soft lp-pill--lg";
 
   return (
-    <div className="lp-hero__actions">
-      <Button size="lg" className="lp-cta-btn" onClick={() => openSignInModal()}>
-        Sign in with your email
-      </Button>
-      <Button
-        size="lg"
-        variant="secondary"
-        className="lp-cta-btn"
-        onClick={() => void openSignIn()}
-      >
-        Create your account
-      </Button>
+    <div className="lp-cta-row">
+      <form method="post" action="/oauth/sign-in">
+        <input type="hidden" name="returnTo" value="/workspace" />
+        <button type="submit" className={primary}>
+          <span>Create your account</span>
+          <ArrowRight size={16} strokeWidth={1.65} className="lp-pill__arrow" aria-hidden />
+        </button>
+      </form>
+      <IntentLink href="/explore" className={secondary}>
+        <span>Explore the network</span>
+        <ArrowRight size={16} strokeWidth={1.65} className="lp-pill__arrow" aria-hidden />
+      </IntentLink>
     </div>
   );
 }

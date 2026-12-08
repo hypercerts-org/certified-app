@@ -1,28 +1,23 @@
-"use client";
+import type { ReactNode } from "react";
 
-import { useFeedback } from "@/lib/feedback-context";
+/** Where organizations get in touch: the Hypercerts Foundation's contact form. */
+const CONTACT_URL = "https://hypercerts.org/contact";
 
 /**
- * Opens the shared feedback modal in its "contact" variant — same
- * form, same /api/feedback wiring, contact copy. Visual style comes
- * from the caller (lp-btn on the band, lp-link on the app wall); the
- * lp-contact-btn reset neutralizes the UA button chrome underneath.
+ * "Get in touch": opens the Hypercerts Foundation's contact form in a new tab.
+ * Styling comes from the caller (`lp-btn`, `lp-link`, `lp-faq__cta`, etc.).
  */
 export default function ContactCta({
   className = "",
   children,
 }: {
   className?: string;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
-  const { openFeedback } = useFeedback();
   return (
-    <button
-      type="button"
-      className={`lp-contact-btn ${className}`}
-      onClick={() => openFeedback("contact")}
-    >
+    <a href={CONTACT_URL} target="_blank" rel="noopener noreferrer" className={className}>
       {children}
-    </button>
+      <span className="visually-hidden"> (opens in a new tab)</span>
+    </a>
   );
 }

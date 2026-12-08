@@ -1,92 +1,131 @@
-import { cookies } from "next/headers"
-import { randomBytes, createHmac, timingSafeEqual } from "crypto"
-import { getRedis } from "./stores"
+import "server-only";
 
-const COOKIE_NAME = "certified_session"
-const COOKIE_SECRET = process.env.COOKIE_SECRET
-if (!COOKIE_SECRET && process.env.NODE_ENV === "production") {
-  throw new Error(
-    "COOKIE_SECRET environment variable is required in production. Generate one with: openssl rand -hex 32"
-  )
-}
-const effectiveSecret = COOKIE_SECRET || "dev-secret-change-in-production"
+import { createHash, randomBytes } from "node:crypto";
+import { cookies } from "next/headers";
+import { logError } from "@/lib/log";
+import { cookieOptions } from "./config";
+import { getOAuthClient } from "./oauth-client";
+import { store, storeKey } from "./valkey";
 
-const SESSION_DID_PREFIX = "session:did:"
-const SESSION_TTL = 60 * 60 * 24 * 30 // 30 days in seconds
+// The app session: which account this browser is signed in as, and whom it
+// acts as.
+//
+// The cookie holds a random 256-bit token. Valkey stores the session under the
+// token's SHA-256 hash, so a leaked Valkey snapshot contains no usable cookie
+// values, and no signing secret has to be configured or rotated. The account's
+// OAuth tokens live in the OAuth session store, shared by all its browsers;
+// each account keeps a set of its browsers' sessions so the tokens can be
+// revoked when the last one signs out.
+//
+// Whom the browser acts as (an organization's DID, or none for the account
+// itself) is a cookie of its own. Every page reads it, so it is request state
+// like the session token: the server renders each page as that identity, and
+// changing it in a Server Action re-renders the page. It decides only what
+// pages show; writes never read it (see getActingAs).
 
-function sign(sessionId: string): string {
-  return createHmac("sha256", effectiveSecret).update(sessionId).digest("hex")
-}
+// Resolved per request: the flags depend on runtime configuration.
+const cookie = () => cookieOptions("certified_session");
+const actingAsCookie = () => cookieOptions("certified_acting_as");
+const TTL_SECONDS = 30 * 24 * 60 * 60;
 
-export async function createSession(did: string): Promise<void> {
-  const sessionId = randomBytes(32).toString("hex")
-  const signature = sign(sessionId)
-  const cookieValue = `${sessionId}.${signature}`
+export type AppSession = { did: string; createdAt: string };
 
-  try {
-    const redis = getRedis()
-    await redis.set(`${SESSION_DID_PREFIX}${sessionId}`, did, {
-      ex: SESSION_TTL,
-    })
-  } catch (err) {
-    console.error("[Session] Failed to store session in Redis:", err)
-    throw new Error("Failed to create session")
-  }
+const sessionKey = (id: string) => storeKey(`session:${id}`);
+const accountKey = (did: string) => storeKey(`account-sessions:${did}`);
+const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 
-  const cookieStore = await cookies()
-  cookieStore.set(COOKIE_NAME, cookieValue, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: SESSION_TTL,
-  })
+async function currentSessionId(): Promise<string | null> {
+  const token = (await cookies()).get(cookie().name)?.value;
+  return token ? hash(token) : null;
 }
 
-export async function getSessionDid(): Promise<string | null> {
-  const cookieStore = await cookies()
-  const cookie = cookieStore.get(COOKIE_NAME)
-  if (!cookie) return null
-
-  const dotIndex = cookie.value.lastIndexOf(".")
-  if (dotIndex === -1) return null
-
-  const sessionId = cookie.value.slice(0, dotIndex)
-  const providedSignature = cookie.value.slice(dotIndex + 1)
-  const expectedSignature = sign(sessionId)
-
-  const providedBuf = Buffer.from(providedSignature, "hex")
-  const expectedBuf = Buffer.from(expectedSignature, "hex")
-  if (providedBuf.length !== expectedBuf.length || !timingSafeEqual(providedBuf, expectedBuf)) {
-    return null
-  }
-
-  try {
-    const redis = getRedis()
-    const did = await redis.get<string>(`${SESSION_DID_PREFIX}${sessionId}`)
-    return did ?? null
-  } catch (err) {
-    console.error("[Session] Failed to read session from Redis:", err)
-    return null
-  }
+/** Only in a Server Action or Route Handler, which can set cookies. */
+export async function createAppSession(did: string): Promise<void> {
+  const token = randomBytes(32).toString("base64url");
+  const id = hash(token);
+  const session: AppSession = { did, createdAt: new Date().toISOString() };
+  await store((r) =>
+    r
+      .multi()
+      .set(sessionKey(id), JSON.stringify(session), {
+        expiration: { type: "EX", value: TTL_SECONDS },
+      })
+      .sAdd(accountKey(did), id)
+      .expire(accountKey(did), TTL_SECONDS)
+      .exec(),
+  );
+  const jar = await cookies();
+  jar.set(cookie().name, token, { ...cookie().options, maxAge: TTL_SECONDS });
+  // A new account starts as itself.
+  jar.set(actingAsCookie().name, "", { ...actingAsCookie().options, maxAge: 0 });
 }
 
-export async function deleteSession(): Promise<void> {
-  const cookieStore = await cookies()
-  const cookie = cookieStore.get(COOKIE_NAME)
+/** The organization this browser acts as, as stored: unchecked. */
+export async function readActingAs(): Promise<string | null> {
+  return (await cookies()).get(actingAsCookie().name)?.value || null;
+}
 
-  if (cookie) {
-    const dotIndex = cookie.value.lastIndexOf(".")
-    if (dotIndex !== -1) {
-      const sessionId = cookie.value.slice(0, dotIndex)
-      try {
-        const redis = getRedis()
-        await redis.del(`${SESSION_DID_PREFIX}${sessionId}`)
-      } catch (err) {
-        console.error("[Session] Failed to delete session from Redis:", err)
-      }
+/**
+ * Acts as organization `did` from now on, or as the account itself (null).
+ * Only in a Server Action or Route Handler; the caller checks membership.
+ */
+export async function setActingAs(did: string | null): Promise<void> {
+  const { name, options } = actingAsCookie();
+  (await cookies()).set(name, did ?? "", { ...options, maxAge: did ? TTL_SECONDS : 0 });
+}
+
+async function readAppSessionById(id: string): Promise<AppSession | null> {
+  const raw = await store((r) => r.get(sessionKey(id)));
+  return raw ? (JSON.parse(raw) as AppSession) : null;
+}
+
+/**
+ * For src/proxy.ts, which has the request's cookies rather than cookies():
+ * the session cookie's name and flags, and whether its token still names a
+ * session.
+ */
+export const sessionCookie = cookie;
+
+export async function hasAppSession(token: string): Promise<boolean> {
+  return (await store((r) => r.exists(sessionKey(hash(token))))) === 1;
+}
+
+export async function readAppSession(): Promise<AppSession | null> {
+  const id = await currentSessionId();
+  return id ? readAppSessionById(id) : null;
+}
+
+/**
+ * Ends this browser's session and clears its cookie. Only in a Server Action
+ * or Route Handler. With `revokeIfLast`, the account's OAuth tokens are
+ * revoked once no other browser is signed in to it.
+ */
+export async function endAppSession({ revokeIfLast }: { revokeIfLast: boolean }): Promise<void> {
+  const id = await currentSessionId();
+  // Same flags as when set: a __Host- cookie is only replaced by a Secure one.
+  (await cookies()).set(cookie().name, "", { ...cookie().options, maxAge: 0 });
+  await setActingAs(null);
+  if (!id) return;
+  const session = await readAppSessionById(id);
+  await store((r) => r.del(sessionKey(id)));
+  if (!session) return;
+
+  const account = accountKey(session.did);
+  await store((r) => r.sRem(account, id));
+  if (!revokeIfLast) return;
+  // Sessions that expired on their own are still listed; drop them first.
+  const others = await store((r) => r.sMembers(account));
+  for (const other of others) {
+    if (!(await store((r) => r.exists(sessionKey(other))))) {
+      await store((r) => r.sRem(account, other));
     }
   }
-
-  cookieStore.delete(COOKIE_NAME)
+  if ((await store((r) => r.sCard(account))) > 0) return;
+  try {
+    await (await getOAuthClient()).revoke(session.did);
+  } catch (err) {
+    // The tokens are deleted locally either way; the server-side revocation
+    // is best effort.
+    logError("[auth] revoke failed", err, { did: session.did });
+  }
 }

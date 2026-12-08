@@ -1,48 +1,81 @@
 import type { MetadataRoute } from "next";
+import { getSitemapRecords } from "@/lib/hypercerts/queries/sitemap";
+import { SITE_URL } from "@/lib/seo";
 
-export default function sitemap(): MetadataRoute.Sitemap {
+const STATIC_ENTRIES: MetadataRoute.Sitemap = [
+  {
+    url: `${SITE_URL}/welcome`,
+    lastModified: new Date("2026-11-29"),
+    changeFrequency: "weekly",
+    priority: 1,
+  },
+  {
+    url: `${SITE_URL}/explore`,
+    changeFrequency: "daily",
+    priority: 0.9,
+  },
+  {
+    url: `${SITE_URL}/explore/projects`,
+    changeFrequency: "daily",
+    priority: 0.85,
+  },
+  {
+    url: `${SITE_URL}/explore/accounts`,
+    changeFrequency: "daily",
+    priority: 0.85,
+  },
+  {
+    url: `${SITE_URL}/graph`,
+    changeFrequency: "daily",
+    priority: 0.85,
+  },
+  {
+    url: `${SITE_URL}/help`,
+    changeFrequency: "weekly",
+    priority: 0.6,
+  },
+  {
+    url: `${SITE_URL}/apps`,
+    lastModified: new Date("2026-11-26"),
+    changeFrequency: "weekly",
+    priority: 0.8,
+  },
+  {
+    url: `${SITE_URL}/terms`,
+    lastModified: new Date("2026-05-06"),
+    changeFrequency: "monthly",
+    priority: 0.5,
+  },
+  {
+    url: `${SITE_URL}/privacy`,
+    lastModified: new Date("2026-11-10"),
+    changeFrequency: "monthly",
+    priority: 0.5,
+  },
+  {
+    url: `${SITE_URL}/imprint`,
+    lastModified: new Date("2026-05-11"),
+    changeFrequency: "yearly",
+    priority: 0.3,
+  },
+  {
+    url: `${SITE_URL}/dsa`,
+    lastModified: new Date("2026-05-06"),
+    changeFrequency: "monthly",
+    priority: 0.3,
+  },
+];
+
+/** Public indexable entry points, profiles, projects, activities, and badges for search crawlers. */
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const dynamic = await getSitemapRecords();
   return [
-    {
-      url: "https://certified.app/welcome",
-      lastModified: new Date("2026-04-07"),
-      changeFrequency: "weekly",
-      priority: 1,
-    },
-    {
-      url: "https://certified.app/apps",
-      lastModified: new Date("2026-04-07"),
-      changeFrequency: "weekly",
-      priority: 0.8,
-    },
-    {
-      url: "https://certified.app/help",
-      lastModified: new Date("2026-06-08"),
-      changeFrequency: "monthly",
-      priority: 0.7,
-    },
-    {
-      url: "https://certified.app/terms",
-      lastModified: new Date("2026-04-01"),
-      changeFrequency: "monthly",
-      priority: 0.5,
-    },
-    {
-      url: "https://certified.app/privacy",
-      lastModified: new Date("2026-04-01"),
-      changeFrequency: "monthly",
-      priority: 0.5,
-    },
-    {
-      url: "https://certified.app/dsa",
-      lastModified: new Date("2026-03-15"),
-      changeFrequency: "monthly",
-      priority: 0.3,
-    },
-    {
-      url: "https://certified.app/imprint",
-      lastModified: new Date("2026-05-11"),
-      changeFrequency: "yearly",
-      priority: 0.3,
-    },
+    ...STATIC_ENTRIES,
+    ...dynamic.map((entry) => ({
+      url: `${SITE_URL}${entry.path}`,
+      ...(entry.lastModified ? { lastModified: new Date(entry.lastModified) } : {}),
+      changeFrequency: entry.changeFrequency,
+      priority: entry.priority,
+    })),
   ];
 }
