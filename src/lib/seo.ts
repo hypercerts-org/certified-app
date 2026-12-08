@@ -2,7 +2,6 @@ import type { Metadata, ResolvingMetadata } from "next";
 import { nameOf } from "@/lib/format";
 import type { ActivityCard, ActorDetail, BadgeDetail, ProjectDetail } from "@/lib/hypercerts/views";
 import { actorSegment } from "@/lib/routes";
-import { safeUrl } from "@/lib/safe-url";
 
 export const SITE_URL = "https://certified.app";
 export const SITE_NAME = "Certified";
@@ -48,22 +47,11 @@ export type OgImageInput =
   | null
   | undefined;
 
-function sanitizeImageUrl(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  // Allow same-origin root-relative paths (e.g. "/opengraph-image") but reject protocol-relative URLs.
-  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
-  return safeUrl(trimmed, true);
-}
-
 function normalizeImage(image: OgImageInput, fallbackAlt: string) {
   if (!image) return null;
-  if (typeof image === "string") {
-    const url = sanitizeImageUrl(image);
-    return url ? { url, alt: fallbackAlt } : null;
-  }
-  const url = sanitizeImageUrl(image.url);
-  return url ? { ...image, url, alt: image.alt ?? fallbackAlt } : null;
+  return typeof image === "string"
+    ? { url: image, alt: fallbackAlt }
+    : { ...image, alt: image.alt ?? fallbackAlt };
 }
 
 /**
@@ -98,7 +86,6 @@ export function pageMetadata({
   path,
   image,
   routeOgImage = false,
-  card = "summary_large_image",
   type = "website",
   noIndex = false,
 }: {
@@ -107,11 +94,10 @@ export function pageMetadata({
   description: string;
   /** Path starting with `/` for canonical and OpenGraph URL. */
   path?: string;
-  /** Optional explicit social image override. */
+  /** The share image, when it isn't this route's own (a parent's: `parentOgImage`). */
   image?: OgImageInput;
   /** True on routes with a colocated `opengraph-image.tsx` so Next.js supplies `og:image` and `twitter:image`. */
   routeOgImage?: boolean;
-  card?: "summary_large_image" | "summary";
   type?: "website" | "article" | "profile";
   noIndex?: boolean;
 }): Metadata {
@@ -135,7 +121,7 @@ export function pageMetadata({
       ...(ogImage ? { images: [ogImage] } : {}),
     },
     twitter: {
-      card,
+      card: "summary_large_image",
       title: displayTitle,
       description,
       ...(ogImage ? { images: [ogImage.url] } : {}),

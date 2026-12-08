@@ -91,13 +91,11 @@ describe("pageMetadata", () => {
     expect((meta.twitter as Record<string, unknown> | undefined)?.images).toBeUndefined();
   });
 
-  it("uses custom HTTPS image and respects summary card when explicitly provided", () => {
+  it("uses the image it's given", () => {
     const meta = pageMetadata({
       title: "Alice",
       description: "Bio",
-      path: "/alice.bsky.social",
-      image: "https://cdn.bsky.app/img/avatar/plain/did:plc:abc/cid@jpeg",
-      card: "summary",
+      image: { url: "https://certified.app/alice/opengraph-image-abc", width: 1200, height: 630 },
       type: "profile",
     });
 
@@ -105,35 +103,16 @@ describe("pageMetadata", () => {
       type: "profile",
       images: [
         {
-          url: "https://cdn.bsky.app/img/avatar/plain/did:plc:abc/cid@jpeg",
+          url: "https://certified.app/alice/opengraph-image-abc",
+          width: 1200,
+          height: 630,
           alt: "Alice | Certified",
         },
       ],
     });
     expect(meta.twitter).toMatchObject({
-      card: "summary",
-      images: ["https://cdn.bsky.app/img/avatar/plain/did:plc:abc/cid@jpeg"],
+      images: ["https://certified.app/alice/opengraph-image-abc"],
     });
-  });
-
-  it("drops unsafe or non-HTTPS image URLs and falls back to DEFAULT_OG_IMAGE", () => {
-    for (const bad of [
-      "javascript:alert(1)",
-      "http://insecure.example/img.png",
-      "//protocol-relative.example/img.png",
-    ]) {
-      const meta = pageMetadata({
-        title: "Unsafe",
-        description: "Desc",
-        image: bad,
-      });
-      expect((meta.openGraph as Record<string, unknown> | undefined)?.images).toEqual([
-        DEFAULT_OG_IMAGE,
-      ]);
-      expect((meta.twitter as Record<string, unknown> | undefined)?.images).toEqual([
-        DEFAULT_OG_IMAGE.url,
-      ]);
-    }
   });
 });
 
