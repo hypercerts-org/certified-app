@@ -3,7 +3,9 @@ import "server-only";
 import {
   didOfSegment,
   getActivityRecord,
+  getActor,
   getBadge,
+  getList,
   getProjectRecord,
 } from "@/lib/hypercerts/queries";
 import { isRkey, safeDecode } from "@/lib/validate";
@@ -45,4 +47,13 @@ export async function findBadge(segments: RecordSegments) {
   const badge = await getBadge(`at://${at.did}/app.certified.badge.definition/${segments.rkey}`);
   // The tabs link within the address the page was opened at (handle or DID).
   return badge ? { badge, base: `/${at.id}/badge/${segments.rkey}` } : null;
+}
+
+export async function findList({ actor, rkey }: RecordSegments) {
+  const id = safeDecode(actor);
+  if (!id || !isRkey(rkey)) return null;
+  // Lists are read by the owner's DID; the account carries it (and the name).
+  const owner = await getActor(id);
+  const list = owner ? await getList(owner.did, rkey) : null;
+  return owner && list ? { owner, list } : null;
 }

@@ -1,12 +1,11 @@
 import { cacheLife } from "next/cache";
 import { nameOf } from "@/lib/format";
-import { getActor, getList } from "@/lib/hypercerts/queries";
 import { missingData } from "@/lib/hypercerts/queries/client";
 import { fetchOgImageDataUrl } from "@/lib/og/assets";
 import { renderEntityCard } from "@/lib/og/card";
 import { brandCardPng, pngBytes, pngResponse } from "@/lib/og/png";
 import { OG_CONTENT_TYPE, OG_SIZE } from "@/lib/og/text";
-import { isRkey, safeDecode } from "@/lib/validate";
+import { findList } from "@/lib/record-params";
 
 export const alt = "Certified list";
 export const size = OG_SIZE;
@@ -14,23 +13,12 @@ export const contentType = OG_CONTENT_TYPE;
 
 async function cardPng(segment: string, rkey: string): Promise<Uint8Array> {
   "use cache";
-  const id = safeDecode(segment);
-  if (!id || !isRkey(rkey)) {
+  const found = await findList({ actor: segment, rkey });
+  if (!found) {
     missingData();
     return brandCardPng();
   }
-
-  const actor = await getActor(id);
-  if (!actor) {
-    missingData();
-    return brandCardPng();
-  }
-
-  const list = await getList(actor.did, rkey);
-  if (!list) {
-    missingData();
-    return brandCardPng();
-  }
+  const { owner: actor, list } = found;
 
   const curatorAvatarDataUrl = await fetchOgImageDataUrl(actor.avatarUrl);
   const countLabel = `${list.itemCount} ${list.itemCount === 1 ? "item" : "items"}`;
