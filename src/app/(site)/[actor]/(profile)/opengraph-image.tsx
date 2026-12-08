@@ -1,7 +1,10 @@
+import { cacheLife } from "next/cache";
 import { nameOf } from "@/lib/format";
 import { getActor } from "@/lib/hypercerts/queries";
+import { missingData } from "@/lib/hypercerts/queries/client";
 import { fetchOgImageDataUrl } from "@/lib/og/assets";
-import { renderBrandHeroCard, renderEntityCard } from "@/lib/og/card";
+import { renderEntityCard } from "@/lib/og/card";
+import { brandCardPng, pngBytes, pngResponse } from "@/lib/og/png";
 import { OG_CONTENT_TYPE, OG_SIZE } from "@/lib/og/text";
 import { safeDecode } from "@/lib/validate";
 
@@ -9,14 +12,14 @@ export const alt = "Certified profile";
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
 
-export default async function ProfileOpenGraphImage({
-  params,
-}: {
-  params: Promise<{ actor: string }>;
-}) {
-  const id = safeDecode((await params).actor);
+async function cardPng(segment: string): Promise<Uint8Array> {
+  "use cache";
+  const id = safeDecode(segment);
   const actor = id ? await getActor(id) : null;
-  if (!actor) return renderBrandHeroCard();
+  if (!actor) {
+    missingData();
+    return brandCardPng();
+  }
 
   const [avatarDataUrl, bannerDataUrl] = await Promise.all([
     fetchOgImageDataUrl(actor.avatarFullUrl ?? actor.avatarUrl),
@@ -34,17 +37,28 @@ export default async function ProfileOpenGraphImage({
   const footerMeta =
     profileDetails.length > 0 ? profileDetails : ["Projects", "Badges", "Endorsements"];
 
-  return renderEntityCard({
-    kind: actor.isOrganization ? "ORGANIZATION" : "PROFILE",
-    accent: "mineral",
-    eyebrowMeta: actor.pronouns ?? null,
-    title: name,
-    subtitle: handle && name !== handle ? handle : null,
-    description: bio,
-    bannerDataUrl,
-    avatarDataUrl,
-    avatarShape: "circle",
-    footerMeta,
-    pathLabel: "certified.app",
-  });
+  cacheLife("public");
+  return pngBytes(
+    renderEntityCard({
+      kind: actor.isOrganization ? "ORGANIZATION" : "PROFILE",
+      accent: "mineral",
+      eyebrowMeta: actor.pronouns ?? null,
+      title: name,
+      subtitle: handle && name !== handle ? handle : null,
+      description: bio,
+      bannerDataUrl,
+      avatarDataUrl,
+      avatarShape: "circle",
+      footerMeta,
+      pathLabel: "certified.app",
+    }),
+  );
+}
+
+export default async function ProfileOpenGraphImage({
+  params,
+}: {
+  params: Promise<{ actor: string }>;
+}) {
+  return pngResponse(await cardPng((await params).actor));
 }

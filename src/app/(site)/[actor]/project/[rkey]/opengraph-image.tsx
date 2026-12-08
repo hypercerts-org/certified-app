@@ -1,6 +1,9 @@
+import { cacheLife } from "next/cache";
 import { nameOf } from "@/lib/format";
+import { missingData } from "@/lib/hypercerts/queries/client";
 import { fetchOgImageDataUrl } from "@/lib/og/assets";
-import { renderBrandHeroCard, renderEntityCard } from "@/lib/og/card";
+import { renderEntityCard } from "@/lib/og/card";
+import { brandCardPng, pngBytes, pngResponse } from "@/lib/og/png";
 import { OG_CONTENT_TYPE, OG_SIZE } from "@/lib/og/text";
 import { findProject } from "@/lib/record-params";
 
@@ -8,13 +11,13 @@ export const alt = "Certified project";
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
 
-export default async function ProjectOpenGraphImage({
-  params,
-}: {
-  params: Promise<{ actor: string; rkey: string }>;
-}) {
-  const found = await findProject(await params);
-  if (!found) return renderBrandHeroCard();
+async function cardPng(actor: string, rkey: string): Promise<Uint8Array> {
+  "use cache";
+  const found = await findProject({ actor, rkey });
+  if (!found) {
+    missingData();
+    return brandCardPng();
+  }
   const { project } = found;
 
   const [coverDataUrl, authorAvatarDataUrl] = await Promise.all([
@@ -34,18 +37,30 @@ export default async function ProjectOpenGraphImage({
       : null,
   ].filter((part): part is string => Boolean(part));
 
-  return renderEntityCard({
-    kind: "PROJECT",
-    accent: "pine",
-    eyebrowMeta: metaParts.join(" · ") || null,
-    title: project.title,
-    description: project.summary,
-    coverDataUrl,
-    footerActor: {
-      prefix: "By",
-      name: nameOf(project.author),
-      avatarDataUrl: authorAvatarDataUrl,
-    },
-    pathLabel: "certified.app",
-  });
+  cacheLife("public");
+  return pngBytes(
+    renderEntityCard({
+      kind: "PROJECT",
+      accent: "pine",
+      eyebrowMeta: metaParts.join(" · ") || null,
+      title: project.title,
+      description: project.summary,
+      coverDataUrl,
+      footerActor: {
+        prefix: "By",
+        name: nameOf(project.author),
+        avatarDataUrl: authorAvatarDataUrl,
+      },
+      pathLabel: "certified.app",
+    }),
+  );
+}
+
+export default async function ProjectOpenGraphImage({
+  params,
+}: {
+  params: Promise<{ actor: string; rkey: string }>;
+}) {
+  const { actor, rkey } = await params;
+  return pngResponse(await cardPng(actor, rkey));
 }
