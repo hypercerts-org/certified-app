@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { Metadata } from "next";
+import type { Metadata, ResolvingMetadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { nameOf } from "@/lib/format";
@@ -8,7 +8,7 @@ import { getActor } from "@/lib/hypercerts/queries";
 import type { ActorDetail } from "@/lib/hypercerts/views";
 import { checkHandle } from "@/lib/identity";
 import { actorSegment } from "@/lib/routes";
-import { pageMetadata } from "@/lib/seo";
+import { pageMetadata, parentOgImage } from "@/lib/seo";
 import { safeDecode, safeDecodePathname } from "@/lib/validate";
 
 /** The profile's base path for links within it: the URL's handle, or the DID. */
@@ -39,6 +39,7 @@ export async function profileActor(
  */
 export async function profileTabMetadata(
   params: Promise<{ actor: string }>,
+  parent: ResolvingMetadata,
   section: string,
   subpath?: string,
 ): Promise<Metadata> {
@@ -52,7 +53,7 @@ export async function profileTabMetadata(
     description: `${section} for ${name} on Certified.`,
     path: subpath ? `/${actorSegment(slug)}${subpath}` : undefined,
     type: "profile",
-    routeOgImage: true,
+    image: await parentOgImage(parent),
   });
 }
 

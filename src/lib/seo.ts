@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, ResolvingMetadata } from "next";
 import { nameOf } from "@/lib/format";
 import type { ActivityCard, ActorDetail, BadgeDetail, ProjectDetail } from "@/lib/hypercerts/views";
 import { actorSegment } from "@/lib/routes";
@@ -67,11 +67,29 @@ function normalizeImage(image: OgImageInput, fallbackAlt: string) {
 }
 
 /**
+ * The share image a parent segment's `opengraph-image` file supplies, for a
+ * child page: a page that sets `openGraph` replaces its parent's, image
+ * included, so it passes this on as its `image` (the Next.js-documented way).
+ */
+export async function parentOgImage(parent: ResolvingMetadata): Promise<OgImageInput> {
+  const image = (await parent).openGraph?.images?.[0];
+  if (!image) return null;
+  if (typeof image === "string") return image;
+  return {
+    url: String(image.url),
+    width: Number(image.width) || undefined,
+    height: Number(image.height) || undefined,
+    alt: image.alt,
+  };
+}
+
+/**
  * Builds consistent Next.js Metadata with canonical URL, OpenGraph, and Twitter
  * card fields so link previews render cleanly on Facebook, LinkedIn, X, and
- * messaging apps. Pass `routeOgImage: true` on routes that colocate their own
- * `opengraph-image.tsx` so Next.js injects that generated image automatically;
- * all other pages fall back to `DEFAULT_OG_IMAGE` (`/opengraph-image`).
+ * messaging apps. Pass `routeOgImage: true` only on a page whose own segment
+ * has an `opengraph-image.tsx`, so Next.js injects that image; a child page
+ * passes `image: await parentOgImage(parent)`. All others get
+ * `DEFAULT_OG_IMAGE` (`/opengraph-image`).
  */
 export function pageMetadata({
   title,

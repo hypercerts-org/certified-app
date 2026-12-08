@@ -1,10 +1,13 @@
-import type { Metadata } from "next";
+import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
 import { ProfileBadges, ProfileBadgesSkeleton } from "@/components/badges";
 import { profileTabMetadata } from "@/lib/profile-route";
 
-export function generateMetadata({ params }: PageProps<"/[actor]/badges">): Promise<Metadata> {
-  return profileTabMetadata(params, "Badges", "/badges");
+export function generateMetadata(
+  { params }: PageProps<"/[actor]/badges">,
+  parent: ResolvingMetadata,
+): Promise<Metadata> {
+  return profileTabMetadata(params, parent, "Badges", "/badges");
 }
 
 /** The badges the account received (accepted and awaiting response). */

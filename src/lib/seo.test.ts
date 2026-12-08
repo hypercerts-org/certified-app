@@ -5,6 +5,7 @@ import {
   jsonLdScript,
   metadataBaseUrl,
   pageMetadata,
+  parentOgImage,
   profileJsonLd,
   SITE_URL,
   trimMetaDescription,
@@ -133,6 +134,43 @@ describe("pageMetadata", () => {
         DEFAULT_OG_IMAGE.url,
       ]);
     }
+  });
+});
+
+describe("parentOgImage", () => {
+  it("passes on the image a parent segment's opengraph-image file supplied", async () => {
+    const parent = Promise.resolve({
+      openGraph: {
+        images: [
+          {
+            url: new URL("https://certified.app/x/opengraph-image-abc"),
+            width: 1200,
+            height: 630,
+            alt: "X",
+          },
+        ],
+      },
+    }) as unknown as Parameters<typeof parentOgImage>[0];
+    const image = await parentOgImage(parent);
+    expect(image).toEqual({
+      url: "https://certified.app/x/opengraph-image-abc",
+      width: 1200,
+      height: 630,
+      alt: "X",
+    });
+    expect(pageMetadata({ description: "d", image }).openGraph?.images).toEqual([
+      { url: "https://certified.app/x/opengraph-image-abc", width: 1200, height: 630, alt: "X" },
+    ]);
+  });
+
+  it("is null when the parent has no image, so the page falls back to the default", async () => {
+    const parent = Promise.resolve({ openGraph: null }) as unknown as Parameters<
+      typeof parentOgImage
+    >[0];
+    expect(await parentOgImage(parent)).toBeNull();
+    expect(pageMetadata({ description: "d", image: null }).openGraph?.images).toEqual([
+      DEFAULT_OG_IMAGE,
+    ]);
   });
 });
 

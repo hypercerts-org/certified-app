@@ -1,12 +1,13 @@
-import type { Metadata } from "next";
+import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
 import { ProfileFunding, ProfileFundingSkeleton } from "@/components/funding";
 import { profileTabMetadata } from "@/lib/profile-route";
 
-export function generateMetadata({
-  params,
-}: PageProps<"/[actor]/funding/given">): Promise<Metadata> {
-  return profileTabMetadata(params, "Funding given", "/funding/given");
+export function generateMetadata(
+  { params }: PageProps<"/[actor]/funding/given">,
+  parent: ResolvingMetadata,
+): Promise<Metadata> {
+  return profileTabMetadata(params, parent, "Funding given", "/funding/given");
 }
 
 /** The funding the account gave: figures and receipts. */

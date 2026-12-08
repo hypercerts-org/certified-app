@@ -1,11 +1,14 @@
-import type { Metadata } from "next";
+import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
 import { WorkLanes, WorkLanesSkeleton } from "@/components/work-lists";
 import { getWorkspaceProjects } from "@/lib/hypercerts/queries";
 import { profileActor, profileTabMetadata } from "@/lib/profile-route";
 
-export function generateMetadata({ params }: PageProps<"/[actor]/projects">): Promise<Metadata> {
-  return profileTabMetadata(params, "Projects", "/projects");
+export function generateMetadata(
+  { params }: PageProps<"/[actor]/projects">,
+  parent: ResolvingMetadata,
+): Promise<Metadata> {
+  return profileTabMetadata(params, parent, "Projects", "/projects");
 }
 
 async function Content({ params }: Pick<PageProps<"/[actor]/projects">, "params">) {

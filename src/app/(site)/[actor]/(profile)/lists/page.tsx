@@ -1,14 +1,17 @@
 import { Text } from "@hypercerts-org/ui-react";
 import { ListChecks } from "lucide-react";
-import type { Metadata } from "next";
+import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
 import { Empty } from "@/components/empty";
 import { ListGroups, ListGroupsSkeleton } from "@/components/profile-lists";
 import { listLists } from "@/lib/hypercerts/queries";
 import { profileActor, profileTabMetadata } from "@/lib/profile-route";
 
-export function generateMetadata({ params }: PageProps<"/[actor]/lists">): Promise<Metadata> {
-  return profileTabMetadata(params, "Lists", "/lists");
+export function generateMetadata(
+  { params }: PageProps<"/[actor]/lists">,
+  parent: ResolvingMetadata,
+): Promise<Metadata> {
+  return profileTabMetadata(params, parent, "Lists", "/lists");
 }
 
 async function Content({ params }: Pick<PageProps<"/[actor]/lists">, "params">) {
