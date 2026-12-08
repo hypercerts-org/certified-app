@@ -1,7 +1,7 @@
 ---
 
 name: review-changes
-description: Review a branch, pull request or set of uncommitted changes in certified.app v2 against this codebase's standards (architecture, data access and caching, auth and permissions, Next.js rendering and navigation, TanStack Query and API routes, the Hypercerts UI toolkit and typography, simplicity, security), then report in plain language and offer fixes. Use when someone asks to "review my changes", "validate my work", "check this PR" or "does this follow our standards".
+description: Review a branch, pull request or set of uncommitted changes in certified.app v2 against this codebase's standards (architecture, data access and caching, auth and permissions, Next.js rendering and navigation, TanStack Query and API routes, the Hypercerts UI toolkit and typography, simplicity, security), with independent reviewers checking it too, then report in plain language and offer fixes. Use when someone asks to "review my changes", "validate my work", "check this PR" or "does this follow our standards".
 ---
 
 # Review changes in certified.app v2
@@ -18,8 +18,8 @@ file, they win: say so in the report.
 
 ## 1. Establish what changed
 
-- Ask nothing you can find out. Default base: `v2`. Diff the branch against
-  it: `git diff v2...HEAD` and `git log v2..HEAD`, plus `git status` and
+- Ask nothing you can find out. Default base: `main`. Diff the branch against
+  it: `git diff main...HEAD` and `git log main..HEAD`, plus `git status` and
   `git diff` for uncommitted work. For a GitHub pull request,
   `gh pr diff <n>` and `gh pr view <n>`. For one commit, `git show <sha>`;
   for a range, `git diff A..B`.
@@ -50,7 +50,7 @@ signals (rule C7). (The first `pnpm` command may also run `postinstall`,
 which regenerates route types: expected, not a change to review.)
 
 On a branch of several commits, tell new problems from old: run the gates
-on the base (`v2`) too, and report a failure the base already has as
+on the base (`main`) too, and report a failure the base already has as
 "pre-existing", not against this change.
 
 If the change touches pages, look at them: `pnpm dev`, open
@@ -351,14 +351,51 @@ Before judging a Next.js API, read its guide in
   that would fail if the business rule, permission check, or security guard
   regressed.
 
-## 5. Verify before reporting
+## 5. Get independent reviewers
+
+You read the change with the author's intent in mind, and an agent that
+wrote it shares its blind spots. So after your own pass, have reviewers that
+didn't write it and haven't seen your findings check it too. Do this for any
+new feature or change of more than a few files; a one-line fix can skip it.
+
+- Start three reviewers in parallel, each a fresh agent (in Claude Code, the
+  Agent tool). Without subagents, make three separate passes, each on one
+  area only and reading the change again from the start.
+- Give each the same brief: the base and the branch, how to read the change
+  without touching the working tree (`git diff main...<branch>`,
+  `git show <branch>:<path>`), `AGENTS.md` and this skill as the standards,
+  its one area, and the instruction to report only critical and medium
+  issues, each checked against the code, with file and line, what goes
+  wrong, and the fix. Don't give them your findings or the author's
+  explanations: they are there to see what you didn't.
+- The three areas:
+  1. **Structure.** Duplication of what the app already has (data loaders,
+     view models, helpers, components, tokens); the libraries' prescribed
+     patterns (for Next.js, the docs of the installed version in
+     `node_modules/next/dist/docs/`); dead code, options no caller uses,
+     size out of proportion to what the code does.
+  2. **Runtime.** Caching under Cache Components (lifetimes, tags, the
+     not-found path, what still runs on every request); data fetching,
+     errors and fallbacks; security (input from records and URLs, sign-in,
+     permissions, server-side fetches); speed, measured where you can.
+  3. **What people see.** Regressions on the pages the change touches and on
+     pages that share its code: page titles and share images, layout and
+     loading states, accessibility, signed out and signed in.
+- Merge their findings with yours, drop duplicates, and verify each one as in
+  section 6. A reviewer can be wrong.
+- After the fixes, have one fresh reviewer check the whole change again, not
+  only the fixes, still without your conclusions. Repeat until a round finds
+  no critical or medium issue. After three rounds, stop and report what is
+  left.
+
+## 6. Verify before reporting
 
 Every finding must survive a second look: read the code again, run what you
 can, and drop anything you can't show. No nitpicks: report what a partner
 copying this code, or a user, would actually feel. Mark anything you suspect
 but couldn't confirm as "to check".
 
-## 6. Report
+## 7. Report
 
 Write for someone who may not be a developer. Start with the verdict in one
 or two sentences: ready to merge, ready after fixes, or needs rework.
@@ -375,6 +412,8 @@ After the findings:
   in a line or two, so the author knows what was covered.
 - **Not checked**: what you could not verify (signed-in pages, writes on a
   preview, a live CGS).
+- **Review rounds**: how many rounds of independent reviewers ran, and
+  whether the last one found anything.
 
 End by offering to make the fixes. When the author says yes, fix them one at
 a time, each as its own commit with a message that says what changed and why.
