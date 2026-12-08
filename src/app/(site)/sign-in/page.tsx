@@ -1,5 +1,4 @@
-import { l } from "@atproto/lex";
-import { Button, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Skeleton, Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import { redirect } from "next/navigation";
@@ -32,24 +31,6 @@ async function SignIn({ searchParams }: Pick<PageProps<"/sign-in">, "searchParam
   const params = await searchParams;
   const returnTo = returnPath(first(params.returnTo));
   if (await getUser()) redirect(returnTo);
-  const handle = first(params.handle);
-
-  if (handle && l.isHandleString(handle)) {
-    return (
-      <form method="post" action="/oauth/handle-login" className="stack">
-        <PageTitle>Continue as @{handle}</PageTitle>
-        <Text tone="muted" className="sign-in-folio-note">
-          Continue signing in as @{handle} on its account server.
-        </Text>
-        <input type="hidden" name="handle" value={handle} />
-        <div>
-          <Button type="submit" variant="primary" size="sm">
-            Continue as @{handle}
-          </Button>
-        </div>
-      </form>
-    );
-  }
 
   return (
     <div className="stack">

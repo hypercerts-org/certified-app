@@ -88,7 +88,7 @@ Certified-specific choices a copy for another Hypercerts app would change:
 - **Sign-in safeguards.**
   - The OAuth client (PAR, PKCE, DPoP, issuer checks) and its outbound fetch (atproto's `safeFetchWrap`: no private addresses, size-capped responses) are atproto's own; the app adds stores, a lock and the session cookie.
   - A sign-in is bound to the browser that started it: a nonce in a cookie must match the one in the OAuth state (RFC 9700 4.7), so nobody can sign a victim in to their own account with a callback link. The cookie also keeps the page to return to, so a handed-over sign-in still returns there.
-  - Nothing starts a sign-in on a plain link: Next.js prefetches links, so the Sign in buttons post a form, and `/oauth/handle-login` is only reached through Certified's hand-off.
+  - Nothing starts a sign-in on a plain link: Next.js prefetches links, so the Sign in buttons post a form, and `/oauth/handle-login` continues only a sign-in this browser started: Certified hands back the `state` and `iss` of its authorization, which must match the browser's sign-in cookie, and each is accepted once.
   - A Valkey lock serializes token refreshes across server instances, since a refresh token can be used once and a concurrent refresh would get the session revoked.
   - Every Valkey failure becomes `StoreUnavailableError`: a Valkey outage fails requests but never signs anyone out.
   - Starting a sign-in is limited to 10 per IP address per minute. Cookies are `__Host-` prefixed over https.

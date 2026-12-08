@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { returnPath } from "@/lib/validate";
 import { cookieOptions } from "./config";
+import { stateStore } from "./stores";
 
 // Binds an authorization to the browser that started it (RFC 9700, 4.7).
 // The OAuth client keeps its state server-side and accepts any callback whose
@@ -60,6 +61,24 @@ export async function completeSignIn(state: string | null): Promise<string | nul
 async function readCookie(): Promise<AppState | null> {
   const value = (await cookies()).get(cookie().name)?.value;
   return value ? parse(Buffer.from(value, "base64url").toString()) : null;
+}
+
+/**
+ * Whether Certified's hand-off continues a sign-in this browser started:
+ * `state` is the key of the authorization the hand-off came from (Certified
+ * hands back the PAR request's `state`), and `iss` its server. Accepting it
+ * deletes that authorization, so the same hand-off can't be used twice. A
+ * forged link carries a `state` from another browser's sign-in, or none.
+ * Only in a Route Handler.
+ */
+export async function acceptHandOff(state: string | null, iss: string | null): Promise<boolean> {
+  if (!state || !iss) return false;
+  const started = await readCookie();
+  const saved = await stateStore.get(state);
+  if (!started || !saved || saved.iss !== iss) return false;
+  if (parse(saved.appState)?.nonce !== started.nonce) return false;
+  await stateStore.del(state);
+  return true;
 }
 
 /** Where the sign-in this browser started should return, or "/". */
