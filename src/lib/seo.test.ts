@@ -3,12 +3,38 @@ import robots from "@/app/robots";
 import {
   DEFAULT_OG_IMAGE,
   jsonLdScript,
+  metadataBaseUrl,
   pageMetadata,
+  parentOgImage,
   profileJsonLd,
   SITE_URL,
   trimMetaDescription,
   welcomeJsonLd,
 } from "./seo";
+
+describe("metadataBaseUrl", () => {
+  it("uses the Vercel preview host on preview deployments so OG previews resolve against the branch build", () => {
+    expect(
+      metadataBaseUrl({
+        NODE_ENV: "production",
+        VERCEL_ENV: "preview",
+        VERCEL_BRANCH_URL: "certified-app-git-v2-pr-8.vercel.app",
+        VERCEL_URL: "certified-app-abc123.vercel.app",
+      }).href,
+    ).toBe("https://certified-app-git-v2-pr-8.vercel.app/");
+  });
+
+  it("uses SITE_URL in production and when VERCEL_ENV is unset", () => {
+    expect(
+      metadataBaseUrl({
+        NODE_ENV: "production",
+        VERCEL_ENV: "production",
+        VERCEL_URL: "certified-app-abc123.vercel.app",
+      }).href,
+    ).toBe(`${SITE_URL}/`);
+    expect(metadataBaseUrl({ NODE_ENV: "test" }).href).toBe(`${SITE_URL}/`);
+  });
+});
 
 describe("trimMetaDescription", () => {
   it("falls back when text is blank", () => {
@@ -35,27 +61,41 @@ describe("pageMetadata", () => {
 
     expect(meta.title).toBe("Terms of Service");
     expect(meta.alternates).toEqual({ canonical: "/terms" });
-    expect(meta.openGraph).toMatchObject({
+    expect(meta.openGraph).toEqual({
       title: "Terms of Service | Certified",
       description: "Terms for Certified.",
       siteName: "Certified",
+      locale: "en_US",
       type: "website",
       url: "/terms",
       images: [DEFAULT_OG_IMAGE],
     });
-    expect(meta.twitter).toMatchObject({
+    expect(meta.twitter).toEqual({
       card: "summary_large_image",
+      title: "Terms of Service | Certified",
+      description: "Terms for Certified.",
       images: [DEFAULT_OG_IMAGE.url],
     });
+    expect(DEFAULT_OG_IMAGE.url).toBe("/opengraph-image.png");
   });
 
-  it("uses custom record image and respects summary card when requested", () => {
+  it("defers image tags to a colocated opengraph-image file when routeOgImage is true", () => {
+    const meta = pageMetadata({
+      title: "Graph",
+      description: "Explore who vouches for whom.",
+      path: "/graph",
+      routeOgImage: true,
+    });
+
+    expect((meta.openGraph as Record<string, unknown> | undefined)?.images).toBeUndefined();
+    expect((meta.twitter as Record<string, unknown> | undefined)?.images).toBeUndefined();
+  });
+
+  it("uses the image it's given", () => {
     const meta = pageMetadata({
       title: "Alice",
       description: "Bio",
-      path: "/alice.bsky.social",
-      image: "https://cdn.bsky.app/img/avatar/plain/did:plc:abc/cid@jpeg",
-      card: "summary",
+      image: { url: "https://certified.app/alice/opengraph-image-abc", width: 1200, height: 630 },
       type: "profile",
     });
 
@@ -63,15 +103,53 @@ describe("pageMetadata", () => {
       type: "profile",
       images: [
         {
-          url: "https://cdn.bsky.app/img/avatar/plain/did:plc:abc/cid@jpeg",
+          url: "https://certified.app/alice/opengraph-image-abc",
+          width: 1200,
+          height: 630,
           alt: "Alice | Certified",
         },
       ],
     });
     expect(meta.twitter).toMatchObject({
-      card: "summary",
-      images: ["https://cdn.bsky.app/img/avatar/plain/did:plc:abc/cid@jpeg"],
+      images: ["https://certified.app/alice/opengraph-image-abc"],
     });
+  });
+});
+
+describe("parentOgImage", () => {
+  it("passes on the image a parent segment's opengraph-image file supplied", async () => {
+    const parent = Promise.resolve({
+      openGraph: {
+        images: [
+          {
+            url: new URL("https://certified.app/x/opengraph-image-abc"),
+            width: 1200,
+            height: 630,
+            alt: "X",
+          },
+        ],
+      },
+    }) as unknown as Parameters<typeof parentOgImage>[0];
+    const image = await parentOgImage(parent);
+    expect(image).toEqual({
+      url: "https://certified.app/x/opengraph-image-abc",
+      width: 1200,
+      height: 630,
+      alt: "X",
+    });
+    expect(pageMetadata({ description: "d", image }).openGraph?.images).toEqual([
+      { url: "https://certified.app/x/opengraph-image-abc", width: 1200, height: 630, alt: "X" },
+    ]);
+  });
+
+  it("is null when the parent has no image, so the page falls back to the default", async () => {
+    const parent = Promise.resolve({ openGraph: null }) as unknown as Parameters<
+      typeof parentOgImage
+    >[0];
+    expect(await parentOgImage(parent)).toBeNull();
+    expect(pageMetadata({ description: "d", image: null }).openGraph?.images).toEqual([
+      DEFAULT_OG_IMAGE,
+    ]);
   });
 });
 

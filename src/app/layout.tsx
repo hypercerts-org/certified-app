@@ -3,7 +3,7 @@ import { Geist_Mono, Instrument_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 
 import { Providers } from "@/components/providers";
-import { DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from "@/lib/seo";
+import { metadataBaseUrl, SITE_NAME } from "@/lib/seo";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
 import "./globals.css";
@@ -24,24 +24,23 @@ const geistMono = Geist_Mono({
 });
 
 const DEFAULT_DESCRIPTION =
-  "Your profile, your work, and your supporters in one portable AT Protocol account, recognized across the Hypercerts network.";
+  "Personal and organization accounts for projects, funding history, badges, and endorsements — synced across Ma Earth, GainForest, Silvi, and Simocracy.";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(SITE_URL),
+  metadataBase: metadataBaseUrl(),
   title: { default: SITE_NAME, template: `%s | ${SITE_NAME}` },
   description: DEFAULT_DESCRIPTION,
   openGraph: {
-    title: SITE_NAME,
+    title: `${SITE_NAME} | One account. Your data.`,
     description: DEFAULT_DESCRIPTION,
     siteName: SITE_NAME,
+    locale: "en_US",
     type: "website",
-    images: [DEFAULT_OG_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
-    title: SITE_NAME,
+    title: `${SITE_NAME} | One account. Your data.`,
     description: DEFAULT_DESCRIPTION,
-    images: [DEFAULT_OG_IMAGE.url],
   },
 };
 

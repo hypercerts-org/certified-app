@@ -12,6 +12,7 @@ export const metadata = pageMetadata({
   title: "Graph",
   description: "Explore who vouches for whom across Certified through endorsements and badges.",
   path: "/graph",
+  routeOgImage: true,
 });
 
 async function GraphContent() {

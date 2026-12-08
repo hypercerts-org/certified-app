@@ -21,15 +21,13 @@ import { ProfileTabsSkeleton, RouteTabs } from "@/components/route-tabs";
 import { TileSlot } from "@/components/tile-slot";
 import { getActingAs } from "@/lib/acting-as";
 import {
-  didOfSegment,
   getEntityFollow,
   getProjectFollowerCount,
   getProjectPlace,
-  getProjectRecord,
 } from "@/lib/hypercerts/queries";
 import { mayEditAccount } from "@/lib/memberships";
+import { findProject } from "@/lib/record-params";
 import { workspaceHref } from "@/lib/routes";
-import { isRkey, safeDecode } from "@/lib/validate";
 
 export type ProjectParams = Promise<{ actor: string; rkey: string }>;
 
@@ -38,19 +36,9 @@ export type ProjectParams = Promise<{ actor: string; rkey: string }>;
  * the API has it (getProjectRecord): its author's card comes without a
  * handle, which takes outside lookups (AuthorLink streams it in).
  */
-export const projectFrom = cache(async (params: ProjectParams) => {
-  const { actor: rawId, rkey } = await params;
-  const id = safeDecode(rawId);
-  if (!id || !isRkey(rkey)) notFound();
-  // The route accepts a handle or DID; the collection URI needs the DID,
-  // which a DID in the URL already is.
-  const did = await didOfSegment(id);
-  if (!did) notFound();
-  const uri = `at://${did}/org.hypercerts.collection/${rkey}`;
-  const project = await getProjectRecord(uri);
-  if (!project) notFound();
-  return { project, uri, base: `/${id}/project/${rkey}` };
-});
+export const projectFrom = cache(
+  async (params: ProjectParams) => (await findProject(await params)) ?? notFound(),
+);
 
 /** "158 followers", opening the project's followers dialog. */
 async function FollowerCount({ uri }: { uri: string }) {

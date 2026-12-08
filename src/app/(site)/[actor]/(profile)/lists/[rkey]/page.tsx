@@ -6,20 +6,18 @@ import { BackLink } from "@/components/back-link";
 import { ListItemList } from "@/components/list-item-list";
 import { ListItemsSkeleton } from "@/components/list-items";
 import { nameOf } from "@/lib/format";
-import { getActor, getList, getListItems } from "@/lib/hypercerts/queries";
+import { getListItems } from "@/lib/hypercerts/queries";
 import { profileActor } from "@/lib/profile-route";
+import { findList } from "@/lib/record-params";
 import { actorSegment } from "@/lib/routes";
 import { pageMetadata, trimMetaDescription } from "@/lib/seo";
-import { isRkey, safeDecode } from "@/lib/validate";
 
 export async function generateMetadata({
   params,
 }: PageProps<"/[actor]/lists/[rkey]">): Promise<Metadata> {
-  const { actor: rawId, rkey } = await params;
-  const id = safeDecode(rawId);
-  const actor = id ? await getActor(id) : null;
-  const list = actor && isRkey(rkey) ? await getList(actor.did, rkey) : null;
-  if (!actor || !list) return { title: "Not found", robots: { index: false } };
+  const found = await findList(await params);
+  if (!found) return { title: "Not found", robots: { index: false } };
+  const { owner: actor, list } = found;
   const owner = nameOf(actor);
   const slug = actor.handle ?? actor.did;
   return pageMetadata({
@@ -28,16 +26,16 @@ export async function generateMetadata({
       list.description ?? list.summary,
       `${list.kind} list curated by ${owner} on Certified.`,
     ),
-    path: `/${actorSegment(slug)}/lists/${encodeURIComponent(rkey)}`,
+    path: `/${actorSegment(slug)}/lists/${encodeURIComponent(list.rkey)}`,
+    routeOgImage: true,
   });
 }
 
 async function Content({ params }: Pick<PageProps<"/[actor]/lists/[rkey]">, "params">) {
-  const { rkey } = await params;
-  if (!isRkey(rkey)) notFound();
-  const { actor, base } = await profileActor(params);
-  const list = await getList(actor.did, rkey);
-  if (!list) notFound();
+  const { base } = await profileActor(params);
+  const found = await findList(await params);
+  if (!found) notFound();
+  const { list } = found;
   const first = await getListItems(list);
   return (
     <div className="profile-list-page">

@@ -1,11 +1,12 @@
-import type { Metadata } from "next";
+import type { Metadata, ResolvingMetadata } from "next";
 import { ProfileEndorsementsView } from "@/components/profile-list-tabs";
 import { profileTabMetadata } from "@/lib/profile-route";
 
-export function generateMetadata({
-  params,
-}: PageProps<"/[actor]/endorsements">): Promise<Metadata> {
-  return profileTabMetadata(params, "Endorsements", "/endorsements");
+export function generateMetadata(
+  { params }: PageProps<"/[actor]/endorsements">,
+  parent: ResolvingMetadata,
+): Promise<Metadata> {
+  return profileTabMetadata(params, parent, "Endorsements", "/endorsements");
 }
 
 /** Endorsements the account received (badge awards of type "endorsement"). */

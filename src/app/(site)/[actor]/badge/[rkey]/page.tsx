@@ -27,8 +27,7 @@ export async function generateMetadata({
     title: badge.title,
     description: trimMetaDescription(badge.description, `Badge issued by ${issuer} on Certified.`),
     path: `/${actorSegment(slug)}/badge/${badge.rkey}`,
-    image: badge.iconUrl,
-    card: badge.iconUrl ? "summary" : "summary_large_image",
+    routeOgImage: true,
   });
 }
 
