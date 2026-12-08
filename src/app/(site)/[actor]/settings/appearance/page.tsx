@@ -14,7 +14,7 @@ async function GroupAppearance({ params }: { params: Promise<{ actor: string }> 
   if (!access.isSelfOwned) redirect(groupSettingsHref(access.groupDid));
   return (
     <SettingsSection>
-      <SettingsGroup title="Appearance" description="How Certified looks on this device.">
+      <SettingsGroup>
         <SettingsRow
           label="Theme"
           description="Choose light mode, dark mode, or follow your operating system preference."

@@ -16,8 +16,9 @@ import { skeletonSlots } from "@/components/cards";
 import { CommentScope, PostCommentButton, PostCommentThread } from "@/components/comments";
 import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
-import { LikeScope, PostLikeButton } from "@/components/like-button";
 import { LoadMoreFooter } from "@/components/load-more-footer";
+import { PostShareButton } from "@/components/profile-actions";
+import { PostReactions, ReactionScope } from "@/components/reaction-button";
 import { activityMeta, projectMeta } from "@/components/records";
 import { formatCount } from "@/lib/format";
 import type { ActorCard, FeedLink, FeedRow, FeedTarget, Page } from "@/lib/hypercerts/views";
@@ -145,7 +146,7 @@ function Kind({ badge }: { badge: string | null }) {
 const FUNDING_TAB: Record<"received" | "given" | "recorded", string> = {
   received: "",
   given: "/given",
-  recorded: "/confirmed",
+  recorded: "",
 };
 
 const targetKey = (target: FeedTarget) =>
@@ -242,8 +243,9 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
         media: <Media href={href} src={row.activity.imageUrl} />,
         actions: (
           <>
-            <PostLikeButton subject={row.activity.uri} />
             <PostCommentButton subject={row.activity.uri} />
+            <PostReactions subject={row.activity.uri} />
+            <PostShareButton path={href} title={row.activity.title} what="Activity link" />
           </>
         ),
         footer: <PostCommentThread subject={row.activity.uri} />,
@@ -265,8 +267,9 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
         media: <Media href={href} src={row.project.imageUrl} />,
         actions: (
           <>
-            <PostLikeButton subject={row.project.uri} />
             <PostCommentButton subject={row.project.uri} />
+            <PostReactions subject={row.project.uri} />
+            <PostShareButton path={href} title={row.project.title} what="Project link" />
           </>
         ),
         footer: <PostCommentThread subject={row.project.uri} />,
@@ -284,7 +287,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
                 count={row.count}
               />
             ) : (
-              plural(row.count, "record", "records")
+              plural(row.count, "account", "accounts")
             )}
             <Kind badge={row.badge} />
           </>
@@ -401,11 +404,12 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
             <Names items={targets} count={row.targetCount} />
           </>
         ) : null;
+      const singleReceiptUri = row.count === 1 && row.key.startsWith("at://") ? row.key : null;
       return {
         who: owner,
         line: (
           <>
-            {me} {GIFTS[row.direction]} {plural(row.count, "gift", "gifts")}
+            {me} {GIFTS[row.direction]} {plural(row.count, "contribution", "contributions")}
             {named}
           </>
         ),
@@ -431,8 +435,47 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
           row.targets.length === 1 && row.targets[0].kind === "record" ? (
             <Media href={row.targets[0].href} src={row.targets[0].imageUrl} />
           ) : undefined,
+        actions: singleReceiptUri ? (
+          <>
+            <PostCommentButton subject={singleReceiptUri} />
+            <PostReactions subject={singleReceiptUri} />
+            <PostShareButton
+              path={tab}
+              title={main ? `${main.amount} funding` : "Funding receipt"}
+              what="Funding link"
+            />
+          </>
+        ) : undefined,
+        footer: singleReceiptUri ? <PostCommentThread subject={singleReceiptUri} /> : undefined,
       };
     }
+  }
+}
+
+export type ProvenanceTone = "pine" | "ochre" | "terracotta" | "indigo";
+
+export type PostProvenance = {
+  tone: ProvenanceTone;
+  label: string;
+  icon?: ReactNode;
+};
+
+function feedTagFor(row: FeedRow): { tone: ProvenanceTone; label: string } | undefined {
+  switch (row.kind) {
+    case "gifts":
+      return { tone: "terracotta", label: "Funding" };
+    case "project":
+      return { tone: "pine", label: "Project" };
+    case "activity":
+      return { tone: "pine", label: "Activity" };
+    case "badge":
+    case "awarded":
+      return { tone: "indigo", label: "Badge" };
+    case "endorsed":
+    case "endorsedBy":
+      return { tone: "indigo", label: "Endorsement" };
+    default:
+      return undefined;
   }
 }
 
@@ -450,17 +493,33 @@ export function Post({
   media,
   actions,
   footer,
-}: Parts & { date: string | null }) {
+  provenance,
+}: Parts & { date: string | null; provenance?: PostProvenance }) {
+  const hasSpineNode = Boolean(provenance?.icon);
   return (
-    <li className="post-card">
+    <li
+      className={hasSpineNode ? "post-card provenance-node" : "post-card"}
+      data-tone={provenance?.tone}
+    >
+      {hasSpineNode && provenance?.icon && (
+        <span className="provenance-dot" aria-hidden>
+          {provenance.icon}
+        </span>
+      )}
       <div className="post-main">
+        {provenance && (
+          <div className="provenance-meta">
+            <span className="provenance-tag">{provenance.label}</span>
+            {date && <span className="post-date">{date}</span>}
+          </div>
+        )}
         <div className="post-head">
           <IntentLink href={actorHref(who)} className="post-avatar" tabIndex={-1} aria-hidden>
             <Face actor={who} />
           </IntentLink>
           <div className="post-byline">
             <p className="post-line">{line}</p>
-            {date && <span className="post-date">{date}</span>}
+            {!provenance && date && <span className="post-date">{date}</span>}
           </div>
           {headAction && <div className="post-head-action">{headAction}</div>}
         </div>
@@ -477,17 +536,20 @@ export function FeedPost({
   row,
   owner,
   subject,
+  provenance,
 }: {
   row: FeedRow;
   owner: ActorCard;
   subject?: FeedSubject;
+  provenance?: PostProvenance;
 }) {
-  return <Post {...parts(row, owner, subject)} date={row.date} />;
+  return <Post {...parts(row, owner, subject)} date={row.date} provenance={provenance} />;
 }
 
 function feedLikeSubject(row: FeedRow): string | null {
   if (row.kind === "activity") return row.activity.uri;
   if (row.kind === "project") return row.project.uri;
+  if (row.kind === "gifts" && row.count === 1 && row.key.startsWith("at://")) return row.key;
   return null;
 }
 
@@ -516,18 +578,18 @@ export function ProfileFeed({ owner, initial }: { owner: ActorCard; initial: Pag
     return uri ? [uri] : [];
   });
   return (
-    <LikeScope subjects={likeSubjects}>
+    <ReactionScope subjects={likeSubjects}>
       <CommentScope subjects={likeSubjects}>
         <div className="stack">
           <ul className="post-feed">
             {items.map((row) => (
-              <FeedPost key={row.key} row={row} owner={owner} />
+              <FeedPost key={row.key} row={row} owner={owner} provenance={feedTagFor(row)} />
             ))}
           </ul>
           <LoadMoreFooter error={error} hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
         </div>
       </CommentScope>
-    </LikeScope>
+    </ReactionScope>
   );
 }
 

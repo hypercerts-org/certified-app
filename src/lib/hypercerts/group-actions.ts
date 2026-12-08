@@ -5,7 +5,7 @@
 // @hypercerts-org/sdk/organization), plus adding/removing members and updating
 // member roles.
 
-import type { l } from "@atproto/lex";
+import { type l, XrpcError, XrpcResponseError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { createOrganization } from "@hypercerts-org/sdk/organization";
 import { updateTag } from "next/cache";
@@ -29,14 +29,40 @@ import {
   setGroupMemberRole,
 } from "@/lib/cgs";
 import { tags } from "@/lib/hypercerts/cache";
+import { characters } from "@/lib/form-rules";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import { getIndexedProfile } from "@/lib/hypercerts/queries";
 import { resolveAccountDid } from "@/lib/hypercerts/resolve-target";
 import { sdkContext } from "@/lib/hypercerts/sdk";
+import { sniffImage } from "@/lib/image-mime";
 import { logError } from "@/lib/log";
 import { type AuditEntryView, hydrateAuditEntries } from "@/lib/organizations";
+import { avatarLimits, bannerLimits } from "@/lib/project-rules";
 import { workspaceHref } from "@/lib/routes";
-import { isDid, isEmail, isHandleLabel } from "@/lib/validate";
+import { normalizeUrl } from "@/lib/safe-url";
+import { isDid, isEmail, isPdsHandleLabel, PDS_HANDLE_MAX, PDS_HANDLE_MIN } from "@/lib/validate";
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+async function validateImageBlob(
+  file: unknown,
+  label: string,
+  maxSize: number,
+): Promise<{ ok: true; blob: Blob | undefined } | GroupActionFailure> {
+  if (file == null) return { ok: true, blob: undefined };
+  if (!(file instanceof Blob) || file.size === 0) {
+    return { ok: false, message: `${label} must be a JPEG, PNG, or WebP image.` };
+  }
+  if (file.size > maxSize) {
+    const mb = Math.round(maxSize / (1024 * 1024));
+    return { ok: false, message: `${label} must be under ${mb} MB.` };
+  }
+  const sniffed = await sniffImage(file);
+  if (!sniffed) {
+    return { ok: false, message: `${label} must be a JPEG, PNG, or WebP image.` };
+  }
+  return { ok: true, blob: sniffed };
+}
 
 export type GroupActionFailure = { ok: false; message: string };
 
@@ -74,7 +100,7 @@ function normalizeHandle(raw: string): string | null {
   if (!cleaned) return null;
   const suffix = `.${defaultGroupDomain().toLowerCase()}`;
   const label = cleaned.endsWith(suffix) ? cleaned.slice(0, -suffix.length) : cleaned;
-  if (!isHandleLabel(label)) return null;
+  if (!isPdsHandleLabel(label)) return null;
   return label;
 }
 
@@ -109,6 +135,14 @@ async function runGroupAction<T>(
     if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
     return await work(session, groupDid as l.DidString);
   } catch (err) {
+    // On an unknown outcome (5xx / transport error), drop the cached member
+    // list so "Reload to check" actually reads live state from CGS.
+    if (err instanceof XrpcError && (!(err instanceof XrpcResponseError) || err.status >= 500)) {
+      await forgetGroupMembers(groupDid).catch((cacheErr) =>
+        logError("[groups] failed to clear member cache", cacheErr, { groupDid }),
+      );
+      updateTag(tags.groupMembers(groupDid));
+    }
     return { ok: false, message: cgsErrorMessage(err, fallbackError, knownErrors) };
   }
 }
@@ -121,23 +155,87 @@ export async function createGroup(input: {
   handle: string;
   displayName?: string;
   description?: string;
-  email?: string;
+  email: string;
+  website?: string;
+  urls?: Array<{ url: string; label?: string }>;
+  foundedDate?: string;
+  organizationType?: string[];
+  avatar?: Blob | null;
+  banner?: Blob | null;
 }): Promise<CreateGroupResult> {
   const handle = typeof input?.handle === "string" ? normalizeHandle(input.handle) : null;
   if (!handle) {
     return {
       ok: false,
-      message: `Enter a valid handle (letters, numbers, and hyphens, e.g. my-org or my-org.${defaultGroupDomain()}).`,
+      message: `Use ${PDS_HANDLE_MIN}–${PDS_HANDLE_MAX} lowercase letters, numbers, or hyphens (cannot start or end with a hyphen), e.g. my-org.`,
     };
   }
   const email = typeof input?.email === "string" ? input.email.trim() : "";
-  if (email && !isEmail(email)) {
-    return { ok: false, message: "Enter a valid email address, or leave it blank." };
+  if (!email || !isEmail(email)) {
+    return { ok: false, message: "Enter a valid recovery email address." };
   }
   const displayName = typeof input?.displayName === "string" ? input.displayName.trim() : "";
   const description = typeof input?.description === "string" ? input.description.trim() : "";
-  if (displayName.length > 640 || description.length > 2560) {
-    return { ok: false, message: "Display name or description is too long." };
+  if (characters(displayName) > 64 || displayName.length > 640) {
+    return { ok: false, message: "Display name can be at most 64 characters." };
+  }
+  if (characters(description) > 256 || description.length > 2560) {
+    return { ok: false, message: "About can be at most 256 characters." };
+  }
+  const rawWebsite = typeof input?.website === "string" ? input.website.trim() : "";
+  const website = rawWebsite ? normalizeUrl(rawWebsite) : "";
+  if (rawWebsite && (!website || website.length > 2048)) {
+    return {
+      ok: false,
+      message: "Enter a valid website URL (for example, example.org or https://example.org).",
+    };
+  }
+  const urls: Array<{ url: string; label?: string }> = [];
+  if (Array.isArray(input?.urls)) {
+    for (const item of input.urls) {
+      if (!item || typeof item !== "object") continue;
+      const rawUrl = typeof item.url === "string" ? item.url.trim() : "";
+      const label = typeof item.label === "string" ? item.label.trim() : "";
+      if (!rawUrl && !label) continue;
+      const normalized = rawUrl ? normalizeUrl(rawUrl) : null;
+      if (!normalized || normalized.length > 2048) {
+        return {
+          ok: false,
+          message: `Link "${rawUrl || label}" must be a valid URL.`,
+        };
+      }
+      if (characters(label) > 64) {
+        return { ok: false, message: "Link labels can be at most 64 characters." };
+      }
+      urls.push(label ? { url: normalized, label } : { url: normalized });
+    }
+    if (urls.length > 10) {
+      return { ok: false, message: "Add at most 10 additional links." };
+    }
+  }
+  const foundedDateRaw = typeof input?.foundedDate === "string" ? input.foundedDate.trim() : "";
+  if (foundedDateRaw && !DATE_RE.test(foundedDateRaw)) {
+    return { ok: false, message: "Enter a valid founded date (YYYY-MM-DD)." };
+  }
+  const foundedDateIso = foundedDateRaw ? `${foundedDateRaw}T00:00:00.000Z` : undefined;
+  if (foundedDateIso && Number.isNaN(Date.parse(foundedDateIso))) {
+    return { ok: false, message: "Enter a valid founded date (YYYY-MM-DD)." };
+  }
+  const organizationType = Array.isArray(input?.organizationType)
+    ? [
+        ...new Set(
+          input.organizationType
+            .filter((item): item is string => typeof item === "string")
+            .map((item) => item.trim())
+            .filter(Boolean),
+        ),
+      ]
+    : [];
+  if (organizationType.length > 10 || organizationType.some((item) => item.length > 100)) {
+    return {
+      ok: false,
+      message: "Choose at most 10 organization types (up to 100 characters each).",
+    };
   }
 
   try {
@@ -146,9 +244,22 @@ export async function createGroup(input: {
       return { ok: false, message: "Your session has ended. Sign in again to continue." };
     }
 
+    const avatarCheck = await validateImageBlob(
+      input?.avatar,
+      "Avatar",
+      avatarLimits.maxSize ?? 5_242_880,
+    );
+    if (!avatarCheck.ok) return avatarCheck;
+    const bannerCheck = await validateImageBlob(
+      input?.banner,
+      "Banner image",
+      bannerLimits.maxSize ?? 10_485_760,
+    );
+    if (!bannerCheck.ok) return bannerCheck;
+
     const registered = await registerGroup(session, {
       handle,
-      email: email || undefined,
+      email,
     });
     await forgetMemberships(session.did).catch((err) =>
       logError("[groups] failed to clear membership cache", err),
@@ -162,10 +273,17 @@ export async function createGroup(input: {
       const initialized = await createOrganization(
         await sdkContext(session),
         {
-          organization: {},
+          organization: {
+            ...(organizationType.length > 0 && { organizationType }),
+            ...(foundedDateIso && { foundedDate: foundedDateIso }),
+            ...(urls.length > 0 && { urls }),
+          },
           profileIfMissing: {
             ...(displayName && { displayName }),
             ...(description && { description }),
+            ...(website && { website }),
+            ...(avatarCheck.blob && { avatar: avatarCheck.blob }),
+            ...(bannerCheck.blob && { banner: bannerCheck.blob }),
           },
         },
         { repo: registered.groupDid },
@@ -181,7 +299,7 @@ export async function createGroup(input: {
         groupDid: registered.groupDid,
       });
       profileNote =
-        "The group was created, but its initial profile couldn't be saved yet. You can edit it from the workspace.";
+        "The organization was created, but its initial profile couldn't be saved yet. You can edit it from the workspace.";
     }
 
     updateTag(tags.actor(registered.groupDid));
@@ -200,10 +318,15 @@ export async function createGroup(input: {
   } catch (err) {
     return {
       ok: false,
-      message: cgsErrorMessage(err, "Couldn't create the group right now. Please try again.", {
-        HandleNotAvailable: "That handle is already taken. Try another.",
-        GroupAlreadyRegistered: "That group is already registered.",
-      }),
+      message: cgsErrorMessage(
+        err,
+        "Couldn't create the organization right now. Please try again.",
+        {
+          HandleNotAvailable: "That username is already taken. Try another.",
+          InvalidHandle: `Use ${PDS_HANDLE_MIN}–${PDS_HANDLE_MAX} lowercase letters, numbers, or hyphens (cannot start or end with a hyphen).`,
+          GroupAlreadyRegistered: "That organization is already registered.",
+        },
+      ),
     };
   }
 }
@@ -214,14 +337,14 @@ export async function addMember(
   input: { target: string; role: "member" | "admin" },
 ): Promise<MemberActionResult> {
   if (typeof input?.target !== "string" || (input.role !== "member" && input.role !== "admin")) {
-    return { ok: false, message: "Check the member handle and role." };
+    return { ok: false, message: "Check the member username and role." };
   }
   return runGroupAction(
     groupDid,
-    "Check the member handle and role.",
+    "Check the member username and role.",
     "Couldn't add that member right now. Please try again.",
     {
-      MemberAlreadyExists: "That account is already a member of this group.",
+      MemberAlreadyExists: "That account is already a member of this organization.",
       Forbidden: "Only admins and owners can add members.",
     },
     async (session, group) => {
@@ -229,11 +352,11 @@ export async function addMember(
       if (!memberDid || !isDid(memberDid)) {
         return {
           ok: false,
-          message: "Couldn't find that account. Enter a handle, DID, or Certified profile link.",
+          message: "Couldn't find that account. Enter a username, profile link, or Permanent ID.",
         };
       }
       if (memberDid === group) {
-        return { ok: false, message: "A group can't be added as its own member." };
+        return { ok: false, message: "An organization can't be added as its own member." };
       }
       await addGroupMember(session, group, memberDid, input.role);
       await invalidateGroupCaches(group, [memberDid]);

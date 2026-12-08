@@ -7,10 +7,10 @@ import { type Account, Destinations, HeaderAccountMenus } from "@/components/sit
 import { MobileSearchButton } from "@/components/site-search";
 import { Wordmark } from "@/components/wordmark";
 import { getActingAs } from "@/lib/acting-as";
-import { CERTIFIED_PDS_URL } from "@/lib/auth/config";
-import { getUser } from "@/lib/auth/dal";
+import { getUser, SessionUnavailableError } from "@/lib/auth/dal";
 import { getActor } from "@/lib/hypercerts/queries";
 import { logError } from "@/lib/log";
+import { getMemberships } from "@/lib/memberships";
 
 // The site's top bar, full width (and, on phones, its bottom tab bar), below
 // 64rem; wider, the sidebar (app-sidebar.tsx) takes its place. As there, what
@@ -72,17 +72,6 @@ export async function SignedIn({ children }: { children: ReactNode }) {
 }
 
 /**
- * From 64rem, signed out: Sign in at the top right of the page, where people
- * look for it (as on the landing page), not in the sidebar among the
- * navigation. Below 64rem the top bar has it. The site layout holds its
- * place (`.signed-out-bar`), signed in or not.
- */
-export async function SignedOutBar() {
-  if (await getNavigationIdentity()) return null;
-  return <SignInButton variant="secondary" />;
-}
-
-/**
  * The signed-in account as the navigation shows it (the top bar and the
  * sidebar), or null when signed out. Once per request.
  */
@@ -107,11 +96,24 @@ export const getAccount = cache(async (): Promise<Account | null> => {
  * signed-out navigation rather than failing the page.
  */
 export const getNavigationIdentity = cache(
-  async (): Promise<{ did: string; actingAs: string } | null> => {
+  async (): Promise<{ did: string; actingAs: string; isGroup: boolean } | null> => {
     try {
       const user = await getUser();
       if (!user) return null;
-      return { did: user.did, actingAs: (await getActingAs()) ?? user.did };
+      const actingAs = (await getActingAs()) ?? user.did;
+      let isGroup = actingAs !== user.did;
+      if (!isGroup) {
+        try {
+          const memberships = await getMemberships();
+          isGroup = Array.isArray(memberships) && memberships.some((m) => m.groupDid === actingAs);
+        } catch (err) {
+          unstable_rethrow(err);
+          if (!(err instanceof SessionUnavailableError)) {
+            logError("[account] navigation membership check failed", err);
+          }
+        }
+      }
+      return { did: user.did, actingAs, isGroup };
     } catch (err) {
       unstable_rethrow(err); // Next's own signals (prerendering, redirects) pass through
       logError("[account] navigation identity failed", err);
@@ -133,7 +135,6 @@ async function readAccount(): Promise<Account | null> {
     handle: actor?.handle ?? null,
     avatarUrl: actor?.avatarUrl ?? null,
     isOrganization: actor?.isOrganization,
-    pdsDomain: new URL(CERTIFIED_PDS_URL).hostname,
     actingAs:
       actingAs && actingAs !== user.did
         ? {

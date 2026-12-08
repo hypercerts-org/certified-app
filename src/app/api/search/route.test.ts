@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   exploreActivities: vi.fn(),
   exploreProjects: vi.fn(),
   getActor: vi.fn(),
+  getHandle: vi.fn(),
   logError: vi.fn(),
 }));
 
@@ -15,6 +16,7 @@ vi.mock("@/lib/hypercerts/queries", () => ({
   exploreProjects: mocks.exploreProjects,
   getActor: mocks.getActor,
 }));
+vi.mock("@/lib/identity", () => ({ getHandle: mocks.getHandle }));
 vi.mock("@/lib/log", () => ({ logError: mocks.logError }));
 
 const { GET } = await import("./route");
@@ -27,6 +29,7 @@ beforeEach(() => {
   mocks.exploreProjects.mockResolvedValue({ items: [] });
   mocks.exploreAccounts.mockResolvedValue({ items: [], cursor: null });
   mocks.getActor.mockResolvedValue(null);
+  mocks.getHandle.mockResolvedValue(null);
 });
 
 afterEach(() => {
@@ -177,5 +180,58 @@ describe("GET /api/search", () => {
       expect.objectContaining({ id: "did:plc:per222222222222222222222", round: true }),
       expect.objectContaining({ id: "did:plc:org111111111111111111111", round: false }),
     ]);
+  });
+
+  it("finds an account directly when given a DID, including a Bluesky fallback", async () => {
+    const did = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
+    mocks.getActor.mockResolvedValueOnce(null);
+    mocks.getHandle.mockResolvedValueOnce("alice.bsky.social");
+    globalThis.fetch = vi.fn(async () =>
+      Response.json({
+        did,
+        handle: "alice.bsky.social",
+        displayName: "Alice on Bluesky",
+        avatar: "https://cdn.bsky.app/alice.jpg",
+      }),
+    ) as unknown as typeof fetch;
+
+    const res = await GET(new NextRequest(`http://localhost:3000/api/search?q=${did}`));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      accounts: Array<{ id: string; title: string; href: string }>;
+    };
+    expect(body.accounts).toHaveLength(1);
+    expect(body.accounts[0]).toMatchObject({
+      id: did,
+      title: "Alice on Bluesky",
+      href: "/alice.bsky.social",
+    });
+  });
+
+  it("finds a Certified account directly when given a handle", async () => {
+    const did = "did:plc:org222222222222222222222";
+    mocks.getActor.mockResolvedValueOnce({
+      did,
+      handle: "maearth.certified.one",
+      displayName: "Ma Earth",
+      avatarUrl: null,
+      isOrganization: true,
+      profile: { displayName: "Ma Earth", description: "", avatarUrl: null },
+    });
+    globalThis.fetch = vi.fn(async () => Response.json({ actors: [] })) as unknown as typeof fetch;
+
+    const res = await GET(
+      new NextRequest("http://localhost:3000/api/search?q=@maearth.certified.one"),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      accounts: Array<{ id: string; title: string; href: string; round: boolean }>;
+    };
+    expect(body.accounts[0]).toMatchObject({
+      id: did,
+      title: "Ma Earth",
+      href: "/maearth.certified.one",
+      round: false,
+    });
   });
 });

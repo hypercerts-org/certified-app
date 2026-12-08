@@ -1,82 +1,12 @@
-import { Heading, IdentityLink, IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { Folder } from "lucide-react";
-import type { ReactNode } from "react";
-import { ActorHandle, identityOf } from "@/components/actor";
+import { Heading, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { identityOf } from "@/components/actor";
 import { IntentLink } from "@/components/intent-link";
-import { activityMeta, projectMeta } from "@/components/records";
-import type { ActivityCard, ActorCard, ProjectCard } from "@/lib/hypercerts/views";
-import { activityHref, actorHref, projectHref } from "@/lib/routes";
+import { activityMeta } from "@/components/records";
+import type { ActivityCard } from "@/lib/hypercerts/views";
+import { activityHref, actorHref } from "@/lib/routes";
 
 // Presentational cards. They render the same on the server (first page) and on
 // the client (pages loaded later), so they take only plain view models.
-
-/**
- * A project as a card: its picture (or a folder), its title, its short
- * description (else how many activities it holds); its author above it where
- * the list mixes authors (`author`), and anything else under it (`footer`).
- * The whole card leads to the project.
- */
-export function ProjectCardView({
-  project,
-  author,
-  footer,
-}: {
-  project: ProjectCard;
-  author?: ActorCard;
-  footer?: ReactNode;
-}) {
-  return (
-    <li className="project-card">
-      {author && (
-        <IdentityRow
-          {...identityOf(author)}
-          href={actorHref(author)}
-          size="sm"
-          secondary={<ActorHandle actor={author} />}
-          className="above-card-link"
-        />
-      )}
-      <div className="project-card-image">
-        {project.imageUrl ? (
-          // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
-          <img src={project.imageUrl} alt="" loading="lazy" />
-        ) : (
-          <Folder size={32} strokeWidth={1.25} aria-hidden />
-        )}
-      </div>
-      <Heading level={3} size="heading" className="project-card-title">
-        <IntentLink href={projectHref(project)} className="card-link" dir="auto">
-          {project.title}
-        </IntentLink>
-      </Heading>
-      <Text size="body-sm" tone="muted" className="clamp" dir="auto">
-        {project.summary ?? projectMeta(project)}
-      </Text>
-      {footer}
-    </li>
-  );
-}
-
-/** Project cards on their way: a picture and a title each. */
-export function ProjectCardsSkeleton({
-  count = 4,
-  author = false,
-}: {
-  count?: number;
-  author?: boolean;
-}) {
-  return (
-    <div className="card-gallery" aria-hidden>
-      {skeletonSlots(count).map((slot) => (
-        <div key={slot} className="project-card">
-          {author && <Skeleton variant="line" className="skeleton-card-meta" />}
-          <Skeleton variant="box" className="project-card-image" />
-          <Skeleton variant="line" className="skeleton-card-title" />
-        </div>
-      ))}
-    </div>
-  );
-}
 
 /** Keys for n placeholders of a skeleton, which have no identity of their own. */
 export const skeletonSlots = (n: number) => Array.from({ length: n }, (_, i) => `slot-${i}`);

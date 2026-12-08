@@ -31,43 +31,46 @@ const countLabel = (count: number, more: boolean) => `${formatCount(count)}${mor
  */
 async function Figures({ did, base }: { did: string; base: string }) {
   await connection(); // per visit: not in the cached page (profile layout)
-  const [endorsed, acceptedCount, issued, lists, received] = await Promise.all([
+  const [endorsed, acceptedCount, awaitingCount, issued, lists, received] = await Promise.all([
     getGivenEndorsementCount(did),
     getAcceptedBadgeCount(did),
+    getUnclaimedBadgeCount(did),
     getIssuedBadgeCount(did),
     getListCount(did),
     hasReceivedFunding(did),
   ]);
-  const awaitingCount = acceptedCount === 0 ? await getUnclaimedBadgeCount(did) : 0;
+  const receivedBadgeCount = acceptedCount + awaitingCount;
   const stats: Stat[] = [];
   if (endorsed.count > 0) {
     stats.push({
       label: "Endorses",
       value: countLabel(endorsed.count, endorsed.more),
       href: `${base}/endorsements/given`,
+      tone: "indigo",
     });
   }
-  if (acceptedCount > 0) {
-    stats.push({ label: "Badges", value: acceptedCount, href: `${base}/badges` });
-  } else if (awaitingCount > 0) {
+  if (receivedBadgeCount > 0) {
     stats.push({
-      label: "Badges awaiting",
-      value: awaitingCount,
-      href: `${base}/badges/awaiting`,
+      label: receivedBadgeCount === 1 ? "Badge" : "Badges",
+      value: receivedBadgeCount,
+      href: `${base}/badges`,
+      tone: "indigo",
     });
   }
   if (issued.count > 0) {
     stats.push({
-      label: "Badges issued",
+      label: issued.count === 1 ? "Badge issued" : "Badges issued",
       value: countLabel(issued.count, issued.more),
       href: `${base}/badges/issued`,
+      tone: "indigo",
     });
   }
   if (lists.value > 0) {
     stats.push({
-      label: "Lists",
+      label: lists.value === 1 && !lists.capped ? "List" : "Lists",
       value: countLabel(lists.value, lists.capped),
       href: `${base}/lists`,
+      tone: "pine",
     });
   }
   if (stats.length === 0 && !received) return null;
@@ -100,6 +103,7 @@ async function Received({ did, base }: { did: string; base: string }) {
           label: "Received",
           value: `${main.amount}${summary.capped ? "+" : ""}`,
           href: `${base}/funding`,
+          tone: "terracotta",
         },
       ]}
     />
@@ -152,12 +156,12 @@ export function ProfileRail({ actor, base }: { actor: ActorDetail; base: string 
           )}
           {actor.handle && (
             <div className="fact">
-              <dt>Handle</dt>
+              <dt>Username</dt>
               <dd>
                 <CopyableId
                   value={actor.handle}
                   displayValue={`@${actor.handle}`}
-                  label="Handle"
+                  label="Username"
                   wrap
                 />
               </dd>

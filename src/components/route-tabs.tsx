@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { IntentLink } from "@/components/intent-link";
-import { LinkPending } from "@/components/link-pending";
+import { suppressNextScrollToTop } from "@/components/scroll-to-top";
 import { safeDecodePathname } from "@/lib/validate";
 
 export type ProfileTab = {
@@ -60,12 +60,28 @@ export function ProfileTabs({
         <IntentLink
           key={tab.href}
           href={tab.href}
+          scroll={false}
           className={variant === "tabs" ? "profile-tab" : "segmented-link"}
+          pendingLook="current"
           aria-current={current(tab) ? "page" : undefined}
+          onClick={(event) => {
+            if (
+              event.defaultPrevented ||
+              event.button !== 0 ||
+              event.metaKey ||
+              event.ctrlKey ||
+              event.shiftKey ||
+              event.altKey
+            ) {
+              return;
+            }
+            if (safeDecodePathname(tab.href).toLowerCase() !== pathname) {
+              suppressNextScrollToTop(tab.href);
+            }
+          }}
         >
           {tab.label}
           {tab.count !== undefined && <span className="profile-tab-count">{tab.count}</span>}
-          <LinkPending />
         </IntentLink>
       ))}
     </nav>

@@ -106,6 +106,51 @@ describe("projectForEditing", () => {
       location: null,
     });
   });
+
+  it("loads an inline Leaflet linearDocument directly into the editor instead of marking it kept", async () => {
+    const editing = await projectForEditing(
+      repoWith({
+        type: "project",
+        title: "Forest",
+        description: {
+          $type: "pub.leaflet.pages.linearDocument",
+          blocks: [
+            { block: { $type: "pub.leaflet.blocks.header", level: 1, plaintext: "Our Vision" } },
+            { block: { $type: "pub.leaflet.blocks.text", plaintext: "First paragraph." } },
+            { block: { $type: "pub.leaflet.blocks.text", plaintext: "Second paragraph." } },
+          ],
+        },
+        createdAt: "2026-03-02T00:00:00Z",
+      }),
+      "3p",
+    );
+    expect(editing?.keptDescription).toBe(false);
+    expect(editing?.initial.description).toMatchObject({
+      $type: "pub.leaflet.pages.linearDocument",
+      blocks: [
+        { block: { $type: "pub.leaflet.blocks.header", level: 1, plaintext: "Our Vision" } },
+        { block: { $type: "pub.leaflet.blocks.text", plaintext: "First paragraph." } },
+        { block: { $type: "pub.leaflet.blocks.text", plaintext: "Second paragraph." } },
+      ],
+    });
+  });
+
+  it("marks unknown external description objects as kept so editing doesn't overwrite them", async () => {
+    const editing = await projectForEditing(
+      repoWith({
+        type: "project",
+        title: "Forest",
+        description: {
+          $type: "com.atproto.repo.strongRef",
+          uri: `at://${DID}/pub.leaflet.document/doc1`,
+          cid: "bafydoc",
+        },
+        createdAt: "2026-03-02T00:00:00Z",
+      }),
+      "3p",
+    );
+    expect(editing?.keptDescription).toBe(true);
+  });
 });
 
 describe("keptContributors", () => {

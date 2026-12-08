@@ -51,7 +51,7 @@ function safeCall<T>(
 function redirectSelfGroup(did: string, path: string): never {
   const suffix = path === "/settings" ? "" : path.slice("/settings".length);
   const target =
-    suffix === "/profile" || suffix === "/appearance" || suffix === "/bluesky-sync"
+    suffix === "/profile" || suffix === "/appearance"
       ? `${groupSettingsHref(did)}${suffix}`
       : groupSettingsHref(did);
   redirect(target);
@@ -359,7 +359,7 @@ export function SettingsAccessFallback({
       </SignInAgain>
     ) : kind === "not-member" && groupDid ? (
       <Text tone="muted">
-        You don&apos;t belong to this group, so you can&apos;t view or change its settings.
+        You don&apos;t belong to this organization, so you can&apos;t view or change its settings.
       </Text>
     ) : (
       <Text tone="muted">Settings can&apos;t be loaded right now. Please try again shortly.</Text>
@@ -371,8 +371,8 @@ export function SettingsAccessFallback({
     <div className="page">
       {kind === "not-member" && groupDid ? (
         <PageHeader
-          title="Group settings"
-          description="Group settings are open to this group's members."
+          title="Organization settings"
+          description="Organization settings are open to this organization's members."
           actions={
             <Button href={actorHref(groupDid)} variant="secondary" size="sm">
               View profile
@@ -380,7 +380,7 @@ export function SettingsAccessFallback({
           }
         />
       ) : (
-        <PageHeader title={groupDid ? "Group settings" : "Settings"} />
+        <PageHeader title={groupDid ? "Organization settings" : "Settings"} />
       )}
       {body}
     </div>

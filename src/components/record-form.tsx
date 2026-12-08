@@ -1,6 +1,7 @@
 "use client";
 
-// What the forms that publish or edit a record share (activities, projects), on
+// What the forms that publish or edit a record share (activities, projects,
+// badges, updates, organizations), on
 // TanStack Form's composition API: field components that show a field's label,
 // hint and error (once the field has been left, or after Publish, then as you
 // type), and the publish flow: Cancel and Publish, a summary of what to fix,
@@ -17,9 +18,11 @@ import {
   ErrorMessage,
   Field,
   FileDropzone,
-  formatFileSize,
   fromISODate,
   Input,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
   Skeleton,
   Text,
   Textarea,
@@ -31,10 +34,14 @@ import {
   revalidateLogic,
   useStore,
 } from "@tanstack/react-form";
-import { X } from "lucide-react";
+import { Crop, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { ImageCropDialog } from "@/components/image-crop-dialog";
 import { type ImageChoice, isKept } from "@/lib/image-choice";
+import { IMAGE_CROP_PRESETS, type ImageCropPresetId, MAX_RAW_CROP_BYTES } from "@/lib/image-crop";
+import { useObjectUrl } from "@/lib/use-object-url";
 
 const { fieldContext, useFieldContext, formContext, useFormContext } = createFormHookContexts();
 
@@ -49,29 +56,39 @@ function useShownError(): string | undefined {
     : undefined;
 }
 
-/** A text field: one line, or several (`rows`), with a counter when it has a `limit`. */
+/**
+ * A text field: one line, or several (`rows`), with a counter when it has a
+ * `limit`, and fixed text after it (`suffix`, such as a handle's domain).
+ */
 function TextField({
   label,
   description,
+  placeholder,
   rows,
   limit,
   className,
   inputMode,
+  type,
+  suffix,
 }: {
   label: string;
   description?: string;
+  placeholder?: string;
   /** Several lines. */
   rows?: number;
   /** Characters allowed (graphemes), for the counter. */
   limit?: number;
   className?: string;
   inputMode?: "decimal";
+  type?: "email" | "url";
+  suffix?: string;
 }) {
   const field = useFieldContext<string>();
   const error = useShownError();
   const common = {
     name: field.name,
     value: field.state.value,
+    placeholder,
     onBlur: field.handleBlur,
   };
   return (
@@ -85,11 +102,25 @@ function TextField({
               rows={rows}
               onChange={(event) => field.handleChange(event.target.value)}
             />
+          ) : suffix ? (
+            <InputGroup>
+              <InputGroupInput
+                {...wiring}
+                {...common}
+                type={type}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                onChange={(event) => field.handleChange(event.target.value)}
+              />
+              <InputGroupAddon>{suffix}</InputGroupAddon>
+            </InputGroup>
           ) : (
             <Input
               {...wiring}
               {...common}
               inputMode={inputMode}
+              type={type}
               autoComplete="off"
               onChange={(event) => field.handleChange(event.target.value)}
             />
@@ -105,18 +136,28 @@ function TextField({
 /** An image: a drop zone, or the chosen (or, editing, current) picture with Remove. */
 function ImageField({
   label,
+  description,
+  dropLabel,
+  shape = "default",
+  crop,
   limits,
 }: {
   label: string;
+  description?: string;
+  dropLabel?: string;
+  /** Preview and dropzone proportions: 16:9 default, 3:1 horizontal banner, or 1:1 square avatar. */
+  shape?: "default" | "banner" | "square";
+  /** The crop preset, when not the shape's own (cover, banner or icon). */
+  crop?: ImageCropPresetId;
   limits: { accept: string[]; maxSize: number | null };
 }) {
   const field = useFieldContext<ImageChoice>();
   const value = field.state.value;
   const file = value instanceof Blob ? value : null;
-  const local = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
-  useEffect(() => () => void (local && URL.revokeObjectURL(local)), [local]);
+  const local = useObjectUrl(file);
   const preview = isKept(value) ? value.kept : local;
   const [rejected, setRejected] = useState<string | null>(null);
+  const [cropFile, setCropFile] = useState<File | null>(null);
   const message = useShownError() ?? rejected ?? undefined;
   const choose = (next: ImageChoice) => {
     setRejected(null);
@@ -124,31 +165,52 @@ function ImageField({
     field.handleBlur();
   };
   const types = "JPEG, PNG or WebP";
+  const shapeClass = shape === "default" ? "" : ` record-form-image--${shape}`;
+  const presetId = crop ?? (shape === "banner" ? "banner" : shape === "square" ? "icon" : "cover");
+  const preset = IMAGE_CROP_PRESETS[presetId];
 
   return (
-    <div className="record-form-image">
+    <div className={`record-form-image${shapeClass}`}>
       <span className="record-form-legend">{label}</span>
+      {description && (
+        <Text size="body-sm" tone="muted" className="record-form-image-desc">
+          {description}
+        </Text>
+      )}
       {preview ? (
         <div className="record-form-image-preview">
           {/* biome-ignore lint/performance/noImgElement: a local preview (object URL), or the record's own picture */}
           <img src={preview} alt="" />
-          <Button
-            variant="secondary"
-            size="sm"
-            className="record-form-image-remove"
-            onClick={() => choose(null)}
-          >
-            <X size={16} aria-hidden />
-            Remove
-          </Button>
+          <div className="record-form-image-actions">
+            {file instanceof File && (
+              <Button variant="secondary" size="sm" onClick={() => setCropFile(file)}>
+                <Crop size={15} aria-hidden />
+                Crop
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              size="sm"
+              className="record-form-image-remove"
+              onClick={() => choose(null)}
+            >
+              <X size={16} aria-hidden />
+              Remove
+            </Button>
+          </div>
         </div>
       ) : (
         <FileDropzone
-          label="Drop an image here, or click to choose one"
-          hint={limits.maxSize ? `${types}, up to ${formatFileSize(limits.maxSize)}.` : `${types}.`}
+          className="record-form-image-dropzone"
+          label={dropLabel ?? "Drop an image here, or click to choose one"}
+          hint={`Recommended: ${preset.recommendation}. ${types}.`}
           accept={limits.accept.join(",")}
-          maxSize={limits.maxSize ?? undefined}
-          onSelect={([chosen]) => chosen && choose(chosen)}
+          maxSize={MAX_RAW_CROP_BYTES}
+          onSelect={([chosen]) => {
+            if (!chosen) return;
+            setRejected(null);
+            setCropFile(chosen);
+          }}
           onReject={([rejection]) =>
             setRejected(
               rejection?.reason === "size" ? "The image is too large." : `Use a ${types} image.`,
@@ -157,12 +219,21 @@ function ImageField({
         />
       )}
       {message && <ErrorMessage live>{message}</ErrorMessage>}
+      <ImageCropDialog
+        file={cropFile}
+        preset={presetId}
+        onCancel={() => setCropFile(null)}
+        onConfirm={(cropped) => {
+          setCropFile(null);
+          choose(cropped);
+        }}
+      />
     </div>
   );
 }
 
 /** A date (YYYY-MM-DD, or "" for none), with a way to clear it. */
-function DateField({ label }: { label: string }) {
+function DateField({ label, description }: { label: string; description?: string }) {
   const field = useFieldContext<string>();
   const error = useShownError();
   const set = (value: string) => {
@@ -170,7 +241,7 @@ function DateField({ label }: { label: string }) {
     field.handleBlur();
   };
   return (
-    <Field label={label} error={error}>
+    <Field label={label} description={description} error={error}>
       {(wiring) => (
         <div className="date-field">
           <DatePicker
@@ -274,9 +345,13 @@ const { useAppForm } = createFormHook({
   formComponents: { PublishBar },
 });
 
-/** What publishing (or saving) returns: where the record is, or what is wrong (by field name). */
+/**
+ * What publishing (or saving) returns: where the record is (none: the page
+ * stays, to show what comes next), what to say (`done`), and whether the
+ * index shows it yet; or what is wrong (by field name).
+ */
 export type PublishResult =
-  | { ok: true; href: string }
+  | { ok: true; href?: string; done?: string; indexed?: boolean }
   | { ok: false; message: string; fields?: Record<string, string> };
 
 /**
@@ -307,6 +382,9 @@ export function useRecordForm<T extends object>({
   const form = useAppForm({
     defaultValues,
     validationLogic: revalidateLogic({ mode: "change", modeAfterSubmission: "change" }),
+    // Publish checks every field, even when one is already known to be wrong:
+    // otherwise TanStack stops at the known problem and the summary misses the rest.
+    canSubmitWhenInvalid: true,
     onSubmit: async ({ value, formApi }) => {
       setFailure(null);
       const result = await publish(value).catch(
@@ -315,8 +393,13 @@ export function useRecordForm<T extends object>({
       if (result.ok) {
         // Published or saved: nothing left to lose by leaving.
         formApi.reset();
-        router.push(result.href);
-        router.refresh();
+        // A slow index leaves the next page without the record for a while: say so.
+        if (result.indexed === false) {
+          toast(`${result.done ?? "Saved"}. It may take a moment to appear.`);
+        } else if (result.done) {
+          toast(result.done);
+        }
+        if (result.href) router.push(result.href);
         return;
       }
       for (const [name, message] of Object.entries(result.fields ?? {})) {
@@ -343,7 +426,9 @@ export function useRecordForm<T extends object>({
   const formProps = {
     ref: formRef,
     noValidate: true,
-    onSubmit: (event: React.FormEvent) => {
+    onSubmit: (event: React.FormEvent<HTMLFormElement>) => {
+      // Portal dialogs (e.g. LocationPicker) bubble synthetic submit events up the React tree.
+      if (event.target !== event.currentTarget) return;
       event.preventDefault();
       void form.handleSubmit();
     },
@@ -359,9 +444,7 @@ export function KeptField({ label, children }: { label: string; children: React.
   return (
     <div className="record-form-kept">
       <span className="record-form-legend">{label}</span>
-      <Text size="body-sm" tone="muted">
-        {children}
-      </Text>
+      <div className="record-form-kept-body">{children}</div>
     </div>
   );
 }

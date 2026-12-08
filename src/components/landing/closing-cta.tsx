@@ -1,25 +1,34 @@
+import GradientField from "@/components/landing/gradient-field";
 import GuillocheArt from "@/components/landing/guilloche-art";
 import HeroCta from "@/components/landing/hero-cta";
 
 /**
- * Closing beat — the page's last section before the site footer.
- * Reprises the hero's invitation for the end user (the convinced
- * skeptic coming out of the FAQ), closing the loop the hero opened:
- * one serif line, the same two CTAs, and the hero's morphing plate
- * (flat, own id namespace) fanning around the bottom-left corner.
+ * Closing plate mirroring hypercerts.org v2's Closing section: a full-width
+ * deep mineral-teal WebGL gradient plate with film grain, the morphing
+ * guilloche seal anchored right, and white + outline-light pill CTAs.
  */
 export default function ClosingCta() {
   return (
-    <section className="lp-section lp-closing" aria-labelledby="lp-closing-title">
-      <div className="lp-closing__art">
-        <GuillocheArt idPrefix="lpgc" flat frame={false} />
-      </div>
-      <div className="lp-section__inner lp-closing__inner">
-        <h2 id="lp-closing-title" className="lp-h2 lp-closing__title">
-          Your recognition starts here
-        </h2>
-        <p className="lp-closing__sub">Create your account in under a minute.</p>
-        <HeroCta />
+    <section className="lp-frame lp-block" aria-labelledby="lp-closing-title">
+      <div className="lp-panel lp-grain lp-closing">
+        <GradientField preset="deep" seed={42} speed={0.7} />
+        <div className="lp-closing__scrim" aria-hidden="true" />
+        <div className="lp-closing__art">
+          <GuillocheArt idPrefix="lpgc" flat frame={false} />
+        </div>
+        <div className="lp-panel-pad lp-closing__inner">
+          <p className="lp-label lp-closing__eyebrow">Start in under a minute</p>
+          <div className="lp-closing__content">
+            <h2 id="lp-closing-title" className="lp-closing__title">
+              Bring your record with you
+            </h2>
+            <p className="lp-lead lp-closing__sub">
+              Free for individuals and organizations. Publish once, carry your projects, funding
+              history, and endorsements across every connected app.
+            </p>
+            <HeroCta tone="dark" />
+          </div>
+        </div>
       </div>
     </section>
   );

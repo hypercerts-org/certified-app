@@ -201,10 +201,10 @@ describe("CGS calls", () => {
           });
         }
         if (path.endsWith("role.set")) {
+          // Matches CGS's current response shape (omits lexicon-required `updatedAt`).
           return Response.json({
             memberDid: memberOf,
             role: "member",
-            updatedAt: "2026-11-01T00:00:00.000Z",
           });
         }
         return Response.json({});

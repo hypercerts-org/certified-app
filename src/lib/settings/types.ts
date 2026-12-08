@@ -50,5 +50,6 @@ export type SocialGraphSyncBatchResult = {
   ok: true;
   imported: number;
   failed: number;
-  errors: { subjectDid: string; message: string }[];
+  unknown?: number;
+  errors: { subjectDid: string; message: string; unknown?: boolean }[];
 };

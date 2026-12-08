@@ -1,10 +1,10 @@
 // The kinds of list there are (by the collection's type: list:certs,
-// list:projects, list:accounts, list:endorsements), in the order every page
-// shows them: the profile's and the workspace's Lists, and New list.
+// list:projects, list:accounts, list:endorsements, list:badges), in the order
+// every page shows them: the profile's and the workspace's Lists, and New list.
 
 export type ListKind = {
   /** Its group's heading, and ListCard.kind of its lists. */
-  label: "Activities" | "Projects" | "Accounts" | "Endorsements";
+  label: "Activities" | "Projects" | "Accounts" | "Endorsements" | "Badges";
   /** One of its items: "activity", for Add items' wording. */
   noun: string;
 };
@@ -14,6 +14,7 @@ export const LIST_KINDS: readonly ListKind[] = [
   { label: "Projects", noun: "project" },
   { label: "Accounts", noun: "account" },
   { label: "Endorsements", noun: "endorsement" },
+  { label: "Badges", noun: "badge" },
 ];
 
 /** The record collection each list type holds, and for projects the collection's own type. */
@@ -22,6 +23,7 @@ const HOLDS: Record<string, { collections: string[]; type?: string }> = {
   "list:projects": { collections: ["org.hypercerts.collection"], type: "project" },
   "list:accounts": { collections: ["app.certified.actor.profile", "app.bsky.actor.profile"] },
   "list:endorsements": { collections: ["app.certified.badge.award"] },
+  "list:badges": { collections: ["app.certified.badge.award"] },
 };
 
 /** Whether `type` is one of the typed list collection types (not a project). */

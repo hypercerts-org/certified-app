@@ -1,8 +1,10 @@
 import { CopyableId, Text } from "@hypercerts-org/ui-react";
 import { Suspense } from "react";
 import { AppPasswordsRow } from "@/components/settings/app-passwords-row";
+import { BlueskySyncSection } from "@/components/settings/bluesky-sync-section";
 import { EmailRow } from "@/components/settings/email-row";
 import { HandleRow } from "@/components/settings/handle-row";
+import { TurnAccountIntoGroupRow } from "@/components/settings/import-as-group-section";
 import { PasswordResetRow } from "@/components/settings/password-reset-row";
 import {
   readPersonalAccountDetails,
@@ -21,13 +23,10 @@ async function AccountSettings() {
 
   return (
     <SettingsSection>
-      <SettingsGroup
-        title="Account"
-        description="Your permanent ID, handle, sign-in email, passwords, and active session."
-      >
+      <SettingsGroup>
         <SettingsRow
           label="Permanent ID"
-          description="Your account's DID. Unlike your handle, it never changes."
+          description="Your account's permanent identifier. Unlike your username, it never changes."
         >
           <CopyableId value={user.did} label="Permanent ID" wrap />
         </SettingsRow>
@@ -39,6 +38,10 @@ async function AccountSettings() {
         <PasswordResetRow email={email} />
 
         <AppPasswordsRow />
+
+        <BlueskySyncSection repoDid={user.did} allowExport />
+
+        <TurnAccountIntoGroupRow did={user.did} handle={handle} />
 
         <SettingsRow
           label="Session"

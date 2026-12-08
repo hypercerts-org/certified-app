@@ -6,8 +6,8 @@ const COPYRIGHT_YEAR = 2026;
 
 /**
  * Minimal site footer shared by the app shell and the landing page: wordmark +
- * copyright on the left, product and legal links on the right. Static Server
- * Component so cached pages stay cached.
+ * Hypercerts Foundation stewardship on the left, product and legal links on the
+ * right. Static Server Component so cached pages stay cached.
  */
 export function SiteFooter({ variant = "app" }: { variant?: "app" | "landing" }) {
   return (
@@ -15,18 +15,26 @@ export function SiteFooter({ variant = "app" }: { variant?: "app" | "landing" })
       <div className="site-footer-row">
         <div className="site-footer-left">
           <Wordmark variant="certified-app" faded height={14} className="site-footer-wordmark" />
-          <span className="site-footer-copy">© {COPYRIGHT_YEAR} Hypercerts Foundation</span>
+          <span className="site-footer-copy">
+            <span>
+              Operated by{" "}
+              <a
+                href="https://hypercerts.org/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="site-footer-foundation"
+              >
+                Hypercerts Foundation
+                <span className="visually-hidden"> (opens in a new tab)</span>
+              </a>{" "}
+              · © {COPYRIGHT_YEAR}
+            </span>
+          </span>
         </div>
         <nav className="site-footer-nav" aria-label="Footer links">
           <span className="site-footer-group">
             <Link href="/welcome" className="site-footer-link">
               Welcome
-            </Link>
-            <Link href="/explore" className="site-footer-link">
-              Explore
-            </Link>
-            <Link href="/apps" className="site-footer-link">
-              Apps
             </Link>
             <a
               href="https://docs.hypercerts.org/"
@@ -48,9 +56,6 @@ export function SiteFooter({ variant = "app" }: { variant?: "app" | "landing" })
             </Link>
             <Link href="/imprint" className="site-footer-link">
               Imprint
-            </Link>
-            <Link href="/dsa" className="site-footer-link">
-              DSA
             </Link>
           </span>
         </nav>

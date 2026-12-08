@@ -32,9 +32,7 @@ import { logError } from "@/lib/log";
 import { activityHref, projectHref } from "@/lib/routes";
 import { isAtUri, isDid } from "@/lib/validate";
 
-export const FEED_SERVICE_URL = new URL(
-  process.env.HYPERCERTS_FEED_URL || "https://feed.hypercerts.dev",
-);
+const FEED_SERVICE_URL = new URL(process.env.HYPERCERTS_FEED_URL || "https://feed.hypercerts.dev");
 if (
   FEED_SERVICE_URL.protocol !== "https:" &&
   !["127.0.0.1", "[::1]", "localhost"].includes(FEED_SERVICE_URL.hostname)
@@ -53,7 +51,7 @@ const HYPERCERTS_FEED_VIEW_TYPE = "org.hypercerts.feed.defs#hypercertsFeedView";
  */
 const TRUSTED_EVALUATORS_DID = "did:plc:apun3uo5jqm34pxzqq6on754";
 const TRUSTED_EVALUATORS_RKEY = "3moknbntllx2s";
-const TRUSTED_EVALUATORS_URI = `at://${TRUSTED_EVALUATORS_DID}/org.hypercerts.collection/${TRUSTED_EVALUATORS_RKEY}`;
+export const TRUSTED_EVALUATORS_URI = `at://${TRUSTED_EVALUATORS_DID}/org.hypercerts.collection/${TRUSTED_EVALUATORS_RKEY}`;
 
 const FEED_TIMEOUT_MS = 10_000;
 const DEFAULT_FEED_LIMIT = 30;
@@ -88,7 +86,7 @@ type WireFeedResponse = {
 };
 
 /** Generic transport for any feed/view algorithm hosted on the Feed/Views service. */
-export async function callFeed<TParams extends Record<string, unknown>>(
+async function callFeed<TParams extends Record<string, unknown>>(
   feedId: string,
   params: TParams,
   options: { limit?: number; cursor?: string } = {},

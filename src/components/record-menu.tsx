@@ -15,25 +15,18 @@ import {
   ResponsiveDialog,
 } from "@hypercerts-org/ui-react";
 import { Copy, ListPlus, MessageSquarePlus, Pencil, Trash2 } from "lucide-react";
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { LikeButton } from "@/components/like-button";
+import { AddToListPopover } from "@/components/add-to-list-popover";
 import { copyToClipboard, ShareButton } from "@/components/profile-actions";
+import { ReactionButton } from "@/components/reaction-button";
 import { deleteActivity } from "@/lib/hypercerts/activity-actions";
 import { deleteProject } from "@/lib/hypercerts/project-actions";
 import type { ListKind } from "@/lib/lists";
+import { NO_REACTIONS, type Reactions } from "@/lib/reactions";
+import { newUpdateHref } from "@/lib/routes";
 import { signInHref } from "@/lib/validate";
-
-const AddToListDialog = dynamic(
-  () => import("@/components/add-to-list-dialog").then((m) => m.AddToListDialog),
-  { ssr: false },
-);
-const UpdateDialog = dynamic(
-  () => import("@/components/update-dialog").then((m) => m.UpdateDialog),
-  { ssr: false },
-);
 
 export function RecordMenu({
   uri,
@@ -42,8 +35,8 @@ export function RecordMenu({
   listKind,
   title,
   actor,
-  likeCount = 0,
-  likeUri = null,
+  reactions = NO_REACTIONS,
+  showRepost = true,
   editHref,
   postUpdateRepo = null,
   consequence,
@@ -60,10 +53,10 @@ export function RecordMenu({
   title: string;
   /** The signed-in acting account DID, null when signed out, or undefined while loading. */
   actor: string | null | undefined;
-  /** Indexed number of likes on this record. */
-  likeCount?: number;
-  /** Acting account's like record AT-URI if already liked, else null. */
-  likeUri?: string | null;
+  /** Likes and reposts on this record, and the acting account's own. */
+  reactions?: Reactions;
+  /** Whether to show the Repost action button. */
+  showRepost?: boolean;
   /** Its edit form when the viewer may edit it, else null. */
   editHref: string | null;
   /** Repository DID when the viewer may post updates on this record, else null. */
@@ -75,7 +68,6 @@ export function RecordMenu({
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [listOpen, setListOpen] = useState(false);
-  const [updateOpen, setUpdateOpen] = useState(false);
   const shareWhat = `${what.charAt(0).toUpperCase()}${what.slice(1)} link`;
 
   const handleDelete = async () => {
@@ -97,7 +89,6 @@ export function RecordMenu({
       const label = `${what.charAt(0).toUpperCase()}${what.slice(1)}`;
       toast(res.indexed ? `${label} deleted` : `${label} deleted — it may take a moment to clear`);
       router.push(res.href);
-      router.refresh();
     } finally {
       setDeleting(false);
     }
@@ -105,78 +96,87 @@ export function RecordMenu({
 
   return (
     <>
-      <LikeButton
-        subject={uri}
-        path={path}
-        actor={actor}
-        initialCount={likeCount}
-        initialLikeUri={likeUri}
-        variant="header"
-      />
-      <ShareButton path={path} title={title} what={shareWhat} />
-      <Menu>
-        <MenuTrigger asChild>
-          {/* The full name for screen readers; on hover, a short tooltip. */}
-          {/* Beside small buttons (Follow, Like, Share), so small too. */}
-          <MenuButton label={`More actions for ${title}`} tooltip="More actions" size="sm" />
-        </MenuTrigger>
-        <MenuContent label={`Actions for this ${what}`} align="end">
-          <MenuItem
-            onClick={() => {
-              if (actor === null) {
-                router.push(signInHref(path));
-                return;
-              }
-              if (actor) setListOpen(true);
-            }}
-          >
-            <ListPlus size={16} aria-hidden />
-            Add to list
-          </MenuItem>
-          <MenuItem onClick={() => void copyToClipboard(uri, "Permanent ID")}>
-            <Copy size={16} aria-hidden />
-            Copy Permanent ID
-          </MenuItem>
-          {postUpdateRepo && (
-            <MenuItem onClick={() => setUpdateOpen(true)}>
-              <MessageSquarePlus size={16} aria-hidden />
-              Post update
-            </MenuItem>
-          )}
-          {editHref && (
-            <>
-              <MenuItem onClick={() => router.push(editHref)}>
-                <Pencil size={16} aria-hidden />
-                Edit {what}
-              </MenuItem>
-              <MenuItem destructive onClick={() => setConfirming(true)}>
-                <Trash2 size={16} aria-hidden />
-                Delete {what}
-              </MenuItem>
-            </>
-          )}
-        </MenuContent>
-      </Menu>
-      {actor && listOpen && (
-        <AddToListDialog
-          open={listOpen}
+      {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
+      <div className="record-utility-group" role="group" aria-label={`Actions for ${title}`}>
+        {showRepost && (
+          <ReactionButton
+            kind="repost"
+            subject={uri}
+            path={path}
+            actor={actor}
+            initialCount={reactions.repost.count}
+            initialUri={reactions.repost.uri}
+            variant="header"
+          />
+        )}
+        <ReactionButton
+          kind="like"
+          subject={uri}
+          path={path}
+          actor={actor}
+          initialCount={reactions.like.count}
+          initialUri={reactions.like.uri}
+          variant="header"
+        />
+        <ShareButton path={path} title={title} what={shareWhat} iconOnly />
+        <AddToListPopover
+          open={Boolean(actor && listOpen)}
           onClose={() => setListOpen(false)}
-          repo={actor}
+          repo={actor ?? ""}
           kind={listKind}
           target={uri}
           targetLabel={title}
-        />
-      )}
-      {postUpdateRepo && updateOpen && (
-        <UpdateDialog
-          mode="create"
-          open={updateOpen}
-          onClose={() => setUpdateOpen(false)}
-          repo={postUpdateRepo}
-          subjectUri={uri}
-          subjectTitle={title}
-        />
-      )}
+        >
+          <Menu>
+            <MenuTrigger asChild>
+              {/* The full name for screen readers; on hover, a short tooltip. */}
+              {/* Beside small buttons (Follow, Like, Share), so small too. */}
+              <MenuButton
+                label={`More actions for ${title}`}
+                tooltip="More actions"
+                size="sm"
+                className="record-utility-end"
+              />
+            </MenuTrigger>
+            <MenuContent label={`Actions for this ${what}`} align="end">
+              <MenuItem
+                onClick={() => {
+                  if (actor === null) {
+                    router.push(signInHref(path));
+                    return;
+                  }
+                  if (actor) setListOpen(true);
+                }}
+              >
+                <ListPlus size={16} aria-hidden />
+                Add to list
+              </MenuItem>
+              <MenuItem onClick={() => void copyToClipboard(uri, "Permanent ID")}>
+                <Copy size={16} aria-hidden />
+                Copy Permanent ID
+              </MenuItem>
+              {postUpdateRepo && (
+                <MenuItem onClick={() => router.push(newUpdateHref(postUpdateRepo, uri))}>
+                  <MessageSquarePlus size={16} aria-hidden />
+                  Post update
+                </MenuItem>
+              )}
+              {editHref && (
+                <>
+                  <MenuItem onClick={() => router.push(editHref)}>
+                    <Pencil size={16} aria-hidden />
+                    Edit {what}
+                  </MenuItem>
+                  <MenuItem destructive onClick={() => setConfirming(true)}>
+                    <Trash2 size={16} aria-hidden />
+                    Delete {what}
+                  </MenuItem>
+                </>
+              )}
+            </MenuContent>
+          </Menu>
+        </AddToListPopover>
+      </div>
       {editHref && (
         <ResponsiveDialog
           open={confirming}
@@ -186,8 +186,8 @@ export function RecordMenu({
           title={`Delete this ${what}?`}
           description={
             <>
-              “{title}” will be removed from its account&apos;s repository, and from the pages that
-              show it. This can&apos;t be undone.{consequence ? ` ${consequence}` : ""}
+              “{title}” will be permanently removed from this account and from the pages that show
+              it. This can&apos;t be undone.{consequence ? ` ${consequence}` : ""}
             </>
           }
           size="sm"

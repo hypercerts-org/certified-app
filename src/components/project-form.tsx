@@ -1,24 +1,30 @@
 "use client";
 
 // The project form, for a new project or (`editing`) an existing one. A
-// project groups activities, like a folder; it is an org.hypercerts.collection
-// of type "project". Its fields are validated with their schemas from the
-// lexicon and the rules shared with the server (lib/project-rules,
-// lib/form-rules), on the fields and publish flow the activity form uses
-// (record-form). A new project without activities chosen starts with one
-// activity made from it (the SDK's rule), so its short description is then
-// required.
+// project is an org.hypercerts.collection of type "project". Its fields are
+// validated with their schemas from the lexicon and the rules shared with the
+// server (lib/project-rules, lib/form-rules), on the fields and publish flow
+// in record-form. A new project starts with a default activity created by the
+// SDK.
 
-import { Checkbox, ErrorMessage, Heading, SearchInput, Text } from "@hypercerts-org/ui-react";
-import { useState } from "react";
+import { Button, Field } from "@hypercerts-org/ui-react";
+import { useCallback, useState } from "react";
+import LeafletEditor from "@/components/leaflet/leaflet-editor-dynamic";
 import { LocationField } from "@/components/location-picker";
 import { KeptField, useRecordForm } from "@/components/record-form";
 import { TITLE_MIN, titleProblem } from "@/lib/form-rules";
-import { type ProjectDraft, publishProject, updateProject } from "@/lib/hypercerts/project-actions";
+import {
+  type ProjectDraft,
+  publishProject,
+  updateProject,
+  uploadProjectDocumentImage,
+} from "@/lib/hypercerts/project-actions";
 import type { SavedPlace } from "@/lib/hypercerts/queries";
 import { imageProblem } from "@/lib/image-choice";
+import type { LeafletBlobRef, LinearDocument } from "@/lib/leaflet/types";
 import { locationProblem } from "@/lib/location-choice";
 import {
+  avatarLimits,
   bannerLimits,
   checkProjectField,
   projectFieldLimits,
@@ -32,6 +38,7 @@ const EMPTY: ProjectDraft = {
   title: "",
   shortDescription: "",
   description: "",
+  avatar: null,
   banner: null,
   activities: [],
   location: null,
@@ -41,7 +48,8 @@ const LABELS: Record<string, string> = {
   title: "Title",
   shortDescription: "Short description",
   description: "Description",
-  banner: "Banner",
+  avatar: "Project avatar",
+  banner: "Banner image",
   activities: "Activities",
   location: "Location",
 };
@@ -54,39 +62,43 @@ export type ProjectEditing = {
   initial: ProjectDraft;
   /** The description is in another app's format, kept as stored. */
   keptDescription: boolean;
+  /** Plain-text preview of a kept rich-text description, when readable. */
+  keptDescriptionPreview?: string | null;
 };
-
-/** One of the account's activities, as the picker lists it. */
-export type ActivityChoice = { uri: string; title: string; meta: string };
-
-/** With more activities than this, the picker gets a search field. */
-const SEARCH_FROM = 8;
 
 /**
  * A new project for account `repo` (the workspace's): the user's own, or an
- * organization's; or, with `editing`, one of its projects. `activities` are
- * the account's own, to choose from; `cancelHref` is where Cancel leads.
+ * organization's; or, with `editing`, one of its projects. `cancelHref` is
+ * where Cancel leads.
  */
 export function ProjectForm({
   repo,
-  activities,
   places,
   cancelHref,
   editing,
 }: {
   repo: string;
-  activities: ActivityChoice[];
   /** The account's published places, to pick again. */
   places: SavedPlace[];
   cancelHref: string;
   editing?: ProjectEditing;
 }) {
   const rkey = editing?.uri.split("/")[4] ?? "";
+  const [convertingDescription, setConvertingDescription] = useState(false);
+  const keptDescription = Boolean(editing?.keptDescription) && !convertingDescription;
+  const handleDocumentImageUpload = useCallback(
+    async (file: File): Promise<LeafletBlobRef> => {
+      const result = await uploadProjectDocumentImage(repo, file);
+      if (!result.ok) throw new Error(result.message);
+      return result.blob;
+    },
+    [repo],
+  );
   const { form, formProps, failure } = useRecordForm({
-    defaultValues: editing?.initial ?? EMPTY,
+    defaultValues: editing ? editing.initial : EMPTY,
     publish: (values) =>
       editing
-        ? updateProject(repo, rkey, editing.cid, values, editing.keptDescription)
+        ? updateProject(repo, rkey, editing.cid, values, keptDescription)
         : publishProject(repo, values),
     labelOf,
     lost: editing
@@ -100,6 +112,21 @@ export function ProjectForm({
     <form {...formProps} className="record-form">
       {/* The fields read the form's state (was Publish pressed?) from here. */}
       <form.AppForm>
+        <form.AppField
+          name="banner"
+          validators={{ onDynamic: ({ value }) => imageProblem(value, bannerLimits) }}
+        >
+          {(field) => (
+            <field.ImageField
+              label="Banner image"
+              description="Wide horizontal image (3:1) shown at the top of your project page."
+              dropLabel="Drop a horizontal banner image here, or click to choose one"
+              shape="banner"
+              limits={bannerLimits}
+            />
+          )}
+        </form.AppField>
+
         <div className="record-form-columns">
           <div className="record-form-main">
             <form.AppField
@@ -110,7 +137,7 @@ export function ProjectForm({
             >
               {(field) => (
                 <field.TextField
-                  label="Title"
+                  label="Title (required)"
                   description={`At least ${TITLE_MIN} characters.`}
                   limit={titleLimit}
                 />
@@ -120,7 +147,6 @@ export function ProjectForm({
             <form.AppField
               name="shortDescription"
               validators={{
-                onChangeListenTo: ["activities"],
                 onDynamic: ({ value, fieldApi }) =>
                   shortDescriptionProblem(
                     value,
@@ -129,55 +155,90 @@ export function ProjectForm({
               }}
             >
               {(field) => (
-                <field.TextField
-                  label="Short description"
-                  description="What the project is about, in a sentence or two."
-                  rows={3}
-                  limit={summaryLimit}
-                />
+                <form.Subscribe
+                  selector={(state) => activityCount(state.values.activities.length) > 0}
+                >
+                  {(optional) => (
+                    <field.TextField
+                      label={optional ? "Short description" : "Short description (required)"}
+                      description="What the project is about, in a sentence or two."
+                      rows={3}
+                      limit={summaryLimit}
+                    />
+                  )}
+                </form.Subscribe>
               )}
             </form.AppField>
 
-            {editing?.keptDescription ? (
+            {keptDescription ? (
               <KeptField label="Description">
-                Written in another app's format, so it can't be changed here. It stays as it is.
+                {editing?.keptDescriptionPreview && (
+                  <div className="record-form-kept-preview">{editing.keptDescriptionPreview}</div>
+                )}
+                <span>
+                  Saved in rich-text format from another editor. It stays as it is unless you
+                  convert it to plain text.
+                </span>
+                <div className="record-form-row-actions">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      form.setFieldValue("description", editing?.keptDescriptionPreview ?? "");
+                      setConvertingDescription(true);
+                    }}
+                  >
+                    Edit as plain text
+                  </Button>
+                </div>
               </KeptField>
             ) : (
-              <form.AppField
-                name="description"
-                validators={{
-                  onDynamic: ({ value }) => checkProjectField.description({ value: value.trim() }),
+              <form.AppField name="description">
+                {(field) => {
+                  const error = field.state.meta.errors.find(Boolean) as string | undefined;
+                  return (
+                    <Field
+                      label="Description"
+                      description="Add headings, lists, links, images, or videos to tell your project's story."
+                      error={error}
+                    >
+                      {(wiring) => (
+                        <LeafletEditor
+                          id={wiring.id}
+                          ariaDescribedBy={wiring["aria-describedby"]}
+                          invalid={wiring.invalid}
+                          value={field.state.value as string | LinearDocument}
+                          onChange={(next: LinearDocument) => field.handleChange(next)}
+                          placeholder="Its goals, who is involved, where it stands..."
+                          ariaLabel="Project description"
+                          did={repo}
+                          onImageUpload={handleDocumentImageUpload}
+                        />
+                      )}
+                    </Field>
+                  );
                 }}
-              >
-                {(field) => (
-                  <field.TextField
-                    label="Description (optional)"
-                    description="Its goals, who is involved, where it stands."
-                    rows={10}
-                  />
-                )}
               </form.AppField>
             )}
-
-            <form.AppField name="activities">
-              {(field) => (
-                <ActivityPicker
-                  choices={activities}
-                  chosen={field.state.value}
-                  onChange={(next) => field.handleChange(next)}
-                  error={field.state.meta.errors.find(Boolean) as string | undefined}
-                  editing={Boolean(editing)}
-                />
-              )}
-            </form.AppField>
           </div>
 
           <aside className="record-form-details" aria-label="Details">
             <form.AppField
-              name="banner"
-              validators={{ onDynamic: ({ value }) => imageProblem(value, bannerLimits) }}
+              name="avatar"
+              validators={{
+                onDynamic: ({ value }) => imageProblem(value ?? null, avatarLimits),
+              }}
             >
-              {(field) => <field.ImageField label="Banner (optional)" limits={bannerLimits} />}
+              {(field) => (
+                <field.ImageField
+                  label="Project avatar"
+                  description="Square image (1:1) shown on project cards and previews."
+                  dropLabel="Drop a square image here, or click to choose one"
+                  shape="square"
+                  limits={avatarLimits}
+                />
+              )}
             </form.AppField>
 
             <form.AppField
@@ -186,7 +247,7 @@ export function ProjectForm({
             >
               {(field) => (
                 <LocationField
-                  label="Location (optional)"
+                  label="Location"
                   value={field.state.value}
                   onChange={(next) => field.handleChange(next)}
                   saved={places}
@@ -205,76 +266,5 @@ export function ProjectForm({
         />
       </form.AppForm>
     </form>
-  );
-}
-
-/**
- * The account's activities to put in the project, as checkboxes; with many,
- * a search narrows them. With none chosen, a new project gets one made from
- * it (`editing`: an existing one simply holds none).
- */
-function ActivityPicker({
-  choices,
-  chosen,
-  onChange,
-  error,
-  editing,
-}: {
-  choices: ActivityChoice[];
-  chosen: string[];
-  onChange: (next: string[]) => void;
-  error: string | undefined;
-  editing: boolean;
-}) {
-  const [query, setQuery] = useState("");
-  const q = query.trim().toLowerCase();
-  const shown = q ? choices.filter((choice) => choice.title.toLowerCase().includes(q)) : choices;
-  const toggle = (uri: string, on: boolean) =>
-    onChange(on ? [...chosen, uri] : chosen.filter((item) => item !== uri));
-
-  return (
-    <section className="record-form-section" aria-labelledby="activities-heading">
-      <div className="section-heading">
-        <Heading level={2} size="heading" id="activities-heading">
-          Activities
-          {chosen.length > 0 && <span className="profile-section-count"> {chosen.length}</span>}
-        </Heading>
-        <Text tone="muted">
-          {editing
-            ? "The work the project holds."
-            : choices.length > 0
-              ? "The work the project holds. Choose none, and it starts with one activity made from the project."
-              : "The project starts with one activity made from it. Add more later."}
-        </Text>
-      </div>
-      {choices.length > SEARCH_FROM && (
-        <SearchInput
-          label="Search your activities"
-          value={query}
-          debounceMs={0}
-          onChange={setQuery}
-        />
-      )}
-      {choices.length > 0 && (
-        <ul className="activity-choices divided">
-          {shown.map((choice) => (
-            <li key={choice.uri}>
-              <Checkbox
-                label={choice.title}
-                description={choice.meta}
-                checked={chosen.includes(choice.uri)}
-                onChange={(event) => toggle(choice.uri, event.target.checked)}
-              />
-            </li>
-          ))}
-          {shown.length === 0 && (
-            <li>
-              <Text tone="muted">No activities match "{query.trim()}".</Text>
-            </li>
-          )}
-        </ul>
-      )}
-      {error && <ErrorMessage live>{error}</ErrorMessage>}
-    </section>
   );
 }

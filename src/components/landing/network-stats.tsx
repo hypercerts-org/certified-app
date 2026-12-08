@@ -4,17 +4,54 @@ import { getNetworkCounts } from "@/lib/hypercerts/queries";
 const count = (value: { value: number; capped: boolean } | null) =>
   value ?? { value: null, capped: false };
 
-/** The network's size, from the API, cached for hours ("—" for a count that failed). */
+/** Height-preserving placeholder while network counts stream in. */
+export function NetworkStatsSkeleton() {
+  return (
+    <section className="lp-frame lp-block" aria-hidden="true">
+      <div className="lp-panel lp-panel-pad">
+        <div className="lp-stats__skeleton" />
+      </div>
+    </section>
+  );
+}
+
+/** Compact live network register, cached remotely ("—" for a count that failed). */
 export default async function NetworkStats() {
   const counts = await getNetworkCounts();
   return (
     <NetworkStatsView
       items={[
-        { key: "people", label: "People", ...count(counts.people) },
-        { key: "organizations", label: "Organizations", ...count(counts.organizations) },
-        { key: "projects", label: "Projects", ...count(counts.projects) },
-        { key: "activities", label: "Activities", ...count(counts.activities) },
-        { key: "endorsements", label: "Endorsements", ...count(counts.endorsements) },
+        {
+          key: "accounts",
+          label: "Accounts",
+          href: "/explore/accounts",
+          ...count(counts.people),
+        },
+        {
+          key: "organizations",
+          label: "Organizations",
+          href: "/explore/accounts?type=organizations",
+          ...count(counts.organizations),
+        },
+        {
+          key: "projects",
+          label: "Projects",
+          href: "/explore/projects",
+          accent: "pine",
+          ...count(counts.projects),
+        },
+        {
+          key: "badges",
+          label: "Badges",
+          accent: "ochre",
+          ...count(counts.badges),
+        },
+        {
+          key: "endorsements",
+          label: "Endorsements",
+          accent: "indigo",
+          ...count(counts.endorsements),
+        },
       ]}
     />
   );

@@ -14,7 +14,7 @@ import { type app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { getBlobText } from "@/lib/blobs";
-import { getPlaceLabel } from "@/lib/geocode";
+import { getPlaceLabel, searchPlaces } from "@/lib/geocode";
 import { getHandle, getPdsUrl } from "@/lib/identity";
 import { type ActorCard, locationBlobCid, type Place, toPlace } from "../views";
 
@@ -38,7 +38,13 @@ export const api = new Client(process.env.HYPERCERTS_API_URL ?? "https://api.hyp
 
 export const read = () => ({ signal: AbortSignal.timeout(8_000) });
 
-export const LIST_TYPES = ["list:endorsements", "list:certs", "list:projects", "list:accounts"];
+export const LIST_TYPES = [
+  "list:endorsements",
+  "list:badges",
+  "list:certs",
+  "list:projects",
+  "list:accounts",
+];
 export const PEOPLE_PAGE = 100;
 
 /**
@@ -81,6 +87,15 @@ export function uniqueSubjects(subjects: string[]): string[] {
 export function publicData(tag: string) {
   cacheLife("public");
   cacheTag(tag);
+}
+
+/**
+ * A record the index doesn't have (yet): kept seconds, not a minute, so one
+ * just published or edited shows as soon as the index has it. Call after the
+ * read, with the tag already set, instead of `cacheLife("public")`.
+ */
+export function missingData() {
+  cacheLife({ stale: 0, revalidate: 2, expire: 5 });
 }
 
 /**
@@ -148,6 +163,20 @@ export async function withHandlesIn<T, K extends keyof T>(items: T[], key: K): P
   return items.map((item, i) => ({ ...item, [key]: cards[i] }));
 }
 
+/** Free-text location labels that describe scope rather than a map coordinate. */
+const NON_GEOGRAPHIC_PLACES = new Set([
+  "global",
+  "worldwide",
+  "world-wide",
+  "remote",
+  "online",
+  "earth",
+  "international",
+  "everywhere",
+  "virtual",
+  "distributed",
+]);
+
 /**
  * A location record of account `did` as a place. Some records keep their
  * coordinates in a blob on the account's server. The short name comes from
@@ -157,11 +186,24 @@ export async function withHandlesIn<T, K extends keyof T>(items: T[], key: K): P
 export async function placeOf(
   record: Parameters<typeof toPlace>[0],
   did: string,
+  {
+    geocodeName = false,
+    reverseGeocode = true,
+  }: { geocodeName?: boolean; reverseGeocode?: boolean } = {},
 ): Promise<Place | null> {
   const cid = locationBlobCid(record);
   const place = toPlace(record, cid ? await getBlobText(did, cid) : null);
-  const label = place?.point ? await getPlaceLabel(place.point) : null;
-  return place && label ? { ...place, short: label } : place;
+  if (!place) return null;
+  if (!place.point) {
+    if (!geocodeName || NON_GEOGRAPHIC_PLACES.has(place.name.trim().toLowerCase())) {
+      return place;
+    }
+    const [hit] = await searchPlaces(place.name);
+    return hit ? { ...place, point: { lat: hit.lat, lng: hit.lng } } : place;
+  }
+  if (!reverseGeocode) return place;
+  const label = await getPlaceLabel(place.point);
+  return label ? { ...place, short: label } : place;
 }
 
 /** The address files are served from on an account's server, or null if it can't be found. */

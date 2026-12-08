@@ -26,6 +26,7 @@ import { avatarOf } from "@/components/actor";
 import { sidebarSearchQuery } from "@/lib/query-keys";
 import type { SearchRow } from "@/lib/search";
 import { useSettled } from "@/lib/use-settled";
+import { isDid, isHandle } from "@/lib/validate";
 
 /** Keystrokes settle this long before a search goes out. */
 const DEBOUNCE_MS = 250;
@@ -77,10 +78,12 @@ function RowPicture({ item }: { item: Item }) {
 function SearchBox({
   shortcut: withShortcut = false,
   inline = false,
+  autoFocus = false,
   onNavigate,
 }: {
   shortcut?: boolean;
   inline?: boolean;
+  autoFocus?: boolean;
   onNavigate?: () => void;
 }) {
   const router = useRouter();
@@ -93,7 +96,7 @@ function SearchBox({
   // The server can't know the platform, so the hint appears once mounted.
   const [shortcut, setShortcut] = useState<string | null>(null);
   useEffect(() => {
-    if (inline) input.current?.focus();
+    if (inline || autoFocus) input.current?.focus();
     if (!withShortcut) return;
     const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
     const platform = nav.userAgentData?.platform || nav.platform || nav.userAgent;
@@ -109,7 +112,7 @@ function SearchBox({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [withShortcut, inline]);
+  }, [withShortcut, inline, autoFocus]);
 
   const results = useQuery(sidebarSearchQuery(query, searching));
 
@@ -141,11 +144,20 @@ function SearchBox({
     <search>
       <form
         className="sidebar-search"
-        // Enter with no row picked: the search on Explore, as before.
+        // Enter with no row picked: open a pasted DID or handle directly, otherwise search Explore.
         onSubmit={(event) => {
           event.preventDefault();
           const typed = value.trim();
-          go(typed ? exploreHref(typed) : "/explore");
+          if (!typed) {
+            go("/explore");
+            return;
+          }
+          const cleaned = typed.replace(/^@/, "");
+          if (isDid(cleaned) || isHandle(cleaned)) {
+            go(`/${isDid(cleaned) ? cleaned : encodeURIComponent(cleaned)}`);
+            return;
+          }
+          go(exploreHref(typed));
         }}
       >
         <Combobox<Item>
@@ -155,7 +167,7 @@ function SearchBox({
           open={open && searching}
           onOpenChange={setOpen}
           label="Search Certified"
-          placeholder={inline ? "Accounts, projects, activities…" : "Search"}
+          placeholder={inline || autoFocus ? "Accounts, projects, usernames…" : "Search"}
           loading={searching && results.isFetching}
           emptyMessage={null}
           onSelect={(item) => go(item.href)}
@@ -208,7 +220,71 @@ function SearchBox({
 
 /** The sidebar's search, with Ctrl K / ⌘K. */
 export function SidebarSearch() {
-  return <SearchBox shortcut />;
+  const [popoverOpen, setPopoverOpen] = useState(false);
+  const railRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        if (document.documentElement.getAttribute("data-sidebar-collapsed") !== "true") return;
+        if (!buttonRef.current || buttonRef.current.offsetParent === null) return;
+        event.preventDefault();
+        setPopoverOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    if (!popoverOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (railRef.current && !railRef.current.contains(event.target as Node)) {
+        setPopoverOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setPopoverOpen(false);
+        buttonRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [popoverOpen]);
+
+  return (
+    <>
+      <div className="sidebar-search-expanded">
+        <SearchBox shortcut />
+      </div>
+      <div ref={railRef} className="sidebar-search-rail">
+        <button
+          ref={buttonRef}
+          type="button"
+          className="sidebar-item sidebar-search-rail-btn"
+          data-tooltip="Search (⌘K)"
+          aria-label="Search Certified"
+          aria-expanded={popoverOpen}
+          aria-haspopup="dialog"
+          onClick={() => setPopoverOpen((open) => !open)}
+        >
+          <Search size={18} strokeWidth={1.5} aria-hidden />
+        </button>
+        {popoverOpen && (
+          <div className="sidebar-search-popover" role="dialog" aria-label="Search Certified">
+            <SearchBox autoFocus onNavigate={() => setPopoverOpen(false)} />
+          </div>
+        )}
+      </div>
+    </>
+  );
 }
 
 /** On narrow screens (no sidebar): a search button in the header, opening the search in a dialog. */

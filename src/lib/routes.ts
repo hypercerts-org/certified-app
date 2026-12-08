@@ -29,12 +29,25 @@ export function groupSettingsHref(did: string) {
 /** `/workspace`, and any account's workspace or profile editor; group 1 is the DID. */
 export const WORKSPACE_PATH = /^\/(?:workspace|(did:[^/]+)\/(?:workspace|edit))(?:\/|$)/;
 
-/** A workspace's Overview (or the profile editor, opened from it). */
-export const WORKSPACE_OVERVIEW_PATH = /^\/(?:workspace|did:[^/]+\/(?:workspace|edit))\/?$/;
-
 /** The section of a workspace a path is in ("/projects"), or "" for the Overview. */
 export function workspaceSection(pathname: string): string {
   return pathname.match(/^\/did:[^/]+\/workspace(\/[^/]+)/)?.[1] ?? "";
+}
+
+/**
+ * A workspace view (Overview, Projects) in an account scope: `?scope=` holds
+ * "groups" or "personal", and All is left out (see useWorkspaceScope).
+ */
+export function withScope(path: string, scope: "all" | "groups" | "personal"): string {
+  return scope === "all" ? path : `${path}?scope=${scope}`;
+}
+
+/** Personal settings (`/settings/...`) or group settings (`/{actor}/settings/...`). */
+export const SETTINGS_PATH = /^\/(?:[^/]+\/)?settings(?:\/|$)/;
+
+/** The section of settings a path is in ("/appearance"), or "" for Account. */
+export function settingsSection(pathname: string): string {
+  return pathname.match(/^\/(?:[^/]+\/)?settings(\/[^/]+)/)?.[1] ?? "";
 }
 
 /** A project's page: /{author}/project/{rkey}. */
@@ -51,4 +64,23 @@ export function activityHref(uri: string) {
 /** A badge's page, under the account that defined it: /{issuer}/badge/{rkey}. */
 export function badgeHref(badge: { ownerDid: string; rkey: string }) {
   return `/${badge.ownerDid}/badge/${badge.rkey}`;
+}
+
+/** Dedicated page to post a new update for `subjectUri` in `repo`'s workspace. */
+export function newUpdateHref(repo: string, subjectUri: string) {
+  return `${workspaceHref(repo)}/projects/new-update?subject=${encodeURIComponent(subjectUri)}`;
+}
+
+/** Dedicated page to edit update `rkey` in `repo`'s workspace. */
+export function editUpdateHref(repo: string, rkey: string, subjectUri: string) {
+  return `${workspaceHref(repo)}/projects/edit-update/${encodeURIComponent(rkey)}?subject=${encodeURIComponent(subjectUri)}`;
+}
+
+/** Canonical page for a project or activity AT-URI, or null for other collections. */
+export function subjectHref(uri: string): string | null {
+  const [, , did, collection, rkey] = uri.split("/");
+  if (!did || !collection || !rkey) return null;
+  if (collection === "org.hypercerts.collection") return projectHref({ authorDid: did, rkey });
+  if (collection === "org.hypercerts.claim.activity") return activityHref(uri);
+  return null;
 }

@@ -3,135 +3,296 @@
 import { useEffect, useRef, useState } from "react";
 
 /**
- * "How it feels in practice" — one person's story in three steps,
- * with the Travelling Record artwork: a record token (stacked layers
- * with a seal mark) that moves between three platform frames as the
- * reader scrolls the steps. The desktop artwork is sticky beside the
- * steps; below 800px a compact horizontal variant renders above them.
- *
- * Scroll-linking is an IntersectionObserver setting data-step on the
- * section — the movement itself is a CSS transform transition, so the
- * global reduced-motion kill-switch (tokens.css) collapses it to an
- * instant, discrete position change instead of motion.
+ * Section 03: Two side-by-side plates showing how a portable record grows
+ * across authors and platforms, with an interactive Travelling Record
+ * schematic on the left plate and clickable steps on the right plate.
  */
 
 const STEPS = [
   {
     num: "01",
-    title: "She raises funding",
-    body: "Maya raised funding for her organization on a crowdfunding app like Ma Earth. Her project page, updates, and supporters were saved to a Certified record automatically — held by her or her organization, whichever fits.",
+    code: "01 · PUBLISH",
+    shortLabel: "Publish",
+    accent: "pine",
+    title: "Start where you already work",
+    body: "Publish a project on Certified, run a campaign on Ma Earth, or log field data on GainForest. Your projects and updates live in your own account, while funding receipts from platforms link directly to them.",
   },
   {
     num: "02",
-    title: "Her record speaks for her",
-    body: "A monitoring partner adds bioacoustic evidence of the watershed's recovery to her record. A foundation she's never met finds her account, sees her work and who vouched for it, and reaches out.",
+    code: "02 · RECOGNIZE",
+    shortLabel: "Recognize",
+    accent: "ochre",
+    title: "Evidence and badges attach to your work",
+    body: "A monitoring partner publishes field measurements; a grantmaker awards a badge; peers endorse your organization. Each record stays in its author's account and points back to the same project.",
   },
   {
     num: "03",
-    title: "She never starts over",
-    body: "Next quarter she applies to a grants platform or enters a prize competition. No new profile, nothing to fill in again. Her record and the trust signals from others come with her.",
+    code: "03 · REUSE",
+    shortLabel: "Reuse",
+    accent: "indigo",
+    title: "Carry it into the next review",
+    body: "Share one link in your next grant application, directory, or prize. Your projects, funding history, and who stands behind them are already there, with no rebuilding your profile from scratch.",
   },
-];
+] as const;
 
-/** Frame top-left corners + token waypoints (frame centers), diagonal layout. */
 const FRAMES = [
-  { x: 40, y: 60 },
-  { x: 245, y: 245 },
-  { x: 450, y: 430 },
-];
-const SIZE = 150;
+  { x: 36, y: 40, code: "01 · PUBLISH", dot: "var(--lp-dot-pine)" },
+  { x: 236, y: 232, code: "02 · RECOGNIZE", dot: "var(--lp-dot-ochre)" },
+  { x: 436, y: 424, code: "03 · REUSE", dot: "var(--lp-dot-indigo)" },
+] as const;
+const SIZE = 168;
 
 function RecordToken() {
-  // Five stacked layers, newest on top; the fifth fades in at step 3
-  // (the record growing on arrival). Drawn centered on (0,0).
-  const layers = [0.14, 0.2, 0.28, 0.4];
+  const layers = [{ opacity: 0.2 }, { opacity: 0.34 }, { opacity: 0.5 }];
   return (
     <g className="lp-story__token">
-      {layers.map((opacity, i) => (
+      {layers.map((layer, i) => (
         <rect
           key={i}
-          x={-36}
-          y={-22 - i * 8}
-          width={72}
+          x={-38}
+          y={-18 - i * 8}
+          width={76}
           height={44}
-          rx={2}
+          rx={6}
+          fill="var(--lp-panel)"
           stroke="currentColor"
-          strokeWidth={0.75}
-          opacity={opacity}
+          strokeWidth={0.85}
+          strokeOpacity={layer.opacity}
           vectorEffect="non-scaling-stroke"
         />
       ))}
       <rect
-        x={-36}
-        y={-54}
-        width={72}
+        x={-38}
+        y={-42}
+        width={76}
         height={44}
-        rx={2}
+        rx={6}
+        fill="var(--lp-panel)"
         stroke="currentColor"
         strokeWidth={1.25}
-        opacity={0.9}
       />
-      {/* Seal mark on the top layer */}
-      <circle cx={22} cy={-42} r={7} stroke="currentColor" strokeWidth={1.25} opacity={0.9} />
-      <circle cx={22} cy={-42} r={1.8} fill="currentColor" opacity={0.9} />
-      {/* The layer added when the record travels (step 3) */}
+      <circle cx={-26} cy={-30} r={2.3} fill="var(--lp-dot-pine)" />
+      <circle cx={-17} cy={-30} r={2.3} fill="var(--lp-dot-terracotta)" />
+      <circle cx={-8} cy={-30} r={2.3} fill="var(--lp-dot-ochre)" />
+      <circle cx={1} cy={-30} r={2.3} fill="var(--lp-dot-indigo)" />
+      <line
+        x1={-28}
+        y1={-19}
+        x2={4}
+        y2={-19}
+        stroke="currentColor"
+        strokeWidth={1.1}
+        opacity={0.65}
+      />
+      <line
+        x1={-28}
+        y1={-12}
+        x2={-4}
+        y2={-12}
+        stroke="currentColor"
+        strokeWidth={1}
+        opacity={0.35}
+      />
+      <circle cx={22} cy={-20} r={7.5} stroke="var(--lp-accent)" strokeWidth={1.25} />
+      <circle cx={22} cy={-20} r={2.2} fill="var(--lp-accent)" />
       <rect
         className="lp-story__token-new"
-        x={-36}
-        y={-62}
-        width={72}
+        x={-38}
+        y={-50}
+        width={76}
         height={44}
-        rx={2}
-        stroke="currentColor"
+        rx={6}
+        fill="none"
+        stroke="var(--lp-dot-indigo)"
         strokeWidth={1.25}
-        opacity={0.9}
       />
     </g>
   );
 }
 
-function StoryArt({ variant }: { variant: "diagonal" | "row" }) {
-  const frames =
-    variant === "diagonal"
-      ? FRAMES
-      : [
-          { x: 40, y: 45 },
-          { x: 245, y: 45 },
-          { x: 450, y: 45 },
-        ];
-  const viewBox = variant === "diagonal" ? "0 0 640 640" : "0 0 640 240";
-  const centers = frames.map((f) => ({ x: f.x + SIZE / 2, y: f.y + SIZE / 2 }));
+function FrameInterior({ index, x, y }: { index: number; x: number; y: number }) {
+  if (index === 0) {
+    return (
+      <g opacity={0.42}>
+        <line
+          x1={x + 16}
+          y1={y + 132}
+          x2={x + 92}
+          y2={y + 132}
+          stroke="currentColor"
+          strokeWidth={1}
+        />
+        <line
+          x1={x + 16}
+          y1={y + 144}
+          x2={x + 128}
+          y2={y + 144}
+          stroke="currentColor"
+          strokeWidth={1}
+        />
+        <circle cx={x + 144} cy={y + 138} r={3} fill="var(--lp-dot-terracotta)" />
+      </g>
+    );
+  }
+  if (index === 1) {
+    return (
+      <g opacity={0.55}>
+        <rect
+          x={x + 16}
+          y={y + 50}
+          width={58}
+          height={18}
+          rx={5}
+          stroke="currentColor"
+          strokeWidth={0.85}
+          opacity={0.55}
+        />
+        <circle cx={x + 25} cy={y + 59} r={2.5} fill="var(--lp-dot-ochre)" />
+        <line
+          x1={x + 33}
+          y1={y + 59}
+          x2={x + 64}
+          y2={y + 59}
+          stroke="currentColor"
+          strokeWidth={1}
+          opacity={0.6}
+        />
+
+        <rect
+          x={x + 82}
+          y={y + 50}
+          width={68}
+          height={18}
+          rx={5}
+          stroke="currentColor"
+          strokeWidth={0.85}
+          opacity={0.55}
+        />
+        <circle cx={x + 91} cy={y + 59} r={2.5} fill="var(--lp-dot-indigo)" />
+        <line
+          x1={x + 99}
+          y1={y + 59}
+          x2={x + 140}
+          y2={y + 59}
+          stroke="currentColor"
+          strokeWidth={1}
+          opacity={0.6}
+        />
+
+        <line
+          x1={x + 16}
+          y1={y + 134}
+          x2={x + 104}
+          y2={y + 134}
+          stroke="currentColor"
+          strokeWidth={1}
+          opacity={0.45}
+        />
+        <line
+          x1={x + 16}
+          y1={y + 145}
+          x2={x + 138}
+          y2={y + 145}
+          stroke="currentColor"
+          strokeWidth={1}
+          opacity={0.35}
+        />
+      </g>
+    );
+  }
+  return (
+    <g opacity={0.55}>
+      <circle cx={x + 24} cy={y + 56} r={3} fill="var(--lp-dot-pine)" />
+      <circle cx={x + 36} cy={y + 56} r={3} fill="var(--lp-dot-terracotta)" />
+      <circle cx={x + 48} cy={y + 56} r={3} fill="var(--lp-dot-ochre)" />
+      <circle cx={x + 60} cy={y + 56} r={3} fill="var(--lp-dot-indigo)" />
+      <rect
+        x={x + 16}
+        y={y + 124}
+        width={42}
+        height={24}
+        rx={5}
+        stroke="currentColor"
+        strokeWidth={0.85}
+        opacity={0.5}
+      />
+      <rect
+        x={x + 64}
+        y={y + 124}
+        width={42}
+        height={24}
+        rx={5}
+        stroke="currentColor"
+        strokeWidth={0.85}
+        opacity={0.5}
+      />
+      <rect
+        x={x + 112}
+        y={y + 124}
+        width={40}
+        height={24}
+        rx={5}
+        stroke="currentColor"
+        strokeWidth={0.85}
+        opacity={0.5}
+      />
+    </g>
+  );
+}
+
+function DesktopStoryArt() {
+  const centers = FRAMES.map((f) => ({ x: f.x + SIZE / 2, y: f.y + SIZE / 2 + 10 }));
 
   return (
-    <div className={`lp-story__art lp-story__art--${variant}`} aria-hidden="true">
-      <svg viewBox={viewBox} fill="none" xmlns="http://www.w3.org/2000/svg">
-        {/* Dashed route through the three platforms */}
+    <div className="lp-story__art lp-story__art--diagonal" aria-hidden="true">
+      <svg viewBox="0 0 640 632" fill="none" xmlns="http://www.w3.org/2000/svg">
         <path
           d={`M ${centers[0].x} ${centers[0].y} L ${centers[1].x} ${centers[1].y} L ${centers[2].x} ${centers[2].y}`}
           stroke="currentColor"
-          strokeWidth={0.75}
-          strokeDasharray="2 7"
-          opacity={0.2}
+          strokeWidth={1.1}
+          strokeDasharray="3 6"
+          opacity={0.34}
           vectorEffect="non-scaling-stroke"
         />
-        {/* Platform frames */}
-        {frames.map((f, i) => (
-          <rect
-            key={i}
-            className="lp-story__frame"
-            data-frame={i + 1}
-            x={f.x}
-            y={f.y}
-            width={SIZE}
-            height={SIZE}
-            rx={2}
-            stroke="currentColor"
-            strokeWidth={0.75}
-            opacity={0.28}
-            vectorEffect="non-scaling-stroke"
-          />
+        {FRAMES.map((f, i) => (
+          <g key={f.code} className="lp-story__frame" data-frame={i + 1}>
+            <rect
+              x={f.x}
+              y={f.y}
+              width={SIZE}
+              height={SIZE}
+              rx={12}
+              fill="var(--lp-panel)"
+              stroke="currentColor"
+              strokeWidth={1}
+              strokeOpacity={0.18}
+              vectorEffect="non-scaling-stroke"
+            />
+            <line
+              x1={f.x}
+              y1={f.y + 32}
+              x2={f.x + SIZE}
+              y2={f.y + 32}
+              stroke="currentColor"
+              strokeWidth={0.85}
+              opacity={0.16}
+              vectorEffect="non-scaling-stroke"
+            />
+            <circle cx={f.x + 15} cy={f.y + 16} r={3} fill={f.dot} />
+            <text
+              x={f.x + 25}
+              y={f.y + 20}
+              fill="currentColor"
+              fontSize={10.5}
+              fontFamily="var(--lp-font-mono)"
+              fontWeight={500}
+              letterSpacing="0.04em"
+            >
+              {f.code}
+            </text>
+            <FrameInterior index={i} x={f.x} y={f.y} />
+          </g>
         ))}
-        {/* Token positions are driven by data-step on the section (CSS). */}
         <RecordToken />
       </svg>
     </div>
@@ -143,9 +304,6 @@ export default function MayaWalkthrough() {
   const stepRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   useEffect(() => {
-    // A narrow horizontal band around 40-45% of the viewport: only the
-    // step crossing it intersects, so tall viewports that show several
-    // steps at once can't skip the choreography straight to step 3.
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
@@ -163,19 +321,46 @@ export default function MayaWalkthrough() {
   }, []);
 
   return (
-    <section className="lp-section lp-story" data-step={step} aria-labelledby="lp-story-title">
-      <div className="lp-section__inner lp-story__grid">
-        <div className="lp-story__sticky">
-          <StoryArt variant="diagonal" />
+    <section
+      className="lp-frame lp-block lp-story"
+      data-step={step}
+      aria-labelledby="lp-story-title"
+    >
+      <div className="lp-story__grid">
+        <div className="lp-panel lp-panel--tone lp-panel-pad lp-story__visual-panel">
+          <div className="lp-story__sticky">
+            <DesktopStoryArt />
+          </div>
         </div>
-        <div className="lp-story__steps">
+
+        <div className="lp-panel lp-panel-pad lp-story__steps">
           <header>
-            <span className="lp-eyebrow">How it feels in practice</span>
-            <h2 id="lp-story-title" className="lp-h2">
-              Maya runs a watershed restoration project
+            <p className="lp-label lp-index">
+              <span className="lp-index__num">03</span>
+              <span>How it works</span>
+            </p>
+            <h2 id="lp-story-title" className="lp-title">
+              How your record grows over time
             </h2>
           </header>
-          <StoryArt variant="row" />
+
+          {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks flex pill layout in WebKit */}
+          <div className="lp-story__mobile-bar" role="group" aria-label="How your record grows">
+            {STEPS.map((s, i) => (
+              <button
+                key={s.num}
+                type="button"
+                aria-pressed={step === i + 1}
+                className="lp-story__mobile-pill"
+                data-active={step === i + 1}
+                onClick={() => setStep(i + 1)}
+              >
+                <span className={`lp-dot lp-dot--${s.accent}`} aria-hidden />
+                <span>{s.shortLabel}</span>
+              </button>
+            ))}
+          </div>
+
           {STEPS.map((s, i) => (
             <div
               key={s.num}
@@ -186,7 +371,16 @@ export default function MayaWalkthrough() {
               data-active={step === i + 1}
             >
               <span className="lp-item__num">{s.num}</span>
-              <h3 className="lp-item__title">{s.title}</h3>
+              <h3 className="lp-item__title">
+                <button
+                  type="button"
+                  className="lp-story__step-btn"
+                  aria-pressed={step === i + 1}
+                  onClick={() => setStep(i + 1)}
+                >
+                  {s.title}
+                </button>
+              </h3>
               <p className="lp-item__body">{s.body}</p>
             </div>
           ))}

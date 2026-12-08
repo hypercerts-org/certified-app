@@ -7,7 +7,11 @@
 // what it shows, so no third-party frame loads on our pages. Anything else is
 // left out. Links are http(s) only.
 
+import { blobCid, blobImageUrl } from "@/lib/blob-image";
 import { safeUrl } from "@/lib/safe-url";
+import { isDid } from "@/lib/validate";
+
+const MAX_LIST_DEPTH = 8;
 
 /** A run of text with one set of styles. */
 export type Span = {
@@ -19,15 +23,22 @@ export type Span = {
   href?: string;
 };
 
-export type ListItem = { spans: Span[]; children: ListItem[] };
+export type ListItem = { spans: Span[]; children: ListItem[]; orderedChildren?: ListItem[] };
 
 export type Block =
   | { kind: "paragraph"; spans: Span[] }
   | { kind: "heading"; level: 1 | 2 | 3; spans: Span[] }
   | { kind: "list"; items: ListItem[] }
+  | { kind: "orderedList"; start?: number; items: ListItem[] }
   | { kind: "quote"; spans: Span[] }
   | { kind: "rule" }
-  | { kind: "embed"; href: string };
+  | {
+      kind: "image";
+      src: string;
+      alt?: string;
+      aspectRatio?: { width: number; height: number };
+    }
+  | { kind: "embed"; href: string; aspectRatio?: { width: number; height: number } };
 
 export type RichText = Block[];
 
@@ -97,16 +108,40 @@ function textSpans(block: Record<string, unknown> | null): Span[] {
   return spansOf(asText(block?.plaintext) ?? "", block?.facets);
 }
 
-function listItems(children: unknown): ListItem[] {
+function listItems(children: unknown, ordered: boolean, depth = 0): ListItem[] {
+  if (depth >= MAX_LIST_DEPTH) return [];
   return (Array.isArray(children) ? children : []).flatMap((entry) => {
     const item = asObject(entry);
     const spans = textSpans(asObject(item?.content));
-    const nested = listItems(item?.children);
-    return spans.length > 0 || nested.length > 0 ? [{ spans, children: nested }] : [];
+    const sameKind = listItems(item?.children, ordered, depth + 1);
+    const nestedBullet = ordered
+      ? listItems(asObject(item?.unorderedListChildren)?.children, false, depth + 1)
+      : sameKind;
+    const nestedOrdered = ordered
+      ? sameKind
+      : listItems(asObject(item?.orderedListChildren)?.children, true, depth + 1);
+    return spans.length > 0 || nestedBullet.length > 0 || nestedOrdered.length > 0
+      ? [
+          {
+            spans,
+            children: nestedBullet,
+            ...(nestedOrdered.length > 0 ? { orderedChildren: nestedOrdered } : {}),
+          },
+        ]
+      : [];
   });
 }
 
-function blockOf(value: unknown): Block | null {
+function aspectRatioOf(value: unknown): { width: number; height: number } | undefined {
+  const obj = asObject(value);
+  const width = Number(obj?.width);
+  const height = Number(obj?.height);
+  return Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0
+    ? { width: Math.floor(width), height: Math.floor(height) }
+    : undefined;
+}
+
+function blockOf(value: unknown, ownerDid?: string): Block | null {
   const block = asObject(value);
   switch (asText(block?.$type)) {
     case "pub.leaflet.blocks.text": {
@@ -125,14 +160,40 @@ function blockOf(value: unknown): Block | null {
       return spans.length > 0 ? { kind: "quote", spans } : null;
     }
     case "pub.leaflet.blocks.unorderedList": {
-      const items = listItems(block?.children);
+      const items = listItems(block?.children, false);
       return items.length > 0 ? { kind: "list", items } : null;
+    }
+    case "pub.leaflet.blocks.orderedList": {
+      const items = listItems(block?.children, true);
+      const start = Number(block?.startIndex);
+      return items.length > 0
+        ? {
+            kind: "orderedList",
+            ...(Number.isInteger(start) && start > 1 ? { start } : {}),
+            items,
+          }
+        : null;
     }
     case "pub.leaflet.blocks.horizontalRule":
       return { kind: "rule" };
+    case "pub.leaflet.blocks.image": {
+      if (!ownerDid || !isDid(ownerDid)) return null;
+      const cid = blobCid(block?.image);
+      if (!cid) return null;
+      const alt = asText(block?.alt)?.trim();
+      const aspectRatio = aspectRatioOf(block?.aspectRatio);
+      return {
+        kind: "image",
+        src: blobImageUrl(ownerDid, cid, "card"),
+        ...(alt ? { alt } : {}),
+        ...(aspectRatio ? { aspectRatio } : {}),
+      };
+    }
     case "pub.leaflet.blocks.iframe": {
       const href = safeUrl(block?.url);
-      return href ? { kind: "embed", href } : null;
+      if (!href) return null;
+      const aspectRatio = aspectRatioOf(block?.aspectRatio);
+      return { kind: "embed", href, ...(aspectRatio ? { aspectRatio } : {}) };
     }
     default:
       return null;
@@ -149,7 +210,7 @@ function paragraphsOf(text: string): RichText {
 }
 
 /** A record's long text as the model, or null when it has none. */
-export function richTextOf(value: unknown): RichText | null {
+export function richTextOf(value: unknown, ownerDid?: string): RichText | null {
   const direct = asText(value);
   const record = asObject(value);
   let blocks: RichText = [];
@@ -158,7 +219,7 @@ export function richTextOf(value: unknown): RichText | null {
     blocks = paragraphsOf(asText(record.value) ?? "");
   } else if (Array.isArray(record?.blocks)) {
     blocks = record.blocks.flatMap((entry) => {
-      const block = blockOf(asObject(entry)?.block);
+      const block = blockOf(asObject(entry)?.block, ownerDid);
       return block ? [block] : [];
     });
   }
@@ -174,18 +235,57 @@ function wordsOf(text: string): string {
 }
 
 /** The model's plain text. */
-export function plainTextOf(text: RichText): string {
+function plainTextOf(text: RichText): string {
   const items = (list: ListItem[]): string[] =>
-    list.flatMap((item) => [item.spans.map((span) => span.text).join(""), ...items(item.children)]);
+    list.flatMap((item) => [
+      item.spans.map((span) => span.text).join(""),
+      ...items(item.children),
+      ...items(item.orderedChildren ?? []),
+    ]);
   return text
     .flatMap((block) =>
       "spans" in block
         ? [block.spans.map((span) => span.text).join("")]
-        : block.kind === "list"
+        : block.kind === "list" || block.kind === "orderedList"
           ? items(block.items)
           : [],
     )
     .join(" ");
+}
+
+/** Multi-paragraph plain text for editing a rich-text document in a textarea. */
+export function editableTextOf(text: RichText): string {
+  const formatList = (list: ListItem[], ordered = false, depth = 0): string[] =>
+    list.flatMap((item, index) => {
+      const line = item.spans
+        .map((span) => span.text)
+        .join("")
+        .trim();
+      const indent = "  ".repeat(depth);
+      const bullet = ordered ? `${index + 1}.` : "-";
+      return [
+        ...(line ? [`${indent}${bullet} ${line}`] : []),
+        ...formatList(item.children, false, depth + 1),
+        ...formatList(item.orderedChildren ?? [], true, depth + 1),
+      ];
+    });
+  return text
+    .flatMap((block) => {
+      if ("spans" in block) {
+        const line = block.spans
+          .map((span) => span.text)
+          .join("")
+          .trim();
+        return line ? [line] : [];
+      }
+      if (block.kind === "list" || block.kind === "orderedList") {
+        const lines = formatList(block.items, block.kind === "orderedList");
+        return lines.length > 0 ? [lines.join("\n")] : [];
+      }
+      if (block.kind === "embed") return [block.href];
+      return [];
+    })
+    .join("\n\n");
 }
 
 /**

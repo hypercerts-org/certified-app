@@ -1,20 +1,12 @@
 "use client";
 
-// Explore's controls, as on staging: the tabs (All, Activities, Projects,
-// Accounts), then a toolbar with the search, list or gallery, and the sort;
+// Explore's controls, as on staging: the tabs (All, Projects, Accounts),
+// then a toolbar with the search, list or gallery, and the sort;
 // on Accounts, All, People or Organizations. All of it lives in the address
 // (see lib/explore-state).
 
-import {
-  Button,
-  LoadingSpinner,
-  Menu,
-  MenuContent,
-  MenuItem,
-  MenuTrigger,
-  SearchInput,
-} from "@hypercerts-org/ui-react";
-import { ArrowDownUp, Check, LayoutGrid, List } from "lucide-react";
+import { LoadingSpinner, SearchInput, SegmentedControl } from "@hypercerts-org/ui-react";
+import { LayoutGrid, List } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTransition } from "react";
@@ -30,7 +22,6 @@ import {
 
 const TABS: { kind: ExploreKind | "all"; label: string }[] = [
   { kind: "all", label: "All" },
-  { kind: "activities", label: "Activities" },
   { kind: "projects", label: "Projects" },
   { kind: "accounts", label: "Accounts" },
 ];
@@ -39,7 +30,7 @@ function useExploreState(): ExploreState {
   return exploreFrom(Object.fromEntries(useSearchParams()));
 }
 
-/** The tabs, each keeping the search: a search on All carries over to Activities. */
+/** The tabs, each keeping the search: a search on All carries over to Projects. */
 export function ExploreTabs() {
   const pathname = usePathname();
   const { query } = useExploreState();
@@ -69,15 +60,9 @@ export function ExploreTabsSkeleton() {
 
 const PLACEHOLDER: Record<ExploreKind | "all", string> = {
   all: "Search all of Explore",
-  activities: "Search activities",
   projects: "Search projects",
   accounts: "Search accounts",
 };
-
-const SORTS = [
-  { value: "newest", label: "Newest first" },
-  { value: "oldest", label: "Oldest first" },
-] as const;
 
 const ACCOUNT_TYPES = [
   { value: "all", label: "All" },
@@ -114,55 +99,32 @@ export function ExploreToolbar({ kind }: { kind: ExploreKind | "all" }) {
         {pending && <LoadingSpinner size={16} label="Updating results" />}
         {kind !== "all" && (
           <div className="explore-actions">
-            <div className="explore-views">
-              <Button
-                variant="secondary"
-                size="icon"
-                aria-label="List view"
-                pressed={state.view === "list"}
-                onClick={() => setView("list")}
-              >
-                <List size={16} aria-hidden />
-              </Button>
-              <Button
-                variant="secondary"
-                size="icon"
-                aria-label="Gallery view"
-                pressed={state.view === "gallery"}
-                onClick={() => setView("gallery")}
-              >
-                <LayoutGrid size={16} aria-hidden />
-              </Button>
-            </div>
-            <Menu>
-              <MenuTrigger asChild>
-                <Button variant="secondary" size="icon" aria-label="Sort">
-                  <ArrowDownUp size={16} aria-hidden />
-                </Button>
-              </MenuTrigger>
-              <MenuContent label="Sort" align="end">
-                {SORTS.map((sort) => (
-                  <MenuItem
-                    key={sort.value}
-                    role="menuitemradio"
-                    aria-checked={state.sort === sort.value}
-                    onClick={() => go({ sort: sort.value })}
-                  >
-                    <Check
-                      size={16}
-                      aria-hidden
-                      className="explore-check"
-                      data-on={state.sort === sort.value || undefined}
-                    />
-                    {sort.label}
-                  </MenuItem>
-                ))}
-                <MenuItem disabled={state.sort === "newest"} onClick={() => go({ sort: "newest" })}>
-                  <Check size={16} aria-hidden className="explore-check" />
-                  Reset to default
-                </MenuItem>
-              </MenuContent>
-            </Menu>
+            <SegmentedControl
+              label="View"
+              className="work-view-switch"
+              value={state.view}
+              onChange={(next) => setView(next as ExploreState["view"])}
+              options={[
+                {
+                  value: "gallery",
+                  label: (
+                    <>
+                      <LayoutGrid size={15} aria-hidden />
+                      Gallery
+                    </>
+                  ),
+                },
+                {
+                  value: "list",
+                  label: (
+                    <>
+                      <List size={15} aria-hidden />
+                      List
+                    </>
+                  ),
+                },
+              ]}
+            />
           </div>
         )}
       </div>

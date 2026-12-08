@@ -1,6 +1,7 @@
 "use client";
 
-// The activity form, for a new activity or (`editing`) an existing one. Each
+// The form for editing an existing activity. (Activities are created only as
+// a new project's default one, by the SDK; there is no form for a new one.) Each
 // field is validated with its own schema from the lexicon, the one the SDK
 // checks the record with, and the limits it shows come from there too; the
 // few rules the lexicon doesn't have are shared with the server
@@ -23,7 +24,6 @@ import { TITLE_MIN, titleProblem } from "@/lib/form-rules";
 import {
   type ActivityDraft,
   type ContributorDraft,
-  publishActivity,
   updateActivity,
 } from "@/lib/hypercerts/activity-actions";
 import type { SavedPlace } from "@/lib/hypercerts/queries";
@@ -32,18 +32,6 @@ import { imageProblem } from "@/lib/image-choice";
 import { locationProblem } from "@/lib/location-choice";
 
 const summaryLimit = activityFieldLimits.shortDescription.maxGraphemes;
-
-const EMPTY: ActivityDraft = {
-  title: "",
-  shortDescription: "",
-  description: "",
-  startDate: "",
-  endDate: "",
-  workScope: "",
-  contributors: [],
-  image: null,
-  location: null,
-};
 
 /** An existing activity to edit: its record, the version read, and its values. */
 export type ActivityEditing = {
@@ -63,18 +51,18 @@ const LABELS: Record<string, string> = {
   description: "Description",
   image: "Image",
   endDate: "Time period",
-  workScope: "Work scope",
+  workScope: "Work areas",
   location: "Location",
 };
 const labelOf = (name: string) =>
   LABELS[name] ?? (name.startsWith("contributors") ? "Contributors" : name);
 
 /**
- * A new activity for account `repo` (the workspace's): the user's own, or an
- * organization's; or, with `editing`, one of its activities. `self` is how
- * "Add …" names that account among the contributors (its handle, else its
- * DID), `selfName` how the button says it for an organization (null: the
- * user's own, "Add yourself"); `cancelHref` where Cancel leads.
+ * One of account `repo`'s activities (the workspace's: the user's own, or an
+ * organization's), to edit. `self` is how "Add …" names that account among the
+ * contributors (its handle, else its DID), `selfName` how the button says it
+ * for an organization (null: the user's own, "Add yourself"); `cancelHref`
+ * where Cancel leads.
  */
 export function ActivityForm({
   repo,
@@ -90,23 +78,19 @@ export function ActivityForm({
   /** The account's published places, to pick again. */
   places: SavedPlace[];
   cancelHref: string;
-  editing?: ActivityEditing;
+  editing: ActivityEditing;
 }) {
-  const kept = editing?.kept;
-  const rkey = editing?.uri.split("/")[4] ?? "";
+  const { kept } = editing;
+  const rkey = editing.uri.split("/")[4] ?? "";
   const { form, formProps, failure } = useRecordForm({
-    defaultValues: editing?.initial ?? EMPTY,
+    defaultValues: editing.initial,
     publish: (values) =>
-      editing
-        ? updateActivity(repo, rkey, editing.cid, values, {
-            description: editing.kept.description,
-            workScope: editing.kept.workScope,
-          })
-        : publishActivity(repo, values),
+      updateActivity(repo, rkey, editing.cid, values, {
+        description: kept.description,
+        workScope: kept.workScope,
+      }),
     labelOf,
-    lost: editing
-      ? "We couldn't confirm whether your changes were saved. Reload the activity before trying again."
-      : "We couldn't confirm whether the activity was published. Check your workspace before trying again.",
+    lost: "We couldn't confirm whether your changes were saved. Reload the activity before trying again.",
   });
 
   return (
@@ -120,7 +104,10 @@ export function ActivityForm({
               validators={{ onDynamic: ({ value }) => titleProblem(value, checkField.title) }}
             >
               {(field) => (
-                <field.TextField label="Title" description={`At least ${TITLE_MIN} characters.`} />
+                <field.TextField
+                  label="Title (required)"
+                  description={`At least ${TITLE_MIN} characters.`}
+                />
               )}
             </form.AppField>
 
@@ -135,7 +122,7 @@ export function ActivityForm({
             >
               {(field) => (
                 <field.TextField
-                  label="Short description"
+                  label="Short description (required)"
                   description="What was done, in two or three sentences."
                   rows={3}
                   limit={summaryLimit}
@@ -143,7 +130,7 @@ export function ActivityForm({
               )}
             </form.AppField>
 
-            {kept?.description ? (
+            {kept.description ? (
               <KeptField label="Description">
                 Written in another app's format, so it can't be changed here. It stays as it is.
               </KeptField>
@@ -156,7 +143,7 @@ export function ActivityForm({
               >
                 {(field) => (
                   <field.TextField
-                    label="Description (optional)"
+                    label="Description"
                     description="The full story: goals, how it went, what came of it."
                     rows={10}
                   />
@@ -172,8 +159,9 @@ export function ActivityForm({
                       Contributors
                     </Heading>
                     <Text tone="muted">
-                      Who did the work: an account by its handle (such as alice.bsky.social), or
-                      anyone by name. Role and share are optional.
+                      Who did the work: an account by its username (such as alice.bsky.social), or
+                      anyone by name. Role and share (optional relative weight, e.g. 1 or 0.5) are
+                      optional.
                     </Text>
                   </div>
                   {list.state.value.length > 0 && (
@@ -204,7 +192,7 @@ export function ActivityForm({
                                       value={field.state.value}
                                       onChange={(next) => field.handleChange(next)}
                                       onBlur={field.handleBlur}
-                                      placeholder="@handle or full name"
+                                      placeholder="@username or full name"
                                     />
                                   )}
                                 </Field>
@@ -232,6 +220,7 @@ export function ActivityForm({
                             {(field) => (
                               <field.TextField
                                 label="Share"
+                                placeholder="e.g. 1"
                                 inputMode="decimal"
                                 className="contributor-share"
                               />
@@ -252,7 +241,7 @@ export function ActivityForm({
                       ))}
                     </ul>
                   )}
-                  {kept && kept.contributors > 0 && (
+                  {kept.contributors > 0 && (
                     <Text size="body-sm" tone="muted">
                       {kept.contributors === 1
                         ? "One more contributor is linked as a record of its own, and stays as it is."
@@ -289,7 +278,7 @@ export function ActivityForm({
               name="image"
               validators={{ onDynamic: ({ value }) => imageProblem(value, imageLimits) }}
             >
-              {(field) => <field.ImageField label="Image (optional)" limits={imageLimits} />}
+              {(field) => <field.ImageField label="Image" limits={imageLimits} />}
             </form.AppField>
 
             <form.AppField
@@ -298,13 +287,13 @@ export function ActivityForm({
             >
               {(field) => (
                 <LocationField
-                  label="Location (optional)"
+                  label="Location"
                   value={field.state.value}
                   onChange={(next) => field.handleChange(next)}
                   saved={places}
                   error={field.state.meta.errors.find(Boolean) as string | undefined}
                   note={
-                    kept && kept.locations > 0
+                    kept.locations > 0
                       ? `${kept.locations === 1 ? "One more location stays" : `${kept.locations} more locations stay`} as they are.`
                       : undefined
                   }
@@ -313,7 +302,7 @@ export function ActivityForm({
             </form.AppField>
 
             <fieldset className="record-form-period">
-              <legend className="record-form-legend">Time period (optional)</legend>
+              <legend className="record-form-legend">Time period</legend>
               <form.AppField name="startDate">
                 {(field) => <field.DateField label="Start" />}
               </form.AppField>
@@ -331,9 +320,9 @@ export function ActivityForm({
               </form.AppField>
             </fieldset>
 
-            {kept?.workScope ? (
-              <KeptField label="Work scope">
-                Written as an expression, so it can't be changed here. It stays as it is.
+            {kept.workScope ? (
+              <KeptField label="Work areas">
+                Written in another app's format, so it can't be changed here. It stays as it is.
               </KeptField>
             ) : (
               <form.AppField
@@ -344,8 +333,8 @@ export function ActivityForm({
               >
                 {(field) => (
                   <field.TextField
-                    label="Work scope (optional)"
-                    description="The kinds of work, such as reforestation or code review."
+                    label="Work areas"
+                    description="Topics or kinds of work, such as reforestation or code review."
                   />
                 )}
               </form.AppField>
@@ -353,12 +342,7 @@ export function ActivityForm({
           </aside>
         </div>
 
-        <form.PublishBar
-          label={editing ? "Save changes" : "Publish activity"}
-          cancelHref={cancelHref}
-          failure={failure}
-          editing={Boolean(editing)}
-        />
+        <form.PublishBar label="Save changes" cancelHref={cancelHref} failure={failure} editing />
       </form.AppForm>
     </form>
   );

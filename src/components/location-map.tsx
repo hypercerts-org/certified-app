@@ -17,8 +17,10 @@
 import { Skeleton } from "@hypercerts-org/ui-react";
 import type { Map as MapLibreMap, Marker } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
+import { MapAttribution } from "@/components/map-attribution";
+import { MapControls } from "@/components/map-controls";
+import { BASEMAP_STYLE, loadMapLibre } from "@/lib/maplibre";
 
-const STYLE = "https://tiles.openfreemap.org/styles/positron";
 /** A town and its surroundings, as on staging. */
 const ZOOM = 10;
 /** The picker with nothing chosen yet: the whole world. */
@@ -41,6 +43,7 @@ export function LocationMap({
   /** Makes the map a picker: told the point a click or a drag puts the pin at. */
   onPick?: (point: Point) => void;
 }) {
+  const stageRef = useRef<HTMLDivElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
   const marker = useRef<Marker | null>(null);
@@ -79,42 +82,23 @@ export function LocationMap({
     if (!visible) return;
     let cancelled = false;
     (async () => {
-      const [library] = await Promise.all([
-        import("maplibre-gl"),
-        // Load MapLibre's stylesheet only when a map actually mounts, keeping it
-        // out of the initial render-blocking CSS on every route.
-        import("maplibre-gl/dist/maplibre-gl.css"),
-      ]);
+      const library = await loadMapLibre();
       if (cancelled || !container.current) return;
-      // MapLibre 6 looks for its worker beside its own module, which the
-      // bundler moves: point it at the worker's place in the build.
-      library.setWorkerUrl(
-        new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString(),
-      );
       const start = first.current;
       const created = new library.Map({
         container: container.current,
-        style: STYLE,
+        style: BASEMAP_STYLE,
         center: start ? [start.lng, start.lat] : WORLD.center,
         zoom: start ? ZOOM : WORLD.zoom,
         cooperativeGestures: !picker,
         attributionControl: false,
       });
-      // The credit behind its "i" button: open, it would cover a small map.
-      created.addControl(new library.AttributionControl({ compact: true }), "bottom-right");
-      created.addControl(new library.NavigationControl({ showCompass: false }), "top-left");
-      if (!picker) created.addControl(new library.FullscreenControl(), "top-right");
       if (picker) {
         created.getCanvas().style.cursor = "crosshair";
         created.on("click", (event) => pick.current?.(event.lngLat));
       }
       created.once("load", () => {
         if (cancelled) return;
-        // MapLibre opens a compact credit at first; it stays one click away.
-        created
-          .getContainer()
-          .querySelector(".maplibregl-compact-show")
-          ?.classList.remove("maplibregl-compact-show");
         setState("ready");
       });
       map.current = created;
@@ -168,9 +152,15 @@ export function LocationMap({
 
   if (state === "failed") return null;
   return (
-    <div className={picker ? "location-map location-map-picker" : "location-map"}>
+    <div ref={stageRef} className={picker ? "location-map location-map-picker" : "location-map"}>
       <div ref={container} className="location-map-canvas" />
       {state === "loading" && <Skeleton variant="box" className="location-map-skeleton" />}
+      {state === "ready" && (
+        <>
+          <MapControls map={map} stage={stageRef} fullscreen={!picker} />
+          <MapAttribution />
+        </>
+      )}
     </div>
   );
 }

@@ -21,7 +21,6 @@ export {
   badgeAwardIndexed,
   badgeDefinitionIndexed,
   getAcceptedBadgeCount,
-  getAwardedBadgeCount,
   getAwardedBadges,
   getBadge,
   getBadgeHolderCount,
@@ -30,18 +29,16 @@ export {
   getIssuedBadgeCount,
   getIssuedBadges,
   getIssuerBadgesForSubject,
-  getProjectBadgeCount,
-  getProjectBadges,
   getRecordBadgeCount,
   getRecordBadges,
   getRejectedBadgeCount,
   getRejectedBadges,
   getUnclaimedBadgeCount,
+  getWorkspaceAwardedBadgeCount,
   getYourBadgeCount,
   getYourBadges,
   type IssuedBadge,
   listBadgeHolders,
-  type ProjectBadge,
 } from "./badges";
 export { getCommentCounts, listComments } from "./comments";
 export {
@@ -63,18 +60,24 @@ export {
   type ReceiptRow,
 } from "./funding";
 export {
+  type EndorsementListMembership,
   getIndexedList,
   getIndexedListsByType,
   getList,
   getListItems,
+  listEndorsementListsWithItems,
   listLists,
 } from "./lists";
 export { getPlace, listSavedPlaces, type SavedPlace } from "./locations";
+export {
+  getNetworkGraphData,
+  getNetworkGraphKindData,
+  type NetworkGraphKindSlice,
+} from "./network-graph";
 export { getProfileFeed } from "./profile-feed";
 export {
   type Endorsements,
   type FollowCounts,
-  getActorLikesForSubjects,
   getEndorsement,
   getEndorsements,
   getEndorsers,
@@ -82,18 +85,18 @@ export {
   getFollow,
   getFollowCounts,
   getGivenEndorsementCount,
-  getIndexedActorLike,
   getIndexedEndorsement,
   getIndexedEndorsements,
+  getIndexedActorReaction,
   getIndexedEntityFollow,
   getIndexedFollow,
-  getLikeCounts,
   getProjectFollowerCount,
   getProjectFollowers,
+  getReactions,
   listEndorsements,
   listFollows,
-  listLikes,
   listProjectsFollowed,
+  listReactors,
   type PeoplePage,
   type ProjectFollowRow,
 } from "./social";
@@ -106,12 +109,6 @@ export {
   type TimelineOn,
 } from "./timeline";
 export {
-  getWorkspaceTrail,
-  type TrailLink,
-  type WorkspaceTrailItem,
-  type WorkspaceTrailKind,
-} from "./workspace-trail";
-export {
   activityIndexed,
   type Count,
   getActivityContributors,
@@ -120,16 +117,27 @@ export {
   getIndexedProjectCid,
   getListCount,
   getNetworkCounts,
+  getProjectCount,
   getProjectPlace,
   getProjectRecord,
   getProjectsWith,
   getRecordCounts,
   getWork,
-  listActivitiesPage,
-  listOwnActivities,
+  getWorkspaceProjects,
+  listOwnProjects,
   listProjectActivitiesPage,
-  listProjectsPage,
+  type ProjectRole,
   projectIndexed,
   resolveRecordTitles,
   type Work,
+  type WorkOwner,
+  type WorkspaceProjectEntry,
 } from "./work";
+export {
+  getCombinedWorkspaceTrail,
+  getWorkspaceTrail,
+  type TrailLink,
+  type WorkspaceTrailItem,
+  type WorkspaceTrailKind,
+  type WorkspaceTrailScope,
+} from "./workspace-trail";

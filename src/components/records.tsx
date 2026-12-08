@@ -21,15 +21,15 @@ export function activityMeta(activity: ActivityCard): string {
   return joined(activity.period ?? activity.createdAt, activity.scope);
 }
 
-/** A project's meta line: how many activities it holds. */
-export function projectMeta(project: Pick<ProjectCard, "activityCount">): string {
-  return activityCount(project.activityCount);
+/** A project's meta line: its location and/or publish date. */
+export function projectMeta(project: Pick<ProjectCard, "location" | "createdAt">): string {
+  return joined(project.location, project.createdAt);
 }
 
 export const activityCount = (n: number) => (n === 1 ? "1 activity" : `${n} activities`);
 
 /** The record's picture, or its kind's icon. */
-export function RecordThumb({ kind, src }: { kind: Kind; src: string | null }) {
+function RecordThumb({ kind, src }: { kind: Kind; src: string | null }) {
   return (
     <span className="record-thumb">
       {src ? (
@@ -48,7 +48,7 @@ export function RecordThumb({ kind, src }: { kind: Kind; src: string | null }) {
  * The row itself. With `href`, the title is the link and its hit area covers
  * the row; links and buttons in `end` stay clickable on their own.
  */
-export function RecordRow({
+function RecordRow({
   kind,
   title,
   meta,
@@ -131,7 +131,7 @@ export function ProjectRow({
       kind="project"
       title={project.title}
       meta={projectMeta(project)}
-      imageUrl={project.imageUrl}
+      imageUrl={project.avatarUrl ?? project.imageUrl}
       href={href}
       start={start}
       end={end}

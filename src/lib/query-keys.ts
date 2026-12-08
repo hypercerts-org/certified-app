@@ -5,8 +5,14 @@
 
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
 import type { CommentItem } from "@/lib/comments";
-import type { ActorCard, Page } from "@/lib/hypercerts/views";
+import type {
+  NetworkGraphKindSlice,
+  WorkspaceTrailItem,
+  WorkspaceTrailScope,
+} from "@/lib/hypercerts/queries";
+import type { ActorCard, Page, PersonRow } from "@/lib/hypercerts/views";
 import type { Organization } from "@/lib/organizations";
+import type { ReactionKind, Reactions } from "@/lib/reactions";
 import type { SearchActorHit, SearchResults } from "@/lib/search";
 
 /** Error thrown by `fetchJson` with the HTTP status so retries can skip 4xx. */
@@ -29,12 +35,11 @@ export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> 
   return (await response.json()) as T;
 }
 
-export type LikeEntry = { count: number; likeUri: string | null };
-export type LikesBatchResponse = {
+export type ReactionsBatchResponse = {
   actor: string | null;
-  likes: Record<string, LikeEntry>;
+  reactions: Record<string, Reactions>;
 };
-export type LikesListPage = Page<ActorCard> & { total: number };
+type ActorListPage = Page<ActorCard> & { total?: number };
 export type CommentsBatchResponse = {
   actor: string | null;
   counts: Record<string, number>;
@@ -45,10 +50,13 @@ export type ActorPickerItem = SearchActorHit & { id: string };
 /** Canonical query keys for invalidation, cache updates, and deduplication. */
 export const queryKeys = {
   myOrganizations: ["me", "organizations"] as const,
-  likesAll: ["likes"] as const,
-  likesBatchAll: ["likes", "batch"] as const,
-  likesBatch: (subjects: readonly string[]) => ["likes", "batch", ...subjects] as const,
-  likesList: (subject: string) => ["likes", "list", subject] as const,
+  feedbackEmail: ["me", "feedback-email"] as const,
+  reactionsAll: ["reactions"] as const,
+  reactionsBatchAll: ["reactions", "batch"] as const,
+  reactionsBatch: (subjects: readonly string[]) => ["reactions", "batch", ...subjects] as const,
+  reactionsList: (subject: string, kind: ReactionKind) =>
+    ["reactions", "list", kind, subject] as const,
+  projectFollowersList: (entity: string) => ["project-followers", "list", entity] as const,
   commentsAll: ["comments"] as const,
   commentsBatch: (subjects: readonly string[]) => ["comments", "counts", ...subjects] as const,
   commentThread: (subject: string) => ["comments", "thread", subject] as const,
@@ -73,7 +81,38 @@ export const queryKeys = {
       includeUnrated,
       kindsParam,
     ] as const,
+  workspaceTrail: (did: string, scope: WorkspaceTrailScope) =>
+    ["workspace-trail", did, scope] as const,
+  networkGraphKind: (kind: "participation") => ["network-graph", kind] as const,
 };
+
+/** On-demand slice of optional `/graph` badge records (`participation`). */
+export function networkGraphKindQuery(kind: "participation", enabled: boolean) {
+  return queryOptions({
+    queryKey: queryKeys.networkGraphKind(kind),
+    queryFn: ({ signal }): Promise<NetworkGraphKindSlice> =>
+      fetchJson<NetworkGraphKindSlice>(`/api/network-graph?kind=${encodeURIComponent(kind)}`, {
+        signal,
+      }),
+    enabled,
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** One initial page of a workspace activity trail for a switched scope tab. */
+export function workspaceTrailQuery(did: string, scope: WorkspaceTrailScope) {
+  return queryOptions({
+    queryKey: queryKeys.workspaceTrail(did, scope),
+    queryFn: ({ signal }): Promise<Page<WorkspaceTrailItem>> => {
+      const params = new URLSearchParams({ did });
+      if (scope !== "all") params.set("scope", scope);
+      return fetchJson<Page<WorkspaceTrailItem>>(`/api/workspace-trail?${params.toString()}`, {
+        signal,
+      });
+    },
+    staleTime: 60_000,
+  });
+}
 
 /** The signed-in user's organizations, kept fresh for 5 minutes like the server cache. */
 export function myOrganizationsQuery() {
@@ -89,34 +128,47 @@ export function myOrganizationsQuery() {
   });
 }
 
-/** One batched `/api/likes` fetch for up to 50 sorted subject AT-URIs. */
-export function likesBatchQuery(subjects: readonly string[]) {
+/** Prefill email for the signed-in user's feedback form. */
+export function feedbackEmailQuery() {
   return queryOptions({
-    queryKey: queryKeys.likesBatch(subjects),
-    queryFn: async ({ signal }): Promise<LikesBatchResponse> => {
+    queryKey: queryKeys.feedbackEmail,
+    queryFn: async ({ signal }): Promise<string> => {
+      const data = await fetchJson<{ email?: string | null }>("/api/feedback", { signal });
+      return typeof data.email === "string" ? data.email.trim() : "";
+    },
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+}
+
+/** One batched `/api/reactions` fetch (likes and reposts) for up to 50 sorted subject AT-URIs. */
+export function reactionsBatchQuery(subjects: readonly string[]) {
+  return queryOptions({
+    queryKey: queryKeys.reactionsBatch(subjects),
+    queryFn: async ({ signal }): Promise<ReactionsBatchResponse> => {
       const params = new URLSearchParams();
       for (const uri of subjects) params.append("subjects", uri);
-      return fetchJson<LikesBatchResponse>(`/api/likes?${params.toString()}`, { signal });
+      return fetchJson<ReactionsBatchResponse>(`/api/reactions?${params.toString()}`, { signal });
     },
     staleTime: 60_000,
   });
 }
 
 /**
- * Pages of what route `path` lists for a single subject AT-URI (`?subject=`),
- * each from the previous page's cursor.
+ * Pages of what route `path` lists for the query `params` (a `subject` and
+ * the like), each from the previous page's cursor.
  */
-function subjectPagesQuery<TPage extends { cursor: string | null }>(
+function cursorPagesQuery<TPage extends { cursor: string | null }>(
   queryKey: readonly unknown[],
   path: string,
-  subject: string,
+  params: Record<string, string>,
 ) {
   return infiniteQueryOptions<TPage, Error>({
     queryKey,
     queryFn: ({ pageParam, signal }) => {
-      const params = new URLSearchParams({ subject });
-      if (typeof pageParam === "string" && pageParam) params.set("cursor", pageParam);
-      return fetchJson<TPage>(`${path}?${params.toString()}`, { signal });
+      const query = new URLSearchParams(params);
+      if (typeof pageParam === "string" && pageParam) query.set("cursor", pageParam);
+      return fetchJson<TPage>(`${path}?${query.toString()}`, { signal });
     },
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.cursor ?? undefined,
@@ -124,9 +176,30 @@ function subjectPagesQuery<TPage extends { cursor: string | null }>(
   });
 }
 
-/** Paginated list of actors who liked a single subject AT-URI via `/api/likes?subject=`. */
-export function likesListQuery(subject: string) {
-  return subjectPagesQuery<LikesListPage>(queryKeys.likesList(subject), "/api/likes", subject);
+/** Pages of the accounts that liked or reposted `subject`, via `/api/reactions?subject=&kind=`. */
+export function reactorsListQuery(subject: string, kind: ReactionKind) {
+  return cursorPagesQuery<ActorListPage>(queryKeys.reactionsList(subject, kind), "/api/reactions", {
+    subject,
+    kind,
+  });
+}
+
+/** Paginated list of actors who follow a project AT-URI via `/api/follows?kind=project-followers`. */
+export function projectFollowersListQuery(entity: string) {
+  return infiniteQueryOptions<ActorListPage, Error>({
+    queryKey: queryKeys.projectFollowersList(entity),
+    queryFn: async ({ pageParam, signal }) => {
+      const params = new URLSearchParams({ kind: "project-followers", entity });
+      if (typeof pageParam === "string" && pageParam) params.set("cursor", pageParam);
+      const page = await fetchJson<Page<PersonRow>>(`/api/follows?${params.toString()}`, {
+        signal,
+      });
+      return { items: page.items.map((row) => row.actor), cursor: page.cursor };
+    },
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.cursor ?? undefined,
+    staleTime: 60_000,
+  });
 }
 
 /** Groups unseen subject AT-URIs into sorted immutable batches so prior pages stay cache hits. */
@@ -166,11 +239,9 @@ export function commentsBatchQuery(subjects: readonly string[]) {
 
 /** Paginated comment thread for a single subject AT-URI via `/api/comments`. */
 export function commentThreadQuery(subject: string) {
-  return subjectPagesQuery<Page<CommentItem>>(
-    queryKeys.commentThread(subject),
-    "/api/comments",
+  return cursorPagesQuery<Page<CommentItem>>(queryKeys.commentThread(subject), "/api/comments", {
     subject,
-  );
+  });
 }
 
 /** Sidebar global search results, keeping previous items visible while typing. */

@@ -29,7 +29,7 @@ function formatDate(iso: string): string {
 }
 
 const DESCRIPTION =
-  "For other apps that ask for your password, like the Bluesky app. Each app gets its own, which you can revoke at any time.";
+  "Passwords that let other apps sign in as you. Each is shown once, and you can revoke it any time.";
 
 const countLabel = (n: number) =>
   n === 0 ? "None yet" : n === 1 ? "1 app password" : `${n} app passwords`;
@@ -179,7 +179,7 @@ export function AppPasswordsRow() {
             </SettingsAction>
           ) : (
             <SettingsAction disabled={unlocked === null} onClick={manage}>
-              Manage
+              {unlocked ? "Manage" : "Unlock"}
             </SettingsAction>
           )
         }
@@ -189,7 +189,9 @@ export function AppPasswordsRow() {
             <Skeleton variant="line" />
           ) : (
             <Text size="body-sm" tone="muted">
-              {items ? countLabel(items.length) : "Confirm your password to see them."}
+              {items
+                ? countLabel(items.length)
+                : "App passwords are protected. Unlock with your account password to view, create or revoke them; they lock again after about 10 minutes."}
             </Text>
           )
         ) : (
@@ -292,8 +294,8 @@ export function AppPasswordsRow() {
         open={unlockOpen}
         onClose={() => setUnlockOpen(false)}
         state={unlock}
-        title="Confirm your password"
-        description="To see and change your app passwords, confirm your own Certified password first. It's used once and not stored."
+        title="Unlock app passwords"
+        description="Unlock with your account password to view, create or revoke them. They lock again after about 10 minutes."
       />
 
       <ConfirmDialog

@@ -15,6 +15,7 @@ import {
   Skeleton,
   Text,
   Textarea,
+  Tooltip,
 } from "@hypercerts-org/ui-react";
 import {
   type InfiniteData,
@@ -42,8 +43,8 @@ import { formatCount } from "@/lib/format";
 import * as commentActions from "@/lib/hypercerts/comment-actions";
 import type { Page } from "@/lib/hypercerts/views";
 import {
-  chunkNewSubjects,
   type CommentsBatchResponse,
+  chunkNewSubjects,
   commentsBatchQuery,
   commentThreadQuery,
   queryKeys,
@@ -169,16 +170,18 @@ export function PostCommentButton({ subject }: { subject: string }) {
   const label = open ? "Hide comments" : "Comments";
 
   return (
-    <button
-      type="button"
-      className="post-like-button"
-      aria-expanded={open}
-      aria-label={countText ? `${label} (${countText})` : label}
-      onClick={() => ctx?.toggle(subject)}
-    >
-      <MessageCircle size={15} strokeWidth={1.75} aria-hidden />
-      <span>{countText ?? "Comment"}</span>
-    </button>
+    <Tooltip content={label}>
+      <button
+        type="button"
+        className="post-like-button"
+        aria-expanded={open}
+        aria-label={countText ? `${label} (${countText})` : label}
+        onClick={() => ctx?.toggle(subject)}
+      >
+        <MessageCircle size={15} strokeWidth={1.75} aria-hidden />
+        {countText && <span>{countText}</span>}
+      </button>
+    </Tooltip>
   );
 }
 
@@ -489,6 +492,29 @@ export function RecordComments({ subject }: { subject: string }) {
     <CommentScope subjects={subjects}>
       <RecordCommentsCard subject={subject} />
     </CommentScope>
+  );
+}
+
+/** Skeleton matching RecordCommentsCard while a project or activity's comments load. */
+export function RecordCommentsSkeleton() {
+  return (
+    <Card variant="panel" className="record-comments-card">
+      <div className="record-comments-head">
+        <Heading level={2} size="heading">
+          Comments
+        </Heading>
+      </div>
+      <div className="comment-thread-skeleton" aria-hidden>
+        {skeletonSlots(3).map((slot) => (
+          <div key={slot} className="comment-skeleton-row">
+            <Skeleton variant="box" className="comment-skeleton-avatar" />
+            <div className="comment-skeleton-copy">
+              <Skeleton variant="text" lines={2} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </Card>
   );
 }
 

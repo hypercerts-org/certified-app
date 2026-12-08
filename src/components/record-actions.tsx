@@ -1,10 +1,13 @@
 // A published record's actions on its page: Like, Share, Add to list, Copy
 // Permanent ID for every visitor, plus Edit and Delete for whoever may change
 // it (the account itself, or an organization's admins and owners).
+import { unstable_rethrow } from "next/navigation";
 import { RecordMenu } from "@/components/record-menu";
 import { getActingAs } from "@/lib/acting-as";
-import { getActorLikesForSubjects, getLikeCounts } from "@/lib/hypercerts/queries";
+import { getReactions } from "@/lib/hypercerts/queries";
 import type { ListKind } from "@/lib/lists";
+import { logError } from "@/lib/log";
+import { NO_REACTIONS } from "@/lib/reactions";
 import { mayEditAccount, mayPublishForAccount } from "@/lib/memberships";
 import { workspaceHref } from "@/lib/routes";
 
@@ -17,7 +20,6 @@ const KINDS: Record<
     what: "project",
     listKind: "Projects",
     form: "edit-project",
-    consequence: "Its activities stay.",
   },
   "org.hypercerts.claim.activity": {
     what: "activity",
@@ -32,10 +34,12 @@ export function RecordActionsFallback({
   uri,
   path,
   title,
+  showRepost = true,
 }: {
   uri: string;
   path: string;
   title: string;
+  showRepost?: boolean;
 }) {
   const [, , did, nsid, rkey] = uri.split("/");
   const kind = KINDS[nsid];
@@ -48,6 +52,7 @@ export function RecordActionsFallback({
       listKind={kind.listKind}
       title={title}
       actor={undefined}
+      showRepost={showRepost}
       editHref={null}
       consequence={kind.consequence}
     />
@@ -58,24 +63,28 @@ export async function RecordActions({
   uri,
   path,
   title,
+  showRepost = true,
 }: {
   uri: string;
   path: string;
   title: string;
+  showRepost?: boolean;
 }) {
   const [, , did, nsid, rkey] = uri.split("/");
   const kind = KINDS[nsid];
   if (!kind || !did || !rkey) return null;
   const actorPromise = getActingAs();
-  const actorLikesPromise = actorPromise.then((a) =>
-    a ? getActorLikesForSubjects(a, [uri]) : ({} as Record<string, string | null>),
-  );
-  const [actor, canEdit, canPostUpdate, counts, actorLikes] = await Promise.all([
+  const [actor, canEdit, canPostUpdate, reactions] = await Promise.all([
     actorPromise,
     mayEditAccount(did),
     mayPublishForAccount(did),
-    getLikeCounts([uri]),
-    actorLikesPromise,
+    getReactions([uri], actorPromise)
+      .then((byUri) => byUri[uri] ?? NO_REACTIONS)
+      .catch((err) => {
+        unstable_rethrow(err);
+        logError("[record-actions] reactions failed", err, { uri });
+        return NO_REACTIONS;
+      }),
   ]);
   return (
     <RecordMenu
@@ -85,8 +94,8 @@ export async function RecordActions({
       listKind={kind.listKind}
       title={title}
       actor={actor}
-      likeCount={counts[uri] ?? 0}
-      likeUri={actorLikes[uri] ?? null}
+      reactions={reactions}
+      showRepost={showRepost}
       editHref={canEdit ? `${workspaceHref(did)}/projects/${kind.form}/${rkey}` : null}
       postUpdateRepo={canPostUpdate ? did : null}
       consequence={kind.consequence}

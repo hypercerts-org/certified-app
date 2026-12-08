@@ -8,6 +8,7 @@ import { useCallback } from "react";
 import { Empty } from "@/components/empty";
 import { ListItemRows } from "@/components/list-items";
 import { LoadMoreFooter } from "@/components/load-more-footer";
+import { didOf } from "@/lib/at-uri";
 import type { ListItem, Page } from "@/lib/hypercerts/views";
 import { useCursorPages } from "@/lib/use-cursor-pages";
 
@@ -24,7 +25,7 @@ export function ListItemList({ list, initial }: { list: string; initial: Page<Li
   }
   return (
     <div className="stack">
-      <ListItemRows items={items} />
+      <ListItemRows items={items} ownerDid={didOf(list)} />
       <LoadMoreFooter error={error} hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
     </div>
   );

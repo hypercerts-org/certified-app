@@ -30,10 +30,16 @@ export function normalizeHandle(value: string): string {
   return value.trim().replace(/^@/, "").toLowerCase();
 }
 
-/** Syntactically valid single DNS label for a PDS subdomain handle prefix. */
-export function isHandleLabel(value: string): boolean {
+/** Certified / ATProto PDS subdomain handle prefix bounds (enforced by `@atproto/pds`). */
+export const PDS_HANDLE_MIN = 3;
+export const PDS_HANDLE_MAX = 18;
+
+/** Syntactically valid PDS subdomain handle prefix (3–18 chars, lowercase alphanumeric/hyphen). */
+export function isPdsHandleLabel(value: string): boolean {
   return (
-    value.length > 0 && value.length <= 63 && /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i.test(value)
+    value.length >= PDS_HANDLE_MIN &&
+    value.length <= PDS_HANDLE_MAX &&
+    /^[a-z0-9][a-z0-9-]{1,16}[a-z0-9]$/i.test(value)
   );
 }
 

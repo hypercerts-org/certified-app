@@ -11,9 +11,7 @@ async function Activities({
   await connection(); // per visit: not in the cached page
   const { project, uri } = await projectFrom(params);
   const page = await listProjectActivitiesPage({ project: uri });
-  return (
-    <ActivityList initial={page} source={{ kind: "project", uri }} ownerDid={project.authorDid} />
-  );
+  return <ActivityList initial={page} projectUri={uri} ownerDid={project.authorDid} />;
 }
 
 /** A project's activities, newest first, as posts: a tab of its own. */

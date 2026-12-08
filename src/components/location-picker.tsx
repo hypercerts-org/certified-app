@@ -98,7 +98,7 @@ export function LocationField({
   );
 }
 
-function LocationPicker({
+export function LocationPicker({
   saved,
   initial,
   onClose,
@@ -156,6 +156,7 @@ function LocationPicker({
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
+          event.stopPropagation();
           if (ready) use();
         }}
       >

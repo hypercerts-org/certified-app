@@ -7,16 +7,13 @@ import { usePathname } from "next/navigation";
 import { createContext, type ReactNode, use, useMemo, useState } from "react";
 import { LinkPending } from "@/components/link-pending";
 import { PageTitle } from "@/components/page-title";
-import { WORKSPACE_SECTIONS } from "@/components/workspace-sections";
+import { isWorkspaceNavItemActive, workspaceNavItems } from "@/components/workspace-sections";
 import { safeDecodePathname } from "@/lib/validate";
 
 // The workspace's sections below 64rem, where the app sidebar (which lists
 // them from 64rem) gives way to the top bar and, on phones, the tab bar. The
-// section's title is the switcher: "Endorsements ⌄" opens a sheet with every
-// section, the open one checked. One row of controls, nothing scrolling
-// sideways, every section two taps away, like the account menu's sheet.
-// Help and Settings aren't repeated here: Settings is in the account menu,
-// the documentation in the footer.
+// section's title is the switcher: "Projects ⌄" opens a sheet with every
+// workspace section, the open one checked.
 
 const SwitcherContext = createContext<{
   open: boolean;
@@ -65,56 +62,45 @@ export function WorkspaceTitle({ children }: { children: ReactNode }) {
   );
 }
 
-/** `overview` is the workspace's own address. */
-export function WorkspaceNav({
-  overview,
-  badgesBadge,
-}: {
-  overview: string;
-  badgesBadge?: ReactNode;
-}) {
+/** Workspace navigation sheet for `did` (`isGroup` adds Members and points Settings at the group). */
+export function WorkspaceNav({ did, isGroup = false }: { did?: string; isGroup?: boolean }) {
   return (
-    <WorkspaceNavView
-      overview={overview}
-      pathname={safeDecodePathname(usePathname())}
-      badgesBadge={badgesBadge}
-    />
+    <WorkspaceNavView did={did} isGroup={isGroup} pathname={safeDecodePathname(usePathname())} />
   );
 }
 
 /** The sections' sheet for a known path; with no path (before the URL is read), nothing is checked. */
 export function WorkspaceNavView({
-  overview,
+  did,
+  isGroup = false,
   pathname,
-  badgesBadge,
 }: {
-  overview: string;
+  did?: string;
+  isGroup?: boolean;
   pathname?: string;
-  badgesBadge?: ReactNode;
 }) {
   const switcher = use(SwitcherContext);
   if (!switcher) return null;
   const close = () => switcher.setOpen(false);
+  const items = workspaceNavItems({ did, isGroup });
   return (
     <BottomSheet open={switcher.open} onClose={close} title="Workspace">
       <nav aria-label="Workspace">
         <ul className="menu-list">
-          {WORKSPACE_SECTIONS.map(({ label, icon: Icon, path }) => {
-            const current =
-              pathname === `${overview}${path}` ||
-              (path !== "" && pathname?.startsWith(`${overview}${path}/`));
+          {items.map((item) => {
+            const Icon = item.icon;
+            const current = Boolean(pathname && isWorkspaceNavItemActive(item, pathname));
             return (
-              <li key={label}>
+              <li key={item.label}>
                 <Link
                   prefetch
-                  href={`${overview}${path}`}
+                  href={item.href}
                   className="menu-row"
                   aria-current={current ? "page" : undefined}
                   onClick={close}
                 >
                   <Icon size={20} strokeWidth={1.5} aria-hidden />
-                  <span className="menu-row-text">{label}</span>
-                  {path === "/badges" && badgesBadge}
+                  <span className="menu-row-text">{item.label}</span>
                   {current && <Check size={16} aria-hidden />}
                   <LinkPending />
                 </Link>

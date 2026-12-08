@@ -88,6 +88,12 @@ describe("GET /api/feed", () => {
       expect.objectContaining({
         viewerDid: orgDid,
         trustedEvaluators: [evalA],
+        kinds: [
+          "collection.create",
+          "project.created_with_cert",
+          "update.create",
+          "endorsement.award",
+        ],
         organizationQuality: expect.objectContaining({ includeUnrated: false }),
       }),
     );

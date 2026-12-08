@@ -1,6 +1,6 @@
 "use server";
 
-// Publishing, editing, and deleting activities (`org.hypercerts.claim.activity`),
+// Editing and deleting activities (`org.hypercerts.claim.activity`),
 // to the user's own repository or (through CGS) an organization's they belong to,
 // with the Hypercerts SDK. The form checks the same rules as it goes
 // (components/activity-form); they are checked again here, as the arguments come
@@ -9,7 +9,6 @@
 import { org } from "@hypercerts-org/lexicon";
 import {
   type ContributorInput,
-  createActivity,
   deleteActivity as sdkDeleteActivity,
   updateActivity as sdkUpdateActivity,
 } from "@hypercerts-org/sdk/activity";
@@ -29,13 +28,7 @@ import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import { activityIndexed, getIndexedActivityCid, getProjectsWith } from "@/lib/hypercerts/queries";
 import { keptContributors } from "@/lib/hypercerts/record-drafts";
 import { readRepositoryFor } from "@/lib/hypercerts/repo-reads";
-import {
-  editFailureReason,
-  isNotFound,
-  sdkContext,
-  writeFailure,
-  writeTo,
-} from "@/lib/hypercerts/sdk";
+import { editFailureReason, isNotFound, sdkContext, writeTo } from "@/lib/hypercerts/sdk";
 import { authorizeWrite } from "@/lib/hypercerts/write-access";
 import { recordMessages } from "@/lib/hypercerts/write-messages";
 import { getDid } from "@/lib/identity";
@@ -64,7 +57,7 @@ export type ActivityDraft = {
 };
 
 /** `fields`: messages for the fields at fault, by the form's field names. */
-export type PublishActivityResult =
+export type SaveActivityResult =
   | { ok: true; href: string; indexed: boolean }
   | { ok: false; message: string; fields?: Record<string, string> };
 
@@ -76,17 +69,7 @@ const activitySchema = org.hypercerts.claim.activity;
 const check = checkField;
 const image = imageLimits;
 
-const {
-  publish: MESSAGES,
-  edit: EDIT_MESSAGES,
-  delete: DELETE_MESSAGES,
-} = recordMessages("activity");
-
-const fail = (reason: keyof typeof MESSAGES, fields?: Record<string, string>) => ({
-  ok: false as const,
-  message: MESSAGES[reason],
-  fields,
-});
+const { edit: EDIT_MESSAGES, delete: DELETE_MESSAGES } = recordMessages("activity");
 
 /** What is wrong with the draft, by field, before anything is written. */
 function problems(
@@ -155,62 +138,6 @@ async function identityOf(text: string): Promise<string | null> {
   return text;
 }
 
-/**
- * Publishes `draft` as a new activity of account `repo`, waits for the index
- * to show it, and expires the pages it changes. Never retried automatically.
- */
-export async function publishActivity(
-  repo: string,
-  draft: ActivityDraft,
-): Promise<PublishActivityResult> {
-  if (!isText(repo) || !isDid(repo) || !wellFormed(draft)) return fail("invalid");
-  const fields = problems(repo, draft);
-  if (Object.keys(fields).length > 0) return fail("invalid", fields);
-  // The browser names the file's type; its bytes decide what is stored.
-  const image = draft.image instanceof Blob ? await sniffImage(draft.image) : undefined;
-  if (image === null) return fail("invalid", { image: "Use a JPEG, PNG or WebP image." });
-
-  try {
-    const access = await authorizeWrite(repo, "member");
-    if (!access.ok) return fail(access.reason);
-    const { session } = access;
-
-    const rows = await contributorRows(draft);
-    if (!rows.ok) return fail("invalid", rows.fields);
-    const contributors = rows.rows.map(contributorInput);
-
-    const created = await createActivity(
-      await sdkContext(session),
-      {
-        title: draft.title.trim(),
-        shortDescription: draft.shortDescription.trim(),
-        description: text(draft.description),
-        workScope: text(draft.workScope),
-        startDate: date(draft.startDate),
-        endDate: date(draft.endDate),
-        image,
-        contributors: contributors.length > 0 ? contributors : undefined,
-        locations: draft.location ? [locationRef(draft.location)] : undefined,
-      },
-      writeTo(session, repo),
-    );
-
-    // The account's activities, its profile feed, and Explore's lists.
-    const indexed = await waitAndExpire(
-      () => activityIndexed(created.uri),
-      [
-        tags.activities(repo),
-        tags.feed(repo),
-        tags.explore(),
-        ...(draft.location?.kind === "new" ? [tags.locations(repo)] : []),
-      ],
-    );
-    return { ok: true, href: activityHref(created.uri), indexed };
-  } catch (err) {
-    return fail(writeFailure(err, "publish activity"));
-  }
-}
-
 function nextDateValue(existing: unknown, day: string): string | null {
   if (!day) return null;
   // Preserve the original timestamp suffix if the calendar day didn't change.
@@ -230,7 +157,7 @@ export async function updateActivity(
   expectedCid: string,
   draft: ActivityDraft,
   kept: { description: boolean; workScope: boolean },
-): Promise<PublishActivityResult> {
+): Promise<SaveActivityResult> {
   if (
     !isText(repo) ||
     !isDid(repo) ||
@@ -379,8 +306,6 @@ export async function deleteActivity(repo: string, rkey: string): Promise<Delete
   }
 }
 
-const text = (value: string) => value.trim() || undefined;
-
 /** A contributor row as the SDK takes it: identity and role inline, and its share. */
 function contributorInput({ identity, role, share }: ContributorDraft): ContributorInput {
   return {
@@ -389,7 +314,6 @@ function contributorInput({ identity, role, share }: ContributorDraft): Contribu
     ...(share && { weight: share }),
   };
 }
-const date = (value: string) => (value ? `${value}T00:00:00Z` : undefined);
 
 /** The contributor rows as stored (DIDs resolved from handles), or the rows at fault. */
 async function contributorRows(draft: ActivityDraft) {

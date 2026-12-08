@@ -2,43 +2,56 @@
 // Endorsements: received (hidden ones included, tagged, with Hide/Show
 // actions), given (with Revoke), and the endorsement lists the account keeps.
 
-import { Badge, Button, IdentityRow, Text } from "@hypercerts-org/ui-react";
-import { ListChecks, ThumbsUp } from "lucide-react";
+import { Avatar, Badge, Button, Card, Text } from "@hypercerts-org/ui-react";
+import { ChevronRight, ListChecks, ThumbsUp } from "lucide-react";
 import type { ReactNode } from "react";
-import { identityOf } from "@/components/actor";
+import { ActorName, avatarOf } from "@/components/actor";
 import { Empty } from "@/components/empty";
 import {
+  EndorsementsHeaderAction,
   EndorsementVisibilityButton,
-  EndorseSomeoneDialog,
   GivenEndorsementRows,
   RevokeEndorsementButton,
 } from "@/components/endorsement-controls";
+import { IntentLink } from "@/components/intent-link";
 import { PeopleListSkeleton } from "@/components/people-list";
-import { ListGroups } from "@/components/profile-lists";
-import { endorsementLine, nameOf } from "@/lib/format";
+import { endorsementLine, formatCount, nameOf } from "@/lib/format";
 import type { PeoplePage } from "@/lib/hypercerts/queries";
 import type { ListCard, PersonRow } from "@/lib/hypercerts/views";
-import { actorHref } from "@/lib/routes";
+import { actorHref, workspaceHref } from "@/lib/routes";
 
-function Row({ row, action }: { row: PersonRow; action: ReactNode }) {
+function EndorsementTableRow({
+  row,
+  status,
+  action,
+}: {
+  row: PersonRow;
+  status?: ReactNode;
+  action: ReactNode;
+}) {
   const { actor } = row;
+  const secondary = endorsementLine(row);
   return (
-    <li className="people-row endorsement-row">
-      <IdentityRow
-        {...identityOf(actor)}
-        href={actorHref(actor)}
-        secondary={endorsementLine(row)}
-      />
-      <span className="endorsement-row-end">
-        {row.hidden && <Badge variant="tag">Hidden</Badge>}
-        {row.date && (
-          <Text as="span" size="body-sm" tone="muted" className="people-date">
-            {row.date}
-          </Text>
-        )}
-        {action}
-      </span>
-    </li>
+    <tr className="work-table-row">
+      <td className="work-table-cell-project">
+        <IntentLink href={actorHref(actor)} className="work-table-project-link">
+          <Avatar {...avatarOf(actor)} size="sm" />
+          <span className="explore-account-table-text">
+            <ActorName actor={actor} className="work-table-title" />
+            {secondary && (
+              <span className="explore-account-table-bio" dir="auto">
+                {secondary}
+              </span>
+            )}
+          </span>
+        </IntentLink>
+      </td>
+      {status !== undefined && <td>{status}</td>}
+      <td className="work-table-cell-period">
+        {row.date ?? <span className="work-table-empty">–</span>}
+      </td>
+      <td className="work-table-cell-action">{action}</td>
+    </tr>
   );
 }
 
@@ -76,28 +89,65 @@ export function ReceivedEndorsements({
   }
   return (
     <>
-      <ul className="people-list divided">
-        {page.rows.map((row) => (
-          <Row
-            key={row.uri}
-            row={row}
-            action={
-              <EndorsementVisibilityButton
-                repo={repo}
-                awardUri={row.uri}
-                renderedHidden={Boolean(row.hidden)}
-              />
-            }
-          />
-        ))}
-      </ul>
+      <Card variant="panel" className="work-table-card">
+        <div className="work-table-scroll">
+          <table className="work-table">
+            <thead>
+              <tr>
+                <th scope="col">
+                  <span className="work-table-heading">Account</span>
+                </th>
+                <th scope="col">
+                  <span className="work-table-heading">Status</span>
+                </th>
+                <th scope="col" className="work-table-col-period">
+                  <span className="work-table-heading work-table-heading-end">Date</span>
+                </th>
+                <th scope="col" className="work-table-col-action">
+                  <span className="work-table-heading work-table-heading-end">Action</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {page.rows.map((row) => (
+                <EndorsementTableRow
+                  key={row.uri}
+                  row={row}
+                  status={
+                    row.hidden ? (
+                      <Badge variant="tag">Hidden</Badge>
+                    ) : (
+                      <span className="work-table-status-muted">On profile</span>
+                    )
+                  }
+                  action={
+                    <EndorsementVisibilityButton
+                      repo={repo}
+                      awardUri={row.uri}
+                      renderedHidden={Boolean(row.hidden)}
+                    />
+                  }
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
       <More page={page} />
     </>
   );
 }
 
 /** Endorsements the account gave, each row going as soon as it is revoked. */
-export function GivenEndorsements({ repo, page }: { repo: string; page: PeoplePage }) {
+export function GivenEndorsements({
+  repo,
+  page,
+  listsByAward,
+}: {
+  repo: string;
+  page: PeoplePage;
+  listsByAward?: ReadonlyMap<string, ReadonlyArray<{ rkey: string; title: string }>>;
+}) {
   const empty = (
     <Empty
       icon={ThumbsUp}
@@ -106,42 +156,138 @@ export function GivenEndorsements({ repo, page }: { repo: string; page: PeoplePa
     />
   );
   if (page.rows.length === 0) return empty;
+  const listBase = `${workspaceHref(repo)}/lists`;
   return (
     <>
       <GivenEndorsementRows
         empty={empty}
-        rows={page.rows.map((row) => ({
-          uri: row.uri,
-          row: (
-            <Row
-              key={row.uri}
-              row={row}
-              action={
-                <RevokeEndorsementButton
-                  repo={repo}
-                  awardUri={row.uri}
-                  subjectDid={row.actor.did}
-                  subjectName={nameOf(row.actor)}
-                />
-              }
-            />
-          ),
-        }))}
+        rows={page.rows.map((row) => {
+          const lists = listsByAward?.get(row.uri) ?? [];
+          return {
+            uri: row.uri,
+            row: (
+              <EndorsementTableRow
+                key={row.uri}
+                row={row}
+                status={
+                  lists.length > 0 ? (
+                    <div className="work-table-lists">
+                      {lists.map((list) => (
+                        <IntentLink
+                          key={list.rkey}
+                          href={`${listBase}/${list.rkey}`}
+                          className="work-table-list-pill"
+                        >
+                          <span className="work-table-list-pill-label" dir="auto">
+                            {list.title}
+                          </span>
+                        </IntentLink>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="work-table-empty">–</span>
+                  )
+                }
+                action={
+                  <RevokeEndorsementButton
+                    repo={repo}
+                    awardUri={row.uri}
+                    subjectDid={row.actor.did}
+                    subjectName={nameOf(row.actor)}
+                  />
+                }
+              />
+            ),
+          };
+        })}
       />
       <More page={page} />
     </>
   );
 }
 
-/** The account's lists of endorsements, as rows, each leading to where it is managed. */
+/** Unified table of lists for Workspace → Recognition (Endorsement lists & Lists tabs). */
+export function WorkspaceListsTable({
+  lists,
+  base,
+  showType = false,
+}: {
+  lists: ListCard[];
+  base: string;
+  showType?: boolean;
+}) {
+  return (
+    <Card variant="panel" className="work-table-card">
+      <div className="work-table-scroll">
+        <table className="work-table">
+          <thead>
+            <tr>
+              <th scope="col">
+                <span className="work-table-heading">List</span>
+              </th>
+              {showType && (
+                <th scope="col">
+                  <span className="work-table-heading">Type</span>
+                </th>
+              )}
+              <th scope="col" className="work-table-col-period">
+                <span className="work-table-heading work-table-heading-end">Items</span>
+              </th>
+              <th scope="col" className="work-table-col-chevron">
+                <span className="visually-hidden">Open</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {lists.map((list) => (
+              <tr key={list.uri} className="work-table-row">
+                <td className="work-table-cell-project">
+                  <IntentLink href={`${base}/${list.rkey}`} className="work-table-list-link">
+                    <span className="work-table-title" dir="auto">
+                      {list.title}
+                    </span>
+                    {list.summary && (
+                      <span className="explore-account-table-bio" dir="auto">
+                        {list.summary}
+                      </span>
+                    )}
+                  </IntentLink>
+                </td>
+                {showType && (
+                  <td>
+                    <Badge variant="tag">{list.kind}</Badge>
+                  </td>
+                )}
+                <td className="work-table-cell-period">
+                  {list.itemCount === 1 ? "1 item" : `${formatCount(list.itemCount)} items`}
+                </td>
+                <td className="work-table-cell-chevron">
+                  <IntentLink
+                    href={`${base}/${list.rkey}`}
+                    aria-label={`Open ${list.title}`}
+                    tabIndex={-1}
+                  >
+                    <ChevronRight size={16} aria-hidden />
+                  </IntentLink>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
+/** The account's lists of endorsements, as a structured table leading to each list. */
 export function EndorsementLists({ lists, base }: { lists: ListCard[]; base: string }) {
   return lists.length > 0 ? (
-    <ListGroups lists={lists} base={base} />
+    <WorkspaceListsTable lists={lists} base={base} />
   ) : (
     <Empty
       icon={ListChecks}
       title="No endorsement lists yet"
-      description="A list gathers endorsements to show together, like a set of references. Make one under Lists."
+      description="A list gathers endorsements to show together, like a set of references."
     />
   );
 }
@@ -151,7 +297,7 @@ export function EndorsementRowsSkeleton() {
   return <PeopleListSkeleton rows={4} />;
 }
 
-/** "Endorse someone": opens a dialog to endorse an account from `repo`. */
-export function EndorseSomeone({ repo }: { repo: string }) {
-  return <EndorseSomeoneDialog repo={repo} />;
+/** Top-right action for Workspace → Endorsements (Endorse someone / Create endorsement list). */
+export function EndorsementsAction({ repo }: { repo: string }) {
+  return <EndorsementsHeaderAction repo={repo} />;
 }

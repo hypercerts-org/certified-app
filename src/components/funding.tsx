@@ -46,11 +46,19 @@ async function FundingStats({
           label={`${label} in ${total.currency}`}
         />
       ))}
-      <Stat value={count(summary.gifts)} label="Gifts" />
+      <Stat
+        value={count(summary.gifts)}
+        label={summary.gifts === 1 && !summary.capped ? "Contribution" : "Contributions"}
+      />
       {!omit.includes("from") && (
         <>
-          <Stat value={count(summary.namedDonors)} label="Named donors" />
-          <Stat value={count(summary.anonymousGifts)} label="Anonymous gifts" />
+          <Stat
+            value={count(summary.namedDonors)}
+            label={
+              summary.namedDonors === 1 && !summary.capped ? "Named supporter" : "Named supporters"
+            }
+          />
+          <Stat value={count(summary.anonymousGifts)} label="Anonymous" />
         </>
       )}
     </div>
@@ -119,18 +127,16 @@ export function FundingSkeleton() {
   );
 }
 
-type Which = "received" | "given" | "confirmed";
+type Which = "received" | "given";
 
 const FUNDING_TABS: Record<Which, { label: string; path: string }> = {
   received: { label: "Received", path: "/funding" },
   given: { label: "Given", path: "/funding/given" },
-  confirmed: { label: "Confirmed", path: "/funding/confirmed" },
 };
 
 /**
- * A profile's Funding tab, `which` of its lists: what the account received,
- * what it gave, and what it confirmed (the receipts it recorded, as the
- * platform that processed the payments: Ma Earth, for most).
+ * A profile's Funding tab, `which` of its two lists: what the account received
+ * and what it gave.
  */
 export async function ProfileFunding({
   params,
@@ -165,14 +171,6 @@ export async function ProfileFunding({
           label="Given"
           omit={["from"]}
           empty="No funding given yet"
-        />
-      )}
-      {which === "confirmed" && (
-        <Funding
-          filter={{ by: did }}
-          label="Confirmed"
-          omit={["by"]}
-          empty="No funding confirmed yet"
         />
       )}
     </div>

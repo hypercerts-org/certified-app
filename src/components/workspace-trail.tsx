@@ -28,7 +28,11 @@ import { skeletonSlots } from "@/components/cards";
 import { Empty } from "@/components/empty";
 import { IntentLink } from "@/components/intent-link";
 import { LoadMoreFooter } from "@/components/load-more-footer";
-import type { WorkspaceTrailItem, WorkspaceTrailKind } from "@/lib/hypercerts/queries";
+import type {
+  WorkspaceTrailItem,
+  WorkspaceTrailKind,
+  WorkspaceTrailScope,
+} from "@/lib/hypercerts/queries";
 import type { Page } from "@/lib/hypercerts/views";
 import { workspaceHref } from "@/lib/routes";
 import { useCursorPages } from "@/lib/use-cursor-pages";
@@ -51,15 +55,33 @@ const KIND_ICON: Record<WorkspaceTrailKind, LucideIcon> = {
 function TrailRow({ item }: { item: WorkspaceTrailItem }) {
   const Icon = KIND_ICON[item.kind];
   const contextPrep = item.kind === "badge" ? " to " : " on ";
+  const actionText =
+    item.actor && item.action.length > 0
+      ? `${item.action[0].toLowerCase()}${item.action.slice(1)}`
+      : item.action;
 
   return (
     <li className="trail-row">
-      <span className="trail-icon" aria-hidden>
-        <Icon size={15} strokeWidth={1.75} />
-      </span>
+      {item.imageUrl ? (
+        <span className="trail-icon trail-icon-image" aria-hidden>
+          {/* biome-ignore lint/performance/noImgElement: indexed images come from many hosts */}
+          <img src={item.imageUrl} alt="" loading="lazy" />
+        </span>
+      ) : (
+        <span className="trail-icon" aria-hidden>
+          <Icon size={15} strokeWidth={1.75} />
+        </span>
+      )}
       <div className="trail-body">
         <p className="trail-line">
-          <span className="trail-action">{item.action}</span>
+          {item.actor && (
+            <>
+              <IntentLink href={item.actor.href} className="trail-actor" dir="auto">
+                {item.actor.label}
+              </IntentLink>{" "}
+            </>
+          )}
+          <span className="trail-action">{actionText}</span>
           {item.target && (
             <>
               {" "}
@@ -92,14 +114,22 @@ function TrailRow({ item }: { item: WorkspaceTrailItem }) {
 export function WorkspaceTrail({
   did,
   initial,
+  includeGroups = false,
+  scope,
 }: {
   did: string;
   initial: Page<WorkspaceTrailItem>;
+  includeGroups?: boolean;
+  scope?: WorkspaceTrailScope;
 }) {
   const nextPageUrl = useCallback(
     (cursor: string) =>
-      `/api/workspace-trail?${new URLSearchParams({ did, ...(cursor ? { cursor } : {}) })}`,
-    [did],
+      `/api/workspace-trail?${new URLSearchParams({
+        did,
+        ...(scope && scope !== "all" ? { scope } : {}),
+        ...(cursor ? { cursor } : {}),
+      })}`,
+    [did, scope],
   );
   const { items, hasMore, loading, error, loadMore } = useCursorPages(
     initial,
@@ -109,20 +139,27 @@ export function WorkspaceTrail({
 
   if (items.length === 0) {
     const work = `${workspaceHref(did)}/projects`;
+    const emptyDescription =
+      scope === "groups"
+        ? "Activity from your organizations will show up here."
+        : scope === "personal"
+          ? "Activity from your account will show up here."
+          : includeGroups
+            ? "Activity from you and your organizations will show up here."
+            : "Activity from this organization will show up here.";
     return (
       <Empty
         icon={History}
         title="No activity yet"
-        description="Everything you publish, update, comment on, like, endorse, or follow shows up here."
+        description={emptyDescription}
         action={
           <div className="empty-actions">
-            <Button href={`${work}/new-activity`} variant="primary" size="sm">
-              <Plus size={16} aria-hidden />
-              New activity
-            </Button>
-            <Button href={`${work}/new-project`} variant="secondary" size="sm">
+            <Button href={`${work}/new-project`} variant="primary" size="sm">
               <Plus size={16} aria-hidden />
               New project
+            </Button>
+            <Button href={`${workspaceHref(did)}/profile`} variant="secondary" size="sm">
+              Edit profile
             </Button>
             <Button href="/explore" variant="secondary" size="sm">
               <Search size={16} aria-hidden />

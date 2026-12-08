@@ -6,43 +6,52 @@ or a color outside them, change the system here (and in the theme block of
 `src/app/globals.css`), never the one page.
 
 The tokens live in the `[data-hc-theme="certified"]` block at the top of
-`src/app/globals.css`. They override the Hypercerts UI toolkit's Certified
-theme, which is sized for marketing pages (16px body, page titles up to
-44px); the app is an application, compact like the staging redesign. The
-landing page (`/welcome`, `src/app/landing.css`) is an editorial page with a
-system of its own and is outside this one.
+`src/app/globals.css` (and its dark variant below it). They override the
+Hypercerts UI toolkit's Certified theme, which is sized for marketing pages;
+the app is an application, and its look is deliberate (decided for PR #299:
+it moves into `hypercerts-design` as a theme of its own later). The landing
+page (`/welcome`, `src/app/landing.css`) is an editorial page with a system
+of its own and is outside this one.
+
+`src/app/design-tokens.test.ts` keeps it that way: outside the theme block,
+it fails on a literal color, font size, letter spacing, gap, padding,
+margin, radius, shadow, underline offset, numeric weight, font family or
+duration in `globals.css` and `network.css`.
 
 ## Type
 
 One scale, set through the toolkit's tokens, so `Text` and `Heading` sizes
 and `var(--hc-type-*)` in CSS all follow it. Nothing else sets a font size.
 
-| Token       | Size | Line height | Use                                                   |
-| ----------- | ---- | ----------- | ----------------------------------------------------- |
-| `display-2` | 28px | 1.2         | Page titles (`PageTitle`, `PageHeader`), one per page |
-| `display-3` | 20px | 1.3         | Figures (counts in stat rows)                         |
-| `heading`   | 16px | 1.35        | Section and card titles                               |
-| `body`      | 14px | 1.55        | Text, row titles, navigation, section descriptions    |
-| `body-sm`   | 13px | 1.5         | Secondary text: meta lines, dates, authors            |
-| `label`     | 12px | 1.4         | Form labels, the sidebar's section names, keys        |
-| `micro`     | 12px | 1.35        | Small buttons, counts. 12px is the floor              |
+| Token       | Size   | Line height | Use                                                   |
+| ----------- | ------ | ----------- | ----------------------------------------------------- |
+| `display-2` | 30px   | 1.12        | Page titles (`PageTitle`, `PageHeader`), one per page |
+| `display-3` | 21px   | 1.24        | A profile's name, figures (counts in stat rows)       |
+| `heading`   | 17px   | 1.3         | Section and card titles                               |
+| `body`      | 14.5px | 1.56        | Text, row titles, navigation, section descriptions    |
+| `body-sm`   | 13px   | 1.5         | Secondary text: meta lines, dates, authors            |
+| `label`     | 12px   | 1.4         | Form labels, the sidebar's section names, keys        |
+| `micro`     | 12px   | 1.35        | Small buttons, counts. 12px is the floor              |
 
-Why these:
+Two more sizes are not part of the scale and say why: `--type-field-touch`
+(16px, so iOS Safari doesn't zoom into a field) and `--type-monogram` (a
+project cover's initials).
 
-- **Body text at 14px**, the same as the sidebar's items, so navigation and
-  content weigh the same. Steps above it grow by about a fifth (14, 16, 20)
-  and the page title doubles it (28): each level reads as a level, and
-  there are few enough that every one has a job.
-- **Line height falls as size rises**: 1.55 for running text, 1.2 for the
+- **Line height falls as size rises**: 1.56 for running text, 1.12 for the
   page title. Large type set at body leading falls apart into lines.
 - **Hierarchy comes from size, weight and color together**, not size alone:
-  a meta line is smaller _and_ muted; a title is serif (display font) and
-  heavier. Two adjacent sizes (13, 14) never carry hierarchy on their own.
-- **Weights**: 400 for text, 500 (`--hc-weight-medium`) for row titles and
-  names, 600 (`--hc-weight-strong`, also `--hc-weight-display`) for headings
-  and the current item. No other weights.
-- **Fonts**: Noto Serif for headings (`h1`–`h4`), Inter for everything else,
-  monospace only for identifiers (handles, DIDs, transaction IDs).
+  a meta line is smaller _and_ muted. Two adjacent sizes (13, 14.5) never
+  carry hierarchy on their own.
+- **Weights**: `--hc-weight-body` (400) for text, `--hc-weight-medium` (500)
+  for row titles and names, `--hc-weight-strong` (600) for the current item
+  and emphasis, `--hc-weight-display` (480) for titles. No other weights.
+- **Fonts**: Instrument Sans for all text, numbers included, with
+  tabular figures where numbers line up (`font-variant-numeric:
+tabular-nums`). Geist Mono only for identifiers: DIDs, AT-URIs, codes,
+  wallet addresses, domains. Both are self-hosted with `next/font`
+  (`src/app/layout.tsx`).
+- **Tracking**: `--tracking-caps` for uppercase labels, `--tracking-tight`
+  for tight titles.
 
 ## Spacing
 
@@ -66,39 +75,96 @@ its own content than the section above it, so the eye groups it forward.
 
 Running text is no wider than about 70 characters (`.measure`).
 
-## Color
+## Color and surface
 
-Only the theme's tokens; no hex values in app CSS.
+Only the theme's tokens. Hex values appear only in the theme block, and in
+the cover and avatar palettes, which are tokens too.
 
-- Text: `--hc-text-ink` (titles, primary text), `--hc-text-body` (long
+- **Text**: `--hc-text-ink` (titles, primary text), `--hc-text-body` (long
   passages), `--hc-text-muted` (descriptions, meta, inactive items).
-- Surfaces: `--hc-surface-page` (the canvas), `--hc-surface-panel` (boxes,
-  the sidebar), `--hc-surface-tint` (placeholders, image backdrops),
-  `--hc-fill-subtle` (hover, current item, pressed, notices). Hover is
-  `--hc-fill-subtle` everywhere, as in the toolkit's own components, so a
-  hovered row, card, figure or menu item looks the same wherever it is.
-- Lines: `--hc-line-hairline` between rows and around boxes.
+  `--hc-text-on-media` and `--text-on-media-soft` for text over a photo.
+- **Surfaces** (warm stone, shared with hypercerts.org v2): `--hc-surface-tray`
+  (the stone tray around the app, and switcher tracks), `--hc-surface-page`
+  (the white sheet the page sits on), `--hc-surface-panel` (cards),
+  `--hc-surface-tint` (placeholders, table headers, image backdrops),
+  `--hc-fill-subtle` (the current nav item, notices, small backgrounds).
+- **Lines**: `--divider` (1px `--hc-line-hairline`) between rows and around
+  boxes; `--border-strong` (1px `--hc-line-strong`) for a hovered card and the
+  current switcher option.
+- **Accents**: the app is ink on paper. Muted accents mark provenance only:
+  `--accent-pine` (work, activities, updates), `--accent-terracotta`
+  (funding), `--accent-ochre` (evaluations, measurements), `--accent-indigo`
+  (badges, endorsements), each with `-bg` and `-border` variants, and
+  `--accent-mineral` (`--hc-focus-ring`'s teal) for Certified's own marks.
+- **Backdrops**: `--scrim` behind anything modal (fixed dark in both modes,
+  like the toolkit dialog's), `--scrim-soft` for lighter overlays,
+  `--scrim-fade` under text over a photo.
+- **Shadows**: none on cards (`--hc-shadow-card: none`). Only
+  `--shadow-float` for a control over a photo and `--shadow-text-media` for
+  text over a photo.
+
+## Shape
+
+| Token                 | Value | Use                                                                |
+| --------------------- | ----- | ------------------------------------------------------------------ |
+| `--hc-radius-shell`   | 22px  | The app's white sheet                                              |
+| `--hc-radius-card`    | 16px  | Cards, panels, empty states                                        |
+| `--hc-radius-control` | 12px  | Buttons, fields, switcher tracks                                   |
+| `--radius-nested`     | 9px   | An option inside a switcher track (track minus padding and border) |
+| `--hc-radius-tag`     | 6px   | Tags                                                               |
+| `--hc-radius-chip`    | full  | Chips and pills standing on their own                              |
+| `--radius-hairline`   | 2px   | Swatches and bars a few pixels high                                |
+
+Anything inside a rounded box with padding takes the box's radius minus the
+padding, so the two curves run parallel.
+
+## Interaction
+
+One of each, used everywhere:
+
+- **Motion**: `--motion-fast` (120ms) for color and border changes,
+  `--motion-base` (180ms) for movement, both with `--hc-motion-ease`.
+- **Focus**: `--focus-outline` on `:focus-visible`; `--focus-halo` around
+  the rich-text editor.
+- **Hover**, one kind per kind of thing: rows and small buttons fill with
+  `--fill-hover`, a faint ink tint that darkens any surface by the same
+  step (stone sidebar or white menu); links underline at
+  `--link-underline-offset`; cards and bordered links strengthen to
+  `--border-strong`; a card's picture zooms by `--hover-zoom`.
+- **Pending**: a clicked link shows at once that its page is loading
+  (`LinkPending`): tabs look current, other links dim.
 
 ## Patterns
 
 - **Page header**: `PageHeader` (title, an optional muted intro line,
-  actions on the right). Pages without an intro use `PageTitle`.
+  actions on the right). Workspace sections align their primary action with
+  the section's `WorkspaceTitle` (`.work-page-head`) before any underline
+  tab bar. Pages without an intro use `PageTitle`.
+- **Byline**: "By …" and "Issued by …" use `.byline`, which centres the label
+  on the author link's avatar.
 - **Section**: a `.section-heading` (a `heading`-size `Heading` and an
   optional muted description), an action or a "See all" link on the right,
   then the content `--rhythm-block` below.
-- **Rows**: a hairline between rows, a 40px picture or avatar, the title in
+- **Rows**: a hairline between rows, a picture or avatar, the title in
   `body` medium, a meta line in `body-sm` muted.
-- **Empty states**: always `Empty` (`src/components/empty.tsx`): no frame,
-  the icon of what the list holds, at most one action. Never a bare box, never
-  plain text. The title names the list, after its tab: "No {list} yet" ("No
-  endorsements given yet", "No accounts followed yet", "No badges accepted
-  yet"), no full stop. On a public profile the title stands alone; in your
-  own workspace one line under it says how the list fills.
-- **Figures** (`StatRow`): a large number over its label; a linked figure
-  tints whole on hover, never an underline.
-- **Sub-tabs** (a tab's lists, as segmented links): each carries its count,
-  none when empty.
-- **Notices**: a `--hc-fill-subtle` bar with the message on the left and the
-  way out on the right (Explore's "Showing featured picks").
+- **Empty states**: always `Empty` (`src/components/empty.tsx`), a card with
+  a circular icon medallion, the icon of what the list holds, and at most one
+  action. Never plain text. The title names the list, after its tab: "No
+  {list} yet" ("No endorsements given yet", "No accounts followed yet", "No
+  badges accepted yet"), no full stop. On a public profile the title stands
+  alone; in your own workspace one line under it says how the list fills.
+- **Figures** (`OverviewDossier`, `StatRow`): counts over their labels in
+  tabular figures; zero counts are dimmed so active ones stand out.
+- **Cover and avatar fallbacks**: image-less projects render
+  `ProjectCoverFallback` (5 paper palettes, 4 engraved motifs, and the
+  project's initials); photo-less account cards use 5 avatar tints.
+- **Tabs and switchers**:
+  - **Page tabs** (`.profile-tabs`): left-aligned underline tabs on every
+    page, with tabular counts.
+  - **Switchers** (`.segmented-links`, `.work-filter-switch`,
+    `.feed-kind-bar`, and the toolkit's `SegmentedControl`): a stone track
+    (`--divider` border, `--hc-radius-control`, `--space-0-5` padding) with
+    the current option on a panel, framed by `--border-strong`, in
+    `--hc-weight-strong` ink. Options take `--radius-nested`.
 - **Loading**: skeletons shaped like the component they stand in for, inside
   the component's own Suspense boundary.

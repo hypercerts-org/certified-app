@@ -7,6 +7,8 @@
 import "server-only";
 
 import type { app, org } from "@hypercerts-org/api";
+import { collectionOf, didOf, rkeyOf } from "@/lib/at-uri";
+import { blobCid, blobImageUrl, type ImageSize } from "@/lib/blob-image";
 import { humanize } from "@/lib/format";
 import { type RichText, richTextOf } from "@/lib/rich-text";
 import { safeUrl } from "@/lib/safe-url";
@@ -98,6 +100,9 @@ export type ActivityCard = {
   imageUrl: string | null;
   /** When the work happened: "1 Jun 2026 – 3 Jun 2026", "1 Jun 2026 (ongoing)", "Until …". */
   period: string | null;
+  /** Raw ISO 8601 start/end timestamps for deriving a project's combined timeframe. */
+  startDateIso: string | null;
+  endDateIso: string | null;
   /** The kinds of work, as words (workScopeWords). */
   scope: string | null;
 };
@@ -112,7 +117,18 @@ export type ProjectCard = {
   activityCount: number;
   /** Those activities' addresses. */
   activityUris: string[];
+  /** Cover image: the project's banner when present, else its avatar. */
   imageUrl: string | null;
+  /** The project's square avatar thumbnail, when present. */
+  avatarUrl: string | null;
+  /** Short place name when the project carries a hydrated location ("Nairobi, Kenya"). */
+  location: string | null;
+  /** Coordinates when the project carries a located place, for map views. */
+  point: Place["point"];
+  /** When the project was created, formatted for display ("12 Mar 2026"). */
+  createdAt: string | null;
+  /** Raw ISO 8601 timestamp for chronological sorting and structured data (JSON-LD). */
+  createdAtIso: string | null;
 };
 
 export interface ProjectDetail extends ProjectCard {
@@ -123,9 +139,6 @@ export interface ProjectDetail extends ProjectCard {
   /** The project's banner, at the banner size; null without one. */
   bannerUrl: string | null;
   author: ActorCard;
-  createdAt: string | null;
-  /** Raw ISO 8601 timestamp for structured data (JSON-LD). */
-  createdAtIso: string | null;
 }
 
 /** A badge award of type "endorsement" that an account received. */
@@ -197,7 +210,7 @@ function isoDate(value: unknown): string | null {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-export function formatMonth(value: unknown): string | null {
+function formatMonth(value: unknown): string | null {
   const text = asString(value);
   if (!text) return null;
   const date = new Date(text);
@@ -228,37 +241,6 @@ export function plainText(value: unknown): string | null {
   return null;
 }
 
-export function blobCid(image: unknown): string | null {
-  const ref = asRecord(image)?.ref;
-  const refRecord = asRecord(ref);
-  const link = refRecord?.$link ?? refRecord?.["/"];
-  // A string, a { $link }, a DAG-JSON { "/" }, or a parsed CID (which
-  // stringifies to its base32 form). Some records hold junk ("[object Object]"):
-  // only a CID's shape passes.
-  const cid =
-    typeof ref === "string" ? ref : typeof link === "string" ? link : ref ? String(ref) : "";
-  return /^(?:b[a-z2-7]{20,}|Qm[1-9A-HJ-NP-Za-km-z]{44})$/.test(cid) ? cid : null;
-}
-
-// Images are blobs on the author's PDS, up to 5 MB (10 MB for large images),
-// and the API returns only their references. They are served through the
-// Bluesky CDN, which fetches the blob from the account's PDS (for any record,
-// not only Bluesky's), resizes it and caches it. That is Bluesky's
-// infrastructure, not a service offered to other apps: a dependency to replace
-// once the API returns image URLs of its own.
-//
-// Each use asks for the size it shows: a 128px square for avatars and row
-// thumbnails (about 6 KB), 1000px for the full-size avatar viewer and card
-// images, and the banner preset for banners.
-const IMAGE_PRESET = {
-  thumbnail: "avatar_thumbnail",
-  avatar: "avatar",
-  card: "feed_thumbnail",
-  banner: "banner",
-} as const;
-
-export type ImageSize = keyof typeof IMAGE_PRESET;
-
 export function imageUrl(did: string, image: unknown, size: ImageSize): string | null {
   const record = asRecord(image);
   if (!record) return null;
@@ -266,7 +248,7 @@ export function imageUrl(did: string, image: unknown, size: ImageSize): string |
   // over https. (Blobs go through the CDN below.)
   if (record.$type === "org.hypercerts.defs#uri") return safeUrl(record.uri, true);
   const cid = blobCid(record.image);
-  return cid ? `https://cdn.bsky.app/img/${IMAGE_PRESET[size]}/plain/${did}/${cid}@jpeg` : null;
+  return cid ? blobImageUrl(did, cid, size) : null;
 }
 
 /** An avatar or row thumbnail: the 128px square. */
@@ -276,21 +258,11 @@ export function avatarUrl(did: string, avatar: unknown): string | null {
 
 // A badge award's subject is an account (`{ did }`) or a record
 // (`{ uri, cid }`). Returns the DID or AT-URI, or null for anything else.
+export { collectionOf, didOf, rkeyOf };
+
 export function awardSubject(subject: unknown): string | null {
   const record = asRecord(subject);
   return asString(record?.did) ?? asString(record?.uri);
-}
-
-export function didOf(uri: string): string {
-  return uri.split("/")[2] ?? uri;
-}
-
-export function collectionOf(uri: string): string | null {
-  return uri.split("/")[3] ?? null;
-}
-
-export function rkeyOf(uri: string): string {
-  return uri.split("/").pop() ?? uri;
 }
 
 // The mappers take the typed API views. Where indexed data is known to diverge
@@ -313,14 +285,15 @@ export function toActorCard(
   actor: AnyActorView | ContributorActorView | FollowView | LikeView,
 ): ActorCard {
   const profile = actor.profile?.record;
+  const organization = "organization" in actor ? actor.organization?.record : undefined;
   const rawHandle = "handle" in actor ? asString(actor.handle) : null;
   return {
     did: actor.did,
     handle: rawHandle && rawHandle !== "handle.invalid" ? rawHandle : null,
     displayName: profile?.displayName || actor.did,
-    description: profile?.description || null,
+    description: profile?.description?.trim() || plainText(organization?.longDescription) || null,
     avatarUrl: avatarUrl(actor.did, profile?.avatar),
-    isOrganization: "organization" in actor && Boolean(actor.organization),
+    isOrganization: Boolean(organization),
   };
 }
 
@@ -466,6 +439,8 @@ export function toActivityCard(activity: ActivityView): ActivityCard {
     indexedAt: activity.indexedAt,
     imageUrl: imageUrl(activity.did, record.image, "card"),
     period: formatPeriod(record.startDate, record.endDate),
+    startDateIso: isoDate(record.startDate),
+    endDateIso: isoDate(record.endDate),
     scope: workScopeWords(record.workScope),
   };
 }
@@ -478,6 +453,51 @@ export function formatPeriod(start: unknown, end: unknown): string | null {
   if (from) return `${from} (ongoing)`;
   if (to) return `Until ${to}`;
   return null;
+}
+
+export type ProjectTimeframe = {
+  label: string | null;
+  startMs: number | null;
+  endMs: number | null;
+};
+
+/**
+ * A project's timeframe from its activities' dates: each activity contributes
+ * its start and end dates when set, otherwise its creation date (the same date
+ * shown on the activity row). Returns formatted label plus UTC timestamps for
+ * chronological sorting.
+ */
+export function projectTimeframe(
+  activities: readonly Pick<ActivityCard, "startDateIso" | "endDateIso" | "createdAtIso">[],
+): ProjectTimeframe {
+  let minMs = Number.POSITIVE_INFINITY;
+  let maxMs = Number.NEGATIVE_INFINITY;
+  let minIso: string | null = null;
+  let maxIso: string | null = null;
+  for (const activity of activities) {
+    const dates =
+      activity.startDateIso || activity.endDateIso
+        ? [activity.startDateIso, activity.endDateIso]
+        : [activity.createdAtIso];
+    for (const iso of dates) {
+      if (!iso) continue;
+      const ms = Date.parse(iso);
+      if (Number.isNaN(ms)) continue;
+      if (ms < minMs) {
+        minMs = ms;
+        minIso = iso;
+      }
+      if (ms > maxMs) {
+        maxMs = ms;
+        maxIso = iso;
+      }
+    }
+  }
+  if (!minIso || !maxIso) return { label: null, startMs: null, endMs: null };
+  const from = formatDate(minIso);
+  const to = formatDate(maxIso);
+  const label = !from || !to ? (from ?? to) : from === to ? from : `${from} – ${to}`;
+  return { label, startMs: minMs, endMs: maxMs };
 }
 
 /** Someone who did an activity's work, as its page lists them. */
@@ -539,6 +559,10 @@ export function toProjectCard(collection: CollectionView): ProjectCard {
   const activityUris = (record.items ?? [])
     .map((item) => item.itemIdentifier.uri)
     .filter((uri) => collectionOf(uri) === "org.hypercerts.claim.activity");
+  const locationRecord = collection.location?.record?.record;
+  const place = locationRecord ? toPlace(locationRecord) : null;
+  const bannerCardUrl = imageUrl(collection.did, record.banner, "card");
+  const avatarCardUrl = imageUrl(collection.did, record.avatar, "card");
   return {
     uri: collection.uri,
     rkey: rkeyOf(collection.uri),
@@ -547,19 +571,22 @@ export function toProjectCard(collection: CollectionView): ProjectCard {
     summary: record.shortDescription || null,
     activityCount: activityUris.length,
     activityUris,
-    imageUrl: imageUrl(collection.did, record.avatar ?? record.banner, "card"),
+    imageUrl: bannerCardUrl ?? avatarCardUrl,
+    avatarUrl: avatarUrl(collection.did, record.avatar),
+    location: place?.short ?? null,
+    point: place?.point ?? null,
+    createdAt: formatDate(record.createdAt),
+    createdAtIso: isoDate(record.createdAt),
   };
 }
 
 export function toProjectDetail(collection: CollectionView): ProjectDetail {
   return {
     ...toProjectCard(collection),
-    description: richTextOf(collection.record.description),
+    description: richTextOf(collection.record.description, collection.did),
     locationUri: asString(asRecord(collection.record.location)?.uri),
     bannerUrl: imageUrl(collection.did, collection.record.banner, "banner"),
     author: toActorCard(collection.author),
-    createdAt: formatDate(collection.record.createdAt),
-    createdAtIso: isoDate(collection.record.createdAt),
   };
 }
 
@@ -678,9 +705,7 @@ function badgeTypeLabel(type: string | null): string | null {
 /** A badge's icon: a blob in the repository of the account that defined it. */
 function badgeIconUrl(ownerDid: string, icon: unknown): string | null {
   const cid = blobCid(icon);
-  return cid
-    ? `https://cdn.bsky.app/img/${IMAGE_PRESET.thumbnail}/plain/${ownerDid}/${cid}@jpeg`
-    : null;
+  return cid ? blobImageUrl(ownerDid, cid, "thumbnail") : null;
 }
 
 /** What a badge definition says of itself, and its page; null without a title. */
@@ -744,6 +769,15 @@ export type ListItem =
       issuer: ActorCard;
       subject: ActorCard | null;
       date: string | null;
+    }
+  | {
+      kind: "badge";
+      uri: string;
+      badge: BadgeCard;
+      recipient:
+        | { kind: "account"; actor: ActorCard }
+        | { kind: "record"; title: string; href: string }
+        | null;
     }
   | { kind: "missing"; uri: string };
 
@@ -970,7 +1004,7 @@ export function toAge(value: unknown, now: number): Age | null {
  * (`scope.hasAny(['forest_protection'])`) whose tags, referenced by URI, the
  * API doesn't resolve: the tokens in the expression are the readable part.
  */
-export function workScopeWords(value: unknown): string | null {
+function workScopeWords(value: unknown): string | null {
   let tokens: string[] = [];
   const text = asString(value);
   const record = asRecord(value);
@@ -1180,7 +1214,7 @@ function fileKind(mimeType: string): string {
  * only), blobs at the author's server (`blobBase`: its getBlob address),
  * anything else (an at:// reference to a record of another app) left out.
  */
-export function fileLinks(items: unknown, did: string, blobBase: string | null): FileLink[] {
+function fileLinks(items: unknown, did: string, blobBase: string | null): FileLink[] {
   return (Array.isArray(items) ? items : []).flatMap((entry): FileLink[] => {
     const item = asRecord(entry);
     const uri = safeUrl(typeof entry === "string" ? entry : item?.uri);
@@ -1202,10 +1236,15 @@ export function fileLinks(items: unknown, did: string, blobBase: string | null):
     const cid = blobCid(blob);
     if (!cid) return [];
     const mimeType = asString(blob?.mimeType) ?? "";
-    // Pictures through the image CDN, as every record image (see IMAGE_PRESET).
+    // Pictures through the image CDN, as every record image.
     if (mimeType.startsWith("image/")) {
-      const at = (preset: string) => `https://cdn.bsky.app/img/${preset}/plain/${did}/${cid}@jpeg`;
-      return [{ href: at("feed_fullsize"), label: "Image", thumbnail: at("feed_thumbnail") }];
+      return [
+        {
+          href: blobImageUrl(did, cid, "full"),
+          label: "Image",
+          thumbnail: blobImageUrl(did, cid, "card"),
+        },
+      ];
     }
     if (!blobBase) return [];
     const href = `${blobBase}?${new URLSearchParams({ did, cid })}`;
@@ -1289,7 +1328,7 @@ export function toAttachment(view: AttachmentRecordView, blobBase: string | null
     kind: asString(record.contentType)?.trim().toLowerCase() || "attachment",
     title: asString(record.title)?.trim() || "Untitled",
     date: formatDate(record.capturedAt ?? record.createdAt),
-    body: richTextOf(record.description) ?? (short ? richTextOf(short) : null),
+    body: richTextOf(record.description, view.did) ?? (short ? richTextOf(short) : null),
     files: fileLinks(record.content, view.did, blobBase),
   };
 }

@@ -33,6 +33,7 @@ async function Following({ params }: { params: Promise<{ actor: string }> }) {
         projects={projects}
         actingAs={asThis ? did : null}
         path={`${workspaceHref(did)}/followers/following`}
+        variant="table"
       />
     </>
   );

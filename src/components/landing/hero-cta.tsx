@@ -1,34 +1,33 @@
-import { Button } from "@hypercerts-org/ui-react";
-import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { IntentLink } from "@/components/intent-link";
 
 /**
- * The hero's ways in. Both buttons start Certified's sign-in, which asks
- * for an email and creates the account when there is none: "Sign in with
- * your email" for those who have one, "Create your account" for those who
- * don't. Plain forms posting to /oauth/sign-in, landing in the workspace.
- * `explore` adds a quieter link to the network, for visitors who want to
- * look around first (the hero passes it, the closing section doesn't).
+ * Pill CTAs matching hypercerts.org v2's shape language (rounded-full means
+ * clickable): primary creates or signs into an account via POST /oauth/sign-in,
+ * secondary opens Explore. `tone="dark"` renders white + outline-light pills on
+ * dark gradient plates.
  */
-export default function HeroCta({ explore = false }: { explore?: boolean }) {
+export default function HeroCta({ tone = "light" }: { tone?: "light" | "dark" }) {
+  const primary =
+    tone === "dark" ? "lp-pill lp-pill--light lp-pill--lg" : "lp-pill lp-pill--solid lp-pill--lg";
+  const secondary =
+    tone === "dark"
+      ? "lp-pill lp-pill--outline-light lp-pill--lg"
+      : "lp-pill lp-pill--soft lp-pill--lg";
+
   return (
-    <div className="lp-hero__actions">
+    <div className="lp-cta-row">
       <form method="post" action="/oauth/sign-in">
         <input type="hidden" name="returnTo" value="/workspace" />
-        <Button type="submit" size="lg" className="lp-cta-btn">
-          Sign in with your email
-        </Button>
+        <button type="submit" className={primary}>
+          <span>Create your account</span>
+          <ArrowRight size={16} strokeWidth={1.65} className="lp-pill__arrow" aria-hidden />
+        </button>
       </form>
-      <form method="post" action="/oauth/sign-in">
-        <input type="hidden" name="returnTo" value="/workspace" />
-        <Button type="submit" size="lg" variant="secondary" className="lp-cta-btn">
-          Create your account
-        </Button>
-      </form>
-      {explore ? (
-        <Link href="/explore" className="lp-link lp-hero__explore">
-          Explore the network
-        </Link>
-      ) : null}
+      <IntentLink href="/explore" className={secondary}>
+        <span>Explore the network</span>
+        <ArrowRight size={16} strokeWidth={1.65} className="lp-pill__arrow" aria-hidden />
+      </IntentLink>
     </div>
   );
 }

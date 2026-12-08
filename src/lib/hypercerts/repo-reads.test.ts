@@ -1,6 +1,7 @@
 import { type LexMap, parseCid } from "@atproto/lex";
 import { describe, expect, it, vi } from "vitest";
 import {
+  awardedBadgeUri,
   findEndorsementDefinition,
   getAttachmentForEditing,
   getOrganizationDetails,
@@ -25,6 +26,34 @@ function repoFrom(
     listRecords: async () => pages[page++] ?? { records: [] },
   };
 }
+
+describe("awardedBadgeUri", () => {
+  const BADGE = `at://${ORG}/app.certified.badge.definition/b1`;
+
+  it("reads the badge an award is for", async () => {
+    const repo = repoFrom({
+      "app.certified.badge.award/a1": { cid: "bafya1", value: { badge: { uri: BADGE } } },
+    });
+    expect(await awardedBadgeUri(repo, "a1")).toBe(BADGE);
+  });
+
+  it("is null when the award is gone", async () => {
+    expect(await awardedBadgeUri(repoFrom({}), "a1")).toBeNull();
+  });
+
+  it("logs a failed read and is null, so the delete can go ahead", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const repo = {
+      ...repoFrom({}),
+      getRecord: async () => {
+        throw new Error("PDS down");
+      },
+    };
+    expect(await awardedBadgeUri(repo, "a1")).toBeNull();
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
+  });
+});
 
 describe("findEndorsementDefinition", () => {
   const defRecord = (
@@ -137,7 +166,7 @@ describe("profile, organization, and attachment edit readers", () => {
     });
   });
 
-  it("reads attachment images and links for editing while flagging Leaflet descriptions as read-only", async () => {
+  it("reads attachment images, links, and Leaflet descriptions for inline editing while flagging external refs read-only", async () => {
     const cid = "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku";
     const repo = repoFrom({
       "org.hypercerts.context.attachment/upd1": {
@@ -147,6 +176,7 @@ describe("profile, organization, and attachment edit readers", () => {
           title: "Field report",
           shortDescription: "Summary",
           description: { $type: "pub.leaflet.pages.linearDocument", blocks: [] },
+          subjects: [{ uri: `at://${USER}/org.hypercerts.collection/proj1` }],
           content: [
             {
               $type: "org.hypercerts.defs#smallBlob",
@@ -156,6 +186,14 @@ describe("profile, organization, and attachment edit readers", () => {
           ],
         },
       },
+      "org.hypercerts.context.attachment/upd2": {
+        cid: "bafyupd2",
+        value: {
+          $type: "org.hypercerts.context.attachment",
+          title: "External report",
+          description: { $type: "org.hypercerts.defs#uri", uri: "https://example.org/doc" },
+        },
+      },
     });
 
     const editable = await getAttachmentForEditing(repo, "upd1");
@@ -163,10 +201,19 @@ describe("profile, organization, and attachment edit readers", () => {
       cid: "bafyupd",
       title: "Field report",
       shortDescription: "Summary",
-      descriptionReadOnly: true,
+      description: { $type: "pub.leaflet.pages.linearDocument", blocks: [] },
+      descriptionReadOnly: false,
       links: ["https://example.org/report"],
+      subjectUri: `at://${USER}/org.hypercerts.collection/proj1`,
     });
     expect(editable?.images).toHaveLength(1);
     expect(editable?.images[0]?.cid).toBe(cid);
+
+    const external = await getAttachmentForEditing(repo, "upd2");
+    expect(external).toMatchObject({
+      cid: "bafyupd2",
+      description: "",
+      descriptionReadOnly: true,
+    });
   });
 });

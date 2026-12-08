@@ -140,6 +140,7 @@ describe("publishProject", () => {
       { repo: ORG },
     );
     expect(mocks.updateTag.mock.calls.flat()).toEqual([
+      `project:at://${ORG}/org.hypercerts.collection/proj1`,
       `projects:${ORG}`,
       `activities:${ORG}`,
       `feed:${ORG}`,

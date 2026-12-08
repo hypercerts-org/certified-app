@@ -2,12 +2,12 @@
 
 import { Badge, Banner, Button, Field, IdentityRow, Select, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/action-dialogs";
 import { identityOf } from "@/components/actor";
+import { IntentLink } from "@/components/intent-link";
 import type { OwnershipTransferStatus } from "@/lib/cgs";
 import { nameOf } from "@/lib/format";
 import {
@@ -208,7 +208,7 @@ export function GroupOwnershipSection({
             )}
             {eligibleTargets.length === 0 ? (
               <Text size="body-sm" tone="muted">
-                This group has no other members yet. Add someone under Members above first.
+                This organization has no other members yet. Add someone under Members above first.
               </Text>
             ) : (
               <div className="settings-form">
@@ -243,8 +243,8 @@ export function GroupOwnershipSection({
               </div>
             )}
             <Text size="body-sm" tone="muted">
-              Moves control of the group within Certified; doesn&apos;t hand over the group
-              account&apos;s PDS sign-in credentials.
+              Moves control of this organization within Certified; doesn&apos;t change its sign-in
+              email or password.
             </Text>
           </SettingsRow>
         )}
@@ -293,17 +293,19 @@ export function GroupOwnershipSection({
 }
 
 // ---------------------------------------------------------------------------
-// Activity Log (`/[actor]/settings/activity`)
+// Activity Log (`/[actor]/workspace/members/activity`)
 // ---------------------------------------------------------------------------
 
 export function GroupAuditLogSection({
   groupDid,
   initialEntries,
   initialCursor,
+  hideHeading = false,
 }: {
   groupDid: string;
   initialEntries: AuditEntryView[];
   initialCursor?: string;
+  hideHeading?: boolean;
 }) {
   const [entries, setEntries] = useState(initialEntries);
   const [cursor, setCursor] = useState(initialCursor);
@@ -330,7 +332,10 @@ export function GroupAuditLogSection({
   };
 
   return (
-    <SettingsGroup title="Audit log" description="Recorded actions taken on this group's behalf.">
+    <SettingsGroup
+      title={hideHeading ? undefined : "Audit log"}
+      description={hideHeading ? undefined : "Recorded actions taken on this group's behalf."}
+    >
       {entries.length === 0 ? (
         <Text size="body-sm" tone="muted">
           No activity recorded yet.
@@ -359,12 +364,12 @@ export function GroupAuditLogSection({
                 <div className="settings-audit-meta">
                   <Text as="span" size="body-sm" tone="muted">
                     by{" "}
-                    <Link
+                    <IntentLink
                       href={actorHref(entry.actorHandle ?? entry.actorDid)}
                       className="inline-link"
                     >
                       {entry.actorHandle ? `@${entry.actorHandle}` : entry.actorDisplayName}
-                    </Link>
+                    </IntentLink>
                   </Text>
                   <Text as="span" size="body-sm" tone="muted">
                     <time dateTime={entry.createdAt}>{formatDateTime(entry.createdAt)}</time>
@@ -428,11 +433,11 @@ export function GroupStatusSection({
       }
       setConfirmOpen(false);
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
-      toast(`${groupHandle ? `@${groupHandle}` : groupName} is now a regular account`);
+      toast(`${groupHandle ? `@${groupHandle}` : groupName} is now a personal account`);
       router.push(isSelfOwned ? "/settings" : "/workspace");
     } catch {
       setConfirmOpen(false);
-      setError("Couldn't confirm whether the group was updated. Reload to check.");
+      setError("Couldn't confirm whether the organization was updated. Reload to check.");
     } finally {
       setDestroying(false);
     }
@@ -440,10 +445,10 @@ export function GroupStatusSection({
 
   return (
     <>
-      <SettingsGroup title="Group status">
+      <SettingsGroup title="Organization status">
         <SettingsRow
-          label="Turn back into a regular account"
-          description="Members can no longer act for it and group features go away. Nothing is deleted, and you can make it a group again later."
+          label="Turn back into a personal account"
+          description="Teammates can no longer act for it and shared organization features go away. Nothing is deleted, and you can turn it back into an organization later."
           actions={
             <SettingsAction disabled={destroying} onClick={() => setConfirmOpen(true)}>
               Turn back
@@ -451,7 +456,7 @@ export function GroupStatusSection({
           }
         >
           <Text size="body-sm" tone="muted">
-            Active group on Certified
+            Active organization on Certified
           </Text>
           {error && (
             <Banner tone="danger" role="alert">
@@ -464,15 +469,16 @@ export function GroupStatusSection({
       <ConfirmDialog
         open={confirmOpen}
         onClose={() => setConfirmOpen(false)}
-        title={`Turn ${groupHandle ? `@${groupHandle}` : groupName} back into a regular account?`}
+        title={`Turn ${groupHandle ? `@${groupHandle}` : groupName} back into a personal account?`}
         confirmLabel="Turn back"
         confirmVariant="primary"
         loading={destroying}
         onConfirm={() => void handleDestroy()}
       >
         <Text>
-          Members can no longer act for it and the group features go away. The account, its handle
-          and everything it published stay, and you can make it a group again later.
+          Teammates can no longer act for it and shared organization features go away. The account,
+          its username, and everything it published stay, and you can turn it back into an
+          organization later.
         </Text>
       </ConfirmDialog>
     </>
