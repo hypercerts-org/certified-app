@@ -2,7 +2,6 @@ import "server-only";
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { cacheLife } from "next/cache";
 import { APPS } from "@/lib/apps";
 import { isAllowedOgImageUrl } from "./text";
 
@@ -67,13 +66,9 @@ export function loadHeroAppLogos(): Promise<HeroAppTile[]> {
 /**
  * Fetches an allowlisted remote image (`cdn.bsky.app`) and returns a base64
  * data URI safe for Satori, or `null` when unavailable, oversized, or
- * unsupported. Cached under the `public` profile so repeated crawls never
- * re-hit the CDN.
+ * unsupported. Not cached itself: the card it goes into is (og/png.ts).
  */
 export async function fetchOgImageDataUrl(url: string | null | undefined): Promise<string | null> {
-  "use cache";
-  cacheLife("public");
-
   if (!isAllowedOgImageUrl(url)) return null;
 
   try {
