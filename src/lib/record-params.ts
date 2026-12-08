@@ -1,0 +1,48 @@
+import "server-only";
+
+import {
+  didOfSegment,
+  getActivityRecord,
+  getBadge,
+  getProjectRecord,
+} from "@/lib/hypercerts/queries";
+import { isRkey, safeDecode } from "@/lib/validate";
+
+// The record a route's address names, or null: shared by the record pages
+// (which say "not found") and their share images (which show the brand card).
+
+/** A record route's segments: a handle or DID, and the record key. */
+export type RecordSegments = { actor: string; rkey: string };
+
+/** The URL's account (handle or DID, as written) and its DID, for a valid record key. */
+async function owner({ actor, rkey }: RecordSegments) {
+  const id = safeDecode(actor);
+  if (!id || !isRkey(rkey)) return null;
+  // The record's URI needs the DID, which a DID in the URL already is.
+  const did = await didOfSegment(id);
+  return did ? { id, did } : null;
+}
+
+export async function findProject(segments: RecordSegments) {
+  const at = await owner(segments);
+  if (!at) return null;
+  const uri = `at://${at.did}/org.hypercerts.collection/${segments.rkey}`;
+  const project = await getProjectRecord(uri);
+  return project ? { project, uri, base: `/${at.id}/project/${segments.rkey}` } : null;
+}
+
+export async function findActivity(segments: RecordSegments) {
+  const at = await owner(segments);
+  if (!at) return null;
+  const uri = `at://${at.did}/org.hypercerts.claim.activity/${segments.rkey}`;
+  const activity = await getActivityRecord(uri);
+  return activity ? { activity, uri, base: `/${at.id}/activity/${segments.rkey}` } : null;
+}
+
+export async function findBadge(segments: RecordSegments) {
+  const at = await owner(segments);
+  if (!at) return null;
+  const badge = await getBadge(`at://${at.did}/app.certified.badge.definition/${segments.rkey}`);
+  // The tabs link within the address the page was opened at (handle or DID).
+  return badge ? { badge, base: `/${at.id}/badge/${segments.rkey}` } : null;
+}

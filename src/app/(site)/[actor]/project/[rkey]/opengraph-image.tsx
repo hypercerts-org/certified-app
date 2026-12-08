@@ -1,9 +1,8 @@
 import { nameOf } from "@/lib/format";
-import { didOfSegment, getProjectRecord } from "@/lib/hypercerts/queries";
 import { fetchOgImageDataUrl } from "@/lib/og/assets";
 import { renderBrandHeroCard, renderEntityCard } from "@/lib/og/card";
 import { OG_CONTENT_TYPE, OG_SIZE } from "@/lib/og/text";
-import { isRkey, safeDecode } from "@/lib/validate";
+import { findProject } from "@/lib/record-params";
 
 export const alt = "Certified project";
 export const size = OG_SIZE;
@@ -14,15 +13,9 @@ export default async function ProjectOpenGraphImage({
 }: {
   params: Promise<{ actor: string; rkey: string }>;
 }) {
-  const { actor: rawId, rkey } = await params;
-  const id = safeDecode(rawId);
-  if (!id || !isRkey(rkey)) return renderBrandHeroCard();
-
-  const did = await didOfSegment(id);
-  if (!did) return renderBrandHeroCard();
-
-  const project = await getProjectRecord(`at://${did}/org.hypercerts.collection/${rkey}`);
-  if (!project) return renderBrandHeroCard();
+  const found = await findProject(await params);
+  if (!found) return renderBrandHeroCard();
+  const { project } = found;
 
   const [coverDataUrl, authorAvatarDataUrl] = await Promise.all([
     fetchOgImageDataUrl(project.bannerUrl ?? project.imageUrl),

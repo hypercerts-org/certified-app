@@ -1,9 +1,8 @@
 import { nameOf } from "@/lib/format";
-import { didOfSegment, getActivityRecord } from "@/lib/hypercerts/queries";
 import { fetchOgImageDataUrl } from "@/lib/og/assets";
 import { renderBrandHeroCard, renderEntityCard } from "@/lib/og/card";
 import { OG_CONTENT_TYPE, OG_SIZE } from "@/lib/og/text";
-import { isRkey, safeDecode } from "@/lib/validate";
+import { findActivity } from "@/lib/record-params";
 
 export const alt = "Certified activity";
 export const size = OG_SIZE;
@@ -14,15 +13,9 @@ export default async function ActivityOpenGraphImage({
 }: {
   params: Promise<{ actor: string; rkey: string }>;
 }) {
-  const { actor: rawId, rkey } = await params;
-  const id = safeDecode(rawId);
-  if (!id || !isRkey(rkey)) return renderBrandHeroCard();
-
-  const did = await didOfSegment(id);
-  if (!did) return renderBrandHeroCard();
-
-  const activity = await getActivityRecord(`at://${did}/org.hypercerts.claim.activity/${rkey}`);
-  if (!activity) return renderBrandHeroCard();
+  const found = await findActivity(await params);
+  if (!found) return renderBrandHeroCard();
+  const { activity } = found;
 
   const [coverDataUrl, authorAvatarDataUrl] = await Promise.all([
     fetchOgImageDataUrl(activity.imageUrl),
