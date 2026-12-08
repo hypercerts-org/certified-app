@@ -1,5 +1,4 @@
-import { l } from "@atproto/lex";
-import { Banner, Button, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Skeleton, Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import { redirect } from "next/navigation";
@@ -9,7 +8,6 @@ import { SignInButton } from "@/components/sign-in-button";
 import { HypercertsMark } from "@/components/wordmark";
 import { APPS } from "@/lib/apps";
 import { getUser } from "@/lib/auth/dal";
-import type { SignInError } from "@/lib/auth/start-sign-in";
 import { returnPath } from "@/lib/validate";
 
 export const ensureStatic = "prefetch";
@@ -17,14 +15,6 @@ export const ensureStatic = "prefetch";
 export const metadata: Metadata = { title: "Sign in", robots: { index: false } };
 
 const FEATURED_APPS = APPS.filter((app) => app.featuredOnLanding);
-
-const ERRORS: Record<SignInError, string> = {
-  denied: "Sign-in was cancelled.",
-  failed: "Sign-in didn't complete. Please try again.",
-  unavailable: "Sign-in is unavailable right now. Please try again shortly.",
-  busy: "Too many sign-in attempts. Please wait a minute and try again.",
-  handle: "We couldn't find an account for that username. Check the spelling and try again.",
-};
 
 function first(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
@@ -41,25 +31,6 @@ async function SignIn({ searchParams }: Pick<PageProps<"/sign-in">, "searchParam
   const params = await searchParams;
   const returnTo = returnPath(first(params.returnTo));
   if (await getUser()) redirect(returnTo);
-  const error = ERRORS[first(params.error) as SignInError];
-  const handle = first(params.handle);
-
-  if (!error && handle && l.isHandleString(handle)) {
-    return (
-      <form method="post" action="/oauth/handle-login" className="stack">
-        <PageTitle>Continue as @{handle}</PageTitle>
-        <Text tone="muted" className="sign-in-folio-note">
-          Continue signing in as @{handle} on its account server.
-        </Text>
-        <input type="hidden" name="handle" value={handle} />
-        <div>
-          <Button type="submit" variant="primary" size="sm">
-            Continue as @{handle}
-          </Button>
-        </div>
-      </form>
-    );
-  }
 
   return (
     <div className="stack">
@@ -69,7 +40,6 @@ async function SignIn({ searchParams }: Pick<PageProps<"/sign-in">, "searchParam
         or Simocracy? Use the same email or Google account. Your profile, projects, and funding
         records are already here.
       </Text>
-      {error && <Banner tone="danger">{error}</Banner>}
       <SignInButton returnTo={returnTo}>Continue with email, Google, or Bluesky</SignInButton>
       <Text size="body-sm" tone="muted" className="sign-in-folio-note">
         New to Certified? You&apos;ll create a free personal or organization account on the next

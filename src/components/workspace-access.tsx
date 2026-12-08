@@ -1,6 +1,6 @@
-import { Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Text } from "@hypercerts-org/ui-react";
 import { notFound, redirect, unstable_rethrow } from "next/navigation";
-import { cache, type ReactNode } from "react";
+import { cache } from "react";
 import { SignInAgain } from "@/components/sign-out-form";
 import { getUser, SessionUnavailableError } from "@/lib/auth/dal";
 import { logError } from "@/lib/log";
@@ -65,30 +65,17 @@ export async function isOwnWorkspace(did: string): Promise<boolean> {
   return (await getUser())?.did === did;
 }
 
-/** Placeholder while `WorkspaceAccess` checks session and membership. */
-export function WorkspaceContentSkeleton() {
-  return (
-    <div className="stack" aria-hidden>
-      <Skeleton variant="line" className="skeleton-heading" />
-      <Skeleton variant="line" className="skeleton-meta" />
-      <Skeleton variant="box" className="skeleton-rail" />
-    </div>
-  );
-}
-
-/** The workspace layout's gate: its pages, or what to do instead. */
-export async function WorkspaceAccess({
-  params,
-  children,
-}: {
-  params: Promise<{ actor: string }>;
-  children: ReactNode;
-}) {
+/**
+ * Why a workspace can't be opened, beside its page; nothing when it can. Each
+ * page checks access itself and renders nothing without it, so the page's own
+ * skeleton (with its real title) shows at once instead of waiting here.
+ */
+export async function WorkspaceAccessNotice({ params }: { params: Promise<{ actor: string }> }) {
   const did = didOf((await params).actor);
   const here = workspaceHref(did);
   switch (await workspaceAccess(did)) {
     case "granted":
-      return children;
+      return null;
     case "signed-out":
       return redirect(signInHref(here));
     case "expired":

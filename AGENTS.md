@@ -64,7 +64,7 @@ Be brief with users and developers without omitting important details.
 
 ## Project Notes
 
-This branch (`v2`) is a clean-slate rebuild of certified.app; `main` and `staging` hold the previous app. Read `README.md`, especially "How it is put together", before changing data access, caching or rendering.
+This is the clean-slate v2 rebuild of certified.app, on `main` since December 8, 2026; `staging` holds the previous app. Read `README.md`, especially "How it is put together", before changing data access, caching or rendering.
 
 To review a change against this codebase's standards (architecture, data and caching, permissions, Next.js, the UI toolkit, security, simplicity), use the `review-changes` skill (`.agents/skills/review-changes/SKILL.md`; linked from `.claude/skills`).
 

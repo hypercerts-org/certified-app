@@ -17,9 +17,9 @@ import { countInWindow } from "./valkey";
 /** Why a sign-in couldn't start or complete, as the sign-in page explains it. */
 export type SignInError = "denied" | "failed" | "unavailable" | "busy" | "handle";
 
-/** The sign-in page, explaining `reason`, then returning to `returnTo`. */
+/** The sign-in error page, explaining `reason`; trying again returns to `returnTo`. */
 export function signInErrorHref(reason: SignInError, returnTo: string): string {
-  return `/sign-in?error=${reason}&returnTo=${encodeURIComponent(returnTo)}`;
+  return `/sign-in/error?reason=${reason}&returnTo=${encodeURIComponent(returnTo)}`;
 }
 
 // Starting a sign-in costs DNS, DID and metadata lookups and a Valkey write,

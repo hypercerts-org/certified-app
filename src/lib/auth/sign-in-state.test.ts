@@ -9,10 +9,31 @@ vi.mock("next/headers", () => ({
   }),
 }));
 
-const { beginSignIn, completeSignIn, pendingReturnTo } = await import("./sign-in-state");
+// The OAuth client's saved authorizations, standing in for Valkey.
+const saved = new Map<string, { iss: string; appState?: string }>();
+vi.mock("./stores", () => ({
+  stateStore: {
+    get: async (key: string) => saved.get(key),
+    del: async (key: string) => void saved.delete(key),
+  },
+}));
+
+const { acceptHandOff, beginSignIn, completeSignIn, pendingReturnTo } = await import(
+  "./sign-in-state"
+);
+
+const CERTIFIED = "https://certified.one";
+
+/** Starts a sign-in at Certified, as the client would save it under `key`. */
+async function startAtCertified(key: string) {
+  saved.set(key, { iss: CERTIFIED, appState: await beginSignIn("/") });
+}
 
 describe("binding a sign-in to its browser", () => {
-  beforeEach(() => jar.clear());
+  beforeEach(() => {
+    jar.clear();
+    saved.clear();
+  });
 
   it("completes a sign-in started in this browser, once", async () => {
     const state = await beginSignIn("/explore");
@@ -45,5 +66,25 @@ describe("binding a sign-in to its browser", () => {
     const forged = { nonce: "n", returnTo: "//evil.example/" };
     jar.set(name, Buffer.from(JSON.stringify(forged)).toString("base64url"));
     expect(await pendingReturnTo()).toBe("/");
+  });
+
+  it("accepts Certified's hand-off of a sign-in started in this browser, once", async () => {
+    await startAtCertified("par-state");
+    expect(await acceptHandOff("par-state", CERTIFIED)).toBe(true);
+    expect(await acceptHandOff("par-state", CERTIFIED)).toBe(false);
+  });
+
+  it("refuses a hand-off link for a sign-in started in another browser (login CSRF)", async () => {
+    await startAtCertified("attackers-state");
+    jar.clear();
+    await startAtCertified("victims-state");
+    expect(await acceptHandOff("attackers-state", CERTIFIED)).toBe(false);
+  });
+
+  it("refuses a hand-off without state, or from another server", async () => {
+    await startAtCertified("par-state");
+    expect(await acceptHandOff(null, CERTIFIED)).toBe(false);
+    expect(await acceptHandOff("par-state", "https://evil.example")).toBe(false);
+    expect(await acceptHandOff("unknown", CERTIFIED)).toBe(false);
   });
 });

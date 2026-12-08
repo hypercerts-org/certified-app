@@ -36,6 +36,14 @@ describe("returnPath", () => {
     expect(returnPath("/explore?q=earth")).toBe("/explore?q=earth");
   });
 
+  it("returns past the sign-in pages to where the visitor was going", () => {
+    expect(returnPath("/sign-in?returnTo=%2Fworkspace")).toBe("/workspace");
+    expect(
+      returnPath("/sign-in/error?reason=unavailable&returnTo=%2Fsign-in%3FreturnTo%3D%252Ffeed"),
+    ).toBe("/feed");
+    expect(returnPath("/sign-in")).toBe("/");
+  });
+
   it("refuses anything a browser could resolve to another origin", () => {
     for (const value of [
       "//evil.example",

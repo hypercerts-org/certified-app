@@ -77,7 +77,14 @@ export function subjectsParam(params: URLSearchParams): string[] {
  */
 export function returnPath(value: unknown): string {
   if (typeof value !== "string" || value.length > 512) return "/";
-  return /^\/(?![/\\])[^\s\\]*$/.test(value) ? value : "/";
+  if (!/^\/(?![/\\])[^\s\\]*$/.test(value)) return "/";
+  // Never back to the sign-in pages: the "Sign in" button on one of them
+  // would otherwise nest it. Its own returnTo is where the visitor was going.
+  const url = new URL(value, "http://localhost");
+  if (url.pathname === "/sign-in" || url.pathname.startsWith("/sign-in/")) {
+    return returnPath(url.searchParams.get("returnTo"));
+  }
+  return value;
 }
 
 /** Decodes a URL segment safely, returning null on malformed percent-encoding. */
