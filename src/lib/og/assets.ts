@@ -3,6 +3,7 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cacheLife } from "next/cache";
+import { APPS } from "@/lib/apps";
 import { isAllowedOgImageUrl } from "./text";
 
 export type OgFont = {
@@ -13,7 +14,7 @@ export type OgFont = {
 };
 
 const FONTS_DIR = join(process.cwd(), "src/lib/og/fonts");
-const PUBLIC_APPS_DIR = join(process.cwd(), "public/apps");
+const PUBLIC_DIR = join(process.cwd(), "public");
 const MAX_REMOTE_IMAGE_BYTES = 2 * 1024 * 1024;
 const REMOTE_IMAGE_TIMEOUT_MS = 2500;
 const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/gif"]);
@@ -47,31 +48,19 @@ export function loadOgFonts(): Promise<OgFont[]> {
   return fontsPromise;
 }
 
-/** Loads the featured landing-page partner app logos once per server process. */
+/** The apps the landing page features (`featuredOnLanding`), with their logos, once per server process. */
 export function loadHeroAppLogos(): Promise<HeroAppTile[]> {
-  if (!heroAppLogosPromise) {
-    heroAppLogosPromise = Promise.all([
-      readFile(join(PUBLIC_APPS_DIR, "ma-earth.jpeg")),
-      readFile(join(PUBLIC_APPS_DIR, "gainforest.png")),
-      readFile(join(PUBLIC_APPS_DIR, "silvi.png")),
-    ]).then(([maEarth, gainForest, silvi]) => [
-      {
-        name: "Ma Earth",
-        category: "Funding",
-        logoDataUrl: `data:image/jpeg;base64,${maEarth.toString("base64")}`,
-      },
-      {
-        name: "GainForest",
-        category: "Field data",
-        logoDataUrl: `data:image/png;base64,${gainForest.toString("base64")}`,
-      },
-      {
-        name: "Silvi",
-        category: "Reforestation",
-        logoDataUrl: `data:image/png;base64,${silvi.toString("base64")}`,
-      },
-    ]);
-  }
+  heroAppLogosPromise ??= Promise.all(
+    APPS.filter((app) => app.featuredOnLanding).map(async (app) => {
+      const logo = await readFile(join(PUBLIC_DIR, app.logo));
+      const mime = /\.png$/i.test(app.logo) ? "image/png" : "image/jpeg";
+      return {
+        name: app.name,
+        category: app.category,
+        logoDataUrl: `data:${mime};base64,${logo.toString("base64")}`,
+      };
+    }),
+  );
   return heroAppLogosPromise;
 }
 

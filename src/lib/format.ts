@@ -30,3 +30,31 @@ export function humanize(token: string): string {
   if (!plain) return plain;
   return /[A-Z]/.test(plain) ? plain : plain[0].toUpperCase() + plain.slice(1);
 }
+
+/**
+ * An account's facts under its name: an organization's types and founding
+ * month, a person's pronouns and joining month. Shared by the profile header
+ * and its share image.
+ */
+export function profileFacts(actor: {
+  isOrganization: boolean;
+  organizationTypes: string[];
+  foundedDate: string | null;
+  pronouns: string | null;
+  joined: string | null;
+}): string[] {
+  const facts = actor.isOrganization
+    ? [
+        actor.organizationTypes
+          .map((type) => type.charAt(0).toUpperCase() + type.slice(1))
+          .join(", "),
+        actor.foundedDate && `Founded ${actor.foundedDate}`,
+      ]
+    : [actor.pronouns, actor.joined && `Joined ${actor.joined}`];
+  return facts.filter((item): item is string => Boolean(item));
+}
+
+/** Whether a place name is an Open Location Code ("8FVC9G8F+6X") rather than a name to show. */
+export function isPlusCode(value: string): boolean {
+  return /^[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,}$/i.test(value.trim());
+}

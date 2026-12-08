@@ -1,5 +1,5 @@
 import { cacheLife } from "next/cache";
-import { nameOf } from "@/lib/format";
+import { nameOf, profileFacts } from "@/lib/format";
 import { getActor } from "@/lib/hypercerts/queries";
 import { missingData } from "@/lib/hypercerts/queries/client";
 import { fetchOgImageDataUrl } from "@/lib/og/assets";
@@ -29,28 +29,19 @@ async function cardPng(segment: string): Promise<Uint8Array> {
   const name = nameOf(actor);
   const handle = actor.handle ? `@${actor.handle}` : null;
   const bio = actor.profile.description || actor.longDescription;
-  const orgType = actor.isOrganization ? actor.organizationTypes[0] : null;
-  const formattedOrgType = orgType ? `${orgType[0]?.toUpperCase() ?? ""}${orgType.slice(1)}` : null;
-  const profileDetails = [formattedOrgType, actor.joined ? `Joined ${actor.joined}` : null].filter(
-    (item): item is string => Boolean(item),
-  );
-  const footerMeta =
-    profileDetails.length > 0 ? profileDetails : ["Projects", "Badges", "Endorsements"];
 
   cacheLife("public");
   return pngBytes(
     renderEntityCard({
       kind: actor.isOrganization ? "ORGANIZATION" : "PROFILE",
       accent: "mineral",
-      eyebrowMeta: actor.pronouns ?? null,
       title: name,
       subtitle: handle && name !== handle ? handle : null,
       description: bio,
       bannerDataUrl,
       avatarDataUrl,
       avatarShape: "circle",
-      footerMeta,
-      pathLabel: "certified.app",
+      footerMeta: profileFacts(actor),
     }),
   );
 }

@@ -1,5 +1,5 @@
 import { cacheLife } from "next/cache";
-import { nameOf } from "@/lib/format";
+import { isPlusCode, nameOf } from "@/lib/format";
 import { missingData } from "@/lib/hypercerts/queries/client";
 import { fetchOgImageDataUrl } from "@/lib/og/assets";
 import { renderEntityCard } from "@/lib/og/card";
@@ -25,10 +25,6 @@ async function cardPng(actor: string, rkey: string): Promise<Uint8Array> {
     fetchOgImageDataUrl(project.author.avatarUrl),
   ]);
 
-  const isPlusCode = (value: string | null) =>
-    Boolean(
-      value && /^[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,}$/i.test(value.trim()),
-    );
   const locationLabel = project.location && !isPlusCode(project.location) ? project.location : null;
   const metaParts = [
     locationLabel,
@@ -51,7 +47,6 @@ async function cardPng(actor: string, rkey: string): Promise<Uint8Array> {
         name: nameOf(project.author),
         avatarDataUrl: authorAvatarDataUrl,
       },
-      pathLabel: "certified.app",
     }),
   );
 }

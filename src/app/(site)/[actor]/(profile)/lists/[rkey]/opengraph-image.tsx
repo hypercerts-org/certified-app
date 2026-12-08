@@ -48,7 +48,6 @@ async function cardPng(segment: string, rkey: string): Promise<Uint8Array> {
         name: nameOf(actor),
         avatarDataUrl: curatorAvatarDataUrl,
       },
-      pathLabel: "certified.app",
     }),
   );
 }

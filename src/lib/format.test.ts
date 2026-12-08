@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+import { isPlusCode, profileFacts } from "./format";
+
+describe("profileFacts", () => {
+  const base = {
+    isOrganization: false,
+    organizationTypes: [],
+    foundedDate: null,
+    pronouns: null,
+    joined: null,
+  };
+
+  it("gives an organization's types and founding month", () => {
+    expect(
+      profileFacts({
+        ...base,
+        isOrganization: true,
+        organizationTypes: ["nonprofit", "cooperative"],
+        foundedDate: "May 2019",
+        joined: "May 2026",
+      }),
+    ).toEqual(["Nonprofit, Cooperative", "Founded May 2019"]);
+  });
+
+  it("gives a person's pronouns and joining month", () => {
+    expect(profileFacts({ ...base, pronouns: "she/her", joined: "May 2026" })).toEqual([
+      "she/her",
+      "Joined May 2026",
+    ]);
+  });
+
+  it("leaves out what the account doesn't have", () => {
+    expect(profileFacts({ ...base, isOrganization: true })).toEqual([]);
+  });
+});
+
+describe("isPlusCode", () => {
+  it("recognizes Open Location Codes", () => {
+    expect(isPlusCode("8FVC9G8F+6X")).toBe(true);
+    expect(isPlusCode(" 9G8F+6X ")).toBe(true);
+  });
+
+  it("leaves place names alone", () => {
+    expect(isPlusCode("Nairobi, Kenya")).toBe(false);
+    expect(isPlusCode("Mangaroa + Hutt Valley")).toBe(false);
+  });
+});

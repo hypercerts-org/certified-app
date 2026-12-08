@@ -28,7 +28,7 @@ import {
 } from "@/components/profile-actions";
 import { getActingAs } from "@/lib/acting-as";
 import { getAlsoOn } from "@/lib/also-on";
-import { formatCount, nameOf } from "@/lib/format";
+import { formatCount, nameOf, profileFacts } from "@/lib/format";
 import {
   getActorPlace,
   getEndorsement,
@@ -283,15 +283,7 @@ async function PlaceFact({ did, after }: { did: string; after: boolean }) {
  * a geocoder and streams in.
  */
 export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: string }) {
-  const meta = actor.isOrganization
-    ? [
-        actor.organizationTypes
-          .map((type) => type.charAt(0).toUpperCase() + type.slice(1))
-          .join(", "),
-        actor.foundedDate && `Founded ${actor.foundedDate}`,
-      ]
-    : [actor.pronouns, actor.joined && `Joined ${actor.joined}`];
-  const facts = meta.filter((item): item is string => Boolean(item));
+  const facts = profileFacts(actor);
   const bio = actor.profile.description.trim() || null;
   const accountLinks = links(actor);
 
