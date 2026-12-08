@@ -1,10 +1,6 @@
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
-import {
-  isOwnWorkspace,
-  WorkspaceAccess,
-  WorkspaceContentSkeleton,
-} from "@/components/workspace-access";
+import { isOwnWorkspace, WorkspaceAccessNotice } from "@/components/workspace-access";
 import { WorkspaceNav, WorkspaceNavProvider, WorkspaceNavView } from "@/components/workspace-nav";
 import { SessionUnavailableError } from "@/lib/auth/dal";
 import { logError } from "@/lib/log";
@@ -42,8 +38,8 @@ async function Nav({ params }: { params: Promise<{ actor: string }> }) {
 /**
  * A workspace: the open section, with its sections in the app sidebar from
  * 64rem and, narrower, in a sheet its title opens. The layout shows why a
- * workspace can't be opened; each page and nested layout checks access
- * independently via `workspaceDid` (defense in depth).
+ * workspace can't be opened; each page checks access itself via
+ * `workspaceDid` and renders nothing without it.
  */
 export default function WorkspaceLayout({ children, params }: LayoutProps<"/[actor]/workspace">) {
   return (
@@ -53,9 +49,10 @@ export default function WorkspaceLayout({ children, params }: LayoutProps<"/[act
           <Nav params={params} />
         </Suspense>
         <div className="workspace-content">
-          <Suspense fallback={<WorkspaceContentSkeleton />}>
-            <WorkspaceAccess params={params}>{children}</WorkspaceAccess>
+          <Suspense>
+            <WorkspaceAccessNotice params={params} />
           </Suspense>
+          {children}
         </div>
       </div>
     </WorkspaceNavProvider>
