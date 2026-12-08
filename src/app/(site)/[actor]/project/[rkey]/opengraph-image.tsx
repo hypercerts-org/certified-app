@@ -3,7 +3,7 @@ import { isPlusCode, nameOf } from "@/lib/format";
 import { missingData } from "@/lib/hypercerts/queries/client";
 import { fetchOgImageDataUrl } from "@/lib/og/assets";
 import { renderEntityCard } from "@/lib/og/card";
-import { brandCardPng, pngBytes, pngResponse } from "@/lib/og/png";
+import { noCardResponse, pngBytes, pngResponse } from "@/lib/og/png";
 import { OG_CONTENT_TYPE, OG_SIZE } from "@/lib/og/text";
 import { findProject } from "@/lib/record-params";
 
@@ -11,12 +11,12 @@ export const alt = "Certified project";
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
 
-async function cardPng(actor: string, rkey: string): Promise<Uint8Array> {
+async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> {
   "use cache";
   const found = await findProject({ actor, rkey });
   if (!found) {
     missingData();
-    return brandCardPng();
+    return null;
   }
   const { project } = found;
 
@@ -57,5 +57,6 @@ export default async function ProjectOpenGraphImage({
   params: Promise<{ actor: string; rkey: string }>;
 }) {
   const { actor, rkey } = await params;
-  return pngResponse(await cardPng(actor, rkey));
+  const bytes = await cardPng(actor, rkey);
+  return bytes ? pngResponse(bytes) : noCardResponse();
 }

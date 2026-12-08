@@ -1,13 +1,11 @@
 import "server-only";
 
-import { cacheLife } from "next/cache";
 import type { ImageResponse } from "next/og";
-import { renderBrandHeroCard } from "./card";
 
-// Share images are cached as PNG bytes, not rendered per request: a
-// `use cache` function can hold bytes but not a Response. Each image route
-// caches its card for as long as the data it shows ("public", or seconds for
-// a record the index doesn't have yet, see missingData).
+// Share images are cached as PNG bytes, not drawn per request: a `use cache`
+// function can hold bytes but not a Response. Each image route caches its
+// card for as long as the data it shows ("public"), and a record the index
+// doesn't have yet for seconds (missingData).
 
 /** A rendered card's PNG bytes. */
 export async function pngBytes(image: Promise<ImageResponse>): Promise<Uint8Array> {
@@ -24,9 +22,10 @@ export function pngResponse(bytes: Uint8Array): Response {
   });
 }
 
-/** The brand card: the site's default image, and every record image's fallback. */
-export async function brandCardPng(): Promise<Uint8Array> {
-  "use cache";
-  cacheLife("max");
-  return pngBytes(renderBrandHeroCard());
+/**
+ * No card: the record isn't indexed yet, or doesn't exist. Not kept by the
+ * CDN, so a crawler that asks again gets the card as soon as there is one.
+ */
+export function noCardResponse(): Response {
+  return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
 }

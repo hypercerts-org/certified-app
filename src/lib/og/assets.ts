@@ -2,7 +2,6 @@ import "server-only";
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { APPS } from "@/lib/apps";
 import { isAllowedOgImageUrl } from "./text";
 
 export type OgFont = {
@@ -13,19 +12,11 @@ export type OgFont = {
 };
 
 const FONTS_DIR = join(process.cwd(), "src/lib/og/fonts");
-const PUBLIC_DIR = join(process.cwd(), "public");
 const MAX_REMOTE_IMAGE_BYTES = 2 * 1024 * 1024;
 const REMOTE_IMAGE_TIMEOUT_MS = 2500;
 const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/gif"]);
 
-export type HeroAppTile = {
-  name: string;
-  category: string;
-  logoDataUrl: string;
-};
-
 let fontsPromise: Promise<OgFont[]> | null = null;
-let heroAppLogosPromise: Promise<HeroAppTile[]> | null = null;
 
 /** Loads self-hosted Instrument Sans and Geist Mono TTFs once per server process. */
 export function loadOgFonts(): Promise<OgFont[]> {
@@ -45,22 +36,6 @@ export function loadOgFonts(): Promise<OgFont[]> {
     ]);
   }
   return fontsPromise;
-}
-
-/** The apps the landing page features (`featuredOnLanding`), with their logos, once per server process. */
-export function loadHeroAppLogos(): Promise<HeroAppTile[]> {
-  heroAppLogosPromise ??= Promise.all(
-    APPS.filter((app) => app.featuredOnLanding).map(async (app) => {
-      const logo = await readFile(join(PUBLIC_DIR, app.logo));
-      const mime = /\.png$/i.test(app.logo) ? "image/png" : "image/jpeg";
-      return {
-        name: app.name,
-        category: app.category,
-        logoDataUrl: `data:${mime};base64,${logo.toString("base64")}`,
-      };
-    }),
-  );
-  return heroAppLogosPromise;
 }
 
 /**

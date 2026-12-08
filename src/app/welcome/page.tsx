@@ -24,7 +24,6 @@ export const metadata = pageMetadata({
   absoluteTitle: TITLE,
   description: DESCRIPTION,
   path: "/welcome",
-  routeOgImage: true,
 });
 
 // Product-first landing page built from rounded plates on a warm stone canvas,

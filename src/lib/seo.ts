@@ -20,10 +20,10 @@ export function metadataBaseUrl(env: NodeJS.ProcessEnv = process.env): URL {
 }
 
 /**
- * Default social sharing image (1200×630) rendered by `src/app/opengraph-image.tsx`.
+ * Default social sharing image (1200×630): the static `src/app/opengraph-image.png`.
  */
 export const DEFAULT_OG_IMAGE = {
-  url: "/opengraph-image",
+  url: "/opengraph-image.png",
   width: 1200,
   height: 630,
   alt: "Certified | One account. Your data.",
@@ -75,9 +75,9 @@ export async function parentOgImage(parent: ResolvingMetadata): Promise<OgImageI
  * Builds consistent Next.js Metadata with canonical URL, OpenGraph, and Twitter
  * card fields so link previews render cleanly on Facebook, LinkedIn, X, and
  * messaging apps. Pass `routeOgImage: true` only on a page whose own segment
- * has an `opengraph-image.tsx`, so Next.js injects that image; a child page
+ * has an `opengraph-image` file, so Next.js injects that image; a child page
  * passes `image: await parentOgImage(parent)`. All others get
- * `DEFAULT_OG_IMAGE` (`/opengraph-image`).
+ * `DEFAULT_OG_IMAGE` (`/opengraph-image.png`).
  */
 export function pageMetadata({
   title,
@@ -96,7 +96,7 @@ export function pageMetadata({
   path?: string;
   /** The share image, when it isn't this route's own (a parent's: `parentOgImage`). */
   image?: OgImageInput;
-  /** True on routes with a colocated `opengraph-image.tsx` so Next.js supplies `og:image` and `twitter:image`. */
+  /** True on routes with a colocated `opengraph-image` file so Next.js supplies `og:image` and `twitter:image`. */
   routeOgImage?: boolean;
   type?: "website" | "article" | "profile";
   noIndex?: boolean;

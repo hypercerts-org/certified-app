@@ -4,7 +4,7 @@ import { getActor } from "@/lib/hypercerts/queries";
 import { missingData } from "@/lib/hypercerts/queries/client";
 import { fetchOgImageDataUrl } from "@/lib/og/assets";
 import { renderEntityCard } from "@/lib/og/card";
-import { brandCardPng, pngBytes, pngResponse } from "@/lib/og/png";
+import { noCardResponse, pngBytes, pngResponse } from "@/lib/og/png";
 import { OG_CONTENT_TYPE, OG_SIZE } from "@/lib/og/text";
 import { safeDecode } from "@/lib/validate";
 
@@ -12,13 +12,13 @@ export const alt = "Certified profile";
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
 
-async function cardPng(segment: string): Promise<Uint8Array> {
+async function cardPng(segment: string): Promise<Uint8Array | null> {
   "use cache";
   const id = safeDecode(segment);
   const actor = id ? await getActor(id) : null;
   if (!actor) {
     missingData();
-    return brandCardPng();
+    return null;
   }
 
   const [avatarDataUrl, bannerDataUrl] = await Promise.all([
@@ -51,5 +51,6 @@ export default async function ProfileOpenGraphImage({
 }: {
   params: Promise<{ actor: string }>;
 }) {
-  return pngResponse(await cardPng((await params).actor));
+  const bytes = await cardPng((await params).actor);
+  return bytes ? pngResponse(bytes) : noCardResponse();
 }

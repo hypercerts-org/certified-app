@@ -76,10 +76,10 @@ describe("pageMetadata", () => {
       description: "Terms for Certified.",
       images: [DEFAULT_OG_IMAGE.url],
     });
-    expect(DEFAULT_OG_IMAGE.url).toBe("/opengraph-image");
+    expect(DEFAULT_OG_IMAGE.url).toBe("/opengraph-image.png");
   });
 
-  it("defers image tags to a colocated opengraph-image.tsx when routeOgImage is true", () => {
+  it("defers image tags to a colocated opengraph-image file when routeOgImage is true", () => {
     const meta = pageMetadata({
       title: "Graph",
       description: "Explore who vouches for whom.",
