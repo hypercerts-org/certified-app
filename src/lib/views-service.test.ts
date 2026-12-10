@@ -7,6 +7,7 @@ const mocks = {
   getList: vi.fn(),
   getActorCards: vi.fn(),
   resolveRecordTitles: vi.fn(),
+  resolvePublicRecord: vi.fn(),
   logError: vi.fn(),
 };
 
@@ -17,11 +18,19 @@ vi.mock("@/lib/hypercerts/queries", () => ({
   getActorCards: (...args: unknown[]) => mocks.getActorCards(...args),
   resolveRecordTitles: (...args: unknown[]) => mocks.resolveRecordTitles(...args),
 }));
+vi.mock("@/lib/hypercerts/repo-reads", () => ({
+  resolvePublicRecord: (...args: unknown[]) => mocks.resolvePublicRecord(...args),
+}));
 vi.mock("@/lib/log", () => ({ logError: (...args: unknown[]) => mocks.logError(...args) }));
 
-const { FeedServiceError, getNetworkFeed, getTrustedEvaluators, HYPERCERTS_FEED_ID } = await import(
-  "./views-service"
-);
+const {
+  FeedServiceError,
+  getNetworkFeed,
+  getTrustedEvaluatorDids,
+  getTrustedEvaluators,
+  HYPERCERTS_FEED_ID,
+  TRUSTED_EVALUATORS_URI,
+} = await import("./views-service");
 
 const VIEWER = "did:plc:viewer111111111111111111";
 const AUTHOR = "did:plc:author222222222222222222";
@@ -213,6 +222,45 @@ describe("getTrustedEvaluators", () => {
 
     const evaluators = await getTrustedEvaluators();
     expect(mocks.getActorCards).toHaveBeenCalledWith([EVALUATOR, AUTHOR]);
+    expect(mocks.resolvePublicRecord).not.toHaveBeenCalled();
     expect(evaluators).toHaveLength(2);
+  });
+
+  it("falls back to the owner's PDS when the curated list is missing from the indexer", async () => {
+    mocks.getList.mockResolvedValueOnce(null);
+    mocks.resolvePublicRecord.mockResolvedValueOnce({
+      uri: TRUSTED_EVALUATORS_URI,
+      cid: "bafypds",
+      value: {
+        $type: "org.hypercerts.collection",
+        type: "list:accounts",
+        title: "Trusted evaluators",
+        items: [
+          { itemIdentifier: { uri: `at://${EVALUATOR}/app.certified.actor.profile/self` } },
+          { itemIdentifier: { uri: `at://${EVALUATOR}/app.certified.actor.profile/self` } },
+          { itemIdentifier: { uri: `at://${AUTHOR}/app.bsky.actor.profile/self` } },
+          { itemIdentifier: { uri: "at://not-a-did/app.certified.actor.profile/self" } },
+        ],
+      },
+    });
+
+    const dids = await getTrustedEvaluatorDids();
+    expect(mocks.resolvePublicRecord).toHaveBeenCalledWith(TRUSTED_EVALUATORS_URI);
+    expect(dids).toEqual([EVALUATOR, AUTHOR]);
+  });
+
+  it("ignores non-account-list records on PDS fallback", async () => {
+    mocks.getList.mockResolvedValueOnce(null);
+    mocks.resolvePublicRecord.mockResolvedValueOnce({
+      uri: TRUSTED_EVALUATORS_URI,
+      cid: "bafyother",
+      value: {
+        $type: "org.hypercerts.collection",
+        type: "project",
+        items: [{ itemIdentifier: { uri: `at://${EVALUATOR}/org.hypercerts.claim.activity/a1` } }],
+      },
+    });
+
+    expect(await getTrustedEvaluatorDids()).toEqual([]);
   });
 });
