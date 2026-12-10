@@ -1,0 +1,105 @@
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  connection: vi.fn(async () => {}),
+  logError: vi.fn(),
+}));
+
+vi.mock("next/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/server")>();
+  return { ...actual, connection: mocks.connection };
+});
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/log", () => ({ logError: mocks.logError }));
+
+const { POST } = await import("./route");
+
+const originalScriptUrl = process.env.PLAUSIBLE_SCRIPT_URL;
+const originalFetch = globalThis.fetch;
+
+function makeRequest(body: string, headers: Record<string, string> = {}) {
+  return new NextRequest("https://certified.app/api/m/e", {
+    method: "POST",
+    headers: {
+      "content-type": "text/plain",
+      origin: "https://certified.app",
+      "user-agent": "Mozilla/5.0 TestBrowser",
+      "x-real-ip": "203.0.113.42",
+      ...headers,
+    },
+    body,
+  });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  process.env.PLAUSIBLE_SCRIPT_URL = "https://analytics.hypercerts.org/js/pa-test.js";
+});
+
+afterEach(() => {
+  if (originalScriptUrl === undefined) delete process.env.PLAUSIBLE_SCRIPT_URL;
+  else process.env.PLAUSIBLE_SCRIPT_URL = originalScriptUrl;
+  globalThis.fetch = originalFetch;
+});
+
+describe("POST /api/m/e", () => {
+  it("returns 404 when PLAUSIBLE_SCRIPT_URL is unset", async () => {
+    delete process.env.PLAUSIBLE_SCRIPT_URL;
+    const res = await POST(makeRequest('{"n":"pageview","d":"certified.app"}'));
+    expect(res.status).toBe(404);
+  });
+
+  it("rejects cross-origin requests so the proxy cannot be abused as an open relay", async () => {
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const res = await POST(
+      makeRequest('{"n":"pageview"}', {
+        origin: "https://evil.example",
+        "sec-fetch-site": "cross-site",
+      }),
+    );
+    expect(res.status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects empty and oversized payloads", async () => {
+    expect((await POST(makeRequest(""))).status).toBe(400);
+    expect((await POST(makeRequest("x".repeat(20_000)))).status).toBe(413);
+  });
+
+  it("strips cookies and auth headers while forwarding IP, User-Agent, and payload to Plausible", async () => {
+    const fetchMock = vi.fn(async () => new Response("ok", { status: 202 }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const payload = JSON.stringify({
+      n: "pageview",
+      d: "certified.app",
+      u: "https://certified.app/explore",
+    });
+    const res = await POST(
+      makeRequest(payload, {
+        cookie: "__Host-certified_session=secret-session-token",
+        authorization: "Bearer should-never-forward",
+      }),
+    );
+
+    expect(res.status).toBe(202);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
+    expect(url.href).toBe("https://analytics.hypercerts.org/api/event");
+    expect(init.method).toBe("POST");
+    expect(init.body).toBe(payload);
+    expect(init.redirect).toBe("error");
+
+    const forwarded = init.headers as Record<string, string>;
+    expect(forwarded["x-forwarded-for"]).toBe("203.0.113.42");
+    expect(forwarded["user-agent"]).toBe("Mozilla/5.0 TestBrowser");
+    expect(forwarded["content-type"]).toBe("application/json");
+    expect(forwarded.cookie).toBeUndefined();
+    expect(forwarded.authorization).toBeUndefined();
+  });
+});

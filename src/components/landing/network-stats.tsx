@@ -15,7 +15,7 @@ export function NetworkStatsSkeleton() {
   );
 }
 
-/** Compact live network register, cached remotely ("—" for a count that failed). */
+/** Compact network register displaying conservative estimated public counts. */
 export default async function NetworkStats() {
   const counts = await getNetworkCounts();
   return (
