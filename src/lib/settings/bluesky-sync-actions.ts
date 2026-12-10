@@ -6,6 +6,7 @@
 import { Client, currentDatetimeString, type l, XrpcResponseError } from "@atproto/lex";
 import { followAccount } from "@hypercerts-org/sdk/social";
 import { updateTag } from "next/cache";
+import { trackServerEvent } from "@/lib/analytics";
 import { getOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
 import { tags } from "@/lib/hypercerts/cache";
 import { actorCards } from "@/lib/hypercerts/queries/actors";
@@ -191,6 +192,7 @@ export async function importBlueskyFollows(
         updateTag(tags.follows(subjectDid));
         updateTag(tags.feed(subjectDid));
       }
+      await trackServerEvent("Bluesky sync", { props: { direction: "import" } });
     }
     return {
       ok: true,
@@ -223,6 +225,9 @@ export async function revalidateBlueskySync(
   for (const subjectDid of capped) {
     updateTag(tags.follows(subjectDid));
     updateTag(tags.feed(subjectDid));
+  }
+  if (capped.length > 0) {
+    await trackServerEvent("Bluesky sync", { props: { direction: "import" } });
   }
 }
 
@@ -274,6 +279,9 @@ export async function exportCertifiedFollowsToBluesky(
       }
     }
 
+    if (imported > 0) {
+      await trackServerEvent("Bluesky sync", { props: { direction: "export" } });
+    }
     return {
       ok: true,
       imported,

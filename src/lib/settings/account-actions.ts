@@ -5,6 +5,7 @@
 // and email management. Pass `groupDid` to act on a non-self group (verified live
 // against CGS as admin/owner); omit `groupDid` for the signed-in personal account.
 
+import { trackServerEvent } from "@/lib/analytics";
 import { getOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
 import {
   callOAuthPds,
@@ -75,6 +76,7 @@ export async function updateOwnHandle(rawHandle: string): Promise<SimpleResult> 
       return { ok: false, message: pdsMessage };
     }
     await expireHandleTags(session.did, handle);
+    await trackServerEvent("Update handle", { props: { scope: "personal" } });
     return { ok: true };
   } catch (err) {
     if (err instanceof SessionUnavailableError) {
@@ -105,6 +107,7 @@ export async function updateGroupAccountHandle(
       );
       if (!r.ok) return r;
       await expireHandleTags(groupDid, handle);
+      await trackServerEvent("Update handle", { props: { scope: "organization" } });
       return { ok: true };
     },
   );

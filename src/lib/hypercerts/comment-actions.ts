@@ -7,6 +7,7 @@
 import { l } from "@atproto/lex";
 import { createAttachment, deleteAttachment } from "@hypercerts-org/sdk/context";
 import { updateTag } from "next/cache";
+import { trackServerEvent } from "@/lib/analytics";
 import {
   COMMENT_CONTENT_TYPE,
   type CommentItem,
@@ -123,6 +124,9 @@ export async function postComment(input: {
 
     updateTag(tags.context(subject));
     updateTag(tags.feed(repo));
+    await trackServerEvent("Post comment", {
+      props: { scope: asOrg ? "organization" : "personal" },
+    });
 
     const existingCard = cards.find((card) => card.did === repo);
     const author: ActorCard = existingCard
@@ -186,6 +190,9 @@ export async function deleteComment(input: {
       async () => !(await attachmentIndexed(commentUri)),
       [tags.context(subject), tags.feed(repo)],
     );
+    await trackServerEvent("Delete comment", {
+      props: { scope: asOrg ? "organization" : "personal" },
+    });
     return { ok: true, indexed };
   } catch (err) {
     return fail(writeFailure(err, "comment delete"), "delete", asOrg);

@@ -2,6 +2,7 @@ import { OAuthCallbackError } from "@atproto/oauth-client-node";
 import { revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { connection, type NextRequest } from "next/server";
+import { trackServerEvent } from "@/lib/analytics";
 import { getOAuthClient } from "@/lib/auth/oauth-client";
 import { createAppSession, endAppSession } from "@/lib/auth/session";
 import { completeSignIn, returnPathFromState } from "@/lib/auth/sign-in-state";
@@ -46,5 +47,6 @@ export async function GET(request: NextRequest) {
   await endAppSession({ revokeIfLast: false });
   await createAppSession(did);
   revalidateTag(tags.session(), { expire: 0 });
+  await trackServerEvent("Sign in", { path: "/oauth/callback", headers: request.headers });
   redirect(returnTo);
 }

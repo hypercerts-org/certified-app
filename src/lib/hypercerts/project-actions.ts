@@ -13,6 +13,7 @@ import {
   type LeafletDocument,
   updateProject as sdkUpdateProject,
 } from "@hypercerts-org/sdk/project";
+import { trackServerEvent } from "@/lib/analytics";
 import { titleProblem } from "@/lib/form-rules";
 import { isText } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
@@ -205,6 +206,9 @@ export async function publishProject(
         ...(draft.location?.kind === "new" ? [tags.locations(repo)] : []),
       ],
     );
+    await trackServerEvent("Create project", {
+      props: { scope: access.asOrg ? "organization" : "personal" },
+    });
     return { ok: true, href: projectHref({ authorDid: repo, rkey }), indexed };
   } catch (err) {
     return fail(writeFailure(err, "publish project"));
@@ -313,6 +317,9 @@ export async function updateProject(
         ...(draft.location?.kind === "new" ? [tags.locations(repo)] : []),
       ],
     );
+    await trackServerEvent("Edit project", {
+      props: { scope: access.asOrg ? "organization" : "personal" },
+    });
     return { ok: true, href: projectHref({ authorDid: repo, rkey }), indexed };
   } catch (err) {
     if (isNotFound(err, uri)) {
@@ -397,6 +404,9 @@ export async function deleteProject(repo: string, rkey: string): Promise<DeleteP
         tags.reposts(uri),
       ],
     );
+    await trackServerEvent("Delete project", {
+      props: { scope: access.asOrg ? "organization" : "personal" },
+    });
     return { ok: true, href: `${workspaceHref(repo)}/projects`, indexed };
   } catch (err) {
     return { ok: false, message: DELETE_MESSAGES[editFailureReason(err, "delete project")] };
