@@ -13,6 +13,7 @@ import {
   type UpdateAttachmentContentItem,
   updateAttachment,
 } from "@hypercerts-org/sdk/context";
+import { trackServerEvent } from "@/lib/analytics";
 import { atUri, did, parseInput, rkey } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
@@ -254,6 +255,9 @@ export async function publishUpdate(formData: FormData): Promise<PublishUpdateRe
       () => attachmentIndexed(created.uri),
       updateTags(subjectUri, repo),
     );
+    await trackServerEvent("Create update", {
+      props: { scope: access.asOrg ? "organization" : "personal" },
+    });
     return { ok: true, uri: created.uri, indexed };
   } catch (err) {
     return mapError(err, "publish");
@@ -364,6 +368,9 @@ export async function saveUpdate(formData: FormData): Promise<SaveUpdateResult> 
       async () => (await getIndexedAttachmentCid(stored.uri)) === stored.cid,
       updateTags(subjectUri, repo),
     );
+    await trackServerEvent("Edit update", {
+      props: { scope: access.asOrg ? "organization" : "personal" },
+    });
     return { ok: true, uri: stored.uri, cid: stored.cid, indexed };
   } catch (err) {
     return mapError(err, "save");
@@ -395,6 +402,9 @@ export async function deleteUpdate(input: {
       async () => !(await attachmentIndexed(uri)),
       updateTags(subjectUri, repo),
     );
+    await trackServerEvent("Delete update", {
+      props: { scope: access.asOrg ? "organization" : "personal" },
+    });
     return { ok: true, indexed };
   } catch (err) {
     return mapError(err, "delete");

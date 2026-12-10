@@ -7,6 +7,7 @@
 
 import { l } from "@atproto/lex";
 import { awardBadge, createBadgeDefinition, respondToBadgeAward } from "@hypercerts-org/sdk/badge";
+import { trackServerEvent } from "@/lib/analytics";
 import { checkBadgeField as checkBadge, iconLimits } from "@/lib/badge-rules";
 import { atUri, parseInput } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
@@ -120,6 +121,9 @@ export async function respondToBadge(
       async () => (await getIndexedBadgeAwardResponse(awardUri)) === response,
       expired,
     );
+    await trackServerEvent("Respond to badge", {
+      props: { status: response, scope: access.asOrg ? "organization" : "personal" },
+    });
     return { ok: true, response, indexed };
   } catch (err) {
     return fail("respond", writeFailure(err, "respond to badge"));
@@ -244,6 +248,9 @@ export async function createBadge(repo: string, formData: FormData): Promise<Cre
       () => badgeDefinitionIndexed(created.uri),
       [tags.badges(repo), tags.feed(repo)],
     );
+    await trackServerEvent("Create badge", {
+      props: { scope: access.asOrg ? "organization" : "personal" },
+    });
     const rkey = rkeyOf(created.uri);
     return {
       ok: true,
@@ -403,6 +410,9 @@ export async function awardBadgeToSubjects(
     }
 
     const indexed = await expireAwards(repo, input.definitionUri, createdAwards);
+    await trackServerEvent("Award badge", {
+      props: { count: createdAwards.length, scope: access.asOrg ? "organization" : "personal" },
+    });
     return {
       ok: true,
       count: createdAwards.length,

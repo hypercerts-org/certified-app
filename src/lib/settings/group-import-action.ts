@@ -6,6 +6,7 @@
 import { XrpcResponseError } from "@atproto/lex";
 import { createOrganization } from "@hypercerts-org/sdk/organization";
 import { updateTag } from "next/cache";
+import { trackServerEvent } from "@/lib/analytics";
 import { getOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
 import {
   callElevatedPds,
@@ -130,6 +131,7 @@ export async function promotePersonalAccountToGroup(input: {
     updateTag(tags.actor(session.did));
     updateTag(tags.explore());
 
+    await trackServerEvent("Create organization", { props: { via: "promote" } });
     return { ok: true, status: "ok", groupDid: imported.groupDid, handle: imported.handle };
   } catch (err) {
     if (!(err instanceof SessionUnavailableError)) {

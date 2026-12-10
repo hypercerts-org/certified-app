@@ -15,6 +15,7 @@ import {
   removeCollectionItems,
   updateCollection,
 } from "@hypercerts-org/sdk/collection";
+import { trackServerEvent } from "@/lib/analytics";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import {
@@ -219,6 +220,9 @@ export async function createList(
       async () => (await getIndexedList(created.uri)) !== null,
       [tags.projects(repoDid), tags.feed(repoDid)],
     );
+    await trackServerEvent("Create list", {
+      props: { kind: input.kind, scope: session.did === repoDid ? "personal" : "organization" },
+    });
     return { ok: true, href: `${workspaceHref(repoDid)}/lists/${rkeyOf(created.uri)}`, indexed };
   });
 }
@@ -253,6 +257,9 @@ export async function editList(
       writeTo(session, repoDid),
     );
     const indexed = await waitAndExpireList(uri, saved.cid, repoDid, true);
+    await trackServerEvent("Edit list", {
+      props: { scope: session.did === repoDid ? "personal" : "organization" },
+    });
     return { ok: true, indexed };
   });
 }
@@ -518,6 +525,9 @@ export async function addListItems(
       throw err;
     }
     const indexed = await waitAndExpireList(uri, stored.cid, repoDid);
+    await trackServerEvent("Edit list", {
+      props: { action: "add_items", scope: session.did === repoDid ? "personal" : "organization" },
+    });
     return { ok: true, added: toAdd.length, skipped, unresolved, wrongKind, indexed };
   });
 }
@@ -554,6 +564,14 @@ export async function removeListItems(
       writeTo(session, repoDid),
     );
     const indexed = result.removed === 0 ? true : await waitAndExpireList(uri, result.cid, repoDid);
+    if (result.removed > 0) {
+      await trackServerEvent("Edit list", {
+        props: {
+          action: "remove_items",
+          scope: session.did === repoDid ? "personal" : "organization",
+        },
+      });
+    }
     return { ok: true, removed: result.removed, indexed };
   });
 }
@@ -654,6 +672,14 @@ export async function removeAndDeleteEndorsements(
         ]);
       }
 
+      if (removeResult.removed > 0 || deleted > 0) {
+        await trackServerEvent("Edit list", {
+          props: {
+            action: "remove_items",
+            scope: session.did === repoDid ? "personal" : "organization",
+          },
+        });
+      }
       return { ok: true, removed: removeResult.removed, deleted, indexed };
     },
   );
@@ -682,6 +708,11 @@ export async function deleteList(repo: string, rkey: string): Promise<DeleteList
       async () => (await getIndexedList(uri)) === null,
       [tags.list(uri), tags.projects(repoDid), tags.feed(repoDid)],
     );
+    if (current) {
+      await trackServerEvent("Delete list", {
+        props: { scope: session.did === repoDid ? "personal" : "organization" },
+      });
+    }
     return { ok: true, href: `${workspaceHref(repoDid)}/lists`, indexed };
   });
 }
@@ -768,6 +799,12 @@ export async function setListMembership(
         writeTo(session, repoDid),
       );
       const indexed = await waitAndExpireList(uri, stored.cid, repoDid);
+      await trackServerEvent("Edit list", {
+        props: {
+          action: "add_items",
+          scope: session.did === repoDid ? "personal" : "organization",
+        },
+      });
       return { ok: true, included: true, indexed };
     }
 
@@ -785,6 +822,14 @@ export async function setListMembership(
       writeTo(session, repoDid),
     );
     const indexed = result.removed === 0 ? true : await waitAndExpireList(uri, result.cid, repoDid);
+    if (result.removed > 0) {
+      await trackServerEvent("Edit list", {
+        props: {
+          action: "remove_items",
+          scope: session.did === repoDid ? "personal" : "organization",
+        },
+      });
+    }
     return { ok: true, included: false, indexed };
   });
 }
@@ -825,6 +870,9 @@ export async function createListWithItem(
       );
       const rkey = rkeyOf(created.uri);
       const indexed = await waitAndExpireList(created.uri, created.cid, repoDid, true);
+      await trackServerEvent("Create list", {
+        props: { kind: input.kind, scope: session.did === repoDid ? "personal" : "organization" },
+      });
       return {
         ok: true,
         list: { uri: created.uri, rkey, title: meta.title, itemCount: 1, included: true },

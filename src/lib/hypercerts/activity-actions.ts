@@ -20,6 +20,7 @@ import {
   isShare,
   looksLikeHandle,
 } from "@/lib/activity-rules";
+import { trackServerEvent } from "@/lib/analytics";
 import { titleProblem } from "@/lib/form-rules";
 import { isText } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
@@ -254,6 +255,9 @@ export async function updateActivity(
     updateTag(tags.explore());
     if (draft.location?.kind === "new") updateTag(tags.locations(repo));
     for (const proj of containingProjects) updateTag(tags.project(proj.uri));
+    await trackServerEvent("Edit activity", {
+      props: { scope: access.asOrg ? "organization" : "personal" },
+    });
     return { ok: true, href: activityHref(stored.uri), indexed };
   } catch (err) {
     if (savedLocationUri && isNotFound(err, savedLocationUri)) {
@@ -300,6 +304,9 @@ export async function deleteActivity(repo: string, rkey: string): Promise<Delete
         ...containingProjects.map((proj) => tags.project(proj.uri)),
       ],
     );
+    await trackServerEvent("Delete activity", {
+      props: { scope: access.asOrg ? "organization" : "personal" },
+    });
     return { ok: true, href: `${workspaceHref(repo)}/projects/activities`, indexed };
   } catch (err) {
     return { ok: false, message: DELETE_MESSAGES[editFailureReason(err, "delete activity")] };

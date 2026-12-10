@@ -1,5 +1,6 @@
 import { unstable_rethrow } from "next/navigation";
 import { connection, type NextRequest } from "next/server";
+import { trackServerEvent } from "@/lib/analytics";
 import { PRIVATE_NO_STORE_HEADERS } from "@/lib/api-response";
 import { getOAuthSession, getUser, SessionUnavailableError } from "@/lib/auth/dal";
 import { callOAuthPds } from "@/lib/auth/elevated-session";
@@ -269,5 +270,10 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  await trackServerEvent("Send feedback", {
+    props: { kind },
+    path: safePage ?? "/help",
+    headers: request.headers,
+  });
   return Response.json({ ok: true }, { status: 201, headers: PRIVATE_NO_STORE_HEADERS });
 }

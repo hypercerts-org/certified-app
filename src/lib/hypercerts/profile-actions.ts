@@ -9,6 +9,7 @@ import type { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { type UpdateProfileInput, updateProfile } from "@hypercerts-org/sdk/actor";
 import { type UpdateOrganizationInput, updateOrganization } from "@hypercerts-org/sdk/organization";
+import { trackServerEvent } from "@/lib/analytics";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { getIndexedOrganizationCid, getIndexedProfile } from "@/lib/hypercerts/queries";
@@ -199,6 +200,9 @@ export async function saveProfileField(input: {
       profileTags(repo),
       INDEX_WAIT_MS,
     );
+    await trackServerEvent("Edit profile", {
+      props: { scope: access.session.did === repo ? "personal" : "organization" },
+    });
     const saved = await readBack(() => getProfileDetails(access.repository), "profile", repo);
     return saved ? { ok: true, data: { ...saved, cid: updated.cid } } : RELOAD_AFTER_SAVE;
   } catch (err) {
@@ -276,6 +280,7 @@ export async function saveProfileMedia(
         profileTags(repo),
         INDEX_WAIT_MS,
       );
+      await trackServerEvent("Edit profile", { props: { scope: "organization", slot: "logo" } });
       if (remove) return { ok: true, cid: updated.cid, url: null };
       const saved = await readBack(() => getOrganizationDetails(repository), "logo", repo);
       return saved ? { ok: true, cid: updated.cid, url: saved.logoUrl } : RELOAD_AFTER_SAVE;
@@ -293,6 +298,9 @@ export async function saveProfileMedia(
       profileTags(repo),
       INDEX_WAIT_MS,
     );
+    await trackServerEvent("Edit profile", {
+      props: { scope: session.did === repo ? "personal" : "organization", slot },
+    });
     if (remove) return { ok: true, cid: updated.cid, url: null };
     const saved = await readBack(() => getProfileDetails(repository), slot, repo);
     if (!saved) return RELOAD_AFTER_SAVE;
@@ -473,6 +481,7 @@ export async function saveOrganizationField(input: {
       [...profileTags(repo), ...(createdNewLocation ? [tags.locations(repo)] : [])],
       INDEX_WAIT_MS,
     );
+    await trackServerEvent("Edit profile", { props: { scope: "organization" } });
     const saved = await readBack(() => getOrganizationDetails(repository), "organization", repo);
     return saved ? { ok: true, data: { ...saved, cid: updated.cid } } : RELOAD_AFTER_SAVE;
   } catch (err) {

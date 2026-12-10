@@ -16,6 +16,7 @@ import {
   unfollowAccount,
   unfollowEntity,
 } from "@hypercerts-org/sdk/social";
+import { trackServerEvent } from "@/lib/analytics";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { getIndexedEntityFollow, getIndexedFollow } from "@/lib/hypercerts/queries";
@@ -170,6 +171,9 @@ export async function follow(input: { repo: string; subject: string }): Promise<
       async () => (await how.indexed(actor, target)) !== null,
       how.expire(actor, target),
     );
+    await trackServerEvent("Follow", {
+      props: { target: w.kind, scope: w.asOrganization ? "organization" : "personal" },
+    });
     return { ok: true, follow: { uri: made.uri, cid: made.cid }, indexed };
   } catch (err) {
     return failure(writeFailure(err, "follow"), "follow", w && !("ok" in w) ? w : undefined);
@@ -212,6 +216,11 @@ export async function unfollow(input: {
       },
       how.expire(actor, target),
     );
+    if (removed.length > 0) {
+      await trackServerEvent("Unfollow", {
+        props: { target: w.kind, scope: w.asOrganization ? "organization" : "personal" },
+      });
+    }
     return { ok: true, follow: null, indexed };
   } catch (err) {
     return failure(writeFailure(err, "unfollow"), "unfollow", w && !("ok" in w) ? w : undefined);

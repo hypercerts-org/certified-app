@@ -7,6 +7,7 @@
 
 import { l } from "@atproto/lex";
 import { like, repost, unlike, unrepost } from "@hypercerts-org/sdk/social";
+import { trackServerEvent } from "@/lib/analytics";
 import { atUri, did, parseInput } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
@@ -117,6 +118,9 @@ export async function addReaction(input: {
       async () => (await getIndexedActorReaction(repo, subject, kind)) !== null,
       reactionTags(kind, repo, subject),
     );
+    await trackServerEvent("React", {
+      props: { kind, scope: asOrg ? "organization" : "personal" },
+    });
     return { ok: true, uri: made.uri, indexed: done };
   } catch (err) {
     return fail(writeFailure(err, kind), kind, "add", asOrg);
@@ -166,6 +170,11 @@ export async function removeReaction(input: {
       },
       reactionTags(kind, repo, subject),
     );
+    if (toRemove.length > 0) {
+      await trackServerEvent("Remove reaction", {
+        props: { kind, scope: asOrg ? "organization" : "personal" },
+      });
+    }
     return { ok: true, uri: null, indexed: done };
   } catch (err) {
     return fail(writeFailure(err, kind === "like" ? "unlike" : "unrepost"), kind, "remove", asOrg);

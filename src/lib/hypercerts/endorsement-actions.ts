@@ -12,6 +12,7 @@ import type { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app } from "@hypercerts-org/lexicon";
 import { awardBadge, deleteBadgeAward } from "@hypercerts-org/sdk/badge";
+import { trackServerEvent } from "@/lib/analytics";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import {
@@ -166,6 +167,9 @@ async function issueEndorsement(
     () => waitUntilIndexed(made.uri),
     endorsementTags(actor, target, [definitionUri]),
   );
+  await trackServerEvent("Endorse", {
+    props: { scope: session.did === actor ? "personal" : "organization" },
+  });
   return { ok: true, endorsement: { uri: made.uri, cid: made.cid }, indexed };
 }
 
@@ -245,6 +249,11 @@ export async function unendorse(input: {
       },
       endorsementTags(actor, target, definitions),
     );
+    if (removed.length > 0) {
+      await trackServerEvent("Unendorse", {
+        props: { scope: w.asOrganization ? "organization" : "personal" },
+      });
+    }
     return { ok: true, endorsement: null, indexed };
   } catch (err) {
     return failure(writeFailure(err, "unendorse"), "unendorse", w && !("ok" in w) ? w : undefined);
@@ -347,6 +356,9 @@ export async function revokeEndorsement(
       async () => !(await badgeAwardIndexed(input.awardUri)),
       endorsementTags(repo, input.subjectDid, [definition]),
     );
+    await trackServerEvent("Unendorse", {
+      props: { scope: asOrganization ? "organization" : "personal" },
+    });
     return { ok: true, endorsement: null, indexed };
   } catch (err) {
     return failure(writeFailure(err, "unendorse"), "unendorse", { asOrganization });

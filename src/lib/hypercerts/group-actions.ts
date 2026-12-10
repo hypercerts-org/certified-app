@@ -9,6 +9,7 @@ import { type l, XrpcError, XrpcResponseError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { createOrganization } from "@hypercerts-org/sdk/organization";
 import { updateTag } from "next/cache";
+import { trackServerEvent } from "@/lib/analytics";
 import { CERTIFIED_PDS_URL } from "@/lib/auth/config";
 import { getOAuthSession } from "@/lib/auth/dal";
 import { readActingAs, setActingAs } from "@/lib/auth/session";
@@ -307,6 +308,7 @@ export async function createGroup(input: {
     updateTag(tags.handle(registered.handle));
     updateTag(tags.explore());
     updateTag(tags.memberships(session.did));
+    await trackServerEvent("Create organization", { props: { via: "register" } });
     return {
       ok: true,
       groupDid: registered.groupDid,
@@ -360,6 +362,7 @@ export async function addMember(
       }
       await addGroupMember(session, group, memberDid, input.role);
       await invalidateGroupCaches(group, [memberDid]);
+      await trackServerEvent("Add member", { props: { role: input.role } });
       return { ok: true };
     },
   );
@@ -385,6 +388,7 @@ export async function removeMember(
     async (session, group) => {
       await removeGroupMember(session, group, memberDid as l.DidString);
       await invalidateGroupCaches(group, [memberDid]);
+      await trackServerEvent("Remove member");
       return { ok: true };
     },
   );
@@ -413,6 +417,7 @@ export async function changeMemberRole(
     async (session, group) => {
       await setGroupMemberRole(session, group, input.memberDid as l.DidString, input.role);
       await invalidateGroupCaches(group, [input.memberDid]);
+      await trackServerEvent("Change member role", { props: { role: input.role } });
       return { ok: true };
     },
   );
@@ -454,6 +459,7 @@ export async function proposeGroupOwnershipTransfer(
     },
     async (session, group) => {
       const result = await proposeOwnershipTransfer(session, group, newOwnerDid as l.DidString);
+      await trackServerEvent("Transfer ownership", { props: { step: "propose" } });
       return {
         ok: true,
         transfer: {
@@ -482,6 +488,7 @@ export async function acceptGroupOwnershipTransfer(groupDid: string): Promise<Me
         session.did,
         ...(result.previousOwner ? [result.previousOwner] : []),
       ]);
+      await trackServerEvent("Transfer ownership", { props: { step: "accept" } });
       return { ok: true };
     },
   );
@@ -496,6 +503,7 @@ export async function cancelGroupOwnershipTransfer(groupDid: string): Promise<Me
     { NoPendingTransfer: "There is no pending ownership transfer to cancel." },
     async (session, group) => {
       await cancelOwnershipTransfer(session, group);
+      await trackServerEvent("Transfer ownership", { props: { step: "cancel" } });
       return { ok: true };
     },
   );
@@ -526,6 +534,7 @@ export async function destroyGroupAccount(groupDid: string): Promise<MemberActio
       }
       await invalidateGroupCaches(group, [session.did, ...formerMembers.map((m) => m.did)]);
       updateTag(tags.actor(group));
+      await trackServerEvent("Delete organization");
       return { ok: true };
     },
   );
