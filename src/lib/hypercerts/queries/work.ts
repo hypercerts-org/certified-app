@@ -2,7 +2,7 @@
 import "server-only";
 
 import type { l } from "@atproto/lex";
-import { app, org } from "@hypercerts-org/api";
+import { org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { nameOf } from "@/lib/format";
@@ -166,23 +166,10 @@ export async function listProjectActivitiesPage(options: {
   };
 }
 
-// The overview's counts and latest rows, all public, indexed data. Activities,
-// collections, badge awards, and follows support `includeTotal: true`; profiles
-// and organizations still don't, so their network counts page through up to
-// Counts for endpoints without `includeTotal: true` page through until the
-// cursor ends, with a high safety ceiling and deadline against runaway scans (TECH-962).
-
-const MAX_COUNTED = 100_000;
+// The overview's counts and latest rows, all public, indexed data.
 
 /** A count of records; `capped` when there are more than were counted. */
 export type Count = { value: number; capped: boolean };
-
-async function countPages<T>(
-  load: (cursor: string | undefined) => Promise<{ items: T[]; cursor?: string }>,
-): Promise<Count> {
-  const { items, more } = await readPages(load, { items: MAX_COUNTED });
-  return { value: items.length, capped: more };
-}
 
 /** A count the API totals (`includeTotal`), or the page's own length when it gives none. */
 function totalOf(totalCount: number | undefined, page: unknown[]): Count {
@@ -236,7 +223,7 @@ export async function getRecordCounts(did: string): Promise<RecordCounts> {
   return { activities, projects, lists };
 }
 
-/** The network's size, for the landing page: exact counts cached for hours. */
+/** The network's size, for the landing page. */
 export type NetworkCounts = {
   people: Count | null;
   organizations: Count | null;
@@ -246,112 +233,23 @@ export type NetworkCounts = {
   endorsements: Count | null;
 };
 
-type NetworkKind = keyof NetworkCounts;
+// Conservative floor estimates (snapshot from live API on 2026-12-10: ~19.8k
+// accounts, ~7.1k organizations, ~1.05k projects, ~5.2k activities, ~16.3k
+// badges, ~330 endorsements). Kept static so `/welcome` prerendering doesn't
+// scan hundreds of pages or time out on slow `includeTotal` queries until
+// TECH-962 ships fast summary totals.
+const ESTIMATED_NETWORK_COUNTS: NetworkCounts = {
+  people: { value: 19_000, capped: true },
+  organizations: { value: 7_000, capped: true },
+  projects: { value: 1_000, capped: true },
+  activities: { value: 5_000, capped: true },
+  badges: { value: 16_000, capped: true },
+  endorsements: { value: 300, capped: true },
+};
 
-/**
- * One kind's size across the network: cached for hours, or null cached for
- * minutes when it can't be had (one bad record fails a whole page's
- * validation), so a failure is asked again soon and never fails the page.
- * Projects, activities, and endorsements use `includeTotal: true`; profiles
- * and organizations still page through, capped at MAX_COUNTED.
- */
-async function countNetwork(kind: NetworkKind): Promise<Count | null> {
-  "use cache: remote";
-  try {
-    const count = await fetchNetworkCount(kind);
-    cacheLife("days");
-    return count;
-  } catch (err) {
-    logError("[network counts] count failed", err, { kind });
-    cacheLife("minutes");
-    return null;
-  }
-}
-
-async function fetchNetworkCount(kind: NetworkKind): Promise<Count> {
-  const page = { limit: 100 };
-  switch (kind) {
-    case "people":
-      return countPages(async (cursor) => {
-        const r = await api.call(app.certified.actor.listProfiles, { ...page, cursor }, read());
-        return { items: r.profiles, cursor: r.cursor };
-      });
-    case "organizations":
-      return countPages(async (cursor) => {
-        const r = await api.call(
-          app.certified.actor.listOrganizations,
-          { ...page, cursor },
-          read(),
-        );
-        return { items: r.actors, cursor: r.cursor };
-      });
-    case "projects": {
-      const r = await api.call(
-        org.hypercerts.collection.listCollections,
-        { types: ["project"], includeTotal: true, limit: 1 },
-        read(),
-      );
-      return totalOf(r.totalCount, r.collections);
-    }
-    case "activities": {
-      const r = await api.call(
-        org.hypercerts.claim.listActivities,
-        { includeTotal: true, limit: 1 },
-        read(),
-      );
-      return totalOf(r.totalCount, r.activities);
-    }
-    case "badges": {
-      const [all, end] = await Promise.all([
-        api.call(
-          app.certified.badge.listBadgeAwards,
-          { responses: ["accepted", "unanswered"], includeTotal: true, limit: 1 },
-          read(),
-        ),
-        api.call(
-          app.certified.badge.listBadgeAwards,
-          {
-            badgeTypes: ["endorsement"],
-            responses: ["accepted", "unanswered"],
-            includeTotal: true,
-            limit: 1,
-          },
-          read(),
-        ),
-      ]);
-      const total = all.totalCount ?? all.badgeAwards.length;
-      const endorsements = end.totalCount ?? end.badgeAwards.length;
-      return { value: Math.max(0, total - endorsements), capped: false };
-    }
-    case "endorsements": {
-      const r = await api.call(
-        app.certified.badge.listBadgeAwards,
-        {
-          badgeTypes: ["endorsement"],
-          responses: ["accepted", "unanswered"],
-          includeTotal: true,
-          limit: 1,
-        },
-        read(),
-      );
-      return totalOf(r.totalCount, r.badgeAwards);
-    }
-  }
-}
-
-const NETWORK_KINDS: NetworkKind[] = [
-  "people",
-  "organizations",
-  "projects",
-  "activities",
-  "badges",
-  "endorsements",
-];
-
-/** The network's size for the landing page, each kind cached on its own. */
+/** Estimated network size for the landing page without build-time API scans. */
 export async function getNetworkCounts(): Promise<NetworkCounts> {
-  const counts = await Promise.all(NETWORK_KINDS.map(countNetwork));
-  return Object.fromEntries(NETWORK_KINDS.map((kind, i) => [kind, counts[i]])) as NetworkCounts;
+  return ESTIMATED_NETWORK_COUNTS;
 }
 
 /** What a workspace's Projects and activities lists. */

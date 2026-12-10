@@ -4,8 +4,6 @@ const nextConfig: NextConfig = {
   output: process.env.NEXT_STANDALONE === "1" ? "standalone" : undefined,
   cacheComponents: true,
   partialPrefetching: true,
-  // Counting all profiles on /welcome pages through the API until TECH-962 adds includeTotal.
-  staticPageGenerationTimeout: 180,
   // Public, indexed data (src/lib/hypercerts/queries.ts): revalidated on the
   // server every minute, dropped after an hour. The browser reuses it for five
   // minutes (stale): five minutes or more puts it in the shell every link

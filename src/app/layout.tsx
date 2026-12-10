@@ -3,6 +3,7 @@ import { Geist_Mono, Instrument_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 
 import { Providers } from "@/components/providers";
+import { ANALYTICS_INIT_SCRIPT, ANALYTICS_SCRIPT_PATH, plausibleConfig } from "@/lib/analytics";
 import { metadataBaseUrl, SITE_NAME } from "@/lib/seo";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
@@ -47,6 +48,8 @@ export const metadata: Metadata = {
 // Root layout: theme, design system and providers only. Site chrome lives
 // in the (site) route group.
 export default function RootLayout({ children }: { children: ReactNode }) {
+  const analyticsEnabled = Boolean(plausibleConfig());
+
   return (
     <html
       lang="en"
@@ -59,6 +62,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <link rel="dns-prefetch" href="https://cdn.bsky.app" />
         {/* biome-ignore lint/security/noDangerouslySetInnerHtml: static theme bootstrap prevents dark-mode flash */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        {analyticsEnabled && (
+          <>
+            <script async src={ANALYTICS_SCRIPT_PATH} />
+            {/* biome-ignore lint/security/noDangerouslySetInnerHtml: static Plausible v3 init targeting first-party proxy */}
+            <script dangerouslySetInnerHTML={{ __html: ANALYTICS_INIT_SCRIPT }} />
+          </>
+        )}
       </head>
       <body>
         <Providers>{children}</Providers>
