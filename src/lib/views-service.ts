@@ -18,6 +18,7 @@ import {
 } from "@/lib/feed-grouping";
 import { tags } from "@/lib/hypercerts/cache";
 import { getActorCards, getList, resolveRecordTitles } from "@/lib/hypercerts/queries";
+import { resolvePublicRecord } from "@/lib/hypercerts/repo-reads";
 import {
   type ActorCard,
   avatarUrl,
@@ -404,17 +405,35 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
   return { items, cursor };
 }
 
+function itemUrisToDids(itemUris: readonly string[]): string[] {
+  return [...new Set(itemUris.map((uri) => uri.split("/")[2]))].filter((did) => did && isDid(did));
+}
+
+/**
+ * Direct PDS fallback for the curated trusted-evaluators list when the
+ * Hypercerts indexer doesn't have the collection indexed.
+ */
+export async function readTrustedEvaluatorDidsFromPds(): Promise<string[]> {
+  const stored = await resolvePublicRecord(TRUSTED_EVALUATORS_URI);
+  const record = asRecord(stored?.value);
+  if (record?.type !== "list:accounts" || !Array.isArray(record.items)) return [];
+  const itemUris: string[] = [];
+  for (const item of record.items) {
+    const uri = asString(asRecord(asRecord(item)?.itemIdentifier)?.uri);
+    if (uri) itemUris.push(uri);
+  }
+  return itemUrisToDids(itemUris);
+}
+
 async function cachedTrustedEvaluatorDids(): Promise<string[]> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.list(TRUSTED_EVALUATORS_URI));
 
   const list = await getList(TRUSTED_EVALUATORS_DID, TRUSTED_EVALUATORS_RKEY);
-  if (!list) return [];
-  // Each listed account once, in the list's order.
-  return [...new Set(list.itemUris.map((uri) => uri.split("/")[2]))].filter(
-    (did) => did && isDid(did),
-  );
+  // Each listed account once, in the list's order; fall back to the owner's
+  // PDS when the indexer doesn't have the curated list indexed.
+  return list ? itemUrisToDids(list.itemUris) : await readTrustedEvaluatorDidsFromPds();
 }
 
 async function cachedTrustedEvaluators(): Promise<ActorCard[]> {

@@ -16,7 +16,7 @@ import type {
 } from "@/lib/network/graph-model";
 import { readPages } from "@/lib/read-pages";
 import { isDid } from "@/lib/validate";
-import { TRUSTED_EVALUATORS_URI } from "@/lib/views-service";
+import { readTrustedEvaluatorDidsFromPds, TRUSTED_EVALUATORS_URI } from "@/lib/views-service";
 import { tags } from "../cache";
 import { awardSubject, didOf, formatDate, toActorCard } from "../views";
 import { type AtUri, api, chunks, type Did, read, readOrNull } from "./client";
@@ -266,15 +266,20 @@ export async function getNetworkGraphData(): Promise<NetworkGraphData> {
   // Read the trusted-evaluators list via `readOrNull` (not `"use cache"` helpers
   // so we never nest 60s `public` cache inside `"use cache: remote"`, and not
   // `getIndexedList` so an API outage throws instead of caching `trustedDids: []`).
+  // Fall back to the owner's PDS when the indexer doesn't have it indexed.
   const body = await readOrNull(org.hypercerts.collection.getCollection, {
     params: { uri: TRUSTED_EVALUATORS_URI as AtUri },
   });
-  const itemUris = body
-    ? (body.collection.record.items ?? []).flatMap((item) => item.itemIdentifier?.uri ?? [])
-    : [];
-  const trustedDids = [...new Set(itemUris.map((uri) => uri.split("/")[2]))].filter(
-    (did): did is Did => Boolean(did) && isDid(did),
-  );
+  const rawDids = body
+    ? [
+        ...new Set(
+          (body.collection.record.items ?? [])
+            .flatMap((item) => item.itemIdentifier?.uri ?? [])
+            .map((uri) => uri.split("/")[2]),
+        ),
+      ]
+    : await readTrustedEvaluatorDidsFromPds();
+  const trustedDids = rawDids.filter((did): did is Did => Boolean(did) && isDid(did));
 
   const { nodes, edges, truncatedKinds } = await assembleKinds(
     INITIAL_GRAPH_KINDS,
