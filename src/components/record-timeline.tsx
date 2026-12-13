@@ -5,21 +5,21 @@
 // received, a day's in one post. The latest few
 // show; the rest fold away.
 
-import {
-  Award,
-  BarChart3,
-  CalendarClock,
-  DollarSign,
-  FileText,
-  FolderKanban,
-  Paperclip,
-  PenLine,
-  ShieldCheck,
-} from "lucide-react";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { CommentScope, PostCommentButton, PostCommentThread } from "@/components/comments";
 import { Empty } from "@/components/empty";
+import {
+  Activity,
+  Attachment,
+  Badge,
+  CalendarClock,
+  Evaluation,
+  Funding,
+  Measurement,
+  Projects,
+  Update,
+} from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { PostShareButton } from "@/components/profile-actions";
 import { FeedPost, Name, PageLink, Post, type PostProvenance } from "@/components/profile-feed";
@@ -71,49 +71,49 @@ function provenanceFor(item: TimelineItem): PostProvenance {
       return {
         tone: "pine",
         label: "Project",
-        icon: <FolderKanban size={14} strokeWidth={2.25} />,
+        icon: <Projects size={14} strokeWidth={2.25} />,
       };
     case "gifts":
       return {
         tone: "terracotta",
         label: "Funding",
-        icon: <DollarSign size={14} strokeWidth={2.25} />,
+        icon: <Funding size={14} strokeWidth={2.25} />,
       };
     case "badge":
       return {
         tone: "indigo",
         label: "Badge",
-        icon: <Award size={14} strokeWidth={2.25} />,
+        icon: <Badge size={14} strokeWidth={2.25} />,
       };
     case "evaluation":
       return {
         tone: "ochre",
         label: "Evaluation",
-        icon: <ShieldCheck size={14} strokeWidth={2.25} />,
+        icon: <Evaluation size={14} strokeWidth={2.25} />,
       };
     case "measurement":
       return {
         tone: "ochre",
         label: "Measurement",
-        icon: <BarChart3 size={14} strokeWidth={2.25} />,
+        icon: <Measurement size={14} strokeWidth={2.25} />,
       };
     case "update":
       return {
         tone: "pine",
         label: "Update",
-        icon: <PenLine size={14} strokeWidth={2.25} />,
+        icon: <Update size={14} strokeWidth={2.25} />,
       };
     case "attachment":
       return {
         tone: "pine",
         label: humanize(item.attachment.kind),
-        icon: <Paperclip size={14} strokeWidth={2.25} />,
+        icon: <Attachment size={14} strokeWidth={2.25} />,
       };
     case "activity":
       return {
         tone: "pine",
         label: "Activity",
-        icon: <FileText size={14} strokeWidth={2.25} />,
+        icon: <Activity size={14} strokeWidth={2.25} />,
       };
   }
 }

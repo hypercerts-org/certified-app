@@ -1,8 +1,8 @@
 "use client";
 
-import { Maximize2, Minimize2, Minus, Plus } from "lucide-react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { type RefObject, useEffect, useState } from "react";
+import { Maximize, Minimize, Minus, Plus } from "@/components/icons";
 
 /**
  * A map's zoom buttons and, with `fullscreen`, a button that shows `stage`
@@ -70,9 +70,9 @@ export function MapControls({
             onClick={toggleFullscreen}
           >
             {fullscreen ? (
-              <Minimize2 size={15} strokeWidth={1.75} aria-hidden />
+              <Minimize size={15} strokeWidth={1.75} aria-hidden />
             ) : (
-              <Maximize2 size={15} strokeWidth={1.75} aria-hidden />
+              <Maximize size={15} strokeWidth={1.75} aria-hidden />
             )}
           </button>
         </div>

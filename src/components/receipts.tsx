@@ -8,10 +8,10 @@
 // payment links to its transaction. A page loads at a time ("Load more").
 
 import { IdentityLink } from "@hypercerts-org/ui-react";
-import { ExternalLink, HandCoins } from "lucide-react";
 import { useCallback } from "react";
 import { identityOf } from "@/components/actor";
 import { Empty } from "@/components/empty";
+import { ExternalLink, Funding } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { LoadMoreFooter } from "@/components/load-more-footer";
 import type { ReceiptFilter, ReceiptRow } from "@/lib/hypercerts/queries";
@@ -74,7 +74,7 @@ export function Ledger({
     [filter],
   );
   const { items, hasMore, loading, error, loadMore } = useCursorPages(initial, pageUrl, receiptKey);
-  if (items.length === 0 && !hasMore) return <Empty icon={HandCoins} title={empty} />;
+  if (items.length === 0 && !hasMore) return <Empty icon={Funding} title={empty} />;
   const show = (column: LedgerOmit) => !omit.includes(column);
   // "For" goes under whoever received the gift, else under the giver.
   const forUnder = show("for") ? (show("to") ? "to" : "from") : null;

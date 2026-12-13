@@ -5,11 +5,11 @@
 // visually consistent across Received and Awarded.
 
 import { Button, Card } from "@hypercerts-org/ui-react";
-import { Award, Plus } from "lucide-react";
 import { BadgeAwardReactions } from "@/components/badge-award-reactions";
 import { AwardBadgeDialog, BadgeResponseButtons } from "@/components/badge-dialogs";
 import { BadgeIcon, BadgeList } from "@/components/badges";
 import { Empty } from "@/components/empty";
+import { Badge, Plus } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { SECTION_ACTION } from "@/lib/button-roles";
 import { formatCount } from "@/lib/format";
@@ -34,7 +34,7 @@ export function ReceivedBadges({ repo, badges }: { repo: string; badges: BadgeCa
   if (badges.length === 0) {
     return (
       <Empty
-        icon={Award}
+        icon={Badge}
         title="No badges received yet"
         description="When an account awards you a badge, it shows here for you to accept or reject. Badges you accept show on your profile."
       />
@@ -128,7 +128,7 @@ export function AwardedBadges({
   if (groups.length === 0) {
     return (
       <Empty
-        icon={Award}
+        icon={Badge}
         title="No badges awarded yet"
         description="Create a badge and award it to an account or project. It shows here with recipients' responses."
       />

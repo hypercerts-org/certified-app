@@ -12,9 +12,9 @@ import {
   Textarea,
 } from "@hypercerts-org/ui-react";
 import { useQuery } from "@tanstack/react-query";
-import { Bug, LifeBuoy, Lightbulb, MessageCircle, MessageSquare } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Bug, LifeBuoy, Lightbulb, MessageCircle, MessageSquare } from "@/components/icons";
 import { feedbackEmailQuery } from "@/lib/query-keys";
 
 type FeedbackKind = "feedback" | "support" | "bug" | "idea" | "other";

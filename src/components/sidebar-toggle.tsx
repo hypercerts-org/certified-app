@@ -1,8 +1,8 @@
 "use client";
 
 import { Tooltip } from "@hypercerts-org/ui-react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useSyncExternalStore } from "react";
+import { ChevronLeft, ChevronRight } from "@/components/icons";
 import { SIDEBAR_STORAGE_KEY } from "@/lib/theme";
 
 const ATTR = "data-sidebar-collapsed";

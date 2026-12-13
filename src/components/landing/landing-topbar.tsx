@@ -1,8 +1,8 @@
 import { Avatar } from "@hypercerts-org/ui-react";
-import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { avatarOf } from "@/components/actor";
+import { ArrowUpRight } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import LandingTopBarShell from "@/components/landing/landing-topbar-shell";
 import { getAccount } from "@/components/site-header";

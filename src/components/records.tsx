@@ -6,8 +6,8 @@
 // (the author, the age, other projects it is in).
 
 import { Skeleton } from "@hypercerts-org/ui-react";
-import { Folder, SquareCheckBig } from "lucide-react";
 import type { ReactNode } from "react";
+import { Activity, Folder } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import type { ActivityCard, ProjectCard } from "@/lib/hypercerts/views";
 import { activityHref, projectHref } from "@/lib/routes";
@@ -38,7 +38,7 @@ function RecordThumb({ kind, src }: { kind: Kind; src: string | null }) {
       ) : kind === "project" ? (
         <Folder size={16} aria-hidden />
       ) : (
-        <SquareCheckBig size={16} aria-hidden />
+        <Activity size={16} aria-hidden />
       )}
     </span>
   );

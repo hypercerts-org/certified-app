@@ -1,4 +1,4 @@
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "@/components/icons";
 import ContactCta from "@/components/landing/contact-cta";
 import GradientField from "@/components/landing/gradient-field";
 import { GuillocheQuiet } from "@/components/landing/guilloche-art";

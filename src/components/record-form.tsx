@@ -34,10 +34,10 @@ import {
   revalidateLogic,
   useStore,
 } from "@tanstack/react-form";
-import { Crop, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Crop, X } from "@/components/icons";
 import { ImageCropDialog } from "@/components/image-crop-dialog";
 import { type ImageChoice, isKept } from "@/lib/image-choice";
 import { IMAGE_CROP_PRESETS, type ImageCropPresetId, MAX_RAW_CROP_BYTES } from "@/lib/image-crop";

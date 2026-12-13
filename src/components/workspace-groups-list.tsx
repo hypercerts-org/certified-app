@@ -10,11 +10,11 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { ChevronDown, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { avatarOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
+import { ChevronDown, Users } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { nameOf } from "@/lib/format";
 import type { GroupMemberRow, Organization } from "@/lib/organizations";

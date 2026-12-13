@@ -20,21 +20,21 @@ import {
   Text,
 } from "@hypercerts-org/ui-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { avatarOf } from "@/components/actor";
+import { Empty } from "@/components/empty";
 import {
   ArrowRight,
   ArrowUpRight,
   ChevronDown,
+  Evaluation,
   Focus,
-  Loader2,
-  Minimize2,
-  Network,
+  Graph,
+  Loader,
+  Minimize,
   Search,
-  ShieldCheck,
   X,
-} from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { avatarOf } from "@/components/actor";
-import { Empty } from "@/components/empty";
+} from "@/components/icons";
 import { GraphCanvas } from "@/components/network/graph-canvas";
 import { NetworkLoadingStage } from "@/components/network/network-loading-stage";
 import { didOf, rkeyOf } from "@/lib/at-uri";
@@ -810,7 +810,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
             )}
             {fullscreen && (
               <Button type="button" variant="secondary" size="sm" onClick={toggleFullscreen}>
-                <Minimize2 size={14} aria-hidden />
+                <Minimize size={14} aria-hidden />
                 Exit full screen
               </Button>
             )}
@@ -843,7 +843,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                 onFocus={kind === "participation" ? prefetchParticipation : undefined}
               >
                 {loading ? (
-                  <Loader2 size={12} className="network-spin" aria-hidden />
+                  <Loader size={12} className="network-spin" aria-hidden />
                 ) : (
                   <span
                     className={`network-swatch network-swatch-line ${meta.toneClass}${meta.dashed ? " network-swatch-dashed" : ""}`}
@@ -976,7 +976,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
           {filtered.nodes.length === 0 ? (
             <div className="network-empty-stage">
               <Empty
-                icon={Network}
+                icon={Graph}
                 title={
                   scope === "trusted" && selectedTrustedDids.size === 0
                     ? "No trusted evaluators selected"
@@ -1042,7 +1042,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                         </Badge>
                       )}
                       {selectedDetails.metric?.trusted && (
-                        <Badge variant="success" icon={<ShieldCheck size={12} aria-hidden />}>
+                        <Badge variant="success" icon={<Evaluation size={12} aria-hidden />}>
                           Trusted evaluator
                         </Badge>
                       )}

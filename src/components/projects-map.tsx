@@ -6,9 +6,9 @@
 // Map view is active.
 
 import { Button, Card, Heading, SegmentedControl, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { ArrowRight, Folder, Map as MapIcon, Satellite, User, Users, X } from "lucide-react";
 import type { Map as MapLibreMap, Marker, StyleSpecification } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowRight, Folder, Map as MapIcon, Satellite, User, Users, X } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { MapAttribution } from "@/components/map-attribution";
 import { MapControls } from "@/components/map-controls";

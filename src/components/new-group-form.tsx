@@ -17,10 +17,10 @@ import {
 } from "@hypercerts-org/ui-react";
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Plus, Trash } from "@/components/icons";
 import { useRecordForm } from "@/components/record-form";
 import { characters } from "@/lib/form-rules";
 import { type CreateGroupResult, createGroup } from "@/lib/hypercerts/group-actions";
@@ -418,7 +418,7 @@ function OrganizationForm({
                                   aria-label={`Remove additional link ${index + 1}`}
                                   onClick={() => list.removeValue(index)}
                                 >
-                                  <Trash2 size={15} aria-hidden />
+                                  <Trash size={15} aria-hidden />
                                 </Button>
                               </div>
                             )}

@@ -3,7 +3,6 @@
 // one type in full, with the toolbar's controls.
 
 import { Heading, Text } from "@hypercerts-org/ui-react";
-import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import {
@@ -16,6 +15,7 @@ import {
 } from "@/components/explore-items";
 import { ExploreList } from "@/components/explore-list";
 import { ExploreToolbar, ExploreToolbarSkeleton } from "@/components/explore-toolbar";
+import { ChevronRight } from "@/components/icons";
 import { explorePage } from "@/lib/explore";
 import {
   type ExploreKind,

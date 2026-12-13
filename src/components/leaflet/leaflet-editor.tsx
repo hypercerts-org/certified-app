@@ -4,26 +4,26 @@ import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
 import { type Editor, EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Bold as BoldIcon,
+  List as BulletIcon,
   Heading1,
   Heading2,
   Heading3,
   Image as ImageIcon,
   Italic as ItalicIcon,
   Link as LinkIcon,
-  List as BulletIcon,
   ListOrdered,
-  Youtube as YoutubeIcon,
-} from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+  Video as VideoIcon,
+} from "@/components/icons";
+import { ImageCropDialog } from "@/components/image-crop-dialog";
+import { MAX_RAW_CROP_BYTES } from "@/lib/image-crop";
 import { tiptapToLinearDocument } from "@/lib/leaflet/from-tiptap";
 import { asLinearDocument } from "@/lib/leaflet/guards";
 import { linearDocumentToTipTap } from "@/lib/leaflet/to-tiptap";
 import type { LeafletBlobRef, LinearDocument } from "@/lib/leaflet/types";
-import { ImageCropDialog } from "@/components/image-crop-dialog";
-import { MAX_RAW_CROP_BYTES } from "@/lib/image-crop";
 import { safeUrl } from "@/lib/safe-url";
 import EmbedDialog, { type EmbedDialogResult } from "./embed-dialog";
 import LinkDialog, { type LinkDialogResult } from "./link-dialog";
@@ -524,7 +524,7 @@ function Toolbar({
             true,
           )
         : null}
-      {btn("embed", "Embed video", YoutubeIcon, undefined, onEmbedClick, false, true)}
+      {btn("embed", "Embed video", VideoIcon, undefined, onEmbedClick, false, true)}
     </div>
   );
 }

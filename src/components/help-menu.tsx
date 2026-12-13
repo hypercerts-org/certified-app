@@ -1,10 +1,10 @@
 "use client";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@hypercerts-org/ui-react";
-import { ArrowUpRight, CircleHelp } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useState } from "react";
+import { ArrowUpRight, CircleHelp } from "@/components/icons";
 import { LinkPending } from "@/components/link-pending";
 
 const EXTERNAL_LINKS = [

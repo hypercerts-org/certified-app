@@ -1,7 +1,7 @@
 import { Heading, Text } from "@hypercerts-org/ui-react";
-import { ArrowUpRight } from "lucide-react";
 import Image from "next/image";
 import { FeedbackButton } from "@/components/feedback-dialog";
+import { ArrowUpRight } from "@/components/icons";
 import { PageHeader } from "@/components/page-title";
 import { APPS } from "@/lib/apps";
 import { pageMetadata } from "@/lib/seo";

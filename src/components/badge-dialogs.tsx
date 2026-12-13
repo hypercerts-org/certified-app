@@ -18,12 +18,12 @@ import {
   Textarea,
   toISODate,
 } from "@hypercerts-org/ui-react";
-import { Award, Check, Plus, X } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { FormDialog } from "@/components/action-dialogs";
 import { avatarOf } from "@/components/actor";
 import { ActorPicker } from "@/components/actor-picker";
+import { Badge, Check, Plus, X } from "@/components/icons";
 import { ROW_ACTION } from "@/lib/button-roles";
 import * as badgeActions from "@/lib/hypercerts/badge-actions";
 import { normalizeUrl } from "@/lib/safe-url";
@@ -305,7 +305,7 @@ export function AwardBadgeDialog({
           setOpen(true);
         }}
       >
-        <Award size={16} aria-hidden />
+        <Badge size={16} aria-hidden />
         Award
       </Button>
       <FormDialog

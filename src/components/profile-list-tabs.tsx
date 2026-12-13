@@ -1,6 +1,6 @@
-import { ThumbsUp } from "lucide-react";
 import { Suspense } from "react";
 import { FollowAccountsList, FollowingLists } from "@/components/follow-lists";
+import { ThumbsUp } from "@/components/icons";
 import { PeopleList, PeopleListSkeleton } from "@/components/people-list";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/route-tabs";
 import { formatCount } from "@/lib/format";

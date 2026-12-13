@@ -1,10 +1,10 @@
 "use client";
 
 import { Eyebrow } from "@hypercerts-org/ui-react";
-import { Compass, LayoutGrid, type LucideIcon, Network, Newspaper } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense, useId } from "react";
+import { Apps, type CertifiedIcon, Explore, Feed, Graph } from "@/components/icons";
 import { LinkPending } from "@/components/link-pending";
 import {
   isWorkspaceNavItemActive,
@@ -20,7 +20,7 @@ import { safeDecodePathname } from "@/lib/validate";
 
 type Item = {
   label: string;
-  icon: LucideIcon;
+  icon: CertifiedIcon;
   href: string;
   isActive?: (pathname: string) => boolean;
 };
@@ -51,16 +51,16 @@ function settingsItems(did: string, isGroup: boolean): Item[] {
 
 // The Feed follows your account, so it is signed-in only.
 const FEED: readonly Item[] = [
-  { label: "Feed", icon: Newspaper, href: "/feed", isActive: under("/feed") },
+  { label: "Feed", icon: Feed, href: "/feed", isActive: under("/feed") },
 ];
 
 const NETWORK: readonly Item[] = [
-  { label: "Explore", icon: Compass, href: "/explore", isActive: under("/explore") },
-  { label: "Graph", icon: Network, href: "/graph", isActive: under("/graph") },
+  { label: "Explore", icon: Explore, href: "/explore", isActive: under("/explore") },
+  { label: "Graph", icon: Graph, href: "/graph", isActive: under("/graph") },
 ];
 
 const ECOSYSTEM: readonly Item[] = [
-  { label: "Apps", icon: LayoutGrid, href: "/apps", isActive: under("/apps") },
+  { label: "Apps", icon: Apps, href: "/apps", isActive: under("/apps") },
 ];
 
 function Row({ item, pathname }: { item: Item; pathname: string | null }) {

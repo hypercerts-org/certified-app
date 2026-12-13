@@ -1,12 +1,12 @@
 import type { l } from "@atproto/lex";
 import { Banner, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { History, Lock } from "lucide-react";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
 import { skeletonSlots } from "@/components/cards";
 import { Empty } from "@/components/empty";
+import { History, Lock } from "@/components/icons";
 import { GroupAuditLogSection } from "@/components/settings/group-sections";
 import { SettingsSection } from "@/components/settings/settings-frame";
 import { SignInAgain } from "@/components/sign-out-form";

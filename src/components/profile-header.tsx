@@ -12,11 +12,11 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { Eye, Link2, Mail, Plus } from "lucide-react";
 import { connection } from "next/server";
 import { Fragment, type ReactNode, Suspense } from "react";
 import { ActorName, avatarOf } from "@/components/actor";
 import { AlsoOnRow } from "@/components/also-on";
+import { Eye, Link2, Mail, Plus } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { PageTitle } from "@/components/page-title";
 import { ViewablePicture } from "@/components/picture-viewer";

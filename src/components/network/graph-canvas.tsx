@@ -5,8 +5,8 @@
 // endorsement arrows, 1-hop neighborhood focus highlighting, node & edge
 // hit-testing, camera focus animation, and fullscreen mode.
 
-import { Maximize2, Minimize2, Minus, Plus, Scan } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { Maximize, Minimize, Minus, Plus, Scan } from "@/components/icons";
 import {
   type FilteredGraph,
   type FocusLayoutOptions,
@@ -1159,7 +1159,7 @@ export function GraphCanvas({
             title={fullscreen ? "Exit full screen" : "Full screen"}
             onClick={onToggleFullscreen}
           >
-            {fullscreen ? <Minimize2 size={15} aria-hidden /> : <Maximize2 size={15} aria-hidden />}
+            {fullscreen ? <Minimize size={15} aria-hidden /> : <Maximize size={15} aria-hidden />}
           </button>
         </div>
       </div>

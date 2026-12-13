@@ -19,10 +19,10 @@ import {
   ResponsiveDialog,
 } from "@hypercerts-org/ui-react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Folder, Search, SquareCheckBig } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { avatarOf } from "@/components/actor";
+import { Activity, ArrowRight, Folder, Search } from "@/components/icons";
 import { sidebarSearchQuery } from "@/lib/query-keys";
 import type { SearchRow } from "@/lib/search";
 import { useSettled } from "@/lib/use-settled";
@@ -65,7 +65,7 @@ function RowPicture({ item }: { item: Item }) {
     // biome-ignore lint/performance/noImgElement: Bluesky's CDN, already sized
     return <img src={item.imageUrl} alt="" className="search-row-image" loading="lazy" />;
   }
-  const Icon = item.kind === "activity" ? SquareCheckBig : Folder;
+  const Icon = item.kind === "activity" ? Activity : Folder;
   return <Icon size={16} aria-hidden className="search-row-icon" />;
 }
 

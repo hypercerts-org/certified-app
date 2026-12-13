@@ -1,10 +1,10 @@
 import type { l } from "@atproto/lex";
 import { Button, Text } from "@hypercerts-org/ui-react";
-import { Plus, Users } from "lucide-react";
 import type { Metadata } from "next";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { Empty } from "@/components/empty";
+import { Plus, Users } from "@/components/icons";
 import { isOwnWorkspace, workspaceDid } from "@/components/workspace-access";
 import {
   type WorkspaceGroupEntry,

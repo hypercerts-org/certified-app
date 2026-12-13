@@ -11,6 +11,11 @@ import {
   MenuTrigger,
   Tooltip,
 } from "@hypercerts-org/ui-react";
+import { usePathname, useRouter } from "next/navigation";
+import type { ReactNode } from "react";
+import { Suspense, use, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { toast } from "sonner";
+import { AddToListPopover } from "@/components/add-to-list-popover";
 import {
   ArrowLeft,
   Check,
@@ -22,12 +27,7 @@ import {
   Share,
   ThumbsUp,
   UserPlus,
-} from "lucide-react";
-import { usePathname, useRouter } from "next/navigation";
-import type { ReactNode } from "react";
-import { Suspense, use, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
-import { toast } from "sonner";
-import { AddToListPopover } from "@/components/add-to-list-popover";
+} from "@/components/icons";
 import { getPreviousHref } from "@/components/scroll-to-top";
 import * as endorsementActions from "@/lib/hypercerts/endorsement-actions";
 import * as followActions from "@/lib/hypercerts/follow-actions";

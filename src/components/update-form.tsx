@@ -14,8 +14,8 @@ import {
   formatFileSize,
   Input,
 } from "@hypercerts-org/ui-react";
-import { Crop, Plus, Trash2, X } from "lucide-react";
 import { useCallback, useState } from "react";
+import { Crop, Plus, Trash, X } from "@/components/icons";
 import { ImageCropDialog } from "@/components/image-crop-dialog";
 import LeafletEditor from "@/components/leaflet/leaflet-editor-dynamic";
 import { KeptField, useRecordForm } from "@/components/record-form";
@@ -255,7 +255,7 @@ export function UpdateForm(props: UpdateFormProps) {
                             aria-label={`Remove link ${index + 1}`}
                             onClick={() => list.removeValue(index)}
                           >
-                            <Trash2 size={14} aria-hidden />
+                            <Trash size={14} aria-hidden />
                           </Button>
                         </div>
                       )}

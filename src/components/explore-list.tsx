@@ -1,10 +1,10 @@
 "use client";
 
-import { Folder, SearchX, Users } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 import { Empty } from "@/components/empty";
 import { type ExploreItem, ExploreItems, exploreKey } from "@/components/explore-items";
+import { Folder, SearchX, Users } from "@/components/icons";
 import { LoadMoreFooter } from "@/components/load-more-footer";
 import { type ExploreKind, type ExploreState, exploreSearch } from "@/lib/explore-state";
 import type { Page } from "@/lib/hypercerts/views";
