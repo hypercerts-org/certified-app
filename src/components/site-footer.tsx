@@ -1,5 +1,5 @@
-import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
+import { ArrowUpRight } from "@/components/icons";
 import { Wordmark } from "@/components/wordmark";
 
 const COPYRIGHT_YEAR = 2026;

@@ -6,11 +6,11 @@
 // updates and deletes).
 
 import { Button, Field, Input, SegmentedControl, Text, Textarea } from "@hypercerts-org/ui-react";
-import { ListPlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, FormDialog } from "@/components/action-dialogs";
+import { ListPlus, Pencil, Plus, Trash } from "@/components/icons";
 import { ROW_ACTION, SECTION_ACTION } from "@/lib/button-roles";
 import * as listActions from "@/lib/hypercerts/list-actions";
 import { LIST_KINDS, type ListKind } from "@/lib/lists";
@@ -431,7 +431,7 @@ export function DeleteListDialog({
   return (
     <>
       <Opener
-        icon={<Trash2 size={16} aria-hidden />}
+        icon={<Trash size={16} aria-hidden />}
         label="Delete list"
         onOpen={() => {
           setError(null);

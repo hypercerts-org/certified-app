@@ -1,4 +1,4 @@
-import { User, Users } from "lucide-react";
+import { User, Users } from "@/components/icons";
 
 /** Compact owner pill shared by Explore and Workspace project cards and tables. */
 export function OwnerPill({

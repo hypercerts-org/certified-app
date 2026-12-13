@@ -1,10 +1,10 @@
 "use client";
 
 import { BottomSheet } from "@hypercerts-org/ui-react";
-import { Check, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, type ReactNode, use, useMemo, useState } from "react";
+import { Check, ChevronDown } from "@/components/icons";
 import { LinkPending } from "@/components/link-pending";
 import { PageTitle } from "@/components/page-title";
 import { isWorkspaceNavItemActive, workspaceNavItems } from "@/components/workspace-sections";

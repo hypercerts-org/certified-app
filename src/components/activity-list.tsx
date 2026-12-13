@@ -1,8 +1,8 @@
 "use client";
 
-import { SquareCheckBig } from "lucide-react";
 import { useCallback } from "react";
 import { Empty } from "@/components/empty";
+import { Activity } from "@/components/icons";
 import { LoadMoreFooter } from "@/components/load-more-footer";
 import type { ActivityCard, Page } from "@/lib/hypercerts/views";
 import { useCursorPages } from "@/lib/use-cursor-pages";
@@ -35,8 +35,7 @@ export function ActivityList({
   // A project page can come back empty after filtering (collection items that
   // are not activities) while later pages still hold activities, so the empty
   // state waits for the last page.
-  if (items.length === 0 && !hasMore)
-    return <Empty icon={SquareCheckBig} title="No activities yet" />;
+  if (items.length === 0 && !hasMore) return <Empty icon={Activity} title="No activities yet" />;
 
   return (
     <div className="stack">

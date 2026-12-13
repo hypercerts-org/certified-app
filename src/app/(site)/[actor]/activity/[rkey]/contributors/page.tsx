@@ -1,8 +1,8 @@
-import { Users } from "lucide-react";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { activityFrom, Contributors } from "@/components/activity-page";
 import { Empty } from "@/components/empty";
+import { Users } from "@/components/icons";
 import { PeopleListSkeleton } from "@/components/people-list";
 import { getActivityContributors } from "@/lib/hypercerts/queries";
 

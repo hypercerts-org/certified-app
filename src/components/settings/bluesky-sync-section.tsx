@@ -9,10 +9,10 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ActorName, avatarOf } from "@/components/actor";
+import { Users, X } from "@/components/icons";
 import { StatRow } from "@/components/stat-row";
 import { nameOf } from "@/lib/format";
 import type { ActorCard } from "@/lib/hypercerts/views";

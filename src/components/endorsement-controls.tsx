@@ -5,7 +5,6 @@
 // someone by handle, DID, or Certified profile link.
 
 import { Button, Card, CharacterCount, Field, Textarea } from "@hypercerts-org/ui-react";
-import { Plus } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
@@ -18,6 +17,7 @@ import {
 import { toast } from "sonner";
 import { ConfirmDialog, FormDialog } from "@/components/action-dialogs";
 import { ActorPicker } from "@/components/actor-picker";
+import { Plus } from "@/components/icons";
 import { NewListDialog } from "@/components/list-dialogs";
 import { ROW_ACTION, SECTION_ACTION } from "@/lib/button-roles";
 import { respondToBadge } from "@/lib/hypercerts/badge-actions";

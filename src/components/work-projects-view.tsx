@@ -7,6 +7,9 @@
 // synced All / My groups / Only mine filter on personal workspaces.
 
 import { Card, Heading, SegmentedControl, Skeleton, Text } from "@hypercerts-org/ui-react";
+import dynamic from "next/dynamic";
+import { useMemo, useState } from "react";
+import { Empty } from "@/components/empty";
 import {
   ArrowDown,
   ArrowUp,
@@ -15,10 +18,7 @@ import {
   LayoutGrid,
   List,
   Map as MapIcon,
-} from "lucide-react";
-import dynamic from "next/dynamic";
-import { useMemo, useState } from "react";
-import { Empty } from "@/components/empty";
+} from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { OwnerPill } from "@/components/owner-pill";
 import { ProjectCoverFallback } from "@/components/project-cover-fallback";

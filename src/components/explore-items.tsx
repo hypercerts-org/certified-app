@@ -3,9 +3,9 @@
 // on the server, later ones in the browser.
 
 import { Avatar, Card, Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { Folder } from "lucide-react";
 import { ActorHandle, ActorName, avatarOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
+import { Folder } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { OwnerPill } from "@/components/owner-pill";
 import { hashSeed, ProjectCoverFallback } from "@/components/project-cover-fallback";

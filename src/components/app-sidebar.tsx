@@ -1,9 +1,9 @@
 import { Skeleton } from "@hypercerts-org/ui-react";
-import { User } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { FeedbackButton } from "@/components/feedback-dialog";
 import { HelpMenu } from "@/components/help-menu";
+import { User } from "@/components/icons";
 import { SidebarGroup, SidebarRows } from "@/components/sidebar-nav";
 import { SignInButton } from "@/components/sign-in-button";
 import { getAccount, getNavigationIdentity, SignedIn } from "@/components/site-header";

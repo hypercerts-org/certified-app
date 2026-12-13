@@ -1,8 +1,8 @@
 import { Text } from "@hypercerts-org/ui-react";
-import { ListChecks } from "lucide-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Empty } from "@/components/empty";
+import { ListChecks } from "@/components/icons";
 import { NewListDialog } from "@/components/list-dialogs";
 import { ListGroupsSkeleton } from "@/components/profile-lists";
 import { workspaceDid } from "@/components/workspace-access";

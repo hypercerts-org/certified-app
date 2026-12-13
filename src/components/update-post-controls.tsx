@@ -13,10 +13,10 @@ import {
   MenuTrigger,
   ResponsiveDialog,
 } from "@hypercerts-org/ui-react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Pencil, Plus, Trash } from "@/components/icons";
 import * as updateActions from "@/lib/hypercerts/update-actions";
 import { editUpdateHref, newUpdateHref } from "@/lib/routes";
 
@@ -86,7 +86,7 @@ export function UpdateOwnerMenu({
             Edit update
           </MenuItem>
           <MenuItem destructive onClick={() => setConfirming(true)}>
-            <Trash2 size={16} aria-hidden />
+            <Trash size={16} aria-hidden />
             Delete update
           </MenuItem>
         </MenuContent>

@@ -1,7 +1,7 @@
 "use client";
 
-import { Info } from "lucide-react";
 import { useState } from "react";
+import { Info } from "@/components/icons";
 
 /**
  * Compact design-system attribution toggle for MapLibre maps, replacing

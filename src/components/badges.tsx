@@ -5,11 +5,11 @@
 // expired badge stays, marked and dimmed, after the ones in force.
 
 import { Badge, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { Award, ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
 import { identityOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
 import { Empty } from "@/components/empty";
+import { Badge as BadgeMark, ExternalLink } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/route-tabs";
 import { formatCount } from "@/lib/format";
@@ -40,7 +40,7 @@ export function BadgeIcon({
         // biome-ignore lint/performance/noImgElement: Bluesky's CDN, already sized
         <img src={badge.iconUrl} alt="" loading="lazy" />
       ) : (
-        <Award size={20} strokeWidth={1.5} aria-hidden />
+        <BadgeMark size={20} strokeWidth={1.5} aria-hidden />
       )}
     </span>
   );
@@ -85,7 +85,9 @@ export function BadgeList<T extends BadgeCard>({
   who?: (badge: T) => ReactNode;
 }) {
   if (badges.length === 0)
-    return <Empty icon={Award} title={empty} description={emptyDescription} action={emptyAction} />;
+    return (
+      <Empty icon={BadgeMark} title={empty} description={emptyDescription} action={emptyAction} />
+    );
   return (
     <ul className="badge-list divided">
       {badges.map((badge) => (
@@ -165,7 +167,7 @@ function IssuedBadgeList({
   emptyDescription?: string;
 }) {
   if (badges.length === 0)
-    return <Empty icon={Award} title={empty} description={emptyDescription} />;
+    return <Empty icon={BadgeMark} title={empty} description={emptyDescription} />;
   return (
     <ul className="badge-list divided">
       {badges.map((badge) => (

@@ -14,10 +14,10 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { Plus, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { skeletonSlots } from "@/components/cards";
+import { Plus, X } from "@/components/icons";
 import type { ListMembershipRow } from "@/lib/hypercerts/list-actions";
 import * as listActions from "@/lib/hypercerts/list-actions";
 import { LIST_KINDS, type ListKind } from "@/lib/lists";

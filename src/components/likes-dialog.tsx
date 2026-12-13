@@ -13,10 +13,10 @@ import {
   Text,
 } from "@hypercerts-org/ui-react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { ChevronRight, Heart, Repeat2, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { avatarOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
+import { ChevronRight, Heart, Repeat, Users } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { formatCount, nameOf } from "@/lib/format";
 import type { ActorCard } from "@/lib/hypercerts/views";
@@ -26,7 +26,7 @@ import { actorHref } from "@/lib/routes";
 
 const LABELS = {
   like: { Icon: Heart, noun: "likes", title: "Liked by" },
-  repost: { Icon: Repeat2, noun: "reposts", title: "Reposted by" },
+  repost: { Icon: Repeat, noun: "reposts", title: "Reposted by" },
   followers: { Icon: Users, noun: "followers", title: "Followers" },
 };
 

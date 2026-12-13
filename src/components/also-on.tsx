@@ -4,9 +4,9 @@
 // same project, open in several places. Shows nothing when no other app has
 // a page for it.
 
-import { ArrowUpRight } from "lucide-react";
 import { connection } from "next/server";
 import { useId } from "react";
+import { ArrowUpRight } from "@/components/icons";
 import { type AlsoOnLink, getAlsoOn } from "@/lib/also-on";
 
 export function AlsoOnRow({ links, what }: { links: AlsoOnLink[]; what: string }) {

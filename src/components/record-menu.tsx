@@ -14,11 +14,11 @@ import {
   MenuTrigger,
   ResponsiveDialog,
 } from "@hypercerts-org/ui-react";
-import { Copy, ListPlus, MessageSquarePlus, Pencil, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AddToListPopover } from "@/components/add-to-list-popover";
+import { Copy, ListPlus, MessageSquarePlus, Pencil, Trash } from "@/components/icons";
 import { copyToClipboard, ShareButton } from "@/components/profile-actions";
 import { ReactionButton } from "@/components/reaction-button";
 import { deleteActivity } from "@/lib/hypercerts/activity-actions";
@@ -168,7 +168,7 @@ export function RecordMenu({
                     Edit {what}
                   </MenuItem>
                   <MenuItem destructive onClick={() => setConfirming(true)}>
-                    <Trash2 size={16} aria-hidden />
+                    <Trash size={16} aria-hidden />
                     Delete {what}
                   </MenuItem>
                 </>

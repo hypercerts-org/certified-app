@@ -6,10 +6,10 @@
 // the app shows it everywhere, with the award's date at the end.
 
 import { IdentityLink } from "@hypercerts-org/ui-react";
-import { Award } from "lucide-react";
 import { useCallback } from "react";
 import { identityOf } from "@/components/actor";
 import { Empty } from "@/components/empty";
+import { Badge } from "@/components/icons";
 import { LoadMoreFooter } from "@/components/load-more-footer";
 import { PersonRowItem, RowDate } from "@/components/people-list";
 import { ActivityRow, ProjectRow } from "@/components/records";
@@ -59,7 +59,7 @@ export function BadgeHolderList({
     [badge, response],
   );
   const { items, hasMore, loading, error, loadMore } = useCursorPages(initial, pageUrl, rowKey);
-  if (items.length === 0 && !hasMore) return <Empty icon={Award} title={empty} />;
+  if (items.length === 0 && !hasMore) return <Empty icon={Badge} title={empty} />;
   return (
     <div className="stack">
       <ul className="people-list divided">

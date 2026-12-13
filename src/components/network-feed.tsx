@@ -14,12 +14,12 @@ import {
   Text,
 } from "@hypercerts-org/ui-react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { AlertCircle, Filter, Inbox, Newspaper } from "lucide-react";
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { avatarOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
 import { CommentScope, PostCommentButton, PostCommentThread } from "@/components/comments";
 import { Empty } from "@/components/empty";
+import { AlertCircle, Feed, Filter, Inbox } from "@/components/icons";
 import { PageHeader } from "@/components/page-title";
 import { PostShareButton } from "@/components/profile-actions";
 import {
@@ -578,7 +578,7 @@ function FeedList({
       />
     ) : (
       <Empty
-        icon={Newspaper}
+        icon={Feed}
         title="Your feed is quiet"
         description="Follow accounts on Explore, or import your Bluesky follows in Settings, to see new work here."
         action={

@@ -14,11 +14,11 @@ import {
   SegmentedControl,
   Select,
 } from "@hypercerts-org/ui-react";
-import { Award, Plus, X } from "lucide-react";
 import { useStore } from "@tanstack/react-form";
 import { useRef, useState } from "react";
 import { avatarOf } from "@/components/actor";
 import { ActorPicker } from "@/components/actor-picker";
+import { Badge, Plus, X } from "@/components/icons";
 import { useRecordForm } from "@/components/record-form";
 import { badgeFieldLimits, checkBadgeField, iconLimits } from "@/lib/badge-rules";
 import { createBadge } from "@/lib/hypercerts/badge-actions";
@@ -437,7 +437,7 @@ function BadgePreview({ draft }: { draft: BadgeDraft }) {
             // biome-ignore lint/performance/noImgElement: local File object URL preview
             <img src={iconUrl} alt="" />
           ) : (
-            <Award size={20} strokeWidth={1.6} />
+            <Badge size={20} strokeWidth={1.6} />
           )}
         </span>
         <div className="badge-preview-text">

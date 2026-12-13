@@ -1,5 +1,5 @@
 import { Card, Heading } from "@hypercerts-org/ui-react";
-import { MapPin } from "lucide-react";
+import { Location } from "@/components/icons";
 import { LocationMap } from "@/components/location-map";
 import type { Place } from "@/lib/hypercerts/views";
 
@@ -27,7 +27,7 @@ export function LocationCard({
           <LocationMap point={place.point} label={`${who}, ${place.short}`} imageUrl={imageUrl} />
         )}
         <p className="location-name">
-          <MapPin size={16} aria-hidden />
+          <Location size={16} aria-hidden />
           <span dir="auto">{place.name}</span>
         </p>
       </div>

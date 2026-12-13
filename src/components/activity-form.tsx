@@ -9,8 +9,8 @@
 // the ones the project form uses (record-form).
 
 import { Button, Field, Heading, Text } from "@hypercerts-org/ui-react";
-import { Plus, Trash2, UserPlus } from "lucide-react";
 import { ActorPicker } from "@/components/actor-picker";
+import { Plus, Trash, UserPlus } from "@/components/icons";
 import { LocationField } from "@/components/location-picker";
 import { KeptField, useRecordForm } from "@/components/record-form";
 import {
@@ -234,7 +234,7 @@ export function ActivityForm({
                               aria-label={`Remove contributor ${i + 1}`}
                               onClick={() => list.removeValue(i)}
                             >
-                              <Trash2 size={16} aria-hidden />
+                              <Trash size={16} aria-hidden />
                             </Button>
                           </div>
                         </li>

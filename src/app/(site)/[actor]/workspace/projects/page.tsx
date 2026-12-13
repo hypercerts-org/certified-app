@@ -1,8 +1,8 @@
 import { Banner, Button } from "@hypercerts-org/ui-react";
-import { Plus } from "lucide-react";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
+import { Plus } from "@/components/icons";
 import { WorkLanes, WorkLanesSkeleton } from "@/components/work-lists";
 import { isOwnWorkspace, workspaceDid } from "@/components/workspace-access";
 import { WorkspaceTitle } from "@/components/workspace-nav";

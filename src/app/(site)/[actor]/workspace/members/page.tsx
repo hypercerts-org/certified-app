@@ -1,6 +1,5 @@
 import type { l } from "@atproto/lex";
 import { Badge, Button, IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { History, Users } from "lucide-react";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { cache, Suspense } from "react";
@@ -8,6 +7,7 @@ import { identityOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
 import { Empty } from "@/components/empty";
 import { AddMemberDialog, MemberActions } from "@/components/group-dialogs";
+import { History, Users } from "@/components/icons";
 import { workspaceDid } from "@/components/workspace-access";
 import { WorkspaceTitle } from "@/components/workspace-nav";
 import { getUser, SessionUnavailableError } from "@/lib/auth/dal";

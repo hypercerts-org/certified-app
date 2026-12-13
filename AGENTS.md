@@ -68,7 +68,7 @@ This is the clean-slate v2 rebuild of certified.app, on `main` since December 8,
 
 To review a change against this codebase's standards (architecture, data and caching, permissions, Next.js, the UI toolkit, security, simplicity), use the `review-changes` skill (`.agents/skills/review-changes/SKILL.md`; linked from `.claude/skills`).
 
-Styling follows `docs/design-system.md`: type, spacing and colors only from its tokens, and its patterns (page header, sections, rows, empty states). Toolkit gaps bridged in CSS are listed in `docs/toolkit-gaps.md`.
+Styling follows `docs/design-system.md`: type, spacing and colors only from its tokens, and its patterns (page header, sections, rows, empty states). Toolkit gaps bridged in CSS are listed in `docs/toolkit-gaps.md`. Icons come from `@/components/icons` (`src/components/icons/`) following the Pure Aperture system in `docs/icons.md`; do not import `lucide-react` directly.
 
 Use pnpm, the version pinned in `package.json`. Before handing work back, `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test` and `pnpm build` must pass.
 

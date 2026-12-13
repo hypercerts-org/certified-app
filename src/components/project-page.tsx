@@ -5,12 +5,12 @@
 // right what stays put: its figures, where it is, and its identifiers.
 
 import { Button, Eyebrow, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { Plus } from "lucide-react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { cache, Suspense } from "react";
 import { AlsoOn } from "@/components/also-on";
 import { AuthorLink } from "@/components/author-link";
+import { Plus } from "@/components/icons";
 import { ProjectFollowersButton } from "@/components/likes-dialog";
 import { LocationCard } from "@/components/location-card";
 import { PageTitle } from "@/components/page-title";

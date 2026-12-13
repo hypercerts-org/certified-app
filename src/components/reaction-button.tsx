@@ -7,7 +7,6 @@
 
 import { Button, Tooltip } from "@hypercerts-org/ui-react";
 import { type QueryClient, useQueries, useQueryClient } from "@tanstack/react-query";
-import { Heart, Repeat2 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
@@ -21,6 +20,7 @@ import {
   useTransition,
 } from "react";
 import { toast } from "sonner";
+import { Heart, Repeat } from "@/components/icons";
 import { ReactorsDialog } from "@/components/likes-dialog";
 import { formatCount } from "@/lib/format";
 import { addReaction, removeReaction } from "@/lib/hypercerts/reaction-actions";
@@ -48,7 +48,7 @@ const UI = {
     },
   },
   repost: {
-    Icon: Repeat2,
+    Icon: Repeat,
     iconClass: "repost-icon",
     add: "Repost",
     remove: "Undo repost",

@@ -1,6 +1,6 @@
 import { Eyebrow, Heading, Text } from "@hypercerts-org/ui-react";
-import { ArrowUpRight, Plus } from "lucide-react";
 import { FeedbackButton } from "@/components/feedback-dialog";
+import { ArrowUpRight, Plus } from "@/components/icons";
 import { PageHeader } from "@/components/page-title";
 import { pageMetadata } from "@/lib/seo";
 

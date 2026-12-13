@@ -5,16 +5,16 @@ import { connection } from "next/server";
 // projects it is part of.
 
 import { Card, ExpandableText, Heading, IdentityLink, Text } from "@hypercerts-org/ui-react";
+import { identityOf } from "@/components/actor";
 import {
+  Attachment as AttachmentIcon,
   AudioLines,
+  type CertifiedIcon,
   ExternalLink,
+  Feed,
   FileText,
   Image as ImageIcon,
-  type LucideIcon,
-  Newspaper,
-  Paperclip,
-} from "lucide-react";
-import { identityOf } from "@/components/actor";
+} from "@/components/icons";
 import { PictureGrid } from "@/components/picture-viewer";
 import { ProjectRow } from "@/components/records";
 import { RichText } from "@/components/rich-text";
@@ -197,17 +197,17 @@ export function UpdateBody({ update }: { update: Attachment }) {
 // Attachments ----------------------------------------------------------------
 
 /** An icon for what an attachment holds, by its type. */
-const KIND_ICON: Record<string, LucideIcon> = {
+const KIND_ICON: Record<string, CertifiedIcon> = {
   report: FileText,
   audit: FileText,
   methodology: FileText,
   document: FileText,
-  evidence: Paperclip,
+  evidence: AttachmentIcon,
   audio: AudioLines,
   soundscape: AudioLines,
   photo: ImageIcon,
   gallery: ImageIcon,
-  testimonial: Newspaper,
+  testimonial: Feed,
 };
 
 /**
@@ -216,7 +216,7 @@ const KIND_ICON: Record<string, LucideIcon> = {
  * ("PDF"); pictures and recordings show below.
  */
 export function AttachmentBody({ attachment }: { attachment: Attachment }) {
-  const Icon = KIND_ICON[attachment.kind] ?? Paperclip;
+  const Icon = KIND_ICON[attachment.kind] ?? AttachmentIcon;
   const main = attachment.files.find((file) => !file.thumbnail && !file.audio);
   const rest = attachment.files.filter((file) => file !== main);
   return (

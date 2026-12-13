@@ -9,12 +9,12 @@
 // server, later pages here, for Load more.
 
 import { Avatar, AvatarStack, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { SquareCheckBig } from "lucide-react";
 import { type ReactNode, useCallback } from "react";
 import { avatarOf, identityOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
 import { CommentScope, PostCommentButton, PostCommentThread } from "@/components/comments";
 import { Empty } from "@/components/empty";
+import { Activity } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { LoadMoreFooter } from "@/components/load-more-footer";
 import { PostShareButton } from "@/components/profile-actions";
@@ -567,7 +567,7 @@ export function ProfileFeed({ owner, initial }: { owner: ActorCard; initial: Pag
   if (items.length === 0) {
     return (
       <Empty
-        icon={SquareCheckBig}
+        icon={Activity}
         title="Nothing here yet"
         description="When this account publishes, endorses or follows, it shows here."
       />

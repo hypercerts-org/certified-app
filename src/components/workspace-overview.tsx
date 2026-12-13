@@ -22,11 +22,11 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { ChevronRight, Link2 } from "lucide-react";
 import { unstable_rethrow } from "next/navigation";
 import { type ReactNode, Suspense, useId } from "react";
 import { ActorHandle, avatarOf, identityOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
+import { ChevronRight, Link2 } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { RecordRowSkeleton } from "@/components/records";
 import { OverviewOrganizationsList } from "@/components/workspace-groups-list";

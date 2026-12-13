@@ -4,8 +4,8 @@
 // managed in the workspace.
 
 import { Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { ChevronRight } from "lucide-react";
 import { skeletonSlots } from "@/components/cards";
+import { ChevronRight } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import type { ListCard } from "@/lib/hypercerts/views";
 import { LIST_KINDS } from "@/lib/lists";

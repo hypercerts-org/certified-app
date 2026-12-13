@@ -21,8 +21,8 @@ import {
   Text,
 } from "@hypercerts-org/ui-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MapPin, Pencil, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
+import { Location, Pencil, X } from "@/components/icons";
 import { LocationMap } from "@/components/location-map";
 import type { SavedPlace } from "@/lib/hypercerts/queries";
 import { LOCATION_NAME_MAX, type LocationChoice, type Point } from "@/lib/location-choice";
@@ -57,7 +57,7 @@ export function LocationField({
       {value ? (
         <div className="location-field-chosen">
           <p className="location-name">
-            <MapPin size={16} aria-hidden />
+            <Location size={16} aria-hidden />
             <span dir="auto">{value.name}</span>
           </p>
           <div className="location-field-actions">
@@ -73,7 +73,7 @@ export function LocationField({
         </div>
       ) : (
         <Button variant="secondary" onClick={() => setOpen(true)} className="location-field-add">
-          <MapPin size={16} aria-hidden />
+          <Location size={16} aria-hidden />
           Add location
         </Button>
       )}

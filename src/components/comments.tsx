@@ -23,7 +23,6 @@ import {
   useQueries,
   useQueryClient,
 } from "@tanstack/react-query";
-import { MessageCircle, Trash2 } from "lucide-react";
 import { usePathname } from "next/navigation";
 import {
   createContext,
@@ -37,6 +36,7 @@ import {
 import { toast } from "sonner";
 import { avatarOf, identityOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
+import { MessageCircle, Trash } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { type CommentItem, commentDraftProblem, MAX_COMMENT_LENGTH } from "@/lib/comments";
 import { formatCount } from "@/lib/format";
@@ -220,7 +220,7 @@ function CommentRow({
               aria-label="Delete comment"
               onClick={() => onDelete(comment)}
             >
-              <Trash2 size={13} aria-hidden />
+              <Trash size={13} aria-hidden />
             </button>
           )}
         </div>

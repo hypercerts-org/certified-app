@@ -1,9 +1,9 @@
 "use client";
 
 import { IdentityLink } from "@hypercerts-org/ui-react";
-import { ChevronDown, ExternalLink } from "lucide-react";
 import { useId, useState } from "react";
 import { identityOf } from "@/components/actor";
+import { ChevronDown, ExternalLink } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { formatCount } from "@/lib/format";
 import type { AwardedBadge } from "@/lib/hypercerts/queries";

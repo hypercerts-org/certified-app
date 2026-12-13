@@ -8,8 +8,8 @@
 // keeps focus inside, and Escape closes it.
 
 import { Button } from "@hypercerts-org/ui-react";
-import { ChevronLeft, ChevronRight, ExternalLink, X } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, ExternalLink, X } from "@/components/icons";
 
 export type Picture = {
   /** The full size, shown in the viewer and opened by "Original". */

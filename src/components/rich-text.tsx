@@ -3,8 +3,8 @@
 // title is h1, sections h2), so a text's top level is h3. An embed is a link
 // to what it shows, named by its domain.
 
-import { ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
+import { ExternalLink } from "@/components/icons";
 import { isAllowedEmbedHost } from "@/lib/leaflet/embed-url";
 import type { Block, ListItem, RichText as RichTextModel, Span } from "@/lib/rich-text";
 

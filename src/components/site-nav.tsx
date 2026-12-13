@@ -12,26 +12,26 @@ import {
   Text,
 } from "@hypercerts-org/ui-react";
 import { usePrefetchQuery, useQuery } from "@tanstack/react-query";
-import {
-  Check,
-  ChevronDown,
-  ChevronsUpDown,
-  Compass,
-  FolderOpen,
-  LayoutGrid,
-  LogIn,
-  LogOut,
-  type LucideIcon,
-  Network,
-  Newspaper,
-  Plus,
-  X,
-} from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { type ActorLike, ActorName, avatarOf } from "@/components/actor";
+import {
+  Apps,
+  type CertifiedIcon,
+  Check,
+  ChevronDown,
+  ChevronsUpDown,
+  Explore,
+  Feed,
+  FolderOpen,
+  Graph,
+  LogIn,
+  LogOut,
+  Plus,
+  X,
+} from "@/components/icons";
 import { LinkPending } from "@/components/link-pending";
 import { SignInButton } from "@/components/sign-in-button";
 import { SignOutForm } from "@/components/sign-out-form";
@@ -64,7 +64,7 @@ type Destination = {
   key: "workspace" | "feed" | "network" | "apps";
   label: string;
   href: string;
-  icon: LucideIcon;
+  icon: CertifiedIcon;
   isActive: (pathname: string) => boolean;
 };
 
@@ -75,21 +75,21 @@ const NETWORK_PAGES: readonly {
   label: string;
   description: string;
   href: string;
-  icon: LucideIcon;
+  icon: CertifiedIcon;
   isActive: (pathname: string) => boolean;
 }[] = [
   {
     label: "Explore",
     description: "Projects and accounts",
     href: "/explore",
-    icon: Compass,
+    icon: Explore,
     isActive: under("/explore"),
   },
   {
     label: "Graph",
     description: "Endorsements and badges",
     href: "/graph",
-    icon: Network,
+    icon: Graph,
     isActive: under("/graph"),
   },
 ];
@@ -106,21 +106,21 @@ const DESTINATIONS: readonly Destination[] = [
     key: "feed",
     label: "Feed",
     href: "/feed",
-    icon: Newspaper,
+    icon: Feed,
     isActive: under("/feed"),
   },
   {
     key: "network",
     label: "Network",
     href: "/explore",
-    icon: Compass,
+    icon: Explore,
     isActive: (pathname) => NETWORK_PAGES.some((page) => page.isActive(pathname)),
   },
   {
     key: "apps",
     label: "Apps",
     href: "/apps",
-    icon: LayoutGrid,
+    icon: Apps,
     isActive: under("/apps"),
   },
 ];

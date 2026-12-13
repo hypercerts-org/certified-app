@@ -2,10 +2,10 @@
 
 import { Avatar, Button, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { avatarOf } from "@/components/actor";
+import { ArrowRight } from "@/components/icons";
 import { saveProfileField } from "@/lib/hypercerts/profile-actions";
 import type { SavedPlace } from "@/lib/hypercerts/queries";
 import type { OrganizationDetails, ProfileDetails } from "@/lib/hypercerts/repo-reads";

@@ -8,10 +8,10 @@
 // table used across Recognition.
 
 import { Avatar, Card, Heading, IdentityLink } from "@hypercerts-org/ui-react";
-import { Folder, Users } from "lucide-react";
 import { useCallback } from "react";
 import { ActorHandle, ActorName, avatarOf, identityOf } from "@/components/actor";
 import { Empty } from "@/components/empty";
+import { Folder, Users } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { LoadMoreFooter } from "@/components/load-more-footer";
 import { PeopleRows } from "@/components/people-list";

@@ -1,8 +1,8 @@
 "use client";
 
 import { Button, Eyebrow, Heading, Text } from "@hypercerts-org/ui-react";
-import { ArrowLeft, Compass, RotateCw } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { ArrowLeft, Explore, RotateCw } from "@/components/icons";
 import GuillocheArt from "@/components/landing/guilloche-art";
 
 function digestOf(error: unknown): string | null {
@@ -53,7 +53,7 @@ export function ErrorView({
               Go back
             </Button>
             <Button href={homeHref} variant="ghost" size="sm">
-              <Compass size={15} aria-hidden />
+              <Explore size={15} aria-hidden />
               Explore
             </Button>
           </div>

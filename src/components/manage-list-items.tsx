@@ -5,10 +5,10 @@
 // and delete). More items load a page at a time, as on the profile.
 
 import { Button, Card, Checkbox, ResponsiveDialog } from "@hypercerts-org/ui-react";
-import { ListChecks } from "lucide-react";
 import { useCallback, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Empty } from "@/components/empty";
+import { ListChecks } from "@/components/icons";
 import { ListItemRows } from "@/components/list-items";
 import { LoadMoreFooter } from "@/components/load-more-footer";
 import { didOf } from "@/lib/at-uri";
