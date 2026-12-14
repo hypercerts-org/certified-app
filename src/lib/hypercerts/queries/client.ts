@@ -29,12 +29,22 @@ export type ActivityView = org.hypercerts.claim.getActivity.ActivityView;
 export type Did = l.DidString;
 export type AtUri = l.AtUriString;
 
-export const api = new Client(process.env.HYPERCERTS_API_URL ?? "https://api.hypercerts.dev", {
-  validateResponse: false,
-  // Nor reject a whole response over one record's malformed blob reference
-  // (a banner whose $link is "[object Object]" failed every page holding it).
-  strictResponseProcessing: false,
-});
+const apiBase = process.env.HYPERCERTS_API_URL ?? "https://api.hypercerts.dev";
+export const api = new Client(
+  (path, init) => {
+    const url = new URL(path, apiBase);
+    // HappyView reads form-encoded spaces as literal pluses (TECH-982).
+    // After lex serializes the query, actual plus signs are already %2B.
+    url.search = url.search.replaceAll("+", "%20");
+    return fetch(url, init);
+  },
+  {
+    validateResponse: false,
+    // Nor reject a whole response over one record's malformed blob reference
+    // (a banner whose $link is "[object Object]" failed every page holding it).
+    strictResponseProcessing: false,
+  },
+);
 
 export const read = () => ({ signal: AbortSignal.timeout(8_000) });
 

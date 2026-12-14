@@ -77,8 +77,7 @@ export function normalize(text: string): string {
 
 /**
  * Significant words in `query` (deduplicated, punctuation stripped, common stop
- * words dropped when other words are present). Used both for multi-word
- * matching and to work around the upstream API's single-token search.
+ * words dropped when other words are present) for ranking search results.
  */
 export function searchTerms(query: string): string[] {
   const raw = normalize(query)
@@ -88,23 +87,6 @@ export function searchTerms(query: string): string[] {
   const unique = [...new Set(raw)];
   const content = unique.filter((word) => word.length > 1 && !STOP_WORDS.has(word));
   return content.length > 0 ? content : unique;
-}
-
-/** Up to `max` most selective words in `query` (longest first, ties keep order). */
-export function selectiveSearchTerms(query: string, max = 3): string[] {
-  return searchTerms(query)
-    .map((term, index) => ({ term, index }))
-    .sort((a, b) => b.term.length - a.term.length || a.index - b.index)
-    .slice(0, max)
-    .map(({ term }) => term);
-}
-
-/** Whether every significant word in `query` appears in `primary` or `secondary`. */
-export function matchesAllTerms(query: string, primary: string, secondary = ""): boolean {
-  const terms = searchTerms(query);
-  if (terms.length === 0) return false;
-  const haystack = normalize(`${primary} ${secondary}`);
-  return terms.every((term) => haystack.includes(term));
 }
 
 /** How well `query` matches: higher is better, 0 for no match in either text. */

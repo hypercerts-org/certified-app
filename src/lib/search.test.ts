@@ -1,14 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   goRow,
-  matchesAllTerms,
   mergeAccounts,
   normalize,
   rank,
   relevance,
   type SearchRow,
   searchTerms,
-  selectiveSearchTerms,
 } from "./search";
 
 const row = (id: string): SearchRow => ({
@@ -42,20 +40,7 @@ describe("relevance", () => {
       "equity",
       "justice",
     ]);
-    expect(selectiveSearchTerms("Regeneration, Equity, and Justice", 3)).toEqual([
-      "regeneration",
-      "justice",
-      "equity",
-    ]);
-    expect(
-      matchesAllTerms("Regeneration, Equity, and Justice", "Regeneration, Equity, and Justice"),
-    ).toBe(true);
-    expect(
-      matchesAllTerms("Regeneration Equity Justice", "Regeneration, Equity, and Justice"),
-    ).toBe(true);
-    expect(
-      matchesAllTerms("Regeneration, Equity, and Justice", "Palingen Social Regeneration"),
-    ).toBe(false);
+    expect(relevance("Regeneration, Equity, and Justice", "Palingen Social Regeneration")).toBe(0);
     expect(
       relevance("Regeneration, Equity, and Justice", "Regeneration, Equity, and Justice"),
     ).toBe(5);
