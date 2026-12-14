@@ -971,7 +971,6 @@ export function totalsByCurrency(receipts: Receipt[]): { currency: string; amoun
 /** When a record was created: for a `<time>` and for reading. */
 export type Age = { iso: string; label: string };
 
-export type ExploreActivity = ActivityCard & { age: Age | null };
 export type ExploreProject = ProjectCard & { author: ActorCard; age: Age | null };
 export type ExploreAccount = ActorCard & { age: Age | null };
 
@@ -1021,13 +1020,6 @@ function workScopeWords(value: unknown): string | null {
     words.set(word.toLowerCase(), word);
   }
   return words.size > 0 ? [...words.values()].join(", ") : null;
-}
-
-export function toExploreActivity(activity: ActivityView, now: number): ExploreActivity {
-  return {
-    ...toActivityCard(activity),
-    age: toAge(activity.record.createdAt, now),
-  };
 }
 
 export function toExploreProject(collection: CollectionView, now: number): ExploreProject {

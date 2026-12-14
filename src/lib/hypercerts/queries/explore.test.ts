@@ -1,10 +1,51 @@
+import { NextRequest } from "next/server";
 import { afterEach, expect, it, vi } from "vitest";
-import { exploreAccounts, exploreActivities, exploreProjects } from "./explore";
+import { GET } from "@/app/api/search/route";
+import { exploreFrom, explorePage, explorePreview } from "@/lib/explore";
+import { exploreAccounts, exploreProjects } from "./explore";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("@/lib/identity", () => ({ getDid: vi.fn(), getHandle: vi.fn() }));
+vi.mock("@/lib/hypercerts/queries", () => import("./explore"));
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("shows the same top three in the sidebar, Explore All and each tab, with newest first for ties", async () => {
+  // The exact match lies beyond both previews. The API orders by createdAt.
+  const names = ["Local", "Solar New", "Solar Old", "Community Solar", "Support", "Solar"];
+  const profiles = names.map((displayName, i) => ({
+    did: `did:plc:account${i}`,
+    record: { displayName, description: "Solar", createdAt: `2026-01-0${6 - i}T00:00:00Z` },
+  }));
+  const collections = profiles.map(({ did, record }) => ({
+    did,
+    uri: `at://${did}/org.hypercerts.collection/project`,
+    author: { did },
+    record: { title: record.displayName, shortDescription: "Solar", createdAt: record.createdAt },
+  }));
+  vi.stubGlobal("fetch", async (url: URL) => {
+    const limit = Number(url.searchParams.get("limit"));
+    if (url.pathname.endsWith(".getOrganizations")) return Response.json({ organizations: [] });
+    if (url.pathname.endsWith(".searchProfiles"))
+      return Response.json({ profiles: profiles.slice(0, limit) });
+    if (url.pathname.endsWith(".searchCollections"))
+      return Response.json({ collections: collections.slice(0, limit), cursor: "more" });
+    throw new Error(`Unexpected request: ${url}`);
+  });
+
+  const response = await GET(new NextRequest("http://localhost/api/search?q=Solar"));
+  const sidebar = await response.json();
+  const state = exploreFrom({ q: "Solar" });
+  for (const kind of ["projects", "accounts"] as const) {
+    const all = await explorePreview(kind, state.query, 5);
+    const tab = await explorePage(kind, state);
+    const names = tab.items.map((item) => ("title" in item ? item.title : item.displayName));
+    expect(names.slice(0, 3)).toEqual(["Solar", "Solar New", "Solar Old"]);
+    expect(all.items).toEqual(tab.items.slice(0, 5));
+    expect(sidebar[kind].map((row: { title: string }) => row.title)).toEqual(names.slice(0, 3));
+    if (kind === "projects") expect(tab.cursor).toBe("more");
+  }
+});
 
 it("sends one phrase per search and preserves literal plus signs and pagination", async () => {
   const requests: URL[] = [];
@@ -30,14 +71,12 @@ it("does not retry individual words when the phrase has no matches", async () =>
   const requests: URL[] = [];
   vi.stubGlobal("fetch", async (url: URL) => {
     requests.push(url);
-    return Response.json({ activities: [], collections: [], actors: [] });
+    return Response.json({ collections: [], actors: [] });
   });
   const options = { query: "good market", sort: "newest", limit: 6 } as const;
-  await exploreActivities(options);
   await exploreProjects(options);
   await exploreAccounts({ ...options, type: "organizations" });
   expect(requests.map((url) => url.pathname)).toEqual([
-    "/xrpc/org.hypercerts.claim.searchActivities",
     "/xrpc/org.hypercerts.collection.searchCollections",
     "/xrpc/app.certified.actor.searchOrganizations",
   ]);

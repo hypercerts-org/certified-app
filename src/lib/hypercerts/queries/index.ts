@@ -47,7 +47,6 @@ export {
   type ExploreItem,
   type ExploreSort,
   exploreAccounts,
-  exploreActivities,
   exploreFeatured,
   exploreProjects,
 } from "./explore";

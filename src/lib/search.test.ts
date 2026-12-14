@@ -1,23 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  goRow,
-  mergeAccounts,
-  normalize,
-  rank,
-  relevance,
-  type SearchRow,
-  searchTerms,
-} from "./search";
-
-const row = (id: string): SearchRow => ({
-  id,
-  kind: "account",
-  href: `/${id}`,
-  title: id,
-  meta: null,
-  imageUrl: null,
-  round: true,
-});
+import { goRow, normalize, rank, relevance, searchTerms } from "./search";
 
 describe("relevance", () => {
   it("orders exact, prefix, word, contains, then description matches", () => {
@@ -35,6 +17,9 @@ describe("relevance", () => {
   });
 
   it("matches multi-word queries across punctuation and stop words", () => {
+    expect(relevance("tree planting", "Kenya Tree Planting Initiative")).toBe(3);
+    expect(relevance("tree planting", "Fruit-tree planting")).toBe(3);
+    expect(relevance("forest garden", "Rainforest garden")).toBe(2);
     expect(searchTerms("Regeneration, Equity, and Justice")).toEqual([
       "regeneration",
       "equity",
@@ -60,20 +45,6 @@ describe("rank", () => {
       "New rainforest",
       "Unrelated",
     ]);
-  });
-});
-
-describe("mergeAccounts", () => {
-  it("lists Certified accounts first and Bluesky ones only once", () => {
-    const merged = mergeAccounts(
-      [row("a"), row("b")],
-      [
-        { ...row("b-bsky"), did: "did:b" },
-        { ...row("c"), did: "did:c" },
-      ],
-      new Set(["did:a", "did:b"]),
-    );
-    expect(merged.map((r) => r.id)).toEqual(["a", "b", "c"]);
   });
 });
 

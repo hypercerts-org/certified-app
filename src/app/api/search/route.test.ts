@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   exploreAccounts: vi.fn(),
-  exploreActivities: vi.fn(),
   exploreProjects: vi.fn(),
   getActor: vi.fn(),
   getHandle: vi.fn(),
@@ -12,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/hypercerts/queries", () => ({
   exploreAccounts: mocks.exploreAccounts,
-  exploreActivities: mocks.exploreActivities,
+  EXPLORE_PAGE: 24,
   exploreProjects: mocks.exploreProjects,
   getActor: mocks.getActor,
 }));
@@ -25,7 +24,6 @@ const originalFetch = globalThis.fetch;
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.exploreActivities.mockResolvedValue({ items: [] });
   mocks.exploreProjects.mockResolvedValue({ items: [] });
   mocks.exploreAccounts.mockResolvedValue({ items: [], cursor: null });
   mocks.getActor.mockResolvedValue(null);
@@ -43,8 +41,9 @@ describe("GET /api/search", () => {
 
     const res = await GET(new NextRequest("http://localhost:3000/api/search?q=%20%20"));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ go: null, activities: [], projects: [], accounts: [] });
-    expect(mocks.exploreActivities).not.toHaveBeenCalled();
+    expect(await res.json()).toEqual({ go: null, projects: [], accounts: [] });
+    expect(mocks.exploreProjects).not.toHaveBeenCalled();
+    expect(mocks.exploreAccounts).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -116,8 +115,8 @@ describe("GET /api/search", () => {
     ]);
   });
 
-  it("degrades gracefully when one upstream source fails and returns ranked results", async () => {
-    mocks.exploreActivities.mockRejectedValueOnce(new Error("indexer timeout"));
+  it("still shows projects when the account search fails, without filling from Bluesky", async () => {
+    mocks.exploreAccounts.mockRejectedValueOnce(new Error("indexer timeout"));
     mocks.exploreProjects.mockResolvedValueOnce({
       items: [
         {
@@ -134,17 +133,17 @@ describe("GET /api/search", () => {
         },
       ],
     });
-    globalThis.fetch = vi.fn(
-      async () => new Response(null, { status: 503 }),
-    ) as unknown as typeof fetch;
+    globalThis.fetch = vi.fn();
 
     const res = await GET(new NextRequest("http://localhost:3000/api/search?q=Solar"));
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      activities: unknown[];
+      accounts: unknown[];
       projects: Array<{ title: string }>;
     };
-    expect(body.activities).toEqual([]);
+    expect(body).not.toHaveProperty("activities");
+    expect(body.accounts).toEqual([]);
+    expect(globalThis.fetch).not.toHaveBeenCalled();
     expect(body.projects.map((p) => p.title)).toEqual(["Solar Microgrid"]);
     expect(mocks.logError).toHaveBeenCalled();
   });
@@ -171,62 +170,44 @@ describe("GET /api/search", () => {
       ],
       cursor: null,
     });
-    globalThis.fetch = vi.fn(async () => Response.json({ actors: [] })) as unknown as typeof fetch;
-
     const res = await GET(new NextRequest("http://localhost:3000/api/search?q=a"));
     expect(res.status).toBe(200);
     const body = (await res.json()) as { accounts: Array<{ id: string; round: boolean }> };
     expect(body.accounts).toEqual([
-      expect.objectContaining({ id: "did:plc:per222222222222222222222", round: true }),
       expect.objectContaining({ id: "did:plc:org111111111111111111111", round: false }),
+      expect.objectContaining({ id: "did:plc:per222222222222222222222", round: true }),
     ]);
   });
 
-  it("finds an account directly when given a DID, including a Bluesky fallback", async () => {
+  it("keeps a shortcut for an unindexed DID without adding an account missing from Explore", async () => {
     const did = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
-    mocks.getActor.mockResolvedValueOnce(null);
-    mocks.getHandle.mockResolvedValueOnce("alice.bsky.social");
-    globalThis.fetch = vi.fn(async () =>
-      Response.json({
-        did,
-        handle: "alice.bsky.social",
-        displayName: "Alice on Bluesky",
-        avatar: "https://cdn.bsky.app/alice.jpg",
-      }),
-    ) as unknown as typeof fetch;
-
     const res = await GET(new NextRequest(`http://localhost:3000/api/search?q=${did}`));
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as {
-      accounts: Array<{ id: string; title: string; href: string }>;
-    };
-    expect(body.accounts).toHaveLength(1);
-    expect(body.accounts[0]).toMatchObject({
-      id: did,
-      title: "Alice on Bluesky",
-      href: "/alice.bsky.social",
-    });
+    expect(await res.json()).toMatchObject({ accounts: [], go: { href: `/${did}` } });
   });
 
   it("finds a Certified account directly when given a handle", async () => {
     const did = "did:plc:org222222222222222222222";
-    mocks.getActor.mockResolvedValueOnce({
-      did,
-      handle: "maearth.certified.one",
-      displayName: "Ma Earth",
-      avatarUrl: null,
-      isOrganization: true,
-      profile: { displayName: "Ma Earth", description: "", avatarUrl: null },
+    mocks.exploreAccounts.mockResolvedValueOnce({
+      items: [
+        {
+          did,
+          handle: "maearth.certified.one",
+          displayName: "Ma Earth",
+          avatarUrl: null,
+          isOrganization: true,
+        },
+      ],
     });
-    globalThis.fetch = vi.fn(async () => Response.json({ actors: [] })) as unknown as typeof fetch;
 
     const res = await GET(
       new NextRequest("http://localhost:3000/api/search?q=@maearth.certified.one"),
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
+      go: unknown;
       accounts: Array<{ id: string; title: string; href: string; round: boolean }>;
     };
+    expect(body.go).toBeNull();
     expect(body.accounts[0]).toMatchObject({
       id: did,
       title: "Ma Earth",
