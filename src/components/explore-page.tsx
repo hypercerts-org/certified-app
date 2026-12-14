@@ -16,7 +16,7 @@ import {
 import { ExploreList } from "@/components/explore-list";
 import { ExploreToolbar, ExploreToolbarSkeleton } from "@/components/explore-toolbar";
 import { ChevronRight } from "@/components/icons";
-import { explorePage } from "@/lib/explore";
+import { explorePage, explorePreview } from "@/lib/explore";
 import {
   type ExploreKind,
   type ExploreState,
@@ -24,7 +24,7 @@ import {
   exploreHref,
   exploreSearch,
 } from "@/lib/explore-state";
-import { exploreAccounts, exploreFeatured, exploreProjects } from "@/lib/hypercerts/queries";
+import { exploreFeatured } from "@/lib/hypercerts/queries";
 import type { Page } from "@/lib/hypercerts/views";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -77,16 +77,8 @@ function Section({
   );
 }
 
-async function SectionRows({
-  kind,
-  state,
-  load,
-}: {
-  kind: ExploreKind;
-  state: ExploreState;
-  load: () => Promise<Page<ExploreItem>>;
-}) {
-  const { items } = await load();
+async function SectionRows({ kind, state }: { kind: ExploreKind; state: ExploreState }) {
+  const { items } = await explorePreview(kind, state.query, SECTION_ROWS);
   if (items.length === 0) {
     return (
       <Text size="body-sm" tone="muted">
@@ -94,15 +86,10 @@ async function SectionRows({
       </Text>
     );
   }
-  return <ExploreItems kind={kind} items={items.slice(0, SECTION_ROWS)} />;
+  return <ExploreItems kind={kind} items={items} />;
 }
 
 function TypeSection({ kind, state }: { kind: ExploreKind; state: ExploreState }) {
-  const options = { query: state.query || undefined, sort: "newest", limit: SECTION_ROWS } as const;
-  const load =
-    kind === "projects"
-      ? () => exploreProjects(options)
-      : () => exploreAccounts({ ...options, type: "all" });
   const title = NOUN[kind][0].toUpperCase() + NOUN[kind].slice(1);
   return (
     <Section
@@ -111,7 +98,7 @@ function TypeSection({ kind, state }: { kind: ExploreKind; state: ExploreState }
       moreHref={exploreHref(kind, exploreSearch(state))}
     >
       <Suspense fallback={<ExploreRowsSkeleton kind={kind} rows={SECTION_ROWS} />}>
-        <SectionRows kind={kind} state={state} load={load} />
+        <SectionRows kind={kind} state={state} />
       </Suspense>
     </Section>
   );

@@ -1,12 +1,4 @@
-// The sidebar search's dropdown (sidebar-nav.tsx, /api/search): its rows,
-// how matches are ranked, and the row a pasted identifier gets. Pure, so it
-// is tested without the network.
-//
-// The API returns matches newest first, not by relevance, so the route asks
-// for more than it shows (fetch wide, show narrow) and ranks them here: a
-// title or name that is the search, then one that starts with it, then one
-// with a word that does, then one that contains it, then a match in the
-// description only.
+// Shared Explore ranking and the sidebar's search rows and navigation shortcuts.
 
 import { parseTarget } from "@/lib/hypercerts/resolve-target";
 
@@ -14,10 +6,10 @@ import { parseTarget } from "@/lib/hypercerts/resolve-target";
 export type SearchRow = {
   /** Unique within the results. */
   id: string;
-  kind: "activity" | "project" | "account" | "go";
+  kind: "project" | "account" | "go";
   href: string;
   title: string;
-  /** Under the title: who made it, a handle, "On Bluesky". */
+  /** Under the title: who made it or an account handle. */
   meta: string | null;
   /** A record's picture, an account's avatar. */
   imageUrl: string | null;
@@ -38,17 +30,12 @@ export type SearchActorHit = {
 export type SearchResults = {
   /** A pasted handle, DID or link: straight to its page. */
   go: SearchRow | null;
-  activities: SearchRow[];
   projects: SearchRow[];
   accounts: SearchRow[];
 };
 
-/** Rows per group, as on staging: records first, a short accounts group after. */
+/** Rows per group in the sidebar preview. */
 export const SEARCH_GROUP_ROWS = 3;
-/** Matches asked of each source, to rank before showing SEARCH_GROUP_ROWS. */
-export const SEARCH_CANDIDATES = 25;
-/** Accounts asked of each account source (Certified, Bluesky). */
-export const ACCOUNT_CANDIDATES = 6;
 
 const STOP_WORDS = new Set([
   "a",
@@ -96,8 +83,14 @@ export function relevance(query: string, primary: string, secondary = ""): numbe
   const name = normalize(primary);
   if (name === q) return 5;
   if (name.startsWith(q)) return 4;
-  if (name.split(/[\s\-_.@/]+/).some((word) => word.startsWith(q))) return 3;
-  if (name.includes(q)) return 2;
+  const start = name.indexOf(q);
+  if (start > 0) {
+    // Keep multi-word phrases intact when checking for a word boundary.
+    for (let i = start; i !== -1; i = name.indexOf(q, i + 1)) {
+      if (/[\s\-_.@/]/.test(name[i - 1])) return 3;
+    }
+    return 2;
+  }
   const sec = normalize(secondary);
   if (sec.includes(q)) return 1;
   const terms = searchTerms(query);
@@ -126,20 +119,6 @@ export function rank<T>(
     })
     .sort((a, b) => b.score - a.score || a.index - b.index)
     .map(({ item }) => item);
-}
-
-/**
- * The accounts group: Certified accounts first (ranked), then Bluesky-only
- * accounts to fill it, never one twice, at most `limit`.
- */
-export function mergeAccounts(
-  certified: readonly SearchRow[],
-  bluesky: readonly (SearchRow & { did: string })[],
-  certifiedDids: ReadonlySet<string>,
-  limit = SEARCH_GROUP_ROWS,
-): SearchRow[] {
-  const others = bluesky.filter((row) => !certifiedDids.has(row.did));
-  return [...certified, ...others.map(({ did: _did, ...row }) => row)].slice(0, limit);
 }
 
 /** Where a pasted handle, DID, AT-URI or Certified link leads, or null when the text isn't one. */

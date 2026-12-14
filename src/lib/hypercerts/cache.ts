@@ -13,7 +13,7 @@ export const tags = {
   activities: (author: string) => `activities:${author}`,
   projects: (author: string) => `projects:${author}`,
   project: (uri: string) => `project:${uri}`,
-  /** Explore's network-wide lists: activities, projects and accounts. */
+  /** Explore's network-wide lists of projects and accounts. */
   explore: () => "explore",
   /** Cached network-wide endorsement & badge graph snapshots for `/graph`. */
   networkGraph: () => "network-graph",

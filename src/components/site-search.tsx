@@ -1,9 +1,8 @@
 "use client";
 
 // The site's search, from any page (in the sidebar; on a phone, behind the
-// header's search button): as you type, the best few activities,
-// projects and accounts (Certified's first, then Bluesky's), and a row
-// straight to a pasted handle, DID or link (/api/search, lib/search.ts). The
+// header's search button): Explore's first projects and accounts, and a
+// shortcut to a pasted handle, DID or link (/api/search, lib/search.ts). The
 // last row, or Enter with no row picked, runs the search on Explore, with
 // every result. In the sidebar, Ctrl K (⌘K on Apple devices) puts the cursor
 // in it.
@@ -22,7 +21,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { avatarOf } from "@/components/actor";
-import { Activity, ArrowRight, Folder, Search } from "@/components/icons";
+import { ArrowRight, Folder, Search } from "@/components/icons";
 import { sidebarSearchQuery } from "@/lib/query-keys";
 import type { SearchRow } from "@/lib/search";
 import { useSettled } from "@/lib/use-settled";
@@ -35,7 +34,6 @@ const MIN_QUERY = 2;
 
 const GROUP_LABEL: Record<SearchRow["kind"], string | null> = {
   go: null,
-  activity: "Activities",
   project: "Projects",
   account: "Accounts",
 };
@@ -65,8 +63,7 @@ function RowPicture({ item }: { item: Item }) {
     // biome-ignore lint/performance/noImgElement: Bluesky's CDN, already sized
     return <img src={item.imageUrl} alt="" className="search-row-image" loading="lazy" />;
   }
-  const Icon = item.kind === "activity" ? Activity : Folder;
-  return <Icon size={16} aria-hidden className="search-row-icon" />;
+  return <Folder size={16} aria-hidden className="search-row-icon" />;
 }
 
 /**
@@ -120,7 +117,6 @@ function SearchBox({
   const items: Item[] = searching
     ? [
         ...(data?.go ? [data.go] : []),
-        ...(data?.activities ?? []),
         ...(data?.projects ?? []),
         ...(data?.accounts ?? []),
         {
@@ -167,7 +163,7 @@ function SearchBox({
           open={open && searching}
           onOpenChange={setOpen}
           label="Search Certified"
-          placeholder={inline || autoFocus ? "Accounts, projects, usernames…" : "Search"}
+          placeholder={inline || autoFocus ? "Projects and accounts…" : "Search"}
           loading={searching && results.isFetching}
           emptyMessage={null}
           onSelect={(item) => go(item.href)}

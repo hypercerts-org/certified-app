@@ -5,6 +5,7 @@ import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { logError } from "@/lib/log";
 import { readPages } from "@/lib/read-pages";
+import { rank } from "@/lib/search";
 import { isDid, isHandle } from "@/lib/validate";
 import { tags } from "../cache";
 import { didOfSegment } from "./actors";
@@ -13,12 +14,10 @@ import {
   collectionOf,
   didOf,
   type ExploreAccount,
-  type ExploreActivity,
   type ExploreProject,
   type Page,
   toActorCard,
   toAge,
-  toExploreActivity,
   toExploreProject,
 } from "../views";
 import { getActorCards } from "./actors";
@@ -35,8 +34,8 @@ import {
 
 // Explore
 //
-// The network's activities, projects and accounts, newest or oldest first,
-// listed or searched; and Featured, the projects in Ma Earth's Funding Round 3.
+// The network's projects and accounts, listed or searched; and Featured,
+// the projects in Ma Earth's Funding Round 3.
 
 export type ExploreSort = "newest" | "oldest";
 export type AccountType = "all" | "people" | "organizations";
@@ -51,39 +50,26 @@ function pageParams(options: { sort: ExploreSort; cursor?: string; limit: number
   } as const;
 }
 
-export async function exploreActivities(options: {
+type ExploreOptions = {
   query?: string;
   sort: ExploreSort;
   cursor?: string;
   limit: number;
-  resolveHandles?: boolean;
-}): Promise<Page<ExploreActivity>> {
-  "use cache";
-  publicData(tags.explore());
+  rankByRelevance?: boolean;
+};
 
-  const now = Date.now();
-  const params = pageParams(options);
-  const { activities, cursor } = options.query
-    ? await api.call(
-        org.hypercerts.claim.searchActivities,
-        { ...params, search: options.query },
-        read(),
-      )
-    : await api.call(org.hypercerts.claim.listActivities, params, read());
-  const items = activities.map((activity) => toExploreActivity(activity, now));
-  return {
-    items: options.resolveHandles === false ? items : await withHandlesIn(items, "author"),
-    cursor: cursor ?? null,
-  };
+// Share the cached page across previews and Explore. Only look up handles
+// for the rows we show, after ranking and trimming the page.
+export async function exploreProjects(
+  options: ExploreOptions,
+  previewRows?: number,
+): Promise<Page<ExploreProject>> {
+  const { items, cursor } = await projectPage(options);
+  const rows = previewRows === undefined ? items : items.slice(0, previewRows);
+  return { items: await withHandlesIn(rows, "author"), cursor };
 }
 
-export async function exploreProjects(options: {
-  query?: string;
-  sort: ExploreSort;
-  cursor?: string;
-  limit: number;
-  resolveHandles?: boolean;
-}): Promise<Page<ExploreProject>> {
+async function projectPage(options: ExploreOptions): Promise<Page<ExploreProject>> {
   "use cache";
   publicData(tags.explore());
 
@@ -97,10 +83,11 @@ export async function exploreProjects(options: {
       )
     : await api.call(org.hypercerts.collection.listCollections, params, read());
   const items = collections.map((collection) => toExploreProject(collection, now));
-  return {
-    items: options.resolveHandles === false ? items : await withHandlesIn(items, "author"),
-    cursor: cursor ?? null,
-  };
+  const rows =
+    options.rankByRelevance && options.query
+      ? rank(options.query, items, (p) => ({ primary: p.title, secondary: p.summary ?? "" }))
+      : items;
+  return { items: rows, cursor: cursor ?? null };
 }
 
 /** An organization asked not to be listed: its page stays reachable, Explore leaves it out. */
@@ -130,12 +117,7 @@ async function organizationsOf(dids: string[]): Promise<Map<string, ActorView>> 
 }
 
 /** A page of profiles (people and organizations alike), with their organization records. */
-async function profilePage(options: {
-  query?: string;
-  sort: ExploreSort;
-  cursor?: string;
-  limit: number;
-}) {
+async function profilePage(options: ExploreOptions) {
   const params = pageParams(options);
   const { profiles, cursor } = options.query
     ? await api.call(
@@ -157,13 +139,18 @@ const PEOPLE_READS = 4;
  * people, so People reads profiles and leaves the organizations out, reading
  * on (a few pages at most) until it has a page's worth.
  */
-export async function exploreAccounts(options: {
-  query?: string;
-  sort: ExploreSort;
-  type: AccountType;
-  cursor?: string;
-  limit: number;
-}): Promise<Page<ExploreAccount>> {
+export async function exploreAccounts(
+  options: ExploreOptions & { type: AccountType },
+  previewRows?: number,
+): Promise<Page<ExploreAccount>> {
+  const { items, cursor } = await accountPage(options);
+  const rows = previewRows === undefined ? items : items.slice(0, previewRows);
+  return { items: await withHandles(rows), cursor };
+}
+
+async function accountPage(
+  options: ExploreOptions & { type: AccountType },
+): Promise<Page<ExploreAccount>> {
   "use cache";
   publicData(tags.explore());
   const now = Date.now();
@@ -189,7 +176,7 @@ export async function exploreAccounts(options: {
           options.type === "all" || (options.type === "organizations" ? isOrg : !isOrg);
         if (exists && matchesType && !unlisted(view)) {
           return {
-            items: await withHandles([toExploreAccount(view, now)]),
+            items: [toExploreAccount(view, now)],
             cursor: null,
           };
         }
@@ -197,6 +184,14 @@ export async function exploreAccounts(options: {
     }
     if (isDid(cleanedQuery)) return { items: [], cursor: null };
   }
+
+  const accountRows = (items: ExploreAccount[]) =>
+    options.rankByRelevance && options.query
+      ? rank(options.query, items, (a) => ({
+          primary: a.displayName,
+          secondary: a.description ?? "",
+        }))
+      : items;
 
   if (options.type === "organizations") {
     const params = pageParams(options);
@@ -210,7 +205,7 @@ export async function exploreAccounts(options: {
     const items = actors
       .filter((actor) => !unlisted(actor))
       .map((actor) => toExploreAccount(actor, now));
-    return { items: await withHandles(items), cursor: cursor ?? null };
+    return { items: accountRows(items), cursor: cursor ?? null };
   }
 
   const items: ExploreAccount[] = [];
@@ -228,7 +223,7 @@ export async function exploreAccounts(options: {
     cursor = page.cursor;
     if (!cursor || items.length >= options.limit) break;
   }
-  return { items: await withHandles(items), cursor };
+  return { items: accountRows(items), cursor };
 }
 
 export type FeaturedKind = "projects" | "accounts";
