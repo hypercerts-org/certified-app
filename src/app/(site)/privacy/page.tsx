@@ -13,7 +13,7 @@ export const metadata = pageMetadata({
 export default function PrivacyPage() {
   return (
     <article className="page legal-page">
-      <PageHeader title="Privacy Policy" description="Last updated: December 2, 2026" />
+      <PageHeader title="Privacy Policy" description="Last updated: December 15, 2026" />
 
       <nav aria-label="Contents" className="legal-toc">
         <ol>
@@ -232,6 +232,7 @@ export default function PrivacyPage() {
             <li>timestamps of service interactions</li>
             <li>sign-in history and audit logs</li>
             <li>page views, including the profile URLs you visit</li>
+            <li>some actions you take, such as signing in or following someone (see Section 9)</li>
             <li>security and abuse-prevention signals</li>
           </ul>
           <p>
@@ -255,6 +256,7 @@ export default function PrivacyPage() {
             <li>run feeds, indexes and labels over public profiles and records</li>
             <li>ensure the stability and security of the infrastructure</li>
             <li>detect and prevent abuse or malicious activity</li>
+            <li>understand how the services are used, so we can improve them</li>
             <li>comply with legal obligations</li>
           </ul>
         </section>
@@ -276,6 +278,7 @@ export default function PrivacyPage() {
             <li>prevent abuse</li>
             <li>operate and improve infrastructure</li>
             <li>ensure reliable system performance</li>
+            <li>understand how the services are used</li>
             <li>
               answer your messages, monitor email delivery and label public profiles and records
             </li>
@@ -347,8 +350,11 @@ export default function PrivacyPage() {
               with service providers that support the operation of the services and process data on
               our behalf, including:
               <ul>
-                <li>Vercel Inc. (web application hosting and web analytics)</li>
-                <li>Railway Corporation (application and database hosting infrastructure)</li>
+                <li>Vercel Inc. (web application hosting)</li>
+                <li>
+                  Railway Corporation (application and database hosting infrastructure, and hosting
+                  of our web analytics)
+                </li>
                 <li>Upstash, Inc. (session and authentication data storage)</li>
                 <li>Databricks, Inc. (Neon database hosting)</li>
                 <li>Cloudflare, Inc. (network and security services)</li>
@@ -390,12 +396,25 @@ export default function PrivacyPage() {
             that track individual users across websites.
           </p>
           <p>
-            We use Vercel Web Analytics to collect usage data such as page views, referrer
-            information, and general device or browser type. Vercel Web Analytics does not use
-            cookies and does not store persistent identifiers in your browser. Instead, it derives
-            an ephemeral session identifier by hashing request metadata (including the IP address
-            and user agent). These hashes are retained for no longer than 24 hours and are not used
-            to track individuals across sessions, websites, or applications.
+            We use Plausible Analytics, open-source software that we run ourselves, to understand
+            how certified.app is used. It counts page views and collects the page address (including
+            the profile URLs you visit), the referrer, the browser, operating system and device
+            type, and an approximate location (country, region or city) derived from the IP address.
+            It also records clicks on links to other websites, file downloads, and that a form was
+            sent (not what it contained).
+          </p>
+          <p>
+            Plausible also records some actions in the app, such as signing in, creating a project,
+            following someone or sending feedback. It records each action with the page it happened
+            on, which can be a profile page, and a few general details, such as whether it was done
+            for yourself or for an organization. It does not record your account ID, your email
+            address or anything you wrote.
+          </p>
+          <p>
+            Plausible does not use cookies and stores no IP addresses and no identifier in your
+            browser. To count unique visitors, it hashes the IP address and user agent together with
+            a random value that changes every 24 hours and is then deleted, so a visitor can&apos;t
+            be recognized from one day to the next or across websites.
           </p>
           <p>
             The legal basis for this processing is our legitimate interest under Article 6(1)(f)
@@ -404,8 +423,8 @@ export default function PrivacyPage() {
             (see Section 13).
           </p>
           <p>
-            This data is processed by Vercel Inc. (United States) under Standard Contractual Clauses
-            (SCCs) as the legal mechanism for international data transfers.
+            We run Plausible on servers rented from Railway Corporation (United States), with the
+            safeguards described in Section 6.
           </p>
           <p>
             If our use of cookies or analytics changes in the future, we will update this policy and
@@ -441,8 +460,11 @@ export default function PrivacyPage() {
                   <td>As long as needed to deal with your request</td>
                 </tr>
                 <tr>
-                  <td>Web analytics page views, including profile URLs</td>
-                  <td>Set by Vercel, at least 12 months</td>
+                  <td>Web analytics: page views, including profile URLs, and actions</td>
+                  <td>
+                    Until we delete them. They contain no IP addresses, and the random values behind
+                    the visitor counts are deleted after 24 hours.
+                  </td>
                 </tr>
               </tbody>
             </table>
