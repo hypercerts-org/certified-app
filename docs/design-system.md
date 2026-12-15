@@ -134,6 +134,15 @@ One of each, used everywhere:
 - **Pending**: a clicked link shows at once that its page is loading
   (`LinkPending`): tabs look current, other links dim.
 
+## Icons
+
+All icons come from `@/components/icons` (`src/components/icons/`), following the
+**Pure Aperture** system documented in [`docs/icons.md`](icons.md) (`1.5px` pure
+ink, `butt` caps, `miter` joins, signature apertures, and NE checkmark exits on
+trust icons). Never import `lucide-react` directly. Automated invariants live in
+`src/components/icons/icons.test.ts`. The canonical shared data also lives in
+`hypercerts-design` (`packages/shared/icons/`, `brand/10-icons.md`).
+
 ## Patterns
 
 - **Page header**: `PageHeader` (title, an optional muted intro line,

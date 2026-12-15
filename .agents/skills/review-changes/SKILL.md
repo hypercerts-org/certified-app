@@ -307,6 +307,10 @@ Before judging a Next.js API, read its guide in
 - D9. Never put `overflow: hidden` on a card or container that holds a
   `MenuButton`, tooltip, or popover — it clips positioned overlays. Clip only
   the edge-to-edge media child instead.
+- D10. Icons come from `@/components/icons` (`src/components/icons/`), never
+  `lucide-react` or ad-hoc inline `<svg>` glyphs. Any new icon follows
+  `docs/icons.md` (Pure Aperture pure-ink invariants, keylines, archetype) and
+  passes `src/components/icons/icons.test.ts`.
 
 ### E. Security
 
