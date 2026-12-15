@@ -423,8 +423,8 @@ export default function PrivacyPage() {
             (see Section 13).
           </p>
           <p>
-            We run Plausible on servers rented from Railway Corporation (United States), with the
-            safeguards described in Section 6.
+            We run Plausible on servers in the European Union, rented from Railway Corporation
+            (United States), with the safeguards described in Section 6.
           </p>
           <p>
             If our use of cookies or analytics changes in the future, we will update this policy and
