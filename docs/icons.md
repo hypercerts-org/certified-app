@@ -22,7 +22,9 @@ import { Evaluation, Plus, Projects } from "@/components/icons";
 <Plus size={16} title="Create project" />
 ```
 
-The library ships **164 icons** across 8 categories (`navigation`, `domain`, `arrows`, `actions`, `communication`, `status`, `media`, `editor`), exported from `src/components/icons/index.ts` and enumerated in `ICON_REGISTRY`. Automated guardrails live in `src/components/icons/icons.test.ts`.
+The library ships **164 icons** across 8 categories (`navigation`, `domain`, `arrows`, `actions`, `communication`, `status`, `media`, `editor`), exported from `src/components/icons/index.ts` and enumerated in `ICON_REGISTRY` (`src/components/icons/registry.ts`). Automated guardrails live in `src/components/icons/icons.test.ts`.
+
+> **Upstream source of truth:** The same 164 icons and authoring spec also live in `hypercerts-org/hypercerts-design` (`packages/shared/icons/`, `brand/10-icons.md`) and compile into `@hypercerts-org/ui-react/icons` and `@hypercerts-org/ui-svelte/icons`. When adding or editing an icon, keep `hypercerts-design` in sync (and once `@hypercerts-org/ui-react` publishes `./icons`, `certified-app` can import directly from `@hypercerts-org/ui-react/icons` and drop its local copy).
 
 ### Asking an AI to add a new icon
 
@@ -142,22 +144,34 @@ Use these exact patterns as geometric anchors when authoring new icons:
 
 ```ts
 // 1. Canonical SW C-cut outer circle (r=9.25, centered at 12,12, 50° SW aperture)
-["path", { d: "M3.07 14.39A9.25 9.25 0 1 1 8.09 20.38" }][
-  // 2. Canonical trust-ne card (portrait 15.5×18.5, NE opening + checkmark)
-  ("path",
-  {
-    d: "M19.75 10.5V19.75A1.5 1.5 0 0 1 18.25 21.25H5.75A1.5 1.5 0 0 1 4.25 19.75V4.25A1.5 1.5 0 0 1 5.75 2.75H15.25",
-  })
-][("path", { d: "M9.25 8.75L11.25 10.75L18.25 3.75", strokeLinejoin: "round" })][
-  // 3. Canonical left-edge aperture landscape container (18.5×14, 3.8px gap)
-  ("path",
-  {
-    d: "M2.75 10.1V6.5A1.5 1.5 0 0 1 4.25 5H19.75A1.5 1.5 0 0 1 21.25 6.5V17.5A1.5 1.5 0 0 1 19.75 19H4.25A1.5 1.5 0 0 1 2.75 17.5V13.9",
-  })
-][
-  // 4. Canonical floating diagonal arrow (2.65px gap before apex)
-  ("path", { d: "M7.75 6.75H17.25V16.25" })
-][("path", { d: "M6.75 17.25L14.6 9.4" })];
+const CIRCLE_CUT = [["path", { d: "M3.07 14.39A9.25 9.25 0 1 1 8.09 20.38" }]] as const;
+
+// 2. Canonical trust-ne card (portrait 15.5×18.5, NE opening + checkmark)
+const TRUST_NE_CARD = [
+  [
+    "path",
+    {
+      d: "M19.75 10.5V19.75A1.5 1.5 0 0 1 18.25 21.25H5.75A1.5 1.5 0 0 1 4.25 19.75V4.25A1.5 1.5 0 0 1 5.75 2.75H15.25",
+    },
+  ],
+  ["path", { d: "M9.25 8.75L11.25 10.75L18.25 3.75", strokeLinejoin: "round" }],
+] as const;
+
+// 3. Canonical left-edge aperture landscape container (18.5×14, 3.8px gap)
+const LANDSCAPE_BOX = [
+  [
+    "path",
+    {
+      d: "M2.75 10.1V6.5A1.5 1.5 0 0 1 4.25 5H19.75A1.5 1.5 0 0 1 21.25 6.5V17.5A1.5 1.5 0 0 1 19.75 19H4.25A1.5 1.5 0 0 1 2.75 17.5V13.9",
+    },
+  ],
+] as const;
+
+// 4. Canonical floating diagonal arrow (2.65px gap before apex)
+const FLOATING_ARROW = [
+  ["path", { d: "M7.75 6.75H17.25V16.25" }],
+  ["path", { d: "M6.75 17.25L14.6 9.4" }],
+] as const;
 ```
 
 ### 5. Anti-Patterns (Automatic Rejection)
