@@ -91,7 +91,13 @@ const cgsCall: {
 ) => {
   const lxm = "main" in method ? method.main.nsid : method.nsid;
   const headers = await cgsAuth(session, lxm);
-  return cgs.call(method as never, input as never, { ...options, headers } as never);
+  // @atproto/lex 0.8 types this untyped call as Promise<unknown>; the
+  // overloads on cgsCall above carry the real types.
+  return cgs.call(
+    method as never,
+    input as never,
+    { ...options, headers } as never,
+  ) as Promise<never>;
 };
 
 export type Membership = Pick<
