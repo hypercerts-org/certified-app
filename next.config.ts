@@ -1,8 +1,31 @@
 import type { NextConfig } from "next";
+import { HTML_LIMITED_BOT_UA_RE } from "next/dist/shared/lib/router/utils/html-bots";
+
+/**
+ * AI search and answer engines that fetch a page when someone asks about it.
+ * Like the crawlers in Next's own list, they read the title and meta tags
+ * from the first HTML and don't wait for streamed metadata. Training
+ * crawlers (GPTBot, ClaudeBot, CCBot) stay off the list: every bot on it
+ * skips the cached page and gets a full server render.
+ */
+const AI_RETRIEVAL_BOTS = [
+  "OAI-SearchBot",
+  "ChatGPT-User",
+  "Claude-SearchBot",
+  "Claude-User",
+  "PerplexityBot",
+  "Perplexity-User",
+];
 
 const nextConfig: NextConfig = {
   output: process.env.NEXT_STANDALONE === "1" ? "standalone" : undefined,
   cacheComponents: true,
+  // Bots that get the page's metadata in <head>, not streamed after it:
+  // Next's default list and the AI retrieval bots above.
+  htmlLimitedBots: new RegExp(
+    [HTML_LIMITED_BOT_UA_RE.source, ...AI_RETRIEVAL_BOTS].join("|"),
+    HTML_LIMITED_BOT_UA_RE.flags,
+  ),
   partialPrefetching: true,
   // Public, indexed data (src/lib/hypercerts/queries.ts): revalidated on the
   // server every minute, dropped after an hour. The browser reuses it for five
