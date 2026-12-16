@@ -57,6 +57,14 @@ const nextConfig: NextConfig = {
 
     return [
       {
+        // This branch is the previous app, kept at staging.certified.app;
+        // certified.app serves the current one from `main`. Keep search
+        // engines from indexing this copy. A header rather than Deployment
+        // Protection, which would also block OAuth client metadata fetches.
+        source: "/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex" }],
+      },
+      {
         // Every route EXCEPT `/embed/*`: lock framing down entirely with
         // X-Frame-Options: DENY (the proxy's CSP adds frame-ancestors 'none').
         source: "/((?!embed/).*)",
