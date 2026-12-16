@@ -2,10 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { getSitemapRecords } from "./sitemap";
 
 const cacheLife = vi.fn();
-vi.mock("next/cache", () => ({
-  cacheLife: (profile: string) => cacheLife(profile),
-  cacheTag: vi.fn(),
-}));
+vi.mock("next/cache", () => ({ cacheLife: (profile: unknown) => cacheLife(profile) }));
 const getSitemapHandle = vi.fn(async (_did: string) => null);
 vi.mock("@/lib/identity", () => ({
   getSitemapHandle: (did: string) => getSitemapHandle(did),
@@ -13,6 +10,7 @@ vi.mock("@/lib/identity", () => ({
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   cacheLife.mockReset();
   getSitemapHandle.mockClear();
 });
@@ -21,16 +19,18 @@ const tester = "did:plc:mybak52h5b2aobvn6vvgvzep"; // in lib/test-accounts
 const view = (kind: string) => (did: string) => ({
   did,
   uri: `at://${did}/${kind}/rkey`,
-  indexedAt: "2026-12-01T00:00:00Z",
-  record: {},
+  indexedAt: "2026-12-15T00:00:00Z", // the index was rebuilt
+  record: { createdAt: "2026-12-01T10:00:00Z" },
 });
+
+/** The sitemap's last cacheLife: how soon it is made again. */
+const revalidate = () =>
+  (cacheLife.mock.lastCall?.[0] as { revalidate: number } | undefined)?.revalidate;
 
 /** The API and Bluesky as the sitemap reads them; profiles come in two pages. */
 function stubNetwork(api: Record<string, unknown> = {}) {
-  const requests: URL[] = [];
   vi.stubGlobal("fetch", async (input: URL | string) => {
     const url = new URL(input);
-    requests.push(url);
     const path = url.pathname;
     if (path.endsWith("app.bsky.actor.getProfiles"))
       return Response.json({
@@ -42,8 +42,10 @@ function stubNetwork(api: Record<string, unknown> = {}) {
             handle: did === "did:plc:person" ? "person.example" : "handle.invalid",
           })),
       });
-    expect(url.searchParams.get("sortDirection")).toBe("asc");
     const name = path.split(".").at(-1) ?? "";
+    if (name === "listOrganizations" && url.searchParams.get("visibility") === "unlisted")
+      return Response.json({ actors: [{ did: "did:plc:hidden" }] });
+    expect(url.searchParams.get("sortDirection")).toBe("asc");
     if (name in api) return Response.json(api[name]);
     if (name === "listProfiles")
       return url.searchParams.get("cursor")
@@ -53,10 +55,7 @@ function stubNetwork(api: Record<string, unknown> = {}) {
       return Response.json({
         actors: [
           { did: "did:plc:org", organization: { indexedAt: "2026-12-02T00:00:00Z", record: {} } },
-          {
-            did: "did:plc:hidden",
-            organization: { indexedAt: null, record: { visibility: "unlisted" } },
-          },
+          { did: "did:plc:hidden", organization: { indexedAt: null, record: {} } },
         ],
       });
     if (name === "listCollections")
@@ -74,7 +73,6 @@ function stubNetwork(api: Record<string, unknown> = {}) {
     if (name === "listBadgeDefinitions") return Response.json({ badgeDefinitions: [] });
     throw new Error(`Unexpected request: ${url}`);
   });
-  return requests;
 }
 
 it("lists every indexable account and every record at the handle, test accounts and unlisted organizations left out", async () => {
@@ -89,18 +87,20 @@ it("lists every indexable account and every record at the handle, test accounts 
     "/did:plc:author/activity/rkey",
     "/person.example/activity/rkey",
   ]);
-  expect(records[0].lastModified).toBe("2026-12-02T00:00:00Z");
+  // The record's own date, else when it was indexed.
+  expect(records[0].lastModified).toBe("2026-12-02");
+  expect(records[1].lastModified).toBe("2026-12-01");
   expect(getSitemapHandle.mock.calls.map(([did]) => did)).toEqual(["did:plc:unknown"]);
-  expect(cacheLife).toHaveBeenLastCalledWith("hours");
+  expect(revalidate()).toBe(3600);
 });
 
-it("keeps what it read when a list fails, and is made again within minutes", async () => {
+it("keeps what it read when a list fails, and is made again within a minute", async () => {
   stubNetwork({ listActivities: { error: "InternalServerError" } });
   vi.spyOn(console, "error").mockImplementation(() => {});
   const paths = (await getSitemapRecords()).map((entry) => entry.path);
   expect(paths).toContain("/person.example");
   expect(paths).not.toContain("/did:plc:author/activity/rkey");
-  expect(cacheLife).toHaveBeenLastCalledWith("minutes");
+  expect(revalidate()).toBe(60);
 });
 
 it("throws when the API answers no list, so the last sitemap is kept", async () => {

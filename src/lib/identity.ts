@@ -69,13 +69,14 @@ async function resolveHandle(did: string): Promise<string | null> {
 
 /**
  * The same, cached without the account's tag: for the sitemap, which looks up
- * hundreds of handles, and whose own cache entry would otherwise carry every
- * one of their tags (Vercel keeps 128 per entry). A changed handle reaches
- * the sitemap within hours.
+ * thousands of handles, and whose own cache entry would otherwise carry every
+ * one of their tags (Vercel keeps 128 per entry). Kept a day, so a remake
+ * doesn't look them all up again; a changed handle reaches the sitemap
+ * within a day.
  */
 async function resolveHandleUntagged(did: string): Promise<string | null> {
   "use cache: remote";
-  cacheLife("hours");
+  cacheLife("days");
   return verifiedHandle(
     did,
     await resolver.getDocumentFromDid(did as AtprotoDid, { noCache: true }),

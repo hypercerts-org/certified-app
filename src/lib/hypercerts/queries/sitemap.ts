@@ -2,35 +2,34 @@
 // project, activity and badge, at the addresses their pages give as canonical
 // (README, "Search engines").
 //
-// About 22,000 URLs today, one sitemap (the limit is 50,000). Reading them all
-// takes some 200 pages of the profile list, one after another, and every
-// profile needs its handle; a cached function may take 54 s at most while it
-// prerenders. So each list is read oldest first in stretches cached for hours
-// across instances (a stretch stays the same as records are added at the
-// end), handles are looked up in small groups, also cached, and the sitemap
-// stops starting reads and lookups in time. Whatever it couldn't reach is
-// left out, or listed at its DID, and the sitemap is made again within
-// minutes, carrying on from the cached stretches, until it is complete.
+// About 22,000 URLs today, one sitemap (the limit is 50,000; each entry is
+// kept short, as a function's response may be 4.5 MB at most on Vercel).
+// Reading them all takes some 200 pages of the profile list, one after
+// another, and every profile needs its handle; a cached function may take
+// 54 s at most while it prerenders. So each list is read oldest first in
+// stretches cached across instances, handles are looked up in groups, also
+// cached, and the sitemap stops starting reads and lookups in time. Whatever
+// it couldn't reach is left out, or listed at its DID, and the sitemap is
+// made again within a minute, carrying on from the cached stretches, until it
+// is complete; then hourly. A stretch is kept for a week once the list goes
+// on past it (the API's cursors are keyset cursors, so it stays the same as
+// records are added), a list's last stretch for minutes; handles for a day.
+// Within a remake, Next treats a cached entry past its revalidate time as
+// missing, so these lifetimes, not the sitemap's, say how much a remake reads.
 import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
-import { cacheLife, cacheTag } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
+import { cacheLife } from "next/cache";
 import { getBlueskyHandles } from "@/lib/bluesky";
 import { getSitemapHandle } from "@/lib/identity";
 import { logError } from "@/lib/log";
 import { actorSegment } from "@/lib/routes";
 import { isTestAccount } from "@/lib/test-accounts";
-import { tags } from "../cache";
 import { rkeyOf } from "../views";
 import { api, chunks, read } from "./client";
 
-export type SitemapRecord = {
-  path: string;
-  lastModified?: string;
-  changeFrequency: "daily" | "weekly";
-  priority: number;
-};
+/** A page for the sitemap, and the date its record was made (YYYY-MM-DD). */
+export type SitemapRecord = { path: string; lastModified?: string };
 
 const PAGE = 100;
 /** Pages one stretch of a list reads at most. */
@@ -48,17 +47,31 @@ const HANDLES_UNTIL_MS = 44_000;
 /** Groups of handles asked of Bluesky at a time, and single lookups at a time. */
 const GROUPS_AT_ONCE = 8;
 const LOOKUPS_AT_ONCE = 25;
+/** How long crawlers keep getting the last sitemap while the next can't be made. */
+const KEPT_SECONDS = 30 * 24 * 60 * 60;
 
 type Kind = "profiles" | "organizations" | "projects" | "activities" | "badges";
 const KINDS: Kind[] = ["profiles", "organizations", "projects", "activities", "badges"];
 
 /** A record, or an account's profile or organization record, as the sitemap needs it. */
-type Row = { did: string; uri: string; date: string | null; unlisted?: boolean };
+type Row = { did: string; uri: string; date: string | null };
 
-const row = (did: string, uri: string, ...dates: (string | null | undefined)[]): Row => ({
+/** The first of `dates` that is a real date and not in the future, as YYYY-MM-DD. */
+function dayOf(...dates: unknown[]): string | null {
+  for (const date of dates) {
+    const time = typeof date === "string" ? Date.parse(date) : Number.NaN;
+    if (Number.isFinite(time) && time <= Date.now())
+      return new Date(time).toISOString().slice(0, 10);
+  }
+  return null;
+}
+
+// The record's own date first: `indexedAt` also moves when the index is
+// rebuilt, which says nothing about the page.
+const row = (did: string, uri: string, ...dates: unknown[]): Row => ({
   did,
   uri,
-  date: dates.find((date) => typeof date === "string" && date) ?? null,
+  date: dayOf(...dates),
 });
 
 /** One page of each list, oldest first. */
@@ -70,7 +83,9 @@ const LISTS: Record<Kind, (cursor?: string) => Promise<{ rows: Row[]; cursor?: s
       read(),
     );
     return {
-      rows: out.profiles.map((view) => row(view.did, view.uri, view.indexedAt)),
+      rows: out.profiles.map((view) =>
+        row(view.did, view.uri, view.record.createdAt, view.indexedAt),
+      ),
       cursor: out.cursor,
     };
   },
@@ -81,10 +96,9 @@ const LISTS: Record<Kind, (cursor?: string) => Promise<{ rows: Row[]; cursor?: s
       read(),
     );
     return {
-      rows: out.actors.map((view) => ({
-        ...row(view.did, view.did, view.organization?.indexedAt, view.profile?.indexedAt),
-        unlisted: view.organization?.record.visibility === "unlisted",
-      })),
+      rows: out.actors.map((view) =>
+        row(view.did, view.did, view.organization?.record.createdAt, view.organization?.indexedAt),
+      ),
       cursor: out.cursor,
     };
   },
@@ -96,7 +110,7 @@ const LISTS: Record<Kind, (cursor?: string) => Promise<{ rows: Row[]; cursor?: s
     );
     return {
       rows: out.collections.map((view) =>
-        row(view.did, view.uri, view.indexedAt, String(view.record.createdAt ?? "")),
+        row(view.did, view.uri, view.record.createdAt, view.indexedAt),
       ),
       cursor: out.cursor,
     };
@@ -109,7 +123,7 @@ const LISTS: Record<Kind, (cursor?: string) => Promise<{ rows: Row[]; cursor?: s
     );
     return {
       rows: out.activities.map((view) =>
-        row(view.did, view.uri, view.indexedAt, String(view.record.createdAt ?? "")),
+        row(view.did, view.uri, view.record.createdAt, view.indexedAt),
       ),
       cursor: out.cursor,
     };
@@ -122,7 +136,7 @@ const LISTS: Record<Kind, (cursor?: string) => Promise<{ rows: Row[]; cursor?: s
     );
     return {
       rows: out.badgeDefinitions.map((view) =>
-        row(view.did, view.uri, view.indexedAt, String(view.record.createdAt ?? "")),
+        row(view.did, view.uri, view.record.createdAt, view.indexedAt),
       ),
       cursor: out.cursor,
     };
@@ -139,16 +153,22 @@ async function stretch(
   cursor: string | null,
 ): Promise<{ rows: Row[]; next: string | null }> {
   "use cache: remote";
-  cacheLife("hours");
   const rows: Row[] = [];
   const until = Date.now() + STRETCH_MS;
   let next = cursor;
   for (let page = 0; page < STRETCH_PAGES && Date.now() < until; page++) {
     const out = await LISTS[kind](next ?? undefined);
     rows.push(...out.rows);
-    if (!out.cursor || out.cursor === next) return { rows, next: null };
+    if (!out.cursor || out.cursor === next) {
+      next = null;
+      break;
+    }
     next = out.cursor;
   }
+  // The list's last stretch grows as records are added; one it goes on past
+  // changes only when a record is deleted (or comes in dated in the past).
+  if (next === null) cacheLife("minutes");
+  else cacheLife("weeks");
   return { rows, next };
 }
 
@@ -171,13 +191,33 @@ async function readList(kind: Kind, until: number): Promise<{ rows: Row[]; compl
 }
 
 /**
+ * Every unlisted organization, asked for on its own (a page or two), so it
+ * stays out even while the organization list is read only in part. Throws
+ * when the API fails: without it, the sitemap can't tell what to leave out.
+ */
+async function unlistedOrganizations(): Promise<Set<string>> {
+  const dids = new Set<string>();
+  let cursor: string | undefined;
+  do {
+    const out = await api.call(
+      app.certified.actor.listOrganizations,
+      { visibility: "unlisted", limit: PAGE, cursor },
+      read(),
+    );
+    for (const view of out.actors) dids.add(view.did);
+    cursor = out.cursor && out.cursor !== cursor ? out.cursor : undefined;
+  } while (cursor);
+  return dids;
+}
+
+/**
  * The handles Bluesky's AppView has verified for a group of accounts
  * (accounts it doesn't know are left out). Groups are by the DID's first
  * characters, so a new account changes only its own group's cache entry.
  */
 async function groupHandles(dids: string[]): Promise<[string, string | null][]> {
   "use cache: remote";
-  cacheLife("hours");
+  cacheLife("days");
   const found = await Promise.all(chunks(dids, 25).map(getBlueskyHandles));
   return found.flatMap((handles) => [...handles]);
 }
@@ -231,12 +271,19 @@ async function handlesOf(
 
 const newer = (a: string | null, b: string | null) => (a && b ? (a > b ? a : b) : (a ?? b));
 
-async function cachedSitemapRecords(): Promise<SitemapRecord[]> {
+/**
+ * Public profiles, projects, activities and badges for `sitemap.xml`. Throws
+ * when the API can't say which organizations are unlisted or answers none of
+ * the lists: a remake that fails keeps the last sitemap, for up to 30 days.
+ */
+export async function getSitemapRecords(): Promise<SitemapRecord[]> {
   "use cache";
-  cacheTag(tags.explore());
   const start = Date.now();
 
-  const lists = await Promise.all(KINDS.map((kind) => readList(kind, start + READS_UNTIL_MS)));
+  const [unlisted, ...lists] = await Promise.all([
+    unlistedOrganizations(),
+    ...KINDS.map((kind) => readList(kind, start + READS_UNTIL_MS)),
+  ]);
   if (lists.every((list) => list.rows.length === 0)) {
     throw new Error("The Hypercerts API answered none of the sitemap's lists");
   }
@@ -244,85 +291,68 @@ async function cachedSitemapRecords(): Promise<SitemapRecord[]> {
 
   // Unlisted organizations and test accounts (lib/test-accounts) stay out,
   // with everything they published.
-  const unlisted = new Set(organizations.rows.filter((r) => r.unlisted).map((r) => r.did));
   const skip = (did: string) => unlisted.has(did) || isTestAccount(did);
 
   // Every account with a profile or organization record, and every account
   // that published one of these records: the accounts whose pages are
-  // indexed (indexableAccount in lib/profile-route).
-  const accounts = new Map<string, { date: string | null; priority: number }>();
-  for (const [list, priority] of [
-    [organizations, 0.8],
-    [profiles, 0.7],
-  ] as const) {
-    for (const r of list.rows) {
-      if (!skip(r.did) && !accounts.has(r.did)) accounts.set(r.did, { date: r.date, priority });
+  // indexed (indexableAccount in lib/profile-route). An account known only
+  // by its records takes the newest one's date.
+  const accounts = new Map<string, { date: string | null; byRecords: boolean }>();
+  for (const r of [...organizations.rows, ...profiles.rows]) {
+    if (!skip(r.did) && !accounts.has(r.did)) {
+      accounts.set(r.did, { date: r.date, byRecords: false });
     }
   }
   for (const r of [...projects.rows, ...activities.rows, ...badges.rows]) {
     if (skip(r.did)) continue;
     const account = accounts.get(r.did);
-    if (!account) accounts.set(r.did, { date: r.date, priority: 0.6 });
-    else if (account.priority === 0.6) account.date = newer(account.date, r.date);
+    if (!account) accounts.set(r.did, { date: r.date, byRecords: true });
+    else if (account.byRecords) account.date = newer(account.date, r.date);
   }
 
   const { handles, complete: allHandles } = await handlesOf(
     [...accounts.keys()],
     start + HANDLES_UNTIL_MS,
   );
+  // Accounts at their handles, where their pages' canonical URLs point; at
+  // their DIDs, whose pages name the handle as canonical, until it is known.
+  // Records at their authors' handles too, as their pages give them once
+  // they name the author by handle; each once, should two cached stretches
+  // both hold one.
+  const at = (did: string) => actorSegment(handles.get(did) ?? did);
   const records: SitemapRecord[] = [];
   for (const [did, account] of accounts) {
-    records.push({
-      // At its handle, where its pages' canonical URLs point; at its DID,
-      // whose page names the handle as canonical, until the handle is known.
-      path: `/${actorSegment(handles.get(did) ?? did)}`,
-      lastModified: account.date ?? undefined,
-      changeFrequency: "weekly",
-      priority: account.priority,
-    });
+    records.push({ path: `/${at(did)}`, lastModified: account.date ?? undefined });
   }
-  // Records at their authors' handles too, as their pages' canonical URLs
-  // are (withAuthorHandle in lib/record-params); once each, should two cached
-  // stretches both hold one.
   const listed = new Set<string>();
-  for (const [list, segment, priority] of [
-    [projects, "project", 0.75],
-    [activities, "activity", 0.7],
-    [badges, "badge", 0.6],
+  for (const [list, segment] of [
+    [projects, "project"],
+    [activities, "activity"],
+    [badges, "badge"],
   ] as const) {
     for (const r of list.rows) {
-      const at = actorSegment(handles.get(r.did) ?? r.did);
-      const path = `/${at}/${segment}/${encodeURIComponent(rkeyOf(r.uri))}`;
+      const path = `/${at(r.did)}/${segment}/${encodeURIComponent(rkeyOf(r.uri))}`;
       if (skip(r.did) || listed.has(path)) continue;
       listed.add(path);
-      records.push({
-        path,
-        lastModified: r.date ?? undefined,
-        changeFrequency: "weekly",
-        priority,
-      });
+      records.push({ path, lastModified: r.date ?? undefined });
     }
   }
 
-  // Until it's complete, made again within minutes, carrying on from the
-  // stretches and handles cached so far.
-  if (lists.every((list) => list.complete) && allHandles) cacheLife("hours");
-  else cacheLife("minutes");
+  // Until it's complete, made again within a minute, carrying on from what
+  // is cached; then hourly. Either way kept for 30 days, so crawlers get the
+  // last one while the API is down.
+  const complete = lists.every((list) => list.complete) && allHandles;
+  cacheLife({ stale: 300, revalidate: complete ? 3600 : 60, expire: KEPT_SECONDS });
   return records;
 }
 
 /**
- * Public profiles, projects, activities and badges for `sitemap.xml`. When
- * the API answers none of the lists, the build ships the static entries,
- * and a later remake throws, so the last sitemap is kept.
+ * No dynamic entries, made again within a minute: what the build ships when
+ * the API is down, so the sitemap isn't left with the static entries alone
+ * until the next deploy.
  */
-export async function getSitemapRecords(): Promise<SitemapRecord[]> {
-  try {
-    return await cachedSitemapRecords();
-  } catch (err) {
-    unstable_rethrow(err);
-    if (process.env.NEXT_PHASE !== "phase-production-build") throw err;
-    logError("[sitemap] dynamic entries failed", err);
-    return [];
-  }
+export async function noSitemapRecordsYet(): Promise<SitemapRecord[]> {
+  "use cache";
+  cacheLife({ stale: 60, revalidate: 60, expire: KEPT_SECONDS });
+  return [];
 }

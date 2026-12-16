@@ -1,5 +1,7 @@
 import type { MetadataRoute } from "next";
-import { getSitemapRecords } from "@/lib/hypercerts/queries/sitemap";
+import { unstable_rethrow } from "next/navigation";
+import { getSitemapRecords, noSitemapRecordsYet } from "@/lib/hypercerts/queries/sitemap";
+import { logError } from "@/lib/log";
 import { SITE_URL } from "@/lib/seo";
 
 const STATIC_ENTRIES: MetadataRoute.Sitemap = [
@@ -66,16 +68,35 @@ const STATIC_ENTRIES: MetadataRoute.Sitemap = [
   },
 ];
 
-/** Public indexable entry points, profiles, projects, activities, and badges for search crawlers. */
+/**
+ * The dynamic entries. When the API is down, a remake throws, so crawlers
+ * keep getting the last sitemap; the build, which has none, ships the static
+ * entries and makes the sitemap again within a minute.
+ */
+async function dynamicEntries() {
+  try {
+    return await getSitemapRecords();
+  } catch (err) {
+    unstable_rethrow(err);
+    if (process.env.NEXT_PHASE !== "phase-production-build") throw err;
+    logError("[sitemap] dynamic entries failed", err);
+    return noSitemapRecordsYet();
+  }
+}
+
+/**
+ * Public entry points, profiles, projects, activities and badges for search
+ * crawlers. The dynamic entries have a URL and a date only: crawlers ignore
+ * change frequency and priority, and some 22,000 entries have to stay well
+ * under the 4.5 MB a Vercel function may answer.
+ */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const dynamic = await getSitemapRecords();
+  const dynamic = await dynamicEntries();
   return [
     ...STATIC_ENTRIES,
     ...dynamic.map((entry) => ({
       url: `${SITE_URL}${entry.path}`,
-      ...(entry.lastModified ? { lastModified: new Date(entry.lastModified) } : {}),
-      changeFrequency: entry.changeFrequency,
-      priority: entry.priority,
+      ...(entry.lastModified ? { lastModified: entry.lastModified } : {}),
     })),
   ];
 }
