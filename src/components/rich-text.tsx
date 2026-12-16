@@ -16,7 +16,7 @@ function Spans({ spans }: { spans: Span[] }) {
     if (span.underline) node = <u>{node}</u>;
     if (span.href) {
       node = (
-        <a href={span.href} target="_blank" rel="noopener noreferrer">
+        <a href={span.href} target="_blank" rel="ugc nofollow noopener noreferrer">
           {node}
         </a>
       );
@@ -120,7 +120,7 @@ function BlockView({ block }: { block: Block }) {
       }
       return (
         <p className="rich-text-embed">
-          <a href={block.href} target="_blank" rel="noopener noreferrer">
+          <a href={block.href} target="_blank" rel="ugc nofollow noopener noreferrer">
             <ExternalLink size={16} aria-hidden />
             Embedded content on {domainOf(block.href)}
           </a>

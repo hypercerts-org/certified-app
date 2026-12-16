@@ -15,6 +15,7 @@ import {
 import { nameOf } from "@/lib/format";
 import { actorSegment } from "@/lib/routes";
 import { pageMetadata, trimMetaDescription } from "@/lib/seo";
+import { isTestAccount } from "@/lib/test-accounts";
 
 // A project: its header across the top, then (as on a profile) the tabs and
 // the open tab on the left, and the side column on the right.
@@ -48,6 +49,7 @@ export async function generateMetadata({
     path: `/${actorSegment(slug)}/project/${project.rkey}`,
     type: "website",
     routeOgImage: true,
+    noIndex: isTestAccount(project.author.did),
   });
 }
 

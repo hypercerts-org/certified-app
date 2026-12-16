@@ -1,14 +1,18 @@
 import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
 import { WorkLanes, WorkLanesSkeleton } from "@/components/work-lists";
-import { getWorkspaceProjects } from "@/lib/hypercerts/queries";
+import { getProjectCount, getWorkspaceProjects, hasFunding } from "@/lib/hypercerts/queries";
 import { profileActor, profileTabMetadata } from "@/lib/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/projects">,
   parent: ResolvingMetadata,
 ): Promise<Metadata> {
-  return profileTabMetadata(params, parent, "Projects", "/projects");
+  // Projects it created and projects it funded.
+  return profileTabMetadata(params, parent, "Projects", "/projects", async (did) => {
+    const [created, gave] = await Promise.all([getProjectCount(did), hasFunding({ from: did })]);
+    return created.value === 0 && !gave;
+  });
 }
 
 async function Content({ params }: Pick<PageProps<"/[actor]/projects">, "params">) {

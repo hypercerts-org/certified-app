@@ -194,6 +194,8 @@ describe("structured data builders", () => {
       foundedDate: "Jan 2024",
       foundedDateIso: "2024-01-15",
       hasLocation: false,
+      hasProfile: true,
+      unlisted: false,
       pronouns: null,
       joined: null,
     });

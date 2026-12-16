@@ -1,13 +1,20 @@
 import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
 import { ProfileFunding, ProfileFundingSkeleton } from "@/components/funding";
+import { hasFunding } from "@/lib/hypercerts/queries";
 import { profileTabMetadata } from "@/lib/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/funding">,
   parent: ResolvingMetadata,
 ): Promise<Metadata> {
-  return profileTabMetadata(params, parent, "Funding received", "/funding");
+  return profileTabMetadata(
+    params,
+    parent,
+    "Funding received",
+    "/funding",
+    async (did) => !(await hasFunding({ to: did })),
+  );
 }
 
 /** The funding the account received: figures and receipts. */

@@ -3,9 +3,11 @@ import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import { getHandle } from "@/lib/identity";
 import { logError } from "@/lib/log";
 import { readPages } from "@/lib/read-pages";
 import { actorSegment } from "@/lib/routes";
+import { isTestAccount } from "@/lib/test-accounts";
 import { tags } from "../cache";
 import { rkeyOf } from "../views";
 import { api, read } from "./client";
@@ -19,6 +21,31 @@ export type SitemapRecord = {
 
 const PAGE_LIMIT = 100;
 const MAX_PAGES = 5;
+/** Handle lookups at a time. */
+const HANDLE_LOOKUPS = 25;
+/**
+ * How long the sitemap waits for handles in all: Next.js stops a cached
+ * function after 54 s of prerendering, and the first sitemap after a deploy
+ * looks up every account. An account whose handle isn't known by then is
+ * listed at its DID, which redirects to the handle. Lookups are cached for
+ * hours (lib/identity), so the next sitemap has them.
+ */
+const HANDLE_BUDGET_MS = 25_000;
+
+/** Each account's verified handle, or null without one (or when the lookup failed or ran out of time). */
+async function handlesOf(dids: string[]): Promise<Map<string, string | null>> {
+  const handles = new Map<string, string | null>();
+  const deadline = Date.now() + HANDLE_BUDGET_MS;
+  let next = 0;
+  const lookUp = async () => {
+    while (next < dids.length && Date.now() < deadline) {
+      const did = dids[next++];
+      handles.set(did, await getHandle(did));
+    }
+  };
+  await Promise.all(Array.from({ length: HANDLE_LOOKUPS }, lookUp));
+  return handles;
+}
 
 async function cachedSitemapRecords(): Promise<SitemapRecord[]> {
   "use cache";
@@ -91,39 +118,44 @@ async function cachedSitemapRecords(): Promise<SitemapRecord[]> {
   const activities = settled(activitiesRes, "activities");
   const badges = settled(badgesRes, "badges");
 
-  const unlistedDids = new Set(
+  const unlistedDids = new Set<string>(
     organizations
       .filter((orgView) => orgView.organization?.record.visibility === "unlisted")
       .map((orgView) => orgView.did),
   );
 
+  // Unlisted organizations and test accounts (lib/test-accounts) stay out,
+  // with everything they published.
+  const skip = (did: string) => unlistedDids.has(did) || isTestAccount(did);
   const records: SitemapRecord[] = [];
-  const seenActors = new Set<string>();
+  const accounts = new Map<string, { lastModified?: string; priority: number }>();
 
   for (const orgView of organizations) {
-    if (unlistedDids.has(orgView.did) || seenActors.has(orgView.did)) continue;
-    seenActors.add(orgView.did);
-    records.push({
-      path: `/${actorSegment(orgView.did)}`,
+    if (skip(orgView.did) || accounts.has(orgView.did)) continue;
+    accounts.set(orgView.did, {
       lastModified: orgView.organization?.indexedAt ?? orgView.profile?.indexedAt ?? undefined,
-      changeFrequency: "weekly",
       priority: 0.8,
     });
   }
 
   for (const profile of profiles) {
-    if (unlistedDids.has(profile.did) || seenActors.has(profile.did)) continue;
-    seenActors.add(profile.did);
+    if (skip(profile.did) || accounts.has(profile.did)) continue;
+    accounts.set(profile.did, { lastModified: profile.indexedAt ?? undefined, priority: 0.7 });
+  }
+
+  // Profiles at their handles, where their pages' canonical URLs point.
+  const handles = await handlesOf([...accounts.keys()]);
+  for (const [did, account] of accounts) {
     records.push({
-      path: `/${actorSegment(profile.did)}`,
-      lastModified: profile.indexedAt ?? undefined,
+      path: `/${actorSegment(handles.get(did) ?? did)}`,
+      lastModified: account.lastModified,
       changeFrequency: "weekly",
-      priority: 0.7,
+      priority: account.priority,
     });
   }
 
   for (const project of projects) {
-    if (unlistedDids.has(project.did)) continue;
+    if (skip(project.did)) continue;
     records.push({
       path: `/${actorSegment(project.did)}/project/${encodeURIComponent(rkeyOf(project.uri))}`,
       lastModified: project.indexedAt ?? undefined,
@@ -133,7 +165,7 @@ async function cachedSitemapRecords(): Promise<SitemapRecord[]> {
   }
 
   for (const activity of activities) {
-    if (unlistedDids.has(activity.did)) continue;
+    if (skip(activity.did)) continue;
     records.push({
       path: `/${actorSegment(activity.did)}/activity/${encodeURIComponent(rkeyOf(activity.uri))}`,
       lastModified: activity.indexedAt ?? undefined,
@@ -143,7 +175,7 @@ async function cachedSitemapRecords(): Promise<SitemapRecord[]> {
   }
 
   for (const badge of badges) {
-    if (unlistedDids.has(badge.did)) continue;
+    if (skip(badge.did)) continue;
     records.push({
       path: `/${actorSegment(badge.did)}/badge/${encodeURIComponent(rkeyOf(badge.uri))}`,
       lastModified: badge.indexedAt ?? undefined,
@@ -157,8 +189,9 @@ async function cachedSitemapRecords(): Promise<SitemapRecord[]> {
 
 /**
  * Public profiles, projects, activities, and badges for `sitemap.xml`, excluding
- * unlisted organizations. Errors throw out of `"use cache"` and degrade cleanly
- * to `[]` so the static sitemap entries are still served during an API outage.
+ * unlisted organizations and test accounts. Errors throw out of `"use cache"` and
+ * degrade cleanly to `[]` so the static sitemap entries are still served during
+ * an API outage.
  */
 export async function getSitemapRecords(): Promise<SitemapRecord[]> {
   try {

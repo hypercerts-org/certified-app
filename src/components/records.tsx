@@ -54,6 +54,7 @@ function RecordRow({
   meta,
   imageUrl,
   href,
+  rel,
   start,
   end,
   className,
@@ -63,6 +64,8 @@ function RecordRow({
   meta: string;
   imageUrl: string | null;
   href: string | null;
+  /** The link's rel: "nofollow" in lists of follows (follow-lists.tsx). */
+  rel?: string;
   start?: ReactNode;
   end?: ReactNode;
   className?: string;
@@ -75,7 +78,7 @@ function RecordRow({
       <RecordThumb kind={kind} src={imageUrl} />
       <span className="record-row-text">
         {href ? (
-          <IntentLink href={href} className="record-row-title record-row-link" dir="auto">
+          <IntentLink href={href} rel={rel} className="record-row-title record-row-link" dir="auto">
             {title}
           </IntentLink>
         ) : (
@@ -116,12 +119,14 @@ export function ActivityRow({
 export function ProjectRow({
   project,
   href = projectHref(project),
+  rel,
   start,
   end,
   className,
 }: {
   project: ProjectCard;
   href?: string | null;
+  rel?: string;
   start?: ReactNode;
   end?: ReactNode;
   className?: string;
@@ -133,6 +138,7 @@ export function ProjectRow({
       meta={projectMeta(project)}
       imageUrl={project.avatarUrl ?? project.imageUrl}
       href={href}
+      rel={rel}
       start={start}
       end={end}
       className={className}

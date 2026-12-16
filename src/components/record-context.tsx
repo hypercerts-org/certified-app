@@ -48,7 +48,7 @@ function Files({ files }: { files: FileLink[] }) {
         <ul className="context-files">
           {links.map((file) => (
             <li key={file.href}>
-              <a href={file.href} target="_blank" rel="noopener noreferrer">
+              <a href={file.href} target="_blank" rel="ugc nofollow noopener noreferrer">
                 <ExternalLink size={14} aria-hidden />
                 {file.label}
                 <span className="visually-hidden"> (opens in a new tab)</span>
@@ -229,7 +229,7 @@ export function AttachmentBody({ attachment }: { attachment: Attachment }) {
           <a
             href={main.href}
             target="_blank"
-            rel="noopener noreferrer"
+            rel="ugc nofollow noopener noreferrer"
             className="attachment-title"
             dir="auto"
           >

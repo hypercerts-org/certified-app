@@ -5,6 +5,7 @@ import { JsonLd } from "@/components/json-ld";
 import { nameOf } from "@/lib/format";
 import { actorSegment } from "@/lib/routes";
 import { badgeJsonLd, pageMetadata, trimMetaDescription } from "@/lib/seo";
+import { isTestAccount } from "@/lib/test-accounts";
 
 // Keep App Shell and hover per-link prefetches static (see the profile layout).
 export const ensureStatic = "prefetch";
@@ -28,6 +29,7 @@ export async function generateMetadata({
     description: trimMetaDescription(badge.description, `Badge issued by ${issuer} on Certified.`),
     path: `/${actorSegment(slug)}/badge/${badge.rkey}`,
     routeOgImage: true,
+    noIndex: isTestAccount(badge.issuer.did),
   });
 }
 

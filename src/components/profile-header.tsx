@@ -105,7 +105,7 @@ function ProfileLink({ link }: { link: AccountLink }) {
       <a
         href={link.href}
         target="_blank"
-        rel="noopener noreferrer"
+        rel="ugc nofollow noopener noreferrer"
         className="profile-link-icon"
         title={link.address ? `${platform} (${link.address})` : platform}
       >
@@ -129,7 +129,7 @@ function ProfileLink({ link }: { link: AccountLink }) {
       <a
         href={link.href}
         target="_blank"
-        rel="noopener noreferrer"
+        rel="ugc nofollow noopener noreferrer"
         title={link.address ?? undefined}
         dir="auto"
       >

@@ -79,6 +79,10 @@ export interface ActorDetail extends ActorCard {
   foundedDateIso: string | null;
   /** Whether the actor's indexed view carries a primary location record. */
   hasLocation: boolean;
+  /** Whether the account has a Certified profile record. */
+  hasProfile: boolean;
+  /** An organization that asked not to be listed: Explore and search engines leave it out. */
+  unlisted: boolean;
   /** Full-size avatar for the picture viewer (1000px CDN preset or original URI). */
   avatarFullUrl: string | null;
   bannerUrl: string | null;
@@ -323,6 +327,8 @@ export function toActorDetail(actor: AnyActorView): ActorDetail {
     foundedDate: formatMonth(organization?.foundedDate),
     foundedDateIso: isoDate(organization?.foundedDate),
     hasLocation: "location" in actor && Boolean(actor.location?.record),
+    hasProfile: Boolean(profile),
+    unlisted: organization?.visibility === "unlisted",
   };
 }
 

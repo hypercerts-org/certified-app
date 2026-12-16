@@ -8,6 +8,7 @@ import { ProfileFeed, ProfileFeedSkeleton } from "@/components/profile-feed";
 import { nameOf } from "@/lib/format";
 import { getActor, getProfileFeed } from "@/lib/hypercerts/queries";
 import type { ActorCard } from "@/lib/hypercerts/views";
+import { indexableAccount } from "@/lib/profile-route";
 import { actorSegment } from "@/lib/routes";
 import { pageMetadata, profileJsonLd, trimMetaDescription } from "@/lib/seo";
 import { safeDecode } from "@/lib/validate";
@@ -34,6 +35,7 @@ export async function generateMetadata({ params }: PageProps<"/[actor]">): Promi
     path: `/${actorSegment(slug)}`,
     type: "profile",
     routeOgImage: true,
+    noIndex: !(await indexableAccount(actor)),
   });
 }
 

@@ -7,8 +7,15 @@
 // Following button to unfollow, and `variant="table"` renders the Swiss Folio
 // table used across Recognition.
 
-import { Avatar, Card, Heading, IdentityLink } from "@hypercerts-org/ui-react";
-import { useCallback } from "react";
+import {
+  Avatar,
+  Card,
+  Heading,
+  IdentityLink,
+  type LinkComponentProps,
+  UIProvider,
+} from "@hypercerts-org/ui-react";
+import { type ReactNode, useCallback } from "react";
 import { ActorHandle, ActorName, avatarOf, identityOf } from "@/components/actor";
 import { Empty } from "@/components/empty";
 import { Folder, Users } from "@/components/icons";
@@ -21,6 +28,19 @@ import type { ProjectFollowRow } from "@/lib/hypercerts/queries";
 import type { Page, PersonRow } from "@/lib/hypercerts/views";
 import { actorHref, projectHref } from "@/lib/routes";
 import { useCursorPages } from "@/lib/use-cursor-pages";
+
+function NofollowLink(props: LinkComponentProps) {
+  return <IntentLink {...props} rel="nofollow" />;
+}
+
+/**
+ * The toolkit's links within (IdentityRow, IdentityLink) with rel="nofollow":
+ * a profile's lists of follows reach any account on the network, most with
+ * nothing on Certified, so search engines aren't asked to follow them.
+ */
+export function NofollowLinks({ children }: { children: ReactNode }) {
+  return <UIProvider link={NofollowLink}>{children}</UIProvider>;
+}
 
 const personKey = (row: PersonRow) => row.uri;
 const projectFollowKey = (row: ProjectFollowRow) => row.follow.uri;
@@ -244,6 +264,7 @@ function FollowedProjects({
             <li key={row.follow.uri} className="people-row">
               <ProjectRow
                 project={row.project}
+                rel="nofollow"
                 end={
                   <>
                     <IdentityLink

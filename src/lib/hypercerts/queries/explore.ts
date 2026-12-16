@@ -6,6 +6,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { logError } from "@/lib/log";
 import { readPages } from "@/lib/read-pages";
 import { rank } from "@/lib/search";
+import { isTestAccount } from "@/lib/test-accounts";
 import { isDid, isHandle } from "@/lib/validate";
 import { tags } from "../cache";
 import { didOfSegment } from "./actors";
@@ -35,7 +36,9 @@ import {
 // Explore
 //
 // The network's projects and accounts, listed or searched; and Featured,
-// the projects in Ma Earth's Funding Round 3.
+// the projects in Ma Earth's Funding Round 3. Test accounts and their
+// projects are left out (lib/test-accounts), so a page can hold fewer rows
+// than asked for.
 
 export type ExploreSort = "newest" | "oldest";
 export type AccountType = "all" | "people" | "organizations";
@@ -82,7 +85,9 @@ async function projectPage(options: ExploreOptions): Promise<Page<ExploreProject
         read(),
       )
     : await api.call(org.hypercerts.collection.listCollections, params, read());
-  const items = collections.map((collection) => toExploreProject(collection, now));
+  const items = collections
+    .filter((collection) => !isTestAccount(collection.did))
+    .map((collection) => toExploreProject(collection, now));
   const rows =
     options.rankByRelevance && options.query
       ? rank(options.query, items, (p) => ({ primary: p.title, secondary: p.summary ?? "" }))
@@ -174,7 +179,7 @@ async function accountPage(
         const isOrg = Boolean(view.organization);
         const matchesType =
           options.type === "all" || (options.type === "organizations" ? isOrg : !isOrg);
-        if (exists && matchesType && !unlisted(view)) {
+        if (exists && matchesType && !unlisted(view) && !isTestAccount(view.did)) {
           return {
             items: [toExploreAccount(view, now)],
             cursor: null,
@@ -203,7 +208,7 @@ async function accountPage(
         )
       : await api.call(app.certified.actor.listOrganizations, params, read());
     const items = actors
-      .filter((actor) => !unlisted(actor))
+      .filter((actor) => !unlisted(actor) && !isTestAccount(actor.did))
       .map((actor) => toExploreAccount(actor, now));
     return { items: accountRows(items), cursor: cursor ?? null };
   }
@@ -215,7 +220,7 @@ async function accountPage(
     for (const profile of page.profiles) {
       const organization = page.organizations.get(profile.did);
       if (options.type === "people" && organization) continue;
-      if (unlisted(organization)) continue;
+      if (unlisted(organization) || isTestAccount(profile.did)) continue;
       items.push(
         toExploreAccount(organization ?? { did: profile.did, profile, organization: null }, now),
       );

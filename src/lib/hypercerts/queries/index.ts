@@ -13,6 +13,7 @@ export {
   getActorPlace,
   getIndexedOrganizationCid,
   getIndexedProfile,
+  hasPublishedRecords,
 } from "./actors";
 export {
   type AwardedBadge,
@@ -52,7 +53,7 @@ export {
 } from "./explore";
 export {
   getFundingSummary,
-  hasReceivedFunding,
+  hasFunding,
   hasRecordFunding,
   listReceiptsPage,
   type ReceiptFilter,
