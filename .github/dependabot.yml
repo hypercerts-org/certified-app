@@ -11,6 +11,10 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # Node 26 types expose APIs unavailable on our Node 24 runtime.
+    ignore:
+      - dependency-name: "@types/node"
+        versions: ["^26.0.0"]
     groups:
       npm-minor-and-patch:
         patterns:
