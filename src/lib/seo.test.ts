@@ -175,7 +175,7 @@ describe("structured data builders", () => {
     url: "https://hypercerts.org",
   };
 
-  it("builds welcomeJsonLd with Organization, WebSite SearchAction, SoftwareApplication, and FAQPage", () => {
+  it("builds welcomeJsonLd with WebSite (published by the Foundation), SoftwareApplication, and FAQPage", () => {
     const data = welcomeJsonLd([{ question: "What is Certified?", answer: "Open identity." }]);
     const graph = data["@graph"] as Record<string, unknown>[];
     expect(graph.map((n) => n["@type"])).toEqual(["WebSite", "SoftwareApplication", "FAQPage"]);
