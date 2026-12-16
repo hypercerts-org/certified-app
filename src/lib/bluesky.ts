@@ -1,7 +1,8 @@
 // Accounts from Bluesky's public AppView, for those not on Certified yet:
 // search and the account pickers (api/search), and names and avatars on
-// /graph. Read-only and best-effort: when Bluesky doesn't answer in time,
-// callers get nothing rather than an error.
+// /graph; and handles in bulk for the sitemap. Read-only and best-effort:
+// when Bluesky doesn't answer in time, callers get nothing rather than an
+// error (getBlueskyHandles throws instead, so its cache keeps no failure).
 import "server-only";
 
 import { chunks } from "@/lib/hypercerts/queries/client";
@@ -74,6 +75,22 @@ export async function searchBlueskyActors(
 /** The account a DID or handle names, or null. */
 export async function getBlueskyProfile(actor: string): Promise<BlueskyProfile | null> {
   return profileOf(await query("app.bsky.actor.getProfile", new URLSearchParams({ actor })));
+}
+
+/**
+ * The handles Bluesky's AppView verified for `dids` (at most 25, one
+ * request): null for an account without a valid one; an account it doesn't
+ * know is left out. For the sitemap's many accounts. Throws when Bluesky
+ * doesn't answer, so a failure isn't taken, or cached, as "no handle".
+ */
+export async function getBlueskyHandles(dids: string[]): Promise<Map<string, string | null>> {
+  const params = new URLSearchParams(dids.map((did) => ["actors", did]));
+  const res = await fetch(`${APPVIEW}/xrpc/app.bsky.actor.getProfiles?${params}`, {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`app.bsky.actor.getProfiles: HTTP ${res.status}`);
+  return new Map(profilesIn(await res.json(), "profiles").map((p) => [p.did, p.handle]));
 }
 
 /** The accounts of `dids` that Bluesky knows, asked for in batches. */

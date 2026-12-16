@@ -4,7 +4,8 @@ vi.mock("server-only", () => ({}));
 const logError = vi.fn();
 vi.mock("@/lib/log", () => ({ logError: (...args: unknown[]) => logError(...args) }));
 
-const { getBlueskyProfile, getBlueskyProfiles, searchBlueskyActors } = await import("./bluesky");
+const { getBlueskyHandles, getBlueskyProfile, getBlueskyProfiles, searchBlueskyActors } =
+  await import("./bluesky");
 
 const DID = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
 const originalFetch = globalThis.fetch;
@@ -61,5 +62,28 @@ describe("bluesky", () => {
       throw new Error("timeout");
     }) as unknown as typeof fetch;
     expect(await getBlueskyProfiles([DID])).toEqual([]);
+  });
+
+  it("gives the sitemap verified handles, and throws rather than answer nothing", async () => {
+    const other = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb";
+    globalThis.fetch = vi.fn(async () =>
+      Response.json({
+        profiles: [
+          { did: DID, handle: "someone.example" },
+          { did: other, handle: "handle.invalid" },
+        ],
+      }),
+    ) as unknown as typeof fetch;
+    expect(await getBlueskyHandles([DID, other, "did:plc:cccccccccccccccccccccccc"])).toEqual(
+      new Map([
+        [DID, "someone.example"],
+        [other, null],
+      ]),
+    );
+
+    globalThis.fetch = vi.fn(
+      async () => new Response(null, { status: 503 }),
+    ) as unknown as typeof fetch;
+    await expect(getBlueskyHandles([DID])).rejects.toThrow("HTTP 503");
   });
 });
