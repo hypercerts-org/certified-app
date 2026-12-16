@@ -3,7 +3,7 @@ import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
-import { getHandle } from "@/lib/identity";
+import { getSitemapHandle } from "@/lib/identity";
 import { logError } from "@/lib/log";
 import { readPages } from "@/lib/read-pages";
 import { actorSegment } from "@/lib/routes";
@@ -29,8 +29,8 @@ const HANDLE_LOOKUPS = 25;
  * take up to 40 s when the API is slow (five pages of 8 s each), and a lookup
  * takes up to 2 s. The first sitemap after a deploy looks up every account;
  * one whose handle isn't known by then is listed at its DID, which redirects
- * to the handle. Lookups are cached for hours (lib/identity), so the next
- * sitemap has them.
+ * to the handle. Lookups are cached for hours (lib/identity, getSitemapHandle),
+ * so the next sitemap has them.
  */
 const HANDLES_UNTIL_MS = 40_000;
 
@@ -41,7 +41,7 @@ async function handlesOf(dids: string[], deadline: number): Promise<Map<string, 
   const lookUp = async () => {
     while (next < dids.length && Date.now() < deadline) {
       const did = dids[next++];
-      handles.set(did, await getHandle(did));
+      handles.set(did, await getSitemapHandle(did));
     }
   };
   await Promise.all(Array.from({ length: HANDLE_LOOKUPS }, lookUp));

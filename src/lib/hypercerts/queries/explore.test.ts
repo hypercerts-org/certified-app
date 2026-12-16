@@ -117,13 +117,18 @@ it("leaves test accounts and their projects out", async () => {
 
 it("reads on when test accounts leave a page short", async () => {
   const tester = "did:plc:mybak52h5b2aobvn6vvgvzep"; // in lib/test-accounts
+  // Each read asks for the rows still missing, from where the last one ended.
   const pages: Record<string, { dids: string[]; cursor?: string }> = {
-    "": { dids: [tester, tester], cursor: "2" },
-    "2": { dids: ["did:plc:a", tester], cursor: "3" },
-    "3": { dids: ["did:plc:b", "did:plc:c"], cursor: "4" },
+    "3": { dids: [tester, tester, "did:plc:a"], cursor: "a" },
+    "a,2": { dids: ["did:plc:b", tester], cursor: "b" },
+    "b,1": { dids: ["did:plc:c"], cursor: "c" },
   };
   vi.stubGlobal("fetch", async (url: URL) => {
-    const page = pages[url.searchParams.get("cursor") ?? ""];
+    const key = [url.searchParams.get("cursor"), url.searchParams.get("limit")]
+      .filter(Boolean)
+      .join(",");
+    const page = pages[key];
+    if (!page) throw new Error(`Unexpected read: ${key}`);
     return Response.json({
       collections: page.dids.map((did, i) => ({
         did,
@@ -135,7 +140,11 @@ it("reads on when test accounts leave a page short", async () => {
     });
   });
 
-  const result = await exploreProjects({ sort: "newest", limit: 2 }, 2);
-  expect(result.items.map((item) => item.author.did)).toEqual(["did:plc:a", "did:plc:b"]);
-  expect(result.cursor).toBe("4");
+  const result = await exploreProjects({ sort: "newest", limit: 3 });
+  expect(result.items.map((item) => item.author.did)).toEqual([
+    "did:plc:a",
+    "did:plc:b",
+    "did:plc:c",
+  ]);
+  expect(result.cursor).toBe("c");
 });

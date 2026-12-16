@@ -3,7 +3,7 @@ import { getSitemapRecords } from "./sitemap";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("@/lib/identity", () => ({
-  getHandle: async (did: string) => (did === "did:plc:real" ? "real.example" : null),
+  getSitemapHandle: async (did: string) => (did === "did:plc:real" ? "real.example" : null),
 }));
 
 afterEach(() => vi.unstubAllGlobals());

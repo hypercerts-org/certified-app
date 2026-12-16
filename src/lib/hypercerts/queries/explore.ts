@@ -76,18 +76,22 @@ const FILL_READS = 4;
 
 /**
  * Reads pages from `cursor` on, keeping the rows `keep` maps (null leaves
- * one out): reads on while it left rows out and has fewer than `limit`, up
- * to FILL_READS pages.
+ * one out): while it left rows out and has fewer than `limit`, it reads on
+ * for the rows still missing, up to FILL_READS reads. A page never holds
+ * more than `limit` rows, and the cursor continues after the last row read.
  */
 async function fillPage<T, R>(
   cursor: string | null,
   limit: number,
-  read: (cursor: string | undefined) => Promise<{ rows: T[]; cursor: string | null }>,
+  read: (
+    cursor: string | undefined,
+    limit: number,
+  ) => Promise<{ rows: T[]; cursor: string | null }>,
   keep: (row: T) => R | null,
 ): Promise<Page<R>> {
   const items: R[] = [];
   for (let step = 0; step < FILL_READS; step++) {
-    const page = await read(cursor ?? undefined);
+    const page = await read(cursor ?? undefined, limit - items.length);
     let skipped = false;
     for (const row of page.rows) {
       const item = keep(row);
@@ -108,8 +112,8 @@ async function projectPage(options: ExploreOptions): Promise<Page<ExploreProject
   const { items, cursor } = await fillPage(
     options.cursor ?? null,
     options.limit,
-    async (cursor) => {
-      const params = { ...pageParams({ ...options, cursor }), types: ["project"] };
+    async (cursor, limit) => {
+      const params = { ...pageParams({ ...options, cursor, limit }), types: ["project"] };
       const page = options.query
         ? await api.call(
             org.hypercerts.collection.searchCollections,
@@ -235,8 +239,8 @@ async function accountPage(
     const { items, cursor } = await fillPage(
       options.cursor ?? null,
       options.limit,
-      async (cursor) => {
-        const params = pageParams({ ...options, cursor });
+      async (cursor, limit) => {
+        const params = pageParams({ ...options, cursor, limit });
         const page = options.query
           ? await api.call(
               app.certified.actor.searchOrganizations,
@@ -255,8 +259,8 @@ async function accountPage(
   const { items, cursor } = await fillPage(
     options.cursor ?? null,
     options.limit,
-    async (cursor) => {
-      const page = await profilePage({ ...options, cursor });
+    async (cursor, limit) => {
+      const page = await profilePage({ ...options, cursor, limit });
       return {
         rows: page.profiles.map((profile) => ({
           profile,
