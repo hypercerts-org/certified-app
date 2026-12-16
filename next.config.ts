@@ -19,8 +19,13 @@ const nextConfig: NextConfig = {
   experimental: {
     serverActions: { bodySizeLimit: "11mb" },
   },
+  // next/image resizes project banners from the image CDN (README, spike
+  // finding 5), and nothing else from outside: /_next/image fetches only
+  // these, never from an account's own server or any other host.
   images: {
-    remotePatterns: [{ protocol: "https", hostname: "cdn.bsky.app" }],
+    remotePatterns: [
+      { protocol: "https", hostname: "cdn.bsky.app", pathname: "/img/banner/plain/**" },
+    ],
   },
   // Hosts allowed to load the dev server besides localhost. 127.0.0.1 always:
   // local sign-in only works there (atproto's loopback client), and Next

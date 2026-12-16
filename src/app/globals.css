@@ -1792,6 +1792,7 @@ button.menu-row:disabled:not([aria-current]) {
 }
 
 .profile-banner {
+  position: relative; /* for a banner from next/image, which fills it */
   overflow: hidden;
   aspect-ratio: 3 / 1;
   max-block-size: 18rem;

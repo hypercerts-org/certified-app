@@ -8,6 +8,8 @@ import {
   getList,
   getProjectRecord,
 } from "@/lib/hypercerts/queries";
+import { withHandles } from "@/lib/hypercerts/queries/client";
+import type { ActorCard } from "@/lib/hypercerts/views";
 import { isRkey, safeDecode } from "@/lib/validate";
 
 // The record a route's address names, or null: shared by the record pages
@@ -47,6 +49,18 @@ export async function findBadge(segments: RecordSegments) {
   const badge = await getBadge(`at://${at.did}/app.certified.badge.definition/${segments.rkey}`);
   // The tabs link within the address the page was opened at (handle or DID).
   return badge ? { badge, base: `/${at.id}/badge/${segments.rkey}` } : null;
+}
+
+/**
+ * A record's author (or a badge's issuer) with its handle, for what names it
+ * beyond the page itself: the title and description, the canonical URL, the
+ * structured data and the share image. The record comes without one
+ * (getProjectRecord); the lookup is cached (lib/identity) and waits 2 s at
+ * most, then the DID stands in, as it does for an account without a handle.
+ */
+export async function withAuthorHandle<T extends ActorCard>(card: T): Promise<T> {
+  const [withHandle] = await withHandles([card]);
+  return withHandle;
 }
 
 export async function findList({ actor, rkey }: RecordSegments) {

@@ -14,6 +14,7 @@ import {
 } from "@/components/project-page";
 import { nameOf } from "@/lib/format";
 import { indexableRecord } from "@/lib/profile-route";
+import { withAuthorHandle } from "@/lib/record-params";
 import { actorSegment } from "@/lib/routes";
 import { pageMetadata, trimMetaDescription } from "@/lib/seo";
 
@@ -30,8 +31,11 @@ export const ensureStatic = "prefetch";
 // later visit shows them at once. On Vercel a click to one not yet cached
 // waits for that prerender, so it holds only what the API answers quickly:
 // the parts that need outside lookups or slow API filters (the author's
-// handle, figures, place, "Also on", the timeline, every tab's list) call
-// connection() and stream in on each visit (see the profile layout).
+// handle in the header, figures, place, "Also on", the timeline, every tab's
+// list) call connection() and stream in on each visit (see the profile
+// layout). The metadata does wait for the handle, to name the author by it
+// and give the canonical URL at it: a cached lookup, 2 s at most
+// (withAuthorHandle).
 export async function generateStaticParams() {
   return [{ actor: "did:plc:6taywkxm2zmfsbqikjdaapey", rkey: "3msind56wn22t" }];
 }
@@ -40,8 +44,9 @@ export async function generateMetadata({
   params,
 }: LayoutProps<"/[actor]/project/[rkey]">): Promise<Metadata> {
   const { project } = await projectFrom(params);
-  const author = nameOf(project.author);
-  const slug = project.author.handle ?? project.author.did;
+  const by = await withAuthorHandle(project.author);
+  const author = nameOf(by);
+  const slug = by.handle ?? by.did;
   const fallback = `Project by ${author} on Certified.`;
   return pageMetadata({
     title: project.title,

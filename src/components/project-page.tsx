@@ -5,6 +5,7 @@
 // right what stays put: its figures, where it is, and its identifiers.
 
 import { Button, Eyebrow, Skeleton, Text } from "@hypercerts-org/ui-react";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { cache, Suspense } from "react";
@@ -129,13 +130,32 @@ export async function ProjectRail({ params }: { params: ProjectParams }) {
   );
 }
 
+/** Banners through the image CDN: the only remote images next.config.ts lets next/image resize. */
+const CDN_BANNER = "https://cdn.bsky.app/img/banner/plain/";
+
+/**
+ * The banner across the top, usually the page's largest image. The CDN's
+ * banner is 3000 px wide; next/image sends one the size of the screen, in
+ * AVIF or WebP. A banner given as a link, from any host, loads as it is.
+ */
 export async function ProjectBanner({ params }: { params: ProjectParams }) {
   const { project } = await projectFrom(params);
   if (!project.bannerUrl) return null;
   return (
     <div className="profile-banner">
-      {/* biome-ignore lint/performance/noImgElement: indexed images come from many hosts */}
-      <img src={project.bannerUrl} alt="" fetchPriority="high" />
+      {project.bannerUrl.startsWith(CDN_BANNER) ? (
+        <Image
+          src={project.bannerUrl}
+          alt=""
+          fill
+          sizes="(min-width: 90rem) 1200px, 100vw"
+          preload
+          fetchPriority="high"
+        />
+      ) : (
+        // biome-ignore lint/performance/noImgElement: a link the author gave, from any host
+        <img src={project.bannerUrl} alt="" fetchPriority="high" />
+      )}
     </div>
   );
 }

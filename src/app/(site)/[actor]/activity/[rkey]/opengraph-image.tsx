@@ -5,7 +5,7 @@ import { fetchOgImageDataUrl } from "@/lib/og/assets";
 import { renderEntityCard } from "@/lib/og/card";
 import { noCardResponse, pngBytes, pngResponse } from "@/lib/og/png";
 import { OG_CONTENT_TYPE, OG_SIZE } from "@/lib/og/text";
-import { findActivity } from "@/lib/record-params";
+import { findActivity, withAuthorHandle } from "@/lib/record-params";
 
 export const alt = "Certified activity";
 export const size = OG_SIZE;
@@ -37,7 +37,7 @@ async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> 
       coverDataUrl,
       footerActor: {
         prefix: "By",
-        name: nameOf(activity.author),
+        name: nameOf(await withAuthorHandle(activity.author)),
         avatarDataUrl: authorAvatarDataUrl,
       },
     }),
