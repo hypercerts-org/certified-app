@@ -37,8 +37,7 @@ import {
 //
 // The network's projects and accounts, listed or searched; and Featured,
 // the projects in Ma Earth's Funding Round 3. Test accounts and their
-// projects are left out (lib/test-accounts), so a page can hold fewer rows
-// than asked for.
+// projects are left out (lib/test-accounts).
 
 export type ExploreSort = "newest" | "oldest";
 export type AccountType = "all" | "people" | "organizations";
@@ -72,33 +71,70 @@ export async function exploreProjects(
   return { items: await withHandlesIn(rows, "author"), cursor };
 }
 
+/** How many pages Explore reads, at most, to fill one of its own when it leaves rows out. */
+const FILL_READS = 4;
+
+/**
+ * Reads pages from `cursor` on, keeping the rows `keep` maps (null leaves
+ * one out): reads on while it left rows out and has fewer than `limit`, up
+ * to FILL_READS pages.
+ */
+async function fillPage<T, R>(
+  cursor: string | null,
+  limit: number,
+  read: (cursor: string | undefined) => Promise<{ rows: T[]; cursor: string | null }>,
+  keep: (row: T) => R | null,
+): Promise<Page<R>> {
+  const items: R[] = [];
+  for (let step = 0; step < FILL_READS; step++) {
+    const page = await read(cursor ?? undefined);
+    let skipped = false;
+    for (const row of page.rows) {
+      const item = keep(row);
+      if (item) items.push(item);
+      else skipped = true;
+    }
+    cursor = page.cursor;
+    if (!cursor || !skipped || items.length >= limit) break;
+  }
+  return { items, cursor };
+}
+
 async function projectPage(options: ExploreOptions): Promise<Page<ExploreProject>> {
   "use cache";
   publicData(tags.explore());
 
   const now = Date.now();
-  const params = { ...pageParams(options), types: ["project"] };
-  const { collections, cursor } = options.query
-    ? await api.call(
-        org.hypercerts.collection.searchCollections,
-        { ...params, search: options.query },
-        read(),
-      )
-    : await api.call(org.hypercerts.collection.listCollections, params, read());
-  const items = collections
-    .filter((collection) => !isTestAccount(collection.did))
-    .map((collection) => toExploreProject(collection, now));
+  const { items, cursor } = await fillPage(
+    options.cursor ?? null,
+    options.limit,
+    async (cursor) => {
+      const params = { ...pageParams({ ...options, cursor }), types: ["project"] };
+      const page = options.query
+        ? await api.call(
+            org.hypercerts.collection.searchCollections,
+            { ...params, search: options.query },
+            read(),
+          )
+        : await api.call(org.hypercerts.collection.listCollections, params, read());
+      return { rows: page.collections, cursor: page.cursor ?? null };
+    },
+    (collection) => (isTestAccount(collection.did) ? null : toExploreProject(collection, now)),
+  );
   const rows =
     options.rankByRelevance && options.query
       ? rank(options.query, items, (p) => ({ primary: p.title, secondary: p.summary ?? "" }))
       : items;
-  return { items: rows, cursor: cursor ?? null };
+  return { items: rows, cursor };
 }
 
-/** An organization asked not to be listed: its page stays reachable, Explore leaves it out. */
 type ActorView = org.hypercerts.api.defs.ActorView;
-const unlisted = (view: ActorView | null | undefined) =>
-  view?.organization?.record.visibility === "unlisted";
+/**
+ * Left out of Explore: test accounts and organizations that asked not to be
+ * listed. Their pages stay reachable.
+ */
+const leftOut = (did: string, view?: ActorView | null) =>
+  isTestAccount(did) || view?.organization?.record.visibility === "unlisted";
 
 /** An account, dated by its profile (or, without one, its organization record). */
 function toExploreAccount(view: ActorView, now: number): ExploreAccount {
@@ -134,9 +170,6 @@ async function profilePage(options: ExploreOptions) {
   const organizations = await organizationsOf(profiles.map((profile) => profile.did));
   return { profiles, organizations, cursor: cursor ?? null };
 }
-
-/** How many pages of profiles People reads, at most, to fill one of its own. */
-const PEOPLE_READS = 4;
 
 /**
  * Accounts: everyone (profiles, organizations among them), organizations
@@ -179,7 +212,7 @@ async function accountPage(
         const isOrg = Boolean(view.organization);
         const matchesType =
           options.type === "all" || (options.type === "organizations" ? isOrg : !isOrg);
-        if (exists && matchesType && !unlisted(view) && !isTestAccount(view.did)) {
+        if (exists && matchesType && !leftOut(view.did, view)) {
           return {
             items: [toExploreAccount(view, now)],
             cursor: null,
@@ -199,35 +232,48 @@ async function accountPage(
       : items;
 
   if (options.type === "organizations") {
-    const params = pageParams(options);
-    const { actors, cursor } = options.query
-      ? await api.call(
-          app.certified.actor.searchOrganizations,
-          { ...params, search: options.query },
-          read(),
-        )
-      : await api.call(app.certified.actor.listOrganizations, params, read());
-    const items = actors
-      .filter((actor) => !unlisted(actor) && !isTestAccount(actor.did))
-      .map((actor) => toExploreAccount(actor, now));
-    return { items: accountRows(items), cursor: cursor ?? null };
+    const { items, cursor } = await fillPage(
+      options.cursor ?? null,
+      options.limit,
+      async (cursor) => {
+        const params = pageParams({ ...options, cursor });
+        const page = options.query
+          ? await api.call(
+              app.certified.actor.searchOrganizations,
+              { ...params, search: options.query },
+              read(),
+            )
+          : await api.call(app.certified.actor.listOrganizations, params, read());
+        return { rows: page.actors, cursor: page.cursor ?? null };
+      },
+      (actor) => (leftOut(actor.did, actor) ? null : toExploreAccount(actor, now)),
+    );
+    return { items: accountRows(items), cursor };
   }
 
-  const items: ExploreAccount[] = [];
-  let cursor: string | null = options.cursor ?? null;
-  for (let step = 0; step < (options.type === "people" ? PEOPLE_READS : 1); step++) {
-    const page = await profilePage({ ...options, cursor: cursor ?? undefined });
-    for (const profile of page.profiles) {
-      const organization = page.organizations.get(profile.did);
-      if (options.type === "people" && organization) continue;
-      if (unlisted(organization) || isTestAccount(profile.did)) continue;
-      items.push(
-        toExploreAccount(organization ?? { did: profile.did, profile, organization: null }, now),
+  // Profiles, people and organizations alike; People leaves the organizations out.
+  const { items, cursor } = await fillPage(
+    options.cursor ?? null,
+    options.limit,
+    async (cursor) => {
+      const page = await profilePage({ ...options, cursor });
+      return {
+        rows: page.profiles.map((profile) => ({
+          profile,
+          organization: page.organizations.get(profile.did),
+        })),
+        cursor: page.cursor,
+      };
+    },
+    ({ profile, organization }) => {
+      if (options.type === "people" && organization) return null;
+      if (leftOut(profile.did, organization)) return null;
+      return toExploreAccount(
+        organization ?? { did: profile.did, profile, organization: null },
+        now,
       );
-    }
-    cursor = page.cursor;
-    if (!cursor || items.length >= options.limit) break;
-  }
+    },
+  );
   return { items: accountRows(items), cursor };
 }
 

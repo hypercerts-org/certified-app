@@ -114,3 +114,28 @@ it("leaves test accounts and their projects out", async () => {
   const byDid = await exploreAccounts({ ...options, type: "all", query: tester });
   expect(byDid.items).toEqual([]);
 });
+
+it("reads on when test accounts leave a page short", async () => {
+  const tester = "did:plc:mybak52h5b2aobvn6vvgvzep"; // in lib/test-accounts
+  const pages: Record<string, { dids: string[]; cursor?: string }> = {
+    "": { dids: [tester, tester], cursor: "2" },
+    "2": { dids: ["did:plc:a", tester], cursor: "3" },
+    "3": { dids: ["did:plc:b", "did:plc:c"], cursor: "4" },
+  };
+  vi.stubGlobal("fetch", async (url: URL) => {
+    const page = pages[url.searchParams.get("cursor") ?? ""];
+    return Response.json({
+      collections: page.dids.map((did, i) => ({
+        did,
+        uri: `at://${did}/org.hypercerts.collection/${url.searchParams.get("cursor")}${i}`,
+        author: { did },
+        record: { title: did, createdAt: "2026-12-01T00:00:00Z" },
+      })),
+      cursor: page.cursor,
+    });
+  });
+
+  const result = await exploreProjects({ sort: "newest", limit: 2 }, 2);
+  expect(result.items.map((item) => item.author.did)).toEqual(["did:plc:a", "did:plc:b"]);
+  expect(result.cursor).toBe("4");
+});

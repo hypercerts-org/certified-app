@@ -38,6 +38,7 @@ export {
   getWorkspaceAwardedBadgeCount,
   getYourBadgeCount,
   getYourBadges,
+  hasAwardsTo,
   type IssuedBadge,
   listBadgeHolders,
 } from "./badges";

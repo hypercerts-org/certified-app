@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { isDid } from "@/lib/validate";
-import { isTestAccount, TEST_ACCOUNTS } from "./test-accounts";
+import { isTestAccount, TEST_ACCOUNTS } from ".";
 
 it("lists only DIDs, the e2e tester among them", () => {
   for (const did of TEST_ACCOUNTS) expect(isDid(did), did).toBe(true);

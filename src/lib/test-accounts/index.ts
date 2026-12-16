@@ -6,9 +6,10 @@
 //
 // Reviewed like code: add a DID with a comment that says why it is a test
 // account. Built on 2026-12-16 from the Hypercerts API (every account with a
-// profile, organization, project, activity or badge in the index) and each
-// test server's com.atproto.sync.listRepos. Accounts that are real but
-// published a test record or two are not listed.
+// profile, organization or record in the index) and each test server's list
+// of repositories; find-test-server-accounts.mjs, next to this file, prints
+// the test servers' accounts that have appeared since. Accounts that are real
+// but published a test record or two are not listed.
 
 export const TEST_ACCOUNTS: ReadonlySet<string> = new Set([
   // The Hypercerts indexer's end-to-end tests, which publish activities here
@@ -190,6 +191,7 @@ export const TEST_ACCOUNTS: ReadonlySet<string> = new Set([
   "did:plc:upqs4m46ecbvgdxr6hobkaus", // ma-earth-dev.dev.certified.app
   "did:plc:neg4aoxnocrnijvjuocxusie", // ma-earth-k8b7.dev.certified.app
   "did:plc:27gcbmu24miczdug4ub2goe3", // ma-earth-r4fg.dev.certified.app
+  "did:plc:gta6miav5coi2xduem6q65wy", // ma-earth-receipts.dev.certified.app
   "did:plc:hgyhwlcowkdy3ukzq4a5zbko", // ma-earth.dev.certified.app
   "did:plc:vc67jom4h33asxlcpjelglwa", // make-mars-gre-o18x.dev.certified.app
   "did:plc:lxeaaig7vzggkyyysmayamxq", // make-mars-green-ag.dev.certified.app

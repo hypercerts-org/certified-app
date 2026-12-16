@@ -24,18 +24,19 @@ const MAX_PAGES = 5;
 /** Handle lookups at a time. */
 const HANDLE_LOOKUPS = 25;
 /**
- * How long the sitemap waits for handles in all: Next.js stops a cached
- * function after 54 s of prerendering, and the first sitemap after a deploy
- * looks up every account. An account whose handle isn't known by then is
- * listed at its DID, which redirects to the handle. Lookups are cached for
- * hours (lib/identity), so the next sitemap has them.
+ * When the sitemap stops starting handle lookups, counted from its start:
+ * Next.js stops a cached function after 54 s of prerendering, the reads can
+ * take up to 40 s when the API is slow (five pages of 8 s each), and a lookup
+ * takes up to 2 s. The first sitemap after a deploy looks up every account;
+ * one whose handle isn't known by then is listed at its DID, which redirects
+ * to the handle. Lookups are cached for hours (lib/identity), so the next
+ * sitemap has them.
  */
-const HANDLE_BUDGET_MS = 25_000;
+const HANDLES_UNTIL_MS = 40_000;
 
 /** Each account's verified handle, or null without one (or when the lookup failed or ran out of time). */
-async function handlesOf(dids: string[]): Promise<Map<string, string | null>> {
+async function handlesOf(dids: string[], deadline: number): Promise<Map<string, string | null>> {
   const handles = new Map<string, string | null>();
-  const deadline = Date.now() + HANDLE_BUDGET_MS;
   let next = 0;
   const lookUp = async () => {
     while (next < dids.length && Date.now() < deadline) {
@@ -51,6 +52,7 @@ async function cachedSitemapRecords(): Promise<SitemapRecord[]> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.explore());
+  const handlesUntil = Date.now() + HANDLES_UNTIL_MS;
 
   const [profilesRes, orgsRes, projectsRes, activitiesRes, badgesRes] = await Promise.allSettled([
     readPages(
@@ -144,7 +146,7 @@ async function cachedSitemapRecords(): Promise<SitemapRecord[]> {
   }
 
   // Profiles at their handles, where their pages' canonical URLs point.
-  const handles = await handlesOf([...accounts.keys()]);
+  const handles = await handlesOf([...accounts.keys()], handlesUntil);
   for (const [did, account] of accounts) {
     records.push({
       path: `/${actorSegment(handles.get(did) ?? did)}`,
