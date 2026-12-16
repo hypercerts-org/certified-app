@@ -281,16 +281,22 @@ async function cachedSitemapRecords(): Promise<SitemapRecord[]> {
       priority: account.priority,
     });
   }
-  // Records at their authors' DIDs, as their pages' canonical URLs are.
+  // Records at their authors' handles too, as their pages' canonical URLs
+  // are (withAuthorHandle in lib/record-params); once each, should two cached
+  // stretches both hold one.
+  const listed = new Set<string>();
   for (const [list, segment, priority] of [
     [projects, "project", 0.75],
     [activities, "activity", 0.7],
     [badges, "badge", 0.6],
   ] as const) {
     for (const r of list.rows) {
-      if (skip(r.did)) continue;
+      const at = actorSegment(handles.get(r.did) ?? r.did);
+      const path = `/${at}/${segment}/${encodeURIComponent(rkeyOf(r.uri))}`;
+      if (skip(r.did) || listed.has(path)) continue;
+      listed.add(path);
       records.push({
-        path: `/${actorSegment(r.did)}/${segment}/${encodeURIComponent(rkeyOf(r.uri))}`,
+        path,
         lastModified: r.date ?? undefined,
         changeFrequency: "weekly",
         priority,

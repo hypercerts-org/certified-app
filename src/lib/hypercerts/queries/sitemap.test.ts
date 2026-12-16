@@ -67,7 +67,9 @@ function stubNetwork(api: Record<string, unknown> = {}) {
       });
     if (name === "listActivities")
       return Response.json({
-        activities: ["did:plc:author", tester].map(view("org.hypercerts.claim.activity")),
+        activities: ["did:plc:author", "did:plc:person", tester].map(
+          view("org.hypercerts.claim.activity"),
+        ),
       });
     if (name === "listBadgeDefinitions") return Response.json({ badgeDefinitions: [] });
     throw new Error(`Unexpected request: ${url}`);
@@ -75,7 +77,7 @@ function stubNetwork(api: Record<string, unknown> = {}) {
   return requests;
 }
 
-it("lists every indexable account at its handle and every record, test accounts and unlisted organizations left out", async () => {
+it("lists every indexable account and every record at the handle, test accounts and unlisted organizations left out", async () => {
   stubNetwork();
   const records = await getSitemapRecords();
   expect(records.map((entry) => entry.path)).toEqual([
@@ -85,6 +87,7 @@ it("lists every indexable account at its handle and every record, test accounts 
     "/did:plc:author", // no profile, but published a record
     "/did:plc:org/project/rkey",
     "/did:plc:author/activity/rkey",
+    "/person.example/activity/rkey",
   ]);
   expect(records[0].lastModified).toBe("2026-12-02T00:00:00Z");
   expect(getSitemapHandle.mock.calls.map(([did]) => did)).toEqual(["did:plc:unknown"]);
