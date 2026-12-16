@@ -20,9 +20,10 @@ async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> 
   }
   const { activity } = found;
 
-  const [coverDataUrl, authorAvatarDataUrl] = await Promise.all([
+  const [coverDataUrl, authorAvatarDataUrl, author] = await Promise.all([
     fetchOgImageDataUrl(activity.imageUrl),
     fetchOgImageDataUrl(activity.author.avatarUrl),
+    withAuthorHandle(activity.author),
   ]);
 
   cacheLife("public");
@@ -37,7 +38,7 @@ async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> 
       coverDataUrl,
       footerActor: {
         prefix: "By",
-        name: nameOf(await withAuthorHandle(activity.author)),
+        name: nameOf(author),
         avatarDataUrl: authorAvatarDataUrl,
       },
     }),

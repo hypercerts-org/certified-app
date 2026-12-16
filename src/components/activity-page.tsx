@@ -18,7 +18,7 @@ import { RecordFacts, RecordFigures } from "@/components/record-rail";
 import { ProfileTabsSkeleton, RouteTabs } from "@/components/route-tabs";
 import { TileSlot } from "@/components/tile-slot";
 import type { Contributor } from "@/lib/hypercerts/views";
-import { findActivity } from "@/lib/record-params";
+import { findActivity, withAuthorHandle } from "@/lib/record-params";
 import { actorHref } from "@/lib/routes";
 
 export type ActivityParams = Promise<{ actor: string; rkey: string }>;
@@ -88,7 +88,7 @@ export async function ActivityHeader({ params }: { params: ActivityParams }) {
           </PageTitle>
           <div className="project-meta">
             <Text as="span" size="body-sm">
-              <AuthorLink author={activity.author} />
+              <AuthorLink author={await withAuthorHandle(activity.author)} />
             </Text>
             {meta && (
               <Text as="span" size="body-sm" tone="muted">

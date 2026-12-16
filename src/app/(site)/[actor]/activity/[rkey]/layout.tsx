@@ -28,12 +28,11 @@ export const ensureStatic = "prefetch";
 // first visit and cached per URL (ISR), header, tabs and rail included, so a
 // later visit shows them at once. On Vercel a click to one not yet cached
 // waits for that prerender, so it holds only what the API answers quickly:
-// the parts that need outside lookups or slow API filters (the author's
-// handle in the header, figures, place, "Also on", the timeline, every tab's
-// list) call connection() and stream in on each visit (see the profile
-// layout). The metadata does wait for the handle, to name the author by it
-// and give the canonical URL at it: a cached lookup, 2 s at most
-// (withAuthorHandle).
+// the parts that need outside lookups or slow API filters (figures, place,
+// "Also on", the timeline, every tab's list) call connection() and stream in
+// on each visit (see the profile layout). The author's handle comes from the
+// API with its account (withAuthorHandle), so the header, the metadata and
+// the canonical URL name the author by it.
 export async function generateStaticParams() {
   return [{ actor: "did:plc:6taywkxm2zmfsbqikjdaapey", rkey: "3msindbwqzs2t" }];
 }

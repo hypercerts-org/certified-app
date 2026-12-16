@@ -20,12 +20,13 @@ async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> 
   }
   const { badge } = found;
 
-  const [iconDataUrl, issuerAvatarDataUrl] = await Promise.all([
+  const [iconDataUrl, issuerAvatarDataUrl, issuer] = await Promise.all([
     fetchOgImageDataUrl(badge.iconUrl),
     fetchOgImageDataUrl(badge.issuer.avatarUrl),
+    withAuthorHandle(badge.issuer),
   ]);
 
-  const issuerName = nameOf(await withAuthorHandle(badge.issuer));
+  const issuerName = nameOf(issuer);
   cacheLife("public");
   return pngBytes(
     renderEntityCard({

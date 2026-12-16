@@ -8,7 +8,6 @@ import {
   getList,
   getProjectRecord,
 } from "@/lib/hypercerts/queries";
-import { withHandles } from "@/lib/hypercerts/queries/client";
 import type { ActorCard } from "@/lib/hypercerts/views";
 import { isRkey, safeDecode } from "@/lib/validate";
 
@@ -52,15 +51,17 @@ export async function findBadge(segments: RecordSegments) {
 }
 
 /**
- * A record's author (or a badge's issuer) with its handle, for what names it
- * beyond the page itself: the title and description, the canonical URL, the
+ * A record's author (or a badge's issuer) with its handle, for everything
+ * that names it: the header, the description, the canonical URL, the
  * structured data and the share image. The record comes without one
- * (getProjectRecord); the lookup is cached (lib/identity) and waits 2 s at
- * most, then the DID stands in, as it does for an account without a handle.
+ * (getProjectRecord); the account's API view has it (getActor, cached, as
+ * its profile page uses it), so the page waits for no outside lookup. The
+ * DID stands in when there is none or the API fails.
  */
 export async function withAuthorHandle<T extends ActorCard>(card: T): Promise<T> {
-  const [withHandle] = await withHandles([card]);
-  return withHandle;
+  if (card.handle) return card;
+  const actor = await getActor(card.did).catch(() => null);
+  return actor?.handle ? { ...card, handle: actor.handle } : card;
 }
 
 export async function findList({ actor, rkey }: RecordSegments) {

@@ -20,9 +20,10 @@ async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> 
   }
   const { project } = found;
 
-  const [coverDataUrl, authorAvatarDataUrl] = await Promise.all([
+  const [coverDataUrl, authorAvatarDataUrl, author] = await Promise.all([
     fetchOgImageDataUrl(project.bannerUrl ?? project.imageUrl),
     fetchOgImageDataUrl(project.author.avatarUrl),
+    withAuthorHandle(project.author),
   ]);
 
   const locationLabel = project.location && !isPlusCode(project.location) ? project.location : null;
@@ -44,7 +45,7 @@ async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> 
       coverDataUrl,
       footerActor: {
         prefix: "By",
-        name: nameOf(await withAuthorHandle(project.author)),
+        name: nameOf(author),
         avatarDataUrl: authorAvatarDataUrl,
       },
     }),

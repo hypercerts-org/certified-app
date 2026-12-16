@@ -6,11 +6,11 @@ import type { ActorCard } from "@/lib/hypercerts/views";
 import { getHandle } from "@/lib/identity";
 import { actorHref } from "@/lib/routes";
 
-// A record's author on its page, from the card the record came with (as the
-// API has it, without a handle). The page doesn't wait for the handle, which
-// takes outside lookups: the link leads to the author's DID at once (which
-// redirects to the handle), and to the handle once it is checked. It looks
-// the same either way.
+// A record's author on its page, with the handle its account's API view
+// gives (withAuthorHandle in lib/record-params). When it has none, the page
+// doesn't wait for one, which takes outside lookups: the link leads to the
+// author's DID at once (which redirects to the handle), and to the handle
+// once it is checked.
 
 /** The author's link: by DID at once, then by its handle once that is checked. */
 export function AuthorLink({ author }: { author: ActorCard }) {

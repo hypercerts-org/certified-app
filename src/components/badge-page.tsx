@@ -18,7 +18,7 @@ import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/route-tabs";
 import { formatCount } from "@/lib/format";
 import { getBadgeHolderCount, listBadgeHolders } from "@/lib/hypercerts/queries";
 import type { BadgeDetail } from "@/lib/hypercerts/views";
-import { findBadge } from "@/lib/record-params";
+import { findBadge, withAuthorHandle } from "@/lib/record-params";
 import { actorHref } from "@/lib/routes";
 
 export type BadgeParams = Promise<{ actor: string; rkey: string }>;
@@ -57,7 +57,7 @@ export async function BadgePage({ params, which }: { params: BadgeParams; which:
             <span dir="auto">{badge.title}</span>
           </PageTitle>
           <Text as="span" size="body-sm" tone="muted" className="byline">
-            Issued by <AuthorLink author={badge.issuer} />
+            Issued by <AuthorLink author={await withAuthorHandle(badge.issuer)} />
           </Text>
           {badge.description && (
             <Text relaxed className="prewrap" dir="auto">

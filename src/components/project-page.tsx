@@ -27,7 +27,7 @@ import {
   getProjectPlace,
 } from "@/lib/hypercerts/queries";
 import { mayEditAccount } from "@/lib/memberships";
-import { findProject } from "@/lib/record-params";
+import { findProject, withAuthorHandle } from "@/lib/record-params";
 import { workspaceHref } from "@/lib/routes";
 
 export type ProjectParams = Promise<{ actor: string; rkey: string }>;
@@ -135,8 +135,8 @@ const CDN_BANNER = "https://cdn.bsky.app/img/banner/plain/";
 
 /**
  * The banner across the top, usually the page's largest image. The CDN's
- * banner is 3000 px wide; next/image sends one the size of the screen, in
- * AVIF or WebP. A banner given as a link, from any host, loads as it is.
+ * banner is 3000 px wide; next/image sends one the size of the screen, as
+ * WebP. A banner given as a link, from any host, loads as it is.
  */
 export async function ProjectBanner({ params }: { params: ProjectParams }) {
   const { project } = await projectFrom(params);
@@ -148,7 +148,7 @@ export async function ProjectBanner({ params }: { params: ProjectParams }) {
           src={project.bannerUrl}
           alt=""
           fill
-          sizes="(min-width: 90rem) 1200px, 100vw"
+          sizes="(min-width: 64rem) 62rem, 100vw"
           preload
           fetchPriority="high"
         />
@@ -187,7 +187,7 @@ export async function ProjectHeader({ params }: { params: ProjectParams }) {
       </PageTitle>
       <div className="project-meta">
         <Text as="span" size="body-sm" tone="muted" className="byline">
-          By <AuthorLink author={project.author} />
+          By <AuthorLink author={await withAuthorHandle(project.author)} />
         </Text>
         <Suspense fallback={null}>
           <FollowerCount uri={uri} />

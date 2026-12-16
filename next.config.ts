@@ -24,7 +24,7 @@ const nextConfig: NextConfig = {
   // these, never from an account's own server or any other host.
   images: {
     remotePatterns: [
-      { protocol: "https", hostname: "cdn.bsky.app", pathname: "/img/banner/plain/**" },
+      { protocol: "https", hostname: "cdn.bsky.app", pathname: "/img/banner/plain/**", search: "" },
     ],
   },
   // Hosts allowed to load the dev server besides localhost. 127.0.0.1 always:
