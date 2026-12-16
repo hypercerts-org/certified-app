@@ -58,6 +58,11 @@ type ExploreOptions = {
   cursor?: string;
   limit: number;
   rankByRelevance?: boolean;
+  /**
+   * Keep test accounts in: for the account pickers (Add member, Award badge,
+   * Endorse), which aren't a public listing, and which tests use.
+   */
+  withTestAccounts?: boolean;
 };
 
 // Share the cached page across previews and Explore. Only look up handles
@@ -134,11 +139,12 @@ async function projectPage(options: ExploreOptions): Promise<Page<ExploreProject
 
 type ActorView = org.hypercerts.api.defs.ActorView;
 /**
- * Left out of Explore: test accounts and organizations that asked not to be
- * listed. Their pages stay reachable.
+ * Left out of Explore: organizations that asked not to be listed, and test
+ * accounts unless `withTestAccounts`. Their pages stay reachable.
  */
-const leftOut = (did: string, view?: ActorView | null) =>
-  isTestAccount(did) || view?.organization?.record.visibility === "unlisted";
+const leftOut = (options: ExploreOptions, did: string, view?: ActorView | null) =>
+  (!options.withTestAccounts && isTestAccount(did)) ||
+  view?.organization?.record.visibility === "unlisted";
 
 /** An account, dated by its profile (or, without one, its organization record). */
 function toExploreAccount(view: ActorView, now: number): ExploreAccount {
@@ -216,7 +222,7 @@ async function accountPage(
         const isOrg = Boolean(view.organization);
         const matchesType =
           options.type === "all" || (options.type === "organizations" ? isOrg : !isOrg);
-        if (exists && matchesType && !leftOut(view.did, view)) {
+        if (exists && matchesType && !leftOut(options, view.did, view)) {
           return {
             items: [toExploreAccount(view, now)],
             cursor: null,
@@ -250,7 +256,7 @@ async function accountPage(
           : await api.call(app.certified.actor.listOrganizations, params, read());
         return { rows: page.actors, cursor: page.cursor ?? null };
       },
-      (actor) => (leftOut(actor.did, actor) ? null : toExploreAccount(actor, now)),
+      (actor) => (leftOut(options, actor.did, actor) ? null : toExploreAccount(actor, now)),
     );
     return { items: accountRows(items), cursor };
   }
@@ -271,7 +277,7 @@ async function accountPage(
     },
     ({ profile, organization }) => {
       if (options.type === "people" && organization) return null;
-      if (leftOut(profile.did, organization)) return null;
+      if (leftOut(options, profile.did, organization)) return null;
       return toExploreAccount(
         organization ?? { did: profile.did, profile, organization: null },
         now,

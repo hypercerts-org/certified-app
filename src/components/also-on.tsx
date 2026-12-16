@@ -23,7 +23,7 @@ export function AlsoOnRow({ links, what }: { links: AlsoOnLink[]; what: string }
             <a
               href={link.href}
               target="_blank"
-              rel="ugc nofollow noopener noreferrer"
+              rel="noopener noreferrer"
               className="also-on-link"
               title={`See this ${what} on ${link.app}: ${link.about.toLowerCase()}`}
             >

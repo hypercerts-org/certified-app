@@ -113,6 +113,9 @@ it("leaves test accounts and their projects out", async () => {
   expect(accounts.items.map((item) => item.did)).toEqual(["did:plc:real"]);
   const byDid = await exploreAccounts({ ...options, type: "all", query: tester });
   expect(byDid.items).toEqual([]);
+  // The account pickers aren't a public listing: they still find them.
+  const picker = await exploreAccounts({ ...options, type: "all", withTestAccounts: true });
+  expect(picker.items.map((item) => item.did)).toEqual(dids);
 });
 
 it("reads on when test accounts leave a page short", async () => {

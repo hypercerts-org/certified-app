@@ -1,8 +1,8 @@
 // Accounts that exist to test software, not to publish real work. Their
-// records stay reachable at their addresses, but Explore and search leave
-// them out, their pages ask search engines not to index them, and the
-// sitemap skips them (README, spike finding 8: the app chooses its slice of
-// the network).
+// records stay reachable at their addresses, but Explore and its search
+// leave them out (the account pickers keep them), their pages ask search
+// engines not to index them, and the sitemap skips them (README, spike
+// finding 8: the app chooses its slice of the network).
 //
 // Reviewed like code: add a DID with a comment that says why it is a test
 // account. Built on 2026-12-16 from the Hypercerts API (every account with a

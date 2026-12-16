@@ -101,9 +101,13 @@ async function searchActors(q: string, limit: number): Promise<SearchActorHit[]>
     isIdentifier ? lookupDirectAccount(cleaned) : Promise.resolve(null),
     isDid(cleaned)
       ? Promise.resolve({ items: [], cursor: null })
-      : exploreAccounts({ query: cleaned, sort: "newest", type: "all", limit }).catch(
-          softFail({ items: [], cursor: null }, "[search] certified accounts failed"),
-        ),
+      : exploreAccounts({
+          query: cleaned,
+          sort: "newest",
+          type: "all",
+          limit,
+          withTestAccounts: true,
+        }).catch(softFail({ items: [], cursor: null }, "[search] certified accounts failed")),
     isDid(cleaned) ? Promise.resolve([]) : searchBlueskyActors(cleaned, limit, true),
   ]);
 
