@@ -2,7 +2,6 @@ import "server-only";
 
 import { extractPdsUrl } from "@atproto/did";
 import { AtprotoHandleResolverNode } from "@atproto/oauth-client-node";
-import { safeFetchWrap } from "@atproto-labs/fetch-node";
 import {
   type AtprotoDid,
   type AtprotoIdentityResolver,
@@ -11,6 +10,7 @@ import {
 } from "@atproto-labs/identity-resolver";
 import { cacheLife, cacheTag } from "next/cache";
 import { tags } from "@/lib/hypercerts/cache";
+import { safeFetch } from "@/lib/safe-fetch";
 
 // Handles, which the API's views don't carry yet (README, spike finding 4;
 // TECH-896). Resolved with the AT Protocol identity resolver the OAuth client
@@ -29,12 +29,17 @@ import { tags } from "@/lib/hypercerts/cache";
 // way to every blob.
 
 /** Refuses private and local addresses: for any URL a record or DID names. */
-export const safeFetch = safeFetchWrap({ allowImplicitRedirect: true });
+export { safeFetch };
 const fetch = safeFetch;
-const handleResolver = new AtprotoHandleResolverNode({ fetch });
+// Pass safeFetch directly so SSRF protection does not rely on
+// AtprotoHandleResolverNode continuing to wrap its fetch internally.
+const handleResolver = new AtprotoHandleResolverNode({ fetch: safeFetch });
 // Given a handle resolver it is always the AT Protocol resolver, whose
 // document-only lookup this uses.
 const resolver = createIdentityResolver({ fetch, handleResolver }) as AtprotoIdentityResolver;
+
+/** How long a page waits for a handle before linking by DID instead. */
+const HANDLE_TIMEOUT_MS = 2_000;
 
 /** The account's DID document. Throws when it can't be read; failures aren't cached. */
 async function didDocument(did: string) {
@@ -122,9 +127,6 @@ export async function getDid(handle: string): Promise<string | null> {
     return null;
   }
 }
-
-/** How long a page waits for a handle before linking by DID instead. */
-const HANDLE_TIMEOUT_MS = 2_000;
 
 /**
  * An account's handle, verified both ways, or null when it has none that is

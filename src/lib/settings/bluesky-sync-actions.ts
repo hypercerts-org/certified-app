@@ -8,6 +8,7 @@ import { followAccount } from "@hypercerts-org/sdk/social";
 import { updateTag } from "next/cache";
 import { trackServerEvent } from "@/lib/analytics";
 import { getOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
+import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
 import { tags } from "@/lib/hypercerts/cache";
 import { actorCards } from "@/lib/hypercerts/queries/actors";
 import { type ReadRepository, readRepositoryFor } from "@/lib/hypercerts/repo-reads";
@@ -15,10 +16,15 @@ import { sdkContext, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import type { ActorCard } from "@/lib/hypercerts/views";
 import { authorizeWrite } from "@/lib/hypercerts/write-access";
 import { logError } from "@/lib/log";
+import { readPages } from "@/lib/read-pages";
 import { isDid } from "@/lib/validate";
 import type { ActionFailure, SocialGraphComparison, SocialGraphSyncBatchResult } from "./types";
 
 const MAX_FOLLOW_SCAN = 10_000;
+const MAX_FOLLOW_PAGES = MAX_FOLLOW_SCAN / 100;
+const FOLLOW_SCAN_TIMEOUT_MS = 30_000;
+const FOLLOW_SCAN_LIMIT_PER_WINDOW = 30;
+const FOLLOW_SCAN_WINDOW_SECONDS = 5 * 60;
 const MAX_SYNC_BATCH = 25;
 const SESSION_ENDED = "Your session has ended. Sign in again.";
 
@@ -32,29 +38,51 @@ function extractSubjectDid(value: Record<string, unknown>): string | null {
   return null;
 }
 
+async function allowSocialGraphScan(callerDid: string, repoDid: string): Promise<boolean> {
+  try {
+    return (
+      (await countInWindow(`bsky-sync:${callerDid}:${repoDid}`, FOLLOW_SCAN_WINDOW_SECONDS)) <=
+      FOLLOW_SCAN_LIMIT_PER_WINDOW
+    );
+  } catch (err) {
+    if (!(err instanceof StoreUnavailableError)) {
+      logError("[settings] bluesky sync rate limit check failed", err);
+    }
+    return true;
+  }
+}
+
 async function listFollowSubjects(
   repo: ReadRepository,
   collection: l.NsidString,
+  signal: AbortSignal,
 ): Promise<{ subjects: Set<string>; truncated: boolean }> {
   const subjects = new Set<string>();
-  let cursor: string | undefined;
-  let scanned = 0;
-  let truncated = false;
-  while (scanned < MAX_FOLLOW_SCAN) {
-    const page = await repo.listRecords(collection, { limit: 100, cursor });
-    for (const record of page.records) {
-      scanned++;
-      const did = extractSubjectDid(record.value);
-      if (did) subjects.add(did);
+  try {
+    const { more: truncated } = await readPages(
+      async (cursor) => {
+        signal.throwIfAborted();
+        const page = await repo.listRecords(collection, { limit: 100, cursor, signal });
+        const pageDids = page.records.map((record) => extractSubjectDid(record.value));
+        for (const did of pageDids) if (did) subjects.add(did);
+        // Stop immediately on an empty page so a malicious PDS returning empty
+        // pages with changing cursors cannot keep the loop running.
+        return {
+          items: pageDids,
+          cursor: page.records.length > 0 ? page.cursor : undefined,
+        };
+      },
+      { pages: MAX_FOLLOW_PAGES, items: MAX_FOLLOW_SCAN },
+    );
+    return { subjects, truncated };
+  } catch (err) {
+    // If the overall scan deadline fired after reading some pages, return what
+    // we gathered so large accounts on slow PDSes still see a partial diff.
+    if (signal.aborted && subjects.size > 0) {
+      return { subjects, truncated: true };
     }
-    if (!page.cursor || page.cursor === cursor) break;
-    cursor = page.cursor;
-    if (scanned >= MAX_FOLLOW_SCAN) {
-      truncated = true;
-      break;
-    }
+    throw err;
   }
-  return { subjects, truncated };
 }
 
 /**
@@ -77,11 +105,18 @@ export async function compareSocialGraph(
       return { ok: false, message };
     }
     const { session } = access;
+    if (!(await allowSocialGraphScan(session.did, repoDid))) {
+      return {
+        ok: false,
+        message: "Too many sync checks. Wait a few minutes and try again.",
+      };
+    }
 
     const repo = await readRepositoryFor(session, repoDid as l.DidString);
+    const signal = AbortSignal.timeout(FOLLOW_SCAN_TIMEOUT_MS);
     const [certified, bluesky] = await Promise.all([
-      listFollowSubjects(repo, "app.certified.graph.follow"),
-      listFollowSubjects(repo, "app.bsky.graph.follow"),
+      listFollowSubjects(repo, "app.certified.graph.follow", signal),
+      listFollowSubjects(repo, "app.bsky.graph.follow", signal),
     ]);
 
     let inBothCount = 0;

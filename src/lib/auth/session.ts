@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { logError } from "@/lib/log";
 import { cookieOptions } from "./config";
+import { endAllElevatedSessions } from "./elevated-session";
 import { getOAuthClient } from "./oauth-client";
 import { store, storeKey } from "./valkey";
 
@@ -34,7 +35,8 @@ const sessionKey = (id: string) => storeKey(`session:${id}`);
 const accountKey = (did: string) => storeKey(`account-sessions:${did}`);
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 
-async function currentSessionId(): Promise<string | null> {
+/** SHA-256 hash of this browser's session cookie, or null when absent. */
+export async function currentSessionId(): Promise<string | null> {
   const token = (await cookies()).get(cookie().name)?.value;
   return token ? hash(token) : null;
 }
@@ -100,19 +102,24 @@ export async function readAppSession(): Promise<AppSession | null> {
  * or Route Handler. With `revokeIfLast`, the account's OAuth tokens are
  * revoked once no other browser is signed in to it.
  */
-export async function endAppSession({ revokeIfLast }: { revokeIfLast: boolean }): Promise<void> {
+export async function endAppSession({
+  revokeIfLast,
+}: {
+  revokeIfLast: boolean;
+}): Promise<AppSession | null> {
   const id = await currentSessionId();
   // Same flags as when set: a __Host- cookie is only replaced by a Secure one.
   (await cookies()).set(cookie().name, "", { ...cookie().options, maxAge: 0 });
   await setActingAs(null);
-  if (!id) return;
+  if (!id) return null;
+  await endAllElevatedSessions(id).catch((err) => logError("[auth] elevated cleanup failed", err));
   const session = await readAppSessionById(id);
   await store((r) => r.del(sessionKey(id)));
-  if (!session) return;
+  if (!session) return null;
 
   const account = accountKey(session.did);
   await store((r) => r.sRem(account, id));
-  if (!revokeIfLast) return;
+  if (!revokeIfLast) return session;
   // Sessions that expired on their own are still listed; drop them first.
   const others = await store((r) => r.sMembers(account));
   for (const other of others) {
@@ -120,7 +127,7 @@ export async function endAppSession({ revokeIfLast }: { revokeIfLast: boolean })
       await store((r) => r.sRem(account, other));
     }
   }
-  if ((await store((r) => r.sCard(account))) > 0) return;
+  if ((await store((r) => r.sCard(account))) > 0) return session;
   try {
     await (await getOAuthClient()).revoke(session.did);
   } catch (err) {
@@ -128,4 +135,5 @@ export async function endAppSession({ revokeIfLast }: { revokeIfLast: boolean })
     // is best effort.
     logError("[auth] revoke failed", err, { did: session.did });
   }
+  return session;
 }

@@ -2,32 +2,22 @@
 
 import { updateTag } from "next/cache";
 import { redirect } from "next/navigation";
-import { forgetMemberships, readCachedMemberships } from "@/lib/cgs";
+import { forgetMemberships } from "@/lib/cgs";
 import { tags } from "@/lib/hypercerts/cache";
 import { logError } from "@/lib/log";
 import { returnPath } from "@/lib/validate";
-import { endElevatedSession } from "./elevated-session";
-import { endAppSession, readAppSession } from "./session";
+import { endAppSession } from "./session";
 
 /**
  * Signs this browser out and goes to `next` (a path on this site, default
  * `/welcome`). The account's OAuth tokens are shared by all its browsers,
- * so they are revoked only when this was the last one.
+ * so they are revoked only when this was the last one. Any elevated password
+ * sessions opened by this browser are ended inside `endAppSession`.
  */
 export async function signOut(form?: FormData): Promise<void> {
   try {
-    const session = await readAppSession();
-    await endAppSession({ revokeIfLast: true });
-    if (session) {
-      const memberships = (await readCachedMemberships(session.did).catch(() => undefined)) ?? [];
-      await Promise.all([
-        forgetMemberships(session.did),
-        endElevatedSession({ kind: "personal", callerDid: session.did }),
-        ...memberships.map((m) =>
-          endElevatedSession({ kind: "group", callerDid: session.did, groupDid: m.groupDid }),
-        ),
-      ]);
-    }
+    const session = await endAppSession({ revokeIfLast: true });
+    if (session) await forgetMemberships(session.did);
   } catch (err) {
     // The cookie is already cleared; a Valkey failure leaves at most an orphaned
     // session record, which expires.
