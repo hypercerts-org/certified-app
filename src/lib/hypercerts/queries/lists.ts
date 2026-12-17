@@ -26,6 +26,7 @@ import {
   type AtUri,
   api,
   type BadgeAwardView,
+  chunks,
   type Did,
   fetchActivitiesByUris,
   fetchCollectionsByUris,
@@ -208,8 +209,7 @@ export async function getIndexedListsByType(
 }
 
 /**
- * These items resolved, in their order: accounts in one batch, projects and
- * activities a hundred per call, endorsements one call each.
+ * Resolve up to a hundred records per call, then restore the list's order.
  */
 export async function resolveListItems(uris: string[], listUri?: string): Promise<ListItem[]> {
   "use cache";
@@ -235,12 +235,13 @@ export async function resolveListItems(uris: string[], listUri?: string): Promis
   const [collectionViews, activityViews] = await Promise.all([
     fetchCollectionsByUris(projectUris),
     fetchActivitiesByUris(activityUris),
-    ...awardUris.map(async (uri) => {
-      const result = await api.xrpcSafe(app.certified.badge.getBadgeAward, {
-        params: { uri: uri as AtUri },
-        ...read(),
-      });
-      if (result.success) awards.set(uri, result.body.badgeAward);
+    ...chunks([...new Set(awardUris)]).map(async (batch) => {
+      const { badgeAwards } = await api.call(
+        app.certified.badge.listBadgeAwards,
+        { uris: batch as AtUri[], limit: 100 },
+        read(),
+      );
+      for (const award of badgeAwards) awards.set(award.uri, award);
     }),
   ]);
   for (const view of collectionViews) projects.set(view.uri, toProjectCard(view));

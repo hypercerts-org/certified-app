@@ -266,9 +266,9 @@ async function AppsAndLinks({
 }
 
 /** An organization's place, last on the meta line: it takes a geocoder (getActorPlace). */
-async function PlaceFact({ did, after }: { did: string; after: boolean }) {
+async function PlaceFact({ identifier, after }: { identifier: string; after: boolean }) {
   await connection(); // per visit: not in the cached page (profile layout)
-  const place = await getActorPlace(did);
+  const place = await getActorPlace(identifier);
   if (!place?.short) return null;
   return (
     <>
@@ -339,7 +339,10 @@ export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: strin
                     ))}
                     {actor.hasLocation && (
                       <Suspense fallback={null}>
-                        <PlaceFact did={actor.did} after={facts.length > 0 || showHandle} />
+                        <PlaceFact
+                          identifier={base.slice(1)}
+                          after={facts.length > 0 || showHandle}
+                        />
                       </Suspense>
                     )}
                   </p>

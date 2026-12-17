@@ -5,7 +5,6 @@ const mocks = vi.hoisted(() => ({
   exploreAccounts: vi.fn(),
   exploreProjects: vi.fn(),
   getActor: vi.fn(),
-  getHandle: vi.fn(),
   logError: vi.fn(),
 }));
 
@@ -15,7 +14,6 @@ vi.mock("@/lib/hypercerts/queries", () => ({
   exploreProjects: mocks.exploreProjects,
   getActor: mocks.getActor,
 }));
-vi.mock("@/lib/identity", () => ({ getHandle: mocks.getHandle }));
 vi.mock("@/lib/log", () => ({ logError: mocks.logError }));
 
 const { GET } = await import("./route");
@@ -27,7 +25,6 @@ beforeEach(() => {
   mocks.exploreProjects.mockResolvedValue({ items: [] });
   mocks.exploreAccounts.mockResolvedValue({ items: [], cursor: null });
   mocks.getActor.mockResolvedValue(null);
-  mocks.getHandle.mockResolvedValue(null);
 });
 
 afterEach(() => {
@@ -47,27 +44,16 @@ describe("GET /api/search", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("handles scope=actors by deduping direct/Certified/Bluesky hits and sanitizing Bluesky avatars", async () => {
+  it("looks up a handle once, preferring the Certified result over Bluesky and sanitizing avatars", async () => {
     const aliceDid = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
     const bskyDid = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb";
     mocks.getActor.mockResolvedValueOnce({
+      hasProfile: true,
       did: aliceDid,
       handle: "alice.certified.one",
       displayName: "Alice",
       avatarUrl: "https://cdn.example/alice.jpg",
       isOrganization: false,
-    });
-    mocks.exploreAccounts.mockResolvedValueOnce({
-      items: [
-        {
-          did: aliceDid,
-          handle: "alice.certified.one",
-          displayName: "Alice",
-          avatarUrl: "https://cdn.example/alice.jpg",
-          isOrganization: false,
-        },
-      ],
-      cursor: null,
     });
     globalThis.fetch = vi.fn(async () =>
       Response.json({
@@ -91,6 +77,8 @@ describe("GET /api/search", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { actors: Array<Record<string, unknown>> };
     expect(body.actors).toHaveLength(2);
+    expect(mocks.getActor).toHaveBeenCalledWith("alice.certified.one");
+    expect(mocks.exploreAccounts).not.toHaveBeenCalled();
     expect(body.actors[0]).toMatchObject({ did: aliceDid, certified: true });
     expect(body.actors[1]).toMatchObject({
       did: bskyDid,

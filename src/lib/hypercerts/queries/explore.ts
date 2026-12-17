@@ -3,13 +3,10 @@ import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
-import { logError } from "@/lib/log";
 import { readPages } from "@/lib/read-pages";
-import { rank } from "@/lib/search";
 import { isTestAccount } from "@/lib/test-accounts";
 import { isDid, isHandle } from "@/lib/validate";
 import { tags } from "../cache";
-import { didOfSegment } from "./actors";
 import {
   awardSubject,
   collectionOf,
@@ -21,7 +18,7 @@ import {
   toAge,
   toExploreProject,
 } from "../views";
-import { getActorCards } from "./actors";
+import { fetchActor, getActorCards } from "./actors";
 import {
   type AtUri,
   api,
@@ -57,24 +54,12 @@ type ExploreOptions = {
   sort: ExploreSort;
   cursor?: string;
   limit: number;
-  rankByRelevance?: boolean;
   /**
    * Keep test accounts in: for the account pickers (Add member, Award badge,
    * Endorse), which aren't a public listing, and which tests use.
    */
   withTestAccounts?: boolean;
 };
-
-// Share the cached page across previews and Explore. Only look up handles
-// for the rows we show, after ranking and trimming the page.
-export async function exploreProjects(
-  options: ExploreOptions,
-  previewRows?: number,
-): Promise<Page<ExploreProject>> {
-  const { items, cursor } = await projectPage(options);
-  const rows = previewRows === undefined ? items : items.slice(0, previewRows);
-  return { items: await withHandlesIn(rows, "author"), cursor };
-}
 
 /** How many pages Explore reads, at most, to fill one of its own when it leaves rows out. */
 const FILL_READS = 4;
@@ -109,7 +94,7 @@ async function fillPage<T, R>(
   return { items, cursor };
 }
 
-async function projectPage(options: ExploreOptions): Promise<Page<ExploreProject>> {
+export async function exploreProjects(options: ExploreOptions): Promise<Page<ExploreProject>> {
   "use cache";
   publicData(tags.explore());
 
@@ -122,7 +107,11 @@ async function projectPage(options: ExploreOptions): Promise<Page<ExploreProject
       const page = options.query
         ? await api.call(
             org.hypercerts.collection.searchCollections,
-            { ...params, search: options.query },
+            {
+              ...params,
+              search: options.query,
+              sortBy: options.sort === "oldest" ? "createdAt" : "relevance",
+            },
             read(),
           )
         : await api.call(org.hypercerts.collection.listCollections, params, read());
@@ -130,21 +119,10 @@ async function projectPage(options: ExploreOptions): Promise<Page<ExploreProject
     },
     (collection) => (isTestAccount(collection.did) ? null : toExploreProject(collection, now)),
   );
-  const rows =
-    options.rankByRelevance && options.query
-      ? rank(options.query, items, (p) => ({ primary: p.title, secondary: p.summary ?? "" }))
-      : items;
-  return { items: rows, cursor };
+  return { items: await withHandlesIn(items, "author"), cursor };
 }
 
 type ActorView = org.hypercerts.api.defs.ActorView;
-/**
- * Left out of Explore: organizations that asked not to be listed, and test
- * accounts unless `withTestAccounts`. Their pages stay reachable.
- */
-const leftOut = (options: ExploreOptions, did: string, view?: ActorView | null) =>
-  (!options.withTestAccounts && isTestAccount(did)) ||
-  view?.organization?.record.visibility === "unlisted";
 
 /** An account, dated by its profile (or, without one, its organization record). */
 function toExploreAccount(view: ActorView, now: number): ExploreAccount {
@@ -152,51 +130,7 @@ function toExploreAccount(view: ActorView, now: number): ExploreAccount {
   return { ...toActorCard(view), age: toAge(created, now) };
 }
 
-/** The organization records of these accounts, those that have one. */
-async function organizationsOf(dids: string[]): Promise<Map<string, ActorView>> {
-  if (dids.length === 0) return new Map();
-  const { organizations } = await api.call(
-    app.certified.actor.getOrganizations,
-    { actors: dids as Did[] },
-    read(),
-  );
-  return new Map(
-    organizations.flatMap((result) =>
-      result.organization ? [[result.actor, result.organization] as const] : [],
-    ),
-  );
-}
-
-/** A page of profiles (people and organizations alike), with their organization records. */
-async function profilePage(options: ExploreOptions) {
-  const params = pageParams(options);
-  const { profiles, cursor } = options.query
-    ? await api.call(
-        app.certified.actor.searchProfiles,
-        { ...params, search: options.query },
-        read(),
-      )
-    : await api.call(app.certified.actor.listProfiles, params, read());
-  const organizations = await organizationsOf(profiles.map((profile) => profile.did));
-  return { profiles, organizations, cursor: cursor ?? null };
-}
-
-/**
- * Accounts: everyone (profiles, organizations among them), organizations
- * only, or people only. The API lists profiles and organizations but not
- * people, so People reads profiles and leaves the organizations out, reading
- * on (a few pages at most) until it has a page's worth.
- */
 export async function exploreAccounts(
-  options: ExploreOptions & { type: AccountType },
-  previewRows?: number,
-): Promise<Page<ExploreAccount>> {
-  const { items, cursor } = await accountPage(options);
-  const rows = previewRows === undefined ? items : items.slice(0, previewRows);
-  return { items: await withHandles(rows), cursor };
-}
-
-async function accountPage(
   options: ExploreOptions & { type: AccountType },
 ): Promise<Page<ExploreAccount>> {
   "use cache";
@@ -204,87 +138,69 @@ async function accountPage(
   const now = Date.now();
 
   const cleanedQuery = options.query?.trim().replace(/^@/, "");
+  const hasOrganizationRecord =
+    options.type === "all" ? undefined : options.type === "organizations";
+  const visible = (did: string) => options.withTestAccounts || !isTestAccount(did);
   if (cleanedQuery && (isDid(cleanedQuery) || isHandle(cleanedQuery)) && !options.cursor) {
-    const resolvedDid = isDid(cleanedQuery)
-      ? (cleanedQuery as Did)
-      : ((await didOfSegment(cleanedQuery).catch((err) => {
-          logError("[explore] handle lookup failed", err);
-          return null;
-        })) as Did | null);
-    if (resolvedDid) {
-      const res = await api.xrpcSafe(app.certified.actor.getActor, {
-        params: { actor: resolvedDid },
-        ...read(),
-      });
-      if (res.success) {
-        const view = res.body.actor;
-        const exists = Boolean(view.profile || view.organization);
-        const isOrg = Boolean(view.organization);
-        const matchesType =
-          options.type === "all" || (options.type === "organizations" ? isOrg : !isOrg);
-        if (exists && matchesType && !leftOut(options, view.did, view)) {
-          return {
-            items: [toExploreAccount(view, now)],
-            cursor: null,
-          };
-        }
+    const actor = await fetchActor(cleanedQuery);
+    if (actor) {
+      const {
+        did,
+        handle,
+        displayName,
+        description,
+        avatarUrl,
+        isOrganization,
+        hasProfile,
+        unlisted,
+      } = actor.detail;
+      if (
+        (hasProfile || isOrganization) &&
+        !unlisted &&
+        visible(did) &&
+        (hasOrganizationRecord === undefined || isOrganization === hasOrganizationRecord)
+      ) {
+        return {
+          items: [
+            {
+              did,
+              handle,
+              displayName,
+              description,
+              avatarUrl,
+              isOrganization,
+              age: toAge(actor.createdAt, now),
+            },
+          ],
+          cursor: null,
+        };
       }
     }
     if (isDid(cleanedQuery)) return { items: [], cursor: null };
   }
 
-  const accountRows = (items: ExploreAccount[]) =>
-    options.rankByRelevance && options.query
-      ? rank(options.query, items, (a) => ({
-          primary: a.displayName,
-          secondary: a.description ?? "",
-        }))
-      : items;
-
-  if (options.type === "organizations") {
-    const { items, cursor } = await fillPage(
-      options.cursor ?? null,
-      options.limit,
-      async (cursor, limit) => {
-        const params = pageParams({ ...options, cursor, limit });
-        const page = options.query
-          ? await api.call(
-              app.certified.actor.searchOrganizations,
-              { ...params, search: options.query },
-              read(),
-            )
-          : await api.call(app.certified.actor.listOrganizations, params, read());
-        return { rows: page.actors, cursor: page.cursor ?? null };
-      },
-      (actor) => (leftOut(options, actor.did, actor) ? null : toExploreAccount(actor, now)),
-    );
-    return { items: accountRows(items), cursor };
-  }
-
-  // Profiles, people and organizations alike; People leaves the organizations out.
+  // Blank search lists the whole directory, including organizations without
+  // profiles. Only the app's own test-account filter still needs page refill.
   const { items, cursor } = await fillPage(
     options.cursor ?? null,
     options.limit,
     async (cursor, limit) => {
-      const page = await profilePage({ ...options, cursor, limit });
-      return {
-        rows: page.profiles.map((profile) => ({
-          profile,
-          organization: page.organizations.get(profile.did),
-        })),
-        cursor: page.cursor,
-      };
-    },
-    ({ profile, organization }) => {
-      if (options.type === "people" && organization) return null;
-      if (leftOut(options, profile.did, organization)) return null;
-      return toExploreAccount(
-        organization ?? { did: profile.did, profile, organization: null },
-        now,
+      const page = await api.call(
+        app.certified.actor.searchActors,
+        {
+          ...pageParams({ ...options, cursor, limit }),
+          search: options.query ?? "",
+          sortBy: options.query && options.sort !== "oldest" ? "relevance" : "createdAt",
+          excludeUnlisted: true,
+          hasOrganizationRecord,
+        },
+        read(),
       );
+      return { rows: page.actors, cursor: page.cursor ?? null };
     },
+    (actor) => (visible(actor.did) ? toExploreAccount(actor, now) : null),
   );
-  return { items: accountRows(items), cursor };
+  return { items: await withHandles(items), cursor };
 }
 
 export type FeaturedKind = "projects" | "accounts";

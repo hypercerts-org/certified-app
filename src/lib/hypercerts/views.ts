@@ -284,8 +284,8 @@ type FollowView =
 type LikeView = app.certified.feed.getLikes.LikeView;
 
 /**
- * An account's name, as every page shows it. One without a Certified profile
- * has only its DID for a name: its handle reads better.
+ * Without a profile name, show the organization's legal name. With neither,
+ * nameOf prefers the handle to the DID.
  */
 export function toActorCard(
   actor: AnyActorView | ContributorActorView | FollowView | LikeView,
@@ -296,7 +296,8 @@ export function toActorCard(
   return {
     did: actor.did,
     handle: rawHandle && rawHandle !== "handle.invalid" ? rawHandle : null,
-    displayName: asString(profile?.displayName) || actor.did,
+    displayName:
+      asString(profile?.displayName) || asString(organization?.legalName)?.trim() || actor.did,
     description:
       asString(profile?.description)?.trim() || plainText(organization?.longDescription) || null,
     avatarUrl: avatarUrl(actor.did, profile?.avatar),
@@ -742,6 +743,8 @@ function toBadgeDefinition(
 
 /** A badge definition, for its own page. */
 export type BadgeDetail = {
+  /** Accepted and unanswered awards by permitted issuers, not unique recipients. */
+  awardCount: number;
   uri: string;
   ownerDid: string;
   rkey: string;
@@ -760,6 +763,7 @@ export function toBadgeDetail(view: BadgeDefinitionView): BadgeDetail | null {
   if (!badge) return null;
   return {
     uri: view.uri,
+    awardCount: view.awardCount ?? 0,
     ...badge,
     issuer: toActorCard(view.author),
     allowedIssuers: (Array.isArray(view.record.allowedIssuers)

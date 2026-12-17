@@ -202,7 +202,7 @@ async function feedSourcePage(
     case "projectsFollowed": {
       const out = await api.call(
         app.certified.graph.listEntityFollowing,
-        { actor: did as Did, limit, cursor },
+        { actor: did as Did, collectionTypes: ["project"], limit, cursor },
         read(),
       );
       return {

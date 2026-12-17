@@ -2,7 +2,7 @@
 import "server-only";
 
 import type { l } from "@atproto/lex";
-import { org } from "@hypercerts-org/api";
+import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { nameOf } from "@/lib/format";
@@ -15,6 +15,7 @@ import {
   type Contributor,
   collectionOf,
   didOf,
+  ENDORSEMENT_BADGE_TYPE,
   isTrustedFundingReceipt,
   type Page,
   type Place,
@@ -47,7 +48,6 @@ import {
   withHandles,
   withHandlesIn,
 } from "./client";
-import { getPlace, getPlaces } from "./locations";
 
 async function fetchCollection(uri: string) {
   "use cache";
@@ -67,11 +67,7 @@ async function fetchCollection(uri: string) {
   // whose prototypes are stripped on cache serialization, breaking blobCid().
   return {
     detail: toProjectDetail(view),
-    location: hydrated
-      ? { kind: "record" as const, did: hydrated.did, record: plainLocation(hydrated.record) }
-      : view.location?.uri
-        ? { kind: "uri" as const, uri: view.location.uri }
-        : null,
+    location: hydrated ? { did: hydrated.did, record: plainLocation(hydrated.record) } : null,
   };
 }
 
@@ -83,11 +79,7 @@ export async function getProjectRecord(uri: string): Promise<ProjectDetail | nul
   return (await fetchCollection(uri))?.detail ?? null;
 }
 
-/**
- * Where a project is, reusing `getCollection`'s hydrated location record
- * when available and falling back to `getPlace(uri)` only when the pinned
- * CID version wasn't hydrated.
- */
+/** The API resolves the current location by URI even after an edit. */
 export async function getProjectPlace(uri: string): Promise<Place | null> {
   "use cache";
   cacheTag(tags.project(uri));
@@ -99,9 +91,7 @@ export async function getProjectPlace(uri: string): Promise<Place | null> {
   cacheLife("public");
   const location = collection.location;
   if (!location) return null;
-  return location.kind === "record"
-    ? placeOf(location.record, location.did, { geocodeName: true })
-    : getPlace(location.uri, true);
+  return placeOf(location.record, location.did, { geocodeName: true });
 }
 
 /**
@@ -168,8 +158,6 @@ export async function listProjectActivitiesPage(options: {
   };
 }
 
-// The overview's counts and latest rows, all public, indexed data.
-
 /** A count of records; `capped` when there are more than were counted. */
 export type Count = { value: number; capped: boolean };
 
@@ -225,33 +213,80 @@ export async function getRecordCounts(did: string): Promise<RecordCounts> {
   return { activities, projects, lists };
 }
 
-/** The network's size, for the landing page. */
+/** Public directory counts for the landing page. */
 export type NetworkCounts = {
-  people: Count | null;
-  organizations: Count | null;
-  projects: Count | null;
-  activities: Count | null;
-  badges: Count | null;
-  endorsements: Count | null;
+  accounts: number | null;
+  organizations: number | null;
+  projects: number | null;
+  badges: number | null;
+  endorsements: number | null;
 };
 
-// Conservative floor estimates (snapshot from live API on 2026-12-10: ~19.8k
-// accounts, ~7.1k organizations, ~1.05k projects, ~5.2k activities, ~16.3k
-// badges, ~330 endorsements). Kept static so `/welcome` prerendering doesn't
-// scan hundreds of pages or time out on slow `includeTotal` queries until
-// TECH-962 ships fast summary totals.
-const ESTIMATED_NETWORK_COUNTS: NetworkCounts = {
-  people: { value: 19_000, capped: true },
-  organizations: { value: 7_000, capped: true },
-  projects: { value: 1_000, capped: true },
-  activities: { value: 5_000, capped: true },
-  badges: { value: 16_000, capped: true },
-  endorsements: { value: 300, capped: true },
-};
+type NetworkKind = keyof NetworkCounts;
 
-/** Estimated network size for the landing page without build-time API scans. */
+/** Cache each total independently so an outage only hides the affected figures. */
+async function countNetwork(kind: NetworkKind): Promise<number | null> {
+  "use cache";
+  try {
+    const { totalCount } = await fetchNetworkCount(kind);
+    if (totalCount === undefined) throw new Error("Missing network total");
+    cacheLife("days");
+    return totalCount;
+  } catch (err) {
+    unstable_rethrow(err);
+    logError("[network counts] count failed", err, { kind });
+    cacheLife("minutes");
+    return null;
+  }
+}
+
+function fetchNetworkCount(kind: NetworkKind) {
+  const page = { limit: 1, includeTotal: true };
+  switch (kind) {
+    case "accounts":
+      return api.call(
+        app.certified.actor.searchActors,
+        { ...page, search: "", excludeUnlisted: true },
+        read(),
+      );
+    case "organizations":
+      return api.call(
+        app.certified.actor.listOrganizations,
+        { ...page, excludeUnlisted: true },
+        read(),
+      );
+    case "projects":
+      return api.call(
+        org.hypercerts.collection.listCollections,
+        { ...page, types: ["project"] },
+        read(),
+      );
+    case "badges":
+    case "endorsements":
+      return api.call(
+        app.certified.badge.listBadgeAwards,
+        {
+          ...page,
+          badgeTypes: kind === "endorsements" ? [ENDORSEMENT_BADGE_TYPE] : undefined,
+          responses: ["accepted", "unanswered"],
+        },
+        read(),
+      );
+  }
+}
+
+/** The awards total includes endorsements. Show each award in just one figure. */
 export async function getNetworkCounts(): Promise<NetworkCounts> {
-  return ESTIMATED_NETWORK_COUNTS;
+  const [accounts, organizations, projects, awards, endorsements] = await Promise.all([
+    countNetwork("accounts"),
+    countNetwork("organizations"),
+    countNetwork("projects"),
+    countNetwork("badges"),
+    countNetwork("endorsements"),
+  ]);
+  const badges =
+    awards === null || endorsements === null ? null : Math.max(0, awards - endorsements);
+  return { accounts, organizations, projects, badges, endorsements };
 }
 
 /** What a workspace's Projects and activities lists. */
@@ -377,34 +412,15 @@ export type WorkspaceProjectEntry = {
   involvement: Record<ProjectRole, { personal: boolean; group: boolean }>;
 };
 
-/**
- * Project cards with their places. Locations the API returned only by
- * reference are read together (`getPlaces`), not one request per card.
- */
+/** Only blob-backed coordinates still require another read. */
 async function hydrateProjectCards(
   collections: Parameters<typeof toProjectCard>[0][],
 ): Promise<ProjectCard[]> {
-  const cards = collections.map(toProjectCard);
-  const refs = collections.flatMap((collection, i) =>
-    !cards[i].point && !collection.location?.record && collection.location?.uri
-      ? [collection.location.uri]
-      : [],
-  );
-  const byRef =
-    refs.length > 0
-      ? await getPlaces(refs).catch((err) => {
-          unstable_rethrow(err);
-          logError("[work] project locations read failed", err, { count: refs.length });
-          return new Map<string, Place>();
-        })
-      : new Map<string, Place>();
   return Promise.all(
-    collections.map(async (collection, i) => {
-      const card = cards[i];
+    collections.map(async (collection) => {
+      const card = toProjectCard(collection);
       if (card.point) return card;
-      const place = collection.location?.record
-        ? await inlinePlace(collection)
-        : byRef.get(collection.location?.uri ?? "");
+      const place = await inlinePlace(collection);
       return place ? { ...card, location: place.short ?? card.location, point: place.point } : card;
     }),
   );

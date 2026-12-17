@@ -67,6 +67,7 @@ export const PEOPLE_PAGE = 100;
 function notFound(failure: { error: string; message: string }): boolean {
   return (
     failure.error === "RecordNotFound" ||
+    failure.error === "HandleResolutionFailed" ||
     failure.message.includes("RecordNotFound:") ||
     // A handle that resolves to no account (same TECH-858 error shape).
     failure.message.includes("HandleResolutionFailed:")

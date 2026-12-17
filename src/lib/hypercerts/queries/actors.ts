@@ -4,7 +4,6 @@ import "server-only";
 import { l } from "@atproto/lex";
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
-import { checkHandle, getDid } from "@/lib/identity";
 import { softFail } from "@/lib/soft-fail";
 import { isDid as isDidParam } from "@/lib/validate";
 import { tags } from "../cache";
@@ -29,56 +28,41 @@ import {
   withHandles,
 } from "./client";
 
-async function fetchActor(did: Did) {
+/** Share one verified projection across profile, location and exact search reads. */
+export async function fetchActor(identifier: string) {
   "use cache";
-  publicData(tags.actor(did));
-  const { actor } = await api.call(app.certified.actor.getActor, { actor: did }, read());
+  const isDid = isDidParam(identifier);
+  if (!isDid && !l.isHandleString(identifier)) {
+    cacheLife("hours");
+    return null;
+  }
+  const id = isDid ? identifier : identifier.toLowerCase();
+  if (!isDid) cacheTag(tags.handle(id));
+  // DID reads still return an empty projection for accounts outside the index.
+  const body = await readOrNull(app.certified.actor.getActor, {
+    params: { actor: id as l.AtIdentifierString },
+  });
+  if (!body) {
+    // A transient resolver failure shouldn't cache a 404 for minutes.
+    cacheLife({ stale: 0, revalidate: 10, expire: 30 });
+    return null;
+  }
+  const { actor } = body;
+  // Defense-in-depth (F31): when opened by handle, only trust the API's answer
+  // if its bidirectionally verified handle matches the requested handle.
+  if (!isDid && (!actor.handle || actor.handle.toLowerCase() !== id)) {
+    cacheLife({ stale: 0, revalidate: 10, expire: 30 });
+    return null;
+  }
+  publicData(tags.actor(actor.did));
+  cacheTag(tags.identity(actor.did));
   // Map inside `"use cache"`: raw @atproto/lex views contain CID instances
   // whose prototypes are stripped on cache serialization, breaking blobCid().
   return {
     detail: toActorDetail(actor),
+    createdAt: actor.profile?.record.createdAt ?? actor.organization?.record.createdAt,
     location: actor.location?.record ? plainLocation(actor.location.record) : null,
   };
-}
-
-/**
- * Resolves a lowercased handle to its DID using bidirectional ATProto
- * verification (handle -> DID and DID document -> handle) so a third party
- * cannot point a borrowed domain at another account's DID and have Certified
- * serve and cache that account's records under the borrowed domain.
- */
-async function resolveHandleToDid(handle: string): Promise<Did | null> {
-  "use cache";
-  cacheTag(tags.handle(handle));
-
-  // Prefer the indexed profile's DID, then verify bidirectionally via
-  // `checkHandle(did)` (bounded by its 2s timeout). `checkHandle` throws on
-  // transient DNS/plc.directory failures so a resolver blip is never cached as
-  // a 404, while returning null or a different handle when unverified.
-  const indexed = await readOrNull(app.certified.actor.getProfile, {
-    params: { actor: handle as l.AtIdentifierString },
-  });
-  const indexedDid = indexed?.profile.did;
-  if (indexedDid && l.isDidString(indexedDid)) {
-    const verified = await checkHandle(indexedDid);
-    if (verified?.toLowerCase() === handle) {
-      cacheLife("hours");
-      cacheTag(tags.identity(indexedDid));
-      return indexedDid;
-    }
-    cacheLife({ stale: 0, revalidate: 10, expire: 30 });
-    return null;
-  }
-
-  // Fallback for accounts with no Certified profile record yet.
-  const did = (await getDid(handle)) as Did | null;
-  if (!did) {
-    cacheLife({ stale: 0, revalidate: 10, expire: 30 });
-    return null;
-  }
-  cacheLife("hours");
-  cacheTag(tags.identity(did));
-  return did;
 }
 
 /**
@@ -87,37 +71,7 @@ async function resolveHandleToDid(handle: string): Promise<Did | null> {
  * places are fetched separately via `getActorPlace`.
  */
 export async function getActor(actor: string): Promise<ActorDetail | null> {
-  "use cache";
-  // Anything else in the URL (a stray /favicon.png, a probe) is no account:
-  // answered without an API call or cache tag pollution.
-  if (!isDidParam(actor) && !l.isHandleString(actor)) {
-    cacheLife("hours");
-    return null;
-  }
-  const isDid = actor.startsWith("did:");
-  cacheTag(isDid ? tags.actor(actor) : tags.handle(actor.toLowerCase()));
-
-  if (isDid) {
-    cacheLife("public");
-    // getActor always returns a projection (empty sidecars when unindexed), so
-    // links from followers and endorsements still reach an account page.
-    return (await fetchActor(actor as Did)).detail;
-  }
-
-  // getActor requires a DID; reuse the hours-cached handle → DID lookup so
-  // 60s profile revalidations and edits pay only 1 API call instead of 2.
-  const did = await resolveHandleToDid(actor.toLowerCase());
-  if (!did) {
-    // Keep failed handle lookups brief and non-stale so a transient Slingshot
-    // or DNS blip cannot serve a cached 404 / noindex to crawlers.
-    cacheLife({ stale: 0, revalidate: 10, expire: 30 });
-    return null;
-  }
-  cacheLife("public");
-  // Always tag by DID so a profile save (which expires tags.actor(did)) clears
-  // pages opened by handle too.
-  cacheTag(tags.actor(did));
-  return (await fetchActor(did)).detail;
+  return (await fetchActor(actor))?.detail ?? null;
 }
 
 /**
@@ -167,11 +121,11 @@ export async function hasPublishedRecords(did: string): Promise<boolean> {
  * record (reusing `getActor`'s cached view), coordinates from a blob when
  * the record keeps them there, and the name from the geocoder.
  */
-export async function getActorPlace(did: string): Promise<Place | null> {
+export async function getActorPlace(identifier: string): Promise<Place | null> {
   "use cache";
-  publicData(tags.actor(did));
-  const { location } = await fetchActor(did as Did);
-  return location ? placeOf(location, did, { geocodeName: true }) : null;
+  cacheLife("public");
+  const actor = await fetchActor(identifier);
+  return actor?.location ? placeOf(actor.location, actor.detail.did, { geocodeName: true }) : null;
 }
 
 /**
@@ -199,14 +153,11 @@ export async function getIndexedOrganizationCid(did: string): Promise<string | n
 }
 
 /**
- * The DID a route's account segment names: itself when it is one; for a
- * handle, from the hours-cached handle → DID lookup without fetching the full
- * actor projection. For record pages, whose records are found by DID.
+ * Record pages need the DID, even when opened by a verified handle.
  */
 export async function didOfSegment(segment: string): Promise<string | null> {
   if (isDidParam(segment)) return segment;
-  if (!l.isHandleString(segment)) return null;
-  return resolveHandleToDid(segment.toLowerCase());
+  return (await getActor(segment))?.did ?? null;
 }
 
 /**
@@ -251,5 +202,3 @@ export async function actorCards(
   const named = await withHandles([...cards.values()]);
   return new Map(named.map((card) => [card.did, card]));
 }
-
-// Workspace overview

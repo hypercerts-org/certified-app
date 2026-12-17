@@ -18,8 +18,8 @@ export function explorePreview<K extends ExploreKind>(kind: K, query: string, ro
 
 /**
  * A page of one of Explore's lists. Featured pages by position (its cursor is
- * an offset); a search leaves Featured for the whole network. Search previews
- * rank the same page as full results before taking the first few rows.
+ * an offset); a search leaves Featured for the whole network. The API ranks
+ * across pages, so previews only need the rows they show.
  */
 export function explorePage<K extends ExploreKind>(
   kind: K,
@@ -41,9 +41,8 @@ export function explorePage(
     query: state.query || undefined,
     sort: state.sort,
     cursor,
-    limit: state.query ? EXPLORE_PAGE : (previewRows ?? EXPLORE_PAGE),
-    rankByRelevance: !!state.query && state.sort === "newest",
+    limit: previewRows ?? EXPLORE_PAGE,
   };
-  if (kind === "projects") return exploreProjects(options, previewRows);
-  return exploreAccounts({ ...options, type: state.type }, previewRows);
+  if (kind === "projects") return exploreProjects(options);
+  return exploreAccounts({ ...options, type: state.type });
 }
