@@ -3,6 +3,7 @@ import { plausibleConfig } from "@/lib/analytics";
 import { PRIVATE_NO_STORE_HEADERS } from "@/lib/api-response";
 import { clientIp } from "@/lib/client-ip";
 import { logError } from "@/lib/log";
+import { PayloadTooLargeError, readTextBody } from "@/lib/request-body";
 
 const MAX_BODY_BYTES = 16_384;
 const EVENT_TIMEOUT_MS = 5_000;
@@ -31,23 +32,18 @@ export async function POST(request: NextRequest) {
     return new Response(null, { status: 403, headers: PRIVATE_NO_STORE_HEADERS });
   }
 
-  const contentLength = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
-    return new Response(null, { status: 413, headers: PRIVATE_NO_STORE_HEADERS });
-  }
-
   let body: string;
   try {
-    body = await request.text();
-  } catch {
-    return new Response(null, { status: 400, headers: PRIVATE_NO_STORE_HEADERS });
-  }
-
-  if (!body || Buffer.byteLength(body, "utf8") > MAX_BODY_BYTES) {
+    body = await readTextBody(request, MAX_BODY_BYTES);
+  } catch (err) {
     return new Response(null, {
-      status: body ? 413 : 400,
+      status: err instanceof PayloadTooLargeError ? 413 : 400,
       headers: PRIVATE_NO_STORE_HEADERS,
     });
+  }
+
+  if (!body) {
+    return new Response(null, { status: 400, headers: PRIVATE_NO_STORE_HEADERS });
   }
 
   const forwardHeaders: Record<string, string> = {

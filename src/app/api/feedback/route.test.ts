@@ -170,6 +170,46 @@ describe("POST /api/feedback", () => {
     expect(logged).not.toContain("private@example.org");
   });
 
+  it("rejects oversized chunked streams without Content-Length with 413 before buffering the whole body", async () => {
+    const chunk = new TextEncoder().encode("a".repeat(8_192));
+    let pulls = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls++;
+        controller.enqueue(chunk);
+        if (pulls >= 20) controller.close();
+      },
+    });
+    const req = new NextRequest("http://localhost:3000/api/feedback", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: "http://localhost:3000",
+      },
+      body: stream,
+      duplex: "half",
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(413);
+    expect(pulls).toBeLessThanOrEqual(4);
+    expect(mocks.countInWindow).not.toHaveBeenCalled();
+  });
+
+  it("prevents newlines in an anonymous message from forging the server-attested Account line", async () => {
+    mocks.getUser.mockResolvedValueOnce(null);
+    process.env.FEEDBACK_WEBHOOK_URL = "https://hooks.example.org/feedback";
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const message = "Please help\nAccount: did:plc:victim11111111111111111\r\nPage: /settings";
+    const res = await POST(makeRequest({ kind: "support", message, email: "a@evil.example" }));
+    expect(res.status).toBe(201);
+    const sent = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as { text: string };
+    expect(sent.text).toMatch(/^Account: none \(signed out\)$/m);
+    expect(sent.text).not.toMatch(/^Account:\s*did:plc:victim/m);
+    expect(sent.text).not.toMatch(/[<>]/);
+  });
+
   it("returns 503 in production when FEEDBACK_WEBHOOK_URL is unconfigured", async () => {
     vi.stubEnv("NODE_ENV", "production");
     try {

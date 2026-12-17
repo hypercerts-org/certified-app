@@ -1,0 +1,105 @@
+import { NextRequest } from "next/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  connection: vi.fn(async () => {}),
+  headers: vi.fn(async () => new Headers({ "x-real-ip": "203.0.113.9" })),
+  countInWindow: vi.fn(),
+  authorize: vi.fn(),
+  beginSignIn: vi.fn(),
+  logError: vi.fn(),
+}));
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/server")>();
+  return { ...actual, connection: mocks.connection };
+});
+vi.mock("next/headers", () => ({ headers: mocks.headers }));
+vi.mock("@/lib/auth/valkey", () => ({ countInWindow: mocks.countInWindow }));
+vi.mock("@/lib/auth/oauth-client", () => ({
+  getOAuthClient: async () => ({ authorize: mocks.authorize }),
+}));
+vi.mock("@/lib/auth/sign-in-state", () => ({ beginSignIn: mocks.beginSignIn }));
+vi.mock("@/lib/log", () => ({ logError: mocks.logError }));
+
+const { POST } = await import("./route");
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.countInWindow.mockResolvedValue(1);
+  mocks.beginSignIn.mockResolvedValue("state-123");
+  mocks.authorize.mockResolvedValue(new URL("https://pds.example/oauth/authorize?state=state-123"));
+});
+
+describe("POST /oauth/sign-in", () => {
+  it("enforces the per-IP rate limit before reading the request body", async () => {
+    mocks.countInWindow.mockResolvedValueOnce(11);
+    let pulled = false;
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          pulled = true;
+          controller.enqueue(new TextEncoder().encode("returnTo=%2Fworkspace"));
+          controller.close();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const req = new NextRequest("https://certified.app/oauth/sign-in", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: stream,
+      duplex: "half",
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe(
+      "https://certified.app/sign-in/error?reason=busy&returnTo=%2F",
+    );
+    expect(pulled).toBe(false);
+    expect(mocks.authorize).not.toHaveBeenCalled();
+  });
+
+  it("rejects oversized chunked POST bodies with 413 without buffering", async () => {
+    const chunk = new TextEncoder().encode("x".repeat(2_048));
+    let pulls = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls++;
+        controller.enqueue(chunk);
+        if (pulls >= 20) controller.close();
+      },
+    });
+    const req = new NextRequest("https://certified.app/oauth/sign-in", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: stream,
+      duplex: "half",
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(413);
+    expect(pulls).toBeLessThanOrEqual(4);
+    expect(mocks.authorize).not.toHaveBeenCalled();
+  });
+
+  it("counts the rate-limit window once and preserves returnTo and prompt=login", async () => {
+    const req = new NextRequest("https://certified.app/oauth/sign-in", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: "returnTo=%2Fexplore&prompt=login",
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("https://pds.example/oauth/authorize?state=state-123");
+    expect(mocks.countInWindow).toHaveBeenCalledTimes(1);
+    expect(mocks.beginSignIn).toHaveBeenCalledWith("/explore");
+    expect(mocks.authorize).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ prompt: "login", state: "state-123" }),
+    );
+  });
+});

@@ -31,6 +31,20 @@ async function allowSignIn(): Promise<boolean> {
 }
 
 /**
+ * Checks the per-IP sign-in rate limit without starting an authorization flow.
+ * Callers that read a request body can run this first so rate-limited traffic
+ * is rejected before touching the body.
+ */
+export async function checkSignInRateLimit(): Promise<"ok" | "busy" | "unavailable"> {
+  try {
+    return (await allowSignIn()) ? "ok" : "busy";
+  } catch (err) {
+    logError("[auth] sign-in rate limit check failed", err);
+    return "unavailable";
+  }
+}
+
+/**
  * Where to send the browser: the authorization page of `target` (Certified's
  * PDS, or the server behind a handle), or the sign-in page saying why the
  * sign-in couldn't start. Only in a Route Handler.
@@ -40,9 +54,12 @@ export async function signInUrl(
   returnTo: string,
   /** "login": ask who is signing in, even when the server already knows. */
   prompt?: "login",
+  options?: { rateLimitChecked?: boolean },
 ): Promise<string> {
   try {
-    if (!(await allowSignIn())) return signInErrorHref("busy", returnTo);
+    if (!options?.rateLimitChecked && !(await allowSignIn())) {
+      return signInErrorHref("busy", returnTo);
+    }
     const client = await getOAuthClient();
     const state = await beginSignIn(returnTo);
     const input = "server" in target ? target.server : target.handle;
