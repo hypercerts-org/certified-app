@@ -94,20 +94,21 @@ async function Figures({ did, base }: { did: string; base: string }) {
 async function Received({ did, base }: { did: string; base: string }) {
   const summary = await getFundingSummary({ to: did });
   const [main] = summary.totals;
-  if (!main) return null;
-  return (
-    <StatRow
-      label="Funding"
-      stats={[
-        {
-          label: "Received",
-          value: `${main.amount}${summary.capped ? "+" : ""}`,
-          href: `${base}/funding`,
-          tone: "terracotta",
-        },
-      ]}
-    />
-  );
+  const [selfMain] = summary.recipientOnlyTotals;
+  if (!main && !selfMain) return null;
+  const stat = main
+    ? {
+        label: "Received",
+        value: `${main.amount}${summary.capped ? "+" : ""}`,
+        href: `${base}/funding`,
+        tone: "terracotta" as const,
+      }
+    : {
+        label: "Self-reported",
+        value: `${selfMain.amount}${summary.capped ? "+" : ""}`,
+        href: `${base}/funding`,
+      };
+  return <StatRow label="Funding" stats={[stat]} />;
 }
 
 /** Where an organization is: its place takes a geocoder, so it comes on its own. */

@@ -63,20 +63,21 @@ export async function RecordFigures({
 async function Received({ uri, base }: { uri: string; base: string }) {
   const summary = await getFundingSummary({ for: uri });
   const [main] = summary.totals;
-  if (!main) return null;
-  return (
-    <StatRow
-      label="Funding"
-      stats={[
-        {
-          label: "Received",
-          value: `${main.amount}${summary.capped ? "+" : ""}`,
-          href: `${base}/funding`,
-          tone: "terracotta",
-        },
-      ]}
-    />
-  );
+  const [selfMain] = summary.recipientOnlyTotals;
+  if (!main && !selfMain) return null;
+  const stat = main
+    ? {
+        label: "Received",
+        value: `${main.amount}${summary.capped ? "+" : ""}`,
+        href: `${base}/funding`,
+        tone: "terracotta" as const,
+      }
+    : {
+        label: "Self-reported",
+        value: `${selfMain.amount}${summary.capped ? "+" : ""}`,
+        href: `${base}/funding`,
+      };
+  return <StatRow label="Funding" stats={[stat]} />;
 }
 
 /** What the record is ("Project", "Activity"): facts with a value, then its permanent ID. */

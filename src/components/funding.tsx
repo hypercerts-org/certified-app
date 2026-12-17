@@ -21,6 +21,11 @@ function Stat({ value, label }: { value: string; label: string }) {
   );
 }
 
+function joinList(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
 /** The figures: the total in each currency, gifts and donors ("+" when not all were counted). */
 async function FundingStats({
   summary: summaryPromise,
@@ -32,33 +37,57 @@ async function FundingStats({
   omit: LedgerOmit[];
 }) {
   const summary = await summaryPromise;
-  if (summary.gifts === 0) return null;
+  if (summary.gifts === 0 && summary.recipientOnlyGifts === 0) return null;
   const [main, ...others] = summary.totals;
+  const [selfMain, ...selfOthers] = summary.recipientOnlyTotals;
   const plus = summary.capped ? "+" : "";
   const count = (n: number) => `${formatCount(n)}${plus}`;
+  const headlineLabel =
+    summary.recordedBy.length > 0 ? `${label} (${joinList(summary.recordedBy)})` : label;
   return (
     <div className="funding-stats">
-      <Stat value={main ? `${main.amount}${plus}` : "—"} label={label} />
-      {others.map((total) => (
-        <Stat
-          key={total.currency}
-          value={`${total.amount}${plus}`}
-          label={`${label} in ${total.currency}`}
-        />
-      ))}
-      <Stat
-        value={count(summary.gifts)}
-        label={summary.gifts === 1 && !summary.capped ? "Contribution" : "Contributions"}
-      />
-      {!omit.includes("from") && (
+      {summary.gifts > 0 && (
+        <>
+          <Stat value={main ? `${main.amount}${plus}` : "—"} label={headlineLabel} />
+          {others.map((total) => (
+            <Stat
+              key={total.currency}
+              value={`${total.amount}${plus}`}
+              label={`${label} in ${total.currency}`}
+            />
+          ))}
+          <Stat
+            value={count(summary.gifts)}
+            label={summary.gifts === 1 && !summary.capped ? "Contribution" : "Contributions"}
+          />
+          {!omit.includes("from") && (
+            <>
+              <Stat
+                value={count(summary.namedDonors)}
+                label={
+                  summary.namedDonors === 1 && !summary.capped
+                    ? "Named supporter"
+                    : "Named supporters"
+                }
+              />
+              <Stat value={count(summary.anonymousGifts)} label="Anonymous" />
+            </>
+          )}
+        </>
+      )}
+      {summary.recipientOnlyGifts > 0 && (
         <>
           <Stat
-            value={count(summary.namedDonors)}
-            label={
-              summary.namedDonors === 1 && !summary.capped ? "Named supporter" : "Named supporters"
-            }
+            value={selfMain ? `${selfMain.amount}${plus}` : count(summary.recipientOnlyGifts)}
+            label="Recorded by recipient only"
           />
-          <Stat value={count(summary.anonymousGifts)} label="Anonymous" />
+          {selfOthers.map((total) => (
+            <Stat
+              key={`self-${total.currency}`}
+              value={`${total.amount}${plus}`}
+              label={`Recorded by recipient only in ${total.currency}`}
+            />
+          ))}
         </>
       )}
     </div>

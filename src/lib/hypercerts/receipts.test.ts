@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  classifyFundingReceipts,
   formatMoney,
   GAINFOREST_DID,
   isTrustedFundingReceipt,
+  isValidCurrencyCode,
   MAEARTH_DID,
   toReceipt,
   totalsByCurrency,
@@ -121,5 +123,85 @@ describe("totalsByCurrency", () => {
     expect(isTrustedFundingReceipt({ recorderDid: MAEARTH_DID }, recipient)).toBe(true);
     expect(isTrustedFundingReceipt({ recorderDid: GAINFOREST_DID }, recipient)).toBe(true);
     expect(isTrustedFundingReceipt({ recorderDid: attacker }, recipient)).toBe(false);
+  });
+
+  it("accepts known ISO 4217 currencies and curated token tickers while rejecting arbitrary strings (#329)", () => {
+    for (const valid of ["USD", "EUR", "JPY", "KES", "USDC", "ETH", "CELO", "GLO", "G$"]) {
+      expect(isValidCurrencyCode(valid)).toBe(true);
+    }
+    for (const invalid of ["FAKECOIN99", "XYZ123", "BOGUS CURRENCY!", "", null, undefined]) {
+      expect(isValidCurrencyCode(invalid)).toBe(false);
+    }
+  });
+
+  it("classifies platform, both-sides, sender-only, recipient-only, and third-party receipts (#329)", () => {
+    const recipient = "did:plc:recipient111111111111111";
+    const donor = "did:plc:donor111111111111111111111";
+    const other = "did:plc:other111111111111111111111";
+    const makeReceipt = (uri: string, did: string, amount: string) =>
+      toReceipt({
+        uri,
+        did,
+        record: {
+          createdAt: "2026-11-19T08:50:13Z",
+          from: { did: donor },
+          to: { did: recipient },
+          amount,
+          currency: "USD",
+        },
+      } as unknown as Parameters<typeof toReceipt>[0]);
+
+    const classified = classifyFundingReceipts(
+      [
+        makeReceipt("at://ma/r/1", MAEARTH_DID, "100"),
+        makeReceipt("at://rec/r/both", recipient, "200"),
+        makeReceipt("at://don/r/both", donor, "200"),
+        makeReceipt("at://don/r/sender-only", donor, "300"),
+        makeReceipt("at://rec/r/recipient-only", recipient, "400"),
+        makeReceipt("at://oth/r/other", other, "500"),
+      ],
+      recipient,
+    );
+    expect(classified.map((c) => [c.receipt.uri, c.provenance])).toEqual([
+      ["at://ma/r/1", "platform"],
+      ["at://rec/r/both", "both"],
+      ["at://don/r/sender-only", "sender"],
+      ["at://rec/r/recipient-only", "recipient"],
+      ["at://oth/r/other", "other"],
+    ]);
+
+    // Multiset pairing: 2 identical recipient receipts + 1 sender receipt -> 1 "both" + 1 "recipient";
+    // self-transfer (from === to) stays recipient-only; duplicate URIs are deduplicated.
+    const selfTransfer = toReceipt({
+      uri: "at://rec/r/self",
+      did: recipient,
+      record: {
+        createdAt: "2026-11-19T08:50:13Z",
+        from: { did: recipient },
+        to: { did: recipient },
+        amount: "999",
+        currency: "usd",
+      },
+    } as unknown as Parameters<typeof toReceipt>[0]);
+    const extra = classifyFundingReceipts(
+      [
+        makeReceipt("at://ma/r/1", MAEARTH_DID, "100"),
+        makeReceipt("at://ma/r/1", MAEARTH_DID, "100"),
+        makeReceipt("at://rec/r/dup1", recipient, "50"),
+        makeReceipt("at://rec/r/dup2", recipient, "50"),
+        makeReceipt("at://don/r/dup1", donor, "50"),
+        selfTransfer,
+      ],
+      recipient,
+    );
+    expect(extra.map((c) => [c.receipt.uri, c.provenance])).toEqual([
+      ["at://ma/r/1", "platform"],
+      ["at://rec/r/dup1", "both"],
+      ["at://rec/r/dup2", "recipient"],
+      ["at://rec/r/self", "recipient"],
+    ]);
+    expect(
+      totalsByCurrency([selfTransfer, makeReceipt("at://ma/r/1", MAEARTH_DID, "100")]),
+    ).toEqual([{ currency: "USD", amount: "$1,099.00" }]);
   });
 });
