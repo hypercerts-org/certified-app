@@ -51,6 +51,7 @@ const mocks = vi.hoisted(() => ({
   readRepositoryFor: vi.fn(),
   actorCards: vi.fn(async () => new Map()),
   updateTag: vi.fn(),
+  countInWindow: vi.fn(async () => 1),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -59,6 +60,10 @@ vi.mock("@/lib/auth/dal", () => ({
   getOAuthSession: mocks.getOAuthSession,
   getOAuthSessionWithId: mocks.getOAuthSessionWithId,
   SessionUnavailableError: class SessionUnavailableError extends Error {},
+}));
+vi.mock("@/lib/auth/valkey", () => ({
+  countInWindow: mocks.countInWindow,
+  StoreUnavailableError: class StoreUnavailableError extends Error {},
 }));
 vi.mock("@/lib/auth/elevated-session", () => ({
   establishElevatedSession: mocks.establishElevatedSession,
@@ -113,6 +118,7 @@ beforeEach(() => {
     sessionId: "session-hash-1",
   });
   mocks.readPdsError.mockResolvedValue("PDS error");
+  mocks.countInWindow.mockResolvedValue(1);
 });
 
 describe("account actions (personal)", () => {
@@ -469,11 +475,15 @@ describe("bluesky sync actions", () => {
     expect(emptyCalls).toBe(2);
 
     let tinyCalls = 0;
+    const seenSignals: (AbortSignal | undefined)[] = [];
     mocks.readRepositoryFor.mockResolvedValueOnce({
-      listRecords: vi.fn(async () => ({
-        records: [{ value: { subject: bob } }],
-        cursor: `next-${++tinyCalls}`,
-      })),
+      listRecords: vi.fn(async (_collection: string, opts?: { signal?: AbortSignal }) => {
+        seenSignals.push(opts?.signal);
+        return {
+          records: [{ value: { subject: bob } }],
+          cursor: `next-${++tinyCalls}`,
+        };
+      }),
     });
     const cappedRes = await compareSocialGraph(alice);
     expect(cappedRes).toMatchObject({
@@ -482,6 +492,14 @@ describe("bluesky sync actions", () => {
       blueskyTruncated: true,
     });
     expect(tinyCalls).toBe(200);
+    expect(seenSignals[0]).toBeInstanceOf(AbortSignal);
+
+    // Rate-limited callers are rejected before touching their PDS.
+    mocks.readRepositoryFor.mockClear();
+    mocks.countInWindow.mockResolvedValueOnce(11);
+    const limited = await compareSocialGraph(alice);
+    expect(limited).toMatchObject({ ok: false, message: expect.stringMatching(/too many/i) });
+    expect(mocks.readRepositoryFor).not.toHaveBeenCalled();
   });
 
   it("imports Bluesky follows, skips self/dupes, expires subject tags, and reports unknown outcomes", async () => {

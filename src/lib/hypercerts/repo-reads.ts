@@ -31,7 +31,7 @@ export type ReadRepository = {
   getRecord(collection: l.NsidString, rkey: string): Promise<{ cid: string; value: LexMap } | null>;
   listRecords(
     collection: l.NsidString,
-    options?: { limit?: number; cursor?: string },
+    options?: { limit?: number; cursor?: string; signal?: AbortSignal },
   ): Promise<{ records: { uri: string; cid: string; value: LexMap }[]; cursor?: string }>;
 };
 
@@ -71,7 +71,7 @@ async function listRecordsFrom(
   client: Client,
   repo: l.DidString,
   collection: l.NsidString,
-  options?: { limit?: number; cursor?: string },
+  options?: { limit?: number; cursor?: string; signal?: AbortSignal },
 ) {
   const { body } = await client.listRecords(collection, { repo, ...options });
   return { records: body.records, cursor: body.cursor };

@@ -8,6 +8,7 @@ import { followAccount } from "@hypercerts-org/sdk/social";
 import { updateTag } from "next/cache";
 import { trackServerEvent } from "@/lib/analytics";
 import { getOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
+import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
 import { tags } from "@/lib/hypercerts/cache";
 import { actorCards } from "@/lib/hypercerts/queries/actors";
 import { type ReadRepository, readRepositoryFor } from "@/lib/hypercerts/repo-reads";
@@ -21,6 +22,9 @@ import type { ActionFailure, SocialGraphComparison, SocialGraphSyncBatchResult }
 
 const MAX_FOLLOW_SCAN = 10_000;
 const MAX_FOLLOW_PAGES = MAX_FOLLOW_SCAN / 100;
+const FOLLOW_SCAN_TIMEOUT_MS = 30_000;
+const FOLLOW_SCAN_LIMIT_PER_WINDOW = 10;
+const FOLLOW_SCAN_WINDOW_SECONDS = 5 * 60;
 const MAX_SYNC_BATCH = 25;
 const SESSION_ENDED = "Your session has ended. Sign in again.";
 
@@ -34,13 +38,29 @@ function extractSubjectDid(value: Record<string, unknown>): string | null {
   return null;
 }
 
+async function allowSocialGraphScan(callerDid: string): Promise<boolean> {
+  try {
+    return (
+      (await countInWindow(`bsky-sync:${callerDid}`, FOLLOW_SCAN_WINDOW_SECONDS)) <=
+      FOLLOW_SCAN_LIMIT_PER_WINDOW
+    );
+  } catch (err) {
+    if (!(err instanceof StoreUnavailableError)) {
+      logError("[settings] bluesky sync rate limit check failed", err);
+    }
+    return true;
+  }
+}
+
 async function listFollowSubjects(
   repo: ReadRepository,
   collection: l.NsidString,
+  signal: AbortSignal,
 ): Promise<{ subjects: Set<string>; truncated: boolean }> {
   const { items, more: truncated } = await readPages(
     async (cursor) => {
-      const page = await repo.listRecords(collection, { limit: 100, cursor });
+      signal.throwIfAborted();
+      const page = await repo.listRecords(collection, { limit: 100, cursor, signal });
       return {
         items: page.records.map((record) => extractSubjectDid(record.value)),
         // Stop immediately on an empty page so a malicious PDS returning empty
@@ -76,11 +96,18 @@ export async function compareSocialGraph(
       return { ok: false, message };
     }
     const { session } = access;
+    if (!(await allowSocialGraphScan(session.did))) {
+      return {
+        ok: false,
+        message: "Too many sync checks. Wait a few minutes and try again.",
+      };
+    }
 
     const repo = await readRepositoryFor(session, repoDid as l.DidString);
+    const signal = AbortSignal.timeout(FOLLOW_SCAN_TIMEOUT_MS);
     const [certified, bluesky] = await Promise.all([
-      listFollowSubjects(repo, "app.certified.graph.follow"),
-      listFollowSubjects(repo, "app.bsky.graph.follow"),
+      listFollowSubjects(repo, "app.certified.graph.follow", signal),
+      listFollowSubjects(repo, "app.bsky.graph.follow", signal),
     ]);
 
     let inBothCount = 0;

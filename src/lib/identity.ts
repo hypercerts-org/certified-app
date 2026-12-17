@@ -10,7 +10,7 @@ import {
 } from "@atproto-labs/identity-resolver";
 import { cacheLife, cacheTag } from "next/cache";
 import { tags } from "@/lib/hypercerts/cache";
-import { safeFetch, unpatchedFetch } from "@/lib/safe-fetch";
+import { safeFetch } from "@/lib/safe-fetch";
 
 // Handles, which the API's views don't carry yet (README, spike finding 4;
 // TECH-896). Resolved with the AT Protocol identity resolver the OAuth client
@@ -31,27 +31,22 @@ import { safeFetch, unpatchedFetch } from "@/lib/safe-fetch";
 /** Refuses private and local addresses: for any URL a record or DID names. */
 export { safeFetch };
 const fetch = safeFetch;
-// AtprotoHandleResolverNode wraps its fetch in safeFetchWrap internally, so
-// pass unpatchedFetch so Next.js's patched fetch cannot strip its dispatcher.
-const handleResolver = new AtprotoHandleResolverNode({ fetch: unpatchedFetch });
+// Pass safeFetch directly so SSRF protection does not rely on
+// AtprotoHandleResolverNode continuing to wrap its fetch internally.
+const handleResolver = new AtprotoHandleResolverNode({ fetch: safeFetch });
 // Given a handle resolver it is always the AT Protocol resolver, whose
 // document-only lookup this uses.
 const resolver = createIdentityResolver({ fetch, handleResolver }) as AtprotoIdentityResolver;
 
 /** How long a page waits for a handle before linking by DID instead. */
 const HANDLE_TIMEOUT_MS = 2_000;
-/** Timeout for fetching a DID document (used by both handle checks and PDS lookups). */
-const DID_TIMEOUT_MS = 5_000;
 
 /** The account's DID document. Throws when it can't be read; failures aren't cached. */
 async function didDocument(did: string) {
   "use cache: remote";
   cacheLife("hours");
   cacheTag(tags.identity(did));
-  return resolver.getDocumentFromDid(did as AtprotoDid, {
-    noCache: true,
-    signal: AbortSignal.timeout(DID_TIMEOUT_MS),
-  });
+  return resolver.getDocumentFromDid(did as AtprotoDid, { noCache: true });
 }
 
 /**
@@ -61,16 +56,12 @@ async function didDocument(did: string) {
 async function verifiedHandle(
   did: string,
   document: Awaited<ReturnType<typeof didDocument>>,
-  signal?: AbortSignal,
 ): Promise<string | null> {
   const handle = extractNormalizedHandle(document);
   if (!handle) return null;
   // A domain that answers with another DID, or none, isn't the account's.
   // One that can't be reached says nothing: thrown, so it isn't cached.
-  const pointsTo = await handleResolver.resolve(handle, {
-    noCache: true,
-    signal: signal ?? AbortSignal.timeout(HANDLE_TIMEOUT_MS),
-  });
+  const pointsTo = await handleResolver.resolve(handle, { noCache: true });
   return pointsTo === did ? handle : null;
 }
 
@@ -78,8 +69,7 @@ async function resolveHandle(did: string): Promise<string | null> {
   "use cache: remote";
   cacheLife("hours");
   cacheTag(tags.identity(did));
-  const signal = AbortSignal.timeout(HANDLE_TIMEOUT_MS);
-  return verifiedHandle(did, await didDocument(did), signal);
+  return verifiedHandle(did, await didDocument(did));
 }
 
 /**
@@ -92,11 +82,9 @@ async function resolveHandle(did: string): Promise<string | null> {
 async function resolveHandleUntagged(did: string): Promise<string | null> {
   "use cache: remote";
   cacheLife("days");
-  const signal = AbortSignal.timeout(HANDLE_TIMEOUT_MS);
   return verifiedHandle(
     did,
-    await resolver.getDocumentFromDid(did as AtprotoDid, { noCache: true, signal }),
-    signal,
+    await resolver.getDocumentFromDid(did as AtprotoDid, { noCache: true }),
   );
 }
 
