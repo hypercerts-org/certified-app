@@ -168,6 +168,10 @@ function Title({
         lineHeight,
         letterSpacing: "-0.03em",
         color: THEME.ink,
+        textAlign: "center",
+        textWrap: "balance",
+        // Past the smallest size, a word longer than the column breaks.
+        wordBreak: "break-word",
       }}
     >
       {text}
@@ -183,7 +187,16 @@ function Subtitle({ text, size }: { text: string; size: number }) {
 
 function Description({ text, size }: { text: string; size: number }) {
   return text ? (
-    <div style={{ fontSize: size, fontWeight: 400, lineHeight: 1.45, color: THEME.body }}>
+    <div
+      style={{
+        fontSize: size,
+        fontWeight: 400,
+        lineHeight: 1.4,
+        color: THEME.body,
+        textAlign: "center",
+        textWrap: "balance",
+      }}
+    >
       {text}
     </div>
   ) : null;
@@ -244,7 +257,27 @@ function Medallion({
   );
 }
 
-/** Who made it ("By …") or the card's facts, and the site. */
+/**
+ * Shortens the footer's facts to about 46 characters together, the longest
+ * first, so the line fits the middle column with the site's address.
+ */
+function fitFacts(items: string[], budget = 46): string[] {
+  const out = [...items];
+  let total = out.reduce((sum, item) => sum + item.length, 0);
+  while (total > budget) {
+    const longest = out.reduce(
+      (best, item, idx) => (item.length > out[best].length ? idx : best),
+      0,
+    );
+    const next = truncateText(out[longest], Math.max(10, out[longest].length - (total - budget)));
+    if (next.length >= out[longest].length) break;
+    total -= out[longest].length - next.length;
+    out[longest] = next;
+  }
+  return out;
+}
+
+/** Who made it ("By …") or the card's facts, and the site, centred in one line. */
 function Footer({
   actor,
   meta,
@@ -254,61 +287,67 @@ function Footer({
   meta?: string[];
   palette: Palette;
 }) {
-  const items = meta && meta.length > 0 ? meta : DEFAULT_FOOTER_META;
+  const items = fitFacts(meta && meta.length > 0 ? meta : DEFAULT_FOOTER_META);
+  const dot = <span style={{ color: THEME.lineStrong }}>·</span>;
   return (
     <div
       style={{
+        width: "100%",
         display: "flex",
         alignItems: "center",
-        justifyContent: "space-between",
+        justifyContent: "center",
+        gap: 14,
         borderTop: `1px solid ${THEME.line}`,
-        paddingTop: 20,
+        padding: "18px 0 26px 0",
+        fontSize: 17,
+        color: THEME.muted,
       }}
     >
       {actor ? (
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <Medallion
             src={actor.avatarDataUrl}
             name={actor.name}
-            size={36}
+            size={32}
             shape="circle"
             palette={palette}
           />
-          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 19 }}>
-            <span style={{ color: THEME.muted }}>{actor.prefix}</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <span>{actor.prefix}</span>
             <span style={{ color: THEME.ink, fontWeight: 500 }}>
-              {truncateText(actor.name, 48)}
+              {truncateText(actor.name, 26)}
             </span>
           </div>
         </div>
       ) : (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 14,
-            fontSize: 18,
-            color: THEME.muted,
-          }}
-        >
-          {items.map((item, idx) => (
-            <div key={item} style={{ display: "flex", alignItems: "center", gap: 14 }}>
-              {idx > 0 && <span style={{ color: THEME.lineStrong }}>·</span>}
-              <span>{truncateText(item, 36)}</span>
-            </div>
-          ))}
-        </div>
+        items.map((item, idx) => (
+          <div key={item} style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            {idx > 0 && dot}
+            <span>{item}</span>
+          </div>
+        ))
       )}
-      <div style={{ fontFamily: THEME.mono, fontSize: 17, color: THEME.muted }}>certified.app</div>
+      {dot}
+      <div style={{ fontFamily: THEME.mono, fontSize: 16 }}>certified.app</div>
     </div>
   );
 }
 
 /**
+ * The middle column. WhatsApp, Telegram, Messenger and Slack's compact view
+ * show only the middle 630×630 of the 1200×630 card, so everything that
+ * matters sits in this column: the kind, the avatar or icon, the title, the
+ * description and the footer with the site's address. A banner or cover
+ * photo runs the full width across the top, with the wordmark in its corner;
+ * without one, the wordmark sits at the top of the column.
+ */
+const COLUMN = 580;
+
+/**
  * Shared Warm Stone Plate card (1200×630) for profiles, projects, activities,
- * badges, and lists, in one of three layouts: a cover photo beside the text
- * (projects, activities), an avatar or icon beside the title (profiles,
- * badges), or text alone (lists).
+ * badges, and lists. A profile's banner, or a project's or activity's cover
+ * photo, runs across the top; without one, an accent bar and the wordmark
+ * open the card. An avatar or badge icon sits above the title.
  */
 export function renderEntityCard({
   kind,
@@ -325,13 +364,24 @@ export function renderEntityCard({
   footerMeta,
 }: EntityCardProps): Promise<ImageResponse> {
   const palette = ACCENTS[accent];
-  const cleanTitle = truncateText(title, coverDataUrl ? 76 : 92) || "Certified";
-  const cleanSubtitle = subtitle ? truncateText(subtitle, 64) : "";
-  const cleanDescription = description
-    ? truncateText(description, coverDataUrl ? 150 : bannerDataUrl ? 145 : 195)
-    : "";
-  const cleanMeta = eyebrowMeta ? truncateText(eyebrowMeta, 42) : "";
-  const headingSize = titleFontSize(cleanTitle, Boolean(coverDataUrl || avatarShape));
+  const strip = bannerDataUrl ?? coverDataUrl ?? null;
+  const cleanTitle = truncateText(title, 80) || "Certified";
+  const cleanSubtitle = subtitle ? truncateText(subtitle, 44) : "";
+  /* Up to three lines of description in the column; two with a strip or an
+     avatar, one with both. */
+  const descriptionChars = strip && avatarShape ? 56 : strip || avatarShape ? 110 : 160;
+  const cleanDescription = description ? truncateText(description, descriptionChars) : "";
+  const cleanMeta = eyebrowMeta ? truncateText(eyebrowMeta, 40) : "";
+  const headingSize = titleFontSize(cleanTitle);
+
+  const kindRow = (
+    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      <KindPill kind={kind} palette={palette} small />
+      {cleanMeta && (
+        <div style={{ fontFamily: THEME.mono, fontSize: 15, color: THEME.muted }}>{cleanMeta}</div>
+      )}
+    </div>
+  );
 
   return renderOgImage(
     <div
@@ -350,26 +400,29 @@ export function renderEntityCard({
           height: "100%",
           display: "flex",
           flexDirection: "column",
+          alignItems: "center",
           backgroundColor: THEME.plate,
           borderRadius: 24,
           border: `1px solid ${THEME.line}`,
           overflow: "hidden",
         }}
       >
-        {/* Top banner (profiles with a banner) or semantic accent bar */}
-        {bannerDataUrl ? (
+        {strip ? (
           <div
             style={{
               width: "100%",
-              height: 148,
+              height: 150,
               display: "flex",
               position: "relative",
+              flexShrink: 0,
               backgroundColor: THEME.tint,
               borderBottom: `1px solid ${THEME.line}`,
               overflow: "hidden",
             }}
           >
-            <Picture src={bannerDataUrl} width={1160} height={148} />
+            <Picture src={strip} width={1160} height={150} />
+            {/* In the corner, clear of a banner's own centre. In the square
+                crop, the footer's address names the site. */}
             <div
               style={{
                 position: "absolute",
@@ -388,141 +441,53 @@ export function renderEntityCard({
           </div>
         ) : (
           <div
-            style={{ width: "100%", height: 6, backgroundColor: palette.solid, display: "flex" }}
-          />
+            style={{
+              width: "100%",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              flexShrink: 0,
+            }}
+          >
+            <div
+              style={{ width: "100%", height: 6, backgroundColor: palette.solid, display: "flex" }}
+            />
+            <div style={{ display: "flex", marginTop: 34 }}>
+              <CertifiedWordmark height={26} />
+            </div>
+          </div>
         )}
 
         <div
           style={{
+            width: COLUMN,
             flex: 1,
             display: "flex",
             flexDirection: "column",
-            justifyContent: "space-between",
-            padding: bannerDataUrl ? "26px 52px 34px 52px" : "38px 52px 34px 52px",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 14,
+            // An avatar overlaps the strip's lower edge.
+            marginTop: strip && avatarShape ? -54 : 0,
+            paddingBottom: 18,
           }}
         >
-          {/* Header row (a banner carries the wordmark instead) */}
-          {!bannerDataUrl && (
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                width: "100%",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                <KindPill kind={kind} palette={palette} />
-                {cleanMeta && (
-                  <div
-                    style={{
-                      display: "flex",
-                      padding: "6px 14px",
-                      borderRadius: 999,
-                      backgroundColor: THEME.tint,
-                      border: `1px solid ${THEME.line}`,
-                      fontFamily: THEME.mono,
-                      fontSize: 15,
-                      color: THEME.muted,
-                    }}
-                  >
-                    {cleanMeta}
-                  </div>
-                )}
-              </div>
-              <CertifiedWordmark height={26} />
-            </div>
+          {avatarShape && (
+            <Medallion
+              src={avatarDataUrl}
+              name={cleanTitle}
+              size={strip ? 96 : 104}
+              shape={avatarShape}
+              palette={palette}
+            />
           )}
-
-          {coverDataUrl ? (
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 40,
-                width: "100%",
-                flex: 1,
-                paddingTop: 18,
-                paddingBottom: 18,
-              }}
-            >
-              <div style={{ display: "flex", flexDirection: "column", gap: 16, flex: 1 }}>
-                <Title text={cleanTitle} size={headingSize} />
-                <Subtitle text={cleanSubtitle} size={18} />
-                <Description text={cleanDescription} size={22} />
-              </div>
-              <div
-                style={{
-                  width: 390,
-                  height: 316,
-                  borderRadius: 18,
-                  overflow: "hidden",
-                  border: `1px solid ${THEME.line}`,
-                  backgroundColor: THEME.tint,
-                  display: "flex",
-                  flexShrink: 0,
-                }}
-              >
-                <Picture src={coverDataUrl} width={390} height={316} />
-              </div>
-            </div>
-          ) : avatarShape ? (
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                justifyContent: "center",
-                gap: 22,
-                flex: 1,
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: 28 }}>
-                <Medallion
-                  src={avatarDataUrl}
-                  name={cleanTitle}
-                  size={108}
-                  shape={avatarShape}
-                  palette={palette}
-                />
-                <div style={{ display: "flex", flexDirection: "column", gap: 10, flex: 1 }}>
-                  {bannerDataUrl && (
-                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                      <KindPill kind={kind} palette={palette} small />
-                      {cleanMeta && (
-                        <div style={{ fontFamily: THEME.mono, fontSize: 14, color: THEME.muted }}>
-                          {cleanMeta}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  <Title text={cleanTitle} size={headingSize} lineHeight={1.1} />
-                  <Subtitle text={cleanSubtitle} size={21} />
-                </div>
-              </div>
-              <div style={{ display: "flex", maxWidth: 980 }}>
-                <Description text={cleanDescription} size={24} />
-              </div>
-            </div>
-          ) : (
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                justifyContent: "center",
-                gap: 18,
-                flex: 1,
-                maxWidth: 980,
-              }}
-            >
-              <Title text={cleanTitle} size={headingSize} />
-              <Subtitle text={cleanSubtitle} size={20} />
-              <Description text={cleanDescription} size={24} />
-            </div>
-          )}
-
-          <Footer actor={footerActor} meta={footerMeta} palette={palette} />
+          {kindRow}
+          <Title text={cleanTitle} size={headingSize} lineHeight={1.1} />
+          <Subtitle text={cleanSubtitle} size={19} />
+          <Description text={cleanDescription} size={21} />
         </div>
+
+        <Footer actor={footerActor} meta={footerMeta} palette={palette} />
       </div>
     </div>,
   );

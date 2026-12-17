@@ -25,19 +25,19 @@ export function initialOf(name: string | null | undefined): string {
   return clean.slice(0, 2).toUpperCase();
 }
 
-/** Scales the display headline so short titles feel bold and long titles never overflow. */
-export function titleFontSize(title: string, compact = false): number {
-  const len = title.trim().length;
-  if (compact) {
-    if (len <= 24) return 52;
-    if (len <= 44) return 44;
-    if (len <= 70) return 38;
-    return 34;
-  }
-  if (len <= 22) return 60;
-  if (len <= 42) return 52;
-  if (len <= 72) return 44;
-  return 38;
+/**
+ * Scales the headline to the card's 580px middle column: short titles large,
+ * the longest (80 characters) within three lines. A long word, such as a
+ * handle, can't wrap, so the longest word must fit on one line too.
+ */
+export function titleFontSize(title: string): number {
+  const clean = title.trim();
+  const len = clean.length;
+  const size = len <= 24 ? 54 : len <= 44 ? 46 : len <= 64 ? 40 : 34;
+  const longestWord = Math.max(...clean.split(/\s+/).map((word) => word.length));
+  // Instrument Sans SemiBold at -0.03em averages about 0.58em a character.
+  const fits = Math.floor(580 / (longestWord * 0.58));
+  return Math.max(28, Math.min(size, fits));
 }
 
 /**

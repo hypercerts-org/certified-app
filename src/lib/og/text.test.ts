@@ -54,6 +54,10 @@ describe("titleFontSize", () => {
     expect(titleFontSize("Short title")).toBeGreaterThan(
       titleFontSize("A much longer project title that spans across multiple lines on the card"),
     );
-    expect(titleFontSize("Short title", false)).toBeGreaterThan(titleFontSize("Short title", true));
+  });
+
+  it("shrinks a title whose one long word must fit the column", () => {
+    expect(titleFontSize("@eliud.certified.one")).toBeLessThan(titleFontSize("Eliud Certified"));
+    expect(titleFontSize("@parkiarminda.peopleandplanet.id")).toBeGreaterThanOrEqual(28);
   });
 });
