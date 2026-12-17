@@ -3,7 +3,7 @@ import { getSitemapRecords } from "./sitemap";
 
 const cacheLife = vi.fn();
 vi.mock("next/cache", () => ({ cacheLife: (profile: unknown) => cacheLife(profile) }));
-const getSitemapHandle = vi.fn(async (_did: string) => null);
+const getSitemapHandle = vi.fn(async (_did: string): Promise<string | null | undefined> => null);
 vi.mock("@/lib/identity", () => ({
   getSitemapHandle: (did: string) => getSitemapHandle(did),
 }));
@@ -91,6 +91,15 @@ it("lists every indexable account and every record at the handle, test accounts 
   expect(records[0].lastModified).toBe("2026-12-02");
   expect(records[1].lastModified).toBe("2026-12-01");
   expect(getSitemapHandle.mock.calls.map(([did]) => did)).toEqual(["did:plc:unknown"]);
+  expect(revalidate()).toBe(3600);
+});
+
+it("lists an account whose lookup couldn't tell at its DID, without holding the sitemap at a minute", async () => {
+  stubNetwork();
+  getSitemapHandle.mockResolvedValueOnce(undefined);
+  const paths = (await getSitemapRecords()).map((entry) => entry.path);
+  expect(paths).toContain("/did:plc:unknown");
+  expect(cacheLife).toHaveBeenCalledWith("minutes"); // that group, asked again next time
   expect(revalidate()).toBe(3600);
 });
 

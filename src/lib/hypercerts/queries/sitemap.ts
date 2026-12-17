@@ -13,7 +13,8 @@
 // made again within a minute, carrying on from the cached stretches, until it
 // is complete; then hourly. A stretch is kept for a week once the list goes
 // on past it (the API's cursors are keyset cursors, so it stays the same as
-// records are added), a list's last stretch for minutes; handles for a day.
+// records are added), a list's last stretch for minutes; a group's handles
+// for a day.
 // Within a remake, Next treats a cached entry past its revalidate time as
 // missing, so these lifetimes, not the sitemap's, say how much a remake reads.
 import "server-only";
@@ -37,16 +38,15 @@ const STRETCH_PAGES = 20;
 /** How long a stretch reads before it stops and hands on its cursor. */
 const STRETCH_MS = 10_000;
 /**
- * When the sitemap stops starting stretches, and then handle lookups,
+ * When the sitemap stops starting stretches, and then groups of handles,
  * counted from its start. A stretch started just in time ends 18 s later
- * (its time and one more read of 8 s at most), a group of handles 3 s, a
- * single lookup 2 s: all inside Next's 54 s.
+ * (its time and one more read of 8 s at most), a group 5 s later (Bluesky
+ * 3 s, then single lookups 2 s): all inside Next's 54 s.
  */
 const READS_UNTIL_MS = 22_000;
 const HANDLES_UNTIL_MS = 44_000;
-/** Groups of handles asked of Bluesky at a time, and single lookups at a time. */
-const GROUPS_AT_ONCE = 8;
-const LOOKUPS_AT_ONCE = 25;
+/** Groups of handles looked up at a time (each asks Bluesky, then looks up the rest in parallel). */
+const GROUPS_AT_ONCE = 6;
 /** How long crawlers keep getting the last sitemap while the next can't be made. */
 const KEPT_SECONDS = 30 * 24 * 60 * 60;
 
@@ -211,15 +211,29 @@ async function unlistedOrganizations(): Promise<Set<string>> {
 }
 
 /**
- * The handles Bluesky's AppView has verified for a group of accounts
- * (accounts it doesn't know are left out). Groups are by the DID's first
- * characters, so a new account changes only its own group's cache entry.
+ * The handles of a group of accounts, as one cache entry (a remake reads
+ * about a thousand of them, not twenty thousand): those Bluesky's AppView has
+ * verified, 25 accounts a request, then the rest looked up one by one
+ * (lib/identity), null for an account without a valid handle. Kept a day;
+ * when a lookup couldn't tell in time, the account is left out and the group
+ * kept a minute, so the next remake asks again. Groups are by the DID's
+ * first characters, so a new account changes only its own group.
  */
 async function groupHandles(dids: string[]): Promise<[string, string | null][]> {
   "use cache: remote";
-  cacheLife("days");
-  const found = await Promise.all(chunks(dids, 25).map(getBlueskyHandles));
-  return found.flatMap((handles) => [...handles]);
+  const handles = new Map<string, string | null>();
+  for (const found of await Promise.all(chunks(dids, 25).map(getBlueskyHandles))) {
+    for (const [did, handle] of found) handles.set(did, handle);
+  }
+  const looked = await Promise.all(
+    dids
+      .filter((did) => !handles.has(did))
+      .map(async (did) => [did, await getSitemapHandle(did)] as const),
+  );
+  for (const [did, handle] of looked) if (handle !== undefined) handles.set(did, handle);
+  if (looked.some(([, handle]) => handle === undefined)) cacheLife("minutes");
+  else cacheLife("days");
+  return [...handles];
 }
 
 const groupOf = (did: string) => (did.startsWith("did:plc:") ? did.slice(8, 10) : "other");
@@ -239,9 +253,11 @@ async function eachUntil<T>(
 }
 
 /**
- * Each account's handle, from Bluesky's AppView in groups or, for the
- * accounts it doesn't know, looked up one by one (lib/identity); missing when
- * neither answered before `until`. `complete` says every account was asked.
+ * Each account's handle, group by group (groupHandles); missing when its
+ * group wasn't reached before `until`, failed, or couldn't tell. `complete`
+ * says every group answered: an account whose lookup keeps failing is listed
+ * at its DID and asked again at the next remake, without holding the
+ * sitemap at a minute.
  */
 async function handlesOf(
   dids: string[],
@@ -253,20 +269,16 @@ async function handlesOf(
     const key = groupOf(did);
     groups.set(key, [...(groups.get(key) ?? []), did]);
   }
-  let complete = true;
+  let answered = 0;
   await eachUntil([...groups.values()], GROUPS_AT_ONCE, until, async (group) => {
     try {
       for (const [did, handle] of await groupHandles(group)) handles.set(did, handle);
+      answered++;
     } catch (err) {
-      complete = false;
-      logError("[sitemap] Bluesky handles failed", err, { accounts: group.length });
+      logError("[sitemap] handles failed", err, { accounts: group.length });
     }
   });
-  const unknown = dids.filter((did) => !handles.has(did));
-  await eachUntil(unknown, LOOKUPS_AT_ONCE, until, async (did) => {
-    handles.set(did, await getSitemapHandle(did));
-  });
-  return { handles, complete: complete && dids.every((did) => handles.has(did)) };
+  return { handles, complete: answered === groups.size };
 }
 
 const newer = (a: string | null, b: string | null) => (a && b ? (a > b ? a : b) : (a ?? b));
@@ -343,6 +355,14 @@ export async function getSitemapRecords(): Promise<SitemapRecord[]> {
   // last one while the API is down.
   const complete = lists.every((list) => list.complete) && allHandles;
   cacheLife({ stale: 300, revalidate: complete ? 3600 : 60, expire: KEPT_SECONDS });
+  if (!complete) {
+    console.warn("[sitemap] incomplete, made again within a minute", {
+      lists: KINDS.filter((_, i) => !lists[i].complete),
+      handles: allHandles,
+      urls: records.length,
+      ms: Date.now() - start,
+    });
+  }
   return records;
 }
 

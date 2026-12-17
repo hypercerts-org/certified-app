@@ -155,9 +155,12 @@ export async function getHandle(did: string): Promise<string | null> {
   return checkHandle(did).catch(() => null);
 }
 
-/** getHandle for the sitemap (resolveHandleUntagged). */
-export async function getSitemapHandle(did: string): Promise<string | null> {
-  return inTime(resolveHandleUntagged(did)).catch(() => null);
+/**
+ * getHandle for the sitemap (resolveHandleUntagged): null when the account
+ * has no valid handle, undefined when the lookup couldn't tell in time.
+ */
+export async function getSitemapHandle(did: string): Promise<string | null | undefined> {
+  return inTime(resolveHandleUntagged(did)).catch(() => undefined);
 }
 
 /**
