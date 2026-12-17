@@ -4,8 +4,7 @@ import { connection } from "next/server";
 // attachment, each with its files; and, for an activity's side column, the
 // projects it is part of.
 
-import { Card, ExpandableText, Heading, IdentityLink, Text } from "@hypercerts-org/ui-react";
-import { identityOf } from "@/components/actor";
+import { Card, ExpandableText, Heading, Text } from "@hypercerts-org/ui-react";
 import {
   Attachment as AttachmentIcon,
   AudioLines,
@@ -18,9 +17,8 @@ import {
 import { PictureGrid } from "@/components/picture-viewer";
 import { ProjectRow } from "@/components/records";
 import { RichText } from "@/components/rich-text";
-import { type EvaluationWithEvaluators, getProjectsWith } from "@/lib/hypercerts/queries";
+import { getProjectsWith } from "@/lib/hypercerts/queries";
 import type { Attachment, Evaluation, FileLink, Measurement } from "@/lib/hypercerts/views";
-import { actorHref } from "@/lib/routes";
 
 /**
  * A record's files: pictures as a grid of thumbnails (each opens the
@@ -85,28 +83,6 @@ export async function PartOf({ uri }: { uri: string }) {
 }
 
 // Evaluations ----------------------------------------------------------------
-
-/** "Ana Lima", "Ana Lima and Bo Chen", "Ana Lima and 3 others". */
-export function EvaluatorNames({
-  evaluators,
-}: {
-  evaluators: EvaluationWithEvaluators["evaluators"];
-}) {
-  const [first, second, ...rest] = evaluators;
-  if (!first) return <span>An evaluator</span>;
-  return (
-    <span>
-      <IdentityLink {...identityOf(first)} href={actorHref(first)} avatar={false} />
-      {second && rest.length === 0 && (
-        <>
-          {" and "}
-          <IdentityLink {...identityOf(second)} href={actorHref(second)} avatar={false} />
-        </>
-      )}
-      {second && rest.length > 0 && ` and ${rest.length + 1} others`}
-    </span>
-  );
-}
 
 function EvaluationScore({ score }: { score: NonNullable<Evaluation["score"]> }) {
   return (

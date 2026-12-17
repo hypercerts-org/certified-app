@@ -27,7 +27,6 @@ import { PostReactions, ReactionScope } from "@/components/reaction-button";
 import {
   AttachmentBody,
   EvaluationBody,
-  EvaluatorNames,
   MeasurementBody,
   UpdateBody,
 } from "@/components/record-context";
@@ -239,15 +238,13 @@ function TimelinePost({
         />
       );
     case "evaluation": {
-      const [first] = item.evaluation.evaluators;
-      if (!first) return null;
       return (
         <Post
           provenance={provenance}
-          who={first}
+          who={item.evaluation.author}
           line={
             <>
-              <EvaluatorNames evaluators={item.evaluation.evaluators} /> evaluated{" "}
+              <Name actor={item.evaluation.author} /> evaluated{" "}
               {item.on ? <PageLink link={item.on} /> : `the ${noun}`}
             </>
           }

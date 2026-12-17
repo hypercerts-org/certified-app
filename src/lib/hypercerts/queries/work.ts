@@ -15,6 +15,7 @@ import {
   type Contributor,
   collectionOf,
   didOf,
+  isTrustedFundingReceipt,
   type Page,
   type Place,
   type ProjectCard,
@@ -26,6 +27,7 @@ import {
   toProjectCard,
   toProjectDetail,
   toReceipt,
+  trustedFundingAuthors,
 } from "../views";
 import { getActorCards } from "./actors";
 import {
@@ -331,9 +333,9 @@ export async function getWork(did: string): Promise<Work> {
   ]);
 
   const own = new Set(activities.items.map((activity) => activity.uri));
-  const foreign = [...new Set(projects.items.flatMap((project) => project.activityUris))].filter(
-    (uri) => !own.has(uri) && didOf(uri) !== did,
-  );
+  const foreign = [...new Set(projects.items.flatMap((project) => project.activityUris))]
+    .filter((uri) => !own.has(uri) && didOf(uri) !== did)
+    .slice(0, MAX_WORK);
   const others = (await fetchActivitiesByUris(foreign)).map(toActivityCard);
 
   return {
@@ -456,11 +458,12 @@ async function getFundedProjects(
   publicData(tags.projects(did));
   cacheTag(tags.funding(did));
 
+  const trusted = trustedFundingAuthors(did);
   const receiptsPage = await readPages(
     async (cursor) => {
       const page = await api.call(
         org.hypercerts.funding.listReceipts,
-        { from: [did], limit: 100, cursor },
+        { from: [did], authors: trusted, limit: 100, cursor },
         read(),
       );
       return { items: page.receipts, cursor: page.cursor };
@@ -470,7 +473,11 @@ async function getFundedProjects(
 
   const receiptTargets = [
     ...new Set(
-      receiptsPage.items.map((r) => toReceipt(r).forUri).filter((u): u is string => Boolean(u)),
+      receiptsPage.items
+        .map(toReceipt)
+        .filter((r) => isTrustedFundingReceipt(r, did))
+        .map((r) => r.forUri)
+        .filter((u): u is string => Boolean(u)),
     ),
   ];
   const fundedProjectUris = receiptTargets.filter(
@@ -559,7 +566,9 @@ export async function getWorkspaceProjects(
         .flatMap((p) => p.activityUris)
         .filter((uri) => !activityByUri.has(uri)),
     ),
-  ].sort();
+  ]
+    .sort()
+    .slice(0, MAX_WORK);
   // Resolve any uncached project activities and project owner display names in parallel.
   const authorDids = [
     ...new Set([...allDids, ...[...projectByUri.values()].map((p) => p.authorDid)]),
@@ -682,7 +691,10 @@ export async function getActivityRecord(uri: string): Promise<ActivityDetail | n
   const { activity } = body;
   return {
     ...toActivityCard(activity),
-    shortDescription: activity.record.shortDescription?.trim() || null,
+    shortDescription:
+      typeof activity.record.shortDescription === "string"
+        ? activity.record.shortDescription.trim() || null
+        : null,
     description: richTextOf(activity.record.description),
     contributors: toContributors(activity.contributors),
   };

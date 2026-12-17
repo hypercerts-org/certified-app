@@ -7,7 +7,6 @@ import { activityHref } from "@/lib/routes";
 import { tags } from "../cache";
 import {
   type ActivityCard,
-  type ActorCard,
   type Attachment,
   awardSubject,
   type BadgeCard,
@@ -16,12 +15,15 @@ import {
   type Evaluation,
   type FeedLink,
   type FeedRow,
+  isTrustedFundingReceipt,
   type Measurement,
   toActivityCard,
   toAttachment,
   toBadgeCard,
   toEvaluation,
   toMeasurement,
+  toReceipt,
+  trustedFundingAuthors,
 } from "../views";
 import { actorCards } from "./actors";
 import {
@@ -41,9 +43,6 @@ import { getProjectRecord } from "./work";
 // records they are about; each kind is one call filtered by the record, so a
 // page asks for its own and shows each section as it arrives. All public,
 // cached with the record's context (tags.context).
-
-/** An evaluation, with its evaluators' cards (those the API knows). */
-export type EvaluationWithEvaluators = Evaluation & { evaluators: ActorCard[] };
 
 /** Context records are read for up to this many records at once (the API's limit). */
 const SUBJECTS = 100;
@@ -69,7 +68,7 @@ function needsBlobBase(content: unknown): boolean {
 }
 
 /** The evaluations of record `uri` (or of several records), newest first. */
-async function getEvaluations(uri: string | string[]): Promise<EvaluationWithEvaluators[]> {
+async function getEvaluations(uri: string | string[]): Promise<Evaluation[]> {
   "use cache";
   cacheLife("public");
 
@@ -81,20 +80,19 @@ async function getEvaluations(uri: string | string[]): Promise<EvaluationWithEva
   const blobDids = evaluations
     .filter((view) => needsBlobBase(view.record.content))
     .map((view) => view.did);
-  const evaluatorDids = [
-    ...new Set(evaluations.flatMap((view) => toEvaluation(view, null).evaluatorDids)),
-  ];
-  const [bases, cards] = await Promise.all([
+  const [bases, itemsWithoutBlobs] = await Promise.all([
     blobDids.length > 0 ? blobBases(blobDids) : Promise.resolve(new Map<string, string>()),
-    actorCards(evaluatorDids),
+    withHandlesIn(
+      evaluations.map((view) => toEvaluation(view, null)),
+      "author",
+    ),
   ]);
-  return evaluations.map((view) => {
-    const item = toEvaluation(view, bases.get(view.did) ?? null);
-    return {
-      ...item,
-      evaluators: item.evaluatorDids.flatMap((did) => cards.get(did) ?? []),
-    };
-  });
+  return bases.size === 0
+    ? itemsWithoutBlobs
+    : evaluations.map((view, i) => ({
+        ...toEvaluation(view, bases.get(view.did) ?? null),
+        author: itemsWithoutBlobs[i].author,
+      }));
 }
 
 /** The measurements of record `uri` (or of several records), newest first. */
@@ -168,7 +166,7 @@ export type TimelineItem = { key: string; time: number } & (
   | { kind: "activity"; activity: ActivityCard }
   | { kind: "update"; update: Attachment; on: TimelineOn }
   | { kind: "attachment"; attachment: Attachment; on: TimelineOn }
-  | { kind: "evaluation"; evaluation: EvaluationWithEvaluators; on: TimelineOn }
+  | { kind: "evaluation"; evaluation: Evaluation; on: TimelineOn }
   | { kind: "measurement"; measurement: Measurement; on: TimelineOn }
   | { kind: "badge"; badge: BadgeCard; on: TimelineOn }
   | { kind: "gifts"; row: Extract<FeedRow, { kind: "gifts" }> }
@@ -184,11 +182,12 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
   const isProject = collectionOf(uri) === "org.hypercerts.collection";
   const project = isProject ? await getProjectRecord(uri) : null;
   if (isProject && !project) return [];
-  const activityUris = project?.activityUris ?? [];
+  const activityUris = (project?.activityUris ?? []).slice(0, SUBJECTS);
   const subjects = [uri, ...activityUris].slice(0, SUBJECTS) as AtUri[];
   for (const subject of subjects) cacheTag(tags.badges(subject));
 
-  const [activityViews, evaluations, measurements, attachments, awards, receipts] =
+  const ownerDid = didOf(uri);
+  const [activityViews, evaluations, measurements, attachments, awards, rawReceipts] =
     await Promise.all([
       fetchActivitiesByUris(activityUris),
       getEvaluations(subjects),
@@ -202,12 +201,17 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
         )
         .then((out) => out.badgeAwards),
       api
-        .call(org.hypercerts.funding.listReceipts, { forUris: [uri as AtUri], limit: 100 }, read())
+        .call(
+          org.hypercerts.funding.listReceipts,
+          { forUris: [uri as AtUri], authors: trustedFundingAuthors(ownerDid), limit: 100 },
+          read(),
+        )
         .then((out) => out.receipts),
     ]);
   cacheTag(tags.funding(uri));
 
   // Gifts as the account feed shows them: a day's in one post, naming donors.
+  const receipts = rawReceipts.filter((view) => isTrustedFundingReceipt(toReceipt(view), ownerDid));
   const gifts = receipts.map((view) => giftEvent(view, "received"));
   const [donors, activities, badges] = await Promise.all([
     actorCards([...new Set(gifts.flatMap((gift) => (gift.counterpart ? [gift.counterpart] : [])))]),
