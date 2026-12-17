@@ -55,7 +55,6 @@
     "src/lib/settings/account-actions.ts#updateGroupAccountHandle",
     "src/lib/settings/account-actions.ts#updateOwnHandle",
     "src/lib/settings/app-password-actions.ts#createPersonalAppPassword",
-    "src/lib/settings/app-password-actions.ts#listPersonalAppPasswords",
     "src/lib/settings/app-password-actions.ts#revokePersonalAppPassword",
     "src/lib/settings/bluesky-sync-actions.ts#compareSocialGraph",
     "src/lib/settings/bluesky-sync-actions.ts#exportCertifiedFollowsToBluesky",
