@@ -18,6 +18,7 @@ const AI_RETRIEVAL_BOTS = [
 ];
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   output: process.env.NEXT_STANDALONE === "1" ? "standalone" : undefined,
   // Keep Satori and Resvg WASM external so standalone/Docker builds preserve
   // `@resvg/resvg-wasm/index_bg.wasm` on disk for `readFile()`.
@@ -133,18 +134,30 @@ const nextConfig: NextConfig = {
     ];
   },
   // Security headers on every response: no MIME sniffing, origin-only Referer,
-  // and no framing by other sites (clickjacking).
+  // HSTS, restricted browser features, no framing by other sites (clickjacking),
+  // and a static script policy (without nonces so public pages keep PPR /
+  // `cacheComponents` caching; see README "Security").
   async headers() {
+    const scriptSrc =
+      process.env.NODE_ENV === "production"
+        ? "script-src 'self' 'unsafe-inline'"
+        : "script-src 'self' 'unsafe-inline' 'unsafe-eval'";
+    const csp = [
+      scriptSrc,
+      "worker-src 'self' blob:",
+      "frame-ancestors 'none'",
+      "object-src 'none'",
+      "base-uri 'self'",
+    ].join("; ");
     return [
       {
         source: "/:path*",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          {
-            key: "Content-Security-Policy",
-            value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
-          },
+          { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          { key: "Content-Security-Policy", value: csp },
           { key: "X-Frame-Options", value: "DENY" },
         ],
       },

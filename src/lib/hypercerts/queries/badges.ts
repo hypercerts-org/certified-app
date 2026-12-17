@@ -4,6 +4,7 @@ import "server-only";
 import { app } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { readPages } from "@/lib/read-pages";
+import { isDid } from "@/lib/validate";
 import { tags } from "../cache";
 import {
   type ActorCard,
@@ -437,15 +438,21 @@ export async function listBadgeHolders(
   response: "accepted" | "unanswered",
   allowedIssuers: string[],
   cursor?: string,
+  issuersRestricted = false,
 ): Promise<BadgeHolders> {
   "use cache";
   publicData(tags.badge(uri));
+
+  const permitted = [...new Set(allowedIssuers.filter(isDid))].slice(0, 100);
+  if (issuersRestricted && permitted.length === 0) {
+    return { items: [], cursor: null, total: 0 };
+  }
 
   const out = await api.call(
     app.certified.badge.listBadgeAwards,
     {
       badgeUris: [uri as AtUri],
-      ...(allowedIssuers.length > 0 && { authors: allowedIssuers as Did[] }),
+      ...(permitted.length > 0 && { authors: permitted as Did[] }),
       responses: [response],
       limit: 30,
       includeTotal: true,
@@ -455,7 +462,7 @@ export async function listBadgeHolders(
   );
   const { badgeAwards, totalCount } = out;
   const awards = badgeAwards.filter(
-    (award) => allowedIssuers.length === 0 || allowedIssuers.includes(award.author.did),
+    (award) => permitted.length === 0 || permitted.includes(award.author.did),
   );
   const subjects = awards.flatMap((award) => awardSubject(award.record.subject) ?? []);
   const dids = [...new Set(subjects.filter((subject) => subject.startsWith("did:")))];

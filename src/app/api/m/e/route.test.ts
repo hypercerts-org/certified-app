@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   connection: vi.fn(async () => {}),
+  countInWindow: vi.fn(async () => 1),
   logError: vi.fn(),
 }));
 
@@ -11,6 +12,10 @@ vi.mock("next/server", async (importOriginal) => {
   return { ...actual, connection: mocks.connection };
 });
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/auth/valkey", () => ({
+  countInWindow: mocks.countInWindow,
+  StoreUnavailableError: class StoreUnavailableError extends Error {},
+}));
 vi.mock("@/lib/log", () => ({ logError: mocks.logError }));
 
 const { POST } = await import("./route");
@@ -34,6 +39,7 @@ function makeRequest(body: string, headers: Record<string, string> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.countInWindow.mockResolvedValue(1);
   process.env.PLAUSIBLE_SCRIPT_URL = "https://analytics.hypercerts.org/js/pa-test.js";
 });
 
@@ -125,5 +131,29 @@ describe("POST /api/m/e", () => {
     expect(forwarded["content-type"]).toBe("application/json");
     expect(forwarded.cookie).toBeUndefined();
     expect(forwarded.authorization).toBeUndefined();
+  });
+
+  it("pins domain to certified.app, rejects malformed JSON/events, and enforces per-IP rate limits (#341)", async () => {
+    const fetchMock = vi.fn(async () => new Response("ok", { status: 202 }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    expect((await POST(makeRequest("not-json"))).status).toBe(400);
+    expect((await POST(makeRequest('{"n":"pageview"}'))).status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const forged = JSON.stringify({
+      n: "pageview",
+      d: "other-property.example",
+      domain: "alias-property.example",
+      u: "https://certified.app/explore",
+    });
+    expect((await POST(makeRequest(forged))).status).toBe(202);
+    const [, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
+    const sent = JSON.parse(String(init.body)) as Record<string, unknown>;
+    expect(sent.d).toBe("certified.app");
+    expect(sent.domain).toBeUndefined();
+
+    mocks.countInWindow.mockResolvedValueOnce(121);
+    expect((await POST(makeRequest(forged))).status).toBe(429);
   });
 });

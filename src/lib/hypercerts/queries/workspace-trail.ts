@@ -9,6 +9,8 @@ import { COMMENT_CONTENT_TYPE } from "@/lib/comments";
 import { humanize, nameOf } from "@/lib/format";
 import { isListType } from "@/lib/lists";
 import { actorHref, badgeHref, projectHref, workspaceHref } from "@/lib/routes";
+import { softFail } from "@/lib/soft-fail";
+import { isAtUri } from "@/lib/validate";
 import { tags } from "../cache";
 import {
   type ActorCard,
@@ -18,6 +20,7 @@ import {
   formatDate,
   formatValue,
   imageUrl,
+  isAllowedBadgeIssuer,
   type Page,
   plainText,
   rkeyOf,
@@ -307,37 +310,39 @@ async function trailSourcePage(
         read(),
       );
       return {
-        events: out.badgeAwards.map((award): RawEvent => {
-          const time = timeOf(award.record.createdAt);
-          const subject = awardSubject(award.record.subject);
-          if (award.badge?.record.badgeType === "endorsement") {
-            const note = typeof award.record.note === "string" ? award.record.note : null;
+        events: out.badgeAwards
+          .filter((award) => isAllowedBadgeIssuer(award.badge?.record, award.author?.did ?? did))
+          .map((award): RawEvent => {
+            const time = timeOf(award.record.createdAt);
+            const subject = awardSubject(award.record.subject);
+            if (award.badge?.record.badgeType === "endorsement") {
+              const note = typeof award.record.note === "string" ? award.record.note : null;
+              return {
+                kind: "endorsement",
+                key: award.uri,
+                time,
+                subject,
+                note: trimSnippet(note),
+              };
+            }
+            const badgeUri = award.badge?.uri ?? "";
             return {
-              kind: "endorsement",
+              kind: "badge",
               key: award.uri,
               time,
-              subject,
-              note: trimSnippet(note),
+              badgeTitle: String(award.badge?.record.title ?? "").trim() || "a badge",
+              badgeHref: badgeUri
+                ? badgeHref({
+                    ownerDid: didOf(badgeUri),
+                    rkey: rkeyOf(badgeUri),
+                  })
+                : "",
+              imageUrl: badgeUri
+                ? imageUrl(didOf(badgeUri), award.badge?.record.icon, "avatar")
+                : null,
+              recipient: subject,
             };
-          }
-          const badgeUri = award.badge?.uri ?? "";
-          return {
-            kind: "badge",
-            key: award.uri,
-            time,
-            badgeTitle: String(award.badge?.record.title ?? "").trim() || "a badge",
-            badgeHref: badgeUri
-              ? badgeHref({
-                  ownerDid: didOf(badgeUri),
-                  rkey: rkeyOf(badgeUri),
-                })
-              : "",
-            imageUrl: badgeUri
-              ? imageUrl(didOf(badgeUri), award.badge?.record.icon, "avatar")
-              : null,
-            recipient: subject,
-          };
-        }),
+          }),
         cursor: out.cursor ?? null,
       };
     }
@@ -432,36 +437,45 @@ async function trailSourcePage(
 
 type TrailState = Partial<Record<TrailSource, { c: string | null; o: number } | "done">>;
 
+const MAX_TRAIL_CURSOR_CHARS = 4096;
+const MAX_COMBINED_TRAIL_CURSOR_CHARS = 16_384;
+const MAX_SUB_CURSOR_CHARS = 512;
+const MAX_CURSOR_OFFSET = 1000;
+
 export function encodeTrailCursor(state: TrailState): string {
   return Buffer.from(JSON.stringify(state)).toString("base64url");
 }
 
+function parseCursorEntry(
+  entry: unknown,
+  maxCursorLen = MAX_SUB_CURSOR_CHARS,
+): { c: string | null; o: number } | "done" | null {
+  if (entry === "done") return "done";
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
+  const { c, o } = entry as { c?: unknown; o?: unknown };
+  if (c !== null && (typeof c !== "string" || c.length === 0 || c.length > maxCursorLen)) {
+    return null;
+  }
+  if (typeof o !== "number" || !Number.isInteger(o) || o < 0 || o > MAX_CURSOR_OFFSET) {
+    return null;
+  }
+  return { c, o };
+}
+
 export function decodeTrailCursor(cursor: string | undefined): TrailState | null {
-  if (!cursor) return null;
+  if (!cursor || cursor.length > MAX_TRAIL_CURSOR_CHARS) return null;
   try {
     const parsed: unknown = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
     const raw = parsed as Record<string, unknown>;
     const out: TrailState = {};
     for (const source of TRAIL_SOURCES) {
+      if (!Object.hasOwn(raw, source)) continue;
       const entry = raw[source];
       if (entry === undefined) continue;
-      if (entry === "done") {
-        out[source] = "done";
-      } else if (
-        entry &&
-        typeof entry === "object" &&
-        !Array.isArray(entry) &&
-        ((entry as { c?: unknown }).c === null ||
-          typeof (entry as { c?: unknown }).c === "string") &&
-        typeof (entry as { o?: unknown }).o === "number" &&
-        Number.isInteger((entry as { o: number }).o) &&
-        (entry as { o: number }).o >= 0
-      ) {
-        out[source] = { c: (entry as { c: string | null }).c, o: (entry as { o: number }).o };
-      } else {
-        return null;
-      }
+      const valid = parseCursorEntry(entry);
+      if (!valid) return null;
+      out[source] = valid;
     }
     return Object.keys(out).length > 0 ? out : null;
   } catch {
@@ -475,16 +489,14 @@ async function resolveAttachments(
 ): Promise<Map<string, { title: string; kind: string; parentUri: string | null }>> {
   const out = new Map<string, { title: string; kind: string; parentUri: string | null }>();
   const unique = [...new Set(uris)].filter(
-    (uri) => collectionOf(uri) === "org.hypercerts.context.attachment",
+    (uri) => isAtUri(uri) && collectionOf(uri) === "org.hypercerts.context.attachment",
   );
   if (unique.length === 0) return out;
   const pages = await Promise.all(
     chunks(unique, 50).map((batch) =>
-      api.call(
-        org.hypercerts.context.listAttachments,
-        { uris: batch as AtUri[], limit: 50 },
-        read(),
-      ),
+      api
+        .call(org.hypercerts.context.listAttachments, { uris: batch as AtUri[], limit: 50 }, read())
+        .catch(softFail({ attachments: [] }, "[workspace-trail] attachment batch lookup failed")),
     ),
   );
   for (const page of pages) {
@@ -507,9 +519,20 @@ async function resolveAttachments(
 
 /**
  * Chronological trail of everything `did` authored or acted on, newest first,
- * with a merged multi-source cursor for "Load more".
+ * with a merged multi-source cursor for "Load more". Canonicalizes the cursor
+ * before entering `"use cache"` so malformed or uncanonicalized cursors cannot
+ * create unbounded cache entries.
  */
 export async function getWorkspaceTrail(
+  did: string,
+  cursor?: string,
+): Promise<Page<WorkspaceTrailItem>> {
+  const decoded = decodeTrailCursor(cursor);
+  const canonicalCursor = decoded ? encodeTrailCursor(decoded) : undefined;
+  return getWorkspaceTrailCached(did, canonicalCursor);
+}
+
+async function getWorkspaceTrailCached(
   did: string,
   cursor?: string,
 ): Promise<Page<WorkspaceTrailItem>> {
@@ -856,7 +879,7 @@ function decodeCombinedTrailCursor(
   cursor: string | undefined,
   dids: readonly string[],
 ): CombinedTrailState | null {
-  if (!cursor) return null;
+  if (!cursor || cursor.length > MAX_COMBINED_TRAIL_CURSOR_CHARS) return null;
   try {
     const parsed: unknown = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
@@ -872,25 +895,13 @@ function decodeCombinedTrailCursor(
     const raw = envelope.s as Record<string, unknown>;
     const out: CombinedTrailState = {};
     for (const did of dids) {
-      const entry = raw[did];
-      if (entry === undefined) {
+      if (!Object.hasOwn(raw, did) || raw[did] === undefined) {
         out[did] = { c: null, o: 0 };
-      } else if (entry === "done") {
-        out[did] = "done";
-      } else if (
-        entry &&
-        typeof entry === "object" &&
-        !Array.isArray(entry) &&
-        ((entry as { c?: unknown }).c === null ||
-          typeof (entry as { c?: unknown }).c === "string") &&
-        typeof (entry as { o?: unknown }).o === "number" &&
-        Number.isInteger((entry as { o: number }).o) &&
-        (entry as { o: number }).o >= 0
-      ) {
-        out[did] = { c: (entry as { c: string | null }).c, o: (entry as { o: number }).o };
-      } else {
-        return null;
+        continue;
       }
+      const valid = parseCursorEntry(raw[did], MAX_TRAIL_CURSOR_CHARS);
+      if (!valid) return null;
+      out[did] = valid;
     }
     return out;
   } catch {

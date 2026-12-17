@@ -18,15 +18,21 @@ const mocks = {
   badgeAwardIndexed: vi.fn(),
   findEndorsementDefinition: vi.fn(),
   awardBadge: vi.fn(),
+  deleteBadgeAward: vi.fn(),
   readRepositoryFor: vi.fn(),
   resolvePublicRecord: vi.fn(),
   resolveAccountProfileRef: vi.fn(),
   getDid: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
+  countInWindow: vi.fn<(...args: unknown[]) => Promise<number>>(async () => 1),
 };
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
+vi.mock("@/lib/auth/valkey", () => ({
+  countInWindow: (...args: unknown[]) => mocks.countInWindow(...args),
+  StoreUnavailableError: class StoreUnavailableError extends Error {},
+}));
 vi.mock("@/lib/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
   SessionUnavailableError: class SessionUnavailableError extends Error {},
@@ -47,6 +53,7 @@ vi.mock("@/lib/hypercerts/queries", () => ({
 vi.mock("@hypercerts-org/sdk/badge", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@hypercerts-org/sdk/badge")>()),
   awardBadge: (...args: unknown[]) => mocks.awardBadge(...args),
+  deleteBadgeAward: (...args: unknown[]) => mocks.deleteBadgeAward(...args),
 }));
 vi.mock("@/lib/identity", () => ({
   getDid: (...args: unknown[]) => mocks.getDid(...args),
@@ -77,6 +84,7 @@ const {
   editList,
   addListItems,
   removeListItems,
+  removeAndDeleteEndorsements,
   deleteList,
   getListsForItem,
   setListMembership,
@@ -471,5 +479,98 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
         target: activityUri,
       }),
     ).toMatchObject({ ok: false, reason: "unknown" });
+  });
+
+  it("removeAndDeleteEndorsements enforces batch cap, rate limit, list type, listed-item ownership, and unknown partial failure (#341)", async () => {
+    const listedAward = `at://${USER}/app.certified.badge.award/a1`;
+    const listedAward2 = `at://${USER}/app.certified.badge.award/a2`;
+    const unlistedAward = `at://${USER}/app.certified.badge.award/unlisted`;
+
+    // >50 items rejected upfront.
+    const tooMany = Array.from({ length: 51 }, (_, i) => ({
+      uri: `at://${USER}/app.certified.badge.award/x${i}`,
+    }));
+    expect(await removeAndDeleteEndorsements(USER, "list1", tooMany)).toMatchObject({
+      ok: false,
+      reason: "invalid",
+    });
+
+    // Rate limited -> unavailable.
+    mocks.countInWindow.mockResolvedValueOnce(21);
+    expect(await removeAndDeleteEndorsements(USER, "list1", [{ uri: listedAward }])).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+
+    // Non-endorsement list rejected.
+    mocks.readRepositoryFor.mockResolvedValueOnce({
+      did: USER,
+      getRecord: vi.fn(async () => ({
+        cid: "bafylist",
+        value: { type: "list:projects", items: [{ itemIdentifier: { uri: listedAward } }] },
+      })),
+    });
+    expect(await removeAndDeleteEndorsements(USER, "list1", [{ uri: listedAward }])).toMatchObject({
+      ok: false,
+      reason: "invalid",
+    });
+    expect(mocks.deleteBadgeAward).not.toHaveBeenCalled();
+
+    // Only awards actually listed are deleted; unlisted awards are ignored.
+    mocks.removeCollectionItems.mockResolvedValueOnce({ removed: 1, cid: "bafylist2" });
+    mocks.deleteBadgeAward.mockResolvedValueOnce(undefined);
+    mocks.readRepositoryFor.mockResolvedValueOnce({
+      did: USER,
+      getRecord: vi.fn(async (collection: string) =>
+        collection === "org.hypercerts.collection"
+          ? {
+              cid: "bafylist",
+              value: {
+                type: "list:endorsements",
+                items: [{ itemIdentifier: { uri: listedAward } }],
+              },
+            }
+          : null,
+      ),
+    });
+    const ok = await removeAndDeleteEndorsements(USER, "list1", [
+      { uri: listedAward, subjectDid: OTHER },
+      { uri: unlistedAward },
+    ]);
+    expect(ok).toEqual({ ok: true, removed: 1, deleted: 1, indexed: true });
+    expect(mocks.deleteBadgeAward).toHaveBeenCalledTimes(1);
+    expect(mocks.deleteBadgeAward).toHaveBeenCalledWith(
+      expect.anything(),
+      { award: { uri: listedAward } },
+      undefined,
+    );
+
+    // Partial failure after collection removal / first delete returns "unknown".
+    mocks.removeCollectionItems.mockResolvedValueOnce({ removed: 2, cid: "bafylist3" });
+    mocks.deleteBadgeAward
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("pds timeout"));
+    mocks.readRepositoryFor.mockResolvedValueOnce({
+      did: USER,
+      getRecord: vi.fn(async (collection: string) =>
+        collection === "org.hypercerts.collection"
+          ? {
+              cid: "bafylist2",
+              value: {
+                type: "list:endorsements",
+                items: [
+                  { itemIdentifier: { uri: listedAward } },
+                  { itemIdentifier: { uri: listedAward2 } },
+                ],
+              },
+            }
+          : null,
+      ),
+    });
+    const partial = await removeAndDeleteEndorsements(USER, "list1", [
+      { uri: listedAward },
+      { uri: listedAward2 },
+    ]);
+    expect(partial).toMatchObject({ ok: false, reason: "unknown" });
   });
 });

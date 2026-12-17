@@ -68,7 +68,7 @@ export interface TrackEventOptions {
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
 const EVENT_TIMEOUT_MS = 5_000;
-const ANALYTICS_DOMAIN = new URL(SITE_URL).hostname;
+export const ANALYTICS_DOMAIN = new URL(SITE_URL).hostname;
 
 /**
  * Parses `PLAUSIBLE_SCRIPT_URL` (the site-specific Plausible v3 script URL,

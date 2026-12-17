@@ -17,6 +17,7 @@ import { logError } from "@/lib/log";
 
 const to = (path: string, request: NextRequest) => {
   const response = NextResponse.redirect(new URL(path, request.url), 307);
+  response.headers.set("Cache-Control", "private, no-store");
   response.headers.set("Vary", "Cookie");
   return response;
 };

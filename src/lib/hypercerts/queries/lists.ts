@@ -3,6 +3,8 @@ import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import { softFail } from "@/lib/soft-fail";
+import { isAtUri } from "@/lib/validate";
 import { tags } from "../cache";
 import {
   type ActivityCard,
@@ -10,6 +12,7 @@ import {
   collectionOf,
   didOf,
   formatDate,
+  isAllowedBadgeIssuer,
   type ListCard,
   type ListItem,
   type Page,
@@ -235,12 +238,10 @@ export async function resolveListItems(uris: string[], listUri?: string): Promis
   const [collectionViews, activityViews] = await Promise.all([
     fetchCollectionsByUris(projectUris),
     fetchActivitiesByUris(activityUris),
-    ...chunks([...new Set(awardUris)]).map(async (batch) => {
-      const { badgeAwards } = await api.call(
-        app.certified.badge.listBadgeAwards,
-        { uris: batch as AtUri[], limit: 100 },
-        read(),
-      );
+    ...chunks([...new Set(awardUris.filter(isAtUri))]).map(async (batch) => {
+      const { badgeAwards } = await api
+        .call(app.certified.badge.listBadgeAwards, { uris: batch as AtUri[], limit: 100 }, read())
+        .catch(softFail({ badgeAwards: [] }, "[lists] badge award batch lookup failed"));
       for (const award of badgeAwards) awards.set(award.uri, award);
     }),
   ]);
@@ -290,6 +291,9 @@ export async function resolveListItems(uris: string[], listUri?: string): Promis
     }
     const award = awards.get(uri);
     if (award) {
+      if (!isAllowedBadgeIssuer(award.badge?.record, award.author.did)) {
+        return { kind: "missing", uri };
+      }
       const subject = awardSubject(award.record.subject);
       const issuer = actors.get(award.author.did) ?? toActorCard(award.author);
       // toBadgeCard returns null for plain endorsements, so non-null means a badge award.

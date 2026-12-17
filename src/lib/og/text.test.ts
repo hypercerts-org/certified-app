@@ -19,6 +19,8 @@ describe("isAllowedOgImageUrl", () => {
       "https://127.0.0.1:6379/",
       "https://evil.example/cdn.bsky.app/img.png",
       "https://cdn.bsky.app.evil.example/img.png",
+      "https://cdn.bsky.app:8443/img/avatar/plain/did:plc:abc/cid@jpeg",
+      "https://cdn.bsky.app/other/path.png",
       "file:///etc/passwd",
     ]) {
       expect(isAllowedOgImageUrl(url)).toBe(false);
@@ -146,5 +148,17 @@ describe("fitTitle", () => {
 
   it("falls back to the brand for an empty title", () => {
     expect(fitTitle("   ", 544).text).toBe("Certified");
+  });
+
+  it("handles adversarial ZWJ runs and oversized CJK titles in bounded time without stack overflow (#341)", () => {
+    const start = performance.now();
+    const zwj = "\u200D".repeat(50_000);
+    expect(sanitizeOgText(zwj).length).toBeLessThanOrEqual(2048);
+
+    const hugeCjk = "地".repeat(200_000);
+    const out = fitTitle(hugeCjk, 544);
+    expect(out.text.endsWith("…")).toBe(true);
+    expect(out.size).toBeGreaterThanOrEqual(30);
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 });

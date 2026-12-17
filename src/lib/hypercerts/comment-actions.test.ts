@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   deleteAttachment: vi.fn(),
   attachmentIndexed: vi.fn(),
   getActorCards: vi.fn(),
+  getRecord: vi.fn(),
   getHandle: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
@@ -23,6 +24,9 @@ vi.mock("@/lib/cgs", () => ({ isMember: mocks.isMember }));
 vi.mock("@/lib/hypercerts/queries", () => ({
   attachmentIndexed: mocks.attachmentIndexed,
   getActorCards: mocks.getActorCards,
+}));
+vi.mock("@/lib/hypercerts/repo-reads", () => ({
+  readRepositoryFor: async () => ({ getRecord: mocks.getRecord }),
 }));
 vi.mock("@/lib/hypercerts/sdk", () => ({
   sdkContext: mocks.sdkContext,
@@ -48,6 +52,7 @@ describe("comment helpers & actions", () => {
     mocks.getOAuthSession.mockResolvedValue({ did: USER });
     mocks.isMember.mockResolvedValue(true);
     mocks.sdkContext.mockResolvedValue({});
+    mocks.getRecord.mockResolvedValue({ value: { contentType: "comment" } });
     mocks.waitForIndex.mockResolvedValue(true);
     mocks.getActorCards.mockResolvedValue([
       {
@@ -139,9 +144,14 @@ describe("comment helpers & actions", () => {
     expect(mocks.updateTag).toHaveBeenCalledWith(`context:${SUBJECT}`);
   });
 
-  it("rejects deleting non-attachment URIs", async () => {
+  it("rejects deleting non-attachment URIs and non-comment attachments (#341)", async () => {
     const res = await deleteComment({ commentUri: SUBJECT, subject: SUBJECT });
     expect(res).toMatchObject({ ok: false, reason: "invalid" });
+    expect(mocks.deleteAttachment).not.toHaveBeenCalled();
+
+    mocks.getRecord.mockResolvedValueOnce({ value: { contentType: "update" } });
+    const updateRes = await deleteComment({ commentUri: COMMENT_URI, subject: SUBJECT });
+    expect(updateRes).toMatchObject({ ok: false, reason: "invalid" });
     expect(mocks.deleteAttachment).not.toHaveBeenCalled();
   });
 });

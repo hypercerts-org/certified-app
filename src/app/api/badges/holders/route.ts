@@ -24,6 +24,7 @@ export async function GET(request: NextRequest) {
       response,
       badge.allowedIssuers,
       cursorParam(params.get("cursor")),
+      badge.issuersRestricted,
     );
     return Response.json(page, { headers: PUBLIC_CACHE_HEADERS });
   } catch (err) {

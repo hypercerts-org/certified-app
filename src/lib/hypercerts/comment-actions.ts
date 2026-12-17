@@ -20,6 +20,7 @@ import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import { attachmentIndexed, getActorCards } from "@/lib/hypercerts/queries";
+import { readRepositoryFor } from "@/lib/hypercerts/repo-reads";
 import { sdkContext, type WriteFailure, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import { type ActorCard, collectionOf, didOf, formatDate, rkeyOf } from "@/lib/hypercerts/views";
 import { authorizeWrite } from "@/lib/hypercerts/write-access";
@@ -179,6 +180,18 @@ export async function deleteComment(input: {
     asOrg = access.asOrg;
     if (!access.ok) return fail(access.reason, "delete", asOrg);
     const { session } = access;
+
+    // Verify the target attachment is actually a comment before deleting at
+    // "member" level so non-editors cannot delete project updates via deleteComment.
+    const repository = await readRepositoryFor(session, repo);
+    const existing = await repository.getRecord("org.hypercerts.context.attachment", rkey);
+    const existingType =
+      existing && typeof existing.value.contentType === "string"
+        ? existing.value.contentType.trim().toLowerCase()
+        : null;
+    if (!existing || existingType !== COMMENT_CONTENT_TYPE) {
+      return fail("invalid", "delete", asOrg);
+    }
 
     await deleteAttachment(
       await sdkContext(session),
