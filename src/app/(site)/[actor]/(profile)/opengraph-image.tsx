@@ -1,5 +1,6 @@
 import { cacheLife } from "next/cache";
-import { nameOf, profileFacts } from "@/lib/format";
+import { resizedImageUrl } from "@/lib/blob-image";
+import { nameOf } from "@/lib/format";
 import { getActor } from "@/lib/hypercerts/queries";
 import { missingData } from "@/lib/hypercerts/queries/client";
 import { fetchOgImageDataUrl } from "@/lib/og/assets";
@@ -23,12 +24,12 @@ async function cardPng(segment: string): Promise<Uint8Array | null> {
 
   const [avatarDataUrl, bannerDataUrl] = await Promise.all([
     fetchOgImageDataUrl(actor.avatarFullUrl ?? actor.avatarUrl),
-    fetchOgImageDataUrl(actor.bannerUrl),
+    // The banner size crops to 3:1; the card size keeps the picture whole.
+    fetchOgImageDataUrl(resizedImageUrl(actor.bannerUrl, "card")),
   ]);
 
   const name = nameOf(actor);
   const handle = actor.handle ? `@${actor.handle}` : null;
-  const bio = actor.profile.description || actor.longDescription;
 
   cacheLife("public");
   return pngBytes(
@@ -37,11 +38,9 @@ async function cardPng(segment: string): Promise<Uint8Array | null> {
       accent: "mineral",
       title: name,
       subtitle: handle && name !== handle ? handle : null,
-      description: bio,
       bannerDataUrl,
       avatarDataUrl,
-      avatarShape: "circle",
-      footerMeta: profileFacts(actor),
+      avatarShape: actor.isOrganization ? "square" : "circle",
     }),
   );
 }

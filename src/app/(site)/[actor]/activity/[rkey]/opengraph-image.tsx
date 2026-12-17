@@ -1,4 +1,5 @@
 import { cacheLife } from "next/cache";
+import { Activity } from "@/components/icons";
 import { nameOf } from "@/lib/format";
 import { missingData } from "@/lib/hypercerts/queries/client";
 import { fetchOgImageDataUrl } from "@/lib/og/assets";
@@ -20,10 +21,11 @@ async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> 
   }
   const { activity } = found;
 
-  const [coverDataUrl, authorAvatarDataUrl, author] = await Promise.all([
+  const [author, imageDataUrl, authorAvatarDataUrl] = await Promise.all([
+    // The record comes without its author's handle, which names an author who has no name.
+    withAuthorHandle(activity.author),
     fetchOgImageDataUrl(activity.imageUrl),
     fetchOgImageDataUrl(activity.author.avatarUrl),
-    withAuthorHandle(activity.author),
   ]);
 
   cacheLife("public");
@@ -31,15 +33,16 @@ async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> 
     renderEntityCard({
       kind: "ACTIVITY",
       accent: "pine",
-      eyebrowMeta: activity.scope ?? activity.period,
       title: activity.title,
-      subtitle: activity.scope && activity.period ? activity.period : null,
-      description: activity.summary,
-      coverDataUrl,
+      subtitle: activity.period,
+      // Whole, at the ratio the activity's page shows it.
+      bannerDataUrl: imageDataUrl,
+      bannerAspect: 21 / 9,
+      kindIcon: Activity,
       footerActor: {
-        prefix: "By",
         name: nameOf(author),
         avatarDataUrl: authorAvatarDataUrl,
+        isOrganization: activity.author.isOrganization,
       },
     }),
   );
