@@ -3,12 +3,13 @@
 // Server Actions for Bluesky sync: comparing and syncing follows between
 // Certified (`app.certified.graph.follow`) and Bluesky (`app.bsky.graph.follow`).
 
-import { Client, currentDatetimeString, type l, XrpcResponseError } from "@atproto/lex";
+import { Client, currentDatetimeString, l, XrpcResponseError } from "@atproto/lex";
 import { followAccount } from "@hypercerts-org/sdk/social";
 import { updateTag } from "next/cache";
 import { trackServerEvent } from "@/lib/analytics";
 import { getOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
 import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
+import { parseInput, did as validDid } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { actorCards } from "@/lib/hypercerts/queries/actors";
 import { type ReadRepository, readRepositoryFor } from "@/lib/hypercerts/repo-reads";
@@ -27,6 +28,8 @@ const FOLLOW_SCAN_LIMIT_PER_WINDOW = 30;
 const FOLLOW_SCAN_WINDOW_SECONDS = 5 * 60;
 const MAX_SYNC_BATCH = 25;
 const SESSION_ENDED = "Your session has ended. Sign in again.";
+/** A list of accounts to sync: entries that aren't DIDs are skipped, not refused. */
+const SUBJECT_LIST = l.array(l.unknown());
 
 function extractSubjectDid(value: Record<string, unknown>): string | null {
   const subject = value.subject;
@@ -92,9 +95,8 @@ async function listFollowSubjects(
 export async function compareSocialGraph(
   repoDid: string,
 ): Promise<({ ok: true } & SocialGraphComparison) | ActionFailure> {
-  if (typeof repoDid !== "string" || !isDid(repoDid)) {
-    return { ok: false, message: "Invalid account." };
-  }
+  const repoAccount = parseInput(validDid, repoDid);
+  if (!repoAccount) return { ok: false, message: "Invalid account." };
   try {
     const access = await authorizeWrite(repoDid, "member");
     if (!access.ok) {
@@ -112,7 +114,7 @@ export async function compareSocialGraph(
       };
     }
 
-    const repo = await readRepositoryFor(session, repoDid as l.DidString);
+    const repo = await readRepositoryFor(session, repoAccount);
     const signal = AbortSignal.timeout(FOLLOW_SCAN_TIMEOUT_MS);
     const [certified, bluesky] = await Promise.all([
       listFollowSubjects(repo, "app.certified.graph.follow", signal),
@@ -175,7 +177,7 @@ export async function importBlueskyFollows(
   subjectDids: string[],
   options?: { skipRevalidate?: boolean },
 ): Promise<SocialGraphSyncBatchResult | ActionFailure> {
-  if (typeof repoDid !== "string" || !isDid(repoDid) || !Array.isArray(subjectDids)) {
+  if (!parseInput(validDid, repoDid) || !parseInput(SUBJECT_LIST, subjectDids)) {
     return { ok: false, message: "Invalid sync request." };
   }
   const uniqueDids = [...new Set(subjectDids)]
@@ -249,7 +251,7 @@ export async function revalidateBlueskySync(
   repoDid: string,
   importedDids: string[],
 ): Promise<void> {
-  if (typeof repoDid !== "string" || !isDid(repoDid) || !Array.isArray(importedDids)) return;
+  if (!parseInput(validDid, repoDid) || !parseInput(SUBJECT_LIST, importedDids)) return;
   const access = await authorizeWrite(repoDid, "member");
   if (!access.ok) return;
   updateTag(tags.follows(repoDid));
@@ -273,7 +275,7 @@ export async function revalidateBlueskySync(
 export async function exportCertifiedFollowsToBluesky(
   subjectDids: string[],
 ): Promise<SocialGraphSyncBatchResult | ActionFailure> {
-  if (!Array.isArray(subjectDids)) {
+  if (!parseInput(SUBJECT_LIST, subjectDids)) {
     return { ok: false, message: "Invalid sync request." };
   }
   try {

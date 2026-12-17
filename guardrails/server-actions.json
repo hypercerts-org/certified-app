@@ -23,10 +23,6 @@
     "src/lib/settings/account-actions.ts#readGroupAccountEmail",
     "src/lib/settings/account-actions.ts#requestEmailConfirmation",
     "src/lib/settings/account-actions.ts#requestEmailUpdate",
-    "src/lib/settings/bluesky-sync-actions.ts#compareSocialGraph",
-    "src/lib/settings/bluesky-sync-actions.ts#exportCertifiedFollowsToBluesky",
-    "src/lib/settings/bluesky-sync-actions.ts#importBlueskyFollows",
-    "src/lib/settings/bluesky-sync-actions.ts#revalidateBlueskySync",
     "src/lib/settings/group-import-action.ts#promotePersonalAccountToGroup"
   ],
   "updatesWithWriteTo": {
