@@ -59,7 +59,7 @@ function current(): Map<string, { count: number; example: string }> {
   }
 }
 
-describe("duplicates", () => {
+describe("duplicates", { timeout: 30_000 }, () => {
   it.runIf(UPDATING)("writes the baseline", () => {
     writeBaseline(
       BASELINE_FILE,

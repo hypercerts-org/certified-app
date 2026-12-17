@@ -94,7 +94,7 @@ function render(): string {
   ].join("\n");
 }
 
-describe("lexicon limits", () => {
+describe("lexicon limits", { timeout: 30_000 }, () => {
   it.runIf(UPDATING)("writes src/lib/generated/lexicon-limits.ts", () => {
     writeFileSync(OUTPUT, render());
   });

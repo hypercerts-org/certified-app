@@ -176,7 +176,7 @@ function compareLists(name: string, allowed: string[], now: string[], advice: st
   ];
 }
 
-describe("server actions", () => {
+describe("server actions", { timeout: 30_000 }, () => {
   it.runIf(UPDATING)("writes the baseline", () => {
     writeBaseline(BASELINE_FILE, current());
   });

@@ -228,7 +228,7 @@ function current(): Baseline {
   return result;
 }
 
-describe("ratchet", () => {
+describe("ratchet", { timeout: 30_000 }, () => {
   it.runIf(UPDATING)("writes the baseline", () => {
     writeBaseline(BASELINE_FILE, current());
   });

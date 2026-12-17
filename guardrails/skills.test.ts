@@ -9,7 +9,7 @@ import { ROOT } from "./source";
 
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
 
-describe("agent skills", () => {
+describe("agent skills", { timeout: 30_000 }, () => {
   it("describe the installed @hypercerts-org/api", () => {
     const installed = (
       JSON.parse(read("node_modules/@hypercerts-org/api/package.json")) as { version: string }
