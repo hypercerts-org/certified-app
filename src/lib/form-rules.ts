@@ -14,6 +14,26 @@ export function characters(text: string): number {
   return count;
 }
 
+/** Whether `text` has strictly more than `max` grapheme clusters (stops early). */
+function hasMoreGraphemes(text: string, max: number): boolean {
+  let count = 0;
+  for (const _ of segmenter.segment(text)) {
+    count++;
+    if (count > max) return true;
+  }
+  return false;
+}
+
+/** Whether `text` has strictly fewer than `min` grapheme clusters (stops early). */
+function hasFewerGraphemes(text: string, min: number): boolean {
+  let count = 0;
+  for (const _ of segmenter.segment(text)) {
+    count++;
+    if (count >= min) return false;
+  }
+  return true;
+}
+
 /** Lexicon string-field limits mirrored as plain numbers to keep @atproto/lex server-only. */
 export type StringFieldLimit = {
   readonly optional?: boolean;
@@ -25,31 +45,42 @@ export type StringFieldLimit = {
  * TanStack Form validator matching `lexiconValidator` for plain string fields
  * without bundling `@atproto/lex` into the client. Parity with `@hypercerts-org/lexicon`
  * is verified by unit tests in `activity-rules.test.ts`.
+ *
+ * Byte limits are checked before grapheme segmentation so oversized inputs are
+ * rejected in O(1) without running `Intl.Segmenter` over megabytes of text.
  */
 export function stringFieldValidator(limit: StringFieldLimit) {
   return ({ value }: { value: unknown }): string | undefined => {
     if (value === "" && limit.optional) return undefined;
     if (typeof value !== "string") return "This is required.";
-    if (limit.maxGraphemes !== undefined && characters(value) > limit.maxGraphemes) {
-      return `Use at most ${limit.maxGraphemes} ${limit.maxGraphemes === 1 ? "character" : "characters"}.`;
+    if (limit.maxLength !== undefined) {
+      // Every UTF-16 code unit encodes to at least 1 UTF-8 byte (surrogate
+      // pairs encode to 4 bytes for 2 code units), so length > maxLength
+      // guarantees the UTF-8 byte limit is exceeded without encoding.
+      if (value.length > limit.maxLength || encoder.encode(value).length > limit.maxLength) {
+        return "This is too long.";
+      }
     }
-    if (limit.maxLength !== undefined && encoder.encode(value).length > limit.maxLength) {
-      return "This is too long.";
+    if (limit.maxGraphemes !== undefined && hasMoreGraphemes(value, limit.maxGraphemes)) {
+      return `Use at most ${limit.maxGraphemes} ${limit.maxGraphemes === 1 ? "character" : "characters"}.`;
     }
     return undefined;
   };
 }
 
 /**
- * What is wrong with a title: too short (the product floor), or what its
- * lexicon check (`check`) says. Undefined when it is fine.
+ * What is wrong with a title: what its lexicon check (`check`) says, or too
+ * short (the product floor). Checks the upper bound first so oversized input
+ * never runs grapheme segmentation. Undefined when it is fine.
  */
 export function titleProblem(
   title: string,
   check: (input: { value: unknown }) => string | undefined,
 ): string | undefined {
   const trimmed = title.trim();
-  return characters(trimmed) < TITLE_MIN
+  const checked = check({ value: trimmed });
+  if (checked) return checked;
+  return hasFewerGraphemes(trimmed, TITLE_MIN)
     ? `Use at least ${TITLE_MIN} characters.`
-    : check({ value: trimmed });
+    : undefined;
 }
