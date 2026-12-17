@@ -253,15 +253,30 @@ describe("awardBadgeToSubjects", () => {
     expect(mocks.awardBadge).not.toHaveBeenCalled();
   });
 
-  it("rejects an empty or oversized batch", async () => {
+  it("rejects an empty or oversized batch (>200) and accepts batches up to 200", async () => {
     expect(
       await awardBadgeToSubjects(USER, { definitionUri: DEF_URI, subjects: [" "] }),
     ).toMatchObject({ ok: false, message: "Add at least one recipient." });
-    const many = Array.from({ length: 51 }, (_, i) => `user${i}`);
+    const many = Array.from({ length: 201 }, (_, i) => `user${i}`);
     expect(
       await awardBadgeToSubjects(USER, { definitionUri: DEF_URI, subjects: many }),
-    ).toMatchObject({ ok: false, reason: "invalid" });
+    ).toMatchObject({
+      ok: false,
+      reason: "invalid",
+      message: "You can award up to 200 recipients at once.",
+    });
     expect(mocks.awardBadge).not.toHaveBeenCalled();
+
+    const allowedBatch = Array.from({ length: 51 }, (_, i) => `user${i}`);
+    mocks.resolveAwardSubject.mockImplementation(async (raw: string) => ({
+      did: `did:plc:${raw.padEnd(24, "a")}`,
+    }));
+    const ok = await awardBadgeToSubjects(USER, {
+      definitionUri: DEF_URI,
+      subjects: allowedBatch,
+    });
+    expect(ok).toMatchObject({ ok: true, count: 51 });
+    expect(mocks.awardBadge).toHaveBeenCalledTimes(51);
   });
 
   it("rejects non-http(s) links and reports 403 as forbidden", async () => {
