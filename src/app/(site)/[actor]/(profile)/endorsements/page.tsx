@@ -1,12 +1,19 @@
 import type { Metadata, ResolvingMetadata } from "next";
 import { ProfileEndorsementsView } from "@/components/profile-list-tabs";
+import { hasAwardsTo } from "@/lib/hypercerts/queries";
 import { profileTabMetadata } from "@/lib/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/endorsements">,
   parent: ResolvingMetadata,
 ): Promise<Metadata> {
-  return profileTabMetadata(params, parent, "Endorsements", "/endorsements");
+  return profileTabMetadata(
+    params,
+    parent,
+    "Endorsements",
+    "/endorsements",
+    async (did) => !(await hasAwardsTo(did, "endorsements")),
+  );
 }
 
 /** Endorsements the account received (badge awards of type "endorsement"). */

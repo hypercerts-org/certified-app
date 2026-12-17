@@ -13,6 +13,7 @@ import {
   projectFrom,
 } from "@/components/project-page";
 import { nameOf } from "@/lib/format";
+import { indexableRecord } from "@/lib/profile-route";
 import { actorSegment } from "@/lib/routes";
 import { pageMetadata, trimMetaDescription } from "@/lib/seo";
 
@@ -48,6 +49,7 @@ export async function generateMetadata({
     path: `/${actorSegment(slug)}/project/${project.rkey}`,
     type: "website",
     routeOgImage: true,
+    noIndex: !(await indexableRecord(project.author.did)),
   });
 }
 

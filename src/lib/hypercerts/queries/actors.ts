@@ -2,7 +2,7 @@
 import "server-only";
 
 import { l } from "@atproto/lex";
-import { app } from "@hypercerts-org/api";
+import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { getDid } from "@/lib/identity";
 import { isDid as isDidParam } from "@/lib/validate";
@@ -101,6 +101,48 @@ export async function getActor(actor: string): Promise<ActorDetail | null> {
   // pages opened by handle too.
   cacheTag(tags.actor(did));
   return (await fetchActor(did)).detail;
+}
+
+/**
+ * Whether account `did` published any record a profile shows besides its
+ * profile, organization and location (which `getActor` carries): a project or
+ * a list, an activity, a badge it defined or awarded (endorsements are
+ * awards), or a funding receipt it recorded. Follows and likes don't count:
+ * they put nothing of the account's own on its page. One call per kind, a
+ * record each, in parallel. Throws when the API fails, so an outage is never
+ * cached as "nothing".
+ */
+export async function hasPublishedRecords(did: string): Promise<boolean> {
+  "use cache";
+  publicData(tags.actor(did));
+  for (const tag of [
+    tags.projects,
+    tags.activities,
+    tags.badges,
+    tags.endorsements,
+    tags.funding,
+  ]) {
+    cacheTag(tag(did));
+  }
+  const one = { authors: [did as Did], limit: 1 };
+  const found = await Promise.all([
+    api
+      .call(org.hypercerts.collection.listCollections, one, read())
+      .then((page) => page.collections.length > 0),
+    api
+      .call(org.hypercerts.claim.listActivities, one, read())
+      .then((page) => page.activities.length > 0),
+    api
+      .call(app.certified.badge.listBadgeDefinitions, one, read())
+      .then((page) => page.badgeDefinitions.length > 0),
+    api
+      .call(app.certified.badge.listBadgeAwards, one, read())
+      .then((page) => page.badgeAwards.length > 0),
+    api
+      .call(org.hypercerts.funding.listReceipts, one, read())
+      .then((page) => page.receipts.length > 0),
+  ]);
+  return found.includes(true);
 }
 
 /**

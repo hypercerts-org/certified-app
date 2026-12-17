@@ -1,13 +1,22 @@
 import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
 import { ProfileBadges, ProfileBadgesSkeleton } from "@/components/badges";
+import { hasAwardsTo } from "@/lib/hypercerts/queries";
 import { profileTabMetadata } from "@/lib/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/badges">,
   parent: ResolvingMetadata,
 ): Promise<Metadata> {
-  return profileTabMetadata(params, parent, "Badges", "/badges");
+  // One award of any kind is asked for, so an account holding only
+  // endorsements (shown on Endorsements, not here) keeps this tab indexed.
+  return profileTabMetadata(
+    params,
+    parent,
+    "Badges",
+    "/badges",
+    async (did) => !(await hasAwardsTo(did)),
+  );
 }
 
 /** The badges the account received (accepted and awaiting response). */

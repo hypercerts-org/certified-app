@@ -111,7 +111,7 @@ export function BadgeAwardReactions({ awards }: { awards: AwardedBadge[] }) {
                     <a
                       href={award.url}
                       target="_blank"
-                      rel="noopener noreferrer"
+                      rel="ugc nofollow noopener noreferrer"
                       className="badge-link"
                     >
                       {award.url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/+$/, "")}

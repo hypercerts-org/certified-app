@@ -156,14 +156,17 @@ export async function hasRecordFunding(uri: string): Promise<boolean> {
   return receipts.length > 0;
 }
 
-/** Whether account `did` has received any funding receipts (1 call, for the profile rail). */
-export async function hasReceivedFunding(did: string): Promise<boolean> {
+/**
+ * Whether an account received (`to`) or gave (`from`) any funding receipts
+ * (1 call, for the profile rail and the Funding and Projects tabs).
+ */
+export async function hasFunding(filter: { to: string } | { from: string }): Promise<boolean> {
   "use cache";
-  publicData(tags.funding(did));
+  publicData(tags.funding("to" in filter ? filter.to : filter.from));
 
   const { receipts } = await api.call(
     org.hypercerts.funding.listReceipts,
-    { to: [did], limit: 1 },
+    { ...receiptParams(filter), limit: 1 },
     read(),
   );
   return receipts.length > 0;

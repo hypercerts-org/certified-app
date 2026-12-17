@@ -6,7 +6,8 @@ export function generateMetadata(
   { params }: PageProps<"/[actor]/followers">,
   parent: ResolvingMetadata,
 ): Promise<Metadata> {
-  return profileTabMetadata(params, parent, "Followers", "/followers");
+  // A list of other accounts: nothing of this account's own to index.
+  return profileTabMetadata(params, parent, "Followers", "/followers", "never-index");
 }
 
 /** Who follows the account. */

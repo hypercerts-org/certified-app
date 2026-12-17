@@ -44,18 +44,42 @@ async function didDocument(did: string) {
   return resolver.getDocumentFromDid(did as AtprotoDid, { noCache: true });
 }
 
-async function resolveHandle(did: string): Promise<string | null> {
-  "use cache: remote";
-  cacheLife("hours");
-  cacheTag(tags.identity(did));
-  // The handle the document claims, only if that handle points back to the
-  // DID (as the resolver's own resolveFromDid checks it).
-  const handle = extractNormalizedHandle(await didDocument(did));
+/**
+ * The handle a DID document claims, only if that handle points back to the
+ * DID (as the resolver's own resolveFromDid checks it).
+ */
+async function verifiedHandle(
+  did: string,
+  document: Awaited<ReturnType<typeof didDocument>>,
+): Promise<string | null> {
+  const handle = extractNormalizedHandle(document);
   if (!handle) return null;
   // A domain that answers with another DID, or none, isn't the account's.
   // One that can't be reached says nothing: thrown, so it isn't cached.
   const pointsTo = await handleResolver.resolve(handle, { noCache: true });
   return pointsTo === did ? handle : null;
+}
+
+async function resolveHandle(did: string): Promise<string | null> {
+  "use cache: remote";
+  cacheLife("hours");
+  cacheTag(tags.identity(did));
+  return verifiedHandle(did, await didDocument(did));
+}
+
+/**
+ * The same, cached without the account's tag: for the sitemap, which looks up
+ * hundreds of handles, and whose own cache entry would otherwise carry every
+ * one of their tags (Vercel keeps 128 per entry). A changed handle reaches
+ * the sitemap within hours.
+ */
+async function resolveHandleUntagged(did: string): Promise<string | null> {
+  "use cache: remote";
+  cacheLife("hours");
+  return verifiedHandle(
+    did,
+    await resolver.getDocumentFromDid(did as AtprotoDid, { noCache: true }),
+  );
 }
 
 async function resolveDidOf(handle: string): Promise<string | null> {
@@ -108,10 +132,14 @@ const HANDLE_TIMEOUT_MS = 2_000;
  * cached.
  */
 export async function checkHandle(did: string): Promise<string | null> {
+  return inTime(resolveHandle(did));
+}
+
+async function inTime<T>(lookup: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
-      resolveHandle(did),
+      lookup,
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error("Handle check timed out")), HANDLE_TIMEOUT_MS);
       }),
@@ -124,6 +152,11 @@ export async function checkHandle(did: string): Promise<string | null> {
 /** The same, null also when it can't tell: for showing and linking (a DID works too). */
 export async function getHandle(did: string): Promise<string | null> {
   return checkHandle(did).catch(() => null);
+}
+
+/** getHandle for the sitemap (resolveHandleUntagged). */
+export async function getSitemapHandle(did: string): Promise<string | null> {
+  return inTime(resolveHandleUntagged(did)).catch(() => null);
 }
 
 /**

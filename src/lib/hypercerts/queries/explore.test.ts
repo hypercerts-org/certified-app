@@ -82,3 +82,72 @@ it("does not retry individual words when the phrase has no matches", async () =>
   ]);
   for (const url of requests) expect(url.search).toContain("search=good%20market");
 });
+
+it("leaves test accounts and their projects out", async () => {
+  const tester = "did:plc:mybak52h5b2aobvn6vvgvzep"; // in lib/test-accounts
+  const dids = [tester, "did:plc:real"];
+  vi.stubGlobal("fetch", async (url: URL) => {
+    if (url.pathname.endsWith(".listCollections"))
+      return Response.json({
+        collections: dids.map((did) => ({
+          did,
+          uri: `at://${did}/org.hypercerts.collection/project`,
+          author: { did },
+          record: { title: did, createdAt: "2026-12-01T00:00:00Z" },
+        })),
+      });
+    if (url.pathname.endsWith(".listProfiles"))
+      return Response.json({
+        profiles: dids.map((did) => ({ did, record: { displayName: did } })),
+      });
+    if (url.pathname.endsWith(".getOrganizations")) return Response.json({ organizations: [] });
+    if (url.pathname.endsWith(".getActor"))
+      return Response.json({ actor: { did: tester, profile: { record: {} } } });
+    throw new Error(`Unexpected request: ${url}`);
+  });
+
+  const options = { sort: "newest", limit: 6 } as const;
+  const projects = await exploreProjects(options);
+  expect(projects.items.map((item) => item.author.did)).toEqual(["did:plc:real"]);
+  const accounts = await exploreAccounts({ ...options, type: "all" });
+  expect(accounts.items.map((item) => item.did)).toEqual(["did:plc:real"]);
+  const byDid = await exploreAccounts({ ...options, type: "all", query: tester });
+  expect(byDid.items).toEqual([]);
+  // The account pickers aren't a public listing: they still find them.
+  const picker = await exploreAccounts({ ...options, type: "all", withTestAccounts: true });
+  expect(picker.items.map((item) => item.did)).toEqual(dids);
+});
+
+it("reads on when test accounts leave a page short", async () => {
+  const tester = "did:plc:mybak52h5b2aobvn6vvgvzep"; // in lib/test-accounts
+  // Each read asks for the rows still missing, from where the last one ended.
+  const pages: Record<string, { dids: string[]; cursor?: string }> = {
+    "3": { dids: [tester, tester, "did:plc:a"], cursor: "a" },
+    "a,2": { dids: ["did:plc:b", tester], cursor: "b" },
+    "b,1": { dids: ["did:plc:c"], cursor: "c" },
+  };
+  vi.stubGlobal("fetch", async (url: URL) => {
+    const key = [url.searchParams.get("cursor"), url.searchParams.get("limit")]
+      .filter(Boolean)
+      .join(",");
+    const page = pages[key];
+    if (!page) throw new Error(`Unexpected read: ${key}`);
+    return Response.json({
+      collections: page.dids.map((did, i) => ({
+        did,
+        uri: `at://${did}/org.hypercerts.collection/${url.searchParams.get("cursor")}${i}`,
+        author: { did },
+        record: { title: did, createdAt: "2026-12-01T00:00:00Z" },
+      })),
+      cursor: page.cursor,
+    });
+  });
+
+  const result = await exploreProjects({ sort: "newest", limit: 3 });
+  expect(result.items.map((item) => item.author.did)).toEqual([
+    "did:plc:a",
+    "did:plc:b",
+    "did:plc:c",
+  ]);
+  expect(result.cursor).toBe("c");
+});

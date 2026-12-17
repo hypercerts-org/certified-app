@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { BadgePage, BadgePageSkeleton, badgeFrom } from "@/components/badge-page";
 import { JsonLd } from "@/components/json-ld";
 import { nameOf } from "@/lib/format";
+import { indexableRecord } from "@/lib/profile-route";
 import { actorSegment } from "@/lib/routes";
 import { badgeJsonLd, pageMetadata, trimMetaDescription } from "@/lib/seo";
 
@@ -28,6 +29,7 @@ export async function generateMetadata({
     description: trimMetaDescription(badge.description, `Badge issued by ${issuer} on Certified.`),
     path: `/${actorSegment(slug)}/badge/${badge.rkey}`,
     routeOgImage: true,
+    noIndex: !(await indexableRecord(badge.issuer.did)),
   });
 }
 

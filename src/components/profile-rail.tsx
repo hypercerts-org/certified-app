@@ -18,7 +18,7 @@ import {
   getIssuedBadgeCount,
   getListCount,
   getUnclaimedBadgeCount,
-  hasReceivedFunding,
+  hasFunding,
 } from "@/lib/hypercerts/queries";
 import type { ActorDetail } from "@/lib/hypercerts/views";
 
@@ -37,7 +37,7 @@ async function Figures({ did, base }: { did: string; base: string }) {
     getUnclaimedBadgeCount(did),
     getIssuedBadgeCount(did),
     getListCount(did),
-    hasReceivedFunding(did),
+    hasFunding({ to: did }),
   ]);
   const receivedBadgeCount = acceptedCount + awaitingCount;
   const stats: Stat[] = [];

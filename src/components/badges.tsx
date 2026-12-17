@@ -122,7 +122,12 @@ export function BadgeList<T extends BadgeCard>({
               </p>
             )}
             {badge.url && (
-              <a href={badge.url} target="_blank" rel="noopener noreferrer" className="badge-link">
+              <a
+                href={badge.url}
+                target="_blank"
+                rel="ugc nofollow noopener noreferrer"
+                className="badge-link"
+              >
                 {badge.url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/+$/, "")}
                 <ExternalLink size={14} aria-hidden />
                 <span className="visually-hidden"> (opens in a new tab)</span>

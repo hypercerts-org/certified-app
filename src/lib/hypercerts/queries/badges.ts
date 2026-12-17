@@ -103,6 +103,29 @@ export async function getUnclaimedBadgeCount(did: string): Promise<number> {
   return (await cachedBadgeCards(did, "unanswered")).cards.length;
 }
 
+/**
+ * Whether `did` holds any badge award or endorsement, accepted or awaiting its
+ * response: one row asked, for telling an empty tab from one with something
+ * in it (profile-route.ts). Endorsements only, with `endorsements`.
+ */
+export async function hasAwardsTo(did: string, only?: "endorsements"): Promise<boolean> {
+  "use cache";
+  publicData(tags.badges(did));
+  cacheTag(tags.endorsements(did));
+
+  const { badgeAwards } = await api.call(
+    app.certified.badge.listBadgeAwards,
+    {
+      subjects: [did],
+      responses: ["accepted", "unanswered"],
+      ...(only ? { badgeTypes: [ENDORSEMENT_BADGE_TYPE] } : {}),
+      limit: 1,
+    },
+    read(),
+  );
+  return badgeAwards.length > 0;
+}
+
 /** Count of rejected badges on `did`, without handle resolution. */
 export async function getRejectedBadgeCount(did: string): Promise<number> {
   return (await cachedBadgeCards(did, "rejected")).cards.length;

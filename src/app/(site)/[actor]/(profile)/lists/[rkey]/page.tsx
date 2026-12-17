@@ -7,7 +7,7 @@ import { ListItemList } from "@/components/list-item-list";
 import { ListItemsSkeleton } from "@/components/list-items";
 import { nameOf } from "@/lib/format";
 import { getListItems } from "@/lib/hypercerts/queries";
-import { profileActor } from "@/lib/profile-route";
+import { indexableAccount, profileActor } from "@/lib/profile-route";
 import { findList } from "@/lib/record-params";
 import { actorSegment } from "@/lib/routes";
 import { pageMetadata, trimMetaDescription } from "@/lib/seo";
@@ -28,6 +28,7 @@ export async function generateMetadata({
     ),
     path: `/${actorSegment(slug)}/lists/${encodeURIComponent(list.rkey)}`,
     routeOgImage: true,
+    noIndex: list.itemCount === 0 || !(await indexableAccount(actor)),
   });
 }
 

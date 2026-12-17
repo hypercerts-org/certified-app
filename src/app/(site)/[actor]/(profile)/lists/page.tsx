@@ -4,14 +4,20 @@ import { Suspense } from "react";
 import { Empty } from "@/components/empty";
 import { ListChecks } from "@/components/icons";
 import { ListGroups, ListGroupsSkeleton } from "@/components/profile-lists";
-import { listLists } from "@/lib/hypercerts/queries";
+import { getListCount, listLists } from "@/lib/hypercerts/queries";
 import { profileActor, profileTabMetadata } from "@/lib/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/lists">,
   parent: ResolvingMetadata,
 ): Promise<Metadata> {
-  return profileTabMetadata(params, parent, "Lists", "/lists");
+  return profileTabMetadata(
+    params,
+    parent,
+    "Lists",
+    "/lists",
+    async (did) => (await getListCount(did)).value === 0,
+  );
 }
 
 async function Content({ params }: Pick<PageProps<"/[actor]/lists">, "params">) {

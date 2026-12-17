@@ -11,6 +11,7 @@ import {
 import { ProfileRailSkeleton } from "@/components/profile-rail";
 import { nameOf } from "@/lib/format";
 import { rkeyOf } from "@/lib/hypercerts/views";
+import { indexableRecord } from "@/lib/profile-route";
 import { actorSegment } from "@/lib/routes";
 import { pageMetadata, trimMetaDescription } from "@/lib/seo";
 
@@ -46,6 +47,7 @@ export async function generateMetadata({
     path: `/${actorSegment(slug)}/activity/${rkeyOf(activity.uri)}`,
     type: "article",
     routeOgImage: true,
+    noIndex: !(await indexableRecord(activity.author.did)),
   });
 }
 
