@@ -25,5 +25,10 @@ it("gives a record's author its handle, and keeps the DID when it has none or th
     handle: "named.example",
   });
   expect(await withAuthorHandle(card("did:plc:nameless"))).toMatchObject({ handle: null });
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
   expect(await withAuthorHandle(card("did:plc:down"))).toMatchObject({ handle: null });
+  expect(logged).toHaveBeenCalledWith(
+    "[record] author handle failed",
+    expect.objectContaining({ did: "did:plc:down" }),
+  );
 });

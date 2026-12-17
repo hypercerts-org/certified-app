@@ -9,6 +9,7 @@ import {
   getProjectRecord,
 } from "@/lib/hypercerts/queries";
 import type { ActorCard } from "@/lib/hypercerts/views";
+import { softFail } from "@/lib/soft-fail";
 import { isRkey, safeDecode } from "@/lib/validate";
 
 // The record a route's address names, or null: shared by the record pages
@@ -60,7 +61,9 @@ export async function findBadge(segments: RecordSegments) {
  */
 export async function withAuthorHandle<T extends ActorCard>(card: T): Promise<T> {
   if (card.handle) return card;
-  const actor = await getActor(card.did).catch(() => null);
+  const actor = await getActor(card.did).catch(
+    softFail(null, "[record] author handle failed", { did: card.did }),
+  );
   return actor?.handle ? { ...card, handle: actor.handle } : card;
 }
 
