@@ -84,3 +84,28 @@ export function titleProblem(
     ? `Use at least ${TITLE_MIN} characters.`
     : undefined;
 }
+
+/**
+ * Messages for the fields at fault, by the form's field names. `add` keeps the
+ * first message for a field and ignores an undefined one.
+ */
+export function fieldProblems() {
+  const fields: Record<string, string> = {};
+  const add = (name: string, message: string | undefined) => {
+    if (message && !fields[name]) fields[name] = message;
+  };
+  return { fields, add };
+}
+
+/**
+ * Names a field for a form's summary of problems: by `labels`, else a row of a
+ * list (`links[0].url`) by `list.label` when its name starts with `list.prefix`,
+ * else as it is named.
+ */
+export function fieldLabels(
+  labels: Record<string, string>,
+  list?: { prefix: string; label: string },
+) {
+  return (name: string) =>
+    labels[name] ?? (list && name.startsWith(list.prefix) ? list.label : name);
+}

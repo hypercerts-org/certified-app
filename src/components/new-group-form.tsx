@@ -22,7 +22,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Plus, Trash } from "@/components/icons";
 import { useRecordForm } from "@/components/record-form";
-import { characters } from "@/lib/form-rules";
+import { characters, fieldLabels } from "@/lib/form-rules";
 import { type CreateGroupResult, createGroup } from "@/lib/hypercerts/group-actions";
 import { type ImageChoice, imageProblem } from "@/lib/image-choice";
 import { avatarLimits, bannerLimits } from "@/lib/project-rules";
@@ -94,8 +94,6 @@ const LABELS: Record<string, string> = {
   avatar: "Profile icon",
   website: "Website",
 };
-const labelOf = (name: string) =>
-  LABELS[name] ?? (name.startsWith("links") ? "Additional links" : name);
 
 /** The handle as it will be registered: no @, lower case. */
 
@@ -166,7 +164,7 @@ function OrganizationForm({
       // No address: the page stays to show the new account's details.
       return { ok: true };
     },
-    labelOf,
+    labelOf: fieldLabels(LABELS, { prefix: "links", label: "Additional links" }),
     lost: "We couldn't confirm whether the organization was created. Reload to check.",
   });
   const attempted = useStore(form.store, (state) => state.submissionAttempts > 0);

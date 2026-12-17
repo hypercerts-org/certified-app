@@ -12,7 +12,7 @@ import { useCallback, useState } from "react";
 import LeafletEditor from "@/components/leaflet/leaflet-editor-dynamic";
 import { LocationField } from "@/components/location-picker";
 import { KeptField, useRecordForm } from "@/components/record-form";
-import { TITLE_MIN, titleProblem } from "@/lib/form-rules";
+import { fieldLabels, TITLE_MIN, titleProblem } from "@/lib/form-rules";
 import {
   type ProjectDraft,
   publishProject,
@@ -53,7 +53,6 @@ const LABELS: Record<string, string> = {
   activities: "Activities",
   location: "Location",
 };
-const labelOf = (name: string) => LABELS[name] ?? name;
 
 /** An existing project to edit: its record, the version read, and its values. */
 export type ProjectEditing = {
@@ -100,7 +99,7 @@ export function ProjectForm({
       editing
         ? updateProject(repo, rkey, editing.cid, values, keptDescription)
         : publishProject(repo, values),
-    labelOf,
+    labelOf: fieldLabels(LABELS),
     lost: editing
       ? "We couldn't confirm whether your changes were saved. Reload the project before trying again."
       : "We couldn't confirm whether the project was published. Check your workspace before trying again.",

@@ -22,7 +22,7 @@ import {
 } from "@/lib/activity-rules";
 import { trackServerEvent } from "@/lib/analytics";
 import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
-import { titleProblem } from "@/lib/form-rules";
+import { fieldProblems, titleProblem } from "@/lib/form-rules";
 import { isText } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
@@ -107,15 +107,12 @@ const image = imageLimits;
 const { edit: EDIT_MESSAGES, delete: DELETE_MESSAGES } = recordMessages("activity");
 
 /** What is wrong with the draft, by field, before anything is written. */
-function problems(
+function activityProblems(
   repo: string,
   draft: ActivityDraft,
   kept?: { description?: boolean; workScope?: boolean },
 ): Record<string, string> {
-  const fields: Record<string, string> = {};
-  const add = (name: string, message: string | undefined) => {
-    if (message && !fields[name]) fields[name] = message;
-  };
+  const { fields, add } = fieldProblems();
   add("title", titleProblem(draft.title, check.title));
   const summary = draft.shortDescription.trim();
   add(
@@ -150,7 +147,7 @@ function problems(
   return fields;
 }
 
-function wellFormed(draft: unknown): draft is ActivityDraft {
+function isActivityDraft(draft: unknown): draft is ActivityDraft {
   const d = draft as ActivityDraft | null;
   return (
     !!d &&
@@ -200,14 +197,14 @@ export async function updateActivity(
     !isRkey(rkey) ||
     !isText(expectedCid) ||
     !expectedCid ||
-    !wellFormed(draft) ||
+    !isActivityDraft(draft) ||
     !kept ||
     typeof kept.description !== "boolean" ||
     typeof kept.workScope !== "boolean"
   ) {
     return { ok: false, message: EDIT_MESSAGES.invalid };
   }
-  const fields = problems(repo, draft, kept);
+  const fields = activityProblems(repo, draft, kept);
   if (Object.keys(fields).length > 0) {
     return { ok: false, message: EDIT_MESSAGES.invalid, fields };
   }

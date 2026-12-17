@@ -15,7 +15,7 @@ import {
 } from "@hypercerts-org/sdk/project";
 import { trackServerEvent } from "@/lib/analytics";
 import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
-import { titleProblem } from "@/lib/form-rules";
+import { fieldProblems, titleProblem } from "@/lib/form-rules";
 import { isText } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
@@ -104,7 +104,7 @@ async function withinProjectSaveLimit(callerDid: string): Promise<boolean> {
   }
 }
 
-function wellFormed(draft: unknown): draft is ProjectDraft {
+function isProjectDraft(draft: unknown): draft is ProjectDraft {
   const d = draft as ProjectDraft | null;
   const validDescription =
     d !== null && (isText(d.description) || asLinearDocument(d.description) !== null);
@@ -122,15 +122,12 @@ function wellFormed(draft: unknown): draft is ProjectDraft {
 }
 
 /** What is wrong with the draft, by field, before anything is written. */
-function problems(
+function projectProblems(
   repo: string,
   draft: ProjectDraft,
   options?: { editing?: boolean; keptDescription?: boolean },
 ): Record<string, string> {
-  const fields: Record<string, string> = {};
-  const add = (name: string, message: string | undefined) => {
-    if (message && !fields[name]) fields[name] = message;
-  };
+  const { fields, add } = fieldProblems();
   add("title", titleProblem(draft.title, checkProjectField.title));
   add(
     "shortDescription",
@@ -168,8 +165,8 @@ export async function publishProject(
   repo: string,
   draft: ProjectDraft,
 ): Promise<PublishProjectResult> {
-  if (!isText(repo) || !isDid(repo) || !wellFormed(draft)) return fail("invalid");
-  const fields = problems(repo, draft);
+  if (!isText(repo) || !isDid(repo) || !isProjectDraft(draft)) return fail("invalid");
+  const fields = projectProblems(repo, draft);
   if (Object.keys(fields).length > 0) return fail("invalid", fields);
 
   try {
@@ -253,12 +250,12 @@ export async function updateProject(
     !isRkey(rkey) ||
     !isText(expectedCid) ||
     !expectedCid ||
-    !wellFormed(draft) ||
+    !isProjectDraft(draft) ||
     typeof keptDescription !== "boolean"
   ) {
     return { ok: false, message: EDIT_MESSAGES.invalid };
   }
-  const fields = problems(repo, draft, { editing: true, keptDescription });
+  const fields = projectProblems(repo, draft, { editing: true, keptDescription });
   if (Object.keys(fields).length > 0) {
     return { ok: false, message: EDIT_MESSAGES.invalid, fields };
   }
