@@ -1,1 +1,15 @@
-* @holkeb
+* @holkexyz
+
+# The rules every change is checked against: lint and type settings, agent
+# instructions, CI and the tests that guard the codebase's structure.
+# Kristofer is asked to review changes to them. Not enforced: code-owner
+# review is not required on main.
+/biome.json @holkexyz @kristoferlund
+/tsconfig.json @holkexyz @kristoferlund
+/AGENTS.md @holkexyz @kristoferlund
+/.agents/ @holkexyz @kristoferlund
+/.github/ @holkexyz @kristoferlund
+/guardrails/ @holkexyz @kristoferlund
+/knip.json @holkexyz @kristoferlund
+/src/app/design-tokens.test.ts @holkexyz @kristoferlund
+/src/lib/activity-rules.test.ts @holkexyz @kristoferlund
