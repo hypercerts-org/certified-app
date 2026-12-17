@@ -494,11 +494,12 @@ describe("bluesky sync actions", () => {
     expect(tinyCalls).toBe(200);
     expect(seenSignals[0]).toBeInstanceOf(AbortSignal);
 
-    // Rate-limited callers are rejected before touching their PDS.
+    // Rate-limited callers (30 per caller + repoDid per 5 min) are rejected before touching PDS.
     mocks.readRepositoryFor.mockClear();
-    mocks.countInWindow.mockResolvedValueOnce(11);
+    mocks.countInWindow.mockResolvedValueOnce(31);
     const limited = await compareSocialGraph(alice);
     expect(limited).toMatchObject({ ok: false, message: expect.stringMatching(/too many/i) });
+    expect(mocks.countInWindow).toHaveBeenLastCalledWith(`bsky-sync:${alice}:${alice}`, 300);
     expect(mocks.readRepositoryFor).not.toHaveBeenCalled();
   });
 

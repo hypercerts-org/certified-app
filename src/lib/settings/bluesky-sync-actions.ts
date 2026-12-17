@@ -23,7 +23,7 @@ import type { ActionFailure, SocialGraphComparison, SocialGraphSyncBatchResult }
 const MAX_FOLLOW_SCAN = 10_000;
 const MAX_FOLLOW_PAGES = MAX_FOLLOW_SCAN / 100;
 const FOLLOW_SCAN_TIMEOUT_MS = 30_000;
-const FOLLOW_SCAN_LIMIT_PER_WINDOW = 10;
+const FOLLOW_SCAN_LIMIT_PER_WINDOW = 30;
 const FOLLOW_SCAN_WINDOW_SECONDS = 5 * 60;
 const MAX_SYNC_BATCH = 25;
 const SESSION_ENDED = "Your session has ended. Sign in again.";
@@ -38,10 +38,10 @@ function extractSubjectDid(value: Record<string, unknown>): string | null {
   return null;
 }
 
-async function allowSocialGraphScan(callerDid: string): Promise<boolean> {
+async function allowSocialGraphScan(callerDid: string, repoDid: string): Promise<boolean> {
   try {
     return (
-      (await countInWindow(`bsky-sync:${callerDid}`, FOLLOW_SCAN_WINDOW_SECONDS)) <=
+      (await countInWindow(`bsky-sync:${callerDid}:${repoDid}`, FOLLOW_SCAN_WINDOW_SECONDS)) <=
       FOLLOW_SCAN_LIMIT_PER_WINDOW
     );
   } catch (err) {
@@ -57,23 +57,32 @@ async function listFollowSubjects(
   collection: l.NsidString,
   signal: AbortSignal,
 ): Promise<{ subjects: Set<string>; truncated: boolean }> {
-  const { items, more: truncated } = await readPages(
-    async (cursor) => {
-      signal.throwIfAborted();
-      const page = await repo.listRecords(collection, { limit: 100, cursor, signal });
-      return {
-        items: page.records.map((record) => extractSubjectDid(record.value)),
+  const subjects = new Set<string>();
+  try {
+    const { more: truncated } = await readPages(
+      async (cursor) => {
+        signal.throwIfAborted();
+        const page = await repo.listRecords(collection, { limit: 100, cursor, signal });
+        const pageDids = page.records.map((record) => extractSubjectDid(record.value));
+        for (const did of pageDids) if (did) subjects.add(did);
         // Stop immediately on an empty page so a malicious PDS returning empty
         // pages with changing cursors cannot keep the loop running.
-        cursor: page.records.length > 0 ? page.cursor : undefined,
-      };
-    },
-    { pages: MAX_FOLLOW_PAGES, items: MAX_FOLLOW_SCAN },
-  );
-  return {
-    subjects: new Set(items.filter((did): did is string => did !== null)),
-    truncated,
-  };
+        return {
+          items: pageDids,
+          cursor: page.records.length > 0 ? page.cursor : undefined,
+        };
+      },
+      { pages: MAX_FOLLOW_PAGES, items: MAX_FOLLOW_SCAN },
+    );
+    return { subjects, truncated };
+  } catch (err) {
+    // If the overall scan deadline fired after reading some pages, return what
+    // we gathered so large accounts on slow PDSes still see a partial diff.
+    if (signal.aborted && subjects.size > 0) {
+      return { subjects, truncated: true };
+    }
+    throw err;
+  }
 }
 
 /**
@@ -96,7 +105,7 @@ export async function compareSocialGraph(
       return { ok: false, message };
     }
     const { session } = access;
-    if (!(await allowSocialGraphScan(session.did))) {
+    if (!(await allowSocialGraphScan(session.did, repoDid))) {
       return {
         ok: false,
         message: "Too many sync checks. Wait a few minutes and try again.",
