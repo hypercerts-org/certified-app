@@ -12,6 +12,7 @@ import {
   didOf,
   type FundingProvenance,
   isCountableFundingReceipt,
+  isOtherCurrencyReceipt,
   isTrustedFundingPlatform,
   isTrustedFundingReceipt,
   type Page,
@@ -52,13 +53,14 @@ export type ReceiptRow = Receipt & {
 };
 
 const MAX_CONFIRMATION_SENDERS = 50;
+const MAX_CONFIRMATION_PAGES = 20;
 
 async function fetchSenderConfirmations(
   filter: { to: string } | { for: string },
   recipientDid: string,
   recipientReceipts: readonly Receipt[],
-): Promise<Receipt[]> {
-  const senderDids = [
+): Promise<{ receipts: Receipt[]; capped: boolean }> {
+  const allSenderDids = [
     ...new Set(
       recipientReceipts.flatMap((receipt) =>
         receipt.recorderDid === recipientDid &&
@@ -70,26 +72,41 @@ async function fetchSenderConfirmations(
           : [],
       ),
     ),
-  ].slice(0, MAX_CONFIRMATION_SENDERS);
-  if (senderDids.length === 0) return [];
+  ];
+  if (allSenderDids.length === 0) return { receipts: [], capped: false };
 
+  const sendersCapped = allSenderDids.length > MAX_CONFIRMATION_SENDERS;
+  const senderDids = allSenderDids.slice(0, MAX_CONFIRMATION_SENDERS);
   const senderDidSet = new Set<string>(senderDids);
   const target = "to" in filter ? { to: [filter.to] } : { forUris: [filter.for as AtUri] };
-  const out = await api
-    .call(
-      org.hypercerts.funding.listReceipts,
-      { ...target, authors: senderDids, limit: 100 },
-      read(),
-    )
-    .catch(softFail({ receipts: [] }, "[funding] sender confirmation lookup failed"));
-  return out.receipts
-    .map(toReceipt)
-    .filter(
-      (receipt) =>
-        senderDidSet.has(receipt.recorderDid) &&
-        !isTrustedFundingPlatform(receipt.recorderDid) &&
-        receipt.recorderDid !== recipientDid,
+
+  try {
+    const { items, more } = await readPages(
+      async (cursor) => {
+        const out = await api.call(
+          org.hypercerts.funding.listReceipts,
+          { ...target, authors: senderDids, limit: 100, cursor },
+          read(),
+        );
+        return { items: out.receipts.map(toReceipt), cursor: out.cursor };
+      },
+      { pages: MAX_CONFIRMATION_PAGES },
     );
+    return {
+      receipts: items.filter(
+        (receipt) =>
+          senderDidSet.has(receipt.recorderDid) &&
+          !isTrustedFundingPlatform(receipt.recorderDid) &&
+          receipt.recorderDid !== recipientDid,
+      ),
+      capped: sendersCapped || more,
+    };
+  } catch (err) {
+    return softFail(
+      { receipts: [], capped: true },
+      "[funding] sender confirmation lookup failed",
+    )(err);
+  }
 }
 
 /**
@@ -132,14 +149,15 @@ export async function listReceiptsPage(
     .filter(({ receipt }) => isTrustedForFilter(receipt, filter));
 
   const recipientDid = "to" in filter ? filter.to : "for" in filter ? didOf(filter.for) : null;
-  const senderConfirmations =
+  const confirmationResult =
     recipientDid && ("to" in filter || "for" in filter)
       ? await fetchSenderConfirmations(
           filter,
           recipientDid,
           receipts.map((entry) => entry.receipt),
         )
-      : [];
+      : { receipts: [], capped: false };
+  const senderConfirmations = confirmationResult.receipts;
   const provenanceByUri = new Map<string, FundingProvenance>();
   if (recipientDid) {
     for (const entry of classifyFundingReceipts(
@@ -192,6 +210,8 @@ export type FundingSummary = {
   /** Verified headline totals by currency, largest first (platform + both-sides on received views). */
   totals: { currency: string; amount: string }[];
   gifts: number;
+  /** Verified gifts denominated in clean token tickers outside the known ISO/token list. */
+  otherCurrencyGifts: number;
   /** Distinct senders named (an account or a wallet) across verified gifts. */
   namedDonors: number;
   anonymousGifts: number;
@@ -200,7 +220,7 @@ export type FundingSummary = {
   recipientOnlyGifts: number;
   /** Known partner platform names represented in verified totals (e.g. ["Ma Earth", "GainForest"]). */
   recordedBy: string[];
-  /** Whether it stopped at FUNDING_PAGES with more to read. */
+  /** Whether receipt or sender-confirmation reads hit a page/sender ceiling or failed partially. */
   capped: boolean;
 };
 
@@ -230,11 +250,14 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
 
   let verified: Receipt[];
   let recipientOnly: Receipt[] = [];
+  let confirmationCapped = false;
   if ("to" in filter || "for" in filter) {
     const recipientDid = "to" in filter ? filter.to : didOf(filter.for);
-    const senderConfirmations = (
-      await fetchSenderConfirmations(filter, recipientDid, countable)
-    ).filter((receipt) => isCountableFundingReceipt(receipt));
+    const confirmation = await fetchSenderConfirmations(filter, recipientDid, countable);
+    confirmationCapped = confirmation.capped;
+    const senderConfirmations = confirmation.receipts.filter((receipt) =>
+      isCountableFundingReceipt(receipt),
+    );
     const classified = classifyFundingReceipts(
       [...countable, ...senderConfirmations],
       recipientDid,
@@ -269,12 +292,13 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
   return {
     totals: totalsByCurrency(verified),
     gifts: verified.length,
+    otherCurrencyGifts: verified.filter(isOtherCurrencyReceipt).length,
     namedDonors: donors.size,
     anonymousGifts: verified.filter((r) => r.from.kind === "anonymous").length,
     recipientOnlyTotals: totalsByCurrency(recipientOnly),
     recipientOnlyGifts: recipientOnly.length,
     recordedBy,
-    capped,
+    capped: capped || confirmationCapped,
   };
 }
 

@@ -56,6 +56,16 @@ async function FundingStats({
               label={`${label} in ${total.currency}`}
             />
           ))}
+          {summary.otherCurrencyGifts > 0 && (
+            <Stat
+              value={count(summary.otherCurrencyGifts)}
+              label={
+                summary.otherCurrencyGifts === 1 && !summary.capped
+                  ? "In other token"
+                  : "In other tokens"
+              }
+            />
+          )}
           <Stat
             value={count(summary.gifts)}
             label={summary.gifts === 1 && !summary.capped ? "Contribution" : "Contributions"}
