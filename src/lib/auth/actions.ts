@@ -6,7 +6,7 @@ import { forgetMemberships } from "@/lib/cgs";
 import { tags } from "@/lib/hypercerts/cache";
 import { logError } from "@/lib/log";
 import { returnPath } from "@/lib/validate";
-import { endAppSession, readAppSession } from "./session";
+import { endAppSession } from "./session";
 
 /**
  * Signs this browser out and goes to `next` (a path on this site, default
@@ -16,8 +16,7 @@ import { endAppSession, readAppSession } from "./session";
  */
 export async function signOut(form?: FormData): Promise<void> {
   try {
-    const session = await readAppSession();
-    await endAppSession({ revokeIfLast: true });
+    const session = await endAppSession({ revokeIfLast: true });
     if (session) await forgetMemberships(session.did);
   } catch (err) {
     // The cookie is already cleared; a Valkey failure leaves at most an orphaned

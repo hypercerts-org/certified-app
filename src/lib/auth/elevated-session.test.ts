@@ -9,8 +9,9 @@ import {
 } from "./elevated-session";
 
 const valkey = vi.hoisted(() => ({
-  kv: new Map<string, unknown>(),
+  kv: new Map<string, string>(),
   sets: new Map<string, Set<string>>(),
+  expiries: new Map<string, number>(),
   counters: new Map<string, number>(),
   down: false,
 }));
@@ -24,15 +25,16 @@ vi.mock("@/lib/auth/stores", () => ({
   jsonStore: (prefix: string) => ({
     get: async (key: string) => {
       if (valkey.down) throw new Error("Valkey down");
-      return valkey.kv.get(prefix + key);
+      const raw = valkey.kv.get(`certified:${prefix}${key}`);
+      return raw ? JSON.parse(raw) : undefined;
     },
     set: async (key: string, value: unknown) => {
       if (valkey.down) throw new Error("Valkey down");
-      valkey.kv.set(prefix + key, value);
+      valkey.kv.set(`certified:${prefix}${key}`, JSON.stringify(value));
     },
     del: async (key: string) => {
       if (valkey.down) throw new Error("Valkey down");
-      valkey.kv.delete(prefix + key);
+      valkey.kv.delete(`certified:${prefix}${key}`);
     },
   }),
 }));
@@ -54,10 +56,17 @@ vi.mock("@/lib/auth/valkey", () => ({
       },
       del: async (key: string) => {
         valkey.sets.delete(key);
+        valkey.kv.delete(key);
       },
       multi: () => {
         const ops: (() => void)[] = [];
         const chain = {
+          set: (key: string, raw: string) => {
+            ops.push(() => {
+              valkey.kv.set(key, raw);
+            });
+            return chain;
+          },
           sAdd: (key: string, member: string) => {
             ops.push(() => {
               let set = valkey.sets.get(key);
@@ -69,7 +78,12 @@ vi.mock("@/lib/auth/valkey", () => ({
             });
             return chain;
           },
-          expire: () => chain,
+          expire: (key: string, seconds: number) => {
+            ops.push(() => {
+              valkey.expiries.set(key, (valkey.expiries.get(key) ?? 0) + seconds);
+            });
+            return chain;
+          },
           exec: async () => {
             for (const run of ops) run();
             return [];
@@ -95,6 +109,7 @@ describe("elevated PDS sessions", () => {
   beforeEach(() => {
     valkey.kv.clear();
     valkey.sets.clear();
+    valkey.expiries.clear();
     valkey.counters.clear();
     valkey.down = false;
     pdsMocks.getPdsUrl.mockResolvedValue("https://pds.example");
@@ -214,9 +229,23 @@ describe("elevated PDS sessions", () => {
     expect(firstInit.body).toBeUndefined();
     expect((firstInit.headers as Record<string, string>)["Content-Type"]).toBeUndefined();
 
-    // Verify retry used refreshed accessJwt.
+    // Verify retry used refreshed accessJwt and refreshed the index entry/TTL.
     const [, retryInit] = pdsMocks.safeFetch.mock.calls[3] as [string, RequestInit];
     expect((retryInit.headers as Record<string, string>).Authorization).toBe("Bearer acc-2");
+    expect(valkey.expiries.get(`certified:elevated-index:${sessA}`)).toBe(1200);
+    // Even if the index had expired before refresh, refresh re-populates it so sign-out revokes ref-2.
+    valkey.sets.clear();
+    pdsMocks.safeFetch
+      .mockResolvedValueOnce(Response.json({ error: "ExpiredToken" }, { status: 401 }))
+      .mockResolvedValueOnce(Response.json({ accessJwt: "acc-3", refreshJwt: "ref-3" }))
+      .mockResolvedValueOnce(Response.json({ tokenRequired: true }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }));
+    await callElevatedPds(scope, "com.atproto.server.requestEmailUpdate", { method: "POST" });
+    await endAllElevatedSessions(sessA);
+    expect(await hasElevatedSession(scope)).toBe(false);
+    const lastCall = pdsMocks.safeFetch.mock.calls.at(-1) as [string, RequestInit];
+    expect(lastCall[0]).toBe("https://pds.example/xrpc/com.atproto.server.deleteSession");
+    expect((lastCall[1].headers as Record<string, string>).Authorization).toBe("Bearer ref-3");
   });
 
   it("revokes remote session and clears Valkey on endElevatedSession", async () => {

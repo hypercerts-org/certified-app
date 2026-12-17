@@ -45,8 +45,33 @@ export type EstablishResult =
 
 export type ElevatedPdsResult = { kind: "locked" } | { kind: "ok"; response: Response };
 
-const elevatedStore = jsonStore<StoredElevatedSession>("elevated:", ELEVATED_TTL_SECONDS);
+const ELEVATED_PREFIX = "elevated:";
+const elevatedStore = jsonStore<StoredElevatedSession>(ELEVATED_PREFIX, ELEVATED_TTL_SECONDS);
 const indexKey = (sessionId: string) => storeKey(`elevated-index:${sessionId}`);
+
+/**
+ * Atomically persists an elevated session and refreshes its browser-session
+ * index entry with the same TTL so sign-out can always revoke it even after
+ * a mid-session token refresh.
+ */
+async function saveElevatedSession(
+  sessionId: string,
+  key: string,
+  value: StoredElevatedSession,
+): Promise<void> {
+  const entry = storeKey(ELEVATED_PREFIX + key);
+  const idx = indexKey(sessionId);
+  await store((r) =>
+    r
+      .multi()
+      .set(entry, JSON.stringify(value), {
+        expiration: { type: "EX", value: ELEVATED_TTL_SECONDS },
+      })
+      .sAdd(idx, key)
+      .expire(idx, ELEVATED_TTL_SECONDS)
+      .exec(),
+  );
+}
 
 function scopeKey(scope: ElevatedScope): string {
   return scope.kind === "personal"
@@ -170,15 +195,18 @@ export async function establishElevatedSession(
       return { status: "unavailable" };
     }
     const key = scopeKey(scope);
-    await elevatedStore.set(key, {
+    const stored: StoredElevatedSession = {
       accessJwt: tokens.accessJwt,
       refreshJwt: tokens.refreshJwt,
       pdsUrl,
-    });
-    const idx = indexKey(scope.sessionId);
-    await store((r) => r.multi().sAdd(idx, key).expire(idx, ELEVATED_TTL_SECONDS).exec()).catch(
-      (err) => logError("[elevated-session] index update failed", err),
-    );
+    };
+    try {
+      await saveElevatedSession(scope.sessionId, key, stored);
+    } catch (err) {
+      logError("[elevated-session] store write failed", err);
+      await deleteRemoteSession(stored);
+      return { status: "unavailable" };
+    }
     return { status: "ok" };
   }
 
@@ -251,6 +279,7 @@ export async function endAllElevatedSessions(sessionId: string): Promise<void> {
 }
 
 async function refreshStoredSession(
+  sessionId: string,
   key: string,
   session: StoredElevatedSession,
 ): Promise<StoredElevatedSession | null> {
@@ -267,7 +296,7 @@ async function refreshStoredSession(
       refreshJwt: tokens.refreshJwt,
       pdsUrl: session.pdsUrl,
     };
-    await elevatedStore.set(key, next);
+    await saveElevatedSession(sessionId, key, next);
     return next;
   } catch {
     return null;
@@ -299,7 +328,7 @@ export async function callElevatedPds(
 
   let response = await run(session.accessJwt, session.pdsUrl);
   if (response.status === 401) {
-    const refreshed = await refreshStoredSession(key, session);
+    const refreshed = await refreshStoredSession(scope.sessionId, key, session);
     if (!refreshed) {
       await Promise.all([
         elevatedStore.del(key).catch(() => {}),
