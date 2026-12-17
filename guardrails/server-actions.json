@@ -22,8 +22,7 @@
     "src/lib/settings/account-actions.ts#lockAccountSession",
     "src/lib/settings/account-actions.ts#readGroupAccountEmail",
     "src/lib/settings/account-actions.ts#requestEmailConfirmation",
-    "src/lib/settings/account-actions.ts#requestEmailUpdate",
-    "src/lib/settings/group-import-action.ts#promotePersonalAccountToGroup"
+    "src/lib/settings/account-actions.ts#requestEmailUpdate"
   ],
   "updatesWithWriteTo": {
     "src/lib/hypercerts/list-actions.ts": 1,
