@@ -8,8 +8,8 @@ import {
   readPdsError,
 } from "@/lib/auth/elevated-session";
 import { canEdit } from "@/lib/cgs";
+import { did, parseInput } from "@/lib/hypercerts/action-input";
 import { logError } from "@/lib/log";
-import { isDid, isEmail, isHandle, normalizeHandle } from "@/lib/validate";
 import type { ActionFailure } from "./types";
 
 const LOCKED: ActionFailure = { ok: false, locked: true, message: "Unlock to continue." };
@@ -35,18 +35,6 @@ export async function callElevated(
     return { ok: false, message: await readPdsError(r.response, fallbackError) };
   }
   return { ok: true, response: r.response };
-}
-
-export function cleanHandle(raw: unknown): string | null {
-  if (typeof raw !== "string") return null;
-  const normalized = normalizeHandle(raw);
-  return isHandle(normalized) ? normalized : null;
-}
-
-export function cleanEmail(raw: unknown): string | null {
-  if (typeof raw !== "string") return null;
-  const trimmed = raw.trim();
-  return isEmail(trimmed) ? trimmed : null;
 }
 
 export function unlockMessage(status: EstablishResult["status"]): string | undefined {
@@ -75,9 +63,7 @@ async function personalScope(): Promise<
 async function groupAdminScope(
   groupDid: string,
 ): Promise<{ ok: true; scope: ElevatedScope; callerDid: string } | ActionFailure> {
-  if (typeof groupDid !== "string" || !isDid(groupDid)) {
-    return { ok: false, message: "Invalid group." };
-  }
+  if (!parseInput(did, groupDid)) return { ok: false, message: "Invalid group." };
   const auth = await getOAuthSessionWithId();
   if (!auth) return { ok: false, message: "Your session has ended. Sign in again." };
   if (!(await canEdit(auth.session, groupDid))) {

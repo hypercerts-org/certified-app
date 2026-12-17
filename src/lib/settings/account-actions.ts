@@ -16,18 +16,13 @@ import {
   readPdsError,
   verifyGroupPassword,
 } from "@/lib/auth/elevated-session";
+import { parseInput, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { resolveHandleFresh } from "@/lib/identity";
 import { logError } from "@/lib/log";
-import {
-  callElevated,
-  cleanEmail,
-  cleanHandle,
-  runWithScope,
-  type ScopeTarget,
-  unlockMessage,
-} from "./scope";
+import { isEmail, isHandle, normalizeHandle } from "@/lib/validate";
+import { callElevated, runWithScope, type ScopeTarget, unlockMessage } from "./scope";
 import type { ActionFailure, EmailInfoResult, SimpleResult, UnlockActionResult } from "./types";
 
 const UNKNOWN_OUTCOME = "We couldn't confirm whether the change succeeded. Reload to check.";
@@ -35,6 +30,18 @@ const UNKNOWN_OUTCOME = "We couldn't confirm whether the change succeeded. Reloa
 /** Explicit scope resolution: `undefined` → personal; any string (even `""`) → group. */
 const scopeTarget = (groupDid?: string): ScopeTarget =>
   groupDid === undefined ? { kind: "personal" } : { kind: "group", groupDid };
+
+function cleanHandle(raw: unknown): string | null {
+  const value = parseInput(text, raw);
+  if (value === null) return null;
+  const normalized = normalizeHandle(value);
+  return isHandle(normalized) ? normalized : null;
+}
+
+function cleanEmail(raw: unknown): string | null {
+  const trimmed = parseInput(text, raw)?.trim();
+  return trimmed !== undefined && isEmail(trimmed) ? trimmed : null;
+}
 
 async function expireHandleTags(did: string, handle: string) {
   await waitAndExpire(
@@ -125,9 +132,8 @@ export async function unlockAccountSession(
 ): Promise<UnlockActionResult> {
   const target = scopeTarget(groupDid);
   const isGroup = target.kind === "group";
-  const password = typeof input?.password === "string" ? input.password : "";
-  const authFactorToken =
-    typeof input?.authFactorToken === "string" ? input.authFactorToken.trim() : undefined;
+  const password = parseInput(text, input?.password) ?? "";
+  const authFactorToken = parseInput(text, input?.authFactorToken)?.trim();
   if (!password) {
     return {
       ok: false,
@@ -247,7 +253,7 @@ export async function updateAccountEmail(
 ): Promise<SimpleResult> {
   const email = cleanEmail(input?.email);
   if (!email) return { ok: false, message: "Enter a valid email address." };
-  const token = typeof input?.token === "string" ? input.token.trim() : "";
+  const token = parseInput(text, input?.token)?.trim() ?? "";
   const target = scopeTarget(groupDid);
   const isGroup = target.kind === "group";
   const subject = isGroup ? "the group's email" : "your email address";
@@ -294,7 +300,7 @@ export async function confirmAccountEmail(
   groupDid?: string,
 ): Promise<SimpleResult> {
   const email = cleanEmail(input?.email);
-  const token = typeof input?.token === "string" ? input.token.trim() : "";
+  const token = parseInput(text, input?.token)?.trim() ?? "";
   const target = scopeTarget(groupDid);
   const isGroup = target.kind === "group";
   if (!email || !token) {
@@ -357,8 +363,8 @@ export async function confirmPasswordReset(
   input: { token: string; password: string },
   groupDid?: string,
 ): Promise<SimpleResult> {
-  const token = typeof input?.token === "string" ? input.token.trim() : "";
-  const password = typeof input?.password === "string" ? input.password : "";
+  const token = parseInput(text, input?.token)?.trim() ?? "";
+  const password = parseInput(text, input?.password) ?? "";
   const target = scopeTarget(groupDid);
   const isGroup = target.kind === "group";
   if (!token) {
