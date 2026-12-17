@@ -25,6 +25,7 @@ import {
 } from "@/lib/hypercerts/repo-reads";
 import {
   editFailureReason,
+  editTo,
   isNotFound,
   sdkContext,
   type WriteFailure,
@@ -585,7 +586,7 @@ export async function saveOrganizationField(input: {
     const updated = await updateOrganization(
       await sdkContext(session),
       orgPatch,
-      writeTo(session, repo),
+      await editTo(session, repo),
     );
     await waitAndExpire(
       async () => (await getIndexedOrganizationCid(repo)) === updated.cid,

@@ -36,7 +36,7 @@ function ListDetailsFields({
             name="title"
             value={title}
             onChange={(e) => onTitleChange(e.currentTarget.value)}
-            maxLength={256}
+            maxLength={80}
             required
           />
         )}

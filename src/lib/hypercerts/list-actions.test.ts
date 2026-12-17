@@ -148,6 +148,17 @@ describe("createList", () => {
     expect(mocks.updateTag.mock.calls.flat()).toEqual([`projects:${ORG}`, `feed:${ORG}`]);
   });
 
+  // The lexicon caps a collection title at 80 graphemes; a longer name used
+  // to pass here and then fail in the SDK with a generic message.
+  it("refuses a name over 80 characters before writing, and counts as a reader does", async () => {
+    const res = await createList(USER, { kind: "Activities", title: "a".repeat(81) });
+    expect(res).toMatchObject({ ok: false, message: "Name must be 80 characters or fewer." });
+    expect(mocks.createCollection).not.toHaveBeenCalled();
+
+    await createList(USER, { kind: "Activities", title: "🌱".repeat(80) });
+    expect(mocks.createCollection).toHaveBeenCalled();
+  });
+
   it("maps Endorsements lists to list:endorsements", async () => {
     await createList(USER, { kind: "Endorsements", title: "References" });
     expect(mocks.createCollection).toHaveBeenCalledWith(

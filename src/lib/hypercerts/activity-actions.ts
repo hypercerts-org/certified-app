@@ -30,7 +30,7 @@ import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import { activityIndexed, getIndexedActivityCid, getProjectsWith } from "@/lib/hypercerts/queries";
 import { inlineContributors, keptContributors } from "@/lib/hypercerts/record-drafts";
 import { readRepositoryFor } from "@/lib/hypercerts/repo-reads";
-import { editFailureReason, isNotFound, sdkContext, writeTo } from "@/lib/hypercerts/sdk";
+import { editFailureReason, editTo, isNotFound, sdkContext, writeTo } from "@/lib/hypercerts/sdk";
 import { authorizeWrite } from "@/lib/hypercerts/write-access";
 import { recordMessages } from "@/lib/hypercerts/write-messages";
 import { getDid } from "@/lib/identity";
@@ -332,7 +332,7 @@ export async function updateActivity(
         ...(contributorsPatch !== undefined ? { contributors: contributorsPatch } : {}),
         ...(locationsPatch !== undefined ? { locations: locationsPatch } : {}),
       },
-      writeTo(session, repo),
+      await editTo(session, repo),
     );
 
     const [indexed, containingProjects] = await Promise.all([

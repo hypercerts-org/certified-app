@@ -3,7 +3,7 @@
 // `@hypercerts-org/sdk` (see `src/lib/hypercerts/sdk.ts`).
 import "server-only";
 
-import { Client, type LexMap, type l, lexToJson, XrpcResponseError } from "@atproto/lex";
+import { Client, type LexMap, l, lexToJson, XrpcResponseError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app, org } from "@hypercerts-org/lexicon";
 import { blobCid } from "@/lib/blob-image";
@@ -80,6 +80,20 @@ async function listRecordsFrom(
 /** Unauthenticated PDS client for reading `did`'s public records (SSRF-safe). */
 async function pdsClientFor(did: string): Promise<Client> {
   return new Client({ service: await getPdsUrl(did), fetch: safeFetch });
+}
+
+// Not among the lexicons bundled with `Client`; the SDK defines it the same way.
+const getLatestCommit = l.query(
+  "com.atproto.sync.getLatestCommit",
+  l.params({ did: l.string({ format: "did" }) }),
+  l.jsonPayload({ cid: l.string({ format: "cid" }), rev: l.string() }),
+  ["RepoNotFound", "RepoTakendown", "RepoSuspended", "RepoDeactivated"],
+);
+
+/** The CID of `did`'s latest repository commit, asked of the PDS that hosts it. */
+export async function latestCommit(did: l.DidString): Promise<l.CidString> {
+  const { body } = await (await pdsClientFor(did)).xrpc(getLatestCommit, { params: { did } });
+  return body.cid;
 }
 
 /** Read-only PDS handle for `did`: the user's own session client, or `did`'s public PDS. */

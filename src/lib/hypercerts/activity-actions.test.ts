@@ -45,6 +45,7 @@ vi.mock("@/lib/hypercerts/queries", () => ({
 }));
 vi.mock("@/lib/hypercerts/repo-reads", () => ({
   readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
+  latestCommit: async () => "bafycommit",
 }));
 vi.mock("@/lib/identity", () => ({
   getDid: (...args: unknown[]) => mocks.getDid(...args),
@@ -149,7 +150,7 @@ describe("updateActivity checks", () => {
       expect.objectContaining({
         contributors: [{ identity: { inline: ALICE }, details: { inline: "Lead" }, weight: "1" }],
       }),
-      { repo: ORG },
+      { repo: ORG, swapCommit: "bafycommit" },
     );
 
     mocks.getDid.mockResolvedValueOnce(null);
@@ -217,7 +218,7 @@ describe("updateActivity & deleteActivity", () => {
         activity: { uri: ACT_URI, cid: "bafy1" },
         startDate: "2026-03-01T12:34:56Z",
       }),
-      { repo: ORG },
+      { repo: ORG, swapCommit: "bafycommit" },
     );
     const patchArg = mocks.sdkUpdateActivity.mock.calls[0]?.[1] as Record<string, unknown>;
     expect("description" in patchArg).toBe(false);

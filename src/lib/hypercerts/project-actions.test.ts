@@ -45,6 +45,10 @@ vi.mock("@/lib/hypercerts/queries", () => ({
   getIndexedProjectCid: (...args: unknown[]) => mocks.getIndexedProjectCid(...args),
 }));
 vi.mock("@/lib/identity", () => ({ safeFetch: fetch }));
+vi.mock("@/lib/hypercerts/repo-reads", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./repo-reads")>()),
+  latestCommit: async () => "bafycommit",
+}));
 vi.mock("@hypercerts-org/sdk/project", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@hypercerts-org/sdk/project")>();
   return {
@@ -193,7 +197,7 @@ describe("updateProject & deleteProject", () => {
         shortDescription: null,
         activities: [{ activity: { uri: ownActivity } }],
       }),
-      { repo: ORG },
+      { repo: ORG, swapCommit: "bafycommit" },
     );
     const patchArg = mocks.sdkUpdateProject.mock.calls[0]?.[1] as Record<string, unknown>;
     expect("description" in patchArg).toBe(false);

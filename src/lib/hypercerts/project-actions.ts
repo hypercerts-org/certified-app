@@ -22,6 +22,7 @@ import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { getIndexedProjectCid, projectIndexed } from "@/lib/hypercerts/queries";
 import {
   editFailureReason,
+  editTo,
   isNotFound,
   sdkContext,
   writeFailure,
@@ -324,7 +325,7 @@ export async function updateProject(
         location: draft.location ? locationRef(draft.location) : null,
         activities: uniqueActivityUris.map((activityUri) => ({ activity: { uri: activityUri } })),
       },
-      writeTo(session, repo),
+      await editTo(session, repo),
     );
 
     const indexed = await waitAndExpire(
