@@ -27,7 +27,6 @@ import { PostReactions, ReactionScope } from "@/components/reaction-button";
 import {
   AttachmentBody,
   EvaluationBody,
-  EvaluatorNames,
   MeasurementBody,
   UpdateBody,
 } from "@/components/record-context";
@@ -54,11 +53,11 @@ function On({ on }: { on: TimelineOn }) {
 }
 
 /** Kinds that don't read as a noun after "added a". */
-const KIND_NOUN: Record<string, string> = { audio: "recording" };
+const KIND_NOUN = new Map<string, string>([["audio", "recording"]]);
 
 /** "a report", "an audit", "a recording": what kind of attachment, with its article. */
 function aKind(kind: string): string {
-  const word = KIND_NOUN[kind] ?? humanize(kind).toLowerCase();
+  const word = KIND_NOUN.get(kind) ?? humanize(kind).toLowerCase();
   return `${/^[aeiou]/.test(word) ? "an" : "a"} ${word}`;
 }
 
@@ -239,15 +238,13 @@ function TimelinePost({
         />
       );
     case "evaluation": {
-      const [first] = item.evaluation.evaluators;
-      if (!first) return null;
       return (
         <Post
           provenance={provenance}
-          who={first}
+          who={item.evaluation.author}
           line={
             <>
-              <EvaluatorNames evaluators={item.evaluation.evaluators} /> evaluated{" "}
+              <Name actor={item.evaluation.author} /> evaluated{" "}
               {item.on ? <PageLink link={item.on} /> : `the ${noun}`}
             </>
           }

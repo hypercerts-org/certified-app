@@ -101,7 +101,6 @@ export {
 } from "./social";
 export {
   attachmentIndexed,
-  type EvaluationWithEvaluators,
   getIndexedAttachmentCid,
   getTimeline,
   type TimelineItem,

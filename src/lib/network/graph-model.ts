@@ -524,52 +524,93 @@ export function stepSimulation(
   const minPad = 38;
 
   // 1. Repulsion & collision separation.
+  // For small graphs (<= 280 nodes), compute all-pairs repulsion directly.
+  // For larger graphs, bucket nodes into a spatial grid of cell size `cutoff`
+  // so repulsion stays linear in local neighborhood density instead of O(n²).
   const cutoff = 780;
   const cutoffSq = cutoff * cutoff;
-  for (let i = 0; i < n; i++) {
+  const applyPair = (i: number, j: number) => {
     const a = simNodes[i];
-    for (let j = i + 1; j < n; j++) {
-      const b = simNodes[j];
-      let dx = b.x - a.x;
-      let dy = b.y - a.y;
-      let distSq = dx * dx + dy * dy;
-      if (n > 280 && distSq > cutoffSq) continue;
-      if (distSq < 1) {
-        dx = ((i + j) % 2 === 0 ? 1 : -1) * 1.2;
-        dy = ((i * 3 + j) % 2 === 0 ? 1 : -1) * 1.2;
-        distSq = dx * dx + dy * dy;
-      }
-      const dist = Math.sqrt(distSq);
-      const ux = dx / dist;
-      const uy = dy / dist;
+    const b = simNodes[j];
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    let distSq = dx * dx + dy * dy;
+    if (n > 280 && distSq > cutoffSq) return;
+    if (distSq < 1) {
+      dx = ((i + j) % 2 === 0 ? 1 : -1) * 1.2;
+      dy = ((i * 3 + j) % 2 === 0 ? 1 : -1) * 1.2;
+      distSq = dx * dx + dy * dy;
+    }
+    const dist = Math.sqrt(distSq);
+    const ux = dx / dist;
+    const uy = dy / dist;
 
-      const force = (charge * alpha) / (distSq + 400);
-      const fx = ux * force;
-      const fy = uy * force;
-      if (!a.pinned) {
-        a.vx -= fx;
-        a.vy -= fy;
-      }
-      if (!b.pinned) {
-        b.vx += fx;
-        b.vy += fy;
-      }
+    const force = (charge * alpha) / (distSq + 400);
+    const fx = ux * force;
+    const fy = uy * force;
+    if (!a.pinned) {
+      a.vx -= fx;
+      a.vy -= fy;
+    }
+    if (!b.pinned) {
+      b.vx += fx;
+      b.vy += fy;
+    }
 
-      // Direct collision separation guarantees visible edges & zero node piling.
-      const minSep = a.radius + b.radius + minPad;
-      if (dist < minSep) {
-        const push = (minSep - dist) * 0.42;
-        if (!a.pinned && !b.pinned) {
-          a.x -= ux * push;
-          a.y -= uy * push;
-          b.x += ux * push;
-          b.y += uy * push;
-        } else if (!a.pinned) {
-          a.x -= ux * push * 2;
-          a.y -= uy * push * 2;
-        } else if (!b.pinned) {
-          b.x += ux * push * 2;
-          b.y += uy * push * 2;
+    // Direct collision separation guarantees visible edges & zero node piling.
+    const minSep = a.radius + b.radius + minPad;
+    if (dist < minSep) {
+      const push = (minSep - dist) * 0.42;
+      if (!a.pinned && !b.pinned) {
+        a.x -= ux * push;
+        a.y -= uy * push;
+        b.x += ux * push;
+        b.y += uy * push;
+      } else if (!a.pinned) {
+        a.x -= ux * push * 2;
+        a.y -= uy * push * 2;
+      } else if (!b.pinned) {
+        b.x += ux * push * 2;
+        b.y += uy * push * 2;
+      }
+    }
+  };
+
+  if (n <= 280) {
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) applyPair(i, j);
+    }
+  } else {
+    const cellKey = (cx: number, cy: number) => `${cx},${cy}`;
+    const cells = new Map<string, { cx: number; cy: number; indices: number[] }>();
+    for (let i = 0; i < n; i++) {
+      const cx = Math.floor(simNodes[i].x / cutoff);
+      const cy = Math.floor(simNodes[i].y / cutoff);
+      const key = cellKey(cx, cy);
+      let bucket = cells.get(key);
+      if (!bucket) {
+        bucket = { cx, cy, indices: [] };
+        cells.set(key, bucket);
+      }
+      bucket.indices.push(i);
+    }
+    const neighborOffsets: readonly [number, number][] = [
+      [1, 0],
+      [-1, 1],
+      [0, 1],
+      [1, 1],
+    ];
+    for (const bucket of cells.values()) {
+      const list = bucket.indices;
+      for (let a = 0; a < list.length; a++) {
+        for (let b = a + 1; b < list.length; b++) applyPair(list[a], list[b]);
+      }
+      for (const [ox, oy] of neighborOffsets) {
+        const other = cells.get(cellKey(bucket.cx + ox, bucket.cy + oy));
+        if (!other) continue;
+        const otherList = other.indices;
+        for (let a = 0; a < list.length; a++) {
+          for (let b = 0; b < otherList.length; b++) applyPair(list[a], otherList[b]);
         }
       }
     }

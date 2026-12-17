@@ -6,6 +6,8 @@
 // Hypercerts SDK later) does not touch any component.
 import "server-only";
 
+import { l } from "@atproto/lex";
+import { logError } from "@/lib/log";
 import type { app, org } from "@hypercerts-org/api";
 import { collectionOf, didOf, rkeyOf } from "@/lib/at-uri";
 import { blobCid, blobImageUrl, type ImageSize } from "@/lib/blob-image";
@@ -41,8 +43,8 @@ export function toProfileVersion(view: ProfileView): ProfileVersion {
   return {
     uri: view.uri,
     cid: view.cid,
-    displayName: view.record.displayName ?? "",
-    description: view.record.description ?? "",
+    displayName: asString(view.record.displayName) ?? "",
+    description: asString(view.record.description) ?? "",
   };
 }
 
@@ -294,8 +296,10 @@ export function toActorCard(
   return {
     did: actor.did,
     handle: rawHandle && rawHandle !== "handle.invalid" ? rawHandle : null,
-    displayName: profile?.displayName || asString(organization?.legalName)?.trim() || actor.did,
-    description: profile?.description?.trim() || plainText(organization?.longDescription) || null,
+    displayName:
+      asString(profile?.displayName) || asString(organization?.legalName)?.trim() || actor.did,
+    description:
+      asString(profile?.description)?.trim() || plainText(organization?.longDescription) || null,
     avatarUrl: avatarUrl(actor.did, profile?.avatar),
     isOrganization: Boolean(organization),
   };
@@ -307,13 +311,15 @@ export function toActorDetail(actor: AnyActorView): ActorDetail {
   return {
     ...toActorCard(actor),
     profile: {
-      displayName: profile?.displayName ?? "",
-      description: profile?.description ?? "",
+      displayName: asString(profile?.displayName) ?? "",
+      description: asString(profile?.description) ?? "",
     },
-    organizationTypes: organization?.organizationType ?? [],
-    urls: (organization?.urls ?? []).flatMap((entry) => {
-      const url = safeUrl(entry.url);
-      return url ? [{ url, label: asString(entry.label)?.trim() || null }] : [];
+    organizationTypes: Array.isArray(organization?.organizationType)
+      ? organization.organizationType.filter((t): t is string => typeof t === "string")
+      : [],
+    urls: (Array.isArray(organization?.urls) ? organization.urls : []).flatMap((entry) => {
+      const url = safeUrl(asRecord(entry)?.url);
+      return url ? [{ url, label: asString(asRecord(entry)?.label)?.trim() || null }] : [];
     }),
     legalName: asString(organization?.legalName)?.trim() || null,
     publicEmail: emailAddress(organization?.publicEmail),
@@ -437,8 +443,8 @@ export function toActivityCard(activity: ActivityView): ActivityCard {
   return {
     uri: activity.uri,
     cid: activity.cid,
-    title: record.title || "Untitled activity",
-    summary: record.shortDescription || plainText(record.description),
+    title: asString(record.title) || "Untitled activity",
+    summary: asString(record.shortDescription) || plainText(record.description),
     author: toActorCard(activity.author),
     createdAt: formatDate(record.createdAt),
     createdAtIso: isoDate(record.createdAt),
@@ -560,11 +566,15 @@ export function toContributors(views: ContributorView[] | undefined): Contributo
   });
 }
 
+const MAX_PROJECT_ITEMS = 1_000;
+
 export function toProjectCard(collection: CollectionView): ProjectCard {
   const { record } = collection;
-  const activityUris = (record.items ?? [])
-    .map((item) => item.itemIdentifier.uri)
-    .filter((uri) => collectionOf(uri) === "org.hypercerts.claim.activity");
+  const rawItems = Array.isArray(record.items) ? record.items.slice(0, MAX_PROJECT_ITEMS) : [];
+  const activityUris = rawItems.flatMap((item) => {
+    const uri = asString(asRecord(asRecord(item)?.itemIdentifier)?.uri);
+    return uri && collectionOf(uri) === "org.hypercerts.claim.activity" ? [uri] : [];
+  });
   const locationRecord = collection.location?.record?.record;
   const place = locationRecord ? toPlace(locationRecord) : null;
   const bannerCardUrl = imageUrl(collection.did, record.banner, "card");
@@ -573,8 +583,8 @@ export function toProjectCard(collection: CollectionView): ProjectCard {
     uri: collection.uri,
     rkey: rkeyOf(collection.uri),
     authorDid: collection.did,
-    title: record.title || "Untitled project",
-    summary: record.shortDescription || null,
+    title: asString(record.title) || "Untitled project",
+    summary: asString(record.shortDescription) || null,
     activityCount: activityUris.length,
     activityUris,
     imageUrl: bannerCardUrl ?? avatarCardUrl,
@@ -673,8 +683,8 @@ export function toBadgeCard(
   if (definition.badgeType === ENDORSEMENT_BADGE_TYPE && badge.title === PLAIN_ENDORSEMENT) {
     return null;
   }
-  const allowed = (definition.allowedIssuers ?? []).map((issuer) =>
-    asString(asRecord(issuer)?.did),
+  const allowed = (Array.isArray(definition.allowedIssuers) ? definition.allowedIssuers : []).map(
+    (issuer) => asString(asRecord(issuer)?.did),
   );
   if (allowed.length > 0 && !allowed.includes(award.author.did)) return null;
 
@@ -756,9 +766,10 @@ export function toBadgeDetail(view: BadgeDefinitionView): BadgeDetail | null {
     awardCount: view.awardCount ?? 0,
     ...badge,
     issuer: toActorCard(view.author),
-    allowedIssuers: (view.record.allowedIssuers ?? []).flatMap(
-      (issuer) => asString(asRecord(issuer)?.did) ?? [],
-    ),
+    allowedIssuers: (Array.isArray(view.record.allowedIssuers)
+      ? view.record.allowedIssuers
+      : []
+    ).flatMap((issuer) => asString(asRecord(issuer)?.did) ?? []),
   };
 }
 
@@ -867,11 +878,93 @@ function formatStampFull(value: string | null): string | null {
 function party(value: unknown): ReceiptParty {
   const record = asRecord(value);
   const did = asString(record?.did);
-  if (did?.startsWith("did:")) return { kind: "account", did };
+  if (did && l.isDidString(did)) return { kind: "account", did };
   const uri = asString(record?.uri);
-  if (uri?.startsWith("at://")) return { kind: "account", did: didOf(uri) };
+  if (uri?.startsWith("at://")) {
+    const authority = didOf(uri);
+    if (l.isDidString(authority)) return { kind: "account", did: authority };
+  }
   const text = asString(record?.value)?.trim();
   return text ? { kind: "text", value: text } : { kind: "anonymous" };
+}
+
+/** Ma Earth's ATProto DID (shared by funding provenance and "Also on"). */
+export const MAEARTH_DID: l.DidString = "did:plc:7ffezlhobzihdt3nbazysgvr";
+/** GainForest's ATProto DID (heisenberg.climateai.org), trusted alongside Ma Earth. */
+export const GAINFOREST_DID: l.DidString = "did:plc:edod7rboajioq3jbyxsgeicc";
+
+/**
+ * Curated partner funding platforms whose receipts Certified includes in
+ * headline totals and feeds (in addition to the recipient/owner or donor).
+ * Extra platform DIDs can be added via `TRUSTED_FUNDING_RECORDERS` (capped well
+ * below `listReceipts`'s 100-author API ceiling).
+ */
+const BUILTIN_FUNDING_PLATFORMS: readonly l.DidString[] = [MAEARTH_DID, GAINFOREST_DID];
+const MAX_TRUSTED_FUNDING_PLATFORMS = 50;
+
+function loadTrustedFundingPlatforms(): readonly l.DidString[] {
+  const validExtra: l.DidString[] = [];
+  const invalid: string[] = [];
+  const raw = process.env.TRUSTED_FUNDING_RECORDERS ?? "";
+  for (const part of raw.split(",")) {
+    const entry = part.trim();
+    if (!entry) continue;
+    if (l.isDidString(entry)) validExtra.push(entry);
+    else invalid.push(entry);
+  }
+  if (invalid.length > 0) {
+    logError("[funding] ignoring invalid TRUSTED_FUNDING_RECORDERS entries", null, {
+      invalidCount: invalid.length,
+    });
+  }
+  return [...new Set([...BUILTIN_FUNDING_PLATFORMS, ...validExtra])].slice(
+    0,
+    MAX_TRUSTED_FUNDING_PLATFORMS,
+  );
+}
+
+const TRUSTED_FUNDING_PLATFORMS = loadTrustedFundingPlatforms();
+const TRUSTED_FUNDING_PLATFORM_SET = new Set<string>(TRUSTED_FUNDING_PLATFORMS);
+
+/**
+ * Author DIDs trusted to attest funding for `partyDid` (the recipient/record
+ * owner on received views, or the donor on given views): the party itself plus
+ * curated partner platforms.
+ */
+export function trustedFundingAuthors(partyDid: string): l.DidString[] {
+  if (!l.isDidString(partyDid) || TRUSTED_FUNDING_PLATFORM_SET.has(partyDid)) {
+    return [...TRUSTED_FUNDING_PLATFORMS];
+  }
+  return [partyDid, ...TRUSTED_FUNDING_PLATFORMS];
+}
+
+/** Whether `receipt` was recorded by `partyDid` or a trusted partner platform. */
+export function isTrustedFundingReceipt(
+  receipt: Pick<Receipt, "recorderDid">,
+  partyDid: string,
+): boolean {
+  return receipt.recorderDid === partyDid || TRUSTED_FUNDING_PLATFORM_SET.has(receipt.recorderDid);
+}
+
+/** Valid ISO 4217 currency code or short alphanumeric token ticker. */
+export function isValidCurrencyCode(currency: string | null | undefined): currency is string {
+  return typeof currency === "string" && /^[A-Za-z0-9]{2,12}$/.test(currency);
+}
+
+/**
+ * Whether a receipt carries either a valid positive monetary amount with a
+ * valid currency code, or no amount/currency at all (in-kind/unpriced).
+ * Rejects malformed negative, zero, non-finite, or bogus-currency records so
+ * they are excluded from both totals and contribution counts.
+ */
+export function isCountableFundingReceipt(receipt: Pick<Receipt, "value" | "currency">): boolean {
+  if (receipt.value === null && receipt.currency === null) return true;
+  return (
+    receipt.value !== null &&
+    Number.isFinite(receipt.value) &&
+    receipt.value > 0 &&
+    isValidCurrencyCode(receipt.currency)
+  );
 }
 
 /**
@@ -893,21 +986,21 @@ export function formatMoney(amount: string, currency: string | null): string {
 }
 
 /** Block explorers by network, for an onchain payment's transaction hash. */
-const EXPLORERS: Record<string, { name: string; tx: string }> = {
-  celo: { name: "Celo", tx: "https://celoscan.io/tx/" },
-  "eip155:42220": { name: "Celo", tx: "https://celoscan.io/tx/" },
-  ethereum: { name: "Ethereum", tx: "https://etherscan.io/tx/" },
-  "eip155:1": { name: "Ethereum", tx: "https://etherscan.io/tx/" },
-  base: { name: "Base", tx: "https://basescan.org/tx/" },
-  "eip155:8453": { name: "Base", tx: "https://basescan.org/tx/" },
-};
+const EXPLORERS = new Map<string, { name: string; tx: string }>([
+  ["celo", { name: "Celo", tx: "https://celoscan.io/tx/" }],
+  ["eip155:42220", { name: "Celo", tx: "https://celoscan.io/tx/" }],
+  ["ethereum", { name: "Ethereum", tx: "https://etherscan.io/tx/" }],
+  ["eip155:1", { name: "Ethereum", tx: "https://etherscan.io/tx/" }],
+  ["base", { name: "Base", tx: "https://basescan.org/tx/" }],
+  ["eip155:8453", { name: "Base", tx: "https://basescan.org/tx/" }],
+]);
 
 /**
  * A wallet address as a gift post names it: shortened ("0x6C0f…E401"), and
  * linked to the address on its network's explorer when that is known.
  */
 export function toWalletTarget(address: string, network: string | null): FeedTarget {
-  const explorer = network ? EXPLORERS[network.toLowerCase()] : undefined;
+  const explorer = network ? EXPLORERS.get(network.toLowerCase()) : undefined;
   const evm = /^0x[0-9a-fA-F]{40}$/.test(address);
   return {
     kind: "wallet",
@@ -920,12 +1013,13 @@ export function toWalletTarget(address: string, network: string | null): FeedTar
 export function toReceipt(view: ReceiptView): Receipt {
   const record = view.record;
   const amount = asString(record.amount) ?? asString(record.netAmount);
-  const currency =
+  const rawCurrency =
     asString(record.amount) !== null ? asString(record.currency) : asString(record.netCurrency);
+  const currency = rawCurrency?.trim() || null;
   const value = amount !== null ? Number(amount) : Number.NaN;
   const when = asString(record.occurredAt) ?? asString(record.createdAt);
   const network = asString(record.paymentNetwork)?.trim() || null;
-  const explorer = network ? EXPLORERS[network.toLowerCase()] : undefined;
+  const explorer = network ? EXPLORERS.get(network.toLowerCase()) : undefined;
   const id = asString(record.transactionId)?.trim() || null;
   const type = asString(record.type);
   return {
@@ -959,11 +1053,18 @@ export function toReceipt(view: ReceiptView): Receipt {
   };
 }
 
-/** Totals by currency, largest first: what a list of receipts adds up to. */
+/** Totals by currency, largest first: positive finite amounts in valid currencies only. */
 export function totalsByCurrency(receipts: Receipt[]): { currency: string; amount: string }[] {
   const sums = new Map<string, number>();
   for (const receipt of receipts) {
-    if (receipt.value === null || !receipt.currency) continue;
+    if (
+      receipt.value === null ||
+      !Number.isFinite(receipt.value) ||
+      receipt.value <= 0 ||
+      !isValidCurrencyCode(receipt.currency)
+    ) {
+      continue;
+    }
     sums.set(receipt.currency, (sums.get(receipt.currency) ?? 0) + receipt.value);
   }
   return [...sums.entries()]
@@ -1006,6 +1107,37 @@ export function toAge(value: unknown, now: number): Age | null {
   return { iso: new Date(time).toISOString(), label };
 }
 
+const MAX_WORK_SCOPE_LENGTH = 2_000;
+
+/** Extracts quoted string literals linearly without regex backtracking (O(n)). */
+function extractQuotedTokens(input: string): string[] {
+  const out: string[] = [];
+  let i = 0;
+  while (i < input.length) {
+    const ch = input[i];
+    if (ch !== "'" && ch !== '"') {
+      i++;
+      continue;
+    }
+    const quote = ch;
+    const start = i + 1;
+    i = start;
+    while (i < input.length) {
+      if (input[i] === "\\" && i + 1 < input.length) {
+        i += 2;
+        continue;
+      }
+      if (input[i] === quote) {
+        out.push(input.slice(start, i));
+        i++;
+        break;
+      }
+      i++;
+    }
+  }
+  return out;
+}
+
 /**
  * An activity's work scope as words: "Forest protection, Community
  * stewardship". The record holds a string or a CEL expression
@@ -1016,10 +1148,23 @@ function workScopeWords(value: unknown): string | null {
   let tokens: string[] = [];
   const text = asString(value);
   const record = asRecord(value);
-  const expression = text ?? asString(record?.expression) ?? asString(record?.scope);
-  if (!expression) return null;
-  const list = expression.match(/hasAny\s*\(\s*\[([\s\S]*?)\]\s*\)/);
-  if (list) tokens = [...list[1].matchAll(/(["'])((?:\\.|(?!\1).)*)\1/g)].map((m) => m[2]);
+  const rawExpression = text ?? asString(record?.expression) ?? asString(record?.scope);
+  if (!rawExpression) return null;
+  const expression =
+    rawExpression.length > MAX_WORK_SCOPE_LENGTH
+      ? rawExpression.slice(0, MAX_WORK_SCOPE_LENGTH)
+      : rawExpression;
+  const hasAnyIdx = expression.indexOf("hasAny");
+  let bracketContent: string | null = null;
+  if (hasAnyIdx !== -1) {
+    const openParen = expression.indexOf("(", hasAnyIdx + 6);
+    const openBracket = openParen !== -1 ? expression.indexOf("[", openParen + 1) : -1;
+    const closeBracket = openBracket !== -1 ? expression.indexOf("]", openBracket + 1) : -1;
+    if (openBracket !== -1 && closeBracket !== -1) {
+      bracketContent = expression.slice(openBracket + 1, closeBracket);
+    }
+  }
+  if (bracketContent !== null) tokens = extractQuotedTokens(bracketContent);
   else if (!/scope\s*\./.test(expression)) tokens = expression.split(",");
   const words = new Map<string, string>();
   for (const token of tokens) {
@@ -1129,13 +1274,13 @@ type AttachmentRecordView = org.hypercerts.context.getAttachment.AttachmentView;
  */
 export type FileLink = { href: string; label: string; thumbnail?: string; audio?: boolean };
 
-/** An evaluation of the work: by whom, its verdict, and its score if it gives one. */
+/** An evaluation of the work: by its publishing author, its verdict, and its score if it gives one. */
 export type Evaluation = {
   uri: string;
   /** The records it evaluates (a project, an activity). */
   subjects: string[];
-  /** The evaluators' DIDs, in the record's order (the query turns them into cards). */
-  evaluatorDids: string[];
+  /** The account that actually published the evaluation record. */
+  author: ActorCard;
   summary: string;
   /** "8", out of "10" (from "1"). */
   score: { value: string; min: string; max: string } | null;
@@ -1193,16 +1338,17 @@ export function formatValue(value: string): string {
   return /^-?\d+(\.\d+)?$/.test(text) ? numberFormat.format(Number(text)) : text;
 }
 
-const MIME_LABEL: Record<string, string> = {
-  "application/pdf": "PDF",
-  "text/csv": "CSV",
-  "application/json": "JSON",
-  "application/zip": "ZIP",
-};
+const MIME_LABEL = new Map<string, string>([
+  ["application/pdf", "PDF"],
+  ["text/csv", "CSV"],
+  ["application/json", "JSON"],
+  ["application/zip", "ZIP"],
+]);
 
 /** "PDF", "Image", "Audio", or the file's subtype in capitals. */
 function fileKind(mimeType: string): string {
-  if (MIME_LABEL[mimeType]) return MIME_LABEL[mimeType];
+  const known = MIME_LABEL.get(mimeType);
+  if (known) return known;
   const [type, subtype = ""] = mimeType.split("/");
   if (type === "image") return "Image";
   if (type === "audio") return "Audio";
@@ -1268,18 +1414,12 @@ function subjectsOf(value: unknown): string[] {
 
 export function toEvaluation(view: EvaluationRecordView, blobBase: string | null): Evaluation {
   const record = asRecord(view.record) ?? {};
-  const evaluators = (Array.isArray(record.evaluators) ? record.evaluators : []).flatMap(
-    (entry) => {
-      const did = asString(asRecord(entry)?.did) ?? asString(entry);
-      return did ? [did] : [];
-    },
-  );
   const score = asRecord(record.score);
   const value = asString(score?.value);
   const max = asString(score?.max);
   return {
     uri: view.uri,
-    evaluatorDids: evaluators.length > 0 ? [...new Set(evaluators)] : [view.did],
+    author: toActorCard(view.author),
     summary: asString(record.summary)?.trim() ?? "",
     score: value && max ? { value, min: asString(score?.min) ?? "0", max } : null,
     date: formatDate(record.createdAt),

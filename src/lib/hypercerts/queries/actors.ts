@@ -4,6 +4,7 @@ import "server-only";
 import { l } from "@atproto/lex";
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import { softFail } from "@/lib/soft-fail";
 import { isDid as isDidParam } from "@/lib/validate";
 import { tags } from "../cache";
 import {
@@ -47,6 +48,12 @@ export async function fetchActor(identifier: string) {
     return null;
   }
   const { actor } = body;
+  // Defense-in-depth (F31): when opened by handle, only trust the API's answer
+  // if its bidirectionally verified handle matches the requested handle.
+  if (!isDid && (!actor.handle || actor.handle.toLowerCase() !== id)) {
+    cacheLife({ stale: 0, revalidate: 10, expire: 30 });
+    return null;
+  }
   publicData(tags.actor(actor.did));
   cacheTag(tags.identity(actor.did));
   // Map inside `"use cache"`: raw @atproto/lex views contain CID instances
@@ -167,14 +174,23 @@ export async function getActorCards(dids: string[]): Promise<ActorCard[]> {
 
 // One batched getActors call per hundred DIDs returns profile + organization
 // together. Unknown DIDs come back with both sidecars null and are omitted.
+// Invalid DID strings are dropped before calling the API, and per-batch errors
+// soft-fail so a single bad record cannot break a ledger, timeline, or feed.
 export async function actorCards(
   dids: string[],
   resolveHandles = true,
 ): Promise<Map<string, ActorCard>> {
+  const validDids = [...new Set(dids)].filter((did): did is Did => l.isDidString(did));
   const cards = new Map<string, ActorCard>();
+  if (validDids.length === 0) return cards;
+
   const pages = await Promise.all(
-    chunks(dids).map((batch) =>
-      api.call(app.certified.actor.getActors, { actors: batch as Did[] }, read()),
+    chunks(validDids).map((batch) =>
+      api
+        .call(app.certified.actor.getActors, { actors: batch }, read())
+        .catch(
+          softFail({ actors: [] }, "[actors] getActors batch failed", { batchSize: batch.length }),
+        ),
     ),
   );
   for (const { actors } of pages) {

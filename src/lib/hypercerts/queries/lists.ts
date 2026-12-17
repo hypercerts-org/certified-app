@@ -41,20 +41,31 @@ import { resolveRecordTitles } from "./work";
 
 const LIST_PAGE = 100;
 
-const LIST_KIND: Record<string, string> = {
-  "list:accounts": "Accounts",
-  "list:certs": "Activities",
-  "list:projects": "Projects",
-  "list:endorsements": "Endorsements",
-  "list:badges": "Badges",
-};
+const LIST_KIND = new Map<string, string>([
+  ["list:accounts", "Accounts"],
+  ["list:certs", "Activities"],
+  ["list:projects", "Projects"],
+  ["list:endorsements", "Endorsements"],
+  ["list:badges", "Badges"],
+]);
 
 /** A list's items' addresses, in the list's order. */
 function itemUrisOf(
   record: org.hypercerts.collection.getCollection.CollectionView["record"],
 ): string[] {
-  return (record.items ?? []).flatMap((item) => item.itemIdentifier?.uri ?? []);
+  const items = Array.isArray(record.items) ? record.items : [];
+  return items.flatMap((item) => {
+    const ref =
+      item && typeof item === "object"
+        ? (item as { itemIdentifier?: unknown }).itemIdentifier
+        : null;
+    const uri = ref && typeof ref === "object" ? (ref as { uri?: unknown }).uri : undefined;
+    return typeof uri === "string" ? [uri] : [];
+  });
 }
+
+const asListTitle = (value: unknown) =>
+  typeof value === "string" && value ? value : "Untitled list";
 
 export async function listLists(did: string): Promise<{ lists: ListCard[]; more: boolean }> {
   "use cache";
@@ -69,11 +80,17 @@ export async function listLists(did: string): Promise<{ lists: ListCard[]; more:
     lists: collections.map((collection) => ({
       uri: collection.uri,
       rkey: rkeyOf(collection.uri),
-      title: collection.record.title || "Untitled list",
-      kind: LIST_KIND[collection.record.type ?? ""] ?? "List",
-      itemCount: collection.record.items?.length ?? 0,
+      title: asListTitle(collection.record.title),
+      kind:
+        (typeof collection.record.type === "string"
+          ? LIST_KIND.get(collection.record.type)
+          : undefined) ?? "List",
+      itemCount: Array.isArray(collection.record.items) ? collection.record.items.length : 0,
       // The short description, else the start of the long one (as staging shows).
-      summary: collection.record.shortDescription || plainText(collection.record.description),
+      summary:
+        (typeof collection.record.shortDescription === "string"
+          ? collection.record.shortDescription
+          : null) || plainText(collection.record.description),
     })),
     more: Boolean(cursor),
   };
@@ -105,8 +122,8 @@ export async function listEndorsementListsWithItems(
   return collections.map((collection) => ({
     uri: collection.uri,
     rkey: rkeyOf(collection.uri),
-    title: collection.record.title || "Untitled list",
-    itemUris: (collection.record.items ?? []).flatMap((item) => item.itemIdentifier?.uri ?? []),
+    title: asListTitle(collection.record.title),
+    itemUris: itemUrisOf(collection.record),
   }));
 }
 
@@ -141,10 +158,10 @@ export async function getList(did: string, rkey: string): Promise<ListDetail | n
   return {
     uri,
     rkey,
-    title: record.title || "Untitled list",
-    kind: LIST_KIND[record.type ?? ""] ?? "List",
+    title: asListTitle(record.title),
+    kind: (typeof record.type === "string" ? LIST_KIND.get(record.type) : undefined) ?? "List",
     itemCount: itemUris.length,
-    summary: record.shortDescription || null,
+    summary: typeof record.shortDescription === "string" ? record.shortDescription || null : null,
     description: plainText(record.description),
     itemUris,
   };
@@ -184,7 +201,7 @@ export async function getIndexedListsByType(
     return {
       uri: collection.uri,
       rkey: rkeyOf(collection.uri),
-      title: collection.record.title || "Untitled list",
+      title: asListTitle(collection.record.title),
       itemCount: itemUris.length,
       itemUris,
     };

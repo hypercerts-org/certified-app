@@ -176,6 +176,8 @@ describe("groupFeed", () => {
         counterpart: "did:plc:actor2",
       }),
       gift("g4", day(17), { direction: "given", value: 1, currency: "USDC", wallet }),
+      gift("g5", day(16), { direction: "given", value: -500, currency: "USD" }),
+      gift("g6", day(15), { direction: "given", value: 9999, currency: "BOGUS CURRENCY!" }),
     ];
 
     expect(groupFeed(events, cards, new Map([[record.uri, record]]))).toEqual([

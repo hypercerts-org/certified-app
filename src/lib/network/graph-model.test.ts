@@ -156,6 +156,41 @@ describe("filterNetworkGraph", () => {
       }
     }
   });
+
+  it("keeps hub-and-leaf graphs separated without piling up when n > 280 (F32 spatial grid)", () => {
+    const hubs = [node("did:plc:hub0", "Hub0"), node("did:plc:hub1", "Hub1")];
+    const leaves: GraphNode[] = [];
+    const edges: GraphEdge[] = [];
+    for (let h = 0; h < 2; h++) {
+      for (let i = 0; i < 300; i++) {
+        const did = `did:plc:h${h}leaf${i}`;
+        leaves.push(node(did, `H${h}L${i}`));
+        edges.push(edge(`at://${h}/${i}`, hubs[h].did, did, "endorsement"));
+      }
+    }
+    const large: NetworkGraphData = {
+      nodes: [...hubs, ...leaves],
+      edges,
+      trustedDids: [hubs[0].did, hubs[1].did],
+      loadedKinds: ["endorsement"],
+      truncatedKinds: [],
+    };
+    const filtered = filterNetworkGraph(large, {
+      scope: "everyone",
+      kinds: new Set(["endorsement"]),
+    });
+    const { simNodes, simEdges } = initSimulation(filtered.nodes, filtered.edges, filtered.metrics);
+    settleSimulation(simNodes, simEdges);
+
+    let overlaps = 0;
+    for (let i = 0; i < simNodes.length; i++) {
+      for (let j = i + 1; j < simNodes.length; j++) {
+        const dist = Math.hypot(simNodes[i].x - simNodes[j].x, simNodes[i].y - simNodes[j].y);
+        if (dist < simNodes[i].radius + simNodes[j].radius) overlaps++;
+      }
+    }
+    expect(overlaps).toBeLessThan(50);
+  });
 });
 
 describe("extractNeighborhood", () => {

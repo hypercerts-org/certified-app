@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { getActor } from "./actors";
+import { actorCards, getActor } from "./actors";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 afterEach(() => vi.unstubAllGlobals());
@@ -25,6 +25,30 @@ it("loads an organization by verified handle in one call even without a profile"
   expect(requests.map((url) => url.pathname + url.search)).toEqual([
     "/xrpc/app.certified.actor.getActor?actor=green.example",
   ]);
+});
+
+it("rejects handles when getActor returns handle.invalid or a mismatched handle (F31)", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          actor: { did: "did:plc:victim", handle: "handle.invalid", profile: { record: {} } },
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          actor: {
+            did: "did:plc:victim",
+            handle: "victim.bsky.social",
+            profile: { record: {} },
+          },
+        }),
+      ),
+  );
+  expect(await getActor("borrowed.example")).toBeNull();
+  expect(await getActor("borrowed.example")).toBeNull();
 });
 
 it("treats unresolved handles as absent but does not cache configuration errors as missing accounts", async () => {
@@ -53,4 +77,29 @@ it("treats unresolved handles as absent but does not cache configuration errors 
   await expect(getActor("green.example")).rejects.toMatchObject({
     error: "HandleResolverConfigError",
   });
+});
+
+it("drops malformed DIDs before calling getActors and soft-fails when a batch throws (F4, F35, F45)", async () => {
+  const validDid = "did:plc:valid1111111111111111111";
+  const requests: URL[] = [];
+  vi.stubGlobal("fetch", async (url: URL) => {
+    requests.push(url);
+    return Response.json({
+      actors: [{ did: validDid, profile: { record: { displayName: "Valid" } } }],
+    });
+  });
+
+  const cards = await actorCards([validDid, "did:plc:bad:", "not-a-did", ""], false);
+  expect(requests).toHaveLength(1);
+  expect(requests[0]?.searchParams.getAll("actors")).toEqual([validDid]);
+  expect(cards.get(validDid)?.displayName).toBe("Valid");
+
+  const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ error: "InternalServerError" }, { status: 500 }),
+  );
+  const failed = await actorCards([validDid], false);
+  expect(failed.size).toBe(0);
+  expect(errorSpy).toHaveBeenCalled();
+  errorSpy.mockRestore();
 });

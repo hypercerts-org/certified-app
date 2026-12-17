@@ -7,11 +7,15 @@ import { readPages } from "@/lib/read-pages";
 import { tags } from "../cache";
 import {
   type ActorCard,
+  didOf,
+  isCountableFundingReceipt,
+  isTrustedFundingReceipt,
   type Page,
   type Receipt,
   toActorCard,
   toReceipt,
   totalsByCurrency,
+  trustedFundingAuthors,
 } from "../views";
 import { actorCards } from "./actors";
 import { type AtUri, api, type Did, publicData, read, withHandles } from "./client";
@@ -45,10 +49,16 @@ export type ReceiptRow = Receipt & {
 const FUNDING_PAGES = 200;
 
 function receiptParams(filter: ReceiptFilter) {
-  if ("to" in filter) return { to: [filter.to] };
-  if ("from" in filter) return { from: [filter.from] };
+  if ("to" in filter) return { to: [filter.to], authors: trustedFundingAuthors(filter.to) };
+  if ("from" in filter) return { from: [filter.from], authors: trustedFundingAuthors(filter.from) };
   if ("by" in filter) return { authors: [filter.by as Did] };
-  return { forUris: [filter.for as AtUri] };
+  return { forUris: [filter.for as AtUri], authors: trustedFundingAuthors(didOf(filter.for)) };
+}
+
+function isTrustedForFilter(receipt: Receipt, filter: ReceiptFilter): boolean {
+  if ("by" in filter) return receipt.recorderDid === filter.by;
+  const partyDid = "to" in filter ? filter.to : "from" in filter ? filter.from : didOf(filter.for);
+  return isTrustedFundingReceipt(receipt, partyDid);
 }
 
 /** A page of receipts, newest first, with their accounts and subjects. */
@@ -64,10 +74,12 @@ export async function listReceiptsPage(
     { ...receiptParams(filter), limit: 50, cursor },
     read(),
   );
-  const receipts = out.receipts.map((view) => ({
-    receipt: toReceipt(view),
-    recorder: toActorCard(view.author),
-  }));
+  const receipts = out.receipts
+    .map((view) => ({
+      receipt: toReceipt(view),
+      recorder: toActorCard(view.author),
+    }))
+    .filter(({ receipt }) => isTrustedForFilter(receipt, filter));
 
   // Every account named, and every project or activity funded: batched.
   const dids = new Set<string>();
@@ -118,7 +130,7 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
   cacheLife("hours");
   cacheTag(tags.funding(Object.values(filter)[0]));
 
-  const { items: receipts, more: capped } = await readPages(
+  const { items: rawReceipts, more: capped } = await readPages(
     async (cursor) => {
       const out = await api.call(
         org.hypercerts.funding.listReceipts,
@@ -128,6 +140,9 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
       return { items: out.receipts.map(toReceipt), cursor: out.cursor };
     },
     { pages: FUNDING_PAGES },
+  );
+  const receipts = rawReceipts.filter(
+    (receipt) => isTrustedForFilter(receipt, filter) && isCountableFundingReceipt(receipt),
   );
   const donors = new Set(
     receipts.flatMap((r) =>
@@ -150,7 +165,7 @@ export async function hasRecordFunding(uri: string): Promise<boolean> {
 
   const { receipts } = await api.call(
     org.hypercerts.funding.listReceipts,
-    { forUris: [uri as AtUri], limit: 1 },
+    { ...receiptParams({ for: uri }), limit: 1 },
     read(),
   );
   return receipts.length > 0;
