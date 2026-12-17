@@ -662,6 +662,7 @@ export type BadgeCard = {
 export const PLAIN_ENDORSEMENT = "Endorsement";
 export const ENDORSEMENT_BADGE_TYPE = "endorsement";
 
+// upstream: api-badge-award-filters
 /**
  * True when `issuerDid` is allowed to issue a badge defined by `definition`.
  * Per `@hypercerts-org/sdk`, omitted `allowedIssuers` means anyone may award;
@@ -1386,6 +1387,7 @@ export function toAge(value: unknown, now: number): Age | null {
 
 const MAX_WORK_SCOPE_LENGTH = 2_000;
 
+// upstream: api-workscope-location
 /** Extracts quoted string literals linearly without regex backtracking (O(n)). */
 function extractQuotedTokens(input: string): string[] {
   const out: string[] = [];

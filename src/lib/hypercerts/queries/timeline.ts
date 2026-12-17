@@ -172,6 +172,7 @@ export type TimelineItem = { key: string; time: number } & (
   | { kind: "gifts"; row: Extract<FeedRow, { kind: "gifts" }> }
 );
 
+// upstream: feed-timelines
 /** A project's or an activity's timeline, newest first. */
 export async function getTimeline(uri: string): Promise<TimelineItem[]> {
   "use cache";

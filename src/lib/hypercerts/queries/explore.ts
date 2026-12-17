@@ -205,6 +205,7 @@ export async function exploreAccounts(
 
 export type FeaturedKind = "projects" | "accounts";
 
+// upstream: api-quality-filtering
 /**
  * Featured: the projects in Ma Earth's Funding Round 3, as Ma Earth's own
  * account marked them (its "Ma Earth Round 3" badge, awarded to each project),

@@ -57,6 +57,7 @@ export class CgsAuthError extends Error {
  */
 async function cgsAuth(session: OAuthSession, lxm: l.NsidString) {
   try {
+    // upstream: sdk-cgs-client
     // CGS verifies service-level methods (membership.list, register, import)
     // against the bare service DID without a `#service_id` fragment, and
     // accepts the bare service DID on all group-scoped methods too.
@@ -287,6 +288,7 @@ export async function setGroupMemberRole(
     session,
     app.certified.group.role.set,
     { repo: groupDid, memberDid, role },
+    // upstream: cgs-error-names
     { validateResponse: false },
   );
 }

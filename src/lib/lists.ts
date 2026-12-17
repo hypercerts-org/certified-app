@@ -9,6 +9,7 @@ export type ListKind = {
   noun: string;
 };
 
+// upstream: lexicon-conventions
 export const LIST_KINDS: readonly ListKind[] = [
   { label: "Activities", noun: "activity" },
   { label: "Projects", noun: "project" },

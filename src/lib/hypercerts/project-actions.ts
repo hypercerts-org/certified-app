@@ -190,7 +190,8 @@ export async function publishProject(
         ? text(draft.description)
         : isEmptyLinearDocument(draft.description)
           ? undefined
-          : (jsonToLex(
+          : // upstream: sdk-leaflet-json
+            (jsonToLex(
               asLinearDocument(draft.description) as unknown as Parameters<typeof jsonToLex>[0],
             ) as unknown as LeafletDocument);
     const activities = [...new Set(draft.activities)];

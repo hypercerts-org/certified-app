@@ -11,6 +11,7 @@ import "server-only";
 /** How long an action waits for the index before giving up. */
 const TIMEOUT_MS = 3_000;
 
+// upstream: api-indexed-lookup
 /**
  * Resolves true once `indexed` answers true, or false after the timeout (the
  * pages then catch up as their cache refreshes). A failing check counts as

@@ -151,6 +151,7 @@ async function checkUnlockRateLimit(
   }
 }
 
+// upstream: atproto-account-settings
 /**
  * Opens a short-lived password session against `scope`'s target PDS and stores
  * the tokens in Valkey. Returns a discriminated outcome without leaking tokens.

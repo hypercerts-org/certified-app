@@ -34,6 +34,7 @@ const apiBase = process.env.HYPERCERTS_API_URL ?? "https://api.hypercerts.dev";
 export const api = new Client(
   (path, init) => {
     const url = new URL(path, apiBase);
+    // upstream: api-search
     // HappyView reads form-encoded spaces as literal pluses (TECH-982).
     // After lex serializes the query, actual plus signs are already %2B.
     url.search = url.search.replaceAll("+", "%20");
@@ -58,6 +59,7 @@ export const LIST_TYPES = [
 ];
 export const PEOPLE_PAGE = 100;
 
+// upstream: api-not-found-errors
 /**
  * Whether a failed read means the record doesn't exist. Any other failure is
  * thrown, so an outage reaches an error boundary instead of being cached as a
@@ -151,6 +153,7 @@ async function mapBounded<T, R>(
   return out;
 }
 
+// upstream: api-handles
 /**
  * The cards with their verified handles (each cached for hours), so profile
  * links go straight to the handle's address instead of through a redirect
@@ -278,6 +281,7 @@ async function blobBase(did: string): Promise<string | null> {
   }
 }
 
+// upstream: api-image-urls
 /** Each DID's blob address, looked up once per account. */
 export async function blobBases(dids: string[]): Promise<Map<string, string | null>> {
   const unique = [...new Set(dids)];

@@ -101,6 +101,7 @@ async function callFeed<TParams extends Record<string, unknown>>(
   };
 
   const url = new URL("/xrpc/org.hypercerts.feed.getFeed", FEED_SERVICE_URL);
+  // upstream: feed-typed-client
   const res = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
@@ -168,6 +169,7 @@ function toActor(
     displayName,
     description: null,
     avatarUrl: raw?.avatar ? avatarUrl(did, raw.avatar) : null,
+    // upstream: feed-hydrated-views
     isOrganization: false,
   };
 }

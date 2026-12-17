@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
 import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
+// upstream: api-search
 import { type BlueskyProfile, getBlueskyProfile, searchBlueskyActors } from "@/lib/bluesky";
 import { clientIp } from "@/lib/client-ip";
 import { explorePreview } from "@/lib/explore";

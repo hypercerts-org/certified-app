@@ -3,6 +3,7 @@ import "server-only";
 import { isIP } from "node:net";
 import { ipAddress } from "@vercel/functions";
 
+// upstream: hosting-coupling
 /** The visitor's IP address, for per-IP rate limits; "unknown" when missing or invalid. */
 export function clientIp(h: Headers): string {
   const raw = (

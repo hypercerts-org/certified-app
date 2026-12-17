@@ -122,6 +122,7 @@ function inlineContributor(
   return { identity, role, share };
 }
 
+// upstream: sdk-list-field-edits
 /** Editable inline contributor rows stored in an activity record. */
 export function inlineContributors(
   value: LexMap,
