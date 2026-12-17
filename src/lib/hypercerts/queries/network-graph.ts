@@ -41,6 +41,18 @@ const HANDLE_BATCH_SIZE = 25;
 const HANDLE_CALL_TIMEOUT_MS = 1_500;
 const HANDLE_BUDGET_MS = 2_500;
 const BSKY_PROFILE_CAP = 50;
+/** Cap awards per issuer per kind so one account cannot flood /graph or displace legitimate edges. */
+const MAX_AWARDS_PER_ISSUER = 500;
+const MAX_BADGE_TITLE_CHARS = 120;
+const MAX_NOTE_CHARS = 500;
+const MAX_DISPLAY_NAME_CHARS = 120;
+
+function trimBounded(value: unknown, maxChars: number): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  return trimmed.length > maxChars ? `${trimmed.slice(0, maxChars - 1)}…` : trimmed;
+}
 async function resolveOneHandle(did: string): Promise<string | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -122,53 +134,62 @@ async function assembleKinds(
 
   for (const { kind, page } of kindResults) {
     if (page.more) truncatedKinds.push(kind);
+    const countByIssuer = new Map<Did, number>();
 
     for (const award of page.items) {
-      if (award.responseStatus === "rejected" || seenEdgeUris.has(award.uri)) continue;
-      const issuerDid = award.author.did;
-      if (!isDid(issuerDid)) continue;
-      const subjectRaw = awardSubject(award.record.subject);
-      if (!subjectRaw) continue;
-      const subjectDid = subjectRaw.startsWith("did:")
-        ? subjectRaw
-        : subjectRaw.startsWith("at://")
-          ? didOf(subjectRaw)
-          : null;
-      if (!subjectDid || !isDid(subjectDid) || subjectDid === issuerDid) continue;
+      try {
+        if (award.responseStatus === "rejected" || seenEdgeUris.has(award.uri)) continue;
+        const issuerDid = award.author?.did;
+        if (typeof issuerDid !== "string" || !isDid(issuerDid)) continue;
+        const issuerCount = countByIssuer.get(issuerDid) ?? 0;
+        if (issuerCount >= MAX_AWARDS_PER_ISSUER) continue;
+        const subjectRaw = awardSubject(award.record?.subject);
+        if (!subjectRaw) continue;
+        const subjectDid = subjectRaw.startsWith("did:")
+          ? subjectRaw
+          : subjectRaw.startsWith("at://")
+            ? didOf(subjectRaw)
+            : null;
+        if (!subjectDid || !isDid(subjectDid) || subjectDid === issuerDid) continue;
 
-      seenEdgeUris.add(award.uri);
+        seenEdgeUris.add(award.uri);
+        countByIssuer.set(issuerDid, issuerCount + 1);
 
-      if (!issuerSeed.has(issuerDid)) {
-        const card = toActorCard(award.author);
-        issuerSeed.set(issuerDid, {
-          did: card.did,
-          handle: card.handle,
-          displayName: card.displayName,
-          avatarUrl: card.avatarUrl,
-          isOrganization: Boolean(card.isOrganization),
+        if (!issuerSeed.has(issuerDid)) {
+          const card = toActorCard(award.author);
+          issuerSeed.set(issuerDid, {
+            did: card.did,
+            handle: card.handle,
+            displayName: trimBounded(card.displayName, MAX_DISPLAY_NAME_CHARS) ?? card.did,
+            avatarUrl: card.avatarUrl,
+            isOrganization: Boolean(card.isOrganization),
+          });
+        }
+
+        allDids.add(issuerDid);
+        allDids.add(subjectDid);
+        degreeByDid.set(issuerDid, (degreeByDid.get(issuerDid) ?? 0) + 1);
+        degreeByDid.set(subjectDid, (degreeByDid.get(subjectDid) ?? 0) + 1);
+
+        const defRecord = award.badge?.record;
+        const createdAt =
+          typeof award.record?.createdAt === "string" ? award.record.createdAt : null;
+        const parsedTime = createdAt ? new Date(createdAt).getTime() : 0;
+
+        edges.push({
+          uri: award.uri,
+          badgeUri: award.badge?.uri ?? null,
+          badgeTitle: trimBounded(defRecord?.title, MAX_BADGE_TITLE_CHARS),
+          issuerDid,
+          subjectDid,
+          kind,
+          note: trimBounded(award.record?.note, MAX_NOTE_CHARS),
+          date: formatDate(createdAt),
+          time: Number.isFinite(parsedTime) ? parsedTime : 0,
         });
+      } catch (err) {
+        logError("[network-graph] skipping malformed award", err, { uri: award?.uri });
       }
-
-      allDids.add(issuerDid);
-      allDids.add(subjectDid);
-      degreeByDid.set(issuerDid, (degreeByDid.get(issuerDid) ?? 0) + 1);
-      degreeByDid.set(subjectDid, (degreeByDid.get(subjectDid) ?? 0) + 1);
-
-      const defRecord = award.badge?.record;
-      const createdAt = typeof award.record.createdAt === "string" ? award.record.createdAt : null;
-      const parsedTime = createdAt ? new Date(createdAt).getTime() : 0;
-
-      edges.push({
-        uri: award.uri,
-        badgeUri: award.badge?.uri ?? null,
-        badgeTitle: defRecord?.title?.trim() || null,
-        issuerDid,
-        subjectDid,
-        kind,
-        note: typeof award.record.note === "string" ? award.record.note.trim() || null : null,
-        date: formatDate(createdAt),
-        time: Number.isFinite(parsedTime) ? parsedTime : 0,
-      });
     }
   }
 
@@ -188,7 +209,7 @@ async function assembleKinds(
       hydratedByDid.set(card.did, {
         did: card.did,
         handle: card.handle,
-        displayName: card.displayName,
+        displayName: trimBounded(card.displayName, MAX_DISPLAY_NAME_CHARS) ?? card.did,
         avatarUrl: card.avatarUrl,
         isOrganization: Boolean(card.isOrganization),
       });
@@ -209,7 +230,7 @@ async function assembleKinds(
     .filter((did) => {
       const base = hydratedByDid.get(did) ?? issuerSeed.get(did);
       const name = base?.displayName;
-      return !name || name.startsWith("did:");
+      return typeof name !== "string" || !name || name.startsWith("did:");
     })
     .sort(sortPriority)
     .slice(0, BSKY_PROFILE_CAP);
@@ -243,8 +264,13 @@ async function assembleKinds(
     const bsky = bskyByDid.get(did);
     const handle = handleByDid.get(did) ?? base?.handle ?? bsky?.handle ?? null;
     const certName =
-      base?.displayName && !base.displayName.startsWith("did:") ? base.displayName : null;
-    const displayName = certName ?? bsky?.displayName ?? handle ?? did;
+      typeof base?.displayName === "string" &&
+      base.displayName &&
+      !base.displayName.startsWith("did:")
+        ? base.displayName
+        : null;
+    const displayName =
+      trimBounded(certName ?? bsky?.displayName ?? handle, MAX_DISPLAY_NAME_CHARS) ?? did;
     return {
       did,
       handle,

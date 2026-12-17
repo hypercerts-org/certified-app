@@ -4,7 +4,9 @@ import "server-only";
 import { l } from "@atproto/lex";
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
 import { getDid } from "@/lib/identity";
+import { logError } from "@/lib/log";
 import { isDid as isDidParam } from "@/lib/validate";
 import { tags } from "../cache";
 import {
@@ -41,20 +43,16 @@ async function fetchActor(did: Did) {
 }
 
 /**
- * Resolves a lowercased handle to its DID via the API's indexed profile first,
- * falling back to direct ATProto resolution for unindexed accounts. Resolved
- * DIDs are cached for hours so handle visits don't repeat a 2-step waterfall
- * every minute; unresolved handles use a short non-stale lifetime so a
- * transient Slingshot/DNS hiccup never caches a 404/noindex for hours.
+ * Resolves a lowercased handle to its DID using bidirectional ATProto
+ * verification (handle -> DID and DID document -> handle) so a third party
+ * cannot point a borrowed domain at another account's DID and have Certified
+ * serve and cache that account's records under the borrowed domain.
  */
 async function resolveHandleToDid(handle: string): Promise<Did | null> {
   "use cache";
   cacheTag(tags.handle(handle));
 
-  const indexed = await readOrNull(app.certified.actor.getProfile, {
-    params: { actor: handle as l.AtIdentifierString },
-  });
-  const did = indexed ? indexed.profile.did : ((await getDid(handle)) as Did | null);
+  const did = (await getDid(handle)) as Did | null;
   if (!did) {
     cacheLife({ stale: 0, revalidate: 10, expire: 30 });
     return null;
@@ -206,14 +204,23 @@ export async function getActorCards(dids: string[]): Promise<ActorCard[]> {
 
 // One batched getActors call per hundred DIDs returns profile + organization
 // together. Unknown DIDs come back with both sidecars null and are omitted.
+// Invalid DID strings are dropped before calling the API, and per-batch errors
+// soft-fail so a single bad record cannot break a ledger, timeline, or feed.
 export async function actorCards(
   dids: string[],
   resolveHandles = true,
 ): Promise<Map<string, ActorCard>> {
+  const validDids = [...new Set(dids)].filter((did): did is Did => l.isDidString(did));
   const cards = new Map<string, ActorCard>();
+  if (validDids.length === 0) return cards;
+
   const pages = await Promise.all(
-    chunks(dids).map((batch) =>
-      api.call(app.certified.actor.getActors, { actors: batch as Did[] }, read()),
+    chunks(validDids).map((batch) =>
+      api.call(app.certified.actor.getActors, { actors: batch }, read()).catch((err) => {
+        unstable_rethrow(err);
+        logError("[actors] getActors batch failed", err, { batchSize: batch.length });
+        return { actors: [] };
+      }),
     ),
   );
   for (const { actors } of pages) {

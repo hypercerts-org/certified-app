@@ -16,6 +16,7 @@ import { unstable_rethrow } from "next/navigation";
 import { getBlobText } from "@/lib/blobs";
 import { getPlaceLabel, searchPlaces } from "@/lib/geocode";
 import { getHandle, getPdsUrl } from "@/lib/identity";
+import { isAtUri } from "@/lib/validate";
 import { type ActorCard, locationBlobCid, type Place, toPlace } from "../views";
 
 // Response validation is off for reads. Indexed records come from many authors,
@@ -125,44 +126,73 @@ export function chunks<T>(items: T[], size = 100): T[][] {
   return out;
 }
 
+const MAX_WITH_HANDLES = 100;
+const HANDLE_CONCURRENCY = 10;
+const MAX_BATCH_URIS = 500;
+const BATCH_CONCURRENCY = 5;
+
+/** Runs async `work` over `items` with at most `concurrency` in-flight at once. */
+async function mapBounded<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  work: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const idx = next++;
+      out[idx] = await work(items[idx]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, () => worker()));
+  return out;
+}
+
 /**
  * The cards with their verified handles (each cached for hours), so profile
  * links go straight to the handle's address instead of through a redirect
  * from the DID. Cards that already carry a handle are left as-is.
+ * Caps lookups per call and bounds concurrency so a record with thousands of
+ * DIDs cannot trigger an unbounded fan-out of outbound DNS/HTTPS requests.
  */
 export async function withHandles<T extends ActorCard>(cards: T[]): Promise<T[]> {
-  const dids = [...new Set(cards.filter((card) => !card.handle).map((card) => card.did))];
-  if (dids.length === 0) return cards;
-  const handles = new Map(
-    await Promise.all(dids.map(async (did) => [did, await getHandle(did)] as const)),
+  const dids = [...new Set(cards.filter((card) => !card.handle).map((card) => card.did))].slice(
+    0,
+    MAX_WITH_HANDLES,
   );
+  if (dids.length === 0) return cards;
+  const resolved = await mapBounded(
+    dids,
+    HANDLE_CONCURRENCY,
+    async (did) => [did, await getHandle(did)] as const,
+  );
+  const handles = new Map(resolved);
   return cards.map((card) =>
     card.handle ? card : { ...card, handle: handles.get(card.did) ?? null },
   );
 }
 
-/** Fetches indexed collections by AT-URI in parallel 100-URI chunks. */
+/** Fetches up to `MAX_BATCH_URIS` indexed collections by AT-URI in bounded 100-URI chunks. */
 export async function fetchCollectionsByUris(uris: string[]) {
-  if (uris.length === 0) return [];
-  const pages = await Promise.all(
-    chunks([...new Set(uris)]).map((batch) =>
-      api.call(
-        org.hypercerts.collection.listCollections,
-        { uris: batch as AtUri[], limit: 100 },
-        read(),
-      ),
+  const bounded = [...new Set(uris.filter(isAtUri))].slice(0, MAX_BATCH_URIS);
+  if (bounded.length === 0) return [];
+  const pages = await mapBounded(chunks(bounded), BATCH_CONCURRENCY, (batch) =>
+    api.call(
+      org.hypercerts.collection.listCollections,
+      { uris: batch as AtUri[], limit: 100 },
+      read(),
     ),
   );
   return pages.flatMap((page) => page.collections);
 }
 
-/** Fetches indexed activities by AT-URI in parallel 100-URI chunks. */
+/** Fetches up to `MAX_BATCH_URIS` indexed activities by AT-URI in bounded 100-URI chunks. */
 export async function fetchActivitiesByUris(uris: string[]) {
-  if (uris.length === 0) return [];
-  const pages = await Promise.all(
-    chunks([...new Set(uris)]).map((batch) =>
-      api.call(org.hypercerts.claim.listActivities, { uris: batch as AtUri[], limit: 100 }, read()),
-    ),
+  const bounded = [...new Set(uris.filter(isAtUri))].slice(0, MAX_BATCH_URIS);
+  if (bounded.length === 0) return [];
+  const pages = await mapBounded(chunks(bounded), BATCH_CONCURRENCY, (batch) =>
+    api.call(org.hypercerts.claim.listActivities, { uris: batch as AtUri[], limit: 100 }, read()),
   );
   return pages.flatMap((page) => page.activities);
 }
