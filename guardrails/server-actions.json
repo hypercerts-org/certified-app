@@ -3,7 +3,6 @@
     "src/lib/auth/actions.ts#signOut"
   ],
   "unparsedInput": [
-    "src/lib/acting-as-actions.ts#switchActingAs",
     "src/lib/auth/actions.ts#signOut",
     "src/lib/hypercerts/activity-actions.ts#deleteActivity",
     "src/lib/hypercerts/activity-actions.ts#updateActivity",
