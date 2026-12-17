@@ -4,11 +4,15 @@ import "server-only";
 import { org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { readPages } from "@/lib/read-pages";
+import { softFail } from "@/lib/soft-fail";
 import { tags } from "../cache";
 import {
   type ActorCard,
+  classifyFundingReceipts,
   didOf,
+  type FundingProvenance,
   isCountableFundingReceipt,
+  isTrustedFundingPlatform,
   isTrustedFundingReceipt,
   type Page,
   type Receipt,
@@ -16,6 +20,7 @@ import {
   toReceipt,
   totalsByCurrency,
   trustedFundingAuthors,
+  trustedFundingPlatformName,
 } from "../views";
 import { actorCards } from "./actors";
 import { type AtUri, api, type Did, publicData, read, withHandles } from "./client";
@@ -37,10 +42,55 @@ export type ReceiptRow = Receipt & {
   toActor: ActorCard | null;
   /** Who recorded it: the "Confirmed by" column. */
   recorder: ActorCard;
+  /** Who confirmed the receipt (platform, both sides, sender, recipient-only). */
+  provenance: FundingProvenance;
+  /** Curated display name for built-in funding platforms ("Ma Earth", "GainForest"). */
+  platformName: string | null;
   /** What it is for, when that is a project or an activity. */
   forTitle: string | null;
   forHref: string | null;
 };
+
+const MAX_CONFIRMATION_SENDERS = 50;
+
+async function fetchSenderConfirmations(
+  filter: { to: string } | { for: string },
+  recipientDid: string,
+  recipientReceipts: readonly Receipt[],
+): Promise<Receipt[]> {
+  const senderDids = [
+    ...new Set(
+      recipientReceipts.flatMap((receipt) =>
+        receipt.recorderDid === recipientDid &&
+        !isTrustedFundingPlatform(receipt.recorderDid) &&
+        receipt.from.kind === "account" &&
+        receipt.from.did !== recipientDid &&
+        !isTrustedFundingPlatform(receipt.from.did)
+          ? [receipt.from.did as Did]
+          : [],
+      ),
+    ),
+  ].slice(0, MAX_CONFIRMATION_SENDERS);
+  if (senderDids.length === 0) return [];
+
+  const senderDidSet = new Set<string>(senderDids);
+  const target = "to" in filter ? { to: [filter.to] } : { forUris: [filter.for as AtUri] };
+  const out = await api
+    .call(
+      org.hypercerts.funding.listReceipts,
+      { ...target, authors: senderDids, limit: 100 },
+      read(),
+    )
+    .catch(softFail({ receipts: [] }, "[funding] sender confirmation lookup failed"));
+  return out.receipts
+    .map(toReceipt)
+    .filter(
+      (receipt) =>
+        senderDidSet.has(receipt.recorderDid) &&
+        !isTrustedFundingPlatform(receipt.recorderDid) &&
+        receipt.recorderDid !== recipientDid,
+    );
+}
 
 /**
  * Pages of receipts a summary reads: 20,000 receipts, enough for every
@@ -81,6 +131,25 @@ export async function listReceiptsPage(
     }))
     .filter(({ receipt }) => isTrustedForFilter(receipt, filter));
 
+  const recipientDid = "to" in filter ? filter.to : "for" in filter ? didOf(filter.for) : null;
+  const senderConfirmations =
+    recipientDid && ("to" in filter || "for" in filter)
+      ? await fetchSenderConfirmations(
+          filter,
+          recipientDid,
+          receipts.map((entry) => entry.receipt),
+        )
+      : [];
+  const provenanceByUri = new Map<string, FundingProvenance>();
+  if (recipientDid) {
+    for (const entry of classifyFundingReceipts(
+      [...receipts.map((item) => item.receipt), ...senderConfirmations],
+      recipientDid,
+    )) {
+      provenanceByUri.set(entry.receipt.uri, entry.provenance);
+    }
+  }
+
   // Every account named, and every project or activity funded: batched.
   const dids = new Set<string>();
   const forUris: string[] = [];
@@ -97,11 +166,20 @@ export async function listReceiptsPage(
   return {
     items: receipts.map(({ receipt }, i) => {
       const subject = receipt.forUri ? subjects.get(receipt.forUri) : undefined;
+      const provenance: FundingProvenance = recipientDid
+        ? (provenanceByUri.get(receipt.uri) ?? "other")
+        : isTrustedFundingPlatform(receipt.recorderDid)
+          ? "platform"
+          : "from" in filter && receipt.recorderDid === filter.from
+            ? "sender"
+            : "other";
       return {
         ...receipt,
         fromActor: receipt.from.kind === "account" ? (actors.get(receipt.from.did) ?? null) : null,
         toActor: receipt.to.kind === "account" ? (actors.get(receipt.to.did) ?? null) : null,
         recorder: recorders[i],
+        provenance,
+        platformName: trustedFundingPlatformName(receipt.recorderDid),
         forTitle: subject?.title ?? null,
         forHref: subject?.href ?? null,
       };
@@ -111,12 +189,17 @@ export async function listReceiptsPage(
 }
 
 export type FundingSummary = {
-  /** Totals by currency, largest first. */
+  /** Verified headline totals by currency, largest first (platform + both-sides on received views). */
   totals: { currency: string; amount: string }[];
   gifts: number;
-  /** Distinct senders named (an account or a wallet). */
+  /** Distinct senders named (an account or a wallet) across verified gifts. */
   namedDonors: number;
   anonymousGifts: number;
+  /** Recipient-only (self-reported) totals, kept separate from headline received totals. */
+  recipientOnlyTotals: { currency: string; amount: string }[];
+  recipientOnlyGifts: number;
+  /** Known partner platform names represented in verified totals (e.g. ["Ma Earth", "GainForest"]). */
+  recordedBy: string[];
   /** Whether it stopped at FUNDING_PAGES with more to read. */
   capped: boolean;
 };
@@ -141,19 +224,56 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
     },
     { pages: FUNDING_PAGES },
   );
-  const receipts = rawReceipts.filter(
+  const countable = rawReceipts.filter(
     (receipt) => isTrustedForFilter(receipt, filter) && isCountableFundingReceipt(receipt),
   );
+
+  let verified: Receipt[];
+  let recipientOnly: Receipt[] = [];
+  if ("to" in filter || "for" in filter) {
+    const recipientDid = "to" in filter ? filter.to : didOf(filter.for);
+    const senderConfirmations = (
+      await fetchSenderConfirmations(filter, recipientDid, countable)
+    ).filter((receipt) => isCountableFundingReceipt(receipt));
+    const classified = classifyFundingReceipts(
+      [...countable, ...senderConfirmations],
+      recipientDid,
+    );
+    verified = classified
+      .filter((entry) => entry.provenance === "platform" || entry.provenance === "both")
+      .map((entry) => entry.receipt);
+    recipientOnly = classified
+      .filter((entry) => entry.provenance === "recipient")
+      .map((entry) => entry.receipt);
+  } else {
+    verified = countable;
+  }
+
   const donors = new Set(
-    receipts.flatMap((r) =>
+    verified.flatMap((r) =>
       r.from.kind === "account" ? [r.from.did] : r.from.kind === "text" ? [r.from.value] : [],
     ),
   );
+  const recordedBy = [
+    ...new Set(
+      verified.flatMap((receipt) => {
+        const name = trustedFundingPlatformName(receipt.recorderDid);
+        return name ? [name] : [];
+      }),
+    ),
+  ];
+  const hasBothSides =
+    ("to" in filter || "for" in filter) &&
+    verified.some((receipt) => !isTrustedFundingPlatform(receipt.recorderDid));
+  if (hasBothSides) recordedBy.push("both sides");
   return {
-    totals: totalsByCurrency(receipts),
-    gifts: receipts.length,
+    totals: totalsByCurrency(verified),
+    gifts: verified.length,
     namedDonors: donors.size,
-    anonymousGifts: receipts.filter((r) => r.from.kind === "anonymous").length,
+    anonymousGifts: verified.filter((r) => r.from.kind === "anonymous").length,
+    recipientOnlyTotals: totalsByCurrency(recipientOnly),
+    recipientOnlyGifts: recipientOnly.length,
+    recordedBy,
     capped,
   };
 }

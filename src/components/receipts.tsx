@@ -120,16 +120,24 @@ export function Ledger({
                   <span className="ledger-value">{row.amount ?? "—"}</span>
                   <span className="ledger-detail">
                     {row.type}
-                    {show("by") && (
-                      <span>
-                        {row.type ? "via " : "Via "}
-                        <IdentityLink
-                          {...identityOf(row.recorder)}
-                          href={actorHref(row.recorder)}
-                          avatar={false}
-                        />
-                      </span>
-                    )}
+                    {show("by") &&
+                      (row.provenance === "recipient" ? (
+                        <span>{row.type ? "recorded by recipient" : "Recorded by recipient"}</span>
+                      ) : row.provenance === "both" ? (
+                        <span>
+                          {row.type ? "confirmed by both sides" : "Confirmed by both sides"}
+                        </span>
+                      ) : (
+                        <span>
+                          {row.type ? "recorded by " : "Recorded by "}
+                          <IdentityLink
+                            {...identityOf(row.recorder)}
+                            name={row.platformName ?? identityOf(row.recorder).name}
+                            href={actorHref(row.recorder)}
+                            avatar={false}
+                          />
+                        </span>
+                      ))}
                     {row.transaction &&
                       (row.transaction.href ? (
                         <a

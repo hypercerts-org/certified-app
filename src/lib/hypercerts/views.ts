@@ -893,11 +893,17 @@ export const MAEARTH_DID: l.DidString = "did:plc:7ffezlhobzihdt3nbazysgvr";
 /** GainForest's ATProto DID (heisenberg.climateai.org), trusted alongside Ma Earth. */
 export const GAINFOREST_DID: l.DidString = "did:plc:edod7rboajioq3jbyxsgeicc";
 
+/** Known display names for built-in partner funding platforms. */
+const BUILTIN_FUNDING_PLATFORM_NAMES = new Map<string, string>([
+  [MAEARTH_DID, "Ma Earth"],
+  [GAINFOREST_DID, "GainForest"],
+]);
+
 /**
  * Curated partner funding platforms whose receipts Certified includes in
- * headline totals and feeds (in addition to the recipient/owner or donor).
- * Extra platform DIDs can be added via `TRUSTED_FUNDING_RECORDERS` (capped well
- * below `listReceipts`'s 100-author API ceiling).
+ * headline totals and feeds. Extra platform DIDs can be added via
+ * `TRUSTED_FUNDING_RECORDERS` (capped well below `listReceipts`'s 100-author
+ * API ceiling).
  */
 const BUILTIN_FUNDING_PLATFORMS: readonly l.DidString[] = [MAEARTH_DID, GAINFOREST_DID];
 const MAX_TRUSTED_FUNDING_PLATFORMS = 50;
@@ -926,6 +932,16 @@ function loadTrustedFundingPlatforms(): readonly l.DidString[] {
 const TRUSTED_FUNDING_PLATFORMS = loadTrustedFundingPlatforms();
 const TRUSTED_FUNDING_PLATFORM_SET = new Set<string>(TRUSTED_FUNDING_PLATFORMS);
 
+/** Whether `did` is a curated partner funding platform. */
+export function isTrustedFundingPlatform(did: string | null | undefined): boolean {
+  return typeof did === "string" && TRUSTED_FUNDING_PLATFORM_SET.has(did);
+}
+
+/** Display name for a built-in partner funding platform, if known. */
+export function trustedFundingPlatformName(did: string | null | undefined): string | null {
+  return typeof did === "string" ? (BUILTIN_FUNDING_PLATFORM_NAMES.get(did) ?? null) : null;
+}
+
 /**
  * Author DIDs trusted to attest funding for `partyDid` (the recipient/record
  * owner on received views, or the donor on given views): the party itself plus
@@ -946,9 +962,164 @@ export function isTrustedFundingReceipt(
   return receipt.recorderDid === partyDid || TRUSTED_FUNDING_PLATFORM_SET.has(receipt.recorderDid);
 }
 
-/** Valid ISO 4217 currency code or short alphanumeric token ticker. */
+/**
+ * Who confirmed a funding receipt:
+ * - `platform`: recorded by a curated partner platform (Ma Earth, GainForest, or configured).
+ * - `both`: matched between a sender-recorded and a recipient-recorded receipt.
+ * - `sender`: recorded only by the sender.
+ * - `recipient`: recorded only by the recipient/owner (self-reported).
+ * - `other`: recorded by an unrelated third party.
+ */
+export type FundingProvenance = "platform" | "both" | "sender" | "recipient" | "other";
+
+function transferKey(receipt: Receipt, recipientDid: string): string | null {
+  const fromDid = receipt.from.kind === "account" ? receipt.from.did : null;
+  const toDid = receipt.to.kind === "account" ? receipt.to.did : null;
+  if (!fromDid || fromDid === recipientDid || fromDid === toDid) return null;
+  if (!toDid && !receipt.forUri) return null;
+  const toKey = toDid ?? (receipt.to.kind === "text" ? receipt.to.value.trim().toLowerCase() : "");
+  const amount =
+    receipt.value !== null && Number.isFinite(receipt.value) ? String(receipt.value) : "";
+  const currency = receipt.currency?.trim().toUpperCase() ?? "";
+  return `${fromDid}|${toKey}|${currency}|${amount}|${receipt.forUri ?? ""}`;
+}
+
+export type ClassifiedReceipt = {
+  receipt: Receipt;
+  provenance: FundingProvenance;
+};
+
+/**
+ * Classifies a set of receipts for `recipientDid` by provenance and pairs
+ * matching sender + recipient receipts into a single deduplicated `"both"`
+ * confirmation so both-sides receipts count once in headline totals while
+ * recipient-only and sender-only receipts stay separated.
+ */
+export function classifyFundingReceipts(
+  receipts: readonly Receipt[],
+  recipientDid: string,
+): ClassifiedReceipt[] {
+  // Deduplicate by URI as defense-in-depth so overlapping queries can never
+  // double-count the same receipt.
+  const seenUris = new Set<string>();
+  const unique: Receipt[] = [];
+  for (const receipt of receipts) {
+    if (seenUris.has(receipt.uri)) continue;
+    seenUris.add(receipt.uri);
+    unique.push(receipt);
+  }
+
+  const senderKeys = new Map<string, number>();
+  const recipientKeys = new Map<string, number>();
+
+  for (const receipt of unique) {
+    if (TRUSTED_FUNDING_PLATFORM_SET.has(receipt.recorderDid)) continue;
+    const key = transferKey(receipt, recipientDid);
+    if (!key) continue;
+    const fromDid = receipt.from.kind === "account" ? receipt.from.did : null;
+    if (receipt.recorderDid === recipientDid) {
+      recipientKeys.set(key, (recipientKeys.get(key) ?? 0) + 1);
+    } else if (fromDid && receipt.recorderDid === fromDid) {
+      senderKeys.set(key, (senderKeys.get(key) ?? 0) + 1);
+    }
+  }
+
+  const matchedPairs = new Map<string, number>();
+  for (const [key, rCount] of recipientKeys) {
+    const sCount = senderKeys.get(key) ?? 0;
+    if (sCount > 0) matchedPairs.set(key, Math.min(rCount, sCount));
+  }
+  const remainingRecipientPairs = new Map(matchedPairs);
+  const remainingSenderToSkip = new Map(matchedPairs);
+
+  const out: ClassifiedReceipt[] = [];
+  for (const receipt of unique) {
+    if (TRUSTED_FUNDING_PLATFORM_SET.has(receipt.recorderDid)) {
+      out.push({ receipt, provenance: "platform" });
+      continue;
+    }
+    const key = transferKey(receipt, recipientDid);
+    const fromDid = receipt.from.kind === "account" ? receipt.from.did : null;
+    if (receipt.recorderDid === recipientDid) {
+      const pairCount = key ? (remainingRecipientPairs.get(key) ?? 0) : 0;
+      if (key && pairCount > 0) {
+        remainingRecipientPairs.set(key, pairCount - 1);
+        out.push({ receipt, provenance: "both" });
+      } else {
+        out.push({ receipt, provenance: "recipient" });
+      }
+      continue;
+    }
+    if (fromDid && receipt.recorderDid === fromDid) {
+      const skipCount = key ? (remainingSenderToSkip.get(key) ?? 0) : 0;
+      if (key && skipCount > 0) {
+        remainingSenderToSkip.set(key, skipCount - 1);
+        continue;
+      }
+      out.push({ receipt, provenance: "sender" });
+      continue;
+    }
+    out.push({ receipt, provenance: "other" });
+  }
+  return out;
+}
+
+const KNOWN_ISO_CURRENCIES: ReadonlySet<string> = new Set(
+  typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("currency") : [],
+);
+
+const KNOWN_TOKEN_TICKERS: ReadonlySet<string> = new Set([
+  "USDC",
+  "USDC.E",
+  "USDBC",
+  "USDT",
+  "DAI",
+  "ETH",
+  "WETH",
+  "STETH",
+  "WSTETH",
+  "CBETH",
+  "BTC",
+  "WBTC",
+  "CELO",
+  "CUSD",
+  "CEUR",
+  "CREAL",
+  "CKES",
+  "CCOP",
+  "EXOF",
+  "GLO",
+  "USDGLO",
+  "MATIC",
+  "POL",
+  "OP",
+  "ARB",
+  "SOL",
+  "EURC",
+  "USDS",
+  "USDE",
+  "PYUSD",
+  "XDAI",
+  "GNO",
+  "GIV",
+  "GTC",
+  "GLM",
+  "REGEN",
+  "BCT",
+  "NCT",
+  "KLIMA",
+  "MCO2",
+  "AVAX",
+  "FIL",
+  "G$",
+]);
+
+/** Known ISO 4217 currency code or curated token ticker. */
 export function isValidCurrencyCode(currency: string | null | undefined): currency is string {
-  return typeof currency === "string" && /^[A-Za-z0-9]{2,12}$/.test(currency);
+  if (typeof currency !== "string") return false;
+  const upper = currency.trim().toUpperCase();
+  if (!upper) return false;
+  return KNOWN_ISO_CURRENCIES.has(upper) || KNOWN_TOKEN_TICKERS.has(upper);
 }
 
 /**
@@ -973,16 +1144,22 @@ export function isCountableFundingReceipt(receipt: Pick<Receipt, "value" | "curr
  */
 export function formatMoney(amount: string, currency: string | null): string {
   const value = Number(amount);
-  if (!Number.isFinite(value)) return currency ? `${amount} ${currency}` : amount;
-  if (currency && /^[A-Z]{3}$/.test(currency)) {
+  const normalizedCurrency = currency?.trim() || null;
+  if (!Number.isFinite(value)) {
+    return normalizedCurrency ? `${amount} ${normalizedCurrency}` : amount;
+  }
+  const isoCandidate = normalizedCurrency?.toUpperCase();
+  if (isoCandidate && /^[A-Z]{3}$/.test(isoCandidate)) {
     try {
-      return new Intl.NumberFormat("en", { style: "currency", currency }).format(value);
+      return new Intl.NumberFormat("en", { style: "currency", currency: isoCandidate }).format(
+        value,
+      );
     } catch {
       // Not a currency Intl knows: shown as a token.
     }
   }
   const number = numberFormat.format(value);
-  return currency ? `${number} ${currency}` : number;
+  return normalizedCurrency ? `${number} ${normalizedCurrency}` : number;
 }
 
 /** Block explorers by network, for an onchain payment's transaction hash. */
@@ -1065,7 +1242,8 @@ export function totalsByCurrency(receipts: Receipt[]): { currency: string; amoun
     ) {
       continue;
     }
-    sums.set(receipt.currency, (sums.get(receipt.currency) ?? 0) + receipt.value);
+    const currency = receipt.currency.trim().toUpperCase();
+    sums.set(currency, (sums.get(currency) ?? 0) + receipt.value);
   }
   return [...sums.entries()]
     .sort((a, b) => b[1] - a[1])
