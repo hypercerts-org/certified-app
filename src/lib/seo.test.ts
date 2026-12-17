@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import robots from "@/app/robots";
+import type { ActivityCard, BadgeDetail, ProjectDetail } from "@/lib/hypercerts/views";
 import {
+  activityJsonLd,
+  badgeJsonLd,
   DEFAULT_OG_IMAGE,
   jsonLdScript,
   metadataBaseUrl,
   pageMetadata,
   parentOgImage,
   profileJsonLd,
+  projectJsonLd,
   SITE_URL,
   trimMetaDescription,
   welcomeJsonLd,
@@ -163,15 +167,83 @@ describe("jsonLdScript", () => {
 });
 
 describe("structured data builders", () => {
-  it("builds welcomeJsonLd with Organization, WebSite SearchAction, SoftwareApplication, and FAQPage", () => {
+  // The Foundation as hypercerts.org describes it, under the same @id.
+  const FOUNDATION = {
+    "@type": "Organization",
+    "@id": "https://hypercerts.org/#organization",
+    name: "Hypercerts Foundation",
+    url: "https://hypercerts.org",
+  };
+
+  it("builds welcomeJsonLd with WebSite (published by the Foundation), SoftwareApplication, and FAQPage", () => {
     const data = welcomeJsonLd([{ question: "What is Certified?", answer: "Open identity." }]);
     const graph = data["@graph"] as Record<string, unknown>[];
-    expect(graph.map((n) => n["@type"])).toEqual([
-      "Organization",
-      "WebSite",
-      "SoftwareApplication",
-      "FAQPage",
-    ]);
+    expect(graph.map((n) => n["@type"])).toEqual(["WebSite", "SoftwareApplication", "FAQPage"]);
+    expect(graph[0].publisher).toEqual(FOUNDATION);
+    expect(graph[1].publisher).toEqual({ "@id": FOUNDATION["@id"] });
+  });
+
+  it("names each record's account as its author, the page part of Certified, and no publisher", () => {
+    const person = {
+      did: "did:plc:p1",
+      handle: "ana.example",
+      displayName: "Ana",
+      isOrganization: false,
+    };
+    const org = { did: "did:plc:o1", handle: null, displayName: "Trees Org", isOrganization: true };
+    const project = projectJsonLd(
+      {
+        uri: "at://did:plc:p1/org.hypercerts.collection/r1",
+        title: "Trees",
+        author: person,
+      } as ProjectDetail,
+      "/ana.example/project/r1",
+    );
+    const activity = activityJsonLd(
+      {
+        uri: "at://did:plc:o1/org.hypercerts.claim.activity/r2",
+        title: "Planting",
+        author: org,
+      } as ActivityCard,
+      "/did:plc:o1/activity/r2",
+    );
+    const badge = badgeJsonLd(
+      {
+        uri: "at://did:plc:o1/app.certified.badge.definition/r3",
+        title: "Planter",
+        type: "achievement",
+        issuer: org,
+      } as BadgeDetail,
+      "/did:plc:o1/badge/r3",
+    );
+    const [projectNode, activityNode, badgeNode] = [project, activity, badge].map(
+      (data) => (data["@graph"] as Record<string, unknown>[])[0],
+    );
+
+    expect(projectNode.author).toEqual({
+      "@type": "Person",
+      // At the DID, which never changes; the url is at the handle.
+      "@id": `${SITE_URL}/did:plc:p1#account`,
+      name: "Ana",
+      identifier: "did:plc:p1",
+      url: `${SITE_URL}/ana.example`,
+    });
+    expect(activityNode.author).toMatchObject({
+      "@type": "Organization",
+      "@id": `${SITE_URL}/did:plc:o1#account`,
+    });
+    expect(badgeNode).toMatchObject({ "@type": "CreativeWork", genre: "achievement" });
+    expect(badgeNode.author).toEqual(activityNode.author);
+    for (const node of [projectNode, activityNode, badgeNode]) {
+      expect(node.publisher).toBeUndefined();
+      expect(node.isPartOf).toEqual({
+        "@type": "WebSite",
+        "@id": `${SITE_URL}/#website`,
+        name: "Certified",
+        url: SITE_URL,
+        publisher: FOUNDATION,
+      });
+    }
   });
 
   it("builds ProfilePage wrapping Organization vs Person with canonical URL and sameAs", () => {
@@ -200,8 +272,10 @@ describe("structured data builders", () => {
       joined: null,
     });
     expect(org["@type"]).toBe("ProfilePage");
+    expect(org.isPartOf).toMatchObject({ "@id": `${SITE_URL}/#website` });
     expect(org.mainEntity).toMatchObject({
       "@type": "Organization",
+      "@id": `${SITE_URL}/did:plc:org1#account`,
       name: "Trees Org",
       legalName: "Trees Foundation",
       alternateName: "@trees.example",

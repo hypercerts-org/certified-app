@@ -159,7 +159,28 @@ function breadcrumbs(items: { name: string; path: string }[]) {
   };
 }
 
-/** Landing page structured data: Organization, WebSite, SoftwareApplication, and FAQPage. */
+/**
+ * The Hypercerts Foundation, which runs Certified. Its full description lives
+ * on hypercerts.org under the same `@id`; here it is named only as the
+ * publisher of the site and the app, never of the records people publish.
+ */
+const FOUNDATION = {
+  "@type": "Organization",
+  "@id": "https://hypercerts.org/#organization",
+  name: "Hypercerts Foundation",
+  url: "https://hypercerts.org",
+};
+
+/** Certified, the website every public page is part of. */
+const WEBSITE = {
+  "@type": "WebSite",
+  "@id": `${SITE_URL}/#website`,
+  name: SITE_NAME,
+  url: SITE_URL,
+  publisher: FOUNDATION,
+};
+
+/** Landing page structured data: WebSite (published by the Foundation), SoftwareApplication, and FAQPage. */
 export function welcomeJsonLd(
   faqItems: readonly { question: string; answer: string }[],
 ): Record<string, unknown> {
@@ -167,23 +188,7 @@ export function welcomeJsonLd(
     "@context": "https://schema.org",
     "@graph": [
       {
-        "@type": "Organization",
-        "@id": `${SITE_URL}/#organization`,
-        name: "Hypercerts Foundation",
-        url: "https://hypercerts.org",
-        logo: absoluteUrl("/apple-icon.png"),
-        sameAs: [
-          "https://github.com/hypercerts-org",
-          "https://bsky.app/profile/hypercerts.org",
-          "https://x.com/hypercerts",
-        ],
-      },
-      {
-        "@type": "WebSite",
-        "@id": `${SITE_URL}/#website`,
-        name: SITE_NAME,
-        url: SITE_URL,
-        publisher: { "@id": `${SITE_URL}/#organization` },
+        ...WEBSITE,
         potentialAction: {
           "@type": "SearchAction",
           target: {
@@ -202,7 +207,7 @@ export function welcomeJsonLd(
         description:
           "Personal and organization accounts for projects, funding history, badges, and endorsements, synced across connected apps.",
         offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-        publisher: { "@id": `${SITE_URL}/#organization` },
+        publisher: { "@id": FOUNDATION["@id"] },
       },
       {
         "@type": "FAQPage",
@@ -231,6 +236,7 @@ export function profileJsonLd(actor: ActorDetail): Record<string, unknown> {
 
   const entity: Record<string, unknown> = {
     "@type": actor.isOrganization ? "Organization" : "Person",
+    "@id": accountId(actor.did),
     name,
     identifier: actor.did,
     url,
@@ -247,22 +253,32 @@ export function profileJsonLd(actor: ActorDetail): Record<string, unknown> {
     "@context": "https://schema.org",
     "@type": "ProfilePage",
     url,
+    isPartOf: WEBSITE,
     mainEntity: entity,
   };
 }
 
-function creatorEntity(author: {
+/**
+ * An account's `@id`, the same on every page that names it: its profile's
+ * address at its DID and `#account`. A handle can change; the DID doesn't.
+ * Its `url` is the profile's canonical address, at the handle.
+ */
+const accountId = (did: string) => `${absoluteUrl(`/${actorSegment(did)}`)}#account`;
+
+/** The account that published a record, as the record's author. */
+function accountEntity(account: {
   did: string;
   handle: string | null;
   displayName: string;
   isOrganization: boolean;
 }) {
-  const slug = author.handle ?? author.did;
+  const url = absoluteUrl(`/${actorSegment(account.handle ?? account.did)}`);
   return {
-    "@type": author.isOrganization ? "Organization" : "Person",
-    name: nameOf(author),
-    identifier: author.did,
-    url: absoluteUrl(`/${actorSegment(slug)}`),
+    "@type": account.isOrganization ? "Organization" : "Person",
+    "@id": accountId(account.did),
+    name: nameOf(account),
+    identifier: account.did,
+    url,
   };
 }
 
@@ -294,7 +310,8 @@ export function projectJsonLd(
         name: project.title,
         url,
         identifier: project.uri,
-        creator: creatorEntity(project.author),
+        author: accountEntity(project.author),
+        isPartOf: WEBSITE,
         ...(project.summary ? { description: project.summary } : {}),
         ...(image ? { image } : {}),
         ...(project.createdAtIso ? { datePublished: project.createdAtIso } : {}),
@@ -318,8 +335,8 @@ export function activityJsonLd(
         headline: activity.title,
         url,
         identifier: activity.uri,
-        author: creatorEntity(activity.author),
-        publisher: { "@type": "Organization", name: SITE_NAME, url: SITE_URL },
+        author: accountEntity(activity.author),
+        isPartOf: WEBSITE,
         ...(activity.summary ? { description: activity.summary } : {}),
         ...(activity.imageUrl ? { image: activity.imageUrl } : {}),
         ...(activity.createdAtIso ? { datePublished: activity.createdAtIso } : {}),
@@ -330,20 +347,24 @@ export function activityJsonLd(
   };
 }
 
-/** Public badge definition structured data (`EducationalOccupationalCredential` + `BreadcrumbList`). */
+/**
+ * Public badge definition structured data (`CreativeWork` + `BreadcrumbList`).
+ * A badge is a design its issuer awards; a credential is what someone holds.
+ */
 export function badgeJsonLd(badge: BadgeDetail, canonicalPath: string): Record<string, unknown> {
   const url = absoluteUrl(canonicalPath);
   return {
     "@context": "https://schema.org",
     "@graph": [
       {
-        "@type": "EducationalOccupationalCredential",
+        "@type": "CreativeWork",
         name: badge.title,
         url,
         identifier: badge.uri,
-        recognizedBy: creatorEntity(badge.issuer),
+        author: accountEntity(badge.issuer),
+        isPartOf: WEBSITE,
         ...(badge.description ? { description: badge.description } : {}),
-        ...(badge.type ? { credentialCategory: badge.type } : {}),
+        ...(badge.type ? { genre: badge.type } : {}),
         ...(badge.iconUrl ? { image: badge.iconUrl } : {}),
       },
       recordBreadcrumbs(badge.issuer, badge.title, canonicalPath),
