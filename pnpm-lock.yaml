@@ -172,6 +172,9 @@ importers:
       '@atproto-labs/identity-resolver':
         specifier: 0.5.0
         version: 0.5.0
+      '@atproto/crypto':
+        specifier: 0.5.7
+        version: 0.5.7
       '@atproto/did':
         specifier: 0.5.7
         version: 0.5.7

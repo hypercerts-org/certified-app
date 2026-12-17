@@ -21,16 +21,18 @@ import {
 import { SessionUnavailableError } from "@/lib/auth/dal";
 import { getOAuthClient } from "@/lib/auth/oauth-client";
 import { CGS_DID, CGS_URL } from "@/lib/cgs";
+import { getCreatedViaSigner } from "@/lib/hypercerts/created-via";
 import { safeFetch } from "@/lib/identity";
 import { logError } from "@/lib/log";
 
 export async function sdkContext(session: OAuthSession): Promise<SDKContext> {
-  const oauthClient = await getOAuthClient();
+  const [oauthClient, createdVia] = await Promise.all([getOAuthClient(), getCreatedViaSigner()]);
   return createSDKContext({
     client: new Client(session),
     didResolver: oauthClient.identityResolver,
     cgs: { url: CGS_URL.href, did: CGS_DID as l.DidString },
     fetch: safeFetch,
+    ...(createdVia.status === "ready" ? { signer: createdVia.signer } : {}),
   });
 }
 
