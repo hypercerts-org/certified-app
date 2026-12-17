@@ -663,6 +663,21 @@ export const PLAIN_ENDORSEMENT = "Endorsement";
 export const ENDORSEMENT_BADGE_TYPE = "endorsement";
 
 /**
+ * True when `issuerDid` is allowed to issue a badge defined by `definition`.
+ * Per `@hypercerts-org/sdk`, omitted `allowedIssuers` means anyone may award;
+ * an array restricts issuance strictly to its listed DIDs (`[]` denies all).
+ */
+export function isAllowedBadgeIssuer(
+  definition: { allowedIssuers?: unknown } | null | undefined,
+  issuerDid: string,
+): boolean {
+  if (!definition || !Array.isArray(definition.allowedIssuers)) return true;
+  return definition.allowedIssuers.some((issuer) => asString(asRecord(issuer)?.did) === issuerDid);
+}
+
+const MAX_ALLOWED_ISSUERS = 100;
+
+/**
  * An award as a badge card, or null when it isn't shown as a badge:
  * - rejected by the recipient (unless `withRejected`: its workspace), or its
  *   definition can't be read;
@@ -683,10 +698,7 @@ export function toBadgeCard(
   if (definition.badgeType === ENDORSEMENT_BADGE_TYPE && badge.title === PLAIN_ENDORSEMENT) {
     return null;
   }
-  const allowed = (Array.isArray(definition.allowedIssuers) ? definition.allowedIssuers : []).map(
-    (issuer) => asString(asRecord(issuer)?.did),
-  );
-  if (allowed.length > 0 && !allowed.includes(award.author.did)) return null;
+  if (!isAllowedBadgeIssuer(definition, award.author.did)) return null;
 
   const until = asString(award.record.validUntil);
   const untilTime = until ? new Date(until).getTime() : Number.NaN;
@@ -754,22 +766,34 @@ export type BadgeDetail = {
   iconUrl: string | null;
   /** The account that defined it. */
   issuer: ActorCard;
-  /** Who may award it, when the definition says (allowedIssuers); empty: anyone. */
+  /** Who may award it, when the definition restricts issuers; empty when open or closed. */
   allowedIssuers: string[];
+  /** True when the definition specifies an `allowedIssuers` list (empty array means closed). */
+  issuersRestricted: boolean;
 };
 
 export function toBadgeDetail(view: BadgeDefinitionView): BadgeDetail | null {
   const badge = toBadgeDefinition(view);
   if (!badge) return null;
+  const rawAllowed = view.record.allowedIssuers;
+  const issuersRestricted = Array.isArray(rawAllowed);
+  const allowedIssuers = issuersRestricted
+    ? [
+        ...new Set(
+          rawAllowed.flatMap((issuer) => {
+            const candidate = asString(asRecord(issuer)?.did);
+            return candidate && l.isDidString(candidate) ? [candidate] : [];
+          }),
+        ),
+      ].slice(0, MAX_ALLOWED_ISSUERS)
+    : [];
   return {
     uri: view.uri,
     awardCount: view.awardCount ?? 0,
     ...badge,
     issuer: toActorCard(view.author),
-    allowedIssuers: (Array.isArray(view.record.allowedIssuers)
-      ? view.record.allowedIssuers
-      : []
-    ).flatMap((issuer) => asString(asRecord(issuer)?.did) ?? []),
+    allowedIssuers,
+    issuersRestricted,
   };
 }
 

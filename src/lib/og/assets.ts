@@ -36,6 +36,54 @@ export function loadOgFonts(): Promise<OgFont[]> {
   return fontsPromise;
 }
 
+/** Cancels an unused response stream so the underlying socket can be reused. */
+export async function cancelBody(res: Response): Promise<void> {
+  await res.body?.cancel().catch(() => {});
+}
+
+/** Reads a response body up to `maxBytes`, aborting early if exceeded. */
+export async function readBoundedBytes(
+  res: Response,
+  maxBytes: number,
+): Promise<ArrayBuffer | null> {
+  const declared = Number(res.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await cancelBody(res);
+    return null;
+  }
+
+  if (!res.body) {
+    const buf = await res.arrayBuffer();
+    return buf.byteLength > 0 && buf.byteLength <= maxBytes ? buf : null;
+  }
+
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (total === 0) return null;
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out.buffer;
+}
+
 /**
  * Fetches an allowlisted remote image (`cdn.bsky.app`) and returns a base64
  * data URI safe for Satori, or `null` when unavailable, oversized, or
@@ -50,18 +98,21 @@ export async function fetchOgImageDataUrl(url: string | null | undefined): Promi
       signal: AbortSignal.timeout(REMOTE_IMAGE_TIMEOUT_MS),
       headers: { Accept: "image/jpeg,image/png,image/gif" },
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      await cancelBody(res);
+      return null;
+    }
 
     const rawMime = res.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
-    if (!ALLOWED_MIME_TYPES.has(rawMime)) return null;
+    if (!ALLOWED_MIME_TYPES.has(rawMime)) {
+      await cancelBody(res);
+      return null;
+    }
 
-    const declaredLength = Number(res.headers.get("content-length") ?? "0");
-    if (Number.isFinite(declaredLength) && declaredLength > MAX_REMOTE_IMAGE_BYTES) return null;
+    const bytes = await readBoundedBytes(res, MAX_REMOTE_IMAGE_BYTES);
+    if (!bytes) return null;
 
-    const buffer = Buffer.from(await res.arrayBuffer());
-    if (buffer.byteLength === 0 || buffer.byteLength > MAX_REMOTE_IMAGE_BYTES) return null;
-
-    return `data:${rawMime};base64,${buffer.toString("base64")}`;
+    return `data:${rawMime};base64,${Buffer.from(bytes).toString("base64")}`;
   } catch {
     return null;
   }

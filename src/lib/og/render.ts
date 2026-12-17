@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import type { ReactElement } from "react";
 import satori, { type Font } from "satori";
-import { loadOgFonts } from "./assets";
+import { cancelBody, loadOgFonts, readBoundedBytes } from "./assets";
 import { OG_SIZE } from "./text";
 
 // Maps Satori's language/script codes to Google Fonts families, matching
@@ -80,49 +80,6 @@ function ensureResvg(): Promise<void> {
     });
   }
   return store[RESVG_READY_KEY];
-}
-
-async function cancelBody(res: Response): Promise<void> {
-  await res.body?.cancel().catch(() => {});
-}
-
-async function readBoundedBytes(res: Response, maxBytes: number): Promise<ArrayBuffer | null> {
-  const declared = Number(res.headers.get("content-length") ?? "0");
-  if (Number.isFinite(declared) && declared > maxBytes) {
-    await cancelBody(res);
-    return null;
-  }
-
-  if (!res.body) {
-    const buf = await res.arrayBuffer();
-    return buf.byteLength > 0 && buf.byteLength <= maxBytes ? buf : null;
-  }
-
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel().catch(() => {});
-        return null;
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  if (total === 0) return null;
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return out.buffer;
 }
 
 function extractAllowedFontUrl(css: string): string | null {

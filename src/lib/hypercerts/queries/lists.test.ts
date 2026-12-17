@@ -36,3 +36,42 @@ it("batches award URIs and preserves list order, duplicates and gaps despite API
     [a, "badge"],
   ]);
 });
+
+it("treats unauthorized badge awards as missing rather than misclassifying them as endorsements (#341)", async () => {
+  const issuer = "did:plc:attacker1111111111111111";
+  const allowed = "did:plc:trusted11111111111111111";
+  const forged = `at://${issuer}/app.certified.badge.award/forged`;
+  const closed = `at://${issuer}/app.certified.badge.award/closed`;
+  vi.stubGlobal("fetch", async (url: URL) => {
+    if (url.pathname.endsWith(".getActors")) return Response.json({ actors: [] });
+    return Response.json({
+      badgeAwards: [
+        {
+          uri: forged,
+          author: { did: issuer },
+          record: { subject: { did: allowed } },
+          badge: {
+            did: allowed,
+            uri: `at://${allowed}/app.certified.badge.definition/restricted`,
+            record: { title: "Restricted", allowedIssuers: [{ did: allowed }] },
+          },
+        },
+        {
+          uri: closed,
+          author: { did: issuer },
+          record: { subject: { did: allowed } },
+          badge: {
+            did: allowed,
+            uri: `at://${allowed}/app.certified.badge.definition/closed`,
+            record: { title: "Closed", allowedIssuers: [] },
+          },
+        },
+      ],
+    });
+  });
+  const items = await resolveListItems([forged, closed]);
+  expect(items.map(({ uri, kind }) => [uri, kind])).toEqual([
+    [forged, "missing"],
+    [closed, "missing"],
+  ]);
+});

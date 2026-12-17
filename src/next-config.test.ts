@@ -1,5 +1,5 @@
 import { HTML_LIMITED_BOT_UA_RE } from "next/dist/shared/lib/router/utils/html-bots";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import config from "../next.config";
 
 describe("htmlLimitedBots", () => {
@@ -34,5 +34,48 @@ describe("htmlLimitedBots", () => {
     ]) {
       expect(bots.test(ua), ua).toBe(false);
     }
+  });
+});
+
+describe("security headers and CSP (#341)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("disables X-Powered-By and omits unsafe-eval in production while allowing it in dev", async () => {
+    expect(config.poweredByHeader).toBe(false);
+
+    vi.stubEnv("NODE_ENV", "production");
+    const prodRules = (await config.headers?.()) ?? [];
+    const prodHeaders = new Map(
+      (prodRules.find((rule) => rule.source === "/:path*")?.headers ?? []).map((h) => [
+        h.key,
+        h.value,
+      ]),
+    );
+    const prodCsp = prodHeaders.get("Content-Security-Policy") ?? "";
+    expect(prodCsp.split("; ")).toContain("script-src 'self' 'unsafe-inline'");
+    expect(prodCsp).not.toContain("'unsafe-eval'");
+    expect(prodCsp).toContain("worker-src 'self' blob:");
+    expect(prodCsp).toContain("frame-ancestors 'none'");
+    expect(prodCsp).toContain("object-src 'none'");
+    expect(prodCsp).toContain("base-uri 'self'");
+    expect(prodHeaders.get("Strict-Transport-Security")).toBe(
+      "max-age=31536000; includeSubDomains",
+    );
+    expect(prodHeaders.get("Permissions-Policy")).toBe("camera=(), microphone=(), geolocation=()");
+    expect(prodHeaders.get("X-Frame-Options")).toBe("DENY");
+
+    vi.stubEnv("NODE_ENV", "development");
+    const devRules = (await config.headers?.()) ?? [];
+    const devHeaders = new Map(
+      (devRules.find((rule) => rule.source === "/:path*")?.headers ?? []).map((h) => [
+        h.key,
+        h.value,
+      ]),
+    );
+    expect(devHeaders.get("Content-Security-Policy") ?? "").toContain(
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+    );
   });
 });

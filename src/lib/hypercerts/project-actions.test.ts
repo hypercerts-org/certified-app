@@ -20,9 +20,14 @@ const mocks = {
   getIndexedProjectCid: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
+  countInWindow: vi.fn<(...args: unknown[]) => Promise<number>>(async () => 1),
 };
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
+vi.mock("@/lib/auth/valkey", () => ({
+  countInWindow: (...args: unknown[]) => mocks.countInWindow(...args),
+  StoreUnavailableError: class StoreUnavailableError extends Error {},
+}));
 vi.mock("@/lib/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
   SessionUnavailableError: class SessionUnavailableError extends Error {},
@@ -70,6 +75,7 @@ const baseDraft = (overrides: Partial<ProjectDraft> = {}): ProjectDraft => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.countInWindow.mockResolvedValue(1);
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.mayPublish.mockResolvedValue(true);
   mocks.canEdit.mockResolvedValue(true);
@@ -227,5 +233,27 @@ describe("updateProject & deleteProject", () => {
     );
     expect(mocks.updateTag).toHaveBeenCalledWith(`projects:${ORG}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`project:${PROJ_URI}`);
+  });
+
+  it("caps activity fan-out at 200, deduplicates activity URIs on publish, and enforces per-user rate limits (#341)", async () => {
+    const tooMany = Array.from(
+      { length: 201 },
+      (_, i) => `at://${USER}/org.hypercerts.claim.activity/a${i}`,
+    );
+    expect((await publishProject(USER, baseDraft({ activities: tooMany }))).ok).toBe(false);
+    expect(mocks.createProject).not.toHaveBeenCalled();
+
+    const dup = `at://${USER}/org.hypercerts.claim.activity/dup1`;
+    expect((await publishProject(USER, baseDraft({ activities: [dup, dup] }))).ok).toBe(true);
+    expect(mocks.createProject).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ activities: [{ activity: { uri: dup } }] }),
+      undefined,
+    );
+
+    mocks.countInWindow.mockResolvedValueOnce(31);
+    const limited = await publishProject(USER, baseDraft());
+    expect(limited.ok).toBe(false);
+    expect(mocks.createProject).toHaveBeenCalledTimes(1);
   });
 });

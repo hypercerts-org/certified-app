@@ -6,6 +6,7 @@ const SAMPLE_DID = "did:plc:4e6f7ttsgwnupd7w3rhpkxvc";
 
 const mocks = vi.hoisted(() => ({
   checkHandle: vi.fn(),
+  countInWindow: vi.fn(async () => 1),
   didOfSegment: vi.fn(),
   getList: vi.fn(),
 }));
@@ -14,6 +15,10 @@ vi.mock("next/server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("next/server")>();
   return { ...actual, connection: vi.fn(async () => {}) };
 });
+vi.mock("@/lib/auth/valkey", () => ({
+  countInWindow: mocks.countInWindow,
+  StoreUnavailableError: class StoreUnavailableError extends Error {},
+}));
 vi.mock("@/lib/identity", () => ({
   checkHandle: mocks.checkHandle,
 }));
@@ -32,6 +37,7 @@ function req(path: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.countInWindow.mockResolvedValue(1);
   mocks.checkHandle.mockResolvedValue("forest.certified.one");
   mocks.didOfSegment.mockResolvedValue(SAMPLE_DID);
   mocks.getList.mockResolvedValue(null);
@@ -156,5 +162,13 @@ describe("GET /api/at-uri", () => {
     const res = await GET(req(`/at://${SAMPLE_DID}/org.hypercerts.funding.receipt/3abc`));
     expect(res.status).toBe(404);
     expect(res.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
+  });
+
+  it("returns 429 with private no-store headers when per-IP lookup limit is exceeded (#341)", async () => {
+    mocks.countInWindow.mockResolvedValueOnce(61);
+    const res = await GET(req(`/at://${SAMPLE_DID}/org.hypercerts.claim.activity/3mm6gvnxpsn2o`));
+    expect(res.status).toBe(429);
+    expect(res.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
+    expect(mocks.checkHandle).not.toHaveBeenCalled();
   });
 });

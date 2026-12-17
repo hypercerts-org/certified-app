@@ -2,9 +2,23 @@ import { unstable_rethrow } from "next/navigation";
 import { connection, type NextRequest, NextResponse } from "next/server";
 import { PRIVATE_NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
 import { atUriDestination, parseAtUriPath } from "@/lib/at-uri-path";
+import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
+import { clientIp } from "@/lib/client-ip";
 import { didOfSegment, getList } from "@/lib/hypercerts/queries";
 import { checkHandle } from "@/lib/identity";
 import { logError } from "@/lib/log";
+
+const MAX_AT_URI_LOOKUPS_PER_MINUTE = 60;
+
+async function withinLookupLimit(request: NextRequest): Promise<boolean> {
+  try {
+    const ip = clientIp(request.headers);
+    return (await countInWindow(`rl:at-uri:${ip}`, 60)) <= MAX_AT_URI_LOOKUPS_PER_MINUTE;
+  } catch (err) {
+    if (err instanceof StoreUnavailableError) return true;
+    throw err;
+  }
+}
 
 /**
  * Internal target for `src/proxy.ts` rewrites of `/at://...` (and `/at:/...`)
@@ -24,6 +38,13 @@ export async function GET(request: NextRequest) {
   const parsed = parseAtUriPath(raw);
   if (!parsed) {
     return new NextResponse("Not found", { status: 404, headers: PRIVATE_NO_STORE_HEADERS });
+  }
+
+  if (!(await withinLookupLimit(request))) {
+    return new NextResponse("Too many requests", {
+      status: 429,
+      headers: PRIVATE_NO_STORE_HEADERS,
+    });
   }
 
   let actorSlug: string = parsed.authority;

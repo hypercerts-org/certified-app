@@ -15,7 +15,9 @@ import {
   type FeedTarget,
   formatDate,
   formatMoney,
+  isAllowedBadgeIssuer,
   isCountableFundingReceipt,
+  isTrustedFundingPlatform,
   isTrustedFundingReceipt,
   isValidCurrencyCode,
   type Page,
@@ -137,15 +139,17 @@ async function feedSourcePage(
         read(),
       );
       return {
-        events: out.badgeAwards.map((award): FeedEvent => {
-          const base = { key: award.uri, time: timeOf(award.record.createdAt) };
-          const subject = awardSubject(award.record.subject);
-          if (isEndorsement(award)) {
-            const card = toEndorsementCard(award);
-            return { ...base, kind: "endorsed", subject, badge: card.badge, note: card.note };
-          }
-          return { ...base, kind: "awarded", badge: badgeLink(award), recipient: subject };
-        }),
+        events: out.badgeAwards
+          .filter((award) => isAllowedBadgeIssuer(award.badge?.record, award.author.did))
+          .map((award): FeedEvent => {
+            const base = { key: award.uri, time: timeOf(award.record.createdAt) };
+            const subject = awardSubject(award.record.subject);
+            if (isEndorsement(award)) {
+              const card = toEndorsementCard(award);
+              return { ...base, kind: "endorsed", subject, badge: card.badge, note: card.note };
+            }
+            return { ...base, kind: "awarded", badge: badgeLink(award), recipient: subject };
+          }),
         cursor: out.cursor ?? null,
       };
     }
@@ -158,6 +162,7 @@ async function feedSourcePage(
       const now = Date.now();
       return {
         events: out.badgeAwards.flatMap((award): FeedEvent[] => {
+          if (!isAllowedBadgeIssuer(award.badge?.record, award.author.did)) return [];
           const base = { key: award.uri, time: timeOf(award.record.createdAt) };
           if (isEndorsement(award)) {
             const card = toEndorsementCard(award);
@@ -245,7 +250,9 @@ async function feedSourcePage(
       const receipts =
         direction === "recorded"
           ? out.receipts
-          : out.receipts.filter((view) => isTrustedFundingReceipt(toReceipt(view), did));
+          : direction === "received"
+            ? out.receipts.filter((view) => isTrustedFundingPlatform(toReceipt(view).recorderDid))
+            : out.receipts.filter((view) => isTrustedFundingReceipt(toReceipt(view), did));
       return {
         events: receipts.map((view) => giftEvent(view, direction)),
         cursor: out.cursor ?? null,
@@ -542,8 +549,9 @@ export function groupFeed(
           event.value > 0 &&
           isValidCurrencyCode(event.currency)
         ) {
+          const currency = event.currency.trim().toUpperCase();
           const sum = sums.get(id);
-          sum?.set(event.currency, (sum.get(event.currency) ?? 0) + event.value);
+          sum?.set(currency, (sum.get(currency) ?? 0) + event.value);
         }
         if (event.donor) donors.get(id)?.add(event.donor);
         row.donors = donors.get(id)?.size ?? 0;

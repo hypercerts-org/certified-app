@@ -63,6 +63,17 @@ describe("workspace trail cursor encoding", () => {
     expect(
       decodeTrailCursor(Buffer.from(JSON.stringify({ c: "invalid" })).toString("base64url")),
     ).toBeNull();
+    expect(
+      decodeTrailCursor(
+        Buffer.from(JSON.stringify({ c: { c: null, o: 1001 } })).toString("base64url"),
+      ),
+    ).toBeNull();
+    expect(
+      decodeTrailCursor(
+        Buffer.from(JSON.stringify({ c: { c: "x".repeat(600), o: 0 } })).toString("base64url"),
+      ),
+    ).toBeNull();
+    expect(decodeTrailCursor("a".repeat(5000))).toBeNull();
   });
 });
 

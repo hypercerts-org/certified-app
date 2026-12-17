@@ -13,6 +13,7 @@ import {
   type EndorsementCard,
   type EndorsementRef,
   type FollowRef,
+  isAllowedBadgeIssuer,
   type Page,
   type PersonRow,
   PLAIN_ENDORSEMENT,
@@ -85,11 +86,14 @@ export async function getEndorsements(did: string): Promise<Endorsements> {
       read(),
     ),
   ]);
+  const permitted = received.badgeAwards.filter((award) =>
+    isAllowedBadgeIssuer(award.badge?.record, award.author.did),
+  );
   return {
-    receivedCount: received.totalCount ?? received.badgeAwards.length,
+    receivedCount: received.totalCount ?? permitted.length,
     hiddenCount: hidden.totalCount ?? hidden.badgeAwards.length,
     given: given.totalCount ?? given.badgeAwards.length,
-    latestReceived: await withHandlesIn(received.badgeAwards.map(toEndorsementCard), "issuer"),
+    latestReceived: await withHandlesIn(permitted.map(toEndorsementCard), "issuer"),
   };
 }
 
@@ -352,18 +356,21 @@ async function endorsementPage(
       : { authors: [did as Did], badgeTypes: ["endorsement"], limit: PEOPLE_PAGE },
     read(),
   );
+  const permitted = badgeAwards.filter((award) =>
+    isAllowedBadgeIssuer(award.badge?.record, award.author.did),
+  );
   const subjects =
     direction === "given"
       ? await actorCards([
           ...new Set(
-            badgeAwards
+            permitted
               .map((award) => awardSubject(award.record.subject))
               .filter((subject): subject is string => Boolean(subject?.startsWith("did:"))),
           ),
         ])
       : null;
   const rows: PersonRow[] = [];
-  for (const award of badgeAwards) {
+  for (const award of permitted) {
     const card = toEndorsementCard(award);
     const subject = awardSubject(award.record.subject);
     const actor = subjects ? (subject ? subjects.get(subject) : undefined) : card.issuer;
@@ -397,6 +404,7 @@ export async function getGivenEndorsementCount(
   );
   const subjects = new Set(
     badgeAwards
+      .filter((award) => isAllowedBadgeIssuer(award.badge?.record, award.author.did))
       .map((award) => awardSubject(award.record.subject))
       .filter((subject): subject is string => Boolean(subject?.startsWith("did:"))),
   );

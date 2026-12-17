@@ -15,7 +15,7 @@ import {
   type Evaluation,
   type FeedLink,
   type FeedRow,
-  isTrustedFundingReceipt,
+  isTrustedFundingPlatform,
   type Measurement,
   toActivityCard,
   toAttachment,
@@ -203,7 +203,11 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
       api
         .call(
           org.hypercerts.funding.listReceipts,
-          { forUris: [uri as AtUri], authors: trustedFundingAuthors(ownerDid), limit: 100 },
+          {
+            forUris: [uri as AtUri],
+            authors: trustedFundingAuthors(ownerDid).filter(isTrustedFundingPlatform),
+            limit: 100,
+          },
           read(),
         )
         .then((out) => out.receipts),
@@ -211,7 +215,11 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
   cacheTag(tags.funding(uri));
 
   // Gifts as the account feed shows them: a day's in one post, naming donors.
-  const receipts = rawReceipts.filter((view) => isTrustedFundingReceipt(toReceipt(view), ownerDid));
+  // Only platform-recorded receipts appear in unlabelled timeline totals so
+  // self-reported claims cannot masquerade as verified funding.
+  const receipts = rawReceipts.filter((view) =>
+    isTrustedFundingPlatform(toReceipt(view).recorderDid),
+  );
   const gifts = receipts.map((view) => giftEvent(view, "received"));
   const [donors, activities, badges] = await Promise.all([
     actorCards([...new Set(gifts.flatMap((gift) => (gift.counterpart ? [gift.counterpart] : [])))]),

@@ -2,14 +2,16 @@ export const OG_SIZE = { width: 1200, height: 630 } as const;
 export const OG_CONTENT_TYPE = "image/png" as const;
 
 const ALLOWED_OG_IMAGE_HOSTS = new Set(["cdn.bsky.app"]);
+/** Hard input cap before regex/shaping so oversized ATProto records cannot stall OG rendering. */
+const MAX_OG_INPUT_CHARS = 2048;
 
 // Strip emoji sequences (including ZWJ joining pictographs, skin-tone
 // modifiers, regional indicators, variation selectors, and keycap combiners)
 // so untrusted record text cannot trigger Twemoji CDN fetches, while keeping
 // bundled symbols (© ® ™) and ZWNJ/ZWJ needed by Persian, Sinhala, and
-// Malayalam shaping.
+// Malayalam shaping. Kept linear (no leading or nested quantifiers).
 const STRIP_OG_EMOJI =
-  /(?:\u200D+)?(?:(?![\u00A9\u00AE\u2122])\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{RI}|[\uFE0E\uFE0F\u20E3])(?:\u200D+)*/gu;
+  /(?:(?![\u00A9\u00AE\u2122])\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{RI}|[\uFE0E\uFE0F\u20E3])\u200D*/gu;
 // Strip private-use/unassigned/surrogate/control/format characters (such as
 // BiDi overrides), preserving normal whitespace plus script ZWNJ and ZWJ.
 const STRIP_OG_UNSAFE = /(?![ \t\n\r\u200C\u200D])[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]/gu;
@@ -17,7 +19,12 @@ const STRIP_OG_UNSAFE = /(?![ \t\n\r\u200C\u200D])[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn
 /** Strips characters unsafe for Satori's dynamic asset loader and collapses whitespace. */
 export function sanitizeOgText(text: string | null | undefined): string {
   if (!text) return "";
-  return text.replace(STRIP_OG_EMOJI, "").replace(STRIP_OG_UNSAFE, "").replace(/\s+/g, " ").trim();
+  const bounded = text.length > MAX_OG_INPUT_CHARS ? text.slice(0, MAX_OG_INPUT_CHARS) : text;
+  return bounded
+    .replace(STRIP_OG_EMOJI, "")
+    .replace(STRIP_OG_UNSAFE, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /** Chinese, Japanese and Korean characters and fullwidth forms: about twice a Latin letter's width. */
@@ -134,19 +141,33 @@ export function fitTitle(title: string, column: number): { text: string; size: n
   const pieces = clean.split(BREAK);
   // A little to spare: Satori measures a percent or so differently (kerning, rounding).
   const width = column * 0.96;
-  const longest = Math.max(...pieces.map((piece) => titleEm(piece.trimEnd())));
-  const sized = (size: number) => Math.max(30, Math.min(size, Math.floor(width / longest)));
+  let longest = 0;
+  for (const piece of pieces) {
+    const em = titleEm(piece.trimEnd());
+    if (em > longest) longest = em;
+  }
+  const sized = (size: number) =>
+    Math.max(30, Math.min(size, longest > 0 ? Math.floor(width / longest) : size));
   if (lineCount(clean, width / sized(64)) === 1) return { text: clean, size: sized(64) };
   if (lineCount(clean, width / sized(56)) <= 2) return { text: clean, size: sized(56) };
   const size = sized(48);
   const room = width / size;
   if (lineCount(clean, room) <= 2) return { text: clean, size };
-  // As much as two lines hold with the "…", ending at a word that doesn't lead on.
-  for (let kept = pieces.length - 1; kept > 1; kept -= 1) {
-    const text = cutEnding(pieces.slice(0, kept).join(""));
-    if (lineCount(text, room) <= 2) return { text, size };
+  // Binary search for the longest prefix that fits in two lines with "…".
+  let lo = 2;
+  let hi = pieces.length - 1;
+  let best: string | null = null;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const candidate = cutEnding(pieces.slice(0, mid).join(""));
+    if (lineCount(candidate, room) <= 2) {
+      best = candidate;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
   }
-  return { text: cutEnding(pieces[0]), size };
+  return { text: best ?? cutEnding(pieces[0]), size };
 }
 
 /** Ends a cut text with "…", not on a word that leads into the cut or a separator. */
@@ -166,7 +187,8 @@ export function isAllowedOgImageUrl(raw: string | null | undefined): raw is stri
   try {
     const parsed = new URL(raw);
     if (parsed.protocol !== "https:") return false;
-    if (parsed.username !== "" || parsed.password !== "") return false;
+    if (parsed.username !== "" || parsed.password !== "" || parsed.port !== "") return false;
+    if (!parsed.pathname.startsWith("/img/")) return false;
     return ALLOWED_OG_IMAGE_HOSTS.has(parsed.hostname.toLowerCase());
   } catch {
     return false;

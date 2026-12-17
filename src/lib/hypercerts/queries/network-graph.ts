@@ -20,7 +20,7 @@ import { readPages } from "@/lib/read-pages";
 import { isDid } from "@/lib/validate";
 import { readTrustedEvaluatorDidsFromPds, TRUSTED_EVALUATORS_URI } from "@/lib/views-service";
 import { tags } from "../cache";
-import { awardSubject, didOf, formatDate, toActorCard } from "../views";
+import { awardSubject, didOf, formatDate, isAllowedBadgeIssuer, toActorCard } from "../views";
 import { type AtUri, api, chunks, type Did, read, readOrNull } from "./client";
 
 /** Loaded on initial /graph visit: all endorsements, awards, and recognitions. */
@@ -219,6 +219,7 @@ async function assembleKinds(
         if (typeof issuerDid !== "string" || !isDid(issuerDid) || !l.isDidString(issuerDid)) {
           continue;
         }
+        if (!isAllowedBadgeIssuer(award.badge?.record, issuerDid)) continue;
         const issuerCount = countByIssuer.get(issuerDid) ?? 0;
         if (issuerCount >= MAX_AWARDS_PER_ISSUER) continue;
         const subjectRaw = awardSubject(award.record?.subject);

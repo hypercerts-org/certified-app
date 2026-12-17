@@ -14,6 +14,7 @@ import {
   updateProject as sdkUpdateProject,
 } from "@hypercerts-org/sdk/project";
 import { trackServerEvent } from "@/lib/analytics";
+import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
 import { titleProblem } from "@/lib/form-rules";
 import { isText } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
@@ -90,6 +91,18 @@ const fail = (reason: keyof typeof MESSAGES, fields?: Record<string, string>) =>
   fields,
 });
 
+const MAX_PROJECT_ACTIVITIES = 200;
+const MAX_PROJECT_SAVES_PER_MINUTE = 30;
+
+async function withinProjectSaveLimit(callerDid: string): Promise<boolean> {
+  try {
+    return (await countInWindow(`write:project:${callerDid}`, 60)) <= MAX_PROJECT_SAVES_PER_MINUTE;
+  } catch (err) {
+    if (err instanceof StoreUnavailableError) return true;
+    throw err;
+  }
+}
+
 function wellFormed(draft: unknown): draft is ProjectDraft {
   const d = draft as ProjectDraft | null;
   const validDescription =
@@ -99,7 +112,7 @@ function wellFormed(draft: unknown): draft is ProjectDraft {
     [d.title, d.shortDescription].every(isText) &&
     validDescription &&
     Array.isArray(d.activities) &&
-    d.activities.length <= 1000 &&
+    d.activities.length <= MAX_PROJECT_ACTIVITIES &&
     d.activities.every(isText) &&
     (d.avatar === undefined || isImageChoice(d.avatar)) &&
     isImageChoice(d.banner) &&
@@ -162,6 +175,7 @@ export async function publishProject(
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) return fail(access.reason);
     const { session } = access;
+    if (!(await withinProjectSaveLimit(session.did))) return fail("unavailable");
 
     // The browser names the file's type; its bytes decide what is stored.
     const avatar = draft.avatar instanceof Blob ? await sniffImage(draft.avatar) : undefined;
@@ -186,7 +200,7 @@ export async function publishProject(
         description: descriptionInput,
         avatar,
         banner,
-        activities: draft.activities.map((uri) => ({ activity: { uri } })),
+        activities: [...new Set(draft.activities)].map((uri) => ({ activity: { uri } })),
         location: draft.location ? locationRef(draft.location) : undefined,
       },
       writeTo(session, repo),
@@ -251,6 +265,9 @@ export async function updateProject(
     const access = await authorizeWrite(repo, "editor");
     if (!access.ok) return { ok: false, message: EDIT_MESSAGES[access.reason] };
     const { session } = access;
+    if (!(await withinProjectSaveLimit(session.did))) {
+      return { ok: false, message: EDIT_MESSAGES.unavailable };
+    }
 
     let avatarPatch: Blob | null | undefined;
     if (draft.avatar === null) {

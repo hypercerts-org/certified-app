@@ -16,6 +16,7 @@ import {
   updateCollection,
 } from "@hypercerts-org/sdk/collection";
 import { trackServerEvent } from "@/lib/analytics";
+import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import {
@@ -576,6 +577,21 @@ export async function removeListItems(
   });
 }
 
+const MAX_BULK_DELETE_ENDORSEMENTS = 50;
+const MAX_BULK_DELETE_CALLS_PER_MINUTE = 20;
+
+async function withinBulkDeleteLimit(callerDid: string): Promise<boolean> {
+  try {
+    return (
+      (await countInWindow(`write:list-bulk-delete:${callerDid}`, 60)) <=
+      MAX_BULK_DELETE_CALLS_PER_MINUTE
+    );
+  } catch (err) {
+    if (err instanceof StoreUnavailableError) return true;
+    throw err;
+  }
+}
+
 /**
  * Removes selected URIs from an endorsement list AND permanently deletes any
  * selected `app.certified.badge.award` records owned by `repo`.
@@ -590,7 +606,7 @@ export async function removeAndDeleteEndorsements(
     !isRkey(rkey) ||
     !Array.isArray(items) ||
     items.length === 0 ||
-    items.length > 500 ||
+    items.length > MAX_BULK_DELETE_ENDORSEMENTS ||
     items.some(
       (item) =>
         !item ||
@@ -609,15 +625,33 @@ export async function removeAndDeleteEndorsements(
     "remove and delete items",
     "remove and delete endorsements",
     async (session, repoDid) => {
+      if (!(await withinBulkDeleteLimit(session.did))) {
+        return fail("unavailable", "remove and delete items");
+      }
+
       const repository = await readRepositoryFor(session, repoDid);
       const current = await repository.getRecord(COLLECTION, rkey);
       if (!current) {
         return fail("invalid", "remove and delete items", "This list no longer exists.");
       }
-      if (!isListType(current.value.type)) {
-        return fail("invalid", "remove and delete items", "This collection is not a list.");
+      if (current.value.type !== "list:endorsements") {
+        return fail(
+          "invalid",
+          "remove and delete items",
+          "This collection is not an endorsement list.",
+        );
       }
 
+      const rawItems = Array.isArray(current.value.items) ? current.value.items : [];
+      const listedUris = new Set(
+        rawItems.flatMap((entry) => {
+          const item =
+            entry && typeof entry === "object"
+              ? (entry as { itemIdentifier?: { uri?: unknown } }).itemIdentifier
+              : undefined;
+          return typeof item?.uri === "string" ? [item.uri] : [];
+        }),
+      );
       const uri = listUri(repoDid, rkey);
       const uris = [...new Set(items.map((item) => item.uri))];
       const context = await sdkContext(session);
@@ -630,6 +664,7 @@ export async function removeAndDeleteEndorsements(
       );
 
       const ownAwards = uris.flatMap((itemUri) => {
+        if (!listedUris.has(itemUri)) return [];
         const [, , did, col, awardRkey] = itemUri.split("/");
         if (did === repoDid && col === AWARD_COLLECTION && awardRkey && isRkey(awardRkey)) {
           return [{ uri: itemUri, rkey: awardRkey }];
@@ -639,11 +674,24 @@ export async function removeAndDeleteEndorsements(
 
       const definitions: (string | null)[] = [];
       let deleted = 0;
-      for (const award of ownAwards) {
-        const definition = await awardedBadgeUri(repository, award.rkey);
-        await deleteBadgeAward(context, { award: { uri: award.uri } }, targetOpt);
-        definitions.push(definition);
-        deleted++;
+      try {
+        for (const award of ownAwards) {
+          const definition = await awardedBadgeUri(repository, award.rkey);
+          await deleteBadgeAward(context, { award: { uri: award.uri } }, targetOpt);
+          definitions.push(definition);
+          deleted++;
+        }
+      } catch (err) {
+        // Items were already removed or earlier awards deleted: never report a
+        // partial multi-step write as a clean failure.
+        if (removeResult.removed > 0 || deleted > 0) {
+          logError("[write] remove and delete endorsements partially failed", err, {
+            removed: removeResult.removed,
+            deleted,
+          });
+          return fail("unknown", "remove and delete items");
+        }
+        throw err;
       }
 
       const indexed =
@@ -653,23 +701,24 @@ export async function removeAndDeleteEndorsements(
         const subjectDids = new Set(
           items.map((item) => item.subjectDid).filter((d): d is string => Boolean(d)),
         );
-        await waitAndExpire(async () => {
-          const checks = await Promise.all(ownAwards.map((award) => badgeAwardIndexed(award.uri)));
-          return checks.every((stillIndexed) => !stillIndexed);
-        }, [
-          tags.endorsements(repoDid),
-          tags.badges(repoDid),
-          tags.feed(repoDid),
-          tags.explore(),
-          ...[...subjectDids].flatMap((subjectDid) => [
-            tags.endorsements(subjectDid),
-            tags.badges(subjectDid),
-            tags.feed(subjectDid),
-          ]),
-          ...[...new Set(definitions.filter((d): d is string => Boolean(d)))].map((def) =>
-            tags.badge(def),
-          ),
-        ]);
+        const lastAward = ownAwards[ownAwards.length - 1];
+        await waitAndExpire(
+          async () => !(await badgeAwardIndexed(lastAward.uri)),
+          [
+            tags.endorsements(repoDid),
+            tags.badges(repoDid),
+            tags.feed(repoDid),
+            tags.explore(),
+            ...[...subjectDids].flatMap((subjectDid) => [
+              tags.endorsements(subjectDid),
+              tags.badges(subjectDid),
+              tags.feed(subjectDid),
+            ]),
+            ...[...new Set(definitions.filter((d): d is string => Boolean(d)))].map((def) =>
+              tags.badge(def),
+            ),
+          ],
+        );
       }
 
       if (removeResult.removed > 0 || deleted > 0) {
