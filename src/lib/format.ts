@@ -33,8 +33,7 @@ export function humanize(token: string): string {
 
 /**
  * An account's facts under its name: an organization's types and founding
- * month, a person's pronouns and joining month. Shared by the profile header
- * and its share image.
+ * month, a person's pronouns and joining month, for the profile header.
  */
 export function profileFacts(actor: {
   isOrganization: boolean;
@@ -52,6 +51,11 @@ export function profileFacts(actor: {
       ]
     : [actor.pronouns, actor.joined && `Joined ${actor.joined}`];
   return facts.filter((item): item is string => Boolean(item));
+}
+
+/** Whether a place name is a bare "latitude, longitude" pair rather than a name to show. */
+export function isCoordinates(value: string): boolean {
+  return /^\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*$/.test(value);
 }
 
 /** Whether a place name is an Open Location Code ("8FVC9G8F+6X") rather than a name to show. */

@@ -20,41 +20,140 @@ export function sanitizeOgText(text: string | null | undefined): string {
   return text.replace(STRIP_OG_EMOJI, "").replace(STRIP_OG_UNSAFE, "").replace(/\s+/g, " ").trim();
 }
 
-/** Sanitizes, collapses whitespace, and trims a string cleanly on a word boundary for OG cards. */
+/** Chinese, Japanese and Korean characters and fullwidth forms: about twice a Latin letter's width. */
+const WIDE_CHAR =
+  /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6\u{20000}-\u{3fffd}]/u;
+
+/** A string's width in Latin characters, a wide character counting as two. */
+function textWidth(text: string): number {
+  let width = 0;
+  for (const char of text) width += WIDE_CHAR.test(char) ? 2 : 1;
+  return width;
+}
+
+/** Words and signs that lead into what follows, at a cut's end. */
+const DANGLING =
+  /(?:\s+(?:and|or|of|for|a|an|the|to|in|on|at|by|with|from|into|about|against|through|via|as|but|while|though|de|da|do|dos|das|del|e|y|para|en|la|el|los|las|du|des|et|und|für|von|der|die|&|\+|\/|\|))+$/i;
+
+/**
+ * Sanitizes, collapses whitespace, and trims a string cleanly on a word boundary
+ * for OG cards, to at most `maxChars` Latin characters' width (see `textWidth`).
+ */
 export function truncateText(text: string | null | undefined, maxChars: number): string {
   const clean = sanitizeOgText(text);
   if (!clean) return "";
-  if (clean.length <= maxChars) return clean;
-  const cut = clean.slice(0, Math.max(1, maxChars - 1));
-  const lastSpace = cut.lastIndexOf(" ");
-  const floor = Math.floor(maxChars * 0.55);
-  return `${(lastSpace > floor ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
-}
-
-/** 1–2 uppercase initials for an account or badge fallback medallion. */
-export function initialOf(name: string | null | undefined): string {
-  const clean = sanitizeOgText(name).replace(/^@+/, "").trim();
-  if (!clean) return "C";
-  const parts = clean.split(/[\s._-]+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${[...parts[0]][0] ?? ""}${[...parts[1]][0] ?? ""}`.toUpperCase();
+  if (textWidth(clean) <= maxChars) return clean;
+  let cut = "";
+  let width = 0;
+  for (const char of clean) {
+    width += textWidth(char);
+    if (cut && width > maxChars - 1) break;
+    cut += char;
   }
-  return [...clean].slice(0, 2).join("").toUpperCase();
+  const lastSpace = cut.lastIndexOf(" ");
+  const floor = Math.floor(cut.length * 0.4);
+  // A cut that ends right after a word keeps that word.
+  const atWordEnd = clean[cut.length] === " ";
+  const kept = atWordEnd ? cut : lastSpace > floor ? cut.slice(0, lastSpace) : cut;
+  // Not ending on a word that leads into the cut ("conservation and…").
+  return cutEnding(kept);
 }
 
 /**
- * Scales the headline to the card's 580px middle column: short titles large,
- * the longest (80 characters) within three lines. A long word, such as a
- * handle, can't wrap, so the longest word must fit on one line too.
+ * Initials for an avatar without a picture, made as the app's toolkit makes
+ * them (`initials` in @hypercerts-org/ui-react, which is client-only): the
+ * first letter or digit of each of the first two words.
  */
-export function titleFontSize(title: string): number {
-  const clean = title.trim();
-  const len = clean.length;
-  const size = len <= 24 ? 54 : len <= 44 ? 46 : len <= 64 ? 40 : 34;
-  const longestWord = Math.max(...clean.split(/\s+/).map((word) => word.length));
-  // Instrument Sans SemiBold at -0.03em averages about 0.58em a character.
-  const fits = Math.floor(580 / (longestWord * 0.58));
-  return Math.max(28, Math.min(size, fits));
+export function initialOf(name: string | null | undefined): string {
+  const words = sanitizeOgText(name).split(/\s+/).filter(Boolean).slice(0, 2);
+  const letters = words.map((word) => word.match(/[\p{L}\p{N}]/u)?.[0] ?? [...word][0] ?? "");
+  return letters.join("").toUpperCase() || "C";
+}
+
+/**
+ * The title face's (Instrument Sans SemiBold) letter widths from " " to "~",
+ * in thousandths of an em, as its font file gives them.
+ */
+const TITLE_ADVANCES = [
+  193, 295, 449, 727, 637, 786, 768, 256, 439, 439, 430, 544, 275, 493, 275, 444, 677, 387, 557,
+  579, 615, 581, 615, 561, 598, 619, 275, 275, 544, 544, 544, 580, 867, 733, 645, 747, 755, 630,
+  594, 764, 725, 254, 427, 712, 589, 898, 725, 794, 667, 806, 664, 637, 664, 704, 733, 1087, 707,
+  700, 631, 439, 444, 439, 544, 466, 354, 558, 621, 552, 621, 571, 370, 621, 612, 260, 260, 558,
+  260, 941, 612, 597, 621, 621, 390, 494, 406, 604, 536, 800, 587, 536, 513, 439, 234, 439, 544,
+];
+
+/** The title's letter spacing, in ems, as `Title` in card.tsx sets it. */
+const TITLE_TRACKING = -0.03;
+
+/**
+ * A title's width in ems: an accented letter as its base letter, a wide
+ * character as a square, and any other letter generously.
+ */
+function titleEm(text: string): number {
+  let em = 0;
+  for (const char of text) {
+    const code = char.normalize("NFD").charCodeAt(0);
+    const advance = WIDE_CHAR.test(char)
+      ? 1
+      : code >= 32 && code < 127
+        ? TITLE_ADVANCES[code - 32] / 1000
+        : 0.75;
+    em += advance + TITLE_TRACKING;
+  }
+  return em;
+}
+
+/** Where a line may break, as Satori breaks one: after a space or hyphen, either side of a wide character. */
+const BREAK = new RegExp(`(?<= )|(?<=-)|(?=${WIDE_CHAR.source})|(?<=${WIDE_CHAR.source})`, "u");
+
+/** How many lines `text` takes wrapped to `room` ems. */
+function lineCount(text: string, room: number): number {
+  let lines = 1;
+  let used = 0;
+  let gap = 0;
+  for (const piece of text.split(BREAK)) {
+    const width = titleEm(piece.trimEnd());
+    if (used > 0 && used + gap + width > room) {
+      lines += 1;
+      used = width;
+    } else used += (used > 0 ? gap : 0) + width;
+    gap = piece.endsWith(" ") ? titleEm(" ") : 0;
+  }
+  return lines;
+}
+
+/**
+ * Sets a title for a column `column` px wide in two lines at most, measured
+ * in the title face: large when short, so it reads in a small preview, and
+ * cut at a word where two lines are full when long. A word too long for a line
+ * sets it smaller rather than break, down to 30px, below which a long handle
+ * or URL breaks.
+ */
+export function fitTitle(title: string, column: number): { text: string; size: number } {
+  const clean = sanitizeOgText(title) || "Certified";
+  const pieces = clean.split(BREAK);
+  // A little to spare: Satori measures a percent or so differently (kerning, rounding).
+  const width = column * 0.96;
+  const longest = Math.max(...pieces.map((piece) => titleEm(piece.trimEnd())));
+  const sized = (size: number) => Math.max(30, Math.min(size, Math.floor(width / longest)));
+  if (lineCount(clean, width / sized(64)) === 1) return { text: clean, size: sized(64) };
+  if (lineCount(clean, width / sized(56)) <= 2) return { text: clean, size: sized(56) };
+  const size = sized(48);
+  const room = width / size;
+  if (lineCount(clean, room) <= 2) return { text: clean, size };
+  // As much as two lines hold with the "…", ending at a word that doesn't lead on.
+  for (let kept = pieces.length - 1; kept > 1; kept -= 1) {
+    const text = cutEnding(pieces.slice(0, kept).join(""));
+    if (lineCount(text, room) <= 2) return { text, size };
+  }
+  return { text: cutEnding(pieces[0]), size };
+}
+
+/** Ends a cut text with "…", not on a word that leads into the cut or a separator. */
+function cutEnding(kept: string): string {
+  const trimmed = kept.trimEnd();
+  const ending = trimmed.replace(DANGLING, "") || trimmed;
+  return `${ending.replace(/[\s·.,;:–—-]+$/, "")}…`;
 }
 
 /**

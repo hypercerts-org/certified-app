@@ -47,6 +47,10 @@ function stubNetwork(api: Record<string, unknown> = {}) {
     if (name === "listOrganizations" && url.searchParams.get("visibility") === "unlisted")
       return Response.json({ actors: [{ did: "did:plc:hidden" }] });
     expect(url.searchParams.get("sortDirection")).toBe("asc");
+    if (name === "listOrganizations" || name === "listProfiles")
+      expect(url.searchParams.get("excludeUnlisted")).toBe("true");
+    if (name === "listProfiles")
+      expect(url.searchParams.get("hasOrganizationRecord")).toBe("false");
     if (name in api) return Response.json(api[name]);
     if (name === "listProfiles")
       return url.searchParams.get("cursor")
@@ -56,7 +60,6 @@ function stubNetwork(api: Record<string, unknown> = {}) {
       return Response.json({
         actors: [
           { did: "did:plc:org", organization: { indexedAt: "2026-12-02T00:00:00Z", record: {} } },
-          { did: "did:plc:hidden", organization: { indexedAt: null, record: {} } },
         ],
       });
     if (name === "listCollections")

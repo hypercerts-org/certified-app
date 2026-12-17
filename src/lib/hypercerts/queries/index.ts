@@ -24,7 +24,6 @@ export {
   getAcceptedBadgeCount,
   getAwardedBadges,
   getBadge,
-  getBadgeHolderCount,
   getBadges,
   getIndexedBadgeAwardResponse,
   getIssuedBadgeCount,
@@ -39,7 +38,6 @@ export {
   getYourBadgeCount,
   getYourBadges,
   hasAwardsTo,
-  type IssuedBadge,
   listBadgeHolders,
 } from "./badges";
 export { getCommentCounts, listComments } from "./comments";

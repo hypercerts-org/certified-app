@@ -2,9 +2,10 @@ import "server-only";
 
 import { ImageResponse } from "next/og";
 import type { ReactElement } from "react";
+import type { CertifiedIcon } from "@/components/icons";
 import { CERTIFIED_PATHS } from "@/components/wordmark";
 import { loadOgFonts } from "./assets";
-import { initialOf, OG_SIZE, sanitizeOgText, titleFontSize, truncateText } from "./text";
+import { fitTitle, initialOf, OG_SIZE, truncateText } from "./text";
 
 export type OgAccent = "mineral" | "pine" | "indigo" | "ochre";
 
@@ -13,9 +14,7 @@ const THEME = {
   plate: "#ffffff",
   tint: "#f5f4ef",
   line: "#e4e2da",
-  lineStrong: "#cfcdc4",
   ink: "#121211",
-  body: "#4a4944",
   muted: "#686762",
   sans: '"Instrument Sans"',
   mono: '"Geist Mono"',
@@ -72,28 +71,42 @@ export async function renderOgImage(element: ReactElement): Promise<ImageRespons
 export type EntityCardProps = {
   kind: string;
   accent: OgAccent;
-  eyebrowMeta?: string | null;
   title: string;
+  /** One short line under the title: a handle, a date or a place. */
   subtitle?: string | null;
-  description?: string | null;
-  /** Top banner strip for profiles. */
+  /** A picture shown whole across the top: a profile's or project's banner, or an activity's picture. */
   bannerDataUrl?: string | null;
-  /** Right-side editorial photo frame for projects and activities. */
-  coverDataUrl?: string | null;
-  /** Circular avatar (profiles) or rounded-square icon (badges). */
+  /** The banner's width over its height, as its page shows it: 3:1 unless set. */
+  bannerAspect?: number;
+  /** A profile's avatar (round, or square for an organization), a badge's icon, or a project's picture. */
   avatarDataUrl?: string | null;
-  avatarShape?: "circle" | "badge";
-  /** Attribution shown in the bottom-left footer. */
+  /** Also whether the card has a picture at all: without a shape, only the kind's icon (if any). */
+  avatarShape?: AvatarShape;
+  /** The kind's icon, as the app shows it: in the picture's place on a card with no picture of its own. */
+  kindIcon?: CertifiedIcon;
+  /** Who made it, shown in the footer as "By …". */
   footerActor?: FooterActor | null;
-  /** Concise meta items shown in the bottom-left footer when no `footerActor` is set. */
-  footerMeta?: string[];
 };
 
 type Palette = (typeof ACCENTS)[OgAccent];
-type FooterActor = { prefix: string; name: string; avatarDataUrl?: string | null };
+type AvatarShape = "circle" | "badge" | "square";
+type FooterActor = {
+  name: string;
+  avatarDataUrl?: string | null;
+  isOrganization?: boolean;
+};
 
-/** The footer's items when a card has neither an author nor facts of its own. */
-const DEFAULT_FOOTER_META = ["Projects", "Badges", "Endorsements"];
+/**
+ * The card is a square panel in the middle of the image, so an app that
+ * crops a preview to its middle 630×630 square still shows all of it.
+ */
+const PANEL = 600;
+/** Inside the panel, around the banner and the text alike. */
+const PANEL_PADDING = 28;
+/** The banner's and the text's width. */
+const COLUMN = PANEL - 2 * PANEL_PADDING;
+/** Rings around the panel, centered on the image, so the sides of a wide preview aren't bare. */
+const RINGS = [360, 450, 550];
 
 /** A picture filling its box (Satori draws only a raw `<img>`). */
 function Picture({
@@ -120,58 +133,42 @@ function Picture({
 }
 
 /** The card's kind ("PROJECT") as a dotted pill. */
-function KindPill({ kind, palette, small }: { kind: string; palette: Palette; small?: boolean }) {
+function KindPill({ kind, palette }: { kind: string; palette: Palette }) {
   return (
     <div
       style={{
         display: "flex",
         alignItems: "center",
-        gap: 8,
-        padding: small ? "5px 12px" : "6px 14px",
+        gap: 10,
+        padding: "7px 18px",
         borderRadius: 999,
         backgroundColor: palette.soft,
         border: `1px solid ${palette.border}`,
         fontFamily: THEME.mono,
-        fontSize: small ? 14 : 15,
+        fontSize: 20,
         fontWeight: 500,
-        letterSpacing: "0.05em",
+        letterSpacing: "0.06em",
         color: palette.text,
       }}
     >
-      <div
-        style={{
-          width: small ? 7 : 8,
-          height: small ? 7 : 8,
-          borderRadius: 999,
-          backgroundColor: palette.solid,
-        }}
-      />
+      <div style={{ width: 10, height: 10, borderRadius: 999, backgroundColor: palette.solid }} />
       {kind}
     </div>
   );
 }
 
-function Title({
-  text,
-  size,
-  lineHeight = 1.12,
-}: {
-  text: string;
-  size: number;
-  lineHeight?: number;
-}) {
+/** Two lines (`fitTitle` sizes and cuts it for them); the clamp is for letters wider than it reckons. */
+function Title({ text, size }: { text: string; size: number }) {
   return (
     <div
       style={{
+        display: "block",
+        lineClamp: 2,
         fontSize: size,
         fontWeight: 600,
-        lineHeight,
+        lineHeight: 1.12,
         letterSpacing: "-0.03em",
         color: THEME.ink,
-        textAlign: "center",
-        textWrap: "balance",
-        // Past the smallest size, a word longer than the column breaks.
-        wordBreak: "break-word",
       }}
     >
       {text}
@@ -179,41 +176,20 @@ function Title({
   );
 }
 
-function Subtitle({ text, size }: { text: string; size: number }) {
-  return text ? (
-    <div style={{ fontFamily: THEME.mono, fontSize: size, color: THEME.muted }}>{text}</div>
-  ) : null;
-}
-
-function Description({ text, size }: { text: string; size: number }) {
-  return text ? (
-    <div
-      style={{
-        fontSize: size,
-        fontWeight: 400,
-        lineHeight: 1.4,
-        color: THEME.body,
-        textAlign: "center",
-        textWrap: "balance",
-      }}
-    >
-      {text}
-    </div>
-  ) : null;
-}
-
-/** An avatar or badge icon, or the name's initials without one. */
+/** An avatar or badge icon; without one, the kind's icon or the name's initials. */
 function Medallion({
   src,
   name,
+  icon: Icon,
   size,
   shape,
   palette,
 }: {
   src?: string | null;
   name: string;
+  icon?: CertifiedIcon;
   size: number;
-  shape: "circle" | "badge";
+  shape: AvatarShape;
   palette: Palette;
 }) {
   const large = size > 60;
@@ -222,11 +198,13 @@ function Medallion({
       style={{
         width: size,
         height: size,
-        borderRadius: shape === "circle" ? 999 : 22,
+        borderRadius: shape === "circle" ? 999 : Math.round(size * 0.22),
         overflow: "hidden",
         border: `${large ? 2 : 1}px solid ${src || !large ? THEME.line : palette.border}`,
         backgroundColor: src ? (shape === "badge" ? "#ffffff" : THEME.tint) : palette.soft,
-        padding: src && shape === "badge" ? 8 : 0,
+        // An icon's filled parts take `currentColor`.
+        color: palette.text,
+        padding: src && shape === "badge" ? Math.round(size * 0.08) : 0,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -240,14 +218,15 @@ function Medallion({
           height={size}
           fit={shape === "badge" ? "contain" : "cover"}
         />
+      ) : Icon ? (
+        <Icon size={Math.round(size * 0.46)} />
       ) : (
         <div
           style={{
-            fontSize: large ? 38 : 14,
+            fontSize: Math.round(size * 0.4),
             fontWeight: 600,
             // Satori reads every style value as a string: no `undefined`.
             ...(large ? { letterSpacing: "-0.02em" } : {}),
-            color: palette.text,
           }}
         >
           {initialOf(name)}
@@ -257,130 +236,120 @@ function Medallion({
   );
 }
 
-/**
- * Shortens the footer's facts to about 46 characters together, the longest
- * first, so the line fits the middle column with the site's address.
- */
-function fitFacts(items: string[], budget = 46): string[] {
-  const out = items.map((item) => sanitizeOgText(item)).filter(Boolean);
-  if (out.length === 0) return [];
-  let total = out.reduce((sum, item) => sum + item.length, 0);
-  while (total > budget) {
-    const longest = out.reduce(
-      (best, item, idx) => (item.length > out[best].length ? idx : best),
-      0,
-    );
-    const next = truncateText(out[longest], Math.max(10, out[longest].length - (total - budget)));
-    if (next.length >= out[longest].length) break;
-    total -= out[longest].length - next.length;
-    out[longest] = next;
-  }
-  return out;
-}
-
-/** Who made it ("By …") or the card's facts, and the site, centred in one line. */
-function Footer({
-  actor,
-  meta,
-  palette,
-}: {
-  actor?: FooterActor | null;
-  meta?: string[];
-  palette: Palette;
-}) {
-  const items = fitFacts(meta && meta.length > 0 ? meta : DEFAULT_FOOTER_META);
-  const dot = <span style={{ color: THEME.lineStrong }}>·</span>;
+/** Who made it ("By …") and the wordmark. */
+function Footer({ actor, palette }: { actor?: FooterActor | null; palette: Palette }) {
   return (
     <div
       style={{
-        width: "100%",
         display: "flex",
         alignItems: "center",
-        justifyContent: "center",
-        gap: 14,
+        justifyContent: actor ? "space-between" : "center",
+        flexShrink: 0,
+        height: 76,
+        padding: `0 ${PANEL_PADDING}px`,
         borderTop: `1px solid ${THEME.line}`,
-        padding: "18px 0 26px 0",
-        fontSize: 17,
-        color: THEME.muted,
       }}
     >
-      {actor ? (
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      {actor && (
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <Medallion
             src={actor.avatarDataUrl}
             name={actor.name}
-            size={32}
-            shape="circle"
+            size={38}
+            shape={actor.isOrganization ? "square" : "circle"}
             palette={palette}
           />
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <span>{actor.prefix}</span>
-            <span style={{ color: THEME.ink, fontWeight: 500 }}>
-              {truncateText(actor.name, 26)}
-            </span>
+          {/* Cut at a word to about what fits beside the wordmark (some 12.5px a letter);
+              the clamp is for wider letters. */}
+          <div
+            style={{ display: "flex", alignItems: "center", gap: 7, maxWidth: 350, fontSize: 22 }}
+          >
+            <span style={{ flexShrink: 0, color: THEME.muted }}>By</span>
+            <div
+              style={{
+                display: "block",
+                lineClamp: 1,
+                wordBreak: "break-word",
+                color: THEME.ink,
+                fontWeight: 500,
+              }}
+            >
+              {truncateText(actor.name, 25)}
+            </div>
           </div>
         </div>
-      ) : (
-        items.map((item, idx) => (
-          <div key={item} style={{ display: "flex", alignItems: "center", gap: 14 }}>
-            {idx > 0 && dot}
-            <span>{item}</span>
-          </div>
-        ))
       )}
-      {dot}
-      <div style={{ fontFamily: THEME.mono, fontSize: 16 }}>certified.app</div>
+      <CertifiedWordmark height={22} />
     </div>
   );
 }
 
 /**
- * The middle column. WhatsApp, Telegram, Messenger and Slack's compact view
- * show only the middle 630×630 of the 1200×630 card, so everything that
- * matters sits in this column: the kind, the avatar or icon, the title, the
- * description and the footer with the site's address. A banner or cover
- * photo runs the full width across the top, with the wordmark in its corner;
- * without one, the wordmark sits at the top of the column.
- */
-const COLUMN = 580;
-
-/**
- * Shared Warm Stone Plate card (1200×630) for profiles, projects, activities,
- * badges, and lists. A profile's banner, or a project's or activity's cover
- * photo, runs across the top; without one, an accent bar and the wordmark
- * open the card. An avatar or badge icon sits above the title.
+ * Shared card (1200×630) for profiles, projects, activities, badges, and
+ * lists: a square panel in the middle of the image (see `PANEL`), with few
+ * words set large, since apps often show a preview small. A banner shows whole
+ * across the panel's top, with the picture beside the kind below it; without
+ * one, the picture stands centered above the title.
  */
 export function renderEntityCard({
   kind,
   accent,
-  eyebrowMeta,
   title,
   subtitle,
-  description,
-  bannerDataUrl,
-  coverDataUrl,
+  bannerDataUrl: banner,
+  bannerAspect = 3,
   avatarDataUrl,
   avatarShape,
+  kindIcon,
   footerActor,
-  footerMeta,
 }: EntityCardProps): Promise<ImageResponse> {
   const palette = ACCENTS[accent];
-  const strip = bannerDataUrl ?? coverDataUrl ?? null;
-  const cleanTitle = truncateText(title, 80) || "Certified";
-  const cleanSubtitle = subtitle ? truncateText(subtitle, 44) : "";
-  /* Up to three lines of description in the column; two with a strip or an
-     avatar, one with both. */
-  const descriptionChars = strip && avatarShape ? 56 : strip || avatarShape ? 110 : 160;
-  const cleanDescription = description ? truncateText(description, descriptionChars) : "";
-  const cleanMeta = eyebrowMeta ? truncateText(eyebrowMeta, 40) : "";
-  const headingSize = titleFontSize(cleanTitle);
-
-  const kindRow = (
-    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-      <KindPill kind={kind} palette={palette} small />
-      {cleanMeta && (
-        <div style={{ fontFamily: THEME.mono, fontSize: 15, color: THEME.muted }}>{cleanMeta}</div>
+  const bannerHeight = Math.round(COLUMN / bannerAspect);
+  const { text: cleanTitle, size: titleSize } = fitTitle(title, COLUMN);
+  const cleanSubtitle = subtitle ? truncateText(subtitle, 40) : "";
+  // A card with neither a picture nor a banner shows its kind's icon instead.
+  const picture = (avatarShape || (!banner && kindIcon)) && (
+    <Medallion
+      src={avatarDataUrl}
+      name={cleanTitle}
+      icon={kindIcon}
+      // A badge's icon is the badge, often a wordmark: larger, to read in a small preview.
+      size={banner ? 80 : avatarShape === "badge" ? 184 : 136}
+      shape={avatarShape ?? "square"}
+      palette={palette}
+    />
+  );
+  const kindPill = <KindPill kind={kind} palette={palette} />;
+  const text = (
+    <div
+      style={{
+        flex: 1,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: banner ? "flex-start" : "center",
+        justifyContent: "center",
+        gap: 14,
+        textAlign: banner ? "left" : "center",
+        // A handle or URL has no spaces to wrap at.
+        wordBreak: "break-word",
+      }}
+    >
+      {banner ? (
+        // Under a banner the picture sits beside the kind, leaving the title the column's width.
+        <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
+          {picture}
+          {kindPill}
+        </div>
+      ) : (
+        picture
       )}
+      {!banner && kindPill}
+      <Title text={cleanTitle} size={titleSize} />
+      {cleanSubtitle ? (
+        <div style={{ display: "block", lineClamp: 1, fontSize: 26, color: THEME.muted }}>
+          {cleanSubtitle}
+        </div>
+      ) : null}
     </div>
   );
 
@@ -390,105 +359,95 @@ export function renderEntityCard({
         width: "100%",
         height: "100%",
         display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        position: "relative",
         backgroundColor: THEME.tray,
-        padding: 20,
         fontFamily: THEME.sans,
       }}
     >
+      {RINGS.map((radius) => (
+        <div
+          key={radius}
+          style={{
+            position: "absolute",
+            left: OG_SIZE.width / 2 - radius,
+            top: OG_SIZE.height / 2 - radius,
+            width: radius * 2,
+            height: radius * 2,
+            borderRadius: 9999,
+            border: `2px solid ${palette.border}`,
+          }}
+        />
+      ))}
       <div
         style={{
-          width: "100%",
-          height: "100%",
+          width: PANEL,
+          height: PANEL,
           display: "flex",
           flexDirection: "column",
-          alignItems: "center",
           backgroundColor: THEME.plate,
-          borderRadius: 24,
+          borderRadius: 28,
           border: `1px solid ${THEME.line}`,
           overflow: "hidden",
         }}
       >
-        {strip ? (
+        {banner ? (
           <div
             style={{
-              width: "100%",
-              height: 150,
               display: "flex",
-              position: "relative",
               flexShrink: 0,
+              width: COLUMN,
+              height: bannerHeight,
+              margin: `${PANEL_PADDING}px ${PANEL_PADDING}px 0`,
+              borderRadius: 16,
+              border: `1px solid ${THEME.line}`,
               backgroundColor: THEME.tint,
-              borderBottom: `1px solid ${THEME.line}`,
               overflow: "hidden",
+              position: "relative",
             }}
           >
-            <Picture src={strip} width={1160} height={150} />
-            {/* In the corner, clear of a banner's own centre. In the square
-                crop, the footer's address names the site. */}
-            <div
+            {/* Whole, whatever its shape, so text in it is never cut; a blurred copy fills the rest. */}
+            {/* biome-ignore lint/performance/noImgElement: Satori ImageResponse requires raw <img> */}
+            <img
+              src={banner}
+              alt=""
+              width={COLUMN}
+              height={bannerHeight}
               style={{
                 position: "absolute",
-                top: 22,
-                right: 32,
-                display: "flex",
-                alignItems: "center",
-                padding: "8px 16px",
-                borderRadius: 999,
-                backgroundColor: "rgba(255, 255, 255, 0.94)",
-                border: `1px solid ${THEME.line}`,
+                inset: 0,
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+                filter: "blur(28px)",
+                opacity: 0.5,
               }}
-            >
-              <CertifiedWordmark height={22} />
-            </div>
+            />
+            <Picture src={banner} width={COLUMN} height={bannerHeight} fit="contain" />
           </div>
         ) : (
           <div
-            style={{
-              width: "100%",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              flexShrink: 0,
-            }}
-          >
-            <div
-              style={{ width: "100%", height: 6, backgroundColor: palette.solid, display: "flex" }}
-            />
-            <div style={{ display: "flex", marginTop: 34 }}>
-              <CertifiedWordmark height={26} />
-            </div>
-          </div>
+            style={{ display: "flex", flexShrink: 0, height: 8, backgroundColor: palette.solid }}
+          />
         )}
 
         <div
           style={{
-            width: COLUMN,
             flex: 1,
             display: "flex",
-            flexDirection: "column",
             alignItems: "center",
-            justifyContent: "center",
-            gap: 14,
-            // An avatar overlaps the strip's lower edge.
-            marginTop: strip && avatarShape ? -54 : 0,
-            paddingBottom: 18,
+            padding: `0 ${PANEL_PADDING}px`,
           }}
         >
-          {avatarShape && (
-            <Medallion
-              src={avatarDataUrl}
-              name={cleanTitle}
-              size={strip ? 96 : 104}
-              shape={avatarShape}
-              palette={palette}
-            />
-          )}
-          {kindRow}
-          <Title text={cleanTitle} size={headingSize} lineHeight={1.1} />
-          <Subtitle text={cleanSubtitle} size={19} />
-          <Description text={cleanDescription} size={21} />
+          {text}
         </div>
 
-        <Footer actor={footerActor} meta={footerMeta} palette={palette} />
+        {/* A bare DID (an author with neither name nor handle) says nothing to a reader. */}
+        <Footer
+          actor={footerActor?.name.startsWith("did:") ? null : footerActor}
+          palette={palette}
+        />
       </div>
     </div>,
   );

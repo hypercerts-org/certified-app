@@ -25,13 +25,11 @@ export function loadOgFonts(): Promise<OgFont[]> {
       readFile(join(FONTS_DIR, "InstrumentSans-Regular.ttf")),
       readFile(join(FONTS_DIR, "InstrumentSans-Medium.ttf")),
       readFile(join(FONTS_DIR, "InstrumentSans-SemiBold.ttf")),
-      readFile(join(FONTS_DIR, "GeistMono-Regular.ttf")),
       readFile(join(FONTS_DIR, "GeistMono-Medium.ttf")),
-    ]).then(([sans400, sans500, sans600, mono400, mono500]) => [
+    ]).then(([sans400, sans500, sans600, mono500]) => [
       { name: "Instrument Sans", data: sans400, style: "normal", weight: 400 },
       { name: "Instrument Sans", data: sans500, style: "normal", weight: 500 },
       { name: "Instrument Sans", data: sans600, style: "normal", weight: 600 },
-      { name: "Geist Mono", data: mono400, style: "normal", weight: 400 },
       { name: "Geist Mono", data: mono500, style: "normal", weight: 500 },
     ]);
   }
