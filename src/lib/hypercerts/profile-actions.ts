@@ -428,6 +428,47 @@ export async function saveOrganizationField(input: {
     }
     normalizedUrls = nextUrls;
   }
+  if (patch.legalName !== undefined) {
+    if (typeof patch.legalName !== "string") {
+      return { ok: false, reason: "invalid", message: "Invalid legal name." };
+    }
+    if (patch.legalName.length > 2560) {
+      return { ok: false, reason: "invalid", message: "Legal name is too long." };
+    }
+  }
+  if (patch.organizationType !== undefined) {
+    if (
+      !Array.isArray(patch.organizationType) ||
+      patch.organizationType.length > 20 ||
+      patch.organizationType.some((item) => typeof item !== "string" || item.length > 100)
+    ) {
+      return { ok: false, reason: "invalid", message: "Invalid organization type." };
+    }
+  }
+  if (
+    patch.longDescription !== undefined &&
+    (typeof patch.longDescription !== "string" || patch.longDescription.length > 50_000)
+  ) {
+    return { ok: false, reason: "invalid", message: "Description is too long." };
+  }
+  if (
+    patch.visibility !== undefined &&
+    patch.visibility !== "public" &&
+    patch.visibility !== "unlisted"
+  ) {
+    return { ok: false, reason: "invalid", message: "Invalid visibility setting." };
+  }
+  if (patch.langs !== undefined) {
+    if (
+      !Array.isArray(patch.langs) ||
+      patch.langs.length > 10 ||
+      patch.langs.some(
+        (lang) => typeof lang !== "string" || !/^[A-Za-z0-9-]{2,35}$/.test(lang.trim()),
+      )
+    ) {
+      return { ok: false, reason: "invalid", message: "Invalid language code." };
+    }
+  }
   if (patch.locationChoice !== undefined) {
     const err = locationProblem(patch.locationChoice, repo);
     if (err) return { ok: false, reason: "invalid", message: err };

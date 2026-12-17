@@ -12,19 +12,22 @@ export function encodeMergedCursor(state: MergedFeedState<string>): string {
   return Buffer.from(JSON.stringify(state)).toString("base64url");
 }
 
+const MAX_SOURCE_CURSOR_LENGTH = 512;
+const MAX_SOURCE_OFFSET = 1_000;
+
 /** The state a cursor holds for `sources`, or null when there is none or it is malformed. */
 export function decodeMergedCursor<S extends string>(
   cursor: string | undefined,
   sources: readonly S[],
 ): MergedFeedState<S> | null {
-  if (!cursor) return null;
+  if (!cursor || cursor.length > 4096) return null;
   try {
     const parsed: unknown = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
     const raw = parsed as Record<string, unknown>;
     const out: MergedFeedState<S> = {};
     for (const source of sources) {
-      const entry = raw[source];
+      const entry = Object.hasOwn(raw, source) ? raw[source] : undefined;
       if (entry === undefined) continue;
       if (entry === "done") {
         out[source] = "done";
@@ -33,10 +36,12 @@ export function decodeMergedCursor<S extends string>(
         typeof entry === "object" &&
         !Array.isArray(entry) &&
         ((entry as { c?: unknown }).c === null ||
-          typeof (entry as { c?: unknown }).c === "string") &&
+          (typeof (entry as { c?: unknown }).c === "string" &&
+            (entry as { c: string }).c.length <= MAX_SOURCE_CURSOR_LENGTH)) &&
         typeof (entry as { o?: unknown }).o === "number" &&
         Number.isInteger((entry as { o: number }).o) &&
-        (entry as { o: number }).o >= 0
+        (entry as { o: number }).o >= 0 &&
+        (entry as { o: number }).o <= MAX_SOURCE_OFFSET
       ) {
         out[source] = { c: (entry as { c: string | null }).c, o: (entry as { o: number }).o };
       } else {

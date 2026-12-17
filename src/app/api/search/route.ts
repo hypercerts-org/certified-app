@@ -1,6 +1,8 @@
 import type { NextRequest } from "next/server";
 import { PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
+import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
 import { type BlueskyProfile, getBlueskyProfile, searchBlueskyActors } from "@/lib/bluesky";
+import { clientIp } from "@/lib/client-ip";
 import { explorePreview } from "@/lib/explore";
 import { nameOf } from "@/lib/format";
 import { exploreAccounts, getActor } from "@/lib/hypercerts/queries";
@@ -18,7 +20,20 @@ import { isDid, isHandle } from "@/lib/validate";
 // accounts, then Bluesky's.
 
 const MAX_QUERY = 200;
+const DIRECT_LOOKUP_LIMIT_PER_MINUTE = 30;
 const cacheHeaders = PUBLIC_CACHE_HEADERS;
+
+async function allowDirectLookup(request: NextRequest): Promise<boolean> {
+  try {
+    const ip = clientIp(request.headers);
+    return (await countInWindow(`rl:search-direct:${ip}`, 60)) <= DIRECT_LOOKUP_LIMIT_PER_MINUTE;
+  } catch (err) {
+    if (!(err instanceof StoreUnavailableError)) {
+      logError("[search] direct lookup rate limit check failed", err);
+    }
+    return true;
+  }
+}
 
 /** A Bluesky account as a search hit, after the Certified ones. */
 function blueskyHit({ did, handle, displayName, avatarUrl }: BlueskyProfile): SearchActorHit {
@@ -113,6 +128,15 @@ export async function GET(request: NextRequest) {
   if (params.get("scope") === "actors") {
     const rawLimit = Number.parseInt(params.get("limit") ?? "6", 10);
     const limit = Math.min(Math.max(Number.isFinite(rawLimit) ? rawLimit : 6, 1), 12);
+    const cleaned = query.replace(/^@/, "").trim();
+    if (query.length >= 2 && (isDid(cleaned) || isHandle(cleaned))) {
+      if (!(await allowDirectLookup(request))) {
+        return Response.json(
+          { error: "Too many account lookups. Wait a moment and try again." },
+          { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } },
+        );
+      }
+    }
     const actors = query.length < 2 ? [] : await searchActors(query, limit);
     return Response.json({ actors }, { headers: cacheHeaders });
   }

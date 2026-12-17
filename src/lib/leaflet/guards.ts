@@ -8,13 +8,42 @@ import {
   type LinearDocument,
 } from "./types";
 
+// Deep enough for MAX_LIST_DEPTH (8) nested mixed lists with formatted facets
+// (~31 container levels) while rejecting pathological recursive trees before jsonToLex.
+const MAX_LEAFLET_DEPTH = 40;
+const MAX_LEAFLET_NODES = 10_000;
+
+function isBoundedLeafletTree(root: unknown): boolean {
+  let visited = 0;
+  const stack: Array<{ value: unknown; depth: number }> = [{ value: root, depth: 0 }];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (!current) break;
+    const { value, depth } = current;
+    if (value === null || typeof value !== "object") continue;
+    if (depth > MAX_LEAFLET_DEPTH) return false;
+    visited += 1;
+    if (visited > MAX_LEAFLET_NODES) return false;
+    if (Array.isArray(value)) {
+      for (let i = value.length - 1; i >= 0; i -= 1) {
+        stack.push({ value: value[i], depth: depth + 1 });
+      }
+    } else {
+      for (const entry of Object.values(value as Record<string, unknown>)) {
+        stack.push({ value: entry, depth: depth + 1 });
+      }
+    }
+  }
+  return true;
+}
+
 /**
  * Recognise a value as a Leaflet linear document. Accepts both the canonical
  * `{ $type: "pub.leaflet.pages.linearDocument", blocks }` shape and bare-blocks
- * shapes seen in legacy records.
+ * shapes seen in legacy records, rejecting over-deep or malformed block trees.
  */
 export function asLinearDocument(value: unknown): LinearDocument | null {
-  if (!value || typeof value !== "object") return null;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const obj = value as Record<string, unknown>;
   const blocks = obj.blocks;
   if (!Array.isArray(blocks)) return null;
@@ -24,6 +53,13 @@ export function asLinearDocument(value: unknown): LinearDocument | null {
       return null;
     }
   }
+  for (const entry of blocks) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
+    const block = (entry as { block?: unknown }).block;
+    if (!block || typeof block !== "object" || Array.isArray(block)) return null;
+    if (typeof (block as { $type?: unknown }).$type !== "string") return null;
+  }
+  if (!isBoundedLeafletTree(blocks)) return null;
   return {
     $type: LINEAR_DOC_TYPE,
     blocks: blocks as LinearBlockEntry[],
