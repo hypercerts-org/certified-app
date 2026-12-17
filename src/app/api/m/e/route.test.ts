@@ -69,6 +69,30 @@ describe("POST /api/m/e", () => {
     expect((await POST(makeRequest("x".repeat(20_000)))).status).toBe(413);
   });
 
+  it("aborts oversized chunked streams without Content-Length before buffering", async () => {
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    const chunk = new TextEncoder().encode("x".repeat(8_192));
+    let pulls = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls++;
+        controller.enqueue(chunk);
+        if (pulls >= 20) controller.close();
+      },
+    });
+    const req = new NextRequest("https://certified.app/api/m/e", {
+      method: "POST",
+      headers: { "content-type": "text/plain", origin: "https://certified.app" },
+      body: stream,
+      duplex: "half",
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(413);
+    expect(pulls).toBeLessThanOrEqual(4);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("strips cookies and auth headers while forwarding IP, User-Agent, and payload to Plausible", async () => {
     const fetchMock = vi.fn(async () => new Response("ok", { status: 202 }));
     globalThis.fetch = fetchMock as unknown as typeof fetch;

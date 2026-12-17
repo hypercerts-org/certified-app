@@ -32,8 +32,10 @@ export function ProfileTabs({
 }) {
   const pathname = safeDecodePathname(usePathname()).toLowerCase();
   const current = (tab: ProfileTab) =>
-    [tab.href, ...(tab.also ?? [])].some((href) => href.toLowerCase() === pathname) ||
-    Boolean(tab.nested && pathname.startsWith(`${tab.href.toLowerCase()}/`));
+    [tab.href, ...(tab.also ?? [])].some(
+      (href) => safeDecodePathname(href).toLowerCase() === pathname,
+    ) ||
+    Boolean(tab.nested && pathname.startsWith(`${safeDecodePathname(tab.href).toLowerCase()}/`));
   const nav = useRef<HTMLElement>(null);
   // On a narrow screen the row scrolls sideways: keep the current tab in view
   // (opened from a link, a tab further along would be off-screen).
@@ -116,6 +118,21 @@ type RouteTabDef = {
 };
 
 /**
+ * Build a same-origin tab base path from the raw, undecoded pathname segments.
+ * Keeping segments undecoded (and escaping any raw backslash) prevents crafted
+ * paths like `/%5Cevil.com` from turning tab hrefs into `/\evil.com/...`, which
+ * browsers resolve to `https://evil.com/...`.
+ */
+export function routeTabsBase(rawPathname: string, baseSegments: number): string {
+  const segments = rawPathname
+    .split("/")
+    .filter(Boolean)
+    .slice(0, baseSegments)
+    .map((segment) => segment.replace(/\\/g, "%5C"));
+  return segments.length > 0 ? `/${segments.join("/")}` : "";
+}
+
+/**
  * Tabs whose links are built from the URL's leading `baseSegments` segments
  * (1 for `/[actor]`, 3 for `/[actor]/project/[rkey]` or `/[actor]/activity/[rkey]`).
  * Reading `usePathname()` on the client lets clickable tabs render immediately
@@ -131,15 +148,14 @@ export function RouteTabs({
   baseSegments: number;
   tabs: readonly RouteTabDef[];
 }) {
-  const pathname = safeDecodePathname(usePathname());
-  const base = `/${pathname.split("/").filter(Boolean).slice(0, baseSegments).join("/")}`;
+  const base = routeTabsBase(usePathname(), baseSegments);
   return (
     <ProfileTabs
       label={label}
       tabs={tabs.map((tab) => ({
         label: tab.label,
-        href: `${base}${tab.path}`,
-        also: tab.also?.map((sub) => `${base}${sub}`),
+        href: `${base}${tab.path}` || "/",
+        also: tab.also?.map((sub) => `${base}${sub}` || "/"),
         nested: tab.nested,
       }))}
     />

@@ -3,6 +3,23 @@ export const OG_CONTENT_TYPE = "image/png" as const;
 
 const ALLOWED_OG_IMAGE_HOSTS = new Set(["cdn.bsky.app"]);
 
+// Strip emoji sequences (including ZWJ joining pictographs, skin-tone
+// modifiers, regional indicators, variation selectors, and keycap combiners)
+// so untrusted record text cannot trigger Twemoji CDN fetches, while keeping
+// bundled symbols (© ® ™) and ZWNJ/ZWJ needed by Persian, Sinhala, and
+// Malayalam shaping.
+const STRIP_OG_EMOJI =
+  /(?:\u200D+)?(?:(?![\u00A9\u00AE\u2122])\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{RI}|[\uFE0E\uFE0F\u20E3])(?:\u200D+)*/gu;
+// Strip private-use/unassigned/surrogate/control/format characters (such as
+// BiDi overrides), preserving normal whitespace plus script ZWNJ and ZWJ.
+const STRIP_OG_UNSAFE = /(?![ \t\n\r\u200C\u200D])[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]/gu;
+
+/** Strips characters unsafe for Satori's dynamic asset loader and collapses whitespace. */
+export function sanitizeOgText(text: string | null | undefined): string {
+  if (!text) return "";
+  return text.replace(STRIP_OG_EMOJI, "").replace(STRIP_OG_UNSAFE, "").replace(/\s+/g, " ").trim();
+}
+
 /** Chinese, Japanese and Korean characters and fullwidth forms: about twice a Latin letter's width. */
 const WIDE_CHAR =
   /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6\u{20000}-\u{3fffd}]/u;
@@ -19,11 +36,11 @@ const DANGLING =
   /(?:\s+(?:and|or|of|for|a|an|the|to|in|on|at|by|with|from|into|about|against|through|via|as|but|while|though|de|da|do|dos|das|del|e|y|para|en|la|el|los|las|du|des|et|und|für|von|der|die|&|\+|\/|\|))+$/i;
 
 /**
- * Collapses whitespace and trims a string cleanly on a word boundary for OG
- * cards, to at most `maxChars` Latin characters' width (see `textWidth`).
+ * Sanitizes, collapses whitespace, and trims a string cleanly on a word boundary
+ * for OG cards, to at most `maxChars` Latin characters' width (see `textWidth`).
  */
 export function truncateText(text: string | null | undefined, maxChars: number): string {
-  const clean = text?.replace(/\s+/g, " ").trim();
+  const clean = sanitizeOgText(text);
   if (!clean) return "";
   if (textWidth(clean) <= maxChars) return clean;
   let cut = "";
@@ -48,7 +65,7 @@ export function truncateText(text: string | null | undefined, maxChars: number):
  * first letter or digit of each of the first two words.
  */
 export function initialOf(name: string | null | undefined): string {
-  const words = name?.trim().split(/\s+/).filter(Boolean).slice(0, 2) ?? [];
+  const words = sanitizeOgText(name).split(/\s+/).filter(Boolean).slice(0, 2);
   const letters = words.map((word) => word.match(/[\p{L}\p{N}]/u)?.[0] ?? [...word][0] ?? "");
   return letters.join("").toUpperCase() || "C";
 }
@@ -113,7 +130,7 @@ function lineCount(text: string, room: number): number {
  * or URL breaks.
  */
 export function fitTitle(title: string, column: number): { text: string; size: number } {
-  const clean = title.replace(/\s+/g, " ").trim() || "Certified";
+  const clean = sanitizeOgText(title) || "Certified";
   const pieces = clean.split(BREAK);
   // A little to spare: Satori measures a percent or so differently (kerning, rounding).
   const width = column * 0.96;

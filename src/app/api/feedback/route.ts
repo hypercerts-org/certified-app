@@ -7,6 +7,7 @@ import { callOAuthPds } from "@/lib/auth/elevated-session";
 import { countInWindow } from "@/lib/auth/valkey";
 import { clientIp } from "@/lib/client-ip";
 import { logError } from "@/lib/log";
+import { PayloadTooLargeError, readTextBody } from "@/lib/request-body";
 import { escapeSlackText } from "@/lib/slack";
 import { isEmail, returnPath } from "@/lib/validate";
 
@@ -53,6 +54,9 @@ async function allowFeedback(subject: string): Promise<"ok" | "limited" | "unava
 /**
  * The webhook message: `FEEDBACK_WEBHOOK_URL` is a Slack incoming webhook,
  * which reads `text` as mrkdwn, so every value from the request is escaped.
+ * Server-attested metadata sits at the top and every line of the user's
+ * message is indented beneath `Message:`, so newlines in the message cannot
+ * forge `Account:` / `Page:` / `Reply to:` lines.
  */
 function feedbackText(feedback: {
   kind: string;
@@ -61,10 +65,14 @@ function feedbackText(feedback: {
   page: string | null;
   actorDid: string | null;
 }): string {
-  const lines = [`[${feedback.kind.toUpperCase()}] ${feedback.message}`];
+  const lines = [
+    `[${feedback.kind.toUpperCase()}]`,
+    `Account: ${feedback.actorDid ?? "none (signed out)"}`,
+  ];
   if (feedback.page) lines.push(`Page: ${feedback.page}`);
-  if (feedback.actorDid) lines.push(`Account: ${feedback.actorDid}`);
   if (feedback.email) lines.push(`Reply to: ${feedback.email}`);
+  const messageLines = feedback.message.split(/\r\n|\r|\n|\u2028|\u2029/);
+  lines.push("Message:", ...messageLines.map((line) => `  ${line}`));
   return escapeSlackText(lines.join("\n"));
 }
 
@@ -118,25 +126,17 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const contentLength = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
-    return Response.json(
-      { error: "PayloadTooLarge", message: "Feedback payload is too large." },
-      { status: 413, headers: PRIVATE_NO_STORE_HEADERS },
-    );
-  }
-
   let body: unknown;
   try {
-    const raw = await request.text();
-    if (Buffer.byteLength(raw, "utf8") > MAX_BODY_BYTES) {
+    const raw = await readTextBody(request, MAX_BODY_BYTES);
+    body = JSON.parse(raw);
+  } catch (err) {
+    if (err instanceof PayloadTooLargeError) {
       return Response.json(
         { error: "PayloadTooLarge", message: "Feedback payload is too large." },
         { status: 413, headers: PRIVATE_NO_STORE_HEADERS },
       );
     }
-    body = JSON.parse(raw);
-  } catch {
     return Response.json(
       { error: "InvalidBody", message: "Invalid feedback payload." },
       { status: 400, headers: PRIVATE_NO_STORE_HEADERS },

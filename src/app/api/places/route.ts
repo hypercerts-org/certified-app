@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
     if (q !== null) {
       if (q.length > 200) return jsonError("InvalidQuery", 400, PRIVATE_NO_STORE_HEADERS);
       return Response.json(
-        { places: await searchPlaces(q) },
+        { places: await searchPlaces(q, { bucket: "picker" }) },
         { headers: PRIVATE_NO_STORE_HEADERS },
       );
     }
