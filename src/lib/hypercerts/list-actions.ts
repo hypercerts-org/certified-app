@@ -4,7 +4,7 @@
 // deleting typed lists (`org.hypercerts.collection`) using
 // `@hypercerts-org/sdk/collection`.
 
-import type { l } from "@atproto/lex";
+import { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app, org } from "@hypercerts-org/lexicon";
 import { awardBadge, deleteBadgeAward } from "@hypercerts-org/sdk/badge";
@@ -17,6 +17,7 @@ import {
 } from "@hypercerts-org/sdk/collection";
 import { trackServerEvent } from "@/lib/analytics";
 import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
+import { atUri, did, parseInput, rkey as recordKey, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import {
@@ -42,7 +43,7 @@ import { fitsList, isListType, itemUrisOf, type ListKind } from "@/lib/lists";
 import { logError } from "@/lib/log";
 import { checkProjectField } from "@/lib/project-rules";
 import { workspaceHref } from "@/lib/routes";
-import { isAtUri, isDid, isRkey } from "@/lib/validate";
+import { isDid, isRkey } from "@/lib/validate";
 
 const COLLECTION = org.hypercerts.collection.$type;
 const AWARD_COLLECTION = app.certified.badge.award.$type;
@@ -98,6 +99,9 @@ export type CreateListWithItemResult =
   | { ok: true; list: ListMembershipRow; indexed: boolean }
   | ListActionFailed;
 
+/** What names a list's item: an account's DID, or a record's AT-URI. */
+const targetOf = (kind: unknown) => (kind === "Accounts" ? did : atUri);
+
 function listUri(repo: string, rkey: string) {
   return `at://${repo}/${COLLECTION}/${rkey}`;
 }
@@ -146,11 +150,12 @@ async function withListAccess<T>(
   logWhat: string,
   work: (session: OAuthSession, repoDid: l.DidString) => Promise<T | ListActionFailed>,
 ): Promise<T | ListActionFailed> {
-  if (typeof repo !== "string" || !isDid(repo)) return fail("invalid", action);
+  const repoDid = parseInput(did, repo);
+  if (!repoDid) return fail("invalid", action);
   try {
-    const access = await authorizeWrite(repo, "member");
+    const access = await authorizeWrite(repoDid, "member");
     if (!access.ok) return fail(access.reason, action);
-    return await work(access.session, repo as l.DidString);
+    return await work(access.session, repoDid);
   } catch (err) {
     return fail(editFailureReason(err, logWhat), action);
   }
@@ -229,7 +234,7 @@ export async function editList(
   rkey: string,
   input: { title: string; description: string },
 ): Promise<EditListResult> {
-  if (typeof rkey !== "string" || !isRkey(rkey)) return fail("invalid", "update the list");
+  if (!parseInput(recordKey, rkey)) return fail("invalid", "update the list");
   const meta = validateListMeta(input, "update the list");
   if (!meta.ok) return meta;
 
@@ -409,12 +414,8 @@ export async function addListItems(
   rawLines: string[],
 ): Promise<AddListItemsResult> {
   if (
-    typeof rkey !== "string" ||
-    !isRkey(rkey) ||
-    !Array.isArray(rawLines) ||
-    rawLines.length === 0 ||
-    rawLines.length > 100 ||
-    rawLines.some((line) => typeof line !== "string")
+    !parseInput(recordKey, rkey) ||
+    !parseInput(l.array(text, { minLength: 1, maxLength: 100 }), rawLines)
   ) {
     return fail("invalid", "add items");
   }
@@ -536,12 +537,8 @@ export async function removeListItems(
   uris: string[],
 ): Promise<RemoveListItemsResult> {
   if (
-    typeof rkey !== "string" ||
-    !isRkey(rkey) ||
-    !Array.isArray(uris) ||
-    uris.length === 0 ||
-    uris.length > 500 ||
-    uris.some((uri) => typeof uri !== "string" || !isAtUri(uri))
+    !parseInput(recordKey, rkey) ||
+    !parseInput(l.array(atUri, { minLength: 1, maxLength: 500 }), uris)
   ) {
     return fail("invalid", "remove items");
   }
@@ -598,19 +595,13 @@ export async function removeAndDeleteEndorsements(
   items: Array<{ uri: string; subjectDid?: string }>,
 ): Promise<RemoveAndDeleteEndorsementsResult> {
   if (
-    typeof rkey !== "string" ||
-    !isRkey(rkey) ||
-    !Array.isArray(items) ||
-    items.length === 0 ||
-    items.length > MAX_BULK_DELETE_ENDORSEMENTS ||
-    items.some(
-      (item) =>
-        !item ||
-        typeof item !== "object" ||
-        typeof item.uri !== "string" ||
-        !isAtUri(item.uri) ||
-        (item.subjectDid !== undefined &&
-          (typeof item.subjectDid !== "string" || !isDid(item.subjectDid))),
+    !parseInput(recordKey, rkey) ||
+    !parseInput(
+      l.array(l.object({ uri: atUri, subjectDid: l.optional(did) }), {
+        minLength: 1,
+        maxLength: MAX_BULK_DELETE_ENDORSEMENTS,
+      }),
+      items,
     )
   ) {
     return fail("invalid", "remove and delete items");
@@ -732,7 +723,7 @@ export async function removeAndDeleteEndorsements(
 
 /** Deletes a list record from `repo`. The items themselves are untouched. */
 export async function deleteList(repo: string, rkey: string): Promise<DeleteListResult> {
-  if (typeof rkey !== "string" || !isRkey(rkey)) return fail("invalid", "delete the list");
+  if (!parseInput(recordKey, rkey)) return fail("invalid", "delete the list");
 
   return withListAccess(repo, "delete the list", "delete list", async (session, repoDid) => {
     const repository = await readRepositoryFor(session, repoDid);
@@ -772,8 +763,7 @@ export async function getListsForItem(
   target: string,
 ): Promise<ListsForItemResult> {
   const collectionType = COLLECTION_TYPES[kind];
-  const validTarget = kind === "Accounts" ? isDid(target) : isAtUri(target);
-  if (!collectionType || !validTarget) return fail("invalid", "load lists");
+  if (!collectionType || !parseInput(targetOf(kind), target)) return fail("invalid", "load lists");
 
   return withListAccess(repo, "load lists", "load lists for item", async (_session, repoDid) => {
     const lists = await getIndexedListsByType(repoDid, collectionType);
@@ -796,14 +786,10 @@ export async function setListMembership(
   rkey: string,
   input: { kind: ListKind["label"]; target: string; include: boolean },
 ): Promise<ToggleListItemResult> {
-  const validTarget =
-    input?.kind === "Accounts" ? isDid(input.target) : isAtUri(input?.target ?? "");
   if (
-    typeof rkey !== "string" ||
-    !isRkey(rkey) ||
+    !parseInput(recordKey, rkey) ||
     !COLLECTION_TYPES[input?.kind] ||
-    !validTarget ||
-    typeof input.include !== "boolean"
+    !parseInput(l.object({ target: targetOf(input.kind), include: l.boolean() }), input)
   ) {
     return fail("invalid", "update the list");
   }
@@ -885,9 +871,9 @@ export async function createListWithItem(
   input: { kind: ListKind["label"]; title: string; target: string },
 ): Promise<CreateListWithItemResult> {
   const collectionType = COLLECTION_TYPES[input?.kind];
-  const validTarget =
-    input?.kind === "Accounts" ? isDid(input.target) : isAtUri(input?.target ?? "");
-  if (!collectionType || !validTarget) return fail("invalid", "create the list");
+  if (!collectionType || !parseInput(targetOf(input.kind), input.target)) {
+    return fail("invalid", "create the list");
+  }
   const meta = validateListMeta(input, "create the list");
   if (!meta.ok) return meta;
 

@@ -125,7 +125,6 @@
     "src/lib/hypercerts/badge-actions.ts": 4,
     "src/lib/hypercerts/endorsement-actions.ts": 1,
     "src/lib/hypercerts/group-actions.ts": 10,
-    "src/lib/hypercerts/list-actions.ts": 2,
     "src/lib/hypercerts/profile-actions.ts": 5,
     "src/lib/hypercerts/project-actions.ts": 1,
     "src/lib/hypercerts/queries/merged-feed.ts": 1,
