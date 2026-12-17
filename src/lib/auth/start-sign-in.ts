@@ -47,19 +47,16 @@ export async function checkSignInRateLimit(): Promise<"ok" | "busy" | "unavailab
 /**
  * Where to send the browser: the authorization page of `target` (Certified's
  * PDS, or the server behind a handle), or the sign-in page saying why the
- * sign-in couldn't start. Only in a Route Handler.
+ * sign-in couldn't start. Only in a Route Handler; callers must run
+ * `checkSignInRateLimit()` first.
  */
 export async function signInUrl(
   target: { server: string } | { handle: string },
   returnTo: string,
   /** "login": ask who is signing in, even when the server already knows. */
   prompt?: "login",
-  options?: { rateLimitChecked?: boolean },
 ): Promise<string> {
   try {
-    if (!options?.rateLimitChecked && !(await allowSignIn())) {
-      return signInErrorHref("busy", returnTo);
-    }
     const client = await getOAuthClient();
     const state = await beginSignIn(returnTo);
     const input = "server" in target ? target.server : target.handle;

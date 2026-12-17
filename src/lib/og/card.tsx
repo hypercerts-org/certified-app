@@ -63,12 +63,9 @@ function CertifiedWordmark({ height }: { height: number }) {
 /** Wraps an OG card JSX element in `ImageResponse` with our self-hosted v2 fonts. */
 export async function renderOgImage(element: ReactElement): Promise<ImageResponse> {
   const fonts = await loadOgFonts();
-  // Pass a fresh array reference per render so Satori's WeakMap-keyed font
-  // manager does not accumulate dynamic fallback fonts across requests while
-  // still reusing the memoized font Buffers.
   return new ImageResponse(element, {
     ...OG_SIZE,
-    fonts: [...fonts],
+    fonts,
   });
 }
 

@@ -48,7 +48,10 @@ describe("POST /oauth/sign-in", () => {
     );
     const req = new NextRequest("https://certified.app/oauth/sign-in", {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        referer: "https://certified.app/workspace",
+      },
       body: stream,
       duplex: "half",
     });
@@ -56,7 +59,7 @@ describe("POST /oauth/sign-in", () => {
     const res = await POST(req);
     expect(res.status).toBe(303);
     expect(res.headers.get("location")).toBe(
-      "https://certified.app/sign-in/error?reason=busy&returnTo=%2F",
+      "https://certified.app/sign-in/error?reason=busy&returnTo=%2Fworkspace",
     );
     expect(pulled).toBe(false);
     expect(mocks.authorize).not.toHaveBeenCalled();

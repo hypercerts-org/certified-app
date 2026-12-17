@@ -31,11 +31,26 @@ async function readSignInFields(
 // A POST, so no prefetch can start a sign-in. A forged form from another site
 // can only start a sign-in the visitor would still have to complete, bound to
 // their own browser by the sign-in cookie.
+function refererReturnPath(request: NextRequest): string {
+  const referer = request.headers.get("referer");
+  if (!referer) return "/";
+  try {
+    const parsed = new URL(referer);
+    if (parsed.origin !== request.nextUrl.origin) return "/";
+    return returnPath(`${parsed.pathname}${parsed.search}`);
+  } catch {
+    return "/";
+  }
+}
+
 export async function POST(request: NextRequest) {
   await connection();
   const limit = await checkSignInRateLimit();
   if (limit !== "ok") {
-    return NextResponse.redirect(new URL(signInErrorHref(limit, "/"), request.url), 303);
+    return NextResponse.redirect(
+      new URL(signInErrorHref(limit, refererReturnPath(request)), request.url),
+      303,
+    );
   }
 
   let fields: { returnTo: unknown; prompt: unknown } | null = null;
@@ -52,9 +67,7 @@ export async function POST(request: NextRequest) {
   // "Sign in with another account" asks for `prompt=login`, so the sign-in
   // page asks who is signing in rather than returning the current account.
   const prompt = fields?.prompt === "login" ? "login" : undefined;
-  const url = await signInUrl({ server: CERTIFIED_PDS_URL }, returnTo, prompt, {
-    rateLimitChecked: true,
-  });
+  const url = await signInUrl({ server: CERTIFIED_PDS_URL }, returnTo, prompt);
   // 303: the browser follows with a GET. A 307 would repeat the POST.
   return NextResponse.redirect(new URL(url, request.url), 303);
 }

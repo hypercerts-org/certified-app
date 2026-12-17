@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as safeUrlModule from "./safe-url";
 import { leadOf, richTextOf, spansOf } from "./rich-text";
 
 const facet = (byteStart: number, byteEnd: number, ...features: object[]) => ({
@@ -50,16 +51,17 @@ describe("spansOf", () => {
     ]);
   });
 
-  it("handles 1,000 nested link facets in linearithmic time and caps excess facets", () => {
+  it("evaluates safeUrl once per facet (O(M), not O(M^2)) and caps excess facets", () => {
+    const spy = vi.spyOn(safeUrlModule, "safeUrl");
     const text = "a".repeat(2_050);
     const facets = Array.from({ length: 1_500 }, (_, i) =>
       facet(i, 2_050 - i, link(`https://example.org/${i}`)),
     );
-    const start = performance.now();
     const spans = spansOf(text, facets);
-    const elapsedMs = performance.now() - start;
 
-    expect(elapsedMs).toBeLessThan(200);
+    // 1,000 kept facets -> 1,000 safeUrl calls (quadratic would be ~1,000,000).
+    expect(spy).toHaveBeenCalledTimes(1_000);
+    spy.mockRestore();
     // Facet #999 (the last within the 1,000 cap) covers the centre; #1000+ are ignored.
     expect(spans.some((s) => s.href === "https://example.org/999")).toBe(true);
     expect(spans.some((s) => s.href === "https://example.org/1000")).toBe(false);

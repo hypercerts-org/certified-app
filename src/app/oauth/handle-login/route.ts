@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { connection, type NextRequest } from "next/server";
 import { logError } from "@/lib/log";
 import { acceptHandOff, pendingReturnTo } from "@/lib/auth/sign-in-state";
-import { signInErrorHref, signInUrl } from "@/lib/auth/start-sign-in";
+import { checkSignInRateLimit, signInErrorHref, signInUrl } from "@/lib/auth/start-sign-in";
 import { normalizeHandle } from "@/lib/validate";
 
 // Certified's sign-in page hands a sign-in over here when someone chooses
@@ -33,5 +33,7 @@ export async function GET(request: NextRequest) {
   if (!accepted) redirect(signInErrorHref("failed", returnTo));
   const handle = handleOf(params.get("handle"));
   if (!handle) redirect(signInErrorHref("handle", returnTo));
+  const limit = await checkSignInRateLimit();
+  if (limit !== "ok") redirect(signInErrorHref(limit, returnTo));
   redirect(await signInUrl({ handle }, returnTo));
 }

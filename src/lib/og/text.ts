@@ -3,18 +3,21 @@ export const OG_CONTENT_TYPE = "image/png" as const;
 
 const ALLOWED_OG_IMAGE_HOSTS = new Set(["cdn.bsky.app"]);
 
-// Strip emoji, regional indicators, variation selectors, keycap combiners,
-// private-use/unassigned code points, and control/format characters (such as
-// ZWJ and BiDi overrides) so untrusted record text cannot trigger unbounded
-// CDN emoji fetches or poison @vercel/og's process-wide asset cache. Keep
-// bundled symbols (© ® ™) and normal international scripts intact.
-const STRIP_OG_CHARS =
-  /(?![ \t\n\r])[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]|(?![\u00A9\u00AE\u2122])\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{RI}|[\uFE0E\uFE0F\u20E3]/gu;
+// Strip emoji sequences (including ZWJ joining pictographs, skin-tone
+// modifiers, regional indicators, variation selectors, and keycap combiners)
+// so untrusted record text cannot trigger Twemoji CDN fetches, while keeping
+// bundled symbols (© ® ™) and ZWNJ/ZWJ needed by Persian, Sinhala, and
+// Malayalam shaping.
+const STRIP_OG_EMOJI =
+  /(?:\u200D+)?(?:(?![\u00A9\u00AE\u2122])\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{RI}|[\uFE0E\uFE0F\u20E3])(?:\u200D+)*/gu;
+// Strip private-use/unassigned/surrogate/control/format characters (such as
+// BiDi overrides), preserving normal whitespace plus script ZWNJ and ZWJ.
+const STRIP_OG_UNSAFE = /(?![ \t\n\r\u200C\u200D])[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]/gu;
 
 /** Strips characters unsafe for Satori's dynamic asset loader and collapses whitespace. */
 export function sanitizeOgText(text: string | null | undefined): string {
   if (!text) return "";
-  return text.replace(STRIP_OG_CHARS, "").replace(/\s+/g, " ").trim();
+  return text.replace(STRIP_OG_EMOJI, "").replace(STRIP_OG_UNSAFE, "").replace(/\s+/g, " ").trim();
 }
 
 /** Sanitizes, collapses whitespace, and trims a string cleanly on a word boundary for OG cards. */

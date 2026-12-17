@@ -15,7 +15,7 @@ vi.mock("@/lib/auth/valkey", () => ({
 }));
 vi.mock("@/lib/log", () => ({ logError: mocks.logError }));
 
-const { placeLabel, searchPlaces } = await import("./geocode");
+const { getPlaceLabel, placeLabel, searchPlaces } = await import("./geocode");
 
 // Nominatim's address fields, as it returns them at city level (zoom 10).
 describe("placeLabel", () => {
@@ -69,8 +69,31 @@ describe("geocode rate limiting and bounded queue", () => {
     globalThis.fetch = originalFetch;
   });
 
-  it("rejects immediately when the global Valkey rate limit is exceeded", async () => {
-    mocks.countInWindow.mockResolvedValueOnce(51);
+  it("isolates render-triggered lookups from the signed-in location picker budget", async () => {
+    mocks.countInWindow.mockImplementation(async (key: string) =>
+      key === "geocode:render" ? 31 : 1,
+    );
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify([{ display_name: "Nairobi", lat: "-1.29", lon: "36.82" }]), {
+          status: 200,
+        }),
+    );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    // Render-triggered place lookup is rejected when its 30/min bucket is full.
+    await expect(getPlaceLabel({ lat: -1.29, lng: 36.82 })).resolves.toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Signed-in picker search still succeeds using its reserved 20/min bucket.
+    const pickerPromise = searchPlaces("Nairobi");
+    await vi.advanceTimersByTimeAsync(1_500);
+    await expect(pickerPromise).resolves.toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects picker lookups when the picker bucket is exceeded", async () => {
+    mocks.countInWindow.mockResolvedValueOnce(21);
     const fetchMock = vi.fn();
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
