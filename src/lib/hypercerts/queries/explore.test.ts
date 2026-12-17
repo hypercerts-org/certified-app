@@ -5,14 +5,15 @@ import { exploreFrom, explorePage, explorePreview } from "@/lib/explore";
 import { exploreAccounts, exploreProjects } from "./explore";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
-vi.mock("@/lib/identity", () => ({ getDid: vi.fn(), getHandle: vi.fn() }));
+vi.mock("@/lib/identity", () => ({ getHandle: vi.fn() }));
 vi.mock("@/lib/hypercerts/queries", () => import("./explore"));
 
 afterEach(() => vi.unstubAllGlobals());
 
 it("shows the same top three in the sidebar, Explore All and each tab, with newest first for ties", async () => {
-  // The exact match lies beyond both previews. The API orders by createdAt.
-  const names = ["Local", "Solar New", "Solar Old", "Community Solar", "Support", "Solar"];
+  // The API ranks across the whole result set, independent of preview size.
+  const names = ["Solar", "Solar New", "Solar Old", "Community Solar", "Support", "Local"];
+  const limits: number[] = [];
   const profiles = names.map((displayName, i) => ({
     did: `did:plc:account${i}`,
     record: { displayName, description: "Solar", createdAt: `2026-01-0${6 - i}T00:00:00Z` },
@@ -25,9 +26,12 @@ it("shows the same top three in the sidebar, Explore All and each tab, with newe
   }));
   vi.stubGlobal("fetch", async (url: URL) => {
     const limit = Number(url.searchParams.get("limit"));
-    if (url.pathname.endsWith(".getOrganizations")) return Response.json({ organizations: [] });
-    if (url.pathname.endsWith(".searchProfiles"))
-      return Response.json({ profiles: profiles.slice(0, limit) });
+    limits.push(limit);
+    expect(url.searchParams.get("sortBy")).toBe("relevance");
+    if (url.pathname.endsWith(".searchActors"))
+      return Response.json({
+        actors: profiles.slice(0, limit).map((profile) => ({ did: profile.did, profile })),
+      });
     if (url.pathname.endsWith(".searchCollections"))
       return Response.json({ collections: collections.slice(0, limit), cursor: "more" });
     throw new Error(`Unexpected request: ${url}`);
@@ -45,13 +49,54 @@ it("shows the same top three in the sidebar, Explore All and each tab, with newe
     expect(sidebar[kind].map((row: { title: string }) => row.title)).toEqual(names.slice(0, 3));
     if (kind === "projects") expect(tab.cursor).toBe("more");
   }
+  expect(limits).toEqual([3, 3, 5, 24, 5, 24]);
+});
+
+it("includes organizations without profiles in the directory and keeps the API's legal-name ranking", async () => {
+  const org = { did: "did:plc:org", organization: { record: { legalName: "Solar" } } };
+  vi.stubGlobal("fetch", async (url: URL) => {
+    expect(url.pathname).toMatch(/\.searchActors$/);
+    expect(url.searchParams.has("hasOrganizationRecord")).toBe(false);
+    expect(url.searchParams.get("excludeUnlisted")).toBe("true");
+    if (url.searchParams.get("search") === "") return Response.json({ actors: [org] });
+    return Response.json({
+      actors: [
+        { ...org, profile: { record: { displayName: "Community Energy" } } },
+        { did: "did:plc:person", profile: { record: { displayName: "Solar House" } } },
+      ],
+    });
+  });
+  const options = { sort: "newest", type: "all", limit: 6 } as const;
+  expect((await exploreAccounts(options)).items).toMatchObject([
+    { displayName: "Solar", isOrganization: true },
+  ]);
+  const results = await exploreAccounts({ ...options, query: "Solar" });
+  expect(results.items.map((item) => item.displayName)).toEqual([
+    "Community Energy",
+    "Solar House",
+  ]);
+});
+
+it("filters people before paging and honors oldest-first searches", async () => {
+  vi.stubGlobal("fetch", async (url: URL) => {
+    expect(url.searchParams.get("sortBy")).toBe("createdAt");
+    expect(url.searchParams.get("sortDirection")).toBe("asc");
+    if (url.pathname.endsWith(".searchActors")) {
+      expect(url.searchParams.get("hasOrganizationRecord")).toBe("false");
+      expect(url.searchParams.get("excludeUnlisted")).toBe("true");
+    }
+    return Response.json({ actors: [], collections: [] });
+  });
+  const options = { query: "forest", sort: "oldest", limit: 6 } as const;
+  await exploreAccounts({ ...options, type: "people" });
+  await exploreProjects(options);
 });
 
 it("sends one phrase per search and preserves literal plus signs and pagination", async () => {
   const requests: URL[] = [];
   vi.stubGlobal("fetch", async (url: URL) => {
     requests.push(url);
-    return Response.json({ profiles: [], cursor: requests.length === 1 ? "next+/=" : undefined });
+    return Response.json({ actors: [], cursor: requests.length === 1 ? "next+/=" : undefined });
   });
 
   const options = { query: "C++ basics", type: "all", sort: "newest", limit: 6 } as const;
@@ -63,6 +108,7 @@ it("sends one phrase per search and preserves literal plus signs and pagination"
   for (const url of requests) {
     // HappyView percent-decodes the raw value without translating "+" to a space.
     expect(url.search).toContain("search=C%2B%2B%20basics");
+    expect(url.searchParams.get("sortBy")).toBe("relevance");
   }
   expect(requests[1].searchParams.get("cursor")).toBe("next+/=");
 });
@@ -78,8 +124,10 @@ it("does not retry individual words when the phrase has no matches", async () =>
   await exploreAccounts({ ...options, type: "organizations" });
   expect(requests.map((url) => url.pathname)).toEqual([
     "/xrpc/org.hypercerts.collection.searchCollections",
-    "/xrpc/app.certified.actor.searchOrganizations",
+    "/xrpc/app.certified.actor.searchActors",
   ]);
+  expect(requests[1].searchParams.get("hasOrganizationRecord")).toBe("true");
+  expect(requests[1].searchParams.get("excludeUnlisted")).toBe("true");
   for (const url of requests) expect(url.search).toContain("search=good%20market");
 });
 
@@ -96,11 +144,10 @@ it("leaves test accounts and their projects out", async () => {
           record: { title: did, createdAt: "2026-12-01T00:00:00Z" },
         })),
       });
-    if (url.pathname.endsWith(".listProfiles"))
+    if (url.pathname.endsWith(".searchActors"))
       return Response.json({
-        profiles: dids.map((did) => ({ did, record: { displayName: did } })),
+        actors: dids.map((did) => ({ did, profile: { record: { displayName: did } } })),
       });
-    if (url.pathname.endsWith(".getOrganizations")) return Response.json({ organizations: [] });
     if (url.pathname.endsWith(".getActor"))
       return Response.json({ actor: { did: tester, profile: { record: {} } } });
     throw new Error(`Unexpected request: ${url}`);

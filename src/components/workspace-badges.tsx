@@ -13,8 +13,8 @@ import { Badge, Plus } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { SECTION_ACTION } from "@/lib/button-roles";
 import { formatCount } from "@/lib/format";
-import type { AwardedBadge, IssuedBadge } from "@/lib/hypercerts/queries";
-import type { BadgeCard } from "@/lib/hypercerts/views";
+import type { AwardedBadge } from "@/lib/hypercerts/queries";
+import type { BadgeCard, BadgeDetail } from "@/lib/hypercerts/views";
 import { badgeHref, workspaceHref } from "@/lib/routes";
 
 const RESPONSE_KIND = {
@@ -70,7 +70,7 @@ type AwardedBadgeGroup = {
   awards: AwardedBadge[];
 };
 
-function groupAwardedBadges(created: IssuedBadge[], awards: AwardedBadge[]): AwardedBadgeGroup[] {
+function groupAwardedBadges(created: BadgeDetail[], awards: AwardedBadge[]): AwardedBadgeGroup[] {
   const byUri = new Map<string, AwardedBadgeGroup>();
   for (const award of awards) {
     const definitionUri = definitionUriOf(award);
@@ -121,7 +121,7 @@ export function AwardedBadges({
   badges,
 }: {
   repo: string;
-  created: IssuedBadge[];
+  created: BadgeDetail[];
   badges: AwardedBadge[];
 }) {
   const groups = groupAwardedBadges(created, badges);

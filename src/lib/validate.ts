@@ -49,7 +49,7 @@ export function isEmail(value: string): boolean {
 }
 
 export function cursorParam(value: string | null): string | undefined {
-  return value && value.length <= 512 ? value : undefined;
+  return value && value.length <= 8192 ? value : undefined;
 }
 
 /** An opaque base64url cursor, as the feeds make them (where each kind stopped). */

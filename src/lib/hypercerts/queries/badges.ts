@@ -29,7 +29,6 @@ import {
   publicData,
   read,
   readOrNull,
-  withHandles,
   withHandlesIn,
 } from "./client";
 import { resolveListItems } from "./lists";
@@ -283,12 +282,6 @@ export async function getWorkspaceAwardedBadgeCount(did: string): Promise<number
   return cards.length;
 }
 
-/** A badge an account defined, with how many hold it. */
-export type IssuedBadge = BadgeDetail & {
-  /** Awards accepted or awaiting a response (not rejected). */
-  holders: number;
-};
-
 /** How many issued badges a profile reads (one page of definitions). */
 const ISSUED_PAGE = 100;
 
@@ -297,28 +290,33 @@ const isPlainEndorsementDefinition = (badge: BadgeDetail) =>
 
 async function issuedBadgeDefinitions(
   did: string,
-): Promise<{ details: BadgeDetail[]; more: boolean }> {
+): Promise<{ details: BadgeDetail[]; more: boolean; total: number }> {
   "use cache";
   publicData(tags.badges(did));
 
-  const { badgeDefinitions, cursor } = await api.call(
+  const { badgeDefinitions, cursor, totalCount } = await api.call(
     app.certified.badge.listBadgeDefinitions,
-    { authors: [did as Did], limit: ISSUED_PAGE },
+    { authors: [did as Did], limit: ISSUED_PAGE, includeAwardCount: true, includeTotal: true },
     read(),
   );
   return {
     details: badgeDefinitions.flatMap((view) => toBadgeDetail(view) ?? []),
+    total: totalCount ?? badgeDefinitions.length,
     more: Boolean(cursor),
   };
 }
 
 /** Count of badge definitions `did` issued, without holder-count queries or handle lookups. */
-export async function getIssuedBadgeCount(did: string): Promise<{ count: number; more: boolean }> {
+export async function getIssuedBadgeCount(did: string): Promise<number> {
   "use cache";
   publicData(tags.badges(did));
 
-  const { details, more } = await issuedBadgeDefinitions(did);
-  return { count: details.length, more };
+  const { totalCount } = await api.call(
+    app.certified.badge.listBadgeDefinitions,
+    { authors: [did as Did], limit: 1, includeTotal: true },
+    read(),
+  );
+  return totalCount ?? 0;
 }
 
 /** Count of badge definitions `did` created for awarding (excluding plain Endorsement). */
@@ -330,43 +328,19 @@ export async function getYourBadgeCount(did: string): Promise<number> {
   return details.filter((badge) => !isPlainEndorsementDefinition(badge)).length;
 }
 
-/**
- * The badges `did` defined, most held first, with their holders counted: one
- * call for the definitions, then one count per badge (totals only).
- */
+/** The badges `did` defined, most awarded first. */
 export async function getIssuedBadges(
   did: string,
-): Promise<{ badges: IssuedBadge[]; more: boolean }> {
+): Promise<{ badges: BadgeDetail[]; more: boolean; total: number }> {
   "use cache";
   publicData(tags.badges(did));
 
-  const { details, more } = await issuedBadgeDefinitions(did);
-  const [badges, [issuer]] = await Promise.all([
-    Promise.all(
-      details.map(async (badge) => {
-        const { totalCount } = await api.call(
-          app.certified.badge.listBadgeAwards,
-          {
-            badgeUris: [badge.uri as AtUri],
-            ...(badge.allowedIssuers.length > 0 && {
-              authors: badge.allowedIssuers as Did[],
-            }),
-            responses: ["accepted", "unanswered"],
-            limit: 1,
-            includeTotal: true,
-          },
-          read(),
-        );
-        return { ...badge, holders: totalCount ?? 0 };
-      }),
-    ),
-    details.length > 0 ? withHandles([details[0].issuer]) : Promise.resolve([]),
-  ]);
+  const { details, more, total } = await issuedBadgeDefinitions(did);
+  const badges = await withHandlesIn(details, "issuer");
   return {
-    badges: badges
-      .map((badge) => ({ ...badge, issuer: issuer ?? badge.issuer }))
-      .sort((a, b) => b.holders - a.holders),
+    badges: badges.sort((a, b) => b.awardCount - a.awardCount),
     more,
+    total,
   };
 }
 
@@ -374,7 +348,7 @@ export async function getIssuedBadges(
  * The badges `did` created for awarding, as its workspace lists them: its
  * issued badges without its plain Endorsement, which Endorsements gives.
  */
-export async function getYourBadges(did: string): Promise<IssuedBadge[]> {
+export async function getYourBadges(did: string): Promise<BadgeDetail[]> {
   const { badges } = await getIssuedBadges(did);
   return badges.filter((badge) => !isPlainEndorsementDefinition(badge));
 }
@@ -388,7 +362,7 @@ export async function getBadge(uri: string): Promise<BadgeDetail | null> {
   cacheTag(tags.badge(uri));
 
   const body = await readOrNull(app.certified.badge.getBadgeDefinition, {
-    params: { uri: uri as AtUri },
+    params: { uri: uri as AtUri, includeAwardCount: true },
   });
   if (!body) {
     missingData();
@@ -452,29 +426,6 @@ export type BadgeHolders = Page<BadgeHolder> & {
   /** Every award with this response, as the API counts them. */
   total: number;
 };
-
-/** Total holders of badge `uri` for `response`, without hydrating actors or records. */
-export async function getBadgeHolderCount(
-  uri: string,
-  response: "accepted" | "unanswered",
-  allowedIssuers: string[],
-): Promise<number> {
-  "use cache";
-  publicData(tags.badge(uri));
-
-  const { totalCount } = await api.call(
-    app.certified.badge.listBadgeAwards,
-    {
-      badgeUris: [uri as AtUri],
-      ...(allowedIssuers.length > 0 && { authors: allowedIssuers as Did[] }),
-      responses: [response],
-      limit: 1,
-      includeTotal: true,
-    },
-    read(),
-  );
-  return totalCount ?? 0;
-}
 
 /**
  * Who holds the badge at `uri`, by the recipient's response: accepted, or
