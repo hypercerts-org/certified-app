@@ -58,6 +58,7 @@ vi.mock("@/lib/hypercerts/repo-reads", () => ({
   readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
   getProfileDetails: (...args: unknown[]) => mocks.getProfileDetails(...args),
   getOrganizationDetails: (...args: unknown[]) => mocks.getOrganizationDetails(...args),
+  latestCommit: async () => "bafycommit",
 }));
 
 const { saveOrganizationField, saveProfileField, saveProfileMedia } = await import(
@@ -308,6 +309,28 @@ describe("saveOrganizationField", () => {
       "explore",
       `locations:${USER}`,
     ]);
+  });
+
+  // A group's edit that adds a location is one CGS applyWrites, which checks no
+  // record's CID: only the repository's latest commit stops it from overwriting
+  // a change that lands between the SDK's read and the write.
+  it("makes a group's edit conditional on the group repository's latest commit", async () => {
+    mocks.updateOrganization.mockResolvedValueOnce({
+      uri: `at://${GROUP}/app.certified.actor.organization/self`,
+      cid: "bafyorg",
+    });
+    mocks.getOrganizationDetails.mockResolvedValueOnce({ exists: true, cid: "bafyorg" });
+
+    await saveOrganizationField({
+      repo: GROUP,
+      expectedCid: "bafyprev",
+      patch: { legalName: "Updated" },
+    });
+
+    expect(mocks.updateOrganization).toHaveBeenCalledWith({ ctx: true }, expect.anything(), {
+      repo: GROUP,
+      swapCommit: "bafycommit",
+    });
   });
 
   it("surfaces InvalidSwap conflict and WriteOutcomeUnknownError accurately", async () => {

@@ -229,7 +229,7 @@ function AddToListPanel({
             onChange={(event) => setNewTitle(event.currentTarget.value)}
             placeholder={`New ${noun} list…`}
             disabled={creating}
-            maxLength={256}
+            maxLength={80}
           />
           <Button
             type="submit"

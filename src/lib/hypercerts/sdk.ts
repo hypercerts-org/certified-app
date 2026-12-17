@@ -22,6 +22,7 @@ import { SessionUnavailableError } from "@/lib/auth/dal";
 import { getOAuthClient } from "@/lib/auth/oauth-client";
 import { CGS_DID, CGS_URL } from "@/lib/cgs";
 import { getCreatedViaSigner } from "@/lib/hypercerts/created-via";
+import { latestCommit } from "@/lib/hypercerts/repo-reads";
 import { safeFetch } from "@/lib/identity";
 import { logError } from "@/lib/log";
 
@@ -39,6 +40,24 @@ export async function sdkContext(session: OAuthSession): Promise<SDKContext> {
 /** Where a write as `actor` goes: the user's own repository, or (through CGS) an organization's. */
 export function writeTo(session: OAuthSession, actor: string): WriteOptions | undefined {
   return actor === session.did ? undefined : { repo: actor as l.DidString };
+}
+
+/**
+ * `writeTo` for saving an edit form. An organization's edit that also creates a
+ * record (a new location) is one CGS `applyWrites`, which checks no record's
+ * CID: the SDK refuses a stale form, but a change landing between its read and
+ * the write would be overwritten. So the write also requires the repository's
+ * latest commit, read here, before the SDK reads the record. Any member's write
+ * in between refuses it as a conflict; saving again works. On the user's own
+ * repository the SDK reads the commit itself.
+ */
+export async function editTo(
+  session: OAuthSession,
+  actor: string,
+): Promise<WriteOptions | undefined> {
+  const target = writeTo(session, actor);
+  if (!target?.repo) return target;
+  return { ...target, swapCommit: await latestCommit(target.repo) };
 }
 
 /**

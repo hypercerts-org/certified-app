@@ -40,6 +40,7 @@ import { authorizeWrite } from "@/lib/hypercerts/write-access";
 import { getDid } from "@/lib/identity";
 import { fitsList, isListType, type ListKind } from "@/lib/lists";
 import { logError } from "@/lib/log";
+import { checkProjectField } from "@/lib/project-rules";
 import { workspaceHref } from "@/lib/routes";
 import { isAtUri, isDid, isRkey } from "@/lib/validate";
 
@@ -129,8 +130,9 @@ function validateListMeta(
   const title = typeof input?.title === "string" ? input.title.trim() : "";
   const description = typeof input?.description === "string" ? input.description.trim() : "";
   if (!title) return fail("invalid", action, "Add a name for the list.");
-  if (title.length > 256) {
-    return fail("invalid", action, "Name must be 256 characters or fewer.");
+  // A list is an org.hypercerts.collection, as a project is: same title limit.
+  if (checkProjectField.title({ value: title })) {
+    return fail("invalid", action, "Name must be 80 characters or fewer.");
   }
   if (description.length > MAX_DESCRIPTION_LENGTH) {
     return fail("invalid", action, "Description is too long.");
