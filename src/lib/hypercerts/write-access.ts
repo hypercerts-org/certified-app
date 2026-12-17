@@ -19,7 +19,7 @@ type WriteGate = "member" | "editor";
  * `asOrg`: the write goes to an organization (through CGS), not the user's
  * own repository; false when signed out.
  */
-type WriteAccess =
+export type WriteAccess =
   | { ok: true; session: OAuthSession; asOrg: boolean }
   | { ok: false; reason: "signed-out" | "forbidden"; asOrg: boolean };
 

@@ -8,7 +8,6 @@
 // it changes, so the page the action returns with (and every page after)
 // shows it.
 
-import type { OAuthSession } from "@atproto/oauth-client-node";
 import type { SDKContext, WriteOptions } from "@hypercerts-org/sdk";
 import {
   followAccount,
@@ -18,26 +17,31 @@ import {
 } from "@hypercerts-org/sdk/social";
 import { trackServerEvent } from "@/lib/analytics";
 import { tags } from "@/lib/hypercerts/cache";
-import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { getIndexedEntityFollow, getIndexedFollow } from "@/lib/hypercerts/queries";
-import { sdkContext, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
+import { sdkContext } from "@/lib/hypercerts/sdk";
+import {
+  addOnce,
+  removeAll,
+  type ToggleFailed,
+  type ToggleMessages,
+  toggleFailure,
+  toggleThrew,
+  type Writer,
+  writer,
+} from "@/lib/hypercerts/toggle";
 import { collectionOf, didOf, type FollowRef } from "@/lib/hypercerts/views";
 import { authorizeWrite } from "@/lib/hypercerts/write-access";
-import { SIGN_IN_DOESNT_ALLOW } from "@/lib/hypercerts/write-messages";
-import { logError } from "@/lib/log";
 import { isAtUri, isDid } from "@/lib/validate";
 
-type FollowFailure = "signed-out" | "forbidden" | "invalid" | "unknown" | "unavailable";
 type Action = "follow" | "unfollow";
 type Kind = "account" | "project";
 
-export type FollowFailed = { ok: false; reason: FollowFailure; message: string };
 /**
  * `follow`: the follow record after the action (null after an unfollow).
  * `indexed`: the index showed the change before the action gave up waiting.
  */
-export type FollowResult = { ok: true; follow: FollowRef; indexed: boolean } | FollowFailed;
-export type UnfollowResult = { ok: true; follow: null; indexed: boolean } | FollowFailed;
+export type FollowResult = { ok: true; follow: FollowRef; indexed: boolean } | ToggleFailed;
+export type UnfollowResult = { ok: true; follow: null; indexed: boolean } | ToggleFailed;
 
 /** What can be followed: an account by its DID, a project by its URI. */
 function kindOf(subject: unknown): Kind | null {
@@ -77,7 +81,7 @@ const KINDS: Record<
 };
 
 /** What went wrong with following or unfollowing a `kind`, for the toast. */
-function messages(kind: Kind): Record<Action, Record<FollowFailure, string>> {
+function messages(kind: Kind): Record<Action, ToggleMessages> {
   return {
     follow: {
       "signed-out": `Your session has ended. Sign in again to follow ${kind}s.`,
@@ -96,57 +100,26 @@ function messages(kind: Kind): Record<Action, Record<FollowFailure, string>> {
   };
 }
 
-/**
- * `asOrganization`: the write went through CGS, where any member may follow,
- * but only admins and owners may delete a record another member made; refused
- * for a personal account, the sign-in is at fault.
- */
-function message(reason: FollowFailure, action: Action, kind: Kind, asOrganization: boolean) {
-  if (reason === "forbidden" && !asOrganization) return SIGN_IN_DOESNT_ALLOW;
-  return messages(kind)[action][reason];
-}
-
-/** Who writes, and how: known once the request checks out. */
-type Writer = {
-  session: OAuthSession;
-  actor: string;
-  subject: string;
-  kind: Kind;
-  repo: Repo;
-  asOrganization: boolean;
-};
-
-const failure = (reason: FollowFailure, action: Action, w?: Partial<Writer>): FollowFailed => ({
-  ok: false,
-  reason,
-  message: message(reason, action, w?.kind ?? "account", w?.asOrganization ?? false),
-});
+/** A follow's writer: what it follows is known once the request checks out. */
+type Follower = Writer & { actor: string; subject: string; kind: Kind };
 
 /** The session, and the explicit repository `repo`, when it may follow `subject`. */
-async function writer(
+async function follower(
   repo: unknown,
   subject: unknown,
   action: Action,
-): Promise<Writer | FollowFailed> {
+): Promise<Follower | ToggleFailed> {
   const kind = kindOf(subject);
-  if (!kind || typeof repo !== "string" || !isDid(repo)) return failure("invalid", action);
+  if (!kind || typeof repo !== "string" || !isDid(repo)) {
+    return toggleFailure(messages("account")[action], "invalid");
+  }
   const target = subject as string;
   // Not yourself, nor your own project.
   if (repo === (kind === "account" ? target : didOf(target))) {
-    return failure("invalid", action, { kind });
+    return toggleFailure(messages(kind)[action], "invalid");
   }
-  const access = await authorizeWrite(repo, "member");
-  const asOrganization = access.asOrg;
-  if (!access.ok) return failure(access.reason, action, { kind, asOrganization });
-  const { session } = access;
-  return {
-    session,
-    actor: repo,
-    subject: target,
-    kind,
-    repo: writeTo(session, repo),
-    asOrganization,
-  };
+  const w = writer(await authorizeWrite(repo, "member"), repo, messages(kind)[action]);
+  return "ok" in w ? w : { ...w, actor: repo, subject: target, kind };
 }
 
 /**
@@ -155,28 +128,32 @@ async function writer(
  * rather than writing a duplicate.
  */
 export async function follow(input: { repo: string; subject: string }): Promise<FollowResult> {
-  let w: Writer | FollowFailed | undefined;
+  let w: Follower | ToggleFailed | undefined;
   try {
-    w = await writer(input?.repo, input?.subject, "follow");
+    w = await follower(input?.repo, input?.subject, "follow");
     if ("ok" in w) return w;
-    const { actor, subject: target } = w;
-    const how = KINDS[w.kind];
-    const existing = await how.indexed(actor, target).catch((err) => {
-      logError("[follow] index check failed", err, { actor, target });
-      return null;
+    const { session, actor, subject: target, kind, repo } = w;
+    const how = KINDS[kind];
+    const { record, indexed, created } = await addOnce({
+      log: "[follow]",
+      context: { actor, target },
+      shown: () => how.indexed(actor, target),
+      create: async () => {
+        const made = await how.create(await sdkContext(session), target, repo);
+        return { uri: made.uri, cid: made.cid };
+      },
+      isIndexed: async () => (await how.indexed(actor, target)) !== null,
+      tags: () => how.expire(actor, target),
     });
-    if (existing) return { ok: true, follow: existing, indexed: true };
-    const made = await how.create(await sdkContext(w.session), target, w.repo);
-    const indexed = await waitAndExpire(
-      async () => (await how.indexed(actor, target)) !== null,
-      how.expire(actor, target),
-    );
-    await trackServerEvent("Follow", {
-      props: { target: w.kind, scope: w.asOrganization ? "organization" : "personal" },
-    });
-    return { ok: true, follow: { uri: made.uri, cid: made.cid }, indexed };
+    if (created) {
+      await trackServerEvent("Follow", {
+        props: { target: kind, scope: w.asOrganization ? "organization" : "personal" },
+      });
+    }
+    return { ok: true, follow: record, indexed };
   } catch (err) {
-    return failure(writeFailure(err, "follow"), "follow", w && !("ok" in w) ? w : undefined);
+    const kind = w && !("ok" in w) ? w.kind : "account";
+    return toggleThrew(err, "follow", messages(kind).follow, w);
   }
 }
 
@@ -190,39 +167,42 @@ export async function unfollow(input: {
   subject: string;
   uris: string[];
 }): Promise<UnfollowResult> {
-  let w: Writer | FollowFailed | undefined;
+  let w: Follower | ToggleFailed | undefined;
   try {
-    w = await writer(input?.repo, input?.subject, "unfollow");
+    w = await follower(input?.repo, input?.subject, "unfollow");
     if ("ok" in w) return w;
-    const { actor, subject: target } = w;
-    const how = KINDS[w.kind];
+    const { session, actor, subject: target, kind, repo } = w;
+    const how = KINDS[kind];
     const known = Array.isArray(input.uris) ? input.uris : [];
     if (known.length > 5 || known.some((uri) => typeof uri !== "string")) {
-      return failure("invalid", "unfollow", w);
+      return toggleFailure(messages(kind).unfollow, "invalid", w.asOrganization);
     }
-    const shown = await how.indexed(actor, target).catch((err) => {
-      logError("[unfollow] index check failed", err, { actor, target });
-      return null;
-    });
-    const removed = [...new Set([...known, ...(shown ? [shown.uri] : [])])];
-    const context = await sdkContext(w.session);
-    // One at a time: each is its own write, and a failure stops the rest.
-    for (const uri of removed) await how.remove(context, uri, w.repo);
-    // Done once the index shows none of them (a follow made since, elsewhere, may remain).
-    const indexed = await waitAndExpire(
-      async () => {
-        const left = await how.indexed(actor, target);
-        return left === null || !removed.includes(left.uri);
+    const shown = async () => {
+      const follow = await how.indexed(actor, target);
+      return follow ? [follow.uri] : [];
+    };
+    const { removed, indexed } = await removeAll({
+      log: "[unfollow]",
+      context: { actor, target },
+      known,
+      shown,
+      start: async () => {
+        const context = await sdkContext(session);
+        return async (uri) => {
+          await how.remove(context, uri, repo);
+        };
       },
-      how.expire(actor, target),
-    );
+      left: shown,
+      tags: () => how.expire(actor, target),
+    });
     if (removed.length > 0) {
       await trackServerEvent("Unfollow", {
-        props: { target: w.kind, scope: w.asOrganization ? "organization" : "personal" },
+        props: { target: kind, scope: w.asOrganization ? "organization" : "personal" },
       });
     }
     return { ok: true, follow: null, indexed };
   } catch (err) {
-    return failure(writeFailure(err, "unfollow"), "unfollow", w && !("ok" in w) ? w : undefined);
+    const kind = w && !("ok" in w) ? w.kind : "account";
+    return toggleThrew(err, "unfollow", messages(kind).unfollow, w);
   }
 }

@@ -90,12 +90,7 @@
       "src/lib/hypercerts/badge-actions.ts",
       "src/lib/hypercerts/comment-actions.ts",
       "src/lib/hypercerts/list-actions.ts",
-      "src/lib/hypercerts/project-actions.ts",
-      "src/lib/hypercerts/reaction-actions.ts"
-    ],
-    "failure": [
-      "src/lib/hypercerts/endorsement-actions.ts",
-      "src/lib/hypercerts/follow-actions.ts"
+      "src/lib/hypercerts/project-actions.ts"
     ],
     "formatDate": [
       "src/components/settings/app-passwords-row.tsx",
@@ -120,10 +115,6 @@
       "src/lib/hypercerts/profile-actions.ts",
       "src/lib/hypercerts/update-actions.ts"
     ],
-    "message": [
-      "src/lib/hypercerts/endorsement-actions.ts",
-      "src/lib/hypercerts/follow-actions.ts"
-    ],
     "problems": [
       "src/lib/hypercerts/activity-actions.ts",
       "src/lib/hypercerts/project-actions.ts"
@@ -139,10 +130,6 @@
     "wellFormed": [
       "src/lib/hypercerts/activity-actions.ts",
       "src/lib/hypercerts/project-actions.ts"
-    ],
-    "writer": [
-      "src/lib/hypercerts/endorsement-actions.ts",
-      "src/lib/hypercerts/follow-actions.ts"
     ]
   }
 }
