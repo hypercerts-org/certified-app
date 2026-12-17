@@ -30,7 +30,7 @@ import {
   setGroupMemberRole,
 } from "@/lib/cgs";
 import { tags } from "@/lib/hypercerts/cache";
-import { characters } from "@/lib/form-rules";
+import { hasMoreGraphemes } from "@/lib/form-rules";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import { getIndexedProfile } from "@/lib/hypercerts/queries";
 import { resolveAccountDid } from "@/lib/hypercerts/resolve-target";
@@ -177,10 +177,10 @@ export async function createGroup(input: {
   }
   const displayName = typeof input?.displayName === "string" ? input.displayName.trim() : "";
   const description = typeof input?.description === "string" ? input.description.trim() : "";
-  if (characters(displayName) > 64 || displayName.length > 640) {
+  if (displayName.length > 640 || hasMoreGraphemes(displayName, 64)) {
     return { ok: false, message: "Display name can be at most 64 characters." };
   }
-  if (characters(description) > 256 || description.length > 2560) {
+  if (description.length > 2560 || hasMoreGraphemes(description, 256)) {
     return { ok: false, message: "About can be at most 256 characters." };
   }
   const rawWebsite = typeof input?.website === "string" ? input.website.trim() : "";
@@ -193,11 +193,17 @@ export async function createGroup(input: {
   }
   const urls: Array<{ url: string; label?: string }> = [];
   if (Array.isArray(input?.urls)) {
+    if (input.urls.length > 50) {
+      return { ok: false, message: "Add at most 10 additional links." };
+    }
     for (const item of input.urls) {
       if (!item || typeof item !== "object") continue;
       const rawUrl = typeof item.url === "string" ? item.url.trim() : "";
       const label = typeof item.label === "string" ? item.label.trim() : "";
       if (!rawUrl && !label) continue;
+      if (urls.length >= 10) {
+        return { ok: false, message: "Add at most 10 additional links." };
+      }
       const normalized = rawUrl ? normalizeUrl(rawUrl) : null;
       if (!normalized || normalized.length > 2048) {
         return {
@@ -205,13 +211,10 @@ export async function createGroup(input: {
           message: `Link "${rawUrl || label}" must be a valid URL.`,
         };
       }
-      if (characters(label) > 64) {
+      if (label.length > 640 || hasMoreGraphemes(label, 64)) {
         return { ok: false, message: "Link labels can be at most 64 characters." };
       }
       urls.push(label ? { url: normalized, label } : { url: normalized });
-    }
-    if (urls.length > 10) {
-      return { ok: false, message: "Add at most 10 additional links." };
     }
   }
   const foundedDateRaw = typeof input?.foundedDate === "string" ? input.foundedDate.trim() : "";
@@ -221,6 +224,12 @@ export async function createGroup(input: {
   const foundedDateIso = foundedDateRaw ? `${foundedDateRaw}T00:00:00.000Z` : undefined;
   if (foundedDateIso && Number.isNaN(Date.parse(foundedDateIso))) {
     return { ok: false, message: "Enter a valid founded date (YYYY-MM-DD)." };
+  }
+  if (Array.isArray(input?.organizationType) && input.organizationType.length > 50) {
+    return {
+      ok: false,
+      message: "Choose at most 10 organization types (up to 100 characters each).",
+    };
   }
   const organizationType = Array.isArray(input?.organizationType)
     ? [

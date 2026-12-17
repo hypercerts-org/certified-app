@@ -10,6 +10,7 @@ import type { OAuthSession } from "@atproto/oauth-client-node";
 import { type UpdateProfileInput, updateProfile } from "@hypercerts-org/sdk/actor";
 import { type UpdateOrganizationInput, updateOrganization } from "@hypercerts-org/sdk/organization";
 import { trackServerEvent } from "@/lib/analytics";
+import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { getIndexedOrganizationCid, getIndexedProfile } from "@/lib/hypercerts/queries";
@@ -38,7 +39,23 @@ import { isAtUri, isDid, isEmail } from "@/lib/validate";
 
 const MAX_SMALL_IMAGE = 5_000_000; // 5 MB (org.hypercerts.defs#smallImage)
 const MAX_LARGE_IMAGE = 10_000_000; // 10 MB (org.hypercerts.defs#largeImage)
+const MAX_ADDITIONAL_LOCATIONS = 50;
+const MAX_FOREIGN_ADDITIONAL_LOCATIONS = 20;
+const MAX_ORG_URL_INPUTS = 50;
+const MAX_ORG_URLS = 20;
+const MAX_PROFILE_SAVES_PER_MINUTE = 30;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+async function allowProfileSave(callerDid: string): Promise<boolean> {
+  try {
+    return (await countInWindow(`write:profile:${callerDid}`, 60)) <= MAX_PROFILE_SAVES_PER_MINUTE;
+  } catch (err) {
+    if (!(err instanceof StoreUnavailableError)) {
+      logError("[profile] write rate limit check failed", err);
+    }
+    return true;
+  }
+}
 
 type ProfileActionReason = WriteFailure | "signed-out" | "conflict";
 
@@ -90,6 +107,13 @@ async function requireEditableRepo(
         ? signedOutMessage
         : "Only the account itself and a group's admins and owners can edit this profile.";
     return { ok: false, reason, message };
+  }
+  if (!(await allowProfileSave(access.session.did))) {
+    return {
+      ok: false,
+      reason: "unavailable",
+      message: "You're saving too quickly. Wait a moment and try again.",
+    };
   }
   return {
     ok: true,
@@ -368,6 +392,13 @@ export async function saveOrganizationField(input: {
     if (!Array.isArray(patch.urls)) {
       return { ok: false, reason: "invalid", message: "Invalid links." };
     }
+    if (patch.urls.length > MAX_ORG_URL_INPUTS) {
+      return {
+        ok: false,
+        reason: "invalid",
+        message: `Add at most ${MAX_ORG_URLS} links.`,
+      };
+    }
     const nextUrls: OrganizationUrlItem[] = [];
     for (const item of patch.urls) {
       if (!item || typeof item !== "object" || typeof item.url !== "string") {
@@ -378,6 +409,13 @@ export async function saveOrganizationField(input: {
       }
       const trimmed = item.url.trim();
       if (!trimmed) continue;
+      if (nextUrls.length >= MAX_ORG_URLS) {
+        return {
+          ok: false,
+          reason: "invalid",
+          message: `Add at most ${MAX_ORG_URLS} links.`,
+        };
+      }
       const normalized = normalizeUrl(trimmed);
       if (!normalized) {
         return {
@@ -449,13 +487,32 @@ export async function saveOrganizationField(input: {
       patch.removeAdditionalLocationUri !== undefined
     ) {
       const current = await getOrganizationDetails(repository);
-      let nextEntries: NonNullable<UpdateOrganizationInput["additionalLocations"]> =
-        current.additionalLocationUris.map((uri) => ({ uri }));
-      if (patch.removeAdditionalLocationUri !== undefined) {
-        nextEntries = nextEntries.filter(
-          (entry) => !("uri" in entry && entry.uri === patch.removeAdditionalLocationUri),
-        );
+      const ownLocationPrefix = `at://${repo}/app.certified.location/`;
+      const uniqueExisting = [...new Set(current.additionalLocationUris ?? [])];
+      const remainingExisting =
+        patch.removeAdditionalLocationUri !== undefined
+          ? uniqueExisting.filter((uri) => uri !== patch.removeAdditionalLocationUri)
+          : uniqueExisting;
+      const isShrinkOnly =
+        patch.removeAdditionalLocationUri !== undefined &&
+        patch.addAdditionalLocationChoice === undefined;
+      const foreignCount = remainingExisting.filter(
+        (uri) => !uri.startsWith(ownLocationPrefix),
+      ).length;
+      if (
+        remainingExisting.some((uri) => !isAtUri(uri)) ||
+        foreignCount > MAX_FOREIGN_ADDITIONAL_LOCATIONS ||
+        (!isShrinkOnly && remainingExisting.length > MAX_ADDITIONAL_LOCATIONS)
+      ) {
+        return {
+          ok: false,
+          reason: "invalid",
+          message:
+            "This organization has too many externally hosted additional locations to edit here. Contact support to clean them up.",
+        };
       }
+      let nextEntries: NonNullable<UpdateOrganizationInput["additionalLocations"]> =
+        remainingExisting.map((uri) => ({ uri }));
       if (patch.addAdditionalLocationChoice !== undefined) {
         const choice = patch.addAdditionalLocationChoice;
         if (choice.kind === "saved") {
@@ -467,6 +524,13 @@ export async function saveOrganizationField(input: {
           createdNewLocation = true;
           nextEntries = [...nextEntries, locationRef(choice)];
         }
+      }
+      if (!isShrinkOnly && nextEntries.length > MAX_ADDITIONAL_LOCATIONS) {
+        return {
+          ok: false,
+          reason: "invalid",
+          message: `Add at most ${MAX_ADDITIONAL_LOCATIONS} additional locations.`,
+        };
       }
       orgPatch.additionalLocations = nextEntries.length > 0 ? nextEntries : null;
     }

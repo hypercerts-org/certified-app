@@ -1,11 +1,12 @@
 // Shared pure types and validation helpers for comments
 // (`org.hypercerts.context.attachment` with `contentType: "comment"`).
 
-import { characters } from "@/lib/form-rules";
+import { hasMoreGraphemes } from "@/lib/form-rules";
 import type { ActorCard } from "@/lib/hypercerts/views";
 
 export const COMMENT_CONTENT_TYPE = "comment";
 export const MAX_COMMENT_LENGTH = 1000;
+const MAX_COMMENT_CODE_UNITS = MAX_COMMENT_LENGTH * 10;
 const MAX_COMMENT_TITLE_BYTES = 256;
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -45,6 +46,8 @@ export function commentTitle(text: string): string {
 export function commentDraftProblem(text: string): "empty" | "too-long" | null {
   const trimmed = text.trim();
   if (!trimmed) return "empty";
-  if (characters(trimmed) > MAX_COMMENT_LENGTH) return "too-long";
+  if (trimmed.length > MAX_COMMENT_CODE_UNITS || hasMoreGraphemes(trimmed, MAX_COMMENT_LENGTH)) {
+    return "too-long";
+  }
   return null;
 }

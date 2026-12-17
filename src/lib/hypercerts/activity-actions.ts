@@ -21,13 +21,14 @@ import {
   looksLikeHandle,
 } from "@/lib/activity-rules";
 import { trackServerEvent } from "@/lib/analytics";
+import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
 import { titleProblem } from "@/lib/form-rules";
 import { isText } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import { activityIndexed, getIndexedActivityCid, getProjectsWith } from "@/lib/hypercerts/queries";
-import { keptContributors } from "@/lib/hypercerts/record-drafts";
+import { inlineContributors, keptContributors } from "@/lib/hypercerts/record-drafts";
 import { readRepositoryFor } from "@/lib/hypercerts/repo-reads";
 import { editFailureReason, isNotFound, sdkContext, writeTo } from "@/lib/hypercerts/sdk";
 import { authorizeWrite } from "@/lib/hypercerts/write-access";
@@ -38,7 +39,39 @@ import { sniffImage } from "@/lib/image-mime";
 import { type LocationChoice, locationProblem, locationRef } from "@/lib/location-choice";
 import { logError } from "@/lib/log";
 import { activityHref, workspaceHref } from "@/lib/routes";
-import { isDid, isRkey } from "@/lib/validate";
+import { isAtUri, isDid, isRkey } from "@/lib/validate";
+
+/** Cap preserved external record references re-resolved by the SDK on edit. */
+const MAX_PRESERVED_LOCATIONS = 50;
+const MAX_PRESERVED_FOREIGN_CONTRIBUTOR_REFS = 20;
+const MAX_PRESERVED_OWN_CONTRIBUTOR_REFS = 200;
+const MAX_ACTIVITY_SAVES_PER_MINUTE = 30;
+
+async function allowActivitySave(callerDid: string): Promise<boolean> {
+  try {
+    return (
+      (await countInWindow(`write:activity:${callerDid}`, 60)) <= MAX_ACTIVITY_SAVES_PER_MINUTE
+    );
+  } catch (err) {
+    if (!(err instanceof StoreUnavailableError)) {
+      logError("[activity] write rate limit check failed", err);
+    }
+    return true;
+  }
+}
+
+function sameContributorRows(
+  a: { identity: string; role: string; share: string }[],
+  b: { identity: string; role: string; share: string }[],
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every(
+      (row, i) =>
+        row.identity === b[i]?.identity && row.role === b[i]?.role && row.share === b[i]?.share,
+    )
+  );
+}
 
 export type ContributorDraft = { identity: string; role: string; share: string };
 
@@ -183,6 +216,9 @@ export async function updateActivity(
     const access = await authorizeWrite(repo, "editor");
     if (!access.ok) return { ok: false, message: EDIT_MESSAGES[access.reason] };
     const { session } = access;
+    if (!(await allowActivitySave(session.did))) {
+      return { ok: false, message: "You're saving too quickly. Wait a moment and try again." };
+    }
     const repository = await readRepositoryFor(session, repo);
 
     const rows = await contributorRows(draft);
@@ -208,19 +244,78 @@ export async function updateActivity(
       return { ok: false, message: "This activity no longer exists." };
     }
 
-    const allContributors = [
-      ...rows.rows.map(contributorInput),
-      ...keptContributors(current.value),
-    ];
+    const storedInline = inlineContributors(current.value);
+    const contributorsUnchanged = sameContributorRows(rows.rows, storedInline);
 
-    const existingLocationUris = Array.isArray(current.value.locations)
-      ? current.value.locations
-          .map((loc) => (loc && typeof loc === "object" ? (loc as { uri?: unknown }).uri : null))
-          .filter((uri): uri is string => typeof uri === "string")
-      : [];
-    const restLocations = existingLocationUris.slice(1).map((uri) => ({ uri }));
-    const primaryLocation = draft.location ? locationRef(draft.location) : null;
-    const nextLocations = primaryLocation ? [primaryLocation, ...restLocations] : restLocations;
+    let contributorsPatch: ContributorInput[] | null | undefined;
+    if (!contributorsUnchanged) {
+      const keptList = keptContributors(current.value);
+      const ownPrefix = `at://${repo}/`;
+      const foreignRefUris = new Set<string>();
+      const ownRefUris = new Set<string>();
+      const trackRef = (refUri: string) => {
+        if (refUri.startsWith(ownPrefix)) ownRefUris.add(refUri);
+        else foreignRefUris.add(refUri);
+      };
+      for (const entry of keptList) {
+        if ("uri" in entry.identity) trackRef(entry.identity.uri);
+        if (entry.details && "uri" in entry.details) trackRef(entry.details.uri);
+      }
+      if (
+        foreignRefUris.size > MAX_PRESERVED_FOREIGN_CONTRIBUTOR_REFS ||
+        ownRefUris.size > MAX_PRESERVED_OWN_CONTRIBUTOR_REFS
+      ) {
+        return {
+          ok: false,
+          message: EDIT_MESSAGES.invalid,
+          fields: {
+            contributors:
+              "This activity has too many linked contributor records to change contributors here.",
+          },
+        };
+      }
+      const allContributors = [...rows.rows.map(contributorInput), ...keptList];
+      contributorsPatch = allContributors.length > 0 ? allContributors : null;
+    }
+
+    const existingLocationUris = [
+      ...new Set(
+        Array.isArray(current.value.locations)
+          ? current.value.locations
+              .map((loc) =>
+                loc && typeof loc === "object" ? (loc as { uri?: unknown }).uri : null,
+              )
+              .filter((locUri): locUri is string => typeof locUri === "string")
+          : [],
+      ),
+    ];
+    const primaryUnchanged =
+      (draft.location === null && existingLocationUris.length === 0) ||
+      (draft.location?.kind === "saved" &&
+        existingLocationUris.length > 0 &&
+        existingLocationUris[0] === draft.location.uri);
+
+    let locationsPatch:
+      | NonNullable<Parameters<typeof sdkUpdateActivity>[1]["locations"]>
+      | null
+      | undefined;
+    if (!primaryUnchanged) {
+      const restUris = existingLocationUris.slice(1);
+      const ownLocationPrefix = `at://${repo}/app.certified.location/`;
+      if (
+        restUris.length > MAX_PRESERVED_LOCATIONS ||
+        restUris.some((locUri) => !isAtUri(locUri) || !locUri.startsWith(ownLocationPrefix))
+      ) {
+        return {
+          ok: false,
+          message: "This activity has stored locations that cannot be edited here.",
+        };
+      }
+      const restLocations = restUris.map((locUri) => ({ uri: locUri }));
+      const primaryLocation = draft.location ? locationRef(draft.location) : null;
+      const nextLocations = primaryLocation ? [primaryLocation, ...restLocations] : restLocations;
+      locationsPatch = nextLocations.length > 0 ? nextLocations : null;
+    }
 
     const uri = `at://${repo}/${activitySchema.$type}/${rkey}`;
     const stored = await sdkUpdateActivity(
@@ -234,8 +329,8 @@ export async function updateActivity(
         startDate: nextDateValue(current.value.startDate, draft.startDate),
         endDate: nextDateValue(current.value.endDate, draft.endDate),
         ...(imagePatch !== undefined ? { image: imagePatch } : {}),
-        contributors: allContributors.length > 0 ? allContributors : null,
-        locations: nextLocations.length > 0 ? nextLocations : null,
+        ...(contributorsPatch !== undefined ? { contributors: contributorsPatch } : {}),
+        ...(locationsPatch !== undefined ? { locations: locationsPatch } : {}),
       },
       writeTo(session, repo),
     );

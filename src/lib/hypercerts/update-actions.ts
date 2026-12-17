@@ -94,7 +94,7 @@ function parseDescriptionDoc(
   | { ok: false; message: string } {
   if (raw === null || raw === "") return { ok: true, present: false };
   if (typeof raw !== "string") return { ok: false, message: MESSAGES.invalid };
-  if (encoder.encode(raw).length > MAX_DESC_BYTES) {
+  if (raw.length > MAX_DESC_BYTES || encoder.encode(raw).length > MAX_DESC_BYTES) {
     return { ok: false, message: "Description is too long." };
   }
   try {

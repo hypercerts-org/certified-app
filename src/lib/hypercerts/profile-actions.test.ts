@@ -17,12 +17,17 @@ const mocks = {
   getIndexedOrganizationCid: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
+  countInWindow: vi.fn<(...args: unknown[]) => Promise<number>>(async () => 1),
 };
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
 vi.mock("@/lib/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
   SessionUnavailableError: class SessionUnavailableError extends Error {},
+}));
+vi.mock("@/lib/auth/valkey", () => ({
+  countInWindow: (...args: unknown[]) => mocks.countInWindow(...args),
+  StoreUnavailableError: class StoreUnavailableError extends Error {},
 }));
 vi.mock("@/lib/cgs", () => ({
   canEdit: (...args: unknown[]) => mocks.canEdit(...args),
@@ -259,6 +264,14 @@ describe("saveOrganizationField", () => {
       }),
     ).toMatchObject({ ok: false, reason: "invalid" });
 
+    expect(
+      await saveOrganizationField({
+        repo: USER,
+        expectedCid: null,
+        patch: { urls: Array.from({ length: 51 }, () => ({ url: "", label: "" })) },
+      }),
+    ).toMatchObject({ ok: false, reason: "invalid" });
+
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
   });
 
@@ -320,5 +333,111 @@ describe("saveOrganizationField", () => {
         },
       }),
     ).toMatchObject({ ok: false, reason: "unknown" });
+  });
+
+  it("caps foreign stored additionalLocations at 20 and allows shrinking over-cap lists in the app", async () => {
+    mocks.getOrganizationDetails.mockReset();
+    const tooManyForeign = Array.from(
+      { length: 21 },
+      (_, i) => `at://did:plc:foreign1111111111111111/app.certified.location/loc${i}`,
+    );
+    mocks.getOrganizationDetails.mockResolvedValueOnce({
+      exists: true,
+      cid: "bafyorg",
+      additionalLocationUris: tooManyForeign,
+    });
+    const foreign = await saveOrganizationField({
+      repo: USER,
+      expectedCid: "bafyorg",
+      patch: {
+        removeAdditionalLocationUri: `at://${USER}/app.certified.location/missing`,
+      },
+    });
+    expect(foreign).toMatchObject({ ok: false, reason: "invalid" });
+    expect(mocks.updateOrganization).not.toHaveBeenCalled();
+
+    // Removing when <= 20 foreign entries remain succeeds (even if 2+ foreign entries existed).
+    const twoForeign = [
+      "at://did:plc:foreign1111111111111111/app.certified.location/loc1",
+      "at://did:plc:foreign1111111111111111/app.certified.location/loc2",
+    ];
+    mocks.getOrganizationDetails.mockResolvedValueOnce({
+      exists: true,
+      cid: "bafyorg",
+      additionalLocationUris: twoForeign,
+    });
+    mocks.updateOrganization.mockResolvedValueOnce({
+      uri: `at://${USER}/app.certified.actor.organization/self`,
+      cid: "bafyclean",
+    });
+    mocks.getOrganizationDetails.mockResolvedValueOnce({
+      exists: true,
+      cid: "bafyclean",
+      additionalLocationUris: [twoForeign[1]],
+    });
+    const removedForeign = await saveOrganizationField({
+      repo: USER,
+      expectedCid: "bafyorg",
+      patch: { removeAdditionalLocationUri: twoForeign[0] },
+    });
+    expect(removedForeign).toMatchObject({ ok: true, data: { cid: "bafyclean" } });
+    mocks.updateOrganization.mockClear();
+
+    // Shrinking a 52-item own-repo list succeeds so organizations can clean up in the app.
+    const fiftyTwoOwn = Array.from(
+      { length: 52 },
+      (_, i) => `at://${USER}/app.certified.location/loc${i}`,
+    );
+    mocks.getOrganizationDetails.mockResolvedValueOnce({
+      exists: true,
+      cid: "bafyorg",
+      additionalLocationUris: fiftyTwoOwn,
+    });
+    mocks.updateOrganization.mockResolvedValueOnce({
+      uri: `at://${USER}/app.certified.actor.organization/self`,
+      cid: "bafy51",
+    });
+    mocks.getOrganizationDetails.mockResolvedValueOnce({
+      exists: true,
+      cid: "bafy51",
+      additionalLocationUris: fiftyTwoOwn.slice(1),
+    });
+    const shrunk = await saveOrganizationField({
+      repo: USER,
+      expectedCid: "bafyorg",
+      patch: { removeAdditionalLocationUri: fiftyTwoOwn[0] },
+    });
+    expect(shrunk).toMatchObject({ ok: true, data: { cid: "bafy51" } });
+    mocks.updateOrganization.mockClear();
+
+    // Adding to an over-cap list is still refused.
+    mocks.getOrganizationDetails.mockResolvedValueOnce({
+      exists: true,
+      cid: "bafyorg",
+      additionalLocationUris: fiftyTwoOwn,
+    });
+    const tooMany = await saveOrganizationField({
+      repo: USER,
+      expectedCid: "bafyorg",
+      patch: {
+        addAdditionalLocationChoice: {
+          kind: "new",
+          name: "Stockholm",
+          point: { lat: 59.33, lng: 18.07 },
+        },
+      },
+    });
+    expect(tooMany).toMatchObject({ ok: false, reason: "invalid" });
+    expect(mocks.updateOrganization).not.toHaveBeenCalled();
+
+    // Per-user write rate limit rejects excessive profile/organization saves.
+    mocks.countInWindow.mockResolvedValueOnce(31);
+    const rateLimited = await saveOrganizationField({
+      repo: USER,
+      expectedCid: "bafyorg",
+      patch: { legalName: "Updated" },
+    });
+    expect(rateLimited).toMatchObject({ ok: false, reason: "unavailable" });
+    expect(mocks.updateOrganization).not.toHaveBeenCalled();
   });
 });
