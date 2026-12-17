@@ -8,6 +8,7 @@
 import "server-only";
 
 import { type Signer, signerFromKeypair } from "@hypercerts-org/sdk/signature";
+import { logError } from "@/lib/log";
 
 const CREATED_VIA_KEY_FRAGMENT = "created-via";
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
@@ -67,7 +68,7 @@ export async function loadCreatedViaSigner(env: CreatedViaEnv): Promise<CreatedV
   if (url.hostname.toLowerCase().endsWith(".vercel.app")) {
     return { status: "disabled", reason: "PUBLIC_URL is a *.vercel.app host" };
   }
-  const did = `did:web:${url.host.replace(":", "%3A")}`;
+  const did = `did:web:${url.host.replaceAll(":", "%3A")}`;
   if (configuredDid !== did) {
     return { status: "disabled", reason: "CREATED_VIA_DID does not match PUBLIC_URL" };
   }
@@ -102,10 +103,8 @@ export function getCreatedViaSigner(): Promise<CreatedViaSigner> {
       CREATED_VIA_DID: process.env.CREATED_VIA_DID,
       PUBLIC_URL: process.env.PUBLIC_URL,
     }).then((result) => {
-      if (result.status === "disabled") {
-        console.warn(`[created-via] record signing disabled: ${result.reason}`);
-      } else if (result.status === "invalid") {
-        console.error(INVALID_KEY_MESSAGE);
+      if (result.status === "invalid") {
+        logError(INVALID_KEY_MESSAGE, "check CREATED_VIA_SIGNING_KEY");
       }
       return result;
     });

@@ -2,9 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CreatedViaSigner } from "@/lib/hypercerts/created-via";
 
 const getCreatedViaSigner = vi.fn<() => Promise<CreatedViaSigner>>();
+const logError = vi.fn();
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/server", () => ({ connection: vi.fn(async () => {}) }));
+vi.mock("@/lib/log", () => ({ logError: (...args: unknown[]) => logError(...args) }));
 vi.mock("@/lib/hypercerts/created-via", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/hypercerts/created-via")>();
   return {
@@ -19,6 +21,7 @@ const { GET } = await import("./route");
 afterEach(() => {
   vi.restoreAllMocks();
   getCreatedViaSigner.mockReset();
+  logError.mockReset();
 });
 
 describe("GET /.well-known/did.json", () => {
@@ -54,11 +57,13 @@ describe("GET /.well-known/did.json", () => {
     expect(notFound.status).toBe(404);
     expect(notFound.headers.get("cache-control")).toBe("no-store");
 
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     getCreatedViaSigner.mockResolvedValueOnce({ status: "invalid" });
     const bad = await GET();
     expect(bad.status).toBe(500);
     expect(bad.headers.get("cache-control")).toBe("no-store");
-    expect(errorSpy).toHaveBeenCalledWith("[created-via] invalid signing key");
+    expect(logError).toHaveBeenCalledWith(
+      "[created-via] invalid signing key",
+      "check CREATED_VIA_SIGNING_KEY",
+    );
   });
 });

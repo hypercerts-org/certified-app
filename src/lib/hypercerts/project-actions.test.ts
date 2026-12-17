@@ -101,6 +101,7 @@ describe("publishProject", () => {
     const stored = mocks.createProject.mock.calls[0][1].banner;
     expect(stored).toBeInstanceOf(Blob);
     expect(stored.type).toBe("image/jpeg");
+    expect("activities" in mocks.createProject.mock.calls[0][1]).toBe(false);
   });
 
   it("rejects foreign or malformed activity URIs and empty shortDescription with no activities", async () => {

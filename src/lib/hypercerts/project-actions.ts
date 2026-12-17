@@ -192,6 +192,7 @@ export async function publishProject(
           : (jsonToLex(
               asLinearDocument(draft.description) as unknown as Parameters<typeof jsonToLex>[0],
             ) as unknown as LeafletDocument);
+    const activities = [...new Set(draft.activities)];
     const created = await createProject(
       await sdkContext(session),
       {
@@ -200,7 +201,9 @@ export async function publishProject(
         description: descriptionInput,
         avatar,
         banner,
-        activities: [...new Set(draft.activities)].map((uri) => ({ activity: { uri } })),
+        ...(activities.length > 0 && {
+          activities: activities.map((uri) => ({ activity: { uri } })),
+        }),
         location: draft.location ? locationRef(draft.location) : undefined,
       },
       writeTo(session, repo),

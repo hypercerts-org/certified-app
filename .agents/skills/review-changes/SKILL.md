@@ -107,7 +107,7 @@ report what you could not check (signed-in pages need a sign-in).
 | `hypercerts/views.ts`                              | Mapping API views to plain view models                                                                                                                                                                 |
 | `safe-url.ts`                                      | URL validation (`safeUrl`)                                                                                                                                                                             |
 | `hypercerts/cache.ts`                              | Cache tag names (`tags.*`)                                                                                                                                                                             |
-| `hypercerts/sdk.ts`, `writes.ts`, `*-actions.ts`   | Repository writes (SDK + CGS/PDS stopgaps), `index-wait.ts`, and Server Actions                                                                                                                        |
+| `hypercerts/sdk.ts`, `*-actions.ts`                | Repository writes (SDK), `index-wait.ts`, and Server Actions                                                                                                                                           |
 | `settings/*`, `auth/elevated-session.ts`           | Account/group PDS settings (`account-actions`, `app-password-actions`, `bluesky-sync-actions`, `group-import-action`, `scope`), elevated password sessions                                             |
 | `cgs.ts`                                           | The Certified Group Service: memberships, `isMember`, `canEdit`, group/org ops                                                                                                                         |
 | `auth/dal.ts`                                      | Who is signed in: `getUser`, `readOAuthSession`, `getOAuthSession`                                                                                                                                     |
@@ -145,8 +145,8 @@ cite file and line for each finding.
 
 - A1. Hypercerts API reads live only in `src/lib/hypercerts/queries/*`
   (Feed/Views in `views-service.ts`, Bluesky search fallback in
-  `src/app/api/search/route.ts`). Repository writes live only in `sdk.ts` or
-  `writes.ts` (called from Server Actions in `src/lib/hypercerts/*-actions.ts`
+  `src/app/api/search/route.ts`). Repository writes live only in `sdk.ts`
+  (called from Server Actions in `src/lib/hypercerts/*-actions.ts`
   or `src/lib/settings/*`). CGS calls live only in `cgs.ts`.
 - A2. A public read is `'use cache'` with `publicData(tag)` (or explicit
   `cacheLife("public")` + `cacheTag`). Tags are keyed by DID or AT-URI; if an
@@ -172,8 +172,11 @@ cite file and line for each finding.
   (`src/lib/safe-url.ts`, `https` only for images).
 - A7. **Write safety & read-your-own-writes.** Every write names its target
   repository explicitly (`repo` in URL, form, or action input — never
-  `getActingAs()`). Updates use compare-and-swap on CID (`swapRecord`).
-  Unknown outcomes (`WriteOutcomeUnknownError`, `PartialWriteError`,
+  `getActingAs()`). Updates use compare-and-swap on CID (`swapRecord`), except
+  multi-record organization updates through CGS `applyWrites` (e.g. an edit
+  that also creates a location), which check the CID on read and commit
+  atomically without per-record `swapRecord` or a default `swapCommit`.
+  Unknown outcomes (`WriteOutcomeUnknownError`,
   `WriteResultMismatchError`, 5xx/timeout) are reported as unknown (ask the
   user to reload), never as a clean failure, and are never retried
   automatically. After a write succeeds, wait via `waitForIndex()` against an

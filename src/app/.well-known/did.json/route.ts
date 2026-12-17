@@ -4,6 +4,7 @@ import {
   getCreatedViaSigner,
   INVALID_KEY_MESSAGE,
 } from "@/lib/hypercerts/created-via";
+import { logError } from "@/lib/log";
 
 // Public did:web document for the app's `#createdVia` record-signing key.
 // 404 while signing is disabled, 500 when the configured key is malformed.
@@ -16,7 +17,9 @@ export async function GET() {
       headers: { "Cache-Control": "public, max-age=300" },
     });
   }
-  if (signer.status === "invalid") console.error(INVALID_KEY_MESSAGE);
+  if (signer.status === "invalid") {
+    logError(INVALID_KEY_MESSAGE, "check CREATED_VIA_SIGNING_KEY");
+  }
   return Response.json(
     { error: signer.status === "invalid" ? "Signing key misconfigured" : "Not found" },
     {
