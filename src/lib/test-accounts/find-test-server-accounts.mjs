@@ -13,6 +13,7 @@ const SERVERS = [
   "https://dev.certified.app",
   "https://pds1.test.certified.app",
   "https://epds1.test.certified.app",
+  "https://pds-eu-west4.test.certified.app",
 ];
 const API = "https://api.hypercerts.dev/xrpc";
 /** Requests at a time. */

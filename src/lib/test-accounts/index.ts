@@ -17,8 +17,8 @@ export const TEST_ACCOUNTS: ReadonlySet<string> = new Set([
   "did:plc:mybak52h5b2aobvn6vvgvzep", // hyperindex-tester.dev.certified.app: "hyperindex e2e tester"
 
   // Every account on Certified's development and test servers
-  // (dev.certified.app, pds1.test.certified.app, epds1.test.certified.app)
-  // that has records in the index, by handle.
+  // (dev.certified.app, pds1.test.certified.app, epds1.test.certified.app,
+  // pds-eu-west4.test.certified.app) that has records in the index, by handle.
   "did:plc:io6ums2ukxwqbqhqjtqvgxdp", // 0d2p91.dev.certified.app
   "did:plc:giwanmtg63xpnuq4xv25kueg", // 0gl4ad.dev.certified.app
   "did:plc:4wbdc4ll4kgkinbqrlrhi7ne", // 0otx10.dev.certified.app
@@ -356,6 +356,8 @@ export const TEST_ACCOUNTS: ReadonlySet<string> = new Set([
   "did:plc:zyz7h7voxlrdwdtblzwqsres", // ofz0ja.epds1.test.certified.app
   "did:plc:xisekhfy3kfqhr5c2dvloz5w", // thrustel.epds1.test.certified.app
   "did:plc:62sq3uarbyz3bwbpuuin6olm", // toki.epds1.test.certified.app
+  "did:plc:cqdsge7nhwx3jt77qdyq75jr", // kzoeps.pds-eu-west4.test.certified.app
+  "did:plc:ooawx72l2ql6o7luyddeadsc", // maearth-lukas.pds-eu-west4.test.certified.app
 
   // Accounts on production servers named as test, QA, E2E or staging
   // accounts, by handle and name.
@@ -377,12 +379,14 @@ export const TEST_ACCOUNTS: ReadonlySet<string> = new Set([
   "did:plc:2pvolgby4upi6pcwziusciv3", // 1ptx4p.certified.one: "Hans Test"
   "did:plc:mxcwrjypv5k7cal74nqt7426", // nkn3tw.certified.one: "Hasoc Test"
   "did:plc:czr6mbgp37fsyerrflbbxlue", // dj44rp.certified.one: "Holke Brammer (host partner test account)"
+  "did:plc:ohie2quwlwgrlvxt6som2nfx", // test-ownership.certified.one: "Hypercerts Foundation"
   "did:plc:xjdomyjwsfoxriksvdodq4v2", // hypercerts-test-or.certified.one: "Hypercerts Test Org"
   "did:plc:r2muuyqgphyrevusqav3zswg", // 1c2nmo.certified.one: "Just a Tester"
   "did:plc:gsyysjfmrbekrigx6cmzzxq5", // 1ru7t2.certified.one: "Just a tester"
   "did:plc:bqkfguw3v76x5arrun2vybp2", // 1ev03w.certified.one: "karma test acc"
   "did:plc:zvdj7ksh64k6ag3ck57ce5br", // 101lkz.certified.one: "Karma Test Account"
   "did:plc:omza3ygywwn6eumu3hr77guw", // 4wyeh0.certified.one: "Karma Test Account"
+  "did:plc:cv3lslui5dn6cbj6uyt5ahes", // test-a73466.climateai.org: "Karmas SmokeTest @GainForest"
   "did:plc:gb5nwemtsnje3hcpaioxbwvx", // karmas-test-org-fo.certified.one: "Karmas Test Org For Emails"
   "did:plc:mtxfcs66xncsvyxeolrz7p5m", // kristofer-test.certified.one: "Kristofer test account"
   "did:plc:rw24vekohj2be2wkercdiv5i", // 1ik6u5.certified.one: "Lucky Tester"
@@ -451,6 +455,7 @@ export const TEST_ACCOUNTS: ReadonlySet<string> = new Set([
   "did:plc:famgq4jv4qs3npkt3xjwal3f", // test-org2.certified.one: "Test-org2"
   "did:plc:ikyca32v2otdspvdovwhki55", // satyam-test.climateai.org: "Testing Org"
   "did:plc:2gizqcrsks6rmoswlhafpof3", // tkh3e4.certified.one: "testy test"
+  "did:plc:6z3acvm25rzsrfexoqfxzwhk", // testy-twos.certified.one: "Testy Twos"
 ]);
 
 /** Whether `did` is a test account (TEST_ACCOUNTS). */
