@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getDid: vi.fn(),
+  checkHandle: vi.fn(),
   apiCall: vi.fn(),
   readOrNull: vi.fn(),
   withHandles: vi.fn(async <T>(cards: T[]) => cards),
@@ -11,7 +12,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("next/navigation", () => ({ unstable_rethrow: vi.fn() }));
-vi.mock("@/lib/identity", () => ({ getDid: mocks.getDid }));
+vi.mock("@/lib/identity", () => ({
+  getDid: mocks.getDid,
+  checkHandle: mocks.checkHandle,
+}));
 vi.mock("@/lib/log", () => ({ logError: mocks.logError }));
 vi.mock("./client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./client")>();
@@ -33,15 +37,36 @@ beforeEach(() => {
 });
 
 describe("didOfSegment (F31)", () => {
-  it("uses bidirectional getDid verification for handles and never trusts one-way getProfile", async () => {
-    mocks.getDid.mockResolvedValueOnce(null);
+  it("rejects one-way borrowed handles even if getProfile returns a victim DID", async () => {
+    mocks.readOrNull.mockResolvedValueOnce({
+      profile: { did: "did:plc:victim111111111111111111" },
+    });
+    mocks.checkHandle.mockResolvedValueOnce("victim.bsky.social");
     expect(await didOfSegment("borrowed.example.org")).toBeNull();
-    expect(mocks.getDid).toHaveBeenCalledWith("borrowed.example.org");
-    expect(mocks.readOrNull).not.toHaveBeenCalled();
+    expect(mocks.checkHandle).toHaveBeenCalledWith("did:plc:victim111111111111111111");
+  });
 
-    mocks.getDid.mockResolvedValueOnce("did:plc:verified1111111111111111");
+  it("accepts indexed handles verified bidirectionally via checkHandle", async () => {
+    mocks.readOrNull.mockResolvedValueOnce({
+      profile: { did: "did:plc:verified1111111111111111" },
+    });
+    mocks.checkHandle.mockResolvedValueOnce("alice.example.org");
     expect(await didOfSegment("Alice.Example.Org")).toBe("did:plc:verified1111111111111111");
-    expect(mocks.getDid).toHaveBeenCalledWith("alice.example.org");
+  });
+
+  it("propagates transient resolver failures instead of caching a 404 for an indexed handle", async () => {
+    mocks.readOrNull.mockResolvedValueOnce({
+      profile: { did: "did:plc:verified1111111111111111" },
+    });
+    mocks.checkHandle.mockRejectedValueOnce(new Error("Handle check timed out"));
+    await expect(didOfSegment("alice.example.org")).rejects.toThrow("Handle check timed out");
+  });
+
+  it("falls back to bidirectional getDid for accounts with no Certified profile record yet", async () => {
+    mocks.readOrNull.mockResolvedValueOnce(null);
+    mocks.getDid.mockResolvedValueOnce("did:plc:unindexed111111111111111");
+    expect(await didOfSegment("newcomer.bsky.social")).toBe("did:plc:unindexed111111111111111");
+    expect(mocks.getDid).toHaveBeenCalledWith("newcomer.bsky.social");
   });
 
   it("returns valid DIDs directly without resolving", async () => {
@@ -49,6 +74,7 @@ describe("didOfSegment (F31)", () => {
       "did:plc:direct111111111111111111",
     );
     expect(mocks.getDid).not.toHaveBeenCalled();
+    expect(mocks.checkHandle).not.toHaveBeenCalled();
   });
 });
 

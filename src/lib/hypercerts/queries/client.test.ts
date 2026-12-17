@@ -89,7 +89,7 @@ describe("withHandles and fetchActivitiesByUris fan-out bounds (F20, F22)", () =
 
     const out = await withHandles(cards);
     expect(mocks.getHandle).toHaveBeenCalledTimes(100);
-    expect(maxActive).toBeLessThanOrEqual(10);
+    expect(maxActive).toBeLessThanOrEqual(20);
     expect(out[0]?.handle).toBe("0000.example");
     expect(out[149]?.handle).toBeNull();
   });

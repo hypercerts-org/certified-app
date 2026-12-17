@@ -4,9 +4,8 @@ import "server-only";
 import { l } from "@atproto/lex";
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
-import { getDid } from "@/lib/identity";
-import { logError } from "@/lib/log";
+import { checkHandle, getDid } from "@/lib/identity";
+import { softFail } from "@/lib/soft-fail";
 import { isDid as isDidParam } from "@/lib/validate";
 import { tags } from "../cache";
 import {
@@ -52,6 +51,26 @@ async function resolveHandleToDid(handle: string): Promise<Did | null> {
   "use cache";
   cacheTag(tags.handle(handle));
 
+  // Prefer the indexed profile's DID, then verify bidirectionally via
+  // `checkHandle(did)` (bounded by its 2s timeout). `checkHandle` throws on
+  // transient DNS/plc.directory failures so a resolver blip is never cached as
+  // a 404, while returning null or a different handle when unverified.
+  const indexed = await readOrNull(app.certified.actor.getProfile, {
+    params: { actor: handle as l.AtIdentifierString },
+  });
+  const indexedDid = indexed?.profile.did;
+  if (indexedDid && l.isDidString(indexedDid)) {
+    const verified = await checkHandle(indexedDid);
+    if (verified?.toLowerCase() === handle) {
+      cacheLife("hours");
+      cacheTag(tags.identity(indexedDid));
+      return indexedDid;
+    }
+    cacheLife({ stale: 0, revalidate: 10, expire: 30 });
+    return null;
+  }
+
+  // Fallback for accounts with no Certified profile record yet.
   const did = (await getDid(handle)) as Did | null;
   if (!did) {
     cacheLife({ stale: 0, revalidate: 10, expire: 30 });
@@ -216,11 +235,11 @@ export async function actorCards(
 
   const pages = await Promise.all(
     chunks(validDids).map((batch) =>
-      api.call(app.certified.actor.getActors, { actors: batch }, read()).catch((err) => {
-        unstable_rethrow(err);
-        logError("[actors] getActors batch failed", err, { batchSize: batch.length });
-        return { actors: [] };
-      }),
+      api
+        .call(app.certified.actor.getActors, { actors: batch }, read())
+        .catch(
+          softFail({ actors: [] }, "[actors] getActors batch failed", { batchSize: batch.length }),
+        ),
     ),
   );
   for (const { actors } of pages) {

@@ -182,7 +182,7 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
   const isProject = collectionOf(uri) === "org.hypercerts.collection";
   const project = isProject ? await getProjectRecord(uri) : null;
   if (isProject && !project) return [];
-  const activityUris = (project?.activityUris ?? []).slice(0, SUBJECTS);
+  const activityUris = project?.activityUris ?? [];
   const subjects = [uri, ...activityUris].slice(0, SUBJECTS) as AtUri[];
   for (const subject of subjects) cacheTag(tags.badges(subject));
 

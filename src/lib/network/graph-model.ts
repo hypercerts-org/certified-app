@@ -581,7 +581,6 @@ export function stepSimulation(
       for (let j = i + 1; j < n; j++) applyPair(i, j);
     }
   } else {
-    const MAX_CELL_PEERS = 64;
     const cellKey = (cx: number, cy: number) => `${cx},${cy}`;
     const cells = new Map<string, { cx: number; cy: number; indices: number[] }>();
     for (let i = 0; i < n; i++) {
@@ -603,16 +602,15 @@ export function stepSimulation(
     ];
     for (const bucket of cells.values()) {
       const list = bucket.indices;
-      const limit = Math.min(list.length, MAX_CELL_PEERS);
-      for (let a = 0; a < limit; a++) {
-        for (let b = a + 1; b < limit; b++) applyPair(list[a], list[b]);
+      for (let a = 0; a < list.length; a++) {
+        for (let b = a + 1; b < list.length; b++) applyPair(list[a], list[b]);
       }
       for (const [ox, oy] of neighborOffsets) {
         const other = cells.get(cellKey(bucket.cx + ox, bucket.cy + oy));
         if (!other) continue;
-        const otherLimit = Math.min(other.indices.length, MAX_CELL_PEERS);
-        for (let a = 0; a < limit; a++) {
-          for (let b = 0; b < otherLimit; b++) applyPair(list[a], other.indices[b]);
+        const otherList = other.indices;
+        for (let a = 0; a < list.length; a++) {
+          for (let b = 0; b < otherList.length; b++) applyPair(list[a], otherList[b]);
         }
       }
     }

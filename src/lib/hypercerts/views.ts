@@ -7,6 +7,7 @@
 import "server-only";
 
 import { l } from "@atproto/lex";
+import { logError } from "@/lib/log";
 import type { app, org } from "@hypercerts-org/api";
 import { collectionOf, didOf, rkeyOf } from "@/lib/at-uri";
 import { blobCid, blobImageUrl, type ImageSize } from "@/lib/blob-image";
@@ -883,22 +884,43 @@ function party(value: unknown): ReceiptParty {
   return text ? { kind: "text", value: text } : { kind: "anonymous" };
 }
 
+/** Ma Earth's ATProto DID (shared by funding provenance and "Also on"). */
+export const MAEARTH_DID: l.DidString = "did:plc:7ffezlhobzihdt3nbazysgvr";
+/** GainForest's ATProto DID (heisenberg.climateai.org), trusted alongside Ma Earth. */
+export const GAINFOREST_DID: l.DidString = "did:plc:edod7rboajioq3jbyxsgeicc";
+
 /**
  * Curated partner funding platforms whose receipts Certified includes in
  * headline totals and feeds (in addition to the recipient/owner or donor).
- * Extra platform DIDs can be added via `TRUSTED_FUNDING_RECORDERS`.
+ * Extra platform DIDs can be added via `TRUSTED_FUNDING_RECORDERS` (capped well
+ * below `listReceipts`'s 100-author API ceiling).
  */
-const BUILTIN_FUNDING_PLATFORMS: readonly l.DidString[] = [
-  "did:plc:7ffezlhobzihdt3nbazysgvr", // Ma Earth
-];
+const BUILTIN_FUNDING_PLATFORMS: readonly l.DidString[] = [MAEARTH_DID, GAINFOREST_DID];
+const MAX_TRUSTED_FUNDING_PLATFORMS = 50;
 
-function trustedFundingPlatforms(): l.DidString[] {
-  const extra = (process.env.TRUSTED_FUNDING_RECORDERS ?? "")
-    .split(",")
-    .map((entry) => entry.trim())
-    .filter((entry): entry is l.DidString => l.isDidString(entry));
-  return [...new Set([...BUILTIN_FUNDING_PLATFORMS, ...extra])];
+function loadTrustedFundingPlatforms(): readonly l.DidString[] {
+  const validExtra: l.DidString[] = [];
+  const invalid: string[] = [];
+  const raw = process.env.TRUSTED_FUNDING_RECORDERS ?? "";
+  for (const part of raw.split(",")) {
+    const entry = part.trim();
+    if (!entry) continue;
+    if (l.isDidString(entry)) validExtra.push(entry);
+    else invalid.push(entry);
+  }
+  if (invalid.length > 0) {
+    logError("[funding] ignoring invalid TRUSTED_FUNDING_RECORDERS entries", null, {
+      invalidCount: invalid.length,
+    });
+  }
+  return [...new Set([...BUILTIN_FUNDING_PLATFORMS, ...validExtra])].slice(
+    0,
+    MAX_TRUSTED_FUNDING_PLATFORMS,
+  );
 }
+
+const TRUSTED_FUNDING_PLATFORMS = loadTrustedFundingPlatforms();
+const TRUSTED_FUNDING_PLATFORM_SET = new Set<string>(TRUSTED_FUNDING_PLATFORMS);
 
 /**
  * Author DIDs trusted to attest funding for `partyDid` (the recipient/record
@@ -906,8 +928,10 @@ function trustedFundingPlatforms(): l.DidString[] {
  * curated partner platforms.
  */
 export function trustedFundingAuthors(partyDid: string): l.DidString[] {
-  const platforms = trustedFundingPlatforms();
-  return l.isDidString(partyDid) ? [...new Set([partyDid, ...platforms])] : platforms;
+  if (!l.isDidString(partyDid) || TRUSTED_FUNDING_PLATFORM_SET.has(partyDid)) {
+    return [...TRUSTED_FUNDING_PLATFORMS];
+  }
+  return [partyDid, ...TRUSTED_FUNDING_PLATFORMS];
 }
 
 /** Whether `receipt` was recorded by `partyDid` or a trusted partner platform. */
@@ -915,12 +939,28 @@ export function isTrustedFundingReceipt(
   receipt: Pick<Receipt, "recorderDid">,
   partyDid: string,
 ): boolean {
-  return trustedFundingAuthors(partyDid).includes(receipt.recorderDid as l.DidString);
+  return receipt.recorderDid === partyDid || TRUSTED_FUNDING_PLATFORM_SET.has(receipt.recorderDid);
 }
 
 /** Valid ISO 4217 currency code or short alphanumeric token ticker. */
 export function isValidCurrencyCode(currency: string | null | undefined): currency is string {
   return typeof currency === "string" && /^[A-Za-z0-9]{2,12}$/.test(currency);
+}
+
+/**
+ * Whether a receipt carries either a valid positive monetary amount with a
+ * valid currency code, or no amount/currency at all (in-kind/unpriced).
+ * Rejects malformed negative, zero, non-finite, or bogus-currency records so
+ * they are excluded from both totals and contribution counts.
+ */
+export function isCountableFundingReceipt(receipt: Pick<Receipt, "value" | "currency">): boolean {
+  if (receipt.value === null && receipt.currency === null) return true;
+  return (
+    receipt.value !== null &&
+    Number.isFinite(receipt.value) &&
+    receipt.value > 0 &&
+    isValidCurrencyCode(receipt.currency)
+  );
 }
 
 /**

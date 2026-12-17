@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   formatMoney,
+  GAINFOREST_DID,
   isTrustedFundingReceipt,
+  MAEARTH_DID,
   toReceipt,
   totalsByCurrency,
   toWalletTarget,
@@ -111,13 +113,13 @@ describe("totalsByCurrency", () => {
     ]);
   });
 
-  it("trusts receipts recorded by the party itself or curated partner platforms, rejecting random third parties (F3, F16)", () => {
+  it("trusts receipts recorded by the party itself or curated partner platforms (Ma Earth and GainForest), rejecting random third parties (F3, F16)", () => {
     const recipient = "did:plc:recipient111111111111111";
-    const maEarth = "did:plc:7ffezlhobzihdt3nbazysgvr";
     const attacker = "did:plc:attacker1111111111111111";
 
     expect(isTrustedFundingReceipt({ recorderDid: recipient }, recipient)).toBe(true);
-    expect(isTrustedFundingReceipt({ recorderDid: maEarth }, recipient)).toBe(true);
+    expect(isTrustedFundingReceipt({ recorderDid: MAEARTH_DID }, recipient)).toBe(true);
+    expect(isTrustedFundingReceipt({ recorderDid: GAINFOREST_DID }, recipient)).toBe(true);
     expect(isTrustedFundingReceipt({ recorderDid: attacker }, recipient)).toBe(false);
   });
 });

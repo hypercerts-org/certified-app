@@ -127,7 +127,8 @@ export function chunks<T>(items: T[], size = 100): T[][] {
 }
 
 const MAX_WITH_HANDLES = 100;
-const HANDLE_CONCURRENCY = 10;
+const HANDLE_CONCURRENCY = 20;
+const HANDLE_BUDGET_MS = 2_500;
 const MAX_BATCH_URIS = 500;
 const BATCH_CONCURRENCY = 5;
 
@@ -162,12 +163,31 @@ export async function withHandles<T extends ActorCard>(cards: T[]): Promise<T[]>
     MAX_WITH_HANDLES,
   );
   if (dids.length === 0) return cards;
-  const resolved = await mapBounded(
-    dids,
-    HANDLE_CONCURRENCY,
-    async (did) => [did, await getHandle(did)] as const,
+  const handles = new Map<string, string | null>();
+  const deadline = Date.now() + HANDLE_BUDGET_MS;
+  let next = 0;
+  const worker = async () => {
+    while (next < dids.length && Date.now() < deadline) {
+      const did = dids[next++];
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const handle = await Promise.race([
+          getHandle(did),
+          new Promise<null>((resolve) => {
+            timer = setTimeout(() => resolve(null), remaining);
+          }),
+        ]);
+        handles.set(did, handle);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(HANDLE_CONCURRENCY, dids.length) }, () => worker()),
   );
-  const handles = new Map(resolved);
   return cards.map((card) =>
     card.handle ? card : { ...card, handle: handles.get(card.did) ?? null },
   );

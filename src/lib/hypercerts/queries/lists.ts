@@ -40,13 +40,13 @@ import { resolveRecordTitles } from "./work";
 
 const LIST_PAGE = 100;
 
-const LIST_KIND: Record<string, string> = {
-  "list:accounts": "Accounts",
-  "list:certs": "Activities",
-  "list:projects": "Projects",
-  "list:endorsements": "Endorsements",
-  "list:badges": "Badges",
-};
+const LIST_KIND = new Map<string, string>([
+  ["list:accounts", "Accounts"],
+  ["list:certs", "Activities"],
+  ["list:projects", "Projects"],
+  ["list:endorsements", "Endorsements"],
+  ["list:badges", "Badges"],
+]);
 
 /** A list's items' addresses, in the list's order. */
 function itemUrisOf(
@@ -81,8 +81,9 @@ export async function listLists(did: string): Promise<{ lists: ListCard[]; more:
       rkey: rkeyOf(collection.uri),
       title: asListTitle(collection.record.title),
       kind:
-        (typeof collection.record.type === "string" ? LIST_KIND[collection.record.type] : null) ??
-        "List",
+        (typeof collection.record.type === "string"
+          ? LIST_KIND.get(collection.record.type)
+          : undefined) ?? "List",
       itemCount: Array.isArray(collection.record.items) ? collection.record.items.length : 0,
       // The short description, else the start of the long one (as staging shows).
       summary:
@@ -157,7 +158,7 @@ export async function getList(did: string, rkey: string): Promise<ListDetail | n
     uri,
     rkey,
     title: asListTitle(record.title),
-    kind: (typeof record.type === "string" ? LIST_KIND[record.type] : null) ?? "List",
+    kind: (typeof record.type === "string" ? LIST_KIND.get(record.type) : undefined) ?? "List",
     itemCount: itemUris.length,
     summary: typeof record.shortDescription === "string" ? record.shortDescription || null : null,
     description: plainText(record.description),

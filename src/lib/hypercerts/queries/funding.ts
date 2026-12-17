@@ -8,6 +8,7 @@ import { tags } from "../cache";
 import {
   type ActorCard,
   didOf,
+  isCountableFundingReceipt,
   isTrustedFundingReceipt,
   type Page,
   type Receipt,
@@ -140,7 +141,9 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
     },
     { pages: FUNDING_PAGES },
   );
-  const receipts = rawReceipts.filter((receipt) => isTrustedForFilter(receipt, filter));
+  const receipts = rawReceipts.filter(
+    (receipt) => isTrustedForFilter(receipt, filter) && isCountableFundingReceipt(receipt),
+  );
   const donors = new Set(
     receipts.flatMap((r) =>
       r.from.kind === "account" ? [r.from.did] : r.from.kind === "text" ? [r.from.value] : [],

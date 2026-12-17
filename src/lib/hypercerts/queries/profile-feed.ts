@@ -3,6 +3,7 @@ import "server-only";
 
 import { l } from "@atproto/lex";
 import { app, org } from "@hypercerts-org/api";
+import { isAtUri } from "@/lib/validate";
 import { tags } from "../cache";
 import {
   type ActivityCard,
@@ -14,6 +15,7 @@ import {
   type FeedTarget,
   formatDate,
   formatMoney,
+  isCountableFundingReceipt,
   isTrustedFundingReceipt,
   isValidCurrencyCode,
   type Page,
@@ -80,7 +82,7 @@ const badgeLink = (award: BadgeAwardView) => {
   const uri = award.badge?.uri ?? "";
   return {
     title: String(award.badge?.record.title ?? "").trim() || "A badge",
-    href: `/${didOf(uri)}/badge/${rkeyOf(uri)}`,
+    href: isAtUri(uri) ? `/${didOf(uri)}/badge/${rkeyOf(uri)}` : "/explore",
   };
 };
 
@@ -507,6 +509,7 @@ export function groupFeed(
         break;
       }
       case "gift": {
+        if (!isCountableFundingReceipt(event)) break;
         const id = `gifts:${event.direction}:${day}`;
         let row = groups.get(id);
         if (row?.kind !== "gifts") {

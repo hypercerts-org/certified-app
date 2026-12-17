@@ -186,7 +186,7 @@ describe("groupFeed", () => {
         date: "3 Dec 2026",
         kind: "gifts",
         direction: "given",
-        count: 6,
+        count: 4,
         totals: [
           { currency: "EUR", amount: "€20.00" },
           { currency: "USD", amount: "$15.00" },

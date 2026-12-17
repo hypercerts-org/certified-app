@@ -2,7 +2,7 @@ import "server-only";
 
 import { cacheLife } from "next/cache";
 import { getIssuerBadgesForSubject } from "@/lib/hypercerts/queries";
-import { didOf, rkeyOf } from "@/lib/hypercerts/views";
+import { didOf, MAEARTH_DID, rkeyOf } from "@/lib/hypercerts/views";
 import { softFail } from "@/lib/soft-fail";
 import gainforestIcon from "./icons/gainforest.png";
 import goodmarketIcon from "./icons/goodmarket.png";
@@ -45,7 +45,7 @@ const APPS = {
     app: "Ma Earth",
     icon: maearthIcon.src,
     about: "Collective funding for regenerative land projects",
-    did: "did:plc:7ffezlhobzihdt3nbazysgvr",
+    did: MAEARTH_DID,
   },
   gainforest: {
     app: "GainForest",
