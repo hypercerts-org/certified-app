@@ -202,7 +202,8 @@ export async function saveProfileField(input: {
     );
     if (!access.ok) return access;
 
-    const sdkPatch: UpdateProfileInput = { expectedCid };
+    const sdkPatch: UpdateProfileInput =
+      expectedCid !== null ? { profile: { cid: expectedCid } } : {};
     for (const key of ["displayName", "description", "pronouns"] as const) {
       if (patch[key] !== undefined) {
         if (typeof patch[key] !== "string") {
@@ -296,7 +297,10 @@ export async function saveProfileMedia(
     if (slot === "logo") {
       const updated = await updateOrganization(
         context,
-        { logo: remove ? null : imageBlob, expectedCid },
+        {
+          logo: remove ? null : imageBlob,
+          ...(expectedCid !== null ? { organization: { cid: expectedCid } } : {}),
+        },
         target,
       );
       await waitAndExpire(
@@ -310,11 +314,12 @@ export async function saveProfileMedia(
       return saved ? { ok: true, cid: updated.cid, url: saved.logoUrl } : RELOAD_AFTER_SAVE;
     }
 
+    const profileTarget = expectedCid !== null ? { profile: { cid: expectedCid } } : {};
     const updated = await updateProfile(
       context,
       slot === "avatar"
-        ? { avatar: remove ? null : imageBlob, expectedCid }
-        : { banner: remove ? null : imageBlob, expectedCid },
+        ? { avatar: remove ? null : imageBlob, ...profileTarget }
+        : { banner: remove ? null : imageBlob, ...profileTarget },
       target,
     );
     await waitAndExpire(
@@ -495,7 +500,8 @@ export async function saveOrganizationField(input: {
     if (!access.ok) return access;
     const { session, repository } = access;
 
-    const orgPatch: UpdateOrganizationInput = { expectedCid };
+    const orgPatch: UpdateOrganizationInput =
+      expectedCid !== null ? { organization: { cid: expectedCid } } : {};
     if (patch.legalName !== undefined) orgPatch.legalName = textOrNull(patch.legalName);
     if (patch.publicEmail !== undefined) orgPatch.publicEmail = textOrNull(patch.publicEmail);
     if (patch.organizationType !== undefined) {

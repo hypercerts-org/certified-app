@@ -1,9 +1,5 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
-import {
-  PartialWriteError,
-  WriteOutcomeUnknownError,
-  WriteRejectedError,
-} from "@hypercerts-org/sdk";
+import { WriteOutcomeUnknownError, WriteRejectedError } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -184,20 +180,7 @@ describe("endorse", () => {
     expect(mocks.awardBadge).not.toHaveBeenCalled();
   });
 
-  it("reports PartialWriteError and WriteOutcomeUnknownError as unknown, never as failure", async () => {
-    mocks.awardBadge.mockRejectedValueOnce(
-      new PartialWriteError("awardBadge", {
-        written: [{ uri: `at://${USER}/app.certified.badge.definition/def1`, cid: "bafydef" }],
-        failed: { uri: `at://${USER}/app.certified.badge.award/x`, cid: "bafyx" },
-        failure: new Error("boom"),
-        notAttempted: [],
-      }),
-    );
-    expect(await endorse({ repo: USER, subject: SUBJECT })).toMatchObject({
-      ok: false,
-      reason: "unknown",
-    });
-
+  it("reports WriteOutcomeUnknownError as unknown, never as failure", async () => {
     mocks.awardBadge.mockRejectedValueOnce(
       new WriteOutcomeUnknownError("awardBadge", [], { cause: new Error("timeout") }),
     );

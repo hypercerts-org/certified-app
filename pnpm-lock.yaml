@@ -194,8 +194,8 @@ importers:
         specifier: 2.1.0
         version: 2.1.0(@atproto/lex@0.8.2)
       '@hypercerts-org/sdk':
-        specifier: file:vendor/hypercerts-org-sdk-0.0.0.tgz
-        version: file:vendor/hypercerts-org-sdk-0.0.0.tgz(@atproto/lex@0.8.2)(@hypercerts-org/lexicon@2.1.0(@atproto/lex@0.8.2))
+        specifier: 3.0.0-beta.0
+        version: 3.0.0-beta.0(@atproto/lex@0.8.2)(@hypercerts-org/lexicon@2.1.0(@atproto/lex@0.8.2))
       '@hypercerts-org/ui-react':
         specifier: 0.3.5
         version: 0.3.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -311,16 +311,8 @@ packages:
     resolution: {integrity: sha512-1R1nYs/nHmBcYa4yzTjk5H/46MF5nZm342Ha9kKQTOMp/fr2Yn67qD1pTXUS7L2Mx8AEf3m7Z/TTxRfnERLc8w==}
     engines: {node: '>=22'}
 
-  '@atproto-labs/simple-store-memory@0.2.6':
-    resolution: {integrity: sha512-DD1v7MEfYF3BAcEpMTTpzfBLWLoI2HuyBhku2YpjHoqPrRrhCtE1alkxfPHjtjJVIjuU/XNU0cF/wB3+5FiKsA==}
-    engines: {node: '>=22'}
-
   '@atproto-labs/simple-store-memory@0.2.7':
     resolution: {integrity: sha512-c3SLLf1ztfxdA8ZVtl1Kj47iSRIC/hzPqQHkDm+LOtN3b0znhugn9cIV/Ta6r9JgNBDUYNUAmRXAzRMy1w6JWA==}
-    engines: {node: '>=22'}
-
-  '@atproto-labs/simple-store@0.5.1':
-    resolution: {integrity: sha512-vfvoDhu6ds6BT3Pqe+d2/LBU1WpDRtt69y6zltlfMCoucPm82m1j50/Wb6xTvv+oZ+2j0JyZVXsmXQ12SWYQJg==}
     engines: {node: '>=22'}
 
   '@atproto-labs/simple-store@0.5.2':
@@ -338,12 +330,12 @@ packages:
     resolution: {integrity: sha512-2LRiXX6NNamK4CJY5AUabO5jp5V1Azs2ICoiQF7lzHv5ZidSiL0bypxpQlWyQ584xTJF0358RrFNCH35Mdfxfg==}
     engines: {node: '>=22'}
 
-  '@atproto/crypto@0.5.9':
-    resolution: {integrity: sha512-R4ETpsqdMyumtNGM74YsYnGMeV6P1l+GyCOPw+WjZZmEMW+jKFerUpuN27xv6FHkZai+bJ+3+BDhKQCpO6r6PQ==}
+  '@atproto/crypto@0.5.7':
+    resolution: {integrity: sha512-r3uizKlzcBVRJ4mQMXlsRVZMSfAcZ9tr/dijnJ95C1aNGvV5k9bQ+Hvu6OLnwsnVTISzYRkgAfJCDNLCrOBilw==}
     engines: {node: '>=22'}
 
-  '@atproto/did@0.5.6':
-    resolution: {integrity: sha512-8bLfOnaoWBmg9S8naqzk5mG8zYAXfSKT4odB5OHcCAd1o7p6RFb0Rk9WGobEgboKtxP2CIeul6mzI5PUT4v6Gg==}
+  '@atproto/crypto@0.5.9':
+    resolution: {integrity: sha512-R4ETpsqdMyumtNGM74YsYnGMeV6P1l+GyCOPw+WjZZmEMW+jKFerUpuN27xv6FHkZai+bJ+3+BDhKQCpO6r6PQ==}
     engines: {node: '>=22'}
 
   '@atproto/did@0.5.7':
@@ -371,20 +363,12 @@ packages:
     resolution: {integrity: sha512-b8k6WEN9XwPU+iJuFUWrpy8wnVeOIQF7rDfNVUwfzoCwatFfTF6LdkaoquPFclIX9qwz6ZY1mNrDu3MlZqZ7Cw==}
     engines: {node: '>=22'}
 
-  '@atproto/lex-cbor@0.1.7':
-    resolution: {integrity: sha512-3v68HO94wbE/2ZNejTSseb4ZkpjayxU4SmGy/s5zfpG8q1mNCvKcu9B1043yO+RCrE5BsOBiaRMituifbPiy3Q==}
-    engines: {node: '>=22'}
-
   '@atproto/lex-client@0.7.3':
     resolution: {integrity: sha512-WscnN+RGM1/XpklrEvj5JmhRpcW1Vm7OO6unDS0l4W1Tyo2xJqx0mXa+IDl+IJgoNtjQplmHNn0+E7SZpd62Lg==}
     engines: {node: '>=22'}
 
   '@atproto/lex-data@0.0.15':
     resolution: {integrity: sha512-ZsbGiaM5S3CnGrcTMbDGON3bLZzCi/Mx9UvcMREKSRujnF68eHgMiXxJqvykP7+QpOX6tYCK93axZkuJVhtSEw==}
-
-  '@atproto/lex-data@0.1.10':
-    resolution: {integrity: sha512-SLnmB30avSABQCwp1DX3q/D/pvjB3qMYf/G7VU8SbJIzDwZxzEY96Cxmukyx0JXN4iN6VRYhhTPK3v1oaO1+nA==}
-    engines: {node: '>=22'}
 
   '@atproto/lex-data@0.1.12':
     resolution: {integrity: sha512-6YZEBboH173tn2drWhiTMe1q5bCrkEJXwFOOLWQW0+7RqRn3qdMlo3YzorLE2rBNSkcezXNKGqCaBq+xn5Ylsg==}
@@ -559,19 +543,24 @@ packages:
     peerDependencies:
       '@atproto/lex': ^0.4.2
 
+  '@hypercerts-org/certified-group-service@0.3.1':
+    resolution: {integrity: sha512-5ecEaQjm4w2NtU4fMtK+qkcEWfsGsogwWPdRXwM8WisRPobDisX/2MZADGWufiGxn0qjUHc2MRkvWotIFetnDw==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      '@atproto/lex': ^0.4.2
+
   '@hypercerts-org/lexicon@2.1.0':
     resolution: {integrity: sha512-FC23XtWTCbjga85QWgramyDUpC0vPwNtDvzakxBrT+RDq2YNImtuH/DbIrLgA8jLCpdh4/LM2H/76xDUzglKqg==}
     engines: {node: '>=22'}
     peerDependencies:
       '@atproto/lex': ^0.4.2
 
-  '@hypercerts-org/sdk@file:vendor/hypercerts-org-sdk-0.0.0.tgz':
-    resolution: {integrity: sha512-FP8GC1Ubj0eQ+zZUx3XUk+zzKUxmOWRlje6VtJ6lFe05j/b97CbrOSUT/z0F546IN2RjV/re1kxG4OG8SoePMA==, tarball: file:vendor/hypercerts-org-sdk-0.0.0.tgz}
-    version: 0.0.0
+  '@hypercerts-org/sdk@3.0.0-beta.0':
+    resolution: {integrity: sha512-ctEVDtmdkckT2gpp0Zkh3/eIs6SNPM/3BT3hTnqSjVZ8zAG0Y4JtzSEXw0qnWJOVaQeRRI2Tq5CtvxiWJ28HIg==}
     engines: {node: '>=24'}
     peerDependencies:
-      '@atproto/lex': ^0.4.4
-      '@hypercerts-org/lexicon': ^2.0.1
+      '@atproto/lex': ^0.4.8
+      '@hypercerts-org/lexicon': ^2.1.0
 
   '@hypercerts-org/ui-react@0.3.5':
     resolution: {integrity: sha512-ZAJn/kK7AROal+aTRRb8/q/3aWxTbL5tNs9AdPnrdB0Y0DGXQ3Q5oit566ugLb7OxO8E/pb4b6mCVUdlVkR+Xg==}
@@ -2215,9 +2204,9 @@ snapshots:
     dependencies:
       '@atproto-labs/fetch': 0.4.2
       '@atproto-labs/pipe': 0.2.5
-      '@atproto-labs/simple-store': 0.5.1
-      '@atproto-labs/simple-store-memory': 0.2.6
-      '@atproto/did': 0.5.6
+      '@atproto-labs/simple-store': 0.5.2
+      '@atproto-labs/simple-store-memory': 0.2.7
+      '@atproto/did': 0.5.7
       zod: 3.25.76
 
   '@atproto-labs/did-resolver@0.4.0':
@@ -2266,17 +2255,10 @@ snapshots:
 
   '@atproto-labs/pipe@0.2.5': {}
 
-  '@atproto-labs/simple-store-memory@0.2.6':
-    dependencies:
-      '@atproto-labs/simple-store': 0.5.1
-      lru-cache: 10.4.3
-
   '@atproto-labs/simple-store-memory@0.2.7':
     dependencies:
       '@atproto-labs/simple-store': 0.5.2
       lru-cache: 10.4.3
-
-  '@atproto-labs/simple-store@0.5.1': {}
 
   '@atproto-labs/simple-store@0.5.2': {}
 
@@ -2301,15 +2283,17 @@ snapshots:
       '@atproto/syntax': 0.8.0
       zod: 3.25.76
 
-  '@atproto/crypto@0.5.9':
+  '@atproto/crypto@0.5.7':
     dependencies:
       '@noble/curves': 1.9.7
       '@noble/hashes': 1.8.0
       uint8arrays: 5.1.1
 
-  '@atproto/did@0.5.6':
+  '@atproto/crypto@0.5.9':
     dependencies:
-      zod: 3.25.76
+      '@noble/curves': 1.9.7
+      '@noble/hashes': 1.8.0
+      uint8arrays: 5.1.1
 
   '@atproto/did@0.5.7':
     dependencies:
@@ -2346,12 +2330,6 @@ snapshots:
       cborg: 4.5.8
       tslib: 2.8.1
 
-  '@atproto/lex-cbor@0.1.7':
-    dependencies:
-      '@atproto/lex-data': 0.1.10
-      cborg: 4.5.8
-      tslib: 2.8.1
-
   '@atproto/lex-client@0.7.3':
     dependencies:
       '@atproto/lex-data': 0.1.12
@@ -2367,12 +2345,6 @@ snapshots:
       multiformats: 9.9.0
       tslib: 2.8.1
       uint8arrays: 3.0.0
-      unicode-segmenter: 0.14.5
-
-  '@atproto/lex-data@0.1.10':
-    dependencies:
-      multiformats: 13.4.2
-      tslib: 2.8.1
       unicode-segmenter: 0.14.5
 
   '@atproto/lex-data@0.1.12':
@@ -2631,17 +2603,23 @@ snapshots:
     dependencies:
       '@atproto/lex': 0.8.2
 
+  '@hypercerts-org/certified-group-service@0.3.1(@atproto/lex@0.8.2)':
+    dependencies:
+      '@atproto/lex': 0.8.2
+
   '@hypercerts-org/lexicon@2.1.0(@atproto/lex@0.8.2)':
     dependencies:
       '@atproto/lex': 0.8.2
       '@atproto/lexicon': 0.6.2
       multiformats: 13.4.2
 
-  '@hypercerts-org/sdk@file:vendor/hypercerts-org-sdk-0.0.0.tgz(@atproto/lex@0.8.2)(@hypercerts-org/lexicon@2.1.0(@atproto/lex@0.8.2))':
+  '@hypercerts-org/sdk@3.0.0-beta.0(@atproto/lex@0.8.2)(@hypercerts-org/lexicon@2.1.0(@atproto/lex@0.8.2))':
     dependencies:
       '@atproto-labs/did-resolver': 0.3.11
+      '@atproto/crypto': 0.5.7
       '@atproto/lex': 0.8.2
-      '@atproto/lex-cbor': 0.1.7
+      '@atproto/lex-cbor': 0.1.12
+      '@hypercerts-org/certified-group-service': 0.3.1(@atproto/lex@0.8.2)
       '@hypercerts-org/lexicon': 2.1.0(@atproto/lex@0.8.2)
 
   '@hypercerts-org/ui-react@0.3.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':

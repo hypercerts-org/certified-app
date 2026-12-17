@@ -126,7 +126,7 @@ describe("saveProfileField", () => {
     expect(res).toEqual({ ok: true, data: saved });
     expect(mocks.updateProfile).toHaveBeenCalledWith(
       { ctx: true },
-      { expectedCid: "bafyprev", pronouns: "she/her", website: "https://ada.example" },
+      { profile: { cid: "bafyprev" }, pronouns: "she/her", website: "https://ada.example" },
       undefined,
     );
     expect(mocks.updateTag.mock.calls.flat()).toEqual([`actor:${USER}`, "explore"]);
@@ -210,7 +210,7 @@ describe("saveProfileMedia", () => {
     });
     expect(mocks.updateProfile).toHaveBeenCalledWith(
       { ctx: true },
-      { avatar: expect.any(Blob), expectedCid: "bafyprev" },
+      { avatar: expect.any(Blob), profile: { cid: "bafyprev" } },
       { repo: GROUP },
     );
   });
@@ -232,7 +232,7 @@ describe("saveProfileMedia", () => {
     expect(res).toEqual({ ok: true, cid: "bafynologo", url: null });
     expect(mocks.updateOrganization).toHaveBeenCalledWith(
       { ctx: true },
-      { logo: null, expectedCid: "bafyprev" },
+      { logo: null, organization: { cid: "bafyprev" } },
       undefined,
     );
   });
@@ -298,10 +298,9 @@ describe("saveOrganizationField", () => {
     expect(res).toMatchObject({ ok: true, data: { cid: "bafyorg" } });
     expect(mocks.updateOrganization).toHaveBeenCalledWith(
       { ctx: true },
-      expect.objectContaining({
-        expectedCid: null,
+      {
         location: expect.objectContaining({ name: "Stockholm" }),
-      }),
+      },
       undefined,
     );
     expect(mocks.updateTag.mock.calls.flat()).toEqual([

@@ -7,12 +7,12 @@ import { Client, type l, XrpcResponseError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import {
   createSDKContext,
-  PartialWriteError,
   PermissionError,
   RecordAlreadyExistsError,
   RecordResolutionError,
   type SDKContext,
   ServiceAuthError,
+  SignatureError,
   type WriteOptions,
   WriteOutcomeUnknownError,
   WriteRejectedError,
@@ -41,9 +41,8 @@ export function writeTo(session: OAuthSession, actor: string): WriteOptions | un
 
 /**
  * Why an SDK write failed. "unknown": it was sent but no answer came back, or
- * only some of its records were written (organizations' writes go one record
- * at a time), or the PDS returned a mismatched URI/CID after applying it;
- * reading is the only way to tell. Every other reason means nothing was written.
+ * the PDS returned a mismatched URI/CID after applying it; reading is the only
+ * way to tell. Every other reason means nothing was written.
  */
 export type WriteFailure = "forbidden" | "invalid" | "unknown" | "unavailable";
 
@@ -74,12 +73,15 @@ export function editFailureReason(err: unknown, what: string): WriteFailure | "c
 export function writeFailure(err: unknown, what: string): WriteFailure {
   if (
     err instanceof WriteOutcomeUnknownError ||
-    err instanceof PartialWriteError ||
     err instanceof WriteResultMismatchError ||
     (err instanceof WriteRejectedError && err.cause instanceof WriteOutcomeUnknownError)
   ) {
     logError(`[write] ${what} outcome unknown`, err);
     return "unknown";
+  }
+  if (err instanceof SignatureError) {
+    logError(`[write] ${what} signing failed`, err);
+    return "unavailable";
   }
   if (err instanceof PermissionError) return "forbidden";
   if (err instanceof ServiceAuthError) {

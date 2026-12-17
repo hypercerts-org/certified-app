@@ -38,7 +38,7 @@
     "@hypercerts-org/api": "0.7.0",
     "@hypercerts-org/certified-group-service": "0.2.0",
     "@hypercerts-org/lexicon": "2.1.0",
-    "@hypercerts-org/sdk": "file:vendor/hypercerts-org-sdk-0.0.0.tgz",
+    "@hypercerts-org/sdk": "3.0.0-beta.0",
     "@hypercerts-org/ui-react": "0.3.5",
     "@resvg/resvg-wasm": "^2.6.2",
     "@tanstack/react-form": "1.33.6",
