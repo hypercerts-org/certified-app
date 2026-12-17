@@ -45,7 +45,7 @@
     "src/lib/hypercerts/badge-actions.ts": 450,
     "src/lib/hypercerts/group-actions.ts": 550,
     "src/lib/hypercerts/list-actions.ts": 950,
-    "src/lib/hypercerts/profile-actions.ts": 650,
+    "src/lib/hypercerts/profile-actions.ts": 600,
     "src/lib/hypercerts/project-actions.ts": 450,
     "src/lib/hypercerts/queries/badges.ts": 550,
     "src/lib/hypercerts/queries/network-graph.ts": 450,

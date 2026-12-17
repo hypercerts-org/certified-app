@@ -5,12 +5,13 @@
 // `app.certified.actor.organization` editing via `@hypercerts-org/sdk/actor`
 // and `@hypercerts-org/sdk/organization`.
 
-import type { l } from "@atproto/lex";
+import { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { type UpdateProfileInput, updateProfile } from "@hypercerts-org/sdk/actor";
 import { type UpdateOrganizationInput, updateOrganization } from "@hypercerts-org/sdk/organization";
 import { trackServerEvent } from "@/lib/analytics";
 import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
+import { did, parseInput, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { getIndexedOrganizationCid, getIndexedProfile } from "@/lib/hypercerts/queries";
@@ -36,7 +37,7 @@ import { sniffImage } from "@/lib/image-mime";
 import { type LocationChoice, locationProblem, locationRef } from "@/lib/location-choice";
 import { logError } from "@/lib/log";
 import { normalizeUrl } from "@/lib/safe-url";
-import { isAtUri, isDid, isEmail } from "@/lib/validate";
+import { isAtUri, isEmail } from "@/lib/validate";
 
 const MAX_SMALL_IMAGE = 5_000_000; // 5 MB (org.hypercerts.defs#smallImage)
 const MAX_LARGE_IMAGE = 10_000_000; // 10 MB (org.hypercerts.defs#largeImage)
@@ -46,6 +47,17 @@ const MAX_ORG_URL_INPUTS = 50;
 const MAX_ORG_URLS = 20;
 const MAX_PROFILE_SAVES_PER_MINUTE = 30;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A save: the repository, the CID it edits (null: no record yet) and the fields it changes. */
+const SAVE_INPUT = l.object({
+  repo: did,
+  expectedCid: l.nullable(text),
+  patch: l.custom(
+    (value): value is object => typeof value === "object" && value !== null,
+    "object",
+  ),
+});
+const MEDIA_INPUT = l.object({ repo: did, slot: l.enum(["avatar", "banner", "logo"]) });
 
 async function allowProfileSave(callerDid: string): Promise<boolean> {
   try {
@@ -156,16 +168,10 @@ export async function saveProfileField(input: {
   expectedCid: string | null;
   patch: ProfileTextPatch;
 }): Promise<ProfileActionResult<ProfileDetails>> {
-  const { repo, expectedCid, patch } = input ?? {};
-  if (
-    typeof repo !== "string" ||
-    !isDid(repo) ||
-    (expectedCid !== null && typeof expectedCid !== "string") ||
-    !patch ||
-    typeof patch !== "object"
-  ) {
-    return { ok: false, reason: "invalid", message: "Invalid profile update." };
-  }
+  const checked = parseInput(SAVE_INPUT, input);
+  if (!checked) return { ok: false, reason: "invalid", message: "Invalid profile update." };
+  const { repo, expectedCid } = checked;
+  const { patch } = input;
 
   let normalizedWebsite: string | undefined;
   if (patch.website !== undefined) {
@@ -197,10 +203,7 @@ export async function saveProfileField(input: {
   }
 
   try {
-    const access = await requireEditableRepo(
-      repo as l.DidString,
-      "Sign in again to edit this profile.",
-    );
+    const access = await requireEditableRepo(repo, "Sign in again to edit this profile.");
     if (!access.ok) return access;
 
     const sdkPatch: UpdateProfileInput =
@@ -246,26 +249,20 @@ export async function saveProfileMedia(
   | { ok: true; cid: string | null; url: string | null }
   | { ok: false; message: string; reason?: ProfileActionReason }
 > {
-  const repo = formData.get("repo");
-  const slot = formData.get("slot");
+  const checked = parseInput(MEDIA_INPUT, {
+    repo: formData.get("repo"),
+    slot: formData.get("slot"),
+  });
   const expectedCidRaw = formData.get("expectedCid");
   const remove = formData.get("remove") === "true";
   const file = formData.get("file");
 
-  if (
-    typeof repo !== "string" ||
-    !isDid(repo) ||
-    (slot !== "avatar" && slot !== "banner" && slot !== "logo")
-  ) {
-    return { ok: false, reason: "invalid", message: "Invalid image request." };
-  }
+  if (!checked) return { ok: false, reason: "invalid", message: "Invalid image request." };
+  const { repo, slot } = checked;
   const expectedCid = typeof expectedCidRaw === "string" && expectedCidRaw ? expectedCidRaw : null;
 
   try {
-    const access = await requireEditableRepo(
-      repo as l.DidString,
-      "Sign in again to update images.",
-    );
+    const access = await requireEditableRepo(repo, "Sign in again to update images.");
     if (!access.ok) return access;
     const { session, repository } = access;
 
@@ -364,16 +361,10 @@ export async function saveOrganizationField(input: {
   expectedCid: string | null;
   patch: OrganizationFieldPatch;
 }): Promise<ProfileActionResult<OrganizationDetails>> {
-  const { repo, expectedCid, patch } = input ?? {};
-  if (
-    typeof repo !== "string" ||
-    !isDid(repo) ||
-    (expectedCid !== null && typeof expectedCid !== "string") ||
-    !patch ||
-    typeof patch !== "object"
-  ) {
-    return { ok: false, reason: "invalid", message: "Invalid organization update." };
-  }
+  const checked = parseInput(SAVE_INPUT, input);
+  if (!checked) return { ok: false, reason: "invalid", message: "Invalid organization update." };
+  const { repo, expectedCid } = checked;
+  const { patch } = input;
 
   if (patch.publicEmail !== undefined) {
     if (typeof patch.publicEmail !== "string") {
@@ -494,10 +485,7 @@ export async function saveOrganizationField(input: {
   const savedLocationUris: string[] = [];
   let createdNewLocation = false;
   try {
-    const access = await requireEditableRepo(
-      repo as l.DidString,
-      "Sign in again to edit this profile.",
-    );
+    const access = await requireEditableRepo(repo, "Sign in again to edit this profile.");
     if (!access.ok) return access;
     const { session, repository } = access;
 
