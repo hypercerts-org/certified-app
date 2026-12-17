@@ -37,7 +37,31 @@ describe("writeFailure", () => {
       ),
     ).toBe("unknown");
     expect(writeFailure(new WriteResultMismatchError("op", [], []), "op")).toBe("unknown");
-    expect(logError).toHaveBeenCalledTimes(3);
+    // A CGS read-back finding the fixed key taken after a lost answer carries
+    // WriteOutcomeUnknownError as its cause — both as RecordAlreadyExistsError
+    // and when singleton upserts re-wrap it as WriteRejectedError (InvalidSwap).
+    const unknownExists = new RecordAlreadyExistsError(
+      "record already exists after unknown write outcome",
+      "at://did:plc:x/app.certified.actor.profile/self",
+      [],
+      undefined,
+      { cause: new WriteOutcomeUnknownError("op", []) },
+    );
+    expect(isConflict(unknownExists)).toBe(false);
+    expect(writeFailure(unknownExists, "op")).toBe("unknown");
+    expect(editFailureReason(unknownExists, "op")).toBe("unknown");
+
+    const unknownSingletonSwap = new WriteRejectedError(
+      "singleton create already exists after unknown write outcome",
+      [],
+      { status: 400, code: "InvalidSwap" },
+      { cause: new WriteOutcomeUnknownError("op", []) },
+    );
+    expect(isConflict(unknownSingletonSwap)).toBe(false);
+    expect(writeFailure(unknownSingletonSwap, "op")).toBe("unknown");
+    expect(editFailureReason(unknownSingletonSwap, "op")).toBe("unknown");
+
+    expect(logError).toHaveBeenCalledTimes(7);
   });
 
   it("maps WriteRejectedError statuses accurately (401/403 forbidden, RecordAlreadyExistsError invalid, 408/429/InvalidSwap unavailable, 4xx invalid)", () => {
