@@ -94,6 +94,18 @@ it("lists every indexable account and every record at the handle, test accounts 
   expect(revalidate()).toBe(3600);
 });
 
+it("keeps each group's handles a day or two, spread so groups filled together don't run out together", async () => {
+  stubNetwork();
+  await getSitemapRecords();
+  const day = 24 * 60 * 60;
+  const groups = cacheLife.mock.calls
+    .map(([life]) => (life as { revalidate?: number }).revalidate)
+    .filter((seconds): seconds is number => seconds !== undefined && seconds >= day);
+  expect(groups.length).toBeGreaterThan(1);
+  for (const seconds of groups) expect(seconds).toBeLessThan(2 * day);
+  expect(new Set(groups).size).toBeGreaterThan(1);
+});
+
 it("lists an account whose lookup couldn't tell at its DID, without holding the sitemap at a minute", async () => {
   stubNetwork();
   getSitemapHandle.mockResolvedValueOnce(undefined);

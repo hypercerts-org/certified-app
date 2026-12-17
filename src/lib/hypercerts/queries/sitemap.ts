@@ -11,12 +11,18 @@
 // cached, and the sitemap stops starting reads and lookups in time. Whatever
 // it couldn't reach is left out, or listed at its DID, and the sitemap is
 // made again within a minute, carrying on from the cached stretches, until it
-// is complete; then hourly. A stretch is kept for a week once the list goes
+// is complete; then hourly. (On Vercel the CDN keeps the build's revalidate,
+// a minute, as Next's sitemap route sends its own Cache-Control: there it is
+// made again at the first fetch after a minute, which takes seconds once
+// everything is cached.) A stretch is kept a week or two once the list goes
 // on past it (the API's cursors are keyset cursors, so it stays the same as
-// records are added), a list's last stretch for minutes; a group's handles
-// for a day.
+// records are added), a list's last stretch for minutes; a group's handles a
+// day or two.
 // Within a remake, Next treats a cached entry past its revalidate time as
 // missing, so these lifetimes, not the sitemap's, say how much a remake reads.
+// They are spread by the entry's key (spread), so entries filled in the same
+// few minutes don't all run out together and leave one remake to read
+// everything again.
 import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
@@ -49,6 +55,19 @@ const HANDLES_UNTIL_MS = 44_000;
 const GROUPS_AT_ONCE = 6;
 /** How long crawlers keep getting the last sitemap while the next can't be made. */
 const KEPT_SECONDS = 30 * 24 * 60 * 60;
+const DAY_SECONDS = 24 * 60 * 60;
+const WEEK_SECONDS = 7 * DAY_SECONDS;
+
+/**
+ * A cache lifetime of `seconds` to twice that, the same for the same key
+ * (FNV-1a hash): entries filled together run out at different times.
+ */
+function spread(key: string, seconds: number) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 0x01000193);
+  const revalidate = seconds + ((hash >>> 0) % seconds);
+  return { stale: 300, revalidate, expire: revalidate + WEEK_SECONDS };
+}
 
 type Kind = "profiles" | "organizations" | "projects" | "activities" | "badges";
 const KINDS: Kind[] = ["profiles", "organizations", "projects", "activities", "badges"];
@@ -168,7 +187,7 @@ async function stretch(
   // The list's last stretch grows as records are added; one it goes on past
   // changes only when a record is deleted (or comes in dated in the past).
   if (next === null) cacheLife("minutes");
-  else cacheLife("weeks");
+  else cacheLife(spread(`${kind} ${cursor}`, WEEK_SECONDS));
   return { rows, next };
 }
 
@@ -214,10 +233,10 @@ async function unlistedOrganizations(): Promise<Set<string>> {
  * The handles of a group of accounts, as one cache entry (a remake reads
  * about a thousand of them, not twenty thousand): those Bluesky's AppView has
  * verified, 25 accounts a request, then the rest looked up one by one
- * (lib/identity), null for an account without a valid handle. Kept a day;
- * when a lookup couldn't tell in time, the account is left out and the group
- * kept a minute, so the next remake asks again. Groups are by the DID's
- * first characters, so a new account changes only its own group.
+ * (lib/identity), null for an account without a valid handle. Kept a day or
+ * two (spread); when a lookup couldn't tell in time, the account is left out
+ * and the group kept a minute, so the next remake asks again. Groups are by
+ * the DID's first characters, so a new account changes only its own group.
  */
 async function groupHandles(dids: string[]): Promise<[string, string | null][]> {
   "use cache: remote";
@@ -232,7 +251,7 @@ async function groupHandles(dids: string[]): Promise<[string, string | null][]> 
   );
   for (const [did, handle] of looked) if (handle !== undefined) handles.set(did, handle);
   if (looked.some(([, handle]) => handle === undefined)) cacheLife("minutes");
-  else cacheLife("days");
+  else cacheLife(spread(dids.join(" "), DAY_SECONDS));
   return [...handles];
 }
 
