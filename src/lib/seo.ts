@@ -236,7 +236,7 @@ export function profileJsonLd(actor: ActorDetail): Record<string, unknown> {
 
   const entity: Record<string, unknown> = {
     "@type": actor.isOrganization ? "Organization" : "Person",
-    "@id": accountId(url),
+    "@id": accountId(actor.did),
     name,
     identifier: actor.did,
     url,
@@ -258,8 +258,12 @@ export function profileJsonLd(actor: ActorDetail): Record<string, unknown> {
   };
 }
 
-/** An account's `@id`: its profile's URL (at its handle) and `#account`, the same on every page. */
-const accountId = (profileUrl: string) => `${profileUrl}#account`;
+/**
+ * An account's `@id`, the same on every page that names it: its profile's
+ * address at its DID and `#account`. A handle can change; the DID doesn't.
+ * Its `url` is the profile's canonical address, at the handle.
+ */
+const accountId = (did: string) => `${absoluteUrl(`/${actorSegment(did)}`)}#account`;
 
 /** The account that published a record, as the record's author. */
 function accountEntity(account: {
@@ -271,7 +275,7 @@ function accountEntity(account: {
   const url = absoluteUrl(`/${actorSegment(account.handle ?? account.did)}`);
   return {
     "@type": account.isOrganization ? "Organization" : "Person",
-    "@id": accountId(url),
+    "@id": accountId(account.did),
     name: nameOf(account),
     identifier: account.did,
     url,

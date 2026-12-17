@@ -222,7 +222,8 @@ describe("structured data builders", () => {
 
     expect(projectNode.author).toEqual({
       "@type": "Person",
-      "@id": `${SITE_URL}/ana.example#account`,
+      // At the DID, which never changes; the url is at the handle.
+      "@id": `${SITE_URL}/did:plc:p1#account`,
       name: "Ana",
       identifier: "did:plc:p1",
       url: `${SITE_URL}/ana.example`,
@@ -272,7 +273,7 @@ describe("structured data builders", () => {
     expect(org.isPartOf).toMatchObject({ "@id": `${SITE_URL}/#website` });
     expect(org.mainEntity).toMatchObject({
       "@type": "Organization",
-      "@id": `${SITE_URL}/trees.example#account`,
+      "@id": `${SITE_URL}/did:plc:org1#account`,
       name: "Trees Org",
       legalName: "Trees Foundation",
       alternateName: "@trees.example",
