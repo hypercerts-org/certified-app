@@ -6,8 +6,8 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { lineAt, ROOT, sourceFiles } from "./source";
+import { describe, it } from "vitest";
+import { expectNone, lineAt, ROOT, sourceFiles } from "./source";
 
 const DOC = "docs/ecosystem-friction.md";
 const TAG = /upstream: ([a-z0-9-]+)/g;
@@ -42,6 +42,6 @@ describe("upstream tags", () => {
             `${DOC} lists \`upstream: ${key}\`, but no code is tagged with it. If the workaround is gone, move the entry to "Resolved" and drop its tag; otherwise tag the code (\`// upstream: ${key}\`).`,
         ),
     ];
-    expect(problems).toEqual([]);
+    expectNone("Upstream tags", problems);
   });
 });

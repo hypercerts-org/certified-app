@@ -7,8 +7,8 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runJscpd } from "jscpd";
-import { describe, expect, it } from "vitest";
-import { RAISE_HINT, ROOT, readBaseline, UPDATING, writeBaseline } from "./source";
+import { describe, it } from "vitest";
+import { expectNone, RAISE_HINT, ROOT, readBaseline, UPDATING, writeBaseline } from "./source";
 
 type Clone = {
   firstFile: { name: string; start: number; end: number };
@@ -91,6 +91,6 @@ describe("duplicates", () => {
         );
       }
     }
-    expect(problems).toEqual([]);
+    expectNone("Copied code", problems);
   });
 });

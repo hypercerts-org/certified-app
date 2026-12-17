@@ -8,8 +8,9 @@
 // Existing copies are listed in shared-helpers.json; a new one fails, and a
 // listed one that is gone must be removed. See guardrails/README.md.
 
-import { describe, expect, it } from "vitest";
+import { describe, it } from "vitest";
 import {
+  expectNone,
   lineAt,
   RAISE_HINT,
   readBaseline,
@@ -163,7 +164,9 @@ describe("shared helpers", () => {
       if (added.length === 0) continue;
       const existing = files.filter((file) => !added.includes(file));
       problems.push(
-        `\`${name}\` is defined in ${added.join(", ")}, and also in ${existing.join(", ") || "another new file"}. ` +
+        (existing.length > 0
+          ? `\`${name}\` is defined in ${added.join(", ")}, and also in ${existing.join(", ")}. `
+          : `\`${name}\` is defined in ${files.length} files: ${files.join(", ")}. `) +
           "Import the existing one, or move it to a shared module in src/lib and use it from both. " +
           "If the two do different things, give them different names. " +
           RAISE_HINT,
@@ -177,7 +180,7 @@ describe("shared helpers", () => {
         );
       }
     }
-    expect(problems).toEqual([]);
+    expectNone("Copies of a function", problems);
   });
 
   it.skipIf(UPDATING)("keeps each kind of code in its home module", () => {
@@ -209,6 +212,6 @@ describe("shared helpers", () => {
         }
       }
     }
-    expect(problems).toEqual([]);
+    expectNone("Code outside its home module", problems);
   });
 });

@@ -5,8 +5,8 @@
 
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { RAISE_HINT, ROOT, readBaseline, UPDATING, writeBaseline } from "./source";
+import { describe, it } from "vitest";
+import { expectNone, RAISE_HINT, ROOT, readBaseline, UPDATING, writeBaseline } from "./source";
 
 const BASELINE_FILE = "unused.json";
 
@@ -72,7 +72,7 @@ describe("unused code", () => {
             `No longer unused: ${finding}. Lock the improvement in: run \`pnpm guardrails:update\`.`,
         ),
       ];
-      expect(problems).toEqual([]);
+      expectNone("Unused code", problems);
     },
     60_000,
   );

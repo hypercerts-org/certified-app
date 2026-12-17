@@ -28,7 +28,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "guardrails": "vitest run guardrails",
-    "guardrails:update": "GUARDRAILS_UPDATE=1 vitest run guardrails"
+    "guardrails:update": "GUARDRAILS_UPDATE=1 vitest run guardrails",
+    "guardrails:all": "GUARDRAILS_ALL=1 vitest run guardrails --silent=false"
   },
   "dependencies": {
     "@atproto-labs/fetch-node": "0.6.0",

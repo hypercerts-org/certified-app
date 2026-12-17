@@ -13,8 +13,9 @@
 // unrelated code can't count as authenticating. What doesn't comply today is
 // in server-actions.json.
 
-import { describe, expect, it } from "vitest";
+import { describe, it } from "vitest";
 import {
+  expectNone,
   type Node,
   RAISE_HINT,
   readBaseline,
@@ -220,6 +221,6 @@ describe("server actions", () => {
         );
       }
     }
-    expect(problems).toEqual([]);
+    expectNone("Server Actions", problems);
   });
 });

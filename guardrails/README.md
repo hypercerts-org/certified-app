@@ -2,7 +2,7 @@
 
 certified.app should be mostly React components, data calls and small glue, showing what the Hypercerts stack can do. The code it shouldn't have is listed in [`docs/ecosystem-friction.md`](../docs/ecosystem-friction.md): second copies of helpers, loops that redo what the API or the SDK does, forms that validate in their own way. These tests stop new code like that, whoever or whatever writes it, and tell the author what to use instead.
 
-They run in `pnpm test`, so CI runs them on every pull request. `pnpm guardrails` runs only them, in a few seconds.
+They run in `pnpm test`, so CI runs them on every pull request. `pnpm guardrails` runs only them, in a few seconds. `pnpm guardrails:all` ignores the baselines and lists every problem in the code today, with what to use instead: the to-do list for `docs/ecosystem-friction.md`.
 
 ## The checks
 

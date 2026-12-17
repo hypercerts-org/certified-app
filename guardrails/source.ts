@@ -4,11 +4,18 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Program, parseSync } from "oxc-parser";
+import { expect } from "vitest";
 
 export const ROOT = join(import.meta.dirname, "..");
 
 /** When set, the tests write their baselines from the current code instead of checking it. */
 export const UPDATING = process.env.GUARDRAILS_UPDATE === "1";
+
+/**
+ * When set (`pnpm guardrails:all`), the baselines are ignored: every check
+ * lists everything it finds in the code today, and nothing fails.
+ */
+const LISTING_ALL = process.env.GUARDRAILS_ALL === "1";
 
 /** A node of the ESTree-shaped syntax tree oxc-parser returns. */
 export type Node = { type: string; start: number; end: number; [key: string]: unknown };
@@ -92,6 +99,7 @@ export function lineAt(code: string, offset: number): number {
 
 /** Reads a baseline JSON file next to the tests. */
 export function readBaseline<T>(name: string, empty: T): T {
+  if (LISTING_ALL) return empty;
   try {
     return JSON.parse(readFileSync(join(import.meta.dirname, name), "utf8")) as T;
   } catch {
@@ -115,6 +123,19 @@ function sortKeys(value: unknown): unknown {
 }
 
 /** How every failure ends: how to accept a deliberate change. */
-export const RAISE_HINT =
-  "If this is deliberate, run `pnpm guardrails:update` and explain why in the pull request: " +
-  "the baseline files are code-owned, so raising one asks for a review.";
+export const RAISE_HINT = LISTING_ALL
+  ? ""
+  : "If this is deliberate, run `pnpm guardrails:update` and explain why in the pull request: " +
+    "the baseline files are code-owned, so raising one asks for a review.";
+
+/** Fails with `problems`, or with `pnpm guardrails:all`, lists them under `check`. */
+export function expectNone(check: string, problems: string[]): void {
+  if (!LISTING_ALL) {
+    expect(problems).toEqual([]);
+    return;
+  }
+  if (problems.length === 0) return;
+  console.log(
+    `\n${check}: ${problems.length}\n${problems.map((problem) => `  - ${problem.trim()}`).join("\n")}\n`,
+  );
+}

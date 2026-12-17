@@ -3,8 +3,9 @@
 // entry in ratchet.json, and when it drops below, the entry must come down
 // too, so an improvement can't be undone unnoticed. See guardrails/README.md.
 
-import { describe, expect, it } from "vitest";
+import { describe, it } from "vitest";
 import {
+  expectNone,
   type Node,
   RAISE_HINT,
   readBaseline,
@@ -261,7 +262,7 @@ describe("ratchet", () => {
           }
         }
       }
-      expect(problems).toEqual([]);
+      expectNone("Ratchet", problems);
     },
   );
 });
