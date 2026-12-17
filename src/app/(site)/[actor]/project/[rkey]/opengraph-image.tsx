@@ -1,5 +1,7 @@
 import { cacheLife } from "next/cache";
-import { isPlusCode, nameOf } from "@/lib/format";
+import { Projects } from "@/components/icons";
+import { resizedImageUrl } from "@/lib/blob-image";
+import { isCoordinates, isPlusCode, nameOf } from "@/lib/format";
 import { missingData } from "@/lib/hypercerts/queries/client";
 import { fetchOgImageDataUrl } from "@/lib/og/assets";
 import { renderEntityCard } from "@/lib/og/card";
@@ -20,33 +22,35 @@ async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> 
   }
   const { project } = found;
 
-  const [coverDataUrl, authorAvatarDataUrl, author] = await Promise.all([
-    fetchOgImageDataUrl(project.bannerUrl ?? project.imageUrl),
-    fetchOgImageDataUrl(project.author.avatarUrl),
+  const [author, bannerDataUrl, avatarDataUrl, authorAvatarDataUrl] = await Promise.all([
+    // The record comes without its author's handle, which names an author who has no name.
     withAuthorHandle(project.author),
+    // The banner size crops to 3:1; the card size keeps the picture whole.
+    fetchOgImageDataUrl(resizedImageUrl(project.bannerUrl, "card")),
+    fetchOgImageDataUrl(project.avatarUrl),
+    fetchOgImageDataUrl(project.author.avatarUrl),
   ]);
 
-  const locationLabel = project.location && !isPlusCode(project.location) ? project.location : null;
-  const metaParts = [
-    locationLabel,
-    project.activityCount > 0
-      ? `${project.activityCount} ${project.activityCount === 1 ? "activity" : "activities"}`
-      : null,
-  ].filter((part): part is string => Boolean(part));
+  const locationLabel =
+    project.location && !isPlusCode(project.location) && !isCoordinates(project.location)
+      ? project.location
+      : null;
 
   cacheLife("public");
   return pngBytes(
     renderEntityCard({
       kind: "PROJECT",
       accent: "pine",
-      eyebrowMeta: metaParts.join(" · ") || null,
       title: project.title,
-      description: project.summary,
-      coverDataUrl,
+      subtitle: locationLabel,
+      bannerDataUrl,
+      avatarDataUrl,
+      avatarShape: avatarDataUrl ? "square" : undefined,
+      kindIcon: Projects,
       footerActor: {
-        prefix: "By",
         name: nameOf(author),
         avatarDataUrl: authorAvatarDataUrl,
+        isOrganization: project.author.isOrganization,
       },
     }),
   );
