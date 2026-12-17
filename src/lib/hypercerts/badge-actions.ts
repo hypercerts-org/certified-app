@@ -137,6 +137,8 @@ export async function respondToBadge(
   }
 }
 
+const MAX_ALLOWED_ISSUERS = 100;
+
 /** Creates a new `app.certified.badge.definition` in `repo`. */
 export async function createBadge(repo: string, formData: FormData): Promise<CreateBadgeResult> {
   if (!parseInput(did, repo) || !(formData instanceof FormData)) {
@@ -170,7 +172,7 @@ export async function createBadge(repo: string, formData: FormData): Promise<Cre
     }
     try {
       const parsed = parseInput(
-        l.array(text, { minLength: 1, maxLength: 100 }),
+        l.array(text, { minLength: 1, maxLength: MAX_ALLOWED_ISSUERS }),
         JSON.parse(rawList),
       );
       if (!parsed) {

@@ -43,7 +43,7 @@ import { fitsList, isListType, itemUrisOf, type ListKind } from "@/lib/lists";
 import { logError } from "@/lib/log";
 import { checkProjectField } from "@/lib/project-rules";
 import { workspaceHref } from "@/lib/routes";
-import { isDid, isRkey } from "@/lib/validate";
+import { isAtUri, isDid, isRkey } from "@/lib/validate";
 
 const COLLECTION = org.hypercerts.collection.$type;
 const AWARD_COLLECTION = app.certified.badge.award.$type;
@@ -98,9 +98,6 @@ export type ToggleListItemResult =
 export type CreateListWithItemResult =
   | { ok: true; list: ListMembershipRow; indexed: boolean }
   | ListActionFailed;
-
-/** What names a list's item: an account's DID, or a record's AT-URI. */
-const targetOf = (kind: unknown) => (kind === "Accounts" ? did : atUri);
 
 function listUri(repo: string, rkey: string) {
   return `at://${repo}/${COLLECTION}/${rkey}`;
@@ -407,6 +404,8 @@ async function createEndorsements(
   return { uris: createdUris, partial: partialError !== null };
 }
 
+const MAX_ADD_LIST_ITEMS = 100;
+
 /** Adds one or many pasted items (handles, DIDs, Certified URLs, or AT-URIs) to a list. */
 export async function addListItems(
   repo: string,
@@ -415,7 +414,7 @@ export async function addListItems(
 ): Promise<AddListItemsResult> {
   if (
     !parseInput(recordKey, rkey) ||
-    !parseInput(l.array(text, { minLength: 1, maxLength: 100 }), rawLines)
+    !parseInput(l.array(text, { minLength: 1, maxLength: MAX_ADD_LIST_ITEMS }), rawLines)
   ) {
     return fail("invalid", "add items");
   }
@@ -530,6 +529,8 @@ export async function addListItems(
   });
 }
 
+const MAX_REMOVE_LIST_ITEMS = 500;
+
 /** Removes selected item URIs from a list. */
 export async function removeListItems(
   repo: string,
@@ -538,7 +539,7 @@ export async function removeListItems(
 ): Promise<RemoveListItemsResult> {
   if (
     !parseInput(recordKey, rkey) ||
-    !parseInput(l.array(atUri, { minLength: 1, maxLength: 500 }), uris)
+    !parseInput(l.array(atUri, { minLength: 1, maxLength: MAX_REMOVE_LIST_ITEMS }), uris)
   ) {
     return fail("invalid", "remove items");
   }
@@ -763,7 +764,8 @@ export async function getListsForItem(
   target: string,
 ): Promise<ListsForItemResult> {
   const collectionType = COLLECTION_TYPES[kind];
-  if (!collectionType || !parseInput(targetOf(kind), target)) return fail("invalid", "load lists");
+  const validTarget = kind === "Accounts" ? isDid(target) : isAtUri(target);
+  if (!collectionType || !validTarget) return fail("invalid", "load lists");
 
   return withListAccess(repo, "load lists", "load lists for item", async (_session, repoDid) => {
     const lists = await getIndexedListsByType(repoDid, collectionType);
@@ -786,10 +788,13 @@ export async function setListMembership(
   rkey: string,
   input: { kind: ListKind["label"]; target: string; include: boolean },
 ): Promise<ToggleListItemResult> {
+  const validTarget =
+    input?.kind === "Accounts" ? isDid(input.target) : isAtUri(input?.target ?? "");
   if (
     !parseInput(recordKey, rkey) ||
     !COLLECTION_TYPES[input?.kind] ||
-    !parseInput(l.object({ target: targetOf(input.kind), include: l.boolean() }), input)
+    !validTarget ||
+    typeof input.include !== "boolean"
   ) {
     return fail("invalid", "update the list");
   }
@@ -871,9 +876,9 @@ export async function createListWithItem(
   input: { kind: ListKind["label"]; title: string; target: string },
 ): Promise<CreateListWithItemResult> {
   const collectionType = COLLECTION_TYPES[input?.kind];
-  if (!collectionType || !parseInput(targetOf(input.kind), input.target)) {
-    return fail("invalid", "create the list");
-  }
+  const validTarget =
+    input?.kind === "Accounts" ? isDid(input.target) : isAtUri(input?.target ?? "");
+  if (!collectionType || !validTarget) return fail("invalid", "create the list");
   const meta = validateListMeta(input, "create the list");
   if (!meta.ok) return meta;
 
