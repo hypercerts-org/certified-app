@@ -36,6 +36,18 @@ const MAX_PAGES_BY_KIND: Record<GraphBadgeKind, number> = {
   recognition: 50,
   participation: 30,
 };
+/**
+ * Raw page scan ceiling per kind when skipping flooded issuers during paging
+ * (F32): allows scanning past burst pages from a single spammer while keeping
+ * retained awards capped at `MAX_PAGES_BY_KIND[kind] * 100`.
+ */
+const MAX_SCAN_PAGES_BY_KIND: Record<GraphBadgeKind, number> = {
+  endorsement: 250,
+  award: 150,
+  recognition: 150,
+  participation: 90,
+};
+const MAX_PRIORITY_PAGES_PER_BATCH = 20;
 
 /** Resolve verified `@handle`s via DID docs for top hubs within a bounded time budget. */
 const HANDLE_RESOLVE_CAP = 150;
@@ -92,23 +104,85 @@ async function resolveHandlesBounded(
   return out;
 }
 
-async function fetchKindAwards(kind: GraphBadgeKind) {
-  return readPages(
-    async (cursor) => {
-      const out = await api.call(
-        app.certified.badge.listBadgeAwards,
-        {
-          badgeTypes: [kind],
-          responses: ["accepted", "unanswered"],
-          limit: 100,
-          cursor,
+async function fetchPriorityAwards(kind: GraphBadgeKind, authors: readonly Did[]) {
+  if (authors.length === 0) return [];
+  const batches = chunks([...new Set(authors)], 100);
+  const pages = await Promise.all(
+    batches.map(async (batch) => {
+      const retainedByIssuer = new Map<string, number>();
+      const out = await readPages(
+        async (cursor) => {
+          const page = await api.call(
+            app.certified.badge.listBadgeAwards,
+            {
+              badgeTypes: [kind],
+              authors: batch,
+              responses: ["accepted", "unanswered"],
+              limit: 100,
+              cursor,
+            },
+            read(),
+          );
+          const kept = [];
+          for (const award of page.badgeAwards) {
+            if (award.responseStatus === "rejected") continue;
+            const issuer = award.author?.did;
+            if (typeof issuer !== "string") continue;
+            const seen = retainedByIssuer.get(issuer) ?? 0;
+            if (seen >= MAX_AWARDS_PER_ISSUER) continue;
+            retainedByIssuer.set(issuer, seen + 1);
+            kept.push(award);
+          }
+          return { items: kept, cursor: page.cursor };
         },
-        read(),
+        { pages: MAX_PRIORITY_PAGES_PER_BATCH },
       );
-      return { items: out.badgeAwards, cursor: out.cursor };
-    },
-    { pages: MAX_PAGES_BY_KIND[kind] },
+      return out.items;
+    }),
   );
+  return pages.flat();
+}
+
+async function fetchKindAwards(kind: GraphBadgeKind, priorityAuthors: readonly Did[] = []) {
+  const retainedByIssuer = new Map<string, number>();
+  const [priorityItems, scan] = await Promise.all([
+    fetchPriorityAwards(kind, priorityAuthors),
+    readPages(
+      async (cursor) => {
+        const out = await api.call(
+          app.certified.badge.listBadgeAwards,
+          {
+            badgeTypes: [kind],
+            responses: ["accepted", "unanswered"],
+            limit: 100,
+            cursor,
+          },
+          read(),
+        );
+        // Apply per-issuer cap while paging (F32) so one flooding issuer cannot
+        // exhaust the retained item budget and displace older legitimate awards.
+        const kept = [];
+        for (const award of out.badgeAwards) {
+          if (award.responseStatus === "rejected") continue;
+          const issuer = award.author?.did;
+          if (typeof issuer !== "string") continue;
+          const seen = retainedByIssuer.get(issuer) ?? 0;
+          if (seen >= MAX_AWARDS_PER_ISSUER) continue;
+          retainedByIssuer.set(issuer, seen + 1);
+          kept.push(award);
+        }
+        return { items: kept, cursor: out.cursor };
+      },
+      {
+        pages: MAX_SCAN_PAGES_BY_KIND[kind],
+        items: MAX_PAGES_BY_KIND[kind] * 100,
+      },
+    ),
+  ]);
+  return {
+    items: [...priorityItems, ...scan.items],
+    more: scan.more,
+  };
 }
 
 async function assembleKinds(
@@ -123,7 +197,7 @@ async function assembleKinds(
   const kindResults = await Promise.all(
     kinds.map(async (kind) => ({
       kind,
-      page: await fetchKindAwards(kind),
+      page: await fetchKindAwards(kind, extraDids),
     })),
   );
 

@@ -127,10 +127,10 @@ export function chunks<T>(items: T[], size = 100): T[][] {
   return out;
 }
 
-const MAX_WITH_HANDLES = 100;
+export const MAX_WITH_HANDLES = 100;
 const HANDLE_CONCURRENCY = 20;
 const HANDLE_BUDGET_MS = 2_500;
-const MAX_BATCH_URIS = 500;
+export const MAX_BATCH_URIS = 500;
 const BATCH_CONCURRENCY = 5;
 
 /** Runs async `work` over `items` with at most `concurrency` in-flight at once. */

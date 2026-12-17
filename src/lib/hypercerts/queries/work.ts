@@ -40,6 +40,7 @@ import {
   fetchActivitiesByUris,
   fetchCollectionsByUris,
   LIST_TYPES,
+  MAX_BATCH_URIS,
   missingData,
   placeOf,
   publicData,
@@ -368,16 +369,18 @@ export async function getWork(did: string): Promise<Work> {
   ]);
 
   const own = new Set(activities.items.map((activity) => activity.uri));
-  const foreign = [...new Set(projects.items.flatMap((project) => project.activityUris))]
-    .filter((uri) => !own.has(uri) && didOf(uri) !== did)
-    .slice(0, MAX_WORK);
+  const allForeign = [...new Set(projects.items.flatMap((project) => project.activityUris))].filter(
+    (uri) => !own.has(uri) && didOf(uri) !== did,
+  );
+  const foreignCap = Math.min(MAX_WORK, MAX_BATCH_URIS);
+  const foreign = allForeign.slice(0, foreignCap);
   const others = (await fetchActivitiesByUris(foreign)).map(toActivityCard);
 
   return {
     projects: projects.items,
     activities: activities.items,
     others: await withHandlesIn(others, "author"),
-    truncated: activities.more || projects.more,
+    truncated: activities.more || projects.more || allForeign.length > foreignCap,
   };
 }
 
@@ -515,7 +518,10 @@ async function getFundedProjects(
   for (const p of fundedDirect) fundedMap.set(p.uri, p);
   for (const p of fundedViaActivities) fundedMap.set(p.uri, p);
 
-  return { projects: [...fundedMap.values()], truncated: receiptsPage.more };
+  return {
+    projects: [...fundedMap.values()],
+    truncated: receiptsPage.more || fundedProjectUris.length > MAX_BATCH_URIS,
+  };
 }
 
 /**
@@ -576,15 +582,15 @@ export async function getWorkspaceProjects(
       if (!activityByUri.has(a.uri)) activityByUri.set(a.uri, a);
     }
   }
-  const missingActivityUris = [
+  const allMissingActivityUris = [
     ...new Set(
       [...projectByUri.values()]
         .flatMap((p) => p.activityUris)
         .filter((uri) => !activityByUri.has(uri)),
     ),
-  ]
-    .sort()
-    .slice(0, MAX_WORK);
+  ].sort();
+  const missingCap = Math.min(MAX_WORK, MAX_BATCH_URIS);
+  const missingActivityUris = allMissingActivityUris.slice(0, missingCap);
   // Resolve any uncached project activities and project owner display names in parallel.
   const authorDids = [
     ...new Set([...allDids, ...[...projectByUri.values()].map((p) => p.authorDid)]),
@@ -649,7 +655,10 @@ export async function getWorkspaceProjects(
   return {
     entries,
     hasGroups,
-    truncated: works.some((w) => w.truncated) || fundedList.some((f) => f.truncated),
+    truncated:
+      works.some((w) => w.truncated) ||
+      fundedList.some((f) => f.truncated) ||
+      allMissingActivityUris.length > missingCap,
   };
 }
 
