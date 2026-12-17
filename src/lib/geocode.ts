@@ -195,7 +195,7 @@ async function ask<T>(url: URL, bucket: GeocodeBucket): Promise<T> {
   return (await response.json()) as T;
 }
 
-async function search(query: string): Promise<PlaceHit[]> {
+async function search(query: string, bucket: GeocodeBucket): Promise<PlaceHit[]> {
   "use cache: remote";
   cacheLife("days");
   const url = new URL(`${NOMINATIM}/search`);
@@ -205,7 +205,7 @@ async function search(query: string): Promise<PlaceHit[]> {
     limit: "6",
     "accept-language": "en",
   }).toString();
-  const hits = await ask<{ display_name?: string; lat?: string; lon?: string }[]>(url, "picker");
+  const hits = await ask<{ display_name?: string; lat?: string; lon?: string }[]>(url, bucket);
   return hits.flatMap((hit) => {
     const lat = Number(hit.lat);
     const lng = Number(hit.lon);
@@ -215,11 +215,21 @@ async function search(query: string): Promise<PlaceHit[]> {
   });
 }
 
-/** Places whose name matches `query`, best first; none when Nominatim can't answer now. */
-export async function searchPlaces(query: string): Promise<PlaceHit[]> {
+/**
+ * Places whose name matches `query`, best first; none when Nominatim can't
+ * answer now. Defaults to the `"render"` budget so page-render callers
+ * (`placeOf`) never consume the signed-in location picker's reserved quota;
+ * `/api/places` opts into `{ bucket: "picker" }`.
+ */
+export async function searchPlaces(
+  query: string,
+  options?: { bucket?: GeocodeBucket },
+): Promise<PlaceHit[]> {
   const q = query.trim().replace(/\s+/g, " ").toLowerCase();
   if (q.length < 3) return [];
-  return search(q).catch(softFail([], "[geocode] search failed", { query: q }));
+  return search(q, options?.bucket ?? "render").catch(
+    softFail([], "[geocode] search failed", { query: q }),
+  );
 }
 
 /** What is at a dropped pin, for its name ("Kitale, Trans-Nzoia, Kenya"); null when unknown. */

@@ -110,14 +110,21 @@ class LinkHeap {
  * features of every facet covering it, computed in O(M log M) via a sweep
  * over sorted start/end events with each link validated at most once.
  */
-export function spansOf(plaintext: string, facets: unknown): Span[] {
+export function spansOf(
+  plaintext: string,
+  facets: unknown,
+  options?: { unbounded?: boolean },
+): Span[] {
+  const unbounded = options?.unbounded === true;
   const boundedText =
-    plaintext.length > MAX_PLAINTEXT_CHARS ? plaintext.slice(0, MAX_PLAINTEXT_CHARS) : plaintext;
+    !unbounded && plaintext.length > MAX_PLAINTEXT_CHARS
+      ? plaintext.slice(0, MAX_PLAINTEXT_CHARS)
+      : plaintext;
   const bytes = encoder.encode(boundedText);
   if (bytes.length === 0) return [];
 
   const rawFacets = Array.isArray(facets) ? facets : [];
-  const facetCount = Math.min(rawFacets.length, MAX_FACETS);
+  const facetCount = unbounded ? rawFacets.length : Math.min(rawFacets.length, MAX_FACETS);
   const marks: ParsedMark[] = [];
 
   for (let i = 0; i < facetCount; i++) {
@@ -138,7 +145,9 @@ export function spansOf(plaintext: string, facets: unknown): Span[] {
     if (end <= start) continue;
 
     const rawFeatures = Array.isArray(facet?.features) ? facet.features : [];
-    const featureCount = Math.min(rawFeatures.length, MAX_FEATURES_PER_FACET);
+    const featureCount = unbounded
+      ? rawFeatures.length
+      : Math.min(rawFeatures.length, MAX_FEATURES_PER_FACET);
     let bold = false;
     let italic = false;
     let underline = false;
@@ -152,7 +161,7 @@ export function spansOf(plaintext: string, facets: unknown): Span[] {
       else if (type === "pub.leaflet.richtext.facet#underline") underline = true;
       else if (type === "pub.leaflet.richtext.facet#link") {
         const uri = asText(feature?.uri);
-        if (uri && uri.length <= MAX_URI_LENGTH) {
+        if (uri && (unbounded || uri.length <= MAX_URI_LENGTH)) {
           const valid = safeUrl(uri);
           if (valid) href = valid;
         }

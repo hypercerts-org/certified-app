@@ -81,14 +81,20 @@ describe("geocode rate limiting and bounded queue", () => {
     );
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
-    // Render-triggered place lookup is rejected when its 30/min bucket is full.
+    // Render-triggered lookups (both getPlaceLabel and default searchPlaces
+    // used by placeOf) charge `geocode:render` and never touch `geocode:picker`.
     await expect(getPlaceLabel({ lat: -1.29, lng: 36.82 })).resolves.toBeNull();
+    const renderSearch = searchPlaces("Nairobi");
+    await vi.advanceTimersByTimeAsync(1_500);
+    await expect(renderSearch).resolves.toEqual([]);
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(mocks.countInWindow).not.toHaveBeenCalledWith("geocode:picker", 60);
 
     // Signed-in picker search still succeeds using its reserved 20/min bucket.
-    const pickerPromise = searchPlaces("Nairobi");
+    const pickerPromise = searchPlaces("Nairobi", { bucket: "picker" });
     await vi.advanceTimersByTimeAsync(1_500);
     await expect(pickerPromise).resolves.toHaveLength(1);
+    expect(mocks.countInWindow).toHaveBeenCalledWith("geocode:picker", 60);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -97,7 +103,7 @@ describe("geocode rate limiting and bounded queue", () => {
     const fetchMock = vi.fn();
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
-    await expect(searchPlaces("Nairobi")).resolves.toEqual([]);
+    await expect(searchPlaces("Nairobi", { bucket: "picker" })).resolves.toEqual([]);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

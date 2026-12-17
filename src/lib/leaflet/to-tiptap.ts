@@ -37,8 +37,6 @@ interface TipTapDoc {
 }
 
 const MAX_LIST_DEPTH = 8;
-const MAX_BLOCKS = 500;
-const MAX_LIST_ITEMS = 500;
 
 /** Hydrate a TipTap JSON document from a Leaflet `linearDocument`. */
 export function linearDocumentToTipTap(doc: LinearDocument | null): TipTapDoc {
@@ -47,9 +45,7 @@ export function linearDocumentToTipTap(doc: LinearDocument | null): TipTapDoc {
   }
 
   const content: TipTapNode[] = [];
-  const limit = Math.min(doc.blocks.length, MAX_BLOCKS);
-  for (let i = 0; i < limit; i++) {
-    const entry = doc.blocks[i];
+  for (const entry of doc.blocks) {
     if (!entry || typeof entry !== "object") continue;
     const node = blockToNode(entry.block);
     if (node) content.push(node);
@@ -84,7 +80,7 @@ function blockToNode(block: LinearBlock | undefined): TipTapNode | null {
     const ul = block as UnorderedListBlock;
     return {
       type: "bulletList",
-      content: listItemsToNodes(ul.children, "bullet", 0, { count: 0 }),
+      content: listItemsToNodes(ul.children, "bullet", 0),
     };
   }
   if (type === BLOCK_OL) {
@@ -95,7 +91,7 @@ function blockToNode(block: LinearBlock | undefined): TipTapNode | null {
         typeof ol.startIndex === "number" && ol.startIndex !== 1
           ? { start: Math.floor(ol.startIndex) }
           : undefined,
-      content: listItemsToNodes(ol.children, "ordered", 0, { count: 0 }),
+      content: listItemsToNodes(ol.children, "ordered", 0),
     };
   }
   if (type === BLOCK_IMAGE) {
@@ -134,21 +130,18 @@ function listItemsToNodes(
   items: LeafletListItem[] | undefined,
   listKind: "bullet" | "ordered",
   depth: number,
-  budget: { count: number },
 ): TipTapNode[] {
-  if (!Array.isArray(items) || depth >= MAX_LIST_DEPTH || budget.count >= MAX_LIST_ITEMS) return [];
+  if (!Array.isArray(items) || depth >= MAX_LIST_DEPTH) return [];
   const out: TipTapNode[] = [];
   for (const item of items) {
-    if (budget.count >= MAX_LIST_ITEMS) break;
     if (!item || typeof item !== "object") continue;
-    budget.count++;
     const paragraph: TipTapNode = {
       type: "paragraph",
       content: textWithFacetsToInline(item.content?.plaintext ?? "", item.content?.facets),
     };
     const itemContent: TipTapNode[] = [paragraph];
     if (Array.isArray(item.children) && item.children.length > 0) {
-      const nested = listItemsToNodes(item.children, listKind, depth + 1, budget);
+      const nested = listItemsToNodes(item.children, listKind, depth + 1);
       if (nested.length > 0) {
         itemContent.push({
           type: listKind === "ordered" ? "orderedList" : "bulletList",
@@ -160,12 +153,7 @@ function listItemsToNodes(
       Array.isArray(item.orderedListChildren.children) &&
       item.orderedListChildren.children.length > 0
     ) {
-      const nested = listItemsToNodes(
-        item.orderedListChildren.children,
-        "ordered",
-        depth + 1,
-        budget,
-      );
+      const nested = listItemsToNodes(item.orderedListChildren.children, "ordered", depth + 1);
       if (nested.length > 0) {
         itemContent.push({
           type: "orderedList",
@@ -177,12 +165,7 @@ function listItemsToNodes(
       Array.isArray(item.unorderedListChildren.children) &&
       item.unorderedListChildren.children.length > 0
     ) {
-      const nested = listItemsToNodes(
-        item.unorderedListChildren.children,
-        "bullet",
-        depth + 1,
-        budget,
-      );
+      const nested = listItemsToNodes(item.unorderedListChildren.children, "bullet", depth + 1);
       if (nested.length > 0) {
         itemContent.push({
           type: "bulletList",
@@ -200,7 +183,8 @@ function textWithFacetsToInline(text: string, facets: Facet[] | undefined): TipT
   if (!Array.isArray(facets) || facets.length === 0) return splitOnNewlines(text);
 
   const nodes: TipTapNode[] = [];
-  for (const span of spansOf(text, facets)) {
+  // Keep linear O(M log M) sweep without truncating user-authored content on edit/save.
+  for (const span of spansOf(text, facets, { unbounded: true })) {
     if (!span.text) continue;
     const marks: TipTapMark[] = [];
     if (span.bold) marks.push({ type: "bold" });
