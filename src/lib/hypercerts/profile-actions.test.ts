@@ -17,12 +17,17 @@ const mocks = {
   getIndexedOrganizationCid: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
+  countInWindow: vi.fn<(...args: unknown[]) => Promise<number>>(async () => 1),
 };
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
 vi.mock("@/lib/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
   SessionUnavailableError: class SessionUnavailableError extends Error {},
+}));
+vi.mock("@/lib/auth/valkey", () => ({
+  countInWindow: (...args: unknown[]) => mocks.countInWindow(...args),
+  StoreUnavailableError: class StoreUnavailableError extends Error {},
 }));
 vi.mock("@/lib/cgs", () => ({
   canEdit: (...args: unknown[]) => mocks.canEdit(...args),
@@ -259,6 +264,14 @@ describe("saveOrganizationField", () => {
       }),
     ).toMatchObject({ ok: false, reason: "invalid" });
 
+    expect(
+      await saveOrganizationField({
+        repo: USER,
+        expectedCid: null,
+        patch: { urls: Array.from({ length: 51 }, () => ({ url: "", label: "" })) },
+      }),
+    ).toMatchObject({ ok: false, reason: "invalid" });
+
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
   });
 
@@ -386,6 +399,16 @@ describe("saveOrganizationField", () => {
       },
     });
     expect(tooMany).toMatchObject({ ok: false, reason: "invalid" });
+    expect(mocks.updateOrganization).not.toHaveBeenCalled();
+
+    // Per-user write rate limit rejects excessive profile/organization saves.
+    mocks.countInWindow.mockResolvedValueOnce(31);
+    const rateLimited = await saveOrganizationField({
+      repo: USER,
+      expectedCid: "bafyorg",
+      patch: { legalName: "Updated" },
+    });
+    expect(rateLimited).toMatchObject({ ok: false, reason: "unavailable" });
     expect(mocks.updateOrganization).not.toHaveBeenCalled();
   });
 });

@@ -77,9 +77,12 @@ describe("comment helpers & actions", () => {
     expect(
       await postComment({ repo: USER, subject: SUBJECT, text: "a".repeat(MAX_COMMENT_LENGTH + 1) }),
     ).toMatchObject({ ok: false, reason: "invalid" });
+    const segmentSpy = vi.spyOn(Intl.Segmenter.prototype, "segment");
     expect(
       await postComment({ repo: USER, subject: SUBJECT, text: "a".repeat(50_000) }),
     ).toMatchObject({ ok: false, reason: "invalid" });
+    expect(segmentSpy).not.toHaveBeenCalled();
+    segmentSpy.mockRestore();
     expect(mocks.createAttachment).not.toHaveBeenCalled();
   });
 

@@ -18,12 +18,17 @@ const mocks = {
   getDid: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
+  countInWindow: vi.fn<(...args: unknown[]) => Promise<number>>(async () => 1),
 };
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
 vi.mock("@/lib/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
   SessionUnavailableError: class SessionUnavailableError extends Error {},
+}));
+vi.mock("@/lib/auth/valkey", () => ({
+  countInWindow: (...args: unknown[]) => mocks.countInWindow(...args),
+  StoreUnavailableError: class StoreUnavailableError extends Error {},
 }));
 vi.mock("@/lib/cgs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/cgs")>()),
@@ -238,29 +243,15 @@ describe("updateActivity & deleteActivity", () => {
     expect(mocks.updateTag).toHaveBeenCalledWith(`project:${PROJ_URI}`);
   });
 
-  it("refuses to re-resolve excessive linked contributors or foreign stored locations on edit", async () => {
-    const manyLinked = Array.from({ length: 25 }, (_, i) => ({
-      contributorIdentity: { uri: `at://did:plc:evil${i}/org.example.person/1`, cid: "bafy1" },
-    }));
-    mocks.readRepositoryFor.mockResolvedValueOnce({
-      did: ORG,
-      getRecord: vi.fn(async () => ({
-        cid: "bafy1",
-        value: {
-          $type: "org.hypercerts.claim.activity",
-          title: "Old",
-          shortDescription: "Old summary",
-          contributors: manyLinked,
-        },
-      })),
+  it("omits unchanged locations/contributors, caps changed foreign refs, and enforces per-user save rate limits", async () => {
+    mocks.sdkUpdateActivity.mockResolvedValue({
+      uri: `at://${ORG}/org.hypercerts.claim.activity/act1`,
+      cid: "bafy2",
     });
-    const tooMany = await updateActivity(ORG, "act1", "bafy1", baseDraft(), {
-      description: false,
-      workScope: false,
-    });
-    expect(tooMany.ok).toBe(false);
-    expect(mocks.sdkUpdateActivity).not.toHaveBeenCalled();
 
+    // Unchanged primary location omits `locations` from the SDK patch even if
+    // the stored record carries a foreign extra location.
+    const ownLoc = `at://${ORG}/app.certified.location/loc1`;
     mocks.readRepositoryFor.mockResolvedValueOnce({
       did: ORG,
       getRecord: vi.fn(async () => ({
@@ -270,7 +261,135 @@ describe("updateActivity & deleteActivity", () => {
           title: "Old",
           shortDescription: "Old summary",
           locations: [
-            { uri: `at://${ORG}/app.certified.location/loc1`, cid: "bafy1" },
+            { uri: ownLoc, cid: "bafy1" },
+            {
+              uri: "at://did:plc:foreign1111111111111111/app.certified.location/loc2",
+              cid: "bafy2",
+            },
+          ],
+        },
+      })),
+    });
+    const keptLoc = await updateActivity(
+      ORG,
+      "act1",
+      "bafy1",
+      baseDraft({ location: { kind: "saved", uri: ownLoc, name: "Kept", point: null } }),
+      { description: false, workScope: false },
+    );
+    expect(keptLoc.ok).toBe(true);
+    const keptLocPatch = mocks.sdkUpdateActivity.mock.calls.at(-1)?.[1] as Record<string, unknown>;
+    expect("locations" in keptLocPatch).toBe(false);
+    mocks.sdkUpdateActivity.mockClear();
+
+    // Title-only edits omit `contributors` when inline rows are unchanged, so
+    // >20 stored linked contributor refs do not block unrelated edits.
+    const manyForeignLinked = Array.from({ length: 25 }, (_, i) => ({
+      contributorIdentity: {
+        uri: `at://did:plc:foreign1111111111111111/org.hypercerts.claim.contributorInformation/c${i}`,
+        cid: `bafyc${i}`,
+      },
+    }));
+    mocks.readRepositoryFor.mockResolvedValueOnce({
+      did: ORG,
+      getRecord: vi.fn(async () => ({
+        cid: "bafy1",
+        value: {
+          $type: "org.hypercerts.claim.activity",
+          title: "Old",
+          shortDescription: "Old summary",
+          contributors: manyForeignLinked,
+        },
+      })),
+    });
+    const titleOnly = await updateActivity(ORG, "act1", "bafy1", baseDraft(), {
+      description: false,
+      workScope: false,
+    });
+    expect(titleOnly.ok).toBe(true);
+    const titleOnlyPatch = mocks.sdkUpdateActivity.mock.calls.at(-1)?.[1] as Record<
+      string,
+      unknown
+    >;
+    expect("contributors" in titleOnlyPatch).toBe(false);
+    mocks.sdkUpdateActivity.mockClear();
+
+    // Changing inline contributors with >20 foreign linked refs is rejected as a
+    // field error on `contributors`.
+    mocks.readRepositoryFor.mockResolvedValueOnce({
+      did: ORG,
+      getRecord: vi.fn(async () => ({
+        cid: "bafy1",
+        value: {
+          $type: "org.hypercerts.claim.activity",
+          title: "Old",
+          shortDescription: "Old summary",
+          contributors: manyForeignLinked,
+        },
+      })),
+    });
+    const tooMany = await updateActivity(
+      ORG,
+      "act1",
+      "bafy1",
+      baseDraft({ contributors: [{ identity: "Alice", role: "Lead", share: "1" }] }),
+      { description: false, workScope: false },
+    );
+    expect(tooMany).toMatchObject({
+      ok: false,
+      fields: { contributors: expect.stringMatching(/too many linked contributor/i) },
+    });
+    expect(mocks.sdkUpdateActivity).not.toHaveBeenCalled();
+
+    // Up to 20 foreign contributor refs and 50 own-repo extra locations still save.
+    const withinLimitLinked = Array.from({ length: 20 }, (_, i) => ({
+      contributorIdentity: {
+        uri: `at://did:plc:foreign1111111111111111/org.hypercerts.claim.contributorInformation/c${i}`,
+        cid: `bafyc${i}`,
+      },
+    }));
+    const fiftyOwnLocations = Array.from({ length: 51 }, (_, i) => ({
+      uri: `at://${ORG}/app.certified.location/loc${i}`,
+      cid: `bafyl${i}`,
+    }));
+    mocks.readRepositoryFor.mockResolvedValueOnce({
+      did: ORG,
+      getRecord: vi.fn(async () => ({
+        cid: "bafy1",
+        value: {
+          $type: "org.hypercerts.claim.activity",
+          title: "Old",
+          shortDescription: "Old summary",
+          contributors: withinLimitLinked,
+          locations: fiftyOwnLocations,
+        },
+      })),
+    });
+    const withinLimits = await updateActivity(
+      ORG,
+      "act1",
+      "bafy1",
+      baseDraft({
+        contributors: [{ identity: "Alice", role: "Lead", share: "1" }],
+        location: { kind: "new", name: "Nairobi", point: { lat: -1.29, lng: 36.82 } },
+      }),
+      { description: false, workScope: false },
+    );
+    expect(withinLimits.ok).toBe(true);
+    expect(mocks.sdkUpdateActivity).toHaveBeenCalledTimes(1);
+    mocks.sdkUpdateActivity.mockClear();
+
+    // Changing primary location when extra locations include a foreign URI fails.
+    mocks.readRepositoryFor.mockResolvedValueOnce({
+      did: ORG,
+      getRecord: vi.fn(async () => ({
+        cid: "bafy1",
+        value: {
+          $type: "org.hypercerts.claim.activity",
+          title: "Old",
+          shortDescription: "Old summary",
+          locations: [
+            { uri: ownLoc, cid: "bafy1" },
             {
               uri: "at://did:plc:foreign1111111111111111/app.certified.location/loc2",
               cid: "bafy2",
@@ -286,7 +405,22 @@ describe("updateActivity & deleteActivity", () => {
       baseDraft({ location: { kind: "new", name: "Nairobi", point: { lat: -1.29, lng: 36.82 } } }),
       { description: false, workScope: false },
     );
-    expect(foreignLoc.ok).toBe(false);
+    expect(foreignLoc).toMatchObject({
+      ok: false,
+      message: expect.stringMatching(/stored locations/i),
+    });
+    expect(mocks.sdkUpdateActivity).not.toHaveBeenCalled();
+
+    // Per-user write rate limit rejects excessive saves before touching PDS/SDK.
+    mocks.countInWindow.mockResolvedValueOnce(31);
+    const rateLimited = await updateActivity(ORG, "act1", "bafy1", baseDraft(), {
+      description: false,
+      workScope: false,
+    });
+    expect(rateLimited).toMatchObject({
+      ok: false,
+      message: expect.stringMatching(/too quickly/i),
+    });
     expect(mocks.sdkUpdateActivity).not.toHaveBeenCalled();
   });
 });

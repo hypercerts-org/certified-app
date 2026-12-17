@@ -3,7 +3,7 @@ import * as badgeDefinition from "@hypercerts-org/lexicon/app/certified/badge/de
 import * as activity from "@hypercerts-org/lexicon/org/hypercerts/claim/activity";
 import * as collection from "@hypercerts-org/lexicon/org/hypercerts/collection";
 import * as defs from "@hypercerts-org/lexicon/org/hypercerts/defs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   activityFieldLimits,
   checkField,
@@ -113,11 +113,12 @@ describe("activity rules", () => {
     expect(checkProjectField.title({ value: "a".repeat(81) })).toBe("Use at most 80 characters.");
   });
 
-  it("rejects multi-megabyte strings in O(1) before running Intl.Segmenter", () => {
+  it("rejects multi-megabyte strings in O(1) without calling Intl.Segmenter", () => {
+    const segmentSpy = vi.spyOn(Intl.Segmenter.prototype, "segment");
     const huge = "a".repeat(5_000_000);
-    const start = performance.now();
     expect(titleProblem(huge, checkProjectField.title)).toBe("This is too long.");
     expect(checkField.shortDescription({ value: huge })).toBe("This is too long.");
-    expect(performance.now() - start).toBeLessThan(100);
+    expect(segmentSpy).not.toHaveBeenCalled();
+    segmentSpy.mockRestore();
   });
 });

@@ -186,6 +186,7 @@ describe("createGroup", () => {
         website: "javascript:alert(1)",
       }),
     ).toMatchObject({ ok: false });
+    const segmentSpy = vi.spyOn(Intl.Segmenter.prototype, "segment");
     expect(
       await createGroup({
         handle: "good-org",
@@ -193,6 +194,8 @@ describe("createGroup", () => {
         displayName: "a".repeat(10_000),
       }),
     ).toMatchObject({ ok: false });
+    expect(segmentSpy).not.toHaveBeenCalled();
+    segmentSpy.mockRestore();
     expect(
       await createGroup({
         handle: "good-org",

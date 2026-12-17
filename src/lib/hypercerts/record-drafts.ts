@@ -122,6 +122,16 @@ function inlineContributor(
   return { identity, role, share };
 }
 
+/** Editable inline contributor rows stored in an activity record. */
+export function inlineContributors(
+  value: LexMap,
+): { identity: string; role: string; share: string }[] {
+  const list = Array.isArray(value.contributors) ? value.contributors : [];
+  return list
+    .map(inlineContributor)
+    .filter((entry): entry is { identity: string; role: string; share: string } => entry !== null);
+}
+
 /** Whether `entry` is a contributor the form shows: identity (and role, if any) inline. */
 function isInlineContributor(entry: unknown): boolean {
   if (!entry || typeof entry !== "object") return false;
