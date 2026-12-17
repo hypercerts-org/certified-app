@@ -7,8 +7,6 @@
     "src/lib/auth/actions.ts#signOut",
     "src/lib/hypercerts/activity-actions.ts#deleteActivity",
     "src/lib/hypercerts/activity-actions.ts#updateActivity",
-    "src/lib/hypercerts/badge-actions.ts#awardBadgeToSubjects",
-    "src/lib/hypercerts/badge-actions.ts#createBadge",
     "src/lib/hypercerts/endorsement-actions.ts#endorse",
     "src/lib/hypercerts/endorsement-actions.ts#endorseFromWorkspace",
     "src/lib/hypercerts/endorsement-actions.ts#revokeEndorsement",

@@ -9,7 +9,7 @@ import { l } from "@atproto/lex";
 import { awardBadge, createBadgeDefinition, respondToBadgeAward } from "@hypercerts-org/sdk/badge";
 import { trackServerEvent } from "@/lib/analytics";
 import { checkBadgeField as checkBadge, iconLimits } from "@/lib/badge-rules";
-import { atUri, parseInput } from "@/lib/hypercerts/action-input";
+import { atUri, did, parseInput, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import {
@@ -45,6 +45,13 @@ type BatchAwardBadgeResult =
   | (BadgeActionFailure & { unresolved?: string[] });
 
 const RESPOND_INPUT = l.object({ awardUri: atUri, response: l.enum(["accepted", "rejected"]) });
+const AWARD_INPUT = l.object({
+  definitionUri: atUri,
+  subjects: l.array(l.unknown(), { minLength: 1 }),
+  note: l.optional(text),
+  url: l.optional(text),
+  validUntil: l.optional(text),
+});
 
 const MESSAGES: Record<
   "respond" | "create" | "award",
@@ -132,7 +139,7 @@ export async function respondToBadge(
 
 /** Creates a new `app.certified.badge.definition` in `repo`. */
 export async function createBadge(repo: string, formData: FormData): Promise<CreateBadgeResult> {
-  if (typeof repo !== "string" || !isDid(repo) || !(formData instanceof FormData)) {
+  if (!parseInput(did, repo) || !(formData instanceof FormData)) {
     return fail("create", "invalid");
   }
 
@@ -151,7 +158,7 @@ export async function createBadge(repo: string, formData: FormData): Promise<Cre
   const descError = checkBadge.description({ value: description });
   if (descError) return fail("create", "invalid", descError);
 
-  if (issuerPolicy !== "self" && issuerPolicy !== "specific" && issuerPolicy !== "anyone") {
+  if (!parseInput(l.enum(["self", "specific", "anyone"]), issuerPolicy)) {
     return fail("create", "invalid");
   }
 
@@ -162,13 +169,11 @@ export async function createBadge(repo: string, formData: FormData): Promise<Cre
       return fail("create", "invalid", "Add at least one account allowed to award this badge.");
     }
     try {
-      const parsed: unknown = JSON.parse(rawList);
-      if (
-        !Array.isArray(parsed) ||
-        parsed.length === 0 ||
-        parsed.length > 100 ||
-        !parsed.every((item): item is string => typeof item === "string")
-      ) {
+      const parsed = parseInput(
+        l.array(text, { minLength: 1, maxLength: 100 }),
+        JSON.parse(rawList),
+      );
+      if (!parsed) {
         return fail(
           "create",
           "invalid",
@@ -318,17 +323,11 @@ export async function awardBadgeToSubjects(
     validUntil?: string;
   },
 ): Promise<BatchAwardBadgeResult> {
+  const checked = parseInput(AWARD_INPUT, input);
   if (
-    typeof repo !== "string" ||
-    !isDid(repo) ||
-    typeof input?.definitionUri !== "string" ||
-    !isAtUri(input.definitionUri) ||
-    collectionOf(input.definitionUri) !== "app.certified.badge.definition" ||
-    !Array.isArray(input.subjects) ||
-    input.subjects.length === 0 ||
-    (input.note !== undefined && typeof input.note !== "string") ||
-    (input.url !== undefined && typeof input.url !== "string") ||
-    (input.validUntil !== undefined && typeof input.validUntil !== "string")
+    !parseInput(did, repo) ||
+    !checked ||
+    collectionOf(checked.definitionUri) !== "app.certified.badge.definition"
   ) {
     return fail("award", "invalid");
   }
