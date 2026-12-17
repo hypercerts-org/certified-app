@@ -186,6 +186,20 @@ describe("createGroup", () => {
         website: "javascript:alert(1)",
       }),
     ).toMatchObject({ ok: false });
+    expect(
+      await createGroup({
+        handle: "good-org",
+        email: "team@forest.example",
+        displayName: "a".repeat(10_000),
+      }),
+    ).toMatchObject({ ok: false });
+    expect(
+      await createGroup({
+        handle: "good-org",
+        email: "team@forest.example",
+        urls: Array.from({ length: 100 }, () => ({ url: "", label: "" })),
+      }),
+    ).toMatchObject({ ok: false });
     expect(mocks.registerGroup).not.toHaveBeenCalled();
   });
 });

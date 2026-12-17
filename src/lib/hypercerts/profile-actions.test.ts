@@ -322,12 +322,13 @@ describe("saveOrganizationField", () => {
     ).toMatchObject({ ok: false, reason: "unknown" });
   });
 
-  it("refuses to re-resolve foreign or excessive stored additionalLocations on organization edit", async () => {
+  it("refuses to re-resolve foreign or excessive stored additionalLocations, while still allowing their removal", async () => {
     mocks.getOrganizationDetails.mockReset();
+    const foreignUri = "at://did:plc:foreign1111111111111111/app.certified.location/loc1";
     mocks.getOrganizationDetails.mockResolvedValueOnce({
       exists: true,
       cid: "bafyorg",
-      additionalLocationUris: ["at://did:plc:foreign1111111111111111/app.certified.location/loc1"],
+      additionalLocationUris: [foreignUri],
     });
     const foreign = await saveOrganizationField({
       repo: USER,
@@ -338,6 +339,36 @@ describe("saveOrganizationField", () => {
     });
     expect(foreign).toMatchObject({ ok: false, reason: "invalid" });
     expect(mocks.updateOrganization).not.toHaveBeenCalled();
+
+    // Removing the sole foreign URI itself succeeds so the user is not trapped.
+    mocks.getOrganizationDetails.mockResolvedValueOnce({
+      exists: true,
+      cid: "bafyorg",
+      additionalLocationUris: [foreignUri],
+    });
+    mocks.updateOrganization.mockResolvedValueOnce({
+      uri: `at://${USER}/app.certified.actor.organization/self`,
+      cid: "bafyclean",
+    });
+    mocks.getOrganizationDetails.mockResolvedValueOnce({
+      exists: true,
+      cid: "bafyclean",
+      additionalLocationUris: [],
+    });
+    const removed = await saveOrganizationField({
+      repo: USER,
+      expectedCid: "bafyorg",
+      patch: {
+        removeAdditionalLocationUri: foreignUri,
+      },
+    });
+    expect(removed).toMatchObject({ ok: true, data: { cid: "bafyclean" } });
+    expect(mocks.updateOrganization).toHaveBeenCalledWith(
+      { ctx: true },
+      { expectedCid: "bafyorg", additionalLocations: null },
+      undefined,
+    );
+    mocks.updateOrganization.mockClear();
 
     mocks.getOrganizationDetails.mockResolvedValueOnce({
       exists: true,

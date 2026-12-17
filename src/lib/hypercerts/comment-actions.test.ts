@@ -77,6 +77,9 @@ describe("comment helpers & actions", () => {
     expect(
       await postComment({ repo: USER, subject: SUBJECT, text: "a".repeat(MAX_COMMENT_LENGTH + 1) }),
     ).toMatchObject({ ok: false, reason: "invalid" });
+    expect(
+      await postComment({ repo: USER, subject: SUBJECT, text: "a".repeat(50_000) }),
+    ).toMatchObject({ ok: false, reason: "invalid" });
     expect(mocks.createAttachment).not.toHaveBeenCalled();
   });
 

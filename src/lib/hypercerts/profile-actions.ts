@@ -452,9 +452,13 @@ export async function saveOrganizationField(input: {
       const current = await getOrganizationDetails(repository);
       const ownLocationPrefix = `at://${repo}/app.certified.location/`;
       const uniqueExisting = [...new Set(current.additionalLocationUris ?? [])];
+      const remainingExisting =
+        patch.removeAdditionalLocationUri !== undefined
+          ? uniqueExisting.filter((uri) => uri !== patch.removeAdditionalLocationUri)
+          : uniqueExisting;
       if (
-        uniqueExisting.length > MAX_ADDITIONAL_LOCATIONS ||
-        uniqueExisting.some((uri) => !isAtUri(uri) || !uri.startsWith(ownLocationPrefix))
+        remainingExisting.length > MAX_ADDITIONAL_LOCATIONS ||
+        remainingExisting.some((uri) => !isAtUri(uri) || !uri.startsWith(ownLocationPrefix))
       ) {
         return {
           ok: false,
@@ -463,12 +467,7 @@ export async function saveOrganizationField(input: {
         };
       }
       let nextEntries: NonNullable<UpdateOrganizationInput["additionalLocations"]> =
-        uniqueExisting.map((uri) => ({ uri }));
-      if (patch.removeAdditionalLocationUri !== undefined) {
-        nextEntries = nextEntries.filter(
-          (entry) => !("uri" in entry && entry.uri === patch.removeAdditionalLocationUri),
-        );
-      }
+        remainingExisting.map((uri) => ({ uri }));
       if (patch.addAdditionalLocationChoice !== undefined) {
         const choice = patch.addAdditionalLocationChoice;
         if (choice.kind === "saved") {

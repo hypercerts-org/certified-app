@@ -15,7 +15,7 @@ export function characters(text: string): number {
 }
 
 /** Whether `text` has strictly more than `max` grapheme clusters (stops early). */
-function hasMoreGraphemes(text: string, max: number): boolean {
+export function hasMoreGraphemes(text: string, max: number): boolean {
   let count = 0;
   for (const _ of segmenter.segment(text)) {
     count++;
