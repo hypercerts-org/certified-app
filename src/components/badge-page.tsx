@@ -16,7 +16,7 @@ import { PageTitle } from "@/components/page-title";
 import { PeopleListSkeleton } from "@/components/people-list";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/route-tabs";
 import { formatCount } from "@/lib/format";
-import { getBadgeHolderCount, listBadgeHolders } from "@/lib/hypercerts/queries";
+import { listBadgeHolders } from "@/lib/hypercerts/queries";
 import type { BadgeDetail } from "@/lib/hypercerts/views";
 import { findBadge, withAuthorHandle } from "@/lib/record-params";
 import { actorHref } from "@/lib/routes";
@@ -77,11 +77,9 @@ export async function BadgePage({ params, which }: { params: BadgeParams; which:
 async function Holders({ badge, base, which }: { badge: BadgeDetail; base: string; which: Which }) {
   await connection(); // per visit: not in the cached page
   const activeResponse = which === "accepted" ? "accepted" : "unanswered";
-  const otherResponse = which === "accepted" ? "unanswered" : "accepted";
-  const [shown, otherTotal] = await Promise.all([
-    listBadgeHolders(badge.uri, activeResponse, badge.allowedIssuers),
-    getBadgeHolderCount(badge.uri, otherResponse, badge.allowedIssuers),
-  ]);
+  const shown = await listBadgeHolders(badge.uri, activeResponse, badge.allowedIssuers);
+  // The definition counts both tabs. Their caches may refresh at different times.
+  const otherTotal = Math.max(0, badge.awardCount - shown.total);
   const acceptedTotal = which === "accepted" ? shown.total : otherTotal;
   const awaitingTotal = which === "accepted" ? otherTotal : shown.total;
   const count = (n: number) => (n > 0 ? formatCount(n) : undefined);

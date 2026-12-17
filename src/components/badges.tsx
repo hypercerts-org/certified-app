@@ -20,9 +20,8 @@ import {
   getIssuedBadges,
   getRecordBadges,
   getUnclaimedBadgeCount,
-  type IssuedBadge,
 } from "@/lib/hypercerts/queries";
-import type { BadgeCard } from "@/lib/hypercerts/views";
+import type { BadgeCard, BadgeDetail } from "@/lib/hypercerts/views";
 import { profileActor } from "@/lib/profile-route";
 import { actorHref, badgeHref } from "@/lib/routes";
 
@@ -164,9 +163,9 @@ function IssuedBadgeList({
   empty = "No badges issued yet",
   emptyDescription,
 }: {
-  badges: IssuedBadge[];
+  badges: BadgeDetail[];
   /** Buttons at a row's end (such as Award in the workspace). */
-  actions?: (badge: IssuedBadge) => ReactNode;
+  actions?: (badge: BadgeDetail) => ReactNode;
   /** The empty list's title, and in the workspace a line on how it fills. */
   empty?: string;
   emptyDescription?: string;
@@ -185,7 +184,7 @@ function IssuedBadgeList({
               </IntentLink>
               {badge.type && <span className="badge-type">{badge.type}</span>}
             </p>
-            <p className="badge-meta">{holdersLabel(badge.holders)}</p>
+            <p className="badge-meta">{holdersLabel(badge.awardCount)}</p>
             {badge.description && (
               <p className="badge-note" dir="auto">
                 {badge.description}
@@ -221,7 +220,7 @@ export async function ProfileBadges({
 }) {
   const { actor, base } = await profileActor(params);
   let receivedBadges: BadgeCard[] = [];
-  let issuedBadges: IssuedBadge[] = [];
+  let issuedBadges: BadgeDetail[] = [];
   let counts: Record<Which, number>;
   let more = false;
 
@@ -235,7 +234,7 @@ export async function ProfileBadges({
     more = issued.more;
     counts = {
       received: acceptedCount + awaitingCount,
-      issued: issued.badges.length,
+      issued: issued.total,
     };
   } else {
     const [received, issuedCount] = await Promise.all([
@@ -246,7 +245,7 @@ export async function ProfileBadges({
     more = received.more;
     counts = {
       received: receivedBadges.length,
-      issued: issuedCount.count,
+      issued: issuedCount,
     };
   }
 
@@ -273,7 +272,7 @@ export async function ProfileBadges({
       )}
       {more && (
         <Text size="body-sm" tone="muted">
-          Showing the latest {counts[which]}.
+          Showing the latest {which === "issued" ? issuedBadges.length : receivedBadges.length}.
         </Text>
       )}
     </div>

@@ -201,8 +201,6 @@ export type FollowCounts = {
   following: number;
   followingAccounts: number;
   followingProjects: number;
-  /** More projects are followed than were counted (ProjectsFollowed's cap). */
-  followingMore: boolean;
 };
 
 export async function getFollowCounts(did: string): Promise<FollowCounts> {
@@ -212,14 +210,18 @@ export async function getFollowCounts(did: string): Promise<FollowCounts> {
   const [followers, following, projects] = await Promise.all([
     api.call(app.certified.graph.listActorFollowers, { actor: did as Did, limit: 1 }, read()),
     api.call(app.certified.graph.listActorFollowing, { actor: did as Did, limit: 1 }, read()),
-    projectsFollowed(did),
+    api.call(
+      app.certified.graph.listEntityFollowing,
+      { actor: did as Did, collectionTypes: ["project"], includeTotal: true, limit: 1 },
+      read(),
+    ),
   ]);
+  const followingProjects = projects.totalCount ?? 0;
   return {
     followers: followers.totalCount,
-    following: following.totalCount + projects.rows.length,
+    following: following.totalCount + followingProjects,
     followingAccounts: following.totalCount,
-    followingProjects: projects.rows.length,
-    followingMore: projects.more,
+    followingProjects,
   };
 }
 
@@ -228,9 +230,6 @@ export type ProjectFollowRow = { follow: FollowRef; project: ProjectCard; author
 
 /** Rows per page for paginated follow lists (accounts and followed projects). */
 const FOLLOWS_PAGE = 30;
-
-/** Followed projects read when counting: the API gives no total for entity follows (TECH-944). */
-const PROJECTS_FOLLOWED_CAP = 500;
 
 function toProjectFollowRow(
   item: app.certified.graph.listEntityFollowing.EntityFollowingItem,
@@ -258,7 +257,7 @@ export async function listProjectsFollowed(
 
   const out = await api.call(
     app.certified.graph.listEntityFollowing,
-    { actor: did as Did, limit: FOLLOWS_PAGE, cursor },
+    { actor: did as Did, collectionTypes: ["project"], limit: FOLLOWS_PAGE, cursor },
     read(),
   );
   const rows = out.entities.flatMap((item) => toProjectFollowRow(item) ?? []);
@@ -266,28 +265,6 @@ export async function listProjectsFollowed(
     items: await withHandlesIn(rows, "author"),
     cursor: out.cursor ?? null,
   };
-}
-
-/** All followed projects (up to PROJECTS_FOLLOWED_CAP), without handles: for counting only. */
-async function projectsFollowed(did: string): Promise<{ rows: ProjectFollowRow[]; more: boolean }> {
-  "use cache";
-  publicData(tags.follows(did));
-
-  const { items: rows, more } = await readPages(
-    async (cursor) => {
-      const out = await api.call(
-        app.certified.graph.listEntityFollowing,
-        { actor: did as Did, limit: 100, cursor },
-        read(),
-      );
-      return {
-        items: out.entities.flatMap((item) => toProjectFollowRow(item) ?? []),
-        cursor: out.cursor,
-      };
-    },
-    { items: PROJECTS_FOLLOWED_CAP },
-  );
-  return { rows, more };
 }
 
 /** How many accounts follow a project, without fetching or resolving follower cards. */

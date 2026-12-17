@@ -9,7 +9,6 @@ vi.mock("@/lib/hypercerts/queries", () => ({
   getActor: (id: string) => getActor(id),
   hasPublishedRecords: (did: string) => hasPublishedRecords(did),
 }));
-vi.mock("@/lib/identity", () => ({ checkHandle: vi.fn() }));
 
 beforeEach(() => {
   getActor.mockReset();

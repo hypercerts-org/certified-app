@@ -1,4 +1,4 @@
-// Shared Explore ranking and the sidebar's search rows and navigation shortcuts.
+// The sidebar's search rows and navigation shortcuts. The API ranks results.
 
 import { parseTarget } from "@/lib/hypercerts/resolve-target";
 
@@ -36,90 +36,6 @@ export type SearchResults = {
 
 /** Rows per group in the sidebar preview. */
 export const SEARCH_GROUP_ROWS = 3;
-
-const STOP_WORDS = new Set([
-  "a",
-  "an",
-  "and",
-  "at",
-  "by",
-  "for",
-  "in",
-  "of",
-  "on",
-  "or",
-  "the",
-  "to",
-]);
-
-/** Lowercase, accents folded, spaces collapsed: "Bioacústico" finds "bioacustico". */
-export function normalize(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLocaleLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-/**
- * Significant words in `query` (deduplicated, punctuation stripped, common stop
- * words dropped when other words are present) for ranking search results.
- */
-export function searchTerms(query: string): string[] {
-  const raw = normalize(query)
-    .split(/[\s,;:|()[\]{}"'&/\\!?]+/)
-    .map((word) => word.replace(/^[-.]+|[-.]+$/g, ""))
-    .filter(Boolean);
-  const unique = [...new Set(raw)];
-  const content = unique.filter((word) => word.length > 1 && !STOP_WORDS.has(word));
-  return content.length > 0 ? content : unique;
-}
-
-/** How well `query` matches: higher is better, 0 for no match in either text. */
-export function relevance(query: string, primary: string, secondary = ""): number {
-  const q = normalize(query);
-  if (!q) return 0;
-  const name = normalize(primary);
-  if (name === q) return 5;
-  if (name.startsWith(q)) return 4;
-  const start = name.indexOf(q);
-  if (start > 0) {
-    // Keep multi-word phrases intact when checking for a word boundary.
-    for (let i = start; i !== -1; i = name.indexOf(q, i + 1)) {
-      if (/[\s\-_.@/]/.test(name[i - 1])) return 3;
-    }
-    return 2;
-  }
-  const sec = normalize(secondary);
-  if (sec.includes(q)) return 1;
-  const terms = searchTerms(query);
-  if (terms.length > 1) {
-    if (terms.every((term) => name.includes(term))) return 2;
-    const combined = `${name} ${sec}`;
-    if (terms.every((term) => combined.includes(term))) return 1;
-  }
-  return 0;
-}
-
-/**
- * `items` best match first; ties keep the order they came in (newest first).
- * Items that match nowhere stay, last: the API matched them on a field this
- * can't see.
- */
-export function rank<T>(
-  query: string,
-  items: readonly T[],
-  text: (item: T) => { primary: string; secondary?: string },
-): T[] {
-  return items
-    .map((item, index) => {
-      const { primary, secondary } = text(item);
-      return { item, index, score: relevance(query, primary, secondary) };
-    })
-    .sort((a, b) => b.score - a.score || a.index - b.index)
-    .map(({ item }) => item);
-}
 
 /** Where a pasted handle, DID, AT-URI or Certified link leads, or null when the text isn't one. */
 export function goRow(query: string): SearchRow | null {

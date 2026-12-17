@@ -1,23 +1,17 @@
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
 import { Suspense } from "react";
 import { ProfileAddress } from "@/components/profile-address";
 import { ProfileHeader, ProfileHeaderSkeleton } from "@/components/profile-header";
 import { ProfileRail, ProfileRailSkeleton } from "@/components/profile-rail";
 import { ProfileTabsSkeleton, RouteTabs } from "@/components/route-tabs";
 import { getActor } from "@/lib/hypercerts/queries";
-import { canonicalProfileBase, profileBase } from "@/lib/profile-route";
+import { actorSegment } from "@/lib/routes";
 import { safeDecode } from "@/lib/validate";
 
 // A public profile: the header, then its pages as tabs beside its facts. Each tab is its own
 // URL, prerendered and cached like the rest of the profile; only the header's
 // actions depend on who is viewing. Profiles live at their handle; a page
-// opened by DID moves there (src/lib/profile-route.ts).
-//
-// Everything here starts from the account as the API has it (getActor,
-// one or two API calls), not from its checked handle: checking a handle takes
-// outside lookups, up to a second for an account nobody opened lately. The
-// parts that show the handle or the place stream in on their own.
+// opened by DID moves there using the verified handle from getActor.
 
 // Keep App Shell and hover per-link prefetches static: signed-in chrome and
 // viewer actions live behind Suspense and stream in on navigation, so links
@@ -29,7 +23,7 @@ export const ensureStatic = "prefetch";
 // rail included, so a later visit shows them at once. On Vercel a click to a
 // profile not yet cached waits for that prerender, so it holds only what the
 // API answers quickly. Whatever needs outside lookups or slow API filters
-// (handle checks, the place, figures, endorsers, follow counts, "Also on" and
+// (the place, figures, endorsers, follow counts, "Also on" and
 // every tab's content) calls connection(): it is left out of the cached page
 // and streams in on each visit, from the data cache.
 export async function generateStaticParams() {
@@ -41,7 +35,15 @@ async function Header({ params }: { params: Promise<{ actor: string }> }) {
   if (!id) notFound();
   const actor = await getActor(id);
   if (!actor) notFound();
-  return <ProfileHeader actor={actor} base={`/${id}`} />;
+  const base = `/${id}`;
+  return (
+    <>
+      {id === actor.did && actor.handle && (
+        <ProfileAddress from={base} to={`/${actorSegment(actor.handle)}`} />
+      )}
+      <ProfileHeader actor={actor} base={base} />
+    </>
+  );
 }
 
 /** The right column, the same on every tab. */
@@ -51,14 +53,6 @@ async function Rail({ params }: { params: Promise<{ actor: string }> }) {
   const actor = await getActor(id);
   if (!actor) return null;
   return <ProfileRail actor={actor} base={`/${id}`} />;
-}
-
-/** Moves the page to the profile's own address, once its handle is checked. */
-async function Address({ params }: { params: Promise<{ actor: string }> }) {
-  const id = (await params).actor;
-  await connection(); // the handle check: on each visit, not in the cached page
-  const to = await canonicalProfileBase(id);
-  return to ? <ProfileAddress from={profileBase(id)} to={to} /> : null;
 }
 
 const TABS = [
@@ -80,9 +74,6 @@ const TABS = [
 export default function ProfileLayout({ children, params }: LayoutProps<"/[actor]">) {
   return (
     <div className="page profile">
-      <Suspense fallback={null}>
-        <Address params={params} />
-      </Suspense>
       <Suspense fallback={<ProfileHeaderSkeleton />}>
         <Header params={params} />
       </Suspense>

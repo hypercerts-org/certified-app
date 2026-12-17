@@ -13,7 +13,7 @@ export function generateMetadata(
     parent,
     "Badges issued",
     "/badges/issued",
-    async (did) => (await getIssuedBadgeCount(did)).count === 0,
+    async (did) => (await getIssuedBadgeCount(did)) === 0,
   );
 }
 

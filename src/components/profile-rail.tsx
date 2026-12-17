@@ -57,10 +57,10 @@ async function Figures({ did, base }: { did: string; base: string }) {
       tone: "indigo",
     });
   }
-  if (issued.count > 0) {
+  if (issued > 0) {
     stats.push({
-      label: issued.count === 1 ? "Badge issued" : "Badges issued",
-      value: countLabel(issued.count, issued.more),
+      label: issued === 1 ? "Badge issued" : "Badges issued",
+      value: formatCount(issued),
       href: `${base}/badges/issued`,
       tone: "indigo",
     });
@@ -111,9 +111,9 @@ async function Received({ did, base }: { did: string; base: string }) {
 }
 
 /** Where an organization is: its place takes a geocoder, so it comes on its own. */
-async function Location({ actor }: { actor: ActorDetail }) {
+async function Location({ actor, base }: { actor: ActorDetail; base: string }) {
   await connection(); // per visit: not in the cached page (profile layout)
-  const place = await getActorPlace(actor.did);
+  const place = await getActorPlace(base.slice(1));
   return place ? (
     <LocationCard place={place} who={nameOf(actor)} imageUrl={actor.avatarUrl} />
   ) : null;
@@ -132,7 +132,7 @@ export function ProfileRail({ actor, base }: { actor: ActorDetail; base: string 
       </TileSlot>
       {actor.hasLocation && (
         <TileSlot title="Location" skeleton={null}>
-          <Location actor={actor} />
+          <Location actor={actor} base={base} />
         </TileSlot>
       )}
       <Card variant="panel" className="overview-box rail-card">
