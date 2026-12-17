@@ -18,8 +18,6 @@
     "src/lib/hypercerts/project-actions.ts#publishProject",
     "src/lib/hypercerts/project-actions.ts#updateProject",
     "src/lib/hypercerts/project-actions.ts#uploadProjectDocumentImage",
-    "src/lib/hypercerts/update-actions.ts#publishUpdate",
-    "src/lib/hypercerts/update-actions.ts#saveUpdate",
     "src/lib/settings/account-actions.ts#confirmAccountEmail",
     "src/lib/settings/account-actions.ts#confirmPasswordReset",
     "src/lib/settings/account-actions.ts#getGroupAccountStatus",

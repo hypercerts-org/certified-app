@@ -14,7 +14,7 @@ import {
   updateAttachment,
 } from "@hypercerts-org/sdk/context";
 import { trackServerEvent } from "@/lib/analytics";
-import { atUri, did, parseInput, rkey } from "@/lib/hypercerts/action-input";
+import { atUri, did, parseInput, rkey, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { attachmentIndexed, getIndexedAttachmentCid } from "@/lib/hypercerts/queries";
@@ -30,7 +30,6 @@ import {
   MAX_UPDATE_IMAGES,
   MAX_UPDATE_LINKS,
 } from "@/lib/update-rules";
-import { isAtUri, isDid, isRkey } from "@/lib/validate";
 
 const ATTACHMENT = org.hypercerts.context.attachment.$type;
 const MAX_DESC_BYTES = 250_000;
@@ -42,6 +41,22 @@ const encoder = new TextEncoder();
 // An update's text limits: its title in bytes; its summary and details in
 // characters (graphemes) and bytes.
 
+const PUBLISH_INPUT = l.object({
+  repo: did,
+  subjectUri: atUri,
+  title: text,
+  shortDescription: text,
+  description: text,
+});
+const SAVE_INPUT = l.object({
+  repo: did,
+  rkey,
+  expectedCid: text,
+  subjectUri: atUri,
+  title: text,
+  shortDescription: text,
+  description: l.nullable(text),
+});
 const DELETE_INPUT = l.object({ repo: did, rkey, subjectUri: atUri });
 
 export type UpdateActionFailure = {
@@ -184,26 +199,20 @@ function updateTags(subjectUri: string, repo: string) {
 
 /** Publishes a new `contentType: "update"` attachment on a project or activity. */
 export async function publishUpdate(formData: FormData): Promise<PublishUpdateResult> {
-  const repo = formData.get("repo");
-  const subjectUri = formData.get("subjectUri");
-  const title = formData.get("title");
-  const shortDescription = formData.get("shortDescription");
-  const description = formData.get("description");
+  const checked = parseInput(PUBLISH_INPUT, {
+    repo: formData.get("repo"),
+    subjectUri: formData.get("subjectUri"),
+    title: formData.get("title"),
+    shortDescription: formData.get("shortDescription"),
+    description: formData.get("description"),
+  });
   const descriptionDocCheck = parseDescriptionDoc(formData.get("descriptionDoc"));
   const linksRaw = parseJsonStringArray(formData.get("links"), MAX_LINKS);
 
-  if (
-    typeof repo !== "string" ||
-    !isDid(repo) ||
-    typeof subjectUri !== "string" ||
-    !isAtUri(subjectUri) ||
-    typeof title !== "string" ||
-    typeof shortDescription !== "string" ||
-    typeof description !== "string" ||
-    linksRaw === null
-  ) {
+  if (!checked || linksRaw === null) {
     return { ok: false, reason: "invalid", message: MESSAGES.invalid };
   }
+  const { repo, subjectUri, title, shortDescription, description } = checked;
   if (!descriptionDocCheck.ok) {
     return { ok: false, reason: "invalid", message: descriptionDocCheck.message };
   }
@@ -266,34 +275,24 @@ export async function publishUpdate(formData: FormData): Promise<PublishUpdateRe
 
 /** Saves edits to an existing update record using compare-and-swap on its CID. */
 export async function saveUpdate(formData: FormData): Promise<SaveUpdateResult> {
-  const repo = formData.get("repo");
-  const rkey = formData.get("rkey");
-  const expectedCid = formData.get("expectedCid");
-  const subjectUri = formData.get("subjectUri");
-  const title = formData.get("title");
-  const shortDescription = formData.get("shortDescription");
-  const descriptionRaw = formData.get("description");
+  const checked = parseInput(SAVE_INPUT, {
+    repo: formData.get("repo"),
+    rkey: formData.get("rkey"),
+    expectedCid: formData.get("expectedCid"),
+    subjectUri: formData.get("subjectUri"),
+    title: formData.get("title"),
+    shortDescription: formData.get("shortDescription"),
+    description: formData.get("description"),
+  });
   const descriptionDocCheck = parseDescriptionDoc(formData.get("descriptionDoc"));
   const keptRaw = parseJsonStringArray(formData.get("keptImageCids"), MAX_IMAGES);
   const linksRaw = parseJsonStringArray(formData.get("links"), MAX_LINKS);
 
-  if (
-    typeof repo !== "string" ||
-    !isDid(repo) ||
-    typeof rkey !== "string" ||
-    !isRkey(rkey) ||
-    typeof expectedCid !== "string" ||
-    !expectedCid ||
-    typeof subjectUri !== "string" ||
-    !isAtUri(subjectUri) ||
-    typeof title !== "string" ||
-    typeof shortDescription !== "string" ||
-    (descriptionRaw !== null && typeof descriptionRaw !== "string") ||
-    keptRaw === null ||
-    linksRaw === null
-  ) {
+  if (!checked?.expectedCid || keptRaw === null || linksRaw === null) {
     return { ok: false, reason: "invalid", message: MESSAGES.invalid };
   }
+  const { repo, rkey, expectedCid, subjectUri, title, shortDescription } = checked;
+  const descriptionRaw = checked.description;
   if (!descriptionDocCheck.ok) {
     return { ok: false, reason: "invalid", message: descriptionDocCheck.message };
   }
