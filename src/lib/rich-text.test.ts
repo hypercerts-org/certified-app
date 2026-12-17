@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import * as safeUrlModule from "./safe-url";
 import { leadOf, richTextOf, spansOf } from "./rich-text";
+import * as safeUrlModule from "./safe-url";
 
 const facet = (byteStart: number, byteEnd: number, ...features: object[]) => ({
   index: { byteStart, byteEnd },

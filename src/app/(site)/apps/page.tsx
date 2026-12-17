@@ -4,6 +4,7 @@ import { FeedbackButton } from "@/components/feedback-dialog";
 import { ArrowUpRight } from "@/components/icons";
 import { PageHeader } from "@/components/page-title";
 import { APPS } from "@/lib/apps";
+import { domainOf } from "@/lib/safe-url";
 import { pageMetadata } from "@/lib/seo";
 
 export const ensureStatic = "prefetch";
@@ -13,10 +14,6 @@ export const metadata = pageMetadata({
   description: "Connected apps you can sign in to with your Certified account.",
   path: "/apps",
 });
-
-function domainOf(url: string): string {
-  return new URL(url).hostname.replace(/^www\./, "");
-}
 
 export default function AppsPage() {
   return (

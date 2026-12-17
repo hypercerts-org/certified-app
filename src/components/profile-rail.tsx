@@ -6,6 +6,7 @@ import { Card, CopyableId, Heading, Skeleton } from "@hypercerts-org/ui-react";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { skeletonSlots } from "@/components/cards";
+import { FundingStat } from "@/components/funding";
 import { LocationCard } from "@/components/location-card";
 import { type Stat, StatRow } from "@/components/stat-row";
 import { TileSlot } from "@/components/tile-slot";
@@ -13,7 +14,6 @@ import { formatCount, nameOf } from "@/lib/format";
 import {
   getAcceptedBadgeCount,
   getActorPlace,
-  getFundingSummary,
   getGivenEndorsementCount,
   getIssuedBadgeCount,
   getListCount,
@@ -83,32 +83,12 @@ async function Figures({ did, base }: { did: string; base: string }) {
         {stats.length > 0 && <StatRow label="In numbers" stats={stats} />}
         {received && (
           <Suspense fallback={null}>
-            <Received did={did} base={base} />
+            <FundingStat filter={{ to: did }} base={base} />
           </Suspense>
         )}
       </div>
     </Card>
   );
-}
-
-async function Received({ did, base }: { did: string; base: string }) {
-  const summary = await getFundingSummary({ to: did });
-  const [main] = summary.totals;
-  const [selfMain] = summary.recipientOnlyTotals;
-  if (!main && !selfMain) return null;
-  const stat = main
-    ? {
-        label: "Received",
-        value: `${main.amount}${summary.capped ? "+" : ""}`,
-        href: `${base}/funding`,
-        tone: "terracotta" as const,
-      }
-    : {
-        label: "Self-reported",
-        value: `${selfMain.amount}${summary.capped ? "+" : ""}`,
-        href: `${base}/funding`,
-      };
-  return <StatRow label="Funding" stats={[stat]} />;
 }
 
 /** Where an organization is: its place takes a geocoder, so it comes on its own. */

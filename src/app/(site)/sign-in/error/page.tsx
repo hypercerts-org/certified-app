@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { PageHeader } from "@/components/page-title";
 import { SignInButton } from "@/components/sign-in-button";
 import type { SignInError } from "@/lib/auth/start-sign-in";
-import { returnPath } from "@/lib/validate";
+import { firstParam, returnPath } from "@/lib/validate";
 
 export const ensureStatic = "shell";
 
@@ -19,18 +19,14 @@ const REASONS: Record<SignInError, string> = {
   handle: "There's no account with that username. Check the spelling and try again.",
 };
 
-function first(value: string | string[] | undefined) {
-  return Array.isArray(value) ? value[0] : value;
-}
-
 async function Reason({ searchParams }: Pick<PageProps<"/sign-in/error">, "searchParams">) {
   const params = await searchParams;
-  const reason = REASONS[first(params.reason) as SignInError] ?? REASONS.failed;
+  const reason = REASONS[firstParam(params.reason) as SignInError] ?? REASONS.failed;
   return (
     <>
       <PageHeader title="Couldn't sign in" description={reason} />
       <div>
-        <SignInButton returnTo={returnPath(first(params.returnTo))} variant="secondary">
+        <SignInButton returnTo={returnPath(firstParam(params.returnTo))} variant="secondary">
           Try again
         </SignInButton>
       </div>

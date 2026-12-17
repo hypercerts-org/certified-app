@@ -40,7 +40,7 @@ const workspaceAccess = cache(async (did: string): Promise<Access> => {
   }
 });
 
-function didOf(param: string): string {
+function didParam(param: string): string {
   let did: string;
   try {
     did = decodeURIComponent(param);
@@ -56,7 +56,7 @@ function didOf(param: string): string {
  * null, and the page renders nothing (the layout says why).
  */
 export async function workspaceDid(params: Promise<{ actor: string }>): Promise<string | null> {
-  const did = didOf((await params).actor);
+  const did = didParam((await params).actor);
   return (await workspaceAccess(did)) === "granted" ? did : null;
 }
 
@@ -71,7 +71,7 @@ export async function isOwnWorkspace(did: string): Promise<boolean> {
  * skeleton (with its real title) shows at once instead of waiting here.
  */
 export async function WorkspaceAccessNotice({ params }: { params: Promise<{ actor: string }> }) {
-  const did = didOf((await params).actor);
+  const did = didParam((await params).actor);
   const here = workspaceHref(did);
   switch (await workspaceAccess(did)) {
     case "granted":

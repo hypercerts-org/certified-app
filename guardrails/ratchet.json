@@ -1,6 +1,6 @@
 {
   "defensiveParsing": {
-    "src/lib/hypercerts/views.ts": 109,
+    "src/lib/hypercerts/views.ts": 108,
     "src/lib/views-service.ts": 32
   },
   "handBuiltWidgets": {

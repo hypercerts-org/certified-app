@@ -31,7 +31,7 @@ function formatDate(iso: string): string {
 const DESCRIPTION =
   "Passwords that let other apps sign in as you. Each is shown once, and you can revoke it any time.";
 
-const countLabel = (n: number) =>
+const passwordCountLabel = (n: number) =>
   n === 0 ? "None yet" : n === 1 ? "1 app password" : `${n} app passwords`;
 
 /** The App passwords row: closed, a count when known; open, create and revoke. */
@@ -190,7 +190,7 @@ export function AppPasswordsRow() {
           ) : (
             <Text size="body-sm" tone="muted">
               {items
-                ? countLabel(items.length)
+                ? passwordCountLabel(items.length)
                 : "App passwords are protected. Unlock with your account password to view, create or revoke them; they lock again after about 10 minutes."}
             </Text>
           )

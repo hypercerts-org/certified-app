@@ -10,9 +10,8 @@ import { ListItemRows } from "@/components/list-items";
 import { LoadMoreFooter } from "@/components/load-more-footer";
 import { didOf } from "@/lib/at-uri";
 import type { ListItem, Page } from "@/lib/hypercerts/views";
+import { itemKey } from "@/lib/lists";
 import { useCursorPages } from "@/lib/use-cursor-pages";
-
-const itemKey = (item: ListItem) => item.uri;
 
 export function ListItemList({ list, initial }: { list: string; initial: Page<ListItem> }) {
   const pageUrl = useCallback(

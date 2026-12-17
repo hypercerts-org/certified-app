@@ -167,7 +167,7 @@ function wellFormed(draft: unknown): draft is ActivityDraft {
 }
 
 /** A contributor's identity as stored: an account's DID (resolved from a handle), or a name. */
-async function identityOf(text: string): Promise<string | null> {
+async function contributorIdentity(text: string): Promise<string | null> {
   if (text.startsWith("did:")) return isDid(text) ? text : null;
   if (looksLikeHandle(text)) return getDid(text.replace(/^@/, ""));
   return text;
@@ -423,7 +423,7 @@ async function contributorRows(draft: ActivityDraft) {
   const resolved = await Promise.all(
     draft.contributors.map(async (row) => ({
       row,
-      identity: await identityOf(row.identity.trim()),
+      identity: await contributorIdentity(row.identity.trim()),
     })),
   );
   const rows = [];

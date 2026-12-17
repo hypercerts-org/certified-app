@@ -37,3 +37,8 @@ export function safeUrl(value: unknown, httpsOnly = false): string | null {
     return null;
   }
 }
+
+/** The domain a link leads to, without "www.": "facebook.com". */
+export function domainOf(url: string): string {
+  return new URL(url).hostname.replace(/^www\./, "");
+}

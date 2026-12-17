@@ -8,6 +8,7 @@ import { countInWindow } from "@/lib/auth/valkey";
 import { clientIp } from "@/lib/client-ip";
 import { logError } from "@/lib/log";
 import { PayloadTooLargeError, readTextBody } from "@/lib/request-body";
+import { isSameOrigin } from "@/lib/same-origin";
 import { escapeSlackText } from "@/lib/slack";
 import { isEmail, returnPath } from "@/lib/validate";
 
@@ -33,13 +34,6 @@ function validWebhookUrl(raw: string | undefined): URL | null {
   } catch {
     return null;
   }
-}
-
-function isSameOrigin(request: NextRequest): boolean {
-  const fetchSite = request.headers.get("sec-fetch-site");
-  if (fetchSite) return fetchSite === "same-origin";
-  const origin = request.headers.get("origin");
-  return Boolean(origin && origin === request.nextUrl.origin);
 }
 
 async function allowFeedback(subject: string): Promise<"ok" | "limited" | "unavailable"> {

@@ -29,7 +29,13 @@ import { avatarLimits, bannerLimits } from "@/lib/project-rules";
 import { queryKeys } from "@/lib/query-keys";
 import { normalizeUrl } from "@/lib/safe-url";
 import { useActAs } from "@/lib/use-act-as";
-import { isEmail, isPdsHandleLabel, PDS_HANDLE_MAX, PDS_HANDLE_MIN } from "@/lib/validate";
+import {
+  isEmail,
+  isPdsHandleLabel,
+  normalizeHandle,
+  PDS_HANDLE_MAX,
+  PDS_HANDLE_MIN,
+} from "@/lib/validate";
 
 const MAX_DISPLAY_NAME = 64;
 const MAX_ABOUT = 256;
@@ -92,7 +98,6 @@ const labelOf = (name: string) =>
   LABELS[name] ?? (name.startsWith("links") ? "Additional links" : name);
 
 /** The handle as it will be registered: no @, lower case. */
-const cleanHandle = (handle: string) => handle.trim().replace(/^@/, "").toLowerCase();
 
 const tooLong = (text: string, max: number, what: string) =>
   characters(text.trim()) > max ? `${what} can be at most ${max} characters.` : undefined;
@@ -143,7 +148,7 @@ function OrganizationForm({
         return [label.trim() ? { url: href, label: label.trim() } : { url: href }];
       });
       const result = await createGroup({
-        handle: cleanHandle(draft.handle),
+        handle: normalizeHandle(draft.handle),
         displayName: draft.displayName.trim() || undefined,
         description: draft.about.trim() || undefined,
         email: draft.email.trim(),
@@ -190,7 +195,7 @@ function OrganizationForm({
               name="handle"
               validators={{
                 onDynamic: ({ value }) => {
-                  const handle = cleanHandle(value);
+                  const handle = normalizeHandle(value);
                   if (!handle) return "Choose a username for the organization.";
                   return isPdsHandleLabel(handle)
                     ? undefined

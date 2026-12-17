@@ -7,6 +7,7 @@ import { app, org } from "@hypercerts-org/api";
 import { cacheTag } from "next/cache";
 import { COMMENT_CONTENT_TYPE } from "@/lib/comments";
 import { humanize, nameOf } from "@/lib/format";
+import { timeOf } from "@/lib/hypercerts/queries/merged-feed";
 import { isListType } from "@/lib/lists";
 import { actorHref, badgeHref, projectHref, workspaceHref } from "@/lib/routes";
 import { softFail } from "@/lib/soft-fail";
@@ -145,11 +146,6 @@ type RawEvent =
       actor?: ActorCard;
       subjectUri?: string;
     };
-
-const timeOf = (value: unknown) => {
-  const t = typeof value === "string" ? new Date(value).getTime() : Number.NaN;
-  return Number.isNaN(t) ? 0 : t;
-};
 
 function firstSubjectUri(value: unknown): string | null {
   const list = Array.isArray(value) ? value : [value];

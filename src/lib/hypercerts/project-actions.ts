@@ -9,8 +9,8 @@ import { org } from "@hypercerts-org/lexicon";
 import { uploadBlob } from "@hypercerts-org/sdk/blob";
 import {
   createProject,
-  deleteProject as sdkDeleteProject,
   type LeafletDocument,
+  deleteProject as sdkDeleteProject,
   updateProject as sdkUpdateProject,
 } from "@hypercerts-org/sdk/project";
 import { trackServerEvent } from "@/lib/analytics";

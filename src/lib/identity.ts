@@ -30,6 +30,7 @@ import { safeFetch } from "@/lib/safe-fetch";
 
 /** Refuses private and local addresses: for any URL a record or DID names. */
 export { safeFetch };
+
 const fetch = safeFetch;
 // Pass safeFetch directly so SSRF protection does not rely on
 // AtprotoHandleResolverNode continuing to wrap its fetch internally.

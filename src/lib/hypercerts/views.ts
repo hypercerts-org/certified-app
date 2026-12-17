@@ -7,11 +7,12 @@
 import "server-only";
 
 import { l } from "@atproto/lex";
-import { logError } from "@/lib/log";
 import type { app, org } from "@hypercerts-org/api";
 import { collectionOf, didOf, rkeyOf } from "@/lib/at-uri";
 import { blobCid, blobImageUrl, type ImageSize } from "@/lib/blob-image";
 import { humanize } from "@/lib/format";
+import { timeOf } from "@/lib/hypercerts/queries/merged-feed";
+import { logError } from "@/lib/log";
 import { type RichText, richTextOf } from "@/lib/rich-text";
 import { safeUrl } from "@/lib/safe-url";
 
@@ -1676,12 +1677,6 @@ function fileLinks(items: unknown, did: string, blobBase: string | null): FileLi
     const href = `${blobBase}?${new URLSearchParams({ did, cid })}`;
     return [{ href, label: fileKind(mimeType), audio: mimeType.startsWith("audio/") || undefined }];
   });
-}
-
-/** A date as milliseconds, for ordering; 0 when it isn't one. */
-function timeOf(value: unknown): number {
-  const time = new Date(asString(value) ?? "").getTime();
-  return Number.isFinite(time) ? time : 0;
 }
 
 /** A context record's subjects (a strong ref, or a list of them), as URIs. */
