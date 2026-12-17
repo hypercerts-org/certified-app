@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { createOgFontLoader, renderOgPng } from "./render";
+import { createOgFontLoader, familiesForLanguageCode, renderOgPng, renderOgSvg } from "./render";
 
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47];
 
@@ -279,5 +279,175 @@ describe("renderOgPng and createOgFontLoader", () => {
     );
     expect([...png.slice(0, 4)]).toEqual(PNG_MAGIC);
     expect(dynamicCalls).toBeLessThanOrEqual(2);
+  });
+
+  it("splits pipe-delimited Han codes to CJK families, keeps subsets distinct, isolates Satori font loaders, and renders kanji, kana, and simplified-only Han without .notdef boxes (#339)", async () => {
+    expect(familiesForLanguageCode("ja-JP|zh-CN|zh-TW|zh-HK")).toEqual([
+      "Noto Sans JP",
+      "Noto Sans SC",
+      "Noto Sans TC",
+      "Noto Sans HK",
+    ]);
+    expect(familiesForLanguageCode("symbol")).toEqual(["Noto Sans Symbols", "Noto Sans Symbols 2"]);
+    expect(familiesForLanguageCode("emoji")).toEqual([]);
+    expect(familiesForLanguageCode("unrecognized-script")).toEqual([
+      "Noto Sans",
+      "Noto Sans Symbols",
+      "Noto Sans Symbols 2",
+    ]);
+    expect(
+      familiesForLanguageCode("ja-JP|ja-JP|ko-KR|th-TH|ar-AR|he-IL").length,
+    ).toBeLessThanOrEqual(4);
+
+    const [jpKanji, jpKana, scShu] = await Promise.all([
+      readFile(join(process.cwd(), "src/lib/og/__fixtures__/noto-jp-kanji.ttf")),
+      readFile(join(process.cwd(), "src/lib/og/__fixtures__/noto-jp-kana.ttf")),
+      readFile(join(process.cwd(), "src/lib/og/__fixtures__/noto-sc-shu.ttf")),
+    ]);
+
+    const requestedFamilies: string[] = [];
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const parsed = new URL(url);
+      if (parsed.hostname === "fonts.googleapis.com") {
+        const family = parsed.searchParams.get("family") ?? "";
+        const text = parsed.searchParams.get("text") ?? "";
+        requestedFamilies.push(family);
+        if (family === "Noto Sans JP" && text.includes("の")) {
+          return new Response(
+            "@font-face { src: url(https://fonts.gstatic.com/s/jp-kana.ttf) format('truetype'); }",
+            { status: 200 },
+          );
+        }
+        if (family === "Noto Sans JP" && text.includes("東")) {
+          return new Response(
+            "@font-face { src: url(https://fonts.gstatic.com/s/jp-kanji.ttf) format('truetype'); }",
+            { status: 200 },
+          );
+        }
+        if (family === "Noto Sans SC" && text.includes("树")) {
+          return new Response(
+            "@font-face { src: url(https://fonts.gstatic.com/s/sc-shu.ttf) format('truetype'); }",
+            { status: 200 },
+          );
+        }
+        return new Response("", { status: 404 });
+      }
+      if (parsed.hostname === "fonts.gstatic.com") {
+        if (parsed.pathname === "/s/jp-kana.ttf") {
+          return new Response(new Uint8Array(jpKana), { status: 200 });
+        }
+        if (parsed.pathname === "/s/jp-kanji.ttf") {
+          return new Response(new Uint8Array(jpKanji), { status: 200 });
+        }
+        if (parsed.pathname === "/s/sc-shu.ttf") {
+          return new Response(new Uint8Array(scShu), { status: 200 });
+        }
+      }
+      return new Response("", { status: 404 });
+    };
+
+    const loader = createOgFontLoader({ fetchImpl: fakeFetch });
+    const element = (
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          width: "100%",
+          height: "100%",
+          backgroundColor: "#ffffff",
+          fontFamily: '"Instrument Sans"',
+          fontSize: 40,
+        }}
+      >
+        <div>のプロジェクト</div>
+        <div>東京</div>
+        <div>树</div>
+      </div>
+    );
+
+    const svg = await renderOgSvg(element, { fontLoader: loader });
+    expect(requestedFamilies).toContain("Noto Sans JP");
+    expect(requestedFamilies).toContain("Noto Sans SC");
+    expect(requestedFamilies).toContain("Noto Sans TC");
+    expect(requestedFamilies).toContain("Noto Sans HK");
+    expect(requestedFamilies).not.toContain("Noto Sans");
+
+    // Each line must render real vector glyphs, not Noto .notdef tofu boxes (26 cmds/char).
+    const paths = [...svg.matchAll(/<path[^>]*d="([^"]+)"/g)].map((m) => m[1]);
+    expect(paths).toHaveLength(3);
+    const cmdCounts = paths.map((d) => (d.match(/[MLHVQCTSAZ]/gi) ?? []).length);
+    // Kana (7 chars: 359 vs 182 .notdef), Kanji (2 chars: 144 vs 52 .notdef), 树 (126 vs 26 .notdef).
+    expect(cmdCounts[0]).toBeGreaterThan(250);
+    expect(cmdCounts[1]).toBeGreaterThan(80);
+    expect(cmdCounts[2]).toBeGreaterThan(60);
+
+    // Case-distinct subsets get distinct lowercased font names (no Greek/Cyrillic shadowing).
+    const sampleFont = await bundledFontBytes();
+    const caseLoader = createOgFontLoader({
+      fetchImpl: async (input) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (new URL(url).hostname === "fonts.googleapis.com") {
+          return new Response(
+            "@font-face { src: url(https://fonts.gstatic.com/s/case.ttf) format('truetype'); }",
+            { status: 200 },
+          );
+        }
+        return new Response(new Uint8Array(sampleFont), { status: 200 });
+      },
+    });
+    const upper = await caseLoader.load("unknown", "Δ");
+    const lower = await caseLoader.load("unknown", "δ");
+    expect(Array.isArray(upper) && Array.isArray(lower)).toBe(true);
+    if (Array.isArray(upper) && Array.isArray(lower)) {
+      expect(upper[0]?.name.toLowerCase()).not.toBe(lower[0]?.name.toLowerCase());
+    }
+
+    // Tight LRU bounds during a 4-family Han load still return all loaded fonts safely.
+    const tightLoader = createOgFontLoader({
+      maxEntries: 2,
+      maxBytes: sampleFont.byteLength * 2,
+      fetchImpl: async (input) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (new URL(url).hostname === "fonts.googleapis.com") {
+          return new Response(
+            "@font-face { src: url(https://fonts.gstatic.com/s/han.ttf) format('truetype'); }",
+            { status: 200 },
+          );
+        }
+        return new Response(new Uint8Array(sampleFont), { status: 200 });
+      },
+    });
+    const hanFonts = await tightLoader.load("ja-JP|zh-CN|zh-TW|zh-HK", "東");
+    expect(Array.isArray(hanFonts) ? hanFonts : []).toHaveLength(4);
+    expect(tightLoader.stats().entries).toBeLessThanOrEqual(2);
+    expect(tightLoader.stats().bytes).toBeLessThanOrEqual(sampleFont.byteLength * 2);
+
+    // Re-rendering hits our LRU cache for cached families; Satori does not leak fonts across loaders.
+    const fetchesBeforeRepeat = requestedFamilies.filter(
+      (f) => f === "Noto Sans JP" || f === "Noto Sans SC",
+    ).length;
+    const png = await renderOgPng(element, { fontLoader: loader });
+    expect([...png.slice(0, 4)]).toEqual(PNG_MAGIC);
+    expect(loader.stats().entries).toBe(3);
+    expect(
+      requestedFamilies.filter((f) => f === "Noto Sans JP" || f === "Noto Sans SC").length,
+    ).toBe(fetchesBeforeRepeat);
+
+    // A fresh empty loader must still be called (proving previous render's fonts weren't pinned in Satori).
+    let freshCalls = 0;
+    await renderOgSvg(element, {
+      fontLoader: {
+        load: async () => {
+          freshCalls += 1;
+          return [];
+        },
+        stats: () => ({ entries: 0, bytes: 0 }),
+        clear: () => {},
+      },
+    });
+    expect(freshCalls).toBeGreaterThan(0);
   });
 });
