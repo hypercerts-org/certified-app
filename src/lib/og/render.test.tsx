@@ -115,7 +115,7 @@ describe("renderOgPng and createOgFontLoader", () => {
     const fakeFetch: typeof fetch = async (input) => {
       fetchCount += 1;
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      if (url.includes("fonts.googleapis.com")) {
+      if (new URL(url).hostname === "fonts.googleapis.com") {
         return new Response(
           `@font-face { src: url(https://fonts.gstatic.com/s/noto/v1/cached.ttf) format('truetype'); }`,
           { status: 200 },
@@ -183,7 +183,7 @@ describe("renderOgPng and createOgFontLoader", () => {
 
     const fakeFetch: typeof fetch = async (input) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      if (url.includes("fonts.googleapis.com")) {
+      if (new URL(url).hostname === "fonts.googleapis.com") {
         cssCalls += 1;
         return new Response(
           `@font-face { src: url(https://fonts.gstatic.com/s/noto/v1/lru-${cssCalls}.ttf) format('truetype'); }`,
@@ -233,7 +233,7 @@ describe("renderOgPng and createOgFontLoader", () => {
       fetchImpl: async (input) => {
         const url =
           typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-        if (url.includes("fonts.googleapis.com")) {
+        if (new URL(url).hostname === "fonts.googleapis.com") {
           return new Response(
             `@font-face { src: url(https://fonts.gstatic.com/s/big.ttf) format('truetype'); }`,
             { status: 200 },
