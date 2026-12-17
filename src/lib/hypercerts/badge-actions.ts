@@ -263,10 +263,10 @@ export async function createBadge(repo: string, formData: FormData): Promise<Cre
   }
 }
 
-const MAX_BATCH_AWARDS = 50;
+const MAX_BATCH_AWARDS = 200;
 
 /**
- * Awards an existing badge definition to one or many recipients (up to 50) with
+ * Awards an existing badge definition to one or many recipients (up to 200) with
  * the same note, reference link, and expiration date. Resolves all recipients
  * before writing so typos fail cleanly without partial batches.
  */
@@ -364,9 +364,19 @@ export async function awardBadgeToSubjects(
     if (!access.ok) return fail("award", access.reason);
     const { session } = access;
 
-    const resolvedEntries = await Promise.all(
-      rawSubjects.map(async (raw) => ({ raw, subject: await resolveAwardSubject(raw) })),
-    );
+    // Resolve recipients in bounded chunks so large batches don't open 200
+    // concurrent outbound handle/record lookups at once.
+    const resolvedEntries: Array<{
+      raw: string;
+      subject: Awaited<ReturnType<typeof resolveAwardSubject>>;
+    }> = [];
+    for (let i = 0; i < rawSubjects.length; i += 10) {
+      const batch = rawSubjects.slice(i, i + 10);
+      const settled = await Promise.all(
+        batch.map(async (raw) => ({ raw, subject: await resolveAwardSubject(raw) })),
+      );
+      resolvedEntries.push(...settled);
+    }
     const unresolved = resolvedEntries.filter((e) => !e.subject).map((e) => e.raw);
     if (unresolved.length > 0) {
       const sample = unresolved.slice(0, 3).join(", ");

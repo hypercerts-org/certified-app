@@ -577,8 +577,8 @@ export async function removeListItems(
   });
 }
 
-const MAX_BULK_DELETE_ENDORSEMENTS = 50;
-const MAX_BULK_DELETE_CALLS_PER_MINUTE = 20;
+const MAX_BULK_DELETE_ENDORSEMENTS = 200;
+const MAX_BULK_DELETE_CALLS_PER_MINUTE = 5;
 
 async function withinBulkDeleteLimit(callerDid: string): Promise<boolean> {
   try {

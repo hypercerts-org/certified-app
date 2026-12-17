@@ -486,8 +486,8 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
     const listedAward2 = `at://${USER}/app.certified.badge.award/a2`;
     const unlistedAward = `at://${USER}/app.certified.badge.award/unlisted`;
 
-    // >50 items rejected upfront.
-    const tooMany = Array.from({ length: 51 }, (_, i) => ({
+    // >200 items rejected upfront.
+    const tooMany = Array.from({ length: 201 }, (_, i) => ({
       uri: `at://${USER}/app.certified.badge.award/x${i}`,
     }));
     expect(await removeAndDeleteEndorsements(USER, "list1", tooMany)).toMatchObject({
@@ -495,9 +495,12 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
       reason: "invalid",
     });
 
-    // Rate limited -> unavailable.
-    mocks.countInWindow.mockResolvedValueOnce(21);
-    expect(await removeAndDeleteEndorsements(USER, "list1", [{ uri: listedAward }])).toMatchObject({
+    // Rate limited (>5 calls/min) -> unavailable; batches >50 and <=200 pass the batch cap.
+    const batch51 = Array.from({ length: 51 }, (_, i) => ({
+      uri: `at://${USER}/app.certified.badge.award/x${i}`,
+    }));
+    mocks.countInWindow.mockResolvedValueOnce(6);
+    expect(await removeAndDeleteEndorsements(USER, "list1", batch51)).toMatchObject({
       ok: false,
       reason: "unavailable",
     });

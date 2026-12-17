@@ -134,7 +134,7 @@ export function BadgeResponseButtons({
   );
 }
 
-const MAX_BATCH_RECIPIENTS = 50;
+const MAX_BATCH_RECIPIENTS = 200;
 
 type RecipientChip = {
   key: string;
@@ -421,7 +421,7 @@ export function AwardBadgeDialog({
         ) : (
           <Field
             label="Recipients (required)"
-            description="Paste usernames, profile or project links, or Permanent IDs separated by new lines or commas (up to 50)."
+            description={`Paste usernames, profile or project links, or Permanent IDs separated by new lines or commas (up to ${MAX_BATCH_RECIPIENTS}).`}
           >
             {(field) => (
               <>
