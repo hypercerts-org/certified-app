@@ -321,4 +321,40 @@ describe("saveOrganizationField", () => {
       }),
     ).toMatchObject({ ok: false, reason: "unknown" });
   });
+
+  it("refuses to re-resolve foreign or excessive stored additionalLocations on organization edit", async () => {
+    mocks.getOrganizationDetails.mockReset();
+    mocks.getOrganizationDetails.mockResolvedValueOnce({
+      exists: true,
+      cid: "bafyorg",
+      additionalLocationUris: ["at://did:plc:foreign1111111111111111/app.certified.location/loc1"],
+    });
+    const foreign = await saveOrganizationField({
+      repo: USER,
+      expectedCid: "bafyorg",
+      patch: {
+        removeAdditionalLocationUri: `at://${USER}/app.certified.location/missing`,
+      },
+    });
+    expect(foreign).toMatchObject({ ok: false, reason: "invalid" });
+    expect(mocks.updateOrganization).not.toHaveBeenCalled();
+
+    mocks.getOrganizationDetails.mockResolvedValueOnce({
+      exists: true,
+      cid: "bafyorg",
+      additionalLocationUris: Array.from(
+        { length: 60 },
+        (_, i) => `at://${USER}/app.certified.location/loc${i}`,
+      ),
+    });
+    const tooMany = await saveOrganizationField({
+      repo: USER,
+      expectedCid: "bafyorg",
+      patch: {
+        removeAdditionalLocationUri: `at://${USER}/app.certified.location/missing`,
+      },
+    });
+    expect(tooMany).toMatchObject({ ok: false, reason: "invalid" });
+    expect(mocks.updateOrganization).not.toHaveBeenCalled();
+  });
 });

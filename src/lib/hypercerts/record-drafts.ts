@@ -26,6 +26,11 @@ import type { LinearDocument } from "@/lib/leaflet/types";
 import type { LocationChoice } from "@/lib/location-choice";
 import { logError } from "@/lib/log";
 import { editableTextOf, richTextOf } from "@/lib/rich-text";
+import { isDid } from "@/lib/validate";
+
+const MAX_CONTRIBUTOR_HANDLES = 100;
+const HANDLE_CONCURRENCY = 5;
+const HANDLE_BUDGET_MS = 2_500;
 
 const ACTIVITY = activity.main.$type;
 const COLLECTION = collection.main.$type;
@@ -256,6 +261,36 @@ async function chosenPlace(uri: string | null): Promise<LocationChoice | null> {
 }
 
 /**
+ * Resolves up to `MAX_CONTRIBUTOR_HANDLES` distinct DIDs to handles using a
+ * small worker pool and an overall time budget so a record with thousands of
+ * contributor DIDs cannot trigger an unbounded fan-out of outbound lookups.
+ */
+async function resolveContributorHandles(dids: string[]): Promise<Map<string, string | null>> {
+  const unique = [...new Set(dids.filter((did) => isDid(did)))].slice(0, MAX_CONTRIBUTOR_HANDLES);
+  const resolved = new Map<string, string | null>();
+  if (unique.length === 0) return resolved;
+
+  const deadline = Date.now() + HANDLE_BUDGET_MS;
+  let nextIndex = 0;
+  const worker = async () => {
+    while (nextIndex < unique.length) {
+      if (resolved.size > 0 && Date.now() >= deadline) return;
+      const did = unique[nextIndex++];
+      const handle = await getHandle(did).catch((err) => {
+        unstable_rethrow(err);
+        logError("[drafts] contributor handle lookup failed", err, { did });
+        return null;
+      });
+      resolved.set(did, handle);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(HANDLE_CONCURRENCY, unique.length) }, () => worker()),
+  );
+  return resolved;
+}
+
+/**
  * Activity `rkey` of `repo` as the activity form edits it: the version read,
  * its values (contributors' DIDs shown as handles where they have one), and
  * what the form keeps as stored. Null when there is no such activity.
@@ -264,17 +299,14 @@ export async function activityForEditing(repo: ReadRepository, rkey: string) {
   const stored = await readActivity(repo, rkey);
   if (!stored) return null;
   const { fields, location, kept } = activityFields(stored.value);
-  const contributors = await Promise.all(
-    fields.contributors.map(async (row) => {
-      if (!row.identity.startsWith("did:")) return row;
-      const handle = await getHandle(row.identity).catch((err) => {
-        unstable_rethrow(err);
-        logError("[drafts] contributor handle lookup failed", err, { did: row.identity });
-        return null;
-      });
-      return { ...row, identity: handle ?? row.identity };
-    }),
-  );
+  const candidateDids = fields.contributors
+    .slice(0, MAX_CONTRIBUTOR_HANDLES)
+    .map((row) => row.identity);
+  const handleByDid = await resolveContributorHandles(candidateDids);
+  const contributors = fields.contributors.map((row) => {
+    const handle = handleByDid.get(row.identity);
+    return handle ? { ...row, identity: handle } : row;
+  });
   const picture = imageUrl(repo.did, stored.value.image, "card");
   const initial: ActivityDraft = {
     ...fields,

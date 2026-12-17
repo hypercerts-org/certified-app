@@ -38,6 +38,7 @@ import { isAtUri, isDid, isEmail } from "@/lib/validate";
 
 const MAX_SMALL_IMAGE = 5_000_000; // 5 MB (org.hypercerts.defs#smallImage)
 const MAX_LARGE_IMAGE = 10_000_000; // 10 MB (org.hypercerts.defs#largeImage)
+const MAX_ADDITIONAL_LOCATIONS = 50;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 type ProfileActionReason = WriteFailure | "signed-out" | "conflict";
@@ -449,8 +450,20 @@ export async function saveOrganizationField(input: {
       patch.removeAdditionalLocationUri !== undefined
     ) {
       const current = await getOrganizationDetails(repository);
+      const ownLocationPrefix = `at://${repo}/app.certified.location/`;
+      const uniqueExisting = [...new Set(current.additionalLocationUris ?? [])];
+      if (
+        uniqueExisting.length > MAX_ADDITIONAL_LOCATIONS ||
+        uniqueExisting.some((uri) => !isAtUri(uri) || !uri.startsWith(ownLocationPrefix))
+      ) {
+        return {
+          ok: false,
+          reason: "invalid",
+          message: "This organization has stored locations that cannot be edited here.",
+        };
+      }
       let nextEntries: NonNullable<UpdateOrganizationInput["additionalLocations"]> =
-        current.additionalLocationUris.map((uri) => ({ uri }));
+        uniqueExisting.map((uri) => ({ uri }));
       if (patch.removeAdditionalLocationUri !== undefined) {
         nextEntries = nextEntries.filter(
           (entry) => !("uri" in entry && entry.uri === patch.removeAdditionalLocationUri),
@@ -467,6 +480,13 @@ export async function saveOrganizationField(input: {
           createdNewLocation = true;
           nextEntries = [...nextEntries, locationRef(choice)];
         }
+      }
+      if (nextEntries.length > MAX_ADDITIONAL_LOCATIONS) {
+        return {
+          ok: false,
+          reason: "invalid",
+          message: `Add at most ${MAX_ADDITIONAL_LOCATIONS} additional locations.`,
+        };
       }
       orgPatch.additionalLocations = nextEntries.length > 0 ? nextEntries : null;
     }

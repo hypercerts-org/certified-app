@@ -38,7 +38,11 @@ import { sniffImage } from "@/lib/image-mime";
 import { type LocationChoice, locationProblem, locationRef } from "@/lib/location-choice";
 import { logError } from "@/lib/log";
 import { activityHref, workspaceHref } from "@/lib/routes";
-import { isDid, isRkey } from "@/lib/validate";
+import { isAtUri, isDid, isRkey } from "@/lib/validate";
+
+/** Cap preserved external record references re-resolved by the SDK on edit. */
+const MAX_PRESERVED_LOCATIONS = 50;
+const MAX_PRESERVED_CONTRIBUTOR_REFS = 20;
 
 export type ContributorDraft = { identity: string; role: string; share: string };
 
@@ -208,19 +212,58 @@ export async function updateActivity(
       return { ok: false, message: "This activity no longer exists." };
     }
 
-    const allContributors = [
-      ...rows.rows.map(contributorInput),
-      ...keptContributors(current.value),
-    ];
+    const keptList = keptContributors(current.value);
+    const keptContributorRefUris = new Set<string>();
+    for (const entry of keptList) {
+      if ("uri" in entry.identity) keptContributorRefUris.add(entry.identity.uri);
+      if (entry.details && "uri" in entry.details) keptContributorRefUris.add(entry.details.uri);
+    }
+    if (keptContributorRefUris.size > MAX_PRESERVED_CONTRIBUTOR_REFS) {
+      return {
+        ok: false,
+        message: "This activity has too many linked contributor records to edit here.",
+      };
+    }
+    const allContributors = [...rows.rows.map(contributorInput), ...keptList];
 
-    const existingLocationUris = Array.isArray(current.value.locations)
-      ? current.value.locations
-          .map((loc) => (loc && typeof loc === "object" ? (loc as { uri?: unknown }).uri : null))
-          .filter((uri): uri is string => typeof uri === "string")
-      : [];
-    const restLocations = existingLocationUris.slice(1).map((uri) => ({ uri }));
-    const primaryLocation = draft.location ? locationRef(draft.location) : null;
-    const nextLocations = primaryLocation ? [primaryLocation, ...restLocations] : restLocations;
+    const existingLocationUris = [
+      ...new Set(
+        Array.isArray(current.value.locations)
+          ? current.value.locations
+              .map((loc) =>
+                loc && typeof loc === "object" ? (loc as { uri?: unknown }).uri : null,
+              )
+              .filter((locUri): locUri is string => typeof locUri === "string")
+          : [],
+      ),
+    ];
+    const primaryUnchanged =
+      (draft.location === null && existingLocationUris.length === 0) ||
+      (draft.location?.kind === "saved" &&
+        existingLocationUris.length > 0 &&
+        existingLocationUris[0] === draft.location.uri);
+
+    let locationsPatch:
+      | NonNullable<Parameters<typeof sdkUpdateActivity>[1]["locations"]>
+      | null
+      | undefined;
+    if (!primaryUnchanged) {
+      const restUris = existingLocationUris.slice(1);
+      const ownLocationPrefix = `at://${repo}/app.certified.location/`;
+      if (
+        restUris.length > MAX_PRESERVED_LOCATIONS ||
+        restUris.some((locUri) => !isAtUri(locUri) || !locUri.startsWith(ownLocationPrefix))
+      ) {
+        return {
+          ok: false,
+          message: "This activity has stored locations that cannot be edited here.",
+        };
+      }
+      const restLocations = restUris.map((locUri) => ({ uri: locUri }));
+      const primaryLocation = draft.location ? locationRef(draft.location) : null;
+      const nextLocations = primaryLocation ? [primaryLocation, ...restLocations] : restLocations;
+      locationsPatch = nextLocations.length > 0 ? nextLocations : null;
+    }
 
     const uri = `at://${repo}/${activitySchema.$type}/${rkey}`;
     const stored = await sdkUpdateActivity(
@@ -235,7 +278,7 @@ export async function updateActivity(
         endDate: nextDateValue(current.value.endDate, draft.endDate),
         ...(imagePatch !== undefined ? { image: imagePatch } : {}),
         contributors: allContributors.length > 0 ? allContributors : null,
-        locations: nextLocations.length > 0 ? nextLocations : null,
+        ...(locationsPatch !== undefined ? { locations: locationsPatch } : {}),
       },
       writeTo(session, repo),
     );

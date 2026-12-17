@@ -237,4 +237,56 @@ describe("updateActivity & deleteActivity", () => {
     expect(mocks.updateTag).toHaveBeenCalledWith(`activities:${ORG}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`project:${PROJ_URI}`);
   });
+
+  it("refuses to re-resolve excessive linked contributors or foreign stored locations on edit", async () => {
+    const manyLinked = Array.from({ length: 25 }, (_, i) => ({
+      contributorIdentity: { uri: `at://did:plc:evil${i}/org.example.person/1`, cid: "bafy1" },
+    }));
+    mocks.readRepositoryFor.mockResolvedValueOnce({
+      did: ORG,
+      getRecord: vi.fn(async () => ({
+        cid: "bafy1",
+        value: {
+          $type: "org.hypercerts.claim.activity",
+          title: "Old",
+          shortDescription: "Old summary",
+          contributors: manyLinked,
+        },
+      })),
+    });
+    const tooMany = await updateActivity(ORG, "act1", "bafy1", baseDraft(), {
+      description: false,
+      workScope: false,
+    });
+    expect(tooMany.ok).toBe(false);
+    expect(mocks.sdkUpdateActivity).not.toHaveBeenCalled();
+
+    mocks.readRepositoryFor.mockResolvedValueOnce({
+      did: ORG,
+      getRecord: vi.fn(async () => ({
+        cid: "bafy1",
+        value: {
+          $type: "org.hypercerts.claim.activity",
+          title: "Old",
+          shortDescription: "Old summary",
+          locations: [
+            { uri: `at://${ORG}/app.certified.location/loc1`, cid: "bafy1" },
+            {
+              uri: "at://did:plc:foreign1111111111111111/app.certified.location/loc2",
+              cid: "bafy2",
+            },
+          ],
+        },
+      })),
+    });
+    const foreignLoc = await updateActivity(
+      ORG,
+      "act1",
+      "bafy1",
+      baseDraft({ location: { kind: "new", name: "Nairobi", point: { lat: -1.29, lng: 36.82 } } }),
+      { description: false, workScope: false },
+    );
+    expect(foreignLoc.ok).toBe(false);
+    expect(mocks.sdkUpdateActivity).not.toHaveBeenCalled();
+  });
 });
