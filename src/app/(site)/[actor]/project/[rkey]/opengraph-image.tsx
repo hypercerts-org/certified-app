@@ -5,7 +5,7 @@ import { fetchOgImageDataUrl } from "@/lib/og/assets";
 import { renderEntityCard } from "@/lib/og/card";
 import { noCardResponse, pngBytes, pngResponse } from "@/lib/og/png";
 import { OG_CONTENT_TYPE, OG_SIZE } from "@/lib/og/text";
-import { findProject } from "@/lib/record-params";
+import { findProject, withAuthorHandle } from "@/lib/record-params";
 
 export const alt = "Certified project";
 export const size = OG_SIZE;
@@ -20,9 +20,10 @@ async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> 
   }
   const { project } = found;
 
-  const [coverDataUrl, authorAvatarDataUrl] = await Promise.all([
+  const [coverDataUrl, authorAvatarDataUrl, author] = await Promise.all([
     fetchOgImageDataUrl(project.bannerUrl ?? project.imageUrl),
     fetchOgImageDataUrl(project.author.avatarUrl),
+    withAuthorHandle(project.author),
   ]);
 
   const locationLabel = project.location && !isPlusCode(project.location) ? project.location : null;
@@ -44,7 +45,7 @@ async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> 
       coverDataUrl,
       footerActor: {
         prefix: "By",
-        name: nameOf(project.author),
+        name: nameOf(author),
         avatarDataUrl: authorAvatarDataUrl,
       },
     }),

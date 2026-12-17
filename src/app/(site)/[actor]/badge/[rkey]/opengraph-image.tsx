@@ -5,7 +5,7 @@ import { fetchOgImageDataUrl } from "@/lib/og/assets";
 import { renderEntityCard } from "@/lib/og/card";
 import { noCardResponse, pngBytes, pngResponse } from "@/lib/og/png";
 import { OG_CONTENT_TYPE, OG_SIZE } from "@/lib/og/text";
-import { findBadge } from "@/lib/record-params";
+import { findBadge, withAuthorHandle } from "@/lib/record-params";
 
 export const alt = "Certified badge";
 export const size = OG_SIZE;
@@ -20,12 +20,13 @@ async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> 
   }
   const { badge } = found;
 
-  const [iconDataUrl, issuerAvatarDataUrl] = await Promise.all([
+  const [iconDataUrl, issuerAvatarDataUrl, issuer] = await Promise.all([
     fetchOgImageDataUrl(badge.iconUrl),
     fetchOgImageDataUrl(badge.issuer.avatarUrl),
+    withAuthorHandle(badge.issuer),
   ]);
 
-  const issuerName = nameOf(badge.issuer);
+  const issuerName = nameOf(issuer);
   cacheLife("public");
   return pngBytes(
     renderEntityCard({

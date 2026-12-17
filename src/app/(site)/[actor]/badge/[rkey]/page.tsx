@@ -4,6 +4,7 @@ import { BadgePage, BadgePageSkeleton, badgeFrom } from "@/components/badge-page
 import { JsonLd } from "@/components/json-ld";
 import { nameOf } from "@/lib/format";
 import { indexableRecord } from "@/lib/profile-route";
+import { withAuthorHandle } from "@/lib/record-params";
 import { actorSegment } from "@/lib/routes";
 import { badgeJsonLd, pageMetadata, trimMetaDescription } from "@/lib/seo";
 
@@ -22,8 +23,9 @@ export async function generateMetadata({
   params,
 }: PageProps<"/[actor]/badge/[rkey]">): Promise<Metadata> {
   const { badge } = await badgeFrom(params);
-  const issuer = nameOf(badge.issuer);
-  const slug = badge.issuer.handle ?? badge.issuer.did;
+  const by = await withAuthorHandle(badge.issuer);
+  const issuer = nameOf(by);
+  const slug = by.handle ?? by.did;
   return pageMetadata({
     title: badge.title,
     description: trimMetaDescription(badge.description, `Badge issued by ${issuer} on Certified.`),
@@ -35,8 +37,9 @@ export async function generateMetadata({
 
 async function BadgeStructuredData({ params }: Pick<PageProps<"/[actor]/badge/[rkey]">, "params">) {
   const { badge } = await badgeFrom(params);
-  const slug = badge.issuer.handle ?? badge.issuer.did;
-  return <JsonLd data={badgeJsonLd(badge, `/${actorSegment(slug)}/badge/${badge.rkey}`)} />;
+  const issuer = await withAuthorHandle(badge.issuer);
+  const path = `/${actorSegment(issuer.handle ?? issuer.did)}/badge/${badge.rkey}`;
+  return <JsonLd data={badgeJsonLd({ ...badge, issuer }, path)} />;
 }
 
 /** A badge, and the accounts that accepted it. */

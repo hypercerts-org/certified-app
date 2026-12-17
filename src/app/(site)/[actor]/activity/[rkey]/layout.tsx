@@ -12,6 +12,7 @@ import { ProfileRailSkeleton } from "@/components/profile-rail";
 import { nameOf } from "@/lib/format";
 import { rkeyOf } from "@/lib/hypercerts/views";
 import { indexableRecord } from "@/lib/profile-route";
+import { withAuthorHandle } from "@/lib/record-params";
 import { actorSegment } from "@/lib/routes";
 import { pageMetadata, trimMetaDescription } from "@/lib/seo";
 
@@ -27,9 +28,11 @@ export const ensureStatic = "prefetch";
 // first visit and cached per URL (ISR), header, tabs and rail included, so a
 // later visit shows them at once. On Vercel a click to one not yet cached
 // waits for that prerender, so it holds only what the API answers quickly:
-// the parts that need outside lookups or slow API filters (the author's
-// handle, figures, place, "Also on", the timeline, every tab's list) call
-// connection() and stream in on each visit (see the profile layout).
+// the parts that need outside lookups or slow API filters (figures, place,
+// "Also on", the timeline, every tab's list) call connection() and stream in
+// on each visit (see the profile layout). The author's handle comes from the
+// API with its account (withAuthorHandle), so the header, the metadata and
+// the canonical URL name the author by it.
 export async function generateStaticParams() {
   return [{ actor: "did:plc:6taywkxm2zmfsbqikjdaapey", rkey: "3msindbwqzs2t" }];
 }
@@ -38,8 +41,9 @@ export async function generateMetadata({
   params,
 }: LayoutProps<"/[actor]/activity/[rkey]">): Promise<Metadata> {
   const { activity } = await activityFrom(params);
-  const author = nameOf(activity.author);
-  const slug = activity.author.handle ?? activity.author.did;
+  const by = await withAuthorHandle(activity.author);
+  const author = nameOf(by);
+  const slug = by.handle ?? by.did;
   const fallback = `Activity by ${author} on Certified.`;
   return pageMetadata({
     title: activity.title,

@@ -5,6 +5,7 @@
 // right what stays put: its figures, where it is, and its identifiers.
 
 import { Button, Eyebrow, Skeleton, Text } from "@hypercerts-org/ui-react";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { cache, Suspense } from "react";
@@ -26,7 +27,7 @@ import {
   getProjectPlace,
 } from "@/lib/hypercerts/queries";
 import { mayEditAccount } from "@/lib/memberships";
-import { findProject } from "@/lib/record-params";
+import { findProject, withAuthorHandle } from "@/lib/record-params";
 import { workspaceHref } from "@/lib/routes";
 
 export type ProjectParams = Promise<{ actor: string; rkey: string }>;
@@ -129,13 +130,32 @@ export async function ProjectRail({ params }: { params: ProjectParams }) {
   );
 }
 
+/** Banners through the image CDN: the only remote images next.config.ts lets next/image resize. */
+const CDN_BANNER = "https://cdn.bsky.app/img/banner/plain/";
+
+/**
+ * The banner across the top, usually the page's largest image. The CDN's
+ * banner is 3000 px wide; next/image sends one the size of the screen, as
+ * WebP. A banner given as a link, from any host, loads as it is.
+ */
 export async function ProjectBanner({ params }: { params: ProjectParams }) {
   const { project } = await projectFrom(params);
   if (!project.bannerUrl) return null;
   return (
     <div className="profile-banner">
-      {/* biome-ignore lint/performance/noImgElement: indexed images come from many hosts */}
-      <img src={project.bannerUrl} alt="" fetchPriority="high" />
+      {project.bannerUrl.startsWith(CDN_BANNER) ? (
+        <Image
+          src={project.bannerUrl}
+          alt=""
+          fill
+          sizes="(min-width: 64rem) 62rem, 100vw"
+          preload
+          fetchPriority="high"
+        />
+      ) : (
+        // biome-ignore lint/performance/noImgElement: a link the author gave, from any host
+        <img src={project.bannerUrl} alt="" fetchPriority="high" />
+      )}
     </div>
   );
 }
@@ -167,7 +187,7 @@ export async function ProjectHeader({ params }: { params: ProjectParams }) {
       </PageTitle>
       <div className="project-meta">
         <Text as="span" size="body-sm" tone="muted" className="byline">
-          By <AuthorLink author={project.author} />
+          By <AuthorLink author={await withAuthorHandle(project.author)} />
         </Text>
         <Suspense fallback={null}>
           <FollowerCount uri={uri} />

@@ -5,6 +5,7 @@ import { ProfileFeedSkeleton } from "@/components/profile-feed";
 import { projectFrom } from "@/components/project-page";
 import { RecordTimeline } from "@/components/record-timeline";
 import { RichText } from "@/components/rich-text";
+import { withAuthorHandle } from "@/lib/record-params";
 import type { RichText as RichTextValue } from "@/lib/rich-text";
 import { actorSegment } from "@/lib/routes";
 import { projectJsonLd } from "@/lib/seo";
@@ -25,11 +26,11 @@ function AboutCard({ description }: { description: RichTextValue | null }) {
 
 async function Overview({ params }: Pick<PageProps<"/[actor]/project/[rkey]">, "params">) {
   const { project, uri, base } = await projectFrom(params);
-  const slug = project.author.handle ?? project.author.did;
-  const canonicalPath = `/${actorSegment(slug)}/project/${project.rkey}`;
+  const author = await withAuthorHandle(project.author);
+  const canonicalPath = `/${actorSegment(author.handle ?? author.did)}/project/${project.rkey}`;
   return (
     <div className="profile-overview">
-      <JsonLd data={projectJsonLd(project, canonicalPath)} />
+      <JsonLd data={projectJsonLd({ ...project, author }, canonicalPath)} />
       <AboutCard description={project.description} />
       <RecordTimeline uri={uri} owner={project.author} href={base} noun="project" />
     </div>

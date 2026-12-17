@@ -7,19 +7,20 @@ import { ProfileFeedSkeleton } from "@/components/profile-feed";
 import { RecordTimeline } from "@/components/record-timeline";
 import { RichText } from "@/components/rich-text";
 import { rkeyOf } from "@/lib/hypercerts/views";
+import { withAuthorHandle } from "@/lib/record-params";
 import { leadOf } from "@/lib/rich-text";
 import { actorSegment } from "@/lib/routes";
 import { activityJsonLd } from "@/lib/seo";
 
 async function Overview({ params }: Pick<PageProps<"/[actor]/activity/[rkey]">, "params">) {
   const { activity, uri, base } = await activityFrom(params);
-  const slug = activity.author.handle ?? activity.author.did;
-  const canonicalPath = `/${actorSegment(slug)}/activity/${rkeyOf(activity.uri)}`;
+  const author = await withAuthorHandle(activity.author);
+  const canonicalPath = `/${actorSegment(author.handle ?? author.did)}/activity/${rkeyOf(activity.uri)}`;
   const lead = leadOf(activity.shortDescription, activity.description);
   const text = lead || activity.description;
   return (
     <div className="stack">
-      <JsonLd data={activityJsonLd(activity, canonicalPath)} />
+      <JsonLd data={activityJsonLd({ ...activity, author }, canonicalPath)} />
       {/* The short description leads; the full text follows, never cut. */}
       {text && (
         <article className="activity-body">
