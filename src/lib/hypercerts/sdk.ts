@@ -52,7 +52,8 @@ export function isConflict(err: unknown): boolean {
   return (
     err instanceof WriteRejectedError &&
     err.code === "InvalidSwap" &&
-    !(err instanceof RecordAlreadyExistsError)
+    !(err instanceof RecordAlreadyExistsError) &&
+    !(err.cause instanceof WriteOutcomeUnknownError)
   );
 }
 
@@ -74,7 +75,8 @@ export function writeFailure(err: unknown, what: string): WriteFailure {
   if (
     err instanceof WriteOutcomeUnknownError ||
     err instanceof PartialWriteError ||
-    err instanceof WriteResultMismatchError
+    err instanceof WriteResultMismatchError ||
+    (err instanceof WriteRejectedError && err.cause instanceof WriteOutcomeUnknownError)
   ) {
     logError(`[write] ${what} outcome unknown`, err);
     return "unknown";
