@@ -15,9 +15,7 @@ async function loadCounts(did: string) {
   const counts = await getFollowCounts(did);
   return [
     counts.followers > 0 ? formatCount(counts.followers) : undefined,
-    counts.following > 0
-      ? `${formatCount(counts.following)}${counts.followingMore ? "+" : ""}`
-      : undefined,
+    counts.following > 0 ? formatCount(counts.following) : undefined,
   ];
 }
 

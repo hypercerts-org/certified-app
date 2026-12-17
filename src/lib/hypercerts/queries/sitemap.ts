@@ -100,7 +100,13 @@ const LISTS: Record<Kind, (cursor?: string) => Promise<{ rows: Row[]; cursor?: s
   profiles: async (cursor) => {
     const out = await api.call(
       app.certified.actor.listProfiles,
-      { limit: PAGE, sortDirection: "asc", cursor },
+      {
+        hasOrganizationRecord: false,
+        excludeUnlisted: true,
+        limit: PAGE,
+        sortDirection: "asc",
+        cursor,
+      },
       read(),
     );
     return {
@@ -113,7 +119,7 @@ const LISTS: Record<Kind, (cursor?: string) => Promise<{ rows: Row[]; cursor?: s
   organizations: async (cursor) => {
     const out = await api.call(
       app.certified.actor.listOrganizations,
-      { limit: PAGE, sortDirection: "asc", cursor },
+      { excludeUnlisted: true, limit: PAGE, sortDirection: "asc", cursor },
       read(),
     );
     return {

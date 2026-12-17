@@ -7,7 +7,6 @@ export type StatItem = {
   href?: string;
   accent?: "pine" | "terracotta" | "ochre" | "indigo";
   value: number | null;
-  capped: boolean;
 };
 
 const FORMATTER = new Intl.NumberFormat("en-US");
@@ -42,9 +41,7 @@ export default function NetworkStatsView({ items }: { items: StatItem[] }) {
             const inner = (
               <>
                 <span className="lp-stats__value" data-loading={item.value === null || undefined}>
-                  {item.value === null
-                    ? "-"
-                    : `${FORMATTER.format(item.value)}${item.capped ? "+" : ""}`}
+                  {item.value === null ? "-" : FORMATTER.format(item.value)}
                 </span>
                 <span className="lp-stats__label">
                   {item.accent ? (

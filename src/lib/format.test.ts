@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPlusCode, profileFacts } from "./format";
+import { isCoordinates, isPlusCode, profileFacts } from "./format";
 
 describe("profileFacts", () => {
   const base = {
@@ -31,6 +31,18 @@ describe("profileFacts", () => {
 
   it("leaves out what the account doesn't have", () => {
     expect(profileFacts({ ...base, isOrganization: true })).toEqual([]);
+  });
+});
+
+describe("isCoordinates", () => {
+  it("recognizes a bare latitude, longitude pair", () => {
+    expect(isCoordinates("21.077998152138537, 72.7273001497478")).toBe(true);
+    expect(isCoordinates("-41.2,175.5")).toBe(true);
+  });
+
+  it("leaves place names alone, numbers in them included", () => {
+    expect(isCoordinates("Martinborough 5783, New Zealand")).toBe(false);
+    expect(isCoordinates("Delaware, United States")).toBe(false);
   });
 });
 

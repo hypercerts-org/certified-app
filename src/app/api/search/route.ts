@@ -4,7 +4,6 @@ import { type BlueskyProfile, getBlueskyProfile, searchBlueskyActors } from "@/l
 import { explorePreview } from "@/lib/explore";
 import { nameOf } from "@/lib/format";
 import { exploreAccounts, getActor } from "@/lib/hypercerts/queries";
-import { getHandle } from "@/lib/identity";
 import { logError } from "@/lib/log";
 import { actorHref, projectHref } from "@/lib/routes";
 import { goRow, SEARCH_GROUP_ROWS, type SearchActorHit, type SearchResults } from "@/lib/search";
@@ -34,64 +33,35 @@ function blueskyHit({ did, handle, displayName, avatarUrl }: BlueskyProfile): Se
   };
 }
 
-/** True when `getActor` found an actual Certified profile/org record rather than an empty projection. */
-function hasCertifiedProfile(actor: NonNullable<Awaited<ReturnType<typeof getActor>>>): boolean {
-  return Boolean(
-    actor.isOrganization ||
-      actor.profile?.displayName ||
-      actor.profile?.description ||
-      (actor.displayName && actor.displayName !== actor.did) ||
-      actor.avatarUrl ||
-      actor.joined,
-  );
-}
-
 /** Resolves a pasted DID (or handle) to a rich Certified or Bluesky account hit. */
 async function lookupDirectAccount(identifier: string): Promise<SearchActorHit | null> {
   const actor = await getActor(identifier).catch((err) => {
     logError("[search] direct actor lookup failed", err);
     return null;
   });
-  if (actor && hasCertifiedProfile(actor)) {
-    const handle =
-      actor.handle ??
-      (await getHandle(actor.did).catch((err) => {
-        logError("[search] handle lookup failed", err);
-        return null;
-      }));
-    const hydrated = { ...actor, handle };
+  if (actor && (actor.hasProfile || actor.isOrganization)) {
     return {
-      did: hydrated.did,
-      handle,
-      displayName: nameOf(hydrated),
-      avatarUrl: hydrated.avatarUrl,
-      isOrganization: hydrated.isOrganization,
+      did: actor.did,
+      handle: actor.handle,
+      displayName: nameOf(actor),
+      avatarUrl: actor.avatarUrl,
+      isOrganization: actor.isOrganization,
       certified: true,
-      href: actorHref(hydrated),
+      href: actorHref(actor),
     };
   }
   const bsky = await getBlueskyProfile(identifier);
   if (bsky) return blueskyHit(bsky);
-  if (actor) {
-    const handle =
-      actor.handle ??
-      (await getHandle(actor.did).catch((err) => {
-        logError("[search] handle lookup failed", err);
-        return null;
-      }));
-    if (handle) {
-      return {
-        did: actor.did,
-        handle,
-        displayName: `@${handle}`,
-        avatarUrl: null,
-        isOrganization: false,
-        certified: false,
-        href: `/${encodeURIComponent(handle)}`,
-      };
-    }
-  }
-  return null;
+  if (!actor?.handle) return null;
+  return {
+    did: actor.did,
+    handle: actor.handle,
+    displayName: `@${actor.handle}`,
+    avatarUrl: null,
+    isOrganization: false,
+    certified: false,
+    href: actorHref(actor),
+  };
 }
 
 async function searchActors(q: string, limit: number): Promise<SearchActorHit[]> {
@@ -99,7 +69,7 @@ async function searchActors(q: string, limit: number): Promise<SearchActorHit[]>
   const isIdentifier = isDid(cleaned) || isHandle(cleaned);
   const [direct, certifiedPage, bsky] = await Promise.all([
     isIdentifier ? lookupDirectAccount(cleaned) : Promise.resolve(null),
-    isDid(cleaned)
+    isIdentifier
       ? Promise.resolve({ items: [], cursor: null })
       : exploreAccounts({
           query: cleaned,

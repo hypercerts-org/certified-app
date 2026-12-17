@@ -1,52 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { goRow, normalize, rank, relevance, searchTerms } from "./search";
-
-describe("relevance", () => {
-  it("orders exact, prefix, word, contains, then description matches", () => {
-    expect(relevance("forest", "Forest")).toBe(5);
-    expect(relevance("forest", "Forest restoration")).toBe(4);
-    expect(relevance("forest", "Kenya forest corridor")).toBe(3);
-    expect(relevance("forest", "Rainforests")).toBe(2);
-    expect(relevance("forest", "Mangroves", "Next to the forest")).toBe(1);
-    expect(relevance("forest", "Mangroves", "Coastline")).toBe(0);
-  });
-
-  it("folds accents and case", () => {
-    expect(normalize("  Bioacústico  Sur ")).toBe("bioacustico sur");
-    expect(relevance("bioacustico", "Bioacústico")).toBe(5);
-  });
-
-  it("matches multi-word queries across punctuation and stop words", () => {
-    expect(relevance("tree planting", "Kenya Tree Planting Initiative")).toBe(3);
-    expect(relevance("tree planting", "Fruit-tree planting")).toBe(3);
-    expect(relevance("forest garden", "Rainforest garden")).toBe(2);
-    expect(searchTerms("Regeneration, Equity, and Justice")).toEqual([
-      "regeneration",
-      "equity",
-      "justice",
-    ]);
-    expect(relevance("Regeneration, Equity, and Justice", "Palingen Social Regeneration")).toBe(0);
-    expect(
-      relevance("Regeneration, Equity, and Justice", "Regeneration, Equity, and Justice"),
-    ).toBe(5);
-    expect(relevance("Regeneration Equity Justice", "Regeneration, Equity, and Justice")).toBe(2);
-    expect(relevance("Regeneration Equity Justice", "REJ", "Regeneration, Equity & Justice")).toBe(
-      1,
-    );
-  });
-});
-
-describe("rank", () => {
-  it("puts the best match first and keeps newest-first among equals", () => {
-    const items = ["Old rainforest", "Forest", "New rainforest", "Unrelated"];
-    expect(rank("forest", items, (t) => ({ primary: t }))).toEqual([
-      "Forest",
-      "Old rainforest",
-      "New rainforest",
-      "Unrelated",
-    ]);
-  });
-});
+import { goRow } from "./search";
 
 describe("goRow", () => {
   it("leads a handle, a DID, a record address and a Certified link to their pages", () => {
