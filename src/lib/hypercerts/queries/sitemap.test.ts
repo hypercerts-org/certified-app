@@ -10,6 +10,7 @@ vi.mock("@/lib/identity", () => ({
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   cacheLife.mockReset();
   getSitemapHandle.mockClear();
@@ -115,7 +116,18 @@ it("lists an account whose lookup couldn't tell at its DID, without holding the 
   expect(revalidate()).toBe(3600);
 });
 
-it("keeps what it read when a list fails, and is made again within a minute", async () => {
+it("throws when it couldn't read everything, so the last sitemap, maybe complete, stays served", async () => {
+  stubNetwork({ listActivities: { error: "InternalServerError" } });
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  await expect(getSitemapRecords()).rejects.toThrow();
+  expect(logged).toHaveBeenCalledWith(
+    "[sitemap] incomplete",
+    expect.objectContaining({ lists: ["activities"] }),
+  );
+});
+
+it("in the build, which has no sitemap to keep, ships what it read, made again within a minute", async () => {
+  vi.stubEnv("NEXT_PHASE", "phase-production-build");
   stubNetwork({ listActivities: { error: "InternalServerError" } });
   vi.spyOn(console, "error").mockImplementation(() => {});
   const paths = (await getSitemapRecords()).map((entry) => entry.path);

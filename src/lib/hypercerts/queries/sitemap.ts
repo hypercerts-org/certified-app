@@ -8,16 +8,18 @@
 // another, and every profile needs its handle; a cached function may take
 // 54 s at most while it prerenders. So each list is read oldest first in
 // stretches cached across instances, handles are looked up in groups, also
-// cached, and the sitemap stops starting reads and lookups in time. Whatever
-// it couldn't reach is left out, or listed at its DID, and the sitemap is
-// made again within a minute, carrying on from the cached stretches, until it
-// is complete; then hourly. (On Vercel the CDN keeps the build's revalidate,
-// a minute, as Next's sitemap route sends its own Cache-Control: there it is
-// made again at the first fetch after a minute, which takes seconds once
-// everything is cached.) A stretch is kept a week or two once the list goes
-// on past it (the API's cursors are keyset cursors, so it stays the same as
-// records are added), a list's last stretch for minutes; a group's handles a
-// day or two.
+// cached, and the sitemap stops starting reads and lookups in time. A remake
+// that couldn't reach everything throws, so crawlers keep the last sitemap
+// while the cached stretches and handle groups fill; the next fetch tries
+// again. Only the build, which has no sitemap to keep, ships an incomplete
+// one (what it couldn't reach left out, or listed at its DID), made again
+// within a minute. A complete one is made again hourly. (On Vercel the CDN
+// keeps the build's revalidate, a minute, as Next's sitemap route sends its
+// own Cache-Control: there it is made again at the first fetch after a
+// minute, which takes seconds once everything is cached.) A stretch is kept
+// a week or two once the list goes on past it (the API's cursors are keyset
+// cursors, so it stays the same as records are added), a list's last stretch
+// for minutes; a group's handles a day or two.
 // Within a remake, Next treats a cached entry past its revalidate time as
 // missing, so these lifetimes, not the sitemap's, say how much a remake reads.
 // They are spread by the entry's key (spread), so entries filled in the same
@@ -305,7 +307,8 @@ const newer = (a: string | null, b: string | null) => (a && b ? (a > b ? a : b) 
 /**
  * Public profiles, projects, activities and badges for `sitemap.xml`. Throws
  * when the API can't say which organizations are unlisted or answers none of
- * the lists: a remake that fails keeps the last sitemap, for up to 30 days.
+ * the lists, and outside the build when it couldn't read everything in time:
+ * a remake that fails keeps the last sitemap, for up to 30 days.
  */
 export async function getSitemapRecords(): Promise<SitemapRecord[]> {
   "use cache";
@@ -369,18 +372,23 @@ export async function getSitemapRecords(): Promise<SitemapRecord[]> {
     }
   }
 
-  // Until it's complete, made again within a minute, carrying on from what
-  // is cached; then hourly. Either way kept for 30 days, so crawlers get the
-  // last one while the API is down.
+  // Complete: made again hourly, kept for 30 days so crawlers get it while
+  // the API is down. Incomplete: never served in place of the last sitemap,
+  // which may be complete; the next remake carries on from what is cached.
+  // The build has none to keep, so it ships what it has, made again within
+  // a minute.
   const complete = lists.every((list) => list.complete) && allHandles;
   cacheLife({ stale: 300, revalidate: complete ? 3600 : 60, expire: KEPT_SECONDS });
   if (!complete) {
-    console.warn("[sitemap] incomplete, made again within a minute", {
+    const missing = {
       lists: KINDS.filter((_, i) => !lists[i].complete),
       handles: allHandles,
       urls: records.length,
       ms: Date.now() - start,
-    });
+    };
+    const error = new Error("The sitemap couldn't read everything in time");
+    logError("[sitemap] incomplete", error, missing);
+    if (process.env.NEXT_PHASE !== "phase-production-build") throw error;
   }
   return records;
 }

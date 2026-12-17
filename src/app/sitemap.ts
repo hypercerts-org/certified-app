@@ -69,9 +69,10 @@ const STATIC_ENTRIES: MetadataRoute.Sitemap = [
 ];
 
 /**
- * The dynamic entries. When the API is down, a remake throws, so crawlers
- * keep getting the last sitemap; the build, which has none, ships the static
- * entries and makes the sitemap again within a minute.
+ * The dynamic entries. When the API is down, or a remake couldn't read
+ * everything in time, it throws, so crawlers keep getting the last sitemap;
+ * the build, which has none, ships the static entries when the API is down
+ * and makes the sitemap again within a minute.
  */
 async function dynamicEntries() {
   try {
