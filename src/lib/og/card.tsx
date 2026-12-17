@@ -4,7 +4,7 @@ import { ImageResponse } from "next/og";
 import type { ReactElement } from "react";
 import { CERTIFIED_PATHS } from "@/components/wordmark";
 import { loadOgFonts } from "./assets";
-import { initialOf, OG_SIZE, titleFontSize, truncateText } from "./text";
+import { initialOf, OG_SIZE, sanitizeOgText, titleFontSize, truncateText } from "./text";
 
 export type OgAccent = "mineral" | "pine" | "indigo" | "ochre";
 
@@ -63,9 +63,12 @@ function CertifiedWordmark({ height }: { height: number }) {
 /** Wraps an OG card JSX element in `ImageResponse` with our self-hosted v2 fonts. */
 export async function renderOgImage(element: ReactElement): Promise<ImageResponse> {
   const fonts = await loadOgFonts();
+  // Pass a fresh array reference per render so Satori's WeakMap-keyed font
+  // manager does not accumulate dynamic fallback fonts across requests while
+  // still reusing the memoized font Buffers.
   return new ImageResponse(element, {
     ...OG_SIZE,
-    fonts,
+    fonts: [...fonts],
   });
 }
 
@@ -262,7 +265,8 @@ function Medallion({
  * first, so the line fits the middle column with the site's address.
  */
 function fitFacts(items: string[], budget = 46): string[] {
-  const out = [...items];
+  const out = items.map((item) => sanitizeOgText(item)).filter(Boolean);
+  if (out.length === 0) return [];
   let total = out.reduce((sum, item) => sum + item.length, 0);
   while (total > budget) {
     const longest = out.reduce(

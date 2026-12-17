@@ -1,6 +1,7 @@
 import "server-only";
 
 import { cacheLife } from "next/cache";
+import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
 import { softFail } from "@/lib/soft-fail";
 
 // Places with Nominatim, OpenStreetMap's geocoder (the same data as the map
@@ -21,6 +22,10 @@ import { softFail } from "@/lib/soft-fail";
 const NOMINATIM = "https://nominatim.openstreetmap.org";
 const USER_AGENT = "certified.app (+https://certified.app)";
 const TIMEOUT_MS = 4_000;
+const SLOT_INTERVAL_MS = 1_000;
+const MAX_PENDING_SLOTS = 8;
+const MAX_SLOT_WAIT_MS = 5_000;
+const GLOBAL_MAX_PER_MINUTE = 50;
 
 /** The parts of Nominatim's `address` this reads. */
 export type NominatimAddress = Partial<
@@ -58,12 +63,75 @@ export function placeLabel(address: NominatimAddress): string | null {
   return local ? `${local}, ${country}` : country;
 }
 
-// Requests from this instance, a second apart (the policy's limit).
-let queue: Promise<void> = Promise.resolve();
+type SlotWaiter = {
+  resolve: () => void;
+  reject: (err: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
+};
+
+// Bounded, deadline-enforcing 1 req/s FIFO scheduler for this instance.
+const waiters: SlotWaiter[] = [];
+let lastDispatchAt = 0;
+let pumpTimer: ReturnType<typeof setTimeout> | null = null;
+
+function schedulePump(): void {
+  if (pumpTimer !== null || waiters.length === 0) return;
+  const now = Date.now();
+  const elapsed = now < lastDispatchAt ? SLOT_INTERVAL_MS : now - lastDispatchAt;
+  const delay = Math.max(0, SLOT_INTERVAL_MS - elapsed);
+  pumpTimer = setTimeout(() => {
+    pumpTimer = null;
+    const next = waiters.shift();
+    if (next) {
+      clearTimeout(next.timer);
+      lastDispatchAt = Date.now();
+      next.resolve();
+    }
+    schedulePump();
+  }, delay);
+}
+
 function nextSlot(): Promise<void> {
-  const slot = queue;
-  queue = slot.then(() => new Promise((resolve) => setTimeout(resolve, 1_000)));
-  return slot;
+  const now = Date.now();
+  const elapsed = now < lastDispatchAt ? SLOT_INTERVAL_MS : now - lastDispatchAt;
+  if (waiters.length === 0 && elapsed >= SLOT_INTERVAL_MS) {
+    lastDispatchAt = now;
+    return Promise.resolve();
+  }
+  if (waiters.length >= MAX_PENDING_SLOTS) {
+    return Promise.reject(new Error("Nominatim queue full"));
+  }
+  const waitUntilNext = Math.max(0, SLOT_INTERVAL_MS - elapsed);
+  const estimatedWait = waitUntilNext + waiters.length * SLOT_INTERVAL_MS;
+  if (estimatedWait > MAX_SLOT_WAIT_MS) {
+    return Promise.reject(new Error("Nominatim wait deadline exceeded"));
+  }
+  return new Promise<void>((resolve, reject) => {
+    const waiter: SlotWaiter = {
+      resolve,
+      reject,
+      timer: setTimeout(() => {
+        const idx = waiters.indexOf(waiter);
+        if (idx !== -1) waiters.splice(idx, 1);
+        if (waiters.length === 0 && pumpTimer !== null) {
+          clearTimeout(pumpTimer);
+          pumpTimer = null;
+        }
+        reject(new Error("Nominatim wait deadline exceeded"));
+      }, MAX_SLOT_WAIT_MS),
+    };
+    waiters.push(waiter);
+    schedulePump();
+  });
+}
+
+async function allowGlobalGeocode(): Promise<boolean> {
+  try {
+    return (await countInWindow("geocode:global", 60)) <= GLOBAL_MAX_PER_MINUTE;
+  } catch (err) {
+    if (err instanceof StoreUnavailableError) return true;
+    throw err;
+  }
 }
 
 /** What is at a point, at Nominatim's `zoom` level: its full name and its address parts. */
@@ -105,6 +173,9 @@ export type PlaceHit = { name: string; lat: number; lng: number };
 
 /** Nominatim's answer to fetch `url`, as JSON; throws when it can't answer. */
 async function ask<T>(url: URL): Promise<T> {
+  if (!(await allowGlobalGeocode())) {
+    throw new Error("Nominatim global rate limit exceeded");
+  }
   await nextSlot();
   const response = await fetch(url, {
     headers: { "User-Agent": USER_AGENT },

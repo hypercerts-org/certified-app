@@ -3,9 +3,23 @@ export const OG_CONTENT_TYPE = "image/png" as const;
 
 const ALLOWED_OG_IMAGE_HOSTS = new Set(["cdn.bsky.app"]);
 
-/** Collapses whitespace and trims a string cleanly on a word boundary for OG cards. */
+// Strip emoji, regional indicators, variation selectors, keycap combiners,
+// private-use/unassigned code points, and control/format characters (such as
+// ZWJ and BiDi overrides) so untrusted record text cannot trigger unbounded
+// CDN emoji fetches or poison @vercel/og's process-wide asset cache. Keep
+// bundled symbols (© ® ™) and normal international scripts intact.
+const STRIP_OG_CHARS =
+  /(?![ \t\n\r])[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]|(?![\u00A9\u00AE\u2122])\p{Extended_Pictographic}|\p{RI}|[\uFE0E\uFE0F\u20E3]/gu;
+
+/** Strips characters unsafe for Satori's dynamic asset loader and collapses whitespace. */
+export function sanitizeOgText(text: string | null | undefined): string {
+  if (!text) return "";
+  return text.replace(STRIP_OG_CHARS, "").replace(/\s+/g, " ").trim();
+}
+
+/** Sanitizes, collapses whitespace, and trims a string cleanly on a word boundary for OG cards. */
 export function truncateText(text: string | null | undefined, maxChars: number): string {
-  const clean = text?.replace(/\s+/g, " ").trim();
+  const clean = sanitizeOgText(text);
   if (!clean) return "";
   if (clean.length <= maxChars) return clean;
   const cut = clean.slice(0, Math.max(1, maxChars - 1));
@@ -16,7 +30,7 @@ export function truncateText(text: string | null | undefined, maxChars: number):
 
 /** 1–2 uppercase initials for an account or badge fallback medallion. */
 export function initialOf(name: string | null | undefined): string {
-  const clean = name?.replace(/^@+/, "").trim();
+  const clean = sanitizeOgText(name).replace(/^@+/, "").trim();
   if (!clean) return "C";
   const parts = clean.split(/[\s._-]+/).filter(Boolean);
   if (parts.length >= 2) {
