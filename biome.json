@@ -12,6 +12,7 @@
       "!public",
       "!pnpm-lock.yaml",
       "!src/lib/generated",
+      "!guardrails/*.json",
       "!.agents/skills/hypercerts-api",
       "!.claude/skills/hypercerts-api"
     ]
