@@ -6,7 +6,7 @@
 // against CGS as admin/owner); omit `groupDid` for the signed-in personal account.
 
 import { trackServerEvent } from "@/lib/analytics";
-import { getOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
+import { getOAuthSession, getOAuthSessionWithId, SessionUnavailableError } from "@/lib/auth/dal";
 import {
   callOAuthPds,
   callPublicPds,
@@ -153,9 +153,13 @@ export async function unlockAccountSession(
 export async function lockAccountSession(groupDid?: string): Promise<SimpleResult> {
   if (groupDid === undefined) {
     try {
-      const session = await getOAuthSession();
-      if (!session) return { ok: true };
-      await endElevatedSession({ kind: "personal", callerDid: session.did });
+      const auth = await getOAuthSessionWithId();
+      if (!auth) return { ok: true };
+      await endElevatedSession({
+        kind: "personal",
+        callerDid: auth.session.did,
+        sessionId: auth.sessionId,
+      });
       return { ok: true };
     } catch (err) {
       logError("[settings] lockPersonalSession failed", err);

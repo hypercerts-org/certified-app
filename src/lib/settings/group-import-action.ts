@@ -7,7 +7,7 @@ import { XrpcResponseError } from "@atproto/lex";
 import { createOrganization } from "@hypercerts-org/sdk/organization";
 import { updateTag } from "next/cache";
 import { trackServerEvent } from "@/lib/analytics";
-import { getOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
+import { getOAuthSessionWithId, SessionUnavailableError } from "@/lib/auth/dal";
 import {
   callElevatedPds,
   type ElevatedScope,
@@ -42,10 +42,11 @@ export async function promotePersonalAccountToGroup(input: {
   if (!password) return { ok: false, message: "Enter your account password." };
 
   try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
+    const auth = await getOAuthSessionWithId();
+    if (!auth) return { ok: false, message: "Your session has ended. Sign in again." };
+    const { session, sessionId } = auth;
 
-    const scope: ElevatedScope = { kind: "personal", callerDid: session.did };
+    const scope: ElevatedScope = { kind: "personal", callerDid: session.did, sessionId };
     const established = await establishElevatedSession(
       scope,
       password,

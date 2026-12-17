@@ -15,10 +15,12 @@ import { sdkContext, writeFailure, writeTo } from "@/lib/hypercerts/sdk";
 import type { ActorCard } from "@/lib/hypercerts/views";
 import { authorizeWrite } from "@/lib/hypercerts/write-access";
 import { logError } from "@/lib/log";
+import { readPages } from "@/lib/read-pages";
 import { isDid } from "@/lib/validate";
 import type { ActionFailure, SocialGraphComparison, SocialGraphSyncBatchResult } from "./types";
 
 const MAX_FOLLOW_SCAN = 10_000;
+const MAX_FOLLOW_PAGES = MAX_FOLLOW_SCAN / 100;
 const MAX_SYNC_BATCH = 25;
 const SESSION_ENDED = "Your session has ended. Sign in again.";
 
@@ -36,25 +38,22 @@ async function listFollowSubjects(
   repo: ReadRepository,
   collection: l.NsidString,
 ): Promise<{ subjects: Set<string>; truncated: boolean }> {
-  const subjects = new Set<string>();
-  let cursor: string | undefined;
-  let scanned = 0;
-  let truncated = false;
-  while (scanned < MAX_FOLLOW_SCAN) {
-    const page = await repo.listRecords(collection, { limit: 100, cursor });
-    for (const record of page.records) {
-      scanned++;
-      const did = extractSubjectDid(record.value);
-      if (did) subjects.add(did);
-    }
-    if (!page.cursor || page.cursor === cursor) break;
-    cursor = page.cursor;
-    if (scanned >= MAX_FOLLOW_SCAN) {
-      truncated = true;
-      break;
-    }
-  }
-  return { subjects, truncated };
+  const { items, more: truncated } = await readPages(
+    async (cursor) => {
+      const page = await repo.listRecords(collection, { limit: 100, cursor });
+      return {
+        items: page.records.map((record) => extractSubjectDid(record.value)),
+        // Stop immediately on an empty page so a malicious PDS returning empty
+        // pages with changing cursors cannot keep the loop running.
+        cursor: page.records.length > 0 ? page.cursor : undefined,
+      };
+    },
+    { pages: MAX_FOLLOW_PAGES, items: MAX_FOLLOW_SCAN },
+  );
+  return {
+    subjects: new Set(items.filter((did): did is string => did !== null)),
+    truncated,
+  };
 }
 
 /**

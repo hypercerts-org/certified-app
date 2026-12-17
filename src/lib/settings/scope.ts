@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getOAuthSession } from "@/lib/auth/dal";
+import { getOAuthSessionWithId } from "@/lib/auth/dal";
 import {
   callElevatedPds,
   type ElevatedScope,
@@ -63,9 +63,13 @@ export function unlockMessage(status: EstablishResult["status"]): string | undef
 async function personalScope(): Promise<
   { ok: true; scope: ElevatedScope; did: string } | ActionFailure
 > {
-  const session = await getOAuthSession();
-  if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
-  return { ok: true, scope: { kind: "personal", callerDid: session.did }, did: session.did };
+  const auth = await getOAuthSessionWithId();
+  if (!auth) return { ok: false, message: "Your session has ended. Sign in again." };
+  return {
+    ok: true,
+    scope: { kind: "personal", callerDid: auth.session.did, sessionId: auth.sessionId },
+    did: auth.session.did,
+  };
 }
 
 async function groupAdminScope(
@@ -74,15 +78,15 @@ async function groupAdminScope(
   if (typeof groupDid !== "string" || !isDid(groupDid)) {
     return { ok: false, message: "Invalid group." };
   }
-  const session = await getOAuthSession();
-  if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
-  if (!(await canEdit(session, groupDid))) {
+  const auth = await getOAuthSessionWithId();
+  if (!auth) return { ok: false, message: "Your session has ended. Sign in again." };
+  if (!(await canEdit(auth.session, groupDid))) {
     return { ok: false, message: "Only admins and owners can manage this group's account." };
   }
   return {
     ok: true,
-    scope: { kind: "group", callerDid: session.did, groupDid },
-    callerDid: session.did,
+    scope: { kind: "group", callerDid: auth.session.did, groupDid, sessionId: auth.sessionId },
+    callerDid: auth.session.did,
   };
 }
 

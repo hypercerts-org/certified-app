@@ -30,6 +30,7 @@ import { promotePersonalAccountToGroup } from "./group-import-action";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn(),
+  getOAuthSessionWithId: vi.fn(),
   establishElevatedSession: vi.fn(),
   endElevatedSession: vi.fn(async () => {}),
   callElevatedPds: vi.fn(),
@@ -56,6 +57,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ updateTag: mocks.updateTag }));
 vi.mock("@/lib/auth/dal", () => ({
   getOAuthSession: mocks.getOAuthSession,
+  getOAuthSessionWithId: mocks.getOAuthSessionWithId,
   SessionUnavailableError: class SessionUnavailableError extends Error {},
 }));
 vi.mock("@/lib/auth/elevated-session", () => ({
@@ -106,6 +108,10 @@ const fakeSession = { did: alice } as unknown as OAuthSession;
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getOAuthSession.mockResolvedValue(fakeSession);
+  mocks.getOAuthSessionWithId.mockResolvedValue({
+    session: fakeSession,
+    sessionId: "session-hash-1",
+  });
   mocks.readPdsError.mockResolvedValue("PDS error");
 });
 
@@ -166,7 +172,11 @@ describe("account actions (personal)", () => {
     if (limited.ok) expect(limited.message).toMatch(/too many attempts/i);
 
     expect(await lockAccountSession()).toEqual({ ok: true });
-    expect(mocks.endElevatedSession).toHaveBeenCalledWith({ kind: "personal", callerDid: alice });
+    expect(mocks.endElevatedSession).toHaveBeenCalledWith({
+      kind: "personal",
+      callerDid: alice,
+      sessionId: "session-hash-1",
+    });
   });
 
   it("surfaces locked=true for personal email mutations until unlocked, then succeeds", async () => {
@@ -440,6 +450,38 @@ describe("bluesky sync actions", () => {
       expect(res.onlyBluesky.map((a) => a.did)).toEqual([carol]);
       expect(res.onlyCertified).toEqual([]);
     }
+  });
+
+  it("stops scanning follows immediately on empty pages with changing cursors and caps total pages", async () => {
+    mocks.isMember.mockResolvedValue(true);
+    let emptyCalls = 0;
+    mocks.readRepositoryFor.mockResolvedValueOnce({
+      listRecords: vi.fn(async () => ({ records: [], cursor: `cur-${++emptyCalls}` })),
+    });
+    const emptyRes = await compareSocialGraph(alice);
+    expect(emptyRes).toMatchObject({
+      ok: true,
+      certifiedCount: 0,
+      blueskyCount: 0,
+      certifiedTruncated: false,
+      blueskyTruncated: false,
+    });
+    expect(emptyCalls).toBe(2);
+
+    let tinyCalls = 0;
+    mocks.readRepositoryFor.mockResolvedValueOnce({
+      listRecords: vi.fn(async () => ({
+        records: [{ value: { subject: bob } }],
+        cursor: `next-${++tinyCalls}`,
+      })),
+    });
+    const cappedRes = await compareSocialGraph(alice);
+    expect(cappedRes).toMatchObject({
+      ok: true,
+      certifiedTruncated: true,
+      blueskyTruncated: true,
+    });
+    expect(tinyCalls).toBe(200);
   });
 
   it("imports Bluesky follows, skips self/dupes, expires subject tags, and reports unknown outcomes", async () => {

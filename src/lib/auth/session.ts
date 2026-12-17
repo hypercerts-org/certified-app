@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { logError } from "@/lib/log";
 import { cookieOptions } from "./config";
+import { endAllElevatedSessions } from "./elevated-session";
 import { getOAuthClient } from "./oauth-client";
 import { store, storeKey } from "./valkey";
 
@@ -34,7 +35,8 @@ const sessionKey = (id: string) => storeKey(`session:${id}`);
 const accountKey = (did: string) => storeKey(`account-sessions:${did}`);
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 
-async function currentSessionId(): Promise<string | null> {
+/** SHA-256 hash of this browser's session cookie, or null when absent. */
+export async function currentSessionId(): Promise<string | null> {
   const token = (await cookies()).get(cookie().name)?.value;
   return token ? hash(token) : null;
 }
@@ -106,6 +108,7 @@ export async function endAppSession({ revokeIfLast }: { revokeIfLast: boolean })
   (await cookies()).set(cookie().name, "", { ...cookie().options, maxAge: 0 });
   await setActingAs(null);
   if (!id) return;
+  await endAllElevatedSessions(id).catch((err) => logError("[auth] elevated cleanup failed", err));
   const session = await readAppSessionById(id);
   await store((r) => r.del(sessionKey(id)));
   if (!session) return;
