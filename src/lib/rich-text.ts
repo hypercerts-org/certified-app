@@ -345,6 +345,7 @@ function paragraphsOf(text: string): RichText {
     .map((part) => ({ kind: "paragraph", spans: [{ text: part }] }));
 }
 
+// upstream: lexicon-conventions
 /** A record's long text as the model, or null when it has none. */
 export function richTextOf(value: unknown, ownerDid?: string): RichText | null {
   const direct = asText(value);

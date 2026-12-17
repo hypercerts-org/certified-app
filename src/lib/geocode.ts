@@ -165,6 +165,7 @@ async function reverse(
   return { name: body.display_name ?? null, address: body.address ?? null };
 }
 
+// upstream: place-names
 /**
  * A point's "Locality, Country", or null when it has none or Nominatim can't
  * answer now (a failure isn't cached, so it's asked again next time).

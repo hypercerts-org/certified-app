@@ -370,6 +370,7 @@ async function assembleKinds(
   return { nodes, edges, truncatedKinds };
 }
 
+// upstream: api-portfolio-network
 /** Initial /graph snapshot: all endorsements, awards, and recognitions + trusted evaluators. */
 export async function getNetworkGraphData(): Promise<NetworkGraphData> {
   "use cache: remote";

@@ -5,7 +5,7 @@
 
 import * as api from "@hypercerts-org/api";
 import { describe, expect, it } from "vitest";
-import { lineAt, type Node, sourceFiles, walk } from "./source";
+import { expectNone, lineAt, type Node, sourceFiles, walk } from "./source";
 
 type Validator = { type?: string; validator?: Validator; options?: { maximum?: number } };
 
@@ -67,6 +67,6 @@ describe("API limits", () => {
       checked,
       "found no API calls with a literal limit: has the call style changed?",
     ).toBeGreaterThan(10);
-    expect(problems).toEqual([]);
+    expectNone("API limits", problems);
   });
 });

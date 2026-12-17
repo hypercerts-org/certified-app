@@ -11,6 +11,7 @@
 // the test servers' accounts that have appeared since. Accounts that are real
 // but published a test record or two are not listed.
 
+// upstream: api-quality-filtering
 export const TEST_ACCOUNTS: ReadonlySet<string> = new Set([
   // The Hypercerts indexer's end-to-end tests, which publish activities here
   // 100 to 300 a day (5,133 of the 6,538 indexed activities on 2026-12-16).

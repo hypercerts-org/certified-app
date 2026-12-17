@@ -224,6 +224,7 @@ export type FundingSummary = {
   capped: boolean;
 };
 
+// upstream: api-funding-sums
 /**
  * What the receipts add up to: totals, gifts, donors. Kept for hours, not the
  * minute public data is: a large account takes many calls to add up.

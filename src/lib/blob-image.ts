@@ -42,6 +42,7 @@ const IMAGE_PRESET = {
 
 export type ImageSize = keyof typeof IMAGE_PRESET;
 
+// upstream: api-image-urls
 const CDN = "https://cdn.bsky.app/img/";
 
 /** Blob `cid` in `did`'s repository, through the image CDN at `size`. */

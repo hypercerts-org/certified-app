@@ -3,8 +3,9 @@
 // entry in ratchet.json, and when it drops below, the entry must come down
 // too, so an improvement can't be undone unnoticed. See guardrails/README.md.
 
-import { describe, expect, it } from "vitest";
+import { describe, it } from "vitest";
 import {
+  expectNone,
   type Node,
   RAISE_HINT,
   readBaseline,
@@ -95,6 +96,63 @@ const METRICS: Record<string, Metric> = {
     advice:
       "Many `useState`s usually mean a hand-built form or state machine. Use the form hook and the shared validators (src/lib/form-rules.ts), or a Server Action.",
     count: (source) => countNodes(source, (node) => isCall(node, "useState")),
+  },
+  literalLengths: {
+    cap: 0,
+    advice:
+      "A length written as a number drifts from the Lexicon (a list name once allowed 256 characters where the Lexicon allows 80). Take it from src/lib/generated/lexicon-limits.ts through the form's *-rules.ts; a product limit gets a named constant there.",
+    count: (source) =>
+      countNodes(source, (node) => {
+        if (node.type === "JSXAttribute") {
+          const name = (node.name as Node & { name?: string }).name;
+          const value = node.value as (Node & { expression?: Node }) | null;
+          return (
+            (name === "maxLength" || name === "minLength") &&
+            value?.type === "JSXExpressionContainer" &&
+            value.expression?.type === "Literal"
+          );
+        }
+        if (node.type !== "BinaryExpression" || !/^[<>]=?$/.test(String(node.operator))) {
+          return false;
+        }
+        const sides = [node.left, node.right] as Array<
+          Node & { property?: { name?: string }; value?: unknown }
+        >;
+        const length = sides.some(
+          (side) => side.type === "MemberExpression" && side.property?.name === "length",
+        );
+        const literal = sides.some(
+          (side) => side.type === "Literal" && typeof side.value === "number" && side.value >= 10,
+        );
+        return length && literal;
+      }),
+  },
+  rawTables: {
+    cap: 0,
+    advice:
+      "Build tables with `Table`, `TableHeader`, `TableRow` and `TableCell` from @hypercerts-org/ui-react. A missing feature (sortable headers) goes in docs/toolkit-gaps.md.",
+    count: (source) =>
+      countNodes(
+        source,
+        (node) =>
+          node.type === "JSXOpeningElement" &&
+          (node.name as Node & { name?: string }).name === "table",
+      ),
+  },
+  handBuiltWidgets: {
+    cap: 0,
+    advice:
+      "@hypercerts-org/ui-react has these: `Combobox` (listbox), `SegmentedControl` (radiogroup), `Tabs` (tablist), `Dialog`/`ConfirmDialog` (dialog), `MenuButton` (menu). A missing feature goes in docs/toolkit-gaps.md.",
+    count: (source) =>
+      countNodes(source, (node) => {
+        if (node.type !== "JSXAttribute") return false;
+        const value = node.value as (Node & { value?: unknown }) | null;
+        return (
+          (node.name as Node & { name?: string }).name === "role" &&
+          value?.type === "Literal" &&
+          ["listbox", "radiogroup", "tablist", "dialog", "menu"].includes(String(value.value))
+        );
+      }),
   },
   typeEscapes: {
     cap: 0,
@@ -204,7 +262,7 @@ describe("ratchet", () => {
           }
         }
       }
-      expect(problems).toEqual([]);
+      expectNone("Ratchet", problems);
     },
   );
 });

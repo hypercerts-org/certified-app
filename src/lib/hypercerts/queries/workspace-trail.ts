@@ -442,6 +442,7 @@ const MAX_COMBINED_TRAIL_CURSOR_CHARS = 16_384;
 const MAX_SUB_CURSOR_CHARS = 512;
 const MAX_CURSOR_OFFSET = 1000;
 
+// upstream: feed-timelines
 export function encodeTrailCursor(state: TrailState): string {
   return Buffer.from(JSON.stringify(state)).toString("base64url");
 }

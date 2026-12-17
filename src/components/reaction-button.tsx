@@ -61,6 +61,7 @@ const UI = {
   },
 } as const;
 
+// upstream: feed-counts
 /** Writes `entry` into every cached batch that holds `subject`, so other buttons on it agree. */
 function syncBatches(
   queryClient: QueryClient,

@@ -346,6 +346,7 @@ async function resolveEndorsementAccountLines(
   return { uris, toEndorse, unresolved, wrongKind };
 }
 
+// upstream: sdk-awards-as-items
 /**
  * Endorses each of `subjects` from `repoDid` (with `@hypercerts-org/sdk/badge`),
  * then waits for the index and expires the endorsement pages. If an award fails

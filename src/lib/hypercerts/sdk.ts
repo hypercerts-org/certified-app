@@ -42,6 +42,7 @@ export function writeTo(session: OAuthSession, actor: string): WriteOptions | un
   return actor === session.did ? undefined : { repo: actor as l.DidString };
 }
 
+// upstream: sdk-swapcommit
 /**
  * `writeTo` for saving an edit form. An organization's edit that also creates a
  * record (a new location) is one CGS `applyWrites`, which checks no record's
@@ -90,6 +91,7 @@ export function editFailureReason(err: unknown, what: string): WriteFailure | "c
   return writeFailure(err, what);
 }
 
+// upstream: sdk-structured-errors
 /** Sorts a failed SDK write; logs what isn't the user's to fix. */
 export function writeFailure(err: unknown, what: string): WriteFailure {
   if (

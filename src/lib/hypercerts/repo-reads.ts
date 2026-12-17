@@ -335,6 +335,7 @@ export async function getAttachmentForEditing(
 /** More badge definitions than an account plausibly keeps; guards against looping cursors. */
 const MAX_DEFINITION_PAGES = 10;
 
+// upstream: sdk-endorsement-definition
 /**
  * Finds the account's plain endorsement badge definition on its PDS: a valid
  * `app.certified.badge.definition` with `badgeType === "endorsement"`, title

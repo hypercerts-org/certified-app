@@ -97,6 +97,7 @@ export async function getEndorsements(did: string): Promise<Endorsements> {
   };
 }
 
+// upstream: api-badge-award-filters
 /**
  * Every plain endorsement ("Endorsement" badge of type "endorsement") that
  * `actor` gave `subject` in the index. Never cached: the write action asks it

@@ -4,8 +4,8 @@
 // anywhere. There is no baseline: the code already keeps to these.
 
 import { matchesGlob } from "node:path";
-import { describe, expect, it } from "vitest";
-import { sourceFiles } from "./source";
+import { describe, it } from "vitest";
+import { expectNone, sourceFiles } from "./source";
 
 type Boundary = {
   /** The package, or a package and its subpaths. */
@@ -80,6 +80,6 @@ describe("boundaries", () => {
         }
       }
     }
-    expect(problems).toEqual([]);
+    expectNone("Imports outside their module", problems);
   });
 });

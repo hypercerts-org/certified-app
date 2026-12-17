@@ -66,6 +66,7 @@ type CommentScopeValue = {
 
 const CommentScopeContext = createContext<CommentScopeValue | null>(null);
 
+// upstream: feed-counts
 /**
  * Batches comment counts and acting-as viewer DID for every `subjects` AT-URI
  * rendered inside a timeline or feed through TanStack Query.

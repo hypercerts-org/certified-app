@@ -41,6 +41,7 @@ import { logError } from "@/lib/log";
 import { activityHref, workspaceHref } from "@/lib/routes";
 import { isAtUri, isDid, isRkey } from "@/lib/validate";
 
+// upstream: sdk-list-field-edits
 /** Cap preserved external record references re-resolved by the SDK on edit. */
 const MAX_PRESERVED_LOCATIONS = 50;
 const MAX_PRESERVED_FOREIGN_CONTRIBUTOR_REFS = 20;

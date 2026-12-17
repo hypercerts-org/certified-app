@@ -22,6 +22,7 @@ import { logError } from "@/lib/log";
 import { unlockMessage } from "./scope";
 import type { CreatedAppPassword, PromoteToGroupResult } from "./types";
 
+// upstream: cgs-group-import
 /**
  * Promotes the signed-in account into a CGS group.
  *

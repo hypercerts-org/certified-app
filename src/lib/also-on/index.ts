@@ -169,6 +169,7 @@ async function forAccount(did: string): Promise<(AlsoOnLink | null)[]> {
   ]);
 }
 
+// upstream: also-on
 /**
  * The other apps' pages for `subject`: an account (its DID) or a project
  * (its org.hypercerts.collection URI). Empty for anything else.

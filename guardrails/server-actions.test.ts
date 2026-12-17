@@ -1,0 +1,226 @@
+// What every Server Action must do. An exported function in a "use server"
+// file can be called by anyone with the page open, so:
+//
+// - It authenticates: it calls one of AUTHENTICATES below, directly or
+//   through helpers defined in its own file.
+// - It parses its input with `parseInput` (src/lib/hypercerts/action-input.ts)
+//   instead of checking `typeof` by hand, directly or through its own helpers.
+// - It saves an edit form through `editTo`, not `writeTo`: an organization's
+//   edit that also creates a record is one CGS `applyWrites`, which only
+//   `editTo`'s `swapCommit` protects against a concurrent change.
+//
+// Calls are followed into helpers of the same file only, so a call into
+// unrelated code can't count as authenticating. What doesn't comply today is
+// in server-actions.json.
+
+import { describe, it } from "vitest";
+import {
+  expectNone,
+  type Node,
+  RAISE_HINT,
+  readBaseline,
+  type Source,
+  sourceFiles,
+  UPDATING,
+  walk,
+  writeBaseline,
+} from "./source";
+
+/**
+ * Calls that authenticate. `runWithScope` (src/lib/settings/scope.ts) gets the
+ * session, and for a group checks the caller may manage it, before its work.
+ */
+const AUTHENTICATES = [
+  "authorizeWrite",
+  "getOAuthSession",
+  "getOAuthSessionWithId",
+  "getUser",
+  "runWithScope",
+];
+const PARSES = ["parseInput"];
+
+/** Top-level functions of a file, declared or assigned, with whether each is exported. */
+function topLevelFunctions(
+  source: Source,
+): Array<{ name: string; body: unknown; exported: boolean }> {
+  const found: Array<{ name: string; body: unknown; exported: boolean }> = [];
+  for (const statement of source.program.body) {
+    const exported = statement.type === "ExportNamedDeclaration";
+    const node = exported && statement.declaration ? statement.declaration : statement;
+    if (node.type === "FunctionDeclaration" && node.id) {
+      found.push({ name: node.id.name, body: node.body, exported });
+    }
+    if (node.type !== "VariableDeclaration") continue;
+    for (const declaration of node.declarations) {
+      const init = declaration.init;
+      if (
+        declaration.id.type === "Identifier" &&
+        (init?.type === "ArrowFunctionExpression" || init?.type === "FunctionExpression")
+      ) {
+        found.push({ name: declaration.id.name, body: init.body, exported });
+      }
+    }
+  }
+  return found;
+}
+
+function calleeName(node: Node): string | undefined {
+  const callee = node.callee as Node & { name?: string; property?: { name?: string } };
+  return callee.name ?? callee.property?.name;
+}
+
+function callsIn(node: unknown): Set<string> {
+  const names = new Set<string>();
+  walk(node, (inner) => {
+    if (inner.type === "CallExpression") {
+      const name = calleeName(inner);
+      if (name) names.add(name);
+    }
+    return undefined;
+  });
+  return names;
+}
+
+/**
+ * Which functions of `source` reach one of `targets`: directly, or through
+ * helpers defined in the same file. Helpers elsewhere count only when they
+ * are themselves in `targets`, so a call into unrelated code can't pass.
+ */
+function reachability(source: Source, targets: string[]): (name: string) => boolean {
+  const graph = new Map<string, Set<string>>();
+  for (const { name, body } of topLevelFunctions(source)) graph.set(name, callsIn(body));
+  const memo = new Map<string, boolean>();
+  const reaches = (name: string, seen: Set<string>): boolean => {
+    if (targets.includes(name)) return true;
+    if (memo.has(name)) return memo.get(name) as boolean;
+    if (seen.has(name)) return false;
+    seen.add(name);
+    const result = [...(graph.get(name) ?? [])].some((call) => reaches(call, seen));
+    memo.set(name, result);
+    return result;
+  };
+  return (name) => reaches(name, new Set());
+}
+
+const isServerActionFile = (source: Source) =>
+  source.program.body.some(
+    (statement) => statement.type === "ExpressionStatement" && statement.directive === "use server",
+  );
+
+/** Local names of the SDK's update functions this file imports. */
+function sdkUpdates(source: Source): Set<string> {
+  const names = new Set<string>();
+  walk(source.program, (node) => {
+    if (node.type !== "ImportDeclaration") return undefined;
+    if (
+      !/^@hypercerts-org\/sdk(\/|$)/.test(String((node.source as Node & { value: string }).value))
+    ) {
+      return false;
+    }
+    for (const specifier of node.specifiers as Array<
+      Node & { imported?: { name?: string }; local: { name: string } }
+    >) {
+      if (specifier.imported?.name?.startsWith("update")) names.add(specifier.local.name);
+    }
+    return false;
+  });
+  return names;
+}
+
+type Baseline = {
+  unauthenticated: string[];
+  unparsedInput: string[];
+  updatesWithWriteTo: Record<string, number>;
+};
+
+const BASELINE_FILE = "server-actions.json";
+
+function current(): Baseline {
+  const result: Baseline = { unauthenticated: [], unparsedInput: [], updatesWithWriteTo: {} };
+  for (const source of sourceFiles().filter(isServerActionFile)) {
+    const authenticates = reachability(source, AUTHENTICATES);
+    const parses = reachability(source, PARSES);
+    for (const { name, body, exported } of topLevelFunctions(source)) {
+      if (!exported) continue;
+      const calls = [...callsIn(body)];
+      if (!calls.some((call) => authenticates(call)))
+        result.unauthenticated.push(`${source.file}#${name}`);
+      if (!calls.some((call) => parses(call))) result.unparsedInput.push(`${source.file}#${name}`);
+    }
+    const updates = sdkUpdates(source);
+    let withWriteTo = 0;
+    walk(source.program, (node) => {
+      if (node.type !== "CallExpression" || !updates.has(calleeName(node) ?? "")) return undefined;
+      for (const argument of node.arguments as Node[]) {
+        if (argument.type === "CallExpression" && calleeName(argument) === "writeTo") withWriteTo++;
+      }
+      return undefined;
+    });
+    if (withWriteTo > 0) result.updatesWithWriteTo[source.file] = withWriteTo;
+  }
+  result.unauthenticated.sort();
+  result.unparsedInput.sort();
+  return result;
+}
+
+function compareLists(name: string, allowed: string[], now: string[], advice: string): string[] {
+  const known = new Set(allowed);
+  return [
+    ...now.filter((entry) => !known.has(entry)).map((entry) => `${entry}: ${advice} ${RAISE_HINT}`),
+    ...allowed
+      .filter((entry) => !now.includes(entry))
+      .map(
+        (entry) =>
+          `${entry} is in ${BASELINE_FILE} (${name}) but complies now, or is gone. Lock the improvement in: run \`pnpm guardrails:update\`.`,
+      ),
+  ];
+}
+
+describe("server actions", () => {
+  it.runIf(UPDATING)("writes the baseline", () => {
+    writeBaseline(BASELINE_FILE, current());
+  });
+
+  it.skipIf(UPDATING)("authenticate, parse their input and save edits with editTo", () => {
+    const baseline = readBaseline<Baseline>(BASELINE_FILE, {
+      unauthenticated: [],
+      unparsedInput: [],
+      updatesWithWriteTo: {},
+    });
+    const now = current();
+    const problems = [
+      ...compareLists(
+        "unauthenticated",
+        baseline.unauthenticated,
+        now.unauthenticated,
+        "this Server Action never authenticates. Call `authorizeWrite` (src/lib/hypercerts/write-access.ts) or `getOAuthSession` (src/lib/auth/dal.ts) before doing anything.",
+      ),
+      ...compareLists(
+        "unparsedInput",
+        baseline.unparsedInput,
+        now.unparsedInput,
+        "this Server Action checks its input by hand. Describe it with `parseInput` and the field parsers in src/lib/hypercerts/action-input.ts.",
+      ),
+    ];
+    for (const [file, count] of Object.entries(now.updatesWithWriteTo)) {
+      const limit = baseline.updatesWithWriteTo[file] ?? 0;
+      if (count > limit) {
+        problems.push(
+          `${file}: ${count} SDK update call(s) with \`writeTo\` (allowed ${limit}). Save an edit with \`editTo\` (src/lib/hypercerts/sdk.ts), which guards an organization's multi-record write with \`swapCommit\`. ${RAISE_HINT}`,
+        );
+      } else if (count < limit) {
+        problems.push(
+          `${file}: SDK update calls with \`writeTo\` went down from ${limit} to ${count}. Lock the improvement in: run \`pnpm guardrails:update\`.`,
+        );
+      }
+    }
+    for (const file of Object.keys(baseline.updatesWithWriteTo)) {
+      if (!(file in now.updatesWithWriteTo)) {
+        problems.push(
+          `${file} no longer updates with \`writeTo\`. Lock the improvement in: run \`pnpm guardrails:update\`.`,
+        );
+      }
+    }
+    expectNone("Server Actions", problems);
+  });
+});
