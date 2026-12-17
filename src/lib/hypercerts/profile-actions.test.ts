@@ -335,13 +335,16 @@ describe("saveOrganizationField", () => {
     ).toMatchObject({ ok: false, reason: "unknown" });
   });
 
-  it("refuses to re-resolve foreign or excessive stored additionalLocations, while still allowing their removal", async () => {
+  it("caps foreign stored additionalLocations at 20 and allows shrinking over-cap lists in the app", async () => {
     mocks.getOrganizationDetails.mockReset();
-    const foreignUri = "at://did:plc:foreign1111111111111111/app.certified.location/loc1";
+    const tooManyForeign = Array.from(
+      { length: 21 },
+      (_, i) => `at://did:plc:foreign1111111111111111/app.certified.location/loc${i}`,
+    );
     mocks.getOrganizationDetails.mockResolvedValueOnce({
       exists: true,
       cid: "bafyorg",
-      additionalLocationUris: [foreignUri],
+      additionalLocationUris: tooManyForeign,
     });
     const foreign = await saveOrganizationField({
       repo: USER,
@@ -353,11 +356,15 @@ describe("saveOrganizationField", () => {
     expect(foreign).toMatchObject({ ok: false, reason: "invalid" });
     expect(mocks.updateOrganization).not.toHaveBeenCalled();
 
-    // Removing the sole foreign URI itself succeeds so the user is not trapped.
+    // Removing when <= 20 foreign entries remain succeeds (even if 2+ foreign entries existed).
+    const twoForeign = [
+      "at://did:plc:foreign1111111111111111/app.certified.location/loc1",
+      "at://did:plc:foreign1111111111111111/app.certified.location/loc2",
+    ];
     mocks.getOrganizationDetails.mockResolvedValueOnce({
       exists: true,
       cid: "bafyorg",
-      additionalLocationUris: [foreignUri],
+      additionalLocationUris: twoForeign,
     });
     mocks.updateOrganization.mockResolvedValueOnce({
       uri: `at://${USER}/app.certified.actor.organization/self`,
@@ -366,36 +373,58 @@ describe("saveOrganizationField", () => {
     mocks.getOrganizationDetails.mockResolvedValueOnce({
       exists: true,
       cid: "bafyclean",
-      additionalLocationUris: [],
+      additionalLocationUris: [twoForeign[1]],
     });
-    const removed = await saveOrganizationField({
+    const removedForeign = await saveOrganizationField({
       repo: USER,
       expectedCid: "bafyorg",
-      patch: {
-        removeAdditionalLocationUri: foreignUri,
-      },
+      patch: { removeAdditionalLocationUri: twoForeign[0] },
     });
-    expect(removed).toMatchObject({ ok: true, data: { cid: "bafyclean" } });
-    expect(mocks.updateOrganization).toHaveBeenCalledWith(
-      { ctx: true },
-      { expectedCid: "bafyorg", additionalLocations: null },
-      undefined,
-    );
+    expect(removedForeign).toMatchObject({ ok: true, data: { cid: "bafyclean" } });
     mocks.updateOrganization.mockClear();
 
+    // Shrinking a 52-item own-repo list succeeds so organizations can clean up in the app.
+    const fiftyTwoOwn = Array.from(
+      { length: 52 },
+      (_, i) => `at://${USER}/app.certified.location/loc${i}`,
+    );
     mocks.getOrganizationDetails.mockResolvedValueOnce({
       exists: true,
       cid: "bafyorg",
-      additionalLocationUris: Array.from(
-        { length: 60 },
-        (_, i) => `at://${USER}/app.certified.location/loc${i}`,
-      ),
+      additionalLocationUris: fiftyTwoOwn,
+    });
+    mocks.updateOrganization.mockResolvedValueOnce({
+      uri: `at://${USER}/app.certified.actor.organization/self`,
+      cid: "bafy51",
+    });
+    mocks.getOrganizationDetails.mockResolvedValueOnce({
+      exists: true,
+      cid: "bafy51",
+      additionalLocationUris: fiftyTwoOwn.slice(1),
+    });
+    const shrunk = await saveOrganizationField({
+      repo: USER,
+      expectedCid: "bafyorg",
+      patch: { removeAdditionalLocationUri: fiftyTwoOwn[0] },
+    });
+    expect(shrunk).toMatchObject({ ok: true, data: { cid: "bafy51" } });
+    mocks.updateOrganization.mockClear();
+
+    // Adding to an over-cap list is still refused.
+    mocks.getOrganizationDetails.mockResolvedValueOnce({
+      exists: true,
+      cid: "bafyorg",
+      additionalLocationUris: fiftyTwoOwn,
     });
     const tooMany = await saveOrganizationField({
       repo: USER,
       expectedCid: "bafyorg",
       patch: {
-        removeAdditionalLocationUri: `at://${USER}/app.certified.location/missing`,
+        addAdditionalLocationChoice: {
+          kind: "new",
+          name: "Stockholm",
+          point: { lat: 59.33, lng: 18.07 },
+        },
       },
     });
     expect(tooMany).toMatchObject({ ok: false, reason: "invalid" });

@@ -40,6 +40,7 @@ import { isAtUri, isDid, isEmail } from "@/lib/validate";
 const MAX_SMALL_IMAGE = 5_000_000; // 5 MB (org.hypercerts.defs#smallImage)
 const MAX_LARGE_IMAGE = 10_000_000; // 10 MB (org.hypercerts.defs#largeImage)
 const MAX_ADDITIONAL_LOCATIONS = 50;
+const MAX_FOREIGN_ADDITIONAL_LOCATIONS = 20;
 const MAX_ORG_URL_INPUTS = 50;
 const MAX_ORG_URLS = 20;
 const MAX_PROFILE_SAVES_PER_MINUTE = 30;
@@ -492,15 +493,22 @@ export async function saveOrganizationField(input: {
         patch.removeAdditionalLocationUri !== undefined
           ? uniqueExisting.filter((uri) => uri !== patch.removeAdditionalLocationUri)
           : uniqueExisting;
+      const isShrinkOnly =
+        patch.removeAdditionalLocationUri !== undefined &&
+        patch.addAdditionalLocationChoice === undefined;
+      const foreignCount = remainingExisting.filter(
+        (uri) => !uri.startsWith(ownLocationPrefix),
+      ).length;
       if (
-        remainingExisting.length > MAX_ADDITIONAL_LOCATIONS ||
-        remainingExisting.some((uri) => !isAtUri(uri) || !uri.startsWith(ownLocationPrefix))
+        remainingExisting.some((uri) => !isAtUri(uri)) ||
+        foreignCount > MAX_FOREIGN_ADDITIONAL_LOCATIONS ||
+        (!isShrinkOnly && remainingExisting.length > MAX_ADDITIONAL_LOCATIONS)
       ) {
         return {
           ok: false,
           reason: "invalid",
           message:
-            "This organization has more than 50 or externally hosted additional locations that can't be edited individually here. Edit the app.certified.actor.organization record on your PDS to clean them up.",
+            "This organization has too many externally hosted additional locations to edit here. Contact support to clean them up.",
         };
       }
       let nextEntries: NonNullable<UpdateOrganizationInput["additionalLocations"]> =
@@ -517,7 +525,7 @@ export async function saveOrganizationField(input: {
           nextEntries = [...nextEntries, locationRef(choice)];
         }
       }
-      if (nextEntries.length > MAX_ADDITIONAL_LOCATIONS) {
+      if (!isShrinkOnly && nextEntries.length > MAX_ADDITIONAL_LOCATIONS) {
         return {
           ok: false,
           reason: "invalid",
