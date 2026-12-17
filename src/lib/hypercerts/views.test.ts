@@ -9,6 +9,7 @@ import {
   toActivityCard,
   toActorCard,
   toActorDetail,
+  toAttachment,
   toBadgeCard,
   toBadgeDetail,
   toEvaluation,
@@ -290,5 +291,43 @@ describe("defensive record mapping and ReDoS resistance", () => {
     );
     expect(evaluation.author.did).toBe(did);
     expect(evaluation.author.displayName).toBe("Real Author");
+  });
+
+  it("ignores Object.prototype keys in attachment mimeType and contentType (F13)", () => {
+    const attachment = toAttachment(
+      {
+        uri: `at://${did}/org.hypercerts.context.attachment/a1`,
+        did,
+        author,
+        record: {
+          title: "Proto test",
+          contentType: "constructor",
+          createdAt: "2026-06-01T00:00:00Z",
+          content: [
+            {
+              $type: "org.hypercerts.defs#smallBlob",
+              blob: {
+                $type: "blob",
+                ref: { $link: "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku" },
+                mimeType: "toString",
+                size: 10,
+              },
+            },
+            {
+              $type: "org.hypercerts.defs#smallBlob",
+              blob: {
+                $type: "blob",
+                ref: { $link: "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku" },
+                mimeType: "constructor",
+                size: 10,
+              },
+            },
+          ],
+        },
+      } as unknown as Parameters<typeof toAttachment>[0],
+      "https://pds.example",
+    );
+    expect(attachment.kind).toBe("constructor");
+    expect(attachment.files.map((f) => f.label)).toEqual(["File", "File"]);
   });
 });

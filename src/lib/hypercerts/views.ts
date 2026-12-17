@@ -1294,16 +1294,17 @@ export function formatValue(value: string): string {
   return /^-?\d+(\.\d+)?$/.test(text) ? numberFormat.format(Number(text)) : text;
 }
 
-const MIME_LABEL: Record<string, string> = {
-  "application/pdf": "PDF",
-  "text/csv": "CSV",
-  "application/json": "JSON",
-  "application/zip": "ZIP",
-};
+const MIME_LABEL = new Map<string, string>([
+  ["application/pdf", "PDF"],
+  ["text/csv", "CSV"],
+  ["application/json", "JSON"],
+  ["application/zip", "ZIP"],
+]);
 
 /** "PDF", "Image", "Audio", or the file's subtype in capitals. */
 function fileKind(mimeType: string): string {
-  if (MIME_LABEL[mimeType]) return MIME_LABEL[mimeType];
+  const known = MIME_LABEL.get(mimeType);
+  if (known) return known;
   const [type, subtype = ""] = mimeType.split("/");
   if (type === "image") return "Image";
   if (type === "audio") return "Audio";

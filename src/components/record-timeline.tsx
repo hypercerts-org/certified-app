@@ -53,11 +53,11 @@ function On({ on }: { on: TimelineOn }) {
 }
 
 /** Kinds that don't read as a noun after "added a". */
-const KIND_NOUN: Record<string, string> = { audio: "recording" };
+const KIND_NOUN = new Map<string, string>([["audio", "recording"]]);
 
 /** "a report", "an audit", "a recording": what kind of attachment, with its article. */
 function aKind(kind: string): string {
-  const word = KIND_NOUN[kind] ?? humanize(kind).toLowerCase();
+  const word = KIND_NOUN.get(kind) ?? humanize(kind).toLowerCase();
   return `${/^[aeiou]/.test(word) ? "an" : "a"} ${word}`;
 }
 

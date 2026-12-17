@@ -173,18 +173,18 @@ export function UpdateBody({ update }: { update: Attachment }) {
 // Attachments ----------------------------------------------------------------
 
 /** An icon for what an attachment holds, by its type. */
-const KIND_ICON: Record<string, CertifiedIcon> = {
-  report: FileText,
-  audit: FileText,
-  methodology: FileText,
-  document: FileText,
-  evidence: AttachmentIcon,
-  audio: AudioLines,
-  soundscape: AudioLines,
-  photo: ImageIcon,
-  gallery: ImageIcon,
-  testimonial: Feed,
-};
+const KIND_ICON = new Map<string, CertifiedIcon>([
+  ["report", FileText],
+  ["audit", FileText],
+  ["methodology", FileText],
+  ["document", FileText],
+  ["evidence", AttachmentIcon],
+  ["audio", AudioLines],
+  ["soundscape", AudioLines],
+  ["photo", ImageIcon],
+  ["gallery", ImageIcon],
+  ["testimonial", Feed],
+]);
 
 /**
  * An attachment in a timeline post, whose line already says its kind and
@@ -192,7 +192,7 @@ const KIND_ICON: Record<string, CertifiedIcon> = {
  * ("PDF"); pictures and recordings show below.
  */
 export function AttachmentBody({ attachment }: { attachment: Attachment }) {
-  const Icon = KIND_ICON[attachment.kind] ?? AttachmentIcon;
+  const Icon = KIND_ICON.get(attachment.kind) ?? AttachmentIcon;
   const main = attachment.files.find((file) => !file.thumbnail && !file.audio);
   const rest = attachment.files.filter((file) => file !== main);
   return (

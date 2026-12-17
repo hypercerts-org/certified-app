@@ -4,7 +4,7 @@ import "server-only";
 
 import {
   Client,
-  type l,
+  l,
   type Main,
   type Query,
   type XrpcOptions,
@@ -173,26 +173,26 @@ export async function withHandles<T extends ActorCard>(cards: T[]): Promise<T[]>
   );
 }
 
+function isValidAtUri(uri: string): uri is AtUri {
+  return isAtUri(uri) && l.isAtUriString(uri);
+}
+
 /** Fetches up to `MAX_BATCH_URIS` indexed collections by AT-URI in bounded 100-URI chunks. */
 export async function fetchCollectionsByUris(uris: string[]) {
-  const bounded = [...new Set(uris.filter(isAtUri))].slice(0, MAX_BATCH_URIS);
+  const bounded = [...new Set(uris.filter(isValidAtUri))].slice(0, MAX_BATCH_URIS);
   if (bounded.length === 0) return [];
   const pages = await mapBounded(chunks(bounded), BATCH_CONCURRENCY, (batch) =>
-    api.call(
-      org.hypercerts.collection.listCollections,
-      { uris: batch as AtUri[], limit: 100 },
-      read(),
-    ),
+    api.call(org.hypercerts.collection.listCollections, { uris: batch, limit: 100 }, read()),
   );
   return pages.flatMap((page) => page.collections);
 }
 
 /** Fetches up to `MAX_BATCH_URIS` indexed activities by AT-URI in bounded 100-URI chunks. */
 export async function fetchActivitiesByUris(uris: string[]) {
-  const bounded = [...new Set(uris.filter(isAtUri))].slice(0, MAX_BATCH_URIS);
+  const bounded = [...new Set(uris.filter(isValidAtUri))].slice(0, MAX_BATCH_URIS);
   if (bounded.length === 0) return [];
   const pages = await mapBounded(chunks(bounded), BATCH_CONCURRENCY, (batch) =>
-    api.call(org.hypercerts.claim.listActivities, { uris: batch as AtUri[], limit: 100 }, read()),
+    api.call(org.hypercerts.claim.listActivities, { uris: batch, limit: 100 }, read()),
   );
   return pages.flatMap((page) => page.activities);
 }

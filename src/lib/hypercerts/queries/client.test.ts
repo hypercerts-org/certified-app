@@ -94,7 +94,15 @@ describe("withHandles and fetchActivitiesByUris fan-out bounds (F20, F22)", () =
     expect(out[149]?.handle).toBeNull();
   });
 
-  it("ignores invalid URIs in fetchActivitiesByUris without issuing API calls", async () => {
-    await expect(fetchActivitiesByUris(["not-an-at-uri", "at://bad"])).resolves.toEqual([]);
+  it("ignores invalid and lex-rejected AT-URIs in fetchActivitiesByUris without issuing API calls", async () => {
+    await expect(
+      fetchActivitiesByUris([
+        "not-an-at-uri",
+        "at://bad",
+        "at://did:plc:bad:/org.hypercerts.claim.activity/1",
+        "at://did:plc:abc123456789012345678901/org.hypercerts.claim.activity/..",
+        "at://did:plc:abc123456789012345678901/notansid/1",
+      ]),
+    ).resolves.toEqual([]);
   });
 });

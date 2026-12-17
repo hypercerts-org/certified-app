@@ -73,10 +73,12 @@ export async function listReceiptsPage(
     { ...receiptParams(filter), limit: 50, cursor },
     read(),
   );
-  const receipts = out.receipts.map((view) => ({
-    receipt: toReceipt(view),
-    recorder: toActorCard(view.author),
-  }));
+  const receipts = out.receipts
+    .map((view) => ({
+      receipt: toReceipt(view),
+      recorder: toActorCard(view.author),
+    }))
+    .filter(({ receipt }) => isTrustedForFilter(receipt, filter));
 
   // Every account named, and every project or activity funded: batched.
   const dids = new Set<string>();

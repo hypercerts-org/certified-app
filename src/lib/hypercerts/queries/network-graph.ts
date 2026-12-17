@@ -3,8 +3,10 @@
 // while participation can be loaded on demand via getNetworkGraphKindData().
 import "server-only";
 
+import { l } from "@atproto/lex";
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
 import { getBlueskyProfiles } from "@/lib/bluesky";
 import { resolveHandleFresh } from "@/lib/identity";
 import { logError } from "@/lib/log";
@@ -140,7 +142,9 @@ async function assembleKinds(
       try {
         if (award.responseStatus === "rejected" || seenEdgeUris.has(award.uri)) continue;
         const issuerDid = award.author?.did;
-        if (typeof issuerDid !== "string" || !isDid(issuerDid)) continue;
+        if (typeof issuerDid !== "string" || !isDid(issuerDid) || !l.isDidString(issuerDid)) {
+          continue;
+        }
         const issuerCount = countByIssuer.get(issuerDid) ?? 0;
         if (issuerCount >= MAX_AWARDS_PER_ISSUER) continue;
         const subjectRaw = awardSubject(award.record?.subject);
@@ -150,7 +154,14 @@ async function assembleKinds(
           : subjectRaw.startsWith("at://")
             ? didOf(subjectRaw)
             : null;
-        if (!subjectDid || !isDid(subjectDid) || subjectDid === issuerDid) continue;
+        if (
+          !subjectDid ||
+          !isDid(subjectDid) ||
+          !l.isDidString(subjectDid) ||
+          subjectDid === issuerDid
+        ) {
+          continue;
+        }
 
         seenEdgeUris.add(award.uri);
         countByIssuer.set(issuerDid, issuerCount + 1);
@@ -198,6 +209,7 @@ async function assembleKinds(
   const actorPages = await Promise.all(
     chunks([...allDids], 100).map((batch) =>
       api.call(app.certified.actor.getActors, { actors: batch }, read()).catch((err) => {
+        unstable_rethrow(err);
         logError("[network-graph] getActors batch failed", err, { batchSize: batch.length });
         return { actors: [] };
       }),
@@ -305,7 +317,9 @@ export async function getNetworkGraphData(): Promise<NetworkGraphData> {
         ),
       ]
     : await readTrustedEvaluatorDidsFromPds();
-  const trustedDids = rawDids.filter((did): did is Did => Boolean(did) && isDid(did));
+  const trustedDids = rawDids.filter(
+    (did): did is Did => Boolean(did) && isDid(did) && l.isDidString(did),
+  );
 
   const { nodes, edges, truncatedKinds } = await assembleKinds(
     INITIAL_GRAPH_KINDS,
