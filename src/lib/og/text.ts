@@ -9,7 +9,7 @@ const ALLOWED_OG_IMAGE_HOSTS = new Set(["cdn.bsky.app"]);
 // CDN emoji fetches or poison @vercel/og's process-wide asset cache. Keep
 // bundled symbols (© ® ™) and normal international scripts intact.
 const STRIP_OG_CHARS =
-  /(?![ \t\n\r])[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]|(?![\u00A9\u00AE\u2122])\p{Extended_Pictographic}|\p{RI}|[\uFE0E\uFE0F\u20E3]/gu;
+  /(?![ \t\n\r])[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]|(?![\u00A9\u00AE\u2122])\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{RI}|[\uFE0E\uFE0F\u20E3]/gu;
 
 /** Strips characters unsafe for Satori's dynamic asset loader and collapses whitespace. */
 export function sanitizeOgText(text: string | null | undefined): string {
@@ -34,9 +34,9 @@ export function initialOf(name: string | null | undefined): string {
   if (!clean) return "C";
   const parts = clean.split(/[\s._-]+/).filter(Boolean);
   if (parts.length >= 2) {
-    return `${parts[0][0] ?? ""}${parts[1][0] ?? ""}`.toUpperCase();
+    return `${[...parts[0]][0] ?? ""}${[...parts[1]][0] ?? ""}`.toUpperCase();
   }
-  return clean.slice(0, 2).toUpperCase();
+  return [...clean].slice(0, 2).join("").toUpperCase();
 }
 
 /**

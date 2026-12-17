@@ -47,12 +47,14 @@ describe("truncateText", () => {
 });
 
 describe("sanitizeOgText", () => {
-  it("strips emoji, ZWJ sequences, flags, PUA, and BiDi controls while keeping scripts and marks", () => {
-    expect(sanitizeOgText("Forest 👨‍👩‍👧‍👦 🇰🇪 1️⃣ \uE000\uF8FF \u202EProject © 2026")).toBe(
-      "Forest 1 Project © 2026",
-    );
+  it("strips emoji, skin-tone modifiers, ZWJ sequences, flags, PUA, and BiDi controls while keeping scripts and marks", () => {
+    expect(
+      sanitizeOgText("Forest 👨‍👩‍👧‍👦 👋🏽 👩🏽‍🌾 🇰🇪 1️⃣ \uE000\uF8FF \u202EProject © 2026"),
+    ).toBe("Forest 1 Project © 2026");
     expect(sanitizeOgText("Київ · 東京 · القاهرة — café")).toBe("Київ · 東京 · القاهرة — café");
     expect(initialOf("🌍🌱")).toBe("C");
+    expect(initialOf("👋🏽")).toBe("C");
+    expect(initialOf("👋🏽 Hello")).toBe("HE");
   });
 });
 

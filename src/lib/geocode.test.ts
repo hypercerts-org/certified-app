@@ -54,11 +54,13 @@ describe("placeLabel", () => {
 
 describe("geocode rate limiting and bounded queue", () => {
   const originalFetch = globalThis.fetch;
+  let testClock = Date.parse("2026-12-17T12:00:00Z");
 
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-12-17T12:00:00Z"));
+    testClock += 60_000;
+    vi.setSystemTime(testClock);
     mocks.countInWindow.mockResolvedValue(1);
   });
 
@@ -93,14 +95,15 @@ describe("geocode rate limiting and bounded queue", () => {
 
     const succeeded = results.filter((r) => r.length === 1);
     const failedFast = results.filter((r) => r.length === 0);
-    expect(succeeded.length).toBeLessThanOrEqual(6);
-    expect(failedFast.length).toBeGreaterThanOrEqual(4);
+    expect(succeeded).toHaveLength(6);
+    expect(failedFast).toHaveLength(4);
+    expect(mocks.countInWindow).toHaveBeenCalledTimes(6);
     for (let i = 1; i < callTimes.length; i++) {
       expect(callTimes[i] - callTimes[i - 1]).toBeGreaterThanOrEqual(1_000);
     }
   });
 
-  it("fails open to the local bounded queue when Valkey is unavailable", async () => {
+  it("fails open to the local bounded queue when Valkey is unavailable or misconfigured", async () => {
     mocks.countInWindow.mockRejectedValueOnce(new MockStoreUnavailableError("down"));
     globalThis.fetch = vi.fn(
       async () =>
@@ -109,9 +112,20 @@ describe("geocode rate limiting and bounded queue", () => {
         }),
     ) as unknown as typeof fetch;
 
-    const promise = searchPlaces("Nairobi");
+    const first = searchPlaces("Nairobi");
     await vi.advanceTimersByTimeAsync(1_500);
-    const result = await promise;
-    expect(result).toHaveLength(1);
+    expect(await first).toHaveLength(1);
+    expect(mocks.logError).not.toHaveBeenCalled();
+
+    mocks.countInWindow.mockRejectedValueOnce(
+      new Error("OAuth needs an https PUBLIC_URL in production."),
+    );
+    const second = searchPlaces("Mombasa");
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(await second).toHaveLength(1);
+    expect(mocks.logError).toHaveBeenCalledWith(
+      "[geocode] global rate limit check failed",
+      expect.any(Error),
+    );
   });
 });

@@ -2,6 +2,7 @@ import "server-only";
 
 import { cacheLife } from "next/cache";
 import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
+import { logError } from "@/lib/log";
 import { softFail } from "@/lib/soft-fail";
 
 // Places with Nominatim, OpenStreetMap's geocoder (the same data as the map
@@ -23,7 +24,7 @@ const NOMINATIM = "https://nominatim.openstreetmap.org";
 const USER_AGENT = "certified.app (+https://certified.app)";
 const TIMEOUT_MS = 4_000;
 const SLOT_INTERVAL_MS = 1_000;
-const MAX_PENDING_SLOTS = 8;
+const MAX_PENDING_SLOTS = 5;
 const MAX_SLOT_WAIT_MS = 5_000;
 const GLOBAL_MAX_PER_MINUTE = 50;
 
@@ -118,7 +119,7 @@ function nextSlot(): Promise<void> {
           pumpTimer = null;
         }
         reject(new Error("Nominatim wait deadline exceeded"));
-      }, MAX_SLOT_WAIT_MS),
+      }, estimatedWait + SLOT_INTERVAL_MS),
     };
     waiters.push(waiter);
     schedulePump();
@@ -129,8 +130,10 @@ async function allowGlobalGeocode(): Promise<boolean> {
   try {
     return (await countInWindow("geocode:global", 60)) <= GLOBAL_MAX_PER_MINUTE;
   } catch (err) {
-    if (err instanceof StoreUnavailableError) return true;
-    throw err;
+    if (!(err instanceof StoreUnavailableError)) {
+      logError("[geocode] global rate limit check failed", err);
+    }
+    return true;
   }
 }
 
@@ -173,10 +176,10 @@ export type PlaceHit = { name: string; lat: number; lng: number };
 
 /** Nominatim's answer to fetch `url`, as JSON; throws when it can't answer. */
 async function ask<T>(url: URL): Promise<T> {
+  await nextSlot();
   if (!(await allowGlobalGeocode())) {
     throw new Error("Nominatim global rate limit exceeded");
   }
-  await nextSlot();
   const response = await fetch(url, {
     headers: { "User-Agent": USER_AGENT },
     signal: AbortSignal.timeout(TIMEOUT_MS),
