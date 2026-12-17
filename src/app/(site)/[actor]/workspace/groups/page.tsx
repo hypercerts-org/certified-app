@@ -17,6 +17,7 @@ import { SECTION_ACTION } from "@/lib/button-roles";
 import { nameOf } from "@/lib/format";
 import { getActorCards } from "@/lib/hypercerts/queries";
 import { logError } from "@/lib/log";
+// upstream: cgs-groups-with-members
 import { getGroupMembers, getMemberships } from "@/lib/memberships";
 import { hydrateGroupMembers, ROLE_ORDER, toOrganizations } from "@/lib/organizations";
 import { workspaceHref } from "@/lib/routes";

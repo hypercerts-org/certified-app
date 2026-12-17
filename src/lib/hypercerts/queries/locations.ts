@@ -7,6 +7,7 @@ import { tags } from "../cache";
 import { didOf, locationBlobCid, type Place, toPlace } from "../views";
 import { type AtUri, api, type Did, placeOf, publicData, read, readOrNull } from "./client";
 
+// upstream: api-workscope-location
 /** A location record (app.certified.location) as a place, with a short name from its point. */
 export async function getPlace(uri: string): Promise<Place | null> {
   "use cache";

@@ -43,6 +43,7 @@ async function acquire(key: string, token: string, name: string) {
   }
 }
 
+// upstream: atproto-oauth-adapter
 export const requestLock: RuntimeLock = (name, fn) =>
   requestLocalLock(name, async () => {
     const key = storeKey(`oauth:lock:${name}`);

@@ -307,6 +307,7 @@ async function expireAwards(
   return waitAndExpire(() => badgeAwardIndexed(lastUri), expired);
 }
 
+// upstream: sdk-batch-writes
 export async function awardBadgeToSubjects(
   repo: string,
   input: {

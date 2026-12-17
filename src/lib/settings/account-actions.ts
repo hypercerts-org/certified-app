@@ -87,6 +87,7 @@ export async function updateOwnHandle(rawHandle: string): Promise<SimpleResult> 
   }
 }
 
+// upstream: cgs-account-management
 /** Updates a non-self group's handle via its unlocked PDS session. */
 export async function updateGroupAccountHandle(
   groupDid: string,

@@ -342,6 +342,7 @@ export async function listOwnProjects(did: string): Promise<ProjectCard[]> {
   return (await ownProjects(did)).items;
 }
 
+// upstream: api-portfolio-network
 /**
  * An account's projects and activities, for its workspace: every activity
  * it published, every project, and the activities other accounts published
