@@ -3,7 +3,9 @@ import {
   classifyFundingReceipts,
   formatMoney,
   GAINFOREST_DID,
+  isOtherCurrencyReceipt,
   isTrustedFundingReceipt,
+  isUnlistedTokenTicker,
   isValidCurrencyCode,
   MAEARTH_DID,
   toReceipt,
@@ -19,10 +21,12 @@ const view = (record: Record<string, unknown>) =>
   }) as unknown as Parameters<typeof toReceipt>[0];
 
 describe("formatMoney", () => {
-  it("shows ISO currencies as money and tokens by ticker", () => {
+  it("shows ISO currencies as money and tokens (including 3-letter tickers) by ticker", () => {
     expect(formatMoney("100.00", "USD")).toBe("$100.00");
     expect(formatMoney("10000", "JPY")).toBe("¥10,000");
     expect(formatMoney("0.05", "USDC")).toBe("0.05 USDC");
+    expect(formatMoney("0.0005", "ETH")).toBe("0.0005 ETH");
+    expect(formatMoney("20", "BNB")).toBe("20 BNB");
     expect(formatMoney("1", null)).toBe("1");
   });
 });
@@ -203,5 +207,36 @@ describe("totalsByCurrency", () => {
     expect(
       totalsByCurrency([selfTransfer, makeReceipt("at://ma/r/1", MAEARTH_DID, "100")]),
     ).toEqual([{ currency: "USD", amount: "$1,099.00" }]);
+  });
+
+  it("distinguishes clean unlisted token tickers from known currencies and malformed strings (#343)", () => {
+    for (const unlisted of ["NEWTOKEN", "TKN2", "MY.TOK", "A_B-C$"]) {
+      expect(isUnlistedTokenTicker(unlisted)).toBe(true);
+    }
+    for (const notUnlisted of [
+      "USD",
+      "USDC",
+      "ETH",
+      "BNB",
+      "A",
+      "1TKN",
+      "BOGUS CURRENCY!",
+      "TOOLONGTOKEN1",
+      "",
+      null,
+      undefined,
+    ]) {
+      expect(isUnlistedTokenTicker(notUnlisted)).toBe(false);
+    }
+    expect(isOtherCurrencyReceipt(toReceipt(view({ amount: "10", currency: "NEWTOKEN" })))).toBe(
+      true,
+    );
+    expect(isOtherCurrencyReceipt(toReceipt(view({ amount: "0", currency: "NEWTOKEN" })))).toBe(
+      false,
+    );
+    expect(isOtherCurrencyReceipt(toReceipt(view({ amount: "-5", currency: "NEWTOKEN" })))).toBe(
+      false,
+    );
+    expect(isOtherCurrencyReceipt(toReceipt(view({ amount: "10", currency: "USD" })))).toBe(false);
   });
 });

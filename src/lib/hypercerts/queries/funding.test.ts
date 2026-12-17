@@ -56,7 +56,14 @@ describe("funding queries provenance and count filtering (F3, F16, #329)", () =>
           uri: `at://${MAEARTH_DID}/org.hypercerts.funding.receipt/4`,
           did: MAEARTH_DID,
           author: { did: MAEARTH_DID },
-          record: { amount: "999", currency: "FAKECOIN99", createdAt: "2026-11-04T00:00:00Z" },
+          record: { amount: "999", currency: "BOGUS CURRENCY!", createdAt: "2026-11-04T00:00:00Z" },
+        },
+        // Unlisted clean token ticker is surfaced via otherCurrencyGifts rather than silently dropped.
+        {
+          uri: `at://${MAEARTH_DID}/org.hypercerts.funding.receipt/4b`,
+          did: MAEARTH_DID,
+          author: { did: MAEARTH_DID },
+          record: { amount: "42", currency: "NEWTOKEN", createdAt: "2026-11-04T00:01:00Z" },
         },
         // Untrusted third-party recorder filtered client-side too.
         {
@@ -73,7 +80,8 @@ describe("funding queries provenance and count filtering (F3, F16, #329)", () =>
     const params = mocks.apiCall.mock.calls[0]?.[1] as { to?: string[]; authors?: string[] };
     expect(params.to).toEqual([RECIPIENT]);
     expect(params.authors).toEqual([RECIPIENT, MAEARTH_DID, GAINFOREST_DID]);
-    expect(summary.gifts).toBe(2);
+    expect(summary.gifts).toBe(3);
+    expect(summary.otherCurrencyGifts).toBe(1);
     expect(summary.totals).toEqual([{ currency: "USD", amount: "$150.00" }]);
     expect(summary.recordedBy).toEqual(["Ma Earth", "GainForest"]);
     expect(summary.recipientOnlyGifts).toBe(0);
@@ -262,5 +270,117 @@ describe("funding queries provenance and count filtering (F3, F16, #329)", () =>
       { provenance: "platform", platform: "Ma Earth" },
       { provenance: "recipient", platform: null },
     ]);
+  });
+
+  it("pages sender confirmation lookups and sets capped when sender count exceeds MAX_CONFIRMATION_SENDERS (#343)", async () => {
+    const recipientReceipts = Array.from({ length: 51 }, (_, i) => {
+      const donor = `did:plc:donor${String(i).padStart(19, "0")}`;
+      return {
+        uri: `at://${RECIPIENT}/org.hypercerts.funding.receipt/r-${i}`,
+        did: RECIPIENT,
+        author: { did: RECIPIENT },
+        record: {
+          from: { did: donor },
+          to: { did: RECIPIENT },
+          amount: "10",
+          currency: "BNB",
+          createdAt: "2026-11-10T00:00:00Z",
+        },
+      };
+    });
+    const donor0 = `did:plc:donor${String(0).padStart(19, "0")}`;
+    const donor1 = `did:plc:donor${String(1).padStart(19, "0")}`;
+    mocks.apiCall
+      .mockResolvedValueOnce({ receipts: recipientReceipts, cursor: undefined })
+      .mockResolvedValueOnce({
+        receipts: [
+          {
+            uri: `at://${donor0}/org.hypercerts.funding.receipt/c-0`,
+            did: donor0,
+            author: { did: donor0 },
+            record: {
+              from: { did: donor0 },
+              to: { did: RECIPIENT },
+              amount: "10",
+              currency: "BNB",
+              createdAt: "2026-11-10T00:01:00Z",
+            },
+          },
+        ],
+        cursor: "confirm-page-2",
+      })
+      .mockResolvedValueOnce({
+        receipts: [
+          {
+            uri: `at://${donor1}/org.hypercerts.funding.receipt/c-1`,
+            did: donor1,
+            author: { did: donor1 },
+            record: {
+              from: { did: donor1 },
+              to: { did: RECIPIENT },
+              amount: "10",
+              currency: "BNB",
+              createdAt: "2026-11-10T00:02:00Z",
+            },
+          },
+        ],
+        cursor: undefined,
+      });
+
+    const summary = await getFundingSummary({ to: RECIPIENT });
+    expect(summary.gifts).toBe(2);
+    expect(summary.totals).toEqual([{ currency: "BNB", amount: "20 BNB" }]);
+    expect(summary.recipientOnlyGifts).toBe(49);
+    expect(summary.capped).toBe(true);
+  });
+
+  it("marks summary capped when sender confirmation lookup fails or hits page cap while preserving platform totals (#343)", async () => {
+    const primary = {
+      receipts: [
+        {
+          uri: `at://${MAEARTH_DID}/org.hypercerts.funding.receipt/p-1`,
+          did: MAEARTH_DID,
+          author: { did: MAEARTH_DID },
+          record: { amount: "50", currency: "USD", createdAt: "2026-11-10T00:00:00Z" },
+        },
+        {
+          uri: `at://${RECIPIENT}/org.hypercerts.funding.receipt/r-1`,
+          did: RECIPIENT,
+          author: { did: RECIPIENT },
+          record: {
+            from: { did: DONOR },
+            to: { did: RECIPIENT },
+            amount: "25",
+            currency: "USD",
+            createdAt: "2026-11-10T00:01:00Z",
+          },
+        },
+      ],
+      cursor: undefined,
+    };
+
+    // Case 1: confirmation lookup rejects -> capped: true, platform & recipient totals preserved.
+    mocks.apiCall.mockResolvedValueOnce(primary).mockRejectedValueOnce(new Error("upstream 503"));
+    const failedSummary = await getFundingSummary({ to: RECIPIENT });
+    expect(failedSummary.capped).toBe(true);
+    expect(failedSummary.gifts).toBe(1);
+    expect(failedSummary.totals).toEqual([{ currency: "USD", amount: "$50.00" }]);
+    expect(failedSummary.recipientOnlyGifts).toBe(1);
+
+    // Case 2: confirmation lookup hits MAX_CONFIRMATION_PAGES (20) with cursor still set -> capped: true.
+    vi.clearAllMocks();
+    let confirmCalls = 0;
+    mocks.apiCall.mockImplementation(async () => {
+      if (confirmCalls === 0) {
+        confirmCalls++;
+        return primary;
+      }
+      confirmCalls++;
+      return { receipts: [], cursor: `page-${confirmCalls}` };
+    });
+    const pagedSummary = await getFundingSummary({ to: RECIPIENT });
+    expect(pagedSummary.capped).toBe(true);
+    expect(pagedSummary.gifts).toBe(1);
+    expect(pagedSummary.recipientOnlyGifts).toBe(1);
   });
 });
