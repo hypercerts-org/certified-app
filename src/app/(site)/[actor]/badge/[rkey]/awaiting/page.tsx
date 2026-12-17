@@ -2,9 +2,9 @@ import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
 import { BadgePage, BadgePageSkeleton, badgeFrom } from "@/components/badge-page";
 import { nameOf } from "@/lib/format";
+import { indexableRecord } from "@/lib/profile-route";
 import { actorSegment } from "@/lib/routes";
 import { pageMetadata, parentOgImage, trimMetaDescription } from "@/lib/seo";
-import { isTestAccount } from "@/lib/test-accounts";
 
 export const ensureStatic = "prefetch";
 
@@ -27,7 +27,7 @@ export async function generateMetadata(
     ),
     path: `/${actorSegment(slug)}/badge/${badge.rkey}/awaiting`,
     image: await parentOgImage(parent),
-    noIndex: isTestAccount(badge.issuer.did),
+    noIndex: !(await indexableRecord(badge.issuer.did)),
   });
 }
 

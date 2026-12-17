@@ -1,7 +1,7 @@
 import type { ResolvingMetadata } from "next";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActorDetail } from "@/lib/hypercerts/views";
-import { indexableAccount, profileTabMetadata } from "./profile-route";
+import { indexableAccount, indexableRecord, profileTabMetadata } from "./profile-route";
 
 const getActor = vi.fn();
 const hasPublishedRecords = vi.fn();
@@ -50,6 +50,17 @@ it("never indexes test accounts or unlisted organizations", async () => {
   const tester = { ...bare, did: "did:plc:mybak52h5b2aobvn6vvgvzep", hasProfile: true };
   expect(await indexableAccount(tester)).toBe(false);
   expect(await indexableAccount({ ...bare, isOrganization: true, unlisted: true })).toBe(false);
+});
+
+it("never indexes records by test accounts or unlisted organizations, and indexes them when the API fails", async () => {
+  expect(await indexableRecord("did:plc:mybak52h5b2aobvn6vvgvzep")).toBe(false);
+  expect(getActor).not.toHaveBeenCalled();
+  getActor.mockResolvedValueOnce({ ...bare, isOrganization: true, unlisted: true });
+  expect(await indexableRecord(bare.did)).toBe(false);
+  getActor.mockResolvedValueOnce({ ...bare, isOrganization: true });
+  expect(await indexableRecord(bare.did)).toBe(true);
+  getActor.mockRejectedValueOnce(new Error("API down"));
+  expect(await indexableRecord(bare.did)).toBe(true);
 });
 
 describe("profileTabMetadata", () => {

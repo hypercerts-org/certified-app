@@ -53,6 +53,19 @@ export async function indexableAccount(actor: ActorDetail): Promise<boolean> {
 }
 
 /**
+ * Whether search engines may index a record's page (a project, activity or
+ * badge): not one by a test account or an unlisted organization. When the
+ * API can't tell, the page is indexed.
+ */
+export async function indexableRecord(authorDid: string): Promise<boolean> {
+  if (isTestAccount(authorDid)) return false;
+  const author = await getActor(authorDid).catch(
+    softFail(null, "[seo] record author check failed", { did: authorDid }),
+  );
+  return !author?.unlisted;
+}
+
+/**
  * Page metadata for a profile sub-tab (`"{name}: {section}"`), using cached
  * `getActor` (never geocoding) with a canonical URL and social preview image.
  * Not indexed when the account isn't (`indexableAccount`), when `isEmpty`

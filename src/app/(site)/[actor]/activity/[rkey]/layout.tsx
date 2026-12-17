@@ -11,9 +11,9 @@ import {
 import { ProfileRailSkeleton } from "@/components/profile-rail";
 import { nameOf } from "@/lib/format";
 import { rkeyOf } from "@/lib/hypercerts/views";
+import { indexableRecord } from "@/lib/profile-route";
 import { actorSegment } from "@/lib/routes";
 import { pageMetadata, trimMetaDescription } from "@/lib/seo";
-import { isTestAccount } from "@/lib/test-accounts";
 
 // An activity: its header across the top, then (as on a project) the tabs
 // and the open tab on the left, and the side column on the right.
@@ -47,7 +47,7 @@ export async function generateMetadata({
     path: `/${actorSegment(slug)}/activity/${rkeyOf(activity.uri)}`,
     type: "article",
     routeOgImage: true,
-    noIndex: isTestAccount(activity.author.did),
+    noIndex: !(await indexableRecord(activity.author.did)),
   });
 }
 
