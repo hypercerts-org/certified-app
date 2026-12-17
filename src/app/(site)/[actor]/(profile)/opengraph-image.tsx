@@ -5,7 +5,7 @@ import { getActor } from "@/lib/hypercerts/queries";
 import { missingData } from "@/lib/hypercerts/queries/client";
 import { fetchOgImageDataUrl } from "@/lib/og/assets";
 import { renderEntityCard } from "@/lib/og/card";
-import { noCardResponse, pngBytes, pngResponse } from "@/lib/og/png";
+import { noCardResponse, ogRateLimitedResponse, pngBytes, pngResponse } from "@/lib/og/png";
 import { OG_CONTENT_TYPE, OG_SIZE } from "@/lib/og/text";
 import { safeDecode } from "@/lib/validate";
 
@@ -50,6 +50,8 @@ export default async function ProfileOpenGraphImage({
 }: {
   params: Promise<{ actor: string }>;
 }) {
+  const limited = await ogRateLimitedResponse();
+  if (limited) return limited;
   const bytes = await cardPng((await params).actor);
   return bytes ? pngResponse(bytes) : noCardResponse();
 }

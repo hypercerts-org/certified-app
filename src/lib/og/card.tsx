@@ -1,10 +1,9 @@
 import "server-only";
 
-import { ImageResponse } from "next/og";
 import type { ReactElement } from "react";
 import type { CertifiedIcon } from "@/components/icons";
 import { CERTIFIED_PATHS } from "@/components/wordmark";
-import { loadOgFonts } from "./assets";
+import { renderOgPng } from "./render";
 import { fitTitle, initialOf, OG_SIZE, truncateText } from "./text";
 
 export type OgAccent = "mineral" | "pine" | "indigo" | "ochre";
@@ -59,13 +58,9 @@ function CertifiedWordmark({ height }: { height: number }) {
   );
 }
 
-/** Wraps an OG card JSX element in `ImageResponse` with our self-hosted v2 fonts. */
-export async function renderOgImage(element: ReactElement): Promise<ImageResponse> {
-  const fonts = await loadOgFonts();
-  return new ImageResponse(element, {
-    ...OG_SIZE,
-    fonts,
-  });
+/** Renders an OG card JSX element to PNG bytes with our self-hosted v2 fonts. */
+export function renderOgImage(element: ReactElement): Promise<Uint8Array> {
+  return renderOgPng(element);
 }
 
 export type EntityCardProps = {
@@ -302,7 +297,7 @@ export function renderEntityCard({
   avatarShape,
   kindIcon,
   footerActor,
-}: EntityCardProps): Promise<ImageResponse> {
+}: EntityCardProps): Promise<Uint8Array> {
   const palette = ACCENTS[accent];
   const bannerHeight = Math.round(COLUMN / bannerAspect);
   const { text: cleanTitle, size: titleSize } = fitTitle(title, COLUMN);

@@ -4,7 +4,7 @@ import { nameOf } from "@/lib/format";
 import { missingData } from "@/lib/hypercerts/queries/client";
 import { fetchOgImageDataUrl } from "@/lib/og/assets";
 import { renderEntityCard } from "@/lib/og/card";
-import { noCardResponse, pngBytes, pngResponse } from "@/lib/og/png";
+import { noCardResponse, ogRateLimitedResponse, pngBytes, pngResponse } from "@/lib/og/png";
 import { OG_CONTENT_TYPE, OG_SIZE } from "@/lib/og/text";
 import { findList } from "@/lib/record-params";
 
@@ -44,6 +44,8 @@ export default async function ListOpenGraphImage({
 }: {
   params: Promise<{ actor: string; rkey: string }>;
 }) {
+  const limited = await ogRateLimitedResponse();
+  if (limited) return limited;
   const { actor, rkey } = await params;
   const bytes = await cardPng(actor, rkey);
   return bytes ? pngResponse(bytes) : noCardResponse();

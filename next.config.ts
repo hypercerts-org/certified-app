@@ -19,6 +19,12 @@ const AI_RETRIEVAL_BOTS = [
 
 const nextConfig: NextConfig = {
   output: process.env.NEXT_STANDALONE === "1" ? "standalone" : undefined,
+  // Keep Satori and Resvg WASM external so standalone/Docker builds preserve
+  // `@resvg/resvg-wasm/index_bg.wasm` on disk for `readFile()`.
+  serverExternalPackages: ["satori", "@resvg/resvg-wasm"],
+  outputFileTracingIncludes: {
+    "/**/opengraph-image*": ["./node_modules/@resvg/resvg-wasm/index_bg.wasm"],
+  },
   cacheComponents: true,
   // Bots that get the page's metadata in <head>, not streamed after it:
   // Next's default list and the AI retrieval bots above.
