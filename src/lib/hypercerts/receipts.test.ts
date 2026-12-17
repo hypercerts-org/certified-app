@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, toReceipt, totalsByCurrency } from "./views";
+import {
+  formatMoney,
+  isTrustedFundingReceipt,
+  toReceipt,
+  totalsByCurrency,
+  toWalletTarget,
+} from "./views";
 
 const view = (record: Record<string, unknown>) =>
   ({
@@ -66,13 +72,36 @@ describe("toReceipt", () => {
     const receipt = toReceipt(view({ paymentNetwork: "stripe", transactionId: "pi_123" }));
     expect(receipt.transaction).toEqual({ id: "pi_123", short: "pi_123", href: null });
   });
+
+  it("does not crash on Object.prototype keys like constructor or __proto__ in paymentNetwork (F13)", () => {
+    const wallet = `0x${"a".repeat(40)}`;
+    const txHash = `0x${"b".repeat(64)}`;
+    for (const network of ["constructor", "__proto__", "toString"]) {
+      const target = toWalletTarget(wallet, network);
+      expect(target.kind === "wallet" ? target.href : undefined).toBeNull();
+      const receipt = toReceipt(view({ paymentNetwork: network, transactionId: txHash }));
+      expect(receipt.transaction?.href).toBeNull();
+    }
+  });
+
+  it("drops malformed DIDs and handle-authority AT-URIs from account parties (F4)", () => {
+    expect(toReceipt(view({ from: { did: "did:plc:trailing:" } })).from).toEqual({
+      kind: "anonymous",
+    });
+    expect(
+      toReceipt(view({ from: { uri: "at://example.com/org.hypercerts.claim.activity/1" } })).from,
+    ).toEqual({ kind: "anonymous" });
+  });
 });
 
 describe("totalsByCurrency", () => {
-  it("adds up each currency, largest first", () => {
+  it("adds up each currency, largest first, ignoring negative or invalid amounts/currencies (F3)", () => {
     const receipts = [
       toReceipt(view({ amount: "100", currency: "USD" })),
       toReceipt(view({ amount: "25.5", currency: "USD" })),
+      toReceipt(view({ amount: "-999", currency: "USD" })),
+      toReceipt(view({ amount: "0", currency: "USD" })),
+      toReceipt(view({ amount: "999999", currency: "FAKE CURRENCY!" })),
       toReceipt(view({ amount: "1", currency: "USDC" })),
       toReceipt(view({})),
     ];
@@ -80,5 +109,15 @@ describe("totalsByCurrency", () => {
       { currency: "USD", amount: "$125.50" },
       { currency: "USDC", amount: "1 USDC" },
     ]);
+  });
+
+  it("trusts receipts recorded by the party itself or curated partner platforms, rejecting random third parties (F3, F16)", () => {
+    const recipient = "did:plc:recipient111111111111111";
+    const maEarth = "did:plc:7ffezlhobzihdt3nbazysgvr";
+    const attacker = "did:plc:attacker1111111111111111";
+
+    expect(isTrustedFundingReceipt({ recorderDid: recipient }, recipient)).toBe(true);
+    expect(isTrustedFundingReceipt({ recorderDid: maEarth }, recipient)).toBe(true);
+    expect(isTrustedFundingReceipt({ recorderDid: attacker }, recipient)).toBe(false);
   });
 });
