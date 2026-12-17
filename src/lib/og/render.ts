@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
@@ -41,6 +42,7 @@ export const MAX_DYNAMIC_FONT_BYTES = 8 * 1024 * 1024;
 export const MAX_SINGLE_FONT_BYTES = 512 * 1024;
 const MAX_CSS_BYTES = 64 * 1024;
 const MAX_UNIQUE_SEGMENT_CHARS = 64;
+const MAX_FAMILIES_PER_LOAD = 4;
 const MAX_LOADS_PER_RENDER = 6;
 const FONT_FETCH_TIMEOUT_MS = 2_500;
 
@@ -48,7 +50,7 @@ const RESVG_READY_KEY = Symbol.for("certified.og.resvgReady");
 const RESVG_WASM_PATH = join(process.cwd(), "node_modules/@resvg/resvg-wasm/index_bg.wasm");
 
 type CacheEntry = {
-  fonts: Font[];
+  font: Font;
   bytes: number;
 };
 
@@ -144,6 +146,31 @@ function normalizeSegment(segment: string): string {
 }
 
 /**
+ * Resolves a Satori `languageCode` (which may be pipe-delimited, e.g.
+ * `"ja-JP|zh-CN|zh-TW|zh-HK"` for Han characters) into an ordered, deduplicated
+ * list of candidate Google Font families.
+ */
+export function familiesForLanguageCode(languageCode: string): string[] {
+  if (languageCode === "emoji") return [];
+  const families: string[] = [];
+  const seen = new Set<string>();
+  for (const part of languageCode.split("|")) {
+    const code = part.trim();
+    if (!code || code === "emoji") continue;
+    const mapped = SCRIPT_FONT_FAMILIES.get(code);
+    if (!mapped) continue;
+    for (const family of mapped) {
+      if (seen.has(family)) continue;
+      seen.add(family);
+      families.push(family);
+      if (families.length >= MAX_FAMILIES_PER_LOAD) return families;
+    }
+  }
+  if (families.length > 0) return families;
+  return [...(SCRIPT_FONT_FAMILIES.get("unknown") ?? [])].slice(0, MAX_FAMILIES_PER_LOAD);
+}
+
+/**
  * Creates a Satori `loadAdditionalAsset` loader with:
  * - emoji disabled (no Twemoji CDN fetches),
  * - allowlisted Google Fonts CSS/binary hosts with `redirect: "error"`,
@@ -159,7 +186,7 @@ export function createOgFontLoader(options: OgFontLoaderOptions = {}): OgFontLoa
   const timeoutMs = Math.max(1, options.timeoutMs ?? FONT_FETCH_TIMEOUT_MS);
 
   const cache = new Map<string, CacheEntry>();
-  const inFlight = new Map<string, Promise<Font[]>>();
+  const inFlight = new Map<string, Promise<Font | null>>();
   let totalBytes = 0;
 
   function touch(key: string, entry: CacheEntry) {
@@ -216,32 +243,52 @@ export function createOgFontLoader(options: OgFontLoaderOptions = {}): OgFontLoa
     const data = await readBoundedBytes(fontRes, maxSingleFontBytes);
     if (!data) return null;
 
+    // Case-safe ASCII hash per subset so Satori's `.toLowerCase()` font-name
+    // key neither shadows later subsets of the same family (e.g. kana vs kanji)
+    // nor collides cased scripts (e.g. Greek Δ vs δ).
+    const subsetHash = createHash("sha256").update(text).digest("hex").slice(0, 16);
     return {
-      name: `fallback-${family}`,
+      name: `fallback-${family}-${subsetHash}`,
       data,
       weight: 400,
       style: "normal",
     };
   }
 
-  async function loadUncached(languageCode: string, normalized: string): Promise<Font[]> {
-    const families = SCRIPT_FONT_FAMILIES.get(languageCode) ?? SCRIPT_FONT_FAMILIES.get("unknown");
-    if (!families) return [];
-
-    for (const family of families) {
-      try {
-        const font = await fetchFontFamily(family, normalized);
-        if (font) {
-          const bytes = font.data.byteLength;
-          store(`${languageCode}:${normalized}`, { fonts: [font], bytes });
-          return [font];
-        }
-      } catch {
-        // Timeouts or transient upstream errors fall back cleanly to the next
-        // family or to the bundled fonts without failing the card render.
+  async function loadFamilyUncached(
+    family: string,
+    normalized: string,
+    key: string,
+  ): Promise<Font | null> {
+    try {
+      const font = await fetchFontFamily(family, normalized);
+      if (font) {
+        store(key, { font, bytes: font.data.byteLength });
+        return font;
       }
+    } catch {
+      // Timeouts or transient upstream errors fall back cleanly to the next
+      // family or to the bundled fonts without failing the card render.
     }
-    return [];
+    return null;
+  }
+
+  function loadFamily(family: string, normalized: string): Promise<Font | null> {
+    const key = `${family}:${normalized}`;
+    const cached = cache.get(key);
+    if (cached) {
+      touch(key, cached);
+      return Promise.resolve(cached.font);
+    }
+
+    const pending = inFlight.get(key);
+    if (pending !== undefined) return pending;
+
+    const promise = loadFamilyUncached(family, normalized, key).finally(() => {
+      inFlight.delete(key);
+    });
+    inFlight.set(key, promise);
+    return promise;
   }
 
   return {
@@ -250,21 +297,11 @@ export function createOgFontLoader(options: OgFontLoaderOptions = {}): OgFontLoa
       const normalized = normalizeSegment(segment);
       if (!normalized) return [];
 
-      const key = `${languageCode}:${normalized}`;
-      const cached = cache.get(key);
-      if (cached) {
-        touch(key, cached);
-        return cached.fonts;
-      }
+      const families = familiesForLanguageCode(languageCode);
+      if (families.length === 0) return [];
 
-      const pending = inFlight.get(key);
-      if (pending !== undefined) return pending;
-
-      const promise = loadUncached(languageCode, normalized).finally(() => {
-        inFlight.delete(key);
-      });
-      inFlight.set(key, promise);
-      return promise;
+      const loaded = await Promise.all(families.map((family) => loadFamily(family, normalized)));
+      return loaded.filter((font): font is Font => font !== null);
     },
     stats: () => ({ entries: cache.size, bytes: totalBytes }),
     clear: () => {
@@ -276,11 +313,42 @@ export function createOgFontLoader(options: OgFontLoaderOptions = {}): OgFontLoa
 }
 
 const defaultFontLoader = createOgFontLoader();
+let renderScopeSeq = 0;
 
 export type RenderOgOptions = {
   fontLoader?: OgFontLoader;
   maxDynamicLoads?: number;
 };
+
+/** Renders a React OG card element to SVG via Satori using our self-hosted fonts and bounded loader. */
+export async function renderOgSvg(
+  element: ReactElement,
+  options: RenderOgOptions = {},
+): Promise<string> {
+  const baseFonts = await loadOgFonts();
+  // Scope Satori's internal 8-slot FontLoader cache per render so dynamically
+  // added subsets are never pinned permanently across renders (bypassing our
+  // LRU bounds). Satori's WeakMaps still reuse parsed base/cached font buffers.
+  renderScopeSeq = (renderScopeSeq + 1) % Number.MAX_SAFE_INTEGER;
+  const scopedFonts =
+    baseFonts.length > 0
+      ? [...baseFonts, { ...baseFonts[0], name: `__og-scope-${renderScopeSeq}` }]
+      : baseFonts;
+  const loader = options.fontLoader ?? defaultFontLoader;
+  const maxLoads = options.maxDynamicLoads ?? MAX_LOADS_PER_RENDER;
+  let loadsUsed = 0;
+
+  return satori(element, {
+    ...OG_SIZE,
+    fonts: scopedFonts,
+    loadAdditionalAsset: async (languageCode, segment) => {
+      if (languageCode === "emoji") return "";
+      if (loadsUsed >= maxLoads) return [];
+      loadsUsed += 1;
+      return loader.load(languageCode, segment);
+    },
+  });
+}
 
 /**
  * Renders a React OG card element to PNG bytes via Satori + Resvg WASM using
@@ -290,21 +358,7 @@ export async function renderOgPng(
   element: ReactElement,
   options: RenderOgOptions = {},
 ): Promise<Uint8Array> {
-  const [fonts] = await Promise.all([loadOgFonts(), ensureResvg()]);
-  const loader = options.fontLoader ?? defaultFontLoader;
-  const maxLoads = options.maxDynamicLoads ?? MAX_LOADS_PER_RENDER;
-  let loadsUsed = 0;
-
-  const svg = await satori(element, {
-    ...OG_SIZE,
-    fonts,
-    loadAdditionalAsset: async (languageCode, segment) => {
-      if (languageCode === "emoji") return "";
-      if (loadsUsed >= maxLoads) return [];
-      loadsUsed += 1;
-      return loader.load(languageCode, segment);
-    },
-  });
+  const [svg] = await Promise.all([renderOgSvg(element, options), ensureResvg()]);
 
   // `@resvg/resvg-wasm` does not register `Resvg` with a FinalizationRegistry
   // and `RenderedImage` holds a ~3 MB RGBA WASM buffer, so free both explicitly
