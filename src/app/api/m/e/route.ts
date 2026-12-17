@@ -5,17 +5,11 @@ import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
 import { clientIp } from "@/lib/client-ip";
 import { logError } from "@/lib/log";
 import { PayloadTooLargeError, readTextBody } from "@/lib/request-body";
+import { isSameOrigin } from "@/lib/same-origin";
 
 const MAX_BODY_BYTES = 16_384;
 const EVENT_TIMEOUT_MS = 5_000;
 const MAX_EVENTS_PER_MINUTE = 120;
-
-function isSameOrigin(request: NextRequest): boolean {
-  const fetchSite = request.headers.get("sec-fetch-site");
-  if (fetchSite) return fetchSite === "same-origin";
-  const origin = request.headers.get("origin");
-  return Boolean(origin && origin === request.nextUrl.origin);
-}
 
 async function withinEventLimit(ip: string): Promise<boolean> {
   try {

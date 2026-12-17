@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { skeletonSlots } from "@/components/cards";
 import { Ledger, type LedgerOmit } from "@/components/receipts";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/route-tabs";
+import { StatRow } from "@/components/stat-row";
 import { formatCount } from "@/lib/format";
 import { getFundingSummary, listReceiptsPage, type ReceiptFilter } from "@/lib/hypercerts/queries";
 import { profileActor } from "@/lib/profile-route";
@@ -227,4 +228,29 @@ export function ProfileFundingSkeleton({ which }: { which: Which }) {
       <FundingSkeleton />
     </div>
   );
+}
+
+/**
+ * The funding a profile or a record received, as one stat for its rail: the
+ * received total, else the recipient's self-reported one. Nothing when there
+ * is neither.
+ */
+export async function FundingStat({ filter, base }: { filter: ReceiptFilter; base: string }) {
+  const summary = await getFundingSummary(filter);
+  const [main] = summary.totals;
+  const [selfMain] = summary.recipientOnlyTotals;
+  if (!main && !selfMain) return null;
+  const stat = main
+    ? {
+        label: "Received",
+        value: `${main.amount}${summary.capped ? "+" : ""}`,
+        href: `${base}/funding`,
+        tone: "terracotta" as const,
+      }
+    : {
+        label: "Self-reported",
+        value: `${selfMain.amount}${summary.capped ? "+" : ""}`,
+        href: `${base}/funding`,
+      };
+  return <StatRow label="Funding" stats={[stat]} />;
 }

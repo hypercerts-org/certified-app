@@ -38,7 +38,7 @@ import { editFailureReason, sdkContext, type WriteFailure, writeTo } from "@/lib
 import { didOf, ENDORSEMENT_BADGE_TYPE, PLAIN_ENDORSEMENT, rkeyOf } from "@/lib/hypercerts/views";
 import { authorizeWrite } from "@/lib/hypercerts/write-access";
 import { getDid } from "@/lib/identity";
-import { fitsList, isListType, type ListKind } from "@/lib/lists";
+import { fitsList, isListType, itemUrisOf, type ListKind } from "@/lib/lists";
 import { logError } from "@/lib/log";
 import { checkProjectField } from "@/lib/project-rules";
 import { workspaceHref } from "@/lib/routes";
@@ -190,13 +190,6 @@ async function resolveTargetForList(
 function targetMatchesItem(kind: ListKind["label"], target: string, itemUri: string): boolean {
   if (kind === "Accounts") return didOf(itemUri) === target;
   return itemUri === target;
-}
-
-function itemUrisOf(value: Record<string, unknown>): string[] {
-  const items = Array.isArray(value.items) ? value.items : [];
-  return items
-    .map((item) => (item as { itemIdentifier?: { uri?: unknown } })?.itemIdentifier?.uri)
-    .filter((itemUri): itemUri is string => typeof itemUri === "string");
 }
 
 /** Creates a new typed list (`org.hypercerts.collection`) using the Hypercerts SDK. */

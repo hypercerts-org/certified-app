@@ -15,9 +15,8 @@ import { didOf } from "@/lib/at-uri";
 import { nameOf } from "@/lib/format";
 import * as listActions from "@/lib/hypercerts/list-actions";
 import type { ListItem, Page } from "@/lib/hypercerts/views";
+import { itemKey } from "@/lib/lists";
 import { useCursorPages } from "@/lib/use-cursor-pages";
-
-const itemKey = (item: ListItem) => item.uri;
 
 /** What a checkbox calls an item, for screen readers. */
 function itemName(item: ListItem): string {

@@ -8,17 +8,13 @@ import { SignInButton } from "@/components/sign-in-button";
 import { HypercertsMark } from "@/components/wordmark";
 import { APPS } from "@/lib/apps";
 import { getUser } from "@/lib/auth/dal";
-import { returnPath } from "@/lib/validate";
+import { firstParam, returnPath } from "@/lib/validate";
 
 export const ensureStatic = "prefetch";
 
 export const metadata: Metadata = { title: "Sign in", robots: { index: false } };
 
 const FEATURED_APPS = APPS.filter((app) => app.featuredOnLanding);
-
-function first(value: string | string[] | undefined) {
-  return Array.isArray(value) ? value[0] : value;
-}
 
 function titleFor(returnTo: string): string {
   if (returnTo.startsWith("/feed")) return "Sign in to see your feed";
@@ -29,7 +25,7 @@ function titleFor(returnTo: string): string {
 
 async function SignIn({ searchParams }: Pick<PageProps<"/sign-in">, "searchParams">) {
   const params = await searchParams;
-  const returnTo = returnPath(first(params.returnTo));
+  const returnTo = returnPath(firstParam(params.returnTo));
   if (await getUser()) redirect(returnTo);
 
   return (

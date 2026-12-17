@@ -5,8 +5,9 @@
 import { Card, CopyableId, Heading } from "@hypercerts-org/ui-react";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { FundingStat } from "@/components/funding";
 import { type Stat, StatRow } from "@/components/stat-row";
-import { getFundingSummary, getRecordBadgeCount, hasRecordFunding } from "@/lib/hypercerts/queries";
+import { getRecordBadgeCount, hasRecordFunding } from "@/lib/hypercerts/queries";
 
 /**
  * A record's figures: a project's activities, its badges, and (on its own, as
@@ -52,32 +53,12 @@ export async function RecordFigures({
         {stats.length > 0 && <StatRow label="In numbers" stats={stats} />}
         {funded && (
           <Suspense fallback={null}>
-            <Received uri={uri} base={base} />
+            <FundingStat filter={{ for: uri }} base={base} />
           </Suspense>
         )}
       </div>
     </Card>
   );
-}
-
-async function Received({ uri, base }: { uri: string; base: string }) {
-  const summary = await getFundingSummary({ for: uri });
-  const [main] = summary.totals;
-  const [selfMain] = summary.recipientOnlyTotals;
-  if (!main && !selfMain) return null;
-  const stat = main
-    ? {
-        label: "Received",
-        value: `${main.amount}${summary.capped ? "+" : ""}`,
-        href: `${base}/funding`,
-        tone: "terracotta" as const,
-      }
-    : {
-        label: "Self-reported",
-        value: `${selfMain.amount}${summary.capped ? "+" : ""}`,
-        href: `${base}/funding`,
-      };
-  return <StatRow label="Funding" stats={[stat]} />;
 }
 
 /** What the record is ("Project", "Activity"): facts with a value, then its permanent ID. */

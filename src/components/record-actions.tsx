@@ -7,8 +7,8 @@ import { getActingAs } from "@/lib/acting-as";
 import { getReactions } from "@/lib/hypercerts/queries";
 import type { ListKind } from "@/lib/lists";
 import { logError } from "@/lib/log";
-import { NO_REACTIONS } from "@/lib/reactions";
 import { mayEditAccount, mayPublishForAccount } from "@/lib/memberships";
+import { NO_REACTIONS } from "@/lib/reactions";
 import { workspaceHref } from "@/lib/routes";
 
 /** Each kind of record this app handles: what it is called, its list kind, where its form is. */

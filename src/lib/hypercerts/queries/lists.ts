@@ -3,6 +3,7 @@ import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import { itemUrisOf } from "@/lib/lists";
 import { softFail } from "@/lib/soft-fail";
 import { isAtUri } from "@/lib/validate";
 import { tags } from "../cache";
@@ -51,21 +52,6 @@ const LIST_KIND = new Map<string, string>([
   ["list:endorsements", "Endorsements"],
   ["list:badges", "Badges"],
 ]);
-
-/** A list's items' addresses, in the list's order. */
-function itemUrisOf(
-  record: org.hypercerts.collection.getCollection.CollectionView["record"],
-): string[] {
-  const items = Array.isArray(record.items) ? record.items : [];
-  return items.flatMap((item) => {
-    const ref =
-      item && typeof item === "object"
-        ? (item as { itemIdentifier?: unknown }).itemIdentifier
-        : null;
-    const uri = ref && typeof ref === "object" ? (ref as { uri?: unknown }).uri : undefined;
-    return typeof uri === "string" ? [uri] : [];
-  });
-}
 
 const asListTitle = (value: unknown) =>
   typeof value === "string" && value ? value : "Untitled list";

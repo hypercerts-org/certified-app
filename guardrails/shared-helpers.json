@@ -1,9 +1,8 @@
 {
   "families": {
     "collection-items": {
-      "src/lib/hypercerts/list-actions.ts": 4,
+      "src/lib/hypercerts/list-actions.ts": 2,
       "src/lib/hypercerts/queries/explore.ts": 2,
-      "src/lib/hypercerts/queries/lists.ts": 2,
       "src/lib/hypercerts/queries/network-graph.ts": 1,
       "src/lib/hypercerts/record-drafts.ts": 2,
       "src/lib/hypercerts/views.ts": 1,
@@ -64,8 +63,14 @@
     }
   },
   "names": {
-    "asRecord": ["src/lib/hypercerts/views.ts", "src/lib/views-service.ts"],
-    "asString": ["src/lib/hypercerts/views.ts", "src/lib/views-service.ts"],
+    "asRecord": [
+      "src/lib/hypercerts/views.ts",
+      "src/lib/views-service.ts"
+    ],
+    "asString": [
+      "src/lib/hypercerts/views.ts",
+      "src/lib/views-service.ts"
+    ],
     "cardPng": [
       "src/app/(site)/[actor]/(profile)/lists/[rkey]/opengraph-image.tsx",
       "src/app/(site)/[actor]/(profile)/opengraph-image.tsx",
@@ -73,23 +78,14 @@
       "src/app/(site)/[actor]/badge/[rkey]/opengraph-image.tsx",
       "src/app/(site)/[actor]/project/[rkey]/opengraph-image.tsx"
     ],
-    "cleanHandle": ["src/components/new-group-form.tsx", "src/lib/settings/scope.ts"],
-    "cookie": ["src/lib/auth/session.ts", "src/lib/auth/sign-in-state.ts"],
-    "countLabel": [
-      "src/components/profile-rail.tsx",
-      "src/components/settings/app-passwords-row.tsx"
+    "cookie": [
+      "src/lib/auth/session.ts",
+      "src/lib/auth/sign-in-state.ts"
     ],
     "dayOf": [
       "src/lib/hypercerts/queries/profile-feed.ts",
       "src/lib/hypercerts/queries/sitemap.ts"
     ],
-    "didOf": ["src/components/workspace-access.tsx", "src/lib/at-uri.ts"],
-    "domainOf": [
-      "src/app/(site)/apps/page.tsx",
-      "src/components/profile-header.tsx",
-      "src/components/rich-text.tsx"
-    ],
-    "exploreHref": ["src/components/site-search.tsx", "src/lib/explore-state.ts"],
     "fail": [
       "src/lib/hypercerts/badge-actions.ts",
       "src/lib/hypercerts/comment-actions.ts",
@@ -101,17 +97,14 @@
       "src/lib/hypercerts/endorsement-actions.ts",
       "src/lib/hypercerts/follow-actions.ts"
     ],
-    "first": [
-      "src/app/(site)/sign-in/error/page.tsx",
-      "src/app/(site)/sign-in/page.tsx",
-      "src/lib/explore-state.ts"
+    "formatDate": [
+      "src/components/settings/app-passwords-row.tsx",
+      "src/lib/hypercerts/views.ts"
     ],
-    "formatDate": ["src/components/settings/app-passwords-row.tsx", "src/lib/hypercerts/views.ts"],
-    "formatValue": ["src/components/stat-row.tsx", "src/lib/hypercerts/views.ts"],
-    "identityOf": ["src/components/actor.tsx", "src/lib/hypercerts/activity-actions.ts"],
-    "isSameOrigin": ["src/app/api/feedback/route.ts", "src/app/api/m/e/route.ts"],
-    "itemKey": ["src/components/list-item-list.tsx", "src/components/manage-list-items.tsx"],
-    "itemUrisOf": ["src/lib/hypercerts/list-actions.ts", "src/lib/hypercerts/queries/lists.ts"],
+    "formatValue": [
+      "src/components/stat-row.tsx",
+      "src/lib/hypercerts/views.ts"
+    ],
     "labelOf": [
       "src/components/activity-form.tsx",
       "src/components/new-group-form.tsx",
@@ -123,26 +116,33 @@
       "src/app/(site)/[actor]/workspace/endorsements/layout.tsx",
       "src/app/(site)/[actor]/workspace/followers/layout.tsx"
     ],
-    "mapError": ["src/lib/hypercerts/profile-actions.ts", "src/lib/hypercerts/update-actions.ts"],
+    "mapError": [
+      "src/lib/hypercerts/profile-actions.ts",
+      "src/lib/hypercerts/update-actions.ts"
+    ],
     "message": [
       "src/lib/hypercerts/endorsement-actions.ts",
       "src/lib/hypercerts/follow-actions.ts"
     ],
-    "normalizeHandle": ["src/lib/hypercerts/group-actions.ts", "src/lib/validate.ts"],
-    "problems": ["src/lib/hypercerts/activity-actions.ts", "src/lib/hypercerts/project-actions.ts"],
-    "Received": ["src/components/profile-rail.tsx", "src/components/record-rail.tsx"],
-    "Section": ["src/components/explore-page.tsx", "src/components/workspace-overview.tsx"],
-    "SettingsRow": ["src/components/app-sidebar.tsx", "src/components/settings/settings-frame.tsx"],
-    "timeOf": [
-      "src/lib/hypercerts/queries/merged-feed.ts",
-      "src/lib/hypercerts/queries/workspace-trail.ts",
-      "src/lib/hypercerts/views.ts"
+    "problems": [
+      "src/lib/hypercerts/activity-actions.ts",
+      "src/lib/hypercerts/project-actions.ts"
     ],
-    "under": ["src/components/sidebar-nav.tsx", "src/components/site-nav.tsx"],
+    "Section": [
+      "src/components/explore-page.tsx",
+      "src/components/workspace-overview.tsx"
+    ],
+    "SettingsRow": [
+      "src/components/app-sidebar.tsx",
+      "src/components/settings/settings-frame.tsx"
+    ],
     "wellFormed": [
       "src/lib/hypercerts/activity-actions.ts",
       "src/lib/hypercerts/project-actions.ts"
     ],
-    "writer": ["src/lib/hypercerts/endorsement-actions.ts", "src/lib/hypercerts/follow-actions.ts"]
+    "writer": [
+      "src/lib/hypercerts/endorsement-actions.ts",
+      "src/lib/hypercerts/follow-actions.ts"
+    ]
   }
 }

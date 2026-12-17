@@ -29,8 +29,8 @@ import {
   removeGroupMember,
   setGroupMemberRole,
 } from "@/lib/cgs";
-import { tags } from "@/lib/hypercerts/cache";
 import { hasMoreGraphemes } from "@/lib/form-rules";
+import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import { getIndexedProfile } from "@/lib/hypercerts/queries";
 import { resolveAccountDid } from "@/lib/hypercerts/resolve-target";
@@ -96,7 +96,7 @@ function defaultGroupDomain(): string {
  * `app.certified.group.register` expects (`^[a-zA-Z0-9-]+$`). Accepts either
  * `"my-group"` or `"my-group.certified.one"`.
  */
-function normalizeHandle(raw: string): string | null {
+function groupHandle(raw: string): string | null {
   const cleaned = raw.trim().replace(/^@/, "").toLowerCase();
   if (!cleaned) return null;
   const suffix = `.${defaultGroupDomain().toLowerCase()}`;
@@ -164,7 +164,7 @@ export async function createGroup(input: {
   avatar?: Blob | null;
   banner?: Blob | null;
 }): Promise<CreateGroupResult> {
-  const handle = typeof input?.handle === "string" ? normalizeHandle(input.handle) : null;
+  const handle = typeof input?.handle === "string" ? groupHandle(input.handle) : null;
   if (!handle) {
     return {
       ok: false,

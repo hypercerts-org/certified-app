@@ -11,6 +11,7 @@ import {
   workspaceNavItems,
   workspaceSettingsItem,
 } from "@/components/workspace-sections";
+import { under } from "@/lib/routes";
 import { safeDecodePathname } from "@/lib/validate";
 
 // The sidebar's pieces: the search, then the app's pages in groups
@@ -24,9 +25,6 @@ type Item = {
   href: string;
   isActive?: (pathname: string) => boolean;
 };
-
-const under = (base: string) => (pathname: string) =>
-  pathname === base || pathname.startsWith(`${base}/`);
 
 function workspaceItems(did: string, isGroup: boolean): Item[] {
   return workspaceNavItems({ did, isGroup, includeSettings: false }).map((item) => ({

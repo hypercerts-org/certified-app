@@ -39,6 +39,7 @@ import {
 import type { ActorCard, ActorDetail } from "@/lib/hypercerts/views";
 import { mayEditAccount } from "@/lib/memberships";
 import { workspaceHref } from "@/lib/routes";
+import { domainOf } from "@/lib/safe-url";
 
 type SocialKind =
   | "bluesky"
@@ -160,9 +161,6 @@ const shortAddress = (url: string) =>
     .replace(/^https?:\/\/(www\.)?/i, "")
     .replace(/\/+$/, "")
     .toLowerCase();
-
-/** The domain a link leads to, without "www.": "facebook.com". */
-const domainOf = (url: string) => new URL(url).hostname.replace(/^www\./i, "").toLowerCase();
 
 /**
  * Every link once: the website and labelled links first, then public email,

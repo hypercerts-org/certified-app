@@ -4,6 +4,7 @@
 // and view=gallery. Defaults are left out. Shared by the server and the browser.
 
 import type { AccountType, ExploreSort } from "@/lib/hypercerts/queries";
+import { firstParam } from "@/lib/validate";
 
 export type ExploreKind = "projects" | "accounts";
 export type ExploreView = "list" | "gallery";
@@ -18,17 +19,14 @@ export type ExploreState = {
 
 type Params = Record<string, string | string[] | undefined>;
 
-const first = (value: string | string[] | undefined) =>
-  (Array.isArray(value) ? value[0] : value) ?? "";
-
 export function exploreFrom(params: Params): ExploreState {
-  const type = first(params.type);
+  const type = firstParam(params.type);
   return {
-    query: first(params.q).trim().slice(0, 100),
-    sort: first(params.sort) === "oldest" ? "oldest" : "newest",
+    query: (firstParam(params.q) ?? "").trim().slice(0, 100),
+    sort: firstParam(params.sort) === "oldest" ? "oldest" : "newest",
     type: type === "people" || type === "organizations" ? type : "all",
-    featured: first(params.list) === "featured",
-    view: first(params.view) === "list" ? "list" : "gallery",
+    featured: firstParam(params.list) === "featured",
+    view: firstParam(params.view) === "list" ? "list" : "gallery",
   };
 }
 

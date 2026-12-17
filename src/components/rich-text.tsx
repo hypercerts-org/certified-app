@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { ExternalLink } from "@/components/icons";
 import { isAllowedEmbedHost } from "@/lib/leaflet/embed-url";
 import type { Block, ListItem, RichText as RichTextModel, Span } from "@/lib/rich-text";
+import { domainOf } from "@/lib/safe-url";
 
 function Spans({ spans }: { spans: Span[] }) {
   return spans.map((span, i) => {
@@ -52,8 +53,6 @@ function Items({
     </Tag>
   );
 }
-
-const domainOf = (href: string) => new URL(href).hostname.replace(/^www\./, "");
 
 function BlockView({ block }: { block: Block }) {
   switch (block.kind) {

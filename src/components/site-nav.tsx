@@ -41,6 +41,7 @@ import {
   groupSettingsHref,
   SETTINGS_PATH,
   settingsSection,
+  under,
   WORKSPACE_PATH,
   workspaceHref,
   workspaceSection,
@@ -67,9 +68,6 @@ type Destination = {
   icon: CertifiedIcon;
   isActive: (pathname: string) => boolean;
 };
-
-const under = (base: string) => (pathname: string) =>
-  pathname === base || pathname.startsWith(`${base}/`);
 
 const NETWORK_PAGES: readonly {
   label: string;

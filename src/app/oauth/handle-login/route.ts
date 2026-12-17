@@ -1,9 +1,9 @@
 import { l } from "@atproto/lex";
 import { redirect } from "next/navigation";
 import { connection, type NextRequest } from "next/server";
-import { logError } from "@/lib/log";
 import { acceptHandOff, pendingReturnTo } from "@/lib/auth/sign-in-state";
 import { checkSignInRateLimit, signInErrorHref, signInUrl } from "@/lib/auth/start-sign-in";
+import { logError } from "@/lib/log";
 import { normalizeHandle } from "@/lib/validate";
 
 // Certified's sign-in page hands a sign-in over here when someone chooses

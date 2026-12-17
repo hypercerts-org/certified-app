@@ -84,3 +84,7 @@ export function subjectHref(uri: string): string | null {
   if (collection === "org.hypercerts.claim.activity") return activityHref(uri);
   return null;
 }
+
+/** Whether a pathname is `base` or a page under it, for marking navigation current. */
+export const under = (base: string) => (pathname: string) =>
+  pathname === base || pathname.startsWith(`${base}/`);

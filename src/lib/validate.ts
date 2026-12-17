@@ -105,3 +105,8 @@ export function safeDecodePathname(value: string): string {
 export function signInHref(path: string): string {
   return `/sign-in?returnTo=${encodeURIComponent(path)}`;
 }
+
+/** A search parameter's first value (Next gives repeated parameters as an array). */
+export function firstParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}

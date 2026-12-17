@@ -22,6 +22,7 @@ import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { avatarOf } from "@/components/actor";
 import { ArrowRight, Folder, Search } from "@/components/icons";
+import { exploreHref } from "@/lib/explore-state";
 import { sidebarSearchQuery } from "@/lib/query-keys";
 import type { SearchRow } from "@/lib/search";
 import { useSettled } from "@/lib/use-settled";
@@ -39,8 +40,6 @@ const GROUP_LABEL: Record<SearchRow["kind"], string | null> = {
 };
 
 type Item = SearchRow | { id: "explore"; kind: "explore"; href: string; title: string };
-
-const exploreHref = (query: string) => `/explore?q=${encodeURIComponent(query)}`;
 
 /** A row's picture: an account's avatar, a record's image, or its kind's icon. */
 function RowPicture({ item }: { item: Item }) {
@@ -122,7 +121,7 @@ function SearchBox({
         {
           id: "explore",
           kind: "explore",
-          href: exploreHref(query),
+          href: exploreHref("all", `?q=${encodeURIComponent(query)}`),
           title: `Search Explore for “${query}”`,
         },
       ]
@@ -153,7 +152,7 @@ function SearchBox({
             go(`/${isDid(cleaned) ? cleaned : encodeURIComponent(cleaned)}`);
             return;
           }
-          go(exploreHref(typed));
+          go(exploreHref("all", `?q=${encodeURIComponent(typed)}`));
         }}
       >
         <Combobox<Item>
