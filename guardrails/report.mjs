@@ -1,35 +1,54 @@
 // Writes the guardrails report for a pull request: which baselines it raised
 // (exceptions a reviewer should look at), which it lowered (improvements), and
-// changes that weaken the checks themselves. Runs from the base branch and only
-// reads the pull request's files as data (git show, git diff), never its code.
+// changes that weaken the checks themselves.
 //
-//   node guardrails/report.mjs <base-sha> <head-ref>   prints the report
-//   ... and with GITHUB_TOKEN, GITHUB_REPOSITORY and PR_NUMBER set, posts it as
-//   one comment on the pull request, updated on every push.
-
-import { execFileSync } from "node:child_process";
+// It reads both versions through the GitHub API (file contents, and the
+// compare endpoint for the diff), so the pull request's commits never reach
+// the machine that runs it, which matters because the workflow has a token
+// that can comment.
+//
+//   GITHUB_TOKEN=… GITHUB_REPOSITORY=owner/name node guardrails/report.mjs <base> <head>
+//
+// prints the report; with PR_NUMBER set as well, it posts it as one comment on
+// the pull request, updated on every push. <base> and <head> are commits or
+// branches that GitHub has.
 
 const [base, head] = process.argv.slice(2);
-if (!base || !head) {
-  console.error("Usage: node guardrails/report.mjs <base-sha> <head-ref>");
+const { GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER } = process.env;
+if (!base || !head || !GITHUB_TOKEN || !GITHUB_REPOSITORY) {
+  console.error(
+    "Usage: GITHUB_TOKEN=… GITHUB_REPOSITORY=owner/name node guardrails/report.mjs <base> <head>",
+  );
   process.exit(2);
 }
 
 const MARKER = "<!-- guardrails-report -->";
-const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 << 20 });
+
+async function github(
+  path,
+  { accept = "application/vnd.github+json", allowMissing = false, ...init } = {},
+) {
+  const response = await fetch(`https://api.github.com/repos/${GITHUB_REPOSITORY}${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${GITHUB_TOKEN}`,
+      Accept: accept,
+      "Content-Type": "application/json",
+    },
+  });
+  if (!response.ok && !(allowMissing && response.status === 404)) {
+    throw new Error(`GitHub API ${path}: HTTP ${response.status} ${await response.text()}`);
+  }
+  return response;
+}
 
 /** A baseline file at `ref`, or null when it doesn't exist there. */
-function readJson(ref, path) {
-  try {
-    return JSON.parse(
-      execFileSync("git", ["show", `${ref}:${path}`], {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-      }),
-    );
-  } catch {
-    return null;
-  }
+async function readJson(ref, path) {
+  const response = await github(`/contents/${path}?ref=${encodeURIComponent(ref)}`, {
+    accept: "application/vnd.github.raw+json",
+    allowMissing: true,
+  });
+  return response.status === 404 ? null : response.json();
 }
 
 /** Each baseline as flat "what" → number, so two versions compare key by key. */
@@ -67,8 +86,8 @@ const FLATTEN = {
 const raised = [];
 const lowered = [];
 for (const [path, flatten] of Object.entries(FLATTEN)) {
-  const before = new Map(flatten(readJson(base, path) ?? {}));
-  const after = new Map(flatten(readJson(head, path) ?? {}));
+  const before = new Map(flatten((await readJson(base, path)) ?? {}));
+  const after = new Map(flatten((await readJson(head, path)) ?? {}));
   for (const [what, count] of after) {
     const was = before.get(what) ?? 0;
     if (count > was)
@@ -83,29 +102,33 @@ for (const [path, flatten] of Object.entries(FLATTEN)) {
 // Changes to the checks themselves, from the diff against the merge base.
 const RULE_FILES =
   /^(guardrails\/.*\.(ts|mjs)|biome\.json|knip\.json|tsconfig\.json|\.github\/(workflows\/|CODEOWNERS))/;
-const changedRules = git("diff", "--name-only", `${base}...${head}`)
-  .split("\n")
-  .filter((file) => RULE_FILES.test(file));
+const { files = [] } = await (
+  await github(`/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`)
+).json();
+const changedRules = files
+  .map((changed) => changed.filename)
+  .filter((path) => RULE_FILES.test(path));
 const weakened = [];
-let file = "";
-for (const line of git("diff", "--unified=0", `${base}...${head}`, "--", "*.ts", "*.tsx").split(
-  "\n",
-)) {
-  if (line.startsWith("+++ b/")) file = line.slice(6);
-  else if (
-    line.startsWith("+") &&
-    /\b(it|test|describe)\.(skip|only|todo)\b|\bbiome-ignore\b/.test(line)
-  ) {
-    weakened.push(`${file}: adds \`${line.slice(1).trim().slice(0, 100)}\``);
-  } else if (
-    line.startsWith("-") &&
-    !line.startsWith("---") &&
-    /\bexpect\(/.test(line) &&
-    /\.test\.tsx?$/.test(file)
-  ) {
-    weakened.push(`${file}: removes an assertion: \`${line.slice(1).trim().slice(0, 100)}\``);
+const unread = [];
+for (const { filename, patch } of files) {
+  if (!/\.tsx?$/.test(filename)) continue;
+  if (patch === undefined) {
+    unread.push(filename);
+    continue;
+  }
+  for (const line of patch.split("\n")) {
+    if (
+      line.startsWith("+") &&
+      /\b(it|test|describe)\.(skip|only|todo)\b|\bbiome-ignore\b/.test(line)
+    ) {
+      weakened.push(`${filename}: adds \`${line.slice(1).trim().slice(0, 100)}\``);
+    } else if (line.startsWith("-") && /\bexpect\(/.test(line) && /\.test\.tsx?$/.test(filename)) {
+      weakened.push(`${filename}: removes an assertion: \`${line.slice(1).trim().slice(0, 100)}\``);
+    }
   }
 }
+// GitHub's compare lists at most 300 files and leaves out very large patches.
+if (files.length >= 300) unread.push("(files past the first 300)");
 
 /** A Markdown list, folded away when long. */
 function list(items) {
@@ -129,6 +152,13 @@ if (raised.length) {
   );
 }
 if (weakened.length) sections.push(`### Checks weakened (${weakened.length})`, list(weakened));
+if (unread.length) {
+  sections.push(
+    "### Not checked for weakened checks",
+    "GitHub didn't send these diffs (too large or too many files):",
+    list(unread.map((path) => `\`${path}\``)),
+  );
+}
 if (changedRules.length)
   sections.push("### Rule files changed", list(changedRules.map((path) => `\`${path}\``)));
 if (lowered.length)
@@ -139,31 +169,16 @@ if (lowered.length)
   );
 const body = sections.join("\n\n");
 
-const { GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER } = process.env;
-if (!GITHUB_TOKEN || !GITHUB_REPOSITORY || !PR_NUMBER) {
+if (!PR_NUMBER) {
   console.log(body);
 } else {
-  const api = `https://api.github.com/repos/${GITHUB_REPOSITORY}/issues`;
-  const headers = {
-    Authorization: `Bearer ${GITHUB_TOKEN}`,
-    Accept: "application/vnd.github+json",
-    "Content-Type": "application/json",
-  };
-  const comments = await (
-    await fetch(`${api}/${PR_NUMBER}/comments?per_page=100`, { headers })
-  ).json();
+  const comments = await (await github(`/issues/${PR_NUMBER}/comments?per_page=100`)).json();
   const existing = Array.isArray(comments)
     ? comments.find((comment) => comment.body?.startsWith(MARKER))
     : undefined;
-  const response = await fetch(
-    existing ? `${api}/comments/${existing.id}` : `${api}/${PR_NUMBER}/comments`,
-    {
-      method: existing ? "PATCH" : "POST",
-      headers,
-      body: JSON.stringify({ body }),
-    },
-  );
-  if (!response.ok)
-    throw new Error(`Posting the report failed: HTTP ${response.status} ${await response.text()}`);
+  await github(existing ? `/issues/comments/${existing.id}` : `/issues/${PR_NUMBER}/comments`, {
+    method: existing ? "PATCH" : "POST",
+    body: JSON.stringify({ body }),
+  });
   console.log(existing ? "Updated the guardrails report." : "Posted the guardrails report.");
 }

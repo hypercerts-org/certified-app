@@ -21,7 +21,7 @@ They run in `pnpm test`, so CI runs them on every pull request. `pnpm guardrails
 
 ## The report
 
-On every pull request, `.github/workflows/guardrails-report.yml` comments with what the change does to the guardrails: baselines it raises (exceptions a reviewer should look at), checks it weakens (skipped tests, removed assertions, new lint suppressions, changed rule files) and improvements it locks in. It runs `report.mjs` from the base branch and reads the pull request only as data. `node guardrails/report.mjs <base> <head>` prints the same report locally.
+On every pull request, `.github/workflows/guardrails-report.yml` comments with what the change does to the guardrails: baselines it raises (exceptions a reviewer should look at), checks it weakens (skipped tests, removed assertions, new lint suppressions, changed rule files) and improvements it locks in. It runs `report.mjs` from the base branch, which reads the pull request's baseline files and diff through the GitHub API, so the pull request's commits never reach the runner that holds the commenting token. `GITHUB_TOKEN=$(gh auth token) GITHUB_REPOSITORY=hypercerts-org/certified-app node guardrails/report.mjs <base> <head>` prints the same report for any two pushed commits or branches.
 
 ## Baselines
 
