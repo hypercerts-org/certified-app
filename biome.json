@@ -6,7 +6,15 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!next-env.d.ts", "!public", "!pnpm-lock.yaml"]
+    "includes": [
+      "**",
+      "!next-env.d.ts",
+      "!public",
+      "!pnpm-lock.yaml",
+      "!src/lib/generated",
+      "!.agents/skills/hypercerts-api",
+      "!.claude/skills/hypercerts-api"
+    ]
   },
   "formatter": {
     "enabled": true,

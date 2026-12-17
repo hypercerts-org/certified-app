@@ -1,0 +1,148 @@
+{
+  "families": {
+    "collection-items": {
+      "src/lib/hypercerts/list-actions.ts": 4,
+      "src/lib/hypercerts/queries/explore.ts": 2,
+      "src/lib/hypercerts/queries/lists.ts": 2,
+      "src/lib/hypercerts/queries/network-graph.ts": 1,
+      "src/lib/hypercerts/record-drafts.ts": 2,
+      "src/lib/hypercerts/views.ts": 1,
+      "src/lib/views-service.ts": 1
+    },
+    "graphemes": {
+      "src/lib/comments.ts": 1
+    },
+    "handle-resolution": {
+      "src/lib/hypercerts/queries/network-graph.ts": 3,
+      "src/lib/settings/account-actions.ts": 1
+    },
+    "identifier-regex": {
+      "src/components/list-dialogs.tsx": 3,
+      "src/lib/hypercerts/queries/explore.ts": 1,
+      "src/lib/routes.ts": 1
+    },
+    "list-types": {
+      "src/lib/hypercerts/list-actions.ts": 6,
+      "src/lib/hypercerts/queries/client.ts": 4,
+      "src/lib/hypercerts/queries/lists.ts": 5,
+      "src/lib/views-service.ts": 1
+    },
+    "number-format": {
+      "src/components/landing/network-stats-view.tsx": 1,
+      "src/lib/hypercerts/views.ts": 4
+    },
+    "plurals": {
+      "src/app/(site)/[actor]/workspace/lists/[rkey]/page.tsx": 1,
+      "src/components/activity-form.tsx": 2,
+      "src/components/add-to-list-popover.tsx": 1,
+      "src/components/badge-dialogs.tsx": 2,
+      "src/components/badges.tsx": 1,
+      "src/components/image-crop-dialog.tsx": 2,
+      "src/components/landing/explore-profiles.tsx": 3,
+      "src/components/likes-dialog.tsx": 2,
+      "src/components/list-dialogs.tsx": 5,
+      "src/components/manage-list-items.tsx": 3,
+      "src/components/network/graph-canvas.tsx": 2,
+      "src/components/profile-feed.tsx": 3,
+      "src/components/profile-header.tsx": 2,
+      "src/components/profile-lists.tsx": 1,
+      "src/components/profile-rail.tsx": 2,
+      "src/components/reaction-button.tsx": 1,
+      "src/components/record-rail.tsx": 2,
+      "src/components/records.tsx": 1,
+      "src/components/settings/app-passwords-row.tsx": 1,
+      "src/components/settings/bluesky-sync-section.tsx": 3,
+      "src/components/workspace-badges.tsx": 1,
+      "src/components/workspace-endorsements.tsx": 1,
+      "src/components/workspace-groups-list.tsx": 1,
+      "src/components/workspace-overview.tsx": 3,
+      "src/lib/form-rules.ts": 1,
+      "src/lib/hypercerts/badge-actions.ts": 1,
+      "src/lib/network/graph-model.ts": 2,
+      "src/lib/rich-text.ts": 1,
+      "src/lib/views-service.ts": 2
+    }
+  },
+  "names": {
+    "asRecord": ["src/lib/hypercerts/views.ts", "src/lib/views-service.ts"],
+    "asString": ["src/lib/hypercerts/views.ts", "src/lib/views-service.ts"],
+    "cardPng": [
+      "src/app/(site)/[actor]/(profile)/lists/[rkey]/opengraph-image.tsx",
+      "src/app/(site)/[actor]/(profile)/opengraph-image.tsx",
+      "src/app/(site)/[actor]/activity/[rkey]/opengraph-image.tsx",
+      "src/app/(site)/[actor]/badge/[rkey]/opengraph-image.tsx",
+      "src/app/(site)/[actor]/project/[rkey]/opengraph-image.tsx"
+    ],
+    "cleanHandle": ["src/components/new-group-form.tsx", "src/lib/settings/scope.ts"],
+    "cookie": ["src/lib/auth/session.ts", "src/lib/auth/sign-in-state.ts"],
+    "countLabel": [
+      "src/components/profile-rail.tsx",
+      "src/components/settings/app-passwords-row.tsx"
+    ],
+    "dayOf": [
+      "src/lib/hypercerts/queries/profile-feed.ts",
+      "src/lib/hypercerts/queries/sitemap.ts"
+    ],
+    "didOf": ["src/components/workspace-access.tsx", "src/lib/at-uri.ts"],
+    "domainOf": [
+      "src/app/(site)/apps/page.tsx",
+      "src/components/profile-header.tsx",
+      "src/components/rich-text.tsx"
+    ],
+    "exploreHref": ["src/components/site-search.tsx", "src/lib/explore-state.ts"],
+    "fail": [
+      "src/lib/hypercerts/badge-actions.ts",
+      "src/lib/hypercerts/comment-actions.ts",
+      "src/lib/hypercerts/list-actions.ts",
+      "src/lib/hypercerts/project-actions.ts",
+      "src/lib/hypercerts/reaction-actions.ts"
+    ],
+    "failure": [
+      "src/lib/hypercerts/endorsement-actions.ts",
+      "src/lib/hypercerts/follow-actions.ts"
+    ],
+    "first": [
+      "src/app/(site)/sign-in/error/page.tsx",
+      "src/app/(site)/sign-in/page.tsx",
+      "src/lib/explore-state.ts"
+    ],
+    "formatDate": ["src/components/settings/app-passwords-row.tsx", "src/lib/hypercerts/views.ts"],
+    "formatValue": ["src/components/stat-row.tsx", "src/lib/hypercerts/views.ts"],
+    "identityOf": ["src/components/actor.tsx", "src/lib/hypercerts/activity-actions.ts"],
+    "isSameOrigin": ["src/app/api/feedback/route.ts", "src/app/api/m/e/route.ts"],
+    "itemKey": ["src/components/list-item-list.tsx", "src/components/manage-list-items.tsx"],
+    "itemUrisOf": ["src/lib/hypercerts/list-actions.ts", "src/lib/hypercerts/queries/lists.ts"],
+    "labelOf": [
+      "src/components/activity-form.tsx",
+      "src/components/new-group-form.tsx",
+      "src/components/project-form.tsx",
+      "src/components/update-form.tsx"
+    ],
+    "loadCounts": [
+      "src/app/(site)/[actor]/workspace/badges/(tabs)/layout.tsx",
+      "src/app/(site)/[actor]/workspace/endorsements/layout.tsx",
+      "src/app/(site)/[actor]/workspace/followers/layout.tsx"
+    ],
+    "mapError": ["src/lib/hypercerts/profile-actions.ts", "src/lib/hypercerts/update-actions.ts"],
+    "message": [
+      "src/lib/hypercerts/endorsement-actions.ts",
+      "src/lib/hypercerts/follow-actions.ts"
+    ],
+    "normalizeHandle": ["src/lib/hypercerts/group-actions.ts", "src/lib/validate.ts"],
+    "problems": ["src/lib/hypercerts/activity-actions.ts", "src/lib/hypercerts/project-actions.ts"],
+    "Received": ["src/components/profile-rail.tsx", "src/components/record-rail.tsx"],
+    "Section": ["src/components/explore-page.tsx", "src/components/workspace-overview.tsx"],
+    "SettingsRow": ["src/components/app-sidebar.tsx", "src/components/settings/settings-frame.tsx"],
+    "timeOf": [
+      "src/lib/hypercerts/queries/merged-feed.ts",
+      "src/lib/hypercerts/queries/workspace-trail.ts",
+      "src/lib/hypercerts/views.ts"
+    ],
+    "under": ["src/components/sidebar-nav.tsx", "src/components/site-nav.tsx"],
+    "wellFormed": [
+      "src/lib/hypercerts/activity-actions.ts",
+      "src/lib/hypercerts/project-actions.ts"
+    ],
+    "writer": ["src/lib/hypercerts/endorsement-actions.ts", "src/lib/hypercerts/follow-actions.ts"]
+  }
+}
