@@ -1,4 +1,5 @@
 import { cacheLife } from "next/cache";
+import { List } from "@/components/icons";
 import { nameOf } from "@/lib/format";
 import { missingData } from "@/lib/hypercerts/queries/client";
 import { fetchOgImageDataUrl } from "@/lib/og/assets";
@@ -21,20 +22,18 @@ async function cardPng(segment: string, rkey: string): Promise<Uint8Array | null
   const { owner: actor, list } = found;
 
   const curatorAvatarDataUrl = await fetchOgImageDataUrl(actor.avatarUrl);
-  const countLabel = `${list.itemCount} ${list.itemCount === 1 ? "item" : "items"}`;
 
   cacheLife("public");
   return pngBytes(
     renderEntityCard({
       kind: "LIST",
       accent: "ochre",
-      eyebrowMeta: `${list.kind} · ${countLabel}`,
       title: list.title,
-      description: list.description ?? list.summary,
+      kindIcon: List,
       footerActor: {
-        prefix: "Curated by",
         name: nameOf(actor),
         avatarDataUrl: curatorAvatarDataUrl,
+        isOrganization: actor.isOrganization,
       },
     }),
   );

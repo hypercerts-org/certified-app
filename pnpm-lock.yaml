@@ -185,8 +185,8 @@ importers:
         specifier: 0.5.25
         version: 0.5.25
       '@hypercerts-org/api':
-        specifier: 0.6.0
-        version: 0.6.0(@atproto/lex@0.8.2)(@hypercerts-org/lexicon@2.1.0(@atproto/lex@0.8.2))
+        specifier: 0.7.0
+        version: 0.7.0(@atproto/lex@0.8.2)(@hypercerts-org/lexicon@2.1.0(@atproto/lex@0.8.2))
       '@hypercerts-org/certified-group-service':
         specifier: 0.2.0
         version: 0.2.0(@atproto/lex@0.8.2)
@@ -540,8 +540,8 @@ packages:
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
-  '@hypercerts-org/api@0.6.0':
-    resolution: {integrity: sha512-NlNIyRzG7DyF4cmrViMrNuwGpxK7fe89mYNUPUDmNMw6l4mTfur3hchosmLqhsaktRiO6SoB1tX9GJd1y63B/g==}
+  '@hypercerts-org/api@0.7.0':
+    resolution: {integrity: sha512-foNAvuBfGVqYTK/EpvJSTSnolVSFlfcaehS78WGXB3aYwqYWS4+oxFpTDLpX0Xa0t2p69utPM9HtvPE5aIVk7w==}
     engines: {node: '>=24'}
     peerDependencies:
       '@atproto/lex': ^0.4.2
@@ -2544,7 +2544,7 @@ snapshots:
   '@floating-ui/utils@0.2.12':
     optional: true
 
-  '@hypercerts-org/api@0.6.0(@atproto/lex@0.8.2)(@hypercerts-org/lexicon@2.1.0(@atproto/lex@0.8.2))':
+  '@hypercerts-org/api@0.7.0(@atproto/lex@0.8.2)(@hypercerts-org/lexicon@2.1.0(@atproto/lex@0.8.2))':
     dependencies:
       '@atproto/lex': 0.8.2
       '@hypercerts-org/lexicon': 2.1.0(@atproto/lex@0.8.2)
