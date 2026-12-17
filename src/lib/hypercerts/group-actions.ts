@@ -5,7 +5,7 @@
 // @hypercerts-org/sdk/organization), plus adding/removing members and updating
 // member roles.
 
-import { type l, XrpcError, XrpcResponseError } from "@atproto/lex";
+import { l, XrpcError, XrpcResponseError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { createOrganization } from "@hypercerts-org/sdk/organization";
 import { updateTag } from "next/cache";
@@ -30,6 +30,7 @@ import {
   setGroupMemberRole,
 } from "@/lib/cgs";
 import { hasMoreGraphemes } from "@/lib/form-rules";
+import { did, parseInput, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import { getIndexedProfile } from "@/lib/hypercerts/queries";
@@ -44,6 +45,7 @@ import { normalizeUrl } from "@/lib/safe-url";
 import { isDid, isEmail, isPdsHandleLabel, PDS_HANDLE_MAX, PDS_HANDLE_MIN } from "@/lib/validate";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const ROLE = l.enum(["member", "admin"]);
 
 async function validateImageBlob(
   file: unknown,
@@ -128,13 +130,12 @@ async function runGroupAction<T>(
   knownErrors: Record<string, string>,
   work: (session: OAuthSession, group: l.DidString) => Promise<T | GroupActionFailure>,
 ): Promise<T | GroupActionFailure> {
-  if (typeof groupDid !== "string" || !isDid(groupDid)) {
-    return { ok: false, message: invalidMessage };
-  }
+  const group = parseInput(did, groupDid);
+  if (!group) return { ok: false, message: invalidMessage };
   try {
     const session = await getOAuthSession();
     if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
-    return await work(session, groupDid as l.DidString);
+    return await work(session, group);
   } catch (err) {
     // On an unknown outcome (5xx / transport error), drop the cached member
     // list so "Reload to check" actually reads live state from CGS.
@@ -347,7 +348,7 @@ export async function addMember(
   groupDid: string,
   input: { target: string; role: "member" | "admin" },
 ): Promise<MemberActionResult> {
-  if (typeof input?.target !== "string" || (input.role !== "member" && input.role !== "admin")) {
+  if (!parseInput(l.object({ target: text, role: ROLE }), input)) {
     return { ok: false, message: "Check the member username and role." };
   }
   return runGroupAction(
@@ -382,9 +383,8 @@ export async function removeMember(
   groupDid: string,
   memberDid: string,
 ): Promise<MemberActionResult> {
-  if (typeof memberDid !== "string" || !isDid(memberDid)) {
-    return { ok: false, message: "Invalid member or group." };
-  }
+  const member = parseInput(did, memberDid);
+  if (!member) return { ok: false, message: "Invalid member or group." };
   return runGroupAction(
     groupDid,
     "Invalid member or group.",
@@ -395,8 +395,8 @@ export async function removeMember(
       Forbidden: "Only admins and owners can remove members.",
     },
     async (session, group) => {
-      await removeGroupMember(session, group, memberDid as l.DidString);
-      await invalidateGroupCaches(group, [memberDid]);
+      await removeGroupMember(session, group, member);
+      await invalidateGroupCaches(group, [member]);
       await trackServerEvent("Remove member");
       return { ok: true };
     },
@@ -408,13 +408,8 @@ export async function changeMemberRole(
   groupDid: string,
   input: { memberDid: string; role: "member" | "admin" },
 ): Promise<MemberActionResult> {
-  if (
-    typeof input?.memberDid !== "string" ||
-    !isDid(input.memberDid) ||
-    (input.role !== "member" && input.role !== "admin")
-  ) {
-    return { ok: false, message: "Invalid member or role." };
-  }
+  const checked = parseInput(l.object({ memberDid: did, role: ROLE }), input);
+  if (!checked) return { ok: false, message: "Invalid member or role." };
   return runGroupAction(
     groupDid,
     "Invalid member or role.",
@@ -424,9 +419,9 @@ export async function changeMemberRole(
       Forbidden: "Only the group's owner can change member roles.",
     },
     async (session, group) => {
-      await setGroupMemberRole(session, group, input.memberDid as l.DidString, input.role);
-      await invalidateGroupCaches(group, [input.memberDid]);
-      await trackServerEvent("Change member role", { props: { role: input.role } });
+      await setGroupMemberRole(session, group, checked.memberDid, checked.role);
+      await invalidateGroupCaches(group, [checked.memberDid]);
+      await trackServerEvent("Change member role", { props: { role: checked.role } });
       return { ok: true };
     },
   );
@@ -454,9 +449,8 @@ export async function proposeGroupOwnershipTransfer(
   groupDid: string,
   newOwnerDid: string,
 ): Promise<OwnershipTransferResult> {
-  if (typeof newOwnerDid !== "string" || !isDid(newOwnerDid)) {
-    return { ok: false, message: "Choose a valid member." };
-  }
+  const newOwner = parseInput(did, newOwnerDid);
+  if (!newOwner) return { ok: false, message: "Choose a valid member." };
   return runGroupAction(
     groupDid,
     "Choose a valid member.",
@@ -467,7 +461,7 @@ export async function proposeGroupOwnershipTransfer(
       Forbidden: "Only the current owner can propose a transfer.",
     },
     async (session, group) => {
-      const result = await proposeOwnershipTransfer(session, group, newOwnerDid as l.DidString);
+      const result = await proposeOwnershipTransfer(session, group, newOwner);
       await trackServerEvent("Transfer ownership", { props: { step: "propose" } });
       return {
         ok: true,
