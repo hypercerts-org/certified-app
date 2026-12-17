@@ -1,4 +1,6 @@
 import { cacheLife } from "next/cache";
+import { Badge } from "@/components/icons";
+import { resizedImageUrl } from "@/lib/blob-image";
 import { nameOf } from "@/lib/format";
 import { missingData } from "@/lib/hypercerts/queries/client";
 import { fetchOgImageDataUrl } from "@/lib/og/assets";
@@ -20,10 +22,12 @@ async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> 
   }
   const { badge } = found;
 
-  const [iconDataUrl, issuerAvatarDataUrl, issuer] = await Promise.all([
-    fetchOgImageDataUrl(badge.iconUrl),
-    fetchOgImageDataUrl(badge.issuer.avatarUrl),
+  const [issuer, iconDataUrl, issuerAvatarDataUrl] = await Promise.all([
+    // The record comes without its issuer's handle, which names an issuer who has no name.
     withAuthorHandle(badge.issuer),
+    // The thumbnail size crops to a square; the card size keeps a wide icon whole.
+    fetchOgImageDataUrl(resizedImageUrl(badge.iconUrl, "card")),
+    fetchOgImageDataUrl(badge.issuer.avatarUrl),
   ]);
 
   const issuerName = nameOf(issuer);
@@ -32,15 +36,14 @@ async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> 
     renderEntityCard({
       kind: "BADGE",
       accent: "indigo",
-      eyebrowMeta: badge.type,
       title: badge.title,
-      description: badge.description || `Verified badge issued by ${issuerName} on Certified.`,
       avatarDataUrl: iconDataUrl,
       avatarShape: "badge",
+      kindIcon: Badge,
       footerActor: {
-        prefix: "Issued by",
         name: issuerName,
         avatarDataUrl: issuerAvatarDataUrl,
+        isOrganization: badge.issuer.isOrganization,
       },
     }),
   );

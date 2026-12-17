@@ -42,7 +42,19 @@ const IMAGE_PRESET = {
 
 export type ImageSize = keyof typeof IMAGE_PRESET;
 
+const CDN = "https://cdn.bsky.app/img/";
+
 /** Blob `cid` in `did`'s repository, through the image CDN at `size`. */
 export function blobImageUrl(did: string, cid: string, size: ImageSize): string {
-  return `https://cdn.bsky.app/img/${IMAGE_PRESET[size]}/plain/${did}/${cid}@jpeg`;
+  return `${CDN}${IMAGE_PRESET[size]}/plain/${did}/${cid}@jpeg`;
+}
+
+/**
+ * The image behind a `blobImageUrl` at another size; any other URL as it is.
+ * The banner and thumbnail sizes crop (to 3:1, or a square): a share image
+ * asks for the "card" size to show a picture whole.
+ */
+export function resizedImageUrl(url: string | null, size: ImageSize): string | null {
+  if (!url?.startsWith(CDN)) return url;
+  return CDN + url.slice(CDN.length).replace(/^[a-z_]+\//, `${IMAGE_PRESET[size]}/`);
 }
