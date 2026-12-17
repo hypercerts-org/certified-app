@@ -306,11 +306,19 @@ function coveredByProject(activity: ActivityCard, projects: ProjectCard[]): bool
 
 /** A page of an account's feed: rows, newest first, and where the next page starts. */
 export async function getProfileFeed(did: string, cursor?: string): Promise<Page<FeedRow>> {
+  // Canonicalize the cursor before entering `"use cache"` so malformed or
+  // arbitrary base64url strings cannot create unbounded distinct cache entries.
+  const decoded = decodeMergedCursor(cursor, FEED_SOURCES);
+  const canonicalCursor = decoded ? encodeMergedCursor(decoded) : undefined;
+  return cachedProfileFeed(did, canonicalCursor);
+}
+
+async function cachedProfileFeed(did: string, canonicalCursor?: string): Promise<Page<FeedRow>> {
   "use cache";
   publicData(tags.feed(did));
 
   const state: MergedFeedState<FeedSource> =
-    decodeMergedCursor(cursor, FEED_SOURCES) ??
+    decodeMergedCursor(canonicalCursor, FEED_SOURCES) ??
     Object.fromEntries(FEED_SOURCES.map((source) => [source, { c: null, o: 0 }]));
   const pages = new Map<FeedSource, { events: FeedEvent[]; cursor: string | null }>();
   const load = async (source: FeedSource) => {

@@ -439,5 +439,40 @@ describe("saveOrganizationField", () => {
     });
     expect(rateLimited).toMatchObject({ ok: false, reason: "unavailable" });
     expect(mocks.updateOrganization).not.toHaveBeenCalled();
+
+    // Runtime validation rejects malformed organization fields before touching auth or SDK.
+    mocks.getOAuthSession.mockClear();
+    const badVisibility = await saveOrganizationField({
+      repo: USER,
+      expectedCid: "bafyorg",
+      patch: { visibility: "hidden" as "public" },
+    });
+    const longLegalName = await saveOrganizationField({
+      repo: USER,
+      expectedCid: "bafyorg",
+      patch: { legalName: "A".repeat(2561) },
+    });
+    const badLang = await saveOrganizationField({
+      repo: USER,
+      expectedCid: "bafyorg",
+      patch: { langs: ["en; DROP TABLE"] },
+    });
+    const badOrgType = await saveOrganizationField({
+      repo: USER,
+      expectedCid: "bafyorg",
+      patch: { organizationType: Array.from({ length: 21 }, (_, i) => `t${i}`) },
+    });
+    const longDesc = await saveOrganizationField({
+      repo: USER,
+      expectedCid: "bafyorg",
+      patch: { longDescription: "x".repeat(50_001) },
+    });
+    expect(badVisibility).toMatchObject({ ok: false, reason: "invalid" });
+    expect(longLegalName).toMatchObject({ ok: false, reason: "invalid" });
+    expect(badLang).toMatchObject({ ok: false, reason: "invalid" });
+    expect(badOrgType).toMatchObject({ ok: false, reason: "invalid" });
+    expect(longDesc).toMatchObject({ ok: false, reason: "invalid" });
+    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
+    expect(mocks.updateOrganization).not.toHaveBeenCalled();
   });
 });

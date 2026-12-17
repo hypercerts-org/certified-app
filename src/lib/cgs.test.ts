@@ -1,3 +1,4 @@
+import { XrpcResponseError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -6,6 +7,7 @@ import {
   CgsAuthError,
   cancelOwnershipTransfer,
   canEdit,
+  cgsErrorMessage,
   destroyGroup,
   forgetGroupMembers,
   forgetMemberships,
@@ -349,6 +351,32 @@ describe("CGS calls", () => {
       // destroy passes repo as a query param (its lexicon has no input body).
       const destroyReq = requests.at(-1);
       expect(new URL(destroyReq?.url ?? "").searchParams.get("repo")).toBe(org);
+    });
+  });
+
+  describe("cgsErrorMessage", () => {
+    it("ignores prototype keys in specific error map and does not reflect unmapped 4xx upstream messages", () => {
+      const makeErr = (status: number, error: string, message: string) =>
+        Object.defineProperties(Object.create(XrpcResponseError.prototype), {
+          status: { value: status },
+          error: { value: error },
+          message: { value: message },
+        });
+
+      const protoErr = makeErr(400, "toString", "Internal SQL stack trace");
+      expect(cgsErrorMessage(protoErr, "Could not update group.", { Conflict: "Taken." })).toBe(
+        "Could not update group.",
+      );
+
+      const unmappedErr = makeErr(400, "InvalidRequest", "raw upstream error detail");
+      expect(cgsErrorMessage(unmappedErr, "Could not update group.", { Conflict: "Taken." })).toBe(
+        "Could not update group.",
+      );
+
+      const mappedErr = makeErr(409, "Conflict", "raw upstream message");
+      expect(cgsErrorMessage(mappedErr, "Could not update group.", { Conflict: "Taken." })).toBe(
+        "Taken.",
+      );
     });
   });
 });

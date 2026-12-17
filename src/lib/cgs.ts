@@ -398,7 +398,9 @@ export function cgsErrorMessage(
   unknownMessage = "We couldn't confirm whether the change succeeded. Reload to check.",
 ): string {
   if (err instanceof XrpcResponseError) {
-    if (err.error && specific?.[err.error]) return specific[err.error];
+    if (err.error && specific && Object.hasOwn(specific, err.error)) {
+      return specific[err.error];
+    }
     if (err.status === 401 || err.status === 403) {
       return "You don't have permission to do that for this group.";
     }
@@ -406,8 +408,9 @@ export function cgsErrorMessage(
       logError(`[groups] ${fallback}`, err);
       return unknownMessage;
     }
-    if (err.status >= 400 && err.status < 500 && err.message?.trim()) {
-      return err.message.trim();
+    if (err.status >= 400 && err.status < 500) {
+      logError(`[groups] ${fallback}`, err, { status: err.status, error: err.error });
+      return fallback;
     }
   } else if (err instanceof XrpcError) {
     logError(`[groups] ${fallback}`, err);

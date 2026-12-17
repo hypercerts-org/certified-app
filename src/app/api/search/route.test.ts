@@ -2,10 +2,16 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  countInWindow: vi.fn(async () => 1),
   exploreAccounts: vi.fn(),
   exploreProjects: vi.fn(),
   getActor: vi.fn(),
   logError: vi.fn(),
+}));
+
+vi.mock("@/lib/auth/valkey", () => ({
+  countInWindow: mocks.countInWindow,
+  StoreUnavailableError: class StoreUnavailableError extends Error {},
 }));
 
 vi.mock("@/lib/hypercerts/queries", () => ({
@@ -22,6 +28,7 @@ const originalFetch = globalThis.fetch;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.countInWindow.mockResolvedValue(1);
   mocks.exploreProjects.mockResolvedValue({ items: [] });
   mocks.exploreAccounts.mockResolvedValue({ items: [], cursor: null });
   mocks.getActor.mockResolvedValue(null);
@@ -86,6 +93,19 @@ describe("GET /api/search", () => {
       avatarUrl: null,
       href: "/bob.bsky.social",
     });
+  });
+
+  it("rate-limits direct identifier lookups on scope=actors before calling upstream resolvers", async () => {
+    mocks.countInWindow.mockResolvedValueOnce(31);
+    const fetchSpy = vi.fn();
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+
+    const res = await GET(
+      new NextRequest("http://localhost:3000/api/search?scope=actors&q=@alice.certified.one"),
+    );
+    expect(res.status).toBe(429);
+    expect(mocks.getActor).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("links a Bluesky account by DID when its handle isn't a valid handle", async () => {
