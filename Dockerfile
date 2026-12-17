@@ -6,7 +6,6 @@ ENV NEXT_TELEMETRY_DISABLED=1
 FROM base AS deps
 RUN corepack enable
 COPY package.json pnpm-lock.yaml ./
-COPY vendor ./vendor
 RUN pnpm install --frozen-lockfile --ignore-scripts
 
 FROM base AS builder
