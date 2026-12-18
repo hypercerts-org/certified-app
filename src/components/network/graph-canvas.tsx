@@ -109,6 +109,21 @@ function distToQuadBezier(
   return best;
 }
 
+export function GraphNodeKey({ className }: { className?: string }) {
+  return (
+    <div className={className} aria-hidden="true">
+      <span className="network-key-item">
+        <span className="network-key-shape network-key-person" />
+        Person
+      </span>
+      <span className="network-key-item">
+        <span className="network-key-shape network-key-org" />
+        Organization
+      </span>
+    </div>
+  );
+}
+
 export function GraphCanvas({
   graph,
   selectedDid,
@@ -117,6 +132,7 @@ export function GraphCanvas({
   hopByDid,
   focusNonce,
   fullscreen,
+  hideFullscreenButton = false,
   onToggleFullscreen,
   onSelectNode,
   onFocusNode,
@@ -132,6 +148,7 @@ export function GraphCanvas({
   /** Incremented whenever the user picks a node from search/leaderboard to animate camera to it. */
   focusNonce: number;
   fullscreen: boolean;
+  hideFullscreenButton?: boolean;
   onToggleFullscreen: () => void;
   onSelectNode: (did: string | null) => void;
   onFocusNode?: (did: string) => void;
@@ -1111,18 +1128,15 @@ export function GraphCanvas({
         className="network-graph-canvas"
         aria-label={`Interactive endorsement and badge graph showing ${graph.nodes.length} accounts and ${graph.edges.length} connections`}
       />
-      <div className="network-canvas-key" aria-hidden="true">
-        <span className="network-key-item">
-          <span className="network-key-shape network-key-person" />
-          Person
-        </span>
-        <span className="network-key-item">
-          <span className="network-key-shape network-key-org" />
-          Organization
-        </span>
-      </div>
+      <GraphNodeKey className="network-canvas-key" />
       <div className="projects-map-controls" role="toolbar" aria-label="Graph controls">
-        <div className="projects-map-control-group">
+        <div
+          className={
+            fullscreen && hideFullscreenButton
+              ? "projects-map-control-group frosted-hud"
+              : "projects-map-control-group"
+          }
+        >
           <button
             type="button"
             className="projects-map-control-btn"
@@ -1151,17 +1165,19 @@ export function GraphCanvas({
             <Scan size={15} aria-hidden />
           </button>
         </div>
-        <div className="projects-map-control-group">
-          <button
-            type="button"
-            className="projects-map-control-btn"
-            aria-label={fullscreen ? "Exit full screen" : "Full screen"}
-            title={fullscreen ? "Exit full screen" : "Full screen"}
-            onClick={onToggleFullscreen}
-          >
-            {fullscreen ? <Minimize size={15} aria-hidden /> : <Maximize size={15} aria-hidden />}
-          </button>
-        </div>
+        {!hideFullscreenButton && (
+          <div className="projects-map-control-group">
+            <button
+              type="button"
+              className="projects-map-control-btn"
+              aria-label={fullscreen ? "Exit full screen" : "Full screen"}
+              title={fullscreen ? "Exit full screen" : "Full screen"}
+              onClick={onToggleFullscreen}
+            >
+              {fullscreen ? <Minimize size={15} aria-hidden /> : <Maximize size={15} aria-hidden />}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

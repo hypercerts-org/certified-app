@@ -583,19 +583,23 @@ button.menu-row:disabled:not([aria-current]) {
   pointer-events: none;
 }
 
-.bottom-nav {
+.bottom-nav,
+.frosted-hud {
   pointer-events: auto;
+  border: 1px solid transparent;
+  background: var(--surface-dock);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow: var(--shadow-dock);
+}
+
+.bottom-nav {
   display: flex;
   align-items: center;
   gap: var(--space-1);
   inline-size: min(100%, 19.5rem);
   padding: var(--space-1);
-  border: 1px solid transparent;
   border-radius: var(--hc-radius-chip);
-  background: var(--surface-dock);
-  -webkit-backdrop-filter: blur(20px) saturate(1.4);
-  backdrop-filter: blur(20px) saturate(1.4);
-  box-shadow: var(--shadow-dock);
 }
 
 .bottom-nav-item {
