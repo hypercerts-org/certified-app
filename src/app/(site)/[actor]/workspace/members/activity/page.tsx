@@ -7,13 +7,15 @@ import { BackLink } from "@/components/back-link";
 import { skeletonSlots } from "@/components/cards";
 import { Empty } from "@/components/empty";
 import { History, Lock } from "@/components/icons";
+import { SwitchToOrgAction } from "@/components/org-workspace-switch";
 import { GroupAuditLogSection } from "@/components/settings/group-sections";
 import { SettingsSection } from "@/components/settings/settings-frame";
 import { SignInAgain } from "@/components/sign-out-form";
-import { workspaceDid } from "@/components/workspace-access";
+import { requireActingAsOrganization, workspaceDid } from "@/components/workspace-access";
 import { WorkspaceTitle } from "@/components/workspace-nav";
-import { getUser, readOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
+import { readOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
 import { queryGroupAuditLog } from "@/lib/cgs";
+import { nameOf } from "@/lib/format";
 import { logError } from "@/lib/log";
 import { getGroupMembers } from "@/lib/memberships";
 import { type AuditEntryView, hydrateAuditEntries } from "@/lib/organizations";
@@ -36,8 +38,30 @@ async function ActivityLogContent({ params }: { params: Promise<{ actor: string 
   const did = await workspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
 
-  const user = await getUser();
-  if (!user) return null;
+  const gate = await requireActingAsOrganization(did);
+  if (gate.status === "signed-out") return null;
+  if (gate.status === "not-a-group") {
+    return (
+      <Empty
+        icon={History}
+        title="No activity log"
+        description="Activity logs are only available on organization workspaces."
+      />
+    );
+  }
+  if (gate.status === "switch-required") {
+    const orgName = nameOf(gate.organization);
+    return (
+      <Empty
+        icon={History}
+        title={`Switch to ${orgName}`}
+        description={`Act on behalf of ${orgName} to view its activity log.`}
+        action={
+          <SwitchToOrgAction organization={gate.organization} previousDid={gate.previousDid} />
+        }
+      />
+    );
+  }
 
   let rawMembers: Awaited<ReturnType<typeof getGroupMembers>>;
   try {
@@ -73,7 +97,7 @@ async function ActivityLogContent({ params }: { params: Promise<{ actor: string 
     );
   }
 
-  const viewerRole = rawMembers.find((member) => member.did === user.did)?.role ?? null;
+  const viewerRole = rawMembers.find((member) => member.did === gate.callerDid)?.role ?? null;
   const isAdmin = viewerRole === "admin" || viewerRole === "owner";
   if (!isAdmin) {
     return (

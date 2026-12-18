@@ -36,11 +36,45 @@ const ROLE_LABEL: Record<string, string> = {
   member: "Member",
 };
 
+const ROLE_SUMMARY: Record<string, string> = {
+  owner: "You own this organization",
+  admin: "You're an admin",
+  member: "You're a member",
+};
+
 export const ROLE_ORDER: Record<string, number> = {
   owner: 0,
   admin: 1,
   member: 2,
 };
+
+export type ViewerOrgMembership = {
+  role: string;
+  roleLabel: string;
+  /** Calm sentence describing the viewer's role on the organization's profile header. */
+  summary: string;
+  /** Admins and owners may manage members and edit the organization. */
+  manages: boolean;
+};
+
+/**
+ * The viewer's membership in `orgDid`, or null when signed out, expired, or
+ * not a member — keeping private organization indicators hidden from non-members.
+ */
+export function viewerOrgMembership(
+  memberships: readonly Membership[] | "expired" | null,
+  orgDid: string,
+): ViewerOrgMembership | null {
+  if (!Array.isArray(memberships)) return null;
+  const match = memberships.find((m) => m.groupDid === orgDid);
+  if (!match) return null;
+  return {
+    role: match.role,
+    roleLabel: ROLE_LABEL[match.role] ?? match.role,
+    summary: ROLE_SUMMARY[match.role] ?? "You're a member",
+    manages: manages(match),
+  };
+}
 
 /** The organizations of these memberships, as the app shows them. */
 export async function toOrganizations(memberships: Membership[]): Promise<Organization[]> {

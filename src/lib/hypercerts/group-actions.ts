@@ -8,6 +8,7 @@
 import { l, XrpcError, XrpcResponseError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { createOrganization } from "@hypercerts-org/sdk/organization";
+import { followAccount } from "@hypercerts-org/sdk/social";
 import { updateTag } from "next/cache";
 import { trackServerEvent } from "@/lib/analytics";
 import { CERTIFIED_PDS_URL } from "@/lib/auth/config";
@@ -32,10 +33,11 @@ import {
 import { hasMoreGraphemes } from "@/lib/form-rules";
 import { did, parseInput, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
+import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
-import { getIndexedProfile } from "@/lib/hypercerts/queries";
+import { getIndexedFollow, getIndexedProfile } from "@/lib/hypercerts/queries";
 import { resolveAccountDid } from "@/lib/hypercerts/resolve-target";
-import { sdkContext } from "@/lib/hypercerts/sdk";
+import { sdkContext, writeFailure } from "@/lib/hypercerts/sdk";
 import { sniffImage } from "@/lib/image-mime";
 import { logError } from "@/lib/log";
 import { type AuditEntryView, hydrateAuditEntries } from "@/lib/organizations";
@@ -268,21 +270,19 @@ export async function createGroup(input: {
     );
     if (!bannerCheck.ok) return bannerCheck;
 
-    const registered = await registerGroup(session, {
-      handle,
-      email,
-    });
+    const registered = await registerGroup(session, { handle, email });
+    const { groupDid } = registered;
     await forgetMemberships(session.did).catch((err) =>
       logError("[groups] failed to clear membership cache", err),
     );
 
-    // Initialize the group's organization + profile records through the SDK.
-    // The group is already registered, so a failure here is surfaced as a note
-    // without hiding the one-time accountPassword.
+    // Initialize org/profile records and auto-follow (both non-fatal so accountPassword isn't hidden).
+    let context: Awaited<ReturnType<typeof sdkContext>> | null = null;
     let profileNote: string | undefined;
     try {
+      context = await sdkContext(session);
       const initialized = await createOrganization(
-        await sdkContext(session),
+        context,
         {
           organization: {
             ...(organizationType.length > 0 && { organizationType }),
@@ -297,34 +297,39 @@ export async function createGroup(input: {
             ...(bannerCheck.blob && { banner: bannerCheck.blob }),
           },
         },
-        { repo: registered.groupDid },
+        { repo: groupDid },
       );
-      if (initialized.profile?.cid) {
-        const expectedCid = initialized.profile.cid;
-        await waitForIndex(
-          async () => (await getIndexedProfile(registered.groupDid))?.cid === expectedCid,
-        );
-      }
+      const cid = initialized.profile?.cid;
+      if (cid) await waitForIndex(async () => (await getIndexedProfile(groupDid))?.cid === cid);
     } catch (err) {
-      logError("[groups] initial organization record failed", err, {
-        groupDid: registered.groupDid,
-      });
+      logError("[groups] initial organization record failed", err, { groupDid });
       profileNote =
         "The organization was created, but its initial profile couldn't be saved yet. You can edit it from the workspace.";
     }
+    if (context) {
+      const followTags = [session.did, groupDid].flatMap((d) => [tags.follows(d), tags.feed(d)]);
+      const isFollowed = async () => (await getIndexedFollow(session.did, groupDid)) !== null;
+      try {
+        await followAccount(context, { subject: { did: groupDid } });
+        await waitAndExpire(isFollowed, followTags);
+      } catch (err) {
+        if (writeFailure(err, "group creator follow") === "unknown")
+          for (const tag of followTags) updateTag(tag);
+      }
+    }
 
-    updateTag(tags.actor(registered.groupDid));
-    updateTag(tags.identity(registered.groupDid));
+    updateTag(tags.actor(groupDid));
+    updateTag(tags.identity(groupDid));
     updateTag(tags.handle(registered.handle));
     updateTag(tags.explore());
     updateTag(tags.memberships(session.did));
     await trackServerEvent("Create organization", { props: { via: "register" } });
     return {
       ok: true,
-      groupDid: registered.groupDid,
+      groupDid,
       handle: registered.handle,
       accountPassword: registered.accountPassword ?? null,
-      href: workspaceHref(registered.groupDid),
+      href: workspaceHref(groupDid),
       profileNote,
     };
   } catch (err) {

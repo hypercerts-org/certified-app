@@ -8,10 +8,11 @@ import { skeletonSlots } from "@/components/cards";
 import { Empty } from "@/components/empty";
 import { AddMemberDialog, MemberActions } from "@/components/group-dialogs";
 import { History, Users } from "@/components/icons";
+import { SwitchToOrgAction } from "@/components/org-workspace-switch";
 import { PhoneHeaderAction } from "@/components/phone-header-action";
-import { workspaceDid } from "@/components/workspace-access";
+import { requireActingAsOrganization, workspaceDid } from "@/components/workspace-access";
 import { WorkspaceTitle } from "@/components/workspace-nav";
-import { getUser, SessionUnavailableError } from "@/lib/auth/dal";
+import { SessionUnavailableError } from "@/lib/auth/dal";
 import { nameOf } from "@/lib/format";
 import { logError } from "@/lib/log";
 import { getGroupMembers } from "@/lib/memberships";
@@ -22,16 +23,16 @@ export const metadata: Metadata = { title: "Members", robots: { index: false } }
 
 const loadMembersState = cache(async (did: string) => {
   try {
-    const user = await getUser();
-    if (!user) return { status: "signed-out" as const };
+    const gate = await requireActingAsOrganization(did);
+    if (gate.status !== "ok") return gate;
     const raw = await getGroupMembers(did as l.DidString);
     if (raw === null) return { status: "not-a-group" as const };
     if (raw === "expired") return { status: "expired" as const };
-    const viewerRole = raw.find((member) => member.did === user.did)?.role ?? null;
+    const viewerRole = raw.find((member) => member.did === gate.callerDid)?.role ?? null;
     const members = await hydrateGroupMembers(raw);
     return {
       status: "ok" as const,
-      callerDid: user.did,
+      callerDid: gate.callerDid,
       viewerRole,
       members,
     };
@@ -73,6 +74,19 @@ async function MembersContent({ params }: { params: Promise<{ actor: string }> }
   if (!did) return null; // no access: the workspace layout says why
   const state = await loadMembersState(did);
   if (state.status === "signed-out") return null;
+  if (state.status === "switch-required") {
+    const orgName = nameOf(state.organization);
+    return (
+      <Empty
+        icon={Users}
+        title={`Switch to ${orgName}`}
+        description={`Act on behalf of ${orgName} to view and manage its members.`}
+        action={
+          <SwitchToOrgAction organization={state.organization} previousDid={state.previousDid} />
+        }
+      />
+    );
+  }
   if (state.status === "not-a-group") {
     return (
       <Empty
