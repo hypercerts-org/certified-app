@@ -6,22 +6,15 @@
 // alphabetical), and Map (MapLibre + OpenFreeMap + Esri Satellite), with the
 // synced All / My groups / Only mine filter on personal workspaces.
 
-import { Card, Heading, SegmentedControl, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Card, Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { Empty } from "@/components/empty";
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  Folder,
-  LayoutGrid,
-  List,
-  Map as MapIcon,
-} from "@/components/icons";
+import { ArrowDown, ArrowUp, ArrowUpDown, Folder } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { OwnerPill } from "@/components/owner-pill";
 import { ProjectCoverFallback } from "@/components/project-cover-fallback";
+import { type ProjectsViewMode, WorkLanesToolbar } from "@/components/work-lanes-toolbar";
 import type { ProjectRole, WorkOwner, WorkspaceTrailScope } from "@/lib/hypercerts/queries";
 import type { ProjectCard } from "@/lib/hypercerts/views";
 import { projectHref } from "@/lib/routes";
@@ -55,30 +48,8 @@ export type ProjectLane = {
   periodEndMs: number | null;
 };
 
-type ProjectsViewMode = "gallery" | "list" | "map";
 type SortColumn = "title" | "owner" | "location" | "period";
 type SortDirection = "asc" | "desc";
-
-const OWNER_OPTIONS: readonly { value: WorkspaceTrailScope; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "groups", label: "My organizations" },
-  { value: "personal", label: "Personal" },
-];
-
-const ROLE_OPTIONS: readonly { value: ProjectRole; label: string }[] = [
-  { value: "created", label: "Created" },
-  { value: "funded", label: "Funded" },
-];
-
-const VIEW_OPTIONS: readonly {
-  value: ProjectsViewMode;
-  label: string;
-  icon: typeof LayoutGrid;
-}[] = [
-  { value: "gallery", label: "Gallery", icon: LayoutGrid },
-  { value: "list", label: "List", icon: List },
-  { value: "map", label: "Map", icon: MapIcon },
-];
 
 function hasRoleInScope(
   involvement: ProjectLane["involvement"],
@@ -139,93 +110,6 @@ function SortIcon({
   }
   const Icon = direction === "asc" ? ArrowUp : ArrowDown;
   return <Icon size={13} className="work-table-sort-icon" data-active="true" aria-hidden />;
-}
-
-/**
- * Account filter (a workspace with organizations), Created/Funded, and
- * Gallery/List/Map. The skeleton renders it too, inert, so nothing moves
- * when the projects arrive.
- */
-export function WorkLanesToolbar({
-  scope,
-  involvement,
-  onInvolvementChange,
-  roleCounts,
-  view,
-  onViewChange,
-}: {
-  scope: { value: WorkspaceTrailScope; onChange: (scope: WorkspaceTrailScope) => void } | null;
-  involvement: ProjectRole;
-  onInvolvementChange: (involvement: ProjectRole) => void;
-  roleCounts: Record<ProjectRole, number> | null;
-  view: ProjectsViewMode;
-  onViewChange: (view: ProjectsViewMode) => void;
-}) {
-  return (
-    <div className="work-lanes-toolbar">
-      <div className="work-lanes-filters">
-        {scope && (
-          <SegmentedControl
-            label="Filter by account"
-            value={scope.value}
-            onChange={(next) => scope.onChange(next as WorkspaceTrailScope)}
-            options={[...OWNER_OPTIONS]}
-          />
-        )}
-
-        <SegmentedControl
-          label="Filter by involvement"
-          value={involvement}
-          onChange={(next) => onInvolvementChange(next as ProjectRole)}
-          options={ROLE_OPTIONS.map((option) => ({
-            value: option.value,
-            label: (
-              <>
-                {option.label}
-                {roleCounts && roleCounts[option.value] > 0 && (
-                  <span className="work-role-chip-count">{roleCounts[option.value]}</span>
-                )}
-              </>
-            ),
-          }))}
-        />
-      </div>
-
-      <SegmentedControl
-        label="Projects view"
-        className="work-view-switch"
-        value={view}
-        onChange={(next) => onViewChange(next as ProjectsViewMode)}
-        options={VIEW_OPTIONS.map(({ value, label, icon: Icon }) => ({
-          value,
-          label: (
-            <>
-              <Icon size={15} aria-hidden />
-              {label}
-            </>
-          ),
-        }))}
-      />
-    </div>
-  );
-}
-
-const noop = () => {};
-
-/** The toolbar while projects load: the default choices, inert. */
-export function WorkLanesToolbarSkeleton() {
-  return (
-    <div inert>
-      <WorkLanesToolbar
-        scope={null}
-        involvement="created"
-        onInvolvementChange={noop}
-        roleCounts={null}
-        view="gallery"
-        onViewChange={noop}
-      />
-    </div>
-  );
 }
 
 type WorkProjectsViewProps = {

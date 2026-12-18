@@ -236,22 +236,21 @@ p + p {
   text-wrap: balance;
 }
 
+/* Phone (< 48rem) and tablet (48rem–63.99rem): sticky frosted top bar while
+   scrolling; hidden on desktop (>= 64rem) where AppSidebar takes over. */
 .site-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 20;
   border-block-end: var(--divider);
-  background: var(--hc-surface-panel);
+  background: var(--surface-header-frosted);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 
-/* Tablet (48rem–63.99rem): no bottom dock and no desktop sidebar, so keep the
-   top bar sticky and frosted while scrolling. On phones (< 48rem) the top bar
-   scrolls away naturally because all actions live in the floating bottom dock. */
-@media (min-width: 48rem) {
-  .site-header {
-    position: sticky;
-    inset-block-start: 0;
-    z-index: 20;
-    background: var(--surface-header-frosted);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
+@media (width < 64rem) {
+  html {
+    scroll-padding-top: 4.5rem;
   }
 }
 
@@ -397,6 +396,7 @@ p + p {
   .switch-toast-close,
   .projects-map-preview-close,
   .workspace-group-card-toggle,
+  .work-view-menu-trigger,
   .faq-footer-link,
   .faq-footer-button,
   .profile-link-icon,
@@ -429,7 +429,8 @@ p + p {
     inset-inline: calc(var(--space-2) * -1);
   }
 
-  .site-footer-link::after {
+  .site-footer-link::after,
+  .work-view-menu-trigger::after {
     content: "";
     position: absolute;
     inset-block: calc(var(--space-1) * -1);
@@ -5308,17 +5309,69 @@ a.badge-title:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-3);
   padding-block-end: var(--space-4);
   border-block-end: var(--divider);
 }
 
-.work-lanes-filters {
+.work-lanes-bar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
+}
+
+@media not all and (min-width: 48rem) {
+  .work-lanes-toolbar {
+    gap: var(--space-2);
+  }
+
+  .work-lanes-scope {
+    flex-basis: 100%;
+  }
+
+  .work-lanes-bar {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+}
+
+.work-view-menu {
+  flex: none;
+}
+
+.work-view-menu-trigger {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  padding: 0;
+  border: var(--divider);
+  border-radius: var(--hc-radius-control);
+  background: var(--hc-surface-panel);
+  color: var(--hc-text-ink);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--hc-motion-ease),
+    border-color var(--motion-fast) var(--hc-motion-ease);
+}
+
+.work-view-menu-trigger:hover,
+.work-view-menu-trigger[aria-expanded="true"] {
+  background: var(--hc-fill-subtle);
+  border-color: var(--hc-line-strong);
+}
+
+.work-view-menu-chevron {
+  color: var(--hc-text-muted);
+  transition: transform var(--motion-fast) var(--hc-motion-ease);
+}
+
+.work-view-menu-trigger[aria-expanded="true"] .work-view-menu-chevron {
+  transform: rotate(180deg);
 }
 
 .work-role-chip-count {

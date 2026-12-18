@@ -1,7 +1,6 @@
 [
   "dependencies: package.json: @atproto/lex-cbor",
   "exports: src/components/icons/index.ts: createIcon",
-  "exports: src/components/work-projects-view.tsx: WorkLanesToolbar",
   "exports: src/lib/hypercerts/queries/client.ts: MAX_WITH_HANDLES",
   "exports: src/lib/hypercerts/queries/index.ts: getWork",
   "exports: src/lib/hypercerts/queries/index.ts: listOwnProjects",

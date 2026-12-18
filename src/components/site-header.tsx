@@ -22,7 +22,7 @@ import { getMemberships } from "@/lib/memberships";
 // Below 64rem, navigation splits into two calm surfaces:
 // - Tablet (48rem–63.99rem): sticky frosted top bar with the desktop sidebar's
 //   3 groups (Workspace, Network, Apps) plus Search and Account/Help.
-// - Phone (< 48rem): minimal scrolling top bar (page title + right page action
+// - Phone (< 48rem): sticky frosted top bar (page title + right page action
 //   or Sign in) paired with a 5-slot icon-only floating frosted pill dock at
 //   the bottom (Workspace, Network, Apps, Search, Account — or Explore, Graph,
 //   Apps, Search, Help when signed out).
@@ -30,28 +30,30 @@ import { getMemberships } from "@/lib/memberships";
 // auth read lives inside a Suspense boundary.
 export function SiteHeader() {
   return (
-    <header className="site-header">
-      <div className="site-header-row">
-        <Link href="/" className="brand desktop-only" aria-label="Certified.app home">
-          <Wordmark variant="certified-app" faded height={18} decorative />
-        </Link>
-        <PhoneHeaderBrand />
-        <nav aria-label="Main" className="site-nav desktop-only">
-          <Suspense fallback={<SignedOutPrimaryDestinations variant="top" />}>
-            <PrimaryDestinations variant="top" />
-          </Suspense>
-          <AppsDestination variant="top" />
-        </nav>
-        <div className="site-header-actions">
-          <div id="phone-header-action" className="phone-header-action phone-only" />
-          <div className="site-header-tablet-actions desktop-only">
-            <MobileSearchButton variant="icon" />
+    <>
+      <header className="site-header">
+        <div className="site-header-row">
+          <Link href="/" className="brand desktop-only" aria-label="Certified.app home">
+            <Wordmark variant="certified-app" faded height={18} decorative />
+          </Link>
+          <PhoneHeaderBrand />
+          <nav aria-label="Main" className="site-nav desktop-only">
+            <Suspense fallback={<SignedOutPrimaryDestinations variant="top" />}>
+              <PrimaryDestinations variant="top" />
+            </Suspense>
+            <AppsDestination variant="top" />
+          </nav>
+          <div className="site-header-actions">
+            <div id="phone-header-action" className="phone-header-action phone-only" />
+            <div className="site-header-tablet-actions desktop-only">
+              <MobileSearchButton variant="icon" />
+            </div>
+            <Suspense fallback={null}>
+              <HeaderAccount />
+            </Suspense>
           </div>
-          <Suspense fallback={null}>
-            <HeaderAccount />
-          </Suspense>
         </div>
-      </div>
+      </header>
       <div className="bottom-nav-wrap phone-only">
         <nav aria-label="Main" className="bottom-nav">
           <Suspense fallback={<SignedOutPrimaryDestinations variant="bottom" />}>
@@ -64,7 +66,7 @@ export function SiteHeader() {
           </Suspense>
         </nav>
       </div>
-    </header>
+    </>
   );
 }
 
