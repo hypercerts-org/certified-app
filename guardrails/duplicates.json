@@ -35,7 +35,6 @@
   "src/lib/hypercerts/list-actions.ts": 1,
   "src/lib/hypercerts/queries/lists.ts ⇄ src/lib/hypercerts/queries/work.ts": 1,
   "src/lib/hypercerts/queries/network-graph.ts": 1,
-  "src/lib/hypercerts/queries/timeline.ts": 1,
   "src/lib/hypercerts/queries/work.ts": 1,
   "src/lib/hypercerts/queries/workspace-trail.ts": 1,
   "src/lib/hypercerts/update-actions.ts": 3,

@@ -64,6 +64,30 @@ export async function getEvaluationCount(did: string): Promise<Count> {
   return { value: page.totalCount ?? page.evaluations.length, capped: false };
 }
 
+/** Hydrates API evaluation views with PDS blob bases (when needed) and verified author handles. */
+export async function hydrateEvaluations(
+  views: org.hypercerts.context.getEvaluation.EvaluationView[],
+): Promise<Evaluation[]> {
+  const blobDids = views
+    .filter((view) => needsBlobBase(view.record.content))
+    .map((view) => view.did);
+
+  const [bases, mappedWithoutBlobs] = await Promise.all([
+    blobDids.length > 0 ? blobBases(blobDids) : Promise.resolve(new Map<string, string | null>()),
+    withHandlesIn(
+      views.map((view) => toEvaluation(view, null)),
+      "author",
+    ),
+  ]);
+
+  return bases.size === 0
+    ? mappedWithoutBlobs
+    : views.map((view, i) => ({
+        ...toEvaluation(view, bases.get(view.did) ?? null),
+        author: mappedWithoutBlobs[i].author,
+      }));
+}
+
 /**
  * One page of evaluations published by `did`, newest first, with author handles,
  * file links, and subject titles/links resolved (projects, activities, profiles,
@@ -87,25 +111,7 @@ export async function listActorEvaluations(
     read(),
   );
 
-  const blobDids = out.evaluations
-    .filter((view) => needsBlobBase(view.record.content))
-    .map((view) => view.did);
-
-  const [bases, mappedWithoutBlobs] = await Promise.all([
-    blobDids.length > 0 ? blobBases(blobDids) : Promise.resolve(new Map<string, string | null>()),
-    withHandlesIn(
-      out.evaluations.map((view) => toEvaluation(view, null)),
-      "author",
-    ),
-  ]);
-
-  const evaluations: Evaluation[] =
-    bases.size === 0
-      ? mappedWithoutBlobs
-      : out.evaluations.map((view, i) => ({
-          ...toEvaluation(view, bases.get(view.did) ?? null),
-          author: mappedWithoutBlobs[i].author,
-        }));
+  const evaluations = await hydrateEvaluations(out.evaluations);
 
   const recordUris = new Set<string>();
   const actorDids = new Set<string>();

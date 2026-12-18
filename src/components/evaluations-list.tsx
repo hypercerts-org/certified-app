@@ -18,11 +18,13 @@ import { EvaluationBody } from "@/components/record-context";
 import * as evaluationActions from "@/lib/hypercerts/evaluation-actions";
 import type { ProfileEvaluation } from "@/lib/hypercerts/queries";
 import type { Page } from "@/lib/hypercerts/views";
+import { actorHref } from "@/lib/routes";
 import { useCursorPages } from "@/lib/use-cursor-pages";
 import { isAtUri } from "@/lib/validate";
 
 const evaluationKey = (item: ProfileEvaluation) => item.uri;
 const MAX_SUBJECT_URIS = 20;
+const isRecordHref = (href: string) => /\/(project|activity)\//.test(href);
 
 export function EvaluationsList({
   actorDid,
@@ -37,6 +39,7 @@ export function EvaluationsList({
   const [deletedUris, setDeletedUris] = useState<Set<string>>(() => new Set());
   const [deleteTarget, setDeleteTarget] = useState<ProfileEvaluation | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const pageUrl = useCallback(
     (cursor: string) => `/api/evaluations?${new URLSearchParams({ actor: actorDid, cursor })}`,
@@ -58,6 +61,7 @@ export function EvaluationsList({
     if (!deleteTarget || deleting) return;
     const target = deleteTarget;
     const subjectUris = [...new Set(target.subjects.filter(isAtUri))].slice(0, MAX_SUBJECT_URIS);
+    setDeleteError(null);
     setDeleting(true);
     try {
       const res = await evaluationActions
@@ -71,8 +75,13 @@ export function EvaluationsList({
           message: "We couldn't confirm whether the evaluation was deleted. Reload to check.",
         }));
       if (!res.ok) {
-        if (res.reason === "unknown") setDeleteTarget(null);
-        toast.error(res.message);
+        if (res.reason === "unknown") {
+          setDeleteTarget(null);
+          setDeleteError(null);
+          toast.error(res.message);
+        } else {
+          setDeleteError(res.message);
+        }
         return;
       }
       setDeletedUris((prev) => {
@@ -81,6 +90,7 @@ export function EvaluationsList({
         return next;
       });
       setDeleteTarget(null);
+      setDeleteError(null);
       toast(
         res.indexed ? "Evaluation deleted" : "Evaluation deleted — it may take a moment to clear",
       );
@@ -98,61 +108,66 @@ export function EvaluationsList({
     <>
       <ReactionScope subjects={reactionSubjects}>
         <div className="stack">
-          <ul className="post-feed provenance-spine">
-            {visible.map((evaluation) => (
-              <Post
-                key={evaluation.uri}
-                provenance={{
-                  tone: "ochre",
-                  label: "Evaluation",
-                  icon: <EvaluationIcon size={14} strokeWidth={2.25} />,
-                }}
-                who={evaluation.author}
-                line={
-                  <>
-                    <Name actor={evaluation.author} /> evaluated{" "}
-                    {evaluation.subject ? <PageLink link={evaluation.subject} /> : "a record"}
-                  </>
-                }
-                date={evaluation.date}
-                headAction={
-                  canDelete ? (
-                    <Menu>
-                      <MenuTrigger asChild>
-                        <MenuButton
-                          label={
-                            evaluation.subject
-                              ? `More actions for evaluation of ${evaluation.subject.title}`
-                              : "More actions for evaluation"
-                          }
-                          tooltip="More actions"
-                          size="sm"
-                        />
-                      </MenuTrigger>
-                      <MenuContent label="Evaluation actions" align="end">
-                        <MenuItem destructive onClick={() => setDeleteTarget(evaluation)}>
-                          <Trash size={16} aria-hidden />
-                          Delete evaluation
-                        </MenuItem>
-                      </MenuContent>
-                    </Menu>
-                  ) : undefined
-                }
-                body={<EvaluationBody evaluation={evaluation} />}
-                actions={
-                  <>
-                    <PostReactions subject={evaluation.uri} />
-                    {evaluation.subject && (
-                      <PostShareButton
-                        path={evaluation.subject.href}
-                        title={evaluation.subject.title}
-                        what="Link"
-                      />
-                    )}
-                  </>
-                }
-              />
-            ))}
+          <ul className="post-feed">
+            {visible.map((evaluation) => {
+              const sharePath =
+                evaluation.subject && isRecordHref(evaluation.subject.href)
+                  ? evaluation.subject.href
+                  : `${actorHref(evaluation.author)}/evaluations`;
+              const shareTitle = evaluation.subject
+                ? `Evaluation of ${evaluation.subject.title}`
+                : "Evaluation";
+              return (
+                <Post
+                  key={evaluation.uri}
+                  provenance={{ tone: "ochre", label: "Evaluation" }}
+                  who={evaluation.author}
+                  line={
+                    <>
+                      <Name actor={evaluation.author} /> evaluated{" "}
+                      {evaluation.subject ? <PageLink link={evaluation.subject} /> : "a record"}
+                    </>
+                  }
+                  date={evaluation.date}
+                  headAction={
+                    canDelete ? (
+                      <Menu>
+                        <MenuTrigger asChild>
+                          <MenuButton
+                            label={
+                              evaluation.subject
+                                ? `More actions for evaluation of ${evaluation.subject.title}`
+                                : "More actions for evaluation"
+                            }
+                            tooltip="More actions"
+                            size="sm"
+                          />
+                        </MenuTrigger>
+                        <MenuContent label="Evaluation actions" align="end">
+                          <MenuItem
+                            destructive
+                            onClick={() => {
+                              setDeleteError(null);
+                              setDeleteTarget(evaluation);
+                            }}
+                          >
+                            <Trash size={16} aria-hidden />
+                            Delete evaluation
+                          </MenuItem>
+                        </MenuContent>
+                      </Menu>
+                    ) : undefined
+                  }
+                  body={<EvaluationBody evaluation={evaluation} />}
+                  actions={
+                    <>
+                      <PostReactions subject={evaluation.uri} />
+                      <PostShareButton path={sharePath} title={shareTitle} what="Link" />
+                    </>
+                  }
+                />
+              );
+            })}
           </ul>
           <LoadMoreFooter error={error} hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
         </div>
@@ -160,7 +175,10 @@ export function EvaluationsList({
 
       <ConfirmDialog
         open={deleteTarget !== null}
-        onClose={() => setDeleteTarget(null)}
+        onClose={() => {
+          setDeleteTarget(null);
+          setDeleteError(null);
+        }}
         title="Delete this evaluation?"
         description={
           deleteTarget?.subject
@@ -169,6 +187,7 @@ export function EvaluationsList({
         }
         confirmLabel="Delete evaluation"
         loading={deleting}
+        error={deleteError}
         onConfirm={() => void handleDelete()}
       />
     </>
