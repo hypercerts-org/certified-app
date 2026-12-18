@@ -3,6 +3,7 @@ import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import { itemUrisOf } from "@/lib/lists";
 import { readPages } from "@/lib/read-pages";
 import { isTestAccount } from "@/lib/test-accounts";
 import { isDid, isHandle } from "@/lib/validate";
@@ -263,17 +264,8 @@ async function featuredProjects(): Promise<
   return collections.map((project) => ({
     uri: project.uri,
     createdAt: typeof project.record.createdAt === "string" ? project.record.createdAt : "",
-    activityUris: (Array.isArray(project.record.items) ? project.record.items : []).flatMap(
-      (item) => {
-        const ref =
-          item && typeof item === "object"
-            ? (item as { itemIdentifier?: unknown }).itemIdentifier
-            : null;
-        const uri = ref && typeof ref === "object" ? (ref as { uri?: unknown }).uri : undefined;
-        return typeof uri === "string" && collectionOf(uri) === "org.hypercerts.claim.activity"
-          ? [uri]
-          : [];
-      },
+    activityUris: itemUrisOf(project.record).filter(
+      (uri) => collectionOf(uri) === "org.hypercerts.claim.activity",
     ),
   }));
 }

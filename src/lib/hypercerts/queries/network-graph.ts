@@ -16,6 +16,7 @@ import type {
   GraphNode,
   NetworkGraphData,
 } from "@/lib/network/graph-model";
+import { itemUrisOf } from "@/lib/lists";
 import { readPages } from "@/lib/read-pages";
 import { isDid } from "@/lib/validate";
 import { readTrustedEvaluatorDidsFromPds, TRUSTED_EVALUATORS_URI } from "@/lib/views-service";
@@ -385,13 +386,7 @@ export async function getNetworkGraphData(): Promise<NetworkGraphData> {
     params: { uri: TRUSTED_EVALUATORS_URI as AtUri },
   });
   const rawDids = body
-    ? [
-        ...new Set(
-          (body.collection.record.items ?? [])
-            .flatMap((item) => item.itemIdentifier?.uri ?? [])
-            .map((uri) => uri.split("/")[2]),
-        ),
-      ]
+    ? [...new Set(itemUrisOf(body.collection.record).map((uri) => uri.split("/")[2]))]
     : await readTrustedEvaluatorDidsFromPds();
   const trustedDids = rawDids.filter(
     (did): did is Did => Boolean(did) && isDid(did) && l.isDidString(did),

@@ -620,16 +620,7 @@ export async function removeAndDeleteEndorsements(
         );
       }
 
-      const rawItems = Array.isArray(current.value.items) ? current.value.items : [];
-      const listedUris = new Set(
-        rawItems.flatMap((entry) => {
-          const item =
-            entry && typeof entry === "object"
-              ? (entry as { itemIdentifier?: { uri?: unknown } }).itemIdentifier
-              : undefined;
-          return typeof item?.uri === "string" ? [item.uri] : [];
-        }),
-      );
+      const listedUris = new Set(itemUrisOf(current.value));
       const uri = listUri(repoDid, rkey);
       const uris = [...new Set(items.map((item) => item.uri))];
       const context = await sdkContext(session);
