@@ -4,8 +4,7 @@ import { PRIVATE_NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS } from "@/lib/api-respon
 import { atUriDestination, parseAtUriPath } from "@/lib/at-uri-path";
 import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
 import { clientIp } from "@/lib/client-ip";
-import { didOfSegment, getList } from "@/lib/hypercerts/queries";
-import { checkHandle } from "@/lib/identity";
+import { didOfSegment, getActor, getList } from "@/lib/hypercerts/queries";
 import { logError } from "@/lib/log";
 
 const MAX_AT_URI_LOOKUPS_PER_MINUTE = 60;
@@ -53,7 +52,7 @@ export async function GET(request: NextRequest) {
 
   const resolveCanonicalHandle = async (did: string) => {
     try {
-      const handle = await checkHandle(did);
+      const handle = (await getActor(did))?.handle;
       if (handle) actorSlug = handle;
     } catch (err) {
       unstable_rethrow(err);

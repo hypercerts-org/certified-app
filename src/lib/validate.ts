@@ -1,28 +1,26 @@
 // Input validation for public query parameters. Route handlers
 // accept only bounded, well-formed values; nothing is passed upstream raw.
-import type { l } from "@atproto/lex";
+import { l } from "@atproto/lex";
 
+// Handles and record keys in the Lexicon string formats.
+export const isHandle = l.isHandleString;
+export const isRkey = l.isRecordKeyString;
+
+/**
+ * An account's DID: the Lexicon format, with method plc or web (the methods AT
+ * Protocol resolves). Every caller names an account it resolves, follows,
+ * writes to or stores, so the restriction lives here.
+ */
 export function isDid(value: string): value is l.DidString {
-  return /^did:(plc|web):[a-zA-Z0-9._:%-]{1,200}$/.test(value);
+  return l.isDidString(value) && /^did:(plc|web):/.test(value);
 }
 
+/** A record's AT-URI with a DID authority of any method: `at://<did>/<collection>/<rkey>`. */
 export function isAtUri(value: string): boolean {
-  return /^at:\/\/did:(plc|web):[a-zA-Z0-9._:%-]+\/[a-zA-Z0-9.]+\/[a-zA-Z0-9._:~-]{1,512}$/.test(
-    value,
-  );
-}
-
-export function isRkey(value: string): boolean {
-  return value !== "." && value !== ".." && /^[A-Za-z0-9._:~-]{1,512}$/.test(value);
-}
-
-/** Syntactically valid AT Protocol handle / DNS domain name (at least two labels). */
-export function isHandle(value: string): boolean {
-  return (
-    value.length > 0 &&
-    value.length <= 253 &&
-    /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/i.test(value)
-  );
+  const [did, collection, rkey, ...rest] = value.startsWith("at://")
+    ? value.slice(5).split("/")
+    : [];
+  return rest.length === 0 && l.isDidString(did) && l.isNsidString(collection) && isRkey(rkey);
 }
 
 /** A typed handle in the form handles are compared in: trimmed, without "@", lowercase. */

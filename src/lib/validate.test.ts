@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  isAtUri,
+  isDid,
+  isHandle,
   isOpaqueCursor,
   isPdsHandleLabel,
   isRkey,
@@ -26,6 +29,47 @@ describe("isRkey", () => {
     expect(isRkey("a_b:c~d-e.f")).toBe(true);
     for (const bad of ["", ".", "..", "a/b", "a b", "x".repeat(513)]) {
       expect(isRkey(bad)).toBe(false);
+    }
+  });
+});
+
+describe("isDid", () => {
+  it("accepts an account's DID: the Lexicon format with method plc or web", () => {
+    expect(isDid("did:plc:4e6f7ttsgwnupd7w3rhpkxvc")).toBe(true);
+    expect(isDid("did:web:example.com")).toBe(true);
+    for (const bad of ["", "did:key:z6Mk", "did:plc", "did:PLC:abc", "did:plc:abc:", "did:web:"]) {
+      expect(isDid(bad), bad).toBe(false);
+    }
+  });
+});
+
+describe("isAtUri", () => {
+  it("accepts a record's AT-URI with a DID authority of any method", () => {
+    expect(isAtUri("at://did:plc:aaaa/org.hypercerts.claim.activity/3k2b")).toBe(true);
+    expect(isAtUri("at://did:key:z6Mk/org.hypercerts.claim.activity/3k2b")).toBe(true);
+  });
+
+  it("rejects AT-URIs that name no record, a handle, or a collection that isn't an NSID", () => {
+    for (const bad of [
+      "at://did:plc:aaaa",
+      "at://did:plc:aaaa/org.hypercerts.claim.activity",
+      "at://alice.example.com/org.hypercerts.claim.activity/3k2b",
+      "at://did:plc:aaaa/app.like/3k2b",
+      "at://did:plc:aaaa/org.hypercerts.claim.activity/3k2b/extra",
+      "at://did:plc:aaaa/org.hypercerts.claim.activity/..",
+      "https://did:plc:aaaa/org.hypercerts.claim.activity/3k2b",
+    ]) {
+      expect(isAtUri(bad), bad).toBe(false);
+    }
+  });
+});
+
+describe("isHandle", () => {
+  it("accepts domain names with a top-level domain that starts with a letter", () => {
+    expect(isHandle("alice.certified.one")).toBe(true);
+    expect(isHandle("MaEarth.com")).toBe(true);
+    for (const bad of ["alice", "alice.123", "-a.com", "a..com", "a_b.com"]) {
+      expect(isHandle(bad), bad).toBe(false);
     }
   });
 });
@@ -72,7 +116,7 @@ describe("subjectsParam", () => {
   });
 
   it("caps a batch at 50 subjects, so one request can't fan out without bound", () => {
-    const many = Array.from({ length: 60 }, (_, i) => `at://did:plc:x/app.like/${i}`);
+    const many = Array.from({ length: 60 }, (_, i) => `at://did:plc:x/app.bsky.feed.like/${i}`);
     expect(subjectsParam(new URLSearchParams({ subjects: many.join(",") }))).toHaveLength(50);
   });
 });

@@ -5,9 +5,9 @@ import { PRIVATE_NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS } from "@/lib/api-respon
 const SAMPLE_DID = "did:plc:4e6f7ttsgwnupd7w3rhpkxvc";
 
 const mocks = vi.hoisted(() => ({
-  checkHandle: vi.fn(),
   countInWindow: vi.fn(async () => 1),
   didOfSegment: vi.fn(),
+  getActor: vi.fn(),
   getList: vi.fn(),
 }));
 
@@ -19,11 +19,9 @@ vi.mock("@/lib/auth/valkey", () => ({
   countInWindow: mocks.countInWindow,
   StoreUnavailableError: class StoreUnavailableError extends Error {},
 }));
-vi.mock("@/lib/identity", () => ({
-  checkHandle: mocks.checkHandle,
-}));
 vi.mock("@/lib/hypercerts/queries", () => ({
   didOfSegment: mocks.didOfSegment,
+  getActor: mocks.getActor,
   getList: mocks.getList,
 }));
 
@@ -38,7 +36,7 @@ function req(path: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.countInWindow.mockResolvedValue(1);
-  mocks.checkHandle.mockResolvedValue("forest.certified.one");
+  mocks.getActor.mockResolvedValue({ did: SAMPLE_DID, handle: "forest.certified.one" });
   mocks.didOfSegment.mockResolvedValue(SAMPLE_DID);
   mocks.getList.mockResolvedValue(null);
 });
@@ -53,7 +51,7 @@ describe("GET /api/at-uri", () => {
   });
 
   it("falls back to the DID with public cache headers when the account has no verified handle", async () => {
-    mocks.checkHandle.mockResolvedValueOnce(null);
+    mocks.getActor.mockResolvedValueOnce({ did: SAMPLE_DID, handle: null });
     const res = await GET(req(`/at:/${SAMPLE_DID}/org.hypercerts.claim.activity/3mm6gvnxpsn2o`));
     expect(res.status).toBe(307);
     expect(res.headers.get("location")).toBe(`/${SAMPLE_DID}/activity/3mm6gvnxpsn2o`);
@@ -61,7 +59,7 @@ describe("GET /api/at-uri", () => {
   });
 
   it("marks handle-lookup failures as private no-store so transient timeouts are never CDN-cached", async () => {
-    mocks.checkHandle.mockRejectedValueOnce(new Error("Handle check timed out"));
+    mocks.getActor.mockRejectedValueOnce(new Error("API unavailable"));
     const res = await GET(req(`/at://${SAMPLE_DID}/org.hypercerts.claim.activity/3mm6gvnxpsn2o`));
     expect(res.status).toBe(307);
     expect(res.headers.get("location")).toBe(`/${SAMPLE_DID}/activity/3mm6gvnxpsn2o`);
@@ -100,7 +98,7 @@ describe("GET /api/at-uri", () => {
     expect(activityRes.status).toBe(307);
     expect(activityRes.headers.get("location")).toBe("/maearth.com/activity/3mm6gvnxpsn2o");
     expect(mocks.didOfSegment).not.toHaveBeenCalled();
-    expect(mocks.checkHandle).not.toHaveBeenCalled();
+    expect(mocks.getActor).not.toHaveBeenCalled();
     expect(mocks.getList).not.toHaveBeenCalled();
 
     mocks.getList.mockResolvedValueOnce({
@@ -111,7 +109,7 @@ describe("GET /api/at-uri", () => {
     expect(listRes.headers.get("location")).toBe("/maearth.com/lists/3list1");
     expect(mocks.didOfSegment).toHaveBeenCalledWith("maearth.com");
     expect(mocks.getList).toHaveBeenCalledWith(SAMPLE_DID, "3list1");
-    expect(mocks.checkHandle).not.toHaveBeenCalled();
+    expect(mocks.getActor).not.toHaveBeenCalled();
 
     vi.clearAllMocks();
     mocks.didOfSegment.mockResolvedValueOnce(null);
@@ -169,6 +167,6 @@ describe("GET /api/at-uri", () => {
     const res = await GET(req(`/at://${SAMPLE_DID}/org.hypercerts.claim.activity/3mm6gvnxpsn2o`));
     expect(res.status).toBe(429);
     expect(res.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
-    expect(mocks.checkHandle).not.toHaveBeenCalled();
+    expect(mocks.getActor).not.toHaveBeenCalled();
   });
 });

@@ -134,7 +134,7 @@
     "src/lib/image-mime.ts": 1,
     "src/lib/network/graph-model.ts": 1,
     "src/lib/settings/account-actions.ts": 1,
-    "src/lib/validate.ts": 5
+    "src/lib/validate.ts": 4
   },
   "pageReads": {
     "src/lib/cgs.ts": 2,

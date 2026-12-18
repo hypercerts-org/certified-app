@@ -58,9 +58,8 @@ export class CgsAuthError extends Error {
 async function cgsAuth(session: OAuthSession, lxm: l.NsidString) {
   try {
     // upstream: sdk-cgs-client
-    // CGS verifies service-level methods (membership.list, register, import)
-    // against the bare service DID without a `#service_id` fragment, and
-    // accepts the bare service DID on all group-scoped methods too.
+    // CGS accepts the bare DID and `#certified_group_service`. The bare DID
+    // also works with PDSes whose lexicon still requires `aud` to be a DID.
     const { token } = await new Client(session).call(com.atproto.server.getServiceAuth, {
       aud: CGS_DID,
       lxm,
@@ -106,7 +105,7 @@ export type Membership = Pick<
   "groupDid" | "role"
 >;
 
-/** Admins and owners may edit an organization's profile in this app. */
+/** Admins and owners may edit an organization's profile (CGS enforces it too). */
 export const manages = ({ role }: Membership) => role === "admin" || role === "owner";
 
 /** More than anyone plausibly belongs to; a guard against a looping cursor. */
