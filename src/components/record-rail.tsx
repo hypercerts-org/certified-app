@@ -7,7 +7,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { FundingStat } from "@/components/funding";
 import { type Stat, StatRow } from "@/components/stat-row";
-import { type Count, getBadgeCount, hasRecordFunding } from "@/lib/hypercerts/queries";
+import { type Count, getRecordBadgeCount, hasRecordFunding } from "@/lib/hypercerts/queries";
 
 /** The badges figure, a record's or an account's: none when there are none. */
 export const badgeStats = (badges: Count, base: string): Stat[] =>
@@ -38,10 +38,7 @@ export async function RecordFigures({
   activities?: number;
 }) {
   await connection(); // per visit: not in the cached page
-  const [badges, funded] = await Promise.all([
-    getBadgeCount(uri, ["accepted", "unanswered"]),
-    hasRecordFunding(uri),
-  ]);
+  const [badges, funded] = await Promise.all([getRecordBadgeCount(uri), hasRecordFunding(uri)]);
   const stats: Stat[] = [];
   if (activities > 0) {
     stats.push({

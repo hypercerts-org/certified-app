@@ -32,6 +32,7 @@ export {
   getIssuedBadgeCount,
   getIssuedBadges,
   getIssuerBadgesForSubject,
+  getRecordBadgeCount,
   getRecordBadges,
   getRejectedBadgeCount,
   getRejectedBadges,

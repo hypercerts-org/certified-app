@@ -53,17 +53,16 @@ export type Badges = {
 
 type BadgeResponse = "accepted" | "unanswered" | "rejected";
 
-/** The badges on `subject` (an account's DID, or a record's URI) with this response. */
-async function cachedBadgeCards(subject: string, response: BadgeResponse) {
+async function cachedBadgeCards(did: string, response: BadgeResponse) {
   "use cache";
-  publicData(tags.badges(subject));
+  publicData(tags.badges(did));
   const withRejected = response === "rejected";
   const now = Date.now();
   const { items: cards, more } = await readPages(
     async (cursor) => {
       const out = await api.call(
         app.certified.badge.listBadgeAwards,
-        { subjects: [subject], responses: [response], limit: 100, cursor },
+        { subjects: [did], responses: [response], limit: 100, cursor },
         read(),
       );
       const items = out.badgeAwards.flatMap(
@@ -97,11 +96,11 @@ export async function getBadges(did: string): Promise<Badges> {
 }
 
 /**
- * How many badges `subject` (an account's DID, or a record's URI) has with
- * these responses, as its Badges list counts them: `capped` past BADGE_PAGES.
+ * How many badges `did` has with these responses, as its Badges tab lists
+ * them: `capped` past BADGE_PAGES.
  */
-export async function getBadgeCount(subject: string, responses: BadgeResponse[]): Promise<Count> {
-  const lists = await Promise.all(responses.map((response) => cachedBadgeCards(subject, response)));
+export async function getBadgeCount(did: string, responses: BadgeResponse[]): Promise<Count> {
+  const lists = await Promise.all(responses.map((response) => cachedBadgeCards(did, response)));
   return {
     value: lists.reduce((sum, { cards }) => sum + cards.length, 0),
     capped: lists.some(({ more }) => more),
@@ -158,16 +157,16 @@ export async function getRejectedBadges(did: string): Promise<BadgeCard[]> {
   return sortBadges(await withHandlesIn(cards, "issuer"));
 }
 
-async function recordBadgeCards(uri: string): Promise<BadgeCard[]> {
+async function recordBadgeCards(uri: string) {
   "use cache";
   publicData(tags.badges(uri));
 
-  const { badgeAwards } = await api.call(
+  const { badgeAwards, cursor } = await api.call(
     app.certified.badge.listBadgeAwards,
     { subjects: [uri], responses: ["accepted", "unanswered"], limit: 100 },
     read(),
   );
-  return badgeAwards.flatMap((award) => toBadgeCard(award) ?? []);
+  return { cards: badgeAwards.flatMap((award) => toBadgeCard(award) ?? []), more: !!cursor };
 }
 
 /** The badges awarded to record `uri` (a project, an activity), not rejected: in force first, then newest. */
@@ -175,7 +174,13 @@ export async function getRecordBadges(uri: string): Promise<BadgeCard[]> {
   "use cache";
   publicData(tags.badges(uri));
 
-  return sortBadges(await withHandlesIn(await recordBadgeCards(uri), "issuer"));
+  return sortBadges(await withHandlesIn((await recordBadgeCards(uri)).cards, "issuer"));
+}
+
+/** How many badges record `uri`'s Badges tab lists, in the same read: `capped` past it. */
+export async function getRecordBadgeCount(uri: string): Promise<Count> {
+  const { cards, more } = await recordBadgeCards(uri);
+  return { value: cards.length, capped: more };
 }
 
 /**

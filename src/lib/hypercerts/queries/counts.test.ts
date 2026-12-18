@@ -1,5 +1,12 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { getBadgeCount, getIssuedBadgeCount, getIssuedBadges, getYourBadgeCount } from "./badges";
+import {
+  getBadgeCount,
+  getIssuedBadgeCount,
+  getIssuedBadges,
+  getRecordBadgeCount,
+  getRecordBadges,
+  getYourBadgeCount,
+} from "./badges";
 import {
   getEndorsements,
   getFollowCounts,
@@ -114,6 +121,25 @@ it("counts badges past three pages as capped, leaving plain endorsements out", a
     value: 301,
     capped: true,
   });
+});
+
+it("counts a record's badges as its Badges tab lists them, in one read, with a plus past it", async () => {
+  const uri = `at://${did}/org.hypercerts.collection/project`;
+  const requests: URL[] = [];
+  vi.stubGlobal("fetch", async (url: URL) => {
+    requests.push(url);
+    expect(url.searchParams.getAll("subjects")).toEqual([uri]);
+    expect(url.searchParams.getAll("responses")).toEqual(["accepted", "unanswered"]);
+    expect(url.searchParams.get("limit")).toBe("100");
+    return Response.json({
+      badgeAwards: Array.from({ length: 100 }, (_, i) => award(i)),
+      cursor: "more",
+    });
+  });
+  const count = await getRecordBadgeCount(uri);
+  expect(count).toEqual({ value: 100, capped: true });
+  expect(await getRecordBadges(uri)).toHaveLength(count.value);
+  expect(requests).toHaveLength(2);
 });
 
 it("counts every badge an account defined beyond the first page, but its plain Endorsement", async () => {
