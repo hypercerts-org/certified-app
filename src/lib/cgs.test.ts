@@ -104,7 +104,9 @@ describe("CGS calls", () => {
       "/xrpc/com.atproto.server.getServiceAuth",
     ]);
     for (const url of minted) {
-      expect(url.searchParams.get("aud")).toBe("did:web:groups.certified.app");
+      expect(url.searchParams.get("aud")).toBe(
+        "did:web:groups.certified.app#certified_group_service",
+      );
       expect(url.searchParams.get("lxm")).toBe("app.certified.groups.membership.list");
     }
     expect(requests.map((r) => r.headers.get("authorization"))).toEqual([

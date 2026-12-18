@@ -2,7 +2,8 @@
 // with members, roles and an audit log. Calls go straight to the configured
 // CGS, as its integration guide recommends (not proxied through the user's
 // PDS). Each call carries a single-use service-auth token that the user's PDS
-// mints for exactly that method: `aud` is the CGS DID and `lxm` the method;
+// mints for exactly that method: `aud` is CGS's service entry
+// (`<CGS DID>#certified_group_service`) and `lxm` the method;
 // the organization is named by `repo` in the call itself.
 import "server-only";
 
@@ -58,11 +59,8 @@ export class CgsAuthError extends Error {
 async function cgsAuth(session: OAuthSession, lxm: l.NsidString) {
   try {
     // upstream: sdk-cgs-client
-    // CGS verifies service-level methods (membership.list, register, import)
-    // against the bare service DID without a `#service_id` fragment, and
-    // accepts the bare service DID on all group-scoped methods too.
     const { token } = await new Client(session).call(com.atproto.server.getServiceAuth, {
-      aud: CGS_DID,
+      aud: `${CGS_DID}#certified_group_service`,
       lxm,
     });
     return { authorization: `Bearer ${token}` };
@@ -106,7 +104,7 @@ export type Membership = Pick<
   "groupDid" | "role"
 >;
 
-/** Admins and owners may edit an organization's profile in this app. */
+/** Admins and owners may edit an organization's profile (CGS enforces it too). */
 export const manages = ({ role }: Membership) => role === "admin" || role === "owner";
 
 /** More than anyone plausibly belongs to; a guard against a looping cursor. */
