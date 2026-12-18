@@ -8,11 +8,12 @@
 // the SDK's deleteBadgeAward. Each action waits for the index to show the
 // change, then expires every cached page it affects.
 
-import type { l } from "@atproto/lex";
+import { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app } from "@hypercerts-org/lexicon";
 import { awardBadge, deleteBadgeAward } from "@hypercerts-org/sdk/badge";
 import { trackServerEvent } from "@/lib/analytics";
+import { atUri, did, parseInput, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import {
@@ -38,7 +39,7 @@ import {
 import { authorizeWrite } from "@/lib/hypercerts/write-access";
 import { SIGN_IN_DOESNT_ALLOW } from "@/lib/hypercerts/write-messages";
 import { logError } from "@/lib/log";
-import { isAtUri, isDid } from "@/lib/validate";
+import { isAtUri } from "@/lib/validate";
 
 type EndorseFailure = "signed-out" | "forbidden" | "invalid" | "unknown" | "unavailable";
 type Action = "endorse" | "unendorse";
@@ -54,6 +55,17 @@ export type EndorseResult =
 export type UnendorseResult = { ok: true; endorsement: null; indexed: boolean } | EndorseFailed;
 
 const AWARD_COLLECTION = app.certified.badge.award.$type;
+/** At most this many award URIs the browser knows of, for `unendorse`. */
+const KNOWN_URIS = l.array(text, { maxLength: 5 });
+const WRITER_INPUT = l.object({ repo: did, subject: did });
+const WORKSPACE_ENDORSE_INPUT = l.object({
+  repo: did,
+  input: l.object({ target: text, note: l.optional(text) }),
+});
+const REVOKE_INPUT = l.object({
+  repo: did,
+  input: l.object({ awardUri: atUri, subjectDid: did }),
+});
 
 /** What went wrong, for the toast. */
 const MESSAGES: Record<Action, Record<EndorseFailure, string>> = {
@@ -103,18 +115,17 @@ async function writer(
   subject: unknown,
   action: Action,
 ): Promise<Writer | EndorseFailed> {
-  if (typeof repo !== "string" || !isDid(repo) || typeof subject !== "string" || !isDid(subject)) {
-    return failure("invalid", action);
-  }
-  const access = await authorizeWrite(repo, "member");
+  const checked = parseInput(WRITER_INPUT, { repo, subject });
+  if (!checked) return failure("invalid", action);
+  const access = await authorizeWrite(checked.repo, "member");
   const asOrganization = access.asOrg;
   if (!access.ok) return failure(access.reason, action, { asOrganization });
-  if (repo === subject) return failure("invalid", action, { asOrganization });
+  if (checked.repo === checked.subject) return failure("invalid", action, { asOrganization });
   return {
     session: access.session,
     asOrganization,
-    actor: repo as l.DidString,
-    subject: subject as l.DidString,
+    actor: checked.repo,
+    subject: checked.subject,
   };
 }
 
@@ -218,10 +229,7 @@ export async function unendorse(input: {
     if ("ok" in w) return w;
     const { session, actor, subject: target } = w;
     const known = Array.isArray(input.uris) ? input.uris : [];
-    if (
-      known.length > 5 ||
-      known.some((uri) => typeof uri !== "string" || !awardRkey(uri, actor))
-    ) {
+    if (!parseInput(KNOWN_URIS, known) || known.some((uri) => !awardRkey(uri, actor))) {
       return failure("invalid", "unendorse", w);
     }
     const shown = await getIndexedEndorsements(actor, target).catch((err) => {
@@ -269,14 +277,8 @@ export async function endorseFromWorkspace(
   repo: string,
   input: { target: string; note?: string },
 ): Promise<EndorseResult> {
-  if (
-    typeof repo !== "string" ||
-    !isDid(repo) ||
-    typeof input?.target !== "string" ||
-    (input.note !== undefined && typeof input.note !== "string")
-  ) {
-    return failure("invalid", "endorse");
-  }
+  const checked = parseInput(WORKSPACE_ENDORSE_INPUT, { repo, input });
+  if (!checked) return failure("invalid", "endorse");
   const note = (input.note ?? "").trim();
   if (note.length > 500) {
     return { ok: false, reason: "invalid", message: "Note must be 500 characters or fewer." };
@@ -312,7 +314,7 @@ export async function endorseFromWorkspace(
 
     return await issueEndorsement(
       session,
-      repo as l.DidString,
+      checked.repo,
       target as l.DidString,
       note || undefined,
       (uri) => badgeAwardIndexed(uri),
@@ -327,15 +329,8 @@ export async function revokeEndorsement(
   repo: string,
   input: { awardUri: string; subjectDid: string },
 ): Promise<UnendorseResult> {
-  if (
-    typeof repo !== "string" ||
-    !isDid(repo) ||
-    typeof input?.awardUri !== "string" ||
-    typeof input?.subjectDid !== "string" ||
-    !isDid(input.subjectDid)
-  ) {
-    return failure("invalid", "unendorse");
-  }
+  const checked = parseInput(REVOKE_INPUT, { repo, input });
+  if (!checked) return failure("invalid", "unendorse");
   const rkey = awardRkey(input.awardUri, repo);
   if (!rkey) return failure("invalid", "unendorse");
 
@@ -345,7 +340,7 @@ export async function revokeEndorsement(
     asOrganization = access.asOrg;
     if (!access.ok) return failure(access.reason, "unendorse", { asOrganization });
     const { session } = access;
-    const repository = await readRepositoryFor(session, repo as l.DidString);
+    const repository = await readRepositoryFor(session, checked.repo);
     const definition = await awardedBadgeUri(repository, rkey);
     await deleteBadgeAward(
       await sdkContext(session),

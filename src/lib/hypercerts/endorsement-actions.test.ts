@@ -292,6 +292,32 @@ describe("workspace endorsement actions", () => {
     });
   });
 
+  it("refuses malformed arguments from the browser", async () => {
+    const award = `at://${USER}/app.certified.badge.award/a1`;
+    const refused = (message: string) => ({ ok: false, reason: "invalid", message });
+    const endorseRefused = refused("This account can't be endorsed.");
+    const revokeRefused = refused("This endorsement couldn't be revoked.");
+    expect(await endorseFromWorkspace(USER, { target: 1 as never })).toEqual(endorseRefused);
+    expect(await endorseFromWorkspace(USER, { target: "a", note: 1 as never })).toEqual(
+      endorseRefused,
+    );
+    expect(await endorseFromWorkspace(USER, null as never)).toEqual(endorseRefused);
+    expect(await revokeEndorsement(USER, { awardUri: award, subjectDid: "x" })).toEqual(
+      revokeRefused,
+    );
+    expect(await revokeEndorsement(USER, { awardUri: "x", subjectDid: SUBJECT })).toEqual(
+      revokeRefused,
+    );
+    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
+    expect(await unendorse({ repo: USER, subject: SUBJECT, uris: Array(6).fill(award) })).toEqual(
+      revokeRefused,
+    );
+    expect(await unendorse({ repo: USER, subject: SUBJECT, uris: [1 as never] })).toEqual(
+      revokeRefused,
+    );
+    expect(mocks.deleteBadgeAward).not.toHaveBeenCalled();
+  });
+
   it("revokes a specific given endorsement award via SDK deleteBadgeAward", async () => {
     const awardUri = `at://${USER}/app.certified.badge.award/awd9`;
     const res = await revokeEndorsement(USER, { awardUri, subjectDid: SUBJECT });
