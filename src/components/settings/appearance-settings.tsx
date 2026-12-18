@@ -1,5 +1,6 @@
 import { Skeleton } from "@hypercerts-org/ui-react";
 import { skeletonSlots } from "@/components/cards";
+import { CustomLookMaker } from "@/components/settings/custom-look-maker";
 import { LookPicker } from "@/components/settings/look-picker";
 import {
   SettingsGroup,
@@ -32,11 +33,17 @@ export function AppearanceSettingsContent() {
       >
         <LookPicker />
       </SettingsGroup>
+      <SettingsGroup
+        title="Create from a website"
+        description="Generate a custom style from any public website using your own AI API key."
+      >
+        <CustomLookMaker />
+      </SettingsGroup>
     </SettingsSection>
   );
 }
 
-/** Loading placeholder shaped like Color mode + the 6-card style gallery. */
+/** Loading placeholder shaped like Color mode + the style gallery. */
 export function AppearanceSettingsSkeleton() {
   return (
     <div className="settings-panel" aria-hidden>

@@ -1,0 +1,239 @@
+import { describe, expect, it } from "vitest";
+import { compositeOver, contrastRatio, parseColor, type Rgb } from "@/lib/look/oklch";
+import { resolveLookTokens } from "@/lib/look/resolve-tokens";
+import {
+  CUSTOM_TOKEN_ALLOWLIST,
+  isCustomLookId,
+  isSafeTokenValue,
+  normalizeLookSpec,
+} from "@/lib/look/spec";
+
+function mustColor(raw: string): Rgb {
+  const rgb = parseColor(raw);
+  if (!rgb) throw new Error(`Invalid color: ${raw}`);
+  return rgb;
+}
+
+describe("isCustomLookId", () => {
+  it("accepts only custom-<8 hex> ids", () => {
+    expect(isCustomLookId("custom-a1b2c3d4")).toBe(true);
+    expect(isCustomLookId("custom-00000000")).toBe(true);
+    expect(isCustomLookId("custom-A1B2C3D4")).toBe(false);
+    expect(isCustomLookId("custom-1234")).toBe(false);
+    expect(isCustomLookId("glass")).toBe(false);
+    expect(isCustomLookId('custom-a1b2c3d4" onclick="x')).toBe(false);
+  });
+});
+
+describe("normalizeLookSpec", () => {
+  it("sanitizes untrusted text, clamps radii, and strips unknown/proto keys", () => {
+    const raw = JSON.parse(`{
+      "__proto__": { "polluted": true },
+      "name": "<b>Acme\\u202e</b> https://evil.test/x  Style   With Extra Long Name Over Thirty Two Chars",
+      "summary": "Clean <script>alert(1)</script> look from https://acme.test",
+      "sourceHost": "ACME.ORG.",
+      "light": {
+        "tray": "#f0f4f8",
+        "page": "#ffffff",
+        "panel": "#ffffff",
+        "ink": "#111827",
+        "accent": "rgb(0, 102, 204)"
+      },
+      "fonts": {
+        "display": "newsreader",
+        "body": "evil-font-injection",
+        "mono": "jetbrains-mono",
+        "displayWeight": 900
+      },
+      "radius": {
+        "shell": 9999,
+        "card": 500,
+        "control": 9999
+      },
+      "elevation": "soft",
+      "ornament": "https://evil.test/x.svg"
+    }`);
+
+    const spec = normalizeLookSpec(raw);
+    expect(spec).not.toBeNull();
+    if (!spec) return;
+    expect(spec.name.length).toBeLessThanOrEqual(32);
+    expect(spec.name).not.toContain("<");
+    expect(spec.name).not.toContain("https://");
+    expect(spec.summary).not.toContain("<script>");
+    expect(spec.summary).not.toContain("https://");
+    expect(spec.sourceHost).toBe("acme.org");
+    expect(spec.light.accent).toBe("#0066cc");
+    expect(spec.fonts.display).toBe("newsreader");
+    expect(spec.fonts.body).toBe("instrument");
+    expect(spec.fonts.displayWeight).toBe(700);
+    // Strict radius clamps prevent popovers/maps from turning into clipped ovals.
+    expect(spec.radius).toEqual({ shell: 26, card: 18, control: 14 });
+    expect(spec.ornament).toBe("guilloche");
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+
+  it("returns null when no usable palette is provided", () => {
+    expect(normalizeLookSpec(null)).toBeNull();
+    expect(normalizeLookSpec({ name: "Empty" })).toBeNull();
+    expect(normalizeLookSpec({ light: { tray: "not-a-color" } })).toBeNull();
+  });
+});
+
+describe("resolveLookTokens", () => {
+  const adversarialPalettes = [
+    {
+      label: "neon yellow on white",
+      light: {
+        tray: "#ffffff",
+        page: "#ffffff",
+        panel: "#ffffff",
+        ink: "#eeeeee",
+        accent: "#ffff00",
+      },
+    },
+    {
+      label: "dark-only site fed into light seed",
+      light: {
+        tray: "#050505",
+        page: "#0a0a0a",
+        panel: "#111111",
+        ink: "#222222",
+        accent: "#00ff88",
+      },
+    },
+    {
+      label: "low-contrast pastel",
+      light: {
+        tray: "#f9e6f0",
+        page: "#fff0f6",
+        panel: "#fff5f9",
+        ink: "#d6a3be",
+        accent: "#f4b6d2",
+      },
+    },
+    {
+      label: "light palette accidentally duplicated into dark",
+      light: {
+        tray: "#eef2ff",
+        page: "#f8fafc",
+        panel: "#ffffff",
+        ink: "#0f172a",
+        accent: "#4f46e5",
+      },
+      dark: {
+        tray: "#f8fafc",
+        page: "#ffffff",
+        panel: "#ffffff",
+        ink: "#111111",
+        accent: "#4f46e5",
+      },
+    },
+    {
+      label: "sharp brutalist crimson",
+      light: {
+        tray: "#e8e4dc",
+        page: "#f5f2eb",
+        panel: "#ffffff",
+        ink: "#141414",
+        accent: "#d63b2a",
+      },
+      dark: {
+        tray: "#0f0e0d",
+        page: "#161513",
+        panel: "#1e1d1a",
+        ink: "#f2efe9",
+        accent: "#ff6b57",
+      },
+      radius: { shell: 0, card: 0, control: 0 },
+      elevation: "flat" as const,
+    },
+  ];
+
+  it("guarantees WCAG AA contrast and safe CSSOM values across adversarial palettes in both modes", () => {
+    for (const sample of adversarialPalettes) {
+      const spec = normalizeLookSpec({
+        name: sample.label,
+        light: sample.light,
+        dark: sample.dark,
+        radius: sample.radius ?? { shell: 20, card: 14, control: 10 },
+        elevation: sample.elevation ?? "crisp",
+      });
+      expect(spec, sample.label).not.toBeNull();
+      if (!spec) continue;
+      const resolved = resolveLookTokens(spec);
+
+      for (const mode of ["light", "dark"] as const) {
+        const tokens = resolved[mode];
+
+        for (const key of CUSTOM_TOKEN_ALLOWLIST) {
+          expect(
+            isSafeTokenValue(key, tokens[key]),
+            `${sample.label} ${mode} ${key}=${tokens[key]}`,
+          ).toBe(true);
+        }
+
+        const tray = mustColor(tokens["--hc-surface-tray"]);
+        const page = mustColor(tokens["--hc-surface-page"]);
+        const panel = mustColor(tokens["--hc-surface-panel"]);
+        const subtle = mustColor(tokens["--hc-fill-subtle"]);
+        const surfaces = [tray, page, panel, subtle];
+
+        const textTokens = [
+          "--hc-text-ink",
+          "--hc-text-body",
+          "--hc-text-muted",
+          "--hc-text-accent",
+        ] as const;
+        for (const textKey of textTokens) {
+          const fg = mustColor(tokens[textKey]);
+          for (const bg of surfaces) {
+            expect(
+              contrastRatio(fg, bg),
+              `${sample.label} ${mode} ${textKey}`,
+            ).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+
+        const onFill = mustColor(tokens["--hc-text-on-fill"]);
+        const fillSolid = mustColor(tokens["--hc-fill-solid"]);
+        const fillHover = mustColor(tokens["--hc-fill-solid-hover"]);
+        expect(contrastRatio(onFill, fillSolid)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(onFill, fillHover)).toBeGreaterThanOrEqual(4.5);
+
+        const focusRing = mustColor(tokens["--hc-focus-ring"]);
+        for (const bg of [tray, page, panel]) {
+          expect(contrastRatio(focusRing, bg)).toBeGreaterThanOrEqual(3.0);
+        }
+
+        const navBgMatch = /^rgb\((\d+) (\d+) (\d+) \/ ([0-9.]+)\)$/.exec(
+          tokens["--look-nav-active-bg"],
+        );
+        expect(navBgMatch).not.toBeNull();
+        if (navBgMatch) {
+          const navPill = compositeOver(
+            { r: Number(navBgMatch[1]), g: Number(navBgMatch[2]), b: Number(navBgMatch[3]) },
+            Number(navBgMatch[4]),
+            tray,
+          );
+          const navFg = mustColor(tokens["--look-nav-active-fg"]);
+          expect(contrastRatio(navFg, navPill)).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+});
+
+describe("isSafeTokenValue", () => {
+  it("blocks CSS injection payloads, arbitrary url(), and disallowed fonts", () => {
+    expect(
+      isSafeTokenValue("--hc-surface-page", "#ffffff; background: url(https://evil.test)"),
+    ).toBe(false);
+    expect(isSafeTokenValue("--look-ornament-mask", 'url("https://evil.test/x.svg")')).toBe(false);
+    expect(isSafeTokenValue("--look-ornament-mask", 'url("/assets/ornaments/lens.svg")')).toBe(
+      true,
+    );
+    expect(isSafeTokenValue("--hc-font-body", '"Comic Sans MS", sans-serif')).toBe(false);
+    expect(isSafeTokenValue("--hc-radius-control", "99999px")).toBe(false);
+  });
+});

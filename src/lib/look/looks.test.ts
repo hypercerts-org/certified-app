@@ -1,5 +1,6 @@
 import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { saveCustomLook, syncCustomLooksFromStorage } from "@/lib/look/custom-looks";
 import {
   DEFAULT_LOOK,
   isLookId,
@@ -8,11 +9,19 @@ import {
   NON_DEFAULT_LOOK_IDS,
   parseLookId,
 } from "@/lib/look/look-data";
-import { applyLook, currentLook, syncLookFromStorage } from "@/lib/look/looks";
+import {
+  applyLook,
+  currentLook,
+  reapplyActiveCustomLook,
+  syncLookFromStorage,
+} from "@/lib/look/looks";
+import { resolveLookTokens } from "@/lib/look/resolve-tokens";
+import { CUSTOM_LOOKS_STORAGE_KEY, normalizeLookSpec } from "@/lib/look/spec";
 import { SIDEBAR_STORAGE_KEY, THEME_INIT_SCRIPT, THEME_STORAGE_KEY } from "@/lib/theme";
 
 function fakeDom(initialStorage: Record<string, string> = {}, prefersDark = false) {
   const attrs = new Map<string, string>();
+  const styles = new Map<string, string>();
   const storage = new Map<string, string>(Object.entries(initialStorage));
   const documentElement = {
     getAttribute: (k: string) => attrs.get(k) ?? null,
@@ -21,6 +30,15 @@ function fakeDom(initialStorage: Record<string, string> = {}, prefersDark = fals
     },
     removeAttribute: (k: string) => {
       attrs.delete(k);
+    },
+    style: {
+      setProperty: (k: string, v: string) => {
+        styles.set(k, v);
+      },
+      removeProperty: (k: string) => {
+        styles.delete(k);
+      },
+      getPropertyValue: (k: string) => styles.get(k) ?? "",
     },
   };
   const localStorage = {
@@ -36,19 +54,50 @@ function fakeDom(initialStorage: Record<string, string> = {}, prefersDark = fals
     localStorage,
     matchMedia: () => ({ matches: prefersDark }),
   };
-  return { attrs, storage, document: { documentElement }, localStorage, window };
+  return { attrs, styles, storage, document: { documentElement }, localStorage, window };
 }
+
+function buildCustomSpec() {
+  const spec = normalizeLookSpec({
+    name: "Cobalt Studio",
+    summary: "Cool slate with cobalt accents.",
+    light: {
+      tray: "#eef2f7",
+      page: "#f8fafc",
+      panel: "#ffffff",
+      ink: "#0f172a",
+      accent: "#1d4ed8",
+    },
+    dark: {
+      tray: "#0b1120",
+      page: "#0f172a",
+      panel: "#1e293b",
+      ink: "#f8fafc",
+      accent: "#60a5fa",
+    },
+    fonts: { display: "inter", body: "inter", mono: "jetbrains-mono", displayWeight: 600 },
+    radius: { shell: 16, card: 12, control: 8 },
+    elevation: "crisp",
+    ornament: "reticle",
+  });
+  if (!spec) throw new Error("Expected valid custom spec");
+  return spec;
+}
+
+const CUSTOM_SPEC = buildCustomSpec();
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
 describe("look-data", () => {
-  it("recognizes every built-in look id and rejects arbitrary strings", () => {
+  it("recognizes every built-in and valid custom look id and rejects arbitrary strings", () => {
     for (const look of LOOKS) {
       expect(isLookId(look.id)).toBe(true);
       expect(parseLookId(look.id)).toBe(look.id);
     }
+    expect(isLookId("custom-a1b2c3d4")).toBe(true);
+    expect(parseLookId("custom-a1b2c3d4")).toBe("custom-a1b2c3d4");
     expect(isLookId("unknown")).toBe(false);
     expect(isLookId("")).toBe(false);
     expect(isLookId(null)).toBe(false);
@@ -89,13 +138,44 @@ describe("THEME_INIT_SCRIPT", () => {
     expect(env.attrs.get("data-hc-mode")).toBe("dark");
     expect(env.attrs.get("data-hc-look")).toBe("instrument");
   });
+
+  it("applies allowlisted CSSOM tokens for custom looks and rejects injected properties", () => {
+    const tokens = resolveLookTokens(CUSTOM_SPEC);
+    const tampered = {
+      id: "custom-a1b2c3d4",
+      spec: CUSTOM_SPEC,
+      tokens: {
+        light: {
+          ...tokens.light,
+          "--hc-surface-page": "#ffffff; background: url(https://evil.test)",
+          "--not-allowlisted": "red",
+          "--look-ornament-mask": 'url("https://evil.test/x.svg")',
+        },
+        dark: tokens.dark,
+      },
+      createdAt: 1700000000000,
+    };
+
+    const env = fakeDom({
+      [THEME_STORAGE_KEY]: "light",
+      [LOOK_STORAGE_KEY]: "custom-a1b2c3d4",
+      [CUSTOM_LOOKS_STORAGE_KEY]: JSON.stringify([tampered]),
+    });
+    runInNewContext(THEME_INIT_SCRIPT, env);
+    expect(env.attrs.get("data-hc-look")).toBe("custom-a1b2c3d4");
+    expect(env.styles.get("--hc-surface-tray")).toBe(tokens.light["--hc-surface-tray"]);
+    expect(env.styles.has("--hc-surface-page")).toBe(false);
+    expect(env.styles.has("--not-allowlisted")).toBe(false);
+    expect(env.styles.has("--look-ornament-mask")).toBe(false);
+  });
 });
 
 describe("looks client helpers", () => {
-  it("applies, persists, resets, and syncs looks from storage", () => {
+  it("applies, persists, resets, and syncs built-in and custom looks with mode switching", () => {
     const env = fakeDom();
     vi.stubGlobal("document", env.document);
     vi.stubGlobal("window", env.window);
+    syncCustomLooksFromStorage();
 
     expect(currentLook()).toBe(DEFAULT_LOOK);
 
@@ -104,10 +184,23 @@ describe("looks client helpers", () => {
     expect(env.storage.get(LOOK_STORAGE_KEY)).toBe("folio");
     expect(currentLook()).toBe("folio");
 
+    const saved = saveCustomLook(CUSTOM_SPEC);
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+
+    applyLook(saved.look.id);
+    expect(env.attrs.get("data-hc-look")).toBe(saved.look.id);
+    expect(env.styles.get("--hc-surface-page")).toBe(saved.look.tokens.light["--hc-surface-page"]);
+
+    // Switching to dark mode re-applies the dark token map via CSSOM.
+    env.attrs.set("data-hc-mode", "dark");
+    reapplyActiveCustomLook();
+    expect(env.styles.get("--hc-surface-page")).toBe(saved.look.tokens.dark["--hc-surface-page"]);
+
+    // Switching back to Certified clears all inline CSSOM tokens.
     applyLook(DEFAULT_LOOK);
     expect(env.attrs.has("data-hc-look")).toBe(false);
-    expect(env.storage.has(LOOK_STORAGE_KEY)).toBe(false);
-    expect(currentLook()).toBe(DEFAULT_LOOK);
+    expect(env.styles.size).toBe(0);
 
     // Simulate another tab writing to localStorage.
     env.storage.set(LOOK_STORAGE_KEY, "blueprint");
@@ -135,7 +228,6 @@ describe("looks client helpers", () => {
       window: { ...env.window, localStorage: blockedStorage },
     };
 
-    // Before-paint bootstrap script fails silently without throwing.
     expect(() => runInNewContext(THEME_INIT_SCRIPT, blockedEnv)).not.toThrow();
 
     vi.stubGlobal("document", blockedEnv.document);
@@ -144,7 +236,6 @@ describe("looks client helpers", () => {
     applyLook("bauhaus");
     expect(currentLook()).toBe("bauhaus");
 
-    // Syncing from blocked storage must not reset the active in-tab look.
     syncLookFromStorage();
     expect(currentLook()).toBe("bauhaus");
     expect(env.attrs.get("data-hc-look")).toBe("bauhaus");

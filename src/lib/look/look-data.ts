@@ -56,16 +56,23 @@ export const LOOKS = [
   },
 ] as const;
 
-export type LookId = (typeof LOOKS)[number]["id"];
+import { type CustomLookId, isCustomLookId } from "./spec";
 
-export const DEFAULT_LOOK: LookId = "certified";
+export type BuiltInLookId = (typeof LOOKS)[number]["id"];
+export type LookId = BuiltInLookId | CustomLookId;
+
+export const DEFAULT_LOOK: BuiltInLookId = "certified";
 
 export const LOOK_STORAGE_KEY = "certified-look";
 
 const LOOK_IDS: readonly string[] = LOOKS.map((look) => look.id);
 
-export function isLookId(value: unknown): value is LookId {
+function isBuiltInLookId(value: unknown): value is BuiltInLookId {
   return typeof value === "string" && LOOK_IDS.includes(value);
+}
+
+export function isLookId(value: unknown): value is LookId {
+  return isBuiltInLookId(value) || isCustomLookId(value);
 }
 
 export function parseLookId(raw: string | null): LookId {

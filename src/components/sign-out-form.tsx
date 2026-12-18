@@ -4,6 +4,7 @@ import { Button, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { signOut } from "@/lib/auth/actions";
+import { clearSessionAiConfig } from "@/lib/look/custom-looks";
 import { signInHref } from "@/lib/validate";
 
 /**
@@ -22,7 +23,13 @@ export function SignOutForm({
 }) {
   const queryClient = useQueryClient();
   return (
-    <form action={signOut} onSubmit={() => queryClient.clear()}>
+    <form
+      action={signOut}
+      onSubmit={() => {
+        queryClient.clear();
+        clearSessionAiConfig();
+      }}
+    >
       {next && <input type="hidden" name="next" value={next} />}
       {buttonClassName ? (
         <button type="submit" className={buttonClassName}>
