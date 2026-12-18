@@ -3305,7 +3305,7 @@ a.post-amount:hover {
 
 .sidebar-toggle-btn:hover {
   border-color: var(--hc-line-strong);
-  background: var(--fill-hover);
+  background: linear-gradient(var(--fill-hover), var(--fill-hover)) var(--hc-surface-page);
   color: var(--hc-text-ink);
 }
 
@@ -3621,7 +3621,22 @@ button.sidebar-item:hover {
   }
 
   /* When collapsed, flip the book-tab notch to the right side of the seam,
-     welded into the grey sidebar tray so it clears the Help icon cleanly. */
+     welded into the grey sidebar tray so it clears the Help icon cleanly.
+     Sit below .app-sidebar (z-index: 20) at rest so the Help tooltip and menu
+     paint above the notch, rising again when the toggle shows its own tooltip
+     (unless a sidebar menu is currently open). */
+  html[data-sidebar-collapsed="true"] .sidebar-toggle-rail {
+    z-index: 15;
+  }
+
+  html[data-sidebar-collapsed="true"] .sidebar-toggle-rail:is(:hover, :focus-within) {
+    z-index: 25;
+  }
+
+  .app-shell:has(.app-sidebar [aria-expanded="true"]) .sidebar-toggle-rail {
+    z-index: 15;
+  }
+
   html[data-sidebar-collapsed="true"] .sidebar-toggle-tip {
     margin-inline-start: 0;
   }
@@ -3629,13 +3644,13 @@ button.sidebar-item:hover {
   html[data-sidebar-collapsed="true"] .sidebar-toggle-btn {
     border: var(--divider);
     border-inline-start: 0;
-    border-radius: 0 var(--hc-radius-control) var(--hc-radius-control) 0;
+    border-radius: 0 var(--hc-radius-tag) var(--hc-radius-tag) 0;
     background: var(--hc-surface-tray);
   }
 
   html[data-sidebar-collapsed="true"] .sidebar-toggle-btn:hover {
     border-color: var(--hc-line-strong);
-    background: var(--fill-hover);
+    background: linear-gradient(var(--fill-hover), var(--fill-hover)) var(--hc-surface-tray);
     color: var(--hc-text-ink);
   }
 
