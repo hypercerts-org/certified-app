@@ -1035,6 +1035,8 @@ button.menu-row:disabled:not([aria-current]) {
   border-radius: var(--hc-radius-card);
   font-family: var(--hc-font-body);
   font-feature-settings: var(--look-font-features, normal);
+  pointer-events: none;
+  user-select: none;
 }
 
 .look-preview-sheet {
@@ -1044,6 +1046,7 @@ button.menu-row:disabled:not([aria-current]) {
 
 .look-preview-card {
   position: relative;
+  isolation: isolate;
   overflow: hidden;
   gap: var(--space-2);
   background: var(--look-dossier-bg);
