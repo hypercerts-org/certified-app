@@ -65,14 +65,7 @@ export function OverviewDossier({ stamp, children }: { stamp?: string; children:
   return (
     <div className="overview-dossier">
       <div className="overview-dossier-art" aria-hidden="true">
-        {/* biome-ignore lint/performance/noImgElement: static decorative SVG */}
-        <img
-          src="/assets/guilloche_01.svg"
-          alt=""
-          decoding="async"
-          fetchPriority="low"
-          className="guilloche-plate-img"
-        />
+        <span className="guilloche-plate-img" />
       </div>
       {stamp && (
         <Eyebrow as="p" className="overview-dossier-stamp">

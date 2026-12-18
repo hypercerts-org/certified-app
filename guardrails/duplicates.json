@@ -10,7 +10,7 @@
   "src/app/(site)/[actor]/workspace/projects/edit-activity/[rkey]/page.tsx ⇄ src/app/(site)/[actor]/workspace/projects/edit-project/[rkey]/page.tsx": 1,
   "src/app/(site)/dsa/page.tsx ⇄ src/app/(site)/privacy/page.tsx": 1,
   "src/app/(site)/settings/groups/page.tsx ⇄ src/app/(site)/settings/profile/page.tsx": 1,
-  "src/app/globals.css": 29,
+  "src/app/globals.css": 27,
   "src/app/landing.css": 3,
   "src/app/network.css": 4,
   "src/components/activity-form.tsx ⇄ src/components/project-form.tsx": 1,

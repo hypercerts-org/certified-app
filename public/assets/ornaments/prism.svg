@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none" stroke="#000" stroke-linejoin="round">
+  <polygon points="120,22 218,120 120,218 22,120" stroke-width="1.5"/>
+  <polygon points="120,48 192,120 120,192 48,120" stroke-width="1.25"/>
+  <polygon points="120,74 166,120 120,166 74,120" stroke-width="1.25"/>
+  <polygon points="120,100 140,120 120,140 100,120" stroke-width="1.5"/>
+  <line x1="22" y1="120" x2="218" y2="120" stroke-width="1"/>
+  <line x1="120" y1="22" x2="120" y2="218" stroke-width="1"/>
+  <line x1="71" y1="71" x2="169" y2="169" stroke-width="0.9"/>
+  <line x1="169" y1="71" x2="71" y2="169" stroke-width="0.9"/>
+</svg>
