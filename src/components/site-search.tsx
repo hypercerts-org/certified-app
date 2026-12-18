@@ -19,7 +19,7 @@ import {
 } from "@hypercerts-org/ui-react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { avatarOf } from "@/components/actor";
 import { ArrowRight, Folder, Search } from "@/components/icons";
 import { exploreHref } from "@/lib/explore-state";
@@ -40,6 +40,26 @@ const GROUP_LABEL: Record<SearchRow["kind"], string | null> = {
 };
 
 type Item = SearchRow | { id: "explore"; kind: "explore"; href: string; title: string };
+
+/** Runs `onPress` on Ctrl K / ⌘K while `target` is on screen. */
+function useSearchShortcut(
+  target: RefObject<HTMLElement | null>,
+  onPress: () => void,
+  enabled = true,
+) {
+  const press = useEffectEvent(onPress);
+  useEffect(() => {
+    if (!enabled) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return;
+      if (!target.current || target.current.offsetParent === null) return;
+      event.preventDefault();
+      press();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [target, enabled]);
+}
 
 /** A row's picture: an account's avatar, a record's image, or its kind's icon. */
 function RowPicture({ item }: { item: Item }) {
@@ -97,18 +117,16 @@ function SearchBox({
     const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
     const platform = nav.userAgentData?.platform || nav.platform || nav.userAgent;
     setShortcut(/mac|iphone|ipad|ipod/i.test(platform) ? "⌘K" : "Ctrl K");
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        // Only handle when the sidebar search input is actually visible (>= 64rem).
-        if (!input.current || input.current.offsetParent === null) return;
-        event.preventDefault();
-        input.current.focus();
-        input.current.select();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
   }, [withShortcut, inline, autoFocus]);
+  // Only while the sidebar's search input is visible (>= 64rem).
+  useSearchShortcut(
+    input,
+    () => {
+      input.current?.focus();
+      input.current?.select();
+    },
+    withShortcut,
+  );
 
   const results = useQuery(sidebarSearchQuery(query, searching));
 
@@ -219,18 +237,8 @@ export function SidebarSearch() {
   const railRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        if (document.documentElement.getAttribute("data-sidebar-collapsed") !== "true") return;
-        if (!buttonRef.current || buttonRef.current.offsetParent === null) return;
-        event.preventDefault();
-        setPopoverOpen(true);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  // The rail's button is only shown while the sidebar is collapsed.
+  useSearchShortcut(buttonRef, () => setPopoverOpen(true));
 
   useEffect(() => {
     if (!popoverOpen) return;
@@ -287,18 +295,8 @@ export function MobileSearchButton() {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        // Only handle when the header button is visible (< 64rem, sidebar hidden).
-        if (!triggerRef.current || triggerRef.current.offsetParent === null) return;
-        event.preventDefault();
-        setOpen(true);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  // Only while the header button is visible (< 64rem, sidebar hidden).
+  useSearchShortcut(triggerRef, () => setOpen(true));
 
   return (
     <>
