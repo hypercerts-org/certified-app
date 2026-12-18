@@ -6,6 +6,7 @@
 // (components/activity-form); they are checked again here, as the arguments come
 // from the browser.
 
+import { l } from "@atproto/lex";
 import { org } from "@hypercerts-org/lexicon";
 import {
   type ContributorInput,
@@ -23,7 +24,15 @@ import {
 import { trackServerEvent } from "@/lib/analytics";
 import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
 import { fieldProblems, titleProblem } from "@/lib/form-rules";
-import { isText } from "@/lib/hypercerts/action-input";
+import {
+  cid,
+  did,
+  image as imageInput,
+  location,
+  parseInput,
+  rkey as recordKey,
+  text,
+} from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
@@ -34,12 +43,12 @@ import { editFailureReason, editTo, isNotFound, sdkContext, writeTo } from "@/li
 import { authorizeWrite } from "@/lib/hypercerts/write-access";
 import { recordMessages } from "@/lib/hypercerts/write-messages";
 import { getDid } from "@/lib/identity";
-import { type ImageChoice, imageProblem, isImageChoice, isKept } from "@/lib/image-choice";
+import { type ImageChoice, imageProblem, isKept } from "@/lib/image-choice";
 import { sniffImage } from "@/lib/image-mime";
 import { type LocationChoice, locationProblem, locationRef } from "@/lib/location-choice";
 import { logError } from "@/lib/log";
 import { activityHref, workspaceHref } from "@/lib/routes";
-import { isAtUri, isDid, isRkey } from "@/lib/validate";
+import { isAtUri, isDid } from "@/lib/validate";
 
 // upstream: sdk-list-field-edits
 /** Cap preserved external record references re-resolved by the SDK on edit. */
@@ -147,21 +156,28 @@ function activityProblems(
   return fields;
 }
 
-function isActivityDraft(draft: unknown): draft is ActivityDraft {
-  const d = draft as ActivityDraft | null;
-  return (
-    !!d &&
-    [d.title, d.shortDescription, d.description, d.startDate, d.endDate, d.workScope].every(
-      isText,
-    ) &&
-    Array.isArray(d.contributors) &&
-    d.contributors.length <= 100 &&
-    d.contributors.every((c) => c && isText(c.identity) && isText(c.role) && isText(c.share)) &&
-    isImageChoice(d.image) &&
-    (d.location === null || typeof d.location === "object") &&
-    [d.startDate, d.endDate].every((date) => date === "" || /^\d{4}-\d{2}-\d{2}$/.test(date))
-  );
-}
+/** A day as YYYY-MM-DD, or empty. */
+const day = l.regexp(/^(\d{4}-\d{2}-\d{2})?$/);
+
+const DRAFT = l.object({
+  title: text,
+  shortDescription: text,
+  description: text,
+  startDate: day,
+  endDate: day,
+  workScope: text,
+  contributors: l.array(l.object({ identity: text, role: text, share: text }), { maxLength: 100 }),
+  image: imageInput,
+  location,
+});
+const UPDATE_INPUT = l.object({
+  repo: did,
+  rkey: recordKey,
+  expectedCid: cid,
+  draft: DRAFT,
+  kept: l.object({ description: l.boolean(), workScope: l.boolean() }),
+});
+const DELETE_INPUT = l.object({ repo: did, rkey: recordKey });
 
 /** A contributor's identity as stored: an account's DID (resolved from a handle), or a name. */
 async function contributorIdentity(text: string): Promise<string | null> {
@@ -190,20 +206,8 @@ export async function updateActivity(
   draft: ActivityDraft,
   kept: { description: boolean; workScope: boolean },
 ): Promise<SaveActivityResult> {
-  if (
-    !isText(repo) ||
-    !isDid(repo) ||
-    !isText(rkey) ||
-    !isRkey(rkey) ||
-    !isText(expectedCid) ||
-    !expectedCid ||
-    !isActivityDraft(draft) ||
-    !kept ||
-    typeof kept.description !== "boolean" ||
-    typeof kept.workScope !== "boolean"
-  ) {
-    return { ok: false, message: EDIT_MESSAGES.invalid };
-  }
+  const checked = parseInput(UPDATE_INPUT, { repo, rkey, expectedCid, draft, kept });
+  if (!checked) return { ok: false, message: EDIT_MESSAGES.invalid };
   const fields = activityProblems(repo, draft, kept);
   if (Object.keys(fields).length > 0) {
     return { ok: false, message: EDIT_MESSAGES.invalid, fields };
@@ -217,7 +221,7 @@ export async function updateActivity(
     if (!(await allowActivitySave(session.did))) {
       return { ok: false, message: "You're saving too quickly. Wait a moment and try again." };
     }
-    const repository = await readRepositoryFor(session, repo);
+    const repository = await readRepositoryFor(session, checked.repo);
 
     const rows = await contributorRows(draft);
     if (!rows.ok) return { ok: false, message: EDIT_MESSAGES.invalid, fields: rows.fields };
@@ -366,7 +370,7 @@ export async function updateActivity(
 
 /** Deletes an activity (`org.hypercerts.claim.activity`) from account `repo`. */
 export async function deleteActivity(repo: string, rkey: string): Promise<DeleteActivityResult> {
-  if (!isText(repo) || !isDid(repo) || !isText(rkey) || !isRkey(rkey)) {
+  if (!parseInput(DELETE_INPUT, { repo, rkey })) {
     return { ok: false, message: DELETE_MESSAGES.invalid };
   }
 
