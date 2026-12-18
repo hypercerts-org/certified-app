@@ -6,6 +6,7 @@ const mocks = {
   getHandle: vi.fn<(did: string) => Promise<string | null>>(),
   getList: vi.fn(),
   getActorCards: vi.fn(),
+  actorCards: vi.fn(),
   resolveRecordTitles: vi.fn(),
   resolvePublicRecord: vi.fn(),
   logError: vi.fn(),
@@ -16,6 +17,7 @@ vi.mock("@/lib/identity", () => ({ getHandle: (did: string) => mocks.getHandle(d
 vi.mock("@/lib/hypercerts/queries", () => ({
   getList: (...args: unknown[]) => mocks.getList(...args),
   getActorCards: (...args: unknown[]) => mocks.getActorCards(...args),
+  actorCards: (...args: unknown[]) => mocks.actorCards(...args),
   resolveRecordTitles: (...args: unknown[]) => mocks.resolveRecordTitles(...args),
 }));
 vi.mock("@/lib/hypercerts/repo-reads", () => ({
@@ -43,6 +45,7 @@ beforeEach(() => {
     did === AUTHOR ? "author.certified.one" : null,
   );
   mocks.resolveRecordTitles.mockResolvedValue(new Map());
+  mocks.actorCards.mockResolvedValue(new Map());
 });
 
 afterEach(() => {
@@ -176,6 +179,104 @@ describe("getNetworkFeed", () => {
       kind: "unknown",
       rawKind: "future.event",
     });
+  });
+
+  it("marks organizations as such, with the API's name and avatar, and keeps the view's own summary for accounts the API doesn't know", async () => {
+    mocks.actorCards.mockResolvedValueOnce(
+      new Map([
+        [
+          SUBJECT,
+          {
+            did: SUBJECT,
+            handle: null,
+            displayName: "River Stewards Collective",
+            description: null,
+            avatarUrl: "https://cdn.example/river.jpg",
+            isOrganization: true,
+          },
+        ],
+      ]),
+    );
+    mocks.getHandle.mockImplementation(async (did) =>
+      did === SUBJECT ? "river.certified.one" : null,
+    );
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        feed: [
+          {
+            subject: `at://${AUTHOR}/app.certified.badge.award/aw1`,
+            view: {
+              $type: "org.hypercerts.feed.defs#hypercertsFeedView",
+              kind: "endorsement.award",
+              actor: { did: AUTHOR, displayName: "Forest Org" },
+              content: {
+                subject: { did: SUBJECT, displayName: "River Steward" },
+                createdAt: "2026-07-03T10:00:00.000Z",
+              },
+            },
+          },
+        ],
+      }),
+    );
+
+    const page = await getNetworkFeed({ viewerDid: VIEWER });
+    expect(mocks.actorCards).toHaveBeenCalledWith([AUTHOR, SUBJECT], false);
+    expect(page.items[0]).toMatchObject({
+      kind: "endorsement.award",
+      actor: { did: AUTHOR, displayName: "Forest Org", isOrganization: false },
+      subject: {
+        did: SUBJECT,
+        handle: "river.certified.one",
+        displayName: "River Stewards Collective",
+        avatarUrl: "https://cdn.example/river.jpg",
+        isOrganization: true,
+      },
+    });
+  });
+
+  it("keeps the view's name and avatar for an account the API knows without them", async () => {
+    mocks.actorCards.mockResolvedValueOnce(
+      new Map([
+        [
+          AUTHOR,
+          {
+            did: AUTHOR,
+            handle: null,
+            displayName: AUTHOR,
+            description: null,
+            avatarUrl: null,
+            isOrganization: true,
+          },
+        ],
+      ]),
+    );
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        feed: [
+          {
+            subject: `at://${AUTHOR}/app.certified.badge.award/aw1`,
+            view: {
+              $type: "org.hypercerts.feed.defs#hypercertsFeedView",
+              kind: "endorsement.award",
+              actor: {
+                did: AUTHOR,
+                displayName: "Forest Org",
+                avatar: { $type: "org.hypercerts.defs#uri", uri: "https://cdn.example/forest.jpg" },
+              },
+              content: {
+                subject: { did: SUBJECT, displayName: "River Steward" },
+                createdAt: "2026-07-03T10:00:00.000Z",
+              },
+            },
+          },
+        ],
+      }),
+    );
+
+    const page = await getNetworkFeed({ viewerDid: VIEWER });
+    const actor = page.items[0]?.actor;
+    expect(actor).toMatchObject({ did: AUTHOR, displayName: "Forest Org", isOrganization: true });
+    expect(actor?.avatarUrl).toBe("https://cdn.example/forest.jpg");
   });
 
   it("throws FeedServiceError with code and status on non-OK upstream response", async () => {

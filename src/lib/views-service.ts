@@ -17,10 +17,12 @@ import {
   type OrgQualityTier,
 } from "@/lib/feed-grouping";
 import { tags } from "@/lib/hypercerts/cache";
-import { getActorCards, getList, resolveRecordTitles } from "@/lib/hypercerts/queries";
+import { actorCards, getActorCards, getList, resolveRecordTitles } from "@/lib/hypercerts/queries";
 import { resolvePublicRecord } from "@/lib/hypercerts/repo-reads";
 import {
   type ActorCard,
+  asRecord,
+  asString,
   avatarUrl,
   type FeedLink,
   formatDate,
@@ -29,6 +31,7 @@ import {
   type Page,
 } from "@/lib/hypercerts/views";
 import { getHandle } from "@/lib/identity";
+import { itemUrisOf } from "@/lib/lists";
 import { logError } from "@/lib/log";
 import { activityHref, projectHref } from "@/lib/routes";
 import { isAtUri, isDid } from "@/lib/validate";
@@ -132,16 +135,6 @@ async function callFeed<TParams extends Record<string, unknown>>(
   return { feed, cursor };
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
-
-function asString(value: unknown): string | null {
-  return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
 function asNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
@@ -155,20 +148,30 @@ function resolveMediaUrl(did: string, raw: unknown): string | null {
   return imageUrl(did, rec, "card");
 }
 
+// Name, avatar and whether it is an organization from getActors; the view's
+// own summary only for accounts the API doesn't know.
 function toActor(
   raw: WireActorSummary | null,
   handles: Map<string, string | null>,
+  cards: Map<string, ActorCard>,
 ): ActorCard | null {
-  const did = asString(raw?.did);
+  const did = asString(raw?.did)?.trim() || null;
   if (!did || !isDid(did)) return null;
   const handle = handles.get(did) ?? null;
-  const displayName = asString(raw?.displayName) ?? (handle ? `@${handle}` : did);
+  const viewName = asString(raw?.displayName)?.trim() || null;
+  const viewAvatar = raw?.avatar ? avatarUrl(did, raw.avatar) : null;
+  const card = cards.get(did);
+  // The API's card names the DID when the account has no name: keep the view's.
+  if (card) {
+    const displayName = card.displayName === did && viewName ? viewName : card.displayName;
+    return { ...card, handle, displayName, avatarUrl: card.avatarUrl ?? viewAvatar };
+  }
   return {
     did,
     handle,
-    displayName,
+    displayName: viewName || (handle ? `@${handle}` : did),
     description: null,
-    avatarUrl: raw?.avatar ? avatarUrl(did, raw.avatar) : null,
+    avatarUrl: viewAvatar,
     // upstream: feed-hydrated-views
     isOrganization: false,
   };
@@ -198,7 +201,7 @@ function fallbackTitleForAtUri(uri: string): string {
 
 function extractTargetUri(content: Record<string, unknown> | null): string | null {
   const target = asRecord(content?.target);
-  const uri = asString(target?.uri);
+  const uri = asString(target?.uri)?.trim() || null;
   return uri && isAtUri(uri) ? uri : null;
 }
 
@@ -209,12 +212,12 @@ function collectDidsAndTargets(entries: WireFeedEntry[]) {
     const view = asRecord(item?.view);
     if (!view || view.$type !== HYPERCERTS_FEED_VIEW_TYPE) continue;
     const actor = asRecord(view.actor);
-    const actorDid = asString(actor?.did);
+    const actorDid = asString(actor?.did)?.trim() || null;
     if (actorDid && isDid(actorDid)) dids.add(actorDid);
 
     const content = asRecord(view.content);
     const subjectActor = asRecord(content?.subject);
-    const subjectDid = asString(subjectActor?.did);
+    const subjectDid = asString(subjectActor?.did)?.trim() || null;
     if (subjectDid && isDid(subjectDid)) dids.add(subjectDid);
 
     const targetUri = extractTargetUri(content);
@@ -246,29 +249,33 @@ async function resolveTargetLinks(uris: string[]): Promise<Map<string, FeedLink>
 function mapWireEntry(
   item: WireFeedEntry,
   handles: Map<string, string | null>,
+  cards: Map<string, ActorCard>,
   targetLinks: Map<string, FeedLink>,
 ): NetworkFeedEntry | null {
-  const uri = asString(item?.subject);
+  const uri = asString(item?.subject)?.trim() || null;
   const view = asRecord(item?.view);
   if (!uri || !isAtUri(uri) || !view || view.$type !== HYPERCERTS_FEED_VIEW_TYPE) return null;
 
-  const actor = toActor(asRecord(view.actor), handles);
+  const actor = toActor(asRecord(view.actor), handles, cards);
   if (!actor) return null;
 
-  const kind = asString(view.kind);
+  const kind = asString(view.kind)?.trim() || null;
   const content = asRecord(view.content);
   if (!kind || !content) return null;
 
-  const createdAt = asString(content.createdAt);
+  const createdAt = asString(content.createdAt)?.trim() || null;
   const date = formatDate(createdAt);
   const base = { uri, actor, date, createdAt };
 
   switch (kind) {
     case "cert.create": {
-      const title = asString(content.title);
+      const title = asString(content.title)?.trim() || null;
       const href = hrefForAtUri(uri);
       if (!title || !href) return null;
-      const period = formatPeriod(asString(content.startDate), asString(content.endDate));
+      const period = formatPeriod(
+        asString(content.startDate)?.trim() || null,
+        asString(content.endDate)?.trim() || null,
+      );
       const locCount = asNumber(content.locationCount);
       const locMeta =
         locCount && locCount > 0
@@ -279,7 +286,7 @@ function mapWireEntry(
         kind: "cert.create",
         href,
         title,
-        summary: asString(content.shortDescription),
+        summary: asString(content.shortDescription)?.trim() || null,
         meta: [period, locMeta].filter(Boolean).join(" · ") || null,
         imageUrl: resolveMediaUrl(actor.did, content.image),
       };
@@ -287,7 +294,7 @@ function mapWireEntry(
 
     case "collection.create":
     case "project.created_with_cert": {
-      const title = asString(content.title);
+      const title = asString(content.title)?.trim() || null;
       const href = hrefForAtUri(uri);
       if (!title || !href) return null;
       const itemCount = asNumber(content.itemCount);
@@ -300,7 +307,7 @@ function mapWireEntry(
         kind,
         href,
         title,
-        summary: asString(content.shortDescription),
+        summary: asString(content.shortDescription)?.trim() || null,
         meta,
         imageUrl: resolveMediaUrl(actor.did, content.image),
       };
@@ -311,8 +318,8 @@ function mapWireEntry(
       return {
         ...base,
         kind: "update.create",
-        title: asString(content.title),
-        summary: asString(content.shortDescription),
+        title: asString(content.title)?.trim() || null,
+        summary: asString(content.shortDescription)?.trim() || null,
         imageUrl: resolveMediaUrl(actor.did, content.image),
         target: targetUri ? (targetLinks.get(targetUri) ?? null) : null,
       };
@@ -323,7 +330,7 @@ function mapWireEntry(
       return {
         ...base,
         kind: "evaluation.create",
-        summary: asString(content.summary),
+        summary: asString(content.summary)?.trim() || null,
         target: targetUri ? (targetLinks.get(targetUri) ?? null) : null,
       };
     }
@@ -333,13 +340,13 @@ function mapWireEntry(
       return {
         ...base,
         kind: "measurement.create",
-        metric: asString(content.metric),
+        metric: asString(content.metric)?.trim() || null,
         target: targetUri ? (targetLinks.get(targetUri) ?? null) : null,
       };
     }
 
     case "endorsement.award": {
-      const subject = toActor(asRecord(content.subject), handles);
+      const subject = toActor(asRecord(content.subject), handles, cards);
       if (!subject) return null;
       return {
         ...base,
@@ -393,15 +400,16 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
   });
 
   const { dids, targetUris } = collectDidsAndTargets(feed);
-  const [handlePairs, targetLinks] = await Promise.all([
+  const [handlePairs, cards, targetLinks] = await Promise.all([
     Promise.all(dids.map(async (did) => [did, await getHandle(did)] as const)),
+    actorCards(dids, false),
     resolveTargetLinks(targetUris),
   ]);
   const handles = new Map<string, string | null>(handlePairs);
 
   const items: NetworkFeedEntry[] = [];
   for (const entry of feed) {
-    const mapped = mapWireEntry(entry, handles, targetLinks);
+    const mapped = mapWireEntry(entry, handles, cards, targetLinks);
     if (mapped) items.push(mapped);
   }
   return { items, cursor };
@@ -418,13 +426,7 @@ function itemUrisToDids(itemUris: readonly string[]): string[] {
 export async function readTrustedEvaluatorDidsFromPds(): Promise<string[]> {
   const stored = await resolvePublicRecord(TRUSTED_EVALUATORS_URI);
   const record = asRecord(stored?.value);
-  if (record?.type !== "list:accounts" || !Array.isArray(record.items)) return [];
-  const itemUris: string[] = [];
-  for (const item of record.items) {
-    const uri = asString(asRecord(asRecord(item)?.itemIdentifier)?.uri);
-    if (uri) itemUris.push(uri);
-  }
-  return itemUrisToDids(itemUris);
+  return record?.type === "list:accounts" ? itemUrisToDids(itemUrisOf(record)) : [];
 }
 
 async function cachedTrustedEvaluatorDids(): Promise<string[]> {
