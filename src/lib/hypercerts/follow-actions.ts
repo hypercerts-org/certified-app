@@ -8,6 +8,7 @@
 // it changes, so the page the action returns with (and every page after)
 // shows it.
 
+import { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import type { SDKContext, WriteOptions } from "@hypercerts-org/sdk";
 import {
@@ -17,6 +18,7 @@ import {
   unfollowEntity,
 } from "@hypercerts-org/sdk/social";
 import { trackServerEvent } from "@/lib/analytics";
+import { did, knownUris, parseInput, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { getIndexedEntityFollow, getIndexedFollow } from "@/lib/hypercerts/queries";
@@ -40,14 +42,15 @@ export type FollowResult = { ok: true; follow: FollowRef; indexed: boolean } | F
 export type UnfollowResult = { ok: true; follow: null; indexed: boolean } | FollowFailed;
 
 /** What can be followed: an account by its DID, a project by its URI. */
-function kindOf(subject: unknown): Kind | null {
-  if (typeof subject !== "string") return null;
+function kindOf(subject: string): Kind | null {
   if (isDid(subject)) return "account";
   if (isAtUri(subject) && collectionOf(subject) === "org.hypercerts.collection") return "project";
   return null;
 }
 
 type Repo = WriteOptions | undefined;
+
+const WRITER_INPUT = l.object({ repo: did, subject: text });
 
 /** How each kind is followed, looked up, unfollowed and expired. */
 const KINDS: Record<
@@ -128,23 +131,24 @@ async function writer(
   subject: unknown,
   action: Action,
 ): Promise<Writer | FollowFailed> {
-  const kind = kindOf(subject);
-  if (!kind || typeof repo !== "string" || !isDid(repo)) return failure("invalid", action);
-  const target = subject as string;
+  const checked = parseInput(WRITER_INPUT, { repo, subject });
+  const kind = checked && kindOf(checked.subject);
+  if (!checked || !kind) return failure("invalid", action);
+  const { repo: actor, subject: target } = checked;
   // Not yourself, nor your own project.
-  if (repo === (kind === "account" ? target : didOf(target))) {
+  if (actor === (kind === "account" ? target : didOf(target))) {
     return failure("invalid", action, { kind });
   }
-  const access = await authorizeWrite(repo, "member");
+  const access = await authorizeWrite(actor, "member");
   const asOrganization = access.asOrg;
   if (!access.ok) return failure(access.reason, action, { kind, asOrganization });
   const { session } = access;
   return {
     session,
-    actor: repo,
+    actor,
     subject: target,
     kind,
-    repo: writeTo(session, repo),
+    repo: writeTo(session, actor),
     asOrganization,
   };
 }
@@ -197,7 +201,7 @@ export async function unfollow(input: {
     const { actor, subject: target } = w;
     const how = KINDS[w.kind];
     const known = Array.isArray(input.uris) ? input.uris : [];
-    if (known.length > 5 || known.some((uri) => typeof uri !== "string")) {
+    if (!parseInput(knownUris, known)) {
       return failure("invalid", "unfollow", w);
     }
     const shown = await how.indexed(actor, target).catch((err) => {

@@ -13,7 +13,7 @@ import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app } from "@hypercerts-org/lexicon";
 import { awardBadge, deleteBadgeAward } from "@hypercerts-org/sdk/badge";
 import { trackServerEvent } from "@/lib/analytics";
-import { atUri, did, parseInput, text } from "@/lib/hypercerts/action-input";
+import { atUri, did, knownUris, parseInput, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import {
@@ -55,8 +55,6 @@ export type EndorseResult =
 export type UnendorseResult = { ok: true; endorsement: null; indexed: boolean } | EndorseFailed;
 
 const AWARD_COLLECTION = app.certified.badge.award.$type;
-/** At most this many award URIs the browser knows of, for `unendorse`. */
-const KNOWN_URIS = l.array(text, { maxLength: 5 });
 const WRITER_INPUT = l.object({ repo: did, subject: did });
 const WORKSPACE_ENDORSE_INPUT = l.object({
   repo: did,
@@ -229,7 +227,7 @@ export async function unendorse(input: {
     if ("ok" in w) return w;
     const { session, actor, subject: target } = w;
     const known = Array.isArray(input.uris) ? input.uris : [];
-    if (!parseInput(KNOWN_URIS, known) || known.some((uri) => !awardRkey(uri, actor))) {
+    if (!parseInput(knownUris, known) || known.some((uri) => !awardRkey(uri, actor))) {
       return failure("invalid", "unendorse", w);
     }
     const shown = await getIndexedEndorsements(actor, target).catch((err) => {
