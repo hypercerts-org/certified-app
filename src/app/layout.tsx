@@ -1,5 +1,17 @@
 import type { Metadata } from "next";
-import { Geist_Mono, Instrument_Sans } from "next/font/google";
+import {
+  Geist_Mono,
+  IBM_Plex_Mono,
+  IBM_Plex_Sans,
+  Instrument_Sans,
+  Inter,
+  JetBrains_Mono,
+  Jost,
+  Lora,
+  Newsreader,
+  Plus_Jakarta_Sans,
+  Space_Grotesk,
+} from "next/font/google";
 import type { ReactNode } from "react";
 
 import { Providers } from "@/components/providers";
@@ -8,6 +20,7 @@ import { metadataBaseUrl, SITE_NAME } from "@/lib/seo";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
 import "./globals.css";
+import "./looks.css";
 
 // Shared faces matching hypercerts.org v2: Instrument Sans for all text,
 // Geist Mono only for identifiers (DIDs, AT-URIs, codes, wallet addresses).
@@ -23,6 +36,79 @@ const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   display: "swap",
 });
+
+// Optional faces for built-in styles (src/app/looks.css). Not preloaded: a
+// browser downloads them only when a user picks a style or opens Appearance.
+const jost = Jost({
+  subsets: ["latin"],
+  variable: "--font-jost",
+  display: "swap",
+  preload: false,
+});
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-inter",
+  display: "swap",
+  preload: false,
+});
+const ibmPlexSans = IBM_Plex_Sans({
+  subsets: ["latin"],
+  variable: "--font-ibm-plex-sans",
+  display: "swap",
+  preload: false,
+});
+const ibmPlexMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-ibm-plex-mono",
+  display: "swap",
+  preload: false,
+});
+const newsreader = Newsreader({
+  subsets: ["latin"],
+  style: ["normal", "italic"],
+  variable: "--font-newsreader",
+  display: "swap",
+  preload: false,
+});
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  variable: "--font-plus-jakarta",
+  display: "swap",
+  preload: false,
+});
+const lora = Lora({
+  subsets: ["latin"],
+  variable: "--font-lora",
+  display: "swap",
+  preload: false,
+});
+const spaceGrotesk = Space_Grotesk({
+  subsets: ["latin"],
+  variable: "--font-space-grotesk",
+  display: "swap",
+  preload: false,
+});
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  variable: "--font-jetbrains-mono",
+  display: "swap",
+  preload: false,
+});
+
+const fontVariables = [
+  instrument.variable,
+  geistMono.variable,
+  jost.variable,
+  inter.variable,
+  ibmPlexSans.variable,
+  ibmPlexMono.variable,
+  newsreader.variable,
+  plusJakarta.variable,
+  lora.variable,
+  spaceGrotesk.variable,
+  jetbrainsMono.variable,
+].join(" ");
 
 const DEFAULT_DESCRIPTION =
   "Personal and organization accounts for projects, funding history, badges, and endorsements — synced across Ma Earth, GainForest, Silvi, and Simocracy.";
@@ -51,12 +137,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   const analyticsEnabled = Boolean(plausibleConfig());
 
   return (
-    <html
-      lang="en"
-      data-hc-theme="certified"
-      suppressHydrationWarning
-      className={`${instrument.variable} ${geistMono.variable}`}
-    >
+    <html lang="en" data-hc-theme="certified" suppressHydrationWarning className={fontVariables}>
       <head>
         <link rel="preconnect" href="https://cdn.bsky.app" />
         <link rel="dns-prefetch" href="https://cdn.bsky.app" />

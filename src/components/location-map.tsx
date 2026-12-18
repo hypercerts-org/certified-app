@@ -131,7 +131,7 @@ export function LocationMap({
     if (!marker.current) {
       const created = imageUrl
         ? new maplibre.Marker({ element: pinElement(imageUrl), draggable: picker })
-        : new maplibre.Marker({ color: "#111111", draggable: picker });
+        : new maplibre.Marker({ color: "var(--hc-fill-solid, #111111)", draggable: picker });
       created.getElement().setAttribute("aria-label", labelRef.current);
       if (picker) {
         created.on("dragend", () => pick.current?.(created.getLngLat()));

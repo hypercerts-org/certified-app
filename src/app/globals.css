@@ -35,6 +35,27 @@
   --hc-type-micro: 0.75rem; /* 12px, the floor: small buttons, counts */
   --hc-type-micro-lh: 1.35;
   --hc-weight-display: 480;
+  --look-font-features: "ss01", "cv11";
+  --look-font-numeral: var(--hc-font-display);
+  --look-font-label: var(--hc-font-body);
+  --look-heading-transform: none;
+  --look-tray-bg: none;
+  --look-tray-bg-size: auto;
+  --look-ornament-mask: url("/assets/guilloche_01.svg");
+  --look-ornament-color: var(--hc-text-muted);
+  --look-ornament-opacity: 0.16;
+  --look-dossier-bg: var(--hc-surface-panel);
+  --look-sheet-bg: var(--hc-surface-page);
+  --look-sheet-backdrop: none;
+  --look-sheet-shadow: none;
+  --look-tab-indicator-color: var(--hc-text-ink);
+  --look-tab-indicator-width: 2px;
+  --look-nav-radius: var(--hc-radius-chip);
+  --look-nav-active-bg: var(--hc-surface-panel);
+  --look-nav-active-fg: var(--hc-text-ink);
+  --look-nav-active-shadow: 0 0 0 1px var(--hc-line-hairline);
+  --look-nav-active-backdrop: none;
+  --look-dock-border: transparent;
 
   /* Spacing: a 4px grid, named by multiples of 4px (--space-4 is 16px).
      Every gap, margin and padding in the app is one of these. */
@@ -116,7 +137,7 @@
     0 10px 30px -8px rgb(18 18 17 / 0.18), 0 2px 6px rgb(18 18 17 / 0.06),
     inset 0 0 0 1px rgb(18 18 17 / 0.08);
   --dock-active-bg: var(--hc-fill-solid);
-  --dock-active-fg: var(--hc-surface-page);
+  --dock-active-fg: var(--hc-text-on-fill);
   --scrim: rgb(18 18 17 / 0.5);
   --scrim-soft: rgb(18 18 17 / 0.22);
   --text-on-media-soft: color-mix(in srgb, var(--hc-text-on-media) 84%, transparent);
@@ -124,7 +145,7 @@
   --radius-hairline: 2px; /* swatches and bars a few pixels high */
   /* An option inside a switcher track: the track's corner minus its padding
      and border, so the inner and outer curves run parallel. */
-  --radius-nested: calc(var(--hc-radius-control) - var(--space-0-5) - 1px);
+  --radius-nested: max(0px, calc(var(--hc-radius-control) - var(--space-0-5) - 1px));
   --type-field-touch: 1rem; /* 16px: iOS Safari zooms into smaller fields */
   --type-monogram: 3.25rem; /* a project cover's initials */
 
@@ -202,11 +223,47 @@
 body {
   font-size: var(--hc-type-body);
   line-height: var(--hc-type-body-lh);
-  font-feature-settings: "ss01", "cv11";
+  font-feature-settings: var(--look-font-features, "ss01", "cv11");
 }
 
 p + p {
   margin-block-start: var(--rhythm-paragraph);
+}
+
+/* Shared look surfaces (tray background, elevated sheet, heading voice).
+   Kept together here rather than repeated on each consumer below
+   (.look-tile-preview, .sign-in-shell, .look-preview-sheet, .sign-in-card,
+   .site-main-wrap::before). Full-document .site-main-wrap::before intentionally
+   omits backdrop-filter to avoid full-viewport scroll repaints. */
+.look-tile-preview,
+.sign-in-shell {
+  background-color: var(--hc-surface-tray);
+  background-image: var(--look-tray-bg, none);
+  background-size: var(--look-tray-bg-size, auto);
+}
+
+.look-preview-sheet,
+.sign-in-card,
+.site-main-wrap::before {
+  border: var(--divider);
+  background: var(--look-sheet-bg);
+  box-shadow: var(--look-sheet-shadow);
+}
+
+.look-preview-sheet,
+.sign-in-card {
+  -webkit-backdrop-filter: var(--look-sheet-backdrop);
+  backdrop-filter: var(--look-sheet-backdrop);
+}
+
+.site-main h1,
+.sign-in-card h1,
+.look-preview-title {
+  text-transform: var(--look-heading-transform);
+}
+
+.leaflet-editor__surface h1 {
+  text-transform: none;
 }
 
 /* Running text no wider than a comfortable line (about 70 characters). */
@@ -282,11 +339,14 @@ p + p {
 .phone-brand-title {
   flex: 1 1 auto;
   min-inline-size: 0;
+  padding-inline-end: var(--space-0-5);
   color: var(--hc-text-ink);
+  font-family: var(--hc-font-display);
   font-size: var(--hc-type-display-3);
   font-weight: var(--hc-weight-medium);
   letter-spacing: var(--hc-type-display-2-ls);
   line-height: var(--hc-type-display-3-lh);
+  text-transform: var(--look-heading-transform);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -586,7 +646,7 @@ button.menu-row:disabled:not([aria-current]) {
 .bottom-nav,
 .frosted-hud {
   pointer-events: auto;
-  border: 1px solid transparent;
+  border: 1px solid var(--look-dock-border);
   background: var(--surface-dock);
   -webkit-backdrop-filter: blur(20px) saturate(1.4);
   backdrop-filter: blur(20px) saturate(1.4);
@@ -914,6 +974,171 @@ button.menu-row:disabled:not([aria-current]) {
   text-decoration-color: var(--hc-status-danger-text);
 }
 
+/* Appearance -> Style picker (src/components/settings/look-picker.tsx). */
+.look-picker-fieldset {
+  margin: 0;
+  padding: var(--space-4) 0 0;
+  border: 0;
+}
+
+.look-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17.5rem), 1fr));
+  gap: var(--space-4);
+}
+
+.look-tile,
+.look-preview-card {
+  display: grid;
+  align-content: start;
+  background: var(--hc-surface-panel);
+  border: var(--divider);
+  border-radius: var(--hc-radius-card);
+  padding: var(--space-3);
+  box-shadow: var(--hc-shadow-card);
+}
+
+.look-tile {
+  position: relative;
+  gap: var(--space-3);
+  transition:
+    box-shadow var(--motion-fast) var(--hc-motion-ease),
+    border-color var(--motion-fast) var(--hc-motion-ease);
+}
+
+.look-tile:hover:not([data-selected="true"]) {
+  border-color: var(--hc-line-strong);
+  box-shadow: var(--hc-shadow-card-hover);
+}
+
+.look-tile[data-selected="true"] {
+  border-color: var(--hc-focus-ring);
+  box-shadow: var(--focus-halo);
+}
+
+@media (forced-colors: active) {
+  .look-tile[data-selected="true"] {
+    border-color: Highlight;
+    border-width: 2px;
+  }
+}
+
+.look-tile:has(.look-tile-input:focus-visible) {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+.look-tile-preview {
+  overflow: hidden;
+  padding: var(--space-2);
+  border: var(--divider);
+  border-radius: var(--hc-radius-card);
+  font-family: var(--hc-font-body);
+  font-feature-settings: var(--look-font-features, normal);
+  pointer-events: none;
+  user-select: none;
+}
+
+.look-preview-sheet {
+  padding: var(--space-2);
+  border-radius: max(0px, calc(var(--hc-radius-card) - var(--space-1)));
+}
+
+.look-preview-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  gap: var(--space-2);
+  background: var(--look-dossier-bg);
+}
+
+.look-preview-card > :not(.look-preview-ornament) {
+  position: relative;
+  z-index: 1;
+}
+
+.look-preview-ornament {
+  position: absolute;
+  inset-inline-end: -1.5rem;
+  inset-block-start: -1.5rem;
+  inline-size: 6.5rem;
+  block-size: 6.5rem;
+  opacity: var(--look-ornament-opacity);
+  mask-image: radial-gradient(circle at 75% 25%, rgb(0 0 0 / 0.9) 25%, transparent 88%);
+  pointer-events: none;
+}
+
+.look-preview-title {
+  color: var(--hc-text-ink);
+  font:
+    var(--hc-weight-display) var(--hc-type-heading) / var(--hc-type-heading-lh)
+    var(--hc-font-display);
+  letter-spacing: var(--hc-type-display-2-ls);
+}
+
+.look-preview-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+}
+
+.look-preview-pill {
+  padding: var(--space-0-5) var(--space-2);
+  border-radius: var(--hc-radius-control);
+  background: var(--hc-fill-solid);
+  color: var(--hc-text-on-fill);
+  font-weight: var(--hc-weight-medium);
+}
+
+.look-preview-meta-row {
+  padding-block-start: var(--space-1);
+  border-block-start: var(--divider);
+}
+
+.look-preview-mono {
+  max-inline-size: 100%;
+  overflow: hidden;
+  padding: var(--space-0-5) var(--space-1);
+  border-radius: var(--hc-radius-tag);
+  background: var(--hc-fill-subtle);
+  font-family: var(--hc-font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.look-tile-skeleton {
+  min-block-size: 13rem;
+  border-radius: var(--hc-radius-card);
+}
+
+.look-tile-meta {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.look-tile-name {
+  color: var(--hc-text-ink);
+  font-weight: var(--hc-weight-medium);
+  cursor: pointer;
+}
+
+.look-tile-name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.look-tile-check {
+  display: inline-flex;
+  color: var(--hc-focus-ring);
+}
+
+.look-tile-desc {
+  margin: 0;
+}
+
 /* Profile media thumbnails inside a settings row. */
 .settings-avatar-preview {
   display: block;
@@ -921,7 +1146,7 @@ button.menu-row:disabled:not([aria-current]) {
   block-size: 3.5rem;
   object-fit: cover;
   border: var(--divider);
-  border-radius: var(--hc-radius-chip);
+  border-radius: 50%;
   background: var(--hc-surface-tint);
 }
 
@@ -1702,6 +1927,7 @@ button.menu-row:disabled:not([aria-current]) {
 
 .stat-value {
   color: var(--hc-text-ink);
+  font-family: var(--look-font-numeral);
   font-size: var(--hc-type-display-3);
   font-weight: var(--hc-weight-strong);
   line-height: var(--hc-type-display-3-lh);
@@ -1711,12 +1937,13 @@ button.menu-row:disabled:not([aria-current]) {
 .stat-label {
   display: inline-flex;
   align-items: center;
+  font-family: var(--look-font-label);
   gap: var(--space-1);
   color: var(--hc-text-muted);
 }
 
 .rail-figures .stat-label {
-  font-family: var(--hc-font-body);
+  font-family: var(--look-font-label);
   font-variant-numeric: tabular-nums;
   font-size: var(--hc-type-micro);
   line-height: var(--hc-type-micro-lh);
@@ -2305,7 +2532,7 @@ button.menu-row:disabled:not([aria-current]) {
   min-block-size: 2.75rem;
   padding-inline: var(--space-2);
   border: 0;
-  border-block-end: 2px solid transparent;
+  border-block-end: var(--look-tab-indicator-width) solid transparent;
   background: transparent;
   color: var(--hc-text-muted);
   font: inherit;
@@ -2328,7 +2555,7 @@ button.menu-row:disabled:not([aria-current]) {
 .profile-tab[aria-current="page"],
 .profile-tab[aria-selected="true"],
 .profile-tab:has(> .link-pending[data-pending]) {
-  border-block-end-color: var(--hc-text-ink);
+  border-block-end-color: var(--look-tab-indicator-color);
   color: var(--hc-text-ink);
   font-weight: var(--hc-weight-strong);
 }
@@ -2937,11 +3164,17 @@ a.post-amount:hover {
 
 .location-map .maplibregl-popup-content {
   padding: var(--space-2) var(--space-3);
+  border: var(--divider);
   border-radius: var(--hc-radius-control);
+  background: var(--hc-surface-panel);
   box-shadow: var(--hc-shadow-md);
   color: var(--hc-text-ink);
   font: inherit;
   font-size: var(--hc-type-body-sm);
+}
+
+.location-map .maplibregl-popup-tip {
+  display: none;
 }
 
 .location-name {
@@ -3042,6 +3275,7 @@ a.post-amount:hover {
 }
 
 .trust-count strong {
+  margin-inline-end: var(--space-0-5);
   color: var(--hc-text-ink);
   font-weight: var(--hc-weight-medium);
 }
@@ -3201,7 +3435,9 @@ a.post-amount:hover {
   .app-shell {
     display: grid;
     grid-template-columns: 15.5rem minmax(0, 1fr);
-    background: var(--hc-surface-tray);
+    background-color: var(--hc-surface-tray);
+    background-image: var(--look-tray-bg, none);
+    background-size: var(--look-tray-bg-size, auto);
     transition: grid-template-columns var(--motion-base) var(--hc-motion-ease);
   }
 
@@ -3212,9 +3448,20 @@ a.post-amount:hover {
     padding: var(--space-3) var(--space-3) var(--space-3) 0;
   }
 
+  /* Painted on a sibling pseudo-element behind .site-main so backdrop-filter
+     never creates a stacking context or position: fixed containing block on
+     .site-main (keeps /graph fullscreen and in-page popovers unclipped).
+     Shared border/bg/shadow/backdrop live with .look-preview-sheet & .sign-in-card. */
+  .site-main-wrap::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--hc-radius-shell);
+    pointer-events: none;
+  }
+
   .site-main-wrap > .site-main {
-    background: var(--hc-surface-page);
-    border: var(--divider);
+    position: relative;
     border-radius: var(--hc-radius-shell);
   }
 
@@ -3273,14 +3520,14 @@ a.post-amount:hover {
 /* The toggle's tooltip wrapper holds its place: stuck to the rail's foot. */
 .sidebar-toggle-tip {
   position: sticky;
-  inset-block-end: 1.5rem; /* clears the 22px bottom-left shell radius */
+  inset-block-end: max(1.5rem, var(--hc-radius-shell)); /* clears the bottom-left shell radius */
   flex: none;
   margin-block-end: var(--space-6);
   margin-inline-start: calc(
     -1 *
     var(--space-4) +
     1px
-  ); /* welds flush over .site-main's 1px left border */
+  ); /* welds flush over .site-main's left border */
   pointer-events: auto;
 }
 
@@ -3305,7 +3552,7 @@ a.post-amount:hover {
 
 .sidebar-toggle-btn:hover {
   border-color: var(--hc-line-strong);
-  background: var(--fill-hover);
+  background: linear-gradient(var(--fill-hover), var(--fill-hover)) var(--hc-surface-page);
   color: var(--hc-text-ink);
 }
 
@@ -3488,6 +3735,8 @@ a.post-amount:hover {
   flex-direction: column;
   gap: var(--space-4);
   min-block-size: 0;
+  margin-inline: calc(-1 * var(--space-1));
+  padding-inline: var(--space-1);
   padding-block: var(--space-2);
   overflow-y: auto;
 }
@@ -3496,6 +3745,7 @@ a.post-amount:hover {
 .sidebar-group-label {
   margin: 0 0 var(--space-2);
   padding-inline: var(--space-3);
+  font-family: var(--look-font-label);
 }
 
 .sidebar-list {
@@ -3516,7 +3766,7 @@ a.post-amount:hover {
   min-block-size: 2.125rem;
   padding-inline: var(--space-3);
   border: 0;
-  border-radius: var(--hc-radius-chip);
+  border-radius: var(--look-nav-radius);
   background: none;
   color: var(--hc-text-body);
   font: inherit;
@@ -3531,8 +3781,8 @@ a.post-amount:hover {
     box-shadow var(--motion-fast) var(--hc-motion-ease);
 }
 
-a.sidebar-item:hover,
-button.sidebar-item:hover {
+a.sidebar-item:not([aria-current="page"]):hover,
+button.sidebar-item:not([aria-current="page"]):hover {
   background: var(--fill-hover);
   color: var(--hc-text-ink);
 }
@@ -3541,10 +3791,12 @@ button.sidebar-item:hover {
    white plate pill with subtle hairline ring. */
 .sidebar-item[aria-current="page"],
 .sidebar-item:has(> .link-pending[data-pending]) {
-  background: var(--hc-surface-panel);
-  color: var(--hc-text-ink);
+  background: var(--look-nav-active-bg);
+  color: var(--look-nav-active-fg);
   font-weight: var(--hc-weight-medium);
-  box-shadow: 0 0 0 1px var(--hc-line-hairline);
+  box-shadow: var(--look-nav-active-shadow);
+  -webkit-backdrop-filter: var(--look-nav-active-backdrop);
+  backdrop-filter: var(--look-nav-active-backdrop);
 }
 
 /* Not built yet: shown dimmed, inert. */
@@ -3621,7 +3873,22 @@ button.sidebar-item:hover {
   }
 
   /* When collapsed, flip the book-tab notch to the right side of the seam,
-     welded into the grey sidebar tray so it clears the Help icon cleanly. */
+     welded into the grey sidebar tray so it clears the Help icon cleanly.
+     Sit below .app-sidebar (z-index: 20) at rest so the Help tooltip and menu
+     paint above the notch, rising again when the toggle shows its own tooltip
+     (unless a sidebar menu is currently open). */
+  html[data-sidebar-collapsed="true"] .sidebar-toggle-rail {
+    z-index: 15;
+  }
+
+  html[data-sidebar-collapsed="true"] .sidebar-toggle-rail:is(:hover, :focus-within) {
+    z-index: 25;
+  }
+
+  .app-shell:has(.app-sidebar [aria-expanded="true"]) .sidebar-toggle-rail {
+    z-index: 15;
+  }
+
   html[data-sidebar-collapsed="true"] .sidebar-toggle-tip {
     margin-inline-start: 0;
   }
@@ -3629,13 +3896,13 @@ button.sidebar-item:hover {
   html[data-sidebar-collapsed="true"] .sidebar-toggle-btn {
     border: var(--divider);
     border-inline-start: 0;
-    border-radius: 0 var(--hc-radius-control) var(--hc-radius-control) 0;
+    border-radius: 0 var(--hc-radius-tag) var(--hc-radius-tag) 0;
     background: var(--hc-surface-tray);
   }
 
   html[data-sidebar-collapsed="true"] .sidebar-toggle-btn:hover {
     border-color: var(--hc-line-strong);
-    background: var(--fill-hover);
+    background: linear-gradient(var(--fill-hover), var(--fill-hover)) var(--hc-surface-tray);
     color: var(--hc-text-ink);
   }
 
@@ -4673,8 +4940,8 @@ a.explore-account-link:hover .list-item-title {
   inset: 0;
   display: grid;
   place-items: center;
-  background: color-mix(in srgb, var(--hc-text-ink) 55%, transparent);
-  color: var(--hc-text-on-fill);
+  background: var(--scrim);
+  color: var(--hc-text-on-media);
   font-weight: var(--hc-weight-strong);
 }
 
@@ -5009,7 +5276,7 @@ a.attachment-title:hover {
   inline-size: 1.5rem;
   block-size: 1.5rem;
   padding: var(--space-0-5);
-  border-radius: calc(var(--hc-radius-control) - 2px);
+  border-radius: max(0px, calc(var(--hc-radius-control) - 2px));
   background: var(--hc-text-on-media);
   outline: 1px solid var(--hc-line-hairline);
   outline-offset: -1px;
@@ -5151,9 +5418,14 @@ a.attachment-title:hover {
   max-inline-size: 66rem;
   overflow: hidden;
   padding: var(--space-6);
+}
+
+.badge-hero,
+.overview-dossier {
   border: var(--divider);
   border-radius: var(--hc-radius-card);
-  background: var(--hc-surface-panel);
+  background: var(--look-dossier-bg);
+  box-shadow: var(--hc-shadow-card);
 }
 
 .badge-hero > :not(.badge-hero-art) {
@@ -5177,11 +5449,33 @@ a.attachment-title:hover {
   opacity: 0.24;
 }
 
+/* Masked single-color ornaments under non-default looks need subtle watermark
+   opacity so badge titles and descriptions keep WCAG AA contrast over them. */
+html[data-hc-look] .badge-hero-art {
+  inline-size: 18rem;
+  block-size: 18rem;
+  transform: translate(28%, -50%);
+  opacity: var(--look-ornament-opacity);
+}
+
 .guilloche-plate-img {
   display: block;
   inline-size: 100%;
   block-size: 100%;
-  object-fit: contain;
+  background: url("/assets/guilloche_01.svg") center / contain no-repeat;
+}
+
+html[data-hc-look] .guilloche-plate-img:not([data-hc-look-preview="certified"] *),
+[data-hc-look-preview]:not([data-hc-look-preview="certified"]) .guilloche-plate-img {
+  background: var(--look-ornament-color);
+  -webkit-mask-image: var(--look-ornament-mask);
+  mask-image: var(--look-ornament-mask);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
 }
 
 .badge-hero > .stack {
@@ -5867,6 +6161,74 @@ a.badge-title:hover {
   --cover-paper:
     radial-gradient(circle at 82% 22%, rgb(198 148 168 / 0.14), transparent 58%),
     linear-gradient(145deg, #282226 0%, #1d191c 100%);
+}
+
+/* Under non-default visual styles, derive cover plates from the active look's
+   surface and accent tokens so Explore and Workspace grids harmonize. */
+html[data-hc-look] .project-cover-plate {
+  --cover-paper:
+    radial-gradient(
+      circle at 82% 22%,
+      color-mix(in srgb, var(--hc-focus-ring) 24%, transparent),
+      transparent 60%
+    ),
+    linear-gradient(
+      145deg,
+      var(--hc-surface-panel) 0%,
+      color-mix(in srgb, var(--hc-surface-tint) 82%, var(--hc-focus-ring)) 100%
+    );
+}
+
+html[data-hc-look] .project-cover-plate[data-palette="1"] {
+  --cover-paper:
+    radial-gradient(
+      circle at 82% 22%,
+      color-mix(in srgb, var(--hc-fill-solid) 22%, transparent),
+      transparent 60%
+    ),
+    linear-gradient(
+      145deg,
+      var(--hc-surface-panel) 0%,
+      color-mix(in srgb, var(--hc-surface-tint) 84%, var(--hc-fill-solid)) 100%
+    );
+}
+
+html[data-hc-look] .project-cover-plate[data-palette="2"] {
+  --cover-paper:
+    radial-gradient(
+      circle at 82% 22%,
+      color-mix(in srgb, var(--hc-text-accent) 22%, transparent),
+      transparent 60%
+    ),
+    linear-gradient(
+      145deg,
+      var(--hc-surface-page) 0%,
+      color-mix(in srgb, var(--hc-surface-tray) 84%, var(--hc-text-accent)) 100%
+    );
+}
+
+html[data-hc-look] .project-cover-plate[data-palette="3"] {
+  --cover-paper:
+    radial-gradient(
+      circle at 82% 22%,
+      color-mix(in srgb, var(--hc-text-ink) 16%, transparent),
+      transparent 60%
+    ),
+    linear-gradient(145deg, var(--hc-surface-panel) 0%, var(--hc-surface-tray) 100%);
+}
+
+html[data-hc-look] .project-cover-plate[data-palette="4"] {
+  --cover-paper:
+    radial-gradient(
+      circle at 82% 22%,
+      color-mix(in srgb, var(--hc-focus-ring) 26%, transparent),
+      transparent 58%
+    ),
+    linear-gradient(
+      145deg,
+      var(--hc-surface-tint) 0%,
+      color-mix(in srgb, var(--hc-surface-tray) 80%, var(--hc-fill-solid)) 100%
+    );
 }
 
 .project-cover-motif {
@@ -6975,10 +7337,6 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
   gap: 0;
   overflow: hidden;
   padding: 0;
-  border: var(--divider);
-  border-radius: var(--hc-radius-card);
-  background: var(--hc-surface-panel);
-  box-shadow: var(--hc-shadow-card);
 }
 
 .overview-dossier-art {
@@ -7004,6 +7362,10 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
   opacity: 0.24;
 }
 
+html[data-hc-look] .overview-dossier-art {
+  opacity: var(--look-ornament-opacity);
+}
+
 .overview-dossier-stamp {
   position: relative;
   z-index: 1;
@@ -7014,6 +7376,7 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
   padding: var(--space-2) var(--space-3);
   border-block-end: var(--divider);
   color: var(--hc-text-muted);
+  font-family: var(--look-font-label);
 }
 
 @container workspace (inline-size >= 38rem) {
@@ -7137,7 +7500,7 @@ a.overview-dossier-link:hover::after,
 
 .overview-dossier-value {
   color: var(--hc-text-ink);
-  font-family: var(--hc-font-display);
+  font-family: var(--look-font-numeral);
   font-size: var(--hc-type-display-3);
   line-height: var(--hc-type-display-3-lh);
   letter-spacing: var(--hc-type-display-2-ls);
@@ -7170,7 +7533,7 @@ a.overview-dossier-link:hover::after,
 
 @container workspace (inline-size >= 38rem) {
   .overview-dossier-value {
-    font-size: var(--hc-type-display-2);
+    font-size: clamp(var(--hc-type-display-3), 3.4cqi, var(--hc-type-display-2));
     line-height: var(--hc-type-display-2-lh);
   }
 
@@ -7841,6 +8204,31 @@ a.overview-dossier-link:hover .overview-dossier-label {
   --avatar-tint-fg: #a9d4cf;
 }
 
+html[data-hc-look] .avatar-tint-0 {
+  --avatar-tint-bg: color-mix(in srgb, var(--hc-surface-tint) 82%, var(--hc-focus-ring));
+  --avatar-tint-fg: var(--hc-text-ink);
+}
+
+html[data-hc-look] .avatar-tint-1 {
+  --avatar-tint-bg: color-mix(in srgb, var(--hc-surface-tint) 82%, var(--hc-fill-solid));
+  --avatar-tint-fg: var(--hc-text-ink);
+}
+
+html[data-hc-look] .avatar-tint-2 {
+  --avatar-tint-bg: color-mix(in srgb, var(--hc-surface-tint) 80%, var(--hc-text-accent));
+  --avatar-tint-fg: var(--hc-text-ink);
+}
+
+html[data-hc-look] .avatar-tint-3 {
+  --avatar-tint-bg: var(--hc-fill-subtle);
+  --avatar-tint-fg: var(--hc-text-ink);
+}
+
+html[data-hc-look] .avatar-tint-4 {
+  --avatar-tint-bg: color-mix(in srgb, var(--hc-surface-tray) 84%, var(--hc-focus-ring));
+  --avatar-tint-fg: var(--hc-text-ink);
+}
+
 /* The activity and project forms (src/components/record-form.tsx and the
    forms on it). Laid out like the record's page: the text on the left, the
    image and details on the right (from 52rem of workspace), one column below
@@ -8093,8 +8481,8 @@ a.overview-dossier-link:hover .overview-dossier-label {
   padding: var(--space-1-5) var(--space-2);
   border-block-end: var(--divider);
   background: var(--hc-surface-tint);
-  border-start-start-radius: calc(var(--hc-radius-control) - 1px);
-  border-start-end-radius: calc(var(--hc-radius-control) - 1px);
+  border-start-start-radius: max(0px, calc(var(--hc-radius-control) - 1px));
+  border-start-end-radius: max(0px, calc(var(--hc-radius-control) - 1px));
 }
 
 .leaflet-editor__sep {
@@ -8168,7 +8556,7 @@ a.overview-dossier-link:hover .overview-dossier-label {
 .leaflet-editor__surface h2,
 .leaflet-editor__surface h3 {
   font-family: var(--hc-font-display);
-  font-weight: var(--hc-weight-strong);
+  font-weight: var(--hc-weight-display);
   letter-spacing: var(--tracking-tight);
   line-height: 1.25;
   color: var(--hc-text-ink);
@@ -8989,7 +9377,6 @@ a.overview-dossier-link:hover .overview-dossier-label {
   place-items: center;
   min-block-size: 100dvh;
   padding: var(--space-6) var(--space-4);
-  background: var(--hc-surface-tray);
 }
 
 .sign-in-shell > .error-view {
@@ -9004,9 +9391,7 @@ a.overview-dossier-link:hover .overview-dossier-label {
   inline-size: 100%;
   max-inline-size: 25rem;
   padding: var(--space-8) var(--space-6) var(--space-6);
-  border: var(--divider);
   border-radius: var(--hc-radius-shell);
-  background: var(--hc-surface-panel);
 }
 
 .sign-in-medallion {
@@ -9616,9 +10001,9 @@ a.overview-dossier-link:hover .overview-dossier-label {
 .post-comments-drawer {
   padding: var(--space-4) var(--space-5);
   border-block-start: var(--divider);
-  border-end-start-radius: calc(var(--hc-radius-control) - 1px);
-  border-end-end-radius: calc(var(--hc-radius-control) - 1px);
-  background: var(--hc-surface-canvas);
+  border-end-start-radius: max(0px, calc(var(--hc-radius-card) - 1px));
+  border-end-end-radius: max(0px, calc(var(--hc-radius-card) - 1px));
+  background: var(--hc-surface-tint);
 }
 
 .record-comments-card {
@@ -9927,13 +10312,21 @@ a.overview-dossier-link:hover .overview-dossier-label {
   z-index: 1;
 }
 
-/* Sonner's toasts in the Certified theme (its own variables). */
-[data-sonner-toaster] {
+/* Sonner's toasts in the Certified theme (its own variables). Scoped under
+   [data-hc-theme="certified"] so specificity (0,3,0) beats Sonner's runtime
+   injected stylesheet at (0,2,0). */
+[data-hc-theme="certified"] [data-sonner-toaster][data-sonner-theme] {
   --normal-bg: var(--hc-surface-panel);
+  --normal-bg-hover: var(--hc-surface-tint);
   --normal-border: var(--hc-line-hairline);
+  --normal-border-hover: var(--hc-line-strong);
   --normal-text: var(--hc-text-ink);
   --border-radius: var(--hc-radius-control);
   font-family: var(--hc-font-body);
+}
+
+[data-hc-theme="certified"] [data-sonner-toast][data-styled="true"] [data-description] {
+  color: var(--hc-text-muted);
 }
 
 /* ExpandableText that fades out above a plain "Read more" link, as on

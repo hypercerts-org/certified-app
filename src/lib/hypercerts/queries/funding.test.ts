@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { GAINFOREST_DID, MAEARTH_DID } from "../views";
+import { BIOME_TRUST_DID, GAINFOREST_DID, MAEARTH_DID } from "../views";
 
 const mocks = vi.hoisted(() => ({
   apiCall: vi.fn(),
@@ -45,6 +45,18 @@ describe("funding queries provenance and count filtering (F3, F16, #329)", () =>
           author: { did: GAINFOREST_DID },
           record: { amount: "50", currency: "USD", createdAt: "2026-11-02T00:00:00Z" },
         },
+        {
+          uri: `at://${BIOME_TRUST_DID}/org.hypercerts.funding.receipt/2b`,
+          did: BIOME_TRUST_DID,
+          author: { did: BIOME_TRUST_DID },
+          record: {
+            from: { did: BIOME_TRUST_DID },
+            to: { did: RECIPIENT },
+            amount: "25",
+            currency: "USD",
+            createdAt: "2026-11-02T12:00:00Z",
+          },
+        },
         // Malformed negative and bogus-currency receipts must not increment gift count.
         {
           uri: `at://${MAEARTH_DID}/org.hypercerts.funding.receipt/3`,
@@ -79,11 +91,11 @@ describe("funding queries provenance and count filtering (F3, F16, #329)", () =>
     const summary = await getFundingSummary({ to: RECIPIENT });
     const params = mocks.apiCall.mock.calls[0]?.[1] as { to?: string[]; authors?: string[] };
     expect(params.to).toEqual([RECIPIENT]);
-    expect(params.authors).toEqual([RECIPIENT, MAEARTH_DID, GAINFOREST_DID]);
-    expect(summary.gifts).toBe(3);
+    expect(params.authors).toEqual([RECIPIENT, MAEARTH_DID, GAINFOREST_DID, BIOME_TRUST_DID]);
+    expect(summary.gifts).toBe(4);
     expect(summary.otherCurrencyGifts).toBe(1);
-    expect(summary.totals).toEqual([{ currency: "USD", amount: "$150.00" }]);
-    expect(summary.recordedBy).toEqual(["Ma Earth", "GainForest"]);
+    expect(summary.totals).toEqual([{ currency: "USD", amount: "$175.00" }]);
+    expect(summary.recordedBy).toEqual(["Ma Earth", "GainForest", "Biome Trust"]);
     expect(summary.recipientOnlyGifts).toBe(0);
     expect(summary.recipientOnlyTotals).toEqual([]);
     // No recipient-recorded receipts -> no extra confirmation query.
@@ -263,7 +275,7 @@ describe("funding queries provenance and count filtering (F3, F16, #329)", () =>
     const page = await listReceiptsPage({ for: projectUri });
     const params = mocks.apiCall.mock.calls[0]?.[1] as { forUris?: string[]; authors?: string[] };
     expect(params.forUris).toEqual([projectUri]);
-    expect(params.authors).toEqual([RECIPIENT, MAEARTH_DID, GAINFOREST_DID]);
+    expect(params.authors).toEqual([RECIPIENT, MAEARTH_DID, GAINFOREST_DID, BIOME_TRUST_DID]);
     expect(
       page.items.map((row) => ({ provenance: row.provenance, platform: row.platformName })),
     ).toEqual([

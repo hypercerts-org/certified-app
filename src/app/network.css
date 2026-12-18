@@ -107,7 +107,7 @@
   inline-size: 100%;
   padding: var(--space-2);
   border: 0;
-  border-radius: calc(var(--hc-radius-control) - 4px);
+  border-radius: max(0px, calc(var(--hc-radius-control) - 4px));
   background: transparent;
   color: var(--hc-text-ink);
   text-align: start;
@@ -291,7 +291,7 @@
 }
 
 .network-key-person {
-  border-radius: var(--hc-radius-chip);
+  border-radius: 50%;
 }
 
 .network-key-org {
@@ -491,7 +491,7 @@
   inline-size: 100%;
   padding: var(--space-2);
   border: 0;
-  border-radius: calc(var(--hc-radius-control) - 2px);
+  border-radius: max(0px, calc(var(--hc-radius-control) - 2px));
   background: transparent;
   color: var(--hc-text-ink);
   text-align: start;
@@ -677,6 +677,7 @@
 .network-loading-guilloche {
   inline-size: min(28rem, 85%);
   block-size: auto;
+  aspect-ratio: 1;
   animation: network-guilloche-drift 42s linear infinite;
 }
 

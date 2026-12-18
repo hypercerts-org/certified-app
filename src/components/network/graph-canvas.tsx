@@ -813,26 +813,25 @@ export function GraphCanvas({
     });
     observer.observe(canvas);
 
-    // Repaint immediately when light/dark mode or theme attributes change.
-    const themeObserver = new MutationObserver(() => {
-      theme = readTheme();
-      schedule();
-    });
-    themeObserver.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-hc-mode", "data-hc-theme"],
-    });
-    const colorSchemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
-    const onSchemeChange = () => {
+    // Repaint immediately when light/dark mode, theme, look, or webfonts change.
+    const refreshTheme = () => {
       theme = readTheme();
       schedule();
     };
-    colorSchemeQuery.addEventListener("change", onSchemeChange);
+    const themeObserver = new MutationObserver(refreshTheme);
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-hc-mode", "data-hc-theme", "data-hc-look"],
+    });
+    const colorSchemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    colorSchemeQuery.addEventListener("change", refreshTheme);
+    document.fonts?.addEventListener("loadingdone", refreshTheme);
 
     return () => {
       observer.disconnect();
       themeObserver.disconnect();
-      colorSchemeQuery.removeEventListener("change", onSchemeChange);
+      colorSchemeQuery.removeEventListener("change", refreshTheme);
+      document.fonts?.removeEventListener("loadingdone", refreshTheme);
       if (rafId) cancelAnimationFrame(rafId);
     };
   }, [graph, focusRootDid, focusLayout, nodeByDid, neighborsByDid]);

@@ -917,16 +917,10 @@ function party(value: unknown): ReceiptParty {
   return text ? { kind: "text", value: text } : { kind: "anonymous" };
 }
 
-/** Ma Earth's ATProto DID (shared by funding provenance and "Also on"). */
+/** Curated partner funding platform DIDs (Ma Earth is also used by "Also on"). */
 export const MAEARTH_DID: l.DidString = "did:plc:7ffezlhobzihdt3nbazysgvr";
-/** GainForest's ATProto DID (heisenberg.climateai.org), trusted alongside Ma Earth. */
 export const GAINFOREST_DID: l.DidString = "did:plc:edod7rboajioq3jbyxsgeicc";
-
-/** Known display names for built-in partner funding platforms. */
-const BUILTIN_FUNDING_PLATFORM_NAMES = new Map<string, string>([
-  [MAEARTH_DID, "Ma Earth"],
-  [GAINFOREST_DID, "GainForest"],
-]);
+export const BIOME_TRUST_DID: l.DidString = "did:plc:2pfslyh6q2lk46xqwshjd6sc";
 
 /**
  * Curated partner funding platforms whose receipts Certified includes in
@@ -934,7 +928,11 @@ const BUILTIN_FUNDING_PLATFORM_NAMES = new Map<string, string>([
  * `TRUSTED_FUNDING_RECORDERS` (capped well below `listReceipts`'s 100-author
  * API ceiling).
  */
-const BUILTIN_FUNDING_PLATFORMS: readonly l.DidString[] = [MAEARTH_DID, GAINFOREST_DID];
+const BUILTIN_FUNDING_PLATFORM_NAMES = new Map<l.DidString, string>([
+  [MAEARTH_DID, "Ma Earth"],
+  [GAINFOREST_DID, "GainForest"],
+  [BIOME_TRUST_DID, "Biome Trust"],
+]);
 const MAX_TRUSTED_FUNDING_PLATFORMS = 50;
 
 function loadTrustedFundingPlatforms(): readonly l.DidString[] {
@@ -952,7 +950,7 @@ function loadTrustedFundingPlatforms(): readonly l.DidString[] {
       invalidCount: invalid.length,
     });
   }
-  return [...new Set([...BUILTIN_FUNDING_PLATFORMS, ...validExtra])].slice(
+  return [...new Set([...BUILTIN_FUNDING_PLATFORM_NAMES.keys(), ...validExtra])].slice(
     0,
     MAX_TRUSTED_FUNDING_PLATFORMS,
   );
@@ -968,7 +966,9 @@ export function isTrustedFundingPlatform(did: string | null | undefined): boolea
 
 /** Display name for a built-in partner funding platform, if known. */
 export function trustedFundingPlatformName(did: string | null | undefined): string | null {
-  return typeof did === "string" ? (BUILTIN_FUNDING_PLATFORM_NAMES.get(did) ?? null) : null;
+  return typeof did === "string" && l.isDidString(did)
+    ? (BUILTIN_FUNDING_PLATFORM_NAMES.get(did) ?? null)
+    : null;
 }
 
 /**
@@ -993,7 +993,7 @@ export function isTrustedFundingReceipt(
 
 /**
  * Who confirmed a funding receipt:
- * - `platform`: recorded by a curated partner platform (Ma Earth, GainForest, or configured).
+ * - `platform`: recorded by a curated partner platform (Ma Earth, GainForest, Biome Trust, or configured).
  * - `both`: matched between a sender-recorded and a recipient-recorded receipt.
  * - `sender`: recorded only by the sender.
  * - `recipient`: recorded only by the recipient/owner (self-reported).
