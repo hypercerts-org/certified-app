@@ -184,4 +184,20 @@ describe("OrgTeamCard", () => {
     expect(await OrgTeamCard({ did: ORG })).toBeNull();
     expect(mocks.logError).not.toHaveBeenCalled();
   });
+
+  it("propagates getGroupMembers failures for confirmed members so TileSlot shows its retryable error banner", async () => {
+    mocks.getGroupMembers.mockRejectedValueOnce(new Error("CGS unavailable"));
+    await expect(OrgTeamCard({ did: ORG })).rejects.toThrow("CGS unavailable");
+  });
+
+  it("shows an expired-session notice inside the Team card when getGroupMembers reports expired", async () => {
+    mocks.getGroupMembers.mockResolvedValueOnce("expired");
+    const tree = await OrgTeamCard({ did: ORG });
+    const text = collectText(tree);
+    expect(text).toContain("Team");
+    expect(text).toContain("Visible to members");
+    expect(text).toContain("Manage");
+    expect(text).toContain("Sign in again to see this organization's members.");
+    expect(mocks.getActorCards).not.toHaveBeenCalled();
+  });
 });

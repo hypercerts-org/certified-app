@@ -6,7 +6,7 @@
 // receive null with zero private data or group-member lookups.
 
 import type { l } from "@atproto/lex";
-import { Badge, Card, Heading, IdentityLink } from "@hypercerts-org/ui-react";
+import { Badge, Card, Heading, IdentityLink, Text } from "@hypercerts-org/ui-react";
 import { unstable_rethrow } from "next/navigation";
 import { cache } from "react";
 import { identityOf } from "@/components/actor";
@@ -26,20 +26,14 @@ import { actorHref, workspaceHref } from "@/lib/routes";
 /** Keep the right-rail Team card compact; larger rosters link to the full Members page. */
 const MAX_RAIL_MEMBERS = 6;
 
-function handleReadError(prefix: string, did: string) {
-  return (err: unknown): null => {
+const readViewerMembership = cache(async (did: string): Promise<ViewerOrgMembership | null> => {
+  const memberships = await getMemberships().catch((err) => {
     unstable_rethrow(err);
     if (!(err instanceof SessionUnavailableError)) {
-      logError(prefix, err, { did });
+      logError("[profile] membership check failed", err, { did });
     }
     return null;
-  };
-}
-
-const readViewerMembership = cache(async (did: string): Promise<ViewerOrgMembership | null> => {
-  const memberships = await getMemberships().catch(
-    handleReadError("[profile] membership check failed", did),
-  );
+  });
   return viewerOrgMembership(memberships, did);
 });
 
@@ -68,14 +62,12 @@ export async function OrgTeamCard({ did }: { did: string }) {
   const membership = await readViewerMembership(did);
   if (!membership) return null;
 
-  const raw = await getGroupMembers(did as l.DidString).catch(
-    handleReadError("[profile] team lookup failed", did),
-  );
-  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const raw = await getGroupMembers(did as l.DidString);
+  if (!raw || (Array.isArray(raw) && raw.length === 0)) return null;
 
-  const members = await hydrateGroupMembers(raw);
-  const shown = members.slice(0, MAX_RAIL_MEMBERS);
   const membersHref = `${workspaceHref(did)}/members`;
+  const members = raw === "expired" ? null : await hydrateGroupMembers(raw);
+  const shown = members ? members.slice(0, MAX_RAIL_MEMBERS) : null;
 
   return (
     <Card variant="panel" className="overview-box rail-card">
@@ -96,26 +88,34 @@ export async function OrgTeamCard({ did }: { did: string }) {
           </IntentLink>
         )}
       </div>
-      <ul className="divided rail-team-list" aria-label="Organization team">
-        {shown.map(({ actor, roleLabel }) => (
-          <li key={actor.did} className="rail-team-row">
-            <IdentityLink
-              {...identityOf(actor)}
-              href={actorHref(actor)}
-              avatar="sm"
-              className="rail-team-member"
-            />
-            <Badge variant="neutral" className="rail-team-role">
-              {roleLabel}
-            </Badge>
-          </li>
-        ))}
-      </ul>
-      {members.length > MAX_RAIL_MEMBERS && (
-        <IntentLink href={membersHref} className="rail-card-more">
-          View all {members.length} members
-          <ChevronRight size={14} aria-hidden />
-        </IntentLink>
+      {shown ? (
+        <>
+          <ul className="divided rail-team-list" aria-label="Organization team">
+            {shown.map(({ actor, roleLabel }) => (
+              <li key={actor.did} className="rail-team-row">
+                <IdentityLink
+                  {...identityOf(actor)}
+                  href={actorHref(actor)}
+                  avatar="sm"
+                  className="rail-team-member"
+                />
+                <Badge variant="neutral" className="rail-team-role">
+                  {roleLabel}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+          {members && members.length > MAX_RAIL_MEMBERS && (
+            <IntentLink href={membersHref} className="rail-card-more">
+              View all {members.length} members
+              <ChevronRight size={14} aria-hidden />
+            </IntentLink>
+          )}
+        </>
+      ) : (
+        <Text size="body-sm" tone="muted">
+          Sign in again to see this organization&apos;s members.
+        </Text>
       )}
     </Card>
   );
