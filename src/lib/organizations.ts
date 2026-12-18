@@ -49,12 +49,8 @@ export const ROLE_ORDER: Record<string, number> = {
 };
 
 export type ViewerOrgMembership = {
-  role: string;
-  roleLabel: string;
   /** Calm sentence describing the viewer's role on the organization's profile header. */
   summary: string;
-  /** Admins and owners may manage members and edit the organization. */
-  manages: boolean;
 };
 
 /**
@@ -69,10 +65,7 @@ export function viewerOrgMembership(
   const match = memberships.find((m) => m.groupDid === orgDid);
   if (!match) return null;
   return {
-    role: match.role,
-    roleLabel: ROLE_LABEL[match.role] ?? match.role,
     summary: ROLE_SUMMARY[match.role] ?? "You're a member",
-    manages: manages(match),
   };
 }
 

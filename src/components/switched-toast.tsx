@@ -19,7 +19,8 @@ export function SwitchedToast({
   identity: SwitchIdentity;
   self: boolean;
   onDismiss: () => void;
-  onWorkspace: () => void;
+  /** Omit when the user is already inside or navigating straight into that workspace. */
+  onWorkspace?: () => void;
   onUndo: () => void;
 }) {
   return (
@@ -44,9 +45,11 @@ export function SwitchedToast({
         </Text>
       </div>
       <div className="switch-toast-actions">
-        <Button size="sm" variant="primary" onClick={onWorkspace}>
-          Go to workspace
-        </Button>
+        {onWorkspace && (
+          <Button size="sm" variant="primary" onClick={onWorkspace}>
+            Go to workspace
+          </Button>
+        )}
         <Button size="sm" variant="secondary" onClick={onUndo}>
           Undo
         </Button>

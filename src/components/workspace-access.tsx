@@ -72,7 +72,7 @@ export async function isOwnWorkspace(did: string): Promise<boolean> {
 export type OrgActingAsState =
   | { status: "signed-out" }
   | { status: "not-a-group" }
-  | { status: "switch-required"; organization: SwitchIdentity; previousDid: string | null }
+  | { status: "switch-required"; organization: SwitchIdentity }
   | { status: "ok"; callerDid: string };
 
 /**
@@ -102,11 +102,10 @@ export async function requireActingAsOrganization(did: string): Promise<OrgActin
         : {
             did,
             handle: null,
-            displayName: "",
+            displayName: "this organization",
             avatarUrl: null,
             isOrganization: true,
           },
-      previousDid: actingAs,
     };
   }
   return { status: "ok", callerDid: user.did };

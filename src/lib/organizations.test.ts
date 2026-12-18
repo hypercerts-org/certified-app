@@ -34,24 +34,15 @@ describe("viewerOrgMembership", () => {
     expect(viewerOrgMembership(otherMemberships, ORG)).toBeNull();
   });
 
-  it("maps owner, admin, and member roles to their header summary and management access", () => {
+  it("maps owner, admin, and member roles to their header summary", () => {
     expect(viewerOrgMembership([{ groupDid: ORG, role: "owner" }], ORG)).toEqual({
-      role: "owner",
-      roleLabel: "Owner",
       summary: "You own this organization",
-      manages: true,
     });
     expect(viewerOrgMembership([{ groupDid: ORG, role: "admin" }], ORG)).toEqual({
-      role: "admin",
-      roleLabel: "Admin",
       summary: "You're an admin",
-      manages: true,
     });
     expect(viewerOrgMembership([{ groupDid: ORG, role: "member" }], ORG)).toEqual({
-      role: "member",
-      roleLabel: "Member",
       summary: "You're a member",
-      manages: false,
     });
   });
 });

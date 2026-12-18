@@ -77,7 +77,6 @@ describe("requireActingAsOrganization", () => {
         avatarUrl: null,
         isOrganization: true,
       },
-      previousDid: USER,
     });
 
     mocks.getActingAs.mockResolvedValueOnce(OTHER_ORG);
@@ -90,22 +89,20 @@ describe("requireActingAsOrganization", () => {
         avatarUrl: null,
         isOrganization: true,
       },
-      previousDid: OTHER_ORG,
     });
   });
 
-  it("falls back to a minimal organization identity if the organization's profile lookup fails", async () => {
+  it("falls back to a readable organization label if the organization's profile lookup fails", async () => {
     mocks.getActor.mockRejectedValueOnce(new Error("API down"));
     expect(await requireActingAsOrganization(ORG)).toEqual({
       status: "switch-required",
       organization: {
         did: ORG,
         handle: null,
-        displayName: "",
+        displayName: "this organization",
         avatarUrl: null,
         isOrganization: true,
       },
-      previousDid: USER,
     });
   });
 

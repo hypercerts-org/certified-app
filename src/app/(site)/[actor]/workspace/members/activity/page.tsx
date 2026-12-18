@@ -56,9 +56,7 @@ async function ActivityLogContent({ params }: { params: Promise<{ actor: string 
         icon={History}
         title={`Switch to ${orgName}`}
         description={`Act on behalf of ${orgName} to view its activity log.`}
-        action={
-          <SwitchToOrgAction organization={gate.organization} previousDid={gate.previousDid} />
-        }
+        action={<SwitchToOrgAction organization={gate.organization} />}
       />
     );
   }

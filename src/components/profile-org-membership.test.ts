@@ -72,7 +72,6 @@ function collectSwitchLinks(node: ReactNode): Array<{
   did: string;
   href: string;
   actingAs: boolean;
-  previousDid: string | null;
   text: string;
 }> {
   if (node == null || typeof node !== "object") return [];
@@ -81,7 +80,6 @@ function collectSwitchLinks(node: ReactNode): Array<{
     isValidElement<{
       children?: ReactNode;
       organization?: { did: string };
-      previousDid?: string | null;
       href?: string;
       actingAs?: boolean;
     }>(node)
@@ -95,7 +93,6 @@ function collectSwitchLinks(node: ReactNode): Array<{
               did: node.props.organization.did,
               href: node.props.href,
               actingAs: node.props.actingAs,
-              previousDid: node.props.previousDid ?? null,
               text: collectText(node.props.children),
             },
           ]
@@ -161,7 +158,6 @@ describe("OrgRoleIndicator", () => {
         did: ORG,
         href: `/${ORG}/workspace`,
         actingAs: false,
-        previousDid: USER,
       }),
     );
   });
@@ -227,7 +223,6 @@ describe("OrgTeamCard", () => {
         did: ORG,
         href: `/${ORG}/workspace/members`,
         actingAs: false,
-        previousDid: USER,
       }),
     );
   });
