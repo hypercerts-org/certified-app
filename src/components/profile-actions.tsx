@@ -576,7 +576,7 @@ export function OwnerActions({
     <>
       <PhoneHeaderAction>
         {editHref && (
-          <Button href={editHref} variant="secondary" size="sm">
+          <Button href={editHref} variant="secondary" size="sm" aria-label="Edit profile">
             <Pencil size={15} aria-hidden />
             Edit
           </Button>

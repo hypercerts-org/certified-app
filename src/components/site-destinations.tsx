@@ -4,6 +4,7 @@ import { Dialog, Popover, PopoverContent, PopoverTrigger, Text } from "@hypercer
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense, useState } from "react";
+import { CloseOnRouteChange } from "@/components/close-on-route-change";
 import { type CertifiedIcon, Check, ChevronDown, Explore, FolderOpen } from "@/components/icons";
 import { LinkPending } from "@/components/link-pending";
 import {
@@ -86,6 +87,7 @@ function DestinationMenu({
   if (variant === "bottom") {
     return (
       <>
+        <CloseOnRouteChange open={open} onClose={close} />
         <button
           type="button"
           className="bottom-nav-item"
@@ -105,16 +107,19 @@ function DestinationMenu({
   }
 
   return (
-    <Popover kind="navigation" open={open} onOpenChange={setOpen}>
-      <PopoverTrigger className="nav-link" aria-current={active ? "page" : undefined}>
-        <Icon size={18} strokeWidth={strokeWidth} aria-hidden />
-        {label}
-        <ChevronDown size={14} aria-hidden />
-      </PopoverTrigger>
-      <PopoverContent label={label} align="start" className="menu-panel">
-        {renderContent(close)}
-      </PopoverContent>
-    </Popover>
+    <>
+      <CloseOnRouteChange open={open} onClose={close} />
+      <Popover kind="navigation" open={open} onOpenChange={setOpen}>
+        <PopoverTrigger className="nav-link" aria-current={active ? "page" : undefined}>
+          <Icon size={18} strokeWidth={strokeWidth} aria-hidden />
+          {label}
+          <ChevronDown size={14} aria-hidden />
+        </PopoverTrigger>
+        <PopoverContent label={label} align="start" className="menu-panel">
+          {renderContent(close)}
+        </PopoverContent>
+      </Popover>
+    </>
   );
 }
 
@@ -141,7 +146,7 @@ function WorkspaceMenuList({
           href={item.href}
           className="menu-row"
           aria-current={active ? "page" : undefined}
-          onClick={onNavigate}
+          onClick={!pathname || pathname === item.href ? onNavigate : undefined}
         >
           <Icon size={16} strokeWidth={active ? 2 : 1.5} aria-hidden />
           <span className="menu-row-text">{item.label}</span>
@@ -178,7 +183,7 @@ function NetworkMenuList({
               href={page.href}
               className="menu-row"
               aria-current={active ? "page" : undefined}
-              onClick={onNavigate}
+              onClick={!pathname || pathname === page.href ? onNavigate : undefined}
             >
               <page.icon size={16} strokeWidth={active ? 2 : 1.5} aria-hidden />
               <span className="menu-row-text">

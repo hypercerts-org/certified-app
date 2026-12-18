@@ -27,7 +27,7 @@ async function NewProjectAction({ params }: { params: Promise<{ actor: string }>
         New project
       </Button>
       <PhoneHeaderAction>
-        <Button href={href} {...SECTION_ACTION}>
+        <Button href={href} {...SECTION_ACTION} aria-label="New project">
           <Plus size={16} aria-hidden />
           New
         </Button>

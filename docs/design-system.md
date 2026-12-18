@@ -86,8 +86,12 @@ the cover and avatar palettes, which are tokens too.
 - **Surfaces** (warm stone, shared with hypercerts.org v2): `--hc-surface-tray`
   (the stone tray around the app, and switcher tracks), `--hc-surface-page`
   (the white sheet the page sits on), `--hc-surface-panel` (cards),
-  `--hc-surface-tint` (placeholders, table headers, image backdrops),
-  `--hc-fill-subtle` (the current nav item, notices, small backgrounds).
+  `--hc-surface-tint` (placeholders, table headers, image backdrops, mobile
+  footer ground), `--hc-fill-subtle` (the current nav item, notices, small
+  backgrounds), plus frosted glass chrome surfaces `--surface-header-frosted`
+  (sticky phone/tablet top bar), `--surface-dock` (floating phone dock), and
+  `--surface-dock-menu` (floating dock popovers), with `--dock-active-bg` and
+  `--dock-active-fg` for the active dock slot.
 - **Lines**: `--divider` (1px `--hc-line-hairline`) between rows and around
   boxes; `--border-strong` (1px `--hc-line-strong`) for a hovered card and the
   current switcher option.
@@ -100,8 +104,9 @@ the cover and avatar palettes, which are tokens too.
   like the toolkit dialog's), `--scrim-soft` for lighter overlays,
   `--scrim-fade` under text over a photo.
 - **Shadows**: none on cards (`--hc-shadow-card: none`). Only
-  `--shadow-float` for a control over a photo and `--shadow-text-media` for
-  text over a photo.
+  `--shadow-float` for a control over a photo, `--shadow-text-media` for
+  text over a photo, and `--shadow-dock` for the floating phone dock and its
+  popovers.
 
 ## Shape
 

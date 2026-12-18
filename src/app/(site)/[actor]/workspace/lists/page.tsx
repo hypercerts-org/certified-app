@@ -42,16 +42,10 @@ async function Lists({ params }: { params: Promise<{ actor: string }> }) {
   );
 }
 
-async function NewListAction({
-  params,
-  compact = false,
-}: {
-  params: Promise<{ actor: string }>;
-  compact?: boolean;
-}) {
+async function NewListAction({ params }: { params: Promise<{ actor: string }> }) {
   const did = await workspaceDid(params);
   if (!did) return null;
-  return <NewListDialog repo={did} compact={compact} />;
+  return <NewListDialog repo={did} />;
 }
 
 /** The workspace account's lists, to open and manage. */
@@ -66,11 +60,7 @@ export default function ListsPage({ params }: PageProps<"/[actor]/workspace/list
             <NewListAction params={params} />
           </Suspense>
         }
-        phoneAction={
-          <Suspense fallback={null}>
-            <NewListAction params={params} compact />
-          </Suspense>
-        }
+        phoneAction={false}
       />
       <Suspense fallback={<ListGroupsSkeleton />}>
         <Lists params={params} />

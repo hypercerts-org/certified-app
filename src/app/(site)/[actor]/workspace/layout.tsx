@@ -1,60 +1,25 @@
-import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
-import { isOwnWorkspace, WorkspaceAccessNotice } from "@/components/workspace-access";
-import { WorkspaceNav, WorkspaceNavProvider, WorkspaceNavView } from "@/components/workspace-nav";
-import { SessionUnavailableError } from "@/lib/auth/dal";
-import { logError } from "@/lib/log";
-import { getMemberships } from "@/lib/memberships";
-import { isDid } from "@/lib/validate";
+import { WorkspaceAccessNotice } from "@/components/workspace-access";
 
 // Keep the App Shell static so default links never trigger runtime server
 // renders; signed-in sidebar/nav links with `prefetch` still prefetch per user.
 export const ensureStatic = "shell";
 
-async function Nav({ params }: { params: Promise<{ actor: string }> }) {
-  const raw = (await params).actor;
-  let did = "";
-  try {
-    did = decodeURIComponent(raw);
-  } catch {
-    return <WorkspaceNavView />;
-  }
-  if (!isDid(did)) return <WorkspaceNav />;
-  let isGroup = !(await isOwnWorkspace(did));
-  if (!isGroup) {
-    try {
-      const memberships = await getMemberships();
-      isGroup = Array.isArray(memberships) && memberships.some((m) => m.groupDid === did);
-    } catch (err) {
-      unstable_rethrow(err);
-      if (!(err instanceof SessionUnavailableError)) {
-        logError("[workspace/layout] membership check failed", err, { did });
-      }
-    }
-  }
-  return <WorkspaceNav did={did} isGroup={isGroup} />;
-}
-
 /**
- * A workspace: the open section, with its sections in the app sidebar from
- * 64rem and, narrower, in a sheet its title opens. The layout shows why a
- * workspace can't be opened; each page checks access itself via
- * `workspaceDid` and renders nothing without it.
+ * A workspace: the open section, with workspace navigation in the desktop
+ * sidebar (`>= 64rem`), tablet top bar (`48rem–63.99rem`), and phone floating
+ * dock (`< 48rem`). The layout shows why a workspace can't be opened; each
+ * page checks access itself via `workspaceDid` and renders nothing without it.
  */
 export default function WorkspaceLayout({ children, params }: LayoutProps<"/[actor]/workspace">) {
   return (
-    <WorkspaceNavProvider>
-      <div className="workspace-layout">
-        <Suspense fallback={<WorkspaceNavView />}>
-          <Nav params={params} />
+    <div className="workspace-layout">
+      <div className="workspace-content">
+        <Suspense>
+          <WorkspaceAccessNotice params={params} />
         </Suspense>
-        <div className="workspace-content">
-          <Suspense>
-            <WorkspaceAccessNotice params={params} />
-          </Suspense>
-          {children}
-        </div>
+        {children}
       </div>
-    </WorkspaceNavProvider>
+    </div>
   );
 }

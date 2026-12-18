@@ -46,7 +46,7 @@ export default function EndorsementsLayout({
       params={params}
       loadCounts={loadCounts}
       renderAction={(did) => <EndorsementsAction repo={did} />}
-      renderPhoneAction={(did) => <EndorsementsAction repo={did} compact />}
+      renderPhoneAction={false}
     >
       {children}
     </WorkspaceTabbedLayout>

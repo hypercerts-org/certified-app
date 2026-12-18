@@ -2,13 +2,12 @@
 
 import {
   Button,
-  Menu,
-  MenuContent,
-  MenuItem,
-  MenuTrigger,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   SegmentedControl,
 } from "@hypercerts-org/ui-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Check, ChevronDown, LayoutGrid, List, Map as MapIcon } from "@/components/icons";
 import type { ProjectRole, WorkspaceTrailScope } from "@/lib/hypercerts/queries";
 
@@ -57,11 +56,17 @@ function ToolbarDropdown<T extends string>({
   align?: "start" | "end";
   className?: string;
 }) {
+  const [open, setOpen] = useState(false);
   const active = options.find((option) => option.value === value) ?? options[0];
   const ActiveIcon = active.icon;
   return (
-    <Menu className={className ? `work-filter-menu ${className}` : "work-filter-menu"}>
-      <MenuTrigger asChild>
+    <Popover
+      kind="navigation"
+      open={open}
+      onOpenChange={setOpen}
+      className={className ? `work-filter-menu ${className}` : "work-filter-menu"}
+    >
+      <PopoverTrigger asChild>
         <Button
           variant="secondary"
           size="sm"
@@ -75,24 +80,39 @@ function ToolbarDropdown<T extends string>({
           )}
           <ChevronDown size={12} strokeWidth={2} className="work-filter-menu-chevron" aria-hidden />
         </Button>
-      </MenuTrigger>
-      <MenuContent label={label} align={align}>
-        {options.map(({ value: optionValue, label: optionLabel, icon: Icon, count }) => (
-          <MenuItem
-            key={optionValue}
-            onClick={() => onChange(optionValue)}
-            aria-current={optionValue === value ? "true" : undefined}
-          >
-            {Icon && <Icon size={15} aria-hidden />}
-            <span className="menu-row-text">{optionLabel}</span>
-            {count !== undefined && count > 0 && (
-              <span className="work-role-chip-count">{count}</span>
-            )}
-            {optionValue === value && <Check size={14} aria-hidden />}
-          </MenuItem>
-        ))}
-      </MenuContent>
-    </Menu>
+      </PopoverTrigger>
+      <PopoverContent label={label} align={align} className="work-filter-menu-panel">
+        <ul className="menu-list">
+          {options.map(({ value: optionValue, label: optionLabel, icon: Icon, count }) => {
+            const selected = optionValue === value;
+            return (
+              <li key={optionValue}>
+                <button
+                  type="button"
+                  aria-pressed={selected}
+                  className="menu-row"
+                  onClick={(event) => {
+                    const trigger = event.currentTarget
+                      .closest(".work-filter-menu")
+                      ?.querySelector<HTMLButtonElement>(".work-filter-menu-trigger");
+                    onChange(optionValue);
+                    setOpen(false);
+                    trigger?.focus();
+                  }}
+                >
+                  {Icon && <Icon size={15} aria-hidden />}
+                  <span className="menu-row-text">{optionLabel}</span>
+                  {count !== undefined && count > 0 && (
+                    <span className="work-role-chip-count">{count}</span>
+                  )}
+                  {selected && <Check size={14} aria-hidden />}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </PopoverContent>
+    </Popover>
   );
 }
 

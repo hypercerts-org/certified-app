@@ -27,10 +27,11 @@ export function RecognitionTabs() {
 }
 
 /**
- * A workspace section's head: its title (below 64rem, the switcher to the
- * other sections) aligned with the section's main action (Endorse someone,
- * New badge, New list; see SECTION_ACTION), followed by its tab bar on the
- * section's hairline.
+ * A workspace section's head: its semantic title aligned with the section's
+ * main action (Endorse someone, Create badge, New list; see SECTION_ACTION),
+ * followed by its tab bar on the section's hairline. Pass `phoneAction={false}`
+ * when `action` portals its own phone trigger (so stateful dialogs stay mounted
+ * outside `PhoneHeaderAction`).
  */
 export function WorkspaceSectionHead({
   title,
@@ -41,14 +42,23 @@ export function WorkspaceSectionHead({
   title: string;
   tabs?: ReactNode;
   action?: ReactNode;
-  phoneAction?: ReactNode;
+  phoneAction?: ReactNode | false;
 }) {
-  const mobileAction = phoneAction ?? action;
+  const selfPortaling = phoneAction === false;
+  const mobileAction = selfPortaling ? null : (phoneAction ?? action);
   return (
     <>
       <div className="work-page-head">
         <WorkspaceTitle>{title}</WorkspaceTitle>
-        {action && <div className="workspace-head-action desktop-only">{action}</div>}
+        {action && (
+          <div
+            className={
+              selfPortaling ? "workspace-head-action" : "workspace-head-action desktop-only"
+            }
+          >
+            {action}
+          </div>
+        )}
       </div>
       {mobileAction && <PhoneHeaderAction>{mobileAction}</PhoneHeaderAction>}
       {tabs && <div className="workspace-tabbar">{tabs}</div>}
@@ -154,10 +164,11 @@ export function WorkspaceTabbedLayout({
   params: Promise<{ actor: string }>;
   loadCounts: (did: string) => Promise<(string | undefined)[]>;
   renderAction?: (did: string) => ReactNode;
-  renderPhoneAction?: (did: string) => ReactNode;
+  renderPhoneAction?: false | ((did: string) => ReactNode);
   children: ReactNode;
 }) {
-  const phoneActionRenderer = renderPhoneAction ?? renderAction;
+  const selfPortaling = renderPhoneAction === false;
+  const phoneActionRenderer = selfPortaling ? undefined : (renderPhoneAction ?? renderAction);
   return (
     <>
       <WorkspaceSectionHead
@@ -171,11 +182,13 @@ export function WorkspaceTabbedLayout({
           )
         }
         phoneAction={
-          phoneActionRenderer && (
-            <Suspense fallback={null}>
-              <WorkspaceAction params={params} renderAction={phoneActionRenderer} />
-            </Suspense>
-          )
+          selfPortaling
+            ? false
+            : phoneActionRenderer && (
+                <Suspense fallback={null}>
+                  <WorkspaceAction params={params} renderAction={phoneActionRenderer} />
+                </Suspense>
+              )
         }
       />
       <Suspense

@@ -17,9 +17,9 @@ import {
 import { toast } from "sonner";
 import { ConfirmDialog, FormDialog } from "@/components/action-dialogs";
 import { ActorPicker } from "@/components/actor-picker";
-import { Plus } from "@/components/icons";
 import { NewListDialog } from "@/components/list-dialogs";
-import { ROW_ACTION, SECTION_ACTION } from "@/lib/button-roles";
+import { ResponsiveSectionAction } from "@/components/phone-header-action";
+import { ROW_ACTION } from "@/lib/button-roles";
 import { respondToBadge } from "@/lib/hypercerts/badge-actions";
 import * as endorsementActions from "@/lib/hypercerts/endorsement-actions";
 import { workspaceHref } from "@/lib/routes";
@@ -175,7 +175,7 @@ export function RevokeEndorsementButton({
  * link, with optional note. Once sent, it opens the Given tab, where the new
  * endorsement shows.
  */
-function EndorseSomeoneDialog({ repo, compact = false }: { repo: string; compact?: boolean }) {
+function EndorseSomeoneDialog({ repo }: { repo: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState("");
@@ -220,18 +220,14 @@ function EndorseSomeoneDialog({ repo, compact = false }: { repo: string; compact
     }
   };
 
+  const openDialog = () => {
+    setError(null);
+    setOpen(true);
+  };
+
   return (
     <>
-      <Button
-        {...SECTION_ACTION}
-        onClick={() => {
-          setError(null);
-          setOpen(true);
-        }}
-      >
-        <Plus size={16} aria-hidden />
-        {compact ? "Endorse" : "Endorse someone"}
-      </Button>
+      <ResponsiveSectionAction label="Endorse someone" phoneLabel="Endorse" onClick={openDialog} />
       <FormDialog
         open={open}
         onClose={() => setOpen(false)}
@@ -279,16 +275,10 @@ function EndorseSomeoneDialog({ repo, compact = false }: { repo: string; compact
  * Top-right action for Workspace → Endorsements: "Create endorsement list" on
  * the Endorsement lists tab, and "Endorse someone" on Received / Given.
  */
-export function EndorsementsHeaderAction({
-  repo,
-  compact = false,
-}: {
-  repo: string;
-  compact?: boolean;
-}) {
+export function EndorsementsHeaderAction({ repo }: { repo: string }) {
   const pathname = usePathname();
   if (pathname.endsWith("/endorsements/lists")) {
-    return <NewListDialog repo={repo} fixedKind="Endorsements" compact={compact} />;
+    return <NewListDialog repo={repo} fixedKind="Endorsements" />;
   }
-  return <EndorseSomeoneDialog repo={repo} compact={compact} />;
+  return <EndorseSomeoneDialog repo={repo} />;
 }

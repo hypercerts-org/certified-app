@@ -4,6 +4,7 @@
 
 .network-explorer {
   --network-stage-offset: 17.5rem;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);

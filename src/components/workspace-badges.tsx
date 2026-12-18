@@ -178,7 +178,11 @@ export function AwardedBadges({
 /** "Create badge" (or compact "+ New" in phone top bar): links to badge creation for `repo`. */
 export function NewBadge({ repo, compact = false }: { repo: string; compact?: boolean }) {
   return (
-    <Button {...SECTION_ACTION} href={`${workspaceHref(repo)}/badges/new`}>
+    <Button
+      {...SECTION_ACTION}
+      href={`${workspaceHref(repo)}/badges/new`}
+      aria-label={compact ? "Create badge" : undefined}
+    >
       <Plus size={16} aria-hidden />
       {compact ? "New" : "Create badge"}
     </Button>

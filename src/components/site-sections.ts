@@ -1,5 +1,6 @@
 import { Apps, type CertifiedIcon, Explore, Feed, Graph } from "@/components/icons";
 import { SETTINGS_PATH, under, WORKSPACE_PATH, workspaceSection } from "@/lib/routes";
+import { isDid, isHandle } from "@/lib/validate";
 
 // The app's pages outside the workspace, shared by the top bar and phone dock
 // (site-destinations.tsx) and the sidebar (sidebar-nav.tsx), as
@@ -60,10 +61,10 @@ const WORKSPACE_SECTION_TITLES: Record<string, string> = {
 };
 
 const STATIC_PHONE_TITLES: readonly [string, string][] = [
-  ["/feed", "Feed"],
-  ["/explore", "Explore"],
-  ["/graph", "Graph"],
-  ["/apps", "Apps"],
+  ...[FEED_PAGE, ...NETWORK_PAGES, APPS_PAGE].map((page): [string, string] => [
+    page.href,
+    page.label,
+  ]),
   ["/help", "Help & FAQ"],
   ["/terms", "Terms of Service"],
   ["/privacy", "Privacy Policy"],
@@ -110,8 +111,8 @@ export function phoneHeaderTitle(pathname: string): string | null {
   const segments = pathname.split("/").filter(Boolean);
   if (segments.length === 0) return null;
   const [actor, second, third] = segments;
-  // Detail & profile routes live under an actor DID or handle (contains `.`).
-  if (!actor.startsWith("did:") && !actor.includes(".")) return null;
+  // Detail & profile routes live under a valid actor DID or handle.
+  if (!isDid(actor) && !isHandle(actor)) return null;
   if (second === "project" && third) return "Project";
   if (second === "activity" && third) return "Activity";
   if (second === "badge" && third) return "Badge";

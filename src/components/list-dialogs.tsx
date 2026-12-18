@@ -10,7 +10,8 @@ import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, FormDialog } from "@/components/action-dialogs";
-import { ListPlus, Pencil, Plus, Trash } from "@/components/icons";
+import { ListPlus, Pencil, Trash } from "@/components/icons";
+import { ResponsiveSectionAction } from "@/components/phone-header-action";
 import { ROW_ACTION, SECTION_ACTION } from "@/lib/button-roles";
 import { plural } from "@/lib/format";
 import * as listActions from "@/lib/hypercerts/list-actions";
@@ -84,13 +85,10 @@ const CREATABLE_LIST_KINDS = LIST_KINDS.filter((k) => k.label !== "Activities");
 export function NewListDialog({
   repo,
   fixedKind,
-  compact = false,
 }: {
   repo: string;
   /** Locks the list kind (e.g. `"Endorsements"` on Workspace → Endorsements → Endorsement lists). */
   fixedKind?: ListKind["label"];
-  /** Short "+ New" label for the phone top bar. */
-  compact?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -101,12 +99,8 @@ export function NewListDialog({
   const [submitting, setSubmitting] = useState(false);
 
   const effectiveKind = fixedKind ?? kind;
-  const triggerLabel = compact
-    ? "New"
-    : fixedKind === "Endorsements"
-      ? "Create endorsement list"
-      : "New list";
-  const dialogTitle = fixedKind === "Endorsements" ? "Create endorsement list" : "New list";
+  const fullLabel = fixedKind === "Endorsements" ? "Create endorsement list" : "New list";
+  const dialogTitle = fullLabel;
   const dialogDescription =
     fixedKind === "Endorsements"
       ? "An endorsement list gathers endorsements to show together on the profile. Add endorsements once it exists."
@@ -151,17 +145,14 @@ export function NewListDialog({
     }
   };
 
+  const openDialog = () => {
+    setError(null);
+    setOpen(true);
+  };
+
   return (
     <>
-      <Opener
-        icon={<Plus size={16} aria-hidden />}
-        label={triggerLabel}
-        main
-        onOpen={() => {
-          setError(null);
-          setOpen(true);
-        }}
-      />
+      <ResponsiveSectionAction label={fullLabel} phoneLabel="New" onClick={openDialog} />
       <FormDialog
         open={open}
         onClose={() => setOpen(false)}

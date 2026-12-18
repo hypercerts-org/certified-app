@@ -36,7 +36,7 @@ async function NewGroupAction({ params }: { params: Promise<{ actor: string }> }
         New organization
       </Button>
       <PhoneHeaderAction>
-        <Button {...SECTION_ACTION} href={href}>
+        <Button {...SECTION_ACTION} href={href} aria-label="New organization">
           <Plus size={16} aria-hidden />
           New
         </Button>

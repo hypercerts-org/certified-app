@@ -1,8 +1,8 @@
 "use client";
 
-// The site's search, from any page (in the sidebar; on a phone, behind the
-// header's search button): Explore's first projects and accounts, and a
-// shortcut to a pasted handle, DID or link (/api/search, lib/search.ts). The
+// The site's search, from any page (in the sidebar; on tablet in the top bar;
+// on phones in the floating bottom dock): Explore's first projects and accounts,
+// and a shortcut to a pasted handle, DID or link (/api/search, lib/search.ts). The
 // last row, or Enter with no row picked, runs the search on Explore, with
 // every result. In the sidebar, Ctrl K (⌘K on Apple devices) puts the cursor
 // in it.
@@ -16,6 +16,7 @@ import { useRouter } from "next/navigation";
 import { Fragment, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { avatarOf } from "@/components/actor";
+import { CloseOnRouteChange } from "@/components/close-on-route-change";
 import { ArrowRight, Folder, Search } from "@/components/icons";
 import { exploreHref } from "@/lib/explore-state";
 import { sidebarSearchQuery } from "@/lib/query-keys";
@@ -297,13 +298,35 @@ export function MobileSearchButton({ variant = "icon" }: { variant?: "icon" | "d
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   // Mount the dialog and focus the search input synchronously inside the user
-  // gesture so iOS Safari opens the software keyboard immediately.
+  // gesture so iOS Safari opens the software keyboard immediately. Snapshot
+  // the prior focused element first because Dialog's focus trap mounts after
+  // flushSync has already moved focus into the input.
   const openSearch = () => {
+    const active = document.activeElement;
+    previousFocusRef.current =
+      active instanceof HTMLElement && active !== document.body ? active : triggerRef.current;
     flushSync(() => setOpen(true));
     inputRef.current?.focus();
     inputRef.current?.select();
+  };
+
+  const closeSearch = () => {
+    const returnTo = previousFocusRef.current;
+    previousFocusRef.current = null;
+    setOpen(false);
+    if (returnTo?.isConnected) {
+      requestAnimationFrame(() => {
+        if (returnTo.isConnected) returnTo.focus();
+      });
+    }
+  };
+
+  const closeOnNavigate = () => {
+    previousFocusRef.current = null;
+    setOpen(false);
   };
 
   // Dialog's own effect focuses the dialog container when opening; because
@@ -320,6 +343,7 @@ export function MobileSearchButton({ variant = "icon" }: { variant?: "icon" | "d
 
   return (
     <>
+      <CloseOnRouteChange open={open} onClose={closeOnNavigate} />
       {variant === "dock" ? (
         <button
           ref={triggerRef}
@@ -345,12 +369,12 @@ export function MobileSearchButton({ variant = "icon" }: { variant?: "icon" | "d
       )}
       <Dialog
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={closeSearch}
         title="Search Certified"
         size="sm"
         className={variant === "dock" ? "dock-popover search-dialog" : "search-dialog"}
       >
-        {open && <SearchBox inline inputRef={inputRef} onNavigate={() => setOpen(false)} />}
+        {open && <SearchBox inline inputRef={inputRef} onNavigate={closeOnNavigate} />}
       </Dialog>
     </>
   );
