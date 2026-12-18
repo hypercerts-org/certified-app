@@ -29,6 +29,7 @@ import {
   type Page,
 } from "@/lib/hypercerts/views";
 import { getHandle } from "@/lib/identity";
+import { itemUrisOf } from "@/lib/lists";
 import { logError } from "@/lib/log";
 import { activityHref, projectHref } from "@/lib/routes";
 import { isAtUri, isDid } from "@/lib/validate";
@@ -425,13 +426,7 @@ function itemUrisToDids(itemUris: readonly string[]): string[] {
 export async function readTrustedEvaluatorDidsFromPds(): Promise<string[]> {
   const stored = await resolvePublicRecord(TRUSTED_EVALUATORS_URI);
   const record = asRecord(stored?.value);
-  if (record?.type !== "list:accounts" || !Array.isArray(record.items)) return [];
-  const itemUris: string[] = [];
-  for (const item of record.items) {
-    const uri = asString(asRecord(asRecord(item)?.itemIdentifier)?.uri);
-    if (uri) itemUris.push(uri);
-  }
-  return itemUrisToDids(itemUris);
+  return record?.type === "list:accounts" ? itemUrisToDids(itemUrisOf(record)) : [];
 }
 
 async function cachedTrustedEvaluatorDids(): Promise<string[]> {

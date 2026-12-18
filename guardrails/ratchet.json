@@ -1,7 +1,7 @@
 {
   "defensiveParsing": {
     "src/lib/hypercerts/views.ts": 108,
-    "src/lib/views-service.ts": 32
+    "src/lib/views-service.ts": 29
   },
   "handBuiltWidgets": {
     "src/components/network/graph-explorer.tsx": 1,
