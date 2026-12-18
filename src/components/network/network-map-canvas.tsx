@@ -18,7 +18,7 @@ import {
   Satellite,
 } from "@/components/icons";
 import { MapAttribution } from "@/components/map-attribution";
-import { useIsDarkMode } from "@/components/network/css-color";
+import { useMapThemeKey } from "@/components/network/css-color";
 import { MapLegendKey } from "@/components/network/map-controls-bar";
 import {
   addNetworkLayers,
@@ -73,10 +73,13 @@ export function NetworkMapCanvas({
   const appliedStyleKeyRef = useRef<string | null>(null);
   const appliedFocusNonceRef = useRef<number | null>(null);
 
-  const darkMode = useIsDarkMode();
+  const themeKey = useMapThemeKey();
+  const darkMode = themeKey.startsWith("dark:");
 
   const basemapRef = useRef(basemap);
   basemapRef.current = basemap;
+  const themeKeyRef = useRef(themeKey);
+  themeKeyRef.current = themeKey;
   const darkModeRef = useRef(darkMode);
   darkModeRef.current = darkMode;
   const pinsRef = useRef(pins);
@@ -130,7 +133,7 @@ export function NetworkMapCanvas({
 
         const initialBasemap = basemapRef.current;
         const initialDark = darkModeRef.current;
-        appliedStyleKeyRef.current = `${initialBasemap}:${initialDark}`;
+        appliedStyleKeyRef.current = `${initialBasemap}:${themeKeyRef.current}`;
 
         const map = new maplibre.Map({
           container: el,
@@ -202,8 +205,8 @@ export function NetworkMapCanvas({
           }
         });
 
-        // Reconcile if basemap or theme changed while MapLibre was loading asynchronously.
-        const latestKey = `${basemapRef.current}:${darkModeRef.current}`;
+        // Reconcile if basemap, mode, or look preset changed while MapLibre was loading asynchronously.
+        const latestKey = `${basemapRef.current}:${themeKeyRef.current}`;
         if (latestKey !== appliedStyleKeyRef.current) {
           appliedStyleKeyRef.current = latestKey;
           map.setStyle(styleForBasemap(basemapRef.current, darkModeRef.current));
@@ -227,12 +230,12 @@ export function NetworkMapCanvas({
 
   useEffect(() => {
     const map = mapRef.current;
-    const styleKey = `${basemap}:${darkMode}`;
+    const styleKey = `${basemap}:${themeKey}`;
     if (!map || appliedStyleKeyRef.current === styleKey) return;
     appliedStyleKeyRef.current = styleKey;
     styleReadyRef.current = false;
     map.setStyle(styleForBasemap(basemap, darkMode));
-  }, [basemap, darkMode]);
+  }, [basemap, darkMode, themeKey]);
 
   useEffect(() => {
     const map = mapRef.current;

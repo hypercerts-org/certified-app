@@ -8,20 +8,23 @@ export function readCssColor(el: HTMLElement, varName: string, fallback: string)
   return value || fallback;
 }
 
-function subscribeDarkMode(onChange: () => void): () => void {
+function subscribeThemeAttrs(onChange: () => void): () => void {
   const observer = new MutationObserver(onChange);
   observer.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ["data-hc-mode"],
+    attributeFilter: ["data-hc-mode", "data-hc-theme", "data-hc-look"],
   });
   return () => observer.disconnect();
 }
 
-/** Reactive subscription to `<html data-hc-mode="dark">` for canvas/WebGL renderers. */
-export function useIsDarkMode(): boolean {
-  return useSyncExternalStore(
-    subscribeDarkMode,
-    () => document.documentElement.getAttribute("data-hc-mode") === "dark",
-    () => false,
-  );
+function readThemeKey(): string {
+  const root = document.documentElement;
+  const mode = root.getAttribute("data-hc-mode") ?? "light";
+  const look = root.getAttribute("data-hc-look") ?? "certified";
+  return `${mode}:${look}`;
+}
+
+/** Reactive subscription to `<html data-hc-mode / data-hc-look>` for WebGL map styling. */
+export function useMapThemeKey(): string {
+  return useSyncExternalStore(subscribeThemeAttrs, readThemeKey, () => "light:certified");
 }
