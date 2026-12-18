@@ -184,27 +184,30 @@ export const getNavigationIdentity = cache(
 );
 
 async function readAccount(): Promise<Account | null> {
-  const user = await getUser();
-  if (!user) return null;
+  const identity = await getNavigationIdentity();
+  if (!identity) return null;
 
   // An account that has never written a Certified profile has no API view.
-  const [actor, actingAs] = await Promise.all([getActor(user.did), getActingAs()]);
-  const organization = actingAs && actingAs !== user.did ? await getActor(actingAs) : undefined;
+  const actingAs = identity.actingAs !== identity.did ? identity.actingAs : null;
+  const [actor, organization] = await Promise.all([
+    getActor(identity.did),
+    actingAs ? getActor(actingAs) : undefined,
+  ]);
   return {
-    did: user.did,
-    displayName: actor?.displayName ?? user.did,
+    did: identity.did,
+    displayName: actor?.displayName ?? identity.did,
     handle: actor?.handle ?? null,
     avatarUrl: actor?.avatarUrl ?? null,
     isOrganization: actor?.isOrganization,
-    actingAs:
-      actingAs && actingAs !== user.did
-        ? {
-            did: actingAs,
-            handle: organization?.handle ?? null,
-            displayName: organization?.displayName ?? actingAs,
-            avatarUrl: organization?.avatarUrl ?? null,
-            isOrganization: true,
-          }
-        : null,
+    isGroup: identity.isGroup,
+    actingAs: actingAs
+      ? {
+          did: actingAs,
+          handle: organization?.handle ?? null,
+          displayName: organization?.displayName ?? actingAs,
+          avatarUrl: organization?.avatarUrl ?? null,
+          isOrganization: true,
+        }
+      : null,
   };
 }

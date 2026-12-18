@@ -316,31 +316,9 @@ p + p {
   display: none;
 }
 
-/* Sleek 32px pill buttons aligned flush with the content column's right edge
-   in the phone top bar (matching the floating dock's capsule geometry). */
 @media not all and (min-width: 48rem) {
   .site-header-actions {
     gap: var(--space-2);
-  }
-
-  .phone-header-action :is(a, button):not([role="menuitem"]),
-  .site-header-actions > form button {
-    position: relative;
-    block-size: 2rem;
-    min-block-size: 2rem;
-    padding-block: 0;
-    padding-inline: var(--space-3);
-    border-radius: var(--hc-radius-chip);
-    font-size: var(--hc-type-body-sm);
-    font-weight: var(--hc-weight-medium);
-    white-space: nowrap;
-  }
-
-  .phone-header-action button.header-icon-action {
-    inline-size: 2rem;
-    min-inline-size: 2rem;
-    padding-inline: 0;
-    justify-content: center;
   }
 }
 
@@ -406,34 +384,34 @@ p + p {
 }
 
 /* Touch screens: on tablets (>= 48rem), top-bar controls step up to 44px; on
-   phones (< 48rem), compact 32px header pills and footer links extend their
-   hit area invisibly via ::after (WCAG 2.5.5) without bloating visual rhythm. */
+   phones (< 48rem), compact 32px header pills extend their hit area invisibly
+   via ::after (WCAG 2.5.5) with matching gap so adjacent targets never overlap. */
 @media (pointer: coarse) and (min-width: 48rem) {
   .site-header-actions :is(a, button) {
     min-block-size: 2.75rem;
     min-inline-size: 2.75rem;
   }
+
+  .site-nav .nav-link {
+    min-block-size: 2.75rem;
+  }
 }
 
 @media (pointer: coarse) and (width < 48rem) {
+  .site-header-actions,
+  .phone-header-action {
+    gap: var(--space-3);
+  }
+
   .phone-header-action :is(a, button):not([role="menuitem"])::after,
-  .site-header-actions > form button::after,
-  .work-filter-menu-trigger::after {
+  .site-header-actions > form button::after {
     content: "";
     position: absolute;
-    inset-block: calc(var(--space-2) * -1);
-    inset-inline: calc(var(--space-1) * -1);
+    inset: calc(var(--space-2) * -1) calc(var(--space-1) * -1);
   }
 
   .phone-header-action button.header-icon-action::after {
     inset-inline: calc(var(--space-2) * -1);
-  }
-
-  .site-footer-link::after {
-    content: "";
-    position: absolute;
-    inset-block: calc(var(--space-1) * -1);
-    inset-inline: calc(var(--space-1) * -1);
   }
 }
 
@@ -658,40 +636,6 @@ button.menu-row:disabled:not([aria-current]) {
   flex: none;
 }
 
-/* Linear-style floating frosted Dialog anchored directly above the phone dock
-   (replaces full-width bottom drawers for dock actions). */
-.dock-popover {
-  align-self: flex-end;
-  margin-block-end: calc(var(--space-16) + env(safe-area-inset-bottom, 0px));
-  max-block-size: calc(100dvh - var(--space-16) - var(--space-12));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border-radius: var(--hc-radius-shell);
-  background: var(--surface-dock-menu);
-  -webkit-backdrop-filter: blur(22px) saturate(1.4);
-  backdrop-filter: blur(22px) saturate(1.4);
-  box-shadow: var(--shadow-dock);
-  animation: dock-popover-in var(--motion-base) var(--hc-motion-ease);
-}
-
-@keyframes dock-popover-in {
-  from {
-    opacity: 0;
-    transform: translateY(var(--space-2));
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dock-popover {
-    animation: none;
-  }
-}
-
 /* Search dialog keeps results scrollable within the visible viewport (dvh). */
 .search-dialog {
   max-block-size: calc(100dvh - var(--space-8));
@@ -725,25 +669,8 @@ button.menu-row:disabled:not([aria-current]) {
     padding-block: var(--space-4) var(--space-8);
   }
 
-  /* Keep the frosted search dialog top-anchored on phones so the auto-focused
-     input stays above the iOS Safari virtual keyboard instead of behind it. */
-  .dock-popover.search-dialog {
-    align-self: flex-start;
-    margin-block: var(--space-3) 0;
-    max-block-size: calc(100dvh - var(--space-8));
-  }
-
   /* Pages show their title in the phone top bar; keep the semantic h1 in the
-     accessibility tree without duplicating it and prevent any hidden
-     workspace-switch button from taking focus. */
-  .workspace-title--section .workspace-switch {
-    display: none;
-  }
-
-  .workspace-title--section .workspace-title-text {
-    display: inline;
-  }
-
+     accessibility tree without duplicating it visually. */
   .page-header--phone-title-only,
   .page-header--phone-compact .page-header-text > h1,
   .workspace-title--section,
@@ -2681,6 +2608,13 @@ a.post-amount:hover {
   background: transparent;
 }
 
+@media (width < 64rem) {
+  .feed-rail-card {
+    inset-block-start: calc(3.5rem + var(--space-6));
+    max-block-size: calc(100dvh - 3.5rem - var(--space-12));
+  }
+}
+
 @container feed (inline-size >= 56rem) {
   .feed-layout {
     grid-template-columns: minmax(0, 40rem) minmax(0, 18rem);
@@ -3140,50 +3074,6 @@ a.post-amount:hover {
   flex-direction: column;
   gap: var(--space-6);
   min-inline-size: 0;
-}
-
-/* Below 64rem the title is the button that opens the sections
-   (workspace-nav.tsx): the title's own type, with a chevron after it. From
-   64rem the sidebar lists them and the title is text. */
-.workspace-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  max-inline-size: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: var(--hc-radius-control);
-  background: none;
-  color: inherit;
-  font: inherit;
-  letter-spacing: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-
-.workspace-switch-icon {
-  flex: none;
-  color: var(--hc-text-muted);
-}
-
-.workspace-switch:focus-visible {
-  outline: var(--focus-outline);
-  outline-offset: 2px;
-}
-
-.workspace-title-text {
-  display: none;
-}
-
-@media (min-width: 64rem) {
-  .workspace-switch {
-    display: none;
-  }
-
-  .workspace-title-text {
-    display: inline;
-  }
 }
 
 /* The app sidebar (src/components/app-sidebar.tsx), from 64rem: on the left,
@@ -5346,20 +5236,11 @@ a.badge-title:hover {
   margin-inline-start: auto;
 }
 
-.work-filter-menu-trigger {
-  position: relative;
-  gap: var(--space-1);
-  max-inline-size: 100%;
-  block-size: 2rem;
-  padding-block: 0;
-  padding-inline: var(--space-2);
-  font-size: var(--hc-type-body-sm);
-  white-space: nowrap;
-}
-
-.work-filter-menu-trigger[aria-expanded="true"] {
-  background: var(--hc-fill-subtle);
-  border-color: var(--hc-line-strong);
+.work-filter-menu-panel {
+  inline-size: max-content;
+  min-inline-size: 10rem;
+  max-inline-size: calc(100vw - var(--space-8));
+  padding: var(--space-1);
 }
 
 .work-filter-menu-icon,
@@ -5379,6 +5260,14 @@ a.badge-title:hover {
 
 .work-filter-menu-trigger[aria-expanded="true"] .work-filter-menu-chevron {
   transform: rotate(180deg);
+}
+
+@media (pointer: coarse) and (width < 48rem) {
+  .work-filter-menu-trigger::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--space-2) * -1) calc(var(--space-1) * -1);
+  }
 }
 
 .work-role-chip-count {
@@ -8328,6 +8217,24 @@ a.overview-dossier-link:hover .overview-dossier-label {
   }
 }
 
+@media (pointer: coarse) and (min-width: 48rem) {
+  .site-footer-link {
+    min-block-size: 2.75rem;
+  }
+}
+
+@media (pointer: coarse) and (width < 48rem) {
+  .site-footer-nav {
+    gap: var(--space-4);
+  }
+
+  .site-footer-link::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--space-2) * -1) calc(var(--space-1) * -1);
+  }
+}
+
 .legal-page {
   max-inline-size: 48rem;
 }
@@ -8826,6 +8733,12 @@ a.overview-dossier-link:hover .overview-dossier-label {
   .faq-rail {
     position: sticky;
     inset-block-start: var(--space-6);
+  }
+}
+
+@media (width < 64rem) {
+  .faq-rail {
+    inset-block-start: calc(3.5rem + var(--space-6));
   }
 }
 
@@ -9742,5 +9655,91 @@ a.overview-dossier-link:hover .overview-dossier-label {
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+}
+
+/* Compact 32px capsule pills in the phone top bar (gap: Button shape="pill"
+   and compact 32px size in @hypercerts-org/ui-react). */
+@media not all and (min-width: 48rem) {
+  .phone-header-action :is(a, button):not([role="menuitem"]),
+  .site-header-actions > form button {
+    position: relative;
+    block-size: 2rem;
+    min-block-size: 2rem;
+    padding-block: 0;
+    padding-inline: var(--space-3);
+    border-radius: var(--hc-radius-chip);
+    font-size: var(--hc-type-body-sm);
+    font-weight: var(--hc-weight-medium);
+    white-space: nowrap;
+  }
+
+  .phone-header-action button.header-icon-action {
+    inline-size: 2rem;
+    min-inline-size: 2rem;
+    padding-inline: 0;
+    justify-content: center;
+  }
+}
+
+/* Compact 32px dropdown trigger for mobile Projects filters/view (gap: compact
+   dropdown Button trigger size in @hypercerts-org/ui-react). */
+.work-filter-menu-trigger {
+  position: relative;
+  gap: var(--space-1);
+  max-inline-size: 100%;
+  block-size: 2rem;
+  padding-block: 0;
+  padding-inline: var(--space-2);
+  font-size: var(--hc-type-body-sm);
+  white-space: nowrap;
+}
+
+.work-filter-menu-trigger[aria-expanded="true"] {
+  background: var(--hc-fill-subtle);
+  border-color: var(--hc-line-strong);
+}
+
+/* Floating frosted Dialog anchored above the phone dock (gap: Dialog
+   placement="bottom-floating" / "top" and frosted surface in ui-react). */
+.dock-popover {
+  align-self: flex-end;
+  margin-block-end: calc(var(--space-16) + env(safe-area-inset-bottom, 0px));
+  max-block-size: calc(100dvh - var(--space-16) - var(--space-12));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--hc-radius-shell);
+  background: var(--surface-dock-menu);
+  -webkit-backdrop-filter: blur(22px) saturate(1.4);
+  backdrop-filter: blur(22px) saturate(1.4);
+  box-shadow: var(--shadow-dock);
+  animation: dock-popover-in var(--motion-base) var(--hc-motion-ease);
+}
+
+@keyframes dock-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-2));
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-popover {
+    animation: none;
+  }
+}
+
+@media not all and (min-width: 48rem) {
+  /* Keep the frosted search dialog top-anchored on phones so the auto-focused
+     input stays above the iOS Safari virtual keyboard instead of behind it. */
+  .dock-popover.search-dialog {
+    align-self: flex-start;
+    margin-block: var(--space-3) 0;
+    max-block-size: calc(100dvh - var(--space-8));
   }
 }

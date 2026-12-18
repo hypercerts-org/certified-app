@@ -58,8 +58,12 @@ describe("phoneHeaderTitle", () => {
     expect(phoneHeaderTitle("/alice.bsky.social/activity/abc")).toBe("Activity");
     expect(phoneHeaderTitle("/alice.bsky.social/badge/abc")).toBe("Badge");
     expect(phoneHeaderTitle("/alice.bsky.social/lists/abc")).toBe("List");
+    expect(phoneHeaderTitle("/workspace")).toBe("Overview");
     expect(phoneHeaderTitle("/")).toBeNull();
     expect(phoneHeaderTitle("/nonexistent")).toBeNull();
+    expect(phoneHeaderTitle("/did:invalid")).toBeNull();
+    expect(phoneHeaderTitle("/foo..bar")).toBeNull();
+    expect(phoneHeaderTitle("/-bad.example")).toBeNull();
   });
 });
 

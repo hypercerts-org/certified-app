@@ -24,7 +24,7 @@ async function Reason({ searchParams }: Pick<PageProps<"/sign-in/error">, "searc
   const reason = REASONS[firstParam(params.reason) as SignInError] ?? REASONS.failed;
   return (
     <>
-      <PageHeader title="Couldn't sign in" description={reason} />
+      <PageHeader title="Couldn't sign in" description={reason} compactOnPhone />
       <div>
         <SignInButton returnTo={returnPath(firstParam(params.returnTo))} variant="secondary">
           Try again

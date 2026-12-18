@@ -17,6 +17,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { type ActorLike, ActorName, avatarOf } from "@/components/actor";
+import { CloseOnRouteChange } from "@/components/close-on-route-change";
 import { useFeedbackDialog } from "@/components/feedback-dialog";
 import {
   Check,
@@ -31,8 +32,10 @@ import {
   Settings,
   X,
 } from "@/components/icons";
+import { LinkPending } from "@/components/link-pending";
 import { SignInButton } from "@/components/sign-in-button";
 import { SignOutForm } from "@/components/sign-out-form";
+import { workspaceSettingsItem } from "@/components/workspace-sections";
 import { nameOf } from "@/lib/format";
 import { myOrganizationsQuery } from "@/lib/query-keys";
 import {
@@ -51,6 +54,8 @@ import { safeDecodePathname } from "@/lib/validate";
 export type Account = Identity & {
   /** The organization this browser acts as, or null for the account itself. */
   actingAs: Identity | null;
+  /** True when the active identity is a CGS group (used to pick group vs. personal Settings). */
+  isGroup?: boolean;
 };
 
 // Account -------------------------------------------------------------------
@@ -329,19 +334,27 @@ function AccountMenuContent({
   account,
   onNavigate,
   onSwitch,
+  showAccountLinks = false,
   onFeedback,
 }: {
   account: Account;
   onNavigate: () => void;
   onSwitch: (target: Identity) => void;
-  /** Provided on tablet/phone where the desktop sidebar's Profile, Settings, Feedback, and Help links aren't shown. */
+  /** Shown on tablet/phone where the desktop sidebar's Profile, Settings, and Help links aren't visible. */
+  showAccountLinks?: boolean;
   onFeedback?: () => void;
 }) {
   const youId = useId();
   const activeIdentity = current(account);
-  const settingsHref = activeIdentity.isOrganization
-    ? groupSettingsHref(activeIdentity.did)
-    : "/settings";
+  const settingsHref = workspaceSettingsItem({
+    did: activeIdentity.did,
+    isGroup: Boolean(account.isGroup ?? account.actingAs),
+  }).href;
+  const profileHref = actorHref(activeIdentity);
+
+  const closeIfHere = (href: string) => () => {
+    if (safeDecodePathname(window.location.pathname) === href) onNavigate();
+  };
 
   return (
     <div className="menu-list">
@@ -353,42 +366,47 @@ function AccountMenuContent({
           onSwitch(target);
         }}
       />
-      {onFeedback && (
+      {showAccountLinks && (
         <>
           <hr className="menu-separator" />
           <ul className="menu-list">
             <li>
-              <Link href={actorHref(activeIdentity)} className="menu-row" onClick={onNavigate}>
+              <Link href={profileHref} className="menu-row" onClick={closeIfHere(profileHref)}>
                 <Profile size={16} aria-hidden />
                 <span className="menu-row-text">View profile</span>
+                <LinkPending look="dim" />
               </Link>
             </li>
             <li>
-              <Link href={settingsHref} className="menu-row" onClick={onNavigate}>
+              <Link href={settingsHref} className="menu-row" onClick={closeIfHere(settingsHref)}>
                 <Settings size={16} aria-hidden />
                 <span className="menu-row-text">Settings</span>
+                <LinkPending look="dim" />
               </Link>
             </li>
           </ul>
           <hr className="menu-separator" />
           <ul className="menu-list">
+            {onFeedback && (
+              <li>
+                <button
+                  type="button"
+                  className="menu-row"
+                  onClick={() => {
+                    onNavigate();
+                    onFeedback();
+                  }}
+                >
+                  <MessageSquare size={16} aria-hidden />
+                  <span className="menu-row-text">Send feedback</span>
+                </button>
+              </li>
+            )}
             <li>
-              <button
-                type="button"
-                className="menu-row"
-                onClick={() => {
-                  onNavigate();
-                  onFeedback();
-                }}
-              >
-                <MessageSquare size={16} aria-hidden />
-                <span className="menu-row-text">Send feedback</span>
-              </button>
-            </li>
-            <li>
-              <Link href="/help" className="menu-row" onClick={onNavigate}>
+              <Link href="/help" className="menu-row" onClick={closeIfHere("/help")}>
                 <CircleHelp size={16} aria-hidden />
                 <span className="menu-row-text">Help &amp; FAQ</span>
+                <LinkPending look="dim" />
               </Link>
             </li>
           </ul>
@@ -442,10 +460,12 @@ export function TabletAccountMenu({ account }: { account: Account }) {
   usePrefetchOrganizations();
   const switchTo = useSwitchActingAs(account);
   const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
   const { openFeedback, feedbackDialog } = useFeedbackDialog();
   const identity = current(account);
   return (
     <>
+      <CloseOnRouteChange open={open} onClose={close} />
       <Popover kind="navigation" open={open} onOpenChange={setOpen} className="desktop-only">
         <PopoverTrigger
           className="account-button"
@@ -457,8 +477,9 @@ export function TabletAccountMenu({ account }: { account: Account }) {
         <PopoverContent label="Account" align="end" className="menu-panel">
           <AccountMenuContent
             account={account}
-            onNavigate={() => setOpen(false)}
+            onNavigate={close}
             onSwitch={switchTo}
+            showAccountLinks
             onFeedback={openFeedback}
           />
         </PopoverContent>
@@ -473,10 +494,12 @@ export function DockAccountButton({ account }: { account: Account }) {
   usePrefetchOrganizations();
   const switchTo = useSwitchActingAs(account);
   const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
   const { openFeedback, feedbackDialog } = useFeedbackDialog();
   const identity = current(account);
   return (
     <>
+      <CloseOnRouteChange open={open} onClose={close} />
       <button
         type="button"
         className="bottom-nav-item"
@@ -493,17 +516,12 @@ export function DockAccountButton({ account }: { account: Account }) {
           className="bottom-nav-avatar"
         />
       </button>
-      <Dialog
-        open={open}
-        onClose={() => setOpen(false)}
-        title="Account"
-        size="sm"
-        className="dock-popover"
-      >
+      <Dialog open={open} onClose={close} title="Account" size="sm" className="dock-popover">
         <AccountMenuContent
           account={account}
-          onNavigate={() => setOpen(false)}
+          onNavigate={close}
           onSwitch={switchTo}
+          showAccountLinks
           onFeedback={openFeedback}
         />
       </Dialog>

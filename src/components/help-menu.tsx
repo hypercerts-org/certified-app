@@ -4,6 +4,7 @@ import { Button, Dialog, Popover, PopoverContent, PopoverTrigger } from "@hyperc
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useState } from "react";
+import { CloseOnRouteChange } from "@/components/close-on-route-change";
 import { useFeedbackDialog } from "@/components/feedback-dialog";
 import { ArrowUpRight, CircleHelp, MessageSquare } from "@/components/icons";
 import { LinkPending } from "@/components/link-pending";
@@ -29,10 +30,10 @@ function HelpMenuList({
           href="/help"
           className="menu-row"
           aria-current={pathname === "/help" ? "page" : undefined}
-          // Already there: nothing loads, so the menu closes now.
+          // Already there: nothing loads, so the menu closes now. Otherwise
+          // CloseOnRouteChange closes it once navigation finishes so LinkPending stays visible.
           onClick={() => {
             if (!pathname || pathname === "/help") onClose();
-            else if (onFeedback) onClose();
           }}
         >
           <CircleHelp size={16} aria-hidden />
@@ -132,9 +133,11 @@ function HelpMenuHere({ className }: { className: string }) {
 
 function TabletHelpMenuView({ pathname }: { pathname: string | null }) {
   const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
   const { openFeedback, feedbackDialog } = useFeedbackDialog();
   return (
     <>
+      <CloseOnRouteChange open={open} onClose={close} />
       <Popover kind="navigation" open={open} onOpenChange={setOpen} className="desktop-only">
         <PopoverTrigger asChild>
           <Button variant="ghost" size="icon" aria-label="Help and feedback">
@@ -142,11 +145,7 @@ function TabletHelpMenuView({ pathname }: { pathname: string | null }) {
           </Button>
         </PopoverTrigger>
         <PopoverContent label="Help & Support" align="end" className="menu-panel">
-          <HelpMenuList
-            pathname={pathname}
-            onClose={() => setOpen(false)}
-            onFeedback={openFeedback}
-          />
+          <HelpMenuList pathname={pathname} onClose={close} onFeedback={openFeedback} />
         </PopoverContent>
       </Popover>
       {feedbackDialog}
@@ -169,10 +168,12 @@ export function TabletHelpMenu() {
 
 function DockHelpButtonView({ pathname }: { pathname: string | null }) {
   const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
   const { openFeedback, feedbackDialog } = useFeedbackDialog();
   const active = pathname === "/help";
   return (
     <>
+      <CloseOnRouteChange open={open} onClose={close} />
       <button
         type="button"
         className="bottom-nav-item"
@@ -184,18 +185,8 @@ function DockHelpButtonView({ pathname }: { pathname: string | null }) {
       >
         <CircleHelp size={20} strokeWidth={active ? 2 : 1.5} aria-hidden />
       </button>
-      <Dialog
-        open={open}
-        onClose={() => setOpen(false)}
-        title="Help & Support"
-        size="sm"
-        className="dock-popover"
-      >
-        <HelpMenuList
-          pathname={pathname}
-          onClose={() => setOpen(false)}
-          onFeedback={openFeedback}
-        />
+      <Dialog open={open} onClose={close} title="Help & Support" size="sm" className="dock-popover">
+        <HelpMenuList pathname={pathname} onClose={close} onFeedback={openFeedback} />
       </Dialog>
       {feedbackDialog}
     </>
