@@ -18,10 +18,7 @@ export const metadata = pageMetadata({
 export default function AppsPage() {
   return (
     <div className="page apps-page">
-      <PageHeader
-        title="Apps"
-        description="Sign in to these connected apps with your Certified account. Your profile, projects, and recognition travel with you."
-      />
+      <PageHeader title="Apps" compactOnPhone />
       <ul className="apps-showcase-grid">
         {APPS.map((app, index) => (
           <li key={app.name} className="apps-showcase-card">

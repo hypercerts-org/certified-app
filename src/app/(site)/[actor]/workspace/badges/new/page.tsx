@@ -20,6 +20,7 @@ export default function NewBadgePage({ params }: PageProps<"/[actor]/workspace/b
       <PageHeader
         title="Create badge"
         description="A badge you can award to accounts or projects. Each recipient chooses whether to accept it."
+        compactOnPhone
       />
       <Suspense fallback={<RecordFormSkeleton />}>
         <NewBadge params={params} />

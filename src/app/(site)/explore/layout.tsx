@@ -19,7 +19,7 @@ export const metadata = pageMetadata({
 export default function ExploreLayout({ children }: LayoutProps<"/explore">) {
   return (
     <div className="page explore">
-      <PageHeader title="Explore" description="Projects and accounts across the network." />
+      <PageHeader title="Explore" compactOnPhone />
       <div className="explore-panel">
         <Suspense fallback={<ExploreTabsSkeleton />}>
           <ExploreTabs />

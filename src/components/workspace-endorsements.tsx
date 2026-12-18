@@ -298,6 +298,6 @@ export function EndorsementRowsSkeleton() {
 }
 
 /** Top-right action for Workspace → Endorsements (Endorse someone / Create endorsement list). */
-export function EndorsementsAction({ repo }: { repo: string }) {
-  return <EndorsementsHeaderAction repo={repo} />;
+export function EndorsementsAction({ repo, compact = false }: { repo: string; compact?: boolean }) {
+  return <EndorsementsHeaderAction repo={repo} compact={compact} />;
 }

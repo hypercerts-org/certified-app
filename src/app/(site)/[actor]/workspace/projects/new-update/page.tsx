@@ -41,6 +41,7 @@ async function NewUpdate({
     <>
       <PageHeader
         title="Post an update"
+        compactOnPhone
         description={
           title
             ? `Share progress, milestones, or field notes on ${title}.`
@@ -63,6 +64,7 @@ export default function NewUpdatePage({
           <PageHeader
             title="Post an update"
             description="Share progress, milestones, or field notes."
+            compactOnPhone
           />
           <RecordFormSkeleton />
         </>

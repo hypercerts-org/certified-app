@@ -16,16 +16,11 @@ import { connection } from "next/server";
 import { Fragment, type ReactNode, Suspense } from "react";
 import { ActorName, avatarOf } from "@/components/actor";
 import { AlsoOnRow } from "@/components/also-on";
-import { Eye, Link2, Mail, Plus } from "@/components/icons";
+import { Link2, Mail, Plus } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { PageTitle } from "@/components/page-title";
 import { ViewablePicture } from "@/components/picture-viewer";
-import {
-  CopyHandleButton,
-  OwnerActions,
-  ProfileBackButton,
-  VisitorActions,
-} from "@/components/profile-actions";
+import { CopyHandleButton, OwnerActions, VisitorActions } from "@/components/profile-actions";
 import { getActingAs } from "@/lib/acting-as";
 import { getAlsoOn } from "@/lib/also-on";
 import { formatCount, nameOf, plural, profileFacts } from "@/lib/format";
@@ -264,13 +259,25 @@ async function AppsAndLinks({
 }
 
 /** An organization's place, last on the meta line: it takes a geocoder (getActorPlace). */
-async function PlaceFact({ identifier, after }: { identifier: string; after: boolean }) {
+async function PlaceFact({
+  identifier,
+  after,
+  afterHandle = false,
+}: {
+  identifier: string;
+  after: boolean;
+  afterHandle?: boolean;
+}) {
   await connection(); // per visit: not in the cached page (profile layout)
   const place = await getActorPlace(identifier);
   if (!place?.short) return null;
   return (
     <>
-      {after && <span aria-hidden> · </span>}
+      {after && (
+        <span className={afterHandle ? "profile-meta-handle-sep" : undefined} aria-hidden>
+          {" · "}
+        </span>
+      )}
       <span className="profile-meta-item">{place.short}</span>
     </>
   );
@@ -287,9 +294,6 @@ export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: strin
 
   return (
     <header className="profile-header">
-      <Suspense fallback={null}>
-        <OwnerNote did={actor.did} />
-      </Suspense>
       {actor.bannerUrl && (
         <div className="profile-banner">
           {/* biome-ignore lint/performance/noImgElement: Bluesky's CDN, already sized */}
@@ -331,7 +335,16 @@ export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: strin
                     )}
                     {facts.map((fact, i) => (
                       <Fragment key={fact}>
-                        {(i > 0 || showHandle) && <span aria-hidden> · </span>}
+                        {(i > 0 || showHandle) && (
+                          <span
+                            className={
+                              i === 0 && showHandle ? "profile-meta-handle-sep" : undefined
+                            }
+                            aria-hidden
+                          >
+                            {" · "}
+                          </span>
+                        )}
                         <span className="profile-meta-item">{fact}</span>
                       </Fragment>
                     ))}
@@ -340,6 +353,7 @@ export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: strin
                         <PlaceFact
                           identifier={base.slice(1)}
                           after={facts.length > 0 || showHandle}
+                          afterHandle={showHandle && facts.length === 0}
                         />
                       </Suspense>
                     )}
@@ -430,20 +444,6 @@ async function AddBioAction({ did }: { did: string }) {
         <Plus size={15} aria-hidden />
         Add bio
       </Button>
-    </div>
-  );
-}
-
-/** The account's own profile, seen by whoever acts as it, says it's the public view. */
-async function OwnerNote({ did }: { did: string }) {
-  if ((await getActingAs()) !== did) return null;
-  return (
-    <div className="profile-owner-note">
-      <ProfileBackButton fallbackHref={`${workspaceHref(did)}/profile`} />
-      <p className="profile-owner-note-text">
-        <Eye size={16} aria-hidden />
-        This is how others see your profile.
-      </p>
     </div>
   );
 }

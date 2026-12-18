@@ -27,6 +27,7 @@ export default function NewGroupPage({ params }: PageProps<"/[actor]/workspace/g
       <PageHeader
         title="New organization"
         description="Create a shared organization account on Certified. You start as its owner and can invite teammates."
+        compactOnPhone
       />
       <Suspense fallback={<RecordFormSkeleton />}>
         <NewGroup params={params} />

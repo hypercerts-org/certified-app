@@ -40,6 +40,7 @@ export default function BadgesLayout({
       params={params}
       loadCounts={loadCounts}
       renderAction={(did) => <NewBadge repo={did} />}
+      renderPhoneAction={(did) => <NewBadge repo={did} compact />}
     >
       {children}
     </WorkspaceTabbedLayout>

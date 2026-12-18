@@ -8,6 +8,7 @@ import { skeletonSlots } from "@/components/cards";
 import { Empty } from "@/components/empty";
 import { AddMemberDialog, MemberActions } from "@/components/group-dialogs";
 import { History, Users } from "@/components/icons";
+import { PhoneHeaderAction } from "@/components/phone-header-action";
 import { workspaceDid } from "@/components/workspace-access";
 import { WorkspaceTitle } from "@/components/workspace-nav";
 import { getUser, SessionUnavailableError } from "@/lib/auth/dal";
@@ -50,11 +51,20 @@ async function ActivityLogAction({ params }: { params: Promise<{ actor: string }
   if (state.status !== "ok") return null;
   const isAdmin = state.viewerRole === "admin" || state.viewerRole === "owner";
   if (!isAdmin) return null;
+  const href = `${workspaceHref(did)}/members/activity`;
   return (
-    <Button href={`${workspaceHref(did)}/members/activity`} variant="secondary" size="sm">
-      <History size={15} aria-hidden />
-      Activity log
-    </Button>
+    <>
+      <Button href={href} variant="secondary" size="sm" className="desktop-only">
+        <History size={15} aria-hidden />
+        Activity log
+      </Button>
+      <PhoneHeaderAction>
+        <Button href={href} variant="secondary" size="sm">
+          <History size={15} aria-hidden />
+          Activity log
+        </Button>
+      </PhoneHeaderAction>
+    </>
   );
 }
 

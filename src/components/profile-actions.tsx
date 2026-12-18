@@ -11,13 +11,12 @@ import {
   MenuTrigger,
   Tooltip,
 } from "@hypercerts-org/ui-react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { Suspense, use, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { AddToListPopover } from "@/components/add-to-list-popover";
 import {
-  ArrowLeft,
   Check,
   Copy,
   ExternalLink,
@@ -28,11 +27,11 @@ import {
   ThumbsUp,
   UserPlus,
 } from "@/components/icons";
-import { getPreviousHref } from "@/components/scroll-to-top";
+import { PhoneHeaderAction } from "@/components/phone-header-action";
 import * as endorsementActions from "@/lib/hypercerts/endorsement-actions";
 import * as followActions from "@/lib/hypercerts/follow-actions";
 import type { EndorsementRef, FollowRef } from "@/lib/hypercerts/views";
-import { returnPath, signInHref } from "@/lib/validate";
+import { signInHref } from "@/lib/validate";
 
 /** Copies `text`, and says so (or that it failed) in a toast. */
 export async function copyToClipboard(text: string, what: string) {
@@ -129,11 +128,13 @@ export function ShareButton({
   title,
   what = "Profile link",
   iconOnly = false,
+  showTooltip = true,
 }: {
   path: string;
   title: string;
   what?: string;
   iconOnly?: boolean;
+  showTooltip?: boolean;
 }) {
   const nativeShare = useNativeMobileShare();
   const trigger = iconOnly ? (
@@ -141,7 +142,7 @@ export function ShareButton({
       variant="secondary"
       size="sm"
       aria-label={`Share ${title}`}
-      tooltip="Share"
+      tooltip={showTooltip ? "Share" : undefined}
       className="header-icon-action"
     >
       <Share size={16} aria-hidden />
@@ -168,7 +169,7 @@ export function ShareButton({
         size="sm"
         onClick={invoke}
         aria-label={`Share ${title}`}
-        tooltip="Share"
+        tooltip={showTooltip ? "Share" : undefined}
         className="header-icon-action"
       >
         <Share size={16} aria-hidden />
@@ -510,9 +511,14 @@ export function VisitorActions({
 
   return (
     <>
+      <PhoneHeaderAction>
+        <ShareButton path={path} title={title} iconOnly showTooltip={false} />
+      </PhoneHeaderAction>
       <FollowControl subject={did} path={path} actor={actor} follow={follow} />
       <EndorseControl subject={did} path={path} actor={actor} endorsement={endorsement} />
-      <ShareButton path={path} title={title} />
+      <span className="desktop-only">
+        <ShareButton path={path} title={title} />
+      </span>
       <AddToListPopover
         open={Boolean(actor && listOpen)}
         onClose={() => setListOpen(false)}
@@ -553,62 +559,9 @@ export function VisitorActions({
 }
 
 /**
- * Returns to the page the user came from before opening their public profile,
- * even if they switched profile tabs while here. Falls back to `fallbackHref`
- * when opened directly (new tab or refresh).
- */
-export function ProfileBackButton({ fallbackHref }: { fallbackHref: string }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const returnTo = useRef<string | null>(null);
-  const initialSubPath = useRef<string | null>(null);
-  const switchedTabs = useRef(false);
-
-  useEffect(() => {
-    const subPath = pathname.split("/").slice(2).join("/");
-    if (initialSubPath.current === null) {
-      initialSubPath.current = subPath;
-      let origin = getPreviousHref(pathname);
-      if (!origin && document.referrer) {
-        try {
-          const ref = new URL(document.referrer);
-          if (ref.origin === window.location.origin && ref.pathname !== pathname) {
-            const candidate = `${ref.pathname}${ref.search}`;
-            if (returnPath(candidate) === candidate) origin = candidate;
-          }
-        } catch {
-          // Ignore malformed referrer URLs.
-        }
-      }
-      returnTo.current = origin;
-    } else if (subPath !== initialSubPath.current) {
-      switchedTabs.current = true;
-    }
-  }, [pathname]);
-
-  const goBack = () => {
-    if (returnTo.current) {
-      if (!switchedTabs.current) {
-        router.back();
-        return;
-      }
-      router.push(returnTo.current);
-      return;
-    }
-    router.push(fallbackHref);
-  };
-
-  return (
-    <Button variant="secondary" size="sm" onClick={goBack}>
-      <ArrowLeft size={15} aria-hidden />
-      Back
-    </Button>
-  );
-}
-
-/**
- * The account's own actions, for whoever acts as it: Edit profile (when they
- * may edit it: `editHref`, else null) and Share.
+ * The account's own actions, for whoever acts as it: Edit and icon-only Share
+ * in the phone top bar on `< 48rem`, and Edit profile + Share beside each
+ * other on wider screens.
  */
 export function OwnerActions({
   editHref,
@@ -621,13 +574,24 @@ export function OwnerActions({
 }) {
   return (
     <>
+      <PhoneHeaderAction>
+        {editHref && (
+          <Button href={editHref} variant="secondary" size="sm">
+            <Pencil size={15} aria-hidden />
+            Edit
+          </Button>
+        )}
+        <ShareButton path={path} title={title} iconOnly showTooltip={false} />
+      </PhoneHeaderAction>
       {editHref && (
-        <Button href={editHref} variant="secondary" size="sm">
+        <Button href={editHref} variant="secondary" size="sm" className="desktop-only">
           <Pencil size={16} aria-hidden />
           Edit profile
         </Button>
       )}
-      <ShareButton path={path} title={title} />
+      <span className="desktop-only">
+        <ShareButton path={path} title={title} />
+      </span>
     </>
   );
 }

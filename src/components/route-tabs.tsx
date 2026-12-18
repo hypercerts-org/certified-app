@@ -38,17 +38,37 @@ export function ProfileTabs({
     Boolean(tab.nested && pathname.startsWith(`${safeDecodePathname(tab.href).toLowerCase()}/`));
   const nav = useRef<HTMLElement>(null);
   // On a narrow screen the row scrolls sideways: keep the current tab in view
-  // (opened from a link, a tab further along would be off-screen).
+  // (opened from a link, a tab further along would be off-screen) and mark
+  // overflow edges so CSS can fade tabs cleanly at the boundary.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the page changes
   useEffect(() => {
     const row = nav.current;
-    const tab = row?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!row || !tab || row.scrollWidth <= row.clientWidth) return;
-    const start =
-      tab.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft;
-    const end = start + tab.offsetWidth;
-    if (start < row.scrollLeft) row.scrollLeft = start;
-    else if (end > row.scrollLeft + row.clientWidth) row.scrollLeft = end - row.clientWidth;
+    if (!row) return;
+    const syncOverflow = () => {
+      const overflowStart = row.scrollLeft > 1;
+      const overflowEnd = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
+      if (overflowStart) row.setAttribute("data-overflow-start", "");
+      else row.removeAttribute("data-overflow-start");
+      if (overflowEnd) row.setAttribute("data-overflow-end", "");
+      else row.removeAttribute("data-overflow-end");
+    };
+    const tab = row.querySelector<HTMLElement>('[aria-current="page"]');
+    if (tab && row.scrollWidth > row.clientWidth) {
+      const start =
+        tab.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft;
+      const end = start + tab.offsetWidth;
+      if (start < row.scrollLeft) row.scrollLeft = start;
+      else if (end > row.scrollLeft + row.clientWidth) row.scrollLeft = end - row.clientWidth;
+    }
+    syncOverflow();
+    row.addEventListener("scroll", syncOverflow, { passive: true });
+    const observer =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncOverflow) : null;
+    observer?.observe(row);
+    return () => {
+      row.removeEventListener("scroll", syncOverflow);
+      observer?.disconnect();
+    };
   }, [pathname]);
   return (
     <nav

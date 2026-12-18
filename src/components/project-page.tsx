@@ -181,7 +181,7 @@ export async function ProjectHeader({ params }: { params: ProjectParams }) {
   const { project, uri } = await projectFrom(params);
   return (
     <div className="project-intro stack">
-      <Eyebrow>Project</Eyebrow>
+      <Eyebrow className="desktop-only">Project</Eyebrow>
       <PageTitle>
         <span dir="auto">{project.title}</span>
       </PageTitle>
@@ -238,7 +238,7 @@ export function ProjectActionsSkeleton() {
 export function ProjectHeaderSkeleton() {
   return (
     <div className="project-intro stack" aria-hidden>
-      <Eyebrow>Project</Eyebrow>
+      <Eyebrow className="desktop-only">Project</Eyebrow>
       <Skeleton variant="line" className="skeleton-name" />
       <Skeleton variant="line" className="skeleton-meta" />
       <Skeleton variant="text" lines={3} className="skeleton-lead" />

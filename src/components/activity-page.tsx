@@ -82,7 +82,7 @@ export async function ActivityHeader({ params }: { params: ActivityParams }) {
     <header className="activity-head">
       <div className="activity-head-top">
         <div className="stack">
-          <Eyebrow>Activity</Eyebrow>
+          <Eyebrow className="desktop-only">Activity</Eyebrow>
           <PageTitle>
             <span dir="auto">{activity.title}</span>
           </PageTitle>
@@ -119,7 +119,7 @@ export async function ActivityHeader({ params }: { params: ActivityParams }) {
 export function ActivityHeaderSkeleton() {
   return (
     <div className="stack" aria-hidden>
-      <Eyebrow>Activity</Eyebrow>
+      <Eyebrow className="desktop-only">Activity</Eyebrow>
       <Skeleton variant="line" className="skeleton-name" />
       <Skeleton variant="line" className="skeleton-meta" />
     </div>

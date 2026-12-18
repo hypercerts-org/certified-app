@@ -2,8 +2,15 @@ import { Skeleton } from "@hypercerts-org/ui-react";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { cache, type ReactNode, Suspense } from "react";
+import { DockHelpButton, TabletHelpMenu } from "@/components/help-menu";
 import { SignInButton } from "@/components/sign-in-button";
-import { type Account, Destinations, HeaderAccountMenus } from "@/components/site-nav";
+import {
+  AppsDestination,
+  PhoneHeaderBrand,
+  SignedInPrimaryDestinations,
+  SignedOutPrimaryDestinations,
+} from "@/components/site-destinations";
+import { type Account, DockAccountButton, TabletAccountMenu } from "@/components/site-nav";
 import { MobileSearchButton } from "@/components/site-search";
 import { Wordmark } from "@/components/wordmark";
 import { getActingAs } from "@/lib/acting-as";
@@ -12,58 +19,110 @@ import { getActor } from "@/lib/hypercerts/queries";
 import { logError } from "@/lib/log";
 import { getMemberships } from "@/lib/memberships";
 
-// The site's top bar, full width (and, on phones, its bottom tab bar), below
-// 64rem; wider, the sidebar (app-sidebar.tsx) takes its place. As there, what
-// is the same for everyone (the wordmark, Network, Apps) renders at once, in
-// the cached shell; what depends on who is signed in (Workspace, the account
-// menu or Sign in) streams in, each piece on its own.
+// Below 64rem, navigation splits into two calm surfaces:
+// - Tablet (48rem–63.99rem): sticky frosted top bar with the desktop sidebar's
+//   3 groups (Workspace, Network, Apps) plus Search and Account/Help.
+// - Phone (< 48rem): minimal scrolling top bar (page title + right page action
+//   or Sign in) paired with a 5-slot icon-only floating frosted pill dock at
+//   the bottom (Workspace, Network, Apps, Search, Account — or Explore, Graph,
+//   Apps, Search, Help when signed out).
+// Wider (>= 64rem), AppSidebar takes over. Public chrome stays cached; every
+// auth read lives inside a Suspense boundary.
 export function SiteHeader() {
   return (
     <header className="site-header">
       <div className="site-header-row">
-        <Link href="/" className="brand" aria-label="Certified.app home">
+        <Link href="/" className="brand desktop-only" aria-label="Certified.app home">
           <Wordmark variant="certified-app" faded height={18} decorative />
         </Link>
+        <PhoneHeaderBrand />
         <nav aria-label="Main" className="site-nav desktop-only">
-          <Suspense fallback={null}>
-            <SignedIn>
-              <Destinations variant="top" only={["workspace", "feed"]} />
-            </SignedIn>
+          <Suspense fallback={<SignedOutPrimaryDestinations variant="top" />}>
+            <PrimaryDestinations variant="top" />
           </Suspense>
-          <Destinations variant="top" only={["network", "apps"]} />
+          <AppsDestination variant="top" />
         </nav>
         <div className="site-header-actions">
-          <MobileSearchButton />
+          <div id="phone-header-action" className="phone-header-action phone-only" />
+          <div className="site-header-tablet-actions desktop-only">
+            <MobileSearchButton variant="icon" />
+          </div>
           <Suspense fallback={null}>
             <HeaderAccount />
           </Suspense>
         </div>
       </div>
-      <nav aria-label="Main" className="bottom-nav phone-only">
-        <Suspense fallback={null}>
-          <SignedIn>
-            <Destinations variant="bottom" only={["workspace", "feed"]} />
-          </SignedIn>
-        </Suspense>
-        <Destinations variant="bottom" only={["network", "apps"]} />
-      </nav>
+      <div className="bottom-nav-wrap phone-only">
+        <nav aria-label="Main" className="bottom-nav">
+          <Suspense fallback={<SignedOutPrimaryDestinations variant="bottom" />}>
+            <PrimaryDestinations variant="bottom" />
+          </Suspense>
+          <AppsDestination variant="bottom" />
+          <MobileSearchButton variant="dock" />
+          <Suspense fallback={<DockHelpButton />}>
+            <DockEndSlot />
+          </Suspense>
+        </nav>
+      </div>
     </header>
   );
 }
 
-/** Signed in, the account menu (a skeleton of its picture until the profile arrives); signed out, Sign in. */
-async function HeaderAccount() {
-  if (!(await getNavigationIdentity())) return <SignInButton variant="secondary" />;
+async function PrimaryDestinations({ variant }: { variant: "top" | "bottom" }) {
+  const identity = await getNavigationIdentity();
+  if (!identity) return <SignedOutPrimaryDestinations variant={variant} />;
   return (
-    <Suspense fallback={<Skeleton variant="box" className="skeleton-account-avatar" />}>
-      <HeaderAccountLoaded />
+    <SignedInPrimaryDestinations
+      variant={variant}
+      did={identity.actingAs}
+      isGroup={identity.isGroup}
+    />
+  );
+}
+
+/** Signed in, tablet account popover; signed out, tablet Help button + Sign in (phone & tablet). */
+async function HeaderAccount() {
+  if (!(await getNavigationIdentity())) {
+    return (
+      <>
+        <TabletHelpMenu />
+        <SignInButton variant="secondary" />
+      </>
+    );
+  }
+  return (
+    <Suspense
+      fallback={<Skeleton variant="box" className="skeleton-account-avatar desktop-only" />}
+    >
+      <TabletAccountLoaded />
     </Suspense>
   );
 }
 
-async function HeaderAccountLoaded() {
+async function TabletAccountLoaded() {
   const account = await getAccount();
-  return account ? <HeaderAccountMenus account={account} /> : null;
+  return account ? <TabletAccountMenu account={account} /> : null;
+}
+
+/** Phone floating dock's 5th slot: active avatar + Account sheet when signed in, Help when signed out. */
+async function DockEndSlot() {
+  if (!(await getNavigationIdentity())) return <DockHelpButton />;
+  return (
+    <Suspense
+      fallback={
+        <span className="bottom-nav-item" aria-hidden>
+          <Skeleton variant="circle" className="bottom-nav-avatar" />
+        </span>
+      }
+    >
+      <DockAccountLoaded />
+    </Suspense>
+  );
+}
+
+async function DockAccountLoaded() {
+  const account = await getAccount();
+  return account ? <DockAccountButton account={account} /> : <DockHelpButton />;
 }
 
 /** Its children, only for someone signed in. */

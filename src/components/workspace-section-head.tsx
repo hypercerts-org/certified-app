@@ -1,4 +1,5 @@
 import { type ReactNode, Suspense } from "react";
+import { PhoneHeaderAction } from "@/components/phone-header-action";
 import {
   ProfileTabs,
   ProfileTabsSkeleton,
@@ -35,17 +36,21 @@ export function WorkspaceSectionHead({
   title,
   tabs,
   action,
+  phoneAction,
 }: {
   title: string;
   tabs?: ReactNode;
   action?: ReactNode;
+  phoneAction?: ReactNode;
 }) {
+  const mobileAction = phoneAction ?? action;
   return (
     <>
       <div className="work-page-head">
         <WorkspaceTitle>{title}</WorkspaceTitle>
-        {action && <div className="workspace-head-action">{action}</div>}
+        {action && <div className="workspace-head-action desktop-only">{action}</div>}
       </div>
+      {mobileAction && <PhoneHeaderAction>{mobileAction}</PhoneHeaderAction>}
       {tabs && <div className="workspace-tabbar">{tabs}</div>}
     </>
   );
@@ -139,6 +144,7 @@ export function WorkspaceTabbedLayout({
   params,
   loadCounts,
   renderAction,
+  renderPhoneAction,
   children,
 }: {
   title: string;
@@ -148,8 +154,10 @@ export function WorkspaceTabbedLayout({
   params: Promise<{ actor: string }>;
   loadCounts: (did: string) => Promise<(string | undefined)[]>;
   renderAction?: (did: string) => ReactNode;
+  renderPhoneAction?: (did: string) => ReactNode;
   children: ReactNode;
 }) {
+  const phoneActionRenderer = renderPhoneAction ?? renderAction;
   return (
     <>
       <WorkspaceSectionHead
@@ -159,6 +167,13 @@ export function WorkspaceTabbedLayout({
           renderAction && (
             <Suspense fallback={null}>
               <WorkspaceAction params={params} renderAction={renderAction} />
+            </Suspense>
+          )
+        }
+        phoneAction={
+          phoneActionRenderer && (
+            <Suspense fallback={null}>
+              <WorkspaceAction params={params} renderAction={phoneActionRenderer} />
             </Suspense>
           )
         }

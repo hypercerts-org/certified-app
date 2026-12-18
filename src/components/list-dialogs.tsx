@@ -84,10 +84,13 @@ const CREATABLE_LIST_KINDS = LIST_KINDS.filter((k) => k.label !== "Activities");
 export function NewListDialog({
   repo,
   fixedKind,
+  compact = false,
 }: {
   repo: string;
   /** Locks the list kind (e.g. `"Endorsements"` on Workspace → Endorsements → Endorsement lists). */
   fixedKind?: ListKind["label"];
+  /** Short "+ New" label for the phone top bar. */
+  compact?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -98,7 +101,11 @@ export function NewListDialog({
   const [submitting, setSubmitting] = useState(false);
 
   const effectiveKind = fixedKind ?? kind;
-  const triggerLabel = fixedKind === "Endorsements" ? "Create endorsement list" : "New list";
+  const triggerLabel = compact
+    ? "New"
+    : fixedKind === "Endorsements"
+      ? "Create endorsement list"
+      : "New list";
   const dialogTitle = fixedKind === "Endorsements" ? "Create endorsement list" : "New list";
   const dialogDescription =
     fixedKind === "Endorsements"

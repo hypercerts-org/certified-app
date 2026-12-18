@@ -52,11 +52,6 @@ export type FeedViewer = { viewerDid: string; asGroup: boolean };
 
 const VISIBLE_FEED_KINDS = new Set<string>(DEFAULT_FEED_KINDS);
 
-const FEED_DESCRIPTION =
-  "New projects, updates and endorsements from accounts you follow and your trusted endorsers.";
-const FEED_DESCRIPTION_GROUP =
-  "New projects, updates and endorsements from accounts this organization follows and this organization's trusted endorsers.";
-
 /** Minimum visible grouped rows before auto-loading another page (absorbs endorsement bursts). */
 const MIN_VISIBLE_ITEMS = 8;
 const MAX_AUTO_LOADS = 6;
@@ -437,11 +432,6 @@ function FilterPanel({ evaluators, excluded, onToggleEvaluator, onSetExcluded }:
   );
 }
 
-/** The header's line: whose follows the feed draws on, once the viewer is known. */
-function FeedDescription({ viewer }: { viewer: Promise<FeedViewer | null> }) {
-  return use(viewer)?.asGroup ? FEED_DESCRIPTION_GROUP : FEED_DESCRIPTION;
-}
-
 type FeedFilters = {
   excludedParam: string;
   kindsParam: string;
@@ -688,12 +678,7 @@ export function NetworkFeed({
     <div className="page feed-page">
       <PageHeader
         title="Feed"
-        description={
-          // The personal wording until the viewer is known (a moment); a group's then.
-          <Suspense fallback={FEED_DESCRIPTION}>
-            <FeedDescription viewer={viewer} />
-          </Suspense>
-        }
+        compactOnPhone
         actions={
           <Button
             variant="secondary"

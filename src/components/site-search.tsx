@@ -10,13 +10,7 @@
 // The toolkit's Combobox does the typeahead's keyboard and ARIA; this keeps
 // the fetch, the groups and the rows, after staging's global search.
 
-import {
-  Avatar,
-  Button,
-  Combobox,
-  ComboboxOption,
-  ResponsiveDialog,
-} from "@hypercerts-org/ui-react";
+import { Avatar, Button, Combobox, ComboboxOption, Dialog } from "@hypercerts-org/ui-react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { Fragment, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
@@ -290,33 +284,52 @@ export function SidebarSearch() {
   );
 }
 
-/** On narrow screens (no sidebar): a search button in the header, opening the search in a dialog. */
-export function MobileSearchButton() {
+/**
+ * On narrow screens (no sidebar): a search button in the tablet header or phone
+ * floating dock, opening search in a top-anchored modal dialog so the input
+ * stays above the virtual keyboard on phones.
+ */
+export function MobileSearchButton({ variant = "icon" }: { variant?: "icon" | "dock" }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
-  // Only while the header button is visible (< 64rem, sidebar hidden).
+  // Only while this trigger is visible.
   useSearchShortcut(triggerRef, () => setOpen(true));
 
   return (
     <>
-      <Button
-        ref={triggerRef}
-        variant="ghost"
-        size="icon"
-        aria-label="Search Certified"
-        onClick={() => setOpen(true)}
-      >
-        <Search size={18} aria-hidden />
-      </Button>
-      <ResponsiveDialog
+      {variant === "dock" ? (
+        <button
+          ref={triggerRef}
+          type="button"
+          className="bottom-nav-item"
+          aria-label="Search Certified"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen(true)}
+        >
+          <Search size={20} strokeWidth={1.5} aria-hidden />
+        </button>
+      ) : (
+        <Button
+          ref={triggerRef}
+          variant="ghost"
+          size="icon"
+          aria-label="Search Certified"
+          onClick={() => setOpen(true)}
+        >
+          <Search size={18} aria-hidden />
+        </Button>
+      )}
+      <Dialog
         open={open}
         onClose={() => setOpen(false)}
         title="Search Certified"
         size="sm"
+        className={variant === "dock" ? "dock-popover search-dialog" : "search-dialog"}
       >
         {open && <SearchBox inline onNavigate={() => setOpen(false)} />}
-      </ResponsiveDialog>
+      </Dialog>
     </>
   );
 }

@@ -31,7 +31,7 @@ export function SettingsHeader({
       <div className="settings-header-identity">
         <Avatar {...avatarOf(actor)} size="lg" />
         <div className="settings-header-text">
-          <PageTitle>{title}</PageTitle>
+          <PageTitle className="phone-compact-title">{title}</PageTitle>
           <div className="settings-header-who">
             <Text className="settings-header-name" dir="auto">
               {nameOf(actor)}
@@ -56,7 +56,7 @@ export function SettingsHeaderSkeleton({ title }: { title: string }) {
       <div className="settings-header-identity">
         <Skeleton variant="circle" className="settings-header-avatar-skeleton" />
         <div className="settings-header-text">
-          <PageTitle>{title}</PageTitle>
+          <PageTitle className="phone-compact-title">{title}</PageTitle>
           <Skeleton variant="text" lines={2} className="settings-header-lines-skeleton" />
         </div>
       </div>
