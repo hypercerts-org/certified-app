@@ -18,15 +18,12 @@ import { Suspense, useEffect, useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { type ActorLike, ActorName, avatarOf } from "@/components/actor";
 import {
-  Apps,
   type CertifiedIcon,
   Check,
   ChevronDown,
   ChevronsUpDown,
   Explore,
-  Feed,
   FolderOpen,
-  Graph,
   LogIn,
   LogOut,
   Plus,
@@ -35,13 +32,13 @@ import {
 import { LinkPending } from "@/components/link-pending";
 import { SignInButton } from "@/components/sign-in-button";
 import { SignOutForm } from "@/components/sign-out-form";
+import { APPS_PAGE, FEED_PAGE, NETWORK_PAGES } from "@/components/site-sections";
 import { nameOf } from "@/lib/format";
 import { myOrganizationsQuery } from "@/lib/query-keys";
 import {
   groupSettingsHref,
   SETTINGS_PATH,
   settingsSection,
-  under,
   WORKSPACE_PATH,
   workspaceHref,
   workspaceSection,
@@ -69,29 +66,6 @@ type Destination = {
   isActive: (pathname: string) => boolean;
 };
 
-const NETWORK_PAGES: readonly {
-  label: string;
-  description: string;
-  href: string;
-  icon: CertifiedIcon;
-  isActive: (pathname: string) => boolean;
-}[] = [
-  {
-    label: "Explore",
-    description: "Projects and accounts",
-    href: "/explore",
-    icon: Explore,
-    isActive: under("/explore"),
-  },
-  {
-    label: "Graph",
-    description: "Endorsements and badges",
-    href: "/graph",
-    icon: Graph,
-    isActive: under("/graph"),
-  },
-];
-
 const DESTINATIONS: readonly Destination[] = [
   {
     key: "workspace",
@@ -100,13 +74,7 @@ const DESTINATIONS: readonly Destination[] = [
     icon: FolderOpen,
     isActive: (pathname) => WORKSPACE_PATH.test(pathname),
   },
-  {
-    key: "feed",
-    label: "Feed",
-    href: "/feed",
-    icon: Feed,
-    isActive: under("/feed"),
-  },
+  { key: "feed", ...FEED_PAGE },
   {
     key: "network",
     label: "Network",
@@ -114,13 +82,7 @@ const DESTINATIONS: readonly Destination[] = [
     icon: Explore,
     isActive: (pathname) => NETWORK_PAGES.some((page) => page.isActive(pathname)),
   },
-  {
-    key: "apps",
-    label: "Apps",
-    href: "/apps",
-    icon: Apps,
-    isActive: under("/apps"),
-  },
+  { key: "apps", ...APPS_PAGE },
 ];
 
 function NetworkMenuList({

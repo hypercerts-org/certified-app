@@ -36,7 +36,7 @@
     "src/components/settings/bluesky-sync-section.tsx": 450,
     "src/components/settings/group-sections.tsx": 500,
     "src/components/settings/organization-profile-section.tsx": 800,
-    "src/components/site-nav.tsx": 750,
+    "src/components/site-nav.tsx": 700,
     "src/components/update-form.tsx": 500,
     "src/components/work-projects-view.tsx": 550,
     "src/components/workspace-overview.tsx": 600,

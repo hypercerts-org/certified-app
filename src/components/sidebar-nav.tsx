@@ -4,14 +4,14 @@ import { Eyebrow } from "@hypercerts-org/ui-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense, useId } from "react";
-import { Apps, type CertifiedIcon, Explore, Feed, Graph } from "@/components/icons";
+import type { CertifiedIcon } from "@/components/icons";
 import { LinkPending } from "@/components/link-pending";
+import { APPS_PAGE, FEED_PAGE, NETWORK_PAGES } from "@/components/site-sections";
 import {
   isWorkspaceNavItemActive,
   workspaceNavItems,
   workspaceSettingsItem,
 } from "@/components/workspace-sections";
-import { under } from "@/lib/routes";
 import { safeDecodePathname } from "@/lib/validate";
 
 // The sidebar's pieces: the search, then the app's pages in groups
@@ -47,19 +47,8 @@ function settingsItems(did: string, isGroup: boolean): Item[] {
   ];
 }
 
-// The Feed follows your account, so it is signed-in only.
-const FEED: readonly Item[] = [
-  { label: "Feed", icon: Feed, href: "/feed", isActive: under("/feed") },
-];
-
-const NETWORK: readonly Item[] = [
-  { label: "Explore", icon: Explore, href: "/explore", isActive: under("/explore") },
-  { label: "Graph", icon: Graph, href: "/graph", isActive: under("/graph") },
-];
-
-const ECOSYSTEM: readonly Item[] = [
-  { label: "Apps", icon: Apps, href: "/apps", isActive: under("/apps") },
-];
+const FEED: readonly Item[] = [FEED_PAGE];
+const ECOSYSTEM: readonly Item[] = [APPS_PAGE];
 
 function Row({ item, pathname }: { item: Item; pathname: string | null }) {
   const { label, icon: Icon, href } = item;
@@ -106,7 +95,7 @@ export function SidebarRows(
       ? workspaceItems(props.did, props.isGroup)
       : props.group === "settings"
         ? settingsItems(props.did, props.isGroup)
-        : { network: NETWORK, feed: FEED, ecosystem: ECOSYSTEM }[props.group];
+        : { network: NETWORK_PAGES, feed: FEED, ecosystem: ECOSYSTEM }[props.group];
   return (
     <Suspense fallback={<RowsView items={items} pathname={null} />}>
       <RowsHere items={items} />
