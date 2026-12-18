@@ -287,4 +287,27 @@ describe("getReceipt", () => {
     expect(mocks.cacheLife).toHaveBeenCalledWith("public");
     expect(mocks.missingData).not.toHaveBeenCalled();
   });
+
+  it("treats blank netAmount strings as absent instead of formatting $0.00", async () => {
+    const uri = `at://${MAEARTH_DID}/org.hypercerts.funding.receipt/blank-net`;
+    mocks.readOrNull.mockResolvedValueOnce({
+      receipt: {
+        uri,
+        cid: "bafyblanknet",
+        did: MAEARTH_DID,
+        author: { did: MAEARTH_DID },
+        record: {
+          from: { did: DONOR },
+          to: { did: RECIPIENT },
+          amount: "250",
+          currency: "USD",
+          netAmount: "   ",
+          createdAt: "2026-11-12T00:00:00Z",
+        },
+      },
+    });
+    const detail = await getReceipt(uri);
+    expect(detail?.amount).toBe("$250.00");
+    expect(detail?.netAmount).toBeNull();
+  });
 });

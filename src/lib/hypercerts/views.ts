@@ -1358,11 +1358,10 @@ const extractViaText = (via: ReceiptView["record"]["via"]): string | null =>
 export function toReceiptDetail(view: ReceiptView) {
   const base = toReceipt(view);
   const r = view.record;
+  const rawAmount = typeof r.amount === "string" ? r.amount.trim() : "";
+  const rawNet = typeof r.netAmount === "string" ? r.netAmount.trim() : "";
   const netCurr = (typeof r.netCurrency === "string" ? r.netCurrency.trim() : "") || base.currency;
-  const net =
-    typeof r.amount === "string" && typeof r.netAmount === "string"
-      ? formatMoney(r.netAmount, netCurr)
-      : null;
+  const net = rawAmount && rawNet ? formatMoney(rawNet, netCurr) : null;
   const createdAtIso = validIsoDate(r.createdAt);
   return {
     ...base,
