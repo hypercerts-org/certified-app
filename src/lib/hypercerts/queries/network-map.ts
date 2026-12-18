@@ -228,7 +228,7 @@ export async function getNetworkMapData(): Promise<NetworkMapData> {
   for (const orgView of visibleOrgs) {
     const orgLoc = orgView.location;
     if (orgLoc?.record) {
-      registerLocationCandidate(locationByUri, orgLoc.uri, orgView.did, orgLoc.record);
+      registerLocationCandidate(locationByUri, orgLoc.uri, orgLoc.did, orgLoc.record);
     }
   }
 
@@ -388,6 +388,12 @@ export async function getNetworkMapData(): Promise<NetworkMapData> {
       projectsTotal: visibleProjects.length,
       organizationsTotal: visibleOrgs.length,
     },
-    truncated: projectsPage.more || orgsPage.more || locationsPage.more,
+    truncated:
+      projectsPage.more ||
+      orgsPage.more ||
+      locationsPage.more ||
+      endorsementBatches.some((batch) => batch.more) ||
+      curatedBadgesPage.more ||
+      gainforestPage.more,
   };
 }

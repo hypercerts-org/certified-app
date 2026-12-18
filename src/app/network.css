@@ -1125,7 +1125,8 @@
 @media (pointer: coarse) {
   .network-kind-chip,
   .network-neighbor-row,
-  .network-leaderboard-row {
+  .network-leaderboard-row,
+  .network-bar-row {
     min-block-size: 2.75rem;
   }
 

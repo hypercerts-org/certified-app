@@ -78,10 +78,21 @@ describe("mapUiReducer", () => {
     expect(state.selectedPinId).toBeNull();
     expect(state.selectedAreaUri).toBe(SAMPLE_AREA.uri);
   });
+  it("re-enables drawn areas when switching to the Areas tab or selecting an area", () => {
+    let state = createInitialMapUiState();
+    state = mapUiReducer(state, { type: "toggleAreas" });
+    expect(state.showAreas).toBe(false);
+    state = mapUiReducer(state, { type: "selectArea", uri: SAMPLE_AREA.uri });
+    expect(state.showAreas).toBe(true);
+    state = mapUiReducer(state, { type: "toggleAreas" });
+    expect(state.showAreas).toBe(false);
+    state = mapUiReducer(state, { type: "setView", view: "areas" });
+    expect(state.showAreas).toBe(true);
+  });
 });
 
 describe("map URL state & search helpers", () => {
-  it("round-trips non-default state through query parameters", () => {
+  it("round-trips non-default state through query parameters and sets focusTarget for deep links", () => {
     const qs = buildMapQueryString({
       view: "areas",
       basemap: "satellite",
@@ -91,13 +102,22 @@ describe("map URL state & search helpers", () => {
       selectedPinId: null,
       selectedAreaUri: SAMPLE_AREA.uri,
     });
-    const parsed = parseMapUrlParams(`?${qs}`, [SAMPLE_AREA]);
+    const parsed = parseMapUrlParams(`?${qs}`, [SAMPLE_PIN], [SAMPLE_AREA]);
     expect(parsed.view).toBe("areas");
     expect(parsed.basemap).toBe("satellite");
     expect(parsed.query).toBe("Brazil");
     expect([...(parsed.layers ?? [])]).toEqual(["project"]);
     expect(parsed.cohorts?.has("other")).toBe(true);
     expect(parsed.selectedAreaUri).toBe(SAMPLE_AREA.uri);
+    expect(parsed.focusTarget).toEqual({ bbox: SAMPLE_AREA.bbox, nonce: 1 });
+
+    const pinParsed = parseMapUrlParams(
+      `?selected=${encodeURIComponent(SAMPLE_PIN.id)}`,
+      [SAMPLE_PIN],
+      [SAMPLE_AREA],
+    );
+    expect(pinParsed.selectedPinId).toBe(SAMPLE_PIN.id);
+    expect(pinParsed.focusTarget).toEqual({ point: SAMPLE_PIN.point, minZoom: 12, nonce: 1 });
   });
 
   it("keeps default state URL completely clean", () => {

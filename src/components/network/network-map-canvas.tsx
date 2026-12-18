@@ -26,6 +26,7 @@ import {
   bindNetworkMapInteractions,
   type MapFocusRequest,
   syncNetworkSources,
+  updateNetworkLayerColors,
 } from "@/components/network/network-map-layers";
 import type { NetworkMapArea, NetworkMapPin } from "@/lib/hypercerts/queries";
 import { loadMapLibre, type MapBasemap, styleForBasemap } from "@/lib/maplibre";
@@ -68,6 +69,7 @@ export function NetworkMapCanvas({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
+  const hoverPopupRef = useRef<Popup | null>(null);
   const styleReadyRef = useRef(false);
   const hasLoadedOnceRef = useRef(false);
   const appliedStyleKeyRef = useRef<string | null>(null);
@@ -75,31 +77,34 @@ export function NetworkMapCanvas({
 
   const themeKey = useMapThemeKey();
   const darkMode = themeKey.startsWith("dark:");
+  const lookKey = themeKey.split(":")[1] ?? "certified";
 
-  const basemapRef = useRef(basemap);
-  basemapRef.current = basemap;
-  const themeKeyRef = useRef(themeKey);
-  themeKeyRef.current = themeKey;
-  const darkModeRef = useRef(darkMode);
-  darkModeRef.current = darkMode;
-  const pinsRef = useRef(pins);
-  pinsRef.current = pins;
-  const areasRef = useRef(areas);
-  areasRef.current = areas;
-  const selectedPinRef = useRef(selectedPinId);
-  selectedPinRef.current = selectedPinId;
-  const selectedAreaRef = useRef(selectedAreaUri);
-  selectedAreaRef.current = selectedAreaUri;
-  const focusTargetRef = useRef(focusTarget);
-  focusTargetRef.current = focusTarget;
-  const onSelectPinRef = useRef(onSelectPin);
-  onSelectPinRef.current = onSelectPin;
-  const onSelectAreaRef = useRef(onSelectArea);
-  onSelectAreaRef.current = onSelectArea;
-  const onClearSelectionRef = useRef(onClearSelection);
-  onClearSelectionRef.current = onClearSelection;
-  const onBoundsRef = useRef(onBoundsChange);
-  onBoundsRef.current = onBoundsChange;
+  const latestRef = useRef({
+    basemap,
+    darkMode,
+    pins,
+    areas,
+    selectedPinId,
+    selectedAreaUri,
+    focusTarget,
+    onSelectPin,
+    onSelectArea,
+    onClearSelection,
+    onBoundsChange,
+  });
+  latestRef.current = {
+    basemap,
+    darkMode,
+    pins,
+    areas,
+    selectedPinId,
+    selectedAreaUri,
+    focusTarget,
+    onSelectPin,
+    onSelectArea,
+    onClearSelection,
+    onBoundsChange,
+  };
 
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
 
@@ -121,6 +126,7 @@ export function NetworkMapCanvas({
       observer.disconnect();
       hoverPopup?.remove();
       hoverPopup = null;
+      hoverPopupRef.current = null;
       mountedMap?.remove();
       mountedMap = null;
       mapRef.current = null;
@@ -131,9 +137,8 @@ export function NetworkMapCanvas({
         const maplibre = await loadMapLibre();
         if (cancelled) return;
 
-        const initialBasemap = basemapRef.current;
-        const initialDark = darkModeRef.current;
-        appliedStyleKeyRef.current = `${initialBasemap}:${themeKeyRef.current}`;
+        const { basemap: initialBasemap, darkMode: initialDark } = latestRef.current;
+        appliedStyleKeyRef.current = `${initialBasemap}:${initialDark}`;
 
         const map = new maplibre.Map({
           container: el,
@@ -145,10 +150,11 @@ export function NetworkMapCanvas({
         mountedMap = map;
         mapRef.current = map;
         hoverPopup = new maplibre.Popup({ closeButton: false, closeOnClick: false, offset: 14 });
+        hoverPopupRef.current = hoverPopup;
 
         const emitBounds = () => {
           const b = map.getBounds();
-          onBoundsRef.current({
+          latestRef.current.onBoundsChange({
             west: b.getWest(),
             south: b.getSouth(),
             east: b.getEast(),
@@ -160,57 +166,50 @@ export function NetworkMapCanvas({
           if (cancelled) return;
           hasLoadedOnceRef.current = true;
           styleReadyRef.current = true;
+          const cur = latestRef.current;
           if (!map.getSource("network-areas")) {
             addNetworkLayers(
               map,
               el,
-              darkModeRef.current,
-              pinsRef.current,
-              areasRef.current,
-              selectedPinRef.current,
-              selectedAreaRef.current,
+              cur.darkMode,
+              cur.pins,
+              cur.areas,
+              cur.selectedPinId,
+              cur.selectedAreaUri,
             );
           } else {
-            syncNetworkSources(
-              map,
-              pinsRef.current,
-              areasRef.current,
-              selectedPinRef.current,
-              selectedAreaRef.current,
-            );
+            syncNetworkSources(map, cur.pins, cur.areas, cur.selectedPinId, cur.selectedAreaUri);
           }
           setState("ready");
           emitBounds();
 
-          const pendingFocus = focusTargetRef.current;
-          if (pendingFocus && appliedFocusNonceRef.current !== pendingFocus.nonce) {
-            appliedFocusNonceRef.current = pendingFocus.nonce;
-            applyMapFocusTarget(map, pendingFocus);
+          if (cur.focusTarget && appliedFocusNonceRef.current !== cur.focusTarget.nonce) {
+            appliedFocusNonceRef.current = cur.focusTarget.nonce;
+            applyMapFocusTarget(map, cur.focusTarget);
           }
         });
 
         map.on("moveend", emitBounds);
         bindNetworkMapInteractions(map, hoverPopup, {
-          onSelectPin: (id) => onSelectPinRef.current(id),
-          onSelectArea: (uri) => onSelectAreaRef.current(uri),
-          onClearSelection: () => onClearSelectionRef.current(),
+          onSelectPin: (id) => latestRef.current.onSelectPin(id),
+          onSelectArea: (uri) => latestRef.current.onSelectArea(uri),
+          onClearSelection: () => latestRef.current.onClearSelection(),
         });
 
         map.on("error", () => {
-          // Only fail the stage if the initial style never loaded; transient tile
-          // errors during basemap or theme switches shouldn't destroy a live map.
-          if (!hasLoadedOnceRef.current && !cancelled) {
+          if (cancelled) return;
+          if (!hasLoadedOnceRef.current) {
             teardown();
             setState("failed");
+            return;
+          }
+          // If a post-initial basemap/theme setStyle fails transiently while the
+          // previous sources are still intact, unlock updates instead of freezing.
+          if (!styleReadyRef.current && map.getSource("network-pins")) {
+            styleReadyRef.current = true;
+            appliedStyleKeyRef.current = null;
           }
         });
-
-        // Reconcile if basemap, mode, or look preset changed while MapLibre was loading asynchronously.
-        const latestKey = `${basemapRef.current}:${themeKeyRef.current}`;
-        if (latestKey !== appliedStyleKeyRef.current) {
-          appliedStyleKeyRef.current = latestKey;
-          map.setStyle(styleForBasemap(basemapRef.current, darkModeRef.current));
-        }
       } catch {
         if (!cancelled) {
           teardown();
@@ -230,16 +229,25 @@ export function NetworkMapCanvas({
 
   useEffect(() => {
     const map = mapRef.current;
-    const styleKey = `${basemap}:${themeKey}`;
+    const styleKey = `${basemap}:${darkMode}`;
     if (!map || appliedStyleKeyRef.current === styleKey) return;
     appliedStyleKeyRef.current = styleKey;
     styleReadyRef.current = false;
     map.setStyle(styleForBasemap(basemap, darkMode));
-  }, [basemap, darkMode, themeKey]);
+  }, [basemap, darkMode]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const el = containerRef.current;
+    if (map && el && styleReadyRef.current && lookKey) {
+      updateNetworkLayerColors(map, el, darkMode);
+    }
+  }, [lookKey, darkMode]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (map && styleReadyRef.current) {
+      hoverPopupRef.current?.remove();
       syncNetworkSources(map, pins, areas, selectedPinId, selectedAreaUri);
     }
   }, [pins, areas, selectedPinId, selectedAreaUri]);

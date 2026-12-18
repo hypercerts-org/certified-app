@@ -73,8 +73,11 @@ export function MapExplorer({ data }: { data: NetworkMapData }) {
     });
 
   useEffect(() => {
-    dispatch({ type: "hydrate", patch: parseMapUrlParams(window.location.search, data.areas) });
-  }, [data.areas]);
+    dispatch({
+      type: "hydrate",
+      patch: parseMapUrlParams(window.location.search, data.pins, data.areas),
+    });
+  }, [data.pins, data.areas]);
 
   useEffect(() => {
     if (!ui.hydratedUrl) return;
@@ -129,8 +132,8 @@ export function MapExplorer({ data }: { data: NetworkMapData }) {
   );
 
   const visibleAreas = useMemo(
-    () => (ui.showAreas || ui.view === "areas" ? filteredAreas : []),
-    [ui.showAreas, ui.view, filteredAreas],
+    () => (ui.showAreas ? filteredAreas : []),
+    [ui.showAreas, filteredAreas],
   );
 
   const scopedRegions = useMemo(
@@ -165,7 +168,7 @@ export function MapExplorer({ data }: { data: NetworkMapData }) {
     dispatch({
       type: "selectPin",
       id: pin.id,
-      focus: { point: pin.point, zoom: 9, nonce: Date.now() },
+      focus: { point: pin.point, minZoom: 12, nonce: Date.now() },
     });
   }, []);
 

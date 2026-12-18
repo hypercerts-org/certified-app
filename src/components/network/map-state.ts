@@ -1,18 +1,14 @@
 // State reducer for `/map` (`MapExplorer`) so filter, view, and selection
 // updates remain cohesive and testable without sprawling `useState` calls.
 
-import type { MapViewTab, MapScopeMode } from "@/components/network/map-meta";
+import type { MapScopeMode, MapViewTab } from "@/components/network/map-meta";
+import type { MapFocusRequest } from "@/components/network/network-map-layers";
 import type { MapPinKind } from "@/lib/hypercerts/queries";
 import type { MapBasemap } from "@/lib/maplibre";
 import { DEFAULT_MAP_COHORTS, MAP_COHORT_IDS, type MapCohortId } from "@/lib/network/map-cohorts";
-import type { GeoBBox, GeoPoint } from "@/lib/network/map-geometry";
+import type { GeoPoint } from "@/lib/network/map-geometry";
 
-type MapFocusTarget = {
-  point?: GeoPoint;
-  bbox?: GeoBBox;
-  zoom?: number;
-  nonce: number;
-} | null;
+type MapFocusTarget = MapFocusRequest;
 
 type MapUiState = {
   view: MapViewTab;
@@ -65,7 +61,11 @@ export function mapUiReducer(state: MapUiState, action: MapUiAction): MapUiState
     case "hydrate":
       return { ...state, ...action.patch, hydratedUrl: true };
     case "setView":
-      return { ...state, view: action.view };
+      return {
+        ...state,
+        view: action.view,
+        ...(action.view === "areas" ? { showAreas: true } : {}),
+      };
     case "setBasemap":
       return { ...state, basemap: action.basemap };
     case "toggleLayer": {
@@ -116,6 +116,7 @@ export function mapUiReducer(state: MapUiState, action: MapUiAction): MapUiState
         ...state,
         selectedPinId: null,
         selectedAreaUri: action.uri,
+        ...(action.uri ? { showAreas: true } : {}),
         ...(action.focus !== undefined ? { focusTarget: action.focus } : {}),
       };
     case "clearSelection":

@@ -1,3 +1,4 @@
+import type { MapFocusRequest } from "@/components/network/network-map-layers";
 import { formatCount } from "@/lib/format";
 import type {
   MapPinKind,
@@ -103,20 +104,26 @@ type HydratedMapUrlState = {
   query?: string;
   layers?: Set<MapPinKind>;
   cohorts?: Set<MapCohortId>;
+  showAreas?: boolean;
   selectedPinId?: string | null;
   selectedAreaUri?: string | null;
+  focusTarget?: MapFocusRequest;
 };
 
 /** Parses deep-linked URL query params (`?view=`, `?basemap=`, `?q=`, `?layers=`, `?cohorts=`, `?selected=`). */
 export function parseMapUrlParams(
   search: string,
+  pins: readonly NetworkMapPin[],
   areas: readonly NetworkMapArea[],
 ): HydratedMapUrlState {
   const params = new URLSearchParams(search);
   const next: HydratedMapUrlState = {};
 
   const v = params.get("view");
-  if (v === "places" || v === "regions" || v === "areas") next.view = v;
+  if (v === "places" || v === "regions" || v === "areas") {
+    next.view = v;
+    if (v === "areas") next.showAreas = true;
+  }
 
   const bm = params.get("basemap");
   if (bm === "map" || bm === "satellite") next.basemap = bm;
@@ -146,10 +153,17 @@ export function parseMapUrlParams(
 
   const sel = params.get("selected");
   if (sel) {
-    if (areas.some((a) => a.uri === sel)) {
+    const matchedArea = areas.find((a) => a.uri === sel);
+    if (matchedArea) {
       next.selectedAreaUri = sel;
+      next.showAreas = true;
+      next.focusTarget = { bbox: matchedArea.bbox, nonce: 1 };
     } else {
       next.selectedPinId = sel;
+      const matchedPin = pins.find((p) => p.id === sel);
+      if (matchedPin) {
+        next.focusTarget = { point: matchedPin.point, minZoom: 12, nonce: 1 };
+      }
     }
   }
 

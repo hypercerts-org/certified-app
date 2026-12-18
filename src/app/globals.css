@@ -6927,8 +6927,11 @@ html[data-hc-look] .project-cover-plate[data-palette="4"] {
   align-items: center;
   max-inline-size: calc(100% - var(--space-6));
   overflow: hidden;
-  border: var(--divider);
   border-radius: var(--hc-radius-control);
+}
+
+.map-attribution:not(.frosted-hud) {
+  border: var(--divider);
   background: var(--hc-surface-panel);
   box-shadow: var(--hc-shadow-sm);
 }
