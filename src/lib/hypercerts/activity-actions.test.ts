@@ -129,6 +129,32 @@ describe("updateActivity checks", () => {
     expect(stored.type).toBe("image/jpeg");
   });
 
+  it("refuses malformed arguments from the browser before calling auth", async () => {
+    const edited = "The changes couldn't be saved as entered.";
+    const kept = { description: false, workScope: false };
+    for (const draft of [
+      baseDraft({ startDate: "1 March" }),
+      baseDraft({ contributors: [{ identity: "x", role: "y" } as never] }),
+      { ...baseDraft(), location: undefined } as never,
+    ]) {
+      expect(await updateActivity(ORG, "act1", "bafy1", draft, kept)).toEqual({
+        ok: false,
+        message: edited,
+      });
+    }
+    expect(await updateActivity(ORG, "act1", "", baseDraft(), kept)).toMatchObject({
+      message: edited,
+    });
+    expect(await updateActivity(ORG, "act1", "bafy1", baseDraft(), {} as never)).toMatchObject({
+      message: edited,
+    });
+    expect(await deleteActivity("alice", "act1")).toEqual({
+      ok: false,
+      message: "This activity couldn't be deleted.",
+    });
+    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
+  });
+
   it("validates dates and required fields before calling auth or SDK", async () => {
     const bad = await update(
       baseDraft({ title: " ", startDate: "2026-05-10", endDate: "2026-05-01" }),

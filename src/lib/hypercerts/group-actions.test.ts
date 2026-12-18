@@ -165,6 +165,20 @@ describe("createGroup", () => {
     );
   });
 
+  it("answers a handle or email that isn't text with that field's message", async () => {
+    expect(await createGroup({ handle: 1, email: "team@forest.example" } as never)).toEqual({
+      ok: false,
+      message: expect.stringMatching(/^Use \d+–\d+ lowercase letters/),
+    });
+    expect(await createGroup(null as never)).toMatchObject({
+      message: expect.stringMatching(/^Use /),
+    });
+    expect(await createGroup({ handle: "good-org", email: ["a@b.example"] } as never)).toEqual({
+      ok: false,
+      message: "Enter a valid recovery email address.",
+    });
+  });
+
   it("rejects invalid handles, missing/invalid emails, and bad websites before calling CGS", async () => {
     expect(
       await createGroup({ handle: "bad handle!", email: "team@forest.example" }),

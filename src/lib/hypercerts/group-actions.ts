@@ -165,14 +165,14 @@ export async function createGroup(input: {
   avatar?: Blob | null;
   banner?: Blob | null;
 }): Promise<CreateGroupResult> {
-  const handle = typeof input?.handle === "string" ? groupHandle(input.handle) : null;
+  const handle = groupHandle(parseInput(text, input?.handle) ?? "");
   if (!handle) {
     return {
       ok: false,
       message: `Use ${PDS_HANDLE_MIN}–${PDS_HANDLE_MAX} lowercase letters, numbers, or hyphens (cannot start or end with a hyphen), e.g. my-org.`,
     };
   }
-  const email = typeof input?.email === "string" ? input.email.trim() : "";
+  const email = parseInput(text, input?.email)?.trim() ?? "";
   if (!email || !isEmail(email)) {
     return { ok: false, message: "Enter a valid recovery email address." };
   }

@@ -5,7 +5,8 @@
 //   through helpers defined in its own file.
 // - It parses its input with `parseInput` (src/lib/hypercerts/action-input.ts)
 //   instead of checking `typeof` by hand, directly or through its own helpers.
-//   An action that takes no parameters has no input to parse.
+//   An action that takes no parameters has no input to parse, and one whose
+//   only parameter is `groupDid` has it parsed by `runWithScope`.
 // - It saves an edit form through `editTo`, not `writeTo`: an organization's
 //   edit that also creates a record is one CGS `applyWrites`, which only
 //   `editTo`'s `swapCommit` protects against a concurrent change.
@@ -30,6 +31,7 @@ import {
 /**
  * Calls that authenticate. `runWithScope` (src/lib/settings/scope.ts) gets the
  * session, and for a group checks the caller may manage it, before its work.
+ * `signOut` stays in the baseline: it needs no session to end one.
  */
 const AUTHENTICATES = [
   "authorizeWrite",
@@ -39,8 +41,20 @@ const AUTHENTICATES = [
   "runWithScope",
 ];
 const PARSES = ["parseInput"];
+/**
+ * `runWithScope` parses the group DID it is given with `parseInput` before
+ * anything else (`groupAdminScope`), so it parses an action's input when
+ * that is only `groupDid`. Any other parameter still needs `parseInput`.
+ */
+const PARSES_GROUP_DID = "runWithScope";
 
-type TopLevelFunction = { name: string; body: unknown; exported: boolean; params: number };
+type TopLevelFunction = { name: string; body: unknown; exported: boolean; params: string[] };
+
+/** A parameter's name, or "" for a pattern (`{ a }`, `x = 1`). */
+const paramName = (param: unknown) => {
+  const node = param as Node & { name?: string };
+  return node.type === "Identifier" ? (node.name ?? "") : "";
+};
 
 /** Top-level functions of a file, declared or assigned, with whether each is exported. */
 function topLevelFunctions(source: Source): TopLevelFunction[] {
@@ -49,7 +63,12 @@ function topLevelFunctions(source: Source): TopLevelFunction[] {
     const exported = statement.type === "ExportNamedDeclaration";
     const node = exported && statement.declaration ? statement.declaration : statement;
     if (node.type === "FunctionDeclaration" && node.id) {
-      found.push({ name: node.id.name, body: node.body, exported, params: node.params.length });
+      found.push({
+        name: node.id.name,
+        body: node.body,
+        exported,
+        params: node.params.map(paramName),
+      });
     }
     if (node.type !== "VariableDeclaration") continue;
     for (const declaration of node.declarations) {
@@ -62,7 +81,7 @@ function topLevelFunctions(source: Source): TopLevelFunction[] {
           name: declaration.id.name,
           body: init.body,
           exported,
-          params: init.params.length,
+          params: init.params.map(paramName),
         });
       }
     }
@@ -151,8 +170,10 @@ function current(): Baseline {
       const calls = [...callsIn(body)];
       if (!calls.some((call) => authenticates(call)))
         result.unauthenticated.push(`${source.file}#${name}`);
-      if (params > 0 && !calls.some((call) => parses(call)))
-        result.unparsedInput.push(`${source.file}#${name}`);
+      const onlyGroupDid = params.length === 1 && params[0] === "groupDid";
+      const parsed =
+        calls.some((call) => parses(call)) || (onlyGroupDid && calls.includes(PARSES_GROUP_DID));
+      if (params.length > 0 && !parsed) result.unparsedInput.push(`${source.file}#${name}`);
     }
     const updates = sdkUpdates(source);
     let withWriteTo = 0;
