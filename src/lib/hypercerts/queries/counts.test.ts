@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { getIssuedBadgeCount, getIssuedBadges } from "./badges";
-import { getFollowCounts } from "./social";
+import { getBadgeCount, getIssuedBadgeCount, getIssuedBadges, getYourBadgeCount } from "./badges";
+import { getEndorsements, getFollowCounts } from "./social";
 import { getNetworkCounts } from "./work";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
@@ -78,4 +78,59 @@ it("counts listed accounts once and separates endorsements from the network's aw
     badges: 11,
     endorsements: 4,
   });
+});
+
+const award = (n: number, title = "Badge", badgeType = "certificate") => ({
+  uri: `at://${did}/app.certified.badge.award/${n}`,
+  cid: "bafy",
+  author: { did },
+  badge: {
+    did,
+    uri: `at://${did}/app.certified.badge.definition/${title}`,
+    record: { title, badgeType },
+  },
+  record: { subject: { did }, createdAt: "2026-01-01T00:00:00Z" },
+  responseStatus: "accepted",
+});
+
+it("counts badges past three pages as capped, leaving plain endorsements out", async () => {
+  vi.stubGlobal("fetch", async (url: URL) => {
+    if (url.searchParams.get("responses") === "unanswered") {
+      return Response.json({ badgeAwards: [award(1), award(2, "Endorsement", "endorsement")] });
+    }
+    const page = Array.from({ length: 100 }, (_, i) => award(i));
+    return Response.json({ badgeAwards: page, cursor: `${url.searchParams.get("cursor")}+` });
+  });
+  expect(await getBadgeCount(did, ["unanswered"])).toEqual({ value: 1, capped: false });
+  expect(await getBadgeCount(did, ["accepted", "unanswered"])).toEqual({
+    value: 301,
+    capped: true,
+  });
+});
+
+it("counts every badge an account defined beyond the first page, but its plain Endorsement", async () => {
+  vi.stubGlobal("fetch", async (url: URL) => {
+    expect(url.pathname).toMatch(/\.listBadgeDefinitions$/);
+    if (url.searchParams.get("badgeTypes") === "endorsement") {
+      return Response.json({
+        badgeDefinitions: ["Endorsement", "Trusted Evaluator"].map((title) => ({
+          did,
+          uri: `at://${did}/app.certified.badge.definition/${title}`,
+          author: { did },
+          record: { title, badgeType: "endorsement" },
+        })),
+      });
+    }
+    expect(url.searchParams.get("limit")).toBe("1");
+    return Response.json({ badgeDefinitions: [], totalCount: 123 });
+  });
+  expect(await getYourBadgeCount(did)).toBe(122);
+});
+
+it("counts every endorsement given, as the Endorsements tab and the profile rail show it", async () => {
+  vi.stubGlobal("fetch", async (url: URL) => {
+    const given = url.searchParams.has("authors");
+    return Response.json({ badgeAwards: [], totalCount: given ? 250 : 0 });
+  });
+  expect((await getEndorsements(did)).given).toBe(250);
 });
