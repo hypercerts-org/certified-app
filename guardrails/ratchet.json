@@ -53,7 +53,7 @@
     "src/lib/hypercerts/queries/sitemap.ts": 450,
     "src/lib/hypercerts/queries/social.ts": 600,
     "src/lib/hypercerts/queries/work.ts": 800,
-    "src/lib/hypercerts/queries/workspace-trail.ts": 1050,
+    "src/lib/hypercerts/queries/workspace-trail.ts": 1000,
     "src/lib/hypercerts/repo-reads.ts": 450,
     "src/lib/hypercerts/update-actions.ts": 450,
     "src/lib/hypercerts/views.ts": 1800,
@@ -148,7 +148,7 @@
   "pagingLoops": {
     "src/lib/hypercerts/queries/explore.ts": 1,
     "src/lib/hypercerts/queries/sitemap.ts": 3,
-    "src/lib/hypercerts/queries/workspace-trail.ts": 2,
+    "src/lib/hypercerts/queries/workspace-trail.ts": 1,
     "src/lib/hypercerts/repo-reads.ts": 1
   },
   "rawFetch": {
