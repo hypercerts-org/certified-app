@@ -21,6 +21,7 @@ import { IntentLink } from "@/components/intent-link";
 import { PageTitle } from "@/components/page-title";
 import { ViewablePicture } from "@/components/picture-viewer";
 import { CopyHandleButton, OwnerActions, VisitorActions } from "@/components/profile-actions";
+import { OrgRoleIndicator } from "@/components/profile-org-membership";
 import { getActingAs } from "@/lib/acting-as";
 import { getAlsoOn } from "@/lib/also-on";
 import { formatCount, nameOf, plural, profileFacts } from "@/lib/format";
@@ -365,6 +366,11 @@ export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: strin
         </div>
         {/* Its own area, so on a wide page it can run on under the actions. */}
         <div className="profile-about">
+          {actor.isOrganization && (
+            <Suspense fallback={null}>
+              <OrgRoleIndicator did={actor.did} />
+            </Suspense>
+          )}
           {bio ? (
             <ExpandableText lines={4} className="profile-lead expandable-fade">
               <Text relaxed className="prewrap" dir="auto">

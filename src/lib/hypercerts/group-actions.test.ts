@@ -1,4 +1,5 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
+import { WriteOutcomeUnknownError } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -12,8 +13,11 @@ const mocks = {
   removeGroupMember: vi.fn(),
   setGroupMemberRole: vi.fn(),
   createOrganization: vi.fn(),
+  followAccount: vi.fn(),
+  getIndexedFollow: vi.fn(),
   resolveAccountDid: vi.fn(),
   updateTag: vi.fn(),
+  logError: vi.fn(),
 };
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
@@ -40,11 +44,20 @@ vi.mock("@hypercerts-org/sdk/organization", async (importOriginal) => {
     createOrganization: (...args: unknown[]) => mocks.createOrganization(...args),
   };
 });
+vi.mock("@hypercerts-org/sdk/social", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@hypercerts-org/sdk/social")>();
+  return {
+    ...actual,
+    followAccount: (...args: unknown[]) => mocks.followAccount(...args),
+  };
+});
 vi.mock("@/lib/hypercerts/index-wait", () => ({ waitForIndex: vi.fn(async () => true) }));
 vi.mock("@/lib/hypercerts/queries", () => ({
   getActorCards: vi.fn(async () => []),
+  getIndexedFollow: (...args: unknown[]) => mocks.getIndexedFollow(...args),
   getIndexedProfile: vi.fn(async () => null),
 }));
+vi.mock("@/lib/log", () => ({ logError: (...args: unknown[]) => mocks.logError(...args) }));
 vi.mock("@/lib/hypercerts/resolve-target", () => ({
   resolveAccountDid: (...args: unknown[]) => mocks.resolveAccountDid(...args),
 }));
@@ -74,6 +87,14 @@ beforeEach(() => {
       cid: "bafyprof",
       created: true,
     },
+  });
+  mocks.followAccount.mockResolvedValue({
+    uri: `at://${USER}/app.certified.graph.follow/3k2a`,
+    cid: "bafyfollow",
+  });
+  mocks.getIndexedFollow.mockResolvedValue({
+    uri: `at://${USER}/app.certified.graph.follow/3k2a`,
+    cid: "bafyfollow",
   });
   mocks.resolveAccountDid.mockResolvedValue(MEMBER);
   mocks.addGroupMember.mockResolvedValue({ memberDid: MEMBER, role: "admin" });
@@ -114,6 +135,48 @@ describe("createGroup", () => {
       },
       { repo: ORG },
     );
+    expect(mocks.followAccount).toHaveBeenCalledTimes(1);
+    expect(mocks.followAccount).toHaveBeenCalledWith(expect.anything(), { subject: { did: ORG } });
+    // Reuses the same SDKContext across createOrganization and followAccount.
+    expect(mocks.followAccount.mock.calls[0]?.[0]).toBe(
+      mocks.createOrganization.mock.calls[0]?.[0],
+    );
+    expect(mocks.updateTag).toHaveBeenCalledWith(`follows:${USER}`);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`follows:${ORG}`);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`feed:${USER}`);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`feed:${ORG}`);
+  });
+
+  it("still returns the one-time password without retrying if creator auto-follow fails", async () => {
+    mocks.followAccount.mockRejectedValueOnce(new Error("missing follow scope"));
+    const res = await createGroup({ handle: "forest-co", email: "team@forest.example" });
+    expect(res).toEqual({
+      ok: true,
+      groupDid: ORG,
+      handle: "forest-co.certified.one",
+      accountPassword: "secret-one-time-password",
+      href: `/${ORG}/workspace`,
+      profileNote: undefined,
+    });
+    expect(mocks.followAccount).toHaveBeenCalledTimes(1);
+    expect(mocks.logError).toHaveBeenCalledWith(
+      "[write] group creator follow failed",
+      expect.any(Error),
+    );
+    expect(mocks.updateTag).not.toHaveBeenCalledWith(`follows:${USER}`);
+    expect(mocks.updateTag).not.toHaveBeenCalledWith(`follows:${ORG}`);
+  });
+
+  it("expires follow and feed tags when creator auto-follow fails with an unknown outcome", async () => {
+    mocks.followAccount.mockRejectedValueOnce(new WriteOutcomeUnknownError("followAccount", []));
+    const res = await createGroup({ handle: "forest-co", email: "team@forest.example" });
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.accountPassword).toBe("secret-one-time-password");
+    expect(mocks.followAccount).toHaveBeenCalledTimes(1);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`follows:${USER}`);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`follows:${ORG}`);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`feed:${USER}`);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`feed:${ORG}`);
   });
 
   it("still returns the one-time password if initial organization record fails", async () => {

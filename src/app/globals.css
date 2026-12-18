@@ -2130,6 +2130,53 @@ button.menu-row:disabled:not([aria-current]) {
   outline-offset: 2px;
 }
 
+/* Organization membership indicator in the profile header (members only). */
+.profile-org-role {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.profile-org-workspace-link,
+.rail-card-action,
+.rail-card-more {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-0-5);
+  color: var(--hc-text-muted);
+  font-size: var(--hc-type-body-sm);
+  font-weight: var(--hc-weight-medium);
+  line-height: var(--hc-type-body-sm-lh);
+  text-decoration: none;
+  transition: color var(--motion-fast) var(--hc-motion-ease);
+}
+
+.rail-card-action {
+  padding-block-start: var(--space-0-5);
+}
+
+.rail-card-more {
+  align-self: flex-start;
+}
+
+.profile-org-workspace-link:hover,
+.rail-card-action:hover,
+.rail-card-more:hover {
+  color: var(--hc-text-ink);
+  text-decoration: underline;
+  text-underline-offset: var(--link-underline-offset);
+}
+
+.profile-org-workspace-link:focus-visible,
+.rail-card-action:focus-visible,
+.rail-card-more:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+  border-radius: var(--hc-radius-tag);
+}
+
 .profile-links-row {
   display: flex;
   flex-wrap: wrap;
@@ -2332,6 +2379,65 @@ button.menu-row:disabled:not([aria-current]) {
   display: flex;
   flex-direction: column;
   gap: var(--rhythm-block);
+}
+
+.rail-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.rail-card-heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rhythm-caption);
+  min-inline-size: 0;
+}
+
+.rail-card-privacy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--hc-text-muted);
+  font-size: var(--hc-type-label);
+  line-height: var(--hc-type-label-lh);
+}
+
+.rail-team-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rail-team-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+}
+
+.rail-team-row:first-child {
+  padding-block-start: 0;
+}
+
+.rail-team-row:last-child {
+  padding-block-end: 0;
+}
+
+.rail-team-member {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  color: var(--hc-text-ink);
+  font-size: var(--hc-type-body-sm);
+  font-weight: var(--hc-weight-medium);
+  line-height: var(--hc-type-body-sm-lh);
+}
+
+.rail-team-role {
+  flex: none;
+  white-space: nowrap;
 }
 
 .rail-figures {

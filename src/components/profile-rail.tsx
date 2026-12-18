@@ -8,6 +8,7 @@ import { Suspense } from "react";
 import { skeletonSlots } from "@/components/cards";
 import { FundingStat } from "@/components/funding";
 import { LocationCard } from "@/components/location-card";
+import { OrgTeamCard } from "@/components/profile-org-membership";
 import { badgeStats } from "@/components/record-rail";
 import { type Stat, StatRow } from "@/components/stat-row";
 import { TileSlot } from "@/components/tile-slot";
@@ -103,6 +104,11 @@ export function ProfileRail({ actor, base }: { actor: ActorDetail; base: string 
       {actor.hasLocation && (
         <TileSlot title="Location" skeleton={null}>
           <Location actor={actor} base={base} />
+        </TileSlot>
+      )}
+      {actor.isOrganization && (
+        <TileSlot title="Team" skeleton={null}>
+          <OrgTeamCard did={did} />
         </TileSlot>
       )}
       <Card variant="panel" className="overview-box rail-card">
