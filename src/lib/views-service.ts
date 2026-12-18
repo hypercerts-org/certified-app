@@ -17,7 +17,7 @@ import {
   type OrgQualityTier,
 } from "@/lib/feed-grouping";
 import { tags } from "@/lib/hypercerts/cache";
-import { getActorCards, getList, resolveRecordTitles } from "@/lib/hypercerts/queries";
+import { actorCards, getActorCards, getList, resolveRecordTitles } from "@/lib/hypercerts/queries";
 import { resolvePublicRecord } from "@/lib/hypercerts/repo-reads";
 import {
   type ActorCard,
@@ -155,13 +155,18 @@ function resolveMediaUrl(did: string, raw: unknown): string | null {
   return imageUrl(did, rec, "card");
 }
 
+// Name, avatar and whether it is an organization from getActors; the view's
+// own summary only for accounts the API doesn't know.
 function toActor(
   raw: WireActorSummary | null,
   handles: Map<string, string | null>,
+  cards: Map<string, ActorCard>,
 ): ActorCard | null {
   const did = asString(raw?.did);
   if (!did || !isDid(did)) return null;
   const handle = handles.get(did) ?? null;
+  const card = cards.get(did);
+  if (card) return { ...card, handle };
   const displayName = asString(raw?.displayName) ?? (handle ? `@${handle}` : did);
   return {
     did,
@@ -246,13 +251,14 @@ async function resolveTargetLinks(uris: string[]): Promise<Map<string, FeedLink>
 function mapWireEntry(
   item: WireFeedEntry,
   handles: Map<string, string | null>,
+  cards: Map<string, ActorCard>,
   targetLinks: Map<string, FeedLink>,
 ): NetworkFeedEntry | null {
   const uri = asString(item?.subject);
   const view = asRecord(item?.view);
   if (!uri || !isAtUri(uri) || !view || view.$type !== HYPERCERTS_FEED_VIEW_TYPE) return null;
 
-  const actor = toActor(asRecord(view.actor), handles);
+  const actor = toActor(asRecord(view.actor), handles, cards);
   if (!actor) return null;
 
   const kind = asString(view.kind);
@@ -339,7 +345,7 @@ function mapWireEntry(
     }
 
     case "endorsement.award": {
-      const subject = toActor(asRecord(content.subject), handles);
+      const subject = toActor(asRecord(content.subject), handles, cards);
       if (!subject) return null;
       return {
         ...base,
@@ -393,15 +399,16 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
   });
 
   const { dids, targetUris } = collectDidsAndTargets(feed);
-  const [handlePairs, targetLinks] = await Promise.all([
+  const [handlePairs, cards, targetLinks] = await Promise.all([
     Promise.all(dids.map(async (did) => [did, await getHandle(did)] as const)),
+    actorCards(dids, false),
     resolveTargetLinks(targetUris),
   ]);
   const handles = new Map<string, string | null>(handlePairs);
 
   const items: NetworkFeedEntry[] = [];
   for (const entry of feed) {
-    const mapped = mapWireEntry(entry, handles, targetLinks);
+    const mapped = mapWireEntry(entry, handles, cards, targetLinks);
     if (mapped) items.push(mapped);
   }
   return { items, cursor };

@@ -8,6 +8,7 @@
 import "server-only";
 
 export {
+  actorCards,
   didOfSegment,
   getActor,
   getActorCards,
