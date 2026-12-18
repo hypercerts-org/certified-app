@@ -3622,8 +3622,11 @@ button.sidebar-item:hover {
 
   /* When collapsed, flip the book-tab notch to the right side of the seam,
      welded into the grey sidebar tray so it clears the Help icon cleanly. */
-  html[data-sidebar-collapsed="true"] .sidebar-toggle-btn {
+  html[data-sidebar-collapsed="true"] .sidebar-toggle-tip {
     margin-inline-start: 0;
+  }
+
+  html[data-sidebar-collapsed="true"] .sidebar-toggle-btn {
     border: var(--divider);
     border-inline-start: 0;
     border-radius: 0 var(--hc-radius-control) var(--hc-radius-control) 0;
