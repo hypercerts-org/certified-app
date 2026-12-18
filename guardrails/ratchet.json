@@ -26,7 +26,7 @@
     "src/components/list-dialogs.tsx": 500,
     "src/components/network-feed.tsx": 800,
     "src/components/network/graph-canvas.tsx": 1200,
-    "src/components/network/graph-explorer.tsx": 1400,
+    "src/components/network/graph-explorer.tsx": 1200,
     "src/components/new-group-form.tsx": 600,
     "src/components/profile-actions.tsx": 650,
     "src/components/profile-feed.tsx": 650,

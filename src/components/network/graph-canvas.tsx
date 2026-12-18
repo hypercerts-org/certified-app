@@ -5,7 +5,7 @@
 // endorsement arrows, 1-hop neighborhood focus highlighting, node & edge
 // hit-testing, camera focus animation, and fullscreen mode.
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { type RefObject, useCallback, useEffect, useMemo, useRef } from "react";
 import { Maximize, Minimize, Minus, Plus, Scan } from "@/components/icons";
 import {
   type FilteredGraph,
@@ -109,6 +109,21 @@ function distToQuadBezier(
   return best;
 }
 
+export function GraphNodeKey({ className }: { className?: string }) {
+  return (
+    <div className={className} aria-hidden="true">
+      <span className="network-key-item">
+        <span className="network-key-shape network-key-person" />
+        Person
+      </span>
+      <span className="network-key-item">
+        <span className="network-key-shape network-key-org" />
+        Organization
+      </span>
+    </div>
+  );
+}
+
 export function GraphCanvas({
   graph,
   selectedDid,
@@ -117,6 +132,8 @@ export function GraphCanvas({
   hopByDid,
   focusNonce,
   fullscreen,
+  hideFullscreenButton = false,
+  fullscreenButtonRef,
   onToggleFullscreen,
   onSelectNode,
   onFocusNode,
@@ -132,6 +149,8 @@ export function GraphCanvas({
   /** Incremented whenever the user picks a node from search/leaderboard to animate camera to it. */
   focusNonce: number;
   fullscreen: boolean;
+  hideFullscreenButton?: boolean;
+  fullscreenButtonRef?: RefObject<HTMLButtonElement | null>;
   onToggleFullscreen: () => void;
   onSelectNode: (did: string | null) => void;
   onFocusNode?: (did: string) => void;
@@ -295,16 +314,18 @@ export function GraphCanvas({
     redrawRef.current();
   }, [selectedDid, selectedEdgeUri]);
 
-  // Re-fit graph smoothly when entering or exiting fullscreen.
-  const prevFullscreenRef = useRef(fullscreen);
+  // Re-fit graph smoothly when entering/exiting fullscreen or switching HUD layout modes.
+  const prevLayoutRef = useRef({ fullscreen, hideFullscreenButton });
   useEffect(() => {
-    if (prevFullscreenRef.current === fullscreen) return;
-    prevFullscreenRef.current = fullscreen;
+    const prev = prevLayoutRef.current;
+    if (prev.fullscreen === fullscreen && prev.hideFullscreenButton === hideFullscreenButton)
+      return;
+    prevLayoutRef.current = { fullscreen, hideFullscreenButton };
     const raf = requestAnimationFrame(() => {
       fitToView(false);
     });
     return () => cancelAnimationFrame(raf);
-  }, [fullscreen, fitToView]);
+  }, [fullscreen, hideFullscreenButton, fitToView]);
 
   // Main render & physics animation loop.
   useEffect(() => {
@@ -1111,18 +1132,15 @@ export function GraphCanvas({
         className="network-graph-canvas"
         aria-label={`Interactive endorsement and badge graph showing ${graph.nodes.length} accounts and ${graph.edges.length} connections`}
       />
-      <div className="network-canvas-key" aria-hidden="true">
-        <span className="network-key-item">
-          <span className="network-key-shape network-key-person" />
-          Person
-        </span>
-        <span className="network-key-item">
-          <span className="network-key-shape network-key-org" />
-          Organization
-        </span>
-      </div>
+      <GraphNodeKey className="network-canvas-key" />
       <div className="projects-map-controls" role="toolbar" aria-label="Graph controls">
-        <div className="projects-map-control-group">
+        <div
+          className={
+            fullscreen && hideFullscreenButton
+              ? "projects-map-control-group frosted-hud"
+              : "projects-map-control-group"
+          }
+        >
           <button
             type="button"
             className="projects-map-control-btn"
@@ -1151,17 +1169,20 @@ export function GraphCanvas({
             <Scan size={15} aria-hidden />
           </button>
         </div>
-        <div className="projects-map-control-group">
-          <button
-            type="button"
-            className="projects-map-control-btn"
-            aria-label={fullscreen ? "Exit full screen" : "Full screen"}
-            title={fullscreen ? "Exit full screen" : "Full screen"}
-            onClick={onToggleFullscreen}
-          >
-            {fullscreen ? <Minimize size={15} aria-hidden /> : <Maximize size={15} aria-hidden />}
-          </button>
-        </div>
+        {!hideFullscreenButton && (
+          <div className="projects-map-control-group">
+            <button
+              ref={fullscreenButtonRef}
+              type="button"
+              className="projects-map-control-btn"
+              aria-label={fullscreen ? "Exit full screen" : "Full screen"}
+              title={fullscreen ? "Exit full screen" : "Full screen"}
+              onClick={onToggleFullscreen}
+            >
+              {fullscreen ? <Minimize size={15} aria-hidden /> : <Maximize size={15} aria-hidden />}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

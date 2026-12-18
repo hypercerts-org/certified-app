@@ -444,7 +444,9 @@
 }
 
 .network-inspector-scroll .network-neighbor-list,
-.network-inspector-scroll .network-leaderboard-list {
+.network-inspector-scroll .network-leaderboard-list,
+.network-sheet-inspector .network-neighbor-list,
+.network-sheet-inspector .network-leaderboard-list {
   max-block-size: none;
   overflow-y: visible;
 }
@@ -1096,5 +1098,665 @@
   .network-explorer:fullscreen .network-side-panel,
   .network-explorer[data-fullscreen="true"] .network-side-panel {
     max-block-size: 36vh;
+  }
+}
+
+/* Mobile fullscreen graph HUD (< 48rem & short touch landscape): edge-to-edge canvas + frosted pills & sheets */
+.network-explorer[data-mobile-fullscreen="true"] {
+  --network-peek-clearance: calc(var(--space-16) * 3 + var(--space-2));
+  --network-sheet-max-h: calc(
+    100dvh -
+    var(--space-16) -
+    var(--space-10) -
+    env(safe-area-inset-top, 0px) -
+    env(safe-area-inset-bottom, 0px)
+  );
+  padding: 0;
+  gap: 0;
+  background: var(--hc-surface-panel);
+}
+
+@media (width < 26rem) {
+  .network-explorer[data-mobile-fullscreen="true"] {
+    --network-peek-clearance: calc(var(--space-16) * 3 + var(--space-8));
+  }
+}
+
+.network-explorer[data-mobile-fullscreen="true"] .network-split {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.network-explorer[data-mobile-fullscreen="true"] .network-canvas-card {
+  border: 0;
+  border-radius: 0;
+  background: var(--hc-surface-panel);
+}
+
+.network-explorer[data-mobile-fullscreen="true"] .network-canvas-key {
+  display: none;
+}
+
+.network-explorer[data-mobile-fullscreen="true"] .network-empty-stage {
+  block-size: 100%;
+  min-block-size: 0;
+  overflow-y: auto;
+  padding: calc(var(--space-16) + env(safe-area-inset-top, 0px)) var(--space-5)
+    calc(var(--space-16) + var(--space-6) + env(safe-area-inset-bottom, 0px));
+}
+
+/* Right-edge thumb-zone camera stack (+ / - / Fit) above the floating dock */
+.network-explorer[data-mobile-fullscreen="true"] .network-graph-stage .projects-map-controls {
+  inset-block-start: auto;
+  inset-block-end: calc(var(--space-16) + var(--space-3) + env(safe-area-inset-bottom, 0px));
+  inset-inline-end: var(--space-3);
+  z-index: 20;
+  transition:
+    inset-block-end var(--motion-base) var(--hc-motion-ease),
+    opacity var(--motion-fast) var(--hc-motion-ease);
+}
+
+.network-explorer[data-mobile-fullscreen="true"] .projects-map-control-group {
+  border-radius: var(--hc-radius-card);
+}
+
+.network-explorer[data-mobile-fullscreen="true"]:has(.network-mobile-sheet)
+  .network-graph-stage
+  .projects-map-controls {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.network-explorer[data-mobile-fullscreen="true"]:has(.network-mobile-peek:not([hidden]))
+  .network-graph-stage
+  .projects-map-controls {
+  inset-block-end: calc(var(--network-peek-clearance) + env(safe-area-inset-bottom, 0px));
+}
+
+/* Short landscape phones: lay out + / - / Fit horizontally so it never crowds the top Exit button */
+@media (max-height: 28rem) {
+  .network-explorer[data-mobile-fullscreen="true"] .projects-map-control-group {
+    flex-direction: row;
+  }
+
+  .network-explorer[data-mobile-fullscreen="true"]
+    .projects-map-control-btn
+    + .projects-map-control-btn {
+    border-block-start: 0;
+    border-inline-start: var(--divider);
+  }
+}
+
+.network-mobile-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+}
+
+/* Top bar: context/focus pill + single Exit full screen button */
+.network-mobile-top {
+  position: absolute;
+  inset-block-start: calc(var(--space-3) + env(safe-area-inset-top, 0px));
+  inset-inline: var(--space-3);
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.network-mobile-pill {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+  min-inline-size: 0;
+  max-inline-size: calc(100% - 3.5rem);
+  border-radius: var(--hc-radius-chip);
+  color: var(--hc-text-ink);
+}
+
+.network-mobile-status-pill {
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--hc-motion-ease);
+}
+
+.network-mobile-focus-pill {
+  padding-inline-end: var(--space-1);
+}
+
+.network-mobile-pill-main {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: calc(2.75rem - 2px);
+  min-inline-size: 0;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--hc-radius-chip);
+  background: transparent;
+  color: var(--hc-text-ink);
+  cursor: pointer;
+}
+
+.network-mobile-pill-clear,
+.network-mobile-peek-close,
+.network-mobile-sheet-close,
+.network-mobile-dock-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--hc-radius-chip);
+  background: transparent;
+  color: var(--hc-text-muted);
+  cursor: pointer;
+  transition:
+    color var(--motion-fast) var(--hc-motion-ease),
+    background-color var(--motion-fast) var(--hc-motion-ease);
+}
+
+.network-mobile-pill-clear {
+  inline-size: 2.75rem;
+  block-size: calc(2.75rem - 2px);
+  flex-shrink: 0;
+}
+
+.network-mobile-peek-close,
+.network-mobile-sheet-close {
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  flex-shrink: 0;
+}
+
+.network-mobile-pill-clear:hover,
+.network-mobile-peek-close:hover,
+.network-mobile-sheet-close:hover {
+  color: var(--hc-text-ink);
+  background: var(--fill-hover);
+}
+
+.network-mobile-pill-label,
+.network-mobile-peek-name-text,
+.network-mobile-peek-meta,
+.network-mobile-peek-stats {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.network-mobile-pill-label {
+  font-size: var(--hc-type-body-sm);
+  font-weight: var(--hc-weight-medium);
+}
+
+.network-mobile-pill-meta {
+  font-size: var(--hc-type-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--hc-text-muted);
+  flex-shrink: 0;
+}
+
+.network-mobile-warn-dot,
+.network-mobile-kind-dot {
+  inline-size: 0.45rem;
+  block-size: 0.45rem;
+  border-radius: var(--hc-radius-chip);
+  flex-shrink: 0;
+}
+
+.network-mobile-warn-dot {
+  background: var(--accent-ochre);
+}
+
+.network-mobile-kind-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+.network-mobile-exit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  flex-shrink: 0;
+  border-radius: var(--hc-radius-chip);
+  color: var(--hc-text-ink);
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--hc-motion-ease);
+}
+
+.network-mobile-status-pill:hover,
+.network-mobile-exit:hover {
+  background: var(--surface-dock-menu);
+}
+
+/* Inline participation retry pill below top HUD */
+.network-mobile-alert {
+  position: absolute;
+  inset-block-start: calc(var(--space-16) + env(safe-area-inset-top, 0px));
+  inset-inline: var(--space-3);
+  z-index: 34;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--hc-radius-card);
+}
+
+/* Compact Apple Maps-style peek card for tapped node/connection */
+.network-mobile-peek {
+  position: absolute;
+  inset-block-end: calc(var(--space-16) + var(--space-3) + env(safe-area-inset-bottom, 0px));
+  inset-inline: var(--space-3);
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--hc-radius-shell);
+  animation: dock-popover-in var(--motion-base) var(--hc-motion-ease);
+}
+
+.network-mobile-peek[hidden] {
+  display: none;
+}
+
+.network-mobile-peek-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.network-mobile-peek-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--hc-text-ink);
+  text-align: start;
+  cursor: pointer;
+}
+
+.network-mobile-peek-copy {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.network-mobile-peek-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  font-size: var(--hc-type-body);
+  font-weight: var(--hc-weight-medium);
+  color: var(--hc-text-ink);
+}
+
+.network-mobile-peek-meta {
+  font-size: var(--hc-type-micro);
+  color: var(--hc-text-muted);
+}
+
+.network-mobile-peek-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+}
+
+.network-mobile-peek-stats {
+  flex: 1 1 11rem;
+  min-inline-size: 0;
+  font-size: var(--hc-type-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--hc-text-muted);
+}
+
+@media (min-width: 26rem) {
+  .network-mobile-peek-foot {
+    flex-wrap: nowrap;
+  }
+
+  .network-mobile-peek-stats {
+    flex: 1 1 0;
+  }
+}
+
+.network-mobile-peek-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+/* Scrim & Frosted Floating Sheets */
+.network-mobile-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: var(--scrim-soft);
+  overscroll-behavior: none;
+  touch-action: none;
+  pointer-events: auto;
+}
+
+.network-mobile-sheet {
+  position: absolute;
+  inset-inline: var(--space-3);
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--hc-radius-shell);
+  animation: dock-popover-in var(--motion-base) var(--hc-motion-ease);
+}
+
+.network-mobile-sheet--top {
+  inset-block-start: calc(var(--space-3) + env(safe-area-inset-top, 0px));
+  max-block-size: var(--network-sheet-max-h);
+}
+
+.network-mobile-sheet--bottom {
+  inset-block-end: calc(var(--space-16) + var(--space-3) + env(safe-area-inset-bottom, 0px));
+  max-block-size: min(68dvh, var(--network-sheet-max-h));
+}
+
+.network-mobile-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-2) var(--space-4);
+  border-block-end: var(--divider);
+  flex-shrink: 0;
+}
+
+.network-mobile-sheet-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-inline-size: 0;
+}
+
+.network-mobile-sheet-meta {
+  font-variant-numeric: tabular-nums;
+}
+
+.network-mobile-sheet-scroll {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-3) var(--space-4);
+}
+
+.network-mobile-sheet-scroll--compact {
+  padding: var(--space-3);
+}
+
+.network-sheet-inspector,
+.network-sheet-inspector-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.network-mobile-sheet-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-block-start: var(--divider);
+  flex-shrink: 0;
+}
+
+.network-mobile-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--hc-type-micro);
+  color: var(--hc-text-muted);
+}
+
+/* Search sheet internals */
+.network-mobile-search-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border-block-end: var(--divider);
+}
+
+.network-mobile-search-bar .network-search-icon {
+  inset-inline-start: var(--space-5);
+}
+
+.network-mobile-search-bar .network-search-input {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  padding-inline-start: var(--space-8);
+  font-size: var(--type-field-touch);
+}
+
+.network-mobile-sheet-sub {
+  margin: 0 0 var(--space-1);
+  padding-inline: var(--space-2);
+}
+
+.network-mobile-result-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Filters sheet internals */
+.network-mobile-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.network-mobile-filter-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.network-mobile-filter-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.network-mobile-sheet .network-mobile-filter-section-head > .network-heading-eyebrow {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.network-mobile-filter-section-head button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.network-explorer[data-mobile-fullscreen="true"] .network-mobile-filters .work-filter-switch {
+  inline-size: 100%;
+}
+
+.network-explorer[data-mobile-fullscreen="true"] .network-mobile-filters .network-kind-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  inline-size: 100%;
+}
+
+.network-mobile-filters .network-kind-chip {
+  justify-content: flex-start;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  padding-inline: var(--space-2);
+}
+
+.network-mobile-filters .network-kind-label {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.network-kind-count {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.network-mobile-filters .network-focus-degrees {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.network-mobile-filters .network-degree-option {
+  gap: var(--space-1);
+  min-inline-size: 0;
+  padding-inline: var(--space-1);
+  font-size: var(--hc-type-micro);
+}
+
+.network-mobile-filters .network-degree-option .network-degree-count {
+  padding: var(--space-0-5) var(--space-1);
+}
+
+.network-mobile-filters .work-filter-option {
+  flex: 1 1 0;
+  justify-content: center;
+}
+
+.network-mobile-trusted-inline {
+  padding: var(--space-3);
+  border: var(--divider);
+  border-radius: var(--hc-radius-control);
+  background: var(--hc-surface-panel);
+}
+
+.network-mobile-trusted-inline .network-trusted-list {
+  max-block-size: none;
+  overflow-y: visible;
+}
+
+/* Floating frosted bottom HUD dock */
+.network-mobile-dock-wrap {
+  position: absolute;
+  inset-block-end: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+  inset-inline: var(--space-3);
+  z-index: 50;
+  display: flex;
+  justify-content: center;
+}
+
+.network-mobile-dock {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  inline-size: min(100%, 21rem);
+  padding: var(--space-1);
+  border-radius: var(--hc-radius-chip);
+}
+
+.network-mobile-dock-btn {
+  flex: 1 1 0;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  min-block-size: 2.75rem;
+  padding: 0 var(--space-2);
+  font-size: var(--hc-type-micro);
+  font-weight: var(--hc-weight-medium);
+}
+
+.network-mobile-dock-btn:hover {
+  color: var(--hc-text-ink);
+  background: var(--fill-hover);
+}
+
+.network-mobile-dock-btn[aria-pressed="true"] {
+  background: var(--dock-active-bg);
+  color: var(--dock-active-fg);
+}
+
+.network-mobile-dock-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.network-mobile-dock-dot {
+  position: absolute;
+  inset-block-start: -0.15rem;
+  inset-inline-end: -0.2rem;
+  inline-size: 0.4rem;
+  block-size: 0.4rem;
+  border-radius: var(--hc-radius-chip);
+  background: var(--accent-mineral);
+}
+
+.network-mobile-dock-dot--warn {
+  background: var(--accent-ochre);
+}
+
+.network-mobile-dock-btn[aria-pressed="true"] .network-mobile-dock-dot {
+  background: var(--dock-active-fg);
+}
+
+.network-mobile-hud:focus,
+.network-mobile-sheet:focus {
+  outline: none;
+}
+
+.network-mobile-status-pill:focus-visible,
+.network-mobile-pill-main:focus-visible,
+.network-mobile-pill-clear:focus-visible,
+.network-mobile-exit:focus-visible,
+.network-mobile-peek-identity:focus-visible,
+.network-mobile-peek-close:focus-visible,
+.network-mobile-sheet-close:focus-visible,
+.network-mobile-dock-btn:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .network-mobile-peek,
+  .network-mobile-sheet {
+    animation: none;
+  }
+
+  .network-explorer[data-mobile-fullscreen="true"] .network-graph-stage .projects-map-controls {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .network-mobile-dock-btn[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }
