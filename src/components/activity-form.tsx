@@ -20,7 +20,7 @@ import {
   imageLimits,
   isShare,
 } from "@/lib/activity-rules";
-import { TITLE_MIN, titleProblem } from "@/lib/form-rules";
+import { fieldLabels, TITLE_MIN, titleProblem } from "@/lib/form-rules";
 import {
   type ActivityDraft,
   type ContributorDraft,
@@ -54,8 +54,6 @@ const LABELS: Record<string, string> = {
   workScope: "Work areas",
   location: "Location",
 };
-const labelOf = (name: string) =>
-  LABELS[name] ?? (name.startsWith("contributors") ? "Contributors" : name);
 
 /**
  * One of account `repo`'s activities (the workspace's: the user's own, or an
@@ -89,7 +87,7 @@ export function ActivityForm({
         description: kept.description,
         workScope: kept.workScope,
       }),
-    labelOf,
+    labelOf: fieldLabels(LABELS, { prefix: "contributors", label: "Contributors" }),
     lost: "We couldn't confirm whether your changes were saved. Reload the activity before trying again.",
   });
 

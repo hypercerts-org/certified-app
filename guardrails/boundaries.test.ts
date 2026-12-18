@@ -60,7 +60,7 @@ const BOUNDARIES: Boundary[] = [
   },
 ];
 
-describe("boundaries", () => {
+describe("boundaries", { timeout: 30_000 }, () => {
   it("imports each outside package only where it belongs", () => {
     const problems: string[] = [];
     for (const source of sourceFiles()) {

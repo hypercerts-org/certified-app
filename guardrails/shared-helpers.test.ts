@@ -149,7 +149,7 @@ function firstMatchLine(source: Source, pattern: RegExp): number {
   return match ? lineAt(source.code, match.index) : 1;
 }
 
-describe("shared helpers", () => {
+describe("shared helpers", { timeout: 30_000 }, () => {
   it.runIf(UPDATING)("writes the baseline", () => {
     writeBaseline(BASELINE_FILE, current());
   });

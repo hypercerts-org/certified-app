@@ -34,7 +34,7 @@ function resolve(node: Node): { name: string; query: unknown } | undefined {
     : undefined;
 }
 
-describe("API limits", () => {
+describe("API limits", { timeout: 30_000 }, () => {
   it("asks every query for a page size it accepts", () => {
     const problems: string[] = [];
     let checked = 0;

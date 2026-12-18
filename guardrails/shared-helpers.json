@@ -105,12 +105,6 @@
       "src/components/stat-row.tsx",
       "src/lib/hypercerts/views.ts"
     ],
-    "labelOf": [
-      "src/components/activity-form.tsx",
-      "src/components/new-group-form.tsx",
-      "src/components/project-form.tsx",
-      "src/components/update-form.tsx"
-    ],
     "loadCounts": [
       "src/app/(site)/[actor]/workspace/badges/(tabs)/layout.tsx",
       "src/app/(site)/[actor]/workspace/endorsements/layout.tsx",
@@ -124,10 +118,6 @@
       "src/lib/hypercerts/endorsement-actions.ts",
       "src/lib/hypercerts/follow-actions.ts"
     ],
-    "problems": [
-      "src/lib/hypercerts/activity-actions.ts",
-      "src/lib/hypercerts/project-actions.ts"
-    ],
     "Section": [
       "src/components/explore-page.tsx",
       "src/components/workspace-overview.tsx"
@@ -135,10 +125,6 @@
     "SettingsRow": [
       "src/components/app-sidebar.tsx",
       "src/components/settings/settings-frame.tsx"
-    ],
-    "wellFormed": [
-      "src/lib/hypercerts/activity-actions.ts",
-      "src/lib/hypercerts/project-actions.ts"
     ],
     "writer": [
       "src/lib/hypercerts/endorsement-actions.ts",

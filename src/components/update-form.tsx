@@ -19,6 +19,7 @@ import { Crop, Plus, Trash, X } from "@/components/icons";
 import { ImageCropDialog } from "@/components/image-crop-dialog";
 import LeafletEditor from "@/components/leaflet/leaflet-editor-dynamic";
 import { KeptField, useRecordForm } from "@/components/record-form";
+import { fieldLabels } from "@/lib/form-rules";
 import { uploadProjectDocumentImage } from "@/lib/hypercerts/project-actions";
 import type { EditableUpdate, EditableUpdateImage } from "@/lib/hypercerts/repo-reads";
 import { publishUpdate, saveUpdate } from "@/lib/hypercerts/update-actions";
@@ -59,7 +60,6 @@ const LABELS: Record<string, string> = {
   description: "Description",
   newPhotos: "Photos",
 };
-const labelOf = (name: string) => LABELS[name] ?? (name.startsWith("links") ? "Links" : name);
 
 type UpdateFormProps =
   | { mode: "create"; repo: string; subjectUri: string; cancelHref: string }
@@ -126,7 +126,7 @@ export function UpdateForm(props: UpdateFormProps) {
         indexed: result.indexed,
       };
     },
-    labelOf,
+    labelOf: fieldLabels(LABELS, { prefix: "links", label: "Links" }),
     lost:
       mode === "edit"
         ? "We couldn't confirm whether the update was saved. Reload to check."

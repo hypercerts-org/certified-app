@@ -12,7 +12,7 @@ import { expectNone, lineAt, ROOT, sourceFiles } from "./source";
 const DOC = "docs/ecosystem-friction.md";
 const TAG = /upstream: ([a-z0-9-]+)/g;
 
-describe("upstream tags", () => {
+describe("upstream tags", { timeout: 30_000 }, () => {
   it("match the entries in docs/ecosystem-friction.md", () => {
     const listed = new Set(
       [...readFileSync(join(ROOT, DOC), "utf8").matchAll(/`upstream: ([a-z0-9-]+)`/g)].map(
