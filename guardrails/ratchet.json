@@ -36,7 +36,7 @@
     "src/components/settings/bluesky-sync-section.tsx": 450,
     "src/components/settings/group-sections.tsx": 500,
     "src/components/settings/organization-profile-section.tsx": 800,
-    "src/components/site-nav.tsx": 750,
+    "src/components/site-nav.tsx": 700,
     "src/components/update-form.tsx": 500,
     "src/components/work-projects-view.tsx": 550,
     "src/components/workspace-overview.tsx": 600,
@@ -53,7 +53,7 @@
     "src/lib/hypercerts/queries/sitemap.ts": 450,
     "src/lib/hypercerts/queries/social.ts": 600,
     "src/lib/hypercerts/queries/work.ts": 800,
-    "src/lib/hypercerts/queries/workspace-trail.ts": 1050,
+    "src/lib/hypercerts/queries/workspace-trail.ts": 1000,
     "src/lib/hypercerts/repo-reads.ts": 450,
     "src/lib/hypercerts/update-actions.ts": 450,
     "src/lib/hypercerts/views.ts": 1800,
@@ -148,7 +148,7 @@
   "pagingLoops": {
     "src/lib/hypercerts/queries/explore.ts": 1,
     "src/lib/hypercerts/queries/sitemap.ts": 3,
-    "src/lib/hypercerts/queries/workspace-trail.ts": 2,
+    "src/lib/hypercerts/queries/workspace-trail.ts": 1,
     "src/lib/hypercerts/repo-reads.ts": 1
   },
   "rawFetch": {
@@ -193,7 +193,6 @@
   },
   "useState": {
     "src/components/badge-dialogs.tsx": 11,
-    "src/components/comments.tsx": 7,
     "src/components/endorsement-controls.tsx": 8,
     "src/components/feedback-dialog.tsx": 8,
     "src/components/image-crop-dialog.tsx": 8,

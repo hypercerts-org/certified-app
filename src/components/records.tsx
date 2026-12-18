@@ -26,8 +26,6 @@ export function projectMeta(project: Pick<ProjectCard, "location" | "createdAt">
   return joined(project.location, project.createdAt);
 }
 
-export const activityCount = (n: number) => (n === 1 ? "1 activity" : `${n} activities`);
-
 /** The record's picture, or its kind's icon. */
 function RecordThumb({ kind, src }: { kind: Kind; src: string | null }) {
   return (

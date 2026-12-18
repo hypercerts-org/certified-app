@@ -17,34 +17,21 @@ import {
   Textarea,
   Tooltip,
 } from "@hypercerts-org/ui-react";
-import {
-  type InfiniteData,
-  useInfiniteQuery,
-  useQueries,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { type InfiniteData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
-import {
-  createContext,
-  type ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { avatarOf, identityOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
 import { MessageCircle, Trash } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
+import { useSubjectBatches } from "@/components/subject-batches";
 import { type CommentItem, commentDraftProblem, MAX_COMMENT_LENGTH } from "@/lib/comments";
 import { formatCount } from "@/lib/format";
 import * as commentActions from "@/lib/hypercerts/comment-actions";
 import type { Page } from "@/lib/hypercerts/views";
 import {
   type CommentsBatchResponse,
-  chunkNewSubjects,
   commentsBatchQuery,
   commentThreadQuery,
   queryKeys,
@@ -73,39 +60,12 @@ const CommentScopeContext = createContext<CommentScopeValue | null>(null);
  */
 export function CommentScope({ subjects, children }: { subjects: string[]; children: ReactNode }) {
   const queryClient = useQueryClient();
-  const [batches, setBatches] = useState<string[][]>(() => chunkNewSubjects(subjects, new Set()));
   const [openSubjects, setOpenSubjects] = useState<Set<string>>(() => new Set());
-
-  const seen = useMemo(() => new Set(batches.flat()), [batches]);
-  const extra = useMemo(() => chunkNewSubjects(subjects, seen), [subjects, seen]);
-  const activeBatches = useMemo(
-    () => (extra.length > 0 ? [...batches, ...extra] : batches),
-    [batches, extra],
-  );
-  useEffect(() => {
-    if (extra.length === 0) return;
-    setBatches((prev) => {
-      const added = chunkNewSubjects(subjects, new Set(prev.flat()));
-      return added.length > 0 ? [...prev, ...added] : prev;
-    });
-  }, [subjects, extra.length]);
-
-  const results = useQueries({
-    queries: activeBatches.map((batch) => commentsBatchQuery(batch)),
-  });
-
-  const subjectBatch = useMemo(() => {
-    const map = new Map<string, number>();
-    activeBatches.forEach((batch, i) => {
-      for (const s of batch) map.set(s, i);
-    });
-    return map;
-  }, [activeBatches]);
+  const resultOf = useSubjectBatches(subjects, commentsBatchQuery);
 
   const stateOf = useCallback(
     (subject: string) => {
-      const idx = subjectBatch.get(subject);
-      const res = idx === undefined ? undefined : results[idx];
+      const res = resultOf(subject);
       if (!res) return { actor: undefined, count: undefined, loadFailed: false };
       if (res.data !== undefined) {
         return {
@@ -116,7 +76,7 @@ export function CommentScope({ subjects, children }: { subjects: string[]; child
       }
       return { actor: undefined, count: undefined, loadFailed: res.isError };
     },
-    [subjectBatch, results],
+    [resultOf],
   );
 
   const isOpen = useCallback((subject: string) => openSubjects.has(subject), [openSubjects]);

@@ -9,6 +9,7 @@ import { l } from "@atproto/lex";
 import { awardBadge, createBadgeDefinition, respondToBadgeAward } from "@hypercerts-org/sdk/badge";
 import { trackServerEvent } from "@/lib/analytics";
 import { checkBadgeField as checkBadge, iconLimits } from "@/lib/badge-rules";
+import { plural } from "@/lib/format";
 import { atUri, did, parseInput, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
@@ -387,7 +388,7 @@ export async function awardBadgeToSubjects(
         ...fail(
           "award",
           "invalid",
-          `Couldn't find ${unresolved.length === 1 ? "recipient" : "recipients"}: ${sample}${extra}. Check the username, link, or Permanent ID.`,
+          `Couldn't find ${plural(unresolved.length, "recipient", "recipients")}: ${sample}${extra}. Check the username, link, or Permanent ID.`,
         ),
         unresolved,
       };

@@ -25,6 +25,7 @@ import { avatarOf } from "@/components/actor";
 import { ActorPicker } from "@/components/actor-picker";
 import { Badge, Check, Plus, X } from "@/components/icons";
 import { ROW_ACTION } from "@/lib/button-roles";
+import { plural } from "@/lib/format";
 import * as badgeActions from "@/lib/hypercerts/badge-actions";
 import { normalizeUrl } from "@/lib/safe-url";
 import type { SearchActorHit } from "@/lib/search";
@@ -287,9 +288,11 @@ export function AwardBadgeDialog({
       setOpen(false);
       reset();
       toast(
-        result.count === 1
-          ? `Awarded "${badgeTitle}"`
-          : `Awarded "${badgeTitle}" to ${result.count} recipients`,
+        plural(
+          result.count,
+          `Awarded "${badgeTitle}"`,
+          `Awarded "${badgeTitle}" to ${result.count} recipients`,
+        ),
       );
     } finally {
       setSubmitting(false);
@@ -436,7 +439,7 @@ export function AwardBadgeDialog({
                 <Text size="body-sm" tone="muted" aria-live="polite">
                   {recipientCount === 0
                     ? "No recipients entered yet."
-                    : `${recipientCount} ${recipientCount === 1 ? "recipient" : "recipients"} to award.`}
+                    : `${recipientCount} ${plural(recipientCount, "recipient", "recipients")} to award.`}
                 </Text>
               </>
             )}

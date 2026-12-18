@@ -3,8 +3,15 @@
 // Fixed to English grouping so server-rendered HTML and client hydration always match.
 const countFormat = new Intl.NumberFormat("en");
 
-export function formatCount(value: number): string {
-  return countFormat.format(value);
+/** A count with English grouping ("1,234"), and with `one` or `many` after it when given. */
+export function formatCount(value: number, one?: string, many?: string): string {
+  const count = countFormat.format(value);
+  return one === undefined || many === undefined ? count : `${count} ${plural(value, one, many)}`;
+}
+
+/** `one` when `n` is 1, else `many`: `${n} ${plural(n, "item", "items")}`. */
+export function plural(n: number, one: string, many: string): string {
+  return n === 1 ? one : many;
 }
 
 /** Display name for an actor: profile name, else `@handle`, else DID. */

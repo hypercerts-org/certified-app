@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { ConfirmDialog, FormDialog } from "@/components/action-dialogs";
 import { ListPlus, Pencil, Plus, Trash } from "@/components/icons";
 import { ROW_ACTION, SECTION_ACTION } from "@/lib/button-roles";
+import { plural } from "@/lib/format";
 import * as listActions from "@/lib/hypercerts/list-actions";
 import { LIST_KINDS, type ListKind } from "@/lib/lists";
 
@@ -293,7 +294,7 @@ export function AddItemsDialog({ repo, rkey, noun }: { repo: string; rkey: strin
       }
       const parts: string[] = [];
       if (result.added > 0) {
-        parts.push(`Added ${result.added} ${result.added === 1 ? "item" : "items"}`);
+        parts.push(`Added ${result.added} ${plural(result.added, "item", "items")}`);
       }
       if (result.skipped > 0) parts.push(`${result.skipped} already in list`);
       if (result.unresolved.length > 0) parts.push(`${result.unresolved.length} not found`);
@@ -314,12 +315,12 @@ export function AddItemsDialog({ repo, rkey, noun }: { repo: string; rkey: strin
         const problems: string[] = [];
         if (result.unresolved.length > 0) {
           problems.push(
-            `${result.unresolved.length === 1 ? "One entry" : `${result.unresolved.length} entries`} couldn't be found. Check the username or link.`,
+            `${plural(result.unresolved.length, "One entry", `${result.unresolved.length} entries`)} couldn't be found. Check the username or link.`,
           );
         }
         if (result.wrongKind.length > 0) {
           problems.push(
-            `This list holds only ${noun === "activity" ? "activities" : `${noun}s`}, and ${result.wrongKind.length === 1 ? "one entry is" : `${result.wrongKind.length} entries are`} something else.`,
+            `This list holds only ${noun === "activity" ? "activities" : `${noun}s`}, and ${plural(result.wrongKind.length, "one entry is", `${result.wrongKind.length} entries are`)} something else.`,
           );
         }
         setError(problems.join(" "));
@@ -383,7 +384,7 @@ export function AddItemsDialog({ repo, rkey, noun }: { repo: string; rkey: strin
         <Text size="body-sm" tone="muted" aria-live="polite">
           {count === 0
             ? "Nothing pasted yet."
-            : `${count} ${count === 1 ? "line" : "lines"} to add.`}
+            : `${count} ${plural(count, "line", "lines")} to add.`}
         </Text>
       </FormDialog>
     </>
@@ -450,7 +451,7 @@ export function DeleteListDialog({
         <Text>
           {itemCount === 0
             ? "The list leaves the profile. This can't be undone."
-            : `The list and its ${itemCount === 1 ? "one item" : `${itemCount} items`} leave the profile. The accounts and records it lists aren't touched. This can't be undone.`}
+            : `The list and its ${plural(itemCount, "one item", `${itemCount} items`)} leave the profile. The accounts and records it lists aren't touched. This can't be undone.`}
         </Text>
       </ConfirmDialog>
     </>

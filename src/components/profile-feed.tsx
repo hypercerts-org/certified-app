@@ -20,13 +20,10 @@ import { LoadMoreFooter } from "@/components/load-more-footer";
 import { PostShareButton } from "@/components/profile-actions";
 import { PostReactions, ReactionScope } from "@/components/reaction-button";
 import { activityMeta, projectMeta } from "@/components/records";
-import { formatCount } from "@/lib/format";
+import { formatCount, plural } from "@/lib/format";
 import type { ActorCard, FeedLink, FeedRow, FeedTarget, Page } from "@/lib/hypercerts/views";
 import { activityHref, actorHref, badgeHref, projectHref } from "@/lib/routes";
 import { useCursorPages } from "@/lib/use-cursor-pages";
-
-const plural = (n: number, one: string, many: string) =>
-  `${formatCount(n)} ${n === 1 ? one : many}`;
 
 export function Name({ actor }: { actor: ActorCard }) {
   return (
@@ -67,7 +64,7 @@ export function Names({
           {item}
         </span>
       ))}
-      {rest > 0 && ` and ${formatCount(rest)} ${rest === 1 ? others.replace(/s$/, "") : others}`}
+      {rest > 0 && ` and ${formatCount(rest)} ${plural(rest, others.replace(/s$/, ""), others)}`}
     </>
   );
 }
@@ -287,7 +284,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
                 count={row.count}
               />
             ) : (
-              plural(row.count, "account", "accounts")
+              formatCount(row.count, "account", "accounts")
             )}
             <Kind badge={row.badge} />
           </>
@@ -334,7 +331,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
                 count={row.count}
               />
             ) : (
-              plural(row.count, "account", "accounts")
+              formatCount(row.count, "account", "accounts")
             )}
           </>
         ),
@@ -382,7 +379,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
         who: owner,
         line: (
           <>
-            {me} followed {row.count === 1 ? "the project " : "the projects "}
+            {me} followed {plural(row.count, "the project ", "the projects ")}
             <Names
               items={row.projects.map((project) => <PageLink key={project.href} link={project} />)}
               count={row.count}
@@ -409,7 +406,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
         who: owner,
         line: (
           <>
-            {me} {GIFTS[row.direction]} {plural(row.count, "contribution", "contributions")}
+            {me} {GIFTS[row.direction]} {formatCount(row.count, "contribution", "contributions")}
             {named}
           </>
         ),

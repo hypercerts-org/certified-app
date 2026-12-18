@@ -151,7 +151,7 @@ export function AwardedBadges({
                 <p className="badge-meta">
                   {group.awards.length === 0
                     ? "Not awarded yet"
-                    : `${formatCount(group.awards.length)} ${group.awards.length === 1 ? "award" : "awards"}`}
+                    : formatCount(group.awards.length, "award", "awards")}
                 </p>
                 {group.description && (
                   <p className="badge-note" dir="auto">

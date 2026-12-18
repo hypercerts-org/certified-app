@@ -104,19 +104,19 @@ export default async function ExploreProfiles() {
                 counts && counts.projects.value > 0
                   ? {
                       accent: "pine" as const,
-                      text: `${formatCount(counts.projects.value)} ${counts.projects.value === 1 ? "project" : "projects"}`,
+                      text: formatCount(counts.projects.value, "project", "projects"),
                     }
                   : null,
                 counts && counts.activities.value > 0
                   ? {
                       accent: "ochre" as const,
-                      text: `${formatCount(counts.activities.value)} ${counts.activities.value === 1 ? "activity" : "activities"}`,
+                      text: formatCount(counts.activities.value, "activity", "activities"),
                     }
                   : null,
                 badges && badges > 0
                   ? {
                       accent: "indigo" as const,
-                      text: `${formatCount(badges)} ${badges === 1 ? "badge" : "badges"}`,
+                      text: formatCount(badges, "badge", "badges"),
                     }
                   : null,
               ].filter((item): item is NonNullable<typeof item> => item !== null);

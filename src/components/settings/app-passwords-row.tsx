@@ -12,6 +12,7 @@ import { Banner, Button, CopyableId, Field, Input, Skeleton, Text } from "@hyper
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/action-dialogs";
+import { plural } from "@/lib/format";
 import { lockAccountSession, unlockAccountSession } from "@/lib/settings/account-actions";
 import {
   createPersonalAppPassword,
@@ -32,7 +33,7 @@ const DESCRIPTION =
   "Passwords that let other apps sign in as you. Each is shown once, and you can revoke it any time.";
 
 const passwordCountLabel = (n: number) =>
-  n === 0 ? "None yet" : n === 1 ? "1 app password" : `${n} app passwords`;
+  n === 0 ? "None yet" : `${n} ${plural(n, "app password", "app passwords")}`;
 
 /** The App passwords row: closed, a count when known; open, create and revoke. */
 export function AppPasswordsRow() {

@@ -1,6 +1,8 @@
 // Rules the activity and project forms share beyond the lexicon's, used by
 // the forms and by the actions that save them.
 
+import { plural } from "@/lib/format";
+
 /** A title needs at least this many characters: a product floor, as on staging. */
 export const TITLE_MIN = 5;
 
@@ -62,7 +64,7 @@ export function stringFieldValidator(limit: StringFieldLimit) {
       }
     }
     if (limit.maxGraphemes !== undefined && hasMoreGraphemes(value, limit.maxGraphemes)) {
-      return `Use at most ${limit.maxGraphemes} ${limit.maxGraphemes === 1 ? "character" : "characters"}.`;
+      return `Use at most ${limit.maxGraphemes} ${plural(limit.maxGraphemes, "character", "characters")}.`;
     }
     return undefined;
   };

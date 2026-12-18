@@ -12,7 +12,7 @@ import { ListChecks } from "@/components/icons";
 import { ListItemRows } from "@/components/list-items";
 import { LoadMoreFooter } from "@/components/load-more-footer";
 import { didOf } from "@/lib/at-uri";
-import { nameOf } from "@/lib/format";
+import { nameOf, plural } from "@/lib/format";
 import * as listActions from "@/lib/hypercerts/list-actions";
 import type { ListItem, Page } from "@/lib/hypercerts/views";
 import { itemKey } from "@/lib/lists";
@@ -112,11 +112,7 @@ export function ManageListItems({
         return;
       }
       setSelected(new Set());
-      toast(
-        result.removed === 1
-          ? "Removed 1 item from list"
-          : `Removed ${result.removed} items from list`,
-      );
+      toast(`Removed ${result.removed} ${plural(result.removed, "item", "items")} from list`);
     });
   };
 
@@ -140,9 +136,7 @@ export function ManageListItems({
       }
       setSelected(new Set());
       toast(
-        result.deleted === 1
-          ? "Removed and deleted 1 endorsement"
-          : `Removed and deleted ${result.deleted} endorsements`,
+        `Removed and deleted ${result.deleted} ${plural(result.deleted, "endorsement", "endorsements")}`,
         result.indexed ? undefined : { description: "It may take a moment to update." },
       );
     });
@@ -205,11 +199,11 @@ export function ManageListItems({
           onClose={() => {
             if (!removing) setConfirmDelete(false);
           }}
-          title={
-            deletableCount === 1
-              ? "Remove and delete this endorsement?"
-              : `Remove and delete ${deletableCount} endorsements?`
-          }
+          title={plural(
+            deletableCount,
+            "Remove and delete this endorsement?",
+            `Remove and delete ${deletableCount} endorsements?`,
+          )}
           description={
             nonDeletableCount > 0
               ? `${deletableCount} of your endorsements will be removed from this list and permanently deleted. ${nonDeletableCount} from other accounts will only be removed from this list. This can't be undone.`

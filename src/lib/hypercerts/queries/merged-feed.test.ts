@@ -28,6 +28,10 @@ describe("decodeMergedCursor", () => {
       JSON.stringify({ projects: { c: "x".repeat(600), o: 0 } }),
     ).toString("base64url");
     expect(decodeMergedCursor(hugeInnerCursor, SOURCES)).toBeNull();
+    const emptyInnerCursor = Buffer.from(JSON.stringify({ projects: { c: "", o: 0 } })).toString(
+      "base64url",
+    );
+    expect(decodeMergedCursor(emptyInnerCursor, SOURCES)).toBeNull();
     expect(decodeMergedCursor("not-valid-json", SOURCES)).toBeNull();
   });
 });

@@ -6,14 +6,13 @@
 // `addReaction` / `removeReaction` (@hypercerts-org/sdk/social).
 
 import { Button, Tooltip } from "@hypercerts-org/ui-react";
-import { type QueryClient, useQueries, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
   type ReactNode,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useOptimistic,
   useState,
@@ -22,14 +21,10 @@ import {
 import { toast } from "sonner";
 import { Heart, Repeat } from "@/components/icons";
 import { ReactorsDialog } from "@/components/likes-dialog";
+import { useSubjectBatches } from "@/components/subject-batches";
 import { formatCount } from "@/lib/format";
 import { addReaction, removeReaction } from "@/lib/hypercerts/reaction-actions";
-import {
-  chunkNewSubjects,
-  queryKeys,
-  type ReactionsBatchResponse,
-  reactionsBatchQuery,
-} from "@/lib/query-keys";
+import { queryKeys, type ReactionsBatchResponse, reactionsBatchQuery } from "@/lib/query-keys";
 import type { ReactionEntry, ReactionKind, Reactions } from "@/lib/reactions";
 import { signInHref } from "@/lib/validate";
 
@@ -186,10 +181,7 @@ export function ReactionButton({
 
   const countText = optimistic.count > 0 ? formatCount(optimistic.count) : null;
   const label = on ? ui.remove : ui.add;
-  const countLabel =
-    optimistic.count === 1
-      ? `View 1 ${ui.one}`
-      : `View ${formatCount(optimistic.count)} ${ui.many}`;
+  const countLabel = `View ${formatCount(optimistic.count, ui.one, ui.many)}`;
   const iconClass = on ? `${ui.iconClass} ${ui.iconClass}--on` : ui.iconClass;
   const dialog = listOpen && (
     <ReactorsDialog
@@ -288,45 +280,17 @@ const ReactionScopeContext = createContext<ReactionScopeValue | null>(null);
  */
 export function ReactionScope({ subjects, children }: { subjects: string[]; children: ReactNode }) {
   const queryClient = useQueryClient();
-  const [batches, setBatches] = useState<string[][]>(() => chunkNewSubjects(subjects, new Set()));
-
-  const seen = useMemo(() => new Set(batches.flat()), [batches]);
-  const extra = useMemo(() => chunkNewSubjects(subjects, seen), [subjects, seen]);
-  const activeBatches = useMemo(
-    () => (extra.length > 0 ? [...batches, ...extra] : batches),
-    [batches, extra],
-  );
-  useEffect(() => {
-    if (extra.length === 0) return;
-    setBatches((prev) => {
-      const added = chunkNewSubjects(subjects, new Set(prev.flat()));
-      return added.length > 0 ? [...prev, ...added] : prev;
-    });
-  }, [subjects, extra.length]);
-
-  const results = useQueries({
-    queries: activeBatches.map((batch) => reactionsBatchQuery(batch)),
-  });
-
-  const subjectBatch = useMemo(() => {
-    const map = new Map<string, number>();
-    activeBatches.forEach((batch, i) => {
-      for (const s of batch) map.set(s, i);
-    });
-    return map;
-  }, [activeBatches]);
-
+  const resultOf = useSubjectBatches(subjects, reactionsBatchQuery);
   const stateOf = useCallback(
     (subject: string) => {
-      const idx = subjectBatch.get(subject);
-      const res = idx === undefined ? undefined : results[idx];
+      const res = resultOf(subject);
       if (!res) return { actor: undefined, reactions: undefined, loadFailed: false };
       if (res.data !== undefined) {
         return { actor: res.data.actor, reactions: res.data.reactions[subject], loadFailed: false };
       }
       return { actor: undefined, reactions: undefined, loadFailed: res.isError };
     },
-    [subjectBatch, results],
+    [resultOf],
   );
 
   const retry = useCallback(() => {
