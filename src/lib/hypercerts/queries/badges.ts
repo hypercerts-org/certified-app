@@ -33,7 +33,7 @@ import {
   withHandlesIn,
 } from "./client";
 import { resolveListItems } from "./lists";
-import { resolveRecordTitles } from "./work";
+import { type Count, resolveRecordTitles } from "./work";
 
 // Badges
 //
@@ -51,7 +51,9 @@ export type Badges = {
   more: boolean;
 };
 
-async function cachedBadgeCards(did: string, response: "accepted" | "unanswered" | "rejected") {
+type BadgeResponse = "accepted" | "unanswered" | "rejected";
+
+async function cachedBadgeCards(did: string, response: BadgeResponse) {
   "use cache";
   publicData(tags.badges(did));
   const withRejected = response === "rejected";
@@ -90,6 +92,18 @@ export async function getBadges(did: string): Promise<Badges> {
     accepted: acceptedCards,
     awaiting: awaitingCards,
     more: accepted.more || awaiting.more,
+  };
+}
+
+/**
+ * How many badges `did` has with these responses, as its Badges tab lists
+ * them: `capped` past BADGE_PAGES.
+ */
+export async function getBadgeCount(did: string, responses: BadgeResponse[]): Promise<Count> {
+  const lists = await Promise.all(responses.map((response) => cachedBadgeCards(did, response)));
+  return {
+    value: lists.reduce((sum, { cards }) => sum + cards.length, 0),
+    capped: lists.some(({ more }) => more),
   };
 }
 
@@ -143,16 +157,16 @@ export async function getRejectedBadges(did: string): Promise<BadgeCard[]> {
   return sortBadges(await withHandlesIn(cards, "issuer"));
 }
 
-async function recordBadgeCards(uri: string): Promise<BadgeCard[]> {
+async function recordBadgeCards(uri: string) {
   "use cache";
   publicData(tags.badges(uri));
 
-  const { badgeAwards } = await api.call(
+  const { badgeAwards, cursor } = await api.call(
     app.certified.badge.listBadgeAwards,
     { subjects: [uri], responses: ["accepted", "unanswered"], limit: 100 },
     read(),
   );
-  return badgeAwards.flatMap((award) => toBadgeCard(award) ?? []);
+  return { cards: badgeAwards.flatMap((award) => toBadgeCard(award) ?? []), more: !!cursor };
 }
 
 /** The badges awarded to record `uri` (a project, an activity), not rejected: in force first, then newest. */
@@ -160,12 +174,13 @@ export async function getRecordBadges(uri: string): Promise<BadgeCard[]> {
   "use cache";
   publicData(tags.badges(uri));
 
-  return sortBadges(await withHandlesIn(await recordBadgeCards(uri), "issuer"));
+  return sortBadges(await withHandlesIn((await recordBadgeCards(uri)).cards, "issuer"));
 }
 
-/** Count of non-rejected badges on record `uri`, without handle resolution. */
-export async function getRecordBadgeCount(uri: string): Promise<number> {
-  return (await recordBadgeCards(uri)).length;
+/** How many badges record `uri`'s Badges tab lists, in the same read: `capped` past it. */
+export async function getRecordBadgeCount(uri: string): Promise<Count> {
+  const { cards, more } = await recordBadgeCards(uri);
+  return { value: cards.length, capped: more };
 }
 
 /**
@@ -320,13 +335,23 @@ export async function getIssuedBadgeCount(did: string): Promise<number> {
   return totalCount ?? 0;
 }
 
-/** Count of badge definitions `did` created for awarding (excluding plain Endorsement). */
+/** Count of badge definitions `did` created for awarding: all it issued but its plain Endorsement. */
 export async function getYourBadgeCount(did: string): Promise<number> {
   "use cache";
   publicData(tags.badges(did));
 
-  const { details } = await issuedBadgeDefinitions(did);
-  return details.filter((badge) => !isPlainEndorsementDefinition(badge)).length;
+  const [issued, { badgeDefinitions }] = await Promise.all([
+    getIssuedBadgeCount(did),
+    api.call(
+      app.certified.badge.listBadgeDefinitions,
+      // The API matches badgeType exactly; isPlainEndorsementDefinition ignores case.
+      { authors: [did as Did], badgeTypes: [ENDORSEMENT_BADGE_TYPE, "Endorsement"], limit: 100 },
+      read(),
+    ),
+  ]);
+  const details = badgeDefinitions.flatMap((view) => toBadgeDetail(view) ?? []);
+  // `issued` is 0 when the API leaves out its total; never show a negative count.
+  return Math.max(0, issued - details.filter(isPlainEndorsementDefinition).length);
 }
 
 /** The badges `did` defined, most awarded first. */

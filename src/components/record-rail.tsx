@@ -7,7 +7,20 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { FundingStat } from "@/components/funding";
 import { type Stat, StatRow } from "@/components/stat-row";
-import { getRecordBadgeCount, hasRecordFunding } from "@/lib/hypercerts/queries";
+import { type Count, getRecordBadgeCount, hasRecordFunding } from "@/lib/hypercerts/queries";
+
+/** The badges figure, a record's or an account's: none when there are none. */
+export const badgeStats = (badges: Count, base: string): Stat[] =>
+  badges.value > 0
+    ? [
+        {
+          label: badges.value === 1 && !badges.capped ? "Badge" : "Badges",
+          value: badges,
+          href: `${base}/badges`,
+          tone: "indigo",
+        },
+      ]
+    : [];
 
 /**
  * A record's figures: a project's activities, its badges, and (on its own, as
@@ -25,7 +38,7 @@ export async function RecordFigures({
   activities?: number;
 }) {
   await connection(); // per visit: not in the cached page
-  const [badgeCount, funded] = await Promise.all([getRecordBadgeCount(uri), hasRecordFunding(uri)]);
+  const [badges, funded] = await Promise.all([getRecordBadgeCount(uri), hasRecordFunding(uri)]);
   const stats: Stat[] = [];
   if (activities > 0) {
     stats.push({
@@ -35,14 +48,7 @@ export async function RecordFigures({
       tone: "pine",
     });
   }
-  if (badgeCount > 0) {
-    stats.push({
-      label: badgeCount === 1 ? "Badge" : "Badges",
-      value: badgeCount,
-      href: `${base}/badges`,
-      tone: "indigo",
-    });
-  }
+  stats.push(...badgeStats(badges, base));
   if (stats.length === 0 && !funded) return null;
   return (
     <Card variant="panel" className="overview-box rail-card">

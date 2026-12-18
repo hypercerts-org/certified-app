@@ -8,55 +8,44 @@ import { Suspense } from "react";
 import { skeletonSlots } from "@/components/cards";
 import { FundingStat } from "@/components/funding";
 import { LocationCard } from "@/components/location-card";
+import { badgeStats } from "@/components/record-rail";
 import { type Stat, StatRow } from "@/components/stat-row";
 import { TileSlot } from "@/components/tile-slot";
 import { formatCount, nameOf } from "@/lib/format";
 import {
-  getAcceptedBadgeCount,
   getActorPlace,
-  getGivenEndorsementCount,
+  getBadgeCount,
+  getEndorsements,
   getIssuedBadgeCount,
   getListCount,
-  getUnclaimedBadgeCount,
   hasFunding,
 } from "@/lib/hypercerts/queries";
 import type { ActorDetail } from "@/lib/hypercerts/views";
 
-const countLabel = (count: number, more: boolean) => `${formatCount(count)}${more ? "+" : ""}`;
-
 /**
- * The account's figures: the accounts it endorses, the badges it holds and
+ * The account's figures: the endorsements it gave, the badges it holds and
  * issues, its lists, and (on its own, as adding it up can take a while) the
  * funding it received. Only those it has; no card when it has none.
  */
 async function Figures({ did, base }: { did: string; base: string }) {
   await connection(); // per visit: not in the cached page (profile layout)
-  const [endorsed, acceptedCount, awaitingCount, issued, lists, received] = await Promise.all([
-    getGivenEndorsementCount(did),
-    getAcceptedBadgeCount(did),
-    getUnclaimedBadgeCount(did),
+  const [endorsements, badges, issued, lists, received] = await Promise.all([
+    getEndorsements(did),
+    getBadgeCount(did, ["accepted", "unanswered"]),
     getIssuedBadgeCount(did),
     getListCount(did),
     hasFunding({ to: did }),
   ]);
-  const receivedBadgeCount = acceptedCount + awaitingCount;
   const stats: Stat[] = [];
-  if (endorsed.count > 0) {
+  if (endorsements.given > 0) {
     stats.push({
       label: "Endorses",
-      value: countLabel(endorsed.count, endorsed.more),
+      value: endorsements.given,
       href: `${base}/endorsements/given`,
       tone: "indigo",
     });
   }
-  if (receivedBadgeCount > 0) {
-    stats.push({
-      label: receivedBadgeCount === 1 ? "Badge" : "Badges",
-      value: receivedBadgeCount,
-      href: `${base}/badges`,
-      tone: "indigo",
-    });
-  }
+  stats.push(...badgeStats(badges, base));
   if (issued > 0) {
     stats.push({
       label: issued === 1 ? "Badge issued" : "Badges issued",
@@ -68,7 +57,7 @@ async function Figures({ did, base }: { did: string; base: string }) {
   if (lists.value > 0) {
     stats.push({
       label: lists.value === 1 && !lists.capped ? "List" : "Lists",
-      value: countLabel(lists.value, lists.capped),
+      value: lists,
       href: `${base}/lists`,
       tone: "pine",
     });

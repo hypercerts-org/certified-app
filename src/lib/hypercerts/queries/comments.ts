@@ -9,7 +9,6 @@ import { tags } from "../cache";
 import { formatDate, type Page, plainText, rkeyOf, toActorCard } from "../views";
 import { type AtUri, api, chunks, publicData, read, uniqueSubjects, withHandlesIn } from "./client";
 
-const COMMENT_COUNT_BATCH = 50;
 const COMMENTS_PAGE_SIZE = 20;
 
 async function cachedCommentCounts(unique: string[]): Promise<Record<string, number>> {
@@ -19,7 +18,7 @@ async function cachedCommentCounts(unique: string[]): Promise<Record<string, num
 
   const counts: Record<string, number> = {};
   await Promise.all(
-    chunks(unique, COMMENT_COUNT_BATCH).map(async (batch) => {
+    chunks(unique).map(async (batch) => {
       const res = await api.call(
         org.hypercerts.context.getCommentCounts,
         { subjects: batch as AtUri[] },

@@ -43,12 +43,14 @@ import { WorkspaceTrail, WorkspaceTrailSkeleton } from "@/components/workspace-t
 import { SessionUnavailableError } from "@/lib/auth/dal";
 import {
   type Count,
-  getAcceptedBadgeCount,
+  chunks,
   getActor,
+  getBadgeCount,
   getCombinedWorkspaceTrail,
-  getEndorsements,
-  getFollowCounts,
+  getFollowerCount,
+  getFollowingCounts,
   getProjectCount,
+  getReceivedEndorsementCount,
   getWorkspaceTrail,
   getYourBadgeCount,
   type WorkspaceTrailScope,
@@ -247,7 +249,7 @@ const byCount = (n: number, one: string, many: string) => (n === 1 ? one : many)
 
 type AccountRawStats = {
   projects: Count;
-  badges: number;
+  badges: Count;
   endorsementsReceived: number;
   followers: number;
   following: number;
@@ -269,7 +271,7 @@ function sumRawStats(rows: readonly AccountRawStats[]): AccountRawStats {
   if (rows.length === 0) {
     return {
       projects: ZERO_COUNT,
-      badges: 0,
+      badges: ZERO_COUNT,
       endorsementsReceived: 0,
       followers: 0,
       following: 0,
@@ -277,26 +279,36 @@ function sumRawStats(rows: readonly AccountRawStats[]): AccountRawStats {
   }
   return {
     projects: addCounts(rows.map((r) => r.projects)),
-    badges: rows.reduce((sum, r) => sum + r.badges, 0),
+    badges: addCounts(rows.map((r) => r.badges)),
     endorsementsReceived: rows.reduce((sum, r) => sum + r.endorsementsReceived, 0),
     followers: rows.reduce((sum, r) => sum + r.followers, 0),
     following: rows.reduce((sum, r) => sum + r.following, 0),
   };
 }
 
+/** One account's figures, or up to 100 added up: the counts that take several accounts in one call. */
+async function loadStats(dids: string[]): Promise<AccountRawStats> {
+  const [projects, endorsementsReceived, followers, accounts] = await Promise.all([
+    getProjectCount(...dids),
+    getReceivedEndorsementCount(...dids),
+    getFollowerCount(...dids),
+    Promise.all(dids.map(loadAccountStats)),
+  ]);
+  return { ...sumRawStats(accounts), projects, endorsementsReceived, followers };
+}
+
+/** The figures that are counted one account at a time. */
 async function loadAccountStats(did: string): Promise<AccountRawStats> {
-  const [projects, endorsements, follows, badgesReceived, badgesCreated] = await Promise.all([
-    getProjectCount(did),
-    getEndorsements(did),
-    getFollowCounts(did),
-    getAcceptedBadgeCount(did),
+  const [follows, badgesReceived, badgesCreated] = await Promise.all([
+    getFollowingCounts(did),
+    getBadgeCount(did, ["accepted"]),
     getYourBadgeCount(did),
   ]);
   return {
-    projects,
-    badges: badgesReceived + badgesCreated,
-    endorsementsReceived: endorsements.receivedCount,
-    followers: follows.followers,
+    projects: ZERO_COUNT,
+    badges: { ...badgesReceived, value: badgesReceived.value + badgesCreated },
+    endorsementsReceived: 0,
+    followers: 0,
     following: follows.following,
   };
 }
@@ -315,7 +327,7 @@ function toOverviewFigures(did: string, raw: AccountRawStats): OverviewFigure[] 
       href: `${base}/endorsements`,
     },
     {
-      label: byCount(raw.badges, "Badge", "Badges"),
+      label: byCount(raw.badges.value, "Badge", "Badges"),
       value: raw.badges,
       href: `${base}/badges`,
     },
@@ -333,7 +345,7 @@ function toOverviewFigures(did: string, raw: AccountRawStats): OverviewFigure[] 
 }
 
 async function StatsFigures({ did }: { did: string }) {
-  const raw = await loadAccountStats(did);
+  const raw = await loadStats([did]);
   return <DossierFigures figures={toOverviewFigures(did, raw)} />;
 }
 
@@ -380,8 +392,8 @@ async function loadFiguresByScope(
   groupDids: string[],
 ): Promise<Record<WorkspaceTrailScope, OverviewFigure[]>> {
   const [personalStats, groupStats] = await Promise.all([
-    loadAccountStats(did),
-    Promise.all(groupDids.map(loadAccountStats)),
+    loadStats([did]),
+    Promise.all(chunks(groupDids).map(loadStats)),
   ]);
 
   const combinedGroupsStats = sumRawStats(groupStats);
