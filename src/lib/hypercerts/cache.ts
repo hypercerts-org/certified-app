@@ -34,6 +34,8 @@ export const tags = {
   locations: (did: string) => `locations:${did}`,
   /** What others add to a record: evaluations, measurements, attachments. */
   context: (uri: string) => `context:${uri}`,
+  /** Evaluations authored by an actor DID. */
+  evaluations: (did: string) => `evaluations:${did}`,
   /** Like counts for a subject record AT-URI. */
   likes: (uri: string) => `likes:${uri}`,
   /** Likes authored by an actor DID. */

@@ -1,0 +1,165 @@
+"use client";
+
+// Evaluations authored by an account, newest first, with Load more and an
+// owner-only Delete confirmation dialog.
+
+import { Button } from "@hypercerts-org/ui-react";
+import { useRouter } from "next/navigation";
+import { useCallback, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/action-dialogs";
+import { Empty } from "@/components/empty";
+import { Evaluation as EvaluationIcon, Trash } from "@/components/icons";
+import { LoadMoreFooter } from "@/components/load-more-footer";
+import { PostShareButton } from "@/components/profile-actions";
+import { Name, PageLink, Post } from "@/components/profile-feed";
+import { PostReactions, ReactionScope } from "@/components/reaction-button";
+import { EvaluationBody } from "@/components/record-context";
+import * as evaluationActions from "@/lib/hypercerts/evaluation-actions";
+import type { ProfileEvaluation } from "@/lib/hypercerts/queries";
+import type { Page } from "@/lib/hypercerts/views";
+import { useCursorPages } from "@/lib/use-cursor-pages";
+import { isAtUri } from "@/lib/validate";
+
+const evaluationKey = (item: ProfileEvaluation) => item.uri;
+
+export function EvaluationsList({
+  actorDid,
+  initial,
+  canDelete,
+}: {
+  actorDid: string;
+  initial: Page<ProfileEvaluation>;
+  canDelete: boolean;
+}) {
+  const router = useRouter();
+  const [deletedUris, setDeletedUris] = useState<Set<string>>(() => new Set());
+  const [deleteTarget, setDeleteTarget] = useState<ProfileEvaluation | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const pageUrl = useCallback(
+    (cursor: string) => `/api/evaluations?${new URLSearchParams({ actor: actorDid, cursor })}`,
+    [actorDid],
+  );
+  const { items, hasMore, loading, error, loadMore } = useCursorPages(
+    initial,
+    pageUrl,
+    evaluationKey,
+  );
+
+  const visible = useMemo(
+    () => items.filter((item) => !deletedUris.has(item.uri)),
+    [items, deletedUris],
+  );
+  const reactionSubjects = useMemo(() => visible.map((item) => item.uri), [visible]);
+
+  const handleDelete = async () => {
+    if (!deleteTarget || deleting) return;
+    const target = deleteTarget;
+    const primarySubject = target.subjects[0];
+    setDeleting(true);
+    try {
+      const res = await evaluationActions
+        .deleteEvaluation({
+          uri: target.uri,
+          ...(primarySubject && isAtUri(primarySubject) ? { subjectUri: primarySubject } : {}),
+        })
+        .catch(() => ({
+          ok: false as const,
+          reason: "unknown" as const,
+          message: "We couldn't confirm whether the evaluation was deleted. Reload to check.",
+        }));
+      if (!res.ok) {
+        toast.error(res.message);
+        return;
+      }
+      setDeletedUris((prev) => {
+        const next = new Set(prev);
+        next.add(target.uri);
+        return next;
+      });
+      setDeleteTarget(null);
+      toast(
+        res.indexed ? "Evaluation deleted" : "Evaluation deleted — it may take a moment to clear",
+      );
+      router.refresh();
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  if (visible.length === 0 && !hasMore) {
+    return <Empty icon={EvaluationIcon} title="No evaluations yet" />;
+  }
+
+  return (
+    <>
+      <ReactionScope subjects={reactionSubjects}>
+        <div className="stack">
+          <ul className="post-feed">
+            {visible.map((evaluation) => (
+              <Post
+                key={evaluation.uri}
+                provenance={{ tone: "ochre", label: "Evaluation" }}
+                who={evaluation.author}
+                line={
+                  <>
+                    <Name actor={evaluation.author} /> evaluated{" "}
+                    {evaluation.subject ? <PageLink link={evaluation.subject} /> : "a record"}
+                  </>
+                }
+                date={evaluation.date}
+                headAction={
+                  canDelete ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="evaluation-delete-button"
+                      aria-label={
+                        evaluation.subject
+                          ? `Delete evaluation of ${evaluation.subject.title}`
+                          : "Delete evaluation"
+                      }
+                      onClick={() => setDeleteTarget(evaluation)}
+                    >
+                      <Trash size={14} aria-hidden />
+                      Delete
+                    </Button>
+                  ) : undefined
+                }
+                body={<EvaluationBody evaluation={evaluation} />}
+                actions={
+                  <>
+                    <PostReactions subject={evaluation.uri} />
+                    {evaluation.subject && (
+                      <PostShareButton
+                        path={evaluation.subject.href}
+                        title={evaluation.subject.title}
+                        what="Link"
+                      />
+                    )}
+                  </>
+                }
+              />
+            ))}
+          </ul>
+          <LoadMoreFooter error={error} hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
+        </div>
+      </ReactionScope>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onClose={() => setDeleteTarget(null)}
+        title="Delete this evaluation?"
+        description={
+          deleteTarget?.subject
+            ? `This evaluation of “${deleteTarget.subject.title}” will be removed from its account's repository. This can't be undone.`
+            : "This evaluation will be removed from its account's repository. This can't be undone."
+        }
+        confirmLabel="Delete evaluation"
+        loading={deleting}
+        onConfirm={() => void handleDelete()}
+      />
+    </>
+  );
+}

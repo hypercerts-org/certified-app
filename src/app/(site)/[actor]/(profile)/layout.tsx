@@ -4,8 +4,9 @@ import { ProfileAddress } from "@/components/profile-address";
 import { ProfileHeader, ProfileHeaderSkeleton } from "@/components/profile-header";
 import { ProfileRail, ProfileRailSkeleton } from "@/components/profile-rail";
 import { ProfileTabsSkeleton, RouteTabs } from "@/components/route-tabs";
-import { getActor } from "@/lib/hypercerts/queries";
+import { getActor, getEvaluationCount } from "@/lib/hypercerts/queries";
 import { actorSegment } from "@/lib/routes";
+import { softFail } from "@/lib/soft-fail";
 import { safeDecode } from "@/lib/validate";
 
 // A public profile: the header, then its pages as tabs beside its facts. Each tab is its own
@@ -68,6 +69,29 @@ const TABS = [
   { label: "Funding", path: "/funding", also: ["/funding/given"] },
 ] as const;
 
+const EVALUATIONS_TAB = { label: "Evaluations", path: "/evaluations", also: [] } as const;
+
+/**
+ * Profile navigation tabs. Evaluations is included when the account has
+ * authored evaluations, or when the visitor is already on `/evaluations`.
+ */
+async function Tabs({ params }: { params: Promise<{ actor: string }> }) {
+  const id = safeDecode((await params).actor);
+  const actor = id ? await getActor(id) : null;
+  const evaluations = actor
+    ? await getEvaluationCount(actor.did).catch(
+        softFail({ value: 0, capped: false }, "[profile] evaluation count failed", {
+          did: actor.did,
+        }),
+      )
+    : { value: 0, capped: false };
+  const tabs =
+    evaluations.value > 0
+      ? [...TABS, EVALUATIONS_TAB]
+      : [...TABS, { ...EVALUATIONS_TAB, onlyWhenCurrent: true }];
+  return <RouteTabs label="Profile" baseSegments={1} tabs={tabs} />;
+}
+
 // The header across the top; then two columns, each with a maximum width:
 // on the left the tabs and the tab's page, on the right the account's
 // figures and facts, level with the tabs (globals.css, .page-columns).
@@ -80,7 +104,7 @@ export default function ProfileLayout({ children, params }: LayoutProps<"/[actor
       <div className="page-columns">
         <div className="page-main">
           <Suspense fallback={<ProfileTabsSkeleton labels={TABS.map((tab) => tab.label)} />}>
-            <RouteTabs label="Profile" baseSegments={1} tabs={TABS} />
+            <Tabs params={params} />
           </Suspense>
           {children}
         </div>

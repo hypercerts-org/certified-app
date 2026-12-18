@@ -1,10 +1,8 @@
-import { connection } from "next/server";
 // What others add to a project or an activity, as its timeline's posts show
 // it (record-timeline): an evaluation, a measurement, an update or another
-// attachment, each with its files; and, for an activity's side column, the
-// projects it is part of.
+// attachment, each with its files.
 
-import { Card, ExpandableText, Heading, Text } from "@hypercerts-org/ui-react";
+import { ExpandableText, Heading, Text } from "@hypercerts-org/ui-react";
 import {
   Attachment as AttachmentIcon,
   AudioLines,
@@ -15,9 +13,7 @@ import {
   Image as ImageIcon,
 } from "@/components/icons";
 import { PictureGrid } from "@/components/picture-viewer";
-import { ProjectRow } from "@/components/records";
 import { RichText } from "@/components/rich-text";
-import { getProjectsWith } from "@/lib/hypercerts/queries";
 import type { Attachment, Evaluation, FileLink, Measurement } from "@/lib/hypercerts/views";
 
 /**
@@ -56,29 +52,6 @@ function Files({ files }: { files: FileLink[] }) {
         </ul>
       )}
     </>
-  );
-}
-
-// Part of --------------------------------------------------------------------
-
-/** The projects an activity belongs to, as rows. */
-export async function PartOf({ uri }: { uri: string }) {
-  await connection(); // per visit: not in the cached page
-  const projects = await getProjectsWith(uri);
-  if (projects.length === 0) return null;
-  return (
-    <Card variant="panel" className="overview-box rail-card">
-      <Heading level={2} size="heading">
-        Part of
-      </Heading>
-      <ul className="context-rows">
-        {projects.map((project) => (
-          <li key={project.uri}>
-            <ProjectRow project={project} />
-          </li>
-        ))}
-      </ul>
-    </Card>
   );
 }
 

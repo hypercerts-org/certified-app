@@ -4772,6 +4772,14 @@ html:has(.picture-viewer[open]) {
   font-weight: var(--hc-weight-strong);
 }
 
+.evaluation-delete-button {
+  color: var(--hc-text-muted);
+}
+
+.evaluation-delete-button:hover:not(:disabled) {
+  color: var(--hc-status-danger-text);
+}
+
 /* "Show N older": a quiet link-like toggle under a timeline's latest posts. */
 .updates-more > summary {
   inline-size: fit-content;

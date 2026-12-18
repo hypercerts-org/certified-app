@@ -281,6 +281,19 @@ async function blobBase(did: string): Promise<string | null> {
   }
 }
 
+/** Whether a context record's `content` contains a non-image blob needing a PDS `getBlob` URL. */
+export function needsBlobBase(content: unknown): boolean {
+  if (!Array.isArray(content)) return false;
+  for (const entry of content) {
+    if (!entry || typeof entry !== "object") continue;
+    const blob = (entry as { blob?: unknown }).blob;
+    if (!blob || typeof blob !== "object") continue;
+    const mime = (blob as { mimeType?: unknown }).mimeType;
+    if (typeof mime !== "string" || !mime.startsWith("image/")) return true;
+  }
+  return false;
+}
+
 // upstream: api-image-urls
 /** Each DID's blob address, looked up once per account. */
 export async function blobBases(dids: string[]): Promise<Map<string, string | null>> {

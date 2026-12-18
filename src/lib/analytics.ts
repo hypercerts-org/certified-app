@@ -39,6 +39,7 @@ export type AnalyticsEvent =
   | "Remove reaction"
   | "Post comment"
   | "Delete comment"
+  | "Delete evaluation"
   | "Create badge"
   | "Award badge"
   | "Respond to badge"

@@ -31,6 +31,7 @@ import {
   api,
   blobBases,
   fetchActivitiesByUris,
+  needsBlobBase,
   publicData,
   read,
   readOrNull,
@@ -52,19 +53,6 @@ function subjectsFor(uri: string | string[]): AtUri[] {
   const uris = (Array.isArray(uri) ? uri : [uri]).slice(0, SUBJECTS);
   for (const subject of uris) cacheTag(tags.context(subject));
   return uris as AtUri[];
-}
-
-/** Whether `content` contains a non-image blob that requires a PDS `getBlob` URL. */
-function needsBlobBase(content: unknown): boolean {
-  if (!Array.isArray(content)) return false;
-  for (const entry of content) {
-    if (!entry || typeof entry !== "object") continue;
-    const blob = (entry as { blob?: unknown }).blob;
-    if (!blob || typeof blob !== "object") continue;
-    const mime = (blob as { mimeType?: unknown }).mimeType;
-    if (typeof mime !== "string" || !mime.startsWith("image/")) return true;
-  }
-  return false;
 }
 
 /** The evaluations of record `uri` (or of several records), newest first. */

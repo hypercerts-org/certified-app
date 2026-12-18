@@ -10,7 +10,7 @@ import { isRkey, safeDecode } from "@/lib/validate";
 
 export type ParsedAtUri =
   | {
-      kind: "profile" | "projects" | "badges-issued" | "following" | "funding";
+      kind: "profile" | "projects" | "badges-issued" | "following" | "funding" | "evaluations";
       authority: string;
       authorityKind: "did" | "handle";
     }
@@ -30,7 +30,7 @@ const PROFILE_COLLECTIONS = new Set([
 
 const COLLECTION_TABS = new Map<
   string,
-  "profile" | "projects" | "badges-issued" | "following" | "funding"
+  "profile" | "projects" | "badges-issued" | "following" | "funding" | "evaluations"
 >([
   // The activity feed lives on the profile overview.
   ["org.hypercerts.claim.activity", "profile"],
@@ -39,6 +39,7 @@ const COLLECTION_TABS = new Map<
   ["app.certified.graph.follow", "following"],
   ["app.certified.graph.entityFollow", "following"],
   ["org.hypercerts.funding.receipt", "funding"],
+  ["org.hypercerts.context.evaluation", "evaluations"],
 ]);
 
 function isPublicAtprotoDid(value: string): boolean {
@@ -106,6 +107,9 @@ export function parseAtUriPath(pathname: string): ParsedAtUri | null {
   if (collection === "org.hypercerts.funding.receipt") {
     return { kind: "receipt", authority, authorityKind, collection, rkey };
   }
+  if (collection === "org.hypercerts.context.evaluation") {
+    return { kind: "evaluations", authority, authorityKind };
+  }
 
   return null;
 }
@@ -128,6 +132,8 @@ export function atUriDestination(
       return `/${actor}/following`;
     case "funding":
       return `/${actor}/funding`;
+    case "evaluations":
+      return `/${actor}/evaluations`;
     case "activity":
       return `/${actor}/activity/${encodeURIComponent(parsed.rkey)}`;
     case "collection":
