@@ -14,7 +14,7 @@ const mocks = {
   deleteCollection: vi.fn(),
   getIndexedList: vi.fn(),
   getIndexedListsByType: vi.fn(),
-  getIndexedEndorsement: vi.fn(),
+  getIndexedEndorsementsOf: vi.fn(),
   badgeAwardIndexed: vi.fn(),
   findEndorsementDefinition: vi.fn(),
   awardBadge: vi.fn(),
@@ -47,7 +47,7 @@ vi.mock("@/lib/hypercerts/index-wait", () => ({
 vi.mock("@/lib/hypercerts/queries", () => ({
   getIndexedList: (...args: unknown[]) => mocks.getIndexedList(...args),
   getIndexedListsByType: (...args: unknown[]) => mocks.getIndexedListsByType(...args),
-  getIndexedEndorsement: (...args: unknown[]) => mocks.getIndexedEndorsement(...args),
+  getIndexedEndorsementsOf: (...args: unknown[]) => mocks.getIndexedEndorsementsOf(...args),
   badgeAwardIndexed: (...args: unknown[]) => mocks.badgeAwardIndexed(...args),
 }));
 vi.mock("@hypercerts-org/sdk/badge", async (importOriginal) => ({
@@ -263,7 +263,7 @@ describe("addListItems & removeListItems", () => {
     });
 
     beforeEach(() => {
-      mocks.getIndexedEndorsement.mockResolvedValue(null);
+      mocks.getIndexedEndorsementsOf.mockResolvedValue(new Map());
       mocks.findEndorsementDefinition.mockResolvedValue(
         `at://${USER}/app.certified.badge.definition/endorse`,
       );
@@ -288,6 +288,27 @@ describe("addListItems & removeListItems", () => {
         {
           collection: { uri: LIST_URI, cid: "bafylist" },
           items: [{ uri: awardUri(1) }, { uri: awardUri(2) }],
+        },
+        undefined,
+      );
+    });
+
+    it("looks up existing endorsements for every account in one call and lists them instead of endorsing again", async () => {
+      FAKE_REPO.getRecord.mockResolvedValueOnce(endorsementsList(0));
+      const existing = `at://${USER}/app.certified.badge.award/existing`;
+      mocks.getIndexedEndorsementsOf.mockResolvedValueOnce(
+        new Map([[OTHER, { uri: existing, cid: "bafyexisting" }]]),
+      );
+      const res = await addListItems(USER, "list1", [OTHER, SECOND]);
+      expect(res).toMatchObject({ ok: true, added: 2 });
+      expect(mocks.getIndexedEndorsementsOf).toHaveBeenCalledTimes(1);
+      expect(mocks.getIndexedEndorsementsOf).toHaveBeenCalledWith(USER, [OTHER, SECOND]);
+      expect(mocks.awardBadge).toHaveBeenCalledTimes(1);
+      expect(mocks.addCollectionItems).toHaveBeenCalledWith(
+        expect.anything(),
+        {
+          collection: { uri: LIST_URI, cid: "bafylist" },
+          items: [{ uri: existing }, { uri: awardUri(1) }],
         },
         undefined,
       );

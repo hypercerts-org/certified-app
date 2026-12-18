@@ -22,7 +22,7 @@ import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import {
   badgeAwardIndexed,
-  getIndexedEndorsement,
+  getIndexedEndorsementsOf,
   getIndexedList,
   getIndexedListsByType,
 } from "@/lib/hypercerts/queries";
@@ -327,15 +327,11 @@ async function resolveEndorsementAccountLines(
     uniqueTargets.push(did as l.DidString);
   }
 
-  const existing = await Promise.all(
-    uniqueTargets.map(async (did) => ({
-      did,
-      endorsement: await getIndexedEndorsement(repoDid, did),
-    })),
-  );
-  for (const item of existing) {
-    if (item.endorsement) uris.push(item.endorsement.uri);
-    else toEndorse.push(item.did);
+  const existing = await getIndexedEndorsementsOf(repoDid, uniqueTargets);
+  for (const did of uniqueTargets) {
+    const endorsement = existing.get(did);
+    if (endorsement) uris.push(endorsement.uri);
+    else toEndorse.push(did);
   }
 
   return { uris, toEndorse, unresolved, wrongKind };
