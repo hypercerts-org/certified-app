@@ -1,20 +1,21 @@
 "use client";
 
-import { Avatar, Button, Heading, Text } from "@hypercerts-org/ui-react";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { Button, Heading, Text } from "@hypercerts-org/ui-react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { avatarOf } from "@/components/actor";
-import { Loader, Minimize, Search, SlidersHorizontal, Users, X } from "@/components/icons";
-import { degreeShortLabel } from "@/components/network/graph-meta";
+import { Search, SlidersHorizontal, Users, X } from "@/components/icons";
 import {
-  GraphMobileFiltersBody,
-  GraphMobileLegendFooter,
   GraphMobilePeekCard,
-  GraphMobileSearchSheet,
+  GraphMobileTopBar,
   type MobileEdgePeek,
   type MobileNodePeek,
   type MobileSearchMatch,
 } from "@/components/network/graph-mobile-peek";
+import {
+  GraphMobileFiltersBody,
+  GraphMobileLegendFooter,
+  GraphMobileSearchSheet,
+} from "@/components/network/graph-mobile-sheets";
 import { formatCount } from "@/lib/format";
 import type {
   GraphBadgeKind,
@@ -26,93 +27,96 @@ import type {
 type MobileSheet = "search" | "filters" | "accounts" | "details" | null;
 
 export interface GraphMobileFullscreenProps {
-  nodeCount: number;
-  edgeCount: number;
-  scope: GraphScopeMode;
-  onScopeChange: (next: GraphScopeMode) => void;
-  hasTrusted: boolean;
-  selectedTrustedCount: number;
-  totalTrustedCount: number;
-  hasNonDefaultFilters: boolean;
-  activeKinds: readonly { kind: GraphBadgeKind; toneClass: string }[];
-  showEveryoneWarning: boolean;
-  isLoadingParticipation: boolean;
-  showParticipationError: boolean;
-  onRetryParticipation: () => void;
-  focusRootNode: GraphNode | null;
-  focusDepth: GraphFocusDepth;
-  focusNonce: number;
-  onClearFocus: () => void;
-  search: string;
-  onSearchChange: (next: string) => void;
-  searchMatches: readonly MobileSearchMatch[];
-  quickJumpAccounts: readonly { node: GraphNode; count: number }[];
-  onPickSearchAccount: (did: string, outsideTrusted: boolean) => void;
-  selectedNodePeek: MobileNodePeek | null;
-  selectedEdgePeek: MobileEdgePeek | null;
-  onClearSelection: () => void;
-  onFocusAccount: (did: string) => void;
-  trustedEvaluatorsBody: ReactNode;
-  connectionChipsBar: ReactNode;
-  focusControlsGroup: ReactNode;
-  leaderboardBody: ReactNode;
-  inspectorBody: ReactNode;
+  explorerRef: RefObject<HTMLDivElement | null>;
+  summary: {
+    nodeCount: number;
+    edgeCount: number;
+    scope: GraphScopeMode;
+    onScopeChange: (next: GraphScopeMode) => void;
+    hasTrusted: boolean;
+    selectedTrustedCount: number;
+    totalTrustedCount: number;
+    hasNonDefaultFilters: boolean;
+    activeKinds: readonly { kind: GraphBadgeKind; toneClass: string }[];
+    showEveryoneWarning: boolean;
+    isLoadingParticipation: boolean;
+    showParticipationError: boolean;
+    onRetryParticipation: () => void;
+  };
+  focus: {
+    rootNode: GraphNode | null;
+    depth: GraphFocusDepth;
+    onClear: () => void;
+  };
+  searchState: {
+    value: string;
+    onChange: (next: string) => void;
+    matches: readonly MobileSearchMatch[];
+    quickJump: readonly { node: GraphNode; count: number }[];
+    onPickAccount: (did: string, outsideTrusted: boolean) => void;
+  };
+  selection: {
+    nodePeek: MobileNodePeek | null;
+    edgePeek: MobileEdgePeek | null;
+    onClear: () => void;
+    onFocusAccount: (did: string) => void;
+  };
+  panels: {
+    trustedEvaluators: ReactNode;
+    connectionChips: ReactNode;
+    focusControls: ReactNode;
+    renderLeaderboard: (onPickedAccount: () => void) => ReactNode;
+    renderInspector: (onFocusedAccount: () => void) => ReactNode;
+  };
   onExitFullscreen: () => void;
 }
 
-/** Mobile fullscreen HUD for `/graph` (`< 48rem`): edge-to-edge canvas + floating dock & sheets. */
-export function GraphMobileFullscreen(props: GraphMobileFullscreenProps) {
-  const {
-    nodeCount,
-    edgeCount,
-    scope,
-    onScopeChange,
-    hasTrusted,
-    selectedTrustedCount,
-    totalTrustedCount,
-    hasNonDefaultFilters,
-    activeKinds,
-    showEveryoneWarning,
-    isLoadingParticipation,
-    showParticipationError,
-    onRetryParticipation,
-    focusRootNode,
-    focusDepth,
-    focusNonce,
-    onClearFocus,
-    search,
-    onSearchChange,
-    searchMatches,
-    quickJumpAccounts,
-    onPickSearchAccount,
-    selectedNodePeek,
-    selectedEdgePeek,
-    onClearSelection,
-    onFocusAccount,
-    trustedEvaluatorsBody,
-    connectionChipsBar,
-    focusControlsGroup,
-    leaderboardBody,
-    inspectorBody,
-    onExitFullscreen,
-  } = props;
+/** Mobile fullscreen HUD for `/graph` (`< 48rem` & short landscape phones): edge-to-edge canvas + floating dock & sheets. */
+export function GraphMobileFullscreen({
+  explorerRef,
+  summary,
+  focus,
+  searchState,
+  selection,
+  panels,
+  onExitFullscreen,
+}: GraphMobileFullscreenProps) {
   const [sheet, setSheet] = useState<MobileSheet>(null);
+  const hudRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const peekDetailsBtnRef = useRef<HTMLButtonElement>(null);
+  const dockBtnRefs = useRef<Partial<Record<Exclude<MobileSheet, null>, HTMLButtonElement | null>>>(
+    {},
+  );
   const lastTriggerRef = useRef<HTMLElement | null>(null);
-  const prevFocusRootDidRef = useRef(focusRootNode?.did ?? null);
-  const prevFocusNonceRef = useRef(focusNonce);
+  const prevSheetRef = useRef<MobileSheet>(null);
 
-  const hasSelection = Boolean(selectedNodePeek || selectedEdgePeek);
+  const hasSelection = Boolean(selection.nodePeek || selection.edgePeek);
   const activeSheet: MobileSheet = sheet === "details" && !hasSelection ? null : sheet;
 
-  const closeSheet = useCallback((restoreFocus = true) => {
-    setSheet(null);
-    const target = lastTriggerRef.current;
-    lastTriggerRef.current = null;
-    if (restoreFocus && target?.isConnected) {
-      requestAnimationFrame(() => target.focus());
-    }
-  }, []);
+  const closeSheet = useCallback(
+    (restoreFocus = true) => {
+      const closing = activeSheet;
+      setSheet(null);
+      const savedTrigger = lastTriggerRef.current;
+      lastTriggerRef.current = null;
+      if (!restoreFocus) return;
+      requestAnimationFrame(() => {
+        if (closing === "details" && peekDetailsBtnRef.current?.isConnected) {
+          peekDetailsBtnRef.current.focus();
+          return;
+        }
+        if (savedTrigger?.isConnected && !savedTrigger.closest("[inert]")) {
+          savedTrigger.focus();
+          return;
+        }
+        const fallback = (closing && dockBtnRefs.current[closing]) || hudRef.current;
+        fallback?.focus();
+      });
+    },
+    [activeSheet],
+  );
 
   const toggleSheet = useCallback(
     (next: Exclude<MobileSheet, null>, trigger?: HTMLElement | null) => {
@@ -132,14 +136,39 @@ export function GraphMobileFullscreen(props: GraphMobileFullscreenProps) {
     [activeSheet, closeSheet],
   );
 
-  // Lock background page scroll while the fixed fullscreen overlay is open.
+  // Move keyboard focus into the HUD when entering mobile fullscreen (since the canvas Maximize button unmounts).
   useEffect(() => {
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const raf = requestAnimationFrame(() => {
+      if (
+        document.activeElement === document.body ||
+        !explorerRef.current?.contains(document.activeElement)
+      ) {
+        hudRef.current?.focus();
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [explorerRef]);
+
+  // Move focus into non-search sheets when they open so focus never drops to document.body.
+  useEffect(() => {
+    const prev = prevSheetRef.current;
+    prevSheetRef.current = activeSheet;
+    if (activeSheet && activeSheet !== "search" && activeSheet !== prev) {
+      sheetRef.current?.focus();
+    }
+  }, [activeSheet]);
+
+  // Make the underlying canvas / empty stage inert while any sheet is open.
+  useEffect(() => {
+    if (!activeSheet) return;
+    const split = explorerRef.current?.querySelector<HTMLElement>(".network-split");
+    if (!split) return;
+    const prevInert = split.inert;
+    split.inert = true;
     return () => {
-      document.body.style.overflow = prevOverflow;
+      split.inert = prevInert;
     };
-  }, []);
+  }, [activeSheet, explorerRef]);
 
   // Escape closes any open sheet first; pressing Escape again exits fullscreen.
   useEffect(() => {
@@ -154,30 +183,30 @@ export function GraphMobileFullscreen(props: GraphMobileFullscreenProps) {
     return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [activeSheet, closeSheet, onExitFullscreen]);
 
-  // Keep sheet state synchronized when selection clears, an account is picked, or focus changes.
+  // Reset `sheet` if selection clears while Details is open so the next tap shows the Peek Card.
   useEffect(() => {
-    if (sheet === "details" && !hasSelection) setSheet(null);
+    if (sheet === "details" && !hasSelection) {
+      setSheet(null);
+      requestAnimationFrame(() => hudRef.current?.focus());
+    }
   }, [sheet, hasSelection]);
-  useEffect(() => {
-    if (focusNonce === prevFocusNonceRef.current) return;
-    prevFocusNonceRef.current = focusNonce;
-    if (sheet === "accounts") setSheet(null);
-  }, [focusNonce, sheet]);
-  useEffect(() => {
-    const nextDid = focusRootNode?.did ?? null;
-    if (nextDid === prevFocusRootDidRef.current) return;
-    prevFocusRootDidRef.current = nextDid;
-    if (nextDid && (sheet === "details" || sheet === "search")) setSheet(null);
-  }, [focusRootNode?.did, sheet]);
+
+  const dismissSheetToCanvas = useCallback(() => {
+    setSheet(null);
+    lastTriggerRef.current = null;
+    requestAnimationFrame(() => hudRef.current?.focus());
+  }, []);
 
   const renderBottomSheet = (
     title: string,
     ariaLabel: string,
     content: ReactNode,
-    options?: { meta?: string; scrollClass?: string; footer?: ReactNode },
+    options?: { meta?: string; compact?: boolean; footer?: ReactNode },
   ) => (
     <section
-      className="network-mobile-sheet network-mobile-sheet--bottom frosted-hud"
+      ref={sheetRef}
+      tabIndex={-1}
+      className="network-mobile-sheet network-mobile-sheet--bottom frosted-hud frosted-hud--panel"
       aria-label={ariaLabel}
     >
       <div className="network-mobile-sheet-head">
@@ -201,7 +230,7 @@ export function GraphMobileFullscreen(props: GraphMobileFullscreenProps) {
         </button>
       </div>
       <div
-        className={`network-mobile-sheet-scroll${options?.scrollClass ? ` ${options.scrollClass}` : ""}`}
+        className={`network-mobile-sheet-scroll${options?.compact ? " network-mobile-sheet-scroll--compact" : ""}`}
       >
         {content}
       </div>
@@ -209,11 +238,7 @@ export function GraphMobileFullscreen(props: GraphMobileFullscreenProps) {
     </section>
   );
 
-  const dockItems: readonly {
-    id: Exclude<MobileSheet, null>;
-    label: string;
-    icon: ReactNode;
-  }[] = [
+  const dockItems: readonly { id: Exclude<MobileSheet, null>; label: string; icon: ReactNode }[] = [
     { id: "search", label: "Search", icon: <Search size={16} aria-hidden /> },
     {
       id: "filters",
@@ -221,9 +246,9 @@ export function GraphMobileFullscreen(props: GraphMobileFullscreenProps) {
       icon: (
         <span className="network-mobile-dock-icon-wrap">
           <SlidersHorizontal size={16} aria-hidden />
-          {(hasNonDefaultFilters || focusRootNode) && (
+          {(summary.hasNonDefaultFilters || focus.rootNode) && (
             <span
-              className={`network-mobile-dock-dot${showEveryoneWarning ? " network-mobile-dock-dot--warn" : ""}`}
+              className={`network-mobile-dock-dot${summary.showEveryoneWarning ? " network-mobile-dock-dot--warn" : ""}`}
               aria-hidden
             />
           )}
@@ -236,84 +261,48 @@ export function GraphMobileFullscreen(props: GraphMobileFullscreenProps) {
   const showPeek = activeSheet === null && hasSelection;
 
   return (
-    <div className="network-mobile-hud">
-      {/* Top floating bar: context/focus pill on left, single Exit button on right */}
-      <div className="network-mobile-top" inert={activeSheet !== null}>
-        {focusRootNode ? (
-          <div className="network-mobile-pill network-mobile-focus-pill frosted-hud">
-            <button
-              type="button"
-              className="network-mobile-pill-main"
-              onClick={(e) => toggleSheet("filters", e.currentTarget)}
-              aria-expanded={activeSheet === "filters"}
-              aria-label={`Focused on ${focusRootNode.displayName}, ${degreeShortLabel(focusDepth)}. Open focus filters`}
-            >
-              <Avatar {...avatarOf(focusRootNode)} size="sm" />
-              <span className="network-mobile-pill-label">{focusRootNode.displayName}</span>
-              <span className="network-mobile-pill-meta">{degreeShortLabel(focusDepth)}</span>
-            </button>
-            <button
-              type="button"
-              className="network-mobile-pill-clear"
-              aria-label="Exit focus"
-              onClick={onClearFocus}
-            >
-              <X size={14} aria-hidden />
-            </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            className="network-mobile-pill network-mobile-status-pill frosted-hud"
-            onClick={(e) => toggleSheet("filters", e.currentTarget)}
-            aria-expanded={activeSheet === "filters"}
-            aria-label={`Graph filters: ${scope === "trusted" && hasTrusted ? "Trusted" : "Everyone"}, ${formatCount(nodeCount)} accounts`}
-          >
-            {showEveryoneWarning && <span className="network-mobile-warn-dot" aria-hidden />}
-            <span className="network-mobile-pill-label">
-              {scope === "trusted" && hasTrusted ? "Trusted" : "Everyone"}
-            </span>
-            <span className="network-mobile-pill-meta">{formatCount(nodeCount)}</span>
-            <span className="network-mobile-kind-dots" aria-hidden>
-              {isLoadingParticipation ? (
-                <Loader size={12} className="network-spin" />
-              ) : (
-                activeKinds.map(({ kind, toneClass }) => (
-                  <span key={kind} className={`network-mobile-kind-dot ${toneClass}`} />
-                ))
-              )}
-            </span>
-          </button>
-        )}
+    <div ref={hudRef} tabIndex={-1} className="network-mobile-hud">
+      <GraphMobileTopBar
+        inert={activeSheet !== null}
+        filtersOpen={activeSheet === "filters"}
+        focusRootNode={focus.rootNode}
+        focusDepth={focus.depth}
+        scope={summary.scope}
+        hasTrusted={summary.hasTrusted}
+        nodeCount={summary.nodeCount}
+        showEveryoneWarning={summary.showEveryoneWarning}
+        isLoadingParticipation={summary.isLoadingParticipation}
+        activeKinds={summary.activeKinds}
+        onOpenFilters={(trigger) => toggleSheet("filters", trigger)}
+        onClearFocus={focus.onClear}
+        onExitFullscreen={onExitFullscreen}
+      />
 
-        <button
-          type="button"
-          className="network-mobile-exit frosted-hud"
-          aria-label="Exit full screen"
-          onClick={onExitFullscreen}
-        >
-          <Minimize size={17} aria-hidden />
-        </button>
-      </div>
-
-      {showParticipationError && activeSheet === null && (
-        <div className="network-mobile-alert frosted-hud" role="status">
+      {summary.showParticipationError && activeSheet === null && (
+        <div className="network-mobile-alert frosted-hud frosted-hud--panel" role="status">
           <Text as="span" size="body-sm" tone="ink">
             Couldn&apos;t load participation
           </Text>
-          <Button type="button" variant="secondary" size="sm" onClick={onRetryParticipation}>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={summary.onRetryParticipation}
+          >
             Retry
           </Button>
         </div>
       )}
 
-      {showPeek && (
+      {hasSelection && (
         <GraphMobilePeekCard
-          nodePeek={selectedNodePeek}
-          edgePeek={selectedEdgePeek}
-          onClearSelection={onClearSelection}
-          onClearFocus={onClearFocus}
-          onFocusAccount={onFocusAccount}
+          nodePeek={selection.nodePeek}
+          edgePeek={selection.edgePeek}
+          hidden={!showPeek}
+          detailsButtonRef={peekDetailsBtnRef}
+          onClearSelection={selection.onClear}
+          onClearFocus={focus.onClear}
+          onFocusAccount={selection.onFocusAccount}
           onOpenDetails={(trigger) => toggleSheet("details", trigger)}
         />
       )}
@@ -329,13 +318,13 @@ export function GraphMobileFullscreen(props: GraphMobileFullscreenProps) {
           {activeSheet === "search" && (
             <GraphMobileSearchSheet
               inputRef={searchInputRef}
-              search={search}
-              onSearchChange={onSearchChange}
-              searchMatches={searchMatches}
-              quickJumpAccounts={quickJumpAccounts}
+              search={searchState.value}
+              onSearchChange={searchState.onChange}
+              searchMatches={searchState.matches}
+              quickJumpAccounts={searchState.quickJump}
               onPickAccount={(did, outsideTrusted) => {
-                onPickSearchAccount(did, outsideTrusted);
-                closeSheet(false);
+                searchState.onPickAccount(did, outsideTrusted);
+                dismissSheetToCanvas();
               }}
               onClose={() => closeSheet(true)}
             />
@@ -346,34 +335,37 @@ export function GraphMobileFullscreen(props: GraphMobileFullscreenProps) {
               "Filters",
               "Graph filters",
               <GraphMobileFiltersBody
-                scope={scope}
-                onScopeChange={onScopeChange}
-                hasTrusted={hasTrusted}
-                selectedTrustedCount={selectedTrustedCount}
-                totalTrustedCount={totalTrustedCount}
-                focusRootNode={focusRootNode}
-                onClearFocus={onClearFocus}
-                focusControlsGroup={focusControlsGroup}
-                connectionChipsBar={connectionChipsBar}
-                trustedEvaluatorsBody={trustedEvaluatorsBody}
+                scope={summary.scope}
+                onScopeChange={summary.onScopeChange}
+                hasTrusted={summary.hasTrusted}
+                selectedTrustedCount={summary.selectedTrustedCount}
+                totalTrustedCount={summary.totalTrustedCount}
+                focusRootNode={focus.rootNode}
+                onClearFocus={focus.onClear}
+                focusControlsGroup={panels.focusControls}
+                connectionChipsBar={panels.connectionChips}
+                trustedEvaluatorsBody={panels.trustedEvaluators}
               />,
               {
-                meta: `${formatCount(nodeCount)} accounts · ${formatCount(edgeCount)} connections`,
+                meta: `${formatCount(summary.nodeCount)} accounts · ${formatCount(summary.edgeCount)} connections`,
                 footer: <GraphMobileLegendFooter onDone={() => closeSheet(true)} />,
               },
             )}
 
           {activeSheet === "accounts" &&
-            renderBottomSheet("Accounts", "Graph accounts", leaderboardBody, {
-              scrollClass: "network-mobile-sheet-scroll--flush",
-            })}
+            renderBottomSheet(
+              "Accounts",
+              "Graph accounts",
+              panels.renderLeaderboard(dismissSheetToCanvas),
+              { compact: true },
+            )}
 
           {activeSheet === "details" &&
             renderBottomSheet(
-              selectedNodePeek ? "Account" : "Connection",
+              selection.nodePeek ? "Account" : "Connection",
               "Selection details",
-              inspectorBody,
-              { scrollClass: "network-mobile-sheet-scroll--inspector" },
+              panels.renderInspector(dismissSheetToCanvas),
+              { compact: true },
             )}
         </>
       )}
@@ -383,6 +375,9 @@ export function GraphMobileFullscreen(props: GraphMobileFullscreenProps) {
           {dockItems.map(({ id, label, icon }) => (
             <button
               key={id}
+              ref={(el) => {
+                dockBtnRefs.current[id] = el;
+              }}
               type="button"
               className="network-mobile-dock-btn"
               aria-pressed={activeSheet === id}

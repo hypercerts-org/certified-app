@@ -5,7 +5,7 @@
 // endorsement arrows, 1-hop neighborhood focus highlighting, node & edge
 // hit-testing, camera focus animation, and fullscreen mode.
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { type RefObject, useCallback, useEffect, useMemo, useRef } from "react";
 import { Maximize, Minimize, Minus, Plus, Scan } from "@/components/icons";
 import {
   type FilteredGraph,
@@ -133,6 +133,7 @@ export function GraphCanvas({
   focusNonce,
   fullscreen,
   hideFullscreenButton = false,
+  fullscreenButtonRef,
   onToggleFullscreen,
   onSelectNode,
   onFocusNode,
@@ -149,6 +150,7 @@ export function GraphCanvas({
   focusNonce: number;
   fullscreen: boolean;
   hideFullscreenButton?: boolean;
+  fullscreenButtonRef?: RefObject<HTMLButtonElement | null>;
   onToggleFullscreen: () => void;
   onSelectNode: (did: string | null) => void;
   onFocusNode?: (did: string) => void;
@@ -312,16 +314,18 @@ export function GraphCanvas({
     redrawRef.current();
   }, [selectedDid, selectedEdgeUri]);
 
-  // Re-fit graph smoothly when entering or exiting fullscreen.
-  const prevFullscreenRef = useRef(fullscreen);
+  // Re-fit graph smoothly when entering/exiting fullscreen or switching HUD layout modes.
+  const prevLayoutRef = useRef({ fullscreen, hideFullscreenButton });
   useEffect(() => {
-    if (prevFullscreenRef.current === fullscreen) return;
-    prevFullscreenRef.current = fullscreen;
+    const prev = prevLayoutRef.current;
+    if (prev.fullscreen === fullscreen && prev.hideFullscreenButton === hideFullscreenButton)
+      return;
+    prevLayoutRef.current = { fullscreen, hideFullscreenButton };
     const raf = requestAnimationFrame(() => {
       fitToView(false);
     });
     return () => cancelAnimationFrame(raf);
-  }, [fullscreen, fitToView]);
+  }, [fullscreen, hideFullscreenButton, fitToView]);
 
   // Main render & physics animation loop.
   useEffect(() => {
@@ -1168,6 +1172,7 @@ export function GraphCanvas({
         {!hideFullscreenButton && (
           <div className="projects-map-control-group">
             <button
+              ref={fullscreenButtonRef}
               type="button"
               className="projects-map-control-btn"
               aria-label={fullscreen ? "Exit full screen" : "Full screen"}

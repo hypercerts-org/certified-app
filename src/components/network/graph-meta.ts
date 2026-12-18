@@ -108,7 +108,9 @@ export function buildEdgePeek(
   };
 }
 
-const PHONE_MEDIA_QUERY = "(max-width: 47.999rem)";
+// Covers portrait phones (< 48rem) and short landscape touch phones (e.g. 852×393)
+// so rotating a phone in fullscreen keeps the mobile HUD instead of crushing desktop split view.
+const PHONE_MEDIA_QUERY = "(max-width: 47.999rem), (max-height: 31.25rem) and (pointer: coarse)";
 
 function subscribePhoneMedia(onChange: () => void): () => void {
   const mql = window.matchMedia(PHONE_MEDIA_QUERY);

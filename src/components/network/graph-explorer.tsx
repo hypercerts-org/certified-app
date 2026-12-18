@@ -6,13 +6,11 @@
 
 import {
   Avatar,
-  Badge,
   Banner,
   Button,
   Card,
   Checkbox,
   Eyebrow,
-  Heading,
   Input,
   Popover,
   PopoverContent,
@@ -20,34 +18,24 @@ import {
   Text,
 } from "@hypercerts-org/ui-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { avatarOf } from "@/components/actor";
 import { Empty } from "@/components/empty";
-import {
-  ArrowRight,
-  ArrowUpRight,
-  ChevronDown,
-  Evaluation,
-  Focus,
-  Graph,
-  Loader,
-  Minimize,
-  Search,
-  X,
-} from "@/components/icons";
+import { ChevronDown, Graph, Loader, Minimize, Search, X } from "@/components/icons";
 import { GraphCanvas } from "@/components/network/graph-canvas";
+import { GraphSelectionInspector } from "@/components/network/graph-inspector";
 import {
-  badgeHrefFromUri,
   buildEdgePeek,
   buildNodePeek,
   DEFAULT_KINDS,
   DEGREE_OPTIONS,
+  degreeShortLabel,
   DIRECTION_OPTIONS,
-  hopLabel,
   KIND_META,
   useIsPhoneViewport,
 } from "@/components/network/graph-meta";
 import { GraphMobileFullscreen } from "@/components/network/graph-mobile-fullscreen";
+import { EveryoneWarningBanner, SearchOptionContent } from "@/components/network/graph-mobile-peek";
 import { NetworkLoadingStage } from "@/components/network/network-loading-stage";
 import { formatCount } from "@/lib/format";
 import {
@@ -64,7 +52,8 @@ import {
   pairKey,
 } from "@/lib/network/graph-model";
 import { networkGraphKindQuery } from "@/lib/query-keys";
-import { actorHref } from "@/lib/routes";
+
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 function shortDid(did: string): string {
   return did.length > 22 ? `${did.slice(0, 12)}…${did.slice(-6)}` : did;
@@ -118,6 +107,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   const explorerRef = useRef<HTMLDivElement>(null);
   const searchWrapRef = useRef<HTMLDivElement>(null);
   const trustedTriggerRef = useRef<HTMLButtonElement>(null);
+  const fullscreenButtonRef = useRef<HTMLButtonElement>(null);
 
   // Participation is the largest slice: loaded when it's shown, and fetched
   // ahead when the pointer or focus reaches its toggle, so showing it is
@@ -180,6 +170,35 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
 
+  // Reset transient fullscreen & overlay states when Next.js <Activity> hides /graph on navigation.
+  useIsomorphicLayoutEffect(() => {
+    return () => {
+      setFullscreen(false);
+      setTrustedMenuOpen(false);
+      setSearchOpen(false);
+    };
+  }, []);
+
+  // Lock background scroll and keep site chrome inert whenever fixed-overlay fullscreen is active.
+  useEffect(() => {
+    if (!fullscreen || document.fullscreenElement === explorerRef.current) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const landmarks = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        ".site-header, .app-sidebar, .sidebar-toggle-rail, .site-footer, .bottom-nav-wrap",
+      ),
+    );
+    const prevInert = landmarks.map((el) => el.inert);
+    for (const el of landmarks) el.inert = true;
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      landmarks.forEach((el, i) => {
+        el.inert = prevInert[i] ?? false;
+      });
+    };
+  }, [fullscreen]);
+
   useEffect(() => {
     if (!fullscreen || isMobileFullscreen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -205,16 +224,22 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   const toggleFullscreen = useCallback(() => {
     const target = explorerRef.current;
     if (!target) return;
+    setTrustedMenuOpen(false);
+    setSearchOpen(false);
     if (document.fullscreenElement === target) {
       void document.exitFullscreen().catch(() => setFullscreen(false));
       return;
     }
     if (fullscreen) {
+      const restoreToCanvas = isMobileFullscreen;
       setFullscreen(false);
+      if (restoreToCanvas) {
+        requestAnimationFrame(() => fullscreenButtonRef.current?.focus());
+      }
       return;
     }
-    // On phones, use the fixed 100dvh overlay instead of requestFullscreen() so
-    // iOS Safari and Android Chrome behave identically and software keyboards work.
+    // On phones (including short touch landscape), use the fixed 100dvh overlay instead of
+    // requestFullscreen() so iOS Safari and Android Chrome behave identically and keyboards work.
     if (isPhone) {
       setFullscreen(true);
       return;
@@ -227,7 +252,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     } else {
       setFullscreen(true);
     }
-  }, [fullscreen, isPhone]);
+  }, [fullscreen, isMobileFullscreen, isPhone]);
 
   // Hydrate deep-linked URL state once on mount (?focus=, ?depth=, ?dir=, ?select=, ?scope=, ?trusted=, ?kinds=).
   useEffect(() => {
@@ -620,60 +645,62 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                 aria-hidden
               />
             )}
-            <span>
-              {meta.label}
-              {loaded ? ` (${formatCount(kindCounts[kind])})` : ""}
-            </span>
+            <span className="network-kind-label">{meta.label}</span>
+            {loaded && (
+              <span className="network-kind-count">({formatCount(kindCounts[kind])})</span>
+            )}
           </button>
         );
       })}
     </div>
   );
 
-  const focusControlsGroup = neighborhood ? (
-    <div className="network-focus-controls">
-      {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
-      <div className="work-filter-switch" role="group" aria-label="Connection direction">
-        {DIRECTION_OPTIONS.map((opt) => (
-          <button
-            key={opt.value}
-            type="button"
-            className="work-filter-option"
-            aria-pressed={focusDirection === opt.value}
-            title={opt.title}
-            onClick={() => setFocusDirection(opt.value)}
-          >
-            {opt.label}
-          </button>
-        ))}
-      </div>
-
-      {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
-      <div
-        className="work-filter-switch network-focus-degrees"
-        role="group"
-        aria-label="Degrees of connection"
-      >
-        {DEGREE_OPTIONS.map((opt) => {
-          const count = neighborhood.countsByDegree[opt.value];
-          const disabled = opt.value > 1 && count === 0;
-          return (
+  const renderFocusControls = (compact: boolean) =>
+    neighborhood ? (
+      <div className="network-focus-controls">
+        {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
+        <div className="work-filter-switch" role="group" aria-label="Connection direction">
+          {DIRECTION_OPTIONS.map((opt) => (
             <button
               key={opt.value}
               type="button"
-              className="work-filter-option network-degree-option"
-              aria-pressed={focusDepth === opt.value}
-              disabled={disabled}
-              onClick={() => setFocusDepth(opt.value)}
+              className="work-filter-option"
+              aria-pressed={focusDirection === opt.value}
+              title={opt.title}
+              onClick={() => setFocusDirection(opt.value)}
             >
-              <span>{opt.label}</span>
-              <span className="network-degree-count">{formatCount(count)}</span>
+              {opt.label}
             </button>
-          );
-        })}
+          ))}
+        </div>
+
+        {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
+        <div
+          className="work-filter-switch network-focus-degrees"
+          role="group"
+          aria-label="Degrees of connection"
+        >
+          {DEGREE_OPTIONS.map((opt) => {
+            const count = neighborhood.countsByDegree[opt.value];
+            const disabled = opt.value > 1 && count === 0;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                className="work-filter-option network-degree-option"
+                aria-pressed={focusDepth === opt.value}
+                aria-label={`${opt.label}, ${formatCount(count)} accounts`}
+                disabled={disabled}
+                onClick={() => setFocusDepth(opt.value)}
+              >
+                <span>{compact ? degreeShortLabel(opt.value) : opt.label}</span>
+                <span className="network-degree-count">{formatCount(count)}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
-    </div>
-  ) : null;
+    ) : null;
 
   const selectedNodePeek = selectedDetails
     ? buildNodePeek(
@@ -693,328 +720,94 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
       )
     : null;
 
-  const leaderboardCard = (
-    <Card variant="panel" className="network-inspector-card network-leaderboard-card">
-      <div className="network-leaderboard-head">
-        <h2 className="network-heading-eyebrow">
-          <Eyebrow as="span">Accounts</Eyebrow>
-        </h2>
-        {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
-        <div className="work-filter-switch" role="group" aria-label="Leaderboard view">
-          <button
-            type="button"
-            className="work-filter-option"
-            aria-pressed={leaderboardTab === "received"}
-            onClick={() => setLeaderboardTab("received")}
-          >
-            Most received
-          </button>
-          <button
-            type="button"
-            className="work-filter-option"
-            aria-pressed={leaderboardTab === "given"}
-            onClick={() => setLeaderboardTab("given")}
-          >
-            Top issuers
-          </button>
-        </div>
-      </div>
-
-      <div className="network-inspector-scroll">
-        {leaderboardTab === "received" ? (
-          filtered.mostRecognized.length === 0 ? (
-            <Text size="body-sm" tone="muted">
-              No accounts in current view.
-            </Text>
-          ) : (
-            <ol className="network-leaderboard-list">
-              {filtered.mostRecognized.map(({ node, count }) => (
-                <li key={node.did}>
-                  <button
-                    type="button"
-                    className="network-leaderboard-row"
-                    onClick={() => focusNode(node.did)}
-                  >
-                    <Avatar {...avatarOf(node)} size="sm" />
-                    <span className="network-leaderboard-name">{node.displayName}</span>
-                    <span className="network-leaderboard-count">{count}</span>
-                  </button>
-                </li>
-              ))}
-            </ol>
-          )
-        ) : filtered.topIssuers.length === 0 ? (
-          <Text size="body-sm" tone="muted">
-            No issuers in current view.
-          </Text>
-        ) : (
-          <ol className="network-leaderboard-list">
-            {filtered.topIssuers.map(({ node, count }) => (
-              <li key={node.did}>
-                <button
-                  type="button"
-                  className="network-leaderboard-row"
-                  onClick={() => focusNode(node.did)}
-                >
-                  <Avatar {...avatarOf(node)} size="sm" />
-                  <span className="network-leaderboard-name">{node.displayName}</span>
-                  <span className="network-leaderboard-count">{count}</span>
-                </button>
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
-
-      <Text size="body-sm" tone="muted" className="network-side-hint">
-        Select an account or line to inspect details. Double-click an account to focus.
-      </Text>
-    </Card>
-  );
-
-  const selectionInspectorCard = selectedDetails ? (
-    <Card variant="panel" className="network-inspector-card">
-      <div className="network-inspector-head">
-        <div className="network-inspector-identity">
-          <Avatar {...avatarOf(selectedDetails.node)} size="md" />
-          <div className="network-inspector-title-wrap">
-            <Heading level={2} size="heading" className="network-inspector-name">
-              {selectedDetails.node.displayName}
-            </Heading>
-            {selectedDetails.node.handle && (
-              <Text size="body-sm" tone="muted">
-                @{selectedDetails.node.handle}
-              </Text>
-            )}
-            <div className="network-inspector-badges">
-              {neighborhood?.hopByDid.has(selectedDetails.node.did) && (
-                <Badge variant="neutral">
-                  {hopLabel(neighborhood.hopByDid.get(selectedDetails.node.did) ?? 0)}
-                </Badge>
-              )}
-              {selectedDetails.metric?.trusted && (
-                <Badge variant="success" icon={<Evaluation size={12} aria-hidden />}>
-                  Trusted evaluator
-                </Badge>
-              )}
-            </div>
-          </div>
-        </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          tooltip=""
-          className="network-icon-close"
-          aria-label="Close inspector"
-          onClick={() => setSelectedDid(null)}
-        >
-          <X size={15} aria-hidden />
-        </Button>
-      </div>
-
-      <dl className="network-inspector-metrics">
-        <div>
-          <dt>Given</dt>
-          <dd>
-            {selectedDetails.metric?.outDegree ?? 0}
-            {selectedDetails.fullMetric &&
-              selectedDetails.fullMetric.outDegree > (selectedDetails.metric?.outDegree ?? 0) && (
-                <span className="network-metric-total">
-                  /{selectedDetails.fullMetric.outDegree}
-                </span>
-              )}
-          </dd>
-        </div>
-        <div>
-          <dt>Received</dt>
-          <dd>
-            {selectedDetails.metric?.inDegree ?? 0}
-            {selectedDetails.fullMetric &&
-              selectedDetails.fullMetric.inDegree > (selectedDetails.metric?.inDegree ?? 0) && (
-                <span className="network-metric-total">/{selectedDetails.fullMetric.inDegree}</span>
-              )}
-          </dd>
-        </div>
-        <div>
-          <dt>Mutual</dt>
-          <dd>{selectedDetails.metric?.mutualCount ?? 0}</dd>
-        </div>
-      </dl>
-
-      <div className="network-inspector-actions">
-        {focusRootDid !== selectedDetails.node.did && (
-          <Button
-            type="button"
-            variant="primary"
-            size="sm"
-            onClick={() => focusAccount(selectedDetails.node.did)}
-          >
-            <Focus size={14} aria-hidden />
-            {focusRootDid ? "Center graph here" : "Focus connections"}
-          </Button>
-        )}
-        <Button variant="secondary" size="sm" href={actorHref(selectedDetails.node)}>
-          View profile
-          <ArrowUpRight size={14} aria-hidden />
-        </Button>
-      </div>
-
-      <div className="network-inspector-scroll">
-        {selectedDetails.outgoing.length > 0 && (
-          <div className="network-neighbor-group">
-            <h3 className="network-heading-eyebrow">
-              <Eyebrow as="span">Given ({selectedDetails.outgoing.length})</Eyebrow>
-            </h3>
-            <ul className="network-neighbor-list">
-              {selectedDetails.outgoing.map((edge) => {
-                const peer = nodeByDid.get(edge.subjectDid);
-                if (!peer) return null;
-                return (
-                  <li key={edge.uri}>
-                    <button
-                      type="button"
-                      className="network-neighbor-row"
-                      onClick={() => focusNode(peer.did)}
-                    >
-                      <Avatar {...avatarOf(peer)} size="sm" />
-                      <span className="network-neighbor-copy">
-                        <span className="network-neighbor-name">{peer.displayName}</span>
-                        <span className="network-neighbor-meta">
-                          {edge.badgeTitle ?? KIND_META[edge.kind].singular}
-                          {selectedDetails.mutualDids.has(peer.did) ? " · Mutual" : ""}
-                        </span>
-                      </span>
-                      <ArrowRight size={13} aria-hidden />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
-
-        {selectedDetails.incoming.length > 0 && (
-          <div className="network-neighbor-group">
-            <h3 className="network-heading-eyebrow">
-              <Eyebrow as="span">Received ({selectedDetails.incoming.length})</Eyebrow>
-            </h3>
-            <ul className="network-neighbor-list">
-              {selectedDetails.incoming.map((edge) => {
-                const peer = nodeByDid.get(edge.issuerDid);
-                if (!peer) return null;
-                return (
-                  <li key={edge.uri}>
-                    <button
-                      type="button"
-                      className="network-neighbor-row"
-                      onClick={() => focusNode(peer.did)}
-                    >
-                      <Avatar {...avatarOf(peer)} size="sm" />
-                      <span className="network-neighbor-copy">
-                        <span className="network-neighbor-name">{peer.displayName}</span>
-                        <span className="network-neighbor-meta">
-                          {edge.badgeTitle ?? KIND_META[edge.kind].singular}
-                          {edge.date ? ` · ${edge.date}` : ""}
-                        </span>
-                      </span>
-                      <ArrowRight size={13} aria-hidden />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
-
-        {selectedDetails.outgoing.length === 0 && selectedDetails.incoming.length === 0 && (
-          <Text size="body-sm" tone="muted">
-            No {focusDirection === "both" ? "" : `${focusDirection} `}connections in this view.
-          </Text>
-        )}
-      </div>
-    </Card>
-  ) : activeEdge ? (
-    <Card variant="panel" className="network-inspector-card">
-      <div className="network-inspector-head">
-        <div>
-          <Eyebrow as="p">{KIND_META[activeEdge.kind].label}</Eyebrow>
-          <Heading level={2} size="heading">
-            {activeEdge.badgeTitle ?? KIND_META[activeEdge.kind].singular}
-          </Heading>
-        </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          tooltip=""
-          className="network-icon-close"
-          aria-label="Close connection details"
-          onClick={() => setSelectedEdge(null)}
-        >
-          <X size={15} aria-hidden />
-        </Button>
-      </div>
-      <div className="network-edge-parties">
-        {(() => {
-          const issuer = nodeByDid.get(activeEdge.issuerDid);
-          const subject = nodeByDid.get(activeEdge.subjectDid);
-          return (
-            <>
-              {issuer && (
-                <button
-                  type="button"
-                  className="network-neighbor-row"
-                  onClick={() => focusNode(issuer.did)}
-                >
-                  <Avatar {...avatarOf(issuer)} size="sm" />
-                  <span className="network-neighbor-copy">
-                    <span className="network-neighbor-meta">From</span>
-                    <span className="network-neighbor-name">{issuer.displayName}</span>
-                  </span>
-                </button>
-              )}
-              {subject && (
-                <button
-                  type="button"
-                  className="network-neighbor-row"
-                  onClick={() => focusNode(subject.did)}
-                >
-                  <Avatar {...avatarOf(subject)} size="sm" />
-                  <span className="network-neighbor-copy">
-                    <span className="network-neighbor-meta">To</span>
-                    <span className="network-neighbor-name">{subject.displayName}</span>
-                  </span>
-                </button>
-              )}
-            </>
-          );
-        })()}
-      </div>
-      {activeEdge.note && (
-        <Text size="body-sm" className="network-edge-note">
-          &ldquo;{activeEdge.note}&rdquo;
-        </Text>
-      )}
-      {activeEdge.date && (
+  const renderLeaderboardBody = (inSheet: boolean, onPickedAccount?: () => void) => {
+    const entries = leaderboardTab === "received" ? filtered.mostRecognized : filtered.topIssuers;
+    const list =
+      entries.length === 0 ? (
         <Text size="body-sm" tone="muted">
-          Issued {activeEdge.date}
+          {leaderboardTab === "received"
+            ? "No accounts in current view."
+            : "No issuers in current view."}
         </Text>
-      )}
-      {(() => {
-        const href = activeEdge.badgeUri ? badgeHrefFromUri(activeEdge.badgeUri) : null;
-        if (!href) return null;
-        return (
-          <div className="network-inspector-actions">
-            <Button variant="secondary" size="sm" href={href}>
-              Open badge
-              <ArrowUpRight size={14} aria-hidden />
-            </Button>
+      ) : (
+        <ol className="network-leaderboard-list">
+          {entries.map(({ node, count }) => (
+            <li key={node.did}>
+              <button
+                type="button"
+                className="network-leaderboard-row"
+                onClick={() => {
+                  focusNode(node.did);
+                  onPickedAccount?.();
+                }}
+              >
+                <Avatar {...avatarOf(node)} size="sm" />
+                <span className="network-leaderboard-name">{node.displayName}</span>
+                <span className="network-leaderboard-count">{count}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      );
+
+    const content = (
+      <>
+        <div className="network-leaderboard-head">
+          {!inSheet && (
+            <h2 className="network-heading-eyebrow">
+              <Eyebrow as="span">Accounts</Eyebrow>
+            </h2>
+          )}
+          {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
+          <div className="work-filter-switch" role="group" aria-label="Leaderboard view">
+            <button
+              type="button"
+              className="work-filter-option"
+              aria-pressed={leaderboardTab === "received"}
+              onClick={() => setLeaderboardTab("received")}
+            >
+              Most received
+            </button>
+            <button
+              type="button"
+              className="work-filter-option"
+              aria-pressed={leaderboardTab === "given"}
+              onClick={() => setLeaderboardTab("given")}
+            >
+              Top issuers
+            </button>
           </div>
-        );
-      })()}
-    </Card>
-  ) : null;
+        </div>
+        {inSheet ? list : <div className="network-inspector-scroll">{list}</div>}
+        {!inSheet && (
+          <Text size="body-sm" tone="muted" className="network-side-hint">
+            Select an account or line to inspect details. Double-click an account to focus.
+          </Text>
+        )}
+      </>
+    );
+
+    return inSheet ? <div className="network-sheet-inspector">{content}</div> : content;
+  };
+
+  const renderInspector = (inSheet: boolean, onFocusedAccount?: () => void) => (
+    <GraphSelectionInspector
+      selectedDetails={selectedDetails}
+      activeEdge={activeEdge}
+      focusRootDid={focusRootDid}
+      focusDirection={focusDirection}
+      hopByDid={neighborhood?.hopByDid ?? null}
+      nodeByDid={nodeByDid}
+      inSheet={inSheet}
+      onCloseNode={() => setSelectedDid(null)}
+      onCloseEdge={() => setSelectedEdge(null)}
+      onFocusAccount={(did) => {
+        focusAccount(did);
+        onFocusedAccount?.();
+      }}
+      onFocusNode={focusNode}
+    />
+  );
 
   return (
     <div
@@ -1127,15 +920,11 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                           setSearchActiveIdx(-1);
                         }}
                       >
-                        <Avatar {...avatarOf(node)} size="sm" />
-                        <span className="network-search-option-copy">
-                          <span className="network-search-option-name">{node.displayName}</span>
-                          <span className="network-search-option-handle">
-                            {node.handle ? `@${node.handle}` : node.did}
-                            {outsideTrusted ? " · Outside trusted" : ""}
-                          </span>
-                        </span>
-                        <span className="network-search-option-count">{connections}</span>
+                        <SearchOptionContent
+                          node={node}
+                          connections={connections}
+                          outsideTrusted={outsideTrusted}
+                        />
                       </button>
                     ))
                   )}
@@ -1218,14 +1007,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
       )}
 
       {!isMobileFullscreen && showEveryoneWarning && (
-        <Banner tone="warning" className="network-slim-banner">
-          <span className="network-banner-inline">
-            <span>Showing all public records, including unverified accounts and test data.</span>
-            <Button type="button" variant="secondary" size="sm" onClick={() => setScope("trusted")}>
-              Trusted only
-            </Button>
-          </span>
-        </Banner>
+        <EveryoneWarningBanner onSelectTrusted={() => setScope("trusted")} />
       )}
 
       {!isMobileFullscreen && showParticipationError && (
@@ -1277,7 +1059,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
             </span>
           </button>
 
-          {focusControlsGroup}
+          {renderFocusControls(false)}
 
           <Button type="button" variant="secondary" size="sm" onClick={clearFocus}>
             <X size={14} aria-hidden />
@@ -1329,6 +1111,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
               focusNonce={focusNonce}
               fullscreen={fullscreen}
               hideFullscreenButton={isMobileFullscreen}
+              fullscreenButtonRef={fullscreenButtonRef}
               onToggleFullscreen={toggleFullscreen}
               onSelectNode={setSelectedDid}
               onFocusNode={focusAccount}
@@ -1339,52 +1122,69 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
 
         {!isMobileFullscreen && (
           <aside className="network-side-panel" aria-label="Graph details">
-            {selectionInspectorCard ?? leaderboardCard}
+            {selectedDetails || activeEdge ? (
+              <Card variant="panel" className="network-inspector-card">
+                {renderInspector(false)}
+              </Card>
+            ) : (
+              <Card variant="panel" className="network-inspector-card network-leaderboard-card">
+                {renderLeaderboardBody(false)}
+              </Card>
+            )}
           </aside>
         )}
       </div>
 
       {isMobileFullscreen && (
         <GraphMobileFullscreen
-          nodeCount={filtered.nodes.length}
-          edgeCount={filtered.edges.length}
-          scope={scope}
-          onScopeChange={setScope}
-          hasTrusted={hasTrusted}
-          selectedTrustedCount={selectedTrustedDids.size}
-          totalTrustedCount={data.trustedDids.length}
-          hasNonDefaultFilters={hasNonDefaultFilters}
-          activeKinds={GRAPH_BADGE_KINDS.filter((k) => kinds.has(k)).map((kind) => ({
-            kind,
-            toneClass: KIND_META[kind].toneClass,
-          }))}
-          showEveryoneWarning={showEveryoneWarning}
-          isLoadingParticipation={isLoadingParticipation}
-          showParticipationError={showParticipationError}
-          onRetryParticipation={() => void participationQuery.refetch()}
-          focusRootNode={neighborhood ? focusRootNode : null}
-          focusDepth={focusDepth}
-          focusNonce={focusNonce}
-          onClearFocus={clearFocus}
-          search={search}
-          onSearchChange={setSearch}
-          searchMatches={searchMatches}
-          quickJumpAccounts={filtered.mostRecognized.slice(0, 5)}
-          onPickSearchAccount={(did, outsideTrusted) =>
-            focusAccount(did, { expandScope: outsideTrusted })
-          }
-          selectedNodePeek={selectedNodePeek}
-          selectedEdgePeek={selectedEdgePeek}
-          onClearSelection={() => {
-            setSelectedDid(null);
-            setSelectedEdge(null);
+          explorerRef={explorerRef}
+          summary={{
+            nodeCount: filtered.nodes.length,
+            edgeCount: filtered.edges.length,
+            scope,
+            onScopeChange: setScope,
+            hasTrusted,
+            selectedTrustedCount: selectedTrustedDids.size,
+            totalTrustedCount: data.trustedDids.length,
+            hasNonDefaultFilters,
+            activeKinds: GRAPH_BADGE_KINDS.filter((k) => kinds.has(k)).map((kind) => ({
+              kind,
+              toneClass: KIND_META[kind].toneClass,
+            })),
+            showEveryoneWarning,
+            isLoadingParticipation,
+            showParticipationError,
+            onRetryParticipation: () => void participationQuery.refetch(),
           }}
-          onFocusAccount={focusAccount}
-          trustedEvaluatorsBody={trustedEvaluatorsBody}
-          connectionChipsBar={connectionChipsBar}
-          focusControlsGroup={focusControlsGroup}
-          leaderboardBody={leaderboardCard}
-          inspectorBody={selectionInspectorCard}
+          focus={{
+            rootNode: neighborhood ? focusRootNode : null,
+            depth: focusDepth,
+            onClear: clearFocus,
+          }}
+          searchState={{
+            value: search,
+            onChange: setSearch,
+            matches: searchMatches,
+            quickJump: filtered.mostRecognized.slice(0, 5),
+            onPickAccount: (did, outsideTrusted) =>
+              focusAccount(did, { expandScope: outsideTrusted }),
+          }}
+          selection={{
+            nodePeek: selectedNodePeek,
+            edgePeek: selectedEdgePeek,
+            onClear: () => {
+              setSelectedDid(null);
+              setSelectedEdge(null);
+            },
+            onFocusAccount: focusAccount,
+          }}
+          panels={{
+            trustedEvaluators: trustedEvaluatorsBody,
+            connectionChips: connectionChipsBar,
+            focusControls: renderFocusControls(true),
+            renderLeaderboard: (onPicked) => renderLeaderboardBody(true, onPicked),
+            renderInspector: (onFocused) => renderInspector(true, onFocused),
+          }}
           onExitFullscreen={toggleFullscreen}
         />
       )}

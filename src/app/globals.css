@@ -593,6 +593,10 @@ button.menu-row:disabled:not([aria-current]) {
   box-shadow: var(--shadow-dock);
 }
 
+.frosted-hud--panel {
+  background: var(--surface-dock-menu);
+}
+
 .bottom-nav {
   display: flex;
   align-items: center;
@@ -648,7 +652,8 @@ button.menu-row:disabled:not([aria-current]) {
 
 @media (forced-colors: active) {
   .bottom-nav,
-  .dock-popover {
+  .dock-popover,
+  .frosted-hud {
     border-color: CanvasText;
   }
 
@@ -6100,8 +6105,11 @@ a.badge-title:hover {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: var(--divider);
   border-radius: var(--hc-radius-control);
+}
+
+.projects-map-control-group:not(.frosted-hud) {
+  border: var(--divider);
   background: var(--hc-surface-panel);
   box-shadow: var(--hc-shadow-sm);
 }

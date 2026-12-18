@@ -444,7 +444,9 @@
 }
 
 .network-inspector-scroll .network-neighbor-list,
-.network-inspector-scroll .network-leaderboard-list {
+.network-inspector-scroll .network-leaderboard-list,
+.network-sheet-inspector .network-neighbor-list,
+.network-sheet-inspector .network-leaderboard-list {
   max-block-size: none;
   overflow-y: visible;
 }
@@ -1099,7 +1101,7 @@
   }
 }
 
-/* Mobile fullscreen graph HUD (< 48rem): edge-to-edge canvas + frosted pills & sheets */
+/* Mobile fullscreen graph HUD (< 48rem & short touch landscape): edge-to-edge canvas + frosted pills & sheets */
 .network-explorer[data-mobile-fullscreen="true"] {
   --network-peek-clearance: calc(var(--space-16) * 3 + var(--space-2));
   --network-sheet-max-h: calc(
@@ -1121,6 +1123,7 @@
 }
 
 .network-explorer[data-mobile-fullscreen="true"] .network-split {
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
 }
 
@@ -1130,8 +1133,14 @@
   background: var(--hc-surface-panel);
 }
 
+.network-explorer[data-mobile-fullscreen="true"] .network-canvas-key {
+  display: none;
+}
+
 .network-explorer[data-mobile-fullscreen="true"] .network-empty-stage {
   block-size: 100%;
+  min-block-size: 0;
+  overflow-y: auto;
   padding: calc(var(--space-16) + env(safe-area-inset-top, 0px)) var(--space-5)
     calc(var(--space-16) + var(--space-6) + env(safe-area-inset-bottom, 0px));
 }
@@ -1143,14 +1152,12 @@
   inset-inline-end: var(--space-3);
   z-index: 20;
   transition:
-    transform var(--motion-base) var(--hc-motion-ease),
+    inset-block-end var(--motion-base) var(--hc-motion-ease),
     opacity var(--motion-fast) var(--hc-motion-ease);
 }
 
-.network-explorer[data-mobile-fullscreen="true"]:has(.network-mobile-peek)
-  .network-graph-stage
-  .projects-map-controls {
-  inset-block-end: calc(var(--network-peek-clearance) + env(safe-area-inset-bottom, 0px));
+.network-explorer[data-mobile-fullscreen="true"] .projects-map-control-group {
+  border-radius: var(--hc-radius-card);
 }
 
 .network-explorer[data-mobile-fullscreen="true"]:has(.network-mobile-sheet)
@@ -1161,23 +1168,24 @@
   pointer-events: none;
 }
 
-/* Frosted HUD surfaces inherit `.frosted-hud` from globals.css; panels use the denser sheet tint. */
-.network-mobile-alert,
-.network-mobile-peek,
-.network-mobile-sheet {
-  background: var(--surface-dock-menu);
+.network-explorer[data-mobile-fullscreen="true"]:has(.network-mobile-peek:not([hidden]))
+  .network-graph-stage
+  .projects-map-controls {
+  inset-block-end: calc(var(--network-peek-clearance) + env(safe-area-inset-bottom, 0px));
 }
 
-/* Override globals.css `.projects-map-control-group` opaque card tokens in mobile fullscreen. */
-.network-explorer[data-mobile-fullscreen="true"] .projects-map-control-group {
-  border: 1px solid transparent;
-  border-radius: var(--hc-radius-card);
-  background: var(--surface-dock);
-  box-shadow: var(--shadow-dock);
-}
+/* Short landscape phones: lay out + / - / Fit horizontally so it never crowds the top Exit button */
+@media (max-height: 28rem) {
+  .network-explorer[data-mobile-fullscreen="true"] .projects-map-control-group {
+    flex-direction: row;
+  }
 
-.network-explorer[data-mobile-fullscreen="true"] .projects-map-control-btn {
-  background: transparent;
+  .network-explorer[data-mobile-fullscreen="true"]
+    .projects-map-control-btn
+    + .projects-map-control-btn {
+    border-block-start: 0;
+    border-inline-start: var(--divider);
+  }
 }
 
 .network-mobile-hud {
@@ -1199,18 +1207,14 @@
   gap: var(--space-2);
 }
 
-.network-mobile-pill,
-.network-mobile-exit {
-  border-radius: var(--hc-radius-chip);
-  color: var(--hc-text-ink);
-}
-
 .network-mobile-pill {
   display: inline-flex;
   align-items: center;
   min-block-size: 2.75rem;
   min-inline-size: 0;
   max-inline-size: calc(100% - 3.5rem);
+  border-radius: var(--hc-radius-chip);
+  color: var(--hc-text-ink);
 }
 
 .network-mobile-status-pill {
@@ -1322,6 +1326,8 @@
   inline-size: 2.75rem;
   block-size: 2.75rem;
   flex-shrink: 0;
+  border-radius: var(--hc-radius-chip);
+  color: var(--hc-text-ink);
   cursor: pointer;
   transition: background-color var(--motion-fast) var(--hc-motion-ease);
 }
@@ -1357,6 +1363,10 @@
   padding: var(--space-3);
   border-radius: var(--hc-radius-shell);
   animation: dock-popover-in var(--motion-base) var(--hc-motion-ease);
+}
+
+.network-mobile-peek[hidden] {
+  display: none;
 }
 
 .network-mobile-peek-head {
@@ -1410,10 +1420,21 @@
 }
 
 .network-mobile-peek-stats {
+  flex: 1 1 11rem;
+  min-inline-size: 0;
   font-size: var(--hc-type-micro);
   font-variant-numeric: tabular-nums;
   color: var(--hc-text-muted);
-  min-inline-size: 0;
+}
+
+@media (min-width: 26rem) {
+  .network-mobile-peek-foot {
+    flex-wrap: nowrap;
+  }
+
+  .network-mobile-peek-stats {
+    flex: 1 1 0;
+  }
 }
 
 .network-mobile-peek-actions {
@@ -1484,23 +1505,15 @@
   padding: var(--space-3) var(--space-4);
 }
 
-.network-mobile-sheet-scroll--flush,
-.network-mobile-sheet-scroll--inspector {
+.network-mobile-sheet-scroll--compact {
   padding: var(--space-3);
 }
 
-/* Strip redundant card chrome & duplicate titles when reusing inspector/leaderboard inside sheets */
-.network-explorer[data-mobile-fullscreen="true"] .network-mobile-sheet .network-inspector-card {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.network-mobile-sheet .network-icon-close,
-.network-mobile-sheet .network-leaderboard-head > .network-heading-eyebrow,
-.network-mobile-sheet .network-side-hint {
-  display: none;
+.network-sheet-inspector,
+.network-sheet-inspector-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
 }
 
 .network-mobile-sheet-foot {
@@ -1527,6 +1540,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-1);
+  flex-shrink: 0;
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
   border-block-end: var(--divider);
 }
@@ -1600,15 +1614,20 @@
 
 .network-mobile-filters .network-kind-chip {
   justify-content: flex-start;
+  gap: var(--space-1);
   min-inline-size: 0;
   padding-inline: var(--space-2);
 }
 
-.network-mobile-filters .network-kind-chip > span:last-child,
-.network-mobile-filters .network-degree-option > span:first-child {
+.network-mobile-filters .network-kind-label {
   min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.network-kind-count {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .network-mobile-filters .network-focus-degrees {
@@ -1621,6 +1640,10 @@
   min-inline-size: 0;
   padding-inline: var(--space-1);
   font-size: var(--hc-type-micro);
+}
+
+.network-mobile-filters .network-degree-option .network-degree-count {
+  padding: var(--space-0-5) var(--space-1);
 }
 
 .network-mobile-filters .work-filter-option {
@@ -1636,7 +1659,8 @@
 }
 
 .network-mobile-trusted-inline .network-trusted-list {
-  max-block-size: 12rem;
+  max-block-size: none;
+  overflow-y: visible;
 }
 
 /* Floating frosted bottom HUD dock */
@@ -1702,6 +1726,11 @@
   background: var(--dock-active-fg);
 }
 
+.network-mobile-hud:focus,
+.network-mobile-sheet:focus {
+  outline: none;
+}
+
 .network-mobile-status-pill:focus-visible,
 .network-mobile-pill-main:focus-visible,
 .network-mobile-pill-clear:focus-visible,
@@ -1719,16 +1748,15 @@
   .network-mobile-sheet {
     animation: none;
   }
+
+  .network-explorer[data-mobile-fullscreen="true"] .network-graph-stage .projects-map-controls {
+    transition: none;
+  }
 }
 
 @media (forced-colors: active) {
-  .network-explorer[data-mobile-fullscreen="true"] .projects-map-control-group,
-  .network-mobile-pill,
-  .network-mobile-exit,
-  .network-mobile-alert,
-  .network-mobile-peek,
-  .network-mobile-sheet,
-  .network-mobile-dock {
-    border-color: CanvasText;
+  .network-mobile-dock-btn[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }
