@@ -22,7 +22,8 @@ describe("parseInput", () => {
     expect(parseInput(INPUT, { repo: REPO, subject: SUBJECT, rkey: ".." })).toBeNull();
   });
 
-  // The lexicon formats allow these; writes take only what @/lib/validate does.
+  // The lexicon formats allow these; writes take only plc and web DIDs and
+  // AT-URIs that name a record by DID.
   it("accepts only the DIDs and AT-URIs this app writes to", () => {
     expect(parseInput(INPUT, { repo: "did:key:z6Mk", subject: SUBJECT, rkey: "a" })).toBeNull();
     for (const subject of ["at://alice.example.com", `at://${REPO}`, `at://${REPO}/app.x.y`]) {

@@ -1,9 +1,8 @@
 import "server-only";
 
-import { extractPdsUrl } from "@atproto/did";
+import { asAtprotoDid, extractPdsUrl } from "@atproto/did";
 import { AtprotoHandleResolverNode } from "@atproto/oauth-client-node";
 import {
-  type AtprotoDid,
   type AtprotoIdentityResolver,
   createIdentityResolver,
   extractNormalizedHandle,
@@ -42,12 +41,15 @@ const resolver = createIdentityResolver({ fetch, handleResolver }) as AtprotoIde
 /** How long a page waits for a handle before linking by DID instead. */
 const HANDLE_TIMEOUT_MS = 2_000;
 
-/** The account's DID document. Throws when it can't be read; failures aren't cached. */
+/**
+ * The account's DID document. Throws for a DID that isn't plc or web (the
+ * methods AT Protocol resolves) and when it can't be read; failures aren't cached.
+ */
 async function didDocument(did: string) {
   "use cache: remote";
   cacheLife("hours");
   cacheTag(tags.identity(did));
-  return resolver.getDocumentFromDid(did as AtprotoDid, { noCache: true });
+  return resolver.getDocumentFromDid(asAtprotoDid(did), { noCache: true });
 }
 
 /**
@@ -85,7 +87,7 @@ async function resolveHandleUntagged(did: string): Promise<string | null> {
   cacheLife("days");
   return verifiedHandle(
     did,
-    await resolver.getDocumentFromDid(did as AtprotoDid, { noCache: true }),
+    await resolver.getDocumentFromDid(asAtprotoDid(did), { noCache: true }),
   );
 }
 
