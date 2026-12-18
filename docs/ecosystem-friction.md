@@ -24,33 +24,18 @@ These need no upstream change.
 
 **Bugs and gaps found while reviewing**
 
-- **List names longer than 80 graphemes fail with a generic error** (fixed in [#353](https://github.com/hypercerts-org/certified-app/pull/353)). `validateListMeta` (`list-actions.ts`) allows 256 characters; the Lexicon allows 80 graphemes. The SDK then rejects the write and the user sees "Couldn't create the list with what was entered."
-- **Organization edits that also create a record have a narrow race** (fixed in [#353](https://github.com/hypercerts-org/certified-app/pull/353)). With `{ repo: orgDid }`, an update that adds a location becomes one `applyWrites`, which has no per-record check. The SDK still compares the form's `cid` with the record it reads, so a stale form is refused, but a change that lands between that read and the write is overwritten. Passing `swapCommit` (the SDK README shows how) closes it; the app never does. Affects activity, project and organization edits.
-- **Counts disagree.** The profile rail's "Endorses" counts distinct subjects in the first 100 awards; the Endorsements tab's "Given" counts all awards. Badge counts stop at 300 without a "+". `getRecordBadgeCount` and `getYourBadgeCount` count one page of 100. `includeTotal` with `limit=1` answers most of these exactly, as the landing page already does (`work.ts`).
 - **Rate limits trust `x-forwarded-for` off Vercel** (`client-ip.ts`), which a client can set on Railway or Docker.
 
 **Use what the API and SDK already do**
 
-- `listBadgeAwards` with `subjects[]` instead of one lookup per account when adding accounts to an endorsement list (`list-actions.ts`).
-- The SDK's `addCollectionItems` already de-duplicates, caps at 1,000 and reports `skipped`; `list-actions.ts` does all three again, and every list action reads the list once more just to check its type.
-- `listCollectionItems` for activity and project items instead of parsing `record.items` by hand (five copies: `lists.ts`, `explore.ts`, `network-graph.ts`, `views-service.ts`, `views.ts`).
-- `getActors` for `isOrganization`, names and avatars in Feed views, instead of `isOrganization: false` (`views-service.ts`).
-- `getActor` (verified handle) in `/api/at-uri` instead of its own `checkHandle`.
-- `listProjects` with several `authors` and `includeTotal`, and batch follower counts, instead of five calls per account on the workspace overview.
-- `@atproto/lex`'s `isDidString`, `isAtUriString`, `isRecordKeyString` and `isHandleString` instead of the regexes in `validate.ts` (which also reject DID methods other than `plc` and `web`).
-- Batches of 100 instead of 50 for comment counts, reaction counts, item URIs and attachments, where the request-target limit allows.
 - The toolkit's `Table` (in 0.3.5, never imported) instead of seven hand-built `.work-table`s, and its `Combobox` instead of the hand-built search listbox in `graph-explorer.tsx`.
 
 **One copy instead of several**
 
-- Handle resolution: five paths (`client.ts`, `identity.ts`, `network-graph.ts`, `sitemap.ts`, `views-service.ts`) and three worker pools. Most of this goes when the API returns handles (see below); until then, one.
-- `workspace-trail.ts` has its own merged-feed cursors instead of `merged-feed.ts`, which its header says both feeds share.
-- Follow, like and endorse toggles: the same index check, create, union and delete sequence in `follow-actions.ts`, `reaction-actions.ts` and `endorsement-actions.ts`.
-- Batch schedulers for reaction and comment counts in `reaction-button.tsx` and `comments.tsx`.
-- The list-type table (four copies), `itemUrisOf` (four), `asRecord`/`asString` (`views.ts`, `views-service.ts`), `isSameOrigin` (`api/feedback`, `api/m/e`), the Cmd/Ctrl+K listener (three in `site-search.tsx`) and `under()` (`site-nav.tsx`, `sidebar-nav.tsx`).
-- Top-level navigation is defined twice (`site-nav.tsx`, `sidebar-nav.tsx`); workspace sections are already shared.
-- Count and plural formatting: `formatCount` in `lib/format.ts`, six local helpers and more than 25 inline `n === 1 ? ... : ...`.
-- Input parsing: `parseInput` (`action-input.ts`) is used by four action files; the rest check `typeof` by hand.
+- Handle resolution: `network-graph.ts` and `account-actions.ts` still resolve handles themselves. Most of this goes when the API returns handles (see below).
+- Follow, like and endorse toggles: the same index check, create, union and delete sequence in `follow-actions.ts`, `reaction-actions.ts` and `endorsement-actions.ts`. A shared helper added more code than it removed (#361, closed); a batch delete in the SDK would remove most of it.
+- The list-type table (`list-actions.ts`, `queries/client.ts`, `queries/lists.ts`, `views-service.ts`).
+- Plurals: `plural` in `lib/format.ts` replaced the local helpers and most inline `n === 1 ? ... : ...`; about fifteen remain (`guardrails/shared-helpers.json`, family `plurals`).
 
 **Simplify in the app**
 
@@ -62,8 +47,8 @@ These need no upstream change.
 
 **After checking production**
 
-- **Response validation.** HappyView modules 0.9.0 leave records that fail their Lexicon out of every response. If that is on in production, turn `validateResponse` and `strictResponseProcessing` back on (`client.ts`) and remove the defensive parsing (about 120 `asString`/`asRecord` calls in `views.ts` and `views-service.ts`).
-- **CGS 0.8.** Once groups.certified.app runs group-service 0.8 (#335 requires it): CGS enforces the admin rule for profile and organization records, so drop the "holds in this app only" caveat (`README.md`, `cgs.ts`); CGS accepts `did#certified_group_service` as `aud`, so `cgs.ts` can send it and sign-in can move from `transition:generic` to `rpc:` scopes; and deleting an already-deleted record succeeds, so `deleteList` no longer needs to read first.
+- **Response validation.** HappyView modules 0.9.0 leave records that fail their Lexicon out of every response. If that is on in production, turn `validateResponse` and `strictResponseProcessing` back on (`queries/client.ts`) and remove the defensive parsing (the `asString`/`asRecord` calls in `views.ts` and `views-service.ts`).
+- **`rpc:` scopes.** groups.certified.app runs group-service 0.8.1, which accepts `did#certified_group_service` as `aud`, so sign-in could move from `transition:generic` to `rpc:` scopes. That changes what users consent to. It also needs the fragment form of `aud`, which PDSes with the older `getServiceAuth` lexicon refuse; `cgs.ts` sends the bare DID until then.
 
 ## Upstream
 
@@ -131,6 +116,17 @@ These need no upstream change.
 
 ## Resolved
 
+- **Step 4 of the guardrails plan** (#363 to #368):
+  - Pasted accounts are checked for existing endorsements with one `listBadgeAwards` call (`subjects[]`), and `addCollectionItems` does the de-duplication. The app keeps its 1,000-item check, which must run before endorsements are written, and the list read, which refuses a collection that isn't a list (so `deleteList` still reads first).
+  - Item URIs come from one helper, `itemUrisOf`. `listCollectionItems` doesn't fit these reads: it pages at 100 and resolves only some kinds.
+  - Feed views take organizations, names and avatars from `getActors`; `asRecord`/`asString` have one copy.
+  - `validate.ts` uses `@atproto/lex`. Account DIDs stay limited to `plc` and `web` on purpose; record AT-URIs accept any method. `/api/at-uri` takes the verified handle from `getActor`.
+  - CGS enforces the admin rule for profile and organization records, so the README caveat is gone.
+  - Counts agree with their tabs and show "+" when they stop early. The workspace overview counts up to 100 accounts per call. Comment counts, reaction counts and trail attachments go in batches of 100 (projects by item stay at 50: each batch reads one page).
+  - One copy of the trail cursors (`merged-feed.ts`), the count batching, the search shortcut and the top-level navigation.
+  - Every Server Action parses its input with `parseInput`.
+- **List name limit and organization edit race** ([#353](https://github.com/hypercerts-org/certified-app/pull/353)). List names allow 80 graphemes, as the Lexicon does; organization edits pass `swapCommit` through `editTo`.
+- **One copy of small helpers** ([#359](https://github.com/hypercerts-org/certified-app/pull/359), [#360](https://github.com/hypercerts-org/certified-app/pull/360)): `under`, `isSameOrigin`, `itemUrisOf` and the form validation helpers.
 - **Form limits from the Lexicon** ([#355](https://github.com/hypercerts-org/certified-app/pull/355)). The forms take their limits from `src/lib/generated/lexicon-limits.ts`, generated from `@hypercerts-org/lexicon`, instead of copies in `*-rules.ts`. (`@atproto/lex` still doesn't expose typed field constraints, `bluesky-social/atproto#5738`; the generator reads the Lexicon JSON instead.)
 - **SDK on npm, with signing and atomic organization writes** (#335). The vendored tarball, `PartialWriteError` and the deferred signing are gone; records carry `createdVia` signatures.
 - **SDK updates and deletes, any-record collection items and a caller-supplied `fetch`.** `writes.ts` is deleted; every write goes through `sdk.ts`, which passes `safeFetch`. `createListWithItem` is one `createCollection`.
