@@ -21,6 +21,8 @@ import { actorCards, getActorCards, getList, resolveRecordTitles } from "@/lib/h
 import { resolvePublicRecord } from "@/lib/hypercerts/repo-reads";
 import {
   type ActorCard,
+  asRecord,
+  asString,
   avatarUrl,
   type FeedLink,
   formatDate,
@@ -133,16 +135,6 @@ async function callFeed<TParams extends Record<string, unknown>>(
   return { feed, cursor };
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
-
-function asString(value: unknown): string | null {
-  return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
 function asNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
@@ -163,12 +155,12 @@ function toActor(
   handles: Map<string, string | null>,
   cards: Map<string, ActorCard>,
 ): ActorCard | null {
-  const did = asString(raw?.did);
+  const did = asString(raw?.did)?.trim() || null;
   if (!did || !isDid(did)) return null;
   const handle = handles.get(did) ?? null;
   const card = cards.get(did);
   if (card) return { ...card, handle };
-  const displayName = asString(raw?.displayName) ?? (handle ? `@${handle}` : did);
+  const displayName = asString(raw?.displayName)?.trim() || (handle ? `@${handle}` : did);
   return {
     did,
     handle,
@@ -204,7 +196,7 @@ function fallbackTitleForAtUri(uri: string): string {
 
 function extractTargetUri(content: Record<string, unknown> | null): string | null {
   const target = asRecord(content?.target);
-  const uri = asString(target?.uri);
+  const uri = asString(target?.uri)?.trim() || null;
   return uri && isAtUri(uri) ? uri : null;
 }
 
@@ -215,12 +207,12 @@ function collectDidsAndTargets(entries: WireFeedEntry[]) {
     const view = asRecord(item?.view);
     if (!view || view.$type !== HYPERCERTS_FEED_VIEW_TYPE) continue;
     const actor = asRecord(view.actor);
-    const actorDid = asString(actor?.did);
+    const actorDid = asString(actor?.did)?.trim() || null;
     if (actorDid && isDid(actorDid)) dids.add(actorDid);
 
     const content = asRecord(view.content);
     const subjectActor = asRecord(content?.subject);
-    const subjectDid = asString(subjectActor?.did);
+    const subjectDid = asString(subjectActor?.did)?.trim() || null;
     if (subjectDid && isDid(subjectDid)) dids.add(subjectDid);
 
     const targetUri = extractTargetUri(content);
@@ -255,27 +247,30 @@ function mapWireEntry(
   cards: Map<string, ActorCard>,
   targetLinks: Map<string, FeedLink>,
 ): NetworkFeedEntry | null {
-  const uri = asString(item?.subject);
+  const uri = asString(item?.subject)?.trim() || null;
   const view = asRecord(item?.view);
   if (!uri || !isAtUri(uri) || !view || view.$type !== HYPERCERTS_FEED_VIEW_TYPE) return null;
 
   const actor = toActor(asRecord(view.actor), handles, cards);
   if (!actor) return null;
 
-  const kind = asString(view.kind);
+  const kind = asString(view.kind)?.trim() || null;
   const content = asRecord(view.content);
   if (!kind || !content) return null;
 
-  const createdAt = asString(content.createdAt);
+  const createdAt = asString(content.createdAt)?.trim() || null;
   const date = formatDate(createdAt);
   const base = { uri, actor, date, createdAt };
 
   switch (kind) {
     case "cert.create": {
-      const title = asString(content.title);
+      const title = asString(content.title)?.trim() || null;
       const href = hrefForAtUri(uri);
       if (!title || !href) return null;
-      const period = formatPeriod(asString(content.startDate), asString(content.endDate));
+      const period = formatPeriod(
+        asString(content.startDate)?.trim() || null,
+        asString(content.endDate)?.trim() || null,
+      );
       const locCount = asNumber(content.locationCount);
       const locMeta =
         locCount && locCount > 0
@@ -286,7 +281,7 @@ function mapWireEntry(
         kind: "cert.create",
         href,
         title,
-        summary: asString(content.shortDescription),
+        summary: asString(content.shortDescription)?.trim() || null,
         meta: [period, locMeta].filter(Boolean).join(" · ") || null,
         imageUrl: resolveMediaUrl(actor.did, content.image),
       };
@@ -294,7 +289,7 @@ function mapWireEntry(
 
     case "collection.create":
     case "project.created_with_cert": {
-      const title = asString(content.title);
+      const title = asString(content.title)?.trim() || null;
       const href = hrefForAtUri(uri);
       if (!title || !href) return null;
       const itemCount = asNumber(content.itemCount);
@@ -307,7 +302,7 @@ function mapWireEntry(
         kind,
         href,
         title,
-        summary: asString(content.shortDescription),
+        summary: asString(content.shortDescription)?.trim() || null,
         meta,
         imageUrl: resolveMediaUrl(actor.did, content.image),
       };
@@ -318,8 +313,8 @@ function mapWireEntry(
       return {
         ...base,
         kind: "update.create",
-        title: asString(content.title),
-        summary: asString(content.shortDescription),
+        title: asString(content.title)?.trim() || null,
+        summary: asString(content.shortDescription)?.trim() || null,
         imageUrl: resolveMediaUrl(actor.did, content.image),
         target: targetUri ? (targetLinks.get(targetUri) ?? null) : null,
       };
@@ -330,7 +325,7 @@ function mapWireEntry(
       return {
         ...base,
         kind: "evaluation.create",
-        summary: asString(content.summary),
+        summary: asString(content.summary)?.trim() || null,
         target: targetUri ? (targetLinks.get(targetUri) ?? null) : null,
       };
     }
@@ -340,7 +335,7 @@ function mapWireEntry(
       return {
         ...base,
         kind: "measurement.create",
-        metric: asString(content.metric),
+        metric: asString(content.metric)?.trim() || null,
         target: targetUri ? (targetLinks.get(targetUri) ?? null) : null,
       };
     }

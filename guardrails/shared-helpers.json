@@ -59,14 +59,6 @@
     }
   },
   "names": {
-    "asRecord": [
-      "src/lib/hypercerts/views.ts",
-      "src/lib/views-service.ts"
-    ],
-    "asString": [
-      "src/lib/hypercerts/views.ts",
-      "src/lib/views-service.ts"
-    ],
     "cardPng": [
       "src/app/(site)/[actor]/(profile)/lists/[rkey]/opengraph-image.tsx",
       "src/app/(site)/[actor]/(profile)/opengraph-image.tsx",
