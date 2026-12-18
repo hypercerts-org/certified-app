@@ -3305,7 +3305,7 @@ a.post-amount:hover {
 
 .sidebar-toggle-btn:hover {
   border-color: var(--hc-line-strong);
-  background: var(--fill-hover);
+  background: linear-gradient(var(--fill-hover), var(--fill-hover)) var(--hc-surface-page);
   color: var(--hc-text-ink);
 }
 
@@ -3641,7 +3641,7 @@ button.sidebar-item:hover {
 
   html[data-sidebar-collapsed="true"] .sidebar-toggle-btn:hover {
     border-color: var(--hc-line-strong);
-    background: var(--fill-hover);
+    background: linear-gradient(var(--fill-hover), var(--fill-hover)) var(--hc-surface-tray);
     color: var(--hc-text-ink);
   }
 
