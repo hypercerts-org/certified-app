@@ -193,7 +193,6 @@
   },
   "useState": {
     "src/components/badge-dialogs.tsx": 11,
-    "src/components/comments.tsx": 7,
     "src/components/endorsement-controls.tsx": 8,
     "src/components/feedback-dialog.tsx": 8,
     "src/components/image-crop-dialog.tsx": 8,
