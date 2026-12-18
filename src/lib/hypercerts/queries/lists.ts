@@ -12,10 +12,13 @@ import {
   awardSubject,
   collectionOf,
   didOf,
+  ENDORSEMENT_BADGE_TYPE,
+  type EndorsementRef,
   formatDate,
   isAllowedBadgeIssuer,
   type ListCard,
   type ListItem,
+  PLAIN_ENDORSEMENT,
   type Page,
   type ProjectCard,
   plainText,
@@ -23,6 +26,7 @@ import {
   toActivityCard,
   toActorCard,
   toBadgeCard,
+  toEndorsementCard,
   toProjectCard,
 } from "../views";
 import { actorCards } from "./actors";
@@ -41,6 +45,7 @@ import {
   read,
   readOrNull,
 } from "./client";
+import { getIndexedEndorsement } from "./social";
 import { resolveRecordTitles } from "./work";
 
 const LIST_PAGE = 100;
@@ -195,6 +200,44 @@ export async function getIndexedListsByType(
       itemUris,
     };
   });
+}
+
+/**
+ * The index's plain endorsement by `actor` of each of `subjects` (DIDs, up to
+ * 100), by subject, in one request; subjects past its one page are asked one
+ * at a time ({@link getIndexedEndorsement}). Never cached: adding accounts to
+ * an endorsement list asks it before endorsing.
+ */
+export async function getIndexedEndorsementsOf(
+  actor: string,
+  subjects: string[],
+): Promise<Map<string, EndorsementRef>> {
+  const found = new Map<string, EndorsementRef>();
+  if (subjects.length === 0) return found;
+  const out = await api.call(
+    app.certified.badge.listBadgeAwards,
+    { authors: [actor as Did], subjects, badgeTypes: [ENDORSEMENT_BADGE_TYPE], limit: 100 },
+    read(),
+  );
+  for (const award of out.badgeAwards) {
+    // The subjects filter also matches legacy awards whose subject is a bare DID.
+    const raw: unknown = award.record.subject;
+    const subject = typeof raw === "string" ? raw : awardSubject(raw);
+    if (subject && !found.has(subject) && toEndorsementCard(award).badge === PLAIN_ENDORSEMENT) {
+      found.set(subject, { uri: award.uri, cid: award.cid });
+    }
+  }
+  if (out.cursor) {
+    await Promise.all(
+      subjects
+        .filter((subject) => !found.has(subject))
+        .map(async (subject) => {
+          const endorsement = await getIndexedEndorsement(actor, subject);
+          if (endorsement) found.set(subject, endorsement);
+        }),
+    );
+  }
+  return found;
 }
 
 // upstream: api-collection-item-kinds

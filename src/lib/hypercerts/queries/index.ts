@@ -61,6 +61,7 @@ export {
 } from "./funding";
 export {
   type EndorsementListMembership,
+  getIndexedEndorsementsOf,
   getIndexedList,
   getIndexedListsByType,
   getList,

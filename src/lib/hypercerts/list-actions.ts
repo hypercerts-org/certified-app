@@ -22,7 +22,7 @@ import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import {
   badgeAwardIndexed,
-  getIndexedEndorsement,
+  getIndexedEndorsementsOf,
   getIndexedList,
   getIndexedListsByType,
 } from "@/lib/hypercerts/queries";
@@ -327,15 +327,11 @@ async function resolveEndorsementAccountLines(
     uniqueTargets.push(did as l.DidString);
   }
 
-  const existing = await Promise.all(
-    uniqueTargets.map(async (did) => ({
-      did,
-      endorsement: await getIndexedEndorsement(repoDid, did),
-    })),
-  );
-  for (const item of existing) {
-    if (item.endorsement) uris.push(item.endorsement.uri);
-    else toEndorse.push(item.did);
+  const existing = await getIndexedEndorsementsOf(repoDid, uniqueTargets);
+  for (const did of uniqueTargets) {
+    const endorsement = existing.get(did);
+    if (endorsement) uris.push(endorsement.uri);
+    else toEndorse.push(did);
   }
 
   return { uris, toEndorse, unresolved, wrongKind };
@@ -471,24 +467,17 @@ export async function addListItems(
       toEndorse = accountResult.toEndorse;
     }
 
-    const existingUris = new Set(itemUrisOf(list.value));
-    const existingCount = Array.isArray(list.value.items) ? list.value.items.length : 0;
-    const toAdd: string[] = [];
-    let skipped = 0;
-    for (const candidateUri of candidateUris) {
-      if (existingUris.has(candidateUri)) {
-        skipped++;
-        continue;
-      }
-      existingUris.add(candidateUri);
-      toAdd.push(candidateUri);
-    }
-
-    if (toAdd.length === 0 && toEndorse.length === 0) {
+    // The SDK skips items already listed or repeated, and counts them; the
+    // new ones are counted here only to refuse an overfull list before endorsing.
+    const listed = new Set(itemUrisOf(list.value));
+    const fresh = new Set(candidateUris.filter((candidateUri) => !listed.has(candidateUri)));
+    if (fresh.size === 0 && toEndorse.length === 0) {
+      const skipped = candidateUris.length;
       return { ok: true, added: 0, skipped, unresolved, wrongKind, indexed: true };
     }
+    const existingCount = Array.isArray(list.value.items) ? list.value.items.length : 0;
     // Each new endorsement becomes one new item.
-    if (existingCount + toAdd.length + toEndorse.length > MAX_LIST_ITEMS) {
+    if (existingCount + fresh.size + toEndorse.length > MAX_LIST_ITEMS) {
       return fail("invalid", "add items", `A list can hold at most ${MAX_LIST_ITEMS} items.`);
     }
 
@@ -497,7 +486,7 @@ export async function addListItems(
       const created = await createEndorsements(session, repoDid, repository, toEndorse);
       // Some endorsements were written, then one failed: reload to see which.
       if (created.partial) return fail("unknown", "add items");
-      toAdd.push(...created.uris);
+      candidateUris.push(...created.uris);
       createdEndorsements = created.uris.length;
     }
 
@@ -508,7 +497,7 @@ export async function addListItems(
         await sdkContext(session),
         {
           collection: { uri, cid: list.cid },
-          items: toAdd.map((itemUri) => ({ uri: itemUri })),
+          items: candidateUris.map((itemUri) => ({ uri: itemUri })),
         },
         writeTo(session, repoDid),
       );
@@ -525,7 +514,8 @@ export async function addListItems(
     await trackServerEvent("Edit list", {
       props: { action: "add_items", scope: session.did === repoDid ? "personal" : "organization" },
     });
-    return { ok: true, added: toAdd.length, skipped, unresolved, wrongKind, indexed };
+    const { added, skipped } = stored;
+    return { ok: true, added, skipped, unresolved, wrongKind, indexed };
   });
 }
 
@@ -630,16 +620,7 @@ export async function removeAndDeleteEndorsements(
         );
       }
 
-      const rawItems = Array.isArray(current.value.items) ? current.value.items : [];
-      const listedUris = new Set(
-        rawItems.flatMap((entry) => {
-          const item =
-            entry && typeof entry === "object"
-              ? (entry as { itemIdentifier?: { uri?: unknown } }).itemIdentifier
-              : undefined;
-          return typeof item?.uri === "string" ? [item.uri] : [];
-        }),
-      );
+      const listedUris = new Set(itemUrisOf(current.value));
       const uri = listUri(repoDid, rkey);
       const uris = [...new Set(items.map((item) => item.uri))];
       const context = await sdkContext(session);

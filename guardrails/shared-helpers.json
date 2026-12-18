@@ -1,9 +1,6 @@
 {
   "families": {
     "collection-items": {
-      "src/lib/hypercerts/list-actions.ts": 2,
-      "src/lib/hypercerts/queries/explore.ts": 2,
-      "src/lib/hypercerts/queries/network-graph.ts": 1,
       "src/lib/hypercerts/record-drafts.ts": 2,
       "src/lib/hypercerts/views.ts": 1,
       "src/lib/views-service.ts": 1
