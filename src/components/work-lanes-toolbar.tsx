@@ -1,16 +1,25 @@
 "use client";
 
 import {
+  Button,
   Menu,
   MenuContent,
   MenuItem,
   MenuTrigger,
   SegmentedControl,
 } from "@hypercerts-org/ui-react";
+import type { ReactNode } from "react";
 import { Check, ChevronDown, LayoutGrid, List, Map as MapIcon } from "@/components/icons";
 import type { ProjectRole, WorkspaceTrailScope } from "@/lib/hypercerts/queries";
 
 export type ProjectsViewMode = "gallery" | "list" | "map";
+
+type DropdownOption<T extends string> = {
+  value: T;
+  label: string;
+  icon?: typeof LayoutGrid;
+  count?: number;
+};
 
 const OWNER_OPTIONS: readonly { value: WorkspaceTrailScope; label: string }[] = [
   { value: "all", label: "All" },
@@ -33,12 +42,65 @@ const VIEW_OPTIONS: readonly {
   { value: "map", label: "Map", icon: MapIcon },
 ];
 
+function ToolbarDropdown<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  align = "start",
+  className,
+}: {
+  label: string;
+  value: T;
+  options: readonly DropdownOption<T>[];
+  onChange: (next: T) => void;
+  align?: "start" | "end";
+  className?: string;
+}) {
+  const active = options.find((option) => option.value === value) ?? options[0];
+  const ActiveIcon = active.icon;
+  return (
+    <Menu className={className ? `work-filter-menu ${className}` : "work-filter-menu"}>
+      <MenuTrigger asChild>
+        <Button
+          variant="secondary"
+          size="sm"
+          className="work-filter-menu-trigger"
+          aria-label={`${label}: ${active.label}`}
+        >
+          {ActiveIcon && <ActiveIcon size={14} className="work-filter-menu-icon" aria-hidden />}
+          <span className="work-filter-menu-label">{active.label}</span>
+          {active.count !== undefined && active.count > 0 && (
+            <span className="work-role-chip-count">{active.count}</span>
+          )}
+          <ChevronDown size={12} strokeWidth={2} className="work-filter-menu-chevron" aria-hidden />
+        </Button>
+      </MenuTrigger>
+      <MenuContent label={label} align={align}>
+        {options.map(({ value: optionValue, label: optionLabel, icon: Icon, count }) => (
+          <MenuItem
+            key={optionValue}
+            onClick={() => onChange(optionValue)}
+            aria-current={optionValue === value ? "true" : undefined}
+          >
+            {Icon && <Icon size={15} aria-hidden />}
+            <span className="menu-row-text">{optionLabel}</span>
+            {count !== undefined && count > 0 && (
+              <span className="work-role-chip-count">{count}</span>
+            )}
+            {optionValue === value && <Check size={14} aria-hidden />}
+          </MenuItem>
+        ))}
+      </MenuContent>
+    </Menu>
+  );
+}
+
 /**
  * Account filter (a workspace with organizations), Created/Funded, and
- * Gallery/List/Map (inline segmented control on tablet/desktop; compact
- * icon+chevron dropdown beside Created/Funded on phones so the toolbar stays
- * to 2 rows instead of 3). The skeleton renders it too, inert, so nothing
- * moves when the projects arrive.
+ * Gallery/List/Map: inline segmented controls on tablet/desktop, and one
+ * compact row of dropdown buttons on phones (`< 48rem`). The skeleton renders
+ * it too, inert, so nothing moves when the projects arrive.
  */
 export function WorkLanesToolbar({
   scope,
@@ -55,70 +117,70 @@ export function WorkLanesToolbar({
   view: ProjectsViewMode;
   onViewChange: (view: ProjectsViewMode) => void;
 }) {
-  const activeView = VIEW_OPTIONS.find((option) => option.value === view) ?? VIEW_OPTIONS[0];
-  const ActiveViewIcon = activeView.icon;
+  const roleDropdownOptions: DropdownOption<ProjectRole>[] = ROLE_OPTIONS.map((option) => ({
+    value: option.value,
+    label: option.label,
+    count: roleCounts ? roleCounts[option.value] : undefined,
+  }));
+
+  const desktopRoleOptions: { value: ProjectRole; label: ReactNode }[] = ROLE_OPTIONS.map(
+    (option) => ({
+      value: option.value,
+      label: (
+        <>
+          {option.label}
+          {roleCounts && roleCounts[option.value] > 0 && (
+            <span className="work-role-chip-count">{roleCounts[option.value]}</span>
+          )}
+        </>
+      ),
+    }),
+  );
 
   return (
     <div className="work-lanes-toolbar">
-      {scope && (
-        <div className="work-lanes-scope">
+      <div className="work-lanes-mobile phone-only">
+        {scope && (
+          <ToolbarDropdown
+            label="Filter by account"
+            value={scope.value}
+            options={OWNER_OPTIONS}
+            onChange={scope.onChange}
+            className="work-filter-menu--scope"
+          />
+        )}
+        <ToolbarDropdown
+          label="Filter by involvement"
+          value={involvement}
+          options={roleDropdownOptions}
+          onChange={onInvolvementChange}
+        />
+        <ToolbarDropdown
+          label="Projects view"
+          value={view}
+          options={VIEW_OPTIONS}
+          onChange={onViewChange}
+          align="end"
+          className="work-filter-menu--end"
+        />
+      </div>
+
+      <div className="work-lanes-filters desktop-only">
+        {scope && (
           <SegmentedControl
             label="Filter by account"
             value={scope.value}
             onChange={(next) => scope.onChange(next as WorkspaceTrailScope)}
             options={[...OWNER_OPTIONS]}
           />
-        </div>
-      )}
+        )}
 
-      <div className="work-lanes-bar">
         <SegmentedControl
           label="Filter by involvement"
           value={involvement}
           onChange={(next) => onInvolvementChange(next as ProjectRole)}
-          options={ROLE_OPTIONS.map((option) => ({
-            value: option.value,
-            label: (
-              <>
-                {option.label}
-                {roleCounts && roleCounts[option.value] > 0 && (
-                  <span className="work-role-chip-count">{roleCounts[option.value]}</span>
-                )}
-              </>
-            ),
-          }))}
+          options={desktopRoleOptions}
         />
-
-        <Menu className="work-view-menu phone-only">
-          <MenuTrigger asChild>
-            <button
-              type="button"
-              className="work-view-menu-trigger"
-              aria-label={`Projects view: ${activeView.label}`}
-            >
-              <ActiveViewIcon size={15} aria-hidden />
-              <ChevronDown
-                size={11}
-                strokeWidth={2.25}
-                className="work-view-menu-chevron"
-                aria-hidden
-              />
-            </button>
-          </MenuTrigger>
-          <MenuContent label="Projects view" align="end">
-            {VIEW_OPTIONS.map(({ value, label, icon: Icon }) => (
-              <MenuItem
-                key={value}
-                onClick={() => onViewChange(value)}
-                aria-current={value === view ? "true" : undefined}
-              >
-                <Icon size={15} aria-hidden />
-                <span className="menu-row-text">{label}</span>
-                {value === view && <Check size={14} aria-hidden />}
-              </MenuItem>
-            ))}
-          </MenuContent>
-        </Menu>
       </div>
 
       <SegmentedControl
