@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { ProfileAddress } from "@/components/profile-address";
 import { ProfileHeader, ProfileHeaderSkeleton } from "@/components/profile-header";
@@ -70,14 +71,19 @@ const TABS = [
 ] as const;
 
 const EVALUATIONS_TAB = { label: "Evaluations", path: "/evaluations", also: [] } as const;
+const BASE_TABS = [...TABS, { ...EVALUATIONS_TAB, onlyWhenCurrent: true }] as const;
+const WITH_EVALUATIONS_TABS = [...TABS, EVALUATIONS_TAB] as const;
 
 /**
- * Profile navigation tabs. Evaluations is included when the account has
- * authored evaluations, or when the visitor is already on `/evaluations`.
+ * Profile navigation tabs. Streams in the optional Evaluations tab when the
+ * account has authored evaluations, without blocking the static App Shell or
+ * cold ISR prerender.
  */
 async function Tabs({ params }: { params: Promise<{ actor: string }> }) {
   const id = safeDecode((await params).actor);
-  const actor = id ? await getActor(id) : null;
+  if (!id) return <RouteTabs label="Profile" baseSegments={1} tabs={BASE_TABS} />;
+  await connection(); // per visit: not in the cached page (profile layout)
+  const actor = await getActor(id);
   const evaluations = actor
     ? await getEvaluationCount(actor.did).catch(
         softFail({ value: 0, capped: false }, "[profile] evaluation count failed", {
@@ -85,11 +91,13 @@ async function Tabs({ params }: { params: Promise<{ actor: string }> }) {
         }),
       )
     : { value: 0, capped: false };
-  const tabs =
-    evaluations.value > 0
-      ? [...TABS, EVALUATIONS_TAB]
-      : [...TABS, { ...EVALUATIONS_TAB, onlyWhenCurrent: true }];
-  return <RouteTabs label="Profile" baseSegments={1} tabs={tabs} />;
+  return (
+    <RouteTabs
+      label="Profile"
+      baseSegments={1}
+      tabs={evaluations.value > 0 ? WITH_EVALUATIONS_TABS : BASE_TABS}
+    />
+  );
 }
 
 // The header across the top; then two columns, each with a maximum width:
@@ -104,7 +112,9 @@ export default function ProfileLayout({ children, params }: LayoutProps<"/[actor
       <div className="page-columns">
         <div className="page-main">
           <Suspense fallback={<ProfileTabsSkeleton labels={TABS.map((tab) => tab.label)} />}>
-            <Tabs params={params} />
+            <Suspense fallback={<RouteTabs label="Profile" baseSegments={1} tabs={BASE_TABS} />}>
+              <Tabs params={params} />
+            </Suspense>
           </Suspense>
           {children}
         </div>

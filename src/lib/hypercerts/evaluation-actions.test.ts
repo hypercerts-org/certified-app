@@ -38,6 +38,7 @@ import { SIGN_IN_DOESNT_ALLOW } from "./write-messages";
 const USER = "did:plc:user11111111111111111111";
 const ORG = "did:plc:org222222222222222222222";
 const SUBJECT = `at://${ORG}/app.certified.actor.organization/self`;
+const SECOND_SUBJECT = `at://${ORG}/org.hypercerts.claim.activity/3k2a`;
 const EVAL_URI = `at://${USER}/org.hypercerts.context.evaluation/3k2e`;
 const ORG_EVAL_URI = `at://${ORG}/org.hypercerts.context.evaluation/3k2o`;
 
@@ -85,9 +86,12 @@ describe("deleteEvaluation", () => {
     expect(mocks.deleteEvaluation).not.toHaveBeenCalled();
   });
 
-  it("deletes a personal evaluation via SDK and expires evaluations, feed, and subject context tags", async () => {
+  it("deletes a personal evaluation via SDK and expires evaluations, feed, and all subject context tags", async () => {
     mocks.deleteEvaluation.mockResolvedValue(undefined);
-    const res = await deleteEvaluation({ uri: EVAL_URI, subjectUri: SUBJECT });
+    const res = await deleteEvaluation({
+      uri: EVAL_URI,
+      subjectUris: [SUBJECT, SECOND_SUBJECT, SUBJECT],
+    });
     expect(res).toEqual({ ok: true, indexed: true });
     expect(mocks.deleteEvaluation).toHaveBeenCalledWith(
       {},
@@ -98,6 +102,8 @@ describe("deleteEvaluation", () => {
     expect(mocks.updateTag).toHaveBeenCalledWith(`evaluations:${USER}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`feed:${USER}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`context:${SUBJECT}`);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`context:${SECOND_SUBJECT}`);
+    expect(mocks.updateTag).toHaveBeenCalledTimes(4);
   });
 
   it("targets the organization repo via CGS when deleting an organization evaluation", async () => {
@@ -116,7 +122,7 @@ describe("deleteEvaluation", () => {
 
   it("reports unknown write outcomes as unknown without retrying", async () => {
     mocks.deleteEvaluation.mockRejectedValueOnce(new WriteOutcomeUnknownError("timed out", []));
-    const res = await deleteEvaluation({ uri: EVAL_URI, subjectUri: SUBJECT });
+    const res = await deleteEvaluation({ uri: EVAL_URI, subjectUris: [SUBJECT] });
     expect(res).toMatchObject({ ok: false, reason: "unknown" });
     expect(mocks.deleteEvaluation).toHaveBeenCalledTimes(1);
     expect(mocks.updateTag).not.toHaveBeenCalled();

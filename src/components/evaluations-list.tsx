@@ -3,7 +3,7 @@
 // Evaluations authored by an account, newest first, with Load more and an
 // owner-only Delete confirmation dialog.
 
-import { Button } from "@hypercerts-org/ui-react";
+import { Menu, MenuButton, MenuContent, MenuItem, MenuTrigger } from "@hypercerts-org/ui-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -22,6 +22,7 @@ import { useCursorPages } from "@/lib/use-cursor-pages";
 import { isAtUri } from "@/lib/validate";
 
 const evaluationKey = (item: ProfileEvaluation) => item.uri;
+const MAX_SUBJECT_URIS = 20;
 
 export function EvaluationsList({
   actorDid,
@@ -56,13 +57,13 @@ export function EvaluationsList({
   const handleDelete = async () => {
     if (!deleteTarget || deleting) return;
     const target = deleteTarget;
-    const primarySubject = target.subjects[0];
+    const subjectUris = [...new Set(target.subjects.filter(isAtUri))].slice(0, MAX_SUBJECT_URIS);
     setDeleting(true);
     try {
       const res = await evaluationActions
         .deleteEvaluation({
           uri: target.uri,
-          ...(primarySubject && isAtUri(primarySubject) ? { subjectUri: primarySubject } : {}),
+          ...(subjectUris.length > 0 ? { subjectUris } : {}),
         })
         .catch(() => ({
           ok: false as const,
@@ -70,6 +71,7 @@ export function EvaluationsList({
           message: "We couldn't confirm whether the evaluation was deleted. Reload to check.",
         }));
       if (!res.ok) {
+        if (res.reason === "unknown") setDeleteTarget(null);
         toast.error(res.message);
         return;
       }
@@ -96,11 +98,15 @@ export function EvaluationsList({
     <>
       <ReactionScope subjects={reactionSubjects}>
         <div className="stack">
-          <ul className="post-feed">
+          <ul className="post-feed provenance-spine">
             {visible.map((evaluation) => (
               <Post
                 key={evaluation.uri}
-                provenance={{ tone: "ochre", label: "Evaluation" }}
+                provenance={{
+                  tone: "ochre",
+                  label: "Evaluation",
+                  icon: <EvaluationIcon size={14} strokeWidth={2.25} />,
+                }}
                 who={evaluation.author}
                 line={
                   <>
@@ -111,20 +117,25 @@ export function EvaluationsList({
                 date={evaluation.date}
                 headAction={
                   canDelete ? (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="evaluation-delete-button"
-                      aria-label={
-                        evaluation.subject
-                          ? `Delete evaluation of ${evaluation.subject.title}`
-                          : "Delete evaluation"
-                      }
-                      onClick={() => setDeleteTarget(evaluation)}
-                    >
-                      <Trash size={14} aria-hidden />
-                      Delete
-                    </Button>
+                    <Menu>
+                      <MenuTrigger asChild>
+                        <MenuButton
+                          label={
+                            evaluation.subject
+                              ? `More actions for evaluation of ${evaluation.subject.title}`
+                              : "More actions for evaluation"
+                          }
+                          tooltip="More actions"
+                          size="sm"
+                        />
+                      </MenuTrigger>
+                      <MenuContent label="Evaluation actions" align="end">
+                        <MenuItem destructive onClick={() => setDeleteTarget(evaluation)}>
+                          <Trash size={16} aria-hidden />
+                          Delete evaluation
+                        </MenuItem>
+                      </MenuContent>
+                    </Menu>
                   ) : undefined
                 }
                 body={<EvaluationBody evaluation={evaluation} />}

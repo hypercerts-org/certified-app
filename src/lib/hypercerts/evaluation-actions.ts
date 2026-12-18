@@ -18,8 +18,12 @@ import { recordMessages, SIGN_IN_DOESNT_ALLOW } from "@/lib/hypercerts/write-mes
 import { isDid, isRkey } from "@/lib/validate";
 
 const EVALUATION_COLLECTION = org.hypercerts.context.evaluation.$type;
+const MAX_EVALUATION_SUBJECTS = 20;
 const DELETE_MESSAGES = recordMessages("evaluation").delete;
-const DELETE_INPUT = l.object({ uri: atUri, subjectUri: l.optional(atUri) });
+const DELETE_INPUT = l.object({
+  uri: atUri,
+  subjectUris: l.optional(l.array(atUri, { maxLength: MAX_EVALUATION_SUBJECTS })),
+});
 
 type DeleteEvaluationFailure = {
   ok: false;
@@ -39,18 +43,18 @@ function evaluationDeleteFailure(
 
 /**
  * Deletes evaluation `uri` (`org.hypercerts.context.evaluation`) from its
- * repository and expires the author's evaluations/feed cache (and the subject's
- * context cache when provided).
+ * repository and expires the author's evaluations/feed cache (and every
+ * subject's context cache when provided).
  */
 export async function deleteEvaluation(input: {
   uri: string;
-  subjectUri?: string;
+  subjectUris?: string[];
 }): Promise<DeleteEvaluationResult> {
   const checked = parseInput(DELETE_INPUT, input);
   if (!checked || collectionOf(checked.uri) !== EVALUATION_COLLECTION) {
     return evaluationDeleteFailure("invalid");
   }
-  const { uri, subjectUri } = checked;
+  const { uri, subjectUris } = checked;
 
   const repo = didOf(uri);
   const rkey = rkeyOf(uri);
@@ -74,7 +78,7 @@ export async function deleteEvaluation(input: {
     const expireTags = [
       tags.evaluations(repo),
       tags.feed(repo),
-      ...(subjectUri ? [tags.context(subjectUri)] : []),
+      ...[...new Set(subjectUris ?? [])].map((subject) => tags.context(subject)),
     ];
     const indexed = await waitAndExpire(async () => !(await evaluationIndexed(uri)), expireTags);
     await trackServerEvent("Delete evaluation", {
