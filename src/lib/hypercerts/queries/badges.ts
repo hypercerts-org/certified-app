@@ -349,7 +349,8 @@ export async function getYourBadgeCount(did: string): Promise<number> {
     ),
   ]);
   const details = badgeDefinitions.flatMap((view) => toBadgeDetail(view) ?? []);
-  return issued - details.filter(isPlainEndorsementDefinition).length;
+  // `issued` is 0 when the API leaves out its total; never show a negative count.
+  return Math.max(0, issued - details.filter(isPlainEndorsementDefinition).length);
 }
 
 /** The badges `did` defined, most awarded first. */
