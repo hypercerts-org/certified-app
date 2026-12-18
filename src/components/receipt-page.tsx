@@ -161,7 +161,7 @@ export async function ReceiptPage({ params }: { params: ReceiptParams }) {
       <header className="receipt-head">
         <div className="activity-head-top">
           <div className="stack">
-            <div className="receipt-eyebrow-row" data-tone="terracotta">
+            <div className="receipt-eyebrow-row">
               <span className="provenance-tag receipt-kind-tag">
                 <Funding size={13} aria-hidden />
                 {receipt.type ?? "Funding receipt"}

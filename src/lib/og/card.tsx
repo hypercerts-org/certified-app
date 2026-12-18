@@ -6,7 +6,7 @@ import { CERTIFIED_PATHS } from "@/components/wordmark";
 import { renderOgPng } from "./render";
 import { fitTitle, initialOf, OG_SIZE, truncateText } from "./text";
 
-export type OgAccent = "mineral" | "pine" | "indigo" | "ochre" | "terracotta";
+export type OgAccent = "mineral" | "pine" | "indigo" | "ochre";
 
 const THEME = {
   tray: "#f1f0eb",
@@ -43,12 +43,6 @@ const ACCENTS: Record<OgAccent, { solid: string; soft: string; border: string; t
     soft: "#faf2e4",
     border: "#e8d2ab",
     text: "#8a5a0f",
-  },
-  terracotta: {
-    solid: "#c74b2b",
-    soft: "#faede9",
-    border: "#efcdc4",
-    text: "#9a371e",
   },
 };
 
