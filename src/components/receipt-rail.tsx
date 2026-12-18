@@ -18,6 +18,18 @@ type ProvenanceCopy = {
 
 function provenanceSummary(receipt: ReceiptDetail): ProvenanceCopy {
   const recorderName = receipt.platformName ?? nameOf(receipt.recorder);
+  const senderDetail =
+    receipt.confirmationStatus === "unavailable"
+      ? "Published by the sender. We couldn't check whether the recipient published a matching confirmation right now."
+      : receipt.confirmationStatus === "capped"
+        ? "Published by the sender. We couldn't check the full history for a matching confirmation from the recipient."
+        : "Published by the sender without a matching confirmation from the recipient or a partner platform.";
+  const recipientDetail =
+    receipt.confirmationStatus === "unavailable"
+      ? "Self-reported by the recipient. We couldn't check whether the sender published a matching confirmation right now."
+      : receipt.confirmationStatus === "capped"
+        ? "Self-reported by the recipient. We couldn't check the full history for a matching confirmation from the sender."
+        : "Self-reported by the recipient without a matching confirmation from the sender or a partner platform.";
   const map: Record<FundingProvenance, ProvenanceCopy> = {
     platform: {
       verified: true,
@@ -34,14 +46,12 @@ function provenanceSummary(receipt: ReceiptDetail): ProvenanceCopy {
     sender: {
       verified: false,
       label: "Recorded by sender",
-      detail:
-        "Published by the sender without a matching confirmation from the recipient or a partner platform.",
+      detail: senderDetail,
     },
     recipient: {
       verified: false,
       label: "Recorded by recipient only",
-      detail:
-        "Self-reported by the recipient without a matching confirmation from the sender or a partner platform.",
+      detail: recipientDetail,
     },
     other: {
       verified: false,

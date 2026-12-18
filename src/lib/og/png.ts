@@ -58,3 +58,11 @@ export function pngResponse(bytes: Uint8Array): Response {
 export function noCardResponse(): Response {
   return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
 }
+
+/** Rate-limits an OG card request and serves the rendered PNG or a 404. */
+export async function serveOgCard(render: () => Promise<Uint8Array | null>): Promise<Response> {
+  const limited = await ogRateLimitedResponse();
+  if (limited) return limited;
+  const bytes = await render();
+  return bytes ? pngResponse(bytes) : noCardResponse();
+}

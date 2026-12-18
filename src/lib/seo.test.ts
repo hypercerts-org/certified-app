@@ -11,6 +11,7 @@ import {
   parentOgImage,
   profileJsonLd,
   projectJsonLd,
+  receiptJsonLd,
   SITE_URL,
   trimMetaDescription,
   welcomeJsonLd,
@@ -286,6 +287,34 @@ describe("structured data builders", () => {
       email: "hi@trees.example",
       foundingDate: "2024-01-15",
     });
+  });
+
+  it("builds CreativeWork and BreadcrumbList structured data for funding receipts", () => {
+    const ld = receiptJsonLd(
+      {
+        uri: "at://did:plc:maearth/org.hypercerts.funding.receipt/3rec1",
+        title: "$500.00 donation to Trees Org",
+        description: "$500.00 donation to Trees Org, recorded by Ma Earth on Certified.",
+        recorder: {
+          did: "did:plc:maearth",
+          handle: "maearth.com",
+          displayName: "Ma Earth",
+          isOrganization: true,
+        },
+        dateIso: "2026-11-19T08:50:13Z",
+      },
+      "/maearth.com/receipt/3rec1",
+    );
+    const graph = ld["@graph"] as Record<string, unknown>[];
+    expect(graph[0]).toMatchObject({
+      "@type": "CreativeWork",
+      name: "$500.00 donation to Trees Org",
+      identifier: "at://did:plc:maearth/org.hypercerts.funding.receipt/3rec1",
+      url: `${SITE_URL}/maearth.com/receipt/3rec1`,
+      datePublished: "2026-11-19T08:50:13Z",
+      author: { "@type": "Organization", name: "Ma Earth", identifier: "did:plc:maearth" },
+    });
+    expect(graph[1]).toMatchObject({ "@type": "BreadcrumbList" });
   });
 });
 

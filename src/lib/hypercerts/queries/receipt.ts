@@ -1,4 +1,4 @@
-// Single funding receipt detail read query and metadata extraction.
+// Single funding receipt detail read query and provenance resolution.
 import "server-only";
 
 import { org } from "@hypercerts-org/api";
@@ -10,13 +10,10 @@ import {
   classifyFundingReceipts,
   didOf,
   type FundingProvenance,
-  formatMoney,
-  formatStampFull,
   isTrustedFundingPlatform,
   type Receipt,
-  rkeyOf,
   toActorCard,
-  toReceipt,
+  toReceiptDetail,
   trustedFundingPlatformName,
 } from "../views";
 import { actorCards } from "./actors";
@@ -24,30 +21,15 @@ import { type AtUri, type Did, missingData, readOrNull, withHandles } from "./cl
 import { readCounterpartyConfirmations } from "./funding";
 import { resolveRecordTitles } from "./work";
 
-type ReceiptView = org.hypercerts.funding.getReceipt.ReceiptView;
+type ConfirmationStatus = "complete" | "capped" | "unavailable";
 
-export type ReceiptDetail = Receipt & {
-  cid: string;
-  rkey: string;
-  /** Human-readable payment rail ("Onchain", "Card", "Bank transfer"), or null. */
-  paymentRail: string | null;
-  /** Net amount after fees/conversion when distinct from gross `amount`. */
-  netAmount: string | null;
-  /** Raw `paymentNetwork` string, for explorer links on wallet addresses. */
-  rawNetwork: string | null;
-  /** ISO datetime when the payment occurred, if recorded and valid. */
-  occurredAtIso: string | null;
-  /** ISO datetime when the receipt record was created, if valid. */
-  createdAtIso: string | null;
-  /** Formatted UTC timestamp when the record was created. */
-  recordedStamp: string | null;
-  /** Free-text intermediary name when `via` is plain text. */
-  viaText: string | null;
+export type ReceiptDetail = ReturnType<typeof toReceiptDetail> & {
   fromActor: ActorCard | null;
   toActor: ActorCard | null;
   viaActor: ActorCard | null;
   recorder: ActorCard;
   provenance: FundingProvenance;
+  confirmationStatus: ConfirmationStatus;
   platformName: string | null;
   forTitle: string | null;
   forHref: string | null;
@@ -55,67 +37,13 @@ export type ReceiptDetail = Receipt & {
   counterpartyUri: string | null;
 };
 
-const PAYMENT_RAIL_LABELS = new Map<string, string>([
-  ["onchain", "Onchain"],
-  ["bank_transfer", "Bank transfer"],
-  ["card", "Card"],
-  ["direct_debit", "Direct debit"],
-  ["mobile_money", "Mobile money"],
-  ["payment_processor", "Payment processor"],
-  ["cash", "Cash"],
-  ["check", "Check"],
-]);
-
-function formatPaymentRail(value: string | undefined): string | null {
-  const clean = typeof value === "string" ? value.trim() : "";
-  if (!clean) return null;
-  const known = PAYMENT_RAIL_LABELS.get(clean.toLowerCase());
-  if (known) return known;
-  const words = clean.replace(/[_-]+/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-function validIsoDate(value: string | undefined): string | null {
-  if (typeof value !== "string" || !value) return null;
-  return Number.isNaN(new Date(value).getTime()) ? null : value;
-}
-
-function extractViaText(via: ReceiptView["record"]["via"]): string | null {
-  if (!via || typeof via !== "object" || !("value" in via)) return null;
-  return typeof via.value === "string" ? via.value.trim() || null : null;
-}
-
-function extractReceiptDetails(view: ReceiptView) {
-  const base = toReceipt(view);
-  const record = view.record;
-  const grossRaw = typeof record.amount === "string" ? record.amount : null;
-  const netRaw = typeof record.netAmount === "string" ? record.netAmount : null;
-  const netCurrency =
-    (typeof record.netCurrency === "string" ? record.netCurrency.trim() : "") || base.currency;
-  const formattedNet =
-    grossRaw !== null && netRaw !== null ? formatMoney(netRaw, netCurrency) : null;
-  const occurredAtIso = validIsoDate(record.occurredAt);
-  const createdAtIso = validIsoDate(record.createdAt);
-  return {
-    ...base,
-    cid: view.cid,
-    rkey: rkeyOf(view.uri),
-    paymentRail: formatPaymentRail(record.paymentRail),
-    netAmount: formattedNet && formattedNet !== base.amount ? formattedNet : null,
-    rawNetwork:
-      typeof record.paymentNetwork === "string" ? record.paymentNetwork.trim() || null : null,
-    occurredAtIso,
-    createdAtIso,
-    recordedStamp: formatStampFull(createdAtIso),
-    viaText: extractViaText(record.via),
-  };
-}
-
-async function resolveReceiptProvenance(
-  receipt: Receipt,
-): Promise<{ provenance: FundingProvenance; counterpartyUri: string | null }> {
+async function resolveReceiptProvenance(receipt: Receipt): Promise<{
+  provenance: FundingProvenance;
+  counterpartyUri: string | null;
+  confirmationStatus: ConfirmationStatus;
+}> {
   if (isTrustedFundingPlatform(receipt.recorderDid)) {
-    return { provenance: "platform", counterpartyUri: null };
+    return { provenance: "platform", counterpartyUri: null, confirmationStatus: "complete" };
   }
 
   const recipientDid =
@@ -129,17 +57,17 @@ async function resolveReceiptProvenance(
   const isRecipientRecorded = Boolean(recipientDid && receipt.recorderDid === recipientDid);
   const isSenderRecorded = Boolean(senderDid && receipt.recorderDid === senderDid);
   if (!isRecipientRecorded && !isSenderRecorded) {
-    return { provenance: "other", counterpartyUri: null };
+    return { provenance: "other", counterpartyUri: null, confirmationStatus: "complete" };
   }
 
   const fallback: FundingProvenance = isRecipientRecorded ? "recipient" : "sender";
   if (!recipientDid || !senderDid || senderDid === recipientDid) {
-    return { provenance: fallback, counterpartyUri: null };
+    return { provenance: fallback, counterpartyUri: null, confirmationStatus: "complete" };
   }
 
   const counterpartyDid = isRecipientRecorded ? senderDid : recipientDid;
   if (isTrustedFundingPlatform(counterpartyDid)) {
-    return { provenance: fallback, counterpartyUri: null };
+    return { provenance: fallback, counterpartyUri: null, confirmationStatus: "complete" };
   }
 
   const target =
@@ -149,16 +77,27 @@ async function resolveReceiptProvenance(
         ? { forUris: [receipt.forUri as AtUri] }
         : null;
   if (!target) {
-    return { provenance: fallback, counterpartyUri: null };
+    return { provenance: fallback, counterpartyUri: null, confirmationStatus: "complete" };
   }
 
-  const { receipts: counterpartyReceipts } = await readCounterpartyConfirmations(
+  const {
+    receipts: counterpartyReceipts,
+    capped,
+    unavailable,
+  } = await readCounterpartyConfirmations(
     { ...target, from: [senderDid], authors: [counterpartyDid as Did] },
     (entry) => entry.recorderDid === counterpartyDid,
   );
+  const unmatchedStatus: ConfirmationStatus = unavailable
+    ? "unavailable"
+    : capped
+      ? "capped"
+      : "complete";
+
   if (counterpartyReceipts.length === 0) {
-    return { provenance: fallback, counterpartyUri: null };
+    return { provenance: fallback, counterpartyUri: null, confirmationStatus: unmatchedStatus };
   }
+
   const classified = classifyFundingReceipts(
     isRecipientRecorded ? [receipt, ...counterpartyReceipts] : [...counterpartyReceipts, receipt],
     recipientDid,
@@ -168,15 +107,24 @@ async function resolveReceiptProvenance(
     if (own?.provenance === "both") {
       const remainingUris = new Set(classified.map((entry) => entry.receipt.uri));
       const matched = counterpartyReceipts.find((entry) => !remainingUris.has(entry.uri));
-      return { provenance: "both", counterpartyUri: matched?.uri ?? null };
+      return {
+        provenance: "both",
+        counterpartyUri: matched?.uri ?? null,
+        confirmationStatus: "complete",
+      };
     }
-    return { provenance: "recipient", counterpartyUri: null };
+    return { provenance: "recipient", counterpartyUri: null, confirmationStatus: unmatchedStatus };
   }
+
   const matched = classified.find((entry) => entry.provenance === "both");
   if (matched) {
-    return { provenance: "both", counterpartyUri: matched.receipt.uri };
+    return {
+      provenance: "both",
+      counterpartyUri: matched.receipt.uri,
+      confirmationStatus: "complete",
+    };
   }
-  return { provenance: "sender", counterpartyUri: null };
+  return { provenance: "sender", counterpartyUri: null, confirmationStatus: unmatchedStatus };
 }
 
 /**
@@ -196,10 +144,9 @@ export async function getReceipt(uri: string): Promise<ReceiptDetail | null> {
     missingData();
     return null;
   }
-  cacheLife("public");
 
   const view = body.receipt;
-  const details = extractReceiptDetails(view);
+  const details = toReceiptDetail(view);
   if (details.from.kind === "account") cacheTag(tags.funding(details.from.did));
   if (details.to.kind === "account") cacheTag(tags.funding(details.to.did));
   if (details.forUri) cacheTag(tags.funding(details.forUri));
@@ -216,6 +163,9 @@ export async function getReceipt(uri: string): Promise<ReceiptDetail | null> {
     resolveReceiptProvenance(details),
   ]);
 
+  if (confirmation.confirmationStatus === "unavailable") missingData();
+  else cacheLife("public");
+
   const subject = details.forUri ? subjects.get(details.forUri) : undefined;
   return {
     ...details,
@@ -227,6 +177,7 @@ export async function getReceipt(uri: string): Promise<ReceiptDetail | null> {
         : null,
     recorder,
     provenance: confirmation.provenance,
+    confirmationStatus: confirmation.confirmationStatus,
     platformName: trustedFundingPlatformName(details.recorderDid),
     forTitle: subject?.title ?? null,
     forHref: subject?.href ?? null,

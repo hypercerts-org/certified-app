@@ -1,6 +1,12 @@
 import type { Metadata, ResolvingMetadata } from "next";
 import { nameOf } from "@/lib/format";
-import type { ActivityCard, ActorDetail, BadgeDetail, ProjectDetail } from "@/lib/hypercerts/views";
+import type {
+  ActivityCard,
+  ActorCard,
+  ActorDetail,
+  BadgeDetail,
+  ProjectDetail,
+} from "@/lib/hypercerts/views";
 import { actorSegment } from "@/lib/routes";
 
 export const SITE_URL = "https://certified.app";
@@ -266,12 +272,9 @@ export function profileJsonLd(actor: ActorDetail): Record<string, unknown> {
 const accountId = (did: string) => `${absoluteUrl(`/${actorSegment(did)}`)}#account`;
 
 /** The account that published a record, as the record's author. */
-function accountEntity(account: {
-  did: string;
-  handle: string | null;
-  displayName: string;
-  isOrganization: boolean;
-}) {
+function accountEntity(
+  account: Pick<ActorCard, "did" | "handle" | "displayName" | "isOrganization">,
+) {
   const url = absoluteUrl(`/${actorSegment(account.handle ?? account.did)}`);
   return {
     "@type": account.isOrganization ? "Organization" : "Person",
@@ -295,79 +298,98 @@ function recordBreadcrumbs(
   ]);
 }
 
-/** Public project structured data (`CreativeWork` + `BreadcrumbList`). */
-export function projectJsonLd(
-  project: ProjectDetail,
+function recordGraph(
+  node: Record<string, unknown>,
+  owner: Parameters<typeof accountEntity>[0],
+  title: string,
   canonicalPath: string,
 ): Record<string, unknown> {
-  const url = absoluteUrl(canonicalPath);
-  const image = project.bannerUrl ?? project.imageUrl ?? undefined;
   return {
     "@context": "https://schema.org",
     "@graph": [
-      {
-        "@type": "CreativeWork",
-        name: project.title,
-        url,
-        identifier: project.uri,
-        author: accountEntity(project.author),
-        isPartOf: WEBSITE,
-        ...(project.summary ? { description: project.summary } : {}),
-        ...(image ? { image } : {}),
-        ...(project.createdAtIso ? { datePublished: project.createdAtIso } : {}),
-      },
-      recordBreadcrumbs(project.author, project.title, canonicalPath),
+      { ...node, url: absoluteUrl(canonicalPath), author: accountEntity(owner), isPartOf: WEBSITE },
+      recordBreadcrumbs(owner, title, canonicalPath),
     ],
   };
 }
 
+/** Public project structured data (`CreativeWork` + `BreadcrumbList`). */
+export function projectJsonLd(project: ProjectDetail, canonicalPath: string) {
+  const image = project.bannerUrl ?? project.imageUrl ?? undefined;
+  return recordGraph(
+    {
+      "@type": "CreativeWork",
+      name: project.title,
+      identifier: project.uri,
+      ...(project.summary ? { description: project.summary } : {}),
+      ...(image ? { image } : {}),
+      ...(project.createdAtIso ? { datePublished: project.createdAtIso } : {}),
+    },
+    project.author,
+    project.title,
+    canonicalPath,
+  );
+}
+
 /** Public activity structured data (`Article` + `BreadcrumbList`). */
-export function activityJsonLd(
-  activity: ActivityCard,
-  canonicalPath: string,
-): Record<string, unknown> {
-  const url = absoluteUrl(canonicalPath);
-  return {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "Article",
-        headline: activity.title,
-        url,
-        identifier: activity.uri,
-        author: accountEntity(activity.author),
-        isPartOf: WEBSITE,
-        ...(activity.summary ? { description: activity.summary } : {}),
-        ...(activity.imageUrl ? { image: activity.imageUrl } : {}),
-        ...(activity.createdAtIso ? { datePublished: activity.createdAtIso } : {}),
-        ...(activity.scope ? { keywords: activity.scope } : {}),
-      },
-      recordBreadcrumbs(activity.author, activity.title, canonicalPath),
-    ],
-  };
+export function activityJsonLd(activity: ActivityCard, canonicalPath: string) {
+  return recordGraph(
+    {
+      "@type": "Article",
+      headline: activity.title,
+      identifier: activity.uri,
+      ...(activity.summary ? { description: activity.summary } : {}),
+      ...(activity.imageUrl ? { image: activity.imageUrl } : {}),
+      ...(activity.createdAtIso ? { datePublished: activity.createdAtIso } : {}),
+      ...(activity.scope ? { keywords: activity.scope } : {}),
+    },
+    activity.author,
+    activity.title,
+    canonicalPath,
+  );
 }
 
 /**
  * Public badge definition structured data (`CreativeWork` + `BreadcrumbList`).
  * A badge is a design its issuer awards; a credential is what someone holds.
  */
-export function badgeJsonLd(badge: BadgeDetail, canonicalPath: string): Record<string, unknown> {
-  const url = absoluteUrl(canonicalPath);
-  return {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "CreativeWork",
-        name: badge.title,
-        url,
-        identifier: badge.uri,
-        author: accountEntity(badge.issuer),
-        isPartOf: WEBSITE,
-        ...(badge.description ? { description: badge.description } : {}),
-        ...(badge.type ? { genre: badge.type } : {}),
-        ...(badge.iconUrl ? { image: badge.iconUrl } : {}),
-      },
-      recordBreadcrumbs(badge.issuer, badge.title, canonicalPath),
-    ],
-  };
+export function badgeJsonLd(badge: BadgeDetail, canonicalPath: string) {
+  return recordGraph(
+    {
+      "@type": "CreativeWork",
+      name: badge.title,
+      identifier: badge.uri,
+      ...(badge.description ? { description: badge.description } : {}),
+      ...(badge.type ? { genre: badge.type } : {}),
+      ...(badge.iconUrl ? { image: badge.iconUrl } : {}),
+    },
+    badge.issuer,
+    badge.title,
+    canonicalPath,
+  );
+}
+
+/** Public funding receipt structured data (`CreativeWork` + `BreadcrumbList`). */
+export function receiptJsonLd(
+  r: {
+    uri: string;
+    title: string;
+    description: string;
+    recorder: Parameters<typeof accountEntity>[0];
+    dateIso: string | null;
+  },
+  canonicalPath: string,
+) {
+  return recordGraph(
+    {
+      "@type": "CreativeWork",
+      name: r.title,
+      description: r.description,
+      identifier: r.uri,
+      ...(r.dateIso ? { datePublished: r.dateIso } : {}),
+    },
+    r.recorder,
+    r.title,
+    canonicalPath,
+  );
 }

@@ -18,6 +18,7 @@ import type { ReceiptFilter, ReceiptRow } from "@/lib/hypercerts/queries";
 import type { ActorCard, Page, ReceiptParty } from "@/lib/hypercerts/views";
 import { actorHref, receiptHref } from "@/lib/routes";
 import { useCursorPages } from "@/lib/use-cursor-pages";
+import { isEvmAddress } from "@/lib/validate";
 
 /** What a ledger leaves out: what every row would repeat (a project's page: to and for). */
 export type LedgerOmit = "from" | "to" | "for" | "by";
@@ -45,7 +46,7 @@ function Party({ party, actor }: { party: ReceiptParty; actor: ActorCard | null 
   if (party.kind === "anonymous") return <span className="ledger-anonymous">Anonymous</span>;
   if (party.kind === "text") {
     // A wallet address, shortened the way wallets show them.
-    const short = /^0x[0-9a-fA-F]{40}$/.test(party.value)
+    const short = isEvmAddress(party.value)
       ? `${party.value.slice(0, 6)}…${party.value.slice(-4)}`
       : party.value;
     return (

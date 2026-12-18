@@ -59,7 +59,7 @@ const MAX_CONFIRMATION_PAGES = 20;
 export async function readCounterpartyConfirmations(
   params: { to?: string[]; forUris?: AtUri[]; from?: string[]; authors: Did[] },
   filter: (receipt: Receipt) => boolean,
-): Promise<{ receipts: Receipt[]; capped: boolean }> {
+): Promise<{ receipts: Receipt[]; capped: boolean; unavailable: boolean }> {
   try {
     const { items, more } = await readPages(
       async (cursor) => {
@@ -72,10 +72,10 @@ export async function readCounterpartyConfirmations(
       },
       { pages: MAX_CONFIRMATION_PAGES },
     );
-    return { receipts: items.filter(filter), capped: more };
+    return { receipts: items.filter(filter), capped: more, unavailable: false };
   } catch (err) {
     return softFail(
-      { receipts: [], capped: true },
+      { receipts: [], capped: true, unavailable: true },
       "[funding] sender confirmation lookup failed",
     )(err);
   }

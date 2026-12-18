@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { JsonLd } from "@/components/json-ld";
 import {
   ReceiptPage,
   ReceiptPageSkeleton,
@@ -9,7 +10,7 @@ import {
   receiptPageTitle,
 } from "@/components/receipt-page";
 import { indexableRecord } from "@/lib/profile-route";
-import { pageMetadata } from "@/lib/seo";
+import { pageMetadata, receiptJsonLd } from "@/lib/seo";
 
 // Keep App Shell and hover per-link prefetches static (see the profile layout).
 export const ensureStatic = "prefetch";
@@ -28,14 +29,39 @@ export async function generateMetadata({
     title: receiptPageTitle(receipt),
     description: receiptPageDescription(receipt),
     path: receiptCanonicalPath(receipt),
+    routeOgImage: true,
     noIndex: !(await indexableRecord(receipt.recorder.did)),
   });
+}
+
+async function ReceiptStructuredData({
+  params,
+}: Pick<PageProps<"/[actor]/receipt/[rkey]">, "params">) {
+  const { receipt } = await receiptFrom(params);
+  const path = receiptCanonicalPath(receipt);
+  return (
+    <JsonLd
+      data={receiptJsonLd(
+        {
+          uri: receipt.uri,
+          title: receiptPageTitle(receipt),
+          description: receiptPageDescription(receipt),
+          recorder: receipt.recorder,
+          dateIso: receipt.occurredAtIso ?? receipt.createdAtIso,
+        },
+        path,
+      )}
+    />
+  );
 }
 
 /** A single funding receipt's detail page. */
 export default function FundingReceiptPage(props: PageProps<"/[actor]/receipt/[rkey]">) {
   return (
     <div className="page record-page">
+      <Suspense fallback={null}>
+        <ReceiptStructuredData params={props.params} />
+      </Suspense>
       <Suspense fallback={<ReceiptPageSkeleton />}>
         <ReceiptPage params={props.params} />
       </Suspense>

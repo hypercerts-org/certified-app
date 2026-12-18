@@ -5,13 +5,14 @@ const mocks = vi.hoisted(() => ({
   apiCall: vi.fn(),
   readOrNull: vi.fn(),
   missingData: vi.fn(),
+  cacheLife: vi.fn(),
   actorCards: vi.fn(async () => new Map()),
   withHandles: vi.fn(async <T>(cards: T[]) => cards),
   resolveRecordTitles: vi.fn(async () => new Map()),
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
+vi.mock("next/cache", () => ({ cacheLife: mocks.cacheLife, cacheTag: vi.fn() }));
 vi.mock("./actors", () => ({ actorCards: mocks.actorCards }));
 vi.mock("./work", () => ({ resolveRecordTitles: mocks.resolveRecordTitles }));
 vi.mock("./client", () => ({
@@ -252,6 +253,38 @@ describe("getReceipt", () => {
     mocks.apiCall.mockRejectedValueOnce(new Error("upstream 503"));
     const fallbackDetail = await getReceipt(recOnlyUri);
     expect(fallbackDetail?.provenance).toBe("recipient");
+    expect(fallbackDetail?.confirmationStatus).toBe("unavailable");
     expect(fallbackDetail?.counterpartyUri).toBeNull();
+    expect(mocks.missingData).toHaveBeenCalledTimes(1);
+    expect(mocks.cacheLife).not.toHaveBeenCalledWith("public");
+
+    // Counterparty confirmation query hits pagination cap -> propagates confirmationStatus: "capped" and caches normally.
+    vi.clearAllMocks();
+    mocks.readOrNull.mockResolvedValueOnce({
+      receipt: {
+        uri: recOnlyUri,
+        cid: "bafyreconly",
+        did: RECIPIENT,
+        author: { did: RECIPIENT },
+        record: {
+          from: { did: DONOR },
+          to: { did: RECIPIENT },
+          amount: "100",
+          currency: "USD",
+          createdAt: "2026-11-12T00:00:00Z",
+        },
+      },
+    });
+    let page = 0;
+    mocks.apiCall.mockImplementation(async () => ({
+      receipts: [],
+      cursor: `page-${++page}`,
+    }));
+    const cappedDetail = await getReceipt(recOnlyUri);
+    expect(cappedDetail?.provenance).toBe("recipient");
+    expect(cappedDetail?.confirmationStatus).toBe("capped");
+    expect(cappedDetail?.counterpartyUri).toBeNull();
+    expect(mocks.cacheLife).toHaveBeenCalledWith("public");
+    expect(mocks.missingData).not.toHaveBeenCalled();
   });
 });

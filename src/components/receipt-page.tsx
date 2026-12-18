@@ -8,6 +8,7 @@ import {
   Avatar,
   Card,
   CopyableId,
+  Eyebrow,
   Heading,
   IdentityLink,
   Skeleton,
@@ -36,6 +37,7 @@ import { type ActorCard, type ReceiptParty, toWalletTarget } from "@/lib/hyperce
 import { findReceipt } from "@/lib/record-params";
 import { actorHref, actorSegment } from "@/lib/routes";
 import { trimMetaDescription } from "@/lib/seo";
+import { isEvmAddress } from "@/lib/validate";
 
 export type ReceiptParams = Promise<{ actor: string; rkey: string }>;
 
@@ -112,8 +114,7 @@ function ReceiptPartyCell({
     );
   }
   if (party.kind === "text") {
-    const isWallet = /^0x[0-9a-fA-F]{40}$/.test(party.value);
-    if (isWallet) {
+    if (isEvmAddress(party.value)) {
       const target = toWalletTarget(party.value, network);
       return (
         <div className="receipt-wallet">
@@ -203,7 +204,7 @@ export async function ReceiptPage({ params }: { params: ReceiptParams }) {
           <Card variant="panel" className="overview-box receipt-transfer-card">
             <div className="receipt-transfer">
               <div className="receipt-party-block">
-                <span className="receipt-party-label">From</span>
+                <Eyebrow as="span">From</Eyebrow>
                 <ReceiptPartyCell
                   party={receipt.from}
                   actor={receipt.fromActor}
@@ -215,7 +216,7 @@ export async function ReceiptPage({ params }: { params: ReceiptParams }) {
                 <ArrowRight size={16} />
               </div>
               <div className="receipt-party-block">
-                <span className="receipt-party-label">To</span>
+                <Eyebrow as="span">To</Eyebrow>
                 <ReceiptPartyCell
                   party={receipt.to}
                   actor={receipt.toActor}
@@ -227,7 +228,7 @@ export async function ReceiptPage({ params }: { params: ReceiptParams }) {
 
             {receipt.forHref && receipt.forTitle && (
               <div className="receipt-sub-section">
-                <span className="receipt-party-label">For</span>
+                <Eyebrow as="span">For</Eyebrow>
                 <IntentLink href={receipt.forHref} className="receipt-for-link">
                   <span className="receipt-for-icon" aria-hidden="true">
                     {receipt.forHref.includes("/project/") ? (
@@ -246,7 +247,7 @@ export async function ReceiptPage({ params }: { params: ReceiptParams }) {
 
             {showVia && (
               <div className="receipt-sub-section">
-                <span className="receipt-party-label">Facilitated via</span>
+                <Eyebrow as="span">Facilitated via</Eyebrow>
                 {receipt.viaActor ? (
                   <IdentityLink
                     {...identityOf(receipt.viaActor)}
@@ -279,10 +280,23 @@ export async function ReceiptPage({ params }: { params: ReceiptParams }) {
   );
 }
 
+function ReceiptPartySkeleton() {
+  return (
+    <div className="receipt-party-block">
+      <Skeleton variant="line" className="skeleton-meta" />
+      <div className="receipt-party-link">
+        <Skeleton variant="circle" className="receipt-skeleton-avatar" />
+        <Skeleton variant="line" className="skeleton-lead" />
+      </div>
+    </div>
+  );
+}
+
 /** Loading skeleton matching the funding receipt page's exact layout. */
 export function ReceiptPageSkeleton() {
   return (
     <>
+      <Skeleton variant="line" className="receipt-skeleton-back" aria-hidden />
       <div className="receipt-head" aria-hidden>
         <div className="stack">
           <Skeleton variant="line" className="skeleton-meta" />
@@ -294,14 +308,9 @@ export function ReceiptPageSkeleton() {
         <div className="page-main">
           <Card variant="panel" className="overview-box receipt-transfer-card">
             <div className="receipt-transfer">
-              <div className="receipt-party-block">
-                <Skeleton variant="line" className="skeleton-meta" />
-                <Skeleton variant="line" className="skeleton-lead" />
-              </div>
-              <div className="receipt-party-block">
-                <Skeleton variant="line" className="skeleton-meta" />
-                <Skeleton variant="line" className="skeleton-lead" />
-              </div>
+              <ReceiptPartySkeleton />
+              <div className="receipt-transfer-arrow" aria-hidden="true" />
+              <ReceiptPartySkeleton />
             </div>
           </Card>
         </div>
