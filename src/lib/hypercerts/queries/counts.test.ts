@@ -145,13 +145,19 @@ it("counts a record's badges as its Badges tab lists them, in one read, with a p
 it("counts every badge an account defined beyond the first page, but its plain Endorsement", async () => {
   vi.stubGlobal("fetch", async (url: URL) => {
     expect(url.pathname).toMatch(/\.listBadgeDefinitions$/);
-    if (url.searchParams.get("badgeTypes") === "endorsement") {
+    const types = url.searchParams.getAll("badgeTypes");
+    if (types.length > 0) {
+      // The API matches badgeType exactly, so both spellings are asked for.
+      expect(types).toEqual(["endorsement", "Endorsement"]);
       return Response.json({
-        badgeDefinitions: ["Endorsement", "Trusted Evaluator"].map((title) => ({
+        badgeDefinitions: [
+          { title: "Endorsement", badgeType: "Endorsement" },
+          { title: "Trusted Evaluator", badgeType: "endorsement" },
+        ].map((record) => ({
           did,
-          uri: `at://${did}/app.certified.badge.definition/${title}`,
+          uri: `at://${did}/app.certified.badge.definition/${record.title}`,
           author: { did },
-          record: { title, badgeType: "endorsement" },
+          record,
         })),
       });
     }

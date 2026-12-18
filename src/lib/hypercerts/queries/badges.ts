@@ -344,7 +344,8 @@ export async function getYourBadgeCount(did: string): Promise<number> {
     getIssuedBadgeCount(did),
     api.call(
       app.certified.badge.listBadgeDefinitions,
-      { authors: [did as Did], badgeTypes: [ENDORSEMENT_BADGE_TYPE], limit: 100 },
+      // The API matches badgeType exactly; isPlainEndorsementDefinition ignores case.
+      { authors: [did as Did], badgeTypes: [ENDORSEMENT_BADGE_TYPE, "Endorsement"], limit: 100 },
       read(),
     ),
   ]);
