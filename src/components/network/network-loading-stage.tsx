@@ -21,13 +21,7 @@ export function NetworkLoadingStage({
         <Card variant="panel" className="network-canvas-card">
           <div className="network-loading-stage" role="status">
             <div className="network-loading-art" aria-hidden="true">
-              {/* biome-ignore lint/performance/noImgElement: static decorative guilloché SVG */}
-              <img
-                src="/assets/guilloche_01.svg"
-                alt=""
-                decoding="async"
-                className="network-loading-guilloche"
-              />
+              <span className="guilloche-plate-img network-loading-guilloche" />
             </div>
 
             <div className="network-loading-inner">

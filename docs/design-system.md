@@ -18,6 +18,13 @@ it fails on a literal color, font size, letter spacing, gap, padding,
 margin, radius, shadow, underline offset, numeric weight, font family or
 duration in `globals.css` and `network.css`.
 
+Built-in visual styles ("looks", selectable in Settings → Appearance) live in
+`src/app/looks.css` and override only the allowlisted `--hc-*` and app tokens
+under `:root[data-hc-theme="certified"][data-hc-look="<id>"]` (keeping
+provenance accents intact and never touching toolkit component internals).
+`src/app/looks.test.ts` enforces token completeness, Certified preview parity,
+and WCAG AA contrast in both light and dark modes.
+
 ## Type
 
 One scale, set through the toolkit's tokens, so `Text` and `Heading` sizes

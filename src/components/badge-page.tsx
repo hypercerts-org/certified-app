@@ -41,14 +41,7 @@ export async function BadgePage({ params, which }: { params: BadgeParams; which:
       <BackLink fallbackHref={`${actorHref(badge.issuer)}/badges`} />
       <header className="badge-hero">
         <div className="badge-hero-art" aria-hidden="true">
-          {/* biome-ignore lint/performance/noImgElement: static decorative SVG */}
-          <img
-            src="/assets/guilloche_01.svg"
-            alt=""
-            decoding="async"
-            fetchPriority="low"
-            className="guilloche-plate-img"
-          />
+          <span className="guilloche-plate-img" />
         </div>
         <BadgeIcon badge={badge} large />
         <div className="stack">

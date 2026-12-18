@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none" stroke="#000">
+  <circle cx="120" cy="120" r="96" stroke-width="1" stroke-dasharray="3 5"/>
+  <circle cx="120" cy="120" r="68" stroke-width="1.25"/>
+  <circle cx="120" cy="120" r="36" stroke-width="1"/>
+  <line x1="120" y1="12" x2="120" y2="60" stroke-width="1.25"/>
+  <line x1="120" y1="180" x2="120" y2="228" stroke-width="1.25"/>
+  <line x1="12" y1="120" x2="60" y2="120" stroke-width="1.25"/>
+  <line x1="180" y1="120" x2="228" y2="120" stroke-width="1.25"/>
+  <line x1="72" y1="72" x2="168" y2="168" stroke-width="0.9" stroke-dasharray="2 4"/>
+  <line x1="168" y1="72" x2="72" y2="168" stroke-width="0.9" stroke-dasharray="2 4"/>
+  <circle cx="120" cy="120" r="4" fill="#000"/>
+</svg>
