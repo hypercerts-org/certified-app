@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { GAINFOREST_DID, MAEARTH_DID } from "../views";
-import { buildNetworkFundingDataset } from "./network-funding-encode";
+import { GAINFOREST_DID, MAEARTH_DID, TRUSTED_FUNDING_PLATFORMS } from "../views";
+import {
+  buildNetworkFundingDataset,
+  classifyNetworkReceipts,
+  parseUniqueReceiptViews,
+  selectHydrationTargets,
+} from "./network-funding-encode";
 
 const DONOR_DID = "did:plc:donor22222222222222222222";
 const RECIPIENT_DID = "did:plc:recip22222222222222222222";
@@ -114,6 +119,7 @@ describe("buildNetworkFundingDataset", () => {
       resolvedTitles: new Map(),
       platformTruncated: false,
       communityTruncated: false,
+      counterpartyTruncated: false,
       partialError: false,
     });
 
@@ -127,5 +133,80 @@ describe("buildNetworkFundingDataset", () => {
     expect(provCodes).toEqual([0, 0, 1, 4]);
     // Project missing from resolvedTitles still gets a valid deterministic route, never "#".
     expect(ds.projects[0]?.[2]).toBe(`/${RECIPIENT_DID}/project/3ktest1`);
+  });
+
+  it("ranks verified currencies ahead of unverified spam, prioritizes verified hydration targets, scopes unlisted counts to verified receipts, and bounds free text", () => {
+    const spammerDid = "did:plc:spammer9999999999999999";
+    const longPartyText = "A".repeat(250);
+    const rawViews = [
+      // Verified platform receipt in USD (1 receipt)
+      makeRawView({
+        uri: `at://${MAEARTH_DID}/org.hypercerts.funding.receipt/v1`,
+        authorDid: MAEARTH_DID,
+        from: { $type: "org.hypercerts.funding.receipt#didAccount", did: DONOR_DID },
+        to: { $type: "org.hypercerts.funding.receipt#didAccount", did: RECIPIENT_DID },
+        amount: "50",
+        currency: "USD",
+        forUri: PROJ_URI,
+        occurredAt: "2026-01-01T00:00:00.000Z",
+      }),
+      // Unverified bulk spam in EUR (3 receipts, future-dated) + unlisted spam token + huge text label
+      makeRawView({
+        uri: `at://${spammerDid}/org.hypercerts.funding.receipt/s1`,
+        authorDid: spammerDid,
+        from: { $type: "org.hypercerts.funding.receipt#didAccount", did: spammerDid },
+        to: { $type: "org.hypercerts.funding.receipt#textAccount", value: longPartyText },
+        amount: "999999",
+        currency: "EUR",
+        occurredAt: "2030-01-01T00:00:00.000Z",
+      }),
+      makeRawView({
+        uri: `at://${spammerDid}/org.hypercerts.funding.receipt/s2`,
+        authorDid: spammerDid,
+        from: { $type: "org.hypercerts.funding.receipt#didAccount", did: spammerDid },
+        to: { $type: "org.hypercerts.funding.receipt#didAccount", did: THIRD_DID },
+        amount: "999999",
+        currency: "EUR",
+        occurredAt: "2030-01-02T00:00:00.000Z",
+      }),
+      makeRawView({
+        uri: `at://${spammerDid}/org.hypercerts.funding.receipt/s3`,
+        authorDid: spammerDid,
+        from: { $type: "org.hypercerts.funding.receipt#didAccount", did: spammerDid },
+        to: { $type: "org.hypercerts.funding.receipt#didAccount", did: THIRD_DID },
+        amount: "10",
+        currency: "SPAMTOKEN",
+        occurredAt: "2030-01-03T00:00:00.000Z",
+      }),
+    ];
+
+    const parsed = parseUniqueReceiptViews(rawViews);
+    const classified = classifyNetworkReceipts(parsed.receipts);
+    // Trusted platforms + RECIPIENT_DID + DONOR_DID fill the cap; spammerDid & THIRD_DID stay out.
+    const targets = selectHydrationTargets(classified, TRUSTED_FUNDING_PLATFORMS.length + 2);
+    // Verified DIDs (MAEARTH, DONOR, RECIPIENT) must fill hydration slots before spammerDid/THIRD_DID.
+    expect(targets.didsToHydrate).toContain(MAEARTH_DID);
+    expect(targets.didsToHydrate).toContain(DONOR_DID);
+    expect(targets.didsToHydrate).toContain(RECIPIENT_DID);
+    expect(targets.didsToHydrate).not.toContain(spammerDid);
+
+    const ds = buildNetworkFundingDataset({
+      rawViews,
+      hydratedActors: new Map(),
+      resolvedHandles: new Map(),
+      resolvedTitles: new Map(),
+      platformTruncated: false,
+      communityTruncated: false,
+      counterpartyTruncated: false,
+      partialError: false,
+    });
+
+    // USD (verified) must remain default currencies[0] ahead of higher-count unverified EUR spam.
+    expect(ds.currencies[0]).toBe("USD");
+    expect(ds.currencies[1]).toBe("EUR");
+    // Unverified spam token is NOT surfaced in verified unlistedTokenCount.
+    expect(ds.unlistedTokenCount).toBe(0);
+    // Free-text party labels are bounded to <= 120 chars.
+    expect(ds.partyTexts[0]?.length).toBeLessThanOrEqual(120);
   });
 });

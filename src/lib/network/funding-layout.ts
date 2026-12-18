@@ -3,11 +3,13 @@
 // - 3-column Sankey flow (Gift size -> Confirmed by -> Destination) with currency-aware tiers
 
 import { formatCurrency, KNOWN_ISO_CURRENCIES } from "@/lib/format";
-import type {
-  DecodedFundingDataset,
-  DecodedReceipt,
-  FundingConfirmRole,
-  ProjectFundingAggregate,
+import {
+  type DecodedFundingDataset,
+  type DecodedReceipt,
+  isVerifiedProvenance,
+  PROVENANCE_LABELS,
+  type ProjectFundingAggregate,
+  STABLECOIN_TICKERS,
 } from "./funding-types";
 
 const MAX_TREEMAP_TILES = 24;
@@ -15,7 +17,7 @@ const MAX_FLOW_DESTINATIONS = 8;
 const MAX_FLOW_RECORDERS = 6;
 const MIN_TREEMAP_SIDE = 0.5;
 
-export type TreemapRect<T> = {
+type TreemapRect<T> = {
   item: T;
   x: number;
   y: number;
@@ -141,30 +143,7 @@ export type FlowLink = {
   count: number;
 };
 
-const STABLECOIN_LIKE = new Set([
-  "USDC",
-  "USDC.E",
-  "USDBC",
-  "USDT",
-  "DAI",
-  "SDAI",
-  "FRAX",
-  "LUSD",
-  "GHO",
-  "TUSD",
-  "USDM",
-  "EURC",
-  "EURE",
-  "EURA",
-  "USDS",
-  "USDE",
-  "PYUSD",
-  "XDAI",
-  "CUSD",
-  "CEUR",
-  "GLO",
-  "USDGLO",
-]);
+const STABLECOIN_LIKE = new Set<string>(STABLECOIN_TICKERS);
 
 function giftTierThresholds(currency: string, maxVal: number): readonly number[] {
   const upper = currency.toUpperCase();
@@ -195,10 +174,6 @@ function giftTierOf(
   return { index: thresholds.length, label: `${fmt(top)}+` };
 }
 
-function recorderTone(role: FundingConfirmRole): "verified" | "muted" {
-  return role === "platform" || role === "both" ? "verified" : "muted";
-}
-
 function recorderBucket(
   r: DecodedReceipt,
   decoded: DecodedFundingDataset,
@@ -207,12 +182,11 @@ function recorderBucket(
     const label = decoded.platformLabelByDid.get(r.recorderDid) ?? r.recorderDid;
     return { key: r.recorderDid, label, tone: "verified" };
   }
-  if (r.provenance === "both") return { key: "__both__", label: "Both sides", tone: "verified" };
-  if (r.provenance === "sender") return { key: "__sender__", label: "Funder only", tone: "muted" };
-  if (r.provenance === "recipient") {
-    return { key: "__recipient__", label: "Recipient only", tone: "muted" };
-  }
-  return { key: "__other__", label: "Other publishers", tone: "muted" };
+  return {
+    key: `__${r.provenance}__`,
+    label: PROVENANCE_LABELS[r.provenance],
+    tone: isVerifiedProvenance(r.provenance) ? "verified" : "muted",
+  };
 }
 
 export function computeFundingFlow(
@@ -300,7 +274,7 @@ export function computeFundingFlow(
     const rec = recorderBucket(r, decoded);
     const recKey = topRecKeys.has(rec.key) ? rec.key : "__other_rec__";
     const recLabel = recKey === "__other_rec__" ? "Other recorders" : rec.label;
-    const recTone = recKey === "__other_rec__" ? "muted" : recorderTone(r.provenance);
+    const recTone = recKey === "__other_rec__" ? "muted" : rec.tone;
     const recId = `rec:${recKey}`;
     addNode(recId, recLabel, 1, recTone, r.value, 0);
 

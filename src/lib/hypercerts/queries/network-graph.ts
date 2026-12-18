@@ -8,6 +8,7 @@ import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { getBlueskyProfiles } from "@/lib/bluesky";
+import { trimBounded } from "@/lib/format";
 import { getHandlesBounded } from "@/lib/identity";
 import { logError } from "@/lib/log";
 import type {
@@ -58,13 +59,6 @@ const MAX_AWARDS_PER_ISSUER = 500;
 const MAX_BADGE_TITLE_CHARS = 120;
 const MAX_NOTE_CHARS = 500;
 const MAX_DISPLAY_NAME_CHARS = 120;
-
-function trimBounded(value: unknown, maxChars: number): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  return trimmed.length > maxChars ? `${trimmed.slice(0, maxChars - 1)}…` : trimmed;
-}
 
 async function fetchPriorityAwards(kind: GraphBadgeKind, authors: readonly Did[]) {
   if (authors.length === 0) return [];

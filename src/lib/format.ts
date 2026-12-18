@@ -122,3 +122,11 @@ export function isCoordinates(value: string): boolean {
 export function isPlusCode(value: string): boolean {
   return /^[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,}$/i.test(value.trim());
 }
+
+/** Trim a string to at most `maxChars` characters (with trailing ellipsis), or null if blank/non-string. */
+export function trimBounded(value: unknown, maxChars: number): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  return trimmed.length > maxChars ? `${trimmed.slice(0, maxChars - 1)}…` : trimmed;
+}

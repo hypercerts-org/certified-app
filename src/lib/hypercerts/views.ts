@@ -13,6 +13,7 @@ import { blobCid, blobImageUrl, type ImageSize } from "@/lib/blob-image";
 import { formatCurrency, humanize, KNOWN_ISO_CURRENCIES } from "@/lib/format";
 import { timeOf } from "@/lib/hypercerts/queries/merged-feed";
 import { logError } from "@/lib/log";
+import { type FundingProvenance, STABLECOIN_TICKERS } from "@/lib/network/funding-types";
 import { type RichText, richTextOf } from "@/lib/rich-text";
 import { safeUrl } from "@/lib/safe-url";
 import { isEvmAddress } from "@/lib/validate";
@@ -999,7 +1000,7 @@ export function isTrustedFundingReceipt(
  * - `recipient`: recorded only by the recipient/owner (self-reported).
  * - `other`: recorded by an unrelated third party.
  */
-export type FundingProvenance = "platform" | "both" | "sender" | "recipient" | "other";
+export type { FundingProvenance };
 
 function transferKey(receipt: Receipt, recipientDid: string): string | null {
   const fromDid = receipt.from.kind === "account" ? receipt.from.did : null;
@@ -1094,24 +1095,7 @@ export function classifyFundingReceipts(
 }
 
 const KNOWN_TOKEN_TICKERS: ReadonlySet<string> = new Set([
-  "USDC",
-  "USDC.E",
-  "USDBC",
-  "USDT",
-  "DAI",
-  "SDAI",
-  "FRAX",
-  "LUSD",
-  "GHO",
-  "TUSD",
-  "USDM",
-  "EURC",
-  "EURE",
-  "EURA",
-  "USDS",
-  "USDE",
-  "PYUSD",
-  "XDAI",
+  ...STABLECOIN_TICKERS,
   "ETH",
   "WETH",
   "STETH",
@@ -1122,14 +1106,10 @@ const KNOWN_TOKEN_TICKERS: ReadonlySet<string> = new Set([
   "WBTC",
   "TBTC",
   "CELO",
-  "CUSD",
-  "CEUR",
   "CREAL",
   "CKES",
   "CCOP",
   "EXOF",
-  "GLO",
-  "USDGLO",
   "BNB",
   "XRP",
   "ADA",

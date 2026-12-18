@@ -1,14 +1,14 @@
-// Compact wire & decoded client types for the /funding network explorer.
-// Kept client-safe (no server-only imports) so server queries and client views share one contract.
+// Compact wire & decoded client types, provenance labels, and shared stablecoin
+// tickers for the /funding network explorer (client-safe; no server-only imports).
 
-export type FundingConfirmRole = "platform" | "both" | "sender" | "recipient" | "other";
+export type FundingProvenance = "platform" | "both" | "sender" | "recipient" | "other";
 
 export type FundingViewTab = "projects" | "accounts" | "flow" | "timeline" | "receipts";
 
 export type FundingTimeRange = "all" | "90d" | "30d";
 
 /** Provenance codes packed into CompactReceiptTuple[2]. */
-export const PROV_CODES: readonly FundingConfirmRole[] = [
+export const PROV_CODES: readonly FundingProvenance[] = [
   "platform",
   "both",
   "sender",
@@ -16,7 +16,44 @@ export const PROV_CODES: readonly FundingConfirmRole[] = [
   "other",
 ] as const;
 
-export const DEFAULT_CONFIRM_ROLES: readonly FundingConfirmRole[] = ["platform", "both"] as const;
+export const DEFAULT_CONFIRM_ROLES: readonly FundingProvenance[] = ["platform", "both"] as const;
+
+export const PROVENANCE_LABELS: Record<Exclude<FundingProvenance, "platform">, string> = {
+  both: "Both sides",
+  sender: "Funder only",
+  recipient: "Recipient only",
+  other: "Other publishers",
+};
+
+export function isVerifiedProvenance(role: FundingProvenance): boolean {
+  return role === "platform" || role === "both";
+}
+
+/** USD/EUR-pegged stablecoin tickers that share fiat-scale gift size tiers. */
+export const STABLECOIN_TICKERS: readonly string[] = [
+  "USDC",
+  "USDC.E",
+  "USDBC",
+  "USDT",
+  "DAI",
+  "SDAI",
+  "FRAX",
+  "LUSD",
+  "GHO",
+  "TUSD",
+  "USDM",
+  "EURC",
+  "EURE",
+  "EURA",
+  "USDS",
+  "USDE",
+  "PYUSD",
+  "XDAI",
+  "CUSD",
+  "CEUR",
+  "GLO",
+  "USDGLO",
+] as const;
 
 export type PartyKindCode = 0 | 1 | 2; // 0=anonymous, 1=account, 2=text
 export type ProvCode = 0 | 1 | 2 | 3 | 4;
@@ -40,7 +77,7 @@ export type CompactProjectTuple = readonly [
 ];
 
 /**
- * Compact per-receipt tuple (~60 bytes JSON) so 20,000 receipts stay well under
+ * Compact per-receipt tuple (~60 bytes JSON) so 20,000+ receipts stay well under
  * Vercel's 2 MB remote cache limit.
  */
 export type CompactReceiptTuple = readonly [
@@ -66,16 +103,15 @@ export type NetworkFundingDataset = {
   actors: CompactActorTuple[];
   projects: CompactProjectTuple[];
   partyTexts: string[];
+  /** Ordered by verified (platform + both) receipt count descending, then overall count. */
   currencies: string[];
   platforms: FundingPlatformInfo[];
   receipts: CompactReceiptTuple[];
   unlistedTokenCount: number;
   inKindCount: number;
-  /** True if any curated platform hit its page ceiling. */
   platformTruncated: boolean;
-  /** True if the bounded non-platform community scan hit its ceiling. */
   communityTruncated: boolean;
-  /** True if a partial upstream error occurred during scanning or title hydration. */
+  counterpartyTruncated: boolean;
   partialError: boolean;
 };
 
@@ -98,7 +134,7 @@ export type DecodedReceipt = {
   rkey: string;
   recorderDid: string;
   recorderIdx: number;
-  provenance: FundingConfirmRole;
+  provenance: FundingProvenance;
   fromKind: "anonymous" | "account" | "text";
   fromKey: string | null;
   fromActorIdx: number;
@@ -125,11 +161,12 @@ export type DecodedFundingDataset = {
   inKindCount: number;
   platformTruncated: boolean;
   communityTruncated: boolean;
+  counterpartyTruncated: boolean;
   partialError: boolean;
 };
 
 export type FundingFilter = {
-  roles: ReadonlySet<FundingConfirmRole>;
+  roles: ReadonlySet<FundingProvenance>;
   /** Empty set means all curated platforms (when "platform" role is enabled). */
   platforms: ReadonlySet<string>;
   currency: string;

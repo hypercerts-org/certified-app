@@ -9,9 +9,9 @@ import {
   type DecodedReceipt,
   DEFAULT_CONFIRM_ROLES,
   type FundingActor,
-  type FundingConfirmRole,
   type FundingFilter,
   type FundingProject,
+  type FundingProvenance,
   type FundingSummary,
   type NetworkFundingDataset,
   PROV_CODES,
@@ -132,12 +132,13 @@ export function decodeFundingDataset(dataset: NetworkFundingDataset): DecodedFun
     inKindCount: dataset.inKindCount,
     platformTruncated: dataset.platformTruncated,
     communityTruncated: dataset.communityTruncated,
+    counterpartyTruncated: dataset.counterpartyTruncated,
     partialError: dataset.partialError,
   };
 }
 
 export function isDefaultConfirmSelection(
-  roles: ReadonlySet<FundingConfirmRole>,
+  roles: ReadonlySet<FundingProvenance>,
   platforms: ReadonlySet<string>,
 ): boolean {
   if (platforms.size > 0) return false;
@@ -147,12 +148,16 @@ export function isDefaultConfirmSelection(
 
 export function isActiveFilterTruncated(
   decoded: DecodedFundingDataset,
-  roles: ReadonlySet<FundingConfirmRole>,
+  roles: ReadonlySet<FundingProvenance>,
 ): boolean {
   if (decoded.platformTruncated && roles.has("platform")) return true;
+  if (decoded.counterpartyTruncated && roles.has("both")) return true;
   if (
     decoded.communityTruncated &&
-    (roles.has("sender") || roles.has("recipient") || roles.has("other"))
+    (roles.has("sender") ||
+      roles.has("recipient") ||
+      roles.has("other") ||
+      (!roles.has("platform") && roles.has("both")))
   ) {
     return true;
   }
@@ -192,7 +197,7 @@ export function filterFundingReceipts(
   inCurrency: DecodedReceipt[];
   currencies: CurrencyBucket[];
   otherCurrencies: CurrencyBucket[];
-  roleCounts: Record<FundingConfirmRole, number>;
+  roleCounts: Record<FundingProvenance, number>;
   platformCounts: Record<string, number>;
 } {
   const cutoff =
@@ -203,7 +208,7 @@ export function filterFundingReceipts(
         : 0;
   const q = filter.query.trim().toLowerCase();
 
-  const roleCounts: Record<FundingConfirmRole, number> = {
+  const roleCounts: Record<FundingProvenance, number> = {
     platform: 0,
     both: 0,
     sender: 0,

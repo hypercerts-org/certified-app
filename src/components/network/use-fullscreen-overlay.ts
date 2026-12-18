@@ -1,16 +1,42 @@
 "use client";
 
-// Shared fullscreen overlay hook for network explorers (/graph, /funding):
-// syncs native Fullscreen API with a fixed 100dvh overlay fallback (used on
-// phones for iOS Safari keyboard reliability), locks background scroll, keeps
-// site chrome inert, handles Escape, and resets cleanly on Next.js <Activity> hide.
+// Shared fullscreen overlay & responsive phone-viewport hooks for network explorers
+// (/graph, /funding): syncs native Fullscreen API with a fixed 100dvh overlay fallback
+// (used on phones for iOS Safari keyboard reliability), locks background scroll, keeps
+// site chrome inert, handles Escape, and exits cleanly on Next.js <Activity> hide.
 
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 const SITE_CHROME_SELECTOR =
   ".site-header, .app-sidebar, .sidebar-toggle-rail, .site-footer, .bottom-nav-wrap";
+
+// Covers portrait phones (< 48rem) and short landscape touch phones (e.g. 852×393)
+// so rotating a phone in fullscreen keeps the mobile HUD instead of crushing desktop split view.
+const PHONE_MEDIA_QUERY = "(max-width: 47.999rem), (max-height: 31.25rem) and (pointer: coarse)";
+
+function subscribePhoneMedia(onChange: () => void): () => void {
+  const mql = window.matchMedia(PHONE_MEDIA_QUERY);
+  mql.addEventListener("change", onChange);
+  return () => mql.removeEventListener("change", onChange);
+}
+
+/** Matches portrait phones (< 48rem) and short landscape touch phones. */
+export function useIsPhoneViewport(): boolean {
+  return useSyncExternalStore(
+    subscribePhoneMedia,
+    () => window.matchMedia(PHONE_MEDIA_QUERY).matches,
+    () => false,
+  );
+}
 
 export function useFullscreenOverlay(options: {
   containerRef: RefObject<HTMLDivElement | null>;
@@ -36,10 +62,14 @@ export function useFullscreenOverlay(options: {
 
   useIsomorphicLayoutEffect(() => {
     return () => {
+      const target = containerRef.current;
+      if (target && document.fullscreenElement === target) {
+        void document.exitFullscreen().catch(() => {});
+      }
       setFullscreen(false);
       onCleanup?.();
     };
-  }, [onCleanup]);
+  }, [containerRef, onCleanup]);
 
   useEffect(() => {
     if (!fullscreen || document.fullscreenElement === containerRef.current) return;
@@ -108,5 +138,5 @@ export function useFullscreenOverlay(options: {
     }
   }, [containerRef, triggerRef, fullscreen, isMobileFullscreen, isPhone, onBeforeToggle]);
 
-  return { fullscreen, isMobileFullscreen, setFullscreen, toggleFullscreen, exitFullscreen };
+  return { fullscreen, isMobileFullscreen, toggleFullscreen, exitFullscreen };
 }

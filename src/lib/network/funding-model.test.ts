@@ -51,6 +51,7 @@ const DATASET: NetworkFundingDataset = {
   inKindCount: 2,
   platformTruncated: false,
   communityTruncated: true,
+  counterpartyTruncated: false,
   partialError: false,
 };
 
@@ -124,6 +125,14 @@ describe("funding-model", () => {
     const decoded = decodeFundingDataset(DATASET);
     expect(isActiveFilterTruncated(decoded, new Set(["platform", "both"]))).toBe(false);
     expect(isActiveFilterTruncated(decoded, new Set(["platform", "sender"]))).toBe(true);
+
+    const decodedCounterparty = decodeFundingDataset({
+      ...DATASET,
+      communityTruncated: false,
+      counterpartyTruncated: true,
+    });
+    expect(isActiveFilterTruncated(decodedCounterparty, new Set(["platform"]))).toBe(false);
+    expect(isActiveFilterTruncated(decodedCounterparty, new Set(["platform", "both"]))).toBe(true);
   });
 
   it("auto-bins timelines by span (day vs month) and includes years across multi-year spans", () => {

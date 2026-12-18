@@ -1,26 +1,26 @@
 "use client";
 
 // 3-column Sankey Flow (Gift size -> Confirmed by -> Destination) for /funding:
+// - Filled Bezier ribbons matching exact source/target node heights (zero edge spillover)
 // - Certified-only palette (--accent-pine verified, --accent-terracotta funding highlight)
-// - Middle-column label halos prevent ribbon collisions
-// - Real HTML <button> overlays for keyboard, tap, and hover inspection (zero SVG a11y hacks)
-// - Docked selection readout bar + /graph-aligned desktop & mobile fullscreen HUD
+// - Real HTML <button> overlays for keyboard, tap, and hover inspection
+// - Pinned selection readout bar + /graph-aligned desktop & mobile fullscreen HUD
 
 import { Button, Card, Heading, Text } from "@hypercerts-org/ui-react";
-import { type RefObject, useMemo, useState } from "react";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { Empty } from "@/components/empty";
-import { Funding, Maximize, Minimize, SlidersHorizontal, X } from "@/components/icons";
+import { Funding, Maximize, SlidersHorizontal, X } from "@/components/icons";
 import { formatCount, formatCurrency } from "@/lib/format";
 import type { FlowLink, FlowNode } from "@/lib/network/funding-layout";
 
 const SVG_W = 920;
-const SVG_H = 460;
+const SVG_H = 472;
 const PAD_TOP = 38;
-const PAD_BOTTOM = 18;
+const PAD_BOTTOM = 28;
 const NODE_W = 14;
 const LABEL_MIN_HEIGHT = 18;
 const MAX_LABEL_CHARS = 26;
-const MIN_NODE_H = 8;
+const MIN_NODE_H = 10;
 
 const COL_X: Record<0 | 1 | 2, number> = { 0: 196, 1: 453, 2: 686 };
 
@@ -57,6 +57,13 @@ export function FundingFlowChart({
 }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const mobileExitRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (isMobileFullscreen) {
+      requestAnimationFrame(() => mobileExitRef.current?.focus());
+    }
+  }, [isMobileFullscreen]);
 
   const layout = useMemo(() => {
     const usableH = SVG_H - PAD_TOP - PAD_BOTTOM;
@@ -73,7 +80,6 @@ export function FundingFlowChart({
       const gap = list.length > 1 ? Math.min(12, Math.max(6, 72 / list.length)) : 0;
       const totalGap = gap * Math.max(0, list.length - 1);
       const scaleH = Math.max(120, usableH - totalGap);
-      // Allocate minimum readable height per node first, then distribute remaining space proportionally.
       const minTotal = list.length * MIN_NODE_H;
       const extraH = Math.max(0, scaleH - minTotal);
       let y = PAD_TOP;
@@ -91,23 +97,32 @@ export function FundingFlowChart({
       }
     }
 
-    const sortedLinks = [...links].sort((a, b) => b.total - a.total);
+    // Order links by destination y so ribbons cross minimally and align flush to node bounds.
+    const sortedLinks = [...links].sort((a, b) => {
+      const sa = positioned.get(a.source)?.y ?? 0;
+      const sb = positioned.get(b.source)?.y ?? 0;
+      if (sa !== sb) return sa - sb;
+      return (positioned.get(a.target)?.y ?? 0) - (positioned.get(b.target)?.y ?? 0);
+    });
+
     const paths = sortedLinks.flatMap((link) => {
       const src = positioned.get(link.source);
       const dst = positioned.get(link.target);
       if (!src || !dst) return [];
-      const sh = Math.max(2, src.total > 0 ? (link.total / src.total) * src.h : 2);
-      const dh = Math.max(2, dst.total > 0 ? (link.total / dst.total) * dst.h : 2);
-      const y0 = src.y + src.outOffset + sh / 2;
-      const y1 = dst.y + dst.inOffset + dh / 2;
+      const sh = src.total > 0 ? (link.total / src.total) * src.h : 0;
+      const dh = dst.total > 0 ? (link.total / dst.total) * dst.h : 0;
+      const y0Top = src.y + src.outOffset;
+      const y0Bot = y0Top + Math.max(1.5, sh);
+      const y1Top = dst.y + dst.inOffset;
+      const y1Bot = y1Top + Math.max(1.5, dh);
       src.outOffset += sh;
       dst.inOffset += dh;
 
       const x0 = src.x + NODE_W;
       const x1 = dst.x;
       const mx = (x0 + x1) / 2;
-      const d = `M ${x0} ${y0} C ${mx} ${y0}, ${mx} ${y1}, ${x1} ${y1}`;
-      return [{ ...link, d, strokeWidth: Math.max(2, (sh + dh) / 2) }];
+      const d = `M ${x0} ${y0Top} C ${mx} ${y0Top}, ${mx} ${y1Top}, ${x1} ${y1Top} L ${x1} ${y1Bot} C ${mx} ${y1Bot}, ${mx} ${y0Bot}, ${x0} ${y0Bot} Z`;
+      return [{ ...link, d }];
     });
 
     return { positioned: [...positioned.values()], paths };
@@ -127,23 +142,26 @@ export function FundingFlowChart({
   const focusedNode = focusedId
     ? (layout.positioned.find((n) => n.id === focusedId) ?? null)
     : null;
+  const pinnedNode = activeId ? (layout.positioned.find((n) => n.id === activeId) ?? null) : null;
 
   return (
     <Card variant="panel" className="network-chart-card network-flow-card">
-      {/* Mobile fullscreen frosted top HUD matching /graph */}
+      {/* Mobile fullscreen frosted top HUD reusing /graph's .frosted-hud & .network-mobile-pill */}
       {isMobileFullscreen && (
-        <div className="network-mobile-top network-funding-mobile-top">
+        <div className="network-mobile-top">
           <button
             type="button"
-            className="network-mobile-status-pill network-funding-mobile-pill"
+            className="network-mobile-pill network-mobile-status-pill frosted-hud"
+            aria-label={`Open funding filters (${summaryText})`}
             onClick={onOpenMobileFilters}
           >
             <SlidersHorizontal size={14} aria-hidden />
-            <span className="network-mobile-status-text">{summaryText}</span>
+            <span className="network-mobile-pill-label">{summaryText}</span>
           </button>
           <button
+            ref={mobileExitRef}
             type="button"
-            className="network-mobile-exit network-funding-mobile-exit"
+            className="network-mobile-exit frosted-hud"
             aria-label="Exit fullscreen"
             onClick={onExitFullscreen}
           >
@@ -152,7 +170,7 @@ export function FundingFlowChart({
         </div>
       )}
 
-      {!isMobileFullscreen && (
+      {!fullscreen && (
         <div className="network-flow-head">
           <div className="network-chart-head">
             <Heading level={2} size="heading">
@@ -162,20 +180,22 @@ export function FundingFlowChart({
               From gift size through who confirmed the receipt to where funding went.
             </Text>
           </div>
-          <button
-            ref={fullscreenButtonRef}
-            type="button"
-            className="projects-map-control-btn"
-            aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen flow"}
-            title={fullscreen ? "Exit fullscreen (Esc)" : "Fullscreen"}
-            onClick={onToggleFullscreen}
-          >
-            {fullscreen ? <Minimize size={16} aria-hidden /> : <Maximize size={16} aria-hidden />}
-          </button>
+          <div className="projects-map-control-group">
+            <button
+              ref={fullscreenButtonRef}
+              type="button"
+              className="projects-map-control-btn"
+              aria-label="Fullscreen flow"
+              title="Fullscreen"
+              onClick={onToggleFullscreen}
+            >
+              <Maximize size={16} aria-hidden />
+            </button>
+          </div>
         </div>
       )}
 
-      {/* Fixed-height docked readout bar (mouse, keyboard, and touch) */}
+      {/* Fixed-height docked readout bar: Filter CTA stays pinned to activeId so it never vanishes on mouse-out */}
       <div className="network-chart-readout" aria-live="polite">
         {focusedNode ? (
           <div className="network-chart-readout-active">
@@ -187,12 +207,12 @@ export function FundingFlowChart({
               ({Math.round(focusedNode.share * 100)}%) across{" "}
               {formatCount(focusedNode.count, "receipt", "receipts")}
             </span>
-            {focusedNode.filterProjectUri && (
+            {pinnedNode?.filterProjectUri && (
               <Button
                 size="sm"
                 variant="secondary"
                 onClick={() => {
-                  const uri = focusedNode.filterProjectUri;
+                  const uri = pinnedNode.filterProjectUri;
                   if (uri) onFilterProject(uri);
                 }}
               >
@@ -202,10 +222,19 @@ export function FundingFlowChart({
           </div>
         ) : (
           <Text as="span" size="body-sm" tone="muted">
-            Select or focus any band to inspect its volume, share, and connected paths.
+            Click any band to inspect its volume and filter receipts.
           </Text>
         )}
       </div>
+
+      <Text
+        as="p"
+        size="micro"
+        tone="muted"
+        className="network-funding-phone-only network-flow-hint"
+      >
+        Swipe horizontally to trace all three columns.
+      </Text>
 
       <div className="network-sankey-scroll">
         <div className="network-sankey-stage">
@@ -238,7 +267,6 @@ export function FundingFlowChart({
                 <path
                   key={`${p.source}->${p.target}`}
                   d={p.d}
-                  strokeWidth={p.strokeWidth}
                   className="network-sankey-link"
                   data-highlighted={highlighted || undefined}
                   data-dimmed={dimmed || undefined}
@@ -253,7 +281,7 @@ export function FundingFlowChart({
               const labelX =
                 node.col === 0 ? node.x - 10 : isMid ? node.x + NODE_W / 2 : node.x + NODE_W + 10;
               const anchor = node.col === 0 ? "end" : isMid ? "middle" : "start";
-              const labelY = isMid ? node.y + node.h / 2 : node.y + node.h / 2;
+              const labelY = node.y + node.h / 2;
               const shortLabel = clampLabel(node.label);
               const amountText = formatCurrency(node.total, currency, { compact: true });
               const showAmount = !isMid && node.h >= LABEL_MIN_HEIGHT;
@@ -303,7 +331,7 @@ export function FundingFlowChart({
             })}
           </svg>
 
-          {/* Real accessible HTML buttons overlaid over every Sankey node */}
+          {/* Accessible HTML buttons overlaid over every Sankey node */}
           <div className="network-sankey-hitlayer">
             {layout.positioned.map((node) => {
               const selected = activeId === node.id;

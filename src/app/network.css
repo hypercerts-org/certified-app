@@ -1005,7 +1005,11 @@
 @media (pointer: coarse) {
   .network-kind-chip,
   .network-neighbor-row,
-  .network-leaderboard-row {
+  .network-leaderboard-row,
+  .network-reset-link,
+  .network-funding-pill,
+  .network-rank-amount,
+  .network-sankey-hit {
     min-block-size: 2.75rem;
   }
 
@@ -1037,7 +1041,7 @@
 .network-explorer[data-fullscreen="true"] {
   position: fixed;
   inset: 0;
-  z-index: 200;
+  z-index: 50;
   inline-size: 100vw;
   block-size: 100dvh;
   padding: var(--space-4);
@@ -1048,8 +1052,8 @@
 
 .network-explorer:fullscreen .work-filter-switch,
 .network-explorer[data-fullscreen="true"] .work-filter-switch,
-.network-explorer:fullscreen [role="radiogroup"],
-.network-explorer[data-fullscreen="true"] [role="radiogroup"],
+.network-explorer:fullscreen .network-funding-segmented,
+.network-explorer[data-fullscreen="true"] .network-funding-segmented,
 .network-explorer:fullscreen .feed-kind-bar,
 .network-explorer[data-fullscreen="true"] .feed-kind-bar {
   background: var(--hc-fill-subtle);
@@ -1836,17 +1840,7 @@
   gap: var(--space-4);
 }
 
-.network-funding-tablist {
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.network-funding-tablist::-webkit-scrollbar {
-  display: none;
-}
-
 .network-funding-tablist .profile-tab {
-  min-block-size: 2.75rem;
   white-space: nowrap;
 }
 
@@ -1882,6 +1876,14 @@
   font-size: var(--hc-type-label);
   font-weight: var(--hc-weight-medium);
   white-space: nowrap;
+}
+
+.network-confirmed-sep {
+  inline-size: 1px;
+  block-size: 1.125rem;
+  background: var(--hc-line-hairline);
+  align-self: center;
+  flex-shrink: 0;
 }
 
 .network-chip-verified {
@@ -1991,7 +1993,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border-radius: calc(var(--hc-radius-card) - var(--space-1));
+  border-radius: max(0px, calc(var(--hc-radius-card) - var(--space-1)));
   overflow: hidden;
   background: var(--hc-surface-tint);
 }
@@ -2043,8 +2045,11 @@
   inset: 0;
   inline-size: 100%;
   block-size: 100%;
-  background-position: center;
-  background-size: cover;
+}
+
+.network-treemap-bg {
+  display: block;
+  object-fit: cover;
 }
 
 .network-treemap-scrim {
@@ -2111,6 +2116,10 @@
 
 .network-funding-list-card {
   max-block-size: 20rem;
+}
+
+.network-funding-list-card .network-inspector-scroll {
+  mask-image: linear-gradient(to bottom, #000 0%, #000 88%, transparent 100%);
 }
 
 /* Mobile 2-column project card grid */
@@ -2333,10 +2342,26 @@
   font-weight: var(--hc-weight-strong);
 }
 
+.network-flow-hint {
+  margin: 0;
+}
+
 .network-sankey-scroll,
 .network-timeline-scroll {
   inline-size: 100%;
   overflow-x: auto;
+}
+
+.network-sankey-stage {
+  position: relative;
+  inline-size: 100%;
+  min-inline-size: 42rem;
+}
+
+.network-sankey-svg {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
 }
 
 .network-funding-explorer[data-fullscreen="true"] .network-sankey-scroll {
@@ -2352,24 +2377,12 @@
   min-inline-size: 0;
   inline-size: min(100%, 72rem);
   max-block-size: 100%;
-  aspect-ratio: 920 / 460;
+  aspect-ratio: 920 / 472;
 }
 
 .network-funding-explorer[data-fullscreen="true"] .network-sankey-svg {
   inline-size: 100%;
   block-size: 100%;
-}
-
-.network-sankey-stage {
-  position: relative;
-  inline-size: 100%;
-  min-inline-size: 42rem;
-}
-
-.network-sankey-svg {
-  display: block;
-  inline-size: 100%;
-  block-size: auto;
 }
 
 .network-sankey-col-label {
@@ -2381,15 +2394,15 @@
 }
 
 .network-sankey-link {
-  fill: none;
-  stroke: color-mix(in srgb, var(--accent-terracotta) 26%, transparent);
+  fill: color-mix(in srgb, var(--accent-terracotta) 24%, transparent);
+  stroke: none;
   transition:
-    stroke var(--motion-fast) var(--hc-motion-ease),
+    fill var(--motion-fast) var(--hc-motion-ease),
     opacity var(--motion-fast) var(--hc-motion-ease);
 }
 
 .network-sankey-link[data-highlighted="true"] {
-  stroke: color-mix(in srgb, var(--accent-terracotta) 68%, transparent);
+  fill: color-mix(in srgb, var(--accent-terracotta) 58%, transparent);
 }
 
 .network-sankey-link[data-dimmed="true"] {
@@ -2458,8 +2471,7 @@
 .network-project-card:focus-visible,
 .network-rank-link:focus-visible,
 .network-rank-amount:focus-visible,
-.network-sankey-hit:focus-visible,
-.network-receipt-card-link:focus-visible {
+.network-sankey-hit:focus-visible {
   outline: var(--focus-outline);
   outline-offset: 2px;
 }
@@ -2572,10 +2584,6 @@
   gap: var(--space-3);
 }
 
-.network-ledger-row:hover td {
-  background: var(--fill-hover);
-}
-
 .network-provenance-meta {
   display: inline-flex;
   align-items: center;
@@ -2635,6 +2643,11 @@
   text-decoration: none;
 }
 
+.network-receipt-card-link:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
 .network-receipt-card-top {
   display: flex;
   align-items: baseline;
@@ -2678,27 +2691,22 @@
   white-space: nowrap;
 }
 
-.network-funding-mobile-top {
-  padding-inline: 0;
+.network-funding-explorer[data-mobile-fullscreen="true"] .network-flow-card {
+  border: 0;
+  border-radius: 0;
+  padding: calc(var(--space-16) + var(--space-2) + env(safe-area-inset-top, 0px)) var(--space-3)
+    calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
 }
 
-.network-funding-mobile-pill,
-.network-funding-mobile-exit {
-  border: var(--divider);
-  background: var(--surface-dock);
-  box-shadow: var(--shadow-dock);
-  backdrop-filter: blur(16px);
+.network-funding-explorer[data-mobile-fullscreen="true"] .network-sankey-scroll {
+  justify-content: flex-start;
+  align-items: flex-start;
 }
 
-.network-funding-mobile-pill {
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--hc-radius-chip);
-}
-
-.network-funding-mobile-exit {
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
-  border-radius: var(--hc-radius-chip);
+.network-funding-explorer[data-mobile-fullscreen="true"] .network-sankey-stage {
+  min-inline-size: 42rem;
+  inline-size: 42rem;
+  aspect-ratio: auto;
 }
 
 @media (width < 52rem) {
@@ -2723,20 +2731,5 @@
 
   .network-receipt-cards {
     display: flex;
-  }
-
-  .network-funding-explorer[data-mobile-fullscreen="true"] .network-flow-card {
-    border: 0;
-    border-radius: 0;
-    padding: calc(var(--space-16) + var(--space-2)) var(--space-3) var(--space-4);
-  }
-
-  .network-funding-explorer[data-mobile-fullscreen="true"] .network-sankey-scroll {
-    justify-content: flex-start;
-  }
-
-  .network-funding-explorer[data-mobile-fullscreen="true"] .network-sankey-stage {
-    min-inline-size: 42rem;
-    inline-size: 42rem;
   }
 }

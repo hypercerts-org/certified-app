@@ -25,27 +25,24 @@ import { CheckCircle, ChevronRight, Funding } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { formatCount, formatCurrency, nameOf, shortPartyText } from "@/lib/format";
 import { formatReceiptDate } from "@/lib/network/funding-timeline";
-import type {
-  DecodedFundingDataset,
-  DecodedReceipt,
-  FundingConfirmRole,
+import {
+  type DecodedFundingDataset,
+  type DecodedReceipt,
+  isVerifiedProvenance,
+  PROVENANCE_LABELS,
 } from "@/lib/network/funding-types";
 import { actorHref, receiptHref } from "@/lib/routes";
-import { isEvmAddress } from "@/lib/validate";
+import { isDid, isEvmAddress } from "@/lib/validate";
 
 function provenanceLabel(r: DecodedReceipt, decoded: DecodedFundingDataset): string {
   if (r.provenance === "platform") {
     return decoded.platformLabelByDid.get(r.recorderDid) ?? "Verified platform";
   }
-  if (r.provenance === "both") return "Both sides";
-  if (r.provenance === "sender") return "Funder only";
-  if (r.provenance === "recipient") return "Recipient only";
-  const rec = decoded.actors[r.recorderIdx];
-  return rec ? nameOf(rec) : "Other publisher";
-}
-
-function isVerifiedProvenance(role: FundingConfirmRole): boolean {
-  return role === "platform" || role === "both";
+  if (r.provenance === "other") {
+    const rec = decoded.actors[r.recorderIdx];
+    return rec ? nameOf(rec) : PROVENANCE_LABELS.other;
+  }
+  return PROVENANCE_LABELS[r.provenance];
 }
 
 function PartyCell({
@@ -65,8 +62,13 @@ function PartyCell({
   if (kind === "account") {
     const actor = decoded.actors[actorIdx];
     if (actor) {
+      const unresolvedDid = isDid(nameOf(actor));
       return (
-        <IdentityLink {...identityOf(actor)} href={actorHref(actor)} className="ledger-account" />
+        <IdentityLink
+          {...identityOf(actor)}
+          href={actorHref(actor)}
+          className={unresolvedDid ? "ledger-account ledger-mono" : "ledger-account"}
+        />
       );
     }
     return <span className="ledger-mono">{partyKey}</span>;

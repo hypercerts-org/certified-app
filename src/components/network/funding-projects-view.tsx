@@ -7,8 +7,9 @@
 
 import { Button, Card, Eyebrow, Heading, ResponsiveDialog, Text } from "@hypercerts-org/ui-react";
 import { type RefObject, useMemo, useState } from "react";
+import { ExternalImage } from "@/components/cards";
 import { Empty } from "@/components/empty";
-import { ArrowRight, Funding, Maximize, Minimize } from "@/components/icons";
+import { ArrowRight, Funding, Maximize } from "@/components/icons";
 import { ProjectCoverFallback } from "@/components/project-cover-fallback";
 import { formatCount, formatCurrency } from "@/lib/format";
 import { buildTreemapProjects, squarifyTreemap } from "@/lib/network/funding-layout";
@@ -100,6 +101,7 @@ function ProjectDetailBody({
 
 export function FundingProjectsView({
   projects,
+  totalReceipts,
   currency,
   selectedUri,
   fullscreen,
@@ -109,6 +111,7 @@ export function FundingProjectsView({
   onToggleFullscreen,
 }: {
   projects: readonly ProjectFundingAggregate[];
+  totalReceipts: number;
   currency: string;
   selectedUri: string | null;
   fullscreen: boolean;
@@ -142,6 +145,16 @@ export function FundingProjectsView({
     return projects[0] ?? null;
   }, [projects, selectedUri]);
 
+  if (totalReceipts === 0) {
+    return (
+      <Empty
+        icon={Funding}
+        title="No funding receipts match these filters"
+        description="Try expanding the time range, switching currency, or enabling more confirmation sources."
+      />
+    );
+  }
+
   if (projects.length === 0) {
     return (
       <Empty
@@ -159,18 +172,22 @@ export function FundingProjectsView({
       {/* Desktop: Proportional treemap mosaic + inspector rail */}
       <div className="network-split network-funding-projects-desktop">
         <Card variant="panel" className="network-canvas-card network-treemap-card">
-          <div className="network-stage-float-controls">
-            <button
-              ref={fullscreenButtonRef}
-              type="button"
-              className="projects-map-control-btn"
-              aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen mosaic"}
-              title={fullscreen ? "Exit fullscreen (Esc)" : "Fullscreen"}
-              onClick={onToggleFullscreen}
-            >
-              {fullscreen ? <Minimize size={16} aria-hidden /> : <Maximize size={16} aria-hidden />}
-            </button>
-          </div>
+          {!fullscreen && (
+            <div className="network-stage-float-controls">
+              <div className="projects-map-control-group">
+                <button
+                  ref={fullscreenButtonRef}
+                  type="button"
+                  className="projects-map-control-btn"
+                  aria-label="Fullscreen mosaic"
+                  title="Fullscreen"
+                  onClick={onToggleFullscreen}
+                >
+                  <Maximize size={16} aria-hidden />
+                </button>
+              </div>
+            </div>
+          )}
 
           <ul className="network-treemap" aria-label="Funded projects proportional mosaic">
             {rects.map((rect) => {
@@ -202,11 +219,7 @@ export function FundingProjectsView({
                     onClick={() => onSelect(item.uri)}
                   >
                     {item.imageUrl ? (
-                      <span
-                        className="network-treemap-bg"
-                        style={{ backgroundImage: `url("${item.imageUrl}")` }}
-                        aria-hidden
-                      />
+                      <ExternalImage src={item.imageUrl} className="network-treemap-bg" />
                     ) : (
                       <span className="network-treemap-fallback" aria-hidden>
                         <ProjectCoverFallback title={item.title} seed={item.uri} />
@@ -283,10 +296,7 @@ export function FundingProjectsView({
                 >
                   <span className="network-project-card-media" aria-hidden>
                     {project.imageUrl ? (
-                      <span
-                        className="network-treemap-bg"
-                        style={{ backgroundImage: `url("${project.imageUrl}")` }}
-                      />
+                      <ExternalImage src={project.imageUrl} className="network-treemap-bg" />
                     ) : (
                       <ProjectCoverFallback title={project.title} seed={project.uri} />
                     )}

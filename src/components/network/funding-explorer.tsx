@@ -25,9 +25,11 @@ import {
   parseFundingUrlParams,
 } from "@/components/network/funding-reducer";
 import { FundingTimelineChart } from "@/components/network/funding-timeline-chart";
-import { useIsPhoneViewport } from "@/components/network/graph-meta";
 import { NetworkLoadingStage } from "@/components/network/network-loading-stage";
-import { useFullscreenOverlay } from "@/components/network/use-fullscreen-overlay";
+import {
+  useFullscreenOverlay,
+  useIsPhoneViewport,
+} from "@/components/network/use-fullscreen-overlay";
 import { formatCount, formatCurrency } from "@/lib/format";
 import { computeFundingFlow } from "@/lib/network/funding-layout";
 import {
@@ -88,21 +90,32 @@ export function FundingExplorer({ dataset }: { dataset: NetworkFundingDataset })
   const isPhone = useIsPhoneViewport();
   const closeOverlays = useCallback(() => setMobileFiltersOpen(false), []);
 
-  const { fullscreen, isMobileFullscreen, setFullscreen, toggleFullscreen, exitFullscreen } =
-    useFullscreenOverlay({
+  const { fullscreen, isMobileFullscreen, toggleFullscreen, exitFullscreen } = useFullscreenOverlay(
+    {
       containerRef: explorerRef,
       triggerRef: fullscreenButtonRef,
       isPhone,
       suspendEscape: mobileFiltersOpen,
       onBeforeToggle: closeOverlays,
       onCleanup: closeOverlays,
-    });
+    },
+  );
 
   // Exit fullscreen automatically if user switches to a non-fullscreen tab or shrinks Projects on mobile.
   const canFullscreen = state.view === "flow" || (state.view === "projects" && !isPhone);
   useEffect(() => {
-    if (fullscreen && !canFullscreen) setFullscreen(false);
-  }, [fullscreen, canFullscreen, setFullscreen]);
+    if (fullscreen && !canFullscreen) exitFullscreen();
+  }, [fullscreen, canFullscreen, exitFullscreen]);
+
+  // Keep the active view tab visible inside the horizontal mobile tab bar.
+  useEffect(() => {
+    const idx = ["projects", "accounts", "flow", "timeline", "receipts"].indexOf(state.view);
+    const list = explorerRef.current?.querySelector(".network-funding-tablist");
+    const active = idx >= 0 ? list?.children.item(idx) : null;
+    if (active instanceof HTMLElement) {
+      active.scrollIntoView({ inline: "nearest", block: "nearest" });
+    }
+  }, [state.view]);
 
   // Hydrate URL query parameters once on mount (?view=, ?currency=, ?range=, ?q=, ?project=, ?actor=).
   useEffect(() => {
@@ -174,12 +187,14 @@ export function FundingExplorer({ dataset }: { dataset: NetworkFundingDataset })
     [state.view, receipts, state.range],
   );
 
+  const allPlatformDids = useMemo(() => decoded.platforms.map((p) => p.did), [decoded.platforms]);
+
   const filterBadgeCount =
     (isDefaultConfirmSelection(state.roles, state.platforms) ? 0 : 1) +
     (state.currency !== defaultCurrency ? 1 : 0) +
     (state.range !== "all" ? 1 : 0);
 
-  const confirmedByElement = (
+  const renderConfirmedBy = (hideLabel = false) => (
     <ConfirmedByChips
       decoded={decoded}
       roles={state.roles}
@@ -187,9 +202,9 @@ export function FundingExplorer({ dataset }: { dataset: NetworkFundingDataset })
       roleCounts={filtered.roleCounts}
       platformCounts={filtered.platformCounts}
       shownCount={receipts.length}
+      hideLabel={hideLabel}
       onToggleRole={(role) => dispatch({ type: "toggleRole", role })}
-      onTogglePlatform={(did) => dispatch({ type: "togglePlatform", did })}
-      onSelectAllPlatforms={() => dispatch({ type: "selectAllPlatforms" })}
+      onTogglePlatform={(did) => dispatch({ type: "togglePlatform", did, allPlatformDids })}
       onReset={() => dispatch({ type: "resetConfirm" })}
     />
   );
@@ -279,20 +294,21 @@ export function FundingExplorer({ dataset }: { dataset: NetworkFundingDataset })
               onClearProject={() => dispatch({ type: "filterProject", uri: null })}
               onClearActor={() => dispatch({ type: "filterActor", key: null })}
             />
-            <div className="network-funding-desktop-only">{confirmedByElement}</div>
+            <div className="network-funding-desktop-only">{renderConfirmedBy(false)}</div>
           </div>
         )}
 
         <TabPanel value="projects" className="network-funding-panel">
           <FundingProjectsView
             projects={projectAggs}
+            totalReceipts={receipts.length}
             currency={state.currency}
             selectedUri={state.inspectedProjectUri}
             fullscreen={fullscreen}
             fullscreenButtonRef={fullscreenButtonRef}
             onSelect={(uri) => dispatch({ type: "inspectProject", uri })}
             onViewReceipts={(uri) => {
-              setFullscreen(false);
+              exitFullscreen();
               dispatch({ type: "filterProject", uri });
             }}
             onToggleFullscreen={toggleFullscreen}
@@ -324,7 +340,7 @@ export function FundingExplorer({ dataset }: { dataset: NetworkFundingDataset })
             onExitFullscreen={exitFullscreen}
             onOpenMobileFilters={() => setMobileFiltersOpen(true)}
             onFilterProject={(uri) => {
-              setFullscreen(false);
+              exitFullscreen();
               dispatch({ type: "filterProject", uri });
             }}
           />
@@ -367,7 +383,7 @@ export function FundingExplorer({ dataset }: { dataset: NetworkFundingDataset })
         range={state.range}
         onRangeChange={(range) => dispatch({ type: "setRange", range })}
       >
-        {confirmedByElement}
+        {renderConfirmedBy(true)}
       </MobileFiltersDialog>
     </div>
   );

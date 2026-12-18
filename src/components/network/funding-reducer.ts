@@ -3,7 +3,7 @@
 import {
   type DecodedFundingDataset,
   DEFAULT_CONFIRM_ROLES,
-  type FundingConfirmRole,
+  type FundingProvenance,
   type FundingTimeRange,
   type FundingViewTab,
 } from "@/lib/network/funding-types";
@@ -12,9 +12,9 @@ import { isAtUri, isDid } from "@/lib/validate";
 const RECEIPT_PAGE_SIZE = 60;
 const MAX_URL_QUERY_CHARS = 120;
 
-export type ExplorerState = {
+type ExplorerState = {
   view: FundingViewTab;
-  roles: Set<FundingConfirmRole>;
+  roles: Set<FundingProvenance>;
   platforms: Set<string>;
   currency: string;
   range: FundingTimeRange;
@@ -26,15 +26,14 @@ export type ExplorerState = {
   hydrated: boolean;
 };
 
-export type ExplorerAction =
+type ExplorerAction =
   | { type: "hydrate"; patch: Partial<ExplorerState> }
   | { type: "setView"; view: FundingViewTab }
   | { type: "setCurrency"; currency: string }
   | { type: "setRange"; range: FundingTimeRange }
   | { type: "setQuery"; query: string }
-  | { type: "toggleRole"; role: FundingConfirmRole }
-  | { type: "togglePlatform"; did: string }
-  | { type: "selectAllPlatforms" }
+  | { type: "toggleRole"; role: FundingProvenance }
+  | { type: "togglePlatform"; did: string; allPlatformDids: readonly string[] }
   | { type: "resetConfirm" }
   | { type: "inspectProject"; uri: string }
   | { type: "filterProject"; uri: string | null }
@@ -83,20 +82,36 @@ export function fundingExplorerReducer(
       return { ...state, roles: next, receiptLimit: RECEIPT_PAGE_SIZE };
     }
     case "togglePlatform": {
-      const roles = new Set(state.roles);
-      roles.add("platform");
-      const platforms = new Set(state.platforms);
-      if (platforms.has(action.did)) platforms.delete(action.did);
-      else platforms.add(action.did);
-      return { ...state, roles, platforms, receiptLimit: RECEIPT_PAGE_SIZE };
-    }
-    case "selectAllPlatforms": {
-      if (state.platforms.size > 0) {
-        const roles = new Set(state.roles);
-        roles.add("platform");
-        return { ...state, roles, platforms: new Set(), receiptLimit: RECEIPT_PAGE_SIZE };
+      const { did, allPlatformDids } = action;
+      const activeSet = state.roles.has("platform")
+        ? state.platforms.size === 0
+          ? new Set(allPlatformDids)
+          : new Set(state.platforms)
+        : new Set<string>();
+
+      if (activeSet.has(did)) activeSet.delete(did);
+      else activeSet.add(did);
+
+      const nextRoles = new Set(state.roles);
+      if (activeSet.size === 0) {
+        if (nextRoles.size <= 1 && nextRoles.has("platform")) return state;
+        nextRoles.delete("platform");
+        return {
+          ...state,
+          roles: nextRoles,
+          platforms: new Set(),
+          receiptLimit: RECEIPT_PAGE_SIZE,
+        };
       }
-      return fundingExplorerReducer(state, { type: "toggleRole", role: "platform" });
+
+      nextRoles.add("platform");
+      const allSelected = allPlatformDids.every((id) => activeSet.has(id));
+      return {
+        ...state,
+        roles: nextRoles,
+        platforms: allSelected ? new Set() : activeSet,
+        receiptLimit: RECEIPT_PAGE_SIZE,
+      };
     }
     case "resetConfirm":
       return {

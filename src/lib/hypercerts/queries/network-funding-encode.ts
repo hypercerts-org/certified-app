@@ -1,15 +1,17 @@
-// Pure classification and compact encoding for /funding snapshots.
-// Separated from network-funding.ts so fetch orchestration and pure encoding stay small and testable.
+// Single-pass parsing, provenance classification, verified-first hydration
+// selection, and compact < 2 MB encoding for /funding snapshots.
 import "server-only";
 
 import { didOf, rkeyOf } from "@/lib/at-uri";
+import { trimBounded } from "@/lib/format";
 import { logError } from "@/lib/log";
 import {
   type CompactActorTuple,
   type CompactProjectTuple,
   type CompactReceiptTuple,
-  type FundingConfirmRole,
   type FundingPlatformInfo,
+  type FundingProvenance,
+  isVerifiedProvenance,
   type NetworkFundingDataset,
   type PartyKindCode,
   PROV_CODES,
@@ -32,7 +34,7 @@ import {
 } from "../views";
 
 export type RawReceiptView = Parameters<typeof toReceipt>[0];
-export type ActorSeed = {
+type ActorSeed = {
   did: string;
   handle: string | null;
   displayName: string;
@@ -40,9 +42,22 @@ export type ActorSeed = {
   isOrganization: boolean;
 };
 
-const PROV_CODE_BY_ROLE = new Map<FundingConfirmRole, ProvCode>(
+const MAX_STRING_CHARS = 120;
+const MAX_TOTAL_RECEIPTS = 25_000;
+
+const PROV_CODE_BY_ROLE = new Map<FundingProvenance, ProvCode>(
   PROV_CODES.map((role, idx) => [role, idx as ProvCode]),
 );
+
+type EncodeCommonInput = {
+  hydratedActors: ReadonlyMap<string, ActorSeed>;
+  resolvedHandles: ReadonlyMap<string, string | null>;
+  resolvedTitles: ReadonlyMap<string, { title: string; href: string; imageUrl: string | null }>;
+  platformTruncated: boolean;
+  communityTruncated: boolean;
+  counterpartyTruncated: boolean;
+  partialError: boolean;
+};
 
 export function effectiveRecipientOf(receipt: Receipt): string | null {
   if (receipt.to.kind === "account" && isDid(receipt.to.did)) return receipt.to.did;
@@ -53,15 +68,52 @@ export function effectiveRecipientOf(receipt: Receipt): string | null {
   return null;
 }
 
-function classifyNetworkReceipts(receipts: readonly Receipt[]): ClassifiedReceipt[] {
+/** Single-pass URI deduplication + safe `toReceipt` parsing with recorder seeding. */
+export function parseUniqueReceiptViews(rawViews: readonly RawReceiptView[]): {
+  receipts: Receipt[];
+  recorderSeeds: Map<string, ActorSeed>;
+} {
+  const seenUris = new Set<string>();
+  const recorderSeeds = new Map<string, ActorSeed>();
+  const receipts: Receipt[] = [];
+
+  for (const view of rawViews) {
+    const authorDid = view.author?.did;
+    if (!authorDid || !isDid(authorDid) || !view.uri || seenUris.has(view.uri)) continue;
+    seenUris.add(view.uri);
+    let receipt: Receipt;
+    try {
+      receipt = toReceipt(view);
+    } catch (err) {
+      logError("[network-funding] skipping malformed receipt", err, { uri: view.uri });
+      continue;
+    }
+    if (!isDid(receipt.recorderDid)) continue;
+    if (!recorderSeeds.has(authorDid)) {
+      const card = toActorCard(view.author);
+      recorderSeeds.set(authorDid, {
+        did: card.did,
+        handle: card.handle,
+        displayName: trimBounded(card.displayName, MAX_STRING_CHARS) ?? card.did,
+        avatarUrl: card.avatarUrl,
+        isOrganization: Boolean(card.isOrganization),
+      });
+    }
+    receipts.push(receipt);
+  }
+  return { receipts, recorderSeeds };
+}
+
+export function classifyNetworkReceipts(receipts: readonly Receipt[]): ClassifiedReceipt[] {
   const byRecipient = new Map<string, Receipt[]>();
   const direct: ClassifiedReceipt[] = [];
 
   for (const r of receipts) {
+    if (!isCountableFundingReceipt(r)) continue;
     const recipient = effectiveRecipientOf(r);
     if (!recipient) {
       const fromDid = r.from.kind === "account" ? r.from.did : null;
-      const provenance = isTrustedFundingPlatform(r.recorderDid)
+      const provenance: FundingProvenance = isTrustedFundingPlatform(r.recorderDid)
         ? "platform"
         : fromDid && r.recorderDid === fromDid
           ? "sender"
@@ -81,60 +133,116 @@ function classifyNetworkReceipts(receipts: readonly Receipt[]): ClassifiedReceip
   return out;
 }
 
-/** Deduplicates, validates, classifies provenance, and encodes into a compact < 2 MB dataset. */
-export function buildNetworkFundingDataset(input: {
-  rawViews: readonly RawReceiptView[];
-  hydratedActors: ReadonlyMap<string, ActorSeed>;
-  resolvedHandles: ReadonlyMap<string, string | null>;
-  resolvedTitles: ReadonlyMap<string, { title: string; href: string; imageUrl: string | null }>;
-  platformTruncated: boolean;
-  communityTruncated: boolean;
-  partialError: boolean;
-}): NetworkFundingDataset {
-  const seenUris = new Set<string>();
-  const recorderSeeds = new Map<string, ActorSeed>();
-  const countableReceipts: Receipt[] = [];
-  let unlistedTokenCount = 0;
-  let inKindCount = 0;
+/**
+ * Selects hydration targets prioritizing verified (platform + both) receipts
+ * ranked by receipt count so unverified or high-unit spam cannot starve hydration.
+ */
+export function selectHydrationTargets(
+  classified: readonly ClassifiedReceipt[],
+  maxActors: number,
+): { didsToHydrate: string[]; projectUris: string[] } {
+  const verifiedRecip = new Map<string, number>();
+  const verifiedDonor = new Map<string, number>();
+  const verifiedProj = new Map<string, number>();
+  const unverifiedRecip = new Map<string, number>();
+  const unverifiedDonor = new Map<string, number>();
+  const unverifiedProj = new Map<string, number>();
 
-  for (const view of input.rawViews) {
-    const authorDid = view.author?.did;
-    if (!authorDid || !isDid(authorDid) || !view.uri || seenUris.has(view.uri)) continue;
-    seenUris.add(view.uri);
-    let receipt: Receipt;
-    try {
-      receipt = toReceipt(view);
-    } catch (err) {
-      logError("[network-funding] skipping malformed receipt", err, { uri: view.uri });
-      continue;
+  for (const { receipt: r, provenance } of classified) {
+    if (r.value === null || !isValidCurrencyCode(r.currency)) continue;
+    const verified = isVerifiedProvenance(provenance);
+    const rMap = verified ? verifiedRecip : unverifiedRecip;
+    const dMap = verified ? verifiedDonor : unverifiedDonor;
+    const pMap = verified ? verifiedProj : unverifiedProj;
+    if (r.to.kind === "account" && isDid(r.to.did)) {
+      rMap.set(r.to.did, (rMap.get(r.to.did) ?? 0) + 1);
     }
-    if (!isDid(receipt.recorderDid)) continue;
-    if (!recorderSeeds.has(authorDid)) {
-      const card = toActorCard(view.author);
-      recorderSeeds.set(authorDid, {
-        did: card.did,
-        handle: card.handle,
-        displayName: card.displayName,
-        avatarUrl: card.avatarUrl,
-        isOrganization: Boolean(card.isOrganization),
-      });
+    if (r.from.kind === "account" && isDid(r.from.did)) {
+      dMap.set(r.from.did, (dMap.get(r.from.did) ?? 0) + 1);
     }
-    if (!isCountableFundingReceipt(receipt)) continue;
-    if (receipt.value === null && receipt.currency === null) {
-      inKindCount += 1;
-      continue;
+    if (r.forUri && isAtUri(r.forUri)) {
+      pMap.set(r.forUri, (pMap.get(r.forUri) ?? 0) + 1);
     }
-    if (isOtherCurrencyReceipt(receipt)) {
-      unlistedTokenCount += 1;
-      continue;
-    }
-    if (receipt.value === null || !isValidCurrencyCode(receipt.currency)) continue;
-    countableReceipts.push(receipt);
   }
 
-  const classified = classifyNetworkReceipts(countableReceipts).sort(
-    (a, b) => b.receipt.time - a.receipt.time,
-  );
+  const dids: string[] = [];
+  const added = new Set<string>();
+  const push = (did: string) => {
+    if (dids.length >= maxActors || added.has(did)) return;
+    added.add(did);
+    dids.push(did);
+  };
+  for (const did of TRUSTED_FUNDING_PLATFORMS) push(did);
+  for (const [did] of [...verifiedRecip.entries()].sort((a, b) => b[1] - a[1])) push(did);
+  for (const [did] of [...verifiedDonor.entries()].sort((a, b) => b[1] - a[1])) push(did);
+  for (const [did] of [...unverifiedRecip.entries()].sort((a, b) => b[1] - a[1])) push(did);
+  for (const [did] of [...unverifiedDonor.entries()].sort((a, b) => b[1] - a[1])) push(did);
+
+  const projAdded = new Set<string>();
+  const projectUris: string[] = [];
+  for (const map of [verifiedProj, unverifiedProj]) {
+    for (const [uri] of [...map.entries()].sort((a, b) => b[1] - a[1])) {
+      if (projAdded.has(uri)) continue;
+      projAdded.add(uri);
+      projectUris.push(uri);
+    }
+  }
+  return { didsToHydrate: dids, projectUris };
+}
+
+/** Encodes classified receipts into a compact, verified-first-currency < 2 MB dataset. */
+export function encodeNetworkFundingDataset(
+  input: EncodeCommonInput & {
+    classified: readonly ClassifiedReceipt[];
+    recorderSeeds: ReadonlyMap<string, ActorSeed>;
+  },
+): NetworkFundingDataset {
+  let unlistedTokenCount = 0;
+  let inKindCount = 0;
+  const priced: ClassifiedReceipt[] = [];
+
+  for (const item of input.classified) {
+    const r = item.receipt;
+    const verified = isVerifiedProvenance(item.provenance);
+    if (r.value === null && r.currency === null) {
+      if (verified) inKindCount += 1;
+      continue;
+    }
+    if (isOtherCurrencyReceipt(r)) {
+      if (verified) unlistedTokenCount += 1;
+      continue;
+    }
+    if (r.value === null || !isValidCurrencyCode(r.currency)) continue;
+    priced.push(item);
+  }
+
+  // Keep verified receipts ahead of the global cap so unverified spam can never displace them.
+  priced.sort((a, b) => {
+    const av = isVerifiedProvenance(a.provenance) ? 1 : 0;
+    const bv = isVerifiedProvenance(b.provenance) ? 1 : 0;
+    if (av !== bv) return bv - av;
+    return b.receipt.time - a.receipt.time;
+  });
+
+  const capHit = priced.length > MAX_TOTAL_RECEIPTS;
+  const kept = capHit ? priced.slice(0, MAX_TOTAL_RECEIPTS) : priced;
+  kept.sort((a, b) => b.receipt.time - a.receipt.time);
+
+  // Order currencies by verified receipt count descending, then overall count descending,
+  // so an unverified future-dated receipt can never hijack the default landing currency.
+  const currencyStats = new Map<string, { verified: number; total: number }>();
+  for (const { receipt: r, provenance } of kept) {
+    if (!r.currency) continue;
+    const code = r.currency.trim().toUpperCase();
+    const stat = currencyStats.get(code) ?? { verified: 0, total: 0 };
+    stat.total += 1;
+    if (isVerifiedProvenance(provenance)) stat.verified += 1;
+    currencyStats.set(code, stat);
+  }
+  const currencies = [...currencyStats.entries()]
+    .sort((a, b) => b[1].verified - a[1].verified || b[1].total - a[1].total)
+    .map(([code]) => code);
+  const currencyIndex = new Map<string, number>(currencies.map((code, idx) => [code, idx]));
 
   const actorIndex = new Map<string, number>();
   const actors: CompactActorTuple[] = [];
@@ -143,7 +251,7 @@ export function buildNetworkFundingDataset(input: {
     if (existing !== undefined) return existing;
     const idx = actors.length;
     actorIndex.set(did, idx);
-    const hydrated = input.hydratedActors.get(did) ?? recorderSeeds.get(did);
+    const hydrated = input.hydratedActors.get(did) ?? input.recorderSeeds.get(did);
     const handle = input.resolvedHandles.get(did) ?? hydrated?.handle ?? null;
     if (!hydrated && !handle) {
       actors.push([did]);
@@ -151,7 +259,7 @@ export function buildNetworkFundingDataset(input: {
       actors.push([
         did,
         handle,
-        hydrated?.displayName ?? did,
+        trimBounded(hydrated?.displayName, MAX_STRING_CHARS) ?? did,
         hydrated?.avatarUrl ?? null,
         hydrated?.isOrganization ? 1 : 0,
       ]);
@@ -162,11 +270,12 @@ export function buildNetworkFundingDataset(input: {
   const partyTextIndex = new Map<string, number>();
   const partyTexts: string[] = [];
   const internText = (value: string): number => {
-    const existing = partyTextIndex.get(value);
+    const safe = trimBounded(value, MAX_STRING_CHARS) ?? "";
+    const existing = partyTextIndex.get(safe);
     if (existing !== undefined) return existing;
     const idx = partyTexts.length;
-    partyTextIndex.set(value, idx);
-    partyTexts.push(value);
+    partyTextIndex.set(safe, idx);
+    partyTexts.push(safe);
     return idx;
   };
 
@@ -179,27 +288,22 @@ export function buildNetworkFundingDataset(input: {
     projectIndex.set(uri, idx);
     const meta = input.resolvedTitles.get(uri);
     const href = meta?.href ?? subjectHref(uri) ?? "#";
-    projects.push([uri, meta?.title ?? "Untitled project", href, meta?.imageUrl ?? null]);
-    return idx;
-  };
-
-  const currencyIndex = new Map<string, number>();
-  const currencies: string[] = [];
-  const internCurrency = (raw: string): number => {
-    const code = raw.trim().toUpperCase();
-    const existing = currencyIndex.get(code);
-    if (existing !== undefined) return existing;
-    const idx = currencies.length;
-    currencyIndex.set(code, idx);
-    currencies.push(code);
+    projects.push([
+      uri,
+      trimBounded(meta?.title, MAX_STRING_CHARS) ?? "Untitled project",
+      href,
+      meta?.imageUrl ?? null,
+    ]);
     return idx;
   };
 
   const seenPlatformDids = new Set<string>();
   const receipts: CompactReceiptTuple[] = [];
 
-  for (const { receipt: r, provenance } of classified) {
+  for (const { receipt: r, provenance } of kept) {
     if (r.value === null || !r.currency) continue;
+    const curIdx = currencyIndex.get(r.currency.trim().toUpperCase());
+    if (curIdx === undefined) continue;
     const recorderIdx = internActor(r.recorderDid);
     if (provenance === "platform") seenPlatformDids.add(r.recorderDid);
 
@@ -220,7 +324,6 @@ export function buildNetworkFundingDataset(input: {
           : -1;
 
     const projIdx = r.forUri && isAtUri(r.forUri) ? internProject(r.forUri) : -1;
-    const curIdx = internCurrency(r.currency);
     const provCode = PROV_CODE_BY_ROLE.get(provenance) ?? 4;
     const unixSec = r.time > 0 ? Math.floor(r.time / 1000) : 0;
 
@@ -243,7 +346,7 @@ export function buildNetworkFundingDataset(input: {
     seenPlatformDids.has(did),
   ).map((did) => {
     const actorIdx = internActor(did);
-    const hydrated = input.hydratedActors.get(did) ?? recorderSeeds.get(did);
+    const hydrated = input.hydratedActors.get(did) ?? input.recorderSeeds.get(did);
     const label = trustedFundingPlatformName(did) ?? hydrated?.displayName ?? did;
     return { actorIdx, label };
   });
@@ -257,8 +360,26 @@ export function buildNetworkFundingDataset(input: {
     receipts,
     unlistedTokenCount,
     inKindCount,
-    platformTruncated: input.platformTruncated,
-    communityTruncated: input.communityTruncated,
+    platformTruncated: input.platformTruncated || capHit,
+    communityTruncated: input.communityTruncated || capHit,
+    counterpartyTruncated: input.counterpartyTruncated,
     partialError: input.partialError,
   };
+}
+
+/** Convenience wrapper used by unit tests. */
+export function buildNetworkFundingDataset(
+  input: Omit<EncodeCommonInput, "counterpartyTruncated"> & {
+    rawViews: readonly RawReceiptView[];
+    counterpartyTruncated?: boolean;
+  },
+): NetworkFundingDataset {
+  const { receipts, recorderSeeds } = parseUniqueReceiptViews(input.rawViews);
+  const classified = classifyNetworkReceipts(receipts);
+  return encodeNetworkFundingDataset({
+    ...input,
+    classified,
+    recorderSeeds,
+    counterpartyTruncated: input.counterpartyTruncated ?? false,
+  });
 }

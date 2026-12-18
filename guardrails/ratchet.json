@@ -135,7 +135,7 @@
     "src/lib/hypercerts/queries/badges.ts": 2,
     "src/lib/hypercerts/queries/explore.ts": 1,
     "src/lib/hypercerts/queries/funding.ts": 2,
-    "src/lib/hypercerts/queries/network-funding.ts": 3,
+    "src/lib/hypercerts/queries/network-funding.ts": 2,
     "src/lib/hypercerts/queries/network-graph.ts": 2,
     "src/lib/hypercerts/queries/social.ts": 1,
     "src/lib/hypercerts/queries/work.ts": 4,

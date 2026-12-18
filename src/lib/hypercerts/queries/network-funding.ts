@@ -1,7 +1,7 @@
 // Cached network-wide funding dataset for /funding:
 // - Track 1: curated partner funding platforms fetched in parallel (authoritative, immune to flooding)
-// - Track 2: bounded non-platform community scan with per-author cap + counterparty confirmation pass
-// - Delegates pure classification & compact encoding (< 2 MB) to network-funding-encode.ts.
+// - Track 2: bounded non-platform community scan with per-author cap + shared counterparty lookup
+// - Delegates single-pass parsing, classification, and compact encoding to network-funding-encode.ts.
 import "server-only";
 
 import { org } from "@hypercerts-org/api";
@@ -11,20 +11,19 @@ import { getHandlesBounded } from "@/lib/identity";
 import { logError } from "@/lib/log";
 import type { NetworkFundingDataset } from "@/lib/network/funding-types";
 import { readPages } from "@/lib/read-pages";
-import { isAtUri, isDid } from "@/lib/validate";
+import { isDid } from "@/lib/validate";
 import { tags } from "../cache";
-import {
-  isTrustedFundingPlatform,
-  type Receipt,
-  TRUSTED_FUNDING_PLATFORMS,
-  toReceipt,
-} from "../views";
+import { isTrustedFundingPlatform, type Receipt, TRUSTED_FUNDING_PLATFORMS } from "../views";
 import { actorCards } from "./actors";
 import { api, type Did, read } from "./client";
+import { readCounterpartyConfirmations } from "./funding";
 import {
-  buildNetworkFundingDataset,
+  classifyNetworkReceipts,
   effectiveRecipientOf,
+  encodeNetworkFundingDataset,
+  parseUniqueReceiptViews,
   type RawReceiptView,
+  selectHydrationTargets,
 } from "./network-funding-encode";
 import { resolveRecordTitles } from "./work";
 
@@ -118,10 +117,13 @@ async function fetchCommunityTrack(): Promise<{
   }
 }
 
-async function fetchCounterpartyConfirmations(
+async function fetchCounterpartyReceipts(
   parsed: readonly Receipt[],
-): Promise<RawReceiptView[]> {
+): Promise<{ receipts: Receipt[]; truncated: boolean; partialError: boolean }> {
+  const candidatePairs = new Set<string>();
   const senderDids = new Set<Did>();
+  let sendersCapped = false;
+
   for (const r of parsed) {
     if (isTrustedFundingPlatform(r.recorderDid)) continue;
     const recipient = effectiveRecipientOf(r);
@@ -132,76 +134,36 @@ async function fetchCounterpartyConfirmations(
       r.from.did !== recipient &&
       !isTrustedFundingPlatform(r.from.did)
     ) {
+      if (senderDids.size >= COUNTERPARTY_MAX_SENDERS && !senderDids.has(r.from.did as Did)) {
+        sendersCapped = true;
+        continue;
+      }
       senderDids.add(r.from.did as Did);
-      if (senderDids.size >= COUNTERPARTY_MAX_SENDERS) break;
+      candidatePairs.add(`${r.from.did}|${recipient}`);
     }
   }
-  if (senderDids.size === 0) return [];
-  try {
-    // upstream: api-funding-sums
-    const { items } = await readPages(
-      async (cursor) => {
-        const out = await api.call(
-          org.hypercerts.funding.listReceipts,
-          { authors: [...senderDids], limit: 100, cursor, sortDirection: "desc" },
-          read(),
-        );
-        return { items: out.receipts, cursor: out.cursor };
-      },
-      { pages: COUNTERPARTY_MAX_PAGES },
-    );
-    return items;
-  } catch (err) {
-    unstable_rethrow(err);
-    logError("[network-funding] counterparty confirmation scan failed", err);
-    return [];
-  }
-}
-
-function collectHydrationTargets(rawViews: readonly RawReceiptView[]): {
-  didsToHydrate: string[];
-  projectUris: string[];
-} {
-  const recipientScores = new Map<string, number>();
-  const donorScores = new Map<string, number>();
-  const projectScores = new Map<string, number>();
-  const seenUris = new Set<string>();
-
-  for (const view of rawViews) {
-    if (!view.uri || seenUris.has(view.uri)) continue;
-    seenUris.add(view.uri);
-    let r: Receipt;
-    try {
-      r = toReceipt(view);
-    } catch {
-      continue;
-    }
-    const weight = r.value !== null && Number.isFinite(r.value) && r.value > 0 ? r.value : 1;
-    if (r.to.kind === "account" && isDid(r.to.did)) {
-      recipientScores.set(r.to.did, (recipientScores.get(r.to.did) ?? 0) + weight);
-    }
-    if (r.from.kind === "account" && isDid(r.from.did)) {
-      donorScores.set(r.from.did, (donorScores.get(r.from.did) ?? 0) + weight);
-    }
-    if (r.forUri && isAtUri(r.forUri)) {
-      projectScores.set(r.forUri, (projectScores.get(r.forUri) ?? 0) + weight);
-    }
+  if (senderDids.size === 0) {
+    return { receipts: [], truncated: false, partialError: false };
   }
 
-  const dids: string[] = [];
-  const added = new Set<string>();
-  const push = (did: string) => {
-    if (dids.length >= MAX_HYDRATED_ACTORS || added.has(did)) return;
-    added.add(did);
-    dids.push(did);
+  const perSender = new Map<string, number>();
+  const result = await readCounterpartyConfirmations(
+    { authors: [...senderDids] },
+    (receipt) => {
+      const recipient = effectiveRecipientOf(receipt);
+      if (!recipient || !candidatePairs.has(`${receipt.recorderDid}|${recipient}`)) return false;
+      const seen = perSender.get(receipt.recorderDid) ?? 0;
+      if (seen >= MAX_RECEIPTS_PER_AUTHOR) return false;
+      perSender.set(receipt.recorderDid, seen + 1);
+      return true;
+    },
+    COUNTERPARTY_MAX_PAGES,
+  );
+  return {
+    receipts: result.receipts,
+    truncated: sendersCapped || result.capped,
+    partialError: result.unavailable,
   };
-  for (const did of TRUSTED_FUNDING_PLATFORMS) push(did);
-  for (const [did] of [...recipientScores.entries()].sort((a, b) => b[1] - a[1])) push(did);
-  for (const [did] of [...donorScores.entries()].sort((a, b) => b[1] - a[1])) push(did);
-
-  const projectUris = [...projectScores.entries()].sort((a, b) => b[1] - a[1]).map(([uri]) => uri);
-
-  return { didsToHydrate: dids, projectUris };
 }
 
 export async function getNetworkFundingData(): Promise<NetworkFundingDataset> {
@@ -218,18 +180,20 @@ export async function getNetworkFundingData(): Promise<NetworkFundingDataset> {
     throw new Error("Unable to read funding receipts from the Hypercerts API.");
   }
 
-  const communityParsed: Receipt[] = [];
-  for (const view of communityTrack.views) {
-    try {
-      communityParsed.push(toReceipt(view));
-    } catch {
-      // Malformed items are logged and skipped during buildNetworkFundingDataset.
-    }
-  }
-  const counterpartyViews = await fetchCounterpartyConfirmations(communityParsed);
+  const { receipts: baseReceipts, recorderSeeds } = parseUniqueReceiptViews([
+    ...platformTrack.views,
+    ...communityTrack.views,
+  ]);
 
-  const rawViews = [...platformTrack.views, ...communityTrack.views, ...counterpartyViews];
-  const { didsToHydrate, projectUris } = collectHydrationTargets(rawViews);
+  const counterparty = await fetchCounterpartyReceipts(baseReceipts);
+  const seenUris = new Set(baseReceipts.map((r) => r.uri));
+  const allReceipts = [
+    ...baseReceipts,
+    ...counterparty.receipts.filter((r) => !seenUris.has(r.uri)),
+  ];
+
+  const classified = classifyNetworkReceipts(allReceipts);
+  const { didsToHydrate, projectUris } = selectHydrationTargets(classified, MAX_HYDRATED_ACTORS);
 
   let titleError = false;
   const [hydratedActors, resolvedHandles, resolvedTitles] = await Promise.all([
@@ -243,18 +207,26 @@ export async function getNetworkFundingData(): Promise<NetworkFundingDataset> {
     }),
   ]);
 
-  const partialError = platformTrack.partialError || communityTrack.partialError || titleError;
-  const dataset = buildNetworkFundingDataset({
-    rawViews,
+  const partialError =
+    platformTrack.partialError ||
+    communityTrack.partialError ||
+    counterparty.partialError ||
+    titleError;
+
+  const dataset = encodeNetworkFundingDataset({
+    classified,
+    recorderSeeds,
     hydratedActors,
     resolvedHandles,
     resolvedTitles,
     platformTruncated: platformTrack.truncated,
     communityTruncated: communityTrack.truncated,
+    counterpartyTruncated: counterparty.truncated,
     partialError,
   });
 
-  if (partialError || platformTrack.truncated) {
+  // Degrade cache lifetime only on upstream errors — steady-state page ceilings stay cached for hours.
+  if (partialError) {
     cacheLife({ stale: 60, revalidate: 120, expire: 300 });
   } else {
     cacheLife("hours");

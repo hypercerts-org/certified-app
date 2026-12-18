@@ -26,7 +26,8 @@ import { safeDecodePathname } from "@/lib/validate";
 // Top bar (48rem–63.99rem) and phone floating dock (< 48rem) navigation.
 // Signed in, both surfaces share the desktop sidebar's 3 groups:
 // Workspace (every workspace section + Settings), Network (Feed, Explore,
-// Graph), and Apps. Signed out, they flatten to Explore, Graph, and Apps.
+// Graph, Funding), and Apps. Signed out, Network groups Explore, Graph, and
+// Funding beside Apps so every network view stays one tap away.
 
 type Variant = "top" | "bottom";
 
@@ -312,7 +313,7 @@ function SignedOutPrimaryHere({ variant }: { variant: Variant }) {
   return <SignedOutPrimaryView variant={variant} pathname={useDecodedPathname()} />;
 }
 
-/** Signed-out primary links (Explore + Graph), matching the 2-slot width of signed-in menus. */
+/** Signed-out primary Network menu (Explore, Graph, Funding). */
 export function SignedOutPrimaryDestinations({ variant }: { variant: Variant }) {
   return (
     <Suspense fallback={<SignedOutPrimaryView variant={variant} pathname={null} />}>

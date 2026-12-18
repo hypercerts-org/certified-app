@@ -13,7 +13,7 @@ import { IntentLink } from "@/components/intent-link";
 import { formatCount, formatCurrency } from "@/lib/format";
 import type { AccountFundingRank } from "@/lib/network/funding-types";
 import { actorHref } from "@/lib/routes";
-import { isEvmAddress } from "@/lib/validate";
+import { isDid, isEvmAddress } from "@/lib/validate";
 
 function AccountLeaderboard({
   title,
@@ -54,7 +54,8 @@ function AccountLeaderboard({
               avatarUrl: entry.avatarUrl,
               isOrganization: entry.isOrganization,
             });
-            const isWallet = !entry.isAccount && isEvmAddress(entry.key);
+            const isIdentifier =
+              isDid(entry.label) || (!entry.isAccount && isEvmAddress(entry.key));
             const amountText = formatCurrency(entry.total, currency, {
               wholeAboveThousand: true,
             });
@@ -67,14 +68,16 @@ function AccountLeaderboard({
                     {entry.isAccount ? (
                       <IntentLink
                         href={actorHref({ did: entry.key, handle: entry.handle })}
-                        className="network-rank-link"
+                        className={
+                          isIdentifier ? "network-rank-link network-rank-mono" : "network-rank-link"
+                        }
                       >
                         {entry.label}
                       </IntentLink>
                     ) : (
                       <span
                         className={
-                          isWallet ? "network-rank-name network-rank-mono" : "network-rank-name"
+                          isIdentifier ? "network-rank-name network-rank-mono" : "network-rank-name"
                         }
                         title={entry.key}
                       >
