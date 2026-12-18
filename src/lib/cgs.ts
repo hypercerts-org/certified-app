@@ -2,8 +2,7 @@
 // with members, roles and an audit log. Calls go straight to the configured
 // CGS, as its integration guide recommends (not proxied through the user's
 // PDS). Each call carries a single-use service-auth token that the user's PDS
-// mints for exactly that method: `aud` is CGS's service entry
-// (`<CGS DID>#certified_group_service`) and `lxm` the method;
+// mints for exactly that method: `aud` is the CGS DID and `lxm` the method;
 // the organization is named by `repo` in the call itself.
 import "server-only";
 
@@ -59,8 +58,10 @@ export class CgsAuthError extends Error {
 async function cgsAuth(session: OAuthSession, lxm: l.NsidString) {
   try {
     // upstream: sdk-cgs-client
+    // CGS accepts the bare DID and `#certified_group_service`. The bare DID
+    // also works with PDSes whose lexicon still requires `aud` to be a DID.
     const { token } = await new Client(session).call(com.atproto.server.getServiceAuth, {
-      aud: `${CGS_DID}#certified_group_service`,
+      aud: CGS_DID,
       lxm,
     });
     return { authorization: `Bearer ${token}` };
