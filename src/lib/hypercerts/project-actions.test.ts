@@ -59,7 +59,9 @@ vi.mock("@hypercerts-org/sdk/project", async (importOriginal) => {
   };
 });
 
-const { deleteProject, publishProject, updateProject } = await import("./project-actions");
+const { deleteProject, publishProject, updateProject, uploadProjectDocumentImage } = await import(
+  "./project-actions"
+);
 
 const USER = "did:plc:user11111111111111111111";
 const ORG = "did:plc:org111111111111111111111";
@@ -90,6 +92,33 @@ beforeEach(() => {
 });
 
 describe("publishProject", () => {
+  it("refuses malformed arguments from the browser before calling auth", async () => {
+    for (const draft of [
+      baseDraft({ description: { blocks: "x" } as never }),
+      baseDraft({ activities: [1] as never }),
+      baseDraft({ avatar: "x" as never }),
+    ]) {
+      expect(await publishProject(USER, draft)).toEqual({
+        ok: false,
+        message: "The project couldn't be published as entered.",
+        fields: undefined,
+      });
+    }
+    expect(await updateProject(USER, "p1", "", baseDraft(), false)).toEqual({
+      ok: false,
+      message: "The changes couldn't be saved as entered.",
+    });
+    expect(await uploadProjectDocumentImage(USER, "x" as never)).toEqual({
+      ok: false,
+      message: "Invalid image upload.",
+    });
+    expect(await deleteProject(USER, "..")).toEqual({
+      ok: false,
+      message: "This project couldn't be deleted.",
+    });
+    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
+  });
+
   // The browser names a file's type; only the bytes say what it is.
   it("stores an uploaded banner as the type its bytes show, and refuses one that is no image", async () => {
     const notImage = new Blob(["<svg onload=alert(1)>"], { type: "image/png" });

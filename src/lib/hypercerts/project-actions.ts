@@ -4,7 +4,7 @@
 // `type: "project"`), to the user's own repository or (through CGS) an
 // organization's they belong to, with the Hypercerts SDK.
 
-import { jsonToLex, lexToJson } from "@atproto/lex";
+import { jsonToLex, l, lexToJson } from "@atproto/lex";
 import { org } from "@hypercerts-org/lexicon";
 import { uploadBlob } from "@hypercerts-org/sdk/blob";
 import {
@@ -16,7 +16,16 @@ import {
 import { trackServerEvent } from "@/lib/analytics";
 import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
 import { fieldProblems, titleProblem } from "@/lib/form-rules";
-import { isText } from "@/lib/hypercerts/action-input";
+import {
+  cid,
+  did,
+  image,
+  isText,
+  location,
+  parseInput,
+  rkey as recordKey,
+  text,
+} from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { getIndexedProjectCid, projectIndexed } from "@/lib/hypercerts/queries";
@@ -31,7 +40,7 @@ import {
 import { rkeyOf } from "@/lib/hypercerts/views";
 import { authorizeWrite } from "@/lib/hypercerts/write-access";
 import { recordMessages } from "@/lib/hypercerts/write-messages";
-import { type ImageChoice, imageProblem, isImageChoice, isKept } from "@/lib/image-choice";
+import { type ImageChoice, imageProblem, isKept } from "@/lib/image-choice";
 import { sniffImage } from "@/lib/image-mime";
 import { asLinearDocument, isEmptyLinearDocument } from "@/lib/leaflet/guards";
 import type { LeafletBlobRef } from "@/lib/leaflet/types";
@@ -43,7 +52,7 @@ import {
   shortDescriptionProblem,
 } from "@/lib/project-rules";
 import { projectHref, workspaceHref } from "@/lib/routes";
-import { isAtUri, isDid, isRkey } from "@/lib/validate";
+import { isAtUri } from "@/lib/validate";
 
 const COLLECTION = org.hypercerts.collection.$type;
 const MAX_LEAFLET_DOC_BYTES = 250_000;
@@ -104,22 +113,31 @@ async function withinProjectSaveLimit(callerDid: string): Promise<boolean> {
   }
 }
 
-function isProjectDraft(draft: unknown): draft is ProjectDraft {
-  const d = draft as ProjectDraft | null;
-  const validDescription =
-    d !== null && (isText(d.description) || asLinearDocument(d.description) !== null);
-  return (
-    !!d &&
-    [d.title, d.shortDescription].every(isText) &&
-    validDescription &&
-    Array.isArray(d.activities) &&
-    d.activities.length <= MAX_PROJECT_ACTIVITIES &&
-    d.activities.every(isText) &&
-    (d.avatar === undefined || isImageChoice(d.avatar)) &&
-    isImageChoice(d.banner) &&
-    (d.location === null || typeof d.location === "object")
-  );
-}
+const DRAFT = l.object({
+  title: text,
+  shortDescription: text,
+  description: l.custom(
+    (value): value is ProjectDescriptionDraft => isText(value) || asLinearDocument(value) !== null,
+    "description",
+  ),
+  activities: l.array(text, { maxLength: MAX_PROJECT_ACTIVITIES }),
+  avatar: l.optional(image),
+  banner: image,
+  location,
+});
+const PUBLISH_INPUT = l.object({ repo: did, draft: DRAFT });
+const UPDATE_INPUT = l.object({
+  repo: did,
+  rkey: recordKey,
+  expectedCid: cid,
+  draft: DRAFT,
+  keptDescription: l.boolean(),
+});
+const UPLOAD_INPUT = l.object({
+  repo: did,
+  file: l.custom((value): value is Blob => value instanceof Blob, "file"),
+});
+const DELETE_INPUT = l.object({ repo: did, rkey: recordKey });
 
 /** What is wrong with the draft, by field, before anything is written. */
 function projectProblems(
@@ -165,7 +183,7 @@ export async function publishProject(
   repo: string,
   draft: ProjectDraft,
 ): Promise<PublishProjectResult> {
-  if (!isText(repo) || !isDid(repo) || !isProjectDraft(draft)) return fail("invalid");
+  if (!parseInput(PUBLISH_INPUT, { repo, draft })) return fail("invalid");
   const fields = projectProblems(repo, draft);
   if (Object.keys(fields).length > 0) return fail("invalid", fields);
 
@@ -243,16 +261,7 @@ export async function updateProject(
   draft: ProjectDraft,
   keptDescription: boolean,
 ): Promise<PublishProjectResult> {
-  if (
-    !isText(repo) ||
-    !isDid(repo) ||
-    !isText(rkey) ||
-    !isRkey(rkey) ||
-    !isText(expectedCid) ||
-    !expectedCid ||
-    !isProjectDraft(draft) ||
-    typeof keptDescription !== "boolean"
-  ) {
+  if (!parseInput(UPDATE_INPUT, { repo, rkey, expectedCid, draft, keptDescription })) {
     return { ok: false, message: EDIT_MESSAGES.invalid };
   }
   const fields = projectProblems(repo, draft, { editing: true, keptDescription });
@@ -372,7 +381,7 @@ export async function uploadProjectDocumentImage(
   repo: string,
   file: File,
 ): Promise<{ ok: true; blob: LeafletBlobRef } | { ok: false; message: string }> {
-  if (!isText(repo) || !isDid(repo) || !(file instanceof Blob)) {
+  if (!parseInput(UPLOAD_INPUT, { repo, file })) {
     return { ok: false, message: "Invalid image upload." };
   }
   const MAX_BYTES = 1_048_576;
@@ -400,7 +409,7 @@ export async function uploadProjectDocumentImage(
 
 /** Deletes a project (`org.hypercerts.collection` with `type: "project"`) from account `repo`. */
 export async function deleteProject(repo: string, rkey: string): Promise<DeleteProjectResult> {
-  if (!isText(repo) || !isDid(repo) || !isText(rkey) || !isRkey(rkey)) {
+  if (!parseInput(DELETE_INPUT, { repo, rkey })) {
     return { ok: false, message: DELETE_MESSAGES.invalid };
   }
 
