@@ -38,7 +38,6 @@
   --look-font-features: "ss01", "cv11";
   --look-font-numeral: var(--hc-font-display);
   --look-font-label: var(--hc-font-body);
-  --look-heading-style: normal;
   --look-heading-transform: none;
   --look-tray-bg: none;
   --look-tray-bg-size: auto;
@@ -231,6 +230,42 @@ p + p {
   margin-block-start: var(--rhythm-paragraph);
 }
 
+/* Shared look surfaces (tray background, elevated sheet, heading voice).
+   Kept together here rather than repeated on each consumer below
+   (.look-tile-preview, .sign-in-shell, .look-preview-sheet, .sign-in-card,
+   .site-main-wrap::before). Full-document .site-main-wrap::before intentionally
+   omits backdrop-filter to avoid full-viewport scroll repaints. */
+.look-tile-preview,
+.sign-in-shell {
+  background-color: var(--hc-surface-tray);
+  background-image: var(--look-tray-bg, none);
+  background-size: var(--look-tray-bg-size, auto);
+}
+
+.look-preview-sheet,
+.sign-in-card,
+.site-main-wrap::before {
+  border: var(--divider);
+  background: var(--look-sheet-bg);
+  box-shadow: var(--look-sheet-shadow);
+}
+
+.look-preview-sheet,
+.sign-in-card {
+  -webkit-backdrop-filter: var(--look-sheet-backdrop);
+  backdrop-filter: var(--look-sheet-backdrop);
+}
+
+.site-main h1,
+.sign-in-card h1,
+.look-preview-title {
+  text-transform: var(--look-heading-transform);
+}
+
+.leaflet-editor__surface h1 {
+  text-transform: none;
+}
+
 /* Running text no wider than a comfortable line (about 70 characters). */
 .measure {
   max-inline-size: 70ch;
@@ -308,7 +343,6 @@ p + p {
   color: var(--hc-text-ink);
   font-family: var(--hc-font-display);
   font-size: var(--hc-type-display-3);
-  font-style: var(--look-heading-style);
   font-weight: var(--hc-weight-medium);
   letter-spacing: var(--hc-type-display-2-ls);
   line-height: var(--hc-type-display-3-lh);
@@ -909,6 +943,37 @@ button.menu-row:disabled:not([aria-current]) {
   text-decoration-color: var(--hc-text-ink);
 }
 
+.settings-action:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 3px;
+  border-radius: var(--hc-radius-control);
+}
+
+.settings-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.settings-action-muted {
+  color: var(--hc-text-muted);
+  text-decoration: none;
+}
+
+.settings-action-muted:hover:not(:disabled) {
+  color: var(--hc-text-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--hc-line-strong);
+}
+
+.settings-action-danger {
+  color: var(--hc-status-danger-text);
+  text-decoration-color: var(--hc-status-danger-line);
+}
+
+.settings-action-danger:hover:not(:disabled) {
+  text-decoration-color: var(--hc-status-danger-text);
+}
+
 /* Appearance -> Style picker (src/components/settings/look-picker.tsx). */
 .look-picker-fieldset {
   margin: 0;
@@ -936,19 +1001,26 @@ button.menu-row:disabled:not([aria-current]) {
 .look-tile {
   position: relative;
   gap: var(--space-3);
-  cursor: pointer;
   transition:
-    border-color var(--motion-fast) var(--hc-motion-ease),
-    box-shadow var(--motion-fast) var(--hc-motion-ease);
+    box-shadow var(--motion-fast) var(--hc-motion-ease),
+    border-color var(--motion-fast) var(--hc-motion-ease);
 }
 
-.look-tile:hover {
+.look-tile:hover:not([data-selected="true"]) {
   border-color: var(--hc-line-strong);
+  box-shadow: var(--hc-shadow-card-hover);
 }
 
 .look-tile[data-selected="true"] {
   border-color: var(--hc-focus-ring);
   box-shadow: var(--focus-halo);
+}
+
+@media (forced-colors: active) {
+  .look-tile[data-selected="true"] {
+    border-color: Highlight;
+    border-width: 2px;
+  }
 }
 
 .look-tile:has(.look-tile-input:focus-visible) {
@@ -965,26 +1037,9 @@ button.menu-row:disabled:not([aria-current]) {
   font-feature-settings: var(--look-font-features, normal);
 }
 
-.look-tile-preview,
-.sign-in-shell {
-  background-color: var(--hc-surface-tray);
-  background-image: var(--look-tray-bg, none);
-  background-size: var(--look-tray-bg-size, auto);
-}
-
 .look-preview-sheet {
   padding: var(--space-2);
   border-radius: max(0px, calc(var(--hc-radius-card) - var(--space-1)));
-}
-
-.look-preview-sheet,
-.sign-in-card,
-.site-main-wrap::before {
-  border: var(--divider);
-  background: var(--look-sheet-bg);
-  box-shadow: var(--look-sheet-shadow);
-  -webkit-backdrop-filter: var(--look-sheet-backdrop);
-  backdrop-filter: var(--look-sheet-backdrop);
 }
 
 .look-preview-card {
@@ -1010,17 +1065,12 @@ button.menu-row:disabled:not([aria-current]) {
   pointer-events: none;
 }
 
-.site-main h1,
-.sign-in-card h1,
-.look-preview-card h4 {
-  font-style: var(--look-heading-style);
-  text-transform: var(--look-heading-transform);
-}
-
-.leaflet-editor__surface h1,
-.hc-prose h1 {
-  font-style: normal;
-  text-transform: none;
+.look-preview-title {
+  color: var(--hc-text-ink);
+  font:
+    var(--hc-weight-display) var(--hc-type-heading) / var(--hc-type-heading-lh)
+    var(--hc-font-display);
+  letter-spacing: var(--hc-type-display-2-ls);
 }
 
 .look-preview-row {
@@ -1066,7 +1116,15 @@ button.menu-row:disabled:not([aria-current]) {
 }
 
 .look-tile-name {
+  color: var(--hc-text-ink);
   font-weight: var(--hc-weight-medium);
+  cursor: pointer;
+}
+
+.look-tile-name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 
 .look-tile-check {
@@ -1076,37 +1134,6 @@ button.menu-row:disabled:not([aria-current]) {
 
 .look-tile-desc {
   margin: 0;
-}
-
-.settings-action:focus-visible {
-  outline: var(--focus-outline);
-  outline-offset: 3px;
-  border-radius: var(--hc-radius-control);
-}
-
-.settings-action:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-
-.settings-action-muted {
-  color: var(--hc-text-muted);
-  text-decoration: none;
-}
-
-.settings-action-muted:hover:not(:disabled) {
-  color: var(--hc-text-ink);
-  text-decoration: underline;
-  text-decoration-color: var(--hc-line-strong);
-}
-
-.settings-action-danger {
-  color: var(--hc-status-danger-text);
-  text-decoration-color: var(--hc-status-danger-line);
-}
-
-.settings-action-danger:hover:not(:disabled) {
-  text-decoration-color: var(--hc-status-danger-text);
 }
 
 /* Profile media thumbnails inside a settings row. */

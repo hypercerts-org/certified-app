@@ -133,7 +133,7 @@
   --hc-text-accent: #6bb8ff;
   --hc-text-on-fill: #ffffff;
   --hc-fill-solid: #0067d6;
-  --hc-fill-solid-hover: #1479eb;
+  --hc-fill-solid-hover: #005bc0;
   --hc-focus-ring: #5cb0ff;
   --hc-selection-bg: #0067d6;
   --hc-selection-fg: #ffffff;
@@ -350,7 +350,7 @@
   --hc-text-accent: #9ba1ff;
   --hc-text-on-fill: #ffffff;
   --hc-fill-solid: #5561cc;
-  --hc-fill-solid-hover: #6772db;
+  --hc-fill-solid-hover: #4753bd;
   --hc-focus-ring: #8b92ff;
   --hc-selection-bg: #5561cc;
   --hc-selection-fg: #ffffff;
@@ -414,7 +414,7 @@
   --hc-text-ink: #181817;
   --hc-text-body: #363633;
   --hc-text-muted: #575752;
-  --hc-text-accent: #b83700;
+  --hc-text-accent: #ad3300;
   --hc-text-on-fill: #ffffff;
   --hc-fill-solid: #c23b00;
   --hc-fill-solid-hover: #a03000;
@@ -575,12 +575,12 @@
 
 /* ----------------------------------------------------------------- Washi
    Fine paper stationery: unbleached paper cream, delicate dot-grid,
-   rectangular index-tab geometry, Shippori Mincho serif display over
+   rectangular index-tab geometry, Lora calligraphic serif display over
    IBM Plex Sans, moss-sumi ink, and enso ornament. */
 
 :root[data-hc-theme="certified"][data-hc-look="washi"],
 [data-hc-theme="certified"][data-hc-look-preview="washi"] {
-  --hc-font-display: var(--font-shippori-mincho), Georgia, serif;
+  --hc-font-display: var(--font-lora), Georgia, serif;
   --hc-font-body: var(--font-ibm-plex-sans), ui-sans-serif, system-ui, sans-serif;
   --hc-font-mono: var(--font-ibm-plex-mono), ui-monospace, Menlo, monospace;
   --hc-weight-display: 500;
@@ -589,7 +589,7 @@
   --hc-type-display-2-ls: -0.015em;
   --hc-tracking-eyebrow: 0.1em;
   --look-font-features: normal;
-  --look-font-numeral: var(--font-shippori-mincho), Georgia, serif;
+  --look-font-numeral: var(--font-lora), Georgia, serif;
   --look-font-label: var(--font-ibm-plex-sans), ui-sans-serif, sans-serif;
   --look-ornament-mask: url("/assets/ornaments/enso.svg");
   --look-ornament-opacity: 0.2;
@@ -754,7 +754,7 @@
   --hc-text-accent: #a6a0ff;
   --hc-text-on-fill: #ffffff;
   --hc-fill-solid: #5b53f5;
-  --hc-fill-solid-hover: #6f68ff;
+  --hc-fill-solid-hover: #4c44e0;
   --hc-focus-ring: #9791ff;
   --hc-selection-bg: #5b53f5;
   --hc-selection-fg: #ffffff;

@@ -41,8 +41,7 @@ export const LOOKS = [
   {
     id: "washi",
     name: "Washi",
-    description:
-      "Fine paper stationery: unbleached cream, dot-grid, Shippori Mincho, and moss ink.",
+    description: "Fine paper stationery: unbleached cream, dot-grid, Lora serif, and moss ink.",
   },
   {
     id: "fintech",

@@ -7,9 +7,9 @@ import {
   Inter,
   JetBrains_Mono,
   Jost,
+  Lora,
   Newsreader,
   Plus_Jakarta_Sans,
-  Shippori_Mincho,
   Space_Grotesk,
 } from "next/font/google";
 import type { ReactNode } from "react";
@@ -77,10 +77,9 @@ const plusJakarta = Plus_Jakarta_Sans({
   display: "swap",
   preload: false,
 });
-const shipporiMincho = Shippori_Mincho({
+const lora = Lora({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-shippori-mincho",
+  variable: "--font-lora",
   display: "swap",
   preload: false,
 });
@@ -106,7 +105,7 @@ const fontVariables = [
   ibmPlexMono.variable,
   newsreader.variable,
   plusJakarta.variable,
-  shipporiMincho.variable,
+  lora.variable,
   spaceGrotesk.variable,
   jetbrainsMono.variable,
 ].join(" ");

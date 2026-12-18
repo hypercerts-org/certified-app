@@ -31,9 +31,12 @@ function readStoredMode(): ThemeMode | null {
 
 function getModeSnapshot(): ThemeMode {
   if (typeof window === "undefined") return "light";
-  const stored = readStoredMode();
-  if (stored !== null) return stored;
   if (tabMode !== null) return tabMode;
+  const stored = readStoredMode();
+  if (stored !== null) {
+    tabMode = stored;
+    return stored;
+  }
   return document.documentElement.getAttribute("data-hc-mode") === "dark" ? "dark" : "light";
 }
 
@@ -50,24 +53,31 @@ const getServerModeSnapshot = (): ThemeMode => "light";
 export function ThemeSync() {
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const syncMode = () => {
-      const mode = readStoredMode() ?? tabMode;
-      if (mode !== null) {
-        tabMode = mode;
-        applyThemeMode(mode);
+    const syncFromStorage = () => {
+      const stored = readStoredMode();
+      if (stored !== null) {
+        tabMode = stored;
+        applyThemeMode(stored);
         notifyModeListeners();
+      } else if (tabMode !== null) {
+        applyThemeMode(tabMode);
       }
     };
+    const onMediaChange = () => {
+      const active = tabMode ?? readStoredMode();
+      if (active !== null) applyThemeMode(active);
+    };
     const onStorage = (event: StorageEvent) => {
-      if (event.key === null || event.key === THEME_STORAGE_KEY) syncMode();
+      if (event.key === null || event.key === THEME_STORAGE_KEY) syncFromStorage();
       if (event.key === null || event.key === LOOK_STORAGE_KEY) syncLookFromStorage();
     };
-    syncMode();
+    if (tabMode === null) syncFromStorage();
+    else applyThemeMode(tabMode);
     syncLookFromStorage();
-    media.addEventListener("change", syncMode);
+    media.addEventListener("change", onMediaChange);
     window.addEventListener("storage", onStorage);
     return () => {
-      media.removeEventListener("change", syncMode);
+      media.removeEventListener("change", onMediaChange);
       window.removeEventListener("storage", onStorage);
     };
   }, []);
