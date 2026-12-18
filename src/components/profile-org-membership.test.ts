@@ -39,7 +39,13 @@ const MEMBER = "did:plc:memb11111111111111111111";
 const ORG = "did:plc:org111111111111111111111";
 const OTHER_ORG = "did:plc:org222222222222222222222";
 
-const ORG_NAME = "Acme Org";
+const ORG_IDENTITY = {
+  did: ORG,
+  handle: "acme.certified.one",
+  displayName: "Acme Org",
+  avatarUrl: null,
+  isOrganization: true,
+};
 
 function collectText(node: ReactNode): string {
   if (node == null || typeof node === "boolean") return "";
@@ -62,30 +68,34 @@ function collectHrefs(node: ReactNode): string[] {
   return [];
 }
 
-function collectSwitchLinks(
-  node: ReactNode,
-): Array<{ did: string; name: string; href: string; actingAs: boolean; text: string }> {
+function collectSwitchLinks(node: ReactNode): Array<{
+  did: string;
+  href: string;
+  actingAs: boolean;
+  previousDid: string | null;
+  text: string;
+}> {
   if (node == null || typeof node !== "object") return [];
   if (Array.isArray(node)) return node.flatMap(collectSwitchLinks);
   if (
     isValidElement<{
       children?: ReactNode;
-      did?: string;
-      name?: string;
+      organization?: { did: string };
+      previousDid?: string | null;
       href?: string;
       actingAs?: boolean;
     }>(node)
   ) {
     const own =
-      typeof node.props.did === "string" &&
+      typeof node.props.organization?.did === "string" &&
       typeof node.props.href === "string" &&
       typeof node.props.actingAs === "boolean"
         ? [
             {
-              did: node.props.did,
-              name: node.props.name ?? "",
+              did: node.props.organization.did,
               href: node.props.href,
               actingAs: node.props.actingAs,
+              previousDid: node.props.previousDid ?? null,
               text: collectText(node.props.children),
             },
           ]
@@ -135,30 +145,30 @@ beforeEach(() => {
 describe("OrgRoleIndicator", () => {
   it("renders nothing for signed-out visitors and non-members", async () => {
     mocks.getMemberships.mockResolvedValueOnce(null);
-    expect(await OrgRoleIndicator({ did: ORG, name: ORG_NAME })).toBeNull();
+    expect(await OrgRoleIndicator({ organization: ORG_IDENTITY })).toBeNull();
 
     mocks.getMemberships.mockResolvedValueOnce([{ groupDid: OTHER_ORG, role: "owner" }]);
-    expect(await OrgRoleIndicator({ did: ORG, name: ORG_NAME })).toBeNull();
+    expect(await OrgRoleIndicator({ organization: ORG_IDENTITY })).toBeNull();
   });
 
   it("shows the owner role and switch-enabled workspace link when not already acting as the organization", async () => {
-    const tree = await OrgRoleIndicator({ did: ORG, name: ORG_NAME });
+    const tree = await OrgRoleIndicator({ organization: ORG_IDENTITY });
     expect(collectText(tree)).toContain("You own this organization");
     expect(collectText(tree)).toContain("Open workspace");
     expect(collectHrefs(tree)).toContain(`/${ORG}/workspace`);
     expect(collectSwitchLinks(tree)).toContainEqual(
       expect.objectContaining({
         did: ORG,
-        name: ORG_NAME,
         href: `/${ORG}/workspace`,
         actingAs: false,
+        previousDid: USER,
       }),
     );
   });
 
   it("omits the workspace link when already acting as the organization", async () => {
     mocks.getActingAs.mockResolvedValueOnce(ORG);
-    const tree = await OrgRoleIndicator({ did: ORG, name: ORG_NAME });
+    const tree = await OrgRoleIndicator({ organization: ORG_IDENTITY });
     expect(collectText(tree)).toContain("You own this organization");
     expect(collectText(tree)).not.toContain("Open workspace");
   });
@@ -167,55 +177,26 @@ describe("OrgRoleIndicator", () => {
 describe("OrgTeamCard", () => {
   it("renders nothing and never queries CGS group members for non-members or signed-out visitors", async () => {
     mocks.getMemberships.mockResolvedValueOnce(null);
-    expect(await OrgTeamCard({ did: ORG, name: ORG_NAME })).toBeNull();
+    expect(await OrgTeamCard({ organization: ORG_IDENTITY })).toBeNull();
     expect(mocks.getGroupMembers).not.toHaveBeenCalled();
 
     mocks.getMemberships.mockResolvedValueOnce([{ groupDid: OTHER_ORG, role: "owner" }]);
-    expect(await OrgTeamCard({ did: ORG, name: ORG_NAME })).toBeNull();
+    expect(await OrgTeamCard({ organization: ORG_IDENTITY })).toBeNull();
     expect(mocks.getGroupMembers).not.toHaveBeenCalled();
   });
 
-  it("lists owner before admins and members, marks visibility, and requires switching on Manage when not acting as the org", async () => {
-    const tree = await OrgTeamCard({ did: ORG, name: ORG_NAME });
+  it("lists owner before admins and members, marks visibility, and omits Manage", async () => {
+    const tree = await OrgTeamCard({ organization: ORG_IDENTITY });
     const text = collectText(tree);
     expect(text).toContain("Team");
     expect(text).toContain("Visible to members");
-    expect(text).toContain("Manage");
-    expect(collectHrefs(tree)).toContain(`/${ORG}/workspace/members`);
-    expect(collectSwitchLinks(tree)).toContainEqual(
-      expect.objectContaining({
-        did: ORG,
-        name: ORG_NAME,
-        href: `/${ORG}/workspace/members`,
-        actingAs: false,
-      }),
-    );
+    expect(text).not.toContain("Manage");
     // Owner appears before Admin, who appears before Member.
     expect(text.indexOf("Holke")).toBeLessThan(text.indexOf("Maya"));
     expect(text.indexOf("Maya")).toBeLessThan(text.indexOf("Sam"));
   });
 
-  it("marks Manage as direct navigation when already acting as the organization", async () => {
-    mocks.getActingAs.mockResolvedValueOnce(ORG);
-    const tree = await OrgTeamCard({ did: ORG, name: ORG_NAME });
-    expect(collectSwitchLinks(tree)).toContainEqual(
-      expect.objectContaining({
-        did: ORG,
-        name: ORG_NAME,
-        href: `/${ORG}/workspace/members`,
-        actingAs: true,
-      }),
-    );
-  });
-
-  it("omits Manage for non-managing regular members", async () => {
-    mocks.getMemberships.mockResolvedValueOnce([{ groupDid: ORG, role: "member" }]);
-    const tree = await OrgTeamCard({ did: ORG, name: ORG_NAME });
-    expect(collectText(tree)).toContain("Team");
-    expect(collectText(tree)).not.toContain("Manage");
-  });
-
-  it("caps the right-rail list at 6 members and links to the full members list when larger", async () => {
+  it("caps the right-rail list at 6 members and switches on View all N members when not acting as the org", async () => {
     const extraMembers: GroupMember[] = Array.from({ length: 8 }, (_, i) => ({
       did: `did:plc:member${i}111111111111111111`,
       role: i === 0 ? "owner" : i < 3 ? "admin" : "member",
@@ -233,7 +214,7 @@ describe("OrgTeamCard", () => {
       })),
     );
 
-    const tree = await OrgTeamCard({ did: ORG, name: ORG_NAME });
+    const tree = await OrgTeamCard({ organization: ORG_IDENTITY });
     const text = collectText(tree);
     expect(text).toContain("Person 0");
     expect(text).toContain("Person 5");
@@ -241,26 +222,34 @@ describe("OrgTeamCard", () => {
     expect(text).not.toContain("Person 7");
     expect(text).toContain("View all 8 members");
     expect(collectHrefs(tree)).toContain(`/${ORG}/workspace/members`);
+    expect(collectSwitchLinks(tree)).toContainEqual(
+      expect.objectContaining({
+        did: ORG,
+        href: `/${ORG}/workspace/members`,
+        actingAs: false,
+        previousDid: USER,
+      }),
+    );
   });
 
   it("skips redundant error logging when the session store is unavailable", async () => {
     mocks.getMemberships.mockRejectedValueOnce(new MockSessionUnavailableError("valkey down"));
-    expect(await OrgTeamCard({ did: ORG, name: ORG_NAME })).toBeNull();
+    expect(await OrgTeamCard({ organization: ORG_IDENTITY })).toBeNull();
     expect(mocks.logError).not.toHaveBeenCalled();
   });
 
   it("propagates getGroupMembers failures for confirmed members so TileSlot shows its retryable error banner", async () => {
     mocks.getGroupMembers.mockRejectedValueOnce(new Error("CGS unavailable"));
-    await expect(OrgTeamCard({ did: ORG, name: ORG_NAME })).rejects.toThrow("CGS unavailable");
+    await expect(OrgTeamCard({ organization: ORG_IDENTITY })).rejects.toThrow("CGS unavailable");
   });
 
   it("shows an expired-session notice inside the Team card when getGroupMembers reports expired", async () => {
     mocks.getGroupMembers.mockResolvedValueOnce("expired");
-    const tree = await OrgTeamCard({ did: ORG, name: ORG_NAME });
+    const tree = await OrgTeamCard({ organization: ORG_IDENTITY });
     const text = collectText(tree);
     expect(text).toContain("Team");
     expect(text).toContain("Visible to members");
-    expect(text).toContain("Manage");
+    expect(text).not.toContain("Manage");
     expect(text).toContain("Sign in again to see this organization's members.");
     expect(mocks.getActorCards).not.toHaveBeenCalled();
   });

@@ -30,11 +30,11 @@ import {
   Plus,
   Profile,
   Settings,
-  X,
 } from "@/components/icons";
 import { LinkPending } from "@/components/link-pending";
 import { SignInButton } from "@/components/sign-in-button";
 import { SignOutForm } from "@/components/sign-out-form";
+import { SwitchedToast, type SwitchIdentity } from "@/components/switched-toast";
 import { workspaceSettingsItem } from "@/components/workspace-sections";
 import { nameOf } from "@/lib/format";
 import { myOrganizationsQuery } from "@/lib/query-keys";
@@ -75,7 +75,7 @@ function usePrefetchOrganizations() {
 }
 
 /** An identity you can act as: you, or an organization you belong to. */
-type Identity = ActorLike & { did: string };
+type Identity = SwitchIdentity;
 
 /** Whom the header shows: the organization you act as, or you. */
 function current(account: Account): Identity {
@@ -177,52 +177,6 @@ function useSwitchActingAs(account: Account) {
     });
 
   return (target: Identity) => switchTo(target, current(account));
-}
-
-function SwitchedToast({
-  identity,
-  self,
-  onDismiss,
-  onWorkspace,
-  onUndo,
-}: {
-  identity: Identity;
-  self: boolean;
-  onDismiss: () => void;
-  onWorkspace: () => void;
-  onUndo: () => void;
-}) {
-  return (
-    <div className="switch-toast">
-      <div className="switch-toast-header">
-        <Text as="span" tone="ink" className="switch-toast-title">
-          Switched to <ActorName actor={identity} />
-        </Text>
-        <button
-          type="button"
-          className="switch-toast-close"
-          aria-label="Dismiss"
-          onClick={onDismiss}
-        >
-          <X size={16} aria-hidden />
-        </button>
-      </div>
-      <div className="switch-toast-body">
-        <Avatar {...avatarOf(identity)} />
-        <Text as="span" size="body-sm">
-          {self ? "You're now acting as yourself." : `You're now acting as ${nameOf(identity)}.`}
-        </Text>
-      </div>
-      <div className="switch-toast-actions">
-        <Button size="sm" variant="primary" onClick={onWorkspace}>
-          Go to workspace
-        </Button>
-        <Button size="sm" variant="secondary" onClick={onUndo}>
-          Undo
-        </Button>
-      </div>
-    </div>
-  );
 }
 
 // The account menu: "Act as" (you, then every organization you belong to,

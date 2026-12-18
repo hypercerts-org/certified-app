@@ -70,21 +70,42 @@ describe("requireActingAsOrganization", () => {
   it("requires switching when viewing an organization's members page while acting as personal account or another org", async () => {
     expect(await requireActingAsOrganization(ORG)).toEqual({
       status: "switch-required",
-      orgName: "Acme Org",
+      organization: {
+        did: ORG,
+        handle: "acme.certified.one",
+        displayName: "Acme Org",
+        avatarUrl: null,
+        isOrganization: true,
+      },
+      previousDid: USER,
     });
 
     mocks.getActingAs.mockResolvedValueOnce(OTHER_ORG);
     expect(await requireActingAsOrganization(ORG)).toEqual({
       status: "switch-required",
-      orgName: "Acme Org",
+      organization: {
+        did: ORG,
+        handle: "acme.certified.one",
+        displayName: "Acme Org",
+        avatarUrl: null,
+        isOrganization: true,
+      },
+      previousDid: OTHER_ORG,
     });
   });
 
-  it("falls back to generic label if the organization's profile lookup fails", async () => {
+  it("falls back to a minimal organization identity if the organization's profile lookup fails", async () => {
     mocks.getActor.mockRejectedValueOnce(new Error("API down"));
     expect(await requireActingAsOrganization(ORG)).toEqual({
       status: "switch-required",
-      orgName: "this organization",
+      organization: {
+        did: ORG,
+        handle: null,
+        displayName: "",
+        avatarUrl: null,
+        isOrganization: true,
+      },
+      previousDid: USER,
     });
   });
 

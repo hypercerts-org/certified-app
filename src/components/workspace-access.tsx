@@ -2,9 +2,9 @@ import { Text } from "@hypercerts-org/ui-react";
 import { notFound, redirect, unstable_rethrow } from "next/navigation";
 import { cache } from "react";
 import { SignInAgain } from "@/components/sign-out-form";
+import type { SwitchIdentity } from "@/components/switched-toast";
 import { getActingAs } from "@/lib/acting-as";
 import { getUser, SessionUnavailableError } from "@/lib/auth/dal";
-import { nameOf } from "@/lib/format";
 import { getActor } from "@/lib/hypercerts/queries";
 import { logError } from "@/lib/log";
 import { getMemberships } from "@/lib/memberships";
@@ -72,7 +72,7 @@ export async function isOwnWorkspace(did: string): Promise<boolean> {
 export type OrgActingAsState =
   | { status: "signed-out" }
   | { status: "not-a-group" }
-  | { status: "switch-required"; orgName: string }
+  | { status: "switch-required"; organization: SwitchIdentity; previousDid: string | null }
   | { status: "ok"; callerDid: string };
 
 /**
@@ -91,7 +91,22 @@ export async function requireActingAsOrganization(did: string): Promise<OrgActin
     );
     return {
       status: "switch-required",
-      orgName: org ? nameOf(org) : "this organization",
+      organization: org
+        ? {
+            did: org.did,
+            handle: org.handle,
+            displayName: org.displayName,
+            avatarUrl: org.avatarUrl,
+            isOrganization: org.isOrganization,
+          }
+        : {
+            did,
+            handle: null,
+            displayName: "",
+            avatarUrl: null,
+            isOrganization: true,
+          },
+      previousDid: actingAs,
     };
   }
   return { status: "ok", callerDid: user.did };

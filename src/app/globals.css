@@ -2139,7 +2139,6 @@ button.menu-row:disabled:not([aria-current]) {
 }
 
 .profile-org-workspace-link,
-.rail-card-action,
 .rail-card-more {
   display: inline-flex;
   flex: none;
@@ -2158,23 +2157,17 @@ button.menu-row:disabled:not([aria-current]) {
   transition: color var(--motion-fast) var(--hc-motion-ease);
 }
 
-.rail-card-action {
-  padding-block-start: var(--space-0-5);
-}
-
 .rail-card-more {
   align-self: flex-start;
 }
 
 .profile-org-workspace-link:disabled,
-.rail-card-action:disabled,
 .rail-card-more:disabled {
   opacity: 0.6;
   cursor: progress;
 }
 
 .profile-org-workspace-link:hover,
-.rail-card-action:hover,
 .rail-card-more:hover {
   color: var(--hc-text-ink);
   text-decoration: underline;
@@ -2182,7 +2175,6 @@ button.menu-row:disabled:not([aria-current]) {
 }
 
 .profile-org-workspace-link:focus-visible,
-.rail-card-action:focus-visible,
 .rail-card-more:focus-visible {
   outline: var(--focus-outline);
   outline-offset: 2px;
@@ -2391,13 +2383,6 @@ button.menu-row:disabled:not([aria-current]) {
   display: flex;
   flex-direction: column;
   gap: var(--rhythm-block);
-}
-
-.rail-card-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
 }
 
 .rail-card-heading {

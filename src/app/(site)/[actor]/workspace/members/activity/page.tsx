@@ -15,6 +15,7 @@ import { requireActingAsOrganization, workspaceDid } from "@/components/workspac
 import { WorkspaceTitle } from "@/components/workspace-nav";
 import { readOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
 import { queryGroupAuditLog } from "@/lib/cgs";
+import { nameOf } from "@/lib/format";
 import { logError } from "@/lib/log";
 import { getGroupMembers } from "@/lib/memberships";
 import { type AuditEntryView, hydrateAuditEntries } from "@/lib/organizations";
@@ -49,12 +50,15 @@ async function ActivityLogContent({ params }: { params: Promise<{ actor: string 
     );
   }
   if (gate.status === "switch-required") {
+    const orgName = nameOf(gate.organization);
     return (
       <Empty
         icon={History}
-        title={`Switch to ${gate.orgName}`}
-        description={`Act on behalf of ${gate.orgName} to view its activity log.`}
-        action={<SwitchToOrgAction did={did} name={gate.orgName} />}
+        title={`Switch to ${orgName}`}
+        description={`Act on behalf of ${orgName} to view its activity log.`}
+        action={
+          <SwitchToOrgAction organization={gate.organization} previousDid={gate.previousDid} />
+        }
       />
     );
   }

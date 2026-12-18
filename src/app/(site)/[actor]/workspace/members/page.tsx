@@ -75,12 +75,15 @@ async function MembersContent({ params }: { params: Promise<{ actor: string }> }
   const state = await loadMembersState(did);
   if (state.status === "signed-out") return null;
   if (state.status === "switch-required") {
+    const orgName = nameOf(state.organization);
     return (
       <Empty
         icon={Users}
-        title={`Switch to ${state.orgName}`}
-        description={`Act on behalf of ${state.orgName} to view and manage its members.`}
-        action={<SwitchToOrgAction did={did} name={state.orgName} />}
+        title={`Switch to ${orgName}`}
+        description={`Act on behalf of ${orgName} to view and manage its members.`}
+        action={
+          <SwitchToOrgAction organization={state.organization} previousDid={state.previousDid} />
+        }
       />
     );
   }

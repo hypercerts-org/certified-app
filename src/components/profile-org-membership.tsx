@@ -12,6 +12,7 @@ import { cache } from "react";
 import { identityOf } from "@/components/actor";
 import { ChevronRight, Lock, Shield } from "@/components/icons";
 import { OrgWorkspaceSwitchLink } from "@/components/org-workspace-switch";
+import type { SwitchIdentity } from "@/components/switched-toast";
 import { getActingAs } from "@/lib/acting-as";
 import { SessionUnavailableError } from "@/lib/auth/dal";
 import { logError } from "@/lib/log";
@@ -37,21 +38,26 @@ const readViewerMembership = cache(async (did: string): Promise<ViewerOrgMembers
   return viewerOrgMembership(memberships, did);
 });
 
-/** Shows the signed-in member's role in this organization in the profile header. */
-export async function OrgRoleIndicator({ did, name }: { did: string; name: string }) {
+const readViewerContext = cache(async (did: string) => {
   const [membership, actingAs] = await Promise.all([readViewerMembership(did), getActingAs()]);
-  if (!membership) return null;
+  return membership ? { membership, actingAs } : null;
+});
+
+/** Shows the signed-in member's role in this organization in the profile header. */
+export async function OrgRoleIndicator({ organization }: { organization: SwitchIdentity }) {
+  const ctx = await readViewerContext(organization.did);
+  if (!ctx) return null;
 
   return (
     <div className="profile-org-role">
       <Badge variant="neutral" icon={<Shield size={12} aria-hidden />}>
-        {membership.summary}
+        {ctx.membership.summary}
       </Badge>
-      {actingAs !== did && (
+      {ctx.actingAs !== organization.did && (
         <OrgWorkspaceSwitchLink
-          did={did}
-          name={name}
-          href={workspaceHref(did)}
+          organization={organization}
+          previousDid={ctx.actingAs}
+          href={workspaceHref(organization.did)}
           actingAs={false}
           className="profile-org-workspace-link"
         >
@@ -64,42 +70,29 @@ export async function OrgRoleIndicator({ did, name }: { did: string; name: strin
 }
 
 /** Right-rail Team card listing an organization's owner, admins, and members (members only). */
-export async function OrgTeamCard({ did, name }: { did: string; name: string }) {
-  const [membership, actingAs] = await Promise.all([readViewerMembership(did), getActingAs()]);
-  if (!membership) return null;
+export async function OrgTeamCard({ organization }: { organization: SwitchIdentity }) {
+  const ctx = await readViewerContext(organization.did);
+  if (!ctx) return null;
 
+  const { did } = organization;
   const raw = await getGroupMembers(did as l.DidString);
   if (!raw || (Array.isArray(raw) && raw.length === 0)) return null;
 
-  const isActingAs = actingAs === did;
+  const isActingAs = ctx.actingAs === did;
   const membersHref = `${workspaceHref(did)}/members`;
   const members = raw === "expired" ? null : await hydrateGroupMembers(raw);
   const shown = members ? members.slice(0, MAX_RAIL_MEMBERS) : null;
 
   return (
     <Card variant="panel" className="overview-box rail-card">
-      <div className="rail-card-head">
-        <div className="rail-card-heading">
-          <Heading level={2} size="heading">
-            Team
-          </Heading>
-          <span className="rail-card-privacy">
-            <Lock size={12} aria-hidden />
-            Visible to members
-          </span>
-        </div>
-        {membership.manages && (
-          <OrgWorkspaceSwitchLink
-            did={did}
-            name={name}
-            href={membersHref}
-            actingAs={isActingAs}
-            className="rail-card-action"
-          >
-            Manage
-            <ChevronRight size={14} aria-hidden />
-          </OrgWorkspaceSwitchLink>
-        )}
+      <div className="rail-card-heading">
+        <Heading level={2} size="heading">
+          Team
+        </Heading>
+        <span className="rail-card-privacy">
+          <Lock size={12} aria-hidden />
+          Visible to members
+        </span>
       </div>
       {shown ? (
         <>
@@ -120,8 +113,8 @@ export async function OrgTeamCard({ did, name }: { did: string; name: string }) 
           </ul>
           {members && members.length > MAX_RAIL_MEMBERS && (
             <OrgWorkspaceSwitchLink
-              did={did}
-              name={name}
+              organization={organization}
+              previousDid={ctx.actingAs}
               href={membersHref}
               actingAs={isActingAs}
               className="rail-card-more"
