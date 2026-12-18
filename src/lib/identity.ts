@@ -194,3 +194,41 @@ export async function resolvePdsUrlFresh(did: string): Promise<string | null> {
     clearTimeout(timer);
   }
 }
+
+/**
+ * Resolves verified handles in bounded parallel batches with a wall-clock
+ * budget, for bulk cached snapshots such as `/map` (avoids nested per-DID tags).
+ */
+export async function getHandlesInBudget(
+  dids: readonly string[],
+  budgetMs = 2_000,
+  batchSize = 25,
+  perCallTimeoutMs = 1_500,
+): Promise<Map<string, string>> {
+  const handles = new Map<string, string>();
+  const deadline = Date.now() + budgetMs;
+  for (let i = 0; i < dids.length; i += batchSize) {
+    if (handles.size > 0 && Date.now() >= deadline) break;
+    const batch = dids.slice(i, i + batchSize);
+    const pairs = await Promise.all(
+      batch.map(async (did) => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          const handle = await Promise.race([
+            resolveHandleFresh(did),
+            new Promise<null>((resolve) => {
+              timer = setTimeout(() => resolve(null), perCallTimeoutMs);
+            }),
+          ]);
+          return [did, handle] as const;
+        } finally {
+          clearTimeout(timer);
+        }
+      }),
+    );
+    for (const [did, handle] of pairs) {
+      if (handle) handles.set(did, handle);
+    }
+  }
+  return handles;
+}

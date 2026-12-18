@@ -2,30 +2,18 @@
 // Kept framework-free so server queries, client toggles, and unit tests share
 // the exact same badge-matching rules.
 
-export const MAP_COHORT_IDS = [
-  "trusted",
-  "restorlife",
-  "ma-earth-r3",
-  "gainforest",
-  "other",
-] as const;
+export const DEFAULT_MAP_COHORTS = ["trusted", "restorlife", "ma-earth-r3", "gainforest"] as const;
+
+export const MAP_COHORT_IDS = [...DEFAULT_MAP_COHORTS, "other"] as const;
 
 export type MapCohortId = (typeof MAP_COHORT_IDS)[number];
 
-/** Named cohorts enabled by default on /map. */
-export const DEFAULT_MAP_COHORTS: readonly MapCohortId[] = [
-  "trusted",
-  "restorlife",
-  "ma-earth-r3",
-  "gainforest",
-];
+const CURATED_BADGE_ISSUER_DID = "did:plc:7ffezlhobzihdt3nbazysgvr";
 
 /** Canonical badge definitions & issuers for curated map cohorts. */
-export const RESTORLIFE_AWARD_BADGE_URI =
-  "at://did:plc:7ffezlhobzihdt3nbazysgvr/app.certified.badge.definition/3mpi5mxng5s22";
+export const RESTORLIFE_AWARD_BADGE_URI = `at://${CURATED_BADGE_ISSUER_DID}/app.certified.badge.definition/3mpi5mxng5s22`;
 
-export const MA_EARTH_ROUND_3_BADGE_URI =
-  "at://did:plc:7ffezlhobzihdt3nbazysgvr/app.certified.badge.definition/3mxttbmcbgc2e";
+export const MA_EARTH_ROUND_3_BADGE_URI = `at://${CURATED_BADGE_ISSUER_DID}/app.certified.badge.definition/3mxttbmcbgc2e`;
 
 export const GAINFOREST_ISSUER_DID = "did:plc:yjck2sybksyigp3zvbq7bfki";
 

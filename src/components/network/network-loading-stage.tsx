@@ -6,7 +6,28 @@
 import { Card, Skeleton, Text } from "@hypercerts-org/ui-react";
 import type { ReactNode } from "react";
 
-export function NetworkLoadingStage({
+export function NetworkExplorerSkeleton({ chipKeys }: { chipKeys: readonly string[] }) {
+  return (
+    <NetworkLoadingStage
+      splitClassName="network-graph-split"
+      controls={
+        <div className="network-controls-stack" aria-hidden>
+          <div className="network-toolbar">
+            <Skeleton variant="box" className="network-skeleton-search" />
+            <Skeleton variant="box" className="network-skeleton-scope" />
+          </div>
+          <div className="feed-kind-bar network-kind-bar">
+            {chipKeys.map((key) => (
+              <Skeleton key={key} variant="box" className="network-skeleton-chip" />
+            ))}
+          </div>
+        </div>
+      }
+    />
+  );
+}
+
+function NetworkLoadingStage({
   controls,
   splitClassName,
 }: {

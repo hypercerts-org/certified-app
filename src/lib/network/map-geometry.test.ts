@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatArea, parseLocationGeometry, regionLabelOf } from "./map-geometry";
+import { formatArea, parseLocationGeometry, pointInBounds, regionLabelOf } from "./map-geometry";
 
 describe("parseLocationGeometry", () => {
   it("parses coordinate-decimal and geojson-point as exact points", () => {
@@ -70,5 +70,21 @@ describe("parseLocationGeometry", () => {
     expect(regionLabelOf("")).toBeNull();
     expect(formatArea(245.4)).toBe("245 km²");
     expect(formatArea(0.45)).toBe("45.0 ha");
+  });
+
+  it("checks viewport bounds including antimeridian wrap", () => {
+    expect(pointInBounds({ lat: 10, lng: 20 }, null)).toBe(true);
+    expect(pointInBounds({ lat: 10, lng: 20 }, { west: 0, south: 0, east: 30, north: 30 })).toBe(
+      true,
+    );
+    expect(pointInBounds({ lat: 10, lng: 40 }, { west: 0, south: 0, east: 30, north: 30 })).toBe(
+      false,
+    );
+    expect(
+      pointInBounds({ lat: -18, lng: 178 }, { west: 170, south: -30, east: -170, north: 0 }),
+    ).toBe(true);
+    expect(
+      pointInBounds({ lat: -18, lng: -175 }, { west: 170, south: -30, east: -170, north: 0 }),
+    ).toBe(true);
   });
 });

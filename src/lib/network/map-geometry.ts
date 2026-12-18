@@ -6,6 +6,7 @@
 
 export type GeoPoint = { lat: number; lng: number };
 export type GeoBBox = [minLng: number, minLat: number, maxLng: number, maxLat: number];
+export type GeoBounds = { west: number; south: number; east: number; north: number };
 /** Outer ring coordinates as `[lng, lat]` pairs (closed). */
 export type PolygonRing = [number, number][];
 
@@ -41,7 +42,7 @@ function validCoord(lng: number, lat: number): boolean {
  * Spherical excess area of a closed `[lng, lat]` ring in km² (Chamberlain &
  * Duquette / GeoJSON standard formula).
  */
-export function ringAreaKm2(ring: readonly [number, number][]): number {
+function ringAreaKm2(ring: readonly [number, number][]): number {
   if (ring.length < 3) return 0;
   let total = 0;
   const n = ring.length;
@@ -55,7 +56,7 @@ export function ringAreaKm2(ring: readonly [number, number][]): number {
 }
 
 /** Uniformly downsamples oversized polygon rings so cached payloads stay compact. */
-export function simplifyRing(raw: readonly unknown[], maxVertices = 80): PolygonRing | null {
+function simplifyRing(raw: readonly unknown[], maxVertices = 80): PolygonRing | null {
   const coords: PolygonRing = [];
   for (const item of raw) {
     if (!Array.isArray(item) || item.length < 2) continue;
@@ -243,4 +244,13 @@ export function formatArea(areaKm2: number): string {
   const hectares = areaKm2 * 100;
   if (hectares >= 1) return `${hectares.toFixed(1)} ha`;
   return `${Math.max(1, Math.round(areaKm2 * 1_000_000)).toLocaleString("en")} m²`;
+}
+
+/** True when `point` falls inside the map's visible bounds (supports antimeridian wrap). */
+export function pointInBounds(point: GeoPoint, bounds: GeoBounds | null): boolean {
+  if (!bounds) return true;
+  if (point.lat < bounds.south || point.lat > bounds.north) return false;
+  return bounds.west <= bounds.east
+    ? point.lng >= bounds.west && point.lng <= bounds.east
+    : point.lng >= bounds.west || point.lng <= bounds.east;
 }

@@ -1,14 +1,17 @@
 "use client";
 
-import { Button, Eyebrow, Input, Text } from "@hypercerts-org/ui-react";
+import { Button, Eyebrow, Text } from "@hypercerts-org/ui-react";
 import type { ReactNode, RefObject } from "react";
-import { Search, X } from "@/components/icons";
 import { GraphNodeKey } from "@/components/network/graph-canvas";
 import {
   EveryoneWarningBanner,
   type MobileSearchMatch,
   SearchOptionContent,
 } from "@/components/network/graph-mobile-peek";
+import {
+  NetworkMobileLegendFooter,
+  NetworkMobileSearchSheetShell,
+} from "@/components/network/network-mobile-shells";
 import type { GraphNode, GraphScopeMode } from "@/lib/network/graph-model";
 
 /** Top-anchored frosted search sheet so the input stays above the mobile virtual keyboard. */
@@ -40,82 +43,59 @@ export function GraphMobileSearchSheet({
         }));
 
   return (
-    <section
-      className="network-mobile-sheet network-mobile-sheet--top frosted-hud frosted-hud--panel"
-      aria-label="Search graph accounts"
+    <NetworkMobileSearchSheetShell
+      ariaLabel="Search graph accounts"
+      inputRef={inputRef}
+      value={search}
+      placeholder="Search accounts…"
+      inputAriaLabel="Search accounts to explore connections"
+      onChange={onSearchChange}
+      onSubmitFirst={() => {
+        if (trimmed.length > 0 && rows.length > 0) {
+          onPickAccount(rows[0].node.did, rows[0].outsideTrusted);
+          return true;
+        }
+        return false;
+      }}
+      onClose={onClose}
     >
-      <div className="network-mobile-search-bar">
-        <Search size={16} className="network-search-icon" aria-hidden />
-        <Input
-          ref={inputRef}
-          type="search"
-          enterKeyHint="search"
-          value={search}
-          placeholder="Search accounts…"
-          aria-label="Search accounts to explore connections"
-          className="network-search-input"
-          onKeyDown={(e) => {
-            if (e.key !== "Enter") return;
-            e.preventDefault();
-            if (trimmed.length > 0 && rows.length > 0) {
-              onPickAccount(rows[0].node.did, rows[0].outsideTrusted);
-            } else {
-              e.currentTarget.blur();
-            }
-          }}
-          onChange={(e) => onSearchChange(e.target.value)}
-        />
-        <button
-          type="button"
-          className="network-mobile-sheet-close"
-          aria-label="Close search"
-          onClick={onClose}
-        >
-          <X size={16} aria-hidden />
-        </button>
-      </div>
-
-      <div className="network-mobile-sheet-scroll">
-        {trimmed.length === 0 && rows.length > 0 && (
-          <Text as="p" size="body-sm" tone="muted" className="network-mobile-sheet-sub">
-            Quick jump
-          </Text>
-        )}
-        {trimmed.length > 0 && rows.length === 0 ? (
-          <p className="network-search-empty">No matching accounts</p>
-        ) : rows.length > 0 ? (
-          <ul className="network-mobile-result-list">
-            {rows.map(({ node, connections, outsideTrusted }) => (
-              <li key={node.did}>
-                <button
-                  type="button"
-                  className="network-search-option"
-                  onClick={() => onPickAccount(node.did, outsideTrusted)}
-                >
-                  <SearchOptionContent
-                    node={node}
-                    connections={connections}
-                    outsideTrusted={outsideTrusted}
-                  />
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
-    </section>
+      {trimmed.length === 0 && rows.length > 0 && (
+        <Text as="p" size="body-sm" tone="muted" className="network-mobile-sheet-sub">
+          Quick jump
+        </Text>
+      )}
+      {trimmed.length > 0 && rows.length === 0 ? (
+        <p className="network-search-empty">No matching accounts</p>
+      ) : rows.length > 0 ? (
+        <ul className="network-mobile-result-list">
+          {rows.map(({ node, connections, outsideTrusted }) => (
+            <li key={node.did}>
+              <button
+                type="button"
+                className="network-search-option"
+                onClick={() => onPickAccount(node.did, outsideTrusted)}
+              >
+                <SearchOptionContent
+                  node={node}
+                  connections={connections}
+                  outsideTrusted={outsideTrusted}
+                />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </NetworkMobileSearchSheetShell>
   );
 }
 
 /** Footer for the Filters sheet showing the shared Person/Organization key and Done button. */
 export function GraphMobileLegendFooter({ onDone }: { onDone: () => void }) {
   return (
-    <div className="network-mobile-sheet-foot">
-      <GraphNodeKey className="network-mobile-legend" />
-      <Button type="button" variant="primary" size="sm" onClick={onDone}>
-        Done
-      </Button>
-    </div>
+    <NetworkMobileLegendFooter
+      legend={<GraphNodeKey className="network-mobile-legend" />}
+      onDone={onDone}
+    />
   );
 }
 

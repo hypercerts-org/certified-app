@@ -1,8 +1,54 @@
-// MapLibre GL for the maps on the site (LocationMap, ProjectsMap). It is
-// large, so it loads only in the browser, once a map mounts.
+// MapLibre GL for the maps on the site (LocationMap, ProjectsMap, NetworkMapCanvas).
+// It is large, so it loads only in the browser, once a map mounts.
+
+import type { StyleSpecification } from "maplibre-gl";
+
+export type MapBasemap = "map" | "satellite";
 
 /** OpenFreeMap's vector tiles (OpenStreetMap data; no key, no account, no fees), in the light grey "positron" style. */
 export const BASEMAP_STYLE = "https://tiles.openfreemap.org/styles/positron";
+
+const OPENFREEMAP_GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
+const ESRI_API_KEY = process.env.NEXT_PUBLIC_ESRI_API_KEY?.trim() || undefined;
+
+/**
+ * Esri World Imagery satellite basemap with place labels and OpenFreeMap font
+ * glyphs (so symbol layers like cluster counts render cleanly on Satellite too).
+ */
+function esriSatelliteStyle(apiKey: string | undefined = ESRI_API_KEY): StyleSpecification {
+  const token = apiKey ? `?token=${encodeURIComponent(apiKey)}` : "";
+  const base = apiKey
+    ? "https://ibasemaps-api.arcgis.com/arcgis/rest/services"
+    : "https://server.arcgisonline.com/ArcGIS/rest/services";
+  return {
+    version: 8,
+    glyphs: OPENFREEMAP_GLYPHS,
+    sources: {
+      "esri-imagery": {
+        type: "raster",
+        tiles: [`${base}/World_Imagery/MapServer/tile/{z}/{y}/{x}${token}`],
+        tileSize: 256,
+        maxzoom: 19,
+        attribution: "Powered by Esri | Esri, Maxar, Earthstar Geographics",
+      },
+      "esri-labels": {
+        type: "raster",
+        tiles: [`${base}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}${token}`],
+        tileSize: 256,
+        maxzoom: 19,
+      },
+    },
+    layers: [
+      { id: "esri-imagery", type: "raster", source: "esri-imagery" },
+      { id: "esri-labels", type: "raster", source: "esri-labels" },
+    ],
+  };
+}
+
+/** Returns the MapLibre style URL or StyleSpecification for a basemap choice. */
+export function styleForBasemap(basemap: MapBasemap): string | StyleSpecification {
+  return basemap === "satellite" ? esriSatelliteStyle() : BASEMAP_STYLE;
+}
 
 /** MapLibre, with its stylesheet and its worker. */
 export async function loadMapLibre(): Promise<typeof import("maplibre-gl")> {

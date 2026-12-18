@@ -1,5 +1,5 @@
-/* Network explorer view (/graph).
-   Loaded only on that route so public profile/landing pages stay lean.
+/* Network explorer views (/graph, /map).
+   Loaded only on those routes so public profile/landing pages stay lean.
    Uses only Warm Stone Plate tokens from globals.css. */
 
 .network-explorer {
@@ -171,6 +171,14 @@
   background: var(--accent-terracotta, #c74b2b);
 }
 
+.network-swatch-mineral {
+  background: var(--accent-mineral);
+}
+
+.network-swatch-muted {
+  background: var(--hc-text-muted);
+}
+
 .network-swatch-dashed {
   inline-size: 0.95rem;
   block-size: 0;
@@ -238,7 +246,8 @@
   overflow: hidden;
 }
 
-.network-graph-stage {
+.network-graph-stage,
+.network-map-stage {
   position: relative;
   inline-size: 100%;
   block-size: clamp(20rem, 52dvh, 28rem);
@@ -246,7 +255,8 @@
 }
 
 @media (width >= 64rem) {
-  .network-graph-stage {
+  .network-graph-stage,
+  .network-map-stage {
     block-size: clamp(22rem, calc(100dvh - var(--network-stage-offset, 17.5rem)), 56rem);
   }
 }
@@ -288,7 +298,13 @@
   border-radius: var(--radius-hairline);
 }
 
-@media (width < 40rem) {
+.network-key-area {
+  border-radius: var(--radius-hairline);
+  border-color: var(--accent-ochre);
+  background: var(--accent-ochre-bg);
+}
+
+@media (width < 40rem), (max-height: 31.25rem) {
   .network-canvas-key {
     display: none;
   }
@@ -413,6 +429,21 @@
   justify-content: center;
 }
 
+.network-leaderboard-head .network-browse-switch {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  flex-wrap: nowrap;
+}
+
+.network-browse-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--hc-text-muted);
+}
+
+.network-browse-option[aria-pressed="true"] .network-browse-count {
+  color: var(--hc-text-ink);
+}
+
 .network-inspector-actions {
   display: flex;
   flex-wrap: wrap;
@@ -452,7 +483,8 @@
 }
 
 .network-neighbor-row,
-.network-leaderboard-row {
+.network-leaderboard-row,
+.network-bar-row {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -467,9 +499,17 @@
   cursor: pointer;
 }
 
+.network-bar-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+}
+
 .network-neighbor-row:hover,
+.network-neighbor-row[data-selected="true"],
 .network-leaderboard-row:hover,
-.network-leaderboard-row[data-selected="true"] {
+.network-leaderboard-row[data-selected="true"],
+.network-bar-row:hover {
   background: var(--fill-hover);
 }
 
@@ -481,7 +521,8 @@
 }
 
 .network-neighbor-name,
-.network-leaderboard-name {
+.network-leaderboard-name,
+.network-bar-label {
   font-size: var(--hc-type-body-sm, 0.8125rem);
   font-weight: var(--hc-weight-medium, 500);
   overflow: hidden;
@@ -504,7 +545,8 @@
   white-space: nowrap;
 }
 
-.network-leaderboard-count {
+.network-leaderboard-count,
+.network-bar-value {
   font-family: var(--hc-font-body);
   font-size: var(--hc-type-micro, 0.75rem);
   font-variant-numeric: tabular-nums;
@@ -537,13 +579,19 @@
   gap: var(--space-2);
 }
 
-.network-inline-toggle {
+.network-inline-check-label {
+  font-size: var(--hc-type-micro);
+  color: var(--hc-text-muted);
+}
+
+.network-map-place-line {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  font-size: 0.8rem;
-  color: var(--hc-text-muted);
-  cursor: pointer;
+  gap: var(--space-1);
+}
+
+.network-inspector-summary {
+  margin: 0;
 }
 
 .network-area-badge {
@@ -553,28 +601,29 @@
   inline-size: 1.75rem;
   block-size: 1.75rem;
   border-radius: var(--hc-radius-control);
-  background: color-mix(in srgb, var(--accent-ochre, #b07b28) 14%, transparent);
-  color: var(--accent-ochre, #b07b28);
+  background: var(--accent-ochre-bg);
+  color: var(--accent-ochre);
   flex-shrink: 0;
 }
 
-/* Region horizontal bars */
-.network-bar-row {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  inline-size: 100%;
-  padding: 0.45rem 0.55rem;
-  border: 0;
-  border-radius: calc(var(--hc-radius-control) - 2px);
-  background: transparent;
-  color: var(--hc-text-ink);
-  text-align: start;
-  cursor: pointer;
+.network-region-badge {
+  background: var(--hc-fill-subtle);
+  color: var(--hc-text-muted);
 }
 
-.network-bar-row:hover {
-  background: var(--hc-fill-subtle);
+/* Region horizontal bars */
+.network-bar-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.network-bar-row:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
 }
 
 .network-bar-row-top {
@@ -584,34 +633,22 @@
   gap: var(--space-2);
 }
 
-.network-bar-label {
-  font-size: 0.85rem;
-  font-weight: 500;
-}
-
-.network-bar-value {
-  font-family: var(--hc-font-mono);
-  font-size: 0.8rem;
-  font-variant-numeric: tabular-nums;
-  color: var(--hc-text-muted);
-}
-
 .network-bar-sub {
-  font-size: 0.72rem;
+  font-size: var(--hc-type-micro);
 }
 
 .network-bar-track {
   inline-size: 100%;
-  block-size: 0.32rem;
-  border-radius: 9999px;
+  block-size: var(--space-1);
+  border-radius: var(--hc-radius-chip);
   background: var(--hc-fill-subtle);
   overflow: hidden;
 }
 
 .network-bar-fill {
   block-size: 100%;
-  border-radius: 9999px;
-  background: var(--accent-mineral, #0f6e74);
+  border-radius: var(--hc-radius-chip);
+  background: var(--accent-mineral);
 }
 
 /* Calm, on-brand loading plate for /graph */
@@ -1092,7 +1129,8 @@
   }
 
   .network-icon-close,
-  .network-graph-stage .projects-map-control-btn {
+  .network-graph-stage .projects-map-control-btn,
+  .network-map-stage .projects-map-control-btn {
     min-inline-size: 2.75rem;
     min-block-size: 2.75rem;
   }
@@ -1152,7 +1190,9 @@
 }
 
 .network-explorer:fullscreen .network-graph-stage,
-.network-explorer[data-fullscreen="true"] .network-graph-stage {
+.network-explorer[data-fullscreen="true"] .network-graph-stage,
+.network-explorer:fullscreen .network-map-stage,
+.network-explorer[data-fullscreen="true"] .network-map-stage {
   block-size: 100%;
   min-block-size: 0;
 }
@@ -1228,8 +1268,9 @@
     calc(var(--space-16) + var(--space-6) + env(safe-area-inset-bottom, 0px));
 }
 
-/* Right-edge thumb-zone camera stack (+ / - / Fit) above the floating dock */
-.network-explorer[data-mobile-fullscreen="true"] .network-graph-stage .projects-map-controls {
+/* Right-edge thumb-zone camera stack (+ / - / Fit or Reset) above the floating dock */
+.network-explorer[data-mobile-fullscreen="true"] .network-graph-stage .projects-map-controls,
+.network-explorer[data-mobile-fullscreen="true"] .network-map-stage .projects-map-controls {
   inset-block-start: auto;
   inset-block-end: calc(var(--space-16) + var(--space-3) + env(safe-area-inset-bottom, 0px));
   inset-inline-end: var(--space-3);
@@ -1239,13 +1280,30 @@
     opacity var(--motion-fast) var(--hc-motion-ease);
 }
 
+.network-explorer[data-mobile-fullscreen="true"] .network-map-stage .map-attribution {
+  inset-inline-end: auto;
+  inset-inline-start: var(--space-3);
+  inset-block-end: calc(var(--space-16) + var(--space-3) + env(safe-area-inset-bottom, 0px));
+  z-index: 20;
+  transition: opacity var(--motion-fast) var(--hc-motion-ease);
+}
+
 .network-explorer[data-mobile-fullscreen="true"] .projects-map-control-group {
   border-radius: var(--hc-radius-card);
 }
 
 .network-explorer[data-mobile-fullscreen="true"]:has(.network-mobile-sheet)
   .network-graph-stage
-  .projects-map-controls {
+  .projects-map-controls,
+.network-explorer[data-mobile-fullscreen="true"]:has(.network-mobile-sheet)
+  .network-map-stage
+  .projects-map-controls,
+.network-explorer[data-mobile-fullscreen="true"]:has(.network-mobile-sheet)
+  .network-map-stage
+  .map-attribution,
+.network-explorer[data-mobile-fullscreen="true"]:has(.network-mobile-peek:not([hidden]))
+  .network-map-stage
+  .map-attribution {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -1253,12 +1311,16 @@
 
 .network-explorer[data-mobile-fullscreen="true"]:has(.network-mobile-peek:not([hidden]))
   .network-graph-stage
+  .projects-map-controls,
+.network-explorer[data-mobile-fullscreen="true"]:has(.network-mobile-peek:not([hidden]))
+  .network-map-stage
   .projects-map-controls {
   inset-block-end: calc(var(--network-peek-clearance) + env(safe-area-inset-bottom, 0px));
 }
 
-/* Short landscape phones: lay out + / - / Fit horizontally so it never crowds the top Exit button */
+/* Short landscape phones: lay out camera controls horizontally so they never crowd the top Exit button */
 @media (max-height: 28rem) {
+  .network-explorer[data-mobile-fullscreen="true"] .projects-map-controls,
   .network-explorer[data-mobile-fullscreen="true"] .projects-map-control-group {
     flex-direction: row;
   }
@@ -1695,6 +1757,13 @@
   inline-size: 100%;
 }
 
+.network-explorer[data-mobile-fullscreen="true"]
+  .network-mobile-filters
+  .network-map-kind-bar
+  > :nth-child(3) {
+  grid-column: 1 / -1;
+}
+
 .network-mobile-filters .network-kind-chip {
   justify-content: flex-start;
   gap: var(--space-1);
@@ -1718,6 +1787,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.network-browse-option,
 .network-mobile-filters .network-degree-option {
   gap: var(--space-1);
   min-inline-size: 0;
@@ -1832,7 +1902,9 @@
     animation: none;
   }
 
-  .network-explorer[data-mobile-fullscreen="true"] .network-graph-stage .projects-map-controls {
+  .network-explorer[data-mobile-fullscreen="true"] .network-graph-stage .projects-map-controls,
+  .network-explorer[data-mobile-fullscreen="true"] .network-map-stage .projects-map-controls,
+  .network-explorer[data-mobile-fullscreen="true"] .network-map-stage .map-attribution {
     transition: none;
   }
 }

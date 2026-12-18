@@ -1,98 +1,51 @@
 "use client";
 
 // Network-wide interactive map powered by MapLibre GL 6 (OpenFreeMap Positron
-// + Esri World Imagery satellite). Uses native GeoJSON clustering for fast
+// + Esri World Imagery satellite). Uses native GeoJSON clustering for smooth
 // rendering of hundreds/thousands of pins, plus polygon fill/outline layers
 // for drawn GeoJSON sites.
 
-import { Skeleton, Text } from "@hypercerts-org/ui-react";
+import { SegmentedControl, Skeleton, Text } from "@hypercerts-org/ui-react";
+import type { Map as MapLibreMap, Popup } from "maplibre-gl";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import {
   Map as MapIcon,
-  Maximize2,
-  Minimize2,
+  Maximize,
+  Minimize,
   Minus,
   Plus,
   RotateCcw,
   Satellite,
-} from "lucide-react";
-import type { GeoJSONSource, Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
-import { useCallback, useEffect, useRef, useState } from "react";
+} from "@/components/icons";
 import { MapAttribution } from "@/components/map-attribution";
+import {
+  addNetworkLayers,
+  bindNetworkMapInteractions,
+  syncNetworkSources,
+} from "@/components/network/network-map-layers";
 import type { NetworkMapArea, NetworkMapPin } from "@/lib/hypercerts/queries";
-import type { GeoBBox, GeoPoint } from "@/lib/network/map-geometry";
+import { loadMapLibre, type MapBasemap, styleForBasemap } from "@/lib/maplibre";
+import type { GeoBBox, GeoBounds, GeoPoint } from "@/lib/network/map-geometry";
 
-export type MapBasemap = "map" | "satellite";
-export type MapViewportBounds = { west: number; south: number; east: number; north: number };
-
-const OPENFREEMAP_STYLE = "https://tiles.openfreemap.org/styles/positron";
 const WORLD = { center: [0, 20] as [number, number], zoom: 1.4 };
-const ESRI_API_KEY = process.env.NEXT_PUBLIC_ESRI_API_KEY?.trim() || undefined;
 
-function esriSatelliteStyle(apiKey: string | undefined): StyleSpecification {
-  const token = apiKey ? `?token=${encodeURIComponent(apiKey)}` : "";
-  const base = apiKey
-    ? "https://ibasemaps-api.arcgis.com/arcgis/rest/services"
-    : "https://server.arcgisonline.com/ArcGIS/rest/services";
-  return {
-    version: 8,
-    sources: {
-      "esri-imagery": {
-        type: "raster",
-        tiles: [`${base}/World_Imagery/MapServer/tile/{z}/{y}/{x}${token}`],
-        tileSize: 256,
-        maxzoom: 19,
-        attribution: "Powered by Esri | Esri, Maxar, Earthstar Geographics",
-      },
-      "esri-labels": {
-        type: "raster",
-        tiles: [`${base}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}${token}`],
-        tileSize: 256,
-        maxzoom: 19,
-      },
-    },
-    layers: [
-      { id: "esri-imagery-layer", type: "raster", source: "esri-imagery" },
-      { id: "esri-labels-layer", type: "raster", source: "esri-labels" },
-    ],
-  };
-}
-
-function pinsToGeoJson(pins: readonly NetworkMapPin[]) {
-  return {
-    type: "FeatureCollection" as const,
-    features: pins.map((pin) => ({
-      type: "Feature" as const,
-      id: pin.id,
-      geometry: {
-        type: "Point" as const,
-        coordinates: [pin.point.lng, pin.point.lat],
-      },
-      properties: {
-        id: pin.id,
-        kind: pin.kind,
-        title: pin.title,
-        placeName: pin.placeName ?? "",
-      },
-    })),
-  };
-}
-
-function areasToGeoJson(areas: readonly NetworkMapArea[], selectedAreaUri: string | null) {
-  return {
-    type: "FeatureCollection" as const,
-    features: areas.map((area) => ({
-      type: "Feature" as const,
-      geometry: {
-        type: "MultiPolygon" as const,
-        coordinates: area.rings.map((ring) => [ring]),
-      },
-      properties: {
-        uri: area.uri,
-        name: area.name,
-        selected: area.uri === selectedAreaUri ? 1 : 0,
-      },
-    })),
-  };
+export function MapLegendKey({ className }: { className?: string }) {
+  return (
+    <div className={className} aria-hidden="true">
+      <span className="network-key-item">
+        <span className="network-swatch network-swatch-mineral" />
+        Project
+      </span>
+      <span className="network-key-item">
+        <span className="network-swatch network-swatch-indigo" />
+        Organization
+      </span>
+      <span className="network-key-item">
+        <span className="network-key-shape network-key-area" />
+        Drawn area
+      </span>
+    </div>
+  );
 }
 
 export function NetworkMapCanvas({
@@ -102,7 +55,11 @@ export function NetworkMapCanvas({
   selectedPinId,
   selectedAreaUri,
   focusTarget,
+  fullscreen,
+  hideFullscreenButton = false,
+  fullscreenButtonRef,
   onBasemapChange,
+  onToggleFullscreen,
   onSelectPin,
   onSelectArea,
   onBoundsChange,
@@ -113,12 +70,15 @@ export function NetworkMapCanvas({
   selectedPinId: string | null;
   selectedAreaUri: string | null;
   focusTarget: { point?: GeoPoint; bbox?: GeoBBox; zoom?: number; nonce: number } | null;
+  fullscreen: boolean;
+  hideFullscreenButton?: boolean;
+  fullscreenButtonRef?: RefObject<HTMLButtonElement | null>;
   onBasemapChange: (next: MapBasemap) => void;
+  onToggleFullscreen: () => void;
   onSelectPin: (id: string | null) => void;
   onSelectArea: (uri: string | null) => void;
-  onBoundsChange: (bounds: MapViewportBounds) => void;
+  onBoundsChange: (bounds: GeoBounds) => void;
 }) {
-  const stageRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const styleReadyRef = useRef(false);
@@ -139,168 +99,31 @@ export function NetworkMapCanvas({
   onBoundsRef.current = onBoundsChange;
 
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
-  const [fullscreen, setFullscreen] = useState(false);
-  const [canFullscreen, setCanFullscreen] = useState(false);
-
-  const syncSources = useCallback(
-    (
-      map: MapLibreMap,
-      nextPins: readonly NetworkMapPin[],
-      nextAreas: readonly NetworkMapArea[],
-      nextSelectedPin: string | null,
-      nextSelectedArea: string | null,
-    ) => {
-      if (!styleReadyRef.current) return;
-      const pinSource = map.getSource("network-pins") as GeoJSONSource | undefined;
-      if (pinSource) {
-        void pinSource.setData(pinsToGeoJson(nextPins));
-      }
-      const areaSource = map.getSource("network-areas") as GeoJSONSource | undefined;
-      if (areaSource) {
-        void areaSource.setData(areasToGeoJson(nextAreas, nextSelectedArea));
-      }
-      if (map.getLayer("network-pin-selected")) {
-        map.setFilter("network-pin-selected", ["==", ["get", "id"], nextSelectedPin ?? ""]);
-      }
-    },
-    [],
-  );
-
-  const installLayers = useCallback(
-    (map: MapLibreMap) => {
-      if (map.getSource("network-areas")) {
-        syncSources(
-          map,
-          pinsRef.current,
-          areasRef.current,
-          selectedPinRef.current,
-          selectedAreaRef.current,
-        );
-        return;
-      }
-
-      map.addSource("network-areas", {
-        type: "geojson",
-        data: areasToGeoJson(areasRef.current, selectedAreaRef.current),
-      });
-
-      map.addLayer({
-        id: "network-areas-fill",
-        type: "fill",
-        source: "network-areas",
-        paint: {
-          "fill-color": ["case", ["==", ["get", "selected"], 1], "#0f6e74", "#b07b28"],
-          "fill-opacity": ["case", ["==", ["get", "selected"], 1], 0.34, 0.18],
-        },
-      });
-
-      map.addLayer({
-        id: "network-areas-line",
-        type: "line",
-        source: "network-areas",
-        paint: {
-          "line-color": ["case", ["==", ["get", "selected"], 1], "#0f6e74", "#9a681b"],
-          "line-width": ["case", ["==", ["get", "selected"], 1], 2.5, 1.5],
-        },
-      });
-
-      map.addSource("network-pins", {
-        type: "geojson",
-        data: pinsToGeoJson(pinsRef.current),
-        cluster: true,
-        clusterMaxZoom: 11,
-        clusterRadius: 42,
-      });
-
-      map.addLayer({
-        id: "network-clusters",
-        type: "circle",
-        source: "network-pins",
-        filter: ["has", "point_count"],
-        paint: {
-          "circle-color": ["step", ["get", "point_count"], "#0f6e74", 15, "#2e6f56", 60, "#4f46e5"],
-          "circle-radius": ["step", ["get", "point_count"], 16, 15, 20, 60, 25],
-          "circle-stroke-width": 2,
-          "circle-stroke-color": "#ffffff",
-        },
-      });
-
-      map.addLayer({
-        id: "network-cluster-count",
-        type: "symbol",
-        source: "network-pins",
-        filter: ["has", "point_count"],
-        layout: {
-          "text-field": ["get", "point_count_abbreviated"],
-          "text-size": 12,
-          "text-font": ["Noto Sans Bold"],
-        },
-        paint: {
-          "text-color": "#ffffff",
-        },
-      });
-
-      map.addLayer({
-        id: "network-pin-dots",
-        type: "circle",
-        source: "network-pins",
-        filter: ["!", ["has", "point_count"]],
-        paint: {
-          "circle-color": ["match", ["get", "kind"], "organization", "#4f46e5", "#0f6e74"],
-          "circle-radius": 6.5,
-          "circle-stroke-width": 2,
-          "circle-stroke-color": "#ffffff",
-        },
-      });
-
-      map.addLayer({
-        id: "network-pin-selected",
-        type: "circle",
-        source: "network-pins",
-        filter: ["==", ["get", "id"], selectedPinRef.current ?? ""],
-        paint: {
-          "circle-color": "#0f6e74",
-          "circle-radius": 10,
-          "circle-stroke-width": 3,
-          "circle-stroke-color": "#ffffff",
-        },
-      });
-    },
-    [syncSources],
-  );
-
   const initialBasemapRef = useRef(basemap);
+  const prevBasemapRef = useRef(basemap);
 
-  // Mount MapLibre GL instance lazily once.
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     let cancelled = false;
     let mountedMap: MapLibreMap | null = null;
+    let hoverPopup: Popup | null = null;
 
     const load = async () => {
       try {
-        const [maplibre] = await Promise.all([
-          import("maplibre-gl"),
-          import("maplibre-gl/dist/maplibre-gl.css"),
-        ]);
+        const maplibre = await loadMapLibre();
         if (cancelled) return;
-        maplibre.setWorkerUrl(
-          new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString(),
-        );
 
         const map = new maplibre.Map({
           container: el,
-          style:
-            initialBasemapRef.current === "satellite"
-              ? esriSatelliteStyle(ESRI_API_KEY)
-              : OPENFREEMAP_STYLE,
+          style: styleForBasemap(initialBasemapRef.current),
           center: WORLD.center,
           zoom: WORLD.zoom,
           attributionControl: false,
         });
         mountedMap = map;
         mapRef.current = map;
+        hoverPopup = new maplibre.Popup({ closeButton: false, closeOnClick: false, offset: 14 });
 
         const emitBounds = () => {
           const b = map.getBounds();
@@ -315,58 +138,34 @@ export function NetworkMapCanvas({
         map.on("style.load", () => {
           if (cancelled) return;
           styleReadyRef.current = true;
-          installLayers(map);
+          if (!map.getSource("network-areas")) {
+            addNetworkLayers(
+              map,
+              pinsRef.current,
+              areasRef.current,
+              selectedPinRef.current,
+              selectedAreaRef.current,
+            );
+          } else {
+            syncNetworkSources(
+              map,
+              pinsRef.current,
+              areasRef.current,
+              selectedPinRef.current,
+              selectedAreaRef.current,
+            );
+          }
           setState("ready");
           emitBounds();
         });
 
         map.on("moveend", emitBounds);
-
-        // Click cluster -> expand smoothly.
-        map.on("click", "network-clusters", async (e) => {
-          const feature = e.features?.[0];
-          const clusterId = feature?.properties?.cluster_id;
-          if (clusterId === undefined || feature?.geometry.type !== "Point") return;
-          const source = map.getSource("network-pins") as GeoJSONSource | undefined;
-          if (!source) return;
-          try {
-            const zoom = await source.getClusterExpansionZoom(Number(clusterId));
-            map.easeTo({
-              center: feature.geometry.coordinates as [number, number],
-              zoom: Math.min(14, zoom + 0.5),
-            });
-          } catch {
-            // ignore cluster zoom errors
-          }
+        bindNetworkMapInteractions(map, hoverPopup, {
+          onSelectPin: (id) => onSelectPinRef.current(id),
+          onSelectArea: (uri) => onSelectAreaRef.current(uri),
         });
-
-        map.on("click", "network-pin-dots", (e) => {
-          const id = e.features?.[0]?.properties?.id;
-          if (typeof id === "string") {
-            onSelectAreaRef.current(null);
-            onSelectPinRef.current(id);
-          }
-        });
-
-        map.on("click", "network-areas-fill", (e) => {
-          const uri = e.features?.[0]?.properties?.uri;
-          if (typeof uri === "string") {
-            onSelectPinRef.current(null);
-            onSelectAreaRef.current(uri);
-          }
-        });
-
-        for (const layer of ["network-clusters", "network-pin-dots", "network-areas-fill"]) {
-          map.on("mouseenter", layer, () => {
-            map.getCanvas().style.cursor = "pointer";
-          });
-          map.on("mouseleave", layer, () => {
-            map.getCanvas().style.cursor = "";
-          });
-        }
 
         map.on("error", () => {
-          // Only flip to failed if style never initialized.
           if (!styleReadyRef.current && !cancelled) setState("failed");
         });
       } catch {
@@ -375,31 +174,36 @@ export function NetworkMapCanvas({
     };
 
     void load();
+    const observer = new ResizeObserver(() => {
+      mapRef.current?.resize();
+    });
+    observer.observe(el);
+
     return () => {
       cancelled = true;
       styleReadyRef.current = false;
+      observer.disconnect();
+      hoverPopup?.remove();
       mountedMap?.remove();
       mapRef.current = null;
     };
-  }, [installLayers]);
+  }, []);
 
-  // Switch basemap cleanly when user toggles Map / Satellite.
-  const prevBasemapRef = useRef(basemap);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || prevBasemapRef.current === basemap) return;
     prevBasemapRef.current = basemap;
     styleReadyRef.current = false;
-    map.setStyle(basemap === "satellite" ? esriSatelliteStyle(ESRI_API_KEY) : OPENFREEMAP_STYLE);
+    map.setStyle(styleForBasemap(basemap));
   }, [basemap]);
 
-  // Sync filtered pins, areas, and selection into MapLibre sources.
   useEffect(() => {
     const map = mapRef.current;
-    if (map) syncSources(map, pins, areas, selectedPinId, selectedAreaUri);
-  }, [pins, areas, selectedPinId, selectedAreaUri, syncSources]);
+    if (map && styleReadyRef.current) {
+      syncNetworkSources(map, pins, areas, selectedPinId, selectedAreaUri);
+    }
+  }, [pins, areas, selectedPinId, selectedAreaUri]);
 
-  // Fly/fit to focusTarget whenever selected from the side list or regions table.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !focusTarget || !styleReadyRef.current) return;
@@ -420,33 +224,17 @@ export function NetworkMapCanvas({
     }
   }, [focusTarget]);
 
-  // Fullscreen listener.
-  useEffect(() => {
-    setCanFullscreen(Boolean(document.fullscreenEnabled));
-    const onFullscreen = () => {
-      setFullscreen(document.fullscreenElement === stageRef.current);
-      mapRef.current?.resize();
-    };
-    document.addEventListener("fullscreenchange", onFullscreen);
-    return () => document.removeEventListener("fullscreenchange", onFullscreen);
-  }, []);
-
   const resetView = () => {
     mapRef.current?.easeTo({ center: WORLD.center, zoom: WORLD.zoom, duration: 450 });
   };
 
-  const toggleFullscreen = () => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    if (document.fullscreenElement === stage) {
-      void document.exitFullscreen().catch(() => {});
-    } else {
-      void stage.requestFullscreen().catch(() => {});
-    }
-  };
+  const isMobileHud = fullscreen && hideFullscreenButton;
+  const controlGroupClass = isMobileHud
+    ? "projects-map-control-group frosted-hud"
+    : "projects-map-control-group";
 
   return (
-    <div ref={stageRef} className="projects-map-stage network-map-stage">
+    <div className="projects-map-stage network-map-stage">
       {state === "failed" ? (
         <div className="projects-map-fallback">
           <Text tone="muted">The map couldn&apos;t be loaded right now.</Text>
@@ -460,34 +248,59 @@ export function NetworkMapCanvas({
 
       {state !== "failed" && (
         <>
-          {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
-          <div
-            className="projects-map-basemap work-filter-switch"
-            role="group"
-            aria-label="Map style"
-          >
-            <button
-              type="button"
-              aria-pressed={basemap === "map"}
-              className="work-filter-option projects-map-basemap-btn"
-              onClick={() => onBasemapChange("map")}
-            >
-              <MapIcon size={14} aria-hidden />
-              Map
-            </button>
-            <button
-              type="button"
-              aria-pressed={basemap === "satellite"}
-              className="work-filter-option projects-map-basemap-btn"
-              onClick={() => onBasemapChange("satellite")}
-            >
-              <Satellite size={14} aria-hidden />
-              Satellite
-            </button>
-          </div>
+          {!isMobileHud && (
+            <SegmentedControl
+              label="Map style"
+              className="projects-map-basemap"
+              value={basemap}
+              onChange={(next) => onBasemapChange(next as MapBasemap)}
+              options={[
+                {
+                  value: "map",
+                  label: (
+                    <>
+                      <MapIcon size={15} aria-hidden />
+                      Map
+                    </>
+                  ),
+                },
+                {
+                  value: "satellite",
+                  label: (
+                    <>
+                      <Satellite size={15} aria-hidden />
+                      Satellite
+                    </>
+                  ),
+                },
+              ]}
+            />
+          )}
+
+          <MapLegendKey className="network-canvas-key" />
 
           <div className="projects-map-controls" role="toolbar" aria-label="Map controls">
-            <div className="projects-map-control-group">
+            {isMobileHud && (
+              <div className={controlGroupClass}>
+                <button
+                  type="button"
+                  className="projects-map-control-btn"
+                  aria-label={
+                    basemap === "satellite" ? "Switch to map view" : "Switch to satellite view"
+                  }
+                  aria-pressed={basemap === "satellite"}
+                  onClick={() => onBasemapChange(basemap === "satellite" ? "map" : "satellite")}
+                >
+                  {basemap === "satellite" ? (
+                    <MapIcon size={16} aria-hidden />
+                  ) : (
+                    <Satellite size={16} aria-hidden />
+                  )}
+                </button>
+              </div>
+            )}
+
+            <div className={controlGroupClass}>
               <button
                 type="button"
                 className="projects-map-control-btn"
@@ -516,19 +329,21 @@ export function NetworkMapCanvas({
                 <RotateCcw size={15} aria-hidden />
               </button>
             </div>
-            {canFullscreen && (
+
+            {!hideFullscreenButton && (
               <div className="projects-map-control-group">
                 <button
+                  ref={fullscreenButtonRef}
                   type="button"
                   className="projects-map-control-btn"
                   aria-label={fullscreen ? "Exit full screen" : "Full screen"}
                   title={fullscreen ? "Exit full screen" : "Full screen"}
-                  onClick={toggleFullscreen}
+                  onClick={onToggleFullscreen}
                 >
                   {fullscreen ? (
-                    <Minimize2 size={15} aria-hidden />
+                    <Minimize size={15} aria-hidden />
                   ) : (
-                    <Maximize2 size={15} aria-hidden />
+                    <Maximize size={15} aria-hidden />
                   )}
                 </button>
               </div>

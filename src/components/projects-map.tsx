@@ -6,7 +6,7 @@
 // Map view is active.
 
 import { Button, Card, Heading, SegmentedControl, Skeleton, Text } from "@hypercerts-org/ui-react";
-import type { Map as MapLibreMap, Marker, StyleSpecification } from "maplibre-gl";
+import type { Map as MapLibreMap, Marker } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Folder, Map as MapIcon, Satellite, User, Users, X } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
@@ -14,7 +14,7 @@ import { MapAttribution } from "@/components/map-attribution";
 import { MapControls } from "@/components/map-controls";
 import type { WorkOwner } from "@/lib/hypercerts/queries";
 import type { ProjectCard } from "@/lib/hypercerts/views";
-import { BASEMAP_STYLE, loadMapLibre } from "@/lib/maplibre";
+import { loadMapLibre, type MapBasemap, styleForBasemap } from "@/lib/maplibre";
 import { projectHref } from "@/lib/routes";
 
 export type MapProjectItem = {
@@ -23,44 +23,8 @@ export type MapProjectItem = {
   period: string | null;
 };
 
-type Basemap = "map" | "satellite";
-
 const WORLD = { center: [0, 20] as [number, number], zoom: 1.4 };
 const SINGLE_PIN_ZOOM = 9;
-const ESRI_API_KEY = process.env.NEXT_PUBLIC_ESRI_API_KEY?.trim() || undefined;
-
-function esriSatelliteStyle(apiKey: string | undefined): StyleSpecification {
-  const token = apiKey ? `?token=${encodeURIComponent(apiKey)}` : "";
-  const base = apiKey
-    ? "https://ibasemaps-api.arcgis.com/arcgis/rest/services"
-    : "https://server.arcgisonline.com/ArcGIS/rest/services";
-  return {
-    version: 8,
-    sources: {
-      "esri-imagery": {
-        type: "raster",
-        tiles: [`${base}/World_Imagery/MapServer/tile/{z}/{y}/{x}${token}`],
-        tileSize: 256,
-        maxzoom: 19,
-        attribution: "Powered by Esri | Esri, Maxar, Earthstar Geographics",
-      },
-      "esri-labels": {
-        type: "raster",
-        tiles: [`${base}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}${token}`],
-        tileSize: 256,
-        maxzoom: 19,
-      },
-    },
-    layers: [
-      { id: "esri-imagery", type: "raster", source: "esri-imagery" },
-      { id: "esri-labels", type: "raster", source: "esri-labels" },
-    ],
-  };
-}
-
-function styleFor(basemap: Basemap): string | StyleSpecification {
-  return basemap === "satellite" ? esriSatelliteStyle(ESRI_API_KEY) : BASEMAP_STYLE;
-}
 
 function projectPinElement(item: MapProjectItem, selected: boolean): HTMLButtonElement {
   const button = document.createElement("button");
@@ -96,12 +60,12 @@ export function ProjectsMap({
   const markersRef = useRef<Map<string, Marker>>(new Map());
   const [maplibre, setMaplibre] = useState<typeof import("maplibre-gl") | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
-  const [basemap, setBasemap] = useState<Basemap>("map");
+  const [basemap, setBasemap] = useState<MapBasemap>("map");
   const [selectedUri, setSelectedUri] = useState<string | null>(null);
   const selectedUriRef = useRef<string | null>(null);
   selectedUriRef.current = selectedUri;
-  const initialBasemapRef = useRef<Basemap>(basemap);
-  const activeBasemapRef = useRef<Basemap>(basemap);
+  const initialBasemapRef = useRef<MapBasemap>(basemap);
+  const activeBasemapRef = useRef<MapBasemap>(basemap);
 
   const located = useMemo(
     () =>
@@ -128,7 +92,7 @@ export function ProjectsMap({
       if (cancelled || !container.current) return;
       const created = new library.Map({
         container: container.current,
-        style: styleFor(initialBasemapRef.current),
+        style: styleForBasemap(initialBasemapRef.current),
         center: WORLD.center,
         zoom: WORLD.zoom,
         cooperativeGestures: true,
@@ -157,7 +121,7 @@ export function ProjectsMap({
     const map = mapRef.current;
     if (!map || activeBasemapRef.current === basemap) return;
     activeBasemapRef.current = basemap;
-    map.setStyle(styleFor(basemap));
+    map.setStyle(styleForBasemap(basemap));
   }, [basemap]);
 
   // Sync markers and fit bounds whenever the filtered located projects change.
@@ -244,7 +208,7 @@ export function ProjectsMap({
                 label="Map style"
                 className="projects-map-basemap"
                 value={basemap}
-                onChange={(next) => setBasemap(next as Basemap)}
+                onChange={(next) => setBasemap(next as MapBasemap)}
                 options={[
                   {
                     value: "map",
