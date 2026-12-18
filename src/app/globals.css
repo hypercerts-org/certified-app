@@ -8578,151 +8578,77 @@ a.overview-dossier-link:hover .overview-dossier-label {
   line-height: var(--hc-type-micro-lh);
 }
 
-/* Sign-in Archival Folio (/sign-in, src/app/(site)/sign-in/page.tsx). */
-.sign-in-page {
-  padding-block: var(--space-6);
+/* Sign-in checkpoint (/sign-in and /sign-in/error, src/app/sign-in/). */
+.sign-in-shell {
+  display: grid;
+  place-items: center;
+  min-block-size: 100dvh;
+  padding: var(--space-6) var(--space-4);
+  background: var(--hc-surface-tray);
 }
 
-.sign-in-folio {
-  position: relative;
+.sign-in-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-5);
   inline-size: 100%;
-  max-inline-size: 40rem;
-  margin-inline: auto;
+  max-inline-size: 25rem;
+  padding: var(--space-8) var(--space-6) var(--space-6);
   border: var(--divider);
   border-radius: var(--hc-radius-shell);
   background: var(--hc-surface-panel);
-  overflow: hidden;
 }
 
-.sign-in-folio > :not(.sign-in-folio-art) {
-  position: relative;
-  z-index: 1;
-}
-
-.sign-in-folio-art {
-  position: absolute;
-  inset-inline-end: 0;
-  inset-block-start: 62%;
-  inline-size: 24rem;
-  block-size: 24rem;
-  transform: translate(38%, -50%);
-  opacity: 0.28;
-  mask-image: linear-gradient(to left, rgb(0 0 0 / 0.9) 35%, transparent 96%);
-  pointer-events: none;
-}
-
-[data-hc-mode="dark"] .sign-in-folio-art {
-  opacity: 0.14;
-}
-
-@media (max-width: 36rem) {
-  .sign-in-folio-art {
-    inline-size: 16rem;
-    block-size: 16rem;
-    transform: translate(48%, -50%);
-    opacity: 0.14;
-  }
-
-  [data-hc-mode="dark"] .sign-in-folio-art {
-    opacity: 0.08;
-  }
-}
-
-.sign-in-folio-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-6);
-  background: var(--surface-deep);
-  color: var(--hc-text-on-media);
-  --accent-pine: #5eead4;
-  --accent-terracotta: #f59e7a;
-  --accent-ochre: #fbbf24;
-  --accent-indigo: #a5b4fc;
-}
-
-.sign-in-folio-eyebrow {
-  font-family: var(--hc-font-body);
-  font-variant-numeric: tabular-nums;
-  font-size: var(--hc-type-micro);
-  line-height: var(--hc-type-micro-lh);
-  font-weight: var(--hc-weight-medium);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
-  color: var(--text-on-media-soft);
-}
-
-.sign-in-folio-dots {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.sign-in-folio-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-8) var(--space-6);
-}
-
-.sign-in-folio-note {
-  margin: 0;
-  max-inline-size: 46ch;
-}
-
-.sign-in-folio-foot {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4) var(--space-6);
-  border-block-start: var(--divider);
-  background: var(--hc-surface-tint);
-}
-
-.sign-in-folio-apps {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-}
-
-.sign-in-folio-logos {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.sign-in-folio-logo-frame {
+.sign-in-medallion {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
-  padding: var(--space-0-5);
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
   border: var(--divider);
-  border-radius: var(--hc-radius-control);
-  background: var(--hc-text-on-media);
+  border-radius: var(--hc-radius-chip);
+  background: var(--hc-surface-tint);
+  color: var(--hc-text-ink);
 }
 
-.sign-in-folio-logo {
+.sign-in-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rhythm-title);
+}
+
+.sign-in-header > p {
+  margin: 0;
+}
+
+.sign-in-action {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
   inline-size: 100%;
-  block-size: 100%;
-  object-fit: contain;
 }
 
-.sign-in-folio-steward {
-  display: inline-flex;
-  align-items: flex-start;
-  gap: var(--space-1);
-  color: var(--hc-text-muted);
-  font-size: var(--hc-type-micro);
-  line-height: var(--hc-type-micro-lh);
+.sign-in-form {
+  inline-size: 100%;
 }
 
-.sign-in-folio-steward svg {
-  flex: none;
-  margin-block-start: var(--space-0-5);
+.sign-in-submit {
+  inline-size: 100%;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.sign-in-hint {
+  margin: 0;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.sign-in-skeleton-button {
+  inline-size: 100%;
+  block-size: 2.75rem;
+  border-radius: var(--hc-radius-control);
 }
 
 /* FAQ page (/help, src/app/(site)/help/page.tsx). */
