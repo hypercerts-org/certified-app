@@ -368,7 +368,7 @@ export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: strin
         <div className="profile-about">
           {actor.isOrganization && (
             <Suspense fallback={null}>
-              <OrgRoleIndicator did={actor.did} />
+              <OrgRoleIndicator did={actor.did} name={nameOf(actor)} />
             </Suspense>
           )}
           {bio ? (

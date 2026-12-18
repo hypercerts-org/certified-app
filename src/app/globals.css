@@ -2145,11 +2145,16 @@ button.menu-row:disabled:not([aria-current]) {
   flex: none;
   align-items: center;
   gap: var(--space-0-5);
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--hc-text-muted);
+  font-family: inherit;
   font-size: var(--hc-type-body-sm);
   font-weight: var(--hc-weight-medium);
   line-height: var(--hc-type-body-sm-lh);
   text-decoration: none;
+  cursor: pointer;
   transition: color var(--motion-fast) var(--hc-motion-ease);
 }
 
@@ -2159,6 +2164,13 @@ button.menu-row:disabled:not([aria-current]) {
 
 .rail-card-more {
   align-self: flex-start;
+}
+
+.profile-org-workspace-link:disabled,
+.rail-card-action:disabled,
+.rail-card-more:disabled {
+  opacity: 0.6;
+  cursor: progress;
 }
 
 .profile-org-workspace-link:hover,

@@ -11,7 +11,7 @@ import { unstable_rethrow } from "next/navigation";
 import { cache } from "react";
 import { identityOf } from "@/components/actor";
 import { ChevronRight, Lock, Shield } from "@/components/icons";
-import { IntentLink } from "@/components/intent-link";
+import { OrgWorkspaceSwitchLink } from "@/components/org-workspace-switch";
 import { getActingAs } from "@/lib/acting-as";
 import { SessionUnavailableError } from "@/lib/auth/dal";
 import { logError } from "@/lib/log";
@@ -38,7 +38,7 @@ const readViewerMembership = cache(async (did: string): Promise<ViewerOrgMembers
 });
 
 /** Shows the signed-in member's role in this organization in the profile header. */
-export async function OrgRoleIndicator({ did }: { did: string }) {
+export async function OrgRoleIndicator({ did, name }: { did: string; name: string }) {
   const [membership, actingAs] = await Promise.all([readViewerMembership(did), getActingAs()]);
   if (!membership) return null;
 
@@ -48,23 +48,30 @@ export async function OrgRoleIndicator({ did }: { did: string }) {
         {membership.summary}
       </Badge>
       {actingAs !== did && (
-        <IntentLink href={workspaceHref(did)} className="profile-org-workspace-link">
+        <OrgWorkspaceSwitchLink
+          did={did}
+          name={name}
+          href={workspaceHref(did)}
+          actingAs={false}
+          className="profile-org-workspace-link"
+        >
           Open workspace
           <ChevronRight size={14} aria-hidden />
-        </IntentLink>
+        </OrgWorkspaceSwitchLink>
       )}
     </div>
   );
 }
 
 /** Right-rail Team card listing an organization's owner, admins, and members (members only). */
-export async function OrgTeamCard({ did }: { did: string }) {
-  const membership = await readViewerMembership(did);
+export async function OrgTeamCard({ did, name }: { did: string; name: string }) {
+  const [membership, actingAs] = await Promise.all([readViewerMembership(did), getActingAs()]);
   if (!membership) return null;
 
   const raw = await getGroupMembers(did as l.DidString);
   if (!raw || (Array.isArray(raw) && raw.length === 0)) return null;
 
+  const isActingAs = actingAs === did;
   const membersHref = `${workspaceHref(did)}/members`;
   const members = raw === "expired" ? null : await hydrateGroupMembers(raw);
   const shown = members ? members.slice(0, MAX_RAIL_MEMBERS) : null;
@@ -82,10 +89,16 @@ export async function OrgTeamCard({ did }: { did: string }) {
           </span>
         </div>
         {membership.manages && (
-          <IntentLink href={membersHref} className="rail-card-action">
+          <OrgWorkspaceSwitchLink
+            did={did}
+            name={name}
+            href={membersHref}
+            actingAs={isActingAs}
+            className="rail-card-action"
+          >
             Manage
             <ChevronRight size={14} aria-hidden />
-          </IntentLink>
+          </OrgWorkspaceSwitchLink>
         )}
       </div>
       {shown ? (
@@ -106,10 +119,16 @@ export async function OrgTeamCard({ did }: { did: string }) {
             ))}
           </ul>
           {members && members.length > MAX_RAIL_MEMBERS && (
-            <IntentLink href={membersHref} className="rail-card-more">
+            <OrgWorkspaceSwitchLink
+              did={did}
+              name={name}
+              href={membersHref}
+              actingAs={isActingAs}
+              className="rail-card-more"
+            >
               View all {members.length} members
               <ChevronRight size={14} aria-hidden />
-            </IntentLink>
+            </OrgWorkspaceSwitchLink>
           )}
         </>
       ) : (

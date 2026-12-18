@@ -2,10 +2,14 @@ import { Text } from "@hypercerts-org/ui-react";
 import { notFound, redirect, unstable_rethrow } from "next/navigation";
 import { cache } from "react";
 import { SignInAgain } from "@/components/sign-out-form";
+import { getActingAs } from "@/lib/acting-as";
 import { getUser, SessionUnavailableError } from "@/lib/auth/dal";
+import { nameOf } from "@/lib/format";
+import { getActor } from "@/lib/hypercerts/queries";
 import { logError } from "@/lib/log";
 import { getMemberships } from "@/lib/memberships";
 import { workspaceHref } from "@/lib/routes";
+import { softFail } from "@/lib/soft-fail";
 import { isDid, signInHref } from "@/lib/validate";
 
 // Who may open a workspace: your own, or an organization's you belong to.
@@ -63,6 +67,34 @@ export async function workspaceDid(params: Promise<{ actor: string }>): Promise<
 /** Whether the workspace is the signed-in account's own (not an organization's). */
 export async function isOwnWorkspace(did: string): Promise<boolean> {
   return (await getUser())?.did === did;
+}
+
+export type OrgActingAsState =
+  | { status: "signed-out" }
+  | { status: "not-a-group" }
+  | { status: "switch-required"; orgName: string }
+  | { status: "ok"; callerDid: string };
+
+/**
+ * Checks whether the signed-in viewer is currently acting on behalf of
+ * organization `did`, so organization-only workspace pages (Members, Activity
+ * log) require switching into the organization before showing its roster.
+ */
+export async function requireActingAsOrganization(did: string): Promise<OrgActingAsState> {
+  const user = await getUser();
+  if (!user) return { status: "signed-out" };
+  if (did === user.did) return { status: "not-a-group" };
+  const actingAs = await getActingAs();
+  if (actingAs !== did) {
+    const org = await getActor(did).catch(
+      softFail(null, "[workspace] failed to resolve organization name"),
+    );
+    return {
+      status: "switch-required",
+      orgName: org ? nameOf(org) : "this organization",
+    };
+  }
+  return { status: "ok", callerDid: user.did };
 }
 
 /**

@@ -108,7 +108,7 @@ export function ProfileRail({ actor, base }: { actor: ActorDetail; base: string 
       )}
       {actor.isOrganization && (
         <TileSlot title="Team" skeleton={null}>
-          <OrgTeamCard did={did} />
+          <OrgTeamCard did={did} name={nameOf(actor)} />
         </TileSlot>
       )}
       <Card variant="panel" className="overview-box rail-card">
