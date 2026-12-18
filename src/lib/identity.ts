@@ -131,16 +131,6 @@ export async function getDid(handle: string): Promise<string | null> {
   }
 }
 
-/**
- * An account's handle, verified both ways, or null when it has none that is
- * valid. Throws when it can't tell: a lookup failed, or took longer than
- * HANDLE_TIMEOUT_MS (a handle's domain can be slow or down). Failures aren't
- * cached.
- */
-export async function checkHandle(did: string): Promise<string | null> {
-  return inTime(resolveHandle(did));
-}
-
 async function inTime<T>(lookup: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -155,9 +145,14 @@ async function inTime<T>(lookup: Promise<T>): Promise<T> {
   }
 }
 
-/** The same, null also when it can't tell: for showing and linking (a DID works too). */
+/**
+ * An account's handle, verified both ways, or null when it has none that is
+ * valid or the lookup failed or took longer than HANDLE_TIMEOUT_MS (a handle's
+ * domain can be slow or down): for showing and linking (a DID works too).
+ * Failures aren't cached.
+ */
 export async function getHandle(did: string): Promise<string | null> {
-  return checkHandle(did).catch(() => null);
+  return inTime(resolveHandle(did)).catch(() => null);
 }
 
 /**
