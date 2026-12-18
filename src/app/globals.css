@@ -8587,6 +8587,10 @@ a.overview-dossier-link:hover .overview-dossier-label {
   background: var(--hc-surface-tray);
 }
 
+.sign-in-shell > .error-view {
+  inline-size: 100%;
+}
+
 .sign-in-card {
   display: flex;
   flex-direction: column;
@@ -8616,6 +8620,7 @@ a.overview-dossier-link:hover .overview-dossier-label {
   display: flex;
   flex-direction: column;
   gap: var(--rhythm-title);
+  inline-size: 100%;
 }
 
 .sign-in-header > p {
@@ -8647,7 +8652,7 @@ a.overview-dossier-link:hover .overview-dossier-label {
 
 .sign-in-skeleton-button {
   inline-size: 100%;
-  block-size: 2.75rem;
+  block-size: 3rem;
   border-radius: var(--hc-radius-control);
 }
 

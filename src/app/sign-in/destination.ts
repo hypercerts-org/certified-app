@@ -1,5 +1,7 @@
 import { type CertifiedIcon, Feed, LogIn, Overview, Settings } from "@/components/icons";
-import { SETTINGS_PATH, under } from "@/lib/routes";
+import type { SignInError } from "@/lib/auth/start-sign-in";
+import { SETTINGS_PATH, under, WORKSPACE_PATH } from "@/lib/routes";
+import { safeDecodePathname } from "@/lib/validate";
 
 export type SignInDestination = {
   icon: CertifiedIcon;
@@ -7,27 +9,41 @@ export type SignInDestination = {
 };
 
 const isFeed = under("/feed");
-const isWorkspaceRoot = under("/workspace");
-const ACTOR_WORKSPACE_PATH = /^\/[^/]+\/workspace(?:\/|$)/;
-const ACTOR_EDIT_PATH = /^\/[^/]+\/edit(?:\/|$)/;
 
 /** Maps a validated `returnTo` path to the icon and heading for the sign-in card. */
 export function signInDestination(returnTo: string): SignInDestination {
-  const pathname = returnTo.split(/[?#]/, 1)[0] || "/";
+  const pathname = safeDecodePathname(returnTo.split(/[?#]/, 1)[0] || "/");
   if (SETTINGS_PATH.test(pathname)) {
     return { icon: Settings, title: "Sign in to open Settings" };
   }
-  if (isWorkspaceRoot(pathname) || ACTOR_WORKSPACE_PATH.test(pathname)) {
+  if (WORKSPACE_PATH.test(pathname)) {
+    if (/\/edit(?:\/|$)/.test(pathname)) {
+      return { icon: Settings, title: "Sign in to edit this profile" };
+    }
     return { icon: Overview, title: "Sign in to open your Workspace" };
   }
   if (isFeed(pathname)) {
     return { icon: Feed, title: "Sign in to see your Feed" };
   }
-  if (ACTOR_EDIT_PATH.test(pathname)) {
-    return { icon: Settings, title: "Sign in to edit this profile" };
-  }
   if (pathname !== "/") {
     return { icon: LogIn, title: "Sign in to continue" };
   }
   return { icon: LogIn, title: "Sign in to Certified" };
+}
+
+// Why a sign-in failed, as plainly as the 404 page. Failures on our side are
+// logged where they happen ("[auth] …"), so there is nothing to report here.
+const FALLBACK_REASON = "Sign-in didn't complete. Please try again.";
+
+const SIGN_IN_ERROR_REASONS = new Map<string, string>([
+  ["denied", "Sign-in was cancelled."],
+  ["failed", FALLBACK_REASON],
+  ["unavailable", "Sign-in is unavailable right now. Please try again in a moment."],
+  ["busy", "Too many sign-in attempts. Please wait a minute and try again."],
+  ["handle", "There's no account with that username. Check the spelling and try again."],
+] satisfies [SignInError, string][]);
+
+/** Maps an untrusted `?reason=` query value to its plain-language message. */
+export function signInErrorReason(reason: string | undefined): string {
+  return (reason && SIGN_IN_ERROR_REASONS.get(reason)) || FALLBACK_REASON;
 }

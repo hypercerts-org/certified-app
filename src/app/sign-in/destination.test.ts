@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Feed, LogIn, Overview, Settings } from "@/components/icons";
-import { signInDestination } from "./destination";
+import { signInDestination, signInErrorReason } from "./destination";
 
 describe("signInDestination", () => {
   it("anchors gated destinations with their section icon and heading", () => {
@@ -21,6 +21,10 @@ describe("signInDestination", () => {
       title: "Sign in to open your Workspace",
     });
     expect(signInDestination("/did:plc:user1/workspace/projects")).toEqual({
+      icon: Overview,
+      title: "Sign in to open your Workspace",
+    });
+    expect(signInDestination("/did%3Aplc%3Auser1/workspace")).toEqual({
       icon: Overview,
       title: "Sign in to open your Workspace",
     });
@@ -47,5 +51,21 @@ describe("signInDestination", () => {
       icon: LogIn,
       title: "Sign in to Certified",
     });
+  });
+});
+
+describe("signInErrorReason", () => {
+  it("returns the matching plain-language message for known sign-in errors", () => {
+    expect(signInErrorReason("denied")).toBe("Sign-in was cancelled.");
+    expect(signInErrorReason("busy")).toContain("Too many sign-in attempts");
+  });
+
+  it("falls back safely for missing, unknown, or Object.prototype property names", () => {
+    const fallback = signInErrorReason("failed");
+    expect(signInErrorReason(undefined)).toBe(fallback);
+    expect(signInErrorReason("unknown")).toBe(fallback);
+    expect(signInErrorReason("__proto__")).toBe(fallback);
+    expect(signInErrorReason("toString")).toBe(fallback);
+    expect(signInErrorReason("constructor")).toBe(fallback);
   });
 });

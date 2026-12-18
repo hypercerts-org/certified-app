@@ -70,7 +70,6 @@ const STATIC_PHONE_TITLES: readonly [string, string][] = [
   ["/privacy", "Privacy Policy"],
   ["/imprint", "Imprint"],
   ["/dsa", "Digital Services Act"],
-  ["/sign-in", "Sign in"],
 ];
 
 const WORKSPACE_SUBPAGE_TITLES: readonly [RegExp, string][] = [

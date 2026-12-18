@@ -67,6 +67,9 @@ report what you could not check (signed-in pages need a sign-in).
 - `src/proxy.ts`: `/` redirects to `/workspace` or `/welcome`.
 - `/welcome` (outside the site chrome): the landing page,
   `components/landing/*`, `landing.css`, `welcome/error.tsx`.
+- `/sign-in` and `/sign-in/error` (outside the site chrome): centered sign-in
+  checkpoint (`sign-in/layout.tsx`, `sign-in/error.tsx`, `ensureStatic = "prefetch"`
+  on `/sign-in` and `"shell"` on `/sign-in/error`).
 - `(site)/layout.tsx`: the chrome (sidebar from 64rem, top bar below).
   The account parts stream in through `getAccount()`.
   - Public and cached (`ensureStatic = "prefetch"`): `/apps`, `/help`,
@@ -82,7 +85,7 @@ report what you could not check (signed-in pages need a sign-in).
     slot): `/feed`, `/workspace`, `/{did}/workspace/**` (Overview,
     `/projects/*`, `/groups` (`/new`), `/members` (`/activity`), `/profile`,
     `/badges/*`, `/endorsements/*`, `/followers/*`, `/lists/*`), `/{did}/edit`,
-    `/settings/**`, `/{did}/settings/**`, `/sign-in`. Old settings paths
+    `/settings/**`, `/{did}/settings/**`. Old settings paths
     (`/settings/profile`, `/settings/groups`, `/{did}/settings/profile`)
     redirect to the workspace.
   - Metadata & crawl routes: `/sitemap.xml`, `/robots.txt`.
