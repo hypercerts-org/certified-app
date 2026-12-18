@@ -33,7 +33,7 @@ async function receiptCardPng(actor: string, rkey: string): Promise<Uint8Array |
 
   return renderEntityCard({
     kind: "FUNDING",
-    accent: "terracotta",
+    accent: "pine",
     title: receipt.amount ?? "Funding receipt",
     subtitle: subtitle || null,
     kindIcon: Funding,

@@ -2536,8 +2536,7 @@ button.menu-row:disabled:not([aria-current]) {
 }
 
 .provenance-node[data-tone="terracotta"] .provenance-tag,
-.post-card[data-tone="terracotta"] .provenance-tag,
-.receipt-eyebrow-row[data-tone="terracotta"] .provenance-tag {
+.post-card[data-tone="terracotta"] .provenance-tag {
   border-color: var(--accent-terracotta-border);
   background: var(--accent-terracotta-bg);
   color: var(--accent-terracotta);
@@ -4160,7 +4159,7 @@ a.explore-account-link:hover .list-item-title {
   block-size: 2.5rem;
 }
 
-/* Funding receipt detail page (/{recorder}/receipt/{rkey}): terracotta
+/* Funding receipt detail page (/{recorder}/receipt/{rkey}): pine
    provenance header, From -> To transfer card, notes, and right rail. */
 .receipt-head {
   display: flex;
@@ -4250,7 +4249,7 @@ a.explore-account-link:hover .list-item-title {
 .receipt-transfer-arrow {
   border-radius: var(--hc-radius-chip);
   background: var(--hc-surface-tray);
-  color: var(--accent-terracotta);
+  color: var(--accent-pine);
 }
 
 @container page (inline-size < 34rem) {
@@ -4343,13 +4342,13 @@ a.explore-account-link:hover .list-item-title {
 }
 
 .receipt-provenance[data-verified] {
-  border-color: var(--accent-terracotta-border);
-  background: var(--accent-terracotta-bg);
+  border-color: var(--accent-pine-border);
+  background: var(--accent-pine-bg);
   color: var(--hc-text-ink);
 }
 
 .receipt-provenance[data-verified] .receipt-provenance-icon {
-  color: var(--accent-terracotta);
+  color: var(--accent-pine);
 }
 
 .receipt-counterparty-link,
