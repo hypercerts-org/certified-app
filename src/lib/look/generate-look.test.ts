@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { detectProviderFromKey, isValidModelId, looksLikeApiKey } from "@/lib/look/ai-providers";
+import {
+  detectProviderFromKey,
+  isValidModelId,
+  LOOK_SPEC_TOOL_SCHEMA,
+  looksLikeApiKey,
+} from "@/lib/look/ai-providers";
 import { generateLookFromDigest, refineLookSpec } from "@/lib/look/generate-look";
 import type { SiteDesignDigest } from "@/lib/look/site-design";
 import { normalizeLookSpec } from "@/lib/look/spec";
@@ -51,12 +56,33 @@ afterEach(() => {
 });
 
 describe("provider detection and validation", () => {
-  it("auto-detects provider from common API key prefixes", () => {
+  it("auto-detects provider without prematurely flipping to OpenAI while typing sk-ant- or sk-or-", () => {
+    expect(detectProviderFromKey("sk-")).toBeNull();
+    expect(detectProviderFromKey("sk-a")).toBeNull();
+    expect(detectProviderFromKey("sk-an")).toBeNull();
+    expect(detectProviderFromKey("sk-o")).toBeNull();
     expect(detectProviderFromKey("sk-ant-api03-xxxx")).toBe("anthropic");
     expect(detectProviderFromKey("sk-or-v1-xxxx")).toBe("openrouter");
     expect(detectProviderFromKey("AIzaSyD1234567890")).toBe("gemini");
     expect(detectProviderFromKey("sk-proj-xxxx")).toBe("openai");
+    expect(detectProviderFromKey("sk-1234567890ab")).toBe("openai");
     expect(detectProviderFromKey("custom-token")).toBeNull();
+  });
+
+  it("keeps LOOK_SPEC_TOOL_SCHEMA compatible with Gemini v1beta (enum only on string properties)", () => {
+    const visit = (node: unknown) => {
+      if (!node || typeof node !== "object") return;
+      const obj = node as Record<string, unknown>;
+      if ("enum" in obj) {
+        expect(obj.type).toBe("string");
+      }
+      if (obj.properties && typeof obj.properties === "object") {
+        for (const child of Object.values(obj.properties as Record<string, unknown>)) {
+          visit(child);
+        }
+      }
+    };
+    visit(LOOK_SPEC_TOOL_SCHEMA);
   });
 
   it("blocks API keys accidentally pasted into the website URL input", () => {
@@ -192,6 +218,23 @@ describe("generateLookFromDigest across all 4 providers", () => {
     if (!res.ok) {
       expect(res.message).toContain("rejected your API key");
       expect(res.message).not.toContain(secretKey);
+    }
+  });
+
+  it("reports TimeoutError from AbortSignal.timeout as a timeout rather than a network error", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new DOMException("The operation timed out.", "TimeoutError")),
+    );
+
+    const res = await generateLookFromDigest(SAMPLE_DIGEST, {
+      provider: "openai",
+      model: "gpt-4.1",
+      apiKey: "sk-proj-timeout-test",
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.message).toContain("timed out");
     }
   });
 

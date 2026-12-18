@@ -1143,12 +1143,6 @@ button.menu-row:disabled:not([aria-current]) {
   gap: var(--space-1);
 }
 
-.look-tile-tag {
-  padding: 0 var(--space-1);
-  border-radius: var(--hc-radius-tag);
-  background: var(--hc-fill-subtle);
-}
-
 .look-tile-desc {
   margin: 0;
 }

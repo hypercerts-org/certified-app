@@ -4,7 +4,13 @@
 // chunk into the root shell.
 
 import { LOOK_STORAGE_KEY, NON_DEFAULT_LOOK_IDS } from "@/lib/look/look-data";
-import { CUSTOM_LOOKS_STORAGE_KEY, CUSTOM_TOKEN_ALLOWLIST } from "@/lib/look/spec";
+import {
+  ALLOWED_FONT_VALUES_LIST,
+  ALLOWED_ORNAMENT_MASKS_LIST,
+  CUSTOM_LOOKS_STORAGE_KEY,
+  CUSTOM_TOKEN_ALLOWLIST,
+  MAX_TOKEN_VALUE_LEN,
+} from "@/lib/look/spec";
 
 export type ThemeMode = "light" | "dark" | "system";
 
@@ -16,7 +22,7 @@ export const SIDEBAR_STORAGE_KEY = "certified-sidebar-collapsed";
  * custom look, or sidebar flash. Custom looks apply strictly allowlisted
  * CSS custom properties via CSSOM (`setProperty`), never raw `<style>` tags.
  */
-export const THEME_INIT_SCRIPT = `(function(){try{var s=localStorage,r=document.documentElement;var m=s.getItem(${JSON.stringify(THEME_STORAGE_KEY)});var dark=m==="dark"||(m==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);if(dark)r.setAttribute("data-hc-mode","dark");else r.removeAttribute("data-hc-mode");var l=s.getItem(${JSON.stringify(LOOK_STORAGE_KEY)});var looks=${JSON.stringify(NON_DEFAULT_LOOK_IDS)};if(l&&looks.indexOf(l)>-1){r.setAttribute("data-hc-look",l);}else if(l&&/^custom-[0-9a-f]{8}$/.test(l)){var raw=s.getItem(${JSON.stringify(CUSTOM_LOOKS_STORAGE_KEY)});var list=raw?JSON.parse(raw):null;var found=null;if(Array.isArray(list)){for(var i=0;i<list.length;i++){if(list[i]&&list[i].id===l){found=list[i];break;}}}var bag=found&&found.tokens&&(dark?found.tokens.dark:found.tokens.light);if(bag&&typeof bag==="object"){var allow=${JSON.stringify(CUSTOM_TOKEN_ALLOWLIST)};var applied=0;for(var j=0;j<allow.length;j++){var k=allow[j];var v=Object.prototype.hasOwnProperty.call(bag,k)?bag[k]:null;if(typeof v==="string"&&v.length>0&&v.length<=240&&!/[;{}\\n\\r\\\\<>]/.test(v)){if(v.toLowerCase().indexOf("url(")>-1&&!(k==="--look-ornament-mask"&&/^url\\("\\/assets\\/ornaments\\/[a-z]+\\.svg"\\)$/.test(v)))continue;r.style.setProperty(k,v);applied++;}}if(applied>0)r.setAttribute("data-hc-look",l);else r.removeAttribute("data-hc-look");}else{r.removeAttribute("data-hc-look");}}else{r.removeAttribute("data-hc-look");}if(s.getItem(${JSON.stringify(SIDEBAR_STORAGE_KEY)})==="1")r.setAttribute("data-sidebar-collapsed","true");}catch(e){}})();`;
+export const THEME_INIT_SCRIPT = `(function(){try{var s=localStorage,r=document.documentElement;var m=s.getItem(${JSON.stringify(THEME_STORAGE_KEY)});var dark=m==="dark"||(m==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);if(dark)r.setAttribute("data-hc-mode","dark");else r.removeAttribute("data-hc-mode");var l=s.getItem(${JSON.stringify(LOOK_STORAGE_KEY)});var looks=${JSON.stringify(NON_DEFAULT_LOOK_IDS)};if(l&&looks.indexOf(l)>-1){r.setAttribute("data-hc-look",l);}else if(l&&/^custom-[0-9a-f]{8}$/.test(l)){var raw=s.getItem(${JSON.stringify(CUSTOM_LOOKS_STORAGE_KEY)});var list=raw?JSON.parse(raw):null;var found=null;if(Array.isArray(list)){for(var i=0;i<list.length;i++){if(list[i]&&list[i].id===l){found=list[i];break;}}}var bag=found&&found.tokens&&(dark?found.tokens.dark:found.tokens.light);if(bag&&typeof bag==="object"){var allow=${JSON.stringify(CUSTOM_TOKEN_ALLOWLIST)};var fonts=${JSON.stringify(ALLOWED_FONT_VALUES_LIST)};var masks=${JSON.stringify(ALLOWED_ORNAMENT_MASKS_LIST)};var badFn=/\\b(?:url|image-set|image|cross-fade|src|expression)\\s*\\(/i;var applied=0;for(var j=0;j<allow.length;j++){var k=allow[j];var v=Object.prototype.hasOwnProperty.call(bag,k)?bag[k]:null;if(typeof v!=="string"||v.length===0||v.length>${MAX_TOKEN_VALUE_LEN}||/[;{}\\n\\r\\\\<>]/.test(v))continue;if(k==="--look-ornament-mask"){if(masks.indexOf(v)===-1)continue;}else if(k==="--hc-font-display"||k==="--hc-font-body"||k==="--hc-font-mono"){if(fonts.indexOf(v)===-1)continue;}else if(badFn.test(v)){continue;}r.style.setProperty(k,v);applied++;}if(applied>0)r.setAttribute("data-hc-look",l);else r.removeAttribute("data-hc-look");}else{r.removeAttribute("data-hc-look");}}else{r.removeAttribute("data-hc-look");}if(s.getItem(${JSON.stringify(SIDEBAR_STORAGE_KEY)})==="1")r.setAttribute("data-sidebar-collapsed","true");}catch(e){}})();`;
 
 export function parseThemeMode(raw: string | null): ThemeMode {
   if (raw === "light" || raw === "dark" || raw === "system") return raw;

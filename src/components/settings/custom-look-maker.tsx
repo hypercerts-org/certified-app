@@ -18,6 +18,7 @@ import {
   clearSessionAiConfig,
   saveCustomLook,
   useCustomLooks,
+  useLatestAbort,
   useSessionAiConfig,
 } from "@/lib/look/custom-looks";
 import { fetchSiteDesignDigest, generateLookFromDigest } from "@/lib/look/generate-look";
@@ -39,6 +40,7 @@ export function CustomLookMaker() {
   const [siteUrl, setSiteUrl] = useState("");
   const [stage, setStage] = useState<Stage>("idle");
   const [error, setError] = useState<string | null>(null);
+  const nextController = useLatestAbort();
 
   const providerConfig = getProviderConfig(aiConfig.provider);
   const isCustomModel = aiConfig.model === CUSTOM_MODEL_SENTINEL;
@@ -105,10 +107,13 @@ export function CustomLookMaker() {
       return;
     }
 
+    const controller = nextController();
+
     setStage("fetching");
-    const siteResult = await fetchSiteDesignDigest(validUrl.toString());
+    const siteResult = await fetchSiteDesignDigest(validUrl.toString(), controller.signal);
+    if (controller.signal.aborted) return;
     if (!siteResult.ok) {
-      setError(siteResult.message);
+      if (!siteResult.aborted) setError(siteResult.message);
       setStage("idle");
       return;
     }
@@ -119,9 +124,11 @@ export function CustomLookMaker() {
         provider: aiConfig.provider,
         model: effectiveModel,
         apiKey: aiConfig.apiKey,
+        signal: controller.signal,
       });
+      if (controller.signal.aborted) return;
       if (!generated.ok) {
-        setError(generated.message);
+        if (!generated.aborted) setError(generated.message);
         return;
       }
 
@@ -139,7 +146,7 @@ export function CustomLookMaker() {
       setSiteUrl("");
       toast(`Created "${saved.look.spec.name}" style`);
     } finally {
-      setStage("idle");
+      if (!controller.signal.aborted) setStage("idle");
     }
   };
 

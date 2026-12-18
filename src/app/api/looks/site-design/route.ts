@@ -8,8 +8,9 @@ import { logError } from "@/lib/log";
 import { extractSiteDesignDigest } from "@/lib/look/site-design";
 import { extractHtmlMetadata } from "@/lib/look/site-html";
 import { siteKeyOf, validatePublicSiteUrl } from "@/lib/look/site-url";
-import { readBoundedBytes } from "@/lib/og/assets";
+import { isRecord } from "@/lib/look/spec";
 import { PayloadTooLargeError, readTextBody } from "@/lib/request-body";
+import { cancelBody, readBoundedBytes } from "@/lib/response-body";
 import { createSafeFetch } from "@/lib/safe-fetch";
 import { isSameOrigin } from "@/lib/same-origin";
 
@@ -38,6 +39,7 @@ const siteSafeFetch = createSafeFetch({
   allowHttp: false,
   allowCustomPort: false,
   allowImplicitRedirect: false,
+  responseMaxSize: MAX_HTML_BYTES,
 });
 
 const activeDids = new Set<string>();
@@ -66,8 +68,13 @@ function isAllowedMime(contentType: string | null, allowed: readonly string[]): 
 }
 
 async function readBoundedUtf8(res: Response, maxBytes: number): Promise<string | null> {
-  const buf = await readBoundedBytes(res, maxBytes);
-  return buf ? new TextDecoder("utf-8", { fatal: false }).decode(buf) : null;
+  try {
+    const buf = await readBoundedBytes(res, maxBytes);
+    return buf ? new TextDecoder("utf-8", { fatal: false }).decode(buf) : null;
+  } catch {
+    await cancelBody(res);
+    return null;
+  }
 }
 
 async function fetchPublicResource(
@@ -94,7 +101,7 @@ async function fetchPublicResource(
 
     if (REDIRECT_STATUSES.has(res.status)) {
       const location = res.headers.get("location");
-      await res.body?.cancel().catch(() => {});
+      await cancelBody(res);
       if (!location || hop === MAX_REDIRECTS) return null;
       let nextUrl: URL | null = null;
       try {
@@ -108,7 +115,7 @@ async function fetchPublicResource(
     }
 
     if (!res.ok) {
-      await res.body?.cancel().catch(() => {});
+      await cancelBody(res);
       return null;
     }
 
@@ -159,12 +166,12 @@ async function fetchStylesheets(
       if (
         !isAllowedMime(fetched.response.headers.get("content-type"), ["text/css", "text/plain"])
       ) {
-        await fetched.response.body?.cancel().catch(() => {});
+        await cancelBody(fetched.response);
         continue;
       }
       const remaining = Math.min(MAX_CSS_FILE_BYTES, MAX_TOTAL_CSS_BYTES - sharedBytes);
       if (remaining <= 0) {
-        await fetched.response.body?.cancel().catch(() => {});
+        await cancelBody(fetched.response);
         break;
       }
       const text = await readBoundedUtf8(fetched.response, remaining);
@@ -195,12 +202,7 @@ async function parseTargetUrl(
         }
       : { ok: false, status: 400, error: "InvalidBody", message: "Enter a valid website URL." };
   }
-  const rawUrl =
-    parsed &&
-    typeof parsed === "object" &&
-    typeof (parsed as Record<string, unknown>).url === "string"
-      ? ((parsed as Record<string, unknown>).url as string)
-      : "";
+  const rawUrl = isRecord(parsed) && typeof parsed.url === "string" ? parsed.url : "";
   const url = validatePublicSiteUrl(rawUrl);
   return url
     ? { ok: true, url }
@@ -312,7 +314,7 @@ export async function POST(request: NextRequest) {
         "application/xhtml+xml",
       ])
     ) {
-      if (fetched) await fetched.response.body?.cancel().catch(() => {});
+      if (fetched) await cancelBody(fetched.response);
       return privateJson(
         {
           error: "FetchFailed",

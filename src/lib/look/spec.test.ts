@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compositeOver, contrastRatio, parseColor, type Rgb } from "@/lib/look/oklch";
 import { resolveLookTokens } from "@/lib/look/resolve-tokens";
@@ -5,6 +7,7 @@ import {
   CUSTOM_TOKEN_ALLOWLIST,
   isCustomLookId,
   isSafeTokenValue,
+  LOOK_ORNAMENTS,
   normalizeLookSpec,
 } from "@/lib/look/spec";
 
@@ -69,8 +72,15 @@ describe("normalizeLookSpec", () => {
     expect(spec.fonts.displayWeight).toBe(700);
     // Strict radius clamps prevent popovers/maps from turning into clipped ovals.
     expect(spec.radius).toEqual({ shell: 26, card: 18, control: 14 });
-    expect(spec.ornament).toBe("guilloche");
+    expect(spec.ornament).toBe("reticle");
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+
+  it("maps every allowlisted ornament id to an existing SVG asset under public/assets/ornaments/", () => {
+    for (const id of LOOK_ORNAMENTS) {
+      const assetPath = join(process.cwd(), "public/assets/ornaments", `${id}.svg`);
+      expect(existsSync(assetPath), `Missing ornament asset: ${assetPath}`).toBe(true);
+    }
   });
 
   it("returns null when no usable palette is provided", () => {
@@ -127,6 +137,25 @@ describe("resolveLookTokens", () => {
         panel: "#ffffff",
         ink: "#111111",
         accent: "#4f46e5",
+      },
+    },
+    {
+      label: "monochrome invisible solid fills (near-white light.solid, near-black dark.solid)",
+      light: {
+        tray: "#f4f4f5",
+        page: "#ffffff",
+        panel: "#ffffff",
+        ink: "#18181b",
+        accent: "#3f3f46",
+        solid: "#ffffff",
+      },
+      dark: {
+        tray: "#09090b",
+        page: "#111113",
+        panel: "#18181b",
+        ink: "#fafafa",
+        accent: "#a1a1aa",
+        solid: "#111111",
       },
     },
     {
@@ -200,10 +229,24 @@ describe("resolveLookTokens", () => {
         const fillHover = mustColor(tokens["--hc-fill-solid-hover"]);
         expect(contrastRatio(onFill, fillSolid)).toBeGreaterThanOrEqual(4.5);
         expect(contrastRatio(onFill, fillHover)).toBeGreaterThanOrEqual(4.5);
+        // Primary buttons, checkboxes, and selection must stay visible against page/panel (WCAG 1.4.11).
+        for (const bg of [page, panel]) {
+          expect(
+            contrastRatio(fillSolid, bg),
+            `${sample.label} ${mode} fill-solid`,
+          ).toBeGreaterThanOrEqual(3.0);
+          expect(
+            contrastRatio(fillHover, bg),
+            `${sample.label} ${mode} fill-hover`,
+          ).toBeGreaterThanOrEqual(3.0);
+        }
 
         const focusRing = mustColor(tokens["--hc-focus-ring"]);
-        for (const bg of [tray, page, panel]) {
-          expect(contrastRatio(focusRing, bg)).toBeGreaterThanOrEqual(3.0);
+        for (const bg of surfaces) {
+          expect(
+            contrastRatio(focusRing, bg),
+            `${sample.label} ${mode} focus-ring`,
+          ).toBeGreaterThanOrEqual(3.0);
         }
 
         const navBgMatch = /^rgb\((\d+) (\d+) (\d+) \/ ([0-9.]+)\)$/.exec(

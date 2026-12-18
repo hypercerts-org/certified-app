@@ -3,7 +3,6 @@
 
 import {
   compositeOver,
-  contrastRatio,
   ensureContrastAgainstAll,
   ensureSolidFill,
   mixOklch,
@@ -120,8 +119,14 @@ function resolveModeTokens(
 
   const rawAccent = mustRgb(seed.accent);
   const textAccent = ensureContrastAgainstAll(rawAccent, allSurfaces, 4.6, inkDir);
-  const solid = ensureSolidFill(mustRgb(seed.solid ?? seed.accent), isDark, 4.6);
-  const focusRing = ensureContrastAgainstAll(rawAccent, [tray, page, panel], 3.1, inkDir);
+  const solid = ensureSolidFill(
+    mustRgb(seed.solid ?? seed.accent),
+    isDark,
+    4.6,
+    [page, panel],
+    3.0,
+  );
+  const focusRing = ensureContrastAgainstAll(rawAccent, allSurfaces, 3.1, inkDir);
 
   const lineFaint = mixOklch(page, textInk, isDark ? 0.1 : 0.08);
   const lineHairline = mixOklch(page, textInk, isDark ? 0.16 : 0.14);
@@ -194,10 +199,6 @@ function resolveModeTokens(
     "--look-nav-active-fg": rgbToHex(navActiveFg),
     "--look-nav-active-shadow": shadows.navActive,
   };
-
-  if (contrastRatio(solid.onFill, solid.fill) < 4.5) {
-    tokens["--hc-selection-fg"] = isDark ? "#ffffff" : "#111111";
-  }
 
   return tokens;
 }

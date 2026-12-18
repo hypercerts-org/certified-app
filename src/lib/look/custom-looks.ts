@@ -5,13 +5,14 @@
 // settings (`sessionStorage` only — API keys are NEVER written to
 // `localStorage`).
 
-import { useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { type AiProviderId, getProviderConfig, isAiProviderId } from "./ai-providers";
 import { resolveLookTokens } from "./resolve-tokens";
 import {
   CUSTOM_LOOKS_STORAGE_KEY,
   type CustomLookId,
   isCustomLookId,
+  isRecord,
   type LookSpec,
   MAX_CUSTOM_LOOKS,
   normalizeLookSpec,
@@ -25,13 +26,13 @@ export type StoredCustomLook = {
   readonly createdAt: number;
 };
 
-export type SaveCustomLookResult =
+type SaveCustomLookResult =
   | { ok: true; look: StoredCustomLook }
   | { ok: false; reason: "limit" | "invalid" | "storage" };
 
 const AI_SESSION_STORAGE_KEY = "certified-look-ai-session";
 
-export type SessionAiConfig = {
+type SessionAiConfig = {
   provider: AiProviderId;
   model: string;
   customModel: string;
@@ -66,13 +67,12 @@ function notifyAiConfigListeners() {
 }
 
 function parseStoredEntry(raw: unknown): StoredCustomLook | null {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const obj = raw as Record<string, unknown>;
-  const id = Object.hasOwn(obj, "id") ? obj.id : undefined;
+  if (!isRecord(raw)) return null;
+  const id = Object.hasOwn(raw, "id") ? raw.id : undefined;
   if (!isCustomLookId(id)) return null;
-  const spec = normalizeLookSpec(Object.hasOwn(obj, "spec") ? obj.spec : undefined);
+  const spec = normalizeLookSpec(Object.hasOwn(raw, "spec") ? raw.spec : undefined);
   if (!spec) return null;
-  const rawCreated = Object.hasOwn(obj, "createdAt") ? obj.createdAt : undefined;
+  const rawCreated = Object.hasOwn(raw, "createdAt") ? raw.createdAt : undefined;
   const createdAt =
     typeof rawCreated === "number" && Number.isFinite(rawCreated) && rawCreated > 0
       ? Math.floor(rawCreated)
@@ -151,10 +151,10 @@ function generateCustomLookId(existing: ReadonlySet<string>): CustomLookId {
     const bytes = new Uint8Array(4);
     crypto.getRandomValues(bytes);
     const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-    const id = `custom-${hex}` as CustomLookId;
+    const id: CustomLookId = `custom-${hex}`;
     if (!existing.has(id)) return id;
   }
-  return `custom-${(Date.now() >>> 0).toString(16).padStart(8, "0")}` as CustomLookId;
+  return `custom-${(Date.now() >>> 0).toString(16).padStart(8, "0")}`;
 }
 
 /** Save a new custom look or update an existing one in place (for refinement). */
@@ -237,7 +237,8 @@ export function readSessionAiConfig(): SessionAiConfig | null {
   try {
     const raw = window.sessionStorage.getItem(AI_SESSION_STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) return null;
     const provider = isAiProviderId(parsed.provider) ? parsed.provider : "anthropic";
     const config = getProviderConfig(provider);
     const model =
@@ -325,4 +326,20 @@ export function useSessionAiConfig(): [SessionAiConfig, (next: SessionAiConfig) 
     () => DEFAULT_AI_CONFIG,
   );
   return [config, updateSessionAiConfig];
+}
+
+/** Manages a latest-wins `AbortController` that aborts automatically on unmount. */
+export function useLatestAbort(): () => AbortController {
+  const ref = useRef<AbortController | null>(null);
+  useEffect(() => {
+    return () => {
+      ref.current?.abort();
+    };
+  }, []);
+  return useCallback(() => {
+    ref.current?.abort();
+    const next = new AbortController();
+    ref.current = next;
+    return next;
+  }, []);
 }

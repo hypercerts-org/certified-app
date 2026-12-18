@@ -106,6 +106,20 @@ describe("POST /api/looks/site-design", () => {
     );
     const nonHtml = await POST(makeRequest(JSON.stringify({ url: "https://studio.org" })));
     expect(nonHtml.status).toBe(422);
+
+    const brokenStream = new ReadableStream<Uint8Array>({
+      pull() {
+        return Promise.reject(new DOMException("The operation timed out.", "TimeoutError"));
+      },
+    });
+    mockSafeFetch.mockResolvedValueOnce(
+      new Response(brokenStream, {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      }),
+    );
+    const streamErr = await POST(makeRequest(JSON.stringify({ url: "https://studio.org" })));
+    expect(streamErr.status).toBe(422);
   });
 
   it("extracts HTML + linked stylesheet into a bounded digest", async () => {

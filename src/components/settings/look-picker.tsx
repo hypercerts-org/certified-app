@@ -1,6 +1,6 @@
 "use client";
 
-import { Banner, Button, Field, Input, Text } from "@hypercerts-org/ui-react";
+import { Badge, Banner, Button, Field, Input, Text } from "@hypercerts-org/ui-react";
 import { type CSSProperties, type FormEvent, useId, useState } from "react";
 import { toast } from "sonner";
 import { Check, SlidersHorizontal, Trash } from "@/components/icons";
@@ -15,6 +15,7 @@ import {
   type StoredCustomLook,
   saveCustomLook,
   useCustomLooks,
+  useLatestAbort,
   useSessionAiConfig,
 } from "@/lib/look/custom-looks";
 import { refineLookSpec } from "@/lib/look/generate-look";
@@ -28,6 +29,7 @@ function tokensToStyle(tokens: Record<string, string>): CSSProperties {
   }
   return style;
 }
+
 type LookTileItem = {
   id: LookId;
   name: string;
@@ -74,7 +76,10 @@ export function LookPicker() {
   const handleDelete = (target: StoredCustomLook) => {
     const removed = deleteCustomLook(target.id);
     if (!removed) return;
-    if (activeLook === target.id) setLook(DEFAULT_LOOK);
+    if (activeLook === target.id) {
+      setLook(DEFAULT_LOOK);
+      document.getElementById(`${baseId}-${DEFAULT_LOOK}`)?.focus();
+    }
     toast(`Removed "${removed.spec.name}"`, {
       action: {
         label: "Undo",
@@ -87,6 +92,14 @@ export function LookPicker() {
 
   return (
     <div className="look-picker-wrap">
+      {selectedCustom && (
+        <SelectedCustomLookBar
+          key={selectedCustom.id}
+          look={selectedCustom}
+          onDelete={() => handleDelete(selectedCustom)}
+        />
+      )}
+
       <fieldset className="look-picker-fieldset">
         <legend className="visually-hidden">Visual style</legend>
         <div className="look-picker-grid">
@@ -156,11 +169,7 @@ export function LookPicker() {
                       {item.name}
                     </label>
                     <span className="look-tile-indicators" aria-hidden="true">
-                      {item.isCustom && (
-                        <Text as="span" size="micro" tone="muted" className="look-tile-tag">
-                          Custom
-                        </Text>
-                      )}
+                      {item.isCustom && <Badge variant="tag">Custom</Badge>}
                       {selected && (
                         <span className="look-tile-check">
                           <Check size={14} />
@@ -177,14 +186,6 @@ export function LookPicker() {
           })}
         </div>
       </fieldset>
-
-      {selectedCustom && (
-        <SelectedCustomLookBar
-          key={selectedCustom.id}
-          look={selectedCustom}
-          onDelete={() => handleDelete(selectedCustom)}
-        />
-      )}
     </div>
   );
 }
@@ -201,6 +202,7 @@ function SelectedCustomLookBar({
   const [instruction, setInstruction] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const nextController = useLatestAbort();
 
   const effectiveModel =
     aiConfig.model === CUSTOM_MODEL_SENTINEL ? aiConfig.customModel.trim() : aiConfig.model;
@@ -224,15 +226,19 @@ function SelectedCustomLookBar({
       return;
     }
 
+    const controller = nextController();
+
     setBusy(true);
     try {
       const result = await refineLookSpec(look.spec, instruction, {
         provider: aiConfig.provider,
         model: effectiveModel,
         apiKey: aiConfig.apiKey,
+        signal: controller.signal,
       });
+      if (controller.signal.aborted) return;
       if (!result.ok) {
-        setError(result.message);
+        if (!result.aborted) setError(result.message);
         return;
       }
       const saved = saveCustomLook(result.spec, look.id);
@@ -245,7 +251,7 @@ function SelectedCustomLookBar({
       setRefining(false);
       toast(`Updated "${saved.look.spec.name}"`);
     } finally {
-      setBusy(false);
+      if (!controller.signal.aborted) setBusy(false);
     }
   };
 
@@ -267,6 +273,7 @@ function SelectedCustomLookBar({
             type="button"
             variant="ghost"
             size="sm"
+            aria-expanded={refining}
             disabled={busy}
             onClick={() => {
               setRefining((prev) => !prev);

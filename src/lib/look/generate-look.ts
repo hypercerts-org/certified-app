@@ -11,20 +11,23 @@ import {
   LOOK_SPEC_TOOL_SCHEMA,
   LOOK_SYSTEM_PROMPT,
   MAX_REFINE_INSTRUCTION_LEN,
+  mapProviderHttpError,
 } from "./ai-providers";
 import type { SiteDesignDigest } from "./site-design";
-import { type LookSpec, normalizeLookSpec } from "./spec";
+import { isRecord, type LookSpec, normalizeLookSpec } from "./spec";
 
 const PROVIDER_TIMEOUT_MS = 35_000;
 
-export type GenerateLookParams = {
+type GenerateLookParams = {
   provider: AiProviderId;
   model: string;
   apiKey: string;
   signal?: AbortSignal;
 };
 
-export type GenerateLookResult = { ok: true; spec: LookSpec } | { ok: false; message: string };
+type GenerateLookResult =
+  | { ok: true; spec: LookSpec }
+  | { ok: false; message: string; aborted?: boolean };
 
 /** Single browser JSON POST helper shared by site-design and provider calls. */
 async function postJson(
@@ -42,14 +45,34 @@ async function postJson(
   });
 }
 
+function isDigestLike(value: unknown): value is SiteDesignDigest {
+  return (
+    isRecord(value) &&
+    typeof value.host === "string" &&
+    typeof value.title === "string" &&
+    Array.isArray(value.lightColors) &&
+    Array.isArray(value.darkColors) &&
+    Array.isArray(value.accentColors)
+  );
+}
+
 /** Fetch a sanitized public website design digest from Certified's server. */
 export async function fetchSiteDesignDigest(
   url: string,
-): Promise<{ ok: true; digest: SiteDesignDigest } | { ok: false; message: string }> {
+  signal?: AbortSignal,
+): Promise<
+  { ok: true; digest: SiteDesignDigest } | { ok: false; message: string; aborted?: boolean }
+> {
   let res: Response;
   try {
-    res = await postJson("/api/looks/site-design", { url }, {}, { credentials: "same-origin" });
+    res = await postJson(
+      "/api/looks/site-design",
+      { url },
+      {},
+      { credentials: "same-origin", signal },
+    );
   } catch {
+    if (signal?.aborted) return { ok: false, message: "", aborted: true };
     return {
       ok: false,
       message:
@@ -57,38 +80,23 @@ export async function fetchSiteDesignDigest(
     };
   }
 
-  const payload = (await res.json().catch(() => null)) as {
-    digest?: SiteDesignDigest;
-    message?: string;
-  } | null;
-  if (!res.ok || !payload?.digest) {
-    return {
-      ok: false,
-      message:
-        payload?.message ||
-        "Couldn't read styles from that website. Check the address and try another page.",
-    };
+  let payload: unknown = null;
+  try {
+    payload = await res.json();
+  } catch {
+    if (signal?.aborted) return { ok: false, message: "", aborted: true };
   }
-  return { ok: true, digest: payload.digest };
-}
 
-function mapProviderHttpError(provider: AiProviderConfig, status: number): string {
-  if (status === 401 || status === 403) {
-    return `${provider.label} rejected your API key. Check the key and try again.`;
+  const record = isRecord(payload) ? payload : null;
+  const message =
+    record && typeof record.message === "string" && record.message
+      ? record.message
+      : "Couldn't read styles from that website. Check the address and try another page.";
+
+  if (!res.ok || !record || !isDigestLike(record.digest)) {
+    return { ok: false, message };
   }
-  if (status === 402) {
-    return `${provider.label} reported insufficient billing balance for this API key.`;
-  }
-  if (status === 404) {
-    return `That model wasn't found on ${provider.label}. Pick another model or check the custom model ID.`;
-  }
-  if (status === 429) {
-    return `${provider.label} rate-limited the request. Wait a moment and try again.`;
-  }
-  if (status === 503 || status === 529) {
-    return `${provider.label} is temporarily overloaded. Try again in a moment.`;
-  }
-  return `${provider.label} returned an error (HTTP ${status}). Try again or switch models.`;
+  return { ok: true, digest: record.digest };
 }
 
 function tryParseJsonFromText(text: string): unknown {
@@ -194,24 +202,18 @@ function buildProviderRequest(
 }
 
 function extractToolPayload(provider: AiProviderId, json: unknown): unknown {
-  if (!json || typeof json !== "object") return null;
-  const data = json as Record<string, unknown>;
+  if (!isRecord(json)) return null;
 
   if (provider === "anthropic") {
-    const content = Array.isArray(data.content) ? data.content : [];
+    const content = Array.isArray(json.content) ? json.content : [];
     for (const block of content) {
-      if (block && typeof block === "object") {
-        const b = block as Record<string, unknown>;
-        if (b.type === "tool_use" && b.name === "emit_look_spec") return b.input;
+      if (isRecord(block) && block.type === "tool_use" && block.name === "emit_look_spec") {
+        return block.input;
       }
     }
     for (const block of content) {
-      if (
-        block &&
-        typeof block === "object" &&
-        typeof (block as Record<string, unknown>).text === "string"
-      ) {
-        const parsed = tryParseJsonFromText((block as Record<string, unknown>).text as string);
+      if (isRecord(block) && typeof block.text === "string") {
+        const parsed = tryParseJsonFromText(block.text);
         if (parsed) return parsed;
       }
     }
@@ -219,56 +221,68 @@ function extractToolPayload(provider: AiProviderId, json: unknown): unknown {
   }
 
   if (provider === "gemini") {
-    const candidates = Array.isArray(data.candidates) ? data.candidates : [];
-    const content = (candidates[0] as Record<string, unknown> | undefined)?.content as
-      | Record<string, unknown>
-      | undefined;
-    const parts = Array.isArray(content?.parts) ? content.parts : [];
+    const first =
+      Array.isArray(json.candidates) && isRecord(json.candidates[0]) ? json.candidates[0] : null;
+    const content = first && isRecord(first.content) ? first.content : null;
+    const parts = content && Array.isArray(content.parts) ? content.parts : [];
     for (const part of parts) {
-      if (part && typeof part === "object") {
-        const fc = (part as Record<string, unknown>).functionCall as
-          | Record<string, unknown>
-          | undefined;
-        if (fc?.name === "emit_look_spec" && fc.args) return fc.args;
+      if (
+        isRecord(part) &&
+        isRecord(part.functionCall) &&
+        part.functionCall.name === "emit_look_spec"
+      ) {
+        if (part.functionCall.args) return part.functionCall.args;
       }
     }
     for (const part of parts) {
-      if (
-        part &&
-        typeof part === "object" &&
-        typeof (part as Record<string, unknown>).text === "string"
-      ) {
-        const parsed = tryParseJsonFromText((part as Record<string, unknown>).text as string);
+      if (isRecord(part) && typeof part.text === "string") {
+        const parsed = tryParseJsonFromText(part.text);
         if (parsed) return parsed;
       }
     }
     return null;
   }
 
-  const choices = Array.isArray(data.choices) ? data.choices : [];
-  const message = (choices[0] as Record<string, unknown> | undefined)?.message as
-    | Record<string, unknown>
-    | undefined;
-  const toolCalls = Array.isArray(message?.tool_calls) ? message.tool_calls : [];
+  const first = Array.isArray(json.choices) && isRecord(json.choices[0]) ? json.choices[0] : null;
+  const message = first && isRecord(first.message) ? first.message : null;
+  const toolCalls = message && Array.isArray(message.tool_calls) ? message.tool_calls : [];
   for (const call of toolCalls) {
-    if (call && typeof call === "object") {
-      const fn = (call as Record<string, unknown>).function as Record<string, unknown> | undefined;
-      if (fn?.name === "emit_look_spec" && typeof fn.arguments === "string") {
-        try {
-          return JSON.parse(fn.arguments);
-        } catch {
-          return null;
-        }
+    if (
+      isRecord(call) &&
+      isRecord(call.function) &&
+      call.function.name === "emit_look_spec" &&
+      typeof call.function.arguments === "string"
+    ) {
+      try {
+        return JSON.parse(call.function.arguments);
+      } catch {
+        return null;
       }
     }
   }
-  return typeof message?.content === "string" ? tryParseJsonFromText(message.content) : null;
+  return message && typeof message.content === "string"
+    ? tryParseJsonFromText(message.content)
+    : null;
+}
+
+function mapCallFailure(
+  err: unknown,
+  provider: AiProviderConfig,
+  timeoutSignal: AbortSignal,
+  callerSignal: AbortSignal | undefined,
+  fallbackMessage: string,
+): { ok: false; message: string; aborted?: boolean } {
+  if (callerSignal?.aborted) return { ok: false, message: "", aborted: true };
+  if (timeoutSignal.aborted || (err instanceof DOMException && err.name === "TimeoutError")) {
+    return { ok: false, message: `${provider.label} timed out. Try again or pick a faster model.` };
+  }
+  return { ok: false, message: fallbackMessage };
 }
 
 async function callProvider(
   params: GenerateLookParams,
   userPrompt: string,
-): Promise<{ ok: true; raw: unknown } | { ok: false; message: string }> {
+): Promise<{ ok: true; raw: unknown } | { ok: false; message: string; aborted?: boolean }> {
   const provider = getProviderConfig(params.provider);
   const apiKey = params.apiKey.trim();
   const model = params.model.trim();
@@ -285,24 +299,27 @@ async function callProvider(
   try {
     res = await postJson(req.url, req.body, req.headers, { signal });
   } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
-      return {
-        ok: false,
-        message: `${provider.label} timed out. Try again or pick a faster model.`,
-      };
-    }
-    return {
-      ok: false,
-      message: `Couldn't reach ${provider.label} from your browser. Check your connection or try another provider.`,
-    };
+    return mapCallFailure(
+      err,
+      provider,
+      timeoutSignal,
+      params.signal,
+      `Couldn't reach ${provider.label} from your browser. Check your connection or try another provider.`,
+    );
   }
 
   if (!res.ok) return { ok: false, message: mapProviderHttpError(provider, res.status) };
   let json: unknown;
   try {
     json = await res.json();
-  } catch {
-    return { ok: false, message: `${provider.label} returned an unreadable response.` };
+  } catch (err) {
+    return mapCallFailure(
+      err,
+      provider,
+      timeoutSignal,
+      params.signal,
+      `${provider.label} returned an unreadable response.`,
+    );
   }
 
   const extracted = extractToolPayload(params.provider, json);

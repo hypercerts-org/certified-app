@@ -58,7 +58,7 @@ export const LOOKS = [
 
 import { type CustomLookId, isCustomLookId } from "./spec";
 
-export type BuiltInLookId = (typeof LOOKS)[number]["id"];
+type BuiltInLookId = (typeof LOOKS)[number]["id"];
 export type LookId = BuiltInLookId | CustomLookId;
 
 export const DEFAULT_LOOK: BuiltInLookId = "certified";

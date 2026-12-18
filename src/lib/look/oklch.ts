@@ -8,7 +8,7 @@ export type Rgb = {
   readonly b: number;
 };
 
-export type Oklch = {
+type Oklch = {
   readonly l: number;
   readonly c: number;
   readonly h: number;
@@ -312,35 +312,84 @@ export function ensureContrastAgainstAll(
   return minContrast(white, bgs) >= minContrast(black, bgs) ? white : black;
 }
 
-/** Guarantee solid button fill + hover state + on-fill text all reach >= `minRatio`. */
+/**
+ * Guarantee solid button fill + hover state + on-fill text reach >= `minRatio`
+ * against `onFill` AND >= `minSurfaceRatio` against `surfaces` (WCAG 1.4.11
+ * non-text contrast so primary CTAs, checkboxes, and selection stay visible).
+ */
 export function ensureSolidFill(
   rawFill: Rgb,
   isDarkMode: boolean,
   minRatio = 4.5,
+  surfaces: readonly Rgb[] = [],
+  minSurfaceRatio = 3.0,
 ): { fill: Rgb; hover: Rgb; onFill: Rgb } {
   const white: Rgb = { r: 255, g: 255, b: 255 };
   const darkInk: Rgb = { r: 17, g: 17, b: 17 };
   const base = rgbToOklch(rawFill);
+
+  const solveFor = (
+    onFill: Rgb,
+  ): { fill: Rgb; hover: Rgb; onFill: Rgb; distance: number } | null => {
+    const towardLight = onFill === darkInk;
+    const dir = towardLight ? "lighter" : "darker";
+    const candidates: Rgb[] = [
+      rawFill,
+      ensureContrastAgainstAll(rawFill, [onFill], minRatio, dir),
+      ...(surfaces.length > 0
+        ? [
+            ensureContrastAgainstAll(
+              rawFill,
+              surfaces,
+              minSurfaceRatio,
+              isDarkMode ? "lighter" : "darker",
+            ),
+          ]
+        : []),
+    ];
+    // Scan lightness steps preserving hue/chroma to find the closest fill meeting both constraints.
+    for (let step = 0; step <= 40; step++) {
+      candidates.push(oklchToRgb({ l: step / 40, c: base.c, h: base.h }));
+    }
+
+    const meetsBoth = (cand: Rgb) =>
+      contrastRatio(onFill, cand) >= minRatio &&
+      (surfaces.length === 0 || minContrast(cand, surfaces) >= minSurfaceRatio);
+
+    let best: { fill: Rgb; dist: number } | null = null;
+    for (const cand of candidates) {
+      if (!meetsBoth(cand)) continue;
+      const dist = Math.abs(rgbToOklch(cand).l - base.l);
+      if (!best || dist < best.dist) best = { fill: cand, dist };
+    }
+    if (!best) return null;
+
+    const fillLch = rgbToOklch(best.fill);
+    const delta = towardLight ? -0.05 : isDarkMode ? 0.05 : -0.05;
+    const hoverChroma = Math.max(fillLch.c, base.c * 0.9);
+    const hoverA = oklchToRgb({
+      l: clamp(fillLch.l + delta, 0.05, 0.95),
+      c: hoverChroma,
+      h: fillLch.h,
+    });
+    const hoverB = oklchToRgb({
+      l: clamp(fillLch.l - delta, 0.05, 0.95),
+      c: hoverChroma,
+      h: fillLch.h,
+    });
+    const hover = meetsBoth(hoverA) ? hoverA : meetsBoth(hoverB) ? hoverB : best.fill;
+
+    return { fill: best.fill, hover, onFill, distance: best.dist };
+  };
+
   const preferDarkText = contrastRatio(darkInk, rawFill) > contrastRatio(white, rawFill) + 1.5;
-  const onFill = preferDarkText ? darkInk : white;
-  const dir = preferDarkText ? "lighter" : "darker";
+  const first = solveFor(preferDarkText ? darkInk : white);
+  const second = solveFor(preferDarkText ? white : darkInk);
+  const chosen =
+    first && (!second || first.distance <= second.distance + 0.12) ? first : (second ?? first);
+  if (chosen) return { fill: chosen.fill, hover: chosen.hover, onFill: chosen.onFill };
 
-  const fill =
-    contrastRatio(onFill, rawFill) >= minRatio
-      ? rawFill
-      : ensureContrastAgainstAll(rawFill, [onFill], minRatio, dir);
-
-  const fillLch = rgbToOklch(fill);
-  const delta = preferDarkText ? -0.05 : isDarkMode ? 0.05 : -0.05;
-  const rawHover = oklchToRgb({
-    l: clamp(fillLch.l + delta, 0.05, 0.95),
-    c: Math.max(fillLch.c, base.c * 0.9),
-    h: fillLch.h,
-  });
-  const hover =
-    contrastRatio(onFill, rawHover) >= minRatio
-      ? rawHover
-      : ensureContrastAgainstAll(rawHover, [onFill], minRatio, dir);
-
-  return { fill, hover, onFill };
+  return isDarkMode
+    ? { fill: { r: 245, g: 245, b: 245 }, hover: { r: 225, g: 225, b: 225 }, onFill: darkInk }
+    : { fill: { r: 24, g: 24, b: 24 }, hover: { r: 44, g: 44, b: 44 }, onFill: white };
 }

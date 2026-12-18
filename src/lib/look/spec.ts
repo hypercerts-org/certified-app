@@ -6,7 +6,7 @@ import { oklchToRgb, parseColor, rgbToHex, rgbToOklch } from "./oklch";
 
 const LOOK_SPEC_SCHEMA_VERSION = 1 as const;
 const CUSTOM_LOOK_ID_RE = /^custom-[0-9a-f]{8}$/;
-const MAX_TOKEN_VALUE_LEN = 240;
+export const MAX_TOKEN_VALUE_LEN = 240;
 const MAX_HOST_LEN = 120;
 const MAX_NAME_LEN = 32;
 const MAX_SUMMARY_LEN = 120;
@@ -46,10 +46,9 @@ export const LOOK_MONO_FACES = {
 type LookMonoFace = keyof typeof LOOK_MONO_FACES;
 
 export const LOOK_ORNAMENTS = [
-  "guilloche",
+  "reticle",
   "lens",
   "bauhaus",
-  "reticle",
   "speaker",
   "filigree",
   "enso",
@@ -145,7 +144,7 @@ export const CUSTOM_TOKEN_ALLOWLIST = [
   "--look-nav-active-shadow",
 ] as const;
 
-export type CustomTokenKey = (typeof CUSTOM_TOKEN_ALLOWLIST)[number];
+type CustomTokenKey = (typeof CUSTOM_TOKEN_ALLOWLIST)[number];
 type CustomTokenMap = Record<CustomTokenKey, string>;
 
 export type ResolvedLookTokens = {
@@ -153,14 +152,17 @@ export type ResolvedLookTokens = {
   dark: CustomTokenMap;
 };
 
-const ALLOWED_FONT_VALUES = new Set<string>([
+export const ALLOWED_FONT_VALUES_LIST: readonly string[] = [
   ...Object.values(LOOK_TEXT_FACES),
   ...Object.values(LOOK_MONO_FACES),
-]);
+];
 
-const ALLOWED_ORNAMENT_MASKS = new Set<string>(
-  LOOK_ORNAMENTS.map((id) => `url("/assets/ornaments/${id}.svg")`),
+export const ALLOWED_ORNAMENT_MASKS_LIST: readonly string[] = LOOK_ORNAMENTS.map(
+  (id) => `url("/assets/ornaments/${id}.svg")`,
 );
+
+const ALLOWED_FONT_VALUES = new Set<string>(ALLOWED_FONT_VALUES_LIST);
+const ALLOWED_ORNAMENT_MASKS = new Set<string>(ALLOWED_ORNAMENT_MASKS_LIST);
 
 const HEX_COLOR_RE = /^#[0-9a-f]{6}$/;
 const RGB_ALPHA_RE = /^rgb\(\d{1,3} \d{1,3} \d{1,3}(?: \/ (?:0|1|0?\.\d{1,2}))?\)$/;
@@ -192,16 +194,7 @@ export function isSafeTokenValue(key: CustomTokenKey, value: string): boolean {
   return HEX_COLOR_RE.test(value) || RGB_ALPHA_RE.test(value);
 }
 
-const FALLBACK_LIGHT: LookPaletteSeed = {
-  tray: "#f4f2ee",
-  page: "#fdfcfb",
-  panel: "#ffffff",
-  ink: "#1c1917",
-  accent: "#1e6b5e",
-  solid: "#1e6b5e",
-};
-
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -324,10 +317,8 @@ export function normalizeLookSpec(
   const darkFromRaw = normalizePaletteSeed(rawDark);
   if (!lightFromRaw && !darkFromRaw) return null;
 
-  const light =
-    lightFromRaw ??
-    normalizePaletteSeed(rawLight, FALLBACK_LIGHT) ??
-    deriveOppositeModeSeed(darkFromRaw ?? FALLBACK_LIGHT, "light");
+  const light = lightFromRaw ?? (darkFromRaw ? deriveOppositeModeSeed(darkFromRaw, "light") : null);
+  if (!light) return null;
   const dark = darkFromRaw ?? undefined;
 
   const rawFonts = isRecord(own(raw, "fonts"))
@@ -386,6 +377,6 @@ export function normalizeLookSpec(
     ornament:
       typeof ornRaw === "string" && (LOOK_ORNAMENTS as readonly string[]).includes(ornRaw)
         ? (ornRaw as LookOrnamentId)
-        : "guilloche",
+        : "reticle",
   };
 }

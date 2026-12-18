@@ -149,5 +149,9 @@ describe("custom-looks storage", () => {
     });
     clearSessionAiConfig();
     expect(readSessionAiConfig()).toBeNull();
+
+    // Non-object JSON in sessionStorage must be ignored safely.
+    session.setItem("certified-look-ai-session", "[]");
+    expect(readSessionAiConfig()).toBeNull();
   });
 });
