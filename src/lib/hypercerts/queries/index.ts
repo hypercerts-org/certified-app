@@ -91,7 +91,7 @@ export {
   type NetworkMapArea,
   type NetworkMapData,
   type NetworkMapPin,
-  type NetworkMapRegion,
+  type NetworkMapRegionOnly,
 } from "./network-map";
 export { getProfileFeed } from "./profile-feed";
 export {

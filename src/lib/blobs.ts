@@ -54,7 +54,10 @@ export async function readBlobTextDirect(
     const url = new URL("/xrpc/com.atproto.sync.getBlob", pdsOrigin);
     url.search = new URLSearchParams({ did, cid }).toString();
     const response = await fetchBlob(url);
-    if (!response.ok) return null;
+    if (!response.ok) {
+      void response.body?.cancel();
+      return null;
+    }
     return await response.text();
   } catch {
     return null;

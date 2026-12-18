@@ -20,6 +20,8 @@ import {
   buildMapQueryString,
   buildMapSearchMatches,
   countScopedMapLayers,
+  deriveMapRegions,
+  filterMapAreas,
   filterMapPins,
   isDefaultMapFilters,
   MAP_LAYER_META,
@@ -32,11 +34,7 @@ import { NetworkExplorerSkeleton } from "@/components/network/network-loading-st
 import { useNetworkFullscreen } from "@/components/network/use-network-fullscreen";
 import { formatCount } from "@/lib/format";
 import type { NetworkMapArea, NetworkMapData, NetworkMapPin } from "@/lib/hypercerts/queries";
-import {
-  countByMapCohort,
-  DEFAULT_MAP_COHORTS,
-  matchesMapCohorts,
-} from "@/lib/network/map-cohorts";
+import { countByMapCohort, DEFAULT_MAP_COHORTS } from "@/lib/network/map-cohorts";
 import { type GeoBounds, type GeoPoint, pointInBounds } from "@/lib/network/map-geometry";
 
 const NetworkMapCanvas = dynamic(
@@ -109,9 +107,14 @@ export function MapExplorer({ data }: { data: NetworkMapData }) {
     [data.pins, ui.cohorts],
   );
 
+  const scopedPins = useMemo(
+    () => filterMapPins(layerPins, ui.cohorts, ""),
+    [layerPins, ui.cohorts],
+  );
+
   const filteredPins = useMemo(
-    () => filterMapPins(layerPins, ui.cohorts, normalizedQuery),
-    [layerPins, ui.cohorts, normalizedQuery],
+    () => (normalizedQuery ? filterMapPins(layerPins, ui.cohorts, normalizedQuery) : scopedPins),
+    [layerPins, ui.cohorts, normalizedQuery, scopedPins],
   );
 
   const visibleListPins = useMemo(
@@ -121,41 +124,36 @@ export function MapExplorer({ data }: { data: NetworkMapData }) {
   );
 
   const filteredAreas = useMemo(
-    () =>
-      data.areas.filter((area) => {
-        const matchesCohort =
-          area.usages.length === 0
-            ? ui.cohorts.has("other")
-            : area.usages.some(
-                (u) => ui.layers.has(u.kind) && matchesMapCohorts(u.cohorts, ui.cohorts),
-              );
-        if (!matchesCohort) return false;
-        if (!normalizedQuery) return true;
-        return (
-          area.name.toLowerCase().includes(normalizedQuery) ||
-          (area.region?.toLowerCase().includes(normalizedQuery) ?? false) ||
-          area.usages.some((u) => u.title.toLowerCase().includes(normalizedQuery))
-        );
-      }),
+    () => filterMapAreas(data.areas, ui.layers, ui.cohorts, normalizedQuery),
     [data.areas, ui.layers, ui.cohorts, normalizedQuery],
+  );
+
+  const visibleAreas = useMemo(
+    () => (ui.showAreas || ui.view === "areas" ? filteredAreas : []),
+    [ui.showAreas, ui.view, filteredAreas],
+  );
+
+  const scopedRegions = useMemo(
+    () => deriveMapRegions(scopedPins, data.regionOnly, ui.layers, ui.cohorts),
+    [scopedPins, data.regionOnly, ui.layers, ui.cohorts],
   );
 
   const filteredRegions = useMemo(
     () =>
-      data.regions.filter((region) =>
-        normalizedQuery ? region.name.toLowerCase().includes(normalizedQuery) : true,
-      ),
-    [data.regions, normalizedQuery],
+      normalizedQuery
+        ? scopedRegions.filter((region) => region.name.toLowerCase().includes(normalizedQuery))
+        : scopedRegions,
+    [scopedRegions, normalizedQuery],
   );
 
   const selectedPin = useMemo(
-    () => (ui.selectedPinId ? (data.pins.find((p) => p.id === ui.selectedPinId) ?? null) : null),
-    [data.pins, ui.selectedPinId],
+    () => (ui.selectedPinId ? (filteredPins.find((p) => p.id === ui.selectedPinId) ?? null) : null),
+    [filteredPins, ui.selectedPinId],
   );
   const selectedArea = useMemo(
     () =>
-      ui.selectedAreaUri ? (data.areas.find((a) => a.uri === ui.selectedAreaUri) ?? null) : null,
-    [data.areas, ui.selectedAreaUri],
+      ui.selectedAreaUri ? (visibleAreas.find((a) => a.uri === ui.selectedAreaUri) ?? null) : null,
+    [visibleAreas, ui.selectedAreaUri],
   );
 
   const searchMatches = useMemo(
@@ -179,7 +177,7 @@ export function MapExplorer({ data }: { data: NetworkMapData }) {
     dispatch({ type: "focusRegion", name, center });
   }, []);
 
-  const maxRegionTotal = Math.max(1, ...data.regions.map((r) => r.projects + r.organizations));
+  const maxRegionTotal = Math.max(1, ...scopedRegions.map((r) => r.projects + r.organizations));
   const hasNonDefaultFilters = !isDefaultMapFilters(ui);
   const activeLayerTones = [
     ...(ui.layers.has("project")
@@ -316,10 +314,10 @@ export function MapExplorer({ data }: { data: NetworkMapData }) {
         <Card variant="panel" className="network-canvas-card">
           <NetworkMapCanvas
             pins={filteredPins}
-            areas={ui.showAreas || ui.view === "areas" ? filteredAreas : []}
+            areas={visibleAreas}
             basemap={ui.basemap}
-            selectedPinId={ui.selectedPinId}
-            selectedAreaUri={ui.selectedAreaUri}
+            selectedPinId={selectedPin?.id ?? null}
+            selectedAreaUri={selectedArea?.uri ?? null}
             focusTarget={ui.focusTarget}
             fullscreen={fullscreen}
             hideFullscreenButton={isMobileFullscreen}
@@ -328,6 +326,7 @@ export function MapExplorer({ data }: { data: NetworkMapData }) {
             onToggleFullscreen={toggleFullscreen}
             onSelectPin={(id) => dispatch({ type: "selectPin", id })}
             onSelectArea={(uri) => dispatch({ type: "selectArea", uri })}
+            onClearSelection={() => dispatch({ type: "clearSelection" })}
             onBoundsChange={setBounds}
           />
         </Card>
@@ -367,7 +366,7 @@ export function MapExplorer({ data }: { data: NetworkMapData }) {
             onChange: (query) => dispatch({ type: "setQuery", query }),
             onClear: () => dispatch({ type: "setQuery", query: "" }),
             matches: searchMatches,
-            quickJumpRegions: data.regions.slice(0, 5),
+            quickJumpRegions: scopedRegions.slice(0, 5),
             onPickPin: focusPin,
             onPickArea: focusArea,
             onPickRegion: focusRegion,

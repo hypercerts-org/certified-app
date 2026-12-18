@@ -6,6 +6,7 @@ import type {
   MapScopeMode,
   MapSearchMatch,
   MapSearchPickHandlers,
+  NetworkMapRegion,
 } from "@/components/network/map-meta";
 import { buildMapPeekCard, MapMobileTopBar } from "@/components/network/map-mobile-peek";
 import {
@@ -15,10 +16,10 @@ import {
 } from "@/components/network/map-mobile-sheets";
 import { NetworkMobileHudFrame } from "@/components/network/network-mobile-sheet";
 import { formatCount } from "@/lib/format";
-import type { NetworkMapArea, NetworkMapPin, NetworkMapRegion } from "@/lib/hypercerts/queries";
+import type { NetworkMapArea, NetworkMapPin } from "@/lib/hypercerts/queries";
 import type { MapBasemap } from "@/lib/maplibre";
 
-export interface MapMobileFullscreenProps {
+interface MapMobileFullscreenProps {
   explorerRef: RefObject<HTMLDivElement | null>;
   summary: {
     visiblePinCount: number;

@@ -1,19 +1,59 @@
-// Pure MapLibre GeoJSON feature builders and Warm Stone Plate layer styles
-// for `/map` (`NetworkMapCanvas`).
+// Pure MapLibre GeoJSON feature builders, token-resolved Warm Stone Plate
+// layer styles, and priority-ordered interactions for `/map` (`NetworkMapCanvas`).
 
 import type { GeoJSONSource, Map as MapLibreMap, Popup } from "maplibre-gl";
+import { readCssColor } from "@/components/network/css-color";
 import type { NetworkMapArea, NetworkMapPin } from "@/lib/hypercerts/queries";
+import type { GeoBBox, GeoPoint } from "@/lib/network/map-geometry";
 
-// Warm Stone Plate map palette (matched to --accent-mineral, --accent-indigo,
-// --accent-pine, --accent-ochre in globals.css).
-const PALETTE = {
-  mineral: "#0f6e74",
-  pine: "#0f7a5c",
-  indigo: "#4f5fc2",
-  ochre: "#b57717",
-  ochreStroke: "#8f5c0e",
-  white: "#ffffff",
-} as const;
+export type MapFocusRequest = {
+  point?: GeoPoint;
+  bbox?: GeoBBox;
+  zoom?: number;
+  nonce: number;
+} | null;
+
+/** Flies or fits the MapLibre camera to a requested pin point or area bounding box. */
+export function applyMapFocusTarget(map: MapLibreMap, target: NonNullable<MapFocusRequest>): void {
+  if (target.bbox) {
+    map.fitBounds(
+      [
+        [target.bbox[0], target.bbox[1]],
+        [target.bbox[2], target.bbox[3]],
+      ],
+      { padding: 56, maxZoom: 13, duration: 550 },
+    );
+  } else if (target.point) {
+    map.easeTo({
+      center: [target.point.lng, target.point.lat],
+      zoom: target.zoom ?? Math.max(map.getZoom(), 7),
+      duration: 550,
+    });
+  }
+}
+
+type MapPalette = {
+  mineral: string;
+  pine: string;
+  indigo: string;
+  ochre: string;
+  stroke: string;
+  clusterText: string;
+};
+
+/** Resolves Warm Stone Plate accent & surface tokens from the mounted container. */
+function resolveMapPalette(container: HTMLElement, dark: boolean): MapPalette {
+  return {
+    mineral: readCssColor(container, "--accent-mineral", dark ? "#4ec0c4" : "#0f6e74"),
+    pine: readCssColor(container, "--accent-pine", dark ? "#5eead4" : "#0f7a5c"),
+    indigo: readCssColor(container, "--accent-indigo", dark ? "#a5b4fc" : "#4f5fc2"),
+    ochre: readCssColor(container, "--accent-ochre", dark ? "#fbbf24" : "#b57717"),
+    stroke: readCssColor(container, "--hc-surface-panel", dark ? "#191f1e" : "#ffffff"),
+    clusterText: dark
+      ? readCssColor(container, "--hc-surface-page", "#141918")
+      : readCssColor(container, "--hc-text-on-media", "#ffffff"),
+  };
+}
 
 function pinsToGeoJson(pins: readonly NetworkMapPin[]) {
   return {
@@ -73,24 +113,26 @@ export function syncNetworkSources(
   }
 }
 
-const CLUSTER_COLOR_EXPR: ["step", ["get", "point_count"], string, number, string, number, string] =
-  ["step", ["get", "point_count"], PALETTE.mineral, 15, PALETTE.pine, 60, PALETTE.indigo];
-
-const PIN_COLOR_EXPR: ["match", ["get", "kind"], string, string, string] = [
-  "match",
-  ["get", "kind"],
-  "organization",
-  PALETTE.indigo,
-  PALETTE.mineral,
-];
-
 export function addNetworkLayers(
   map: MapLibreMap,
+  container: HTMLElement,
+  dark: boolean,
   pins: readonly NetworkMapPin[],
   areas: readonly NetworkMapArea[],
   selectedPinId: string | null,
   selectedAreaUri: string | null,
 ): void {
+  const palette = resolveMapPalette(container, dark);
+  const clusterColorExpr: ["step", ["get", "point_count"], string, number, string, number, string] =
+    ["step", ["get", "point_count"], palette.mineral, 15, palette.pine, 60, palette.indigo];
+  const pinColorExpr: ["match", ["get", "kind"], string, string, string] = [
+    "match",
+    ["get", "kind"],
+    "organization",
+    palette.indigo,
+    palette.mineral,
+  ];
+
   map.addSource("network-areas", {
     type: "geojson",
     data: areasToGeoJson(areas, selectedAreaUri),
@@ -101,8 +143,8 @@ export function addNetworkLayers(
     type: "fill",
     source: "network-areas",
     paint: {
-      "fill-color": ["case", ["==", ["get", "selected"], 1], PALETTE.mineral, PALETTE.ochre],
-      "fill-opacity": ["case", ["==", ["get", "selected"], 1], 0.3, 0.16],
+      "fill-color": ["case", ["==", ["get", "selected"], 1], palette.mineral, palette.ochre],
+      "fill-opacity": ["case", ["==", ["get", "selected"], 1], 0.3, dark ? 0.2 : 0.16],
     },
   });
 
@@ -111,8 +153,8 @@ export function addNetworkLayers(
     type: "line",
     source: "network-areas",
     paint: {
-      "line-color": ["case", ["==", ["get", "selected"], 1], PALETTE.mineral, PALETTE.ochreStroke],
-      "line-width": ["case", ["==", ["get", "selected"], 1], 2.75, 1.6],
+      "line-color": ["case", ["==", ["get", "selected"], 1], palette.mineral, palette.ochre],
+      "line-width": ["case", ["==", ["get", "selected"], 1], 2.75, 1.75],
     },
   });
 
@@ -131,9 +173,9 @@ export function addNetworkLayers(
     source: "network-pins",
     filter: ["has", "point_count"],
     paint: {
-      "circle-color": CLUSTER_COLOR_EXPR,
+      "circle-color": clusterColorExpr,
       "circle-radius": ["step", ["get", "point_count"], 21, 15, 25, 60, 31],
-      "circle-opacity": 0.18,
+      "circle-opacity": dark ? 0.24 : 0.18,
     },
   });
 
@@ -143,10 +185,10 @@ export function addNetworkLayers(
     source: "network-pins",
     filter: ["has", "point_count"],
     paint: {
-      "circle-color": CLUSTER_COLOR_EXPR,
+      "circle-color": clusterColorExpr,
       "circle-radius": ["step", ["get", "point_count"], 15.5, 15, 19.5, 60, 24.5],
       "circle-stroke-width": 2,
-      "circle-stroke-color": PALETTE.white,
+      "circle-stroke-color": palette.stroke,
     },
   });
 
@@ -161,7 +203,7 @@ export function addNetworkLayers(
       "text-font": ["Noto Sans Bold"],
     },
     paint: {
-      "text-color": PALETTE.white,
+      "text-color": palette.clusterText,
     },
   });
 
@@ -171,10 +213,10 @@ export function addNetworkLayers(
     source: "network-pins",
     filter: ["!", ["has", "point_count"]],
     paint: {
-      "circle-color": PIN_COLOR_EXPR,
+      "circle-color": pinColorExpr,
       "circle-radius": 6.5,
       "circle-stroke-width": 2,
-      "circle-stroke-color": PALETTE.white,
+      "circle-stroke-color": palette.stroke,
     },
   });
 
@@ -184,9 +226,9 @@ export function addNetworkLayers(
     source: "network-pins",
     filter: ["==", ["get", "id"], selectedPinId ?? ""],
     paint: {
-      "circle-color": PIN_COLOR_EXPR,
+      "circle-color": pinColorExpr,
       "circle-radius": 17,
-      "circle-opacity": 0.22,
+      "circle-opacity": dark ? 0.28 : 0.22,
     },
   });
 
@@ -196,66 +238,68 @@ export function addNetworkLayers(
     source: "network-pins",
     filter: ["==", ["get", "id"], selectedPinId ?? ""],
     paint: {
-      "circle-color": PIN_COLOR_EXPR,
+      "circle-color": pinColorExpr,
       "circle-radius": 9.5,
       "circle-stroke-width": 3,
-      "circle-stroke-color": PALETTE.white,
+      "circle-stroke-color": palette.stroke,
     },
   });
 }
 
-/** Wires cluster expansion, pin/area clicks, empty-canvas clear, and desktop hover popups. */
+const CLICK_LAYERS = ["network-clusters", "network-pin-dots", "network-areas-fill"] as const;
+
+/**
+ * Wires priority-ordered clicks (cluster > pin > drawn area > empty clear) so
+ * clicking a pin or cluster inside a drawn polygon never falls through to the
+ * underlying polygon, plus desktop hover popups.
+ */
 export function bindNetworkMapInteractions(
   map: MapLibreMap,
   hoverPopup: Popup,
   callbacks: {
-    onSelectPin: (id: string | null) => void;
-    onSelectArea: (uri: string | null) => void;
+    onSelectPin: (id: string) => void;
+    onSelectArea: (uri: string) => void;
+    onClearSelection: () => void;
   },
 ): void {
-  map.on("click", "network-clusters", (e) => {
-    const feature = e.features?.[0];
-    const clusterId = feature?.properties?.cluster_id;
-    if (clusterId === undefined || feature?.geometry.type !== "Point") return;
-    const source = map.getSource("network-pins") as GeoJSONSource | undefined;
-    if (!source) return;
-    const coords = feature.geometry.coordinates as [number, number];
-    void source
-      .getClusterExpansionZoom(Number(clusterId))
-      .then((zoom) => {
-        map.easeTo({ center: coords, zoom: Math.min(14, zoom + 0.5) });
-      })
-      .catch(() => {
-        // ignore cluster zoom errors
-      });
-  });
-
-  map.on("click", "network-pin-dots", (e) => {
-    const id = e.features?.[0]?.properties?.id;
-    if (typeof id === "string") {
-      callbacks.onSelectArea(null);
-      callbacks.onSelectPin(id);
-    }
-  });
-
-  map.on("click", "network-areas-fill", (e) => {
-    const uri = e.features?.[0]?.properties?.uri;
-    if (typeof uri === "string") {
-      callbacks.onSelectPin(null);
-      callbacks.onSelectArea(uri);
-    }
-  });
-
   map.on("click", (e) => {
-    const hits = map.queryRenderedFeatures(e.point, {
-      layers: ["network-clusters", "network-pin-dots", "network-areas-fill"].filter((id) =>
-        Boolean(map.getLayer(id)),
-      ),
-    });
-    if (hits.length === 0) {
-      callbacks.onSelectPin(null);
-      callbacks.onSelectArea(null);
+    const activeLayers = CLICK_LAYERS.filter((id) => Boolean(map.getLayer(id)));
+    if (activeLayers.length === 0) return;
+    const hits = map.queryRenderedFeatures(e.point, { layers: activeLayers });
+
+    const cluster = hits.find((f) => f.layer.id === "network-clusters");
+    if (cluster?.geometry.type === "Point") {
+      const clusterId = cluster.properties?.cluster_id;
+      const source = map.getSource("network-pins") as GeoJSONSource | undefined;
+      if (clusterId !== undefined && source) {
+        const coords = cluster.geometry.coordinates as [number, number];
+        void source
+          .getClusterExpansionZoom(Number(clusterId))
+          .then((zoom) => {
+            map.easeTo({ center: coords, zoom: Math.min(14, zoom + 0.5) });
+          })
+          .catch(() => {
+            // ignore cluster zoom errors
+          });
+      }
+      return;
     }
+
+    const pin = hits.find((f) => f.layer.id === "network-pin-dots");
+    const pinId = pin?.properties?.id;
+    if (typeof pinId === "string") {
+      callbacks.onSelectPin(pinId);
+      return;
+    }
+
+    const area = hits.find((f) => f.layer.id === "network-areas-fill");
+    const areaUri = area?.properties?.uri;
+    if (typeof areaUri === "string") {
+      callbacks.onSelectArea(areaUri);
+      return;
+    }
+
+    callbacks.onClearSelection();
   });
 
   map.on("mouseenter", "network-pin-dots", (e) => {

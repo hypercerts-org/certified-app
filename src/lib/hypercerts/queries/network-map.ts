@@ -4,11 +4,13 @@ import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
 import { getHandlesInBudget } from "@/lib/identity";
-import { itemUrisOf } from "@/lib/lists";
-import { logError } from "@/lib/log";
-import type { MapCohortId } from "@/lib/network/map-cohorts";
+import {
+  GAINFOREST_ISSUER_DID,
+  MA_EARTH_ROUND_3_BADGE_URI,
+  type MapCohortId,
+  RESTORLIFE_AWARD_BADGE_URI,
+} from "@/lib/network/map-cohorts";
 import {
   type GeoBBox,
   type GeoPoint,
@@ -17,25 +19,27 @@ import {
 } from "@/lib/network/map-geometry";
 import { readPages } from "@/lib/read-pages";
 import { actorHref, projectHref } from "@/lib/routes";
-import { isDid } from "@/lib/validate";
-import { readTrustedEvaluatorDidsFromPds, TRUSTED_EVALUATORS_URI } from "@/lib/views-service";
+import { isTestAccount } from "@/lib/test-accounts";
+import { TRUSTED_EVALUATORS_URI } from "@/lib/views-service";
 import { tags } from "../cache";
 import { didOf, toActorCard, toProjectCard } from "../views";
-import { type AtUri, api, read, readOrNull } from "./client";
+import { type AtUri, api, chunks, type Did, read } from "./client";
 import {
   buildCohortMatchers,
-  createRegionTracker,
+  createRegionOnlyTracker,
   hydrateLocationGeometries,
   type LocationCandidate,
+  type RegionOnlyBucket,
   registerLocationCandidate,
 } from "./network-map-hydrate";
+import { readTrustedEvaluatorDids } from "./trusted-evaluators";
 
 const MAX_PROJECT_PAGES = 15;
 const MAX_ORG_PAGES = 10;
 const MAX_LOCATION_PAGES = 10;
-const MAX_ENDORSEMENT_PAGES = 15;
-const MAX_AWARD_PAGES = 5;
-const MAX_PARTICIPATION_PAGES = 25;
+const MAX_ENDORSEMENT_PAGES_PER_BATCH = 10;
+const MAX_CURATED_BADGE_PAGES = 8;
+const MAX_GAINFOREST_PAGES = 10;
 
 export type MapPinKind = "project" | "organization";
 
@@ -50,8 +54,6 @@ export type NetworkMapPin = {
   region: string | null;
   point: GeoPoint;
   precision: "exact" | "area";
-  /** Linked AT-URI (project URI) or DID (organization DID) for cross-links. */
-  refId: string;
   /** Curated badge/endorsement cohorts this pin belongs to (empty = `other`). */
   cohorts: MapCohortId[];
 };
@@ -73,38 +75,18 @@ export type NetworkMapArea = {
   }[];
 };
 
-export type NetworkMapRegion = {
-  name: string;
-  projects: number;
-  organizations: number;
-  exactCount: number;
-  regionOnlyCount: number;
-  /** Average coordinates of located items in this region, for click-to-zoom. */
-  center: GeoPoint | null;
-};
+export type NetworkMapRegionOnly = RegionOnlyBucket;
 
 export type NetworkMapData = {
   pins: NetworkMapPin[];
   areas: NetworkMapArea[];
-  regions: NetworkMapRegion[];
+  regionOnly: NetworkMapRegionOnly[];
   stats: {
     projectsTotal: number;
-    projectsLocated: number;
     organizationsTotal: number;
-    organizationsLocated: number;
-    drawnAreas: number;
-    regionsCount: number;
   };
   truncated: boolean;
 };
-
-function fetchPaged<T>(
-  page: (cursor: string | undefined) => Promise<{ items: T[]; cursor?: string }>,
-  pages: number,
-) {
-  // upstream: api-portfolio-network
-  return readPages(page, { pages });
-}
 
 // upstream: api-portfolio-network
 export async function getNetworkMapData(): Promise<NetworkMapData> {
@@ -112,89 +94,138 @@ export async function getNetworkMapData(): Promise<NetworkMapData> {
   cacheLife("hours");
   cacheTag(tags.networkMap(), tags.list(TRUSTED_EVALUATORS_URI));
 
-  const fetchBadgePages = (
-    badgeType: "endorsement" | "award" | "participation",
-    maxPages: number,
-  ) =>
-    fetchPaged(async (cursor) => {
-      const out = await api.call(
-        app.certified.badge.listBadgeAwards,
-        { badgeTypes: [badgeType], responses: ["accepted", "unanswered"], limit: 100, cursor },
-        read(),
-      );
-      return { items: out.badgeAwards, cursor: out.cursor };
-    }, maxPages).catch((err) => {
-      unstable_rethrow(err);
-      logError(`[network-map] ${badgeType} badge scan failed`, err);
-      return { items: [], more: false };
-    });
+  const trustedDids = await readTrustedEvaluatorDids();
+  const trustedEvaluatorDids = new Set<string>(trustedDids);
+  const trustedBatches = chunks(trustedDids, 100);
 
-  // Read the trusted-evaluators list directly via `readOrNull` + PDS fallback (never
-  // nesting `"use cache"` inside `"use cache: remote"` and never caching an outage).
   const [
     projectsPage,
     orgsPage,
     locationsPage,
-    trustedCollection,
-    endorsementsPage,
-    awardsPage,
-    participationPage,
+    endorsementBatches,
+    curatedBadgesPage,
+    gainforestPage,
   ] = await Promise.all([
-    fetchPaged(async (cursor) => {
-      const out = await api.call(
-        org.hypercerts.collection.listCollections,
-        { types: ["project"], limit: 100, cursor },
-        read(),
-      );
-      return { items: out.collections, cursor: out.cursor };
-    }, MAX_PROJECT_PAGES),
-    fetchPaged(async (cursor) => {
-      const out = await api.call(
-        app.certified.actor.listOrganizations,
-        { limit: 100, cursor },
-        read(),
-      );
-      return { items: out.actors, cursor: out.cursor };
-    }, MAX_ORG_PAGES),
-    fetchPaged(async (cursor) => {
-      const out = await api.call(
-        app.certified.location.listLocations,
-        { limit: 100, cursor },
-        read(),
-      );
-      return { items: out.locations, cursor: out.cursor };
-    }, MAX_LOCATION_PAGES),
-    readOrNull(org.hypercerts.collection.getCollection, {
-      params: { uri: TRUSTED_EVALUATORS_URI as AtUri },
-    }),
-    fetchBadgePages("endorsement", MAX_ENDORSEMENT_PAGES),
-    fetchBadgePages("award", MAX_AWARD_PAGES),
-    fetchBadgePages("participation", MAX_PARTICIPATION_PAGES),
+    // upstream: api-portfolio-network
+    readPages(
+      async (cursor) => {
+        const out = await api.call(
+          org.hypercerts.collection.listCollections,
+          { types: ["project"], limit: 100, cursor },
+          read(),
+        );
+        return { items: out.collections, cursor: out.cursor };
+      },
+      { pages: MAX_PROJECT_PAGES },
+    ),
+    // upstream: api-portfolio-network
+    readPages(
+      async (cursor) => {
+        const out = await api.call(
+          app.certified.actor.listOrganizations,
+          { excludeUnlisted: true, limit: 100, cursor },
+          read(),
+        );
+        return { items: out.actors, cursor: out.cursor };
+      },
+      { pages: MAX_ORG_PAGES },
+    ),
+    // upstream: api-portfolio-network
+    readPages(
+      async (cursor) => {
+        const out = await api.call(
+          app.certified.location.listLocations,
+          { limit: 100, cursor },
+          read(),
+        );
+        return { items: out.locations, cursor: out.cursor };
+      },
+      { pages: MAX_LOCATION_PAGES },
+    ),
+    Promise.all(
+      trustedBatches.map((batch) =>
+        // upstream: api-portfolio-network
+        readPages(
+          async (cursor) => {
+            const out = await api.call(
+              app.certified.badge.listBadgeAwards,
+              {
+                badgeTypes: ["endorsement"],
+                authors: batch,
+                responses: ["accepted", "unanswered"],
+                limit: 100,
+                cursor,
+              },
+              read(),
+            );
+            return { items: out.badgeAwards, cursor: out.cursor };
+          },
+          { pages: MAX_ENDORSEMENT_PAGES_PER_BATCH },
+        ),
+      ),
+    ),
+    // upstream: api-portfolio-network
+    readPages(
+      async (cursor) => {
+        const out = await api.call(
+          app.certified.badge.listBadgeAwards,
+          {
+            badgeUris: [RESTORLIFE_AWARD_BADGE_URI as AtUri, MA_EARTH_ROUND_3_BADGE_URI as AtUri],
+            responses: ["accepted", "unanswered"],
+            limit: 100,
+            cursor,
+          },
+          read(),
+        );
+        return { items: out.badgeAwards, cursor: out.cursor };
+      },
+      { pages: MAX_CURATED_BADGE_PAGES },
+    ),
+    // upstream: api-portfolio-network
+    readPages(
+      async (cursor) => {
+        const out = await api.call(
+          app.certified.badge.listBadgeAwards,
+          {
+            badgeTypes: ["participation"],
+            authors: [GAINFOREST_ISSUER_DID as Did],
+            responses: ["accepted", "unanswered"],
+            limit: 100,
+            cursor,
+          },
+          read(),
+        );
+        return { items: out.badgeAwards, cursor: out.cursor };
+      },
+      { pages: MAX_GAINFOREST_PAGES },
+    ),
   ]);
 
-  const rawTrustedDids = trustedCollection
-    ? [...new Set(itemUrisOf(trustedCollection.collection.record).map((uri) => uri.split("/")[2]))]
-    : await readTrustedEvaluatorDidsFromPds();
-  const trustedEvaluatorDids = new Set(
-    rawTrustedDids.filter((did): did is string => Boolean(did) && isDid(did)),
+  const visibleProjects = projectsPage.items.filter(
+    (col) => !isTestAccount(col.did) && !isTestAccount(didOf(col.uri)),
   );
+  const visibleOrgs = orgsPage.items.filter(
+    (orgView) =>
+      !isTestAccount(orgView.did) && orgView.organization?.record.visibility !== "unlisted",
+  );
+  const visibleLocations = locationsPage.items.filter((loc) => !isTestAccount(loc.did));
 
   const { cohortsForProject, cohortsForOrg } = buildCohortMatchers({
     trustedEvaluatorDids,
-    endorsements: endorsementsPage.items,
-    awards: awardsPage.items,
-    participations: participationPage.items,
+    endorsements: endorsementBatches.flatMap((batch) => batch.items),
+    curatedAwards: curatedBadgesPage.items,
+    gainforestAwards: gainforestPage.items,
   });
 
   const locationByUri = new Map<string, LocationCandidate>();
-  for (const loc of locationsPage.items) {
+  for (const loc of visibleLocations) {
     registerLocationCandidate(locationByUri, loc.uri, loc.did, loc.record);
   }
-  for (const col of projectsPage.items) {
+  for (const col of visibleProjects) {
     const loc = col.location?.record;
     if (loc) registerLocationCandidate(locationByUri, loc.uri, loc.did, loc.record);
   }
-  for (const orgView of orgsPage.items) {
+  for (const orgView of visibleOrgs) {
     const orgLoc = orgView.location;
     if (orgLoc?.record) {
       registerLocationCandidate(locationByUri, orgLoc.uri, orgView.did, orgLoc.record);
@@ -206,7 +237,7 @@ export async function getNetworkMapData(): Promise<NetworkMapData> {
     if (!uri) return;
     locationPriority.set(uri, Math.max(locationPriority.get(uri) ?? 0, weight));
   };
-  for (const col of projectsPage.items) {
+  for (const col of visibleProjects) {
     const uri = col.location?.uri ?? col.location?.record?.uri;
     const cohorts = cohortsForProject(col.uri, didOf(col.uri));
     const weight =
@@ -217,17 +248,17 @@ export async function getNetworkMapData(): Promise<NetworkMapData> {
           : 2;
     bumpPriority(uri, weight);
   }
-  for (const orgView of orgsPage.items) {
+  for (const orgView of visibleOrgs) {
     const uri = orgView.location?.uri ?? orgView.organization?.record.location?.uri;
     bumpPriority(uri, cohortsForOrg(orgView.did).length > 0 ? 3 : 2);
   }
 
   const geometryByUri = await hydrateLocationGeometries(locationByUri, locationPriority);
 
-  const rawOrgCards = orgsPage.items.map(toActorCard);
+  const rawOrgCards = visibleOrgs.map(toActorCard);
   const locatedOrgDids: string[] = [];
-  for (let i = 0; i < orgsPage.items.length; i++) {
-    const orgView = orgsPage.items[i];
+  for (let i = 0; i < visibleOrgs.length; i++) {
+    const orgView = visibleOrgs[i];
     const locUri = orgView.location?.uri ?? orgView.organization?.record.location?.uri ?? null;
     if (locUri && geometryByUri.get(locUri)?.point && !rawOrgCards[i].handle) {
       locatedOrgDids.push(orgView.did);
@@ -243,10 +274,9 @@ export async function getNetworkMapData(): Promise<NetworkMapData> {
 
   const pins: NetworkMapPin[] = [];
   const areaUsages = new Map<string, NetworkMapArea["usages"]>();
-  const regionTracker = createRegionTracker();
+  const regionOnlyTracker = createRegionOnlyTracker();
 
-  let projectsLocated = 0;
-  for (const col of projectsPage.items) {
+  for (const col of visibleProjects) {
     const card = toProjectCard(col);
     const locUri = col.location?.uri ?? col.location?.record?.uri ?? null;
     const locCandidate = locUri ? locationByUri.get(locUri) : undefined;
@@ -271,7 +301,6 @@ export async function getNetworkMapData(): Promise<NetworkMapData> {
     }
 
     if (point) {
-      projectsLocated += 1;
       pins.push({
         id: card.uri,
         kind: "project",
@@ -283,17 +312,15 @@ export async function getNetworkMapData(): Promise<NetworkMapData> {
         region,
         point,
         precision: geom?.precision === "area" ? "area" : "exact",
-        refId: card.uri,
         cohorts,
       });
+    } else if (placeName) {
+      regionOnlyTracker.record(region, "project", cohorts);
     }
-
-    if (placeName || point) regionTracker.record(region, "project", point);
   }
 
-  let organizationsLocated = 0;
-  for (let i = 0; i < orgsPage.items.length; i++) {
-    const orgView = orgsPage.items[i];
+  for (let i = 0; i < visibleOrgs.length; i++) {
+    const orgView = visibleOrgs[i];
     const card = orgCards[i];
     const locUri = orgView.location?.uri ?? orgView.organization?.record.location?.uri ?? null;
     const locCandidate = locUri ? locationByUri.get(locUri) : undefined;
@@ -318,7 +345,6 @@ export async function getNetworkMapData(): Promise<NetworkMapData> {
     }
 
     if (point) {
-      organizationsLocated += 1;
       pins.push({
         id: card.did,
         kind: "organization",
@@ -330,12 +356,11 @@ export async function getNetworkMapData(): Promise<NetworkMapData> {
         region,
         point,
         precision: geom?.precision === "area" ? "area" : "exact",
-        refId: card.did,
         cohorts,
       });
+    } else if (placeName) {
+      regionOnlyTracker.record(region, "organization", cohorts);
     }
-
-    if (placeName || point) regionTracker.record(region, "organization", point);
   }
 
   const areas: NetworkMapArea[] = [];
@@ -355,19 +380,13 @@ export async function getNetworkMapData(): Promise<NetworkMapData> {
   }
   areas.sort((a, b) => b.areaKm2 - a.areaKm2);
 
-  const regions: NetworkMapRegion[] = regionTracker.finalize();
-
   return {
     pins,
     areas,
-    regions,
+    regionOnly: regionOnlyTracker.finalize(),
     stats: {
-      projectsTotal: projectsPage.items.length,
-      projectsLocated,
-      organizationsTotal: orgsPage.items.length,
-      organizationsLocated,
-      drawnAreas: areas.length,
-      regionsCount: regions.length,
+      projectsTotal: visibleProjects.length,
+      organizationsTotal: visibleOrgs.length,
     },
     truncated: projectsPage.more || orgsPage.more || locationsPage.more,
   };

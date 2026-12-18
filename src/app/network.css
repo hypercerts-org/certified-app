@@ -1280,12 +1280,32 @@
     opacity var(--motion-fast) var(--hc-motion-ease);
 }
 
+/* /map uses OpenFreeMap's native dark vector style in dark mode so WebGL pins,
+   cluster counts, and Warm Stone Plate drawn areas render without CSS inversion. */
+[data-hc-theme="certified"][data-hc-mode="dark"]
+  .network-map-stage
+  .projects-map-canvas[data-basemap="map"]
+  .maplibregl-canvas {
+  filter: none;
+}
+
 .network-explorer[data-mobile-fullscreen="true"] .network-map-stage .map-attribution {
   inset-inline-end: auto;
   inset-inline-start: var(--space-3);
   inset-block-end: calc(var(--space-16) + var(--space-3) + env(safe-area-inset-bottom, 0px));
   z-index: 20;
+  flex-direction: row-reverse;
+  max-inline-size: calc(100% - var(--space-16) - var(--space-4));
+  border-radius: var(--hc-radius-card);
   transition: opacity var(--motion-fast) var(--hc-motion-ease);
+}
+
+.network-explorer[data-mobile-fullscreen="true"]
+  .network-map-stage
+  .map-attribution[data-open]
+  .map-attribution-btn {
+  border-inline-start: 0;
+  border-inline-end: var(--divider);
 }
 
 .network-explorer[data-mobile-fullscreen="true"] .projects-map-control-group {

@@ -3,20 +3,20 @@
 import { Avatar, Eyebrow, Text } from "@hypercerts-org/ui-react";
 import type { ReactNode, RefObject } from "react";
 import { Globe, Map as MapIcon, Satellite, Scan } from "@/components/icons";
+import { MapLegendKey } from "@/components/network/map-controls-bar";
 import {
   formatAreaSubtitle,
   formatPinSubtitle,
   type MapScopeMode,
   type MapSearchMatch,
   type MapSearchPickHandlers,
+  type NetworkMapRegion,
 } from "@/components/network/map-meta";
-import { MapLegendKey } from "@/components/network/network-map-canvas";
 import {
   NetworkMobileLegendFooter,
   NetworkMobileSearchSheetShell,
 } from "@/components/network/network-mobile-shells";
 import { formatCount } from "@/lib/format";
-import type { NetworkMapRegion } from "@/lib/hypercerts/queries";
 import type { MapBasemap } from "@/lib/maplibre";
 
 /** Top-anchored frosted search sheet so the input stays above the mobile virtual keyboard. */

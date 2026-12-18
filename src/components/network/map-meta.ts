@@ -3,7 +3,7 @@ import type {
   MapPinKind,
   NetworkMapArea,
   NetworkMapPin,
-  NetworkMapRegion,
+  NetworkMapRegionOnly,
 } from "@/lib/hypercerts/queries";
 import type { MapBasemap } from "@/lib/maplibre";
 import {
@@ -17,19 +17,25 @@ import { formatArea, type GeoPoint } from "@/lib/network/map-geometry";
 export type MapViewTab = "places" | "regions" | "areas";
 export type MapScopeMode = "curated" | "all";
 
+export type NetworkMapRegion = {
+  name: string;
+  projects: number;
+  organizations: number;
+  regionOnlyCount: number;
+  /** Average coordinates of located items in this region, for click-to-zoom. */
+  center: GeoPoint | null;
+};
+
 export type MapSearchPickHandlers = {
   onPickPin: (pin: NetworkMapPin) => void;
   onPickArea: (area: NetworkMapArea) => void;
   onPickRegion: (name: string, center: GeoPoint | null) => void;
 };
 
-export const MAP_LAYER_META: Record<
-  MapPinKind | "areas",
-  { label: string; toneClass: string; shape: "dot" | "area" }
-> = {
-  project: { label: "Projects", toneClass: "network-swatch-mineral", shape: "dot" },
-  organization: { label: "Organizations", toneClass: "network-swatch-indigo", shape: "dot" },
-  areas: { label: "Drawn areas", toneClass: "network-swatch-ochre", shape: "area" },
+export const MAP_LAYER_META: Record<MapPinKind | "areas", { label: string; toneClass: string }> = {
+  project: { label: "Projects", toneClass: "network-swatch-mineral" },
+  organization: { label: "Organizations", toneClass: "network-swatch-indigo" },
+  areas: { label: "Drawn areas", toneClass: "network-swatch-ochre" },
 };
 
 export type MapSearchMatch =
@@ -91,7 +97,7 @@ export function formatAreaSubtitle(area: NetworkMapArea): string {
   return `${size} · ${formatCount(area.usages.length, "linked record", "linked records")}`;
 }
 
-export type HydratedMapUrlState = {
+type HydratedMapUrlState = {
   view?: MapViewTab;
   basemap?: MapBasemap;
   query?: string;
@@ -228,4 +234,101 @@ export function filterMapPins(
       (pin.subtitle?.toLowerCase().includes(normalizedQuery) ?? false)
     );
   });
+}
+
+/** Filters drawn site boundaries by active layers, cohorts, and search query. */
+export function filterMapAreas(
+  areas: readonly NetworkMapArea[],
+  layers: ReadonlySet<MapPinKind>,
+  cohorts: ReadonlySet<MapCohortId>,
+  normalizedQuery: string,
+): NetworkMapArea[] {
+  return areas.filter((area) => {
+    const matchesCohort =
+      area.usages.length === 0
+        ? cohorts.has("other")
+        : area.usages.some((u) => layers.has(u.kind) && matchesMapCohorts(u.cohorts, cohorts));
+    if (!matchesCohort) return false;
+    if (!normalizedQuery) return true;
+    return (
+      area.name.toLowerCase().includes(normalizedQuery) ||
+      (area.region?.toLowerCase().includes(normalizedQuery) ?? false) ||
+      area.usages.some((u) => u.title.toLowerCase().includes(normalizedQuery))
+    );
+  });
+}
+
+/**
+ * Aggregates regions matching the active layers & cohorts so `Regions` counts
+ * and bars always agree with `Places`, and every listed region has at least one
+ * mapped pin to zoom to when clicked.
+ */
+export function deriveMapRegions(
+  scopedPins: readonly NetworkMapPin[],
+  regionOnly: readonly NetworkMapRegionOnly[],
+  layers: ReadonlySet<MapPinKind>,
+  cohorts: ReadonlySet<MapCohortId>,
+  normalizedQuery = "",
+): NetworkMapRegion[] {
+  const byName = new Map<
+    string,
+    {
+      projects: number;
+      organizations: number;
+      regionOnlyCount: number;
+      latSum: number;
+      lngSum: number;
+      coordCount: number;
+    }
+  >();
+
+  for (const pin of scopedPins) {
+    if (!pin.region) continue;
+    const entry = byName.get(pin.region) ?? {
+      projects: 0,
+      organizations: 0,
+      regionOnlyCount: 0,
+      latSum: 0,
+      lngSum: 0,
+      coordCount: 0,
+    };
+    if (pin.kind === "project") entry.projects += 1;
+    else entry.organizations += 1;
+    entry.latSum += pin.point.lat;
+    entry.lngSum += pin.point.lng;
+    entry.coordCount += 1;
+    byName.set(pin.region, entry);
+  }
+
+  // Attach matching unpinned region-only counts to regions that have located pins
+  // in the active scope so clicking a region row never lands on an empty Places tab.
+  for (const bucket of regionOnly) {
+    if (!layers.has(bucket.kind) || !matchesMapCohorts(bucket.cohorts, cohorts)) continue;
+    const entry = byName.get(bucket.region);
+    if (!entry) continue;
+    if (bucket.kind === "project") entry.projects += bucket.count;
+    else entry.organizations += bucket.count;
+    entry.regionOnlyCount += bucket.count;
+  }
+
+  return [...byName.entries()]
+    .filter(([name]) => (normalizedQuery ? name.toLowerCase().includes(normalizedQuery) : true))
+    .map(([name, entry]) => ({
+      name,
+      projects: entry.projects,
+      organizations: entry.organizations,
+      regionOnlyCount: entry.regionOnlyCount,
+      center:
+        entry.coordCount > 0
+          ? {
+              lat: Number((entry.latSum / entry.coordCount).toFixed(4)),
+              lng: Number((entry.lngSum / entry.coordCount).toFixed(4)),
+            }
+          : null,
+    }))
+    .sort(
+      (a, b) =>
+        b.projects + b.organizations - (a.projects + a.organizations) ||
+        a.name.localeCompare(b.name),
+    );
 }

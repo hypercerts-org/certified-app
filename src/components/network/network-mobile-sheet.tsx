@@ -10,7 +10,7 @@ import {
   NetworkMobilePeekShell,
 } from "@/components/network/network-mobile-shells";
 
-export type MobileHudSheet<Third extends string> = "search" | "filters" | Third | "details";
+type MobileHudSheet<Third extends string> = "search" | "filters" | Third | "details";
 
 /**
  * Shared mobile fullscreen HUD sheet state & accessibility controller for `/graph` and `/map`:
@@ -19,7 +19,7 @@ export type MobileHudSheet<Third extends string> = "search" | "filters" | Third 
  * - Marks `.network-split` `inert` while any sheet is open
  * - Two-step Escape handling: closes an open sheet first, exits fullscreen on second press
  */
-export type MobileHudController<T extends string> = ReturnType<typeof useMobileHudSheets<T>>;
+type MobileHudController<T extends string> = ReturnType<typeof useMobileHudSheets<T>>;
 
 function useMobileHudSheets<T extends string>({
   explorerRef,
@@ -213,7 +213,7 @@ function NetworkMobileBottomSheet({
   );
 }
 
-export type MobileBottomSheetSpec = {
+type MobileBottomSheetSpec = {
   title: string;
   ariaLabel: string;
   meta?: string;

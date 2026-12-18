@@ -131,13 +131,17 @@ export async function getDid(handle: string): Promise<string | null> {
   }
 }
 
-async function inTime<T>(lookup: Promise<T>): Promise<T> {
+async function inTime<T>(
+  lookup: Promise<T>,
+  timeoutMs = HANDLE_TIMEOUT_MS,
+  message = "Handle check timed out",
+): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       lookup,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("Handle check timed out")), HANDLE_TIMEOUT_MS);
+        timer = setTimeout(() => reject(new Error(message)), timeoutMs);
       }),
     ]);
   } finally {
@@ -179,25 +183,22 @@ export async function getPdsUrl(did: string): Promise<string> {
  * snapshot (avoids attaching hundreds of nested per-DID cache entries).
  */
 export async function resolvePdsUrlFresh(did: string): Promise<string | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const doc = await Promise.race([
+    const doc = await inTime(
       resolver.getDocumentFromDid(asAtprotoDid(did), { noCache: true }),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("PDS lookup timed out")), 3_000);
-      }),
-    ]);
+      3_000,
+      "PDS lookup timed out",
+    );
     return extractPdsUrl(doc).origin;
   } catch {
     return null;
-  } finally {
-    clearTimeout(timer);
   }
 }
 
 /**
  * Resolves verified handles in bounded parallel batches with a wall-clock
- * budget, for bulk cached snapshots such as `/map` (avoids nested per-DID tags).
+ * budget, for bulk cached snapshots such as `/graph` and `/map` (avoids nested
+ * per-DID cache tags).
  */
 export async function getHandlesInBudget(
   dids: readonly string[],
@@ -208,22 +209,12 @@ export async function getHandlesInBudget(
   const handles = new Map<string, string>();
   const deadline = Date.now() + budgetMs;
   for (let i = 0; i < dids.length; i += batchSize) {
-    if (handles.size > 0 && Date.now() >= deadline) break;
+    if (i > 0 && Date.now() >= deadline) break;
     const batch = dids.slice(i, i + batchSize);
     const pairs = await Promise.all(
       batch.map(async (did) => {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        try {
-          const handle = await Promise.race([
-            resolveHandleFresh(did),
-            new Promise<null>((resolve) => {
-              timer = setTimeout(() => resolve(null), perCallTimeoutMs);
-            }),
-          ]);
-          return [did, handle] as const;
-        } finally {
-          clearTimeout(timer);
-        }
+        const handle = await inTime(resolveHandleFresh(did), perCallTimeoutMs).catch(() => null);
+        return [did, handle] as const;
       }),
     );
     for (const [did, handle] of pairs) {

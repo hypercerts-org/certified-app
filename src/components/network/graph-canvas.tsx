@@ -7,6 +7,7 @@
 
 import { type RefObject, useCallback, useEffect, useMemo, useRef } from "react";
 import { Maximize, Minimize, Minus, Plus, Scan } from "@/components/icons";
+import { readCssColor } from "@/components/network/css-color";
 import {
   type FilteredGraph,
   type FocusLayoutOptions,
@@ -35,11 +36,6 @@ const KIND_FALLBACK: Record<GraphBadgeKind, string> = {
   recognition: "#0f7a5c",
   participation: "#c74b2b",
 };
-
-function readCssColor(el: HTMLElement, varName: string, fallback: string): string {
-  const value = getComputedStyle(el).getPropertyValue(varName).trim();
-  return value || fallback;
-}
 
 function nodeInitials(
   displayName: string | undefined,

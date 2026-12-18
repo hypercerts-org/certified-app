@@ -8,6 +8,9 @@ export type MapBasemap = "map" | "satellite";
 /** OpenFreeMap's vector tiles (OpenStreetMap data; no key, no account, no fees), in the light grey "positron" style. */
 export const BASEMAP_STYLE = "https://tiles.openfreemap.org/styles/positron";
 
+/** OpenFreeMap's native dark vector style for `/map` in dark mode so WebGL layers keep true colors. */
+const BASEMAP_DARK_STYLE = "https://tiles.openfreemap.org/styles/dark";
+
 const OPENFREEMAP_GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
 const ESRI_API_KEY = process.env.NEXT_PUBLIC_ESRI_API_KEY?.trim() || undefined;
 
@@ -46,8 +49,9 @@ function esriSatelliteStyle(apiKey: string | undefined = ESRI_API_KEY): StyleSpe
 }
 
 /** Returns the MapLibre style URL or StyleSpecification for a basemap choice. */
-export function styleForBasemap(basemap: MapBasemap): string | StyleSpecification {
-  return basemap === "satellite" ? esriSatelliteStyle() : BASEMAP_STYLE;
+export function styleForBasemap(basemap: MapBasemap, dark = false): string | StyleSpecification {
+  if (basemap === "satellite") return esriSatelliteStyle();
+  return dark ? BASEMAP_DARK_STYLE : BASEMAP_STYLE;
 }
 
 /** MapLibre, with its stylesheet and its worker. */

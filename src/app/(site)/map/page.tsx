@@ -13,6 +13,7 @@ export const metadata = pageMetadata({
   description:
     "Explore where impact projects, organizations, and drawn site boundaries happen across Certified.",
   path: "/map",
+  routeOgImage: true,
 });
 
 async function MapContent() {

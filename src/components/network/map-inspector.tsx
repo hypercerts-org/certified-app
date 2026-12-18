@@ -109,7 +109,7 @@ export function MapSelectionInspector({
             <Button
               variant="secondary"
               size="sm"
-              href={`/graph?focus=${encodeURIComponent(selectedPin.refId)}`}
+              href={`/graph?focus=${encodeURIComponent(selectedPin.id)}`}
             >
               <Graph size={14} aria-hidden />
               Graph

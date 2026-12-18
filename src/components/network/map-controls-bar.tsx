@@ -212,3 +212,23 @@ export function MapLayerChips({
     </div>
   );
 }
+
+/** Shared map legend key rendered on desktop canvas corner and mobile Filters footer. */
+export function MapLegendKey({ className }: { className?: string }) {
+  return (
+    <div className={className} aria-hidden="true">
+      <span className="network-key-item">
+        <span className="network-swatch network-swatch-mineral" />
+        Project
+      </span>
+      <span className="network-key-item">
+        <span className="network-swatch network-swatch-indigo" />
+        Organization
+      </span>
+      <span className="network-key-item">
+        <span className="network-key-shape network-key-area" />
+        Drawn area
+      </span>
+    </div>
+  );
+}

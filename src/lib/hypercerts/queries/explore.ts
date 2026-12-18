@@ -4,6 +4,7 @@ import "server-only";
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { itemUrisOf } from "@/lib/lists";
+import { MA_EARTH_ROUND_3_BADGE_URI } from "@/lib/network/map-cohorts";
 import { readPages } from "@/lib/read-pages";
 import { isTestAccount } from "@/lib/test-accounts";
 import { isDid, isHandle } from "@/lib/validate";
@@ -212,8 +213,7 @@ export type FeaturedKind = "projects" | "accounts";
  * account marked them (its "Ma Earth Round 3" badge, awarded to each project),
  * and the organizations behind them.
  */
-const FEATURED_BADGE =
-  "at://did:plc:7ffezlhobzihdt3nbazysgvr/app.certified.badge.definition/3mxttbmcbgc2e";
+const FEATURED_BADGE = MA_EARTH_ROUND_3_BADGE_URI;
 /** Pages of awards read, a hundred each: the round has about 200. */
 const FEATURED_PAGES = 5;
 

@@ -3,9 +3,9 @@
 import { Avatar, Checkbox, Eyebrow, Text } from "@hypercerts-org/ui-react";
 import { Empty } from "@/components/empty";
 import { Folder, Globe, Location, Organization, Scan } from "@/components/icons";
-import type { MapViewTab } from "@/components/network/map-meta";
+import type { MapViewTab, NetworkMapRegion } from "@/components/network/map-meta";
 import { formatCount } from "@/lib/format";
-import type { NetworkMapArea, NetworkMapPin, NetworkMapRegion } from "@/lib/hypercerts/queries";
+import type { NetworkMapArea, NetworkMapPin } from "@/lib/hypercerts/queries";
 import { formatArea, type GeoPoint } from "@/lib/network/map-geometry";
 
 /**

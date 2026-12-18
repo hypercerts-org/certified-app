@@ -14,7 +14,7 @@ type MapFocusTarget = {
   nonce: number;
 } | null;
 
-export type MapUiState = {
+type MapUiState = {
   view: MapViewTab;
   basemap: MapBasemap;
   layers: Set<MapPinKind>;
@@ -28,7 +28,7 @@ export type MapUiState = {
   hydratedUrl: boolean;
 };
 
-export type MapUiAction =
+type MapUiAction =
   | { type: "hydrate"; patch: Partial<MapUiState> }
   | { type: "setView"; view: MapViewTab }
   | { type: "setBasemap"; basemap: MapBasemap }

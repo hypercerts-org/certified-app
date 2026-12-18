@@ -135,7 +135,6 @@ export function useNetworkFullscreen({
 
   return {
     fullscreen,
-    isPhone,
     isMobileFullscreen,
     fullscreenButtonRef,
     toggleFullscreen,

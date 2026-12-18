@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   buildMapQueryString,
   buildMapSearchMatches,
+  deriveMapRegions,
   isDefaultMapFilters,
+  type NetworkMapRegion,
   parseMapUrlParams,
 } from "@/components/network/map-meta";
 import { createInitialMapUiState, mapUiReducer } from "@/components/network/map-state";
-import type { NetworkMapArea, NetworkMapPin, NetworkMapRegion } from "@/lib/hypercerts/queries";
+import type { NetworkMapArea, NetworkMapPin } from "@/lib/hypercerts/queries";
 
 const SAMPLE_PIN: NetworkMapPin = {
   id: "at://did:plc:abc/org.hypercerts.collection/1",
@@ -19,7 +21,6 @@ const SAMPLE_PIN: NetworkMapPin = {
   region: "Brazil",
   point: { lat: -3.4, lng: -52.2 },
   precision: "exact",
-  refId: "at://did:plc:abc/org.hypercerts.collection/1",
   cohorts: ["trusted"],
 };
 
@@ -46,7 +47,6 @@ const SAMPLE_REGION: NetworkMapRegion = {
   name: "Brazil",
   projects: 12,
   organizations: 3,
-  exactCount: 14,
   regionOnlyCount: 1,
   center: { lat: -10, lng: -52 },
 };
@@ -109,5 +109,27 @@ describe("map URL state & search helpers", () => {
   it("finds matching regions, drawn areas, and pins together", () => {
     const matches = buildMapSearchMatches("brazil", [SAMPLE_PIN], [SAMPLE_AREA], [SAMPLE_REGION]);
     expect(matches.map((m) => m.kind)).toEqual(["region", "area", "pin"]);
+  });
+
+  it("derives regions strictly from active layers and cohorts without dead-end rows", () => {
+    const regions = deriveMapRegions(
+      [SAMPLE_PIN],
+      [
+        { region: "Brazil", kind: "project", cohorts: ["trusted"], count: 2 },
+        { region: "Brazil", kind: "organization", cohorts: [], count: 4 },
+        { region: "Unmapped Island", kind: "project", cohorts: ["trusted"], count: 3 },
+      ],
+      new Set(["project", "organization"]),
+      new Set(["trusted"]),
+    );
+
+    expect(regions).toHaveLength(1);
+    expect(regions[0]).toEqual({
+      name: "Brazil",
+      projects: 3,
+      organizations: 0,
+      regionOnlyCount: 2,
+      center: { lat: -3.4, lng: -52.2 },
+    });
   });
 });
