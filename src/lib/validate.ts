@@ -2,23 +2,25 @@
 // accept only bounded, well-formed values; nothing is passed upstream raw.
 import { l } from "@atproto/lex";
 
-// DIDs, handles and record keys in the Lexicon string formats. Any DID method
-// passes isDid; code that needs an account's DID uses isAccountDid.
-export const isDid = l.isDidString;
+// Handles and record keys in the Lexicon string formats.
 export const isHandle = l.isHandleString;
 export const isRkey = l.isRecordKeyString;
 
-/** A DID an account can have: plc or web, the methods AT Protocol resolves. */
-export function isAccountDid(value: string): value is l.DidString {
-  return isDid(value) && /^did:(plc|web):/.test(value);
+/**
+ * An account's DID: the Lexicon format, with method plc or web (the methods AT
+ * Protocol resolves). Every caller names an account it resolves, follows,
+ * writes to or stores, so the restriction lives here.
+ */
+export function isDid(value: string): value is l.DidString {
+  return l.isDidString(value) && /^did:(plc|web):/.test(value);
 }
 
-/** A record's AT-URI with a DID authority: `at://<did>/<collection>/<rkey>`. */
+/** A record's AT-URI with a DID authority of any method: `at://<did>/<collection>/<rkey>`. */
 export function isAtUri(value: string): boolean {
   const [did, collection, rkey, ...rest] = value.startsWith("at://")
     ? value.slice(5).split("/")
     : [];
-  return rest.length === 0 && isDid(did) && l.isNsidString(collection) && isRkey(rkey);
+  return rest.length === 0 && l.isDidString(did) && l.isNsidString(collection) && isRkey(rkey);
 }
 
 /** A typed handle in the form handles are compared in: trimmed, without "@", lowercase. */

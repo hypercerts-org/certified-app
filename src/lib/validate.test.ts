@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  isAccountDid,
   isAtUri,
   isDid,
   isHandle,
@@ -35,22 +34,11 @@ describe("isRkey", () => {
 });
 
 describe("isDid", () => {
-  it("accepts any DID method the Lexicon format does, not only plc and web", () => {
-    for (const did of ["did:plc:4e6f7ttsgwnupd7w3rhpkxvc", "did:web:example.com", "did:key:z6Mk"]) {
-      expect(isDid(did)).toBe(true);
-    }
-    for (const bad of ["", "did:plc", "did:PLC:abc", "did:plc:abc:", "plc:abc", "did:plc:a b"]) {
-      expect(isDid(bad)).toBe(false);
-    }
-  });
-});
-
-describe("isAccountDid", () => {
-  it("keeps to plc and web, the DID methods an account can have", () => {
-    expect(isAccountDid("did:plc:4e6f7ttsgwnupd7w3rhpkxvc")).toBe(true);
-    expect(isAccountDid("did:web:example.com")).toBe(true);
-    for (const bad of ["did:key:z6Mk", "did:plc:abc:", "did:web:"]) {
-      expect(isAccountDid(bad), bad).toBe(false);
+  it("accepts an account's DID: the Lexicon format with method plc or web", () => {
+    expect(isDid("did:plc:4e6f7ttsgwnupd7w3rhpkxvc")).toBe(true);
+    expect(isDid("did:web:example.com")).toBe(true);
+    for (const bad of ["", "did:key:z6Mk", "did:plc", "did:PLC:abc", "did:plc:abc:", "did:web:"]) {
+      expect(isDid(bad), bad).toBe(false);
     }
   });
 });

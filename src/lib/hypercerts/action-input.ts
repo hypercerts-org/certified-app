@@ -1,20 +1,17 @@
 // What a write's Server Action accepts, as `@atproto/lex` schemas: its
 // arguments come from the browser, so each action parses them before
-// anything else. The fields check what this app accepts, which is narrower
-// than the lexicon formats: a DID names an account written to, so it is plc
-// or web (what AT Protocol resolves), and an AT-URI names a record by DID.
+// anything else. The fields check what this app accepts (`@/lib/validate`),
+// which is narrower than the lexicon formats (`l.string({ format: "did" })`
+// allows any DID method and an AT-URI naming a handle or no record).
 import { l } from "@atproto/lex";
-import { isAccountDid, isAtUri, isRkey } from "@/lib/validate";
+import { isAtUri, isDid, isRkey } from "@/lib/validate";
 
 export const isText = (value: unknown): value is string => typeof value === "string";
 
 /** A string as sent: unlike `l.string()`, nothing (a Date, a URL) is coerced into one. */
 export const text = l.custom(isText, "string");
 
-export const did = l.custom(
-  (value): value is l.DidString => isText(value) && isAccountDid(value),
-  "DID",
-);
+export const did = l.custom((value): value is l.DidString => isText(value) && isDid(value), "DID");
 export const atUri = l.custom(
   (value): value is string => isText(value) && isAtUri(value),
   "AT-URI",
