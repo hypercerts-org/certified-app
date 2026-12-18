@@ -5,18 +5,20 @@
 // and Badges (when it has any), Funding. On the right what stays put: its
 // figures, the projects it is part of, and its identifiers.
 
-import { Eyebrow, IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Card, Eyebrow, Heading, IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { identityOf } from "@/components/actor";
 import { AuthorLink } from "@/components/author-link";
 import { PageTitle } from "@/components/page-title";
 import { ViewablePicture } from "@/components/picture-viewer";
 import { RecordActions, RecordActionsFallback } from "@/components/record-actions";
-import { PartOf } from "@/components/record-context";
 import { RecordFacts, RecordFigures } from "@/components/record-rail";
+import { ProjectRow } from "@/components/records";
 import { ProfileTabsSkeleton, RouteTabs } from "@/components/route-tabs";
 import { TileSlot } from "@/components/tile-slot";
+import { getProjectsWith } from "@/lib/hypercerts/queries";
 import type { Contributor } from "@/lib/hypercerts/views";
 import { findActivity, withAuthorHandle } from "@/lib/record-params";
 import { actorHref } from "@/lib/routes";
@@ -50,6 +52,27 @@ export function ActivityTabs() {
 
 export function ActivityTabsSkeleton() {
   return <ProfileTabsSkeleton labels={TABS.map((tab) => tab.label)} />;
+}
+
+/** The projects an activity belongs to, as rows. */
+async function PartOf({ uri }: { uri: string }) {
+  await connection(); // per visit: not in the cached page
+  const projects = await getProjectsWith(uri);
+  if (projects.length === 0) return null;
+  return (
+    <Card variant="panel" className="overview-box rail-card">
+      <Heading level={2} size="heading">
+        Part of
+      </Heading>
+      <ul className="context-rows">
+        {projects.map((project) => (
+          <li key={project.uri}>
+            <ProjectRow project={project} />
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
 }
 
 /** The column beside every tab: figures, the projects it is part of, what identifies it. */

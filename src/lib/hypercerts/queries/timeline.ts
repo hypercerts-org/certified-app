@@ -20,7 +20,6 @@ import {
   toActivityCard,
   toAttachment,
   toBadgeCard,
-  toEvaluation,
   toMeasurement,
   toReceipt,
   trustedFundingAuthors,
@@ -31,11 +30,13 @@ import {
   api,
   blobBases,
   fetchActivitiesByUris,
+  needsBlobBase,
   publicData,
   read,
   readOrNull,
   withHandlesIn,
 } from "./client";
+import { hydrateEvaluations } from "./evaluations";
 import { giftEvent, groupFeed } from "./profile-feed";
 import { getProjectRecord } from "./work";
 
@@ -54,19 +55,6 @@ function subjectsFor(uri: string | string[]): AtUri[] {
   return uris as AtUri[];
 }
 
-/** Whether `content` contains a non-image blob that requires a PDS `getBlob` URL. */
-function needsBlobBase(content: unknown): boolean {
-  if (!Array.isArray(content)) return false;
-  for (const entry of content) {
-    if (!entry || typeof entry !== "object") continue;
-    const blob = (entry as { blob?: unknown }).blob;
-    if (!blob || typeof blob !== "object") continue;
-    const mime = (blob as { mimeType?: unknown }).mimeType;
-    if (typeof mime !== "string" || !mime.startsWith("image/")) return true;
-  }
-  return false;
-}
-
 /** The evaluations of record `uri` (or of several records), newest first. */
 async function getEvaluations(uri: string | string[]): Promise<Evaluation[]> {
   "use cache";
@@ -77,22 +65,7 @@ async function getEvaluations(uri: string | string[]): Promise<Evaluation[]> {
     { subjects: subjectsFor(uri), sortDirection: "desc", limit: 50 },
     read(),
   );
-  const blobDids = evaluations
-    .filter((view) => needsBlobBase(view.record.content))
-    .map((view) => view.did);
-  const [bases, itemsWithoutBlobs] = await Promise.all([
-    blobDids.length > 0 ? blobBases(blobDids) : Promise.resolve(new Map<string, string>()),
-    withHandlesIn(
-      evaluations.map((view) => toEvaluation(view, null)),
-      "author",
-    ),
-  ]);
-  return bases.size === 0
-    ? itemsWithoutBlobs
-    : evaluations.map((view, i) => ({
-        ...toEvaluation(view, bases.get(view.did) ?? null),
-        author: itemsWithoutBlobs[i].author,
-      }));
+  return hydrateEvaluations(evaluations);
 }
 
 /** The measurements of record `uri` (or of several records), newest first. */

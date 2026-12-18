@@ -12,11 +12,12 @@ import { OrgTeamCard } from "@/components/profile-org-membership";
 import { badgeStats } from "@/components/record-rail";
 import { type Stat, StatRow } from "@/components/stat-row";
 import { TileSlot } from "@/components/tile-slot";
-import { formatCount, nameOf } from "@/lib/format";
+import { formatCount, nameOf, plural } from "@/lib/format";
 import {
   getActorPlace,
   getBadgeCount,
   getEndorsements,
+  getEvaluationCount,
   getIssuedBadgeCount,
   getListCount,
   hasFunding,
@@ -30,11 +31,12 @@ import type { ActorDetail } from "@/lib/hypercerts/views";
  */
 async function Figures({ did, base }: { did: string; base: string }) {
   await connection(); // per visit: not in the cached page (profile layout)
-  const [endorsements, badges, issued, lists, received] = await Promise.all([
+  const [endorsements, badges, issued, lists, evaluations, received] = await Promise.all([
     getEndorsements(did),
     getBadgeCount(did, ["accepted", "unanswered"]),
     getIssuedBadgeCount(did),
     getListCount(did),
+    getEvaluationCount(did),
     hasFunding({ to: did }),
   ]);
   const stats: Stat[] = [];
@@ -61,6 +63,14 @@ async function Figures({ did, base }: { did: string; base: string }) {
       value: lists,
       href: `${base}/lists`,
       tone: "pine",
+    });
+  }
+  if (evaluations.value > 0) {
+    stats.push({
+      label: plural(evaluations.capped ? 2 : evaluations.value, "Evaluation", "Evaluations"),
+      value: evaluations,
+      href: `${base}/evaluations`,
+      tone: "ochre",
     });
   }
   if (stats.length === 0 && !received) return null;

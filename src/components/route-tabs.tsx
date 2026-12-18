@@ -14,6 +14,8 @@ export type ProfileTab = {
   also?: string[];
   /** Also current on the pages below it (a list under Lists). */
   nested?: boolean;
+  /** Hide this tab unless the user is already on its path. */
+  onlyWhenCurrent?: boolean;
 };
 
 /**
@@ -70,6 +72,7 @@ export function ProfileTabs({
       observer?.disconnect();
     };
   }, [pathname]);
+  const visibleTabs = tabs.filter((tab) => !tab.onlyWhenCurrent || current(tab));
   return (
     <nav
       ref={nav}
@@ -78,7 +81,7 @@ export function ProfileTabs({
     >
       {/* A tab's page loads when the pointer or focus is on it, not with
           this one: eight tabs' worth of lists would compete with the page. */}
-      {tabs.map((tab) => (
+      {visibleTabs.map((tab) => (
         <IntentLink
           key={tab.href}
           href={tab.href}
@@ -135,6 +138,7 @@ type RouteTabDef = {
   readonly path: string;
   readonly also?: readonly string[];
   readonly nested?: boolean;
+  readonly onlyWhenCurrent?: boolean;
 };
 
 /**
@@ -177,6 +181,7 @@ export function RouteTabs({
         href: `${base}${tab.path}` || "/",
         also: tab.also?.map((sub) => `${base}${sub}` || "/"),
         nested: tab.nested,
+        onlyWhenCurrent: tab.onlyWhenCurrent,
       }))}
     />
   );

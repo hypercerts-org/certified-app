@@ -1,11 +1,13 @@
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { ProfileAddress } from "@/components/profile-address";
 import { ProfileHeader, ProfileHeaderSkeleton } from "@/components/profile-header";
 import { ProfileRail, ProfileRailSkeleton } from "@/components/profile-rail";
 import { ProfileTabsSkeleton, RouteTabs } from "@/components/route-tabs";
-import { getActor } from "@/lib/hypercerts/queries";
+import { getActor, getEvaluationCount } from "@/lib/hypercerts/queries";
 import { actorSegment } from "@/lib/routes";
+import { softFail } from "@/lib/soft-fail";
 import { safeDecode } from "@/lib/validate";
 
 // A public profile: the header, then its pages as tabs beside its facts. Each tab is its own
@@ -68,6 +70,36 @@ const TABS = [
   { label: "Funding", path: "/funding", also: ["/funding/given"] },
 ] as const;
 
+const EVALUATIONS_TAB = { label: "Evaluations", path: "/evaluations", also: [] } as const;
+const BASE_TABS = [...TABS, { ...EVALUATIONS_TAB, onlyWhenCurrent: true }] as const;
+const WITH_EVALUATIONS_TABS = [...TABS, EVALUATIONS_TAB] as const;
+
+/**
+ * Profile navigation tabs. Streams in the optional Evaluations tab when the
+ * account has authored evaluations, without blocking the static App Shell or
+ * cold ISR prerender.
+ */
+async function Tabs({ params }: { params: Promise<{ actor: string }> }) {
+  const id = safeDecode((await params).actor);
+  if (!id) return <RouteTabs label="Profile" baseSegments={1} tabs={BASE_TABS} />;
+  await connection(); // per visit: not in the cached page (profile layout)
+  const actor = await getActor(id);
+  const evaluations = actor
+    ? await getEvaluationCount(actor.did).catch(
+        softFail({ value: 0, capped: false }, "[profile] evaluation count failed", {
+          did: actor.did,
+        }),
+      )
+    : { value: 0, capped: false };
+  return (
+    <RouteTabs
+      label="Profile"
+      baseSegments={1}
+      tabs={evaluations.value > 0 ? WITH_EVALUATIONS_TABS : BASE_TABS}
+    />
+  );
+}
+
 // The header across the top; then two columns, each with a maximum width:
 // on the left the tabs and the tab's page, on the right the account's
 // figures and facts, level with the tabs (globals.css, .page-columns).
@@ -80,7 +112,9 @@ export default function ProfileLayout({ children, params }: LayoutProps<"/[actor
       <div className="page-columns">
         <div className="page-main">
           <Suspense fallback={<ProfileTabsSkeleton labels={TABS.map((tab) => tab.label)} />}>
-            <RouteTabs label="Profile" baseSegments={1} tabs={TABS} />
+            <Suspense fallback={<RouteTabs label="Profile" baseSegments={1} tabs={BASE_TABS} />}>
+              <Tabs params={params} />
+            </Suspense>
           </Suspense>
           {children}
         </div>

@@ -46,6 +46,12 @@ export {
 export { chunks } from "./client";
 export { getCommentCounts, listComments } from "./comments";
 export {
+  evaluationIndexed,
+  getEvaluationCount,
+  listActorEvaluations,
+  type ProfileEvaluation,
+} from "./evaluations";
+export {
   type AccountType,
   EXPLORE_PAGE,
   type ExploreItem,

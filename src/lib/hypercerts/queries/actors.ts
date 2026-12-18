@@ -92,6 +92,7 @@ export async function hasPublishedRecords(did: string): Promise<boolean> {
     tags.badges,
     tags.endorsements,
     tags.funding,
+    tags.evaluations,
   ]) {
     cacheTag(tag(did));
   }
@@ -112,6 +113,9 @@ export async function hasPublishedRecords(did: string): Promise<boolean> {
     api
       .call(org.hypercerts.funding.listReceipts, one, read())
       .then((page) => page.receipts.length > 0),
+    api
+      .call(org.hypercerts.context.listEvaluations, one, read())
+      .then((page) => page.evaluations.length > 0),
   ]);
   return found.includes(true);
 }
