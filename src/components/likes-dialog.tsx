@@ -18,7 +18,7 @@ import { avatarOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
 import { ChevronRight, Heart, Repeat, Users } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
-import { formatCount, nameOf } from "@/lib/format";
+import { formatCount, nameOf, plural } from "@/lib/format";
 import type { ActorCard } from "@/lib/hypercerts/views";
 import { projectFollowersListQuery, reactorsListQuery } from "@/lib/query-keys";
 import type { ReactionKind } from "@/lib/reactions";
@@ -68,10 +68,7 @@ function ReactionActorsDialog({
     firstPage && "total" in firstPage && typeof firstPage.total === "number"
       ? firstPage.total
       : initialCount;
-  const description =
-    total && total > 0
-      ? `${formatCount(total)} ${total === 1 ? "account" : "accounts"}`
-      : undefined;
+  const description = total && total > 0 ? formatCount(total, "account", "accounts") : undefined;
 
   const { Icon: EmptyIcon, noun, title } = LABELS[kind];
 
@@ -186,7 +183,7 @@ export function ProjectFollowersButton({ uri, count }: { uri: string; count: num
   return (
     <>
       <button type="button" className="project-followers-trigger" onClick={() => setOpen(true)}>
-        {formatCount(count)} {count === 1 ? "follower" : "followers"}
+        {formatCount(count)} {plural(count, "follower", "followers")}
       </button>
       <ReactionActorsDialog
         kind="followers"

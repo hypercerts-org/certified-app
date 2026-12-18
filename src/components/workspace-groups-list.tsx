@@ -16,7 +16,7 @@ import { avatarOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
 import { ChevronDown, Users } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
-import { nameOf } from "@/lib/format";
+import { nameOf, plural } from "@/lib/format";
 import type { GroupMemberRow, Organization } from "@/lib/organizations";
 import { actorHref, workspaceHref } from "@/lib/routes";
 import { useActAs } from "@/lib/use-act-as";
@@ -28,7 +28,7 @@ export type WorkspaceGroupEntry = {
 
 function memberCountLabel(count: number | null): string {
   if (count === null) return "Members";
-  return count === 1 ? "1 member" : `${count} members`;
+  return `${count} ${plural(count, "member", "members")}`;
 }
 
 function useOpenWorkspace(did: string, name: string) {

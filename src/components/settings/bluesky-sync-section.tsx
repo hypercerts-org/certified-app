@@ -14,7 +14,7 @@ import { toast } from "sonner";
 import { ActorName, avatarOf } from "@/components/actor";
 import { Users, X } from "@/components/icons";
 import { StatRow } from "@/components/stat-row";
-import { nameOf } from "@/lib/format";
+import { nameOf, plural } from "@/lib/format";
 import type { ActorCard } from "@/lib/hypercerts/views";
 import {
   compareSocialGraph,
@@ -195,8 +195,8 @@ export function BlueskySyncSection({
       if (imported > 0) {
         toast(
           direction === "import"
-            ? `Imported ${imported} ${imported === 1 ? "follow" : "follows"} into Certified`
-            : `Added ${imported} ${imported === 1 ? "follow" : "follows"} on Bluesky`,
+            ? `Imported ${imported} ${plural(imported, "follow", "follows")} into Certified`
+            : `Added ${imported} ${plural(imported, "follow", "follows")} on Bluesky`,
         );
         refreshedRef.current = true;
         void load();
@@ -327,7 +327,7 @@ export function BlueskySyncSection({
                   <strong>
                     {result.imported} of {result.total}
                   </strong>{" "}
-                  {result.imported === 1 ? "follow" : "follows"}.
+                  {plural(result.imported, "follow", "follows")}.
                   {result.failed > 0 ? ` ${result.failed} failed.` : ""}
                   {result.unknown > 0
                     ? ` ${result.unknown} couldn't be confirmed — reload to check.`

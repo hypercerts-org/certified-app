@@ -21,6 +21,7 @@ import {
   isShare,
 } from "@/lib/activity-rules";
 import { fieldLabels, TITLE_MIN, titleProblem } from "@/lib/form-rules";
+import { plural } from "@/lib/format";
 import {
   type ActivityDraft,
   type ContributorDraft,
@@ -241,9 +242,11 @@ export function ActivityForm({
                   )}
                   {kept.contributors > 0 && (
                     <Text size="body-sm" tone="muted">
-                      {kept.contributors === 1
-                        ? "One more contributor is linked as a record of its own, and stays as it is."
-                        : `${kept.contributors} more contributors are linked as records of their own, and stay as they are.`}
+                      {plural(
+                        kept.contributors,
+                        "One more contributor is linked as a record of its own, and stays as it is.",
+                        `${kept.contributors} more contributors are linked as records of their own, and stay as they are.`,
+                      )}
                     </Text>
                   )}
                   <div className="record-form-row-actions">
@@ -292,7 +295,7 @@ export function ActivityForm({
                   error={field.state.meta.errors.find(Boolean) as string | undefined}
                   note={
                     kept.locations > 0
-                      ? `${kept.locations === 1 ? "One more location stays" : `${kept.locations} more locations stay`} as they are.`
+                      ? `${plural(kept.locations, "One more location stays", `${kept.locations} more locations stay`)} as they are.`
                       : undefined
                   }
                 />

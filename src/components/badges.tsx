@@ -154,8 +154,6 @@ export function BadgeListSkeleton({ rows = 4 }: { rows?: number }) {
   );
 }
 
-const holdersLabel = (n: number) => `${formatCount(n)} ${n === 1 ? "holder" : "holders"}`;
-
 /** The badges an account defined, as rows: with their description. */
 function IssuedBadgeList({
   badges,
@@ -184,7 +182,7 @@ function IssuedBadgeList({
               </IntentLink>
               {badge.type && <span className="badge-type">{badge.type}</span>}
             </p>
-            <p className="badge-meta">{holdersLabel(badge.awardCount)}</p>
+            <p className="badge-meta">{formatCount(badge.awardCount, "holder", "holders")}</p>
             {badge.description && (
               <p className="badge-note" dir="auto">
                 {badge.description}

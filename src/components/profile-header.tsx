@@ -28,7 +28,7 @@ import {
 } from "@/components/profile-actions";
 import { getActingAs } from "@/lib/acting-as";
 import { getAlsoOn } from "@/lib/also-on";
-import { formatCount, nameOf, profileFacts } from "@/lib/format";
+import { formatCount, nameOf, plural, profileFacts } from "@/lib/format";
 import {
   getActorPlace,
   getEndorsement,
@@ -528,7 +528,7 @@ function endorserNames(endorsers: ActorCard[], more: boolean): ReactNode {
         {name(first)} and {name(second)}
       </>
     );
-  const others = more ? "others" : `${formatCount(rest)} ${rest === 1 ? "other" : "others"}`;
+  const others = more ? "others" : formatCount(rest, "other", "others");
   return (
     <>
       {name(first)}, {name(second)} and <span className="trust-name">{others}</span>
@@ -579,7 +579,7 @@ async function FollowCounts({ did, base }: { did: string; base: string }) {
       {followers > 0 && (
         <IntentLink href={`${base}/followers`} className="trust-count">
           <strong>{formatCount(followers)}</strong>
-          {followers === 1 ? " follower" : " followers"}
+          {plural(followers, " follower", " followers")}
         </IntentLink>
       )}
       {followers > 0 && following > 0 && <span aria-hidden> · </span>}

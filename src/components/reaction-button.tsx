@@ -181,10 +181,7 @@ export function ReactionButton({
 
   const countText = optimistic.count > 0 ? formatCount(optimistic.count) : null;
   const label = on ? ui.remove : ui.add;
-  const countLabel =
-    optimistic.count === 1
-      ? `View 1 ${ui.one}`
-      : `View ${formatCount(optimistic.count)} ${ui.many}`;
+  const countLabel = `View ${formatCount(optimistic.count, ui.one, ui.many)}`;
   const iconClass = on ? `${ui.iconClass} ${ui.iconClass}--on` : ui.iconClass;
   const dialog = listOpen && (
     <ReactorsDialog

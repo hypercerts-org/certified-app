@@ -7,6 +7,7 @@ import { Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { skeletonSlots } from "@/components/cards";
 import { ChevronRight } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
+import { plural } from "@/lib/format";
 import type { ListCard } from "@/lib/hypercerts/views";
 import { LIST_KINDS } from "@/lib/lists";
 
@@ -37,7 +38,7 @@ export function ListGroups({ lists, base }: { lists: ListCard[]; base: string })
                       )}
                     </span>
                     <Text as="span" size="body-sm" tone="muted" className="list-row-count">
-                      {list.itemCount === 1 ? "1 item" : `${list.itemCount} items`}
+                      {`${list.itemCount} ${plural(list.itemCount, "item", "items")}`}
                     </Text>
                     <ChevronRight size={16} aria-hidden />
                   </IntentLink>

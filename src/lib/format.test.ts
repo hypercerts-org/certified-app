@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { isCoordinates, isPlusCode, profileFacts } from "./format";
+import { formatCount, isCoordinates, isPlusCode, plural, profileFacts } from "./format";
+
+describe("plural and formatCount", () => {
+  it("uses the singular only for exactly one", () => {
+    expect(plural(1, "item", "items")).toBe("item");
+    expect(plural(0, "item", "items")).toBe("items");
+    expect(plural(2, "item", "items")).toBe("items");
+  });
+
+  it("groups a count and names it when given the nouns", () => {
+    expect(formatCount(1234)).toBe("1,234");
+    expect(formatCount(1, "holder", "holders")).toBe("1 holder");
+    expect(formatCount(1234, "holder", "holders")).toBe("1,234 holders");
+  });
+});
 
 describe("profileFacts", () => {
   const base = {

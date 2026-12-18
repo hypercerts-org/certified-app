@@ -8,6 +8,7 @@ import { ListItemsSkeleton } from "@/components/list-items";
 import { ManageListItems } from "@/components/manage-list-items";
 import { PageTitle } from "@/components/page-title";
 import { workspaceDid } from "@/components/workspace-access";
+import { plural } from "@/lib/format";
 import { getList, getListItems } from "@/lib/hypercerts/queries";
 import { LIST_KINDS } from "@/lib/lists";
 import { workspaceHref } from "@/lib/routes";
@@ -50,7 +51,7 @@ async function Content({ params }: { params: Promise<{ actor: string; rkey: stri
             {/* An empty list's "No items yet" below says it; no "0 items" here. */}
             {kind.label} list
             {list.itemCount > 0 &&
-              ` · ${list.itemCount === 1 ? "1 item" : `${list.itemCount} items`}`}
+              ` · ${list.itemCount} ${plural(list.itemCount, "item", "items")}`}
           </Text>
         </div>
         <div className="manage-list-actions">
