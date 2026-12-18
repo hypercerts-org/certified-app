@@ -182,14 +182,14 @@ export async function getListCount(did: string): Promise<Count> {
   return totalOf(page.totalCount, page.collections);
 }
 
-/** Count of projects published by `did` (1 call, for workspace overview stats). */
-export async function getProjectCount(did: string): Promise<Count> {
+/** Count of projects published by `dids` together, up to 100 of them (1 call). */
+export async function getProjectCount(...dids: string[]): Promise<Count> {
   "use cache";
-  publicData(tags.projects(did));
+  for (const did of dids) publicData(tags.projects(did));
 
   const page = await api.call(
     org.hypercerts.collection.listCollections,
-    { authors: [did as Did], types: ["project"], includeTotal: true, limit: 1 },
+    { authors: dids as Did[], types: ["project"], includeTotal: true, limit: 1 },
     read(),
   );
   return totalOf(page.totalCount, page.collections);

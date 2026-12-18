@@ -97,6 +97,25 @@ export async function getEndorsements(did: string): Promise<Endorsements> {
   };
 }
 
+/** How many endorsements `dids` received together, up to 100 of them, not counting hidden ones (1 call). */
+export async function getReceivedEndorsementCount(...dids: string[]): Promise<number> {
+  "use cache";
+  for (const did of dids) publicData(tags.endorsements(did));
+
+  const { badgeAwards, totalCount } = await api.call(
+    app.certified.badge.listBadgeAwards,
+    {
+      subjects: dids,
+      badgeTypes: ["endorsement"],
+      responses: ["accepted", "unanswered"],
+      includeTotal: true,
+      limit: 1,
+    },
+    read(),
+  );
+  return totalCount ?? badgeAwards.length;
+}
+
 // upstream: api-badge-award-filters
 /**
  * Every plain endorsement ("Endorsement" badge of type "endorsement") that
@@ -209,11 +228,19 @@ export type FollowCounts = {
 };
 
 export async function getFollowCounts(did: string): Promise<FollowCounts> {
+  const [followers, following] = await Promise.all([
+    getFollowerCount(did),
+    getFollowingCounts(did),
+  ]);
+  return { followers, ...following };
+}
+
+/** How many accounts and projects `did` follows (getFollowCounts without its followers). */
+export async function getFollowingCounts(did: string): Promise<Omit<FollowCounts, "followers">> {
   "use cache";
   publicData(tags.follows(did));
 
-  const [followers, following, projects] = await Promise.all([
-    api.call(app.certified.graph.listActorFollowers, { actor: did as Did, limit: 1 }, read()),
+  const [following, projects] = await Promise.all([
     api.call(app.certified.graph.listActorFollowing, { actor: did as Did, limit: 1 }, read()),
     api.call(
       app.certified.graph.listEntityFollowing,
@@ -223,11 +250,23 @@ export async function getFollowCounts(did: string): Promise<FollowCounts> {
   ]);
   const followingProjects = projects.totalCount ?? 0;
   return {
-    followers: followers.totalCount,
     following: following.totalCount + followingProjects,
     followingAccounts: following.totalCount,
     followingProjects,
   };
+}
+
+/** How many follow `dids` together, up to 100 of them (1 call). */
+export async function getFollowerCount(...dids: string[]): Promise<number> {
+  "use cache";
+  for (const did of dids) publicData(tags.follows(did));
+
+  const { counts } = await api.call(
+    app.certified.graph.getFollowerCounts,
+    { subjects: dids as Did[] },
+    read(),
+  );
+  return counts.reduce((sum, { followerCount }) => sum + followerCount, 0);
 }
 
 /** A project an account follows, with the follow record that unfollowing deletes. */

@@ -42,6 +42,7 @@ export {
   hasAwardsTo,
   listBadgeHolders,
 } from "./badges";
+export { chunks } from "./client";
 export { getCommentCounts, listComments } from "./comments";
 export {
   type AccountType,
@@ -86,6 +87,8 @@ export {
   getEntityFollow,
   getFollow,
   getFollowCounts,
+  getFollowerCount,
+  getFollowingCounts,
   getIndexedActorReaction,
   getIndexedEndorsement,
   getIndexedEndorsements,
@@ -94,6 +97,7 @@ export {
   getProjectFollowerCount,
   getProjectFollowers,
   getReactions,
+  getReceivedEndorsementCount,
   listEndorsements,
   listFollows,
   listProjectsFollowed,

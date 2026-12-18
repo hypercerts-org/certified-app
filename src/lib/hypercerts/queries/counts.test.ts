@@ -1,7 +1,12 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { getBadgeCount, getIssuedBadgeCount, getIssuedBadges, getYourBadgeCount } from "./badges";
-import { getEndorsements, getFollowCounts } from "./social";
-import { getNetworkCounts } from "./work";
+import {
+  getEndorsements,
+  getFollowCounts,
+  getFollowerCount,
+  getReceivedEndorsementCount,
+} from "./social";
+import { getNetworkCounts, getProjectCount } from "./work";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("@/lib/identity", () => ({ getHandle: async () => null }));
@@ -47,7 +52,10 @@ it("counts only followed projects, even beyond the old 500-project limit", async
       expect(url.searchParams.get("limit")).toBe("1");
       return Response.json({ entities: [], totalCount: 501, cursor: "more" });
     }
-    return Response.json({ totalCount: url.pathname.endsWith(".listActorFollowing") ? 8 : 3 });
+    if (url.pathname.endsWith(".getFollowerCounts")) {
+      return Response.json({ counts: [{ subject: did, followerCount: 3 }] });
+    }
+    return Response.json({ totalCount: 8 });
   });
   expect(await getFollowCounts(did)).toMatchObject({ followers: 3, following: 509 });
 });
@@ -133,4 +141,31 @@ it("counts every endorsement given, as the Endorsements tab and the profile rail
     return Response.json({ badgeAwards: [], totalCount: given ? 250 : 0 });
   });
   expect((await getEndorsements(did)).given).toBe(250);
+});
+
+it("counts several accounts' projects, endorsements and followers in one call each", async () => {
+  const other = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb";
+  const requests: URL[] = [];
+  vi.stubGlobal("fetch", async (url: URL) => {
+    requests.push(url);
+    if (url.pathname.endsWith(".getFollowerCounts")) {
+      return Response.json({
+        counts: [
+          { subject: did, followerCount: 4 },
+          { subject: other, followerCount: 6 },
+        ],
+      });
+    }
+    expect(url.searchParams.get("includeTotal")).toBe("true");
+    expect(url.searchParams.get("limit")).toBe("1");
+    return Response.json({ collections: [], badgeAwards: [], totalCount: 7 });
+  });
+  expect(await getProjectCount(did, other)).toEqual({ value: 7, capped: false });
+  expect(await getReceivedEndorsementCount(did, other)).toBe(7);
+  expect(await getFollowerCount(did, other)).toBe(10);
+  expect(requests).toHaveLength(3);
+  expect(requests[0].searchParams.getAll("authors")).toEqual([did, other]);
+  expect(requests[1].searchParams.getAll("subjects")).toEqual([did, other]);
+  expect(requests[1].searchParams.getAll("responses")).toEqual(["accepted", "unanswered"]);
+  expect(requests[2].searchParams.getAll("subjects")).toEqual([did, other]);
 });

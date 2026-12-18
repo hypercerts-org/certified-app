@@ -43,12 +43,14 @@ import { WorkspaceTrail, WorkspaceTrailSkeleton } from "@/components/workspace-t
 import { SessionUnavailableError } from "@/lib/auth/dal";
 import {
   type Count,
+  chunks,
   getActor,
   getBadgeCount,
   getCombinedWorkspaceTrail,
-  getEndorsements,
-  getFollowCounts,
+  getFollowerCount,
+  getFollowingCounts,
   getProjectCount,
+  getReceivedEndorsementCount,
   getWorkspaceTrail,
   getYourBadgeCount,
   type WorkspaceTrailScope,
@@ -284,19 +286,29 @@ function sumRawStats(rows: readonly AccountRawStats[]): AccountRawStats {
   };
 }
 
+/** One account's figures, or up to 100 added up: the counts that take several accounts in one call. */
+async function loadStats(dids: string[]): Promise<AccountRawStats> {
+  const [projects, endorsementsReceived, followers, accounts] = await Promise.all([
+    getProjectCount(...dids),
+    getReceivedEndorsementCount(...dids),
+    getFollowerCount(...dids),
+    Promise.all(dids.map(loadAccountStats)),
+  ]);
+  return { ...sumRawStats(accounts), projects, endorsementsReceived, followers };
+}
+
+/** The figures that are counted one account at a time. */
 async function loadAccountStats(did: string): Promise<AccountRawStats> {
-  const [projects, endorsements, follows, badgesReceived, badgesCreated] = await Promise.all([
-    getProjectCount(did),
-    getEndorsements(did),
-    getFollowCounts(did),
+  const [follows, badgesReceived, badgesCreated] = await Promise.all([
+    getFollowingCounts(did),
     getBadgeCount(did, ["accepted"]),
     getYourBadgeCount(did),
   ]);
   return {
-    projects,
+    projects: ZERO_COUNT,
     badges: { ...badgesReceived, value: badgesReceived.value + badgesCreated },
-    endorsementsReceived: endorsements.receivedCount,
-    followers: follows.followers,
+    endorsementsReceived: 0,
+    followers: 0,
     following: follows.following,
   };
 }
@@ -333,7 +345,7 @@ function toOverviewFigures(did: string, raw: AccountRawStats): OverviewFigure[] 
 }
 
 async function StatsFigures({ did }: { did: string }) {
-  const raw = await loadAccountStats(did);
+  const raw = await loadStats([did]);
   return <DossierFigures figures={toOverviewFigures(did, raw)} />;
 }
 
@@ -380,8 +392,8 @@ async function loadFiguresByScope(
   groupDids: string[],
 ): Promise<Record<WorkspaceTrailScope, OverviewFigure[]>> {
   const [personalStats, groupStats] = await Promise.all([
-    loadAccountStats(did),
-    Promise.all(groupDids.map(loadAccountStats)),
+    loadStats([did]),
+    Promise.all(chunks(groupDids).map(loadStats)),
   ]);
 
   const combinedGroupsStats = sumRawStats(groupStats);
