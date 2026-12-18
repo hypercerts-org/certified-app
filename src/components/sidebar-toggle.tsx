@@ -75,7 +75,15 @@ export function SidebarToggleButton() {
         aria-label="Sidebar"
         aria-expanded={!collapsed}
         aria-controls="app-sidebar"
-        onClick={toggleSidebar}
+        onClick={(event) => {
+          toggleSidebar();
+          // A pointer click moves the notch out from under the cursor as the
+          // sidebar resizes, which would otherwise leave the tooltip pinned
+          // open via :focus-within. Keep focus for keyboard activation.
+          if (!event.currentTarget.matches(":focus-visible")) {
+            event.currentTarget.blur();
+          }
+        }}
       >
         <ChevronLeft size={12} strokeWidth={1.85} className="sidebar-icon-close" aria-hidden />
         <ChevronRight size={12} strokeWidth={1.85} className="sidebar-icon-open" aria-hidden />

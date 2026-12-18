@@ -3629,7 +3629,7 @@ button.sidebar-item:hover {
     z-index: 15;
   }
 
-  html[data-sidebar-collapsed="true"] .sidebar-toggle-rail:is(:hover, :has(:focus-visible)) {
+  html[data-sidebar-collapsed="true"] .sidebar-toggle-rail:is(:hover, :focus-within) {
     z-index: 25;
   }
 
