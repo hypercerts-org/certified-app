@@ -1,0 +1,206 @@
+// Right rail of a funding receipt page: verification/provenance, payment
+// details (rail, network, transaction, net amount), and permanent record IDs.
+
+import { Card, CopyableId, Heading, IdentityLink, Text } from "@hypercerts-org/ui-react";
+import { identityOf } from "@/components/actor";
+import { CheckCircle, ChevronRight, ExternalLink, Info } from "@/components/icons";
+import { IntentLink } from "@/components/intent-link";
+import { nameOf } from "@/lib/format";
+import type { ReceiptDetail } from "@/lib/hypercerts/queries";
+import type { FundingProvenance } from "@/lib/hypercerts/views";
+import { actorHref, receiptHref } from "@/lib/routes";
+
+type ProvenanceCopy = {
+  verified: boolean;
+  label: string;
+  detail: string;
+};
+
+function provenanceSummary(receipt: ReceiptDetail): ProvenanceCopy {
+  const recorderName = receipt.platformName ?? nameOf(receipt.recorder);
+  const map: Record<FundingProvenance, ProvenanceCopy> = {
+    platform: {
+      verified: true,
+      label: `Recorded by ${recorderName}`,
+      detail:
+        "Published by a partner funding platform that processes or tracks contributions. A receipt is a public record, not proof of payment.",
+    },
+    both: {
+      verified: true,
+      label: "Confirmed by both sides",
+      detail:
+        "Both the sender and recipient published matching receipts for this contribution. A receipt is a public record, not proof of payment.",
+    },
+    sender: {
+      verified: false,
+      label: "Recorded by sender",
+      detail:
+        "Published by the sender without a matching confirmation from the recipient or a partner platform.",
+    },
+    recipient: {
+      verified: false,
+      label: "Recorded by recipient only",
+      detail:
+        "Self-reported by the recipient without a matching confirmation from the sender or a partner platform.",
+    },
+    other: {
+      verified: false,
+      label: "Recorded by third party",
+      detail:
+        "Published by an account other than the sender, recipient, or a curated partner platform.",
+    },
+  };
+  return map[receipt.provenance];
+}
+
+export function ReceiptRail({ receipt }: { receipt: ReceiptDetail }) {
+  const recorderIdentity = identityOf(receipt.recorder);
+  const recorderName = receipt.platformName ?? recorderIdentity.name;
+  const provenance = provenanceSummary(receipt);
+  const whenIso = receipt.occurredAtIso ?? receipt.createdAtIso ?? undefined;
+  const hasPaymentDetails = Boolean(
+    receipt.date ||
+      receipt.stampFull ||
+      receipt.paymentRail ||
+      receipt.network ||
+      receipt.transaction ||
+      receipt.netAmount,
+  );
+  const showRecordedSeparately = Boolean(
+    receipt.recordedStamp && receipt.recordedStamp !== receipt.stampFull,
+  );
+
+  return (
+    <aside className="page-rail" aria-label="About this funding receipt">
+      <Card variant="panel" className="overview-box rail-card">
+        <Heading level={2} size="heading">
+          Verification
+        </Heading>
+        <div className="receipt-provenance" data-verified={provenance.verified || undefined}>
+          <span className="receipt-provenance-icon" aria-hidden="true">
+            {provenance.verified ? <CheckCircle size={16} /> : <Info size={16} />}
+          </span>
+          <span className="receipt-provenance-label">{provenance.label}</span>
+        </div>
+        <Text size="body-sm" tone="muted">
+          {provenance.detail}
+        </Text>
+        {receipt.counterpartyUri && (
+          <IntentLink
+            href={receiptHref(receipt.counterpartyUri)}
+            className="receipt-counterparty-link"
+          >
+            View matching counterparty receipt
+            <ChevronRight size={14} aria-hidden />
+          </IntentLink>
+        )}
+        <dl className="facts">
+          <div className="fact">
+            <dt>Recorded by</dt>
+            <dd>
+              <IdentityLink
+                {...recorderIdentity}
+                name={recorderName}
+                href={actorHref(receipt.recorder)}
+              />
+            </dd>
+          </div>
+        </dl>
+      </Card>
+
+      {hasPaymentDetails && (
+        <Card variant="panel" className="overview-box rail-card">
+          <Heading level={2} size="heading">
+            Payment details
+          </Heading>
+          <dl className="facts">
+            {receipt.netAmount && (
+              <div className="fact">
+                <dt>Net received</dt>
+                <dd className="receipt-tabular">{receipt.netAmount}</dd>
+              </div>
+            )}
+            {(receipt.stampFull ?? receipt.date) && (
+              <div className="fact">
+                <dt>Date</dt>
+                <dd className="receipt-tabular">
+                  <time dateTime={whenIso}>{receipt.stampFull ?? receipt.date}</time>
+                </dd>
+              </div>
+            )}
+            {receipt.paymentRail && (
+              <div className="fact">
+                <dt>Payment rail</dt>
+                <dd>{receipt.paymentRail}</dd>
+              </div>
+            )}
+            {receipt.network && (
+              <div className="fact">
+                <dt>Network</dt>
+                <dd>{receipt.network}</dd>
+              </div>
+            )}
+            {receipt.transaction && (
+              <div className="fact">
+                <dt>Transaction</dt>
+                <dd className="receipt-tx-cell">
+                  <CopyableId value={receipt.transaction.id} label="Transaction ID" wrap />
+                  {receipt.transaction.href && (
+                    <a
+                      href={receipt.transaction.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="receipt-external-link"
+                    >
+                      View on {receipt.network ?? "explorer"}
+                      <ExternalLink size={13} aria-hidden />
+                      <span className="visually-hidden"> (opens in a new tab)</span>
+                    </a>
+                  )}
+                </dd>
+              </div>
+            )}
+          </dl>
+        </Card>
+      )}
+
+      <Card variant="panel" className="overview-box rail-card">
+        <Heading level={2} size="heading">
+          Receipt record
+        </Heading>
+        <dl className="facts">
+          {showRecordedSeparately && receipt.recordedStamp && (
+            <div className="fact">
+              <dt>Recorded</dt>
+              <dd className="receipt-tabular">
+                <time dateTime={receipt.createdAtIso ?? undefined}>{receipt.recordedStamp}</time>
+              </dd>
+            </div>
+          )}
+          {receipt.forUri && !receipt.forHref && (
+            <div className="fact">
+              <dt>For</dt>
+              <dd>
+                <CopyableId value={receipt.forUri} label="Funded record ID" wrap />
+              </dd>
+            </div>
+          )}
+          <div className="fact">
+            <dt>Permanent ID</dt>
+            <dd>
+              <CopyableId value={receipt.uri} label="Permanent ID" wrap />
+            </dd>
+          </div>
+          {receipt.cid && (
+            <div className="fact">
+              <dt>Content ID</dt>
+              <dd>
+                <CopyableId value={receipt.cid} label="Content ID" wrap />
+              </dd>
+            </div>
+          )}
+        </dl>
+      </Card>
+    </aside>
+  );
+}

@@ -16,7 +16,7 @@ import { IntentLink } from "@/components/intent-link";
 import { LoadMoreFooter } from "@/components/load-more-footer";
 import type { ReceiptFilter, ReceiptRow } from "@/lib/hypercerts/queries";
 import type { ActorCard, Page, ReceiptParty } from "@/lib/hypercerts/views";
-import { actorHref } from "@/lib/routes";
+import { actorHref, receiptHref } from "@/lib/routes";
 import { useCursorPages } from "@/lib/use-cursor-pages";
 
 /** What a ledger leaves out: what every row would repeat (a project's page: to and for). */
@@ -95,71 +95,88 @@ export function Ledger({
             </tr>
           </thead>
           <tbody>
-            {items.map((row) => (
-              <tr key={row.uri}>
-                <td className="ledger-when" title={row.stampFull ?? undefined}>
-                  {row.stamp ?? "—"}
-                </td>
-                {show("from") && (
-                  <td>
-                    <span className="ledger-party">
-                      <Party party={row.from} actor={row.fromActor} />
-                      {forUnder === "from" && <For row={row} />}
+            {items.map((row) => {
+              const href = receiptHref(row.uri);
+              return (
+                <tr key={row.uri}>
+                  <td className="ledger-when" title={row.stampFull ?? undefined}>
+                    <IntentLink
+                      href={href}
+                      className="ledger-when-link"
+                      aria-label={
+                        row.stamp
+                          ? `View receipt from ${row.stampFull ?? row.stamp}`
+                          : "View funding receipt"
+                      }
+                    >
+                      {row.stamp ?? "—"}
+                    </IntentLink>
+                  </td>
+                  {show("from") && (
+                    <td>
+                      <span className="ledger-party">
+                        <Party party={row.from} actor={row.fromActor} />
+                        {forUnder === "from" && <For row={row} />}
+                      </span>
+                    </td>
+                  )}
+                  {show("to") && (
+                    <td>
+                      <span className="ledger-party">
+                        <Party party={row.to} actor={row.toActor} />
+                        {forUnder === "to" && <For row={row} />}
+                      </span>
+                    </td>
+                  )}
+                  <td className="ledger-amount">
+                    <IntentLink href={href} className="ledger-value ledger-receipt-link">
+                      {row.amount ?? "Receipt"}
+                    </IntentLink>
+                    <span className="ledger-detail">
+                      {row.type}
+                      {show("by") &&
+                        (row.provenance === "recipient" ? (
+                          <span>
+                            {row.type ? "recorded by recipient" : "Recorded by recipient"}
+                          </span>
+                        ) : row.provenance === "both" ? (
+                          <span>
+                            {row.type ? "confirmed by both sides" : "Confirmed by both sides"}
+                          </span>
+                        ) : (
+                          <span>
+                            {row.type ? "recorded by " : "Recorded by "}
+                            <IdentityLink
+                              {...identityOf(row.recorder)}
+                              name={row.platformName ?? identityOf(row.recorder).name}
+                              href={actorHref(row.recorder)}
+                              avatar={false}
+                            />
+                          </span>
+                        ))}
+                      {row.transaction &&
+                        (row.transaction.href ? (
+                          <a
+                            href={row.transaction.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="ledger-tx"
+                            title={`${row.network ?? "Transaction"} ${row.transaction.id}`}
+                          >
+                            {row.network ?? "Tx"}
+                            <ExternalLink size={12} aria-hidden />
+                            <span className="visually-hidden"> (opens in a new tab)</span>
+                          </a>
+                        ) : (
+                          <span className="ledger-mono" title={row.transaction.id}>
+                            {row.network ?? row.transaction.short}
+                          </span>
+                        ))}
                     </span>
                   </td>
-                )}
-                {show("to") && (
-                  <td>
-                    <span className="ledger-party">
-                      <Party party={row.to} actor={row.toActor} />
-                      {forUnder === "to" && <For row={row} />}
-                    </span>
-                  </td>
-                )}
-                <td className="ledger-amount">
-                  <span className="ledger-value">{row.amount ?? "—"}</span>
-                  <span className="ledger-detail">
-                    {row.type}
-                    {show("by") &&
-                      (row.provenance === "recipient" ? (
-                        <span>{row.type ? "recorded by recipient" : "Recorded by recipient"}</span>
-                      ) : row.provenance === "both" ? (
-                        <span>
-                          {row.type ? "confirmed by both sides" : "Confirmed by both sides"}
-                        </span>
-                      ) : (
-                        <span>
-                          {row.type ? "recorded by " : "Recorded by "}
-                          <IdentityLink
-                            {...identityOf(row.recorder)}
-                            name={row.platformName ?? identityOf(row.recorder).name}
-                            href={actorHref(row.recorder)}
-                            avatar={false}
-                          />
-                        </span>
-                      ))}
-                    {row.transaction &&
-                      (row.transaction.href ? (
-                        <a
-                          href={row.transaction.href}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="ledger-tx"
-                          title={`${row.network ?? "Transaction"} ${row.transaction.id}`}
-                        >
-                          {row.network ?? "Tx"}
-                          <ExternalLink size={12} aria-hidden />
-                          <span className="visually-hidden"> (opens in a new tab)</span>
-                        </a>
-                      ) : (
-                        <span className="ledger-mono" title={row.transaction.id}>
-                          {row.network ?? row.transaction.short}
-                        </span>
-                      ))}
-                  </span>
-                </td>
-              </tr>
-            ))}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </section>

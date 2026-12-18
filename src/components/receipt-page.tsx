@@ -1,0 +1,306 @@
+// A funding receipt's own page, under the account that recorded it
+// (/{recorder}/receipt/{rkey}): amount, kind, date and recorder across the
+// top, then two columns. On the left: who sent it, who received it, what
+// project or activity it supported, and any notes. On the right: provenance,
+// payment details, and permanent record identifiers (ReceiptRail).
+
+import {
+  Card,
+  CopyableId,
+  Heading,
+  IdentityLink,
+  IdentityRow,
+  Skeleton,
+  Text,
+} from "@hypercerts-org/ui-react";
+import { notFound } from "next/navigation";
+import { identityOf } from "@/components/actor";
+import { BackLink } from "@/components/back-link";
+import {
+  Activity,
+  ArrowRight,
+  ChevronRight,
+  ExternalLink,
+  Funding,
+  Projects,
+} from "@/components/icons";
+import { IntentLink } from "@/components/intent-link";
+import { PageTitle } from "@/components/page-title";
+import { ShareButton } from "@/components/profile-actions";
+import { ProfileRailSkeleton } from "@/components/profile-rail";
+import { ReceiptRail } from "@/components/receipt-rail";
+import { nameOf } from "@/lib/format";
+import type { ReceiptDetail } from "@/lib/hypercerts/queries";
+import { type ActorCard, type ReceiptParty, toWalletTarget } from "@/lib/hypercerts/views";
+import { findReceipt } from "@/lib/record-params";
+import { actorHref, actorSegment } from "@/lib/routes";
+import { trimMetaDescription } from "@/lib/seo";
+
+export type ReceiptParams = Promise<{ actor: string; rkey: string }>;
+
+/** The receipt at these params, or a 404. Shared by metadata and the page. */
+export async function receiptFrom(params: ReceiptParams) {
+  return (await findReceipt(await params)) ?? notFound();
+}
+
+/** Canonical path for a receipt, using the recorder's handle when known. */
+export function receiptCanonicalPath(receipt: ReceiptDetail): string {
+  const slug = receipt.recorder.handle ?? receipt.recorder.did;
+  return `/${actorSegment(slug)}/receipt/${receipt.rkey}`;
+}
+
+/** Human-readable page title for metadata and sharing. */
+export function receiptPageTitle(receipt: ReceiptDetail): string {
+  const kind = receipt.type ? receipt.type.toLowerCase() : "contribution";
+  const recipient = receipt.toActor
+    ? nameOf(receipt.toActor)
+    : receipt.to.kind === "text"
+      ? receipt.to.value
+      : null;
+  if (receipt.amount && recipient) return `${receipt.amount} ${kind} to ${recipient}`;
+  if (receipt.amount) return `Funding receipt — ${receipt.amount}`;
+  if (recipient) return `Funding receipt to ${recipient}`;
+  return "Funding receipt";
+}
+
+/** Meta description: notes when present, else a plain-language summary. */
+export function receiptPageDescription(receipt: ReceiptDetail): string {
+  const recorder = receipt.platformName ?? nameOf(receipt.recorder);
+  const parts: string[] = [
+    receipt.amount
+      ? `${receipt.amount} ${receipt.type?.toLowerCase() ?? "funding contribution"}`
+      : "Funding receipt",
+  ];
+  if (receipt.fromActor) parts.push(`from ${nameOf(receipt.fromActor)}`);
+  else if (receipt.from.kind === "anonymous") parts.push("from an anonymous supporter");
+  if (receipt.toActor) parts.push(`to ${nameOf(receipt.toActor)}`);
+  if (receipt.forTitle) parts.push(`for ${receipt.forTitle}`);
+  if (receipt.date) parts.push(`on ${receipt.date}`);
+  return trimMetaDescription(
+    receipt.notes,
+    `${parts.join(" ")}, recorded by ${recorder} on Certified.`,
+  );
+}
+
+function ReceiptPartyCell({
+  party,
+  actor,
+  network,
+  label,
+}: {
+  party: ReceiptParty;
+  actor: ActorCard | null;
+  network: string | null;
+  label: string;
+}) {
+  if (actor) {
+    return <IdentityRow {...identityOf(actor)} href={actorHref(actor)} />;
+  }
+  if (party.kind === "anonymous") {
+    return (
+      <Text as="span" tone="muted" className="receipt-anonymous">
+        Anonymous
+      </Text>
+    );
+  }
+  if (party.kind === "text") {
+    const isWallet = /^0x[0-9a-fA-F]{40}$/.test(party.value);
+    if (isWallet) {
+      const target = toWalletTarget(party.value, network);
+      return (
+        <div className="receipt-wallet">
+          <CopyableId value={party.value} label={`${label} wallet address`} wrap />
+          {target.kind === "wallet" && target.href && (
+            <a
+              href={target.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="receipt-external-link"
+            >
+              View address
+              <ExternalLink size={13} aria-hidden />
+              <span className="visually-hidden"> (opens in a new tab)</span>
+            </a>
+          )}
+        </div>
+      );
+    }
+    return (
+      <Text as="span" className="receipt-party-text" dir="auto">
+        {party.value}
+      </Text>
+    );
+  }
+  return <CopyableId value={party.did} label={`${label} DID`} wrap />;
+}
+
+/** The full funding receipt page: header across the top, transfer + notes on the left, rail on the right. */
+export async function ReceiptPage({ params }: { params: ReceiptParams }) {
+  const { receipt } = await receiptFrom(params);
+  const canonicalPath = receiptCanonicalPath(receipt);
+  const title = receiptPageTitle(receipt);
+  const recorderIdentity = identityOf(receipt.recorder);
+  const recorderName = receipt.platformName ?? recorderIdentity.name;
+  const fallbackActor = receipt.toActor ?? receipt.fromActor ?? receipt.recorder;
+  const fallbackHref = `${actorHref(fallbackActor)}/funding`;
+  const showVia = Boolean(receipt.viaActor || receipt.viaText);
+  const whenIso = receipt.occurredAtIso ?? receipt.createdAtIso ?? undefined;
+
+  return (
+    <>
+      <BackLink fallbackHref={fallbackHref} />
+      <header className="receipt-head">
+        <div className="activity-head-top">
+          <div className="stack">
+            <div className="receipt-eyebrow-row" data-tone="terracotta">
+              <span className="provenance-tag receipt-kind-tag">
+                <Funding size={13} aria-hidden />
+                {receipt.type ?? "Funding receipt"}
+              </span>
+              {receipt.date && (
+                <time
+                  dateTime={whenIso}
+                  title={receipt.stampFull ?? undefined}
+                  className="receipt-date"
+                >
+                  {receipt.date}
+                </time>
+              )}
+            </div>
+            <PageTitle className="receipt-tabular">{receipt.amount ?? "Funding receipt"}</PageTitle>
+            <div className="project-meta">
+              <Text as="span" size="body-sm" tone="muted" className="byline">
+                Recorded by{" "}
+                <IdentityLink
+                  {...recorderIdentity}
+                  name={recorderName}
+                  href={actorHref(receipt.recorder)}
+                />
+              </Text>
+              {receipt.provenance === "both" && (
+                <Text as="span" size="body-sm" tone="muted">
+                  Confirmed by both sides
+                </Text>
+              )}
+            </div>
+          </div>
+          <div className="record-head-actions">
+            <ShareButton path={canonicalPath} title={title} what="Receipt link" />
+          </div>
+        </div>
+      </header>
+
+      <div className="page-columns">
+        <div className="page-main">
+          <Card variant="panel" className="overview-box receipt-transfer-card">
+            <div className="receipt-transfer">
+              <div className="receipt-party-block">
+                <span className="receipt-party-label">From</span>
+                <ReceiptPartyCell
+                  party={receipt.from}
+                  actor={receipt.fromActor}
+                  network={receipt.rawNetwork}
+                  label="Sender"
+                />
+              </div>
+              <div className="receipt-transfer-arrow" aria-hidden="true">
+                <ArrowRight size={16} />
+              </div>
+              <div className="receipt-party-block">
+                <span className="receipt-party-label">To</span>
+                <ReceiptPartyCell
+                  party={receipt.to}
+                  actor={receipt.toActor}
+                  network={receipt.rawNetwork}
+                  label="Recipient"
+                />
+              </div>
+            </div>
+
+            {receipt.forHref && receipt.forTitle && (
+              <div className="receipt-sub-section">
+                <span className="receipt-party-label">For</span>
+                <IntentLink href={receipt.forHref} className="receipt-for-link">
+                  <span className="receipt-for-icon" aria-hidden="true">
+                    {receipt.forHref.includes("/project/") ? (
+                      <Projects size={16} />
+                    ) : (
+                      <Activity size={16} />
+                    )}
+                  </span>
+                  <span className="receipt-for-title" dir="auto">
+                    {receipt.forTitle}
+                  </span>
+                  <ChevronRight size={15} className="receipt-for-chevron" aria-hidden />
+                </IntentLink>
+              </div>
+            )}
+
+            {showVia && (
+              <div className="receipt-sub-section">
+                <span className="receipt-party-label">Facilitated via</span>
+                {receipt.viaActor ? (
+                  <IdentityLink
+                    {...identityOf(receipt.viaActor)}
+                    href={actorHref(receipt.viaActor)}
+                  />
+                ) : (
+                  <Text as="span" size="body-sm" dir="auto">
+                    {receipt.viaText}
+                  </Text>
+                )}
+              </div>
+            )}
+          </Card>
+
+          {receipt.notes && (
+            <Card variant="panel" className="overview-box rail-card">
+              <Heading level={2} size="heading">
+                Notes
+              </Heading>
+              <Text relaxed className="measure prewrap" dir="auto">
+                {receipt.notes}
+              </Text>
+            </Card>
+          )}
+        </div>
+
+        <ReceiptRail receipt={receipt} />
+      </div>
+    </>
+  );
+}
+
+/** Loading skeleton matching the funding receipt page's exact layout. */
+export function ReceiptPageSkeleton() {
+  return (
+    <>
+      <div className="receipt-head" aria-hidden>
+        <div className="stack">
+          <Skeleton variant="line" className="skeleton-meta" />
+          <Skeleton variant="line" className="skeleton-name" />
+          <Skeleton variant="line" className="skeleton-meta" />
+        </div>
+      </div>
+      <div className="page-columns" aria-hidden>
+        <div className="page-main">
+          <Card variant="panel" className="overview-box receipt-transfer-card">
+            <div className="receipt-transfer">
+              <div className="receipt-party-block">
+                <Skeleton variant="line" className="skeleton-meta" />
+                <Skeleton variant="line" className="skeleton-lead" />
+              </div>
+              <div className="receipt-party-block">
+                <Skeleton variant="line" className="skeleton-meta" />
+                <Skeleton variant="line" className="skeleton-lead" />
+              </div>
+            </div>
+          </Card>
+        </div>
+        <aside className="page-rail">
+          <ProfileRailSkeleton />
+        </aside>
+      </div>
+    </>
+  );
+}

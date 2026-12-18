@@ -7,6 +7,7 @@ import {
   getBadge,
   getList,
   getProjectRecord,
+  getReceipt,
 } from "@/lib/hypercerts/queries";
 import type { ActorCard } from "@/lib/hypercerts/views";
 import { softFail } from "@/lib/soft-fail";
@@ -49,6 +50,14 @@ export async function findBadge(segments: RecordSegments) {
   const badge = await getBadge(`at://${at.did}/app.certified.badge.definition/${segments.rkey}`);
   // The tabs link within the address the page was opened at (handle or DID).
   return badge ? { badge, base: `/${at.id}/badge/${segments.rkey}` } : null;
+}
+
+export async function findReceipt(segments: RecordSegments) {
+  const at = await owner(segments);
+  if (!at) return null;
+  const uri = `at://${at.did}/org.hypercerts.funding.receipt/${segments.rkey}`;
+  const receipt = await getReceipt(uri);
+  return receipt ? { receipt, uri, base: `/${at.id}/receipt/${segments.rkey}` } : null;
 }
 
 /**

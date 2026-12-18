@@ -97,6 +97,20 @@ describe("parseAtUriPath", () => {
       authority: SAMPLE_DID,
       authorityKind: "did",
     });
+    expect(parseAtUriPath(`/at://${SAMPLE_DID}/org.hypercerts.funding.receipt`)).toEqual({
+      kind: "funding",
+      authority: SAMPLE_DID,
+      authorityKind: "did",
+    });
+    expect(
+      parseAtUriPath(`/at://${SAMPLE_DID}/org.hypercerts.funding.receipt/3mm6gvnxpsn2o`),
+    ).toEqual({
+      kind: "receipt",
+      authority: SAMPLE_DID,
+      authorityKind: "did",
+      collection: "org.hypercerts.funding.receipt",
+      rkey: "3mm6gvnxpsn2o",
+    });
 
     expect(parseAtUriPath("/at://did:web:localhosting.com")).toEqual({
       kind: "profile",
@@ -118,7 +132,7 @@ describe("parseAtUriPath", () => {
     ).toBeNull();
     expect(parseAtUriPath(`/at://${SAMPLE_DID}/app.certified.actor.profile/..`)).toBeNull();
     expect(
-      parseAtUriPath(`/at://${SAMPLE_DID}/org.hypercerts.funding.receipt/3mm6gvnxpsn2o`),
+      parseAtUriPath(`/at://${SAMPLE_DID}/org.hypercerts.context.evaluation/3mm6gvnxpsn2o`),
     ).toBeNull();
     expect(
       parseAtUriPath(`/at://${SAMPLE_DID}/org.hypercerts.claim.activity/3mm6gvnxpsn2o/extra`),
@@ -164,6 +178,26 @@ describe("atUriDestination", () => {
         "forest.certified.one",
       ),
     ).toBe("/forest.certified.one/following");
+
+    expect(
+      atUriDestination(
+        { kind: "funding", authority: SAMPLE_DID, authorityKind: "did" },
+        "forest.certified.one",
+      ),
+    ).toBe("/forest.certified.one/funding");
+
+    expect(
+      atUriDestination(
+        {
+          kind: "receipt",
+          authority: SAMPLE_DID,
+          authorityKind: "did",
+          collection: "org.hypercerts.funding.receipt",
+          rkey: "3mm6gvnxpsn2o",
+        },
+        "forest.certified.one",
+      ),
+    ).toBe("/forest.certified.one/receipt/3mm6gvnxpsn2o");
 
     expect(
       atUriDestination(
