@@ -397,7 +397,12 @@ async function loadFiguresByScope(
   ]);
 
   const combinedGroupsStats = sumRawStats(groupStats);
-  const combinedAllStats = sumRawStats([personalStats, ...groupStats]);
+  // "All" adds up projects only, whose page shows the same scope. The other
+  // figures open your own pages, so they show your own account's numbers.
+  const allStats = {
+    ...personalStats,
+    projects: sumRawStats([personalStats, ...groupStats]).projects,
+  };
 
   // With several organizations, Projects opens your own Projects page in the
   // same scope ("My organizations"), which lists their projects. The other
@@ -417,7 +422,7 @@ async function loadFiguresByScope(
   );
 
   return {
-    all: toOverviewFigures(did, combinedAllStats),
+    all: toOverviewFigures(did, allStats),
     groups: groupFigures,
     personal: personalFigures,
   };
