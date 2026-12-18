@@ -1,10 +1,6 @@
 {
-  "unauthenticated": [
-    "src/lib/auth/actions.ts#signOut"
-  ],
-  "unparsedInput": [
-    "src/lib/auth/actions.ts#signOut"
-  ],
+  "unauthenticated": [],
+  "unparsedInput": [],
   "updatesWithWriteTo": {
     "src/lib/hypercerts/list-actions.ts": 1,
     "src/lib/hypercerts/profile-actions.ts": 1,

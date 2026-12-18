@@ -3,6 +3,7 @@
 import { updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { forgetMemberships } from "@/lib/cgs";
+import { parseInput, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { logError } from "@/lib/log";
 import { returnPath } from "@/lib/validate";
@@ -26,6 +27,6 @@ export async function signOut(form?: FormData): Promise<void> {
   // Flush the browser's private `"use cache: private"` session cache so the
   // redirect never observes the previous signed-in state.
   updateTag(tags.session());
-  const next = form?.get("next");
-  redirect(typeof next === "string" && next ? returnPath(next) : "/welcome");
+  const next = parseInput(text, form?.get("next"));
+  redirect(next ? returnPath(next) : "/welcome");
 }

@@ -31,9 +31,12 @@ import {
 /**
  * Calls that authenticate. `runWithScope` (src/lib/settings/scope.ts) gets the
  * session, and for a group checks the caller may manage it, before its work.
+ * `endAppSession` (src/lib/auth/session.ts) reads this browser's session, as
+ * `getOAuthSession` does, and ends only that one: signing out needs no other check.
  */
 const AUTHENTICATES = [
   "authorizeWrite",
+  "endAppSession",
   "getOAuthSession",
   "getOAuthSessionWithId",
   "getUser",
