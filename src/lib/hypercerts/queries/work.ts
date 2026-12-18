@@ -454,7 +454,7 @@ async function cachedActivitiesByUris(sortedUris: string[]): Promise<ActivityCar
 
 async function fetchProjectsForItemUris(uris: string[]): Promise<ProjectCard[]> {
   if (uris.length === 0) return [];
-  const batches = chunks(uris, 50);
+  const batches = chunks(uris);
   const pages = await Promise.all(
     batches.map((batch) =>
       api.call(

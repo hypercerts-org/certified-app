@@ -455,7 +455,6 @@ export async function listFollows(
   return { items: await withHandlesIn(rows, "actor"), cursor: nextCursor ?? null };
 }
 
-const REACTION_BATCH = 50;
 const REACTORS_PAGE = 30;
 
 type ReactionCounts = Record<ReactionKind, number>;
@@ -471,7 +470,7 @@ async function cachedReactionCounts(unique: string[]): Promise<Record<string, Re
 
   const counts: Record<string, ReactionCounts> = {};
   await Promise.all(
-    chunks(unique, REACTION_BATCH).map(async (batch) => {
+    chunks(unique).map(async (batch) => {
       const res = await api.call(
         app.certified.feed.getReactionCounts,
         { subjects: batch as AtUri[] },
@@ -496,7 +495,7 @@ async function cachedActorReactions(
 
   const reactions: Record<string, ActorReactions> = {};
   await Promise.all(
-    chunks(unique, REACTION_BATCH).map(async (batch) => {
+    chunks(unique).map(async (batch) => {
       const res = await api.call(
         app.certified.feed.getActorReactions,
         { actor: actor as Did, subjects: batch as AtUri[] },
