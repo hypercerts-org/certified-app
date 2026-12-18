@@ -10,12 +10,12 @@ import { isRkey, safeDecode } from "@/lib/validate";
 
 export type ParsedAtUri =
   | {
-      kind: "profile" | "projects" | "badges-issued" | "following";
+      kind: "profile" | "projects" | "badges-issued" | "following" | "funding";
       authority: string;
       authorityKind: "did" | "handle";
     }
   | {
-      kind: "activity" | "collection" | "badge";
+      kind: "activity" | "collection" | "badge" | "receipt";
       authority: string;
       authorityKind: "did" | "handle";
       collection: string;
@@ -28,13 +28,17 @@ const PROFILE_COLLECTIONS = new Set([
   "app.bsky.actor.profile",
 ]);
 
-const COLLECTION_TABS = new Map<string, "profile" | "projects" | "badges-issued" | "following">([
+const COLLECTION_TABS = new Map<
+  string,
+  "profile" | "projects" | "badges-issued" | "following" | "funding"
+>([
   // The activity feed lives on the profile overview.
   ["org.hypercerts.claim.activity", "profile"],
   ["org.hypercerts.collection", "projects"],
   ["app.certified.badge.definition", "badges-issued"],
   ["app.certified.graph.follow", "following"],
   ["app.certified.graph.entityFollow", "following"],
+  ["org.hypercerts.funding.receipt", "funding"],
 ]);
 
 function isPublicAtprotoDid(value: string): boolean {
@@ -99,6 +103,9 @@ export function parseAtUriPath(pathname: string): ParsedAtUri | null {
   if (collection === "app.certified.badge.definition") {
     return { kind: "badge", authority, authorityKind, collection, rkey };
   }
+  if (collection === "org.hypercerts.funding.receipt") {
+    return { kind: "receipt", authority, authorityKind, collection, rkey };
+  }
 
   return null;
 }
@@ -119,11 +126,15 @@ export function atUriDestination(
       return `/${actor}/badges/issued`;
     case "following":
       return `/${actor}/following`;
+    case "funding":
+      return `/${actor}/funding`;
     case "activity":
       return `/${actor}/activity/${encodeURIComponent(parsed.rkey)}`;
     case "collection":
       return `/${actor}/${collectionKind === "list" ? "lists" : "project"}/${encodeURIComponent(parsed.rkey)}`;
     case "badge":
       return `/${actor}/badge/${encodeURIComponent(parsed.rkey)}`;
+    case "receipt":
+      return `/${actor}/receipt/${encodeURIComponent(parsed.rkey)}`;
   }
 }

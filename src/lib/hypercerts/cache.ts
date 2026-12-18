@@ -27,6 +27,8 @@ export const tags = {
   list: (uri: string) => `list:${uri}`,
   /** Receipts to, from or for this account or record. */
   funding: (subject: string) => `funding:${subject}`,
+  /** A single funding receipt record. */
+  receipt: (uri: string) => `receipt:${uri}`,
   follows: (did: string) => `follows:${did}`,
   /** The location records an account published (the location picker's "My locations"). */
   locations: (did: string) => `locations:${did}`,

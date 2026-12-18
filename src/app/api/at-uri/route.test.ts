@@ -144,6 +144,14 @@ describe("GET /api/at-uri", () => {
     const profileRes = await GET(req(`/at://${SAMPLE_DID}`));
     expect(profileRes.status).toBe(307);
     expect(profileRes.headers.get("location")).toBe("/forest.certified.one");
+
+    const receiptRes = await GET(req(`/at://${SAMPLE_DID}/org.hypercerts.funding.receipt/3abc`));
+    expect(receiptRes.status).toBe(307);
+    expect(receiptRes.headers.get("location")).toBe("/forest.certified.one/receipt/3abc");
+
+    const fundingTabRes = await GET(req(`/at://${SAMPLE_DID}/org.hypercerts.funding.receipt`));
+    expect(fundingTabRes.status).toBe(307);
+    expect(fundingTabRes.headers.get("location")).toBe("/forest.certified.one/funding");
   });
 
   it("reads the original pathname when invoked via a proxy rewrite and ignores ?path= spoofing", async () => {
@@ -157,7 +165,7 @@ describe("GET /api/at-uri", () => {
   });
 
   it("returns 404 with private no-store headers for invalid or unsupported AT-URIs", async () => {
-    const res = await GET(req(`/at://${SAMPLE_DID}/org.hypercerts.funding.receipt/3abc`));
+    const res = await GET(req(`/at://${SAMPLE_DID}/org.hypercerts.context.measurement/3abc`));
     expect(res.status).toBe(404);
     expect(res.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
   });

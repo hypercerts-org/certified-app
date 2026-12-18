@@ -62,6 +62,7 @@ export {
   type ReceiptFilter,
   type ReceiptRow,
 } from "./funding";
+export { getReceipt, type ReceiptDetail } from "./receipt";
 export {
   type EndorsementListMembership,
   getIndexedEndorsementsOf,

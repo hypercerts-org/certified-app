@@ -22,7 +22,7 @@ import { PostReactions, ReactionScope } from "@/components/reaction-button";
 import { activityMeta, projectMeta } from "@/components/records";
 import { formatCount, plural } from "@/lib/format";
 import type { ActorCard, FeedLink, FeedRow, FeedTarget, Page } from "@/lib/hypercerts/views";
-import { activityHref, actorHref, badgeHref, projectHref } from "@/lib/routes";
+import { activityHref, actorHref, badgeHref, projectHref, receiptHref } from "@/lib/routes";
 import { useCursorPages } from "@/lib/use-cursor-pages";
 
 export function Name({ actor }: { actor: ActorCard }) {
@@ -402,6 +402,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
           </>
         ) : null;
       const singleReceiptUri = row.count === 1 && row.key.startsWith("at://") ? row.key : null;
+      const receiptPath = singleReceiptUri ? receiptHref(singleReceiptUri) : tab;
       return {
         who: owner,
         line: (
@@ -416,7 +417,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
               <TargetFaces targets={row.targets} total={row.targetCount} />
             )}
             {main && (
-              <IntentLink href={tab} className="post-amount">
+              <IntentLink href={receiptPath} className="post-amount">
                 {main.amount}
                 {others.map((total) => (
                   <span key={total.currency} className="post-muted">
@@ -437,9 +438,9 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
             <PostCommentButton subject={singleReceiptUri} />
             <PostReactions subject={singleReceiptUri} />
             <PostShareButton
-              path={tab}
+              path={receiptPath}
               title={main ? `${main.amount} funding` : "Funding receipt"}
-              what="Funding link"
+              what="Receipt link"
             />
           </>
         ) : undefined,

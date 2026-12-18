@@ -46,6 +46,11 @@ export function isEmail(value: string): boolean {
   return value.length > 0 && value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
+/** Whether `value` is a 20-byte hex EVM address (`0x` + 40 hex chars). */
+export function isEvmAddress(value: string): boolean {
+  return /^0x[0-9a-fA-F]{40}$/.test(value);
+}
+
 export function cursorParam(value: string | null): string | undefined {
   return value && value.length <= 8192 ? value : undefined;
 }

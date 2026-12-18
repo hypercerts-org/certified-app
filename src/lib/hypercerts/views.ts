@@ -15,6 +15,7 @@ import { timeOf } from "@/lib/hypercerts/queries/merged-feed";
 import { logError } from "@/lib/log";
 import { type RichText, richTextOf } from "@/lib/rich-text";
 import { safeUrl } from "@/lib/safe-url";
+import { isEvmAddress } from "@/lib/validate";
 
 export { safeUrl };
 
@@ -1281,7 +1282,7 @@ const EXPLORERS = new Map<string, { name: string; tx: string }>([
  */
 export function toWalletTarget(address: string, network: string | null): FeedTarget {
   const explorer = network ? EXPLORERS.get(network.toLowerCase()) : undefined;
-  const evm = /^0x[0-9a-fA-F]{40}$/.test(address);
+  const evm = isEvmAddress(address);
   return {
     kind: "wallet",
     address,
@@ -1330,6 +1331,49 @@ export function toReceipt(view: ReceiptView): Receipt {
         }
       : null,
     notes: asString(record.notes)?.trim() || null,
+  };
+}
+
+const PAYMENT_RAIL_LABELS = new Map(
+  "onchain:Onchain|bank_transfer:Bank transfer|card:Card|direct_debit:Direct debit|mobile_money:Mobile money|payment_processor:Payment processor|cash:Cash|check:Check"
+    .split("|")
+    .map((entry) => entry.split(":") as [string, string]),
+);
+
+function formatPaymentRail(value: string | undefined): string | null {
+  const clean = typeof value === "string" ? value.trim() : "";
+  if (!clean) return null;
+  const words = PAYMENT_RAIL_LABELS.get(clean.toLowerCase()) ?? clean.replace(/[_-]+/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+const validIsoDate = (value: string | undefined): string | null =>
+  typeof value === "string" && value && !Number.isNaN(new Date(value).getTime()) ? value : null;
+
+const extractViaText = (via: ReceiptView["record"]["via"]): string | null =>
+  via && typeof via === "object" && "value" in via && typeof via.value === "string"
+    ? via.value.trim() || null
+    : null;
+
+export function toReceiptDetail(view: ReceiptView) {
+  const base = toReceipt(view);
+  const r = view.record;
+  const rawAmount = typeof r.amount === "string" ? r.amount.trim() : "";
+  const rawNet = typeof r.netAmount === "string" ? r.netAmount.trim() : "";
+  const netCurr = (typeof r.netCurrency === "string" ? r.netCurrency.trim() : "") || base.currency;
+  const net = rawAmount && rawNet ? formatMoney(rawNet, netCurr) : null;
+  const createdAtIso = validIsoDate(r.createdAt);
+  return {
+    ...base,
+    cid: view.cid,
+    rkey: rkeyOf(view.uri),
+    paymentRail: formatPaymentRail(r.paymentRail),
+    netAmount: net && net !== base.amount ? net : null,
+    rawNetwork: typeof r.paymentNetwork === "string" ? r.paymentNetwork.trim() || null : null,
+    occurredAtIso: validIsoDate(r.occurredAt),
+    createdAtIso,
+    recordedStamp: formatStampFull(createdAtIso),
+    viaText: extractViaText(r.via),
   };
 }
 

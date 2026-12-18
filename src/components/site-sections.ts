@@ -116,6 +116,7 @@ export function phoneHeaderTitle(pathname: string): string | null {
   if (second === "project" && third) return "Project";
   if (second === "activity" && third) return "Activity";
   if (second === "badge" && third) return "Badge";
+  if (second === "receipt" && third) return "Receipt";
   if (second === "lists" && third) return "List";
   return "Public Profile";
 }

@@ -66,6 +66,15 @@ export function badgeHref(badge: { ownerDid: string; rkey: string }) {
   return `/${badge.ownerDid}/badge/${badge.rkey}`;
 }
 
+/** A funding receipt's page, under the account that recorded it: /{recorder}/receipt/{rkey}. */
+export function receiptHref(receipt: string | { recorderDid: string; rkey: string }) {
+  if (typeof receipt === "string") {
+    const [, , did, , rkey] = receipt.split("/");
+    return `/${did}/receipt/${rkey}`;
+  }
+  return `/${receipt.recorderDid}/receipt/${receipt.rkey}`;
+}
+
 /** Dedicated page to post a new update for `subjectUri` in `repo`'s workspace. */
 export function newUpdateHref(repo: string, subjectUri: string) {
   return `${workspaceHref(repo)}/projects/new-update?subject=${encodeURIComponent(subjectUri)}`;
@@ -76,12 +85,15 @@ export function editUpdateHref(repo: string, rkey: string, subjectUri: string) {
   return `${workspaceHref(repo)}/projects/edit-update/${encodeURIComponent(rkey)}?subject=${encodeURIComponent(subjectUri)}`;
 }
 
-/** Canonical page for a project or activity AT-URI, or null for other collections. */
+/** Canonical page for a project, activity, or funding receipt AT-URI, or null for other collections. */
 export function subjectHref(uri: string): string | null {
   const [, , did, collection, rkey] = uri.split("/");
   if (!did || !collection || !rkey) return null;
   if (collection === "org.hypercerts.collection") return projectHref({ authorDid: did, rkey });
   if (collection === "org.hypercerts.claim.activity") return activityHref(uri);
+  if (collection === "org.hypercerts.funding.receipt") {
+    return receiptHref({ recorderDid: did, rkey });
+  }
   return null;
 }
 
