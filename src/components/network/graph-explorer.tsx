@@ -18,7 +18,7 @@ import {
   Text,
 } from "@hypercerts-org/ui-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { avatarOf } from "@/components/actor";
 import { Empty } from "@/components/empty";
 import { ChevronDown, Graph, Loader, Minimize, Search, X } from "@/components/icons";
@@ -37,6 +37,7 @@ import {
 import { GraphMobileFullscreen } from "@/components/network/graph-mobile-fullscreen";
 import { EveryoneWarningBanner, SearchOptionContent } from "@/components/network/graph-mobile-peek";
 import { NetworkLoadingStage } from "@/components/network/network-loading-stage";
+import { useFullscreenOverlay } from "@/components/network/use-fullscreen-overlay";
 import { formatCount } from "@/lib/format";
 import {
   extractNeighborhood,
@@ -52,8 +53,6 @@ import {
   pairKey,
 } from "@/lib/network/graph-model";
 import { networkGraphKindQuery } from "@/lib/query-keys";
-
-const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 function shortDid(did: string): string {
   return did.length > 22 ? `${did.slice(0, 12)}…${did.slice(-6)}` : did;
@@ -101,13 +100,23 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   const [searchActiveIdx, setSearchActiveIdx] = useState(-1);
   const [leaderboardTab, setLeaderboardTab] = useState<"received" | "given">("received");
   const [hydratedUrl, setHydratedUrl] = useState(false);
-  const [fullscreen, setFullscreen] = useState(false);
   const isPhone = useIsPhoneViewport();
-  const isMobileFullscreen = fullscreen && isPhone;
   const explorerRef = useRef<HTMLDivElement>(null);
   const searchWrapRef = useRef<HTMLDivElement>(null);
   const trustedTriggerRef = useRef<HTMLButtonElement>(null);
   const fullscreenButtonRef = useRef<HTMLButtonElement>(null);
+  const resetTransientMenus = useCallback(() => {
+    setTrustedMenuOpen(false);
+    setSearchOpen(false);
+  }, []);
+  const { fullscreen, isMobileFullscreen, toggleFullscreen } = useFullscreenOverlay({
+    containerRef: explorerRef,
+    triggerRef: fullscreenButtonRef,
+    isPhone,
+    suspendEscape: isPhone || trustedMenuOpen,
+    onBeforeToggle: resetTransientMenus,
+    onCleanup: resetTransientMenus,
+  });
 
   // Participation is the largest slice: loaded when it's shown, and fetched
   // ahead when the pointer or focus reaches its toggle, so showing it is
@@ -161,55 +170,6 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     !data.loadedKinds.includes("participation") &&
     participationQuery.isError;
 
-  useEffect(() => {
-    const onFsChange = () => {
-      const target = explorerRef.current;
-      setFullscreen(Boolean(target && document.fullscreenElement === target));
-    };
-    document.addEventListener("fullscreenchange", onFsChange);
-    return () => document.removeEventListener("fullscreenchange", onFsChange);
-  }, []);
-
-  // Reset transient fullscreen & overlay states when Next.js <Activity> hides /graph on navigation.
-  useIsomorphicLayoutEffect(() => {
-    return () => {
-      setFullscreen(false);
-      setTrustedMenuOpen(false);
-      setSearchOpen(false);
-    };
-  }, []);
-
-  // Lock background scroll and keep site chrome inert whenever fixed-overlay fullscreen is active.
-  useEffect(() => {
-    if (!fullscreen || document.fullscreenElement === explorerRef.current) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const landmarks = Array.from(
-      document.querySelectorAll<HTMLElement>(
-        ".site-header, .app-sidebar, .sidebar-toggle-rail, .site-footer, .bottom-nav-wrap",
-      ),
-    );
-    const prevInert = landmarks.map((el) => el.inert);
-    for (const el of landmarks) el.inert = true;
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      landmarks.forEach((el, i) => {
-        el.inert = prevInert[i] ?? false;
-      });
-    };
-  }, [fullscreen]);
-
-  useEffect(() => {
-    if (!fullscreen || isMobileFullscreen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !trustedMenuOpen && !document.fullscreenElement) {
-        setFullscreen(false);
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [fullscreen, isMobileFullscreen, trustedMenuOpen]);
-
   const handleTrustedMenuChange = useCallback((open: boolean) => {
     setTrustedMenuOpen(open);
     if (!open) {
@@ -220,39 +180,6 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
       });
     }
   }, []);
-
-  const toggleFullscreen = useCallback(() => {
-    const target = explorerRef.current;
-    if (!target) return;
-    setTrustedMenuOpen(false);
-    setSearchOpen(false);
-    if (document.fullscreenElement === target) {
-      void document.exitFullscreen().catch(() => setFullscreen(false));
-      return;
-    }
-    if (fullscreen) {
-      const restoreToCanvas = isMobileFullscreen;
-      setFullscreen(false);
-      if (restoreToCanvas) {
-        requestAnimationFrame(() => fullscreenButtonRef.current?.focus());
-      }
-      return;
-    }
-    // On phones (including short touch landscape), use the fixed 100dvh overlay instead of
-    // requestFullscreen() so iOS Safari and Android Chrome behave identically and keyboards work.
-    if (isPhone) {
-      setFullscreen(true);
-      return;
-    }
-    if (typeof target.requestFullscreen === "function") {
-      void target.requestFullscreen().catch(() => {
-        // Fallback to fixed viewport overlay when native fullscreen is blocked.
-        setFullscreen(true);
-      });
-    } else {
-      setFullscreen(true);
-    }
-  }, [fullscreen, isMobileFullscreen, isPhone]);
 
   // Hydrate deep-linked URL state once on mount (?focus=, ?depth=, ?dir=, ?select=, ?scope=, ?trusted=, ?kinds=).
   useEffect(() => {

@@ -10,7 +10,7 @@ import { l } from "@atproto/lex";
 import type { app, org } from "@hypercerts-org/api";
 import { collectionOf, didOf, rkeyOf } from "@/lib/at-uri";
 import { blobCid, blobImageUrl, type ImageSize } from "@/lib/blob-image";
-import { humanize } from "@/lib/format";
+import { formatCurrency, humanize, KNOWN_ISO_CURRENCIES } from "@/lib/format";
 import { timeOf } from "@/lib/hypercerts/queries/merged-feed";
 import { logError } from "@/lib/log";
 import { type RichText, richTextOf } from "@/lib/rich-text";
@@ -956,7 +956,7 @@ function loadTrustedFundingPlatforms(): readonly l.DidString[] {
   );
 }
 
-const TRUSTED_FUNDING_PLATFORMS = loadTrustedFundingPlatforms();
+export const TRUSTED_FUNDING_PLATFORMS = loadTrustedFundingPlatforms();
 const TRUSTED_FUNDING_PLATFORM_SET = new Set<string>(TRUSTED_FUNDING_PLATFORMS);
 
 /** Whether `did` is a curated partner funding platform. */
@@ -1092,10 +1092,6 @@ export function classifyFundingReceipts(
   }
   return out;
 }
-
-const KNOWN_ISO_CURRENCIES: ReadonlySet<string> = new Set(
-  typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("currency") : [],
-);
 
 const KNOWN_TOKEN_TICKERS: ReadonlySet<string> = new Set([
   "USDC",
@@ -1252,18 +1248,7 @@ export function formatMoney(amount: string, currency: string | null): string {
   if (!Number.isFinite(value)) {
     return normalizedCurrency ? `${amount} ${normalizedCurrency}` : amount;
   }
-  const isoCandidate = normalizedCurrency?.toUpperCase();
-  if (isoCandidate && KNOWN_ISO_CURRENCIES.has(isoCandidate)) {
-    try {
-      return new Intl.NumberFormat("en", { style: "currency", currency: isoCandidate }).format(
-        value,
-      );
-    } catch {
-      // Not a currency Intl knows: shown as a token.
-    }
-  }
-  const number = numberFormat.format(value);
-  return normalizedCurrency ? `${number} ${normalizedCurrency}` : number;
+  return formatCurrency(value, normalizedCurrency);
 }
 
 /** Block explorers by network, for an onchain payment's transaction hash. */

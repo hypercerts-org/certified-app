@@ -8,7 +8,7 @@ import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { getBlueskyProfiles } from "@/lib/bluesky";
-import { resolveHandleFresh } from "@/lib/identity";
+import { getHandlesBounded } from "@/lib/identity";
 import { logError } from "@/lib/log";
 import type {
   GraphBadgeKind,
@@ -52,9 +52,6 @@ const MAX_PRIORITY_PAGES_PER_BATCH = 20;
 
 /** Resolve verified `@handle`s via DID docs for top hubs within a bounded time budget. */
 const HANDLE_RESOLVE_CAP = 150;
-const HANDLE_BATCH_SIZE = 25;
-const HANDLE_CALL_TIMEOUT_MS = 1_500;
-const HANDLE_BUDGET_MS = 2_500;
 const BSKY_PROFILE_CAP = 50;
 /** Cap awards per issuer per kind so one account cannot flood /graph or displace legitimate edges. */
 const MAX_AWARDS_PER_ISSUER = 500;
@@ -67,42 +64,6 @@ function trimBounded(value: unknown, maxChars: number): string | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
   return trimmed.length > maxChars ? `${trimmed.slice(0, maxChars - 1)}…` : trimmed;
-}
-async function resolveOneHandle(did: string): Promise<string | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      resolveHandleFresh(did),
-      new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), HANDLE_CALL_TIMEOUT_MS);
-      }),
-    ]);
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/**
- * Resolves handles directly (no nested `"use cache: remote"` per DID) in bounded
- * batches so cold `/graph` loads stay fast and don't attach hundreds of per-DID
- * cache entries/tags to the outer cached graph snapshot.
- */
-async function resolveHandlesBounded(
-  dids: string[],
-  budgetMs = HANDLE_BUDGET_MS,
-): Promise<Map<string, string | null>> {
-  const out = new Map<string, string | null>();
-  const deadline = Date.now() + budgetMs;
-  for (const batch of chunks(dids, HANDLE_BATCH_SIZE)) {
-    if (out.size > 0 && Date.now() >= deadline) break;
-    const pairs = await Promise.all(
-      batch.map(async (did) => [did, await resolveOneHandle(did)] as const),
-    );
-    for (const [did, handle] of pairs) out.set(did, handle);
-  }
-  return out;
 }
 
 async function fetchPriorityAwards(kind: GraphBadgeKind, authors: readonly Did[]) {
@@ -344,7 +305,7 @@ async function assembleKinds(
 
   const handleByDid =
     handleCandidates.length > 0
-      ? await resolveHandlesBounded(handleCandidates)
+      ? await getHandlesBounded(handleCandidates)
       : new Map<string, string | null>();
 
   const nodes: GraphNode[] = [...allDids].map((did) => {

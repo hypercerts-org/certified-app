@@ -166,15 +166,17 @@ function WorkspaceMenuList({
 }
 
 function NetworkMenuList({
+  pages,
   pathname,
   onNavigate,
 }: {
+  pages: readonly (SitePage & { readonly description: string })[];
   pathname: string | null;
   onNavigate: () => void;
 }) {
   return (
     <ul className="menu-list">
-      {SIGNED_IN_NETWORK_PAGES.map((page) => {
+      {pages.map((page) => {
         const active = pathname !== null && page.isActive(pathname);
         return (
           <li key={page.href}>
@@ -234,7 +236,9 @@ function SignedInPrimaryView({
         icon={Explore}
         variant={variant}
         active={networkActive}
-        renderContent={(close) => <NetworkMenuList pathname={pathname} onNavigate={close} />}
+        renderContent={(close) => (
+          <NetworkMenuList pages={SIGNED_IN_NETWORK_PAGES} pathname={pathname} onNavigate={close} />
+        )}
       />
     </>
   );
@@ -290,9 +294,18 @@ function SignedOutPrimaryView({
   variant: Variant;
   pathname: string | null;
 }) {
-  return NETWORK_PAGES.map((page) => (
-    <DirectLink key={page.href} page={page} variant={variant} pathname={pathname} />
-  ));
+  const networkActive = pathname !== null && NETWORK_PAGES.some((page) => page.isActive(pathname));
+  return (
+    <DestinationMenu
+      label="Network"
+      icon={Explore}
+      variant={variant}
+      active={networkActive}
+      renderContent={(close) => (
+        <NetworkMenuList pages={NETWORK_PAGES} pathname={pathname} onNavigate={close} />
+      )}
+    />
+  );
 }
 
 function SignedOutPrimaryHere({ variant }: { variant: Variant }) {

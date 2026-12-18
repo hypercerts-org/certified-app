@@ -17,6 +17,8 @@ export const tags = {
   explore: () => "explore",
   /** Cached network-wide endorsement & badge graph snapshots for `/graph`. */
   networkGraph: () => "network-graph",
+  /** Cached network-wide funding receipts snapshot for `/funding`. */
+  networkFunding: () => "network-funding",
   /** Per-user CGS memberships cached privately for display. */
   memberships: (did: string) => `memberships:${did}`,
   /** Per-group CGS member list cached privately for display. */

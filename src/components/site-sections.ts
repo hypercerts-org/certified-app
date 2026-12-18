@@ -1,4 +1,4 @@
-import { Apps, type CertifiedIcon, Explore, Feed, Graph } from "@/components/icons";
+import { Apps, type CertifiedIcon, Explore, Feed, Funding, Graph } from "@/components/icons";
 import { SETTINGS_PATH, under, WORKSPACE_PATH, workspaceSection } from "@/lib/routes";
 import { isDid, isHandle } from "@/lib/validate";
 
@@ -37,6 +37,13 @@ export const NETWORK_PAGES: readonly (SitePage & { readonly description: string 
     href: "/graph",
     icon: Graph,
     isActive: under("/graph"),
+  },
+  {
+    label: "Funding",
+    description: "Receipts and funding flows",
+    href: "/funding",
+    icon: Funding,
+    isActive: under("/funding"),
   },
 ];
 
