@@ -3635,7 +3635,7 @@ button.sidebar-item:hover {
   html[data-sidebar-collapsed="true"] .sidebar-toggle-btn {
     border: var(--divider);
     border-inline-start: 0;
-    border-radius: 0 var(--hc-radius-control) var(--hc-radius-control) 0;
+    border-radius: 0 var(--hc-radius-tag) var(--hc-radius-tag) 0;
     background: var(--hc-surface-tray);
   }
 
