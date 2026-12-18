@@ -79,11 +79,11 @@ it("treats unauthorized badge awards as missing rather than misclassifying them 
 it("finds an actor's plain endorsements of many accounts in one request, asking one at a time only past its page", async () => {
   const actor = "did:plc:actor111111111111111111111";
   const [a, b, c] = ["a", "b", "c"].map((key) => `did:plc:${key.repeat(24)}`);
-  const award = (key: string, subject: string, title: string) => ({
+  const award = (key: string, subject: unknown, title: string) => ({
     uri: `at://${actor}/app.certified.badge.award/${key}`,
     cid: `bafy${key}`,
     author: { did: actor },
-    record: { subject: { did: subject } },
+    record: { subject },
     badge: { did: actor, uri: `at://${actor}/app.certified.badge.definition/d`, record: { title } },
   });
   const requests: URLSearchParams[] = [];
@@ -92,7 +92,11 @@ it("finds an actor's plain endorsements of many accounts in one request, asking 
       requests.push(url.searchParams);
       if (url.searchParams.getAll("subjects").length > 1) {
         return Response.json({
-          badgeAwards: [award("a1", a, "Endorsement"), award("b1", b, "Mentor")],
+          badgeAwards: [
+            award("a1", { did: a }, "Endorsement"),
+            award("b1", { did: b }, "Mentor"),
+            award("c1", c, "Endorsement"),
+          ],
           cursor,
         });
       }
@@ -103,6 +107,7 @@ it("finds an actor's plain endorsements of many accounts in one request, asking 
   const found = await getIndexedEndorsementsOf(actor, [a, b, c]);
   expect([...found]).toEqual([
     [a, { uri: `at://${actor}/app.certified.badge.award/a1`, cid: "bafya1" }],
+    [c, { uri: `at://${actor}/app.certified.badge.award/c1`, cid: "bafyc1" }],
   ]);
   expect(requests).toHaveLength(1);
   expect(requests[0].getAll("subjects")).toEqual([a, b, c]);
@@ -111,5 +116,5 @@ it("finds an actor's plain endorsements of many accounts in one request, asking 
   requests.length = 0;
   stub("next");
   await getIndexedEndorsementsOf(actor, [a, b, c]);
-  expect(requests.map((params) => params.getAll("subjects"))).toEqual([[a, b, c], [b], [c]]);
+  expect(requests.map((params) => params.getAll("subjects"))).toEqual([[a, b, c], [b]]);
 });

@@ -220,7 +220,9 @@ export async function getIndexedEndorsementsOf(
     read(),
   );
   for (const award of out.badgeAwards) {
-    const subject = awardSubject(award.record.subject);
+    // The subjects filter also matches legacy awards whose subject is a bare DID.
+    const raw: unknown = award.record.subject;
+    const subject = typeof raw === "string" ? raw : awardSubject(raw);
     if (subject && !found.has(subject) && toEndorsementCard(award).badge === PLAIN_ENDORSEMENT) {
       found.set(subject, { uri: award.uri, cid: award.cid });
     }
