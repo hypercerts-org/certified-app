@@ -3623,8 +3623,17 @@ button.sidebar-item:hover {
   /* When collapsed, flip the book-tab notch to the right side of the seam,
      welded into the grey sidebar tray so it clears the Help icon cleanly.
      Sit below .app-sidebar (z-index: 20) at rest so the Help tooltip and menu
-     paint above the notch, rising again when the toggle shows its own tooltip. */
-  html[data-sidebar-collapsed="true"] .sidebar-toggle-rail:not(:hover):not(:has(:focus-visible)) {
+     paint above the notch, rising again when the toggle shows its own tooltip
+     (unless a sidebar menu is currently open). */
+  html[data-sidebar-collapsed="true"] .sidebar-toggle-rail {
+    z-index: 15;
+  }
+
+  html[data-sidebar-collapsed="true"] .sidebar-toggle-rail:is(:hover, :has(:focus-visible)) {
+    z-index: 25;
+  }
+
+  .app-shell:has(.app-sidebar [aria-expanded="true"]) .sidebar-toggle-rail {
     z-index: 15;
   }
 
