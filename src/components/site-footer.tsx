@@ -1,5 +1,5 @@
-import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
+import { ArrowUpRight } from "@/components/icons";
 import { Wordmark } from "@/components/wordmark";
 
 const COPYRIGHT_YEAR = 2026;
@@ -17,7 +17,7 @@ export function SiteFooter({ variant = "app" }: { variant?: "app" | "landing" })
           <Wordmark variant="certified-app" faded height={14} className="site-footer-wordmark" />
           <span className="site-footer-copy">
             <span>
-              Operated by{" "}
+              by{" "}
               <a
                 href="https://hypercerts.org/"
                 target="_blank"
@@ -35,6 +35,9 @@ export function SiteFooter({ variant = "app" }: { variant?: "app" | "landing" })
           <span className="site-footer-group">
             <Link href="/welcome" className="site-footer-link">
               Welcome
+            </Link>
+            <Link href="/help" className="site-footer-link">
+              Help
             </Link>
             <a
               href="https://docs.hypercerts.org/"

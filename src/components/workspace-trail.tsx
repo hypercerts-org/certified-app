@@ -5,27 +5,27 @@
 // endorsed, evaluated, measured, or followed, with Load more pagination.
 
 import { Button, Skeleton, Text } from "@hypercerts-org/ui-react";
-import {
-  Award,
-  BadgeCheck,
-  BarChart3,
-  ClipboardCheck,
-  FileBadge,
-  FolderKanban,
-  Heart,
-  History,
-  List,
-  type LucideIcon,
-  Megaphone,
-  MessageCircle,
-  Paperclip,
-  Plus,
-  Search,
-  UserPlus,
-} from "lucide-react";
 import { useCallback } from "react";
 import { skeletonSlots } from "@/components/cards";
 import { Empty } from "@/components/empty";
+import {
+  Activity,
+  Attachment,
+  Badge,
+  type CertifiedIcon,
+  Evaluation,
+  Heart,
+  History,
+  List,
+  Measurement,
+  Megaphone,
+  MessageCircle,
+  Plus,
+  Projects,
+  Recognition,
+  Search,
+  UserPlus,
+} from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { LoadMoreFooter } from "@/components/load-more-footer";
 import type {
@@ -37,18 +37,18 @@ import type { Page } from "@/lib/hypercerts/views";
 import { workspaceHref } from "@/lib/routes";
 import { useCursorPages } from "@/lib/use-cursor-pages";
 
-const KIND_ICON: Record<WorkspaceTrailKind, LucideIcon> = {
-  activity: FileBadge,
-  project: FolderKanban,
+const KIND_ICON: Record<WorkspaceTrailKind, CertifiedIcon> = {
+  activity: Activity,
+  project: Projects,
   list: List,
   update: Megaphone,
   comment: MessageCircle,
-  attachment: Paperclip,
+  attachment: Attachment,
   like: Heart,
-  endorsement: Award,
-  badge: BadgeCheck,
-  evaluation: ClipboardCheck,
-  measurement: BarChart3,
+  endorsement: Recognition,
+  badge: Badge,
+  evaluation: Evaluation,
+  measurement: Measurement,
   follow: UserPlus,
 };
 

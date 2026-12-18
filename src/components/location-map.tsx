@@ -15,12 +15,12 @@
 // the place's name.
 
 import { Skeleton } from "@hypercerts-org/ui-react";
-import { Maximize2, Minimize2, Minus, Plus } from "lucide-react";
 import type { Map as MapLibreMap, Marker } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 import { MapAttribution } from "@/components/map-attribution";
+import { MapControls } from "@/components/map-controls";
+import { BASEMAP_STYLE, loadMapLibre } from "@/lib/maplibre";
 
-const STYLE = "https://tiles.openfreemap.org/styles/positron";
 /** A town and its surroundings, as on staging. */
 const ZOOM = 10;
 /** The picker with nothing chosen yet: the whole world. */
@@ -49,8 +49,6 @@ export function LocationMap({
   const marker = useRef<Marker | null>(null);
   const [maplibre, setMaplibre] = useState<typeof import("maplibre-gl") | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
-  const [fullscreen, setFullscreen] = useState(false);
-  const [canFullscreen, setCanFullscreen] = useState(false);
   // Non-picker maps live in the right rail (below the fold on mobile): wait
   // until the map approaches the viewport before downloading ~1 MB of MapLibre.
   const [visible, setVisible] = useState(Boolean(onPick));
@@ -84,22 +82,12 @@ export function LocationMap({
     if (!visible) return;
     let cancelled = false;
     (async () => {
-      const [library] = await Promise.all([
-        import("maplibre-gl"),
-        // Load MapLibre's stylesheet only when a map actually mounts, keeping it
-        // out of the initial render-blocking CSS on every route.
-        import("maplibre-gl/dist/maplibre-gl.css"),
-      ]);
+      const library = await loadMapLibre();
       if (cancelled || !container.current) return;
-      // MapLibre 6 looks for its worker beside its own module, which the
-      // bundler moves: point it at the worker's place in the build.
-      library.setWorkerUrl(
-        new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString(),
-      );
       const start = first.current;
       const created = new library.Map({
         container: container.current,
-        style: STYLE,
+        style: BASEMAP_STYLE,
         center: start ? [start.lng, start.lat] : WORLD.center,
         zoom: start ? ZOOM : WORLD.zoom,
         cooperativeGestures: !picker,
@@ -124,27 +112,6 @@ export function LocationMap({
       map.current = null;
     };
   }, [picker, visible]);
-
-  useEffect(() => {
-    if (picker) return;
-    setCanFullscreen(Boolean(document.fullscreenEnabled));
-    const onFullscreenChange = () => {
-      setFullscreen(document.fullscreenElement === stageRef.current);
-      map.current?.resize();
-    };
-    document.addEventListener("fullscreenchange", onFullscreenChange);
-    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
-  }, [picker]);
-
-  const toggleFullscreen = () => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    if (document.fullscreenElement === stage) {
-      void document.exitFullscreen().catch(() => {});
-    } else {
-      void stage.requestFullscreen().catch(() => {});
-    }
-  };
 
   const lat = point?.lat;
   const lng = point?.lng;
@@ -190,42 +157,7 @@ export function LocationMap({
       {state === "loading" && <Skeleton variant="box" className="location-map-skeleton" />}
       {state === "ready" && (
         <>
-          <div className="projects-map-controls" role="toolbar" aria-label="Map controls">
-            <div className="projects-map-control-group">
-              <button
-                type="button"
-                className="projects-map-control-btn"
-                aria-label="Zoom in"
-                onClick={() => map.current?.zoomIn()}
-              >
-                <Plus size={15} strokeWidth={1.75} aria-hidden />
-              </button>
-              <button
-                type="button"
-                className="projects-map-control-btn"
-                aria-label="Zoom out"
-                onClick={() => map.current?.zoomOut()}
-              >
-                <Minus size={15} strokeWidth={1.75} aria-hidden />
-              </button>
-            </div>
-            {!picker && canFullscreen && (
-              <div className="projects-map-control-group">
-                <button
-                  type="button"
-                  className="projects-map-control-btn"
-                  aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-                  onClick={toggleFullscreen}
-                >
-                  {fullscreen ? (
-                    <Minimize2 size={15} strokeWidth={1.75} aria-hidden />
-                  ) : (
-                    <Maximize2 size={15} strokeWidth={1.75} aria-hidden />
-                  )}
-                </button>
-              </div>
-            )}
-          </div>
+          <MapControls map={map} stage={stageRef} fullscreen={!picker} />
           <MapAttribution />
         </>
       )}

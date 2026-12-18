@@ -16,9 +16,9 @@ import {
   toISODate,
 } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Building2, MapPin, Plus, Trash2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { ArrowRight, Location, Organization, Plus, Trash, X } from "@/components/icons";
 import { LocationMap } from "@/components/location-map";
 import { LocationField, LocationPicker } from "@/components/location-picker";
 import { saveOrganizationField } from "@/lib/hypercerts/profile-actions";
@@ -87,7 +87,7 @@ export function OrganizationCallout({ onAddDetails }: { onAddDetails: () => void
       </div>
       <div className="profile-org-callout-actions">
         <Button variant="secondary" size="sm" onClick={onAddDetails}>
-          <Building2 size={15} aria-hidden />
+          <Organization size={15} aria-hidden />
           Add organization details
         </Button>
         <Button href="/settings" variant="ghost" size="sm">
@@ -541,7 +541,7 @@ export function useOrganizationRows({
             return (
               <li key={uri} className="settings-additional-location-item">
                 <span className="settings-additional-location-name">
-                  <MapPin size={15} aria-hidden />
+                  <Location size={15} aria-hidden />
                   <Text as="span" size="body-sm" dir="auto">
                     {label}
                   </Text>
@@ -701,7 +701,7 @@ export function useOrganizationRows({
                 aria-label={`Remove link ${idx + 1}`}
                 onClick={() => setUrlsDraft((prev) => prev.filter((row) => row.key !== item.key))}
               >
-                <Trash2 size={16} aria-hidden />
+                <Trash size={16} aria-hidden />
               </Button>
             </div>
           ))}

@@ -34,10 +34,18 @@ export function workspaceSection(pathname: string): string {
   return pathname.match(/^\/did:[^/]+\/workspace(\/[^/]+)/)?.[1] ?? "";
 }
 
+/**
+ * A workspace view (Overview, Projects) in an account scope: `?scope=` holds
+ * "groups" or "personal", and All is left out (see useWorkspaceScope).
+ */
+export function withScope(path: string, scope: "all" | "groups" | "personal"): string {
+  return scope === "all" ? path : `${path}?scope=${scope}`;
+}
+
 /** Personal settings (`/settings/...`) or group settings (`/{actor}/settings/...`). */
 export const SETTINGS_PATH = /^\/(?:[^/]+\/)?settings(?:\/|$)/;
 
-/** The section of settings a path is in ("/bluesky-sync"), or "" for Account. */
+/** The section of settings a path is in ("/appearance"), or "" for Account. */
 export function settingsSection(pathname: string): string {
   return pathname.match(/^\/(?:[^/]+\/)?settings(\/[^/]+)/)?.[1] ?? "";
 }
@@ -58,6 +66,15 @@ export function badgeHref(badge: { ownerDid: string; rkey: string }) {
   return `/${badge.ownerDid}/badge/${badge.rkey}`;
 }
 
+/** A funding receipt's page, under the account that recorded it: /{recorder}/receipt/{rkey}. */
+export function receiptHref(receipt: string | { recorderDid: string; rkey: string }) {
+  if (typeof receipt === "string") {
+    const [, , did, , rkey] = receipt.split("/");
+    return `/${did}/receipt/${rkey}`;
+  }
+  return `/${receipt.recorderDid}/receipt/${receipt.rkey}`;
+}
+
 /** Dedicated page to post a new update for `subjectUri` in `repo`'s workspace. */
 export function newUpdateHref(repo: string, subjectUri: string) {
   return `${workspaceHref(repo)}/projects/new-update?subject=${encodeURIComponent(subjectUri)}`;
@@ -68,11 +85,18 @@ export function editUpdateHref(repo: string, rkey: string, subjectUri: string) {
   return `${workspaceHref(repo)}/projects/edit-update/${encodeURIComponent(rkey)}?subject=${encodeURIComponent(subjectUri)}`;
 }
 
-/** Canonical page for a project or activity AT-URI, or null for other collections. */
+/** Canonical page for a project, activity, or funding receipt AT-URI, or null for other collections. */
 export function subjectHref(uri: string): string | null {
   const [, , did, collection, rkey] = uri.split("/");
   if (!did || !collection || !rkey) return null;
   if (collection === "org.hypercerts.collection") return projectHref({ authorDid: did, rkey });
   if (collection === "org.hypercerts.claim.activity") return activityHref(uri);
+  if (collection === "org.hypercerts.funding.receipt") {
+    return receiptHref({ recorderDid: did, rkey });
+  }
   return null;
 }
+
+/** Whether a pathname is `base` or a page under it, for marking navigation current. */
+export const under = (base: string) => (pathname: string) =>
+  pathname === base || pathname.startsWith(`${base}/`);

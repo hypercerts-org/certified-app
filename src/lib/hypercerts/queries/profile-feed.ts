@@ -1,7 +1,9 @@
 // Merged chronological profile activity feed across all indexed record types.
 import "server-only";
 
+import { l } from "@atproto/lex";
 import { app, org } from "@hypercerts-org/api";
+import { isAtUri } from "@/lib/validate";
 import { tags } from "../cache";
 import {
   type ActivityCard,
@@ -13,6 +15,11 @@ import {
   type FeedTarget,
   formatDate,
   formatMoney,
+  isAllowedBadgeIssuer,
+  isCountableFundingReceipt,
+  isTrustedFundingPlatform,
+  isTrustedFundingReceipt,
+  isValidCurrencyCode,
   type Page,
   type ProjectCard,
   rkeyOf,
@@ -23,6 +30,7 @@ import {
   toProjectCard,
   toReceipt,
   toWalletTarget,
+  trustedFundingAuthors,
 } from "../views";
 import { actorCards } from "./actors";
 import {
@@ -76,7 +84,7 @@ const badgeLink = (award: BadgeAwardView) => {
   const uri = award.badge?.uri ?? "";
   return {
     title: String(award.badge?.record.title ?? "").trim() || "A badge",
-    href: `/${didOf(uri)}/badge/${rkeyOf(uri)}`,
+    href: isAtUri(uri) ? `/${didOf(uri)}/badge/${rkeyOf(uri)}` : "/explore",
   };
 };
 
@@ -131,15 +139,17 @@ async function feedSourcePage(
         read(),
       );
       return {
-        events: out.badgeAwards.map((award): FeedEvent => {
-          const base = { key: award.uri, time: timeOf(award.record.createdAt) };
-          const subject = awardSubject(award.record.subject);
-          if (isEndorsement(award)) {
-            const card = toEndorsementCard(award);
-            return { ...base, kind: "endorsed", subject, badge: card.badge, note: card.note };
-          }
-          return { ...base, kind: "awarded", badge: badgeLink(award), recipient: subject };
-        }),
+        events: out.badgeAwards
+          .filter((award) => isAllowedBadgeIssuer(award.badge?.record, award.author.did))
+          .map((award): FeedEvent => {
+            const base = { key: award.uri, time: timeOf(award.record.createdAt) };
+            const subject = awardSubject(award.record.subject);
+            if (isEndorsement(award)) {
+              const card = toEndorsementCard(award);
+              return { ...base, kind: "endorsed", subject, badge: card.badge, note: card.note };
+            }
+            return { ...base, kind: "awarded", badge: badgeLink(award), recipient: subject };
+          }),
         cursor: out.cursor ?? null,
       };
     }
@@ -152,6 +162,7 @@ async function feedSourcePage(
       const now = Date.now();
       return {
         events: out.badgeAwards.flatMap((award): FeedEvent[] => {
+          if (!isAllowedBadgeIssuer(award.badge?.record, award.author.did)) return [];
           const base = { key: award.uri, time: timeOf(award.record.createdAt) };
           if (isEndorsement(award)) {
             const card = toEndorsementCard(award);
@@ -196,7 +207,7 @@ async function feedSourcePage(
     case "projectsFollowed": {
       const out = await api.call(
         app.certified.graph.listEntityFollowing,
-        { actor: did as Did, limit, cursor },
+        { actor: did as Did, collectionTypes: ["project"], limit, cursor },
         read(),
       );
       return {
@@ -222,11 +233,12 @@ async function feedSourcePage(
     case "giftsReceived":
     case "giftsGiven":
     case "giftsRecorded": {
+      const trusted = trustedFundingAuthors(did);
       const filter =
         source === "giftsReceived"
-          ? { to: [did] }
+          ? { to: [did], authors: trusted }
           : source === "giftsGiven"
-            ? { from: [did] }
+            ? { from: [did], authors: trusted }
             : { authors: author };
       const out = await api.call(
         org.hypercerts.funding.listReceipts,
@@ -235,8 +247,14 @@ async function feedSourcePage(
       );
       const direction =
         source === "giftsReceived" ? "received" : source === "giftsGiven" ? "given" : "recorded";
+      const receipts =
+        direction === "recorded"
+          ? out.receipts
+          : direction === "received"
+            ? out.receipts.filter((view) => isTrustedFundingPlatform(toReceipt(view).recorderDid))
+            : out.receipts.filter((view) => isTrustedFundingReceipt(toReceipt(view), did));
       return {
-        events: out.receipts.map((view) => giftEvent(view, direction)),
+        events: receipts.map((view) => giftEvent(view, direction)),
         cursor: out.cursor ?? null,
       };
     }
@@ -293,13 +311,22 @@ function coveredByProject(activity: ActivityCard, projects: ProjectCard[]): bool
   );
 }
 
+// upstream: feed-timelines
 /** A page of an account's feed: rows, newest first, and where the next page starts. */
 export async function getProfileFeed(did: string, cursor?: string): Promise<Page<FeedRow>> {
+  // Canonicalize the cursor before entering `"use cache"` so malformed or
+  // arbitrary base64url strings cannot create unbounded distinct cache entries.
+  const decoded = decodeMergedCursor(cursor, FEED_SOURCES);
+  const canonicalCursor = decoded ? encodeMergedCursor(decoded) : undefined;
+  return cachedProfileFeed(did, canonicalCursor);
+}
+
+async function cachedProfileFeed(did: string, canonicalCursor?: string): Promise<Page<FeedRow>> {
   "use cache";
   publicData(tags.feed(did));
 
   const state: MergedFeedState<FeedSource> =
-    decodeMergedCursor(cursor, FEED_SOURCES) ??
+    decodeMergedCursor(canonicalCursor, FEED_SOURCES) ??
     Object.fromEntries(FEED_SOURCES.map((source) => [source, { c: null, o: 0 }]));
   const pages = new Map<FeedSource, { events: FeedEvent[]; cursor: string | null }>();
   const load = async (source: FeedSource) => {
@@ -360,11 +387,15 @@ export async function getProfileFeed(did: string, cursor?: string): Promise<Page
   const dids = new Set<string>();
   const recordUris = new Set<string>();
   for (const event of taken) {
-    if (event.kind === "endorsed" && event.subject?.startsWith("did:")) dids.add(event.subject);
-    if (event.kind === "awarded" && event.recipient?.startsWith("did:")) dids.add(event.recipient);
+    if (event.kind === "endorsed" && event.subject && l.isDidString(event.subject)) {
+      dids.add(event.subject);
+    }
+    if (event.kind === "awarded" && event.recipient && l.isDidString(event.recipient)) {
+      dids.add(event.recipient);
+    }
     if (event.kind === "gift" && event.counterpart) {
-      if (event.counterpart.startsWith("did:")) dids.add(event.counterpart);
-      else recordUris.add(event.counterpart);
+      if (l.isDidString(event.counterpart)) dids.add(event.counterpart);
+      else if (event.counterpart.startsWith("at://")) recordUris.add(event.counterpart);
     }
   }
   const [cards, resolvedRecords] = await Promise.all([
@@ -494,6 +525,7 @@ export function groupFeed(
         break;
       }
       case "gift": {
+        if (!isCountableFundingReceipt(event)) break;
         const id = `gifts:${event.direction}:${day}`;
         let row = groups.get(id);
         if (row?.kind !== "gifts") {
@@ -512,9 +544,15 @@ export function groupFeed(
           donors.set(id, new Set());
         }
         row.count += 1;
-        if (event.value !== null && Number.isFinite(event.value) && event.currency) {
+        if (
+          event.value !== null &&
+          Number.isFinite(event.value) &&
+          event.value > 0 &&
+          isValidCurrencyCode(event.currency)
+        ) {
+          const currency = event.currency.trim().toUpperCase();
           const sum = sums.get(id);
-          sum?.set(event.currency, (sum.get(event.currency) ?? 0) + event.value);
+          sum?.set(currency, (sum.get(currency) ?? 0) + event.value);
         }
         if (event.donor) donors.get(id)?.add(event.donor);
         row.donors = donors.get(id)?.size ?? 0;

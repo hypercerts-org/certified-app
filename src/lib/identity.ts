@@ -1,16 +1,15 @@
 import "server-only";
 
-import { extractPdsUrl } from "@atproto/did";
+import { asAtprotoDid, extractPdsUrl } from "@atproto/did";
 import { AtprotoHandleResolverNode } from "@atproto/oauth-client-node";
-import { safeFetchWrap } from "@atproto-labs/fetch-node";
 import {
-  type AtprotoDid,
   type AtprotoIdentityResolver,
   createIdentityResolver,
   extractNormalizedHandle,
 } from "@atproto-labs/identity-resolver";
 import { cacheLife, cacheTag } from "next/cache";
 import { tags } from "@/lib/hypercerts/cache";
+import { safeFetch } from "@/lib/safe-fetch";
 
 // Handles, which the API's views don't carry yet (README, spike finding 4;
 // TECH-896). Resolved with the AT Protocol identity resolver the OAuth client
@@ -29,33 +28,67 @@ import { tags } from "@/lib/hypercerts/cache";
 // way to every blob.
 
 /** Refuses private and local addresses: for any URL a record or DID names. */
-export const safeFetch = safeFetchWrap({ allowImplicitRedirect: true });
+export { safeFetch };
+
 const fetch = safeFetch;
-const handleResolver = new AtprotoHandleResolverNode({ fetch });
+// Pass safeFetch directly so SSRF protection does not rely on
+// AtprotoHandleResolverNode continuing to wrap its fetch internally.
+const handleResolver = new AtprotoHandleResolverNode({ fetch: safeFetch });
 // Given a handle resolver it is always the AT Protocol resolver, whose
 // document-only lookup this uses.
 const resolver = createIdentityResolver({ fetch, handleResolver }) as AtprotoIdentityResolver;
 
-/** The account's DID document. Throws when it can't be read; failures aren't cached. */
+/** How long a page waits for a handle before linking by DID instead. */
+const HANDLE_TIMEOUT_MS = 2_000;
+
+/**
+ * The account's DID document. Throws for a DID that isn't plc or web (the
+ * methods AT Protocol resolves) and when it can't be read; failures aren't cached.
+ */
 async function didDocument(did: string) {
   "use cache: remote";
   cacheLife("hours");
   cacheTag(tags.identity(did));
-  return resolver.getDocumentFromDid(did as AtprotoDid, { noCache: true });
+  return resolver.getDocumentFromDid(asAtprotoDid(did), { noCache: true });
+}
+
+/**
+ * The handle a DID document claims, only if that handle points back to the
+ * DID (as the resolver's own resolveFromDid checks it).
+ */
+async function verifiedHandle(
+  did: string,
+  document: Awaited<ReturnType<typeof didDocument>>,
+): Promise<string | null> {
+  const handle = extractNormalizedHandle(document);
+  if (!handle) return null;
+  // A domain that answers with another DID, or none, isn't the account's.
+  // One that can't be reached says nothing: thrown, so it isn't cached.
+  const pointsTo = await handleResolver.resolve(handle, { noCache: true });
+  return pointsTo === did ? handle : null;
 }
 
 async function resolveHandle(did: string): Promise<string | null> {
   "use cache: remote";
   cacheLife("hours");
   cacheTag(tags.identity(did));
-  // The handle the document claims, only if that handle points back to the
-  // DID (as the resolver's own resolveFromDid checks it).
-  const handle = extractNormalizedHandle(await didDocument(did));
-  if (!handle) return null;
-  // A domain that answers with another DID, or none, isn't the account's.
-  // One that can't be reached says nothing: thrown, so it isn't cached.
-  const pointsTo = await handleResolver.resolve(handle, { noCache: true });
-  return pointsTo === did ? handle : null;
+  return verifiedHandle(did, await didDocument(did));
+}
+
+/**
+ * The same, cached without the account's tag: for the sitemap, which looks up
+ * thousands of handles, and whose own cache entry would otherwise carry every
+ * one of their tags (Vercel keeps 128 per entry). Kept a day, so a remake
+ * doesn't look them all up again; a changed handle reaches the sitemap
+ * within a day.
+ */
+async function resolveHandleUntagged(did: string): Promise<string | null> {
+  "use cache: remote";
+  cacheLife("days");
+  return verifiedHandle(
+    did,
+    await resolver.getDocumentFromDid(asAtprotoDid(did), { noCache: true }),
+  );
 }
 
 async function resolveDidOf(handle: string): Promise<string | null> {
@@ -98,20 +131,11 @@ export async function getDid(handle: string): Promise<string | null> {
   }
 }
 
-/** How long a page waits for a handle before linking by DID instead. */
-const HANDLE_TIMEOUT_MS = 2_000;
-
-/**
- * An account's handle, verified both ways, or null when it has none that is
- * valid. Throws when it can't tell: a lookup failed, or took longer than
- * HANDLE_TIMEOUT_MS (a handle's domain can be slow or down). Failures aren't
- * cached.
- */
-export async function checkHandle(did: string): Promise<string | null> {
+async function inTime<T>(lookup: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
-      resolveHandle(did),
+      lookup,
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error("Handle check timed out")), HANDLE_TIMEOUT_MS);
       }),
@@ -121,9 +145,22 @@ export async function checkHandle(did: string): Promise<string | null> {
   }
 }
 
-/** The same, null also when it can't tell: for showing and linking (a DID works too). */
+/**
+ * An account's handle, verified both ways, or null when it has none that is
+ * valid or the lookup failed or took longer than HANDLE_TIMEOUT_MS (a handle's
+ * domain can be slow or down): for showing and linking (a DID works too).
+ * Failures aren't cached.
+ */
 export async function getHandle(did: string): Promise<string | null> {
-  return checkHandle(did).catch(() => null);
+  return inTime(resolveHandle(did)).catch(() => null);
+}
+
+/**
+ * getHandle for the sitemap (resolveHandleUntagged): null when the account
+ * has no valid handle, undefined when the lookup couldn't tell in time.
+ */
+export async function getSitemapHandle(did: string): Promise<string | null | undefined> {
+  return inTime(resolveHandleUntagged(did)).catch(() => undefined);
 }
 
 /**
@@ -145,7 +182,7 @@ export async function resolvePdsUrlFresh(did: string): Promise<string | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const doc = await Promise.race([
-      resolver.getDocumentFromDid(did as AtprotoDid, { noCache: true }),
+      resolver.getDocumentFromDid(asAtprotoDid(did), { noCache: true }),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error("PDS lookup timed out")), 3_000);
       }),

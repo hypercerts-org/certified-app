@@ -10,7 +10,6 @@ const mocks = vi.hoisted(() => ({
   updateAttachment: vi.fn(),
   deleteAttachment: vi.fn(),
   readRepositoryFor: vi.fn(),
-  getAttachmentForEditing: vi.fn(),
   attachmentIndexed: vi.fn(),
   getIndexedAttachmentCid: vi.fn(),
   waitForIndex: vi.fn(),
@@ -44,12 +43,11 @@ vi.mock("@/lib/hypercerts/repo-reads", async (importOriginal) => {
   return {
     ...actual,
     readRepositoryFor: mocks.readRepositoryFor,
-    getAttachmentForEditing: mocks.getAttachmentForEditing,
   };
 });
 vi.mock("@/lib/hypercerts/index-wait", () => ({ waitForIndex: mocks.waitForIndex }));
 
-import { deleteUpdate, loadUpdateForEditing, publishUpdate, saveUpdate } from "./update-actions";
+import { deleteUpdate, publishUpdate, saveUpdate } from "./update-actions";
 
 const USER = "did:plc:user11111111111111111111";
 const ORG = "did:plc:org222222222222222222222";
@@ -141,14 +139,6 @@ describe("update-actions", () => {
 
     const res = await saveUpdate(fd);
     expect(res).toMatchObject({ ok: false, reason: "conflict" });
-  });
-
-  it("loads an update for editing only when the caller may edit the account", async () => {
-    mocks.canEdit.mockResolvedValue(false);
-    const res = await loadUpdateForEditing({ repo: ORG, rkey: "3k2u" });
-    expect(res).toMatchObject({ ok: false, reason: "forbidden" });
-    expect(mocks.readRepositoryFor).not.toHaveBeenCalled();
-    expect(mocks.getAttachmentForEditing).not.toHaveBeenCalled();
   });
 
   it("deletes an update via SDK deleteAttachment and expires cache tags", async () => {

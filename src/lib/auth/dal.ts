@@ -10,7 +10,7 @@ import { cache } from "react";
 import { tags } from "@/lib/hypercerts/cache";
 import { logError } from "@/lib/log";
 import { getOAuthClient } from "./oauth-client";
-import { endAppSession, readAppSession } from "./session";
+import { currentSessionId, endAppSession, readAppSession } from "./session";
 
 export type User = { did: string };
 
@@ -61,6 +61,20 @@ export async function getOAuthSession(): Promise<OAuthSession | null> {
   await endAppSession({ revokeIfLast: false });
   revalidateTag(tags.session(), { expire: 0 });
   return null;
+}
+
+/**
+ * The signed-in user's OAuth session together with this browser's hashed app
+ * session ID, so browser-bound operations (like password step-up) cannot be
+ * reused by other browsers signed in to the same account.
+ */
+export async function getOAuthSessionWithId(): Promise<{
+  session: OAuthSession;
+  sessionId: string;
+} | null> {
+  const [session, sessionId] = await Promise.all([getOAuthSession(), currentSessionId()]);
+  if (!session || !sessionId) return null;
+  return { session, sessionId };
 }
 
 /**

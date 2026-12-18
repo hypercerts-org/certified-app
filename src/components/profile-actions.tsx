@@ -9,9 +9,14 @@ import {
   MenuContent,
   MenuItem,
   MenuTrigger,
+  Tooltip,
 } from "@hypercerts-org/ui-react";
+import { useRouter } from "next/navigation";
+import type { ReactNode } from "react";
+import { Suspense, use, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { toast } from "sonner";
+import { AddToListPopover } from "@/components/add-to-list-popover";
 import {
-  ArrowLeft,
   Check,
   Copy,
   ExternalLink,
@@ -21,18 +26,12 @@ import {
   Share,
   ThumbsUp,
   UserPlus,
-} from "lucide-react";
-import { usePathname, useRouter } from "next/navigation";
-import type { ReactNode } from "react";
-import { Suspense, use, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
-import { toast } from "sonner";
-import { AddToListPopover } from "@/components/add-to-list-popover";
-import { getPreviousHref } from "@/components/scroll-to-top";
-import { useWorkspaceTabCounts } from "@/components/workspace-tab-counts";
+} from "@/components/icons";
+import { PhoneHeaderAction } from "@/components/phone-header-action";
 import * as endorsementActions from "@/lib/hypercerts/endorsement-actions";
 import * as followActions from "@/lib/hypercerts/follow-actions";
 import type { EndorsementRef, FollowRef } from "@/lib/hypercerts/views";
-import { returnPath, signInHref } from "@/lib/validate";
+import { signInHref } from "@/lib/validate";
 
 /** Copies `text`, and says so (or that it failed) in a toast. */
 export async function copyToClipboard(text: string, what: string) {
@@ -129,11 +128,13 @@ export function ShareButton({
   title,
   what = "Profile link",
   iconOnly = false,
+  showTooltip = true,
 }: {
   path: string;
   title: string;
   what?: string;
   iconOnly?: boolean;
+  showTooltip?: boolean;
 }) {
   const nativeShare = useNativeMobileShare();
   const trigger = iconOnly ? (
@@ -141,7 +142,7 @@ export function ShareButton({
       variant="secondary"
       size="sm"
       aria-label={`Share ${title}`}
-      data-tooltip="Share"
+      tooltip={showTooltip ? "Share" : undefined}
       className="header-icon-action"
     >
       <Share size={16} aria-hidden />
@@ -168,7 +169,7 @@ export function ShareButton({
         size="sm"
         onClick={invoke}
         aria-label={`Share ${title}`}
-        tooltip="Share"
+        tooltip={showTooltip ? "Share" : undefined}
         className="header-icon-action"
       >
         <Share size={16} aria-hidden />
@@ -217,36 +218,38 @@ export function PostShareButton({
 
   if (nativeShare) {
     return (
-      <button
-        type="button"
-        className="post-like-button post-share-button"
-        aria-label={`Share ${title}`}
-        data-tooltip="Share"
-        onClick={async () => {
-          try {
-            await navigator.share({ title, url: urlOf() });
-          } catch {
-            // Closing the share sheet rejects too: nothing to report.
-          }
-        }}
-      >
-        <Share size={15} strokeWidth={1.75} aria-hidden />
-      </button>
+      <Tooltip content="Share">
+        <button
+          type="button"
+          className="post-like-button post-share-button"
+          aria-label={`Share ${title}`}
+          onClick={async () => {
+            try {
+              await navigator.share({ title, url: urlOf() });
+            } catch {
+              // Closing the share sheet rejects too: nothing to report.
+            }
+          }}
+        >
+          <Share size={15} strokeWidth={1.75} aria-hidden />
+        </button>
+      </Tooltip>
     );
   }
 
   return (
     <Menu className="post-share-menu">
-      <MenuTrigger asChild>
-        <button
-          type="button"
-          className="post-like-button post-share-button"
-          aria-label={`Share ${title}`}
-          data-tooltip="Share"
-        >
-          <Share size={15} strokeWidth={1.75} aria-hidden />
-        </button>
-      </MenuTrigger>
+      <Tooltip content="Share">
+        <MenuTrigger asChild>
+          <button
+            type="button"
+            className="post-like-button post-share-button"
+            aria-label={`Share ${title}`}
+          >
+            <Share size={15} strokeWidth={1.75} aria-hidden />
+          </button>
+        </MenuTrigger>
+      </Tooltip>
       <MenuContent label={`Share ${title}`} align="end">
         <MenuItem onClick={() => void copyToClipboard(urlOf(), what)}>
           <Link2 size={15} aria-hidden />
@@ -408,8 +411,6 @@ export function FollowControl({
   actor: string | null | undefined;
   follow: Streamed<FollowRef | null>;
 }) {
-  const router = useRouter();
-  const tabCounts = useWorkspaceTabCounts();
   return (
     <StreamedToggleControl
       path={path}
@@ -423,18 +424,14 @@ export function FollowControl({
         activeTitle: "Unfollow",
         onToggle: async (next, current) => {
           const repo = actor ?? "";
-          const token = tabCounts.push("Following", { main: next ? 1 : -1 });
           const result = next
             ? await followActions.follow({ repo, subject }).catch(() => lost("follow"))
             : await followActions
                 .unfollow({ repo, subject, uris: current ? [current.uri] : [] })
                 .catch(() => lost("unfollow"));
           if (!result.ok) {
-            tabCounts.cancel(token);
             return result;
           }
-          tabCounts.settle(token);
-          router.refresh();
           return { ok: true, record: result.follow, indexed: result.indexed };
         },
       }}
@@ -447,7 +444,7 @@ export function FollowControl({
  * plain `endorsement` of `subject` if any; signed out (`actor` null), it leads
  * to signing in and back to `path`. Inert until both are known, like Follow.
  */
-export function EndorseControl({
+function EndorseControl({
   subject,
   path,
   actor,
@@ -514,9 +511,14 @@ export function VisitorActions({
 
   return (
     <>
+      <PhoneHeaderAction>
+        <ShareButton path={path} title={title} iconOnly showTooltip={false} />
+      </PhoneHeaderAction>
       <FollowControl subject={did} path={path} actor={actor} follow={follow} />
       <EndorseControl subject={did} path={path} actor={actor} endorsement={endorsement} />
-      <ShareButton path={path} title={title} />
+      <span className="desktop-only">
+        <ShareButton path={path} title={title} />
+      </span>
       <AddToListPopover
         open={Boolean(actor && listOpen)}
         onClose={() => setListOpen(false)}
@@ -557,62 +559,9 @@ export function VisitorActions({
 }
 
 /**
- * Returns to the page the user came from before opening their public profile,
- * even if they switched profile tabs while here. Falls back to `fallbackHref`
- * when opened directly (new tab or refresh).
- */
-export function ProfileBackButton({ fallbackHref }: { fallbackHref: string }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const returnTo = useRef<string | null>(null);
-  const initialSubPath = useRef<string | null>(null);
-  const switchedTabs = useRef(false);
-
-  useEffect(() => {
-    const subPath = pathname.split("/").slice(2).join("/");
-    if (initialSubPath.current === null) {
-      initialSubPath.current = subPath;
-      let origin = getPreviousHref(pathname);
-      if (!origin && document.referrer) {
-        try {
-          const ref = new URL(document.referrer);
-          if (ref.origin === window.location.origin && ref.pathname !== pathname) {
-            const candidate = `${ref.pathname}${ref.search}`;
-            if (returnPath(candidate) === candidate) origin = candidate;
-          }
-        } catch {
-          // Ignore malformed referrer URLs.
-        }
-      }
-      returnTo.current = origin;
-    } else if (subPath !== initialSubPath.current) {
-      switchedTabs.current = true;
-    }
-  }, [pathname]);
-
-  const goBack = () => {
-    if (returnTo.current) {
-      if (!switchedTabs.current) {
-        router.back();
-        return;
-      }
-      router.push(returnTo.current);
-      return;
-    }
-    router.push(fallbackHref);
-  };
-
-  return (
-    <Button variant="secondary" size="sm" onClick={goBack}>
-      <ArrowLeft size={15} aria-hidden />
-      Back
-    </Button>
-  );
-}
-
-/**
- * The account's own actions, for whoever acts as it: Edit profile (when they
- * may edit it: `editHref`, else null) and Share.
+ * The account's own actions, for whoever acts as it: Edit and icon-only Share
+ * in the phone top bar on `< 48rem`, and Edit profile + Share beside each
+ * other on wider screens.
  */
 export function OwnerActions({
   editHref,
@@ -625,13 +574,24 @@ export function OwnerActions({
 }) {
   return (
     <>
+      <PhoneHeaderAction>
+        {editHref && (
+          <Button href={editHref} variant="secondary" size="sm" aria-label="Edit profile">
+            <Pencil size={15} aria-hidden />
+            Edit
+          </Button>
+        )}
+        <ShareButton path={path} title={title} iconOnly showTooltip={false} />
+      </PhoneHeaderAction>
       {editHref && (
-        <Button href={editHref} variant="secondary" size="sm">
+        <Button href={editHref} variant="secondary" size="sm" className="desktop-only">
           <Pencil size={16} aria-hidden />
           Edit profile
         </Button>
       )}
-      <ShareButton path={path} title={title} />
+      <span className="desktop-only">
+        <ShareButton path={path} title={title} />
+      </span>
     </>
   );
 }

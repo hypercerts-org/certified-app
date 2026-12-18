@@ -1,9 +1,9 @@
 import { IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { type LucideIcon, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { identityOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
 import { Empty } from "@/components/empty";
+import { type CertifiedIcon, Users } from "@/components/icons";
 import { endorsementLine } from "@/lib/format";
 import type { PeoplePage } from "@/lib/hypercerts/queries";
 import type { PersonRow } from "@/lib/hypercerts/views";
@@ -67,7 +67,7 @@ export function PeopleList({
   page: PeoplePage;
   empty: string;
   /** The empty list's icon: people for follows, a thumbs-up for endorsements. */
-  icon?: LucideIcon;
+  icon?: CertifiedIcon;
 }) {
   if (page.rows.length === 0) return <Empty icon={icon} title={empty} />;
   return (

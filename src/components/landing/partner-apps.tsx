@@ -1,5 +1,5 @@
-import { ArrowUpRight } from "lucide-react";
 import Image from "next/image";
+import { ArrowUpRight } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import LpArrow from "@/components/landing/lp-arrow";
 import { APPS } from "@/lib/apps";

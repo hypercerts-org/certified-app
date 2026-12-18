@@ -3,6 +3,7 @@ import { Button, Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
+import { PhoneHeaderAction } from "@/components/phone-header-action";
 import { ProfileSettingsLoader } from "@/components/settings/profile-settings-loader";
 import { SettingsRowsSkeleton } from "@/components/settings/settings-access";
 import { SettingsGroup, SettingsRow, SettingsSection } from "@/components/settings/settings-frame";
@@ -27,9 +28,16 @@ async function ViewPublicProfileAction({ params }: { params: Promise<{ actor: st
   });
   const href = actorHref({ did, handle: actor?.handle ?? null });
   return (
-    <Button href={href} variant="secondary" size="sm">
-      View public profile
-    </Button>
+    <>
+      <Button href={href} variant="secondary" size="sm" className="desktop-only">
+        View public profile
+      </Button>
+      <PhoneHeaderAction>
+        <Button href={href} variant="secondary" size="sm">
+          View public profile
+        </Button>
+      </PhoneHeaderAction>
+    </>
   );
 }
 

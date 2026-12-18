@@ -9,25 +9,21 @@
 // server, later pages here, for Load more.
 
 import { Avatar, AvatarStack, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { SquareCheckBig } from "lucide-react";
 import { type ReactNode, useCallback } from "react";
 import { avatarOf, identityOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
 import { CommentScope, PostCommentButton, PostCommentThread } from "@/components/comments";
 import { Empty } from "@/components/empty";
+import { Activity } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
-import { LikeScope, PostLikeButton } from "@/components/like-button";
 import { LoadMoreFooter } from "@/components/load-more-footer";
 import { PostShareButton } from "@/components/profile-actions";
+import { PostReactions, ReactionScope } from "@/components/reaction-button";
 import { activityMeta, projectMeta } from "@/components/records";
-import { PostRepostButton, RepostScope } from "@/components/repost-button";
-import { formatCount } from "@/lib/format";
+import { formatCount, plural } from "@/lib/format";
 import type { ActorCard, FeedLink, FeedRow, FeedTarget, Page } from "@/lib/hypercerts/views";
-import { activityHref, actorHref, badgeHref, projectHref } from "@/lib/routes";
+import { activityHref, actorHref, badgeHref, projectHref, receiptHref } from "@/lib/routes";
 import { useCursorPages } from "@/lib/use-cursor-pages";
-
-const plural = (n: number, one: string, many: string) =>
-  `${formatCount(n)} ${n === 1 ? one : many}`;
 
 export function Name({ actor }: { actor: ActorCard }) {
   return (
@@ -68,7 +64,7 @@ export function Names({
           {item}
         </span>
       ))}
-      {rest > 0 && ` and ${formatCount(rest)} ${rest === 1 ? others.replace(/s$/, "") : others}`}
+      {rest > 0 && ` and ${formatCount(rest)} ${plural(rest, others.replace(/s$/, ""), others)}`}
     </>
   );
 }
@@ -245,8 +241,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
         actions: (
           <>
             <PostCommentButton subject={row.activity.uri} />
-            <PostRepostButton subject={row.activity.uri} />
-            <PostLikeButton subject={row.activity.uri} />
+            <PostReactions subject={row.activity.uri} />
             <PostShareButton path={href} title={row.activity.title} what="Activity link" />
           </>
         ),
@@ -270,8 +265,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
         actions: (
           <>
             <PostCommentButton subject={row.project.uri} />
-            <PostRepostButton subject={row.project.uri} />
-            <PostLikeButton subject={row.project.uri} />
+            <PostReactions subject={row.project.uri} />
             <PostShareButton path={href} title={row.project.title} what="Project link" />
           </>
         ),
@@ -290,7 +284,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
                 count={row.count}
               />
             ) : (
-              plural(row.count, "account", "accounts")
+              formatCount(row.count, "account", "accounts")
             )}
             <Kind badge={row.badge} />
           </>
@@ -337,7 +331,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
                 count={row.count}
               />
             ) : (
-              plural(row.count, "account", "accounts")
+              formatCount(row.count, "account", "accounts")
             )}
           </>
         ),
@@ -385,7 +379,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
         who: owner,
         line: (
           <>
-            {me} followed {row.count === 1 ? "the project " : "the projects "}
+            {me} followed {plural(row.count, "the project ", "the projects ")}
             <Names
               items={row.projects.map((project) => <PageLink key={project.href} link={project} />)}
               count={row.count}
@@ -408,11 +402,12 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
           </>
         ) : null;
       const singleReceiptUri = row.count === 1 && row.key.startsWith("at://") ? row.key : null;
+      const receiptPath = singleReceiptUri ? receiptHref(singleReceiptUri) : tab;
       return {
         who: owner,
         line: (
           <>
-            {me} {GIFTS[row.direction]} {plural(row.count, "contribution", "contributions")}
+            {me} {GIFTS[row.direction]} {formatCount(row.count, "contribution", "contributions")}
             {named}
           </>
         ),
@@ -422,7 +417,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
               <TargetFaces targets={row.targets} total={row.targetCount} />
             )}
             {main && (
-              <IntentLink href={tab} className="post-amount">
+              <IntentLink href={receiptPath} className="post-amount">
                 {main.amount}
                 {others.map((total) => (
                   <span key={total.currency} className="post-muted">
@@ -441,12 +436,11 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
         actions: singleReceiptUri ? (
           <>
             <PostCommentButton subject={singleReceiptUri} />
-            <PostRepostButton subject={singleReceiptUri} />
-            <PostLikeButton subject={singleReceiptUri} />
+            <PostReactions subject={singleReceiptUri} />
             <PostShareButton
-              path={tab}
+              path={receiptPath}
               title={main ? `${main.amount} funding` : "Funding receipt"}
-              what="Funding link"
+              what="Receipt link"
             />
           </>
         ) : undefined,
@@ -571,7 +565,7 @@ export function ProfileFeed({ owner, initial }: { owner: ActorCard; initial: Pag
   if (items.length === 0) {
     return (
       <Empty
-        icon={SquareCheckBig}
+        icon={Activity}
         title="Nothing here yet"
         description="When this account publishes, endorses or follows, it shows here."
       />
@@ -582,25 +576,18 @@ export function ProfileFeed({ owner, initial }: { owner: ActorCard; initial: Pag
     return uri ? [uri] : [];
   });
   return (
-    <LikeScope subjects={likeSubjects}>
-      <RepostScope subjects={likeSubjects}>
-        <CommentScope subjects={likeSubjects}>
-          <div className="stack">
-            <ul className="post-feed">
-              {items.map((row) => (
-                <FeedPost key={row.key} row={row} owner={owner} provenance={feedTagFor(row)} />
-              ))}
-            </ul>
-            <LoadMoreFooter
-              error={error}
-              hasMore={hasMore}
-              loading={loading}
-              onLoadMore={loadMore}
-            />
-          </div>
-        </CommentScope>
-      </RepostScope>
-    </LikeScope>
+    <ReactionScope subjects={likeSubjects}>
+      <CommentScope subjects={likeSubjects}>
+        <div className="stack">
+          <ul className="post-feed">
+            {items.map((row) => (
+              <FeedPost key={row.key} row={row} owner={owner} provenance={feedTagFor(row)} />
+            ))}
+          </ul>
+          <LoadMoreFooter error={error} hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
+        </div>
+      </CommentScope>
+    </ReactionScope>
   );
 }
 

@@ -6,10 +6,16 @@
 // Hypercerts SDK later) does not touch any component.
 import "server-only";
 
+import { l } from "@atproto/lex";
 import type { app, org } from "@hypercerts-org/api";
+import { collectionOf, didOf, rkeyOf } from "@/lib/at-uri";
+import { blobCid, blobImageUrl, type ImageSize } from "@/lib/blob-image";
 import { humanize } from "@/lib/format";
+import { timeOf } from "@/lib/hypercerts/queries/merged-feed";
+import { logError } from "@/lib/log";
 import { type RichText, richTextOf } from "@/lib/rich-text";
 import { safeUrl } from "@/lib/safe-url";
+import { isEvmAddress } from "@/lib/validate";
 
 export { safeUrl };
 
@@ -39,8 +45,8 @@ export function toProfileVersion(view: ProfileView): ProfileVersion {
   return {
     uri: view.uri,
     cid: view.cid,
-    displayName: view.record.displayName ?? "",
-    description: view.record.description ?? "",
+    displayName: asString(view.record.displayName) ?? "",
+    description: asString(view.record.description) ?? "",
   };
 }
 
@@ -77,6 +83,10 @@ export interface ActorDetail extends ActorCard {
   foundedDateIso: string | null;
   /** Whether the actor's indexed view carries a primary location record. */
   hasLocation: boolean;
+  /** Whether the account has a Certified profile record. */
+  hasProfile: boolean;
+  /** An organization that asked not to be listed: Explore and search engines leave it out. */
+  unlisted: boolean;
   /** Full-size avatar for the picture viewer (1000px CDN preset or original URI). */
   avatarFullUrl: string | null;
   bannerUrl: string | null;
@@ -178,11 +188,13 @@ export type ListCard = {
 
 type UnknownRecord = Record<string, unknown>;
 
-function asRecord(value: unknown): UnknownRecord | null {
-  return value !== null && typeof value === "object" ? (value as UnknownRecord) : null;
+export function asRecord(value: unknown): UnknownRecord | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as UnknownRecord)
+    : null;
 }
 
-function asString(value: unknown): string | null {
+export function asString(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 
@@ -208,7 +220,7 @@ function isoDate(value: unknown): string | null {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-export function formatMonth(value: unknown): string | null {
+function formatMonth(value: unknown): string | null {
   const text = asString(value);
   if (!text) return null;
   const date = new Date(text);
@@ -239,37 +251,6 @@ export function plainText(value: unknown): string | null {
   return null;
 }
 
-export function blobCid(image: unknown): string | null {
-  const ref = asRecord(image)?.ref;
-  const refRecord = asRecord(ref);
-  const link = refRecord?.$link ?? refRecord?.["/"];
-  // A string, a { $link }, a DAG-JSON { "/" }, or a parsed CID (which
-  // stringifies to its base32 form). Some records hold junk ("[object Object]"):
-  // only a CID's shape passes.
-  const cid =
-    typeof ref === "string" ? ref : typeof link === "string" ? link : ref ? String(ref) : "";
-  return /^(?:b[a-z2-7]{20,}|Qm[1-9A-HJ-NP-Za-km-z]{44})$/.test(cid) ? cid : null;
-}
-
-// Images are blobs on the author's PDS, up to 5 MB (10 MB for large images),
-// and the API returns only their references. They are served through the
-// Bluesky CDN, which fetches the blob from the account's PDS (for any record,
-// not only Bluesky's), resizes it and caches it. That is Bluesky's
-// infrastructure, not a service offered to other apps: a dependency to replace
-// once the API returns image URLs of its own.
-//
-// Each use asks for the size it shows: a 128px square for avatars and row
-// thumbnails (about 6 KB), 1000px for the full-size avatar viewer and card
-// images, and the banner preset for banners.
-const IMAGE_PRESET = {
-  thumbnail: "avatar_thumbnail",
-  avatar: "avatar",
-  card: "feed_thumbnail",
-  banner: "banner",
-} as const;
-
-export type ImageSize = keyof typeof IMAGE_PRESET;
-
 export function imageUrl(did: string, image: unknown, size: ImageSize): string | null {
   const record = asRecord(image);
   if (!record) return null;
@@ -277,7 +258,7 @@ export function imageUrl(did: string, image: unknown, size: ImageSize): string |
   // over https. (Blobs go through the CDN below.)
   if (record.$type === "org.hypercerts.defs#uri") return safeUrl(record.uri, true);
   const cid = blobCid(record.image);
-  return cid ? `https://cdn.bsky.app/img/${IMAGE_PRESET[size]}/plain/${did}/${cid}@jpeg` : null;
+  return cid ? blobImageUrl(did, cid, size) : null;
 }
 
 /** An avatar or row thumbnail: the 128px square. */
@@ -287,21 +268,11 @@ export function avatarUrl(did: string, avatar: unknown): string | null {
 
 // A badge award's subject is an account (`{ did }`) or a record
 // (`{ uri, cid }`). Returns the DID or AT-URI, or null for anything else.
+export { collectionOf, didOf, rkeyOf };
+
 export function awardSubject(subject: unknown): string | null {
   const record = asRecord(subject);
   return asString(record?.did) ?? asString(record?.uri);
-}
-
-export function didOf(uri: string): string {
-  return uri.split("/")[2] ?? uri;
-}
-
-export function collectionOf(uri: string): string | null {
-  return uri.split("/")[3] ?? null;
-}
-
-export function rkeyOf(uri: string): string {
-  return uri.split("/").pop() ?? uri;
 }
 
 // The mappers take the typed API views. Where indexed data is known to diverge
@@ -317,8 +288,8 @@ type FollowView =
 type LikeView = app.certified.feed.getLikes.LikeView;
 
 /**
- * An account's name, as every page shows it. One without a Certified profile
- * has only its DID for a name: its handle reads better.
+ * Without a profile name, show the organization's legal name. With neither,
+ * nameOf prefers the handle to the DID.
  */
 export function toActorCard(
   actor: AnyActorView | ContributorActorView | FollowView | LikeView,
@@ -329,8 +300,10 @@ export function toActorCard(
   return {
     did: actor.did,
     handle: rawHandle && rawHandle !== "handle.invalid" ? rawHandle : null,
-    displayName: profile?.displayName || actor.did,
-    description: profile?.description?.trim() || plainText(organization?.longDescription) || null,
+    displayName:
+      asString(profile?.displayName) || asString(organization?.legalName)?.trim() || actor.did,
+    description:
+      asString(profile?.description)?.trim() || plainText(organization?.longDescription) || null,
     avatarUrl: avatarUrl(actor.did, profile?.avatar),
     isOrganization: Boolean(organization),
   };
@@ -342,13 +315,15 @@ export function toActorDetail(actor: AnyActorView): ActorDetail {
   return {
     ...toActorCard(actor),
     profile: {
-      displayName: profile?.displayName ?? "",
-      description: profile?.description ?? "",
+      displayName: asString(profile?.displayName) ?? "",
+      description: asString(profile?.description) ?? "",
     },
-    organizationTypes: organization?.organizationType ?? [],
-    urls: (organization?.urls ?? []).flatMap((entry) => {
-      const url = safeUrl(entry.url);
-      return url ? [{ url, label: asString(entry.label)?.trim() || null }] : [];
+    organizationTypes: Array.isArray(organization?.organizationType)
+      ? organization.organizationType.filter((t): t is string => typeof t === "string")
+      : [],
+    urls: (Array.isArray(organization?.urls) ? organization.urls : []).flatMap((entry) => {
+      const url = safeUrl(asRecord(entry)?.url);
+      return url ? [{ url, label: asString(asRecord(entry)?.label)?.trim() || null }] : [];
     }),
     legalName: asString(organization?.legalName)?.trim() || null,
     publicEmail: emailAddress(organization?.publicEmail),
@@ -362,6 +337,8 @@ export function toActorDetail(actor: AnyActorView): ActorDetail {
     foundedDate: formatMonth(organization?.foundedDate),
     foundedDateIso: isoDate(organization?.foundedDate),
     hasLocation: "location" in actor && Boolean(actor.location?.record),
+    hasProfile: Boolean(profile),
+    unlisted: organization?.visibility === "unlisted",
   };
 }
 
@@ -470,8 +447,8 @@ export function toActivityCard(activity: ActivityView): ActivityCard {
   return {
     uri: activity.uri,
     cid: activity.cid,
-    title: record.title || "Untitled activity",
-    summary: record.shortDescription || plainText(record.description),
+    title: asString(record.title) || "Untitled activity",
+    summary: asString(record.shortDescription) || plainText(record.description),
     author: toActorCard(activity.author),
     createdAt: formatDate(record.createdAt),
     createdAtIso: isoDate(record.createdAt),
@@ -593,11 +570,15 @@ export function toContributors(views: ContributorView[] | undefined): Contributo
   });
 }
 
+const MAX_PROJECT_ITEMS = 1_000;
+
 export function toProjectCard(collection: CollectionView): ProjectCard {
   const { record } = collection;
-  const activityUris = (record.items ?? [])
-    .map((item) => item.itemIdentifier.uri)
-    .filter((uri) => collectionOf(uri) === "org.hypercerts.claim.activity");
+  const rawItems = Array.isArray(record.items) ? record.items.slice(0, MAX_PROJECT_ITEMS) : [];
+  const activityUris = rawItems.flatMap((item) => {
+    const uri = asString(asRecord(asRecord(item)?.itemIdentifier)?.uri);
+    return uri && collectionOf(uri) === "org.hypercerts.claim.activity" ? [uri] : [];
+  });
   const locationRecord = collection.location?.record?.record;
   const place = locationRecord ? toPlace(locationRecord) : null;
   const bannerCardUrl = imageUrl(collection.did, record.banner, "card");
@@ -606,8 +587,8 @@ export function toProjectCard(collection: CollectionView): ProjectCard {
     uri: collection.uri,
     rkey: rkeyOf(collection.uri),
     authorDid: collection.did,
-    title: record.title || "Untitled project",
-    summary: record.shortDescription || null,
+    title: asString(record.title) || "Untitled project",
+    summary: asString(record.shortDescription) || null,
     activityCount: activityUris.length,
     activityUris,
     imageUrl: bannerCardUrl ?? avatarCardUrl,
@@ -685,6 +666,22 @@ export type BadgeCard = {
 export const PLAIN_ENDORSEMENT = "Endorsement";
 export const ENDORSEMENT_BADGE_TYPE = "endorsement";
 
+// upstream: api-badge-award-filters
+/**
+ * True when `issuerDid` is allowed to issue a badge defined by `definition`.
+ * Per `@hypercerts-org/sdk`, omitted `allowedIssuers` means anyone may award;
+ * an array restricts issuance strictly to its listed DIDs (`[]` denies all).
+ */
+export function isAllowedBadgeIssuer(
+  definition: { allowedIssuers?: unknown } | null | undefined,
+  issuerDid: string,
+): boolean {
+  if (!definition || !Array.isArray(definition.allowedIssuers)) return true;
+  return definition.allowedIssuers.some((issuer) => asString(asRecord(issuer)?.did) === issuerDid);
+}
+
+const MAX_ALLOWED_ISSUERS = 100;
+
 /**
  * An award as a badge card, or null when it isn't shown as a badge:
  * - rejected by the recipient (unless `withRejected`: its workspace), or its
@@ -706,10 +703,7 @@ export function toBadgeCard(
   if (definition.badgeType === ENDORSEMENT_BADGE_TYPE && badge.title === PLAIN_ENDORSEMENT) {
     return null;
   }
-  const allowed = (definition.allowedIssuers ?? []).map((issuer) =>
-    asString(asRecord(issuer)?.did),
-  );
-  if (allowed.length > 0 && !allowed.includes(award.author.did)) return null;
+  if (!isAllowedBadgeIssuer(definition, award.author.did)) return null;
 
   const until = asString(award.record.validUntil);
   const untilTime = until ? new Date(until).getTime() : Number.NaN;
@@ -744,9 +738,7 @@ function badgeTypeLabel(type: string | null): string | null {
 /** A badge's icon: a blob in the repository of the account that defined it. */
 function badgeIconUrl(ownerDid: string, icon: unknown): string | null {
   const cid = blobCid(icon);
-  return cid
-    ? `https://cdn.bsky.app/img/${IMAGE_PRESET.thumbnail}/plain/${ownerDid}/${cid}@jpeg`
-    : null;
+  return cid ? blobImageUrl(ownerDid, cid, "thumbnail") : null;
 }
 
 /** What a badge definition says of itself, and its page; null without a title. */
@@ -768,6 +760,8 @@ function toBadgeDefinition(
 
 /** A badge definition, for its own page. */
 export type BadgeDetail = {
+  /** Accepted and unanswered awards by permitted issuers, not unique recipients. */
+  awardCount: number;
   uri: string;
   ownerDid: string;
   rkey: string;
@@ -777,20 +771,34 @@ export type BadgeDetail = {
   iconUrl: string | null;
   /** The account that defined it. */
   issuer: ActorCard;
-  /** Who may award it, when the definition says (allowedIssuers); empty: anyone. */
+  /** Who may award it, when the definition restricts issuers; empty when open or closed. */
   allowedIssuers: string[];
+  /** True when the definition specifies an `allowedIssuers` list (empty array means closed). */
+  issuersRestricted: boolean;
 };
 
 export function toBadgeDetail(view: BadgeDefinitionView): BadgeDetail | null {
   const badge = toBadgeDefinition(view);
   if (!badge) return null;
+  const rawAllowed = view.record.allowedIssuers;
+  const issuersRestricted = Array.isArray(rawAllowed);
+  const allowedIssuers = issuersRestricted
+    ? [
+        ...new Set(
+          rawAllowed.flatMap((issuer) => {
+            const candidate = asString(asRecord(issuer)?.did);
+            return candidate && l.isDidString(candidate) ? [candidate] : [];
+          }),
+        ),
+      ].slice(0, MAX_ALLOWED_ISSUERS)
+    : [];
   return {
     uri: view.uri,
+    awardCount: view.awardCount ?? 0,
     ...badge,
     issuer: toActorCard(view.author),
-    allowedIssuers: (view.record.allowedIssuers ?? []).flatMap(
-      (issuer) => asString(asRecord(issuer)?.did) ?? [],
-    ),
+    allowedIssuers,
+    issuersRestricted,
   };
 }
 
@@ -899,11 +907,339 @@ function formatStampFull(value: string | null): string | null {
 function party(value: unknown): ReceiptParty {
   const record = asRecord(value);
   const did = asString(record?.did);
-  if (did?.startsWith("did:")) return { kind: "account", did };
+  if (did && l.isDidString(did)) return { kind: "account", did };
   const uri = asString(record?.uri);
-  if (uri?.startsWith("at://")) return { kind: "account", did: didOf(uri) };
+  if (uri?.startsWith("at://")) {
+    const authority = didOf(uri);
+    if (l.isDidString(authority)) return { kind: "account", did: authority };
+  }
   const text = asString(record?.value)?.trim();
   return text ? { kind: "text", value: text } : { kind: "anonymous" };
+}
+
+/** Ma Earth's ATProto DID (shared by funding provenance and "Also on"). */
+export const MAEARTH_DID: l.DidString = "did:plc:7ffezlhobzihdt3nbazysgvr";
+/** GainForest's ATProto DID (heisenberg.climateai.org), trusted alongside Ma Earth. */
+export const GAINFOREST_DID: l.DidString = "did:plc:edod7rboajioq3jbyxsgeicc";
+
+/** Known display names for built-in partner funding platforms. */
+const BUILTIN_FUNDING_PLATFORM_NAMES = new Map<string, string>([
+  [MAEARTH_DID, "Ma Earth"],
+  [GAINFOREST_DID, "GainForest"],
+]);
+
+/**
+ * Curated partner funding platforms whose receipts Certified includes in
+ * headline totals and feeds. Extra platform DIDs can be added via
+ * `TRUSTED_FUNDING_RECORDERS` (capped well below `listReceipts`'s 100-author
+ * API ceiling).
+ */
+const BUILTIN_FUNDING_PLATFORMS: readonly l.DidString[] = [MAEARTH_DID, GAINFOREST_DID];
+const MAX_TRUSTED_FUNDING_PLATFORMS = 50;
+
+function loadTrustedFundingPlatforms(): readonly l.DidString[] {
+  const validExtra: l.DidString[] = [];
+  const invalid: string[] = [];
+  const raw = process.env.TRUSTED_FUNDING_RECORDERS ?? "";
+  for (const part of raw.split(",")) {
+    const entry = part.trim();
+    if (!entry) continue;
+    if (l.isDidString(entry)) validExtra.push(entry);
+    else invalid.push(entry);
+  }
+  if (invalid.length > 0) {
+    logError("[funding] ignoring invalid TRUSTED_FUNDING_RECORDERS entries", null, {
+      invalidCount: invalid.length,
+    });
+  }
+  return [...new Set([...BUILTIN_FUNDING_PLATFORMS, ...validExtra])].slice(
+    0,
+    MAX_TRUSTED_FUNDING_PLATFORMS,
+  );
+}
+
+const TRUSTED_FUNDING_PLATFORMS = loadTrustedFundingPlatforms();
+const TRUSTED_FUNDING_PLATFORM_SET = new Set<string>(TRUSTED_FUNDING_PLATFORMS);
+
+/** Whether `did` is a curated partner funding platform. */
+export function isTrustedFundingPlatform(did: string | null | undefined): boolean {
+  return typeof did === "string" && TRUSTED_FUNDING_PLATFORM_SET.has(did);
+}
+
+/** Display name for a built-in partner funding platform, if known. */
+export function trustedFundingPlatformName(did: string | null | undefined): string | null {
+  return typeof did === "string" ? (BUILTIN_FUNDING_PLATFORM_NAMES.get(did) ?? null) : null;
+}
+
+/**
+ * Author DIDs trusted to attest funding for `partyDid` (the recipient/record
+ * owner on received views, or the donor on given views): the party itself plus
+ * curated partner platforms.
+ */
+export function trustedFundingAuthors(partyDid: string): l.DidString[] {
+  if (!l.isDidString(partyDid) || TRUSTED_FUNDING_PLATFORM_SET.has(partyDid)) {
+    return [...TRUSTED_FUNDING_PLATFORMS];
+  }
+  return [partyDid, ...TRUSTED_FUNDING_PLATFORMS];
+}
+
+/** Whether `receipt` was recorded by `partyDid` or a trusted partner platform. */
+export function isTrustedFundingReceipt(
+  receipt: Pick<Receipt, "recorderDid">,
+  partyDid: string,
+): boolean {
+  return receipt.recorderDid === partyDid || TRUSTED_FUNDING_PLATFORM_SET.has(receipt.recorderDid);
+}
+
+/**
+ * Who confirmed a funding receipt:
+ * - `platform`: recorded by a curated partner platform (Ma Earth, GainForest, or configured).
+ * - `both`: matched between a sender-recorded and a recipient-recorded receipt.
+ * - `sender`: recorded only by the sender.
+ * - `recipient`: recorded only by the recipient/owner (self-reported).
+ * - `other`: recorded by an unrelated third party.
+ */
+export type FundingProvenance = "platform" | "both" | "sender" | "recipient" | "other";
+
+function transferKey(receipt: Receipt, recipientDid: string): string | null {
+  const fromDid = receipt.from.kind === "account" ? receipt.from.did : null;
+  const toDid = receipt.to.kind === "account" ? receipt.to.did : null;
+  if (!fromDid || fromDid === recipientDid || fromDid === toDid) return null;
+  if (!toDid && !receipt.forUri) return null;
+  const toKey = toDid ?? (receipt.to.kind === "text" ? receipt.to.value.trim().toLowerCase() : "");
+  const amount =
+    receipt.value !== null && Number.isFinite(receipt.value) ? String(receipt.value) : "";
+  const currency = receipt.currency?.trim().toUpperCase() ?? "";
+  return `${fromDid}|${toKey}|${currency}|${amount}|${receipt.forUri ?? ""}`;
+}
+
+export type ClassifiedReceipt = {
+  receipt: Receipt;
+  provenance: FundingProvenance;
+};
+
+/**
+ * Classifies a set of receipts for `recipientDid` by provenance and pairs
+ * matching sender + recipient receipts into a single deduplicated `"both"`
+ * confirmation so both-sides receipts count once in headline totals while
+ * recipient-only and sender-only receipts stay separated.
+ */
+export function classifyFundingReceipts(
+  receipts: readonly Receipt[],
+  recipientDid: string,
+): ClassifiedReceipt[] {
+  // Deduplicate by URI as defense-in-depth so overlapping queries can never
+  // double-count the same receipt.
+  const seenUris = new Set<string>();
+  const unique: Receipt[] = [];
+  for (const receipt of receipts) {
+    if (seenUris.has(receipt.uri)) continue;
+    seenUris.add(receipt.uri);
+    unique.push(receipt);
+  }
+
+  const senderKeys = new Map<string, number>();
+  const recipientKeys = new Map<string, number>();
+
+  for (const receipt of unique) {
+    if (TRUSTED_FUNDING_PLATFORM_SET.has(receipt.recorderDid)) continue;
+    const key = transferKey(receipt, recipientDid);
+    if (!key) continue;
+    const fromDid = receipt.from.kind === "account" ? receipt.from.did : null;
+    if (receipt.recorderDid === recipientDid) {
+      recipientKeys.set(key, (recipientKeys.get(key) ?? 0) + 1);
+    } else if (fromDid && receipt.recorderDid === fromDid) {
+      senderKeys.set(key, (senderKeys.get(key) ?? 0) + 1);
+    }
+  }
+
+  const matchedPairs = new Map<string, number>();
+  for (const [key, rCount] of recipientKeys) {
+    const sCount = senderKeys.get(key) ?? 0;
+    if (sCount > 0) matchedPairs.set(key, Math.min(rCount, sCount));
+  }
+  const remainingRecipientPairs = new Map(matchedPairs);
+  const remainingSenderToSkip = new Map(matchedPairs);
+
+  const out: ClassifiedReceipt[] = [];
+  for (const receipt of unique) {
+    if (TRUSTED_FUNDING_PLATFORM_SET.has(receipt.recorderDid)) {
+      out.push({ receipt, provenance: "platform" });
+      continue;
+    }
+    const key = transferKey(receipt, recipientDid);
+    const fromDid = receipt.from.kind === "account" ? receipt.from.did : null;
+    if (receipt.recorderDid === recipientDid) {
+      const pairCount = key ? (remainingRecipientPairs.get(key) ?? 0) : 0;
+      if (key && pairCount > 0) {
+        remainingRecipientPairs.set(key, pairCount - 1);
+        out.push({ receipt, provenance: "both" });
+      } else {
+        out.push({ receipt, provenance: "recipient" });
+      }
+      continue;
+    }
+    if (fromDid && receipt.recorderDid === fromDid) {
+      const skipCount = key ? (remainingSenderToSkip.get(key) ?? 0) : 0;
+      if (key && skipCount > 0) {
+        remainingSenderToSkip.set(key, skipCount - 1);
+        continue;
+      }
+      out.push({ receipt, provenance: "sender" });
+      continue;
+    }
+    out.push({ receipt, provenance: "other" });
+  }
+  return out;
+}
+
+const KNOWN_ISO_CURRENCIES: ReadonlySet<string> = new Set(
+  typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("currency") : [],
+);
+
+const KNOWN_TOKEN_TICKERS: ReadonlySet<string> = new Set([
+  "USDC",
+  "USDC.E",
+  "USDBC",
+  "USDT",
+  "DAI",
+  "SDAI",
+  "FRAX",
+  "LUSD",
+  "GHO",
+  "TUSD",
+  "USDM",
+  "EURC",
+  "EURE",
+  "EURA",
+  "USDS",
+  "USDE",
+  "PYUSD",
+  "XDAI",
+  "ETH",
+  "WETH",
+  "STETH",
+  "WSTETH",
+  "CBETH",
+  "RETH",
+  "BTC",
+  "WBTC",
+  "TBTC",
+  "CELO",
+  "CUSD",
+  "CEUR",
+  "CREAL",
+  "CKES",
+  "CCOP",
+  "EXOF",
+  "GLO",
+  "USDGLO",
+  "BNB",
+  "XRP",
+  "ADA",
+  "NEAR",
+  "XLM",
+  "DOT",
+  "ATOM",
+  "SUI",
+  "APT",
+  "SOL",
+  "AVAX",
+  "MATIC",
+  "POL",
+  "OP",
+  "ARB",
+  "STRK",
+  "SEI",
+  "TIA",
+  "INJ",
+  "OSMO",
+  "LINK",
+  "UNI",
+  "AAVE",
+  "MKR",
+  "LDO",
+  "CRV",
+  "ENS",
+  "GRT",
+  "SAFE",
+  "COW",
+  "LTC",
+  "BCH",
+  "TON",
+  "TRX",
+  "ALGO",
+  "HBAR",
+  "VET",
+  "XTZ",
+  "MINA",
+  "KAS",
+  "ICP",
+  "STX",
+  "FIL",
+  "GNO",
+  "GIV",
+  "GTC",
+  "GLM",
+  "GOOD",
+  "OCT",
+  "REGEN",
+  "BCT",
+  "NCT",
+  "KLIMA",
+  "MCO2",
+  "G$",
+]);
+
+const TOKEN_TICKER_SYNTAX = /^[A-Za-z][A-Za-z0-9.$_-]{1,11}$/;
+
+/** Known ISO 4217 currency code or curated token ticker. */
+export function isValidCurrencyCode(currency: string | null | undefined): currency is string {
+  if (typeof currency !== "string") return false;
+  const upper = currency.trim().toUpperCase();
+  if (!upper) return false;
+  return KNOWN_ISO_CURRENCIES.has(upper) || KNOWN_TOKEN_TICKERS.has(upper);
+}
+
+/**
+ * Clean token ticker syntax that is not in the known ISO 4217 / curated token
+ * allowlist. Receipts in unlisted tokens are surfaced as an explicit "other
+ * token" count rather than silently dropped from funding summaries.
+ */
+export function isUnlistedTokenTicker(currency: string | null | undefined): currency is string {
+  if (typeof currency !== "string") return false;
+  const trimmed = currency.trim();
+  if (!trimmed || isValidCurrencyCode(trimmed)) return false;
+  return TOKEN_TICKER_SYNTAX.test(trimmed);
+}
+
+/**
+ * Whether a receipt carries a positive finite amount in an unlisted clean token
+ * ticker (excluded from currency-summed totals, surfaced as "other tokens").
+ */
+export function isOtherCurrencyReceipt(receipt: Pick<Receipt, "value" | "currency">): boolean {
+  return (
+    receipt.value !== null &&
+    Number.isFinite(receipt.value) &&
+    receipt.value > 0 &&
+    isUnlistedTokenTicker(receipt.currency)
+  );
+}
+
+/**
+ * Whether a receipt carries either a valid positive monetary amount with a
+ * known currency or clean unlisted token ticker, or no amount/currency at all
+ * (in-kind/unpriced). Rejects malformed negative, zero, non-finite, or
+ * bogus-currency records so they are excluded from both totals and counts.
+ */
+export function isCountableFundingReceipt(receipt: Pick<Receipt, "value" | "currency">): boolean {
+  if (receipt.value === null && receipt.currency === null) return true;
+  return (
+    receipt.value !== null &&
+    Number.isFinite(receipt.value) &&
+    receipt.value > 0 &&
+    (isValidCurrencyCode(receipt.currency) || isUnlistedTokenTicker(receipt.currency))
+  );
 }
 
 /**
@@ -912,35 +1248,41 @@ function party(value: unknown): ReceiptParty {
  */
 export function formatMoney(amount: string, currency: string | null): string {
   const value = Number(amount);
-  if (!Number.isFinite(value)) return currency ? `${amount} ${currency}` : amount;
-  if (currency && /^[A-Z]{3}$/.test(currency)) {
+  const normalizedCurrency = currency?.trim() || null;
+  if (!Number.isFinite(value)) {
+    return normalizedCurrency ? `${amount} ${normalizedCurrency}` : amount;
+  }
+  const isoCandidate = normalizedCurrency?.toUpperCase();
+  if (isoCandidate && KNOWN_ISO_CURRENCIES.has(isoCandidate)) {
     try {
-      return new Intl.NumberFormat("en", { style: "currency", currency }).format(value);
+      return new Intl.NumberFormat("en", { style: "currency", currency: isoCandidate }).format(
+        value,
+      );
     } catch {
       // Not a currency Intl knows: shown as a token.
     }
   }
   const number = numberFormat.format(value);
-  return currency ? `${number} ${currency}` : number;
+  return normalizedCurrency ? `${number} ${normalizedCurrency}` : number;
 }
 
 /** Block explorers by network, for an onchain payment's transaction hash. */
-const EXPLORERS: Record<string, { name: string; tx: string }> = {
-  celo: { name: "Celo", tx: "https://celoscan.io/tx/" },
-  "eip155:42220": { name: "Celo", tx: "https://celoscan.io/tx/" },
-  ethereum: { name: "Ethereum", tx: "https://etherscan.io/tx/" },
-  "eip155:1": { name: "Ethereum", tx: "https://etherscan.io/tx/" },
-  base: { name: "Base", tx: "https://basescan.org/tx/" },
-  "eip155:8453": { name: "Base", tx: "https://basescan.org/tx/" },
-};
+const EXPLORERS = new Map<string, { name: string; tx: string }>([
+  ["celo", { name: "Celo", tx: "https://celoscan.io/tx/" }],
+  ["eip155:42220", { name: "Celo", tx: "https://celoscan.io/tx/" }],
+  ["ethereum", { name: "Ethereum", tx: "https://etherscan.io/tx/" }],
+  ["eip155:1", { name: "Ethereum", tx: "https://etherscan.io/tx/" }],
+  ["base", { name: "Base", tx: "https://basescan.org/tx/" }],
+  ["eip155:8453", { name: "Base", tx: "https://basescan.org/tx/" }],
+]);
 
 /**
  * A wallet address as a gift post names it: shortened ("0x6C0f…E401"), and
  * linked to the address on its network's explorer when that is known.
  */
 export function toWalletTarget(address: string, network: string | null): FeedTarget {
-  const explorer = network ? EXPLORERS[network.toLowerCase()] : undefined;
-  const evm = /^0x[0-9a-fA-F]{40}$/.test(address);
+  const explorer = network ? EXPLORERS.get(network.toLowerCase()) : undefined;
+  const evm = isEvmAddress(address);
   return {
     kind: "wallet",
     address,
@@ -952,12 +1294,13 @@ export function toWalletTarget(address: string, network: string | null): FeedTar
 export function toReceipt(view: ReceiptView): Receipt {
   const record = view.record;
   const amount = asString(record.amount) ?? asString(record.netAmount);
-  const currency =
+  const rawCurrency =
     asString(record.amount) !== null ? asString(record.currency) : asString(record.netCurrency);
+  const currency = rawCurrency?.trim() || null;
   const value = amount !== null ? Number(amount) : Number.NaN;
   const when = asString(record.occurredAt) ?? asString(record.createdAt);
   const network = asString(record.paymentNetwork)?.trim() || null;
-  const explorer = network ? EXPLORERS[network.toLowerCase()] : undefined;
+  const explorer = network ? EXPLORERS.get(network.toLowerCase()) : undefined;
   const id = asString(record.transactionId)?.trim() || null;
   const type = asString(record.type);
   return {
@@ -991,12 +1334,63 @@ export function toReceipt(view: ReceiptView): Receipt {
   };
 }
 
-/** Totals by currency, largest first: what a list of receipts adds up to. */
+const PAYMENT_RAIL_LABELS = new Map(
+  "onchain:Onchain|bank_transfer:Bank transfer|card:Card|direct_debit:Direct debit|mobile_money:Mobile money|payment_processor:Payment processor|cash:Cash|check:Check"
+    .split("|")
+    .map((entry) => entry.split(":") as [string, string]),
+);
+
+function formatPaymentRail(value: string | undefined): string | null {
+  const clean = typeof value === "string" ? value.trim() : "";
+  if (!clean) return null;
+  const words = PAYMENT_RAIL_LABELS.get(clean.toLowerCase()) ?? clean.replace(/[_-]+/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+const validIsoDate = (value: string | undefined): string | null =>
+  typeof value === "string" && value && !Number.isNaN(new Date(value).getTime()) ? value : null;
+
+const extractViaText = (via: ReceiptView["record"]["via"]): string | null =>
+  via && typeof via === "object" && "value" in via && typeof via.value === "string"
+    ? via.value.trim() || null
+    : null;
+
+export function toReceiptDetail(view: ReceiptView) {
+  const base = toReceipt(view);
+  const r = view.record;
+  const rawAmount = typeof r.amount === "string" ? r.amount.trim() : "";
+  const rawNet = typeof r.netAmount === "string" ? r.netAmount.trim() : "";
+  const netCurr = (typeof r.netCurrency === "string" ? r.netCurrency.trim() : "") || base.currency;
+  const net = rawAmount && rawNet ? formatMoney(rawNet, netCurr) : null;
+  const createdAtIso = validIsoDate(r.createdAt);
+  return {
+    ...base,
+    cid: view.cid,
+    rkey: rkeyOf(view.uri),
+    paymentRail: formatPaymentRail(r.paymentRail),
+    netAmount: net && net !== base.amount ? net : null,
+    rawNetwork: typeof r.paymentNetwork === "string" ? r.paymentNetwork.trim() || null : null,
+    occurredAtIso: validIsoDate(r.occurredAt),
+    createdAtIso,
+    recordedStamp: formatStampFull(createdAtIso),
+    viaText: extractViaText(r.via),
+  };
+}
+
+/** Totals by currency, largest first: positive finite amounts in valid currencies only. */
 export function totalsByCurrency(receipts: Receipt[]): { currency: string; amount: string }[] {
   const sums = new Map<string, number>();
   for (const receipt of receipts) {
-    if (receipt.value === null || !receipt.currency) continue;
-    sums.set(receipt.currency, (sums.get(receipt.currency) ?? 0) + receipt.value);
+    if (
+      receipt.value === null ||
+      !Number.isFinite(receipt.value) ||
+      receipt.value <= 0 ||
+      !isValidCurrencyCode(receipt.currency)
+    ) {
+      continue;
+    }
+    const currency = receipt.currency.trim().toUpperCase();
+    sums.set(currency, (sums.get(currency) ?? 0) + receipt.value);
   }
   return [...sums.entries()]
     .sort((a, b) => b[1] - a[1])
@@ -1012,7 +1406,6 @@ export function totalsByCurrency(receipts: Receipt[]): { currency: string; amoun
 /** When a record was created: for a `<time>` and for reading. */
 export type Age = { iso: string; label: string };
 
-export type ExploreActivity = ActivityCard & { age: Age | null };
 export type ExploreProject = ProjectCard & { author: ActorCard; age: Age | null };
 export type ExploreAccount = ActorCard & { age: Age | null };
 
@@ -1039,20 +1432,65 @@ export function toAge(value: unknown, now: number): Age | null {
   return { iso: new Date(time).toISOString(), label };
 }
 
+const MAX_WORK_SCOPE_LENGTH = 2_000;
+
+// upstream: api-workscope-location
+/** Extracts quoted string literals linearly without regex backtracking (O(n)). */
+function extractQuotedTokens(input: string): string[] {
+  const out: string[] = [];
+  let i = 0;
+  while (i < input.length) {
+    const ch = input[i];
+    if (ch !== "'" && ch !== '"') {
+      i++;
+      continue;
+    }
+    const quote = ch;
+    const start = i + 1;
+    i = start;
+    while (i < input.length) {
+      if (input[i] === "\\" && i + 1 < input.length) {
+        i += 2;
+        continue;
+      }
+      if (input[i] === quote) {
+        out.push(input.slice(start, i));
+        i++;
+        break;
+      }
+      i++;
+    }
+  }
+  return out;
+}
+
 /**
  * An activity's work scope as words: "Forest protection, Community
  * stewardship". The record holds a string or a CEL expression
  * (`scope.hasAny(['forest_protection'])`) whose tags, referenced by URI, the
  * API doesn't resolve: the tokens in the expression are the readable part.
  */
-export function workScopeWords(value: unknown): string | null {
+function workScopeWords(value: unknown): string | null {
   let tokens: string[] = [];
   const text = asString(value);
   const record = asRecord(value);
-  const expression = text ?? asString(record?.expression) ?? asString(record?.scope);
-  if (!expression) return null;
-  const list = expression.match(/hasAny\s*\(\s*\[([\s\S]*?)\]\s*\)/);
-  if (list) tokens = [...list[1].matchAll(/(["'])((?:\\.|(?!\1).)*)\1/g)].map((m) => m[2]);
+  const rawExpression = text ?? asString(record?.expression) ?? asString(record?.scope);
+  if (!rawExpression) return null;
+  const expression =
+    rawExpression.length > MAX_WORK_SCOPE_LENGTH
+      ? rawExpression.slice(0, MAX_WORK_SCOPE_LENGTH)
+      : rawExpression;
+  const hasAnyIdx = expression.indexOf("hasAny");
+  let bracketContent: string | null = null;
+  if (hasAnyIdx !== -1) {
+    const openParen = expression.indexOf("(", hasAnyIdx + 6);
+    const openBracket = openParen !== -1 ? expression.indexOf("[", openParen + 1) : -1;
+    const closeBracket = openBracket !== -1 ? expression.indexOf("]", openBracket + 1) : -1;
+    if (openBracket !== -1 && closeBracket !== -1) {
+      bracketContent = expression.slice(openBracket + 1, closeBracket);
+    }
+  }
+  if (bracketContent !== null) tokens = extractQuotedTokens(bracketContent);
   else if (!/scope\s*\./.test(expression)) tokens = expression.split(",");
   const words = new Map<string, string>();
   for (const token of tokens) {
@@ -1062,13 +1500,6 @@ export function workScopeWords(value: unknown): string | null {
     words.set(word.toLowerCase(), word);
   }
   return words.size > 0 ? [...words.values()].join(", ") : null;
-}
-
-export function toExploreActivity(activity: ActivityView, now: number): ExploreActivity {
-  return {
-    ...toActivityCard(activity),
-    age: toAge(activity.record.createdAt, now),
-  };
 }
 
 export function toExploreProject(collection: CollectionView, now: number): ExploreProject {
@@ -1169,13 +1600,13 @@ type AttachmentRecordView = org.hypercerts.context.getAttachment.AttachmentView;
  */
 export type FileLink = { href: string; label: string; thumbnail?: string; audio?: boolean };
 
-/** An evaluation of the work: by whom, its verdict, and its score if it gives one. */
+/** An evaluation of the work: by its publishing author, its verdict, and its score if it gives one. */
 export type Evaluation = {
   uri: string;
   /** The records it evaluates (a project, an activity). */
   subjects: string[];
-  /** The evaluators' DIDs, in the record's order (the query turns them into cards). */
-  evaluatorDids: string[];
+  /** The account that actually published the evaluation record. */
+  author: ActorCard;
   summary: string;
   /** "8", out of "10" (from "1"). */
   score: { value: string; min: string; max: string } | null;
@@ -1233,16 +1664,17 @@ export function formatValue(value: string): string {
   return /^-?\d+(\.\d+)?$/.test(text) ? numberFormat.format(Number(text)) : text;
 }
 
-const MIME_LABEL: Record<string, string> = {
-  "application/pdf": "PDF",
-  "text/csv": "CSV",
-  "application/json": "JSON",
-  "application/zip": "ZIP",
-};
+const MIME_LABEL = new Map<string, string>([
+  ["application/pdf", "PDF"],
+  ["text/csv", "CSV"],
+  ["application/json", "JSON"],
+  ["application/zip", "ZIP"],
+]);
 
 /** "PDF", "Image", "Audio", or the file's subtype in capitals. */
 function fileKind(mimeType: string): string {
-  if (MIME_LABEL[mimeType]) return MIME_LABEL[mimeType];
+  const known = MIME_LABEL.get(mimeType);
+  if (known) return known;
   const [type, subtype = ""] = mimeType.split("/");
   if (type === "image") return "Image";
   if (type === "audio") return "Audio";
@@ -1255,7 +1687,7 @@ function fileKind(mimeType: string): string {
  * only), blobs at the author's server (`blobBase`: its getBlob address),
  * anything else (an at:// reference to a record of another app) left out.
  */
-export function fileLinks(items: unknown, did: string, blobBase: string | null): FileLink[] {
+function fileLinks(items: unknown, did: string, blobBase: string | null): FileLink[] {
   return (Array.isArray(items) ? items : []).flatMap((entry): FileLink[] => {
     const item = asRecord(entry);
     const uri = safeUrl(typeof entry === "string" ? entry : item?.uri);
@@ -1277,21 +1709,20 @@ export function fileLinks(items: unknown, did: string, blobBase: string | null):
     const cid = blobCid(blob);
     if (!cid) return [];
     const mimeType = asString(blob?.mimeType) ?? "";
-    // Pictures through the image CDN, as every record image (see IMAGE_PRESET).
+    // Pictures through the image CDN, as every record image.
     if (mimeType.startsWith("image/")) {
-      const at = (preset: string) => `https://cdn.bsky.app/img/${preset}/plain/${did}/${cid}@jpeg`;
-      return [{ href: at("feed_fullsize"), label: "Image", thumbnail: at("feed_thumbnail") }];
+      return [
+        {
+          href: blobImageUrl(did, cid, "full"),
+          label: "Image",
+          thumbnail: blobImageUrl(did, cid, "card"),
+        },
+      ];
     }
     if (!blobBase) return [];
     const href = `${blobBase}?${new URLSearchParams({ did, cid })}`;
     return [{ href, label: fileKind(mimeType), audio: mimeType.startsWith("audio/") || undefined }];
   });
-}
-
-/** A date as milliseconds, for ordering; 0 when it isn't one. */
-function timeOf(value: unknown): number {
-  const time = new Date(asString(value) ?? "").getTime();
-  return Number.isFinite(time) ? time : 0;
 }
 
 /** A context record's subjects (a strong ref, or a list of them), as URIs. */
@@ -1303,18 +1734,12 @@ function subjectsOf(value: unknown): string[] {
 
 export function toEvaluation(view: EvaluationRecordView, blobBase: string | null): Evaluation {
   const record = asRecord(view.record) ?? {};
-  const evaluators = (Array.isArray(record.evaluators) ? record.evaluators : []).flatMap(
-    (entry) => {
-      const did = asString(asRecord(entry)?.did) ?? asString(entry);
-      return did ? [did] : [];
-    },
-  );
   const score = asRecord(record.score);
   const value = asString(score?.value);
   const max = asString(score?.max);
   return {
     uri: view.uri,
-    evaluatorDids: evaluators.length > 0 ? [...new Set(evaluators)] : [view.did],
+    author: toActorCard(view.author),
     summary: asString(record.summary)?.trim() ?? "",
     score: value && max ? { value, min: asString(score?.min) ?? "0", max } : null,
     date: formatDate(record.createdAt),

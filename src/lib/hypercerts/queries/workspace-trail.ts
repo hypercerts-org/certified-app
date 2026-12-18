@@ -7,8 +7,17 @@ import { app, org } from "@hypercerts-org/api";
 import { cacheTag } from "next/cache";
 import { COMMENT_CONTENT_TYPE } from "@/lib/comments";
 import { humanize, nameOf } from "@/lib/format";
+import {
+  decodeMergedCursor,
+  encodeMergedCursor,
+  type MergedFeedState,
+  parseSourcePosition,
+  timeOf,
+} from "@/lib/hypercerts/queries/merged-feed";
 import { isListType } from "@/lib/lists";
 import { actorHref, badgeHref, projectHref, workspaceHref } from "@/lib/routes";
+import { softFail } from "@/lib/soft-fail";
+import { isAtUri } from "@/lib/validate";
 import { tags } from "../cache";
 import {
   type ActorCard,
@@ -18,6 +27,7 @@ import {
   formatDate,
   formatValue,
   imageUrl,
+  isAllowedBadgeIssuer,
   type Page,
   plainText,
   rkeyOf,
@@ -143,11 +153,6 @@ type RawEvent =
       subjectUri?: string;
     };
 
-const timeOf = (value: unknown) => {
-  const t = typeof value === "string" ? new Date(value).getTime() : Number.NaN;
-  return Number.isNaN(t) ? 0 : t;
-};
-
 function firstSubjectUri(value: unknown): string | null {
   const list = Array.isArray(value) ? value : [value];
   for (const entry of list) {
@@ -170,7 +175,7 @@ async function trailSourcePage(
   source: TrailSource,
   did: string,
   cursor: string | undefined,
-): Promise<{ events: RawEvent[]; cursor: string | null }> {
+): Promise<{ items: RawEvent[]; cursor: string | null }> {
   "use cache";
   publicData(tags.feed(did));
   cacheTag(tags.actorLikes(did));
@@ -190,7 +195,7 @@ async function trailSourcePage(
         read(),
       );
       return {
-        events: out.collections.map((view) => {
+        items: out.collections.map((view) => {
           const rec = view.record as Record<string, unknown>;
           const list = isListType(rec.type);
           return {
@@ -214,7 +219,7 @@ async function trailSourcePage(
         read(),
       );
       return {
-        events: out.attachments.flatMap((view): RawEvent[] => {
+        items: out.attachments.flatMap((view): RawEvent[] => {
           const rec = view.record as Record<string, unknown>;
           const contentType = String(rec.contentType ?? "")
             .trim()
@@ -284,7 +289,7 @@ async function trailSourcePage(
         read(),
       );
       return {
-        events: out.likes.flatMap((view): RawEvent[] => {
+        items: out.likes.flatMap((view): RawEvent[] => {
           const subjectUri = view.record.subject?.uri;
           if (!subjectUri) return [];
           return [
@@ -307,37 +312,39 @@ async function trailSourcePage(
         read(),
       );
       return {
-        events: out.badgeAwards.map((award): RawEvent => {
-          const time = timeOf(award.record.createdAt);
-          const subject = awardSubject(award.record.subject);
-          if (award.badge?.record.badgeType === "endorsement") {
-            const note = typeof award.record.note === "string" ? award.record.note : null;
+        items: out.badgeAwards
+          .filter((award) => isAllowedBadgeIssuer(award.badge?.record, award.author?.did ?? did))
+          .map((award): RawEvent => {
+            const time = timeOf(award.record.createdAt);
+            const subject = awardSubject(award.record.subject);
+            if (award.badge?.record.badgeType === "endorsement") {
+              const note = typeof award.record.note === "string" ? award.record.note : null;
+              return {
+                kind: "endorsement",
+                key: award.uri,
+                time,
+                subject,
+                note: trimSnippet(note),
+              };
+            }
+            const badgeUri = award.badge?.uri ?? "";
             return {
-              kind: "endorsement",
+              kind: "badge",
               key: award.uri,
               time,
-              subject,
-              note: trimSnippet(note),
+              badgeTitle: String(award.badge?.record.title ?? "").trim() || "a badge",
+              badgeHref: badgeUri
+                ? badgeHref({
+                    ownerDid: didOf(badgeUri),
+                    rkey: rkeyOf(badgeUri),
+                  })
+                : "",
+              imageUrl: badgeUri
+                ? imageUrl(didOf(badgeUri), award.badge?.record.icon, "avatar")
+                : null,
+              recipient: subject,
             };
-          }
-          const badgeUri = award.badge?.uri ?? "";
-          return {
-            kind: "badge",
-            key: award.uri,
-            time,
-            badgeTitle: String(award.badge?.record.title ?? "").trim() || "a badge",
-            badgeHref: badgeUri
-              ? badgeHref({
-                  ownerDid: didOf(badgeUri),
-                  rkey: rkeyOf(badgeUri),
-                })
-              : "",
-            imageUrl: badgeUri
-              ? imageUrl(didOf(badgeUri), award.badge?.record.icon, "avatar")
-              : null,
-            recipient: subject,
-          };
-        }),
+          }),
         cursor: out.cursor ?? null,
       };
     }
@@ -349,7 +356,7 @@ async function trailSourcePage(
         read(),
       );
       return {
-        events: out.evaluations.map((view) => {
+        items: out.evaluations.map((view) => {
           const rec = view.record as Record<string, unknown>;
           return {
             kind: "evaluation",
@@ -370,7 +377,7 @@ async function trailSourcePage(
         read(),
       );
       return {
-        events: out.measurements.map((view) => {
+        items: out.measurements.map((view) => {
           const rec = view.record as Record<string, unknown>;
           const metric = humanize(String(rec.metric ?? ""));
           const val = formatValue(String(rec.value ?? ""));
@@ -397,7 +404,7 @@ async function trailSourcePage(
         read(),
       );
       return {
-        events: out.following.map((view) => ({
+        items: out.following.map((view) => ({
           kind: "follow",
           key: view.follow.uri,
           time: timeOf(view.follow.record.createdAt),
@@ -414,11 +421,11 @@ async function trailSourcePage(
     case "pf": {
       const out = await api.call(
         app.certified.graph.listEntityFollowing,
-        { actor: did as Did, limit, cursor },
+        { actor: did as Did, collectionTypes: ["project"], limit, cursor },
         read(),
       );
       return {
-        events: out.entities.map((view) => ({
+        items: out.entities.map((view) => ({
           kind: "follow",
           key: view.follow.uri,
           time: timeOf(view.follow.record.createdAt),
@@ -430,43 +437,89 @@ async function trailSourcePage(
   }
 }
 
-type TrailState = Partial<Record<TrailSource, { c: string | null; o: number } | "done">>;
+type TrailState = MergedFeedState<TrailSource>;
 
-export function encodeTrailCursor(state: TrailState): string {
-  return Buffer.from(JSON.stringify(state)).toString("base64url");
-}
+const MAX_TRAIL_CURSOR_CHARS = 4096;
+const MAX_COMBINED_TRAIL_CURSOR_CHARS = 16_384;
 
-export function decodeTrailCursor(cursor: string | undefined): TrailState | null {
-  if (!cursor) return null;
-  try {
-    const parsed: unknown = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-    const raw = parsed as Record<string, unknown>;
-    const out: TrailState = {};
-    for (const source of TRAIL_SOURCES) {
-      const entry = raw[source];
-      if (entry === undefined) continue;
-      if (entry === "done") {
-        out[source] = "done";
-      } else if (
-        entry &&
-        typeof entry === "object" &&
-        !Array.isArray(entry) &&
-        ((entry as { c?: unknown }).c === null ||
-          typeof (entry as { c?: unknown }).c === "string") &&
-        typeof (entry as { o?: unknown }).o === "number" &&
-        Number.isInteger((entry as { o: number }).o) &&
-        (entry as { o: number }).o >= 0
-      ) {
-        out[source] = { c: (entry as { c: string | null }).c, o: (entry as { o: number }).o };
+// upstream: feed-timelines
+export const encodeTrailCursor = (state: TrailState): string => encodeMergedCursor(state);
+
+export const decodeTrailCursor = (cursor: string | undefined): TrailState | null =>
+  decodeMergedCursor(cursor, TRAIL_SOURCES);
+
+type SourcePage<T> = { items: T[]; cursor: string | null };
+
+/**
+ * Takes up to `count` items, newest first, from `sources`, each read a page at
+ * a time from where `state` says it stopped, and moves `state` past them. A
+ * source that would need more than `maxPages` pages waits for the next request.
+ */
+async function takeNewest<S extends string, T extends { time: number }>(
+  sources: readonly S[],
+  state: MergedFeedState<S>,
+  readPage: (source: S, cursor: string | undefined) => Promise<SourcePage<T>>,
+  count: number,
+  maxPages: number,
+): Promise<{ taken: { source: S; item: T }[]; more: boolean }> {
+  const pages = new Map<S, SourcePage<T>>();
+  const fetches = new Map<S, number>();
+  const paused = new Set<S>();
+
+  const load = async (source: S) => {
+    const pos = state[source];
+    if (!pos || pos === "done") return;
+    const reads = fetches.get(source) ?? 0;
+    if (reads >= maxPages) {
+      paused.add(source);
+      return;
+    }
+    fetches.set(source, reads + 1);
+    const page = await readPage(source, pos.c ?? undefined);
+    pages.set(source, page);
+    if (pos.o >= page.items.length) {
+      if (page.cursor && page.cursor !== pos.c) {
+        state[source] = { c: page.cursor, o: 0 };
+        await load(source);
       } else {
-        return null;
+        state[source] = "done";
       }
     }
-    return Object.keys(out).length > 0 ? out : null;
-  } catch {
-    return null;
+  };
+
+  await Promise.all(sources.map(load));
+
+  const taken: { source: S; item: T }[] = [];
+  while (taken.length < count) {
+    let best: { source: S; item: T } | null = null;
+    for (const source of sources) {
+      if (paused.has(source)) continue;
+      const pos = state[source];
+      if (!pos || pos === "done") continue;
+      const item = pages.get(source)?.items[pos.o];
+      if (item && (!best || item.time > best.item.time)) {
+        best = { source, item };
+      }
+    }
+    if (!best) break;
+    taken.push(best);
+    const pos = state[best.source] as { c: string | null; o: number };
+    const page = pages.get(best.source);
+    if (page && pos.o + 1 < page.items.length) {
+      state[best.source] = { c: pos.c, o: pos.o + 1 };
+    } else if (page?.cursor && page.cursor !== pos.c) {
+      state[best.source] = { c: page.cursor, o: 0 };
+      await load(best.source);
+    } else {
+      state[best.source] = "done";
+    }
   }
+
+  const more = sources.some((source) => {
+    const pos = state[source];
+    return pos !== undefined && pos !== "done";
+  });
+  return { taken, more };
 }
 
 /** Fetches referenced attachment/update titles and their parent subject URIs in batches. */
@@ -475,16 +528,18 @@ async function resolveAttachments(
 ): Promise<Map<string, { title: string; kind: string; parentUri: string | null }>> {
   const out = new Map<string, { title: string; kind: string; parentUri: string | null }>();
   const unique = [...new Set(uris)].filter(
-    (uri) => collectionOf(uri) === "org.hypercerts.context.attachment",
+    (uri) => isAtUri(uri) && collectionOf(uri) === "org.hypercerts.context.attachment",
   );
   if (unique.length === 0) return out;
   const pages = await Promise.all(
-    chunks(unique, 50).map((batch) =>
-      api.call(
-        org.hypercerts.context.listAttachments,
-        { uris: batch as AtUri[], limit: 50 },
-        read(),
-      ),
+    chunks(unique, 100).map((batch) =>
+      api
+        .call(
+          org.hypercerts.context.listAttachments,
+          { uris: batch as AtUri[], limit: 100 },
+          read(),
+        )
+        .catch(softFail({ attachments: [] }, "[workspace-trail] attachment batch lookup failed")),
     ),
   );
   for (const page of pages) {
@@ -507,9 +562,20 @@ async function resolveAttachments(
 
 /**
  * Chronological trail of everything `did` authored or acted on, newest first,
- * with a merged multi-source cursor for "Load more".
+ * with a merged multi-source cursor for "Load more". Canonicalizes the cursor
+ * before entering `"use cache"` so malformed or uncanonicalized cursors cannot
+ * create unbounded cache entries.
  */
 export async function getWorkspaceTrail(
+  did: string,
+  cursor?: string,
+): Promise<Page<WorkspaceTrailItem>> {
+  const decoded = decodeTrailCursor(cursor);
+  const canonicalCursor = decoded ? encodeTrailCursor(decoded) : undefined;
+  return getWorkspaceTrailCached(did, canonicalCursor);
+}
+
+async function getWorkspaceTrailCached(
   did: string,
   cursor?: string,
 ): Promise<Page<WorkspaceTrailItem>> {
@@ -524,63 +590,14 @@ export async function getWorkspaceTrail(
   const state: TrailState =
     decodeTrailCursor(cursor) ??
     Object.fromEntries(TRAIL_SOURCES.map((source) => [source, { c: null, o: 0 }]));
-  const pages = new Map<TrailSource, { events: RawEvent[]; cursor: string | null }>();
-  const fetches = new Map<TrailSource, number>();
-  const paused = new Set<TrailSource>();
-
-  const load = async (source: TrailSource) => {
-    const pos = state[source];
-    if (!pos || pos === "done") return;
-    const count = fetches.get(source) ?? 0;
-    if (count >= MAX_SOURCE_PAGES_PER_REQUEST) {
-      paused.add(source);
-      return;
-    }
-    fetches.set(source, count + 1);
-    const page = await trailSourcePage(source, did, pos.c ?? undefined);
-    pages.set(source, page);
-    if (pos.o >= page.events.length) {
-      if (page.cursor && page.cursor !== pos.c) {
-        state[source] = { c: page.cursor, o: 0 };
-        await load(source);
-      } else {
-        state[source] = "done";
-      }
-    }
-  };
-
-  await Promise.all(TRAIL_SOURCES.map(load));
-
-  const taken: RawEvent[] = [];
-  while (taken.length < TRAIL_PAGE) {
-    let best: { source: TrailSource; event: RawEvent } | null = null;
-    for (const source of TRAIL_SOURCES) {
-      if (paused.has(source)) continue;
-      const pos = state[source];
-      if (!pos || pos === "done") continue;
-      const event = pages.get(source)?.events[pos.o];
-      if (event && (!best || event.time > best.event.time)) {
-        best = { source, event };
-      }
-    }
-    if (!best) break;
-    taken.push(best.event);
-    const pos = state[best.source] as { c: string | null; o: number };
-    const page = pages.get(best.source);
-    if (page && pos.o + 1 < page.events.length) {
-      state[best.source] = { c: pos.c, o: pos.o + 1 };
-    } else if (page?.cursor && page.cursor !== pos.c) {
-      state[best.source] = { c: page.cursor, o: 0 };
-      await load(best.source);
-    } else {
-      state[best.source] = "done";
-    }
-  }
-
-  const hasMore = TRAIL_SOURCES.some((source) => {
-    const pos = state[source];
-    return pos !== undefined && pos !== "done";
-  });
+  const { taken: merged, more: hasMore } = await takeNewest(
+    TRAIL_SOURCES,
+    state,
+    (source, at) => trailSourcePage(source, did, at),
+    TRAIL_PAGE,
+    MAX_SOURCE_PAGES_PER_REQUEST,
+  );
+  const taken = merged.map((entry) => entry.item);
 
   // Collect all referenced record URIs and actor DIDs across the taken page.
   const recordUris = new Set<string>();
@@ -856,7 +873,7 @@ function decodeCombinedTrailCursor(
   cursor: string | undefined,
   dids: readonly string[],
 ): CombinedTrailState | null {
-  if (!cursor) return null;
+  if (!cursor || cursor.length > MAX_COMBINED_TRAIL_CURSOR_CHARS) return null;
   try {
     const parsed: unknown = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
@@ -872,25 +889,13 @@ function decodeCombinedTrailCursor(
     const raw = envelope.s as Record<string, unknown>;
     const out: CombinedTrailState = {};
     for (const did of dids) {
-      const entry = raw[did];
-      if (entry === undefined) {
+      if (!Object.hasOwn(raw, did) || raw[did] === undefined) {
         out[did] = { c: null, o: 0 };
-      } else if (entry === "done") {
-        out[did] = "done";
-      } else if (
-        entry &&
-        typeof entry === "object" &&
-        !Array.isArray(entry) &&
-        ((entry as { c?: unknown }).c === null ||
-          typeof (entry as { c?: unknown }).c === "string") &&
-        typeof (entry as { o?: unknown }).o === "number" &&
-        Number.isInteger((entry as { o: number }).o) &&
-        (entry as { o: number }).o >= 0
-      ) {
-        out[did] = { c: (entry as { c: string | null }).c, o: (entry as { o: number }).o };
-      } else {
-        return null;
+        continue;
       }
+      const valid = parseSourcePosition(raw[did], MAX_TRAIL_CURSOR_CHARS);
+      if (!valid) return null;
+      out[did] = valid;
     }
     return out;
   } catch {
@@ -940,65 +945,20 @@ export async function getCombinedWorkspaceTrail(
     decodeCombinedTrailCursor(cursor, allDids) ??
     Object.fromEntries(allDids.map((d) => [d, { c: null, o: 0 }]));
 
-  const pages = new Map<string, Page<WorkspaceTrailItem>>();
-  const fetches = new Map<string, number>();
-  const paused = new Set<string>();
+  const { taken, more: hasMore } = await takeNewest(
+    allDids,
+    state,
+    (actorDid, at) => getWorkspaceTrail(actorDid, at),
+    TRAIL_PAGE,
+    MAX_COMBINED_PAGES_PER_DID,
+  );
 
-  const load = async (actorDid: string) => {
-    const pos = state[actorDid];
-    if (!pos || pos === "done") return;
-    const count = fetches.get(actorDid) ?? 0;
-    if (count >= MAX_COMBINED_PAGES_PER_DID) {
-      paused.add(actorDid);
-      return;
-    }
-    fetches.set(actorDid, count + 1);
-    const page = await getWorkspaceTrail(actorDid, pos.c ?? undefined);
-    pages.set(actorDid, page);
-    if (pos.o >= page.items.length) {
-      if (page.cursor && page.cursor !== pos.c) {
-        state[actorDid] = { c: page.cursor, o: 0 };
-        await load(actorDid);
-      } else {
-        state[actorDid] = "done";
-      }
-    }
-  };
-
-  await Promise.all(allDids.map(load));
-
-  const taken: { actorDid: string; item: WorkspaceTrailItem }[] = [];
-  while (taken.length < TRAIL_PAGE) {
-    let best: { actorDid: string; item: WorkspaceTrailItem } | null = null;
-    for (const actorDid of allDids) {
-      if (paused.has(actorDid)) continue;
-      const pos = state[actorDid];
-      if (!pos || pos === "done") continue;
-      const item = pages.get(actorDid)?.items[pos.o];
-      if (item && (!best || item.time > best.item.time)) {
-        best = { actorDid, item };
-      }
-    }
-    if (!best) break;
-    taken.push(best);
-    const pos = state[best.actorDid] as { c: string | null; o: number };
-    const page = pages.get(best.actorDid);
-    if (page && pos.o + 1 < page.items.length) {
-      state[best.actorDid] = { c: pos.c, o: pos.o + 1 };
-    } else if (page?.cursor && page.cursor !== pos.c) {
-      state[best.actorDid] = { c: page.cursor, o: 0 };
-      await load(best.actorDid);
-    } else {
-      state[best.actorDid] = "done";
-    }
-  }
-
-  const usedActors = [...new Set(taken.map((entry) => entry.actorDid))];
+  const usedActors = [...new Set(taken.map((entry) => entry.source))];
   const cards = new Map<string, ActorCard>(
     (usedActors.length > 0 ? await getActorCards(usedActors) : []).map((card) => [card.did, card]),
   );
 
-  const items: WorkspaceTrailItem[] = taken.map(({ actorDid, item }) => {
+  const items: WorkspaceTrailItem[] = taken.map(({ source: actorDid, item }) => {
     const card = cards.get(actorDid);
     return {
       ...item,
@@ -1006,11 +966,6 @@ export async function getCombinedWorkspaceTrail(
         ? { label: nameOf(card), href: actorHref(card) }
         : { label: actorDid, href: actorHref(actorDid) },
     };
-  });
-
-  const hasMore = allDids.some((actorDid) => {
-    const pos = state[actorDid];
-    return pos !== undefined && pos !== "done";
   });
 
   return {

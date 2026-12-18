@@ -1,10 +1,10 @@
 import { XrpcResponseError } from "@atproto/lex";
 import {
-  PartialWriteError,
   PermissionError,
   RecordAlreadyExistsError,
   RecordResolutionError,
   ServiceAuthError,
+  SignatureError,
   WriteOutcomeUnknownError,
   WriteRejectedError,
   WriteResultMismatchError,
@@ -23,21 +23,44 @@ afterEach(() => {
 });
 
 describe("writeFailure", () => {
-  it("classifies unknown, partial, and result-mismatch errors as unknown and logs them", () => {
+  it("classifies unknown, result-mismatch, and unknown-cause rejected errors as unknown and logs them", () => {
     expect(writeFailure(new WriteOutcomeUnknownError("op", []), "op")).toBe("unknown");
+    expect(writeFailure(new WriteResultMismatchError("op", [], []), "op")).toBe("unknown");
+    // A CGS read-back finding the fixed key taken after a lost answer carries
+    // WriteOutcomeUnknownError as its cause — both as RecordAlreadyExistsError
+    // and when singleton upserts re-wrap it as WriteRejectedError (InvalidSwap).
+    const unknownExists = new RecordAlreadyExistsError(
+      "record already exists after unknown write outcome",
+      "at://did:plc:x/app.certified.actor.profile/self",
+      [],
+      undefined,
+      { cause: new WriteOutcomeUnknownError("op", []) },
+    );
+    expect(isConflict(unknownExists)).toBe(false);
+    expect(writeFailure(unknownExists, "op")).toBe("unknown");
+    expect(editFailureReason(unknownExists, "op")).toBe("unknown");
+
+    const unknownSingletonSwap = new WriteRejectedError(
+      "singleton create already exists after unknown write outcome",
+      [],
+      { status: 400, code: "InvalidSwap" },
+      { cause: new WriteOutcomeUnknownError("op", []) },
+    );
+    expect(isConflict(unknownSingletonSwap)).toBe(false);
+    expect(writeFailure(unknownSingletonSwap, "op")).toBe("unknown");
+    expect(editFailureReason(unknownSingletonSwap, "op")).toBe("unknown");
+
+    expect(logError).toHaveBeenCalledTimes(6);
+  });
+
+  it("classifies SignatureError as unavailable (nothing written) and logs it", () => {
     expect(
       writeFailure(
-        new PartialWriteError("op", {
-          written: [],
-          failed: { uri: "at://did:plc:x/col/1", cid: "bafy1" },
-          failure: new Error("502"),
-          notAttempted: [],
-        }),
+        new SignatureError("bad sig", { key: "did:web:certified.app#signing-key" }),
         "op",
       ),
-    ).toBe("unknown");
-    expect(writeFailure(new WriteResultMismatchError("op", [], []), "op")).toBe("unknown");
-    expect(logError).toHaveBeenCalledTimes(3);
+    ).toBe("unavailable");
+    expect(logError).toHaveBeenCalledTimes(1);
   });
 
   it("maps WriteRejectedError statuses accurately (401/403 forbidden, RecordAlreadyExistsError invalid, 408/429/InvalidSwap unavailable, 4xx invalid)", () => {

@@ -15,6 +15,8 @@ import {
   type Contributor,
   collectionOf,
   didOf,
+  ENDORSEMENT_BADGE_TYPE,
+  isTrustedFundingReceipt,
   type Page,
   type Place,
   type ProjectCard,
@@ -26,6 +28,7 @@ import {
   toProjectCard,
   toProjectDetail,
   toReceipt,
+  trustedFundingAuthors,
 } from "../views";
 import { getActorCards } from "./actors";
 import {
@@ -37,6 +40,8 @@ import {
   fetchActivitiesByUris,
   fetchCollectionsByUris,
   LIST_TYPES,
+  MAX_BATCH_URIS,
+  missingData,
   placeOf,
   publicData,
   read,
@@ -44,47 +49,6 @@ import {
   withHandles,
   withHandlesIn,
 } from "./client";
-import { getPlace } from "./locations";
-
-export async function listActivitiesPage(options: {
-  author: string;
-  cursor?: string;
-  limit: number;
-}): Promise<Page<ActivityCard>> {
-  "use cache";
-  publicData(tags.activities(options.author));
-
-  const { activities, cursor } = await api.call(
-    org.hypercerts.claim.listActivities,
-    { authors: [options.author as Did], cursor: options.cursor, limit: options.limit },
-    read(),
-  );
-  return {
-    items: await withHandlesIn(activities.map(toActivityCard), "author"),
-    cursor: cursor ?? null,
-  };
-}
-
-export async function listProjectsPage(options: {
-  author: string;
-  cursor?: string;
-  limit?: number;
-}): Promise<Page<ProjectCard>> {
-  "use cache";
-  publicData(tags.projects(options.author));
-
-  const { collections, cursor } = await api.call(
-    org.hypercerts.collection.listCollections,
-    {
-      authors: [options.author as Did],
-      types: ["project"],
-      cursor: options.cursor,
-      limit: options.limit ?? 10,
-    },
-    read(),
-  );
-  return { items: collections.map(toProjectCard), cursor: cursor ?? null };
-}
 
 async function fetchCollection(uri: string) {
   "use cache";
@@ -93,18 +57,18 @@ async function fetchCollection(uri: string) {
   const body = await readOrNull(org.hypercerts.collection.getCollection, {
     params: { uri: uri as AtUri },
   });
-  if (!body) return null;
+  if (!body) {
+    missingData();
+    return null;
+  }
+  cacheLife("public");
   const view = body.collection;
   const hydrated = view.location?.record;
   // Map inside `"use cache"`: raw @atproto/lex views contain CID instances
   // whose prototypes are stripped on cache serialization, breaking blobCid().
   return {
     detail: toProjectDetail(view),
-    location: hydrated
-      ? { kind: "record" as const, did: hydrated.did, record: plainLocation(hydrated.record) }
-      : view.location?.uri
-        ? { kind: "uri" as const, uri: view.location.uri }
-        : null,
+    location: hydrated ? { did: hydrated.did, record: plainLocation(hydrated.record) } : null,
   };
 }
 
@@ -116,25 +80,19 @@ export async function getProjectRecord(uri: string): Promise<ProjectDetail | nul
   return (await fetchCollection(uri))?.detail ?? null;
 }
 
-/**
- * Where a project is, reusing `getCollection`'s hydrated location record
- * when available and falling back to `getPlace(uri)` only when the pinned
- * CID version wasn't hydrated.
- */
+/** The API resolves the current location by URI even after an edit. */
 export async function getProjectPlace(uri: string): Promise<Place | null> {
   "use cache";
   cacheTag(tags.project(uri));
   const collection = await fetchCollection(uri);
   if (!collection) {
-    cacheLife({ stale: 0, revalidate: 2, expire: 5 });
+    missingData();
     return null;
   }
   cacheLife("public");
   const location = collection.location;
   if (!location) return null;
-  return location.kind === "record"
-    ? placeOf(location.record, location.did, { geocodeName: true })
-    : getPlace(location.uri, true);
+  return placeOf(location.record, location.did, { geocodeName: true });
 }
 
 /**
@@ -201,23 +159,8 @@ export async function listProjectActivitiesPage(options: {
   };
 }
 
-// The overview's counts and latest rows, all public, indexed data. Activities,
-// collections, badge awards, and follows support `includeTotal: true`; profiles
-// and organizations still don't, so their network counts page through up to
-// Counts for endpoints without `includeTotal: true` page through until the
-// cursor ends, with a high safety ceiling and deadline against runaway scans (TECH-962).
-
-const MAX_COUNTED = 100_000;
-
 /** A count of records; `capped` when there are more than were counted. */
 export type Count = { value: number; capped: boolean };
-
-async function countPages<T>(
-  load: (cursor: string | undefined) => Promise<{ items: T[]; cursor?: string }>,
-): Promise<Count> {
-  const { items, more } = await readPages(load, { items: MAX_COUNTED });
-  return { value: items.length, capped: more };
-}
 
 /** A count the API totals (`includeTotal`), or the page's own length when it gives none. */
 function totalOf(totalCount: number | undefined, page: unknown[]): Count {
@@ -239,14 +182,14 @@ export async function getListCount(did: string): Promise<Count> {
   return totalOf(page.totalCount, page.collections);
 }
 
-/** Count of projects published by `did` (1 call, for workspace overview stats). */
-export async function getProjectCount(did: string): Promise<Count> {
+/** Count of projects published by `dids` together, up to 100 of them (1 call). */
+export async function getProjectCount(...dids: string[]): Promise<Count> {
   "use cache";
-  publicData(tags.projects(did));
+  for (const did of dids) publicData(tags.projects(did));
 
   const page = await api.call(
     org.hypercerts.collection.listCollections,
-    { authors: [did as Did], types: ["project"], includeTotal: true, limit: 1 },
+    { authors: dids as Did[], types: ["project"], includeTotal: true, limit: 1 },
     read(),
   );
   return totalOf(page.totalCount, page.collections);
@@ -271,122 +214,80 @@ export async function getRecordCounts(did: string): Promise<RecordCounts> {
   return { activities, projects, lists };
 }
 
-/** The network's size, for the landing page: exact counts cached for hours. */
+/** Public directory counts for the landing page. */
 export type NetworkCounts = {
-  people: Count | null;
-  organizations: Count | null;
-  projects: Count | null;
-  activities: Count | null;
-  badges: Count | null;
-  endorsements: Count | null;
+  accounts: number | null;
+  organizations: number | null;
+  projects: number | null;
+  badges: number | null;
+  endorsements: number | null;
 };
 
 type NetworkKind = keyof NetworkCounts;
 
-/**
- * One kind's size across the network: cached for hours, or null cached for
- * minutes when it can't be had (one bad record fails a whole page's
- * validation), so a failure is asked again soon and never fails the page.
- * Projects, activities, and endorsements use `includeTotal: true`; profiles
- * and organizations still page through, capped at MAX_COUNTED.
- */
-async function countNetwork(kind: NetworkKind): Promise<Count | null> {
-  "use cache: remote";
+/** Cache each total independently so an outage only hides the affected figures. */
+async function countNetwork(kind: NetworkKind): Promise<number | null> {
+  "use cache";
   try {
-    const count = await fetchNetworkCount(kind);
+    const { totalCount } = await fetchNetworkCount(kind);
+    if (totalCount === undefined) throw new Error("Missing network total");
     cacheLife("days");
-    return count;
+    return totalCount;
   } catch (err) {
+    unstable_rethrow(err);
     logError("[network counts] count failed", err, { kind });
     cacheLife("minutes");
     return null;
   }
 }
 
-async function fetchNetworkCount(kind: NetworkKind): Promise<Count> {
-  const page = { limit: 100 };
+function fetchNetworkCount(kind: NetworkKind) {
+  const page = { limit: 1, includeTotal: true };
   switch (kind) {
-    case "people":
-      return countPages(async (cursor) => {
-        const r = await api.call(app.certified.actor.listProfiles, { ...page, cursor }, read());
-        return { items: r.profiles, cursor: r.cursor };
-      });
+    case "accounts":
+      return api.call(
+        app.certified.actor.searchActors,
+        { ...page, search: "", excludeUnlisted: true },
+        read(),
+      );
     case "organizations":
-      return countPages(async (cursor) => {
-        const r = await api.call(
-          app.certified.actor.listOrganizations,
-          { ...page, cursor },
-          read(),
-        );
-        return { items: r.actors, cursor: r.cursor };
-      });
-    case "projects": {
-      const r = await api.call(
+      return api.call(
+        app.certified.actor.listOrganizations,
+        { ...page, excludeUnlisted: true },
+        read(),
+      );
+    case "projects":
+      return api.call(
         org.hypercerts.collection.listCollections,
-        { types: ["project"], includeTotal: true, limit: 1 },
+        { ...page, types: ["project"] },
         read(),
       );
-      return totalOf(r.totalCount, r.collections);
-    }
-    case "activities": {
-      const r = await api.call(
-        org.hypercerts.claim.listActivities,
-        { includeTotal: true, limit: 1 },
-        read(),
-      );
-      return totalOf(r.totalCount, r.activities);
-    }
-    case "badges": {
-      const [all, end] = await Promise.all([
-        api.call(
-          app.certified.badge.listBadgeAwards,
-          { responses: ["accepted", "unanswered"], includeTotal: true, limit: 1 },
-          read(),
-        ),
-        api.call(
-          app.certified.badge.listBadgeAwards,
-          {
-            badgeTypes: ["endorsement"],
-            responses: ["accepted", "unanswered"],
-            includeTotal: true,
-            limit: 1,
-          },
-          read(),
-        ),
-      ]);
-      const total = all.totalCount ?? all.badgeAwards.length;
-      const endorsements = end.totalCount ?? end.badgeAwards.length;
-      return { value: Math.max(0, total - endorsements), capped: false };
-    }
-    case "endorsements": {
-      const r = await api.call(
+    case "badges":
+    case "endorsements":
+      return api.call(
         app.certified.badge.listBadgeAwards,
         {
-          badgeTypes: ["endorsement"],
+          ...page,
+          badgeTypes: kind === "endorsements" ? [ENDORSEMENT_BADGE_TYPE] : undefined,
           responses: ["accepted", "unanswered"],
-          includeTotal: true,
-          limit: 1,
         },
         read(),
       );
-      return totalOf(r.totalCount, r.badgeAwards);
-    }
   }
 }
 
-const NETWORK_KINDS: NetworkKind[] = [
-  "people",
-  "organizations",
-  "projects",
-  "activities",
-  "badges",
-  "endorsements",
-];
-
-/** The network's size for the landing page, each kind cached on its own. */
+/** The awards total includes endorsements. Show each award in just one figure. */
 export async function getNetworkCounts(): Promise<NetworkCounts> {
-  const counts = await Promise.all(NETWORK_KINDS.map(countNetwork));
-  return Object.fromEntries(NETWORK_KINDS.map((kind, i) => [kind, counts[i]])) as NetworkCounts;
+  const [accounts, organizations, projects, awards, endorsements] = await Promise.all([
+    countNetwork("accounts"),
+    countNetwork("organizations"),
+    countNetwork("projects"),
+    countNetwork("badges"),
+    countNetwork("endorsements"),
+  ]);
+  const badges =
+    awards === null || endorsements === null ? null : Math.max(0, awards - endorsements);
+  return { accounts, organizations, projects, badges, endorsements };
 }
 
 /** What a workspace's Projects and activities lists. */
@@ -441,6 +342,7 @@ export async function listOwnProjects(did: string): Promise<ProjectCard[]> {
   return (await ownProjects(did)).items;
 }
 
+// upstream: api-portfolio-network
 /**
  * An account's projects and activities, for its workspace: every activity
  * it published, every project, and the activities other accounts published
@@ -460,7 +362,7 @@ export async function getWork(did: string): Promise<Work> {
           { authors: [did as Did], types: ["project"], limit: 100, cursor },
           read(),
         );
-        const items = await Promise.all(page.collections.map(hydrateProjectCard));
+        const items = await hydrateProjectCards(page.collections);
         return { items, cursor: page.cursor };
       },
       { items: MAX_WORK },
@@ -468,16 +370,18 @@ export async function getWork(did: string): Promise<Work> {
   ]);
 
   const own = new Set(activities.items.map((activity) => activity.uri));
-  const foreign = [...new Set(projects.items.flatMap((project) => project.activityUris))].filter(
+  const allForeign = [...new Set(projects.items.flatMap((project) => project.activityUris))].filter(
     (uri) => !own.has(uri) && didOf(uri) !== did,
   );
+  const foreignCap = Math.min(MAX_WORK, MAX_BATCH_URIS);
+  const foreign = allForeign.slice(0, foreignCap);
   const others = (await fetchActivitiesByUris(foreign)).map(toActivityCard);
 
   return {
     projects: projects.items,
     activities: activities.items,
     others: await withHandlesIn(others, "author"),
-    truncated: activities.more || projects.more,
+    truncated: activities.more || projects.more || allForeign.length > foreignCap,
   };
 }
 
@@ -512,26 +416,30 @@ export type WorkspaceProjectEntry = {
   involvement: Record<ProjectRole, { personal: boolean; group: boolean }>;
 };
 
-async function hydrateProjectCard(
-  collection: Parameters<typeof toProjectCard>[0],
-): Promise<ProjectCard> {
-  const card = toProjectCard(collection);
-  // Locations stored as a blob or unhydrated ref need placeOf / getPlace for coordinates.
-  if (card.point || (!collection.location && !collection.record.location)) return card;
+/** Only blob-backed coordinates still require another read. */
+async function hydrateProjectCards(
+  collections: Parameters<typeof toProjectCard>[0][],
+): Promise<ProjectCard[]> {
+  return Promise.all(
+    collections.map(async (collection) => {
+      const card = toProjectCard(collection);
+      if (card.point) return card;
+      const place = await inlinePlace(collection);
+      return place ? { ...card, location: place.short ?? card.location, point: place.point } : card;
+    }),
+  );
+}
+
+/** The place of a location the API returned in full (stored as a blob, it is read). */
+async function inlinePlace(collection: Parameters<typeof toProjectCard>[0]): Promise<Place | null> {
   const hydrated = collection.location?.record;
-  const locationUri = collection.location?.uri;
+  if (!hydrated) return null;
   try {
-    const place = hydrated
-      ? await placeOf(plainLocation(hydrated.record), hydrated.did, { reverseGeocode: false })
-      : locationUri
-        ? await getPlace(locationUri, { reverseGeocode: false })
-        : null;
-    if (!place) return card;
-    return { ...card, location: place.short ?? card.location, point: place.point };
+    return await placeOf(plainLocation(hydrated.record), hydrated.did, { reverseGeocode: false });
   } catch (err) {
     unstable_rethrow(err);
     logError("[work] project location hydration failed", err, { uri: collection.uri });
-    return card;
+    return null;
   }
 }
 
@@ -546,6 +454,8 @@ async function cachedActivitiesByUris(sortedUris: string[]): Promise<ActivityCar
 
 async function fetchProjectsForItemUris(uris: string[]): Promise<ProjectCard[]> {
   if (uris.length === 0) return [];
+  // 50, not 100: each batch reads one page of projects, and more items per
+  // batch would match more projects than that page holds.
   const batches = chunks(uris, 50);
   const pages = await Promise.all(
     batches.map((batch) =>
@@ -560,7 +470,7 @@ async function fetchProjectsForItemUris(uris: string[]): Promise<ProjectCard[]> 
   for (const page of pages) {
     for (const collection of page.collections) byUri.set(collection.uri, collection);
   }
-  return Promise.all([...byUri.values()].map(hydrateProjectCard));
+  return hydrateProjectCards([...byUri.values()]);
 }
 
 async function getFundedProjects(
@@ -570,11 +480,12 @@ async function getFundedProjects(
   publicData(tags.projects(did));
   cacheTag(tags.funding(did));
 
+  const trusted = trustedFundingAuthors(did);
   const receiptsPage = await readPages(
     async (cursor) => {
       const page = await api.call(
         org.hypercerts.funding.listReceipts,
-        { from: [did], limit: 100, cursor },
+        { from: [did], authors: trusted, limit: 100, cursor },
         read(),
       );
       return { items: page.receipts, cursor: page.cursor };
@@ -584,7 +495,11 @@ async function getFundedProjects(
 
   const receiptTargets = [
     ...new Set(
-      receiptsPage.items.map((r) => toReceipt(r).forUri).filter((u): u is string => Boolean(u)),
+      receiptsPage.items
+        .map(toReceipt)
+        .filter((r) => isTrustedFundingReceipt(r, did))
+        .map((r) => r.forUri)
+        .filter((u): u is string => Boolean(u)),
     ),
   ];
   const fundedProjectUris = receiptTargets.filter(
@@ -599,14 +514,17 @@ async function getFundedProjects(
     fetchProjectsForItemUris(fundedActivityUris),
   ]);
 
-  const fundedDirect = await Promise.all(
-    fundedDirectViews.filter((view) => view.record.type === "project").map(hydrateProjectCard),
+  const fundedDirect = await hydrateProjectCards(
+    fundedDirectViews.filter((view) => view.record.type === "project"),
   );
   const fundedMap = new Map<string, ProjectCard>();
   for (const p of fundedDirect) fundedMap.set(p.uri, p);
   for (const p of fundedViaActivities) fundedMap.set(p.uri, p);
 
-  return { projects: [...fundedMap.values()], truncated: receiptsPage.more };
+  return {
+    projects: [...fundedMap.values()],
+    truncated: receiptsPage.more || fundedProjectUris.length > MAX_BATCH_URIS,
+  };
 }
 
 /**
@@ -667,13 +585,15 @@ export async function getWorkspaceProjects(
       if (!activityByUri.has(a.uri)) activityByUri.set(a.uri, a);
     }
   }
-  const missingActivityUris = [
+  const allMissingActivityUris = [
     ...new Set(
       [...projectByUri.values()]
         .flatMap((p) => p.activityUris)
         .filter((uri) => !activityByUri.has(uri)),
     ),
   ].sort();
+  const missingCap = Math.min(MAX_WORK, MAX_BATCH_URIS);
+  const missingActivityUris = allMissingActivityUris.slice(0, missingCap);
   // Resolve any uncached project activities and project owner display names in parallel.
   const authorDids = [
     ...new Set([...allDids, ...[...projectByUri.values()].map((p) => p.authorDid)]),
@@ -738,7 +658,10 @@ export async function getWorkspaceProjects(
   return {
     entries,
     hasGroups,
-    truncated: works.some((w) => w.truncated) || fundedList.some((f) => f.truncated),
+    truncated:
+      works.some((w) => w.truncated) ||
+      fundedList.some((f) => f.truncated) ||
+      allMissingActivityUris.length > missingCap,
   };
 }
 
@@ -788,11 +711,18 @@ export async function getActivityRecord(uri: string): Promise<ActivityDetail | n
   const body = await readOrNull(org.hypercerts.claim.getActivity, {
     params: { uri: uri as AtUri },
   });
-  if (!body) return null;
+  if (!body) {
+    missingData();
+    return null;
+  }
+  cacheLife("public");
   const { activity } = body;
   return {
     ...toActivityCard(activity),
-    shortDescription: activity.record.shortDescription?.trim() || null,
+    shortDescription:
+      typeof activity.record.shortDescription === "string"
+        ? activity.record.shortDescription.trim() || null
+        : null,
     description: richTextOf(activity.record.description),
     contributors: toContributors(activity.contributors),
   };
@@ -804,7 +734,7 @@ export async function getActivityContributors(uri: string): Promise<Contributor[
   cacheTag(tags.activities(didOf(uri)));
   const activity = await getActivityRecord(uri);
   if (!activity) {
-    cacheLife({ stale: 0, revalidate: 2, expire: 5 });
+    missingData();
     return null;
   }
   cacheLife("public");

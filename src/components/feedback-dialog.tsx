@@ -8,12 +8,13 @@ import {
   Field,
   Input,
   ResponsiveDialog,
+  SegmentedControl,
   Textarea,
 } from "@hypercerts-org/ui-react";
 import { useQuery } from "@tanstack/react-query";
-import { Bug, LifeBuoy, Lightbulb, MessageCircle, MessageSquare } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Bug, LifeBuoy, Lightbulb, MessageCircle, MessageSquare } from "@/components/icons";
 import { feedbackEmailQuery } from "@/lib/query-keys";
 
 type FeedbackKind = "feedback" | "support" | "bug" | "idea" | "other";
@@ -173,28 +174,21 @@ function FeedbackDialog({
       }
     >
       <form id="feedback-form" className="feedback-form" onSubmit={(e) => void handleSubmit(e)}>
-        {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
-        <div
-          className="work-filter-switch feedback-kind-switch"
-          role="group"
-          aria-label="Message type"
-        >
-          {KIND_OPTIONS.map((option) => {
-            const Icon = option.icon;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={kind === option.value}
-                className="work-filter-option feedback-kind-option"
-                onClick={() => setKind(option.value)}
-              >
+        <SegmentedControl
+          label="Message type"
+          className="feedback-kind-switch"
+          value={kind}
+          onChange={(next) => setKind(next as FeedbackKind)}
+          options={KIND_OPTIONS.map(({ value, label, icon: Icon }) => ({
+            value,
+            label: (
+              <>
                 <Icon size={14} aria-hidden />
-                {option.label}
-              </button>
-            );
-          })}
-        </div>
+                {label}
+              </>
+            ),
+          }))}
+        />
 
         <Field label="Message">
           {(field) => (
@@ -258,6 +252,17 @@ function FeedbackDialog({
   );
 }
 
+/** Hook returning an opener callback and a mounted FeedbackDialog element when open. */
+export function useFeedbackDialog(defaultKind: FeedbackKind = "feedback") {
+  const [open, setOpen] = useState(false);
+  return {
+    openFeedback: () => setOpen(true),
+    feedbackDialog: open ? (
+      <FeedbackDialog open={open} onClose={() => setOpen(false)} defaultKind={defaultKind} />
+    ) : null,
+  };
+}
+
 /** Button that opens the Send feedback dialog (used in the sidebar, FAQ footer, and Apps page). */
 export function FeedbackButton({
   className,
@@ -270,7 +275,7 @@ export function FeedbackButton({
   label?: string;
   defaultKind?: FeedbackKind;
 }) {
-  const [open, setOpen] = useState(false);
+  const { openFeedback, feedbackDialog } = useFeedbackDialog(defaultKind);
   return (
     <>
       <button
@@ -278,14 +283,12 @@ export function FeedbackButton({
         className={className}
         data-tooltip={label}
         aria-label={label}
-        onClick={() => setOpen(true)}
+        onClick={openFeedback}
       >
         {icon && <MessageSquare size={18} strokeWidth={1.5} aria-hidden />}
         <span className="sidebar-item-label">{label}</span>
       </button>
-      {open && (
-        <FeedbackDialog open={open} onClose={() => setOpen(false)} defaultKind={defaultKind} />
-      )}
+      {feedbackDialog}
     </>
   );
 }

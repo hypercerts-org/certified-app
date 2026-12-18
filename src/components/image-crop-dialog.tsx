@@ -11,8 +11,8 @@ import {
   SegmentedControl,
   Text,
 } from "@hypercerts-org/ui-react";
-import { RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { RotateCcw, ZoomIn, ZoomOut } from "@/components/icons";
 import {
   clampPan,
   computeCoverScale,

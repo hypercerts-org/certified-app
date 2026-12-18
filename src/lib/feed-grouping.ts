@@ -115,6 +115,7 @@ export type GroupedFeedItem =
       subjects: ActorCard[];
     };
 
+// upstream: feed-grouping
 /**
  * Collapses consecutive `endorsement.award` entries by the same actor into one
  * grouped item ("X endorsed A, B and 3 others"), preserving chronological order

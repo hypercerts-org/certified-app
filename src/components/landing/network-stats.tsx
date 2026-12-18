@@ -1,9 +1,6 @@
 import NetworkStatsView from "@/components/landing/network-stats-view";
 import { getNetworkCounts } from "@/lib/hypercerts/queries";
 
-const count = (value: { value: number; capped: boolean } | null) =>
-  value ?? { value: null, capped: false };
-
 /** Height-preserving placeholder while network counts stream in. */
 export function NetworkStatsSkeleton() {
   return (
@@ -15,7 +12,7 @@ export function NetworkStatsSkeleton() {
   );
 }
 
-/** Compact live network register, cached remotely ("—" for a count that failed). */
+/** Compact live network register ("—" for a count that failed). */
 export default async function NetworkStats() {
   const counts = await getNetworkCounts();
   return (
@@ -25,32 +22,32 @@ export default async function NetworkStats() {
           key: "accounts",
           label: "Accounts",
           href: "/explore/accounts",
-          ...count(counts.people),
+          value: counts.accounts,
         },
         {
           key: "organizations",
           label: "Organizations",
           href: "/explore/accounts?type=organizations",
-          ...count(counts.organizations),
+          value: counts.organizations,
         },
         {
           key: "projects",
           label: "Projects",
           href: "/explore/projects",
           accent: "pine",
-          ...count(counts.projects),
+          value: counts.projects,
         },
         {
           key: "badges",
           label: "Badges",
           accent: "ochre",
-          ...count(counts.badges),
+          value: counts.badges,
         },
         {
           key: "endorsements",
           label: "Endorsements",
           accent: "indigo",
-          ...count(counts.endorsements),
+          value: counts.endorsements,
         },
       ]}
     />

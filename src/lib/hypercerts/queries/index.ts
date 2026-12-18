@@ -1,3 +1,4 @@
+// upstream: sdk-read-layer
 // Read queries against the Hypercerts API.
 //
 // Every page and route handler reads through these functions; nothing else
@@ -7,12 +8,14 @@
 import "server-only";
 
 export {
+  actorCards,
   didOfSegment,
   getActor,
   getActorCards,
   getActorPlace,
   getIndexedOrganizationCid,
   getIndexedProfile,
+  hasPublishedRecords,
 } from "./actors";
 export {
   type AwardedBadge,
@@ -23,7 +26,7 @@ export {
   getAcceptedBadgeCount,
   getAwardedBadges,
   getBadge,
-  getBadgeHolderCount,
+  getBadgeCount,
   getBadges,
   getIndexedBadgeAwardResponse,
   getIssuedBadgeCount,
@@ -37,30 +40,38 @@ export {
   getWorkspaceAwardedBadgeCount,
   getYourBadgeCount,
   getYourBadges,
-  type IssuedBadge,
+  hasAwardsTo,
   listBadgeHolders,
 } from "./badges";
+export { chunks } from "./client";
 export { getCommentCounts, listComments } from "./comments";
+export {
+  evaluationIndexed,
+  getEvaluationCount,
+  listActorEvaluations,
+  type ProfileEvaluation,
+} from "./evaluations";
 export {
   type AccountType,
   EXPLORE_PAGE,
   type ExploreItem,
   type ExploreSort,
   exploreAccounts,
-  exploreActivities,
   exploreFeatured,
   exploreProjects,
 } from "./explore";
 export {
   getFundingSummary,
-  hasReceivedFunding,
+  hasFunding,
   hasRecordFunding,
   listReceiptsPage,
   type ReceiptFilter,
   type ReceiptRow,
 } from "./funding";
+export { getReceipt, type ReceiptDetail } from "./receipt";
 export {
   type EndorsementListMembership,
+  getIndexedEndorsementsOf,
   getIndexedList,
   getIndexedListsByType,
   getList,
@@ -86,36 +97,32 @@ export { getProfileFeed } from "./profile-feed";
 export {
   type Endorsements,
   type FollowCounts,
-  getActorLikesForSubjects,
-  getActorRepostsForSubjects,
   getEndorsement,
   getEndorsements,
   getEndorsers,
   getEntityFollow,
   getFollow,
   getFollowCounts,
-  getGivenEndorsementCount,
-  getIndexedActorLike,
-  getIndexedActorRepost,
+  getFollowerCount,
+  getFollowingCounts,
+  getIndexedActorReaction,
   getIndexedEndorsement,
   getIndexedEndorsements,
   getIndexedEntityFollow,
   getIndexedFollow,
-  getLikeCounts,
   getProjectFollowerCount,
   getProjectFollowers,
-  getRepostCounts,
+  getReactions,
+  getReceivedEndorsementCount,
   listEndorsements,
   listFollows,
-  listLikes,
   listProjectsFollowed,
-  listReposts,
+  listReactors,
   type PeoplePage,
   type ProjectFollowRow,
 } from "./social";
 export {
   attachmentIndexed,
-  type EvaluationWithEvaluators,
   getIndexedAttachmentCid,
   getTimeline,
   type TimelineItem,
@@ -137,10 +144,8 @@ export {
   getRecordCounts,
   getWork,
   getWorkspaceProjects,
-  listActivitiesPage,
   listOwnProjects,
   listProjectActivitiesPage,
-  listProjectsPage,
   type ProjectRole,
   projectIndexed,
   resolveRecordTitles,

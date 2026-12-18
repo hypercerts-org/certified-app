@@ -1,9 +1,5 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
-import {
-  RecordResolutionError,
-  WriteOutcomeUnknownError,
-  WriteRejectedError,
-} from "@hypercerts-org/sdk";
+import { RecordResolutionError, WriteRejectedError } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActivityDraft } from "./activity-actions";
 
@@ -13,7 +9,6 @@ const mocks = {
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   mayPublish: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
   canEdit: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
-  createActivity: vi.fn(),
   sdkUpdateActivity: vi.fn(),
   sdkDeleteActivity: vi.fn(),
   activityIndexed: vi.fn(),
@@ -23,12 +18,17 @@ const mocks = {
   getDid: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
+  countInWindow: vi.fn<(...args: unknown[]) => Promise<number>>(async () => 1),
 };
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
 vi.mock("@/lib/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
   SessionUnavailableError: class SessionUnavailableError extends Error {},
+}));
+vi.mock("@/lib/auth/valkey", () => ({
+  countInWindow: (...args: unknown[]) => mocks.countInWindow(...args),
+  StoreUnavailableError: class StoreUnavailableError extends Error {},
 }));
 vi.mock("@/lib/cgs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/cgs")>()),
@@ -45,6 +45,7 @@ vi.mock("@/lib/hypercerts/queries", () => ({
 }));
 vi.mock("@/lib/hypercerts/repo-reads", () => ({
   readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
+  latestCommit: async () => "bafycommit",
 }));
 vi.mock("@/lib/identity", () => ({
   getDid: (...args: unknown[]) => mocks.getDid(...args),
@@ -55,13 +56,12 @@ vi.mock("@hypercerts-org/sdk/activity", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@hypercerts-org/sdk/activity")>();
   return {
     ...actual,
-    createActivity: (...args: unknown[]) => mocks.createActivity(...args),
     updateActivity: (...args: unknown[]) => mocks.sdkUpdateActivity(...args),
     deleteActivity: (...args: unknown[]) => mocks.sdkDeleteActivity(...args),
   };
 });
 
-const { deleteActivity, publishActivity, updateActivity } = await import("./activity-actions");
+const { deleteActivity, updateActivity } = await import("./activity-actions");
 
 const USER = "did:plc:user11111111111111111111";
 const ORG = "did:plc:org111111111111111111111";
@@ -88,10 +88,6 @@ beforeEach(() => {
   mocks.canEdit.mockResolvedValue(true);
   mocks.waitForIndex.mockResolvedValue(true);
   mocks.getDid.mockResolvedValue(ALICE);
-  mocks.createActivity.mockResolvedValue({
-    uri: `at://${ORG}/org.hypercerts.claim.activity/act1`,
-    cid: "bafyact",
-  });
   mocks.readRepositoryFor.mockResolvedValue({
     did: ORG,
     getRecord: vi.fn(async () => ({
@@ -112,27 +108,55 @@ beforeEach(() => {
   mocks.sdkDeleteActivity.mockResolvedValue(undefined);
 });
 
-describe("publishActivity", () => {
+describe("updateActivity checks", () => {
+  const update = (draft: ActivityDraft) =>
+    updateActivity(ORG, "act1", "bafy1", draft, { description: false, workScope: false });
+
   // The browser names a file's type; only the bytes say what it is.
   it("stores an uploaded image as the type its bytes show, and refuses one that is no image", async () => {
     const notImage = new Blob(["<svg onload=alert(1)>"], { type: "image/png" });
-    const refused = await publishActivity(USER, baseDraft({ image: notImage }));
+    const refused = await update(baseDraft({ image: notImage }));
     expect(refused).toMatchObject({
       ok: false,
       fields: { image: "Use a JPEG, PNG or WebP image." },
     });
-    expect(mocks.createActivity).not.toHaveBeenCalled();
+    expect(mocks.sdkUpdateActivity).not.toHaveBeenCalled();
 
     const jpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: "image/png" });
-    await publishActivity(USER, baseDraft({ image: jpeg }));
-    const stored = mocks.createActivity.mock.calls[0][1].image;
+    await update(baseDraft({ image: jpeg }));
+    const stored = mocks.sdkUpdateActivity.mock.calls[0][1].image;
     expect(stored).toBeInstanceOf(Blob);
     expect(stored.type).toBe("image/jpeg");
   });
 
+  it("refuses malformed arguments from the browser before calling auth", async () => {
+    const edited = "The changes couldn't be saved as entered.";
+    const kept = { description: false, workScope: false };
+    for (const draft of [
+      baseDraft({ startDate: "1 March" }),
+      baseDraft({ contributors: [{ identity: "x", role: "y" } as never] }),
+      { ...baseDraft(), location: undefined } as never,
+    ]) {
+      expect(await updateActivity(ORG, "act1", "bafy1", draft, kept)).toEqual({
+        ok: false,
+        message: edited,
+      });
+    }
+    expect(await updateActivity(ORG, "act1", "", baseDraft(), kept)).toMatchObject({
+      message: edited,
+    });
+    expect(await updateActivity(ORG, "act1", "bafy1", baseDraft(), {} as never)).toMatchObject({
+      message: edited,
+    });
+    expect(await deleteActivity("alice", "act1")).toEqual({
+      ok: false,
+      message: "This activity couldn't be deleted.",
+    });
+    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
+  });
+
   it("validates dates and required fields before calling auth or SDK", async () => {
-    const bad = await publishActivity(
-      USER,
+    const bad = await update(
       baseDraft({ title: " ", startDate: "2026-05-10", endDate: "2026-05-01" }),
     );
     expect(bad.ok).toBe(false);
@@ -143,55 +167,24 @@ describe("publishActivity", () => {
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
   });
 
-  it("publishes via SDK for an organization, resolves handles, and expires location tag for new locations", async () => {
-    const res = await publishActivity(
-      ORG,
-      baseDraft({
-        contributors: [{ identity: "@alice.bsky.social", role: "Lead", share: "1" }],
-        location: { kind: "new", name: "Kitale", point: { lat: 1.02, lng: 35.0 } },
-      }),
+  it("resolves contributor handles to DIDs, and reports one that resolves to no account", async () => {
+    await update(
+      baseDraft({ contributors: [{ identity: "@alice.bsky.social", role: "Lead", share: "1" }] }),
     );
-
-    expect(res).toEqual({
-      ok: true,
-      href: `/${ORG}/activity/act1`,
-      indexed: true,
-    });
-    expect(mocks.mayPublish).toHaveBeenCalledWith(FAKE_SESSION, ORG);
-    expect(mocks.createActivity).toHaveBeenCalledWith(
+    expect(mocks.sdkUpdateActivity).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
-        title: "Tree planting",
         contributors: [{ identity: { inline: ALICE }, details: { inline: "Lead" }, weight: "1" }],
       }),
-      { repo: ORG },
+      { repo: ORG, swapCommit: "bafycommit" },
     );
-    expect(mocks.updateTag.mock.calls.flat()).toEqual([
-      `activities:${ORG}`,
-      `feed:${ORG}`,
-      "explore",
-      `locations:${ORG}`,
-    ]);
-  });
 
-  it("returns field error for unresolvable contributor handle and maps forbidden/unknown failures", async () => {
     mocks.getDid.mockResolvedValueOnce(null);
-    const missing = await publishActivity(
-      USER,
+    const missing = await update(
       baseDraft({ contributors: [{ identity: "missing.example.com", role: "", share: "" }] }),
     );
     expect(missing.ok).toBe(false);
     if (!missing.ok) expect(missing.fields?.["contributors[0].identity"]).toContain("No account");
-
-    mocks.mayPublish.mockResolvedValueOnce(false);
-    const forbidden = await publishActivity(ORG, baseDraft());
-    expect(forbidden.ok).toBe(false);
-    if (!forbidden.ok) expect(forbidden.message).toContain("member");
-
-    mocks.createActivity.mockRejectedValueOnce(new WriteOutcomeUnknownError("createActivity", []));
-    const unknown = await publishActivity(USER, baseDraft());
-    expect(unknown.ok).toBe(false);
-    if (!unknown.ok) expect(unknown.message).toContain("couldn't confirm");
   });
 });
 
@@ -251,7 +244,7 @@ describe("updateActivity & deleteActivity", () => {
         activity: { uri: ACT_URI, cid: "bafy1" },
         startDate: "2026-03-01T12:34:56Z",
       }),
-      { repo: ORG },
+      { repo: ORG, swapCommit: "bafycommit" },
     );
     const patchArg = mocks.sdkUpdateActivity.mock.calls[0]?.[1] as Record<string, unknown>;
     expect("description" in patchArg).toBe(false);
@@ -275,5 +268,186 @@ describe("updateActivity & deleteActivity", () => {
     );
     expect(mocks.updateTag).toHaveBeenCalledWith(`activities:${ORG}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`project:${PROJ_URI}`);
+  });
+
+  it("omits unchanged locations/contributors, caps changed foreign refs, and enforces per-user save rate limits", async () => {
+    mocks.sdkUpdateActivity.mockResolvedValue({
+      uri: `at://${ORG}/org.hypercerts.claim.activity/act1`,
+      cid: "bafy2",
+    });
+
+    // Unchanged primary location omits `locations` from the SDK patch even if
+    // the stored record carries a foreign extra location.
+    const ownLoc = `at://${ORG}/app.certified.location/loc1`;
+    mocks.readRepositoryFor.mockResolvedValueOnce({
+      did: ORG,
+      getRecord: vi.fn(async () => ({
+        cid: "bafy1",
+        value: {
+          $type: "org.hypercerts.claim.activity",
+          title: "Old",
+          shortDescription: "Old summary",
+          locations: [
+            { uri: ownLoc, cid: "bafy1" },
+            {
+              uri: "at://did:plc:foreign1111111111111111/app.certified.location/loc2",
+              cid: "bafy2",
+            },
+          ],
+        },
+      })),
+    });
+    const keptLoc = await updateActivity(
+      ORG,
+      "act1",
+      "bafy1",
+      baseDraft({ location: { kind: "saved", uri: ownLoc, name: "Kept", point: null } }),
+      { description: false, workScope: false },
+    );
+    expect(keptLoc.ok).toBe(true);
+    const keptLocPatch = mocks.sdkUpdateActivity.mock.calls.at(-1)?.[1] as Record<string, unknown>;
+    expect("locations" in keptLocPatch).toBe(false);
+    mocks.sdkUpdateActivity.mockClear();
+
+    // Title-only edits omit `contributors` when inline rows are unchanged, so
+    // >20 stored linked contributor refs do not block unrelated edits.
+    const manyForeignLinked = Array.from({ length: 25 }, (_, i) => ({
+      contributorIdentity: {
+        uri: `at://did:plc:foreign1111111111111111/org.hypercerts.claim.contributorInformation/c${i}`,
+        cid: `bafyc${i}`,
+      },
+    }));
+    mocks.readRepositoryFor.mockResolvedValueOnce({
+      did: ORG,
+      getRecord: vi.fn(async () => ({
+        cid: "bafy1",
+        value: {
+          $type: "org.hypercerts.claim.activity",
+          title: "Old",
+          shortDescription: "Old summary",
+          contributors: manyForeignLinked,
+        },
+      })),
+    });
+    const titleOnly = await updateActivity(ORG, "act1", "bafy1", baseDraft(), {
+      description: false,
+      workScope: false,
+    });
+    expect(titleOnly.ok).toBe(true);
+    const titleOnlyPatch = mocks.sdkUpdateActivity.mock.calls.at(-1)?.[1] as Record<
+      string,
+      unknown
+    >;
+    expect("contributors" in titleOnlyPatch).toBe(false);
+    mocks.sdkUpdateActivity.mockClear();
+
+    // Changing inline contributors with >20 foreign linked refs is rejected as a
+    // field error on `contributors`.
+    mocks.readRepositoryFor.mockResolvedValueOnce({
+      did: ORG,
+      getRecord: vi.fn(async () => ({
+        cid: "bafy1",
+        value: {
+          $type: "org.hypercerts.claim.activity",
+          title: "Old",
+          shortDescription: "Old summary",
+          contributors: manyForeignLinked,
+        },
+      })),
+    });
+    const tooMany = await updateActivity(
+      ORG,
+      "act1",
+      "bafy1",
+      baseDraft({ contributors: [{ identity: "Alice", role: "Lead", share: "1" }] }),
+      { description: false, workScope: false },
+    );
+    expect(tooMany).toMatchObject({
+      ok: false,
+      fields: { contributors: expect.stringMatching(/too many linked contributor/i) },
+    });
+    expect(mocks.sdkUpdateActivity).not.toHaveBeenCalled();
+
+    // Up to 20 foreign contributor refs and 50 own-repo extra locations still save.
+    const withinLimitLinked = Array.from({ length: 20 }, (_, i) => ({
+      contributorIdentity: {
+        uri: `at://did:plc:foreign1111111111111111/org.hypercerts.claim.contributorInformation/c${i}`,
+        cid: `bafyc${i}`,
+      },
+    }));
+    const fiftyOwnLocations = Array.from({ length: 51 }, (_, i) => ({
+      uri: `at://${ORG}/app.certified.location/loc${i}`,
+      cid: `bafyl${i}`,
+    }));
+    mocks.readRepositoryFor.mockResolvedValueOnce({
+      did: ORG,
+      getRecord: vi.fn(async () => ({
+        cid: "bafy1",
+        value: {
+          $type: "org.hypercerts.claim.activity",
+          title: "Old",
+          shortDescription: "Old summary",
+          contributors: withinLimitLinked,
+          locations: fiftyOwnLocations,
+        },
+      })),
+    });
+    const withinLimits = await updateActivity(
+      ORG,
+      "act1",
+      "bafy1",
+      baseDraft({
+        contributors: [{ identity: "Alice", role: "Lead", share: "1" }],
+        location: { kind: "new", name: "Nairobi", point: { lat: -1.29, lng: 36.82 } },
+      }),
+      { description: false, workScope: false },
+    );
+    expect(withinLimits.ok).toBe(true);
+    expect(mocks.sdkUpdateActivity).toHaveBeenCalledTimes(1);
+    mocks.sdkUpdateActivity.mockClear();
+
+    // Changing primary location when extra locations include a foreign URI fails.
+    mocks.readRepositoryFor.mockResolvedValueOnce({
+      did: ORG,
+      getRecord: vi.fn(async () => ({
+        cid: "bafy1",
+        value: {
+          $type: "org.hypercerts.claim.activity",
+          title: "Old",
+          shortDescription: "Old summary",
+          locations: [
+            { uri: ownLoc, cid: "bafy1" },
+            {
+              uri: "at://did:plc:foreign1111111111111111/app.certified.location/loc2",
+              cid: "bafy2",
+            },
+          ],
+        },
+      })),
+    });
+    const foreignLoc = await updateActivity(
+      ORG,
+      "act1",
+      "bafy1",
+      baseDraft({ location: { kind: "new", name: "Nairobi", point: { lat: -1.29, lng: 36.82 } } }),
+      { description: false, workScope: false },
+    );
+    expect(foreignLoc).toMatchObject({
+      ok: false,
+      message: expect.stringMatching(/stored locations/i),
+    });
+    expect(mocks.sdkUpdateActivity).not.toHaveBeenCalled();
+
+    // Per-user write rate limit rejects excessive saves before touching PDS/SDK.
+    mocks.countInWindow.mockResolvedValueOnce(31);
+    const rateLimited = await updateActivity(ORG, "act1", "bafy1", baseDraft(), {
+      description: false,
+      workScope: false,
+    });
+    expect(rateLimited).toMatchObject({
+      ok: false,
+      message: expect.stringMatching(/too quickly/i),
+    });
+    expect(mocks.sdkUpdateActivity).not.toHaveBeenCalled();
   });
 });

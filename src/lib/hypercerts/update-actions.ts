@@ -13,51 +13,50 @@ import {
   type UpdateAttachmentContentItem,
   updateAttachment,
 } from "@hypercerts-org/sdk/context";
-import { stringFieldValidator } from "@/lib/form-rules";
-import { atUri, did, parseInput, rkey } from "@/lib/hypercerts/action-input";
+import { trackServerEvent } from "@/lib/analytics";
+import { atUri, did, parseInput, rkey, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
-import {
-  clearPendingUpdate,
-  recordPendingUpdate,
-  recordPendingUpdateDelete,
-} from "@/lib/hypercerts/pending-writes";
-import {
-  attachmentIndexed,
-  getActorCards,
-  getIndexedAttachmentCid,
-} from "@/lib/hypercerts/queries";
-import {
-  classifyAttachmentContentEntry,
-  type EditableUpdate,
-  getAttachmentForEditing,
-  readRepositoryFor,
-} from "@/lib/hypercerts/repo-reads";
+import { attachmentIndexed, getIndexedAttachmentCid } from "@/lib/hypercerts/queries";
+import { classifyAttachmentContentEntry, readRepositoryFor } from "@/lib/hypercerts/repo-reads";
 import { editFailureReason, sdkContext, type WriteFailure, writeTo } from "@/lib/hypercerts/sdk";
-import { formatDate } from "@/lib/hypercerts/views";
 import { authorizeWrite } from "@/lib/hypercerts/write-access";
 import { sniffImage } from "@/lib/image-mime";
 import { asLinearDocument, isEmptyLinearDocument } from "@/lib/leaflet/guards";
-import { richTextOf } from "@/lib/rich-text";
 import { normalizeUrl } from "@/lib/safe-url";
-import { isAtUri, isDid, isRkey } from "@/lib/validate";
+import {
+  checkUpdateField,
+  MAX_UPDATE_IMAGE_BYTES,
+  MAX_UPDATE_IMAGES,
+  MAX_UPDATE_LINKS,
+} from "@/lib/update-rules";
 
 const ATTACHMENT = org.hypercerts.context.attachment.$type;
 const MAX_DESC_BYTES = 250_000;
-const MAX_IMAGE_BYTES = 10_000_000;
-const MAX_IMAGES = 10;
-const MAX_LINKS = 20;
+const MAX_IMAGE_BYTES = MAX_UPDATE_IMAGE_BYTES;
+const MAX_IMAGES = MAX_UPDATE_IMAGES;
+const MAX_LINKS = MAX_UPDATE_LINKS;
 const encoder = new TextEncoder();
 
 // An update's text limits: its title in bytes; its summary and details in
 // characters (graphemes) and bytes.
-const checkUpdate = {
-  title: stringFieldValidator({ maxLength: 256 }),
-  shortDescription: stringFieldValidator({ maxLength: 3_000, maxGraphemes: 300 }),
-  description: stringFieldValidator({ maxLength: 250_000, maxGraphemes: 25_000 }),
-};
 
-const UPDATE_REF = l.object({ repo: did, rkey });
+const PUBLISH_INPUT = l.object({
+  repo: did,
+  subjectUri: atUri,
+  title: text,
+  shortDescription: text,
+  description: text,
+});
+const SAVE_INPUT = l.object({
+  repo: did,
+  rkey,
+  expectedCid: text,
+  subjectUri: atUri,
+  title: text,
+  shortDescription: text,
+  description: l.nullable(text),
+});
 const DELETE_INPUT = l.object({ repo: did, rkey, subjectUri: atUri });
 
 export type UpdateActionFailure = {
@@ -67,7 +66,6 @@ export type UpdateActionFailure = {
 };
 
 export type PublishUpdateResult = { ok: true; uri: string; indexed: boolean } | UpdateActionFailure;
-export type LoadUpdateResult = { ok: true; update: EditableUpdate } | UpdateActionFailure;
 export type SaveUpdateResult =
   | { ok: true; uri: string; cid: string; indexed: boolean }
   | UpdateActionFailure;
@@ -111,7 +109,7 @@ function parseDescriptionDoc(
   | { ok: false; message: string } {
   if (raw === null || raw === "") return { ok: true, present: false };
   if (typeof raw !== "string") return { ok: false, message: MESSAGES.invalid };
-  if (encoder.encode(raw).length > MAX_DESC_BYTES) {
+  if (raw.length > MAX_DESC_BYTES || encoder.encode(raw).length > MAX_DESC_BYTES) {
     return { ok: false, message: "Description is too long." };
   }
   try {
@@ -139,11 +137,12 @@ function validateTextFields(
 ): string | null {
   const trimmedTitle = title.trim();
   if (!trimmedTitle) return "Add a title for this update.";
-  if (checkUpdate.title({ value: trimmedTitle })) return "Title is too long (at most 256 bytes).";
-  if (checkUpdate.shortDescription({ value: shortDescription.trim() })) {
+  if (checkUpdateField.title({ value: trimmedTitle }))
+    return "Title is too long (at most 256 bytes).";
+  if (checkUpdateField.shortDescription({ value: shortDescription.trim() })) {
     return "Summary can be at most 300 characters.";
   }
-  if (description !== undefined && checkUpdate.description({ value: description.trim() })) {
+  if (description !== undefined && checkUpdateField.description({ value: description.trim() })) {
     return "Details are too long.";
   }
   return null;
@@ -193,47 +192,6 @@ async function readImageFiles(
   return { ok: true, images };
 }
 
-function linkLabelOf(href: string): string {
-  try {
-    return new URL(href).hostname.replace(/^www\./, "");
-  } catch {
-    return href;
-  }
-}
-
-async function pendingUpdateAttachment(input: {
-  uri: string;
-  repo: string;
-  subjectUri: string;
-  title: string;
-  shortDescription: string;
-  description: unknown;
-  links: string[];
-}) {
-  const cards = await getActorCards([input.repo]).catch(() => []);
-  const author = cards.find((card) => card.did === input.repo) ?? {
-    did: input.repo,
-    handle: null,
-    displayName: input.repo,
-    description: null,
-    avatarUrl: null,
-    isOrganization: false,
-  };
-  const nowIso = new Date().toISOString();
-  const short = input.shortDescription.trim();
-  return {
-    uri: input.uri,
-    subjects: [input.subjectUri],
-    author,
-    time: Date.now(),
-    kind: "update",
-    title: input.title.trim() || "Untitled",
-    date: formatDate(nowIso),
-    body: richTextOf(input.description, input.repo) ?? (short ? richTextOf(short) : null),
-    files: input.links.map((href) => ({ href, label: linkLabelOf(href) })),
-  };
-}
-
 /** Cache tags an update on `subjectUri` by `repo` changes. */
 function updateTags(subjectUri: string, repo: string) {
   return [tags.context(subjectUri), tags.project(subjectUri), tags.feed(repo)];
@@ -241,26 +199,20 @@ function updateTags(subjectUri: string, repo: string) {
 
 /** Publishes a new `contentType: "update"` attachment on a project or activity. */
 export async function publishUpdate(formData: FormData): Promise<PublishUpdateResult> {
-  const repo = formData.get("repo");
-  const subjectUri = formData.get("subjectUri");
-  const title = formData.get("title");
-  const shortDescription = formData.get("shortDescription");
-  const description = formData.get("description");
+  const checked = parseInput(PUBLISH_INPUT, {
+    repo: formData.get("repo"),
+    subjectUri: formData.get("subjectUri"),
+    title: formData.get("title"),
+    shortDescription: formData.get("shortDescription"),
+    description: formData.get("description"),
+  });
   const descriptionDocCheck = parseDescriptionDoc(formData.get("descriptionDoc"));
   const linksRaw = parseJsonStringArray(formData.get("links"), MAX_LINKS);
 
-  if (
-    typeof repo !== "string" ||
-    !isDid(repo) ||
-    typeof subjectUri !== "string" ||
-    !isAtUri(subjectUri) ||
-    typeof title !== "string" ||
-    typeof shortDescription !== "string" ||
-    typeof description !== "string" ||
-    linksRaw === null
-  ) {
+  if (!checked || linksRaw === null) {
     return { ok: false, reason: "invalid", message: MESSAGES.invalid };
   }
+  const { repo, subjectUri, title, shortDescription, description } = checked;
   if (!descriptionDocCheck.ok) {
     return { ok: false, reason: "invalid", message: descriptionDocCheck.message };
   }
@@ -312,79 +264,35 @@ export async function publishUpdate(formData: FormData): Promise<PublishUpdateRe
       () => attachmentIndexed(created.uri),
       updateTags(subjectUri, repo),
     );
-    if (!indexed) {
-      await recordPendingUpdate(
-        subjectUri,
-        await pendingUpdateAttachment({
-          uri: created.uri,
-          repo,
-          subjectUri,
-          title,
-          shortDescription,
-          description: descriptionInput,
-          links: linksCheck.cleaned,
-        }),
-      );
-    }
+    await trackServerEvent("Create update", {
+      props: { scope: access.asOrg ? "organization" : "personal" },
+    });
     return { ok: true, uri: created.uri, indexed };
   } catch (err) {
     return mapError(err, "publish");
   }
 }
 
-/** Loads an existing update record from its authoritative PDS for editing. */
-export async function loadUpdateForEditing(input: {
-  repo: string;
-  rkey: string;
-}): Promise<LoadUpdateResult> {
-  const ref = parseInput(UPDATE_REF, input);
-  if (!ref) return { ok: false, reason: "invalid", message: "Invalid update reference." };
-
-  try {
-    const access = await authorizeWrite(ref.repo, "editor");
-    if (!access.ok) return { ok: false, reason: access.reason, message: MESSAGES[access.reason] };
-    const repository = await readRepositoryFor(access.session, ref.repo);
-
-    const update = await getAttachmentForEditing(repository, ref.rkey);
-    if (!update) {
-      return { ok: false, reason: "invalid", message: "This update no longer exists." };
-    }
-    return { ok: true, update };
-  } catch (err) {
-    return mapError(err, "load");
-  }
-}
-
 /** Saves edits to an existing update record using compare-and-swap on its CID. */
 export async function saveUpdate(formData: FormData): Promise<SaveUpdateResult> {
-  const repo = formData.get("repo");
-  const rkey = formData.get("rkey");
-  const expectedCid = formData.get("expectedCid");
-  const subjectUri = formData.get("subjectUri");
-  const title = formData.get("title");
-  const shortDescription = formData.get("shortDescription");
-  const descriptionRaw = formData.get("description");
+  const checked = parseInput(SAVE_INPUT, {
+    repo: formData.get("repo"),
+    rkey: formData.get("rkey"),
+    expectedCid: formData.get("expectedCid"),
+    subjectUri: formData.get("subjectUri"),
+    title: formData.get("title"),
+    shortDescription: formData.get("shortDescription"),
+    description: formData.get("description"),
+  });
   const descriptionDocCheck = parseDescriptionDoc(formData.get("descriptionDoc"));
   const keptRaw = parseJsonStringArray(formData.get("keptImageCids"), MAX_IMAGES);
   const linksRaw = parseJsonStringArray(formData.get("links"), MAX_LINKS);
 
-  if (
-    typeof repo !== "string" ||
-    !isDid(repo) ||
-    typeof rkey !== "string" ||
-    !isRkey(rkey) ||
-    typeof expectedCid !== "string" ||
-    !expectedCid ||
-    typeof subjectUri !== "string" ||
-    !isAtUri(subjectUri) ||
-    typeof title !== "string" ||
-    typeof shortDescription !== "string" ||
-    (descriptionRaw !== null && typeof descriptionRaw !== "string") ||
-    keptRaw === null ||
-    linksRaw === null
-  ) {
+  if (!checked?.expectedCid || keptRaw === null || linksRaw === null) {
     return { ok: false, reason: "invalid", message: MESSAGES.invalid };
   }
+  const { repo, rkey, expectedCid, subjectUri, title, shortDescription } = checked;
+  const descriptionRaw = checked.description;
   if (!descriptionDocCheck.ok) {
     return { ok: false, reason: "invalid", message: descriptionDocCheck.message };
   }
@@ -459,22 +367,9 @@ export async function saveUpdate(formData: FormData): Promise<SaveUpdateResult> 
       async () => (await getIndexedAttachmentCid(stored.uri)) === stored.cid,
       updateTags(subjectUri, repo),
     );
-    if (indexed) {
-      await clearPendingUpdate(subjectUri, stored.uri);
-    } else {
-      await recordPendingUpdate(
-        subjectUri,
-        await pendingUpdateAttachment({
-          uri: stored.uri,
-          repo,
-          subjectUri,
-          title,
-          shortDescription,
-          description: descriptionPatch,
-          links: linksCheck.cleaned,
-        }),
-      );
-    }
+    await trackServerEvent("Edit update", {
+      props: { scope: access.asOrg ? "organization" : "personal" },
+    });
     return { ok: true, uri: stored.uri, cid: stored.cid, indexed };
   } catch (err) {
     return mapError(err, "save");
@@ -506,11 +401,9 @@ export async function deleteUpdate(input: {
       async () => !(await attachmentIndexed(uri)),
       updateTags(subjectUri, repo),
     );
-    if (indexed) {
-      await clearPendingUpdate(subjectUri, uri);
-    } else {
-      await recordPendingUpdateDelete(subjectUri, uri);
-    }
+    await trackServerEvent("Delete update", {
+      props: { scope: access.asOrg ? "organization" : "personal" },
+    });
     return { ok: true, indexed };
   } catch (err) {
     return mapError(err, "delete");

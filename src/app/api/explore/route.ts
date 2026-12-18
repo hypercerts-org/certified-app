@@ -8,7 +8,7 @@ import { cursorParam } from "@/lib/validate";
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const kind = params.get("kind");
-  if (kind !== "activities" && kind !== "projects" && kind !== "accounts") {
+  if (kind !== "projects" && kind !== "accounts") {
     return jsonError("InvalidKind", 400);
   }
   try {

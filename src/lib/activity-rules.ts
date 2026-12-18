@@ -1,19 +1,22 @@
-// The new-activity form's checks, shared by the form and the action that
-// publishes it, so both apply the same ones. The numeric limits mirror
-// @hypercerts-org/lexicon (verified by activity-rules.test.ts) so the client
-// form doesn't bundle @atproto/lex.
+// The activity form's checks, shared by the form and the action that
+// saves it, so both apply the same ones. The limits come from
+// @hypercerts-org/lexicon through the generated lexicon-limits.ts, so the
+// client form doesn't bundle @atproto/lex.
 
 import { type StringFieldLimit, stringFieldValidator } from "@/lib/form-rules";
+import { lexiconLimits } from "@/lib/generated/lexicon-limits";
 
-/** The lexicon's limits for each text field of the form (verified against @hypercerts-org/lexicon). */
+const activity = "org.hypercerts.claim.activity";
+
+/** The lexicon's limits for each text field of the form. */
 export const activityFieldLimits = {
-  title: { maxLength: 256 },
-  shortDescription: { maxLength: 3000, maxGraphemes: 300 },
-  description: { maxLength: 250000, maxGraphemes: 25000 },
-  workScope: { maxLength: 10000, maxGraphemes: 1000 },
-  identity: { maxLength: 1000, maxGraphemes: 100 },
-  role: { maxLength: 1000, maxGraphemes: 100 },
-  share: { optional: true, maxLength: 100 },
+  title: lexiconLimits[activity].title,
+  shortDescription: lexiconLimits[activity].shortDescription,
+  description: lexiconLimits["org.hypercerts.defs#descriptionString"].value,
+  workScope: lexiconLimits[`${activity}#workScopeString`].scope,
+  identity: lexiconLimits[`${activity}#contributorIdentity`].identity,
+  role: lexiconLimits[`${activity}#contributorRole`].role,
+  share: lexiconLimits[`${activity}#contributor`].contributionWeight,
 } as const satisfies Record<string, StringFieldLimit>;
 
 type FieldName = keyof typeof activityFieldLimits;
@@ -25,8 +28,8 @@ export const checkField = Object.fromEntries(
 
 /** The image's accepted types and largest size (`org.hypercerts.defs#smallImage`). */
 export const imageLimits: { accept: string[]; maxSize: number | null } = {
-  accept: ["image/jpeg", "image/jpg", "image/png", "image/webp"],
-  maxSize: 5_242_880,
+  accept: [...lexiconLimits["org.hypercerts.defs#smallImage"].image.accept],
+  maxSize: lexiconLimits["org.hypercerts.defs#smallImage"].image.maxSize,
 };
 
 /** A contributor's share: a positive decimal, such as 1 or 0.25 (the SDK's rule). */

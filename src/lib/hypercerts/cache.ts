@@ -13,7 +13,7 @@ export const tags = {
   activities: (author: string) => `activities:${author}`,
   projects: (author: string) => `projects:${author}`,
   project: (uri: string) => `project:${uri}`,
-  /** Explore's network-wide lists: activities, projects and accounts. */
+  /** Explore's network-wide lists of projects and accounts. */
   explore: () => "explore",
   /** Cached network-wide endorsement & badge graph snapshots for `/graph`. */
   networkGraph: () => "network-graph",
@@ -27,11 +27,15 @@ export const tags = {
   list: (uri: string) => `list:${uri}`,
   /** Receipts to, from or for this account or record. */
   funding: (subject: string) => `funding:${subject}`,
+  /** A single funding receipt record. */
+  receipt: (uri: string) => `receipt:${uri}`,
   follows: (did: string) => `follows:${did}`,
   /** The location records an account published (the location picker's "My locations"). */
   locations: (did: string) => `locations:${did}`,
   /** What others add to a record: evaluations, measurements, attachments. */
   context: (uri: string) => `context:${uri}`,
+  /** Evaluations authored by an actor DID. */
+  evaluations: (did: string) => `evaluations:${did}`,
   /** Like counts for a subject record AT-URI. */
   likes: (uri: string) => `likes:${uri}`,
   /** Likes authored by an actor DID. */

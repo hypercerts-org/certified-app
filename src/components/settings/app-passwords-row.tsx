@@ -12,6 +12,7 @@ import { Banner, Button, CopyableId, Field, Input, Skeleton, Text } from "@hyper
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/action-dialogs";
+import { plural } from "@/lib/format";
 import { lockAccountSession, unlockAccountSession } from "@/lib/settings/account-actions";
 import {
   createPersonalAppPassword,
@@ -31,8 +32,8 @@ function formatDate(iso: string): string {
 const DESCRIPTION =
   "Passwords that let other apps sign in as you. Each is shown once, and you can revoke it any time.";
 
-const countLabel = (n: number) =>
-  n === 0 ? "None yet" : n === 1 ? "1 app password" : `${n} app passwords`;
+const passwordCountLabel = (n: number) =>
+  n === 0 ? "None yet" : `${n} ${plural(n, "app password", "app passwords")}`;
 
 /** The App passwords row: closed, a count when known; open, create and revoke. */
 export function AppPasswordsRow() {
@@ -190,7 +191,7 @@ export function AppPasswordsRow() {
           ) : (
             <Text size="body-sm" tone="muted">
               {items
-                ? countLabel(items.length)
+                ? passwordCountLabel(items.length)
                 : "App passwords are protected. Unlock with your account password to view, create or revoke them; they lock again after about 10 minutes."}
             </Text>
           )

@@ -1,6 +1,6 @@
 import { EmptyState } from "@hypercerts-org/ui-react";
-import type { LucideIcon } from "lucide-react";
 import type { ComponentProps } from "react";
+import type { CertifiedIcon } from "@/components/icons";
 
 type EmptyStateProps = ComponentProps<typeof EmptyState>;
 
@@ -15,7 +15,7 @@ export function Empty({
   description,
   action,
 }: {
-  icon: LucideIcon;
+  icon: CertifiedIcon;
   title: EmptyStateProps["title"];
   description?: EmptyStateProps["description"];
   action?: EmptyStateProps["action"];

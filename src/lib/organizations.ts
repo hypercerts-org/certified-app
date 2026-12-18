@@ -30,10 +30,16 @@ export type AuditEntryView = GroupAuditEntry & {
   actorDisplayName: string;
 };
 
-export const ROLE_LABEL: Record<string, string> = {
+const ROLE_LABEL: Record<string, string> = {
   owner: "Owner",
   admin: "Admin",
   member: "Member",
+};
+
+const ROLE_SUMMARY: Record<string, string> = {
+  owner: "You own this organization",
+  admin: "You're an admin",
+  member: "You're a member",
 };
 
 export const ROLE_ORDER: Record<string, number> = {
@@ -41,6 +47,27 @@ export const ROLE_ORDER: Record<string, number> = {
   admin: 1,
   member: 2,
 };
+
+export type ViewerOrgMembership = {
+  /** Calm sentence describing the viewer's role on the organization's profile header. */
+  summary: string;
+};
+
+/**
+ * The viewer's membership in `orgDid`, or null when signed out, expired, or
+ * not a member — keeping private organization indicators hidden from non-members.
+ */
+export function viewerOrgMembership(
+  memberships: readonly Membership[] | "expired" | null,
+  orgDid: string,
+): ViewerOrgMembership | null {
+  if (!Array.isArray(memberships)) return null;
+  const match = memberships.find((m) => m.groupDid === orgDid);
+  if (!match) return null;
+  return {
+    summary: ROLE_SUMMARY[match.role] ?? "You're a member",
+  };
+}
 
 /** The organizations of these memberships, as the app shows them. */
 export async function toOrganizations(memberships: Membership[]): Promise<Organization[]> {

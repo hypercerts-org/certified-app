@@ -13,15 +13,22 @@ import {
   Text,
 } from "@hypercerts-org/ui-react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { ChevronRight, Heart, Repeat2, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { avatarOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
+import { ChevronRight, Heart, Repeat, Users } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
-import { formatCount, nameOf } from "@/lib/format";
+import { formatCount, nameOf, plural } from "@/lib/format";
 import type { ActorCard } from "@/lib/hypercerts/views";
-import { likesListQuery, projectFollowersListQuery, repostsListQuery } from "@/lib/query-keys";
+import { projectFollowersListQuery, reactorsListQuery } from "@/lib/query-keys";
+import type { ReactionKind } from "@/lib/reactions";
 import { actorHref } from "@/lib/routes";
+
+const LABELS = {
+  like: { Icon: Heart, noun: "likes", title: "Liked by" },
+  repost: { Icon: Repeat, noun: "reposts", title: "Reposted by" },
+  followers: { Icon: Users, noun: "followers", title: "Followers" },
+};
 
 function ReactionActorsDialog({
   kind,
@@ -30,18 +37,14 @@ function ReactionActorsDialog({
   subject,
   initialCount,
 }: {
-  kind: "likes" | "reposts" | "followers";
+  kind: ReactionKind | "followers";
   open: boolean;
   onClose: () => void;
   subject: string;
   initialCount?: number;
 }) {
   const queryOptions =
-    kind === "likes"
-      ? likesListQuery(subject)
-      : kind === "reposts"
-        ? repostsListQuery(subject)
-        : projectFollowersListQuery(subject);
+    kind === "followers" ? projectFollowersListQuery(subject) : reactorsListQuery(subject, kind);
   const query = useInfiniteQuery({
     ...queryOptions,
     enabled: open,
@@ -65,14 +68,9 @@ function ReactionActorsDialog({
     firstPage && "total" in firstPage && typeof firstPage.total === "number"
       ? firstPage.total
       : initialCount;
-  const description =
-    total && total > 0
-      ? `${formatCount(total)} ${total === 1 ? "account" : "accounts"}`
-      : undefined;
+  const description = total && total > 0 ? formatCount(total, "account", "accounts") : undefined;
 
-  const EmptyIcon = kind === "likes" ? Heart : kind === "reposts" ? Repeat2 : Users;
-  const noun = kind === "likes" ? "likes" : kind === "reposts" ? "reposts" : "followers";
-  const title = kind === "likes" ? "Liked by" : kind === "reposts" ? "Reposted by" : "Followers";
+  const { Icon: EmptyIcon, noun, title } = LABELS[kind];
 
   return (
     <ResponsiveDialog
@@ -164,28 +162,19 @@ function ReactionActorsDialog({
   );
 }
 
-export function LikesDialog({
+/** The accounts that liked or reposted `subject`. */
+export function ReactorsDialog({
+  kind,
   open,
   onClose,
   subject,
 }: {
+  kind: ReactionKind;
   open: boolean;
   onClose: () => void;
   subject: string;
 }) {
-  return <ReactionActorsDialog kind="likes" open={open} onClose={onClose} subject={subject} />;
-}
-
-export function RepostsDialog({
-  open,
-  onClose,
-  subject,
-}: {
-  open: boolean;
-  onClose: () => void;
-  subject: string;
-}) {
-  return <ReactionActorsDialog kind="reposts" open={open} onClose={onClose} subject={subject} />;
+  return <ReactionActorsDialog kind={kind} open={open} onClose={onClose} subject={subject} />;
 }
 
 /** Clickable follower count on a project header that opens the Followers dialog. */
@@ -194,7 +183,7 @@ export function ProjectFollowersButton({ uri, count }: { uri: string; count: num
   return (
     <>
       <button type="button" className="project-followers-trigger" onClick={() => setOpen(true)}>
-        {formatCount(count)} {count === 1 ? "follower" : "followers"}
+        {formatCount(count)} {plural(count, "follower", "followers")}
       </button>
       <ReactionActorsDialog
         kind="followers"

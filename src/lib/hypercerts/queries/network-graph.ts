@@ -3,8 +3,11 @@
 // while participation can be loaded on demand via getNetworkGraphKindData().
 import "server-only";
 
+import { l } from "@atproto/lex";
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
+import { getBlueskyProfiles } from "@/lib/bluesky";
 import { resolveHandleFresh } from "@/lib/identity";
 import { logError } from "@/lib/log";
 import type {
@@ -13,12 +16,12 @@ import type {
   GraphNode,
   NetworkGraphData,
 } from "@/lib/network/graph-model";
+import { itemUrisOf } from "@/lib/lists";
 import { readPages } from "@/lib/read-pages";
-import { safeUrl } from "@/lib/safe-url";
-import { isDid, isHandle } from "@/lib/validate";
-import { TRUSTED_EVALUATORS_URI } from "@/lib/views-service";
+import { isDid } from "@/lib/validate";
+import { readTrustedEvaluatorDidsFromPds, TRUSTED_EVALUATORS_URI } from "@/lib/views-service";
 import { tags } from "../cache";
-import { awardSubject, didOf, formatDate, toActorCard } from "../views";
+import { awardSubject, didOf, formatDate, isAllowedBadgeIssuer, toActorCard } from "../views";
 import { type AtUri, api, chunks, type Did, read, readOrNull } from "./client";
 
 /** Loaded on initial /graph visit: all endorsements, awards, and recognitions. */
@@ -34,6 +37,18 @@ const MAX_PAGES_BY_KIND: Record<GraphBadgeKind, number> = {
   recognition: 50,
   participation: 30,
 };
+/**
+ * Raw page scan ceiling per kind when skipping flooded issuers during paging
+ * (F32): allows scanning past burst pages from a single spammer while keeping
+ * retained awards capped at `MAX_PAGES_BY_KIND[kind] * 100`.
+ */
+const MAX_SCAN_PAGES_BY_KIND: Record<GraphBadgeKind, number> = {
+  endorsement: 250,
+  award: 150,
+  recognition: 150,
+  participation: 90,
+};
+const MAX_PRIORITY_PAGES_PER_BATCH = 20;
 
 /** Resolve verified `@handle`s via DID docs for top hubs within a bounded time budget. */
 const HANDLE_RESOLVE_CAP = 150;
@@ -41,63 +56,18 @@ const HANDLE_BATCH_SIZE = 25;
 const HANDLE_CALL_TIMEOUT_MS = 1_500;
 const HANDLE_BUDGET_MS = 2_500;
 const BSKY_PROFILE_CAP = 50;
-const BSKY_PROFILE_TIMEOUT_MS = 2_500;
+/** Cap awards per issuer per kind so one account cannot flood /graph or displace legitimate edges. */
+const MAX_AWARDS_PER_ISSUER = 500;
+const MAX_BADGE_TITLE_CHARS = 120;
+const MAX_NOTE_CHARS = 500;
+const MAX_DISPLAY_NAME_CHARS = 120;
 
-type BskyFallbackProfile = {
-  handle: string | null;
-  displayName: string | null;
-  avatarUrl: string | null;
-};
-
-/**
- * Batch-hydrates display names, handles, and avatars from the public Bluesky AppView
- * for ATProto accounts that don't yet have an `app.certified.actor.profile` record
- * (e.g. trusted evaluators whose profile lives on Bluesky). Best-effort with a short
- * timeout so it never blocks or breaks `/graph`.
- */
-async function fetchBskyProfiles(dids: Did[]): Promise<Map<Did, BskyFallbackProfile>> {
-  const out = new Map<Did, BskyFallbackProfile>();
-  if (dids.length === 0) return out;
-  await Promise.all(
-    chunks(dids, 25).map(async (batch) => {
-      try {
-        const params = new URLSearchParams();
-        for (const did of batch) params.append("actors", did);
-        const res = await fetch(
-          `https://public.api.bsky.app/xrpc/app.bsky.actor.getProfiles?${params.toString()}`,
-          { signal: AbortSignal.timeout(BSKY_PROFILE_TIMEOUT_MS) },
-        );
-        if (!res.ok) {
-          logError("[network-graph] bsky profile lookup failed", new Error(`HTTP ${res.status}`), {
-            batchSize: batch.length,
-          });
-          return;
-        }
-        const body: unknown = await res.json();
-        const profiles =
-          body && typeof body === "object" && "profiles" in body && Array.isArray(body.profiles)
-            ? body.profiles
-            : [];
-        for (const raw of profiles) {
-          if (!raw || typeof raw !== "object") continue;
-          const p = raw as Record<string, unknown>;
-          if (typeof p.did !== "string" || !isDid(p.did)) continue;
-          const rawHandle = typeof p.handle === "string" ? p.handle.trim() : "";
-          const handle =
-            rawHandle && rawHandle !== "handle.invalid" && isHandle(rawHandle) ? rawHandle : null;
-          const displayName =
-            typeof p.displayName === "string" ? p.displayName.trim() || null : null;
-          const avatarUrl = safeUrl(p.avatar, true);
-          out.set(p.did, { handle, displayName, avatarUrl });
-        }
-      } catch (err) {
-        logError("[network-graph] bsky profile lookup failed", err, { batchSize: batch.length });
-      }
-    }),
-  );
-  return out;
+function trimBounded(value: unknown, maxChars: number): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  return trimmed.length > maxChars ? `${trimmed.slice(0, maxChars - 1)}…` : trimmed;
 }
-
 async function resolveOneHandle(did: string): Promise<string | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -135,23 +105,85 @@ async function resolveHandlesBounded(
   return out;
 }
 
-async function fetchKindAwards(kind: GraphBadgeKind) {
-  return readPages(
-    async (cursor) => {
-      const out = await api.call(
-        app.certified.badge.listBadgeAwards,
-        {
-          badgeTypes: [kind],
-          responses: ["accepted", "unanswered"],
-          limit: 100,
-          cursor,
+async function fetchPriorityAwards(kind: GraphBadgeKind, authors: readonly Did[]) {
+  if (authors.length === 0) return [];
+  const batches = chunks([...new Set(authors)], 100);
+  const pages = await Promise.all(
+    batches.map(async (batch) => {
+      const retainedByIssuer = new Map<string, number>();
+      const out = await readPages(
+        async (cursor) => {
+          const page = await api.call(
+            app.certified.badge.listBadgeAwards,
+            {
+              badgeTypes: [kind],
+              authors: batch,
+              responses: ["accepted", "unanswered"],
+              limit: 100,
+              cursor,
+            },
+            read(),
+          );
+          const kept = [];
+          for (const award of page.badgeAwards) {
+            if (award.responseStatus === "rejected") continue;
+            const issuer = award.author?.did;
+            if (typeof issuer !== "string") continue;
+            const seen = retainedByIssuer.get(issuer) ?? 0;
+            if (seen >= MAX_AWARDS_PER_ISSUER) continue;
+            retainedByIssuer.set(issuer, seen + 1);
+            kept.push(award);
+          }
+          return { items: kept, cursor: page.cursor };
         },
-        read(),
+        { pages: MAX_PRIORITY_PAGES_PER_BATCH },
       );
-      return { items: out.badgeAwards, cursor: out.cursor };
-    },
-    { pages: MAX_PAGES_BY_KIND[kind] },
+      return out.items;
+    }),
   );
+  return pages.flat();
+}
+
+async function fetchKindAwards(kind: GraphBadgeKind, priorityAuthors: readonly Did[] = []) {
+  const retainedByIssuer = new Map<string, number>();
+  const [priorityItems, scan] = await Promise.all([
+    fetchPriorityAwards(kind, priorityAuthors),
+    readPages(
+      async (cursor) => {
+        const out = await api.call(
+          app.certified.badge.listBadgeAwards,
+          {
+            badgeTypes: [kind],
+            responses: ["accepted", "unanswered"],
+            limit: 100,
+            cursor,
+          },
+          read(),
+        );
+        // Apply per-issuer cap while paging (F32) so one flooding issuer cannot
+        // exhaust the retained item budget and displace older legitimate awards.
+        const kept = [];
+        for (const award of out.badgeAwards) {
+          if (award.responseStatus === "rejected") continue;
+          const issuer = award.author?.did;
+          if (typeof issuer !== "string") continue;
+          const seen = retainedByIssuer.get(issuer) ?? 0;
+          if (seen >= MAX_AWARDS_PER_ISSUER) continue;
+          retainedByIssuer.set(issuer, seen + 1);
+          kept.push(award);
+        }
+        return { items: kept, cursor: out.cursor };
+      },
+      {
+        pages: MAX_SCAN_PAGES_BY_KIND[kind],
+        items: MAX_PAGES_BY_KIND[kind] * 100,
+      },
+    ),
+  ]);
+  return {
+    items: [...priorityItems, ...scan.items],
+    more: scan.more,
+  };
 }
 
 async function assembleKinds(
@@ -166,7 +198,7 @@ async function assembleKinds(
   const kindResults = await Promise.all(
     kinds.map(async (kind) => ({
       kind,
-      page: await fetchKindAwards(kind),
+      page: await fetchKindAwards(kind, extraDids),
     })),
   );
 
@@ -179,53 +211,72 @@ async function assembleKinds(
 
   for (const { kind, page } of kindResults) {
     if (page.more) truncatedKinds.push(kind);
+    const countByIssuer = new Map<Did, number>();
 
     for (const award of page.items) {
-      if (award.responseStatus === "rejected" || seenEdgeUris.has(award.uri)) continue;
-      const issuerDid = award.author.did;
-      if (!isDid(issuerDid)) continue;
-      const subjectRaw = awardSubject(award.record.subject);
-      if (!subjectRaw) continue;
-      const subjectDid = subjectRaw.startsWith("did:")
-        ? subjectRaw
-        : subjectRaw.startsWith("at://")
-          ? didOf(subjectRaw)
-          : null;
-      if (!subjectDid || !isDid(subjectDid) || subjectDid === issuerDid) continue;
+      try {
+        if (award.responseStatus === "rejected" || seenEdgeUris.has(award.uri)) continue;
+        const issuerDid = award.author?.did;
+        if (typeof issuerDid !== "string" || !isDid(issuerDid) || !l.isDidString(issuerDid)) {
+          continue;
+        }
+        if (!isAllowedBadgeIssuer(award.badge?.record, issuerDid)) continue;
+        const issuerCount = countByIssuer.get(issuerDid) ?? 0;
+        if (issuerCount >= MAX_AWARDS_PER_ISSUER) continue;
+        const subjectRaw = awardSubject(award.record?.subject);
+        if (!subjectRaw) continue;
+        const subjectDid = subjectRaw.startsWith("did:")
+          ? subjectRaw
+          : subjectRaw.startsWith("at://")
+            ? didOf(subjectRaw)
+            : null;
+        if (
+          !subjectDid ||
+          !isDid(subjectDid) ||
+          !l.isDidString(subjectDid) ||
+          subjectDid === issuerDid
+        ) {
+          continue;
+        }
 
-      seenEdgeUris.add(award.uri);
+        seenEdgeUris.add(award.uri);
+        countByIssuer.set(issuerDid, issuerCount + 1);
 
-      if (!issuerSeed.has(issuerDid)) {
-        const card = toActorCard(award.author);
-        issuerSeed.set(issuerDid, {
-          did: card.did,
-          handle: card.handle,
-          displayName: card.displayName,
-          avatarUrl: card.avatarUrl,
-          isOrganization: Boolean(card.isOrganization),
+        if (!issuerSeed.has(issuerDid)) {
+          const card = toActorCard(award.author);
+          issuerSeed.set(issuerDid, {
+            did: card.did,
+            handle: card.handle,
+            displayName: trimBounded(card.displayName, MAX_DISPLAY_NAME_CHARS) ?? card.did,
+            avatarUrl: card.avatarUrl,
+            isOrganization: Boolean(card.isOrganization),
+          });
+        }
+
+        allDids.add(issuerDid);
+        allDids.add(subjectDid);
+        degreeByDid.set(issuerDid, (degreeByDid.get(issuerDid) ?? 0) + 1);
+        degreeByDid.set(subjectDid, (degreeByDid.get(subjectDid) ?? 0) + 1);
+
+        const defRecord = award.badge?.record;
+        const createdAt =
+          typeof award.record?.createdAt === "string" ? award.record.createdAt : null;
+        const parsedTime = createdAt ? new Date(createdAt).getTime() : 0;
+
+        edges.push({
+          uri: award.uri,
+          badgeUri: award.badge?.uri ?? null,
+          badgeTitle: trimBounded(defRecord?.title, MAX_BADGE_TITLE_CHARS),
+          issuerDid,
+          subjectDid,
+          kind,
+          note: trimBounded(award.record?.note, MAX_NOTE_CHARS),
+          date: formatDate(createdAt),
+          time: Number.isFinite(parsedTime) ? parsedTime : 0,
         });
+      } catch (err) {
+        logError("[network-graph] skipping malformed award", err, { uri: award?.uri });
       }
-
-      allDids.add(issuerDid);
-      allDids.add(subjectDid);
-      degreeByDid.set(issuerDid, (degreeByDid.get(issuerDid) ?? 0) + 1);
-      degreeByDid.set(subjectDid, (degreeByDid.get(subjectDid) ?? 0) + 1);
-
-      const defRecord = award.badge?.record;
-      const createdAt = typeof award.record.createdAt === "string" ? award.record.createdAt : null;
-      const parsedTime = createdAt ? new Date(createdAt).getTime() : 0;
-
-      edges.push({
-        uri: award.uri,
-        badgeUri: award.badge?.uri ?? null,
-        badgeTitle: defRecord?.title?.trim() || null,
-        issuerDid,
-        subjectDid,
-        kind,
-        note: typeof award.record.note === "string" ? award.record.note.trim() || null : null,
-        date: formatDate(createdAt),
-        time: Number.isFinite(parsedTime) ? parsedTime : 0,
-      });
     }
   }
 
@@ -234,6 +285,7 @@ async function assembleKinds(
   const actorPages = await Promise.all(
     chunks([...allDids], 100).map((batch) =>
       api.call(app.certified.actor.getActors, { actors: batch }, read()).catch((err) => {
+        unstable_rethrow(err);
         logError("[network-graph] getActors batch failed", err, { batchSize: batch.length });
         return { actors: [] };
       }),
@@ -245,7 +297,7 @@ async function assembleKinds(
       hydratedByDid.set(card.did, {
         did: card.did,
         handle: card.handle,
-        displayName: card.displayName,
+        displayName: trimBounded(card.displayName, MAX_DISPLAY_NAME_CHARS) ?? card.did,
         avatarUrl: card.avatarUrl,
         isOrganization: Boolean(card.isOrganization),
       });
@@ -266,12 +318,14 @@ async function assembleKinds(
     .filter((did) => {
       const base = hydratedByDid.get(did) ?? issuerSeed.get(did);
       const name = base?.displayName;
-      return !name || name.startsWith("did:");
+      return typeof name !== "string" || !name || name.startsWith("did:");
     })
     .sort(sortPriority)
     .slice(0, BSKY_PROFILE_CAP);
 
-  const bskyByDid = await fetchBskyProfiles(bskyCandidates);
+  const bskyByDid = new Map(
+    (await getBlueskyProfiles(bskyCandidates)).map((profile) => [profile.did, profile]),
+  );
 
   const handleCandidates =
     resolveHandlesCap > 0
@@ -298,8 +352,13 @@ async function assembleKinds(
     const bsky = bskyByDid.get(did);
     const handle = handleByDid.get(did) ?? base?.handle ?? bsky?.handle ?? null;
     const certName =
-      base?.displayName && !base.displayName.startsWith("did:") ? base.displayName : null;
-    const displayName = certName ?? bsky?.displayName ?? handle ?? did;
+      typeof base?.displayName === "string" &&
+      base.displayName &&
+      !base.displayName.startsWith("did:")
+        ? base.displayName
+        : null;
+    const displayName =
+      trimBounded(certName ?? bsky?.displayName ?? handle, MAX_DISPLAY_NAME_CHARS) ?? did;
     return {
       did,
       handle,
@@ -312,6 +371,7 @@ async function assembleKinds(
   return { nodes, edges, truncatedKinds };
 }
 
+// upstream: api-portfolio-network
 /** Initial /graph snapshot: all endorsements, awards, and recognitions + trusted evaluators. */
 export async function getNetworkGraphData(): Promise<NetworkGraphData> {
   "use cache: remote";
@@ -321,14 +381,15 @@ export async function getNetworkGraphData(): Promise<NetworkGraphData> {
   // Read the trusted-evaluators list via `readOrNull` (not `"use cache"` helpers
   // so we never nest 60s `public` cache inside `"use cache: remote"`, and not
   // `getIndexedList` so an API outage throws instead of caching `trustedDids: []`).
+  // Fall back to the owner's PDS when the indexer doesn't have it indexed.
   const body = await readOrNull(org.hypercerts.collection.getCollection, {
     params: { uri: TRUSTED_EVALUATORS_URI as AtUri },
   });
-  const itemUris = body
-    ? (body.collection.record.items ?? []).flatMap((item) => item.itemIdentifier?.uri ?? [])
-    : [];
-  const trustedDids = [...new Set(itemUris.map((uri) => uri.split("/")[2]))].filter(
-    (did): did is Did => Boolean(did) && isDid(did),
+  const rawDids = body
+    ? [...new Set(itemUrisOf(body.collection.record).map((uri) => uri.split("/")[2]))]
+    : await readTrustedEvaluatorDidsFromPds();
+  const trustedDids = rawDids.filter(
+    (did): did is Did => Boolean(did) && isDid(did) && l.isDidString(did),
   );
 
   const { nodes, edges, truncatedKinds } = await assembleKinds(

@@ -5,20 +5,18 @@
 // and delete). More items load a page at a time, as on the profile.
 
 import { Button, Card, Checkbox, ResponsiveDialog } from "@hypercerts-org/ui-react";
-import { ListChecks } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useCallback, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Empty } from "@/components/empty";
+import { ListChecks } from "@/components/icons";
 import { ListItemRows } from "@/components/list-items";
 import { LoadMoreFooter } from "@/components/load-more-footer";
-import { nameOf } from "@/lib/format";
+import { didOf } from "@/lib/at-uri";
+import { nameOf, plural } from "@/lib/format";
 import * as listActions from "@/lib/hypercerts/list-actions";
 import type { ListItem, Page } from "@/lib/hypercerts/views";
+import { itemKey } from "@/lib/lists";
 import { useCursorPages } from "@/lib/use-cursor-pages";
-import { didOfUri } from "@/lib/validate";
-
-const itemKey = (item: ListItem) => item.uri;
 
 /** What a checkbox calls an item, for screen readers. */
 function itemName(item: ListItem): string {
@@ -53,7 +51,6 @@ export function ManageListItems({
   initial: Page<ListItem>;
   revision?: string;
 }) {
-  const router = useRouter();
   const pageUrl = useCallback(
     (cursor: string) => {
       const params = new URLSearchParams({ list, cursor });
@@ -89,7 +86,7 @@ export function ManageListItems({
     ? selectedItems.filter(
         (item) =>
           item.kind === "endorsement" &&
-          didOfUri(item.uri) === repo &&
+          didOf(item.uri) === repo &&
           item.uri.includes("/app.certified.badge.award/"),
       ).length
     : 0;
@@ -115,12 +112,7 @@ export function ManageListItems({
         return;
       }
       setSelected(new Set());
-      toast(
-        result.removed === 1
-          ? "Removed 1 item from list"
-          : `Removed ${result.removed} items from list`,
-      );
-      router.refresh();
+      toast(`Removed ${result.removed} ${plural(result.removed, "item", "items")} from list`);
     });
   };
 
@@ -144,12 +136,9 @@ export function ManageListItems({
       }
       setSelected(new Set());
       toast(
-        result.deleted === 1
-          ? "Removed and deleted 1 endorsement"
-          : `Removed and deleted ${result.deleted} endorsements`,
+        `Removed and deleted ${result.deleted} ${plural(result.deleted, "endorsement", "endorsements")}`,
         result.indexed ? undefined : { description: "It may take a moment to update." },
       );
-      router.refresh();
     });
   };
 
@@ -210,11 +199,11 @@ export function ManageListItems({
           onClose={() => {
             if (!removing) setConfirmDelete(false);
           }}
-          title={
-            deletableCount === 1
-              ? "Remove and delete this endorsement?"
-              : `Remove and delete ${deletableCount} endorsements?`
-          }
+          title={plural(
+            deletableCount,
+            "Remove and delete this endorsement?",
+            `Remove and delete ${deletableCount} endorsements?`,
+          )}
           description={
             nonDeletableCount > 0
               ? `${deletableCount} of your endorsements will be removed from this list and permanently deleted. ${nonDeletableCount} from other accounts will only be removed from this list. This can't be undone.`

@@ -28,6 +28,7 @@ export default function NewProjectPage({
       <PageHeader
         title="New project"
         description="Showcase your work, share updates, and bring funding receipts and badges together in one place."
+        compactOnPhone
       />
       <Suspense fallback={<RecordFormSkeleton />}>
         <NewProject params={params} />

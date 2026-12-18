@@ -7,12 +7,12 @@ import { Client, type l, XrpcResponseError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import {
   createSDKContext,
-  PartialWriteError,
   PermissionError,
   RecordAlreadyExistsError,
   RecordResolutionError,
   type SDKContext,
   ServiceAuthError,
+  SignatureError,
   type WriteOptions,
   WriteOutcomeUnknownError,
   WriteRejectedError,
@@ -21,16 +21,19 @@ import {
 import { SessionUnavailableError } from "@/lib/auth/dal";
 import { getOAuthClient } from "@/lib/auth/oauth-client";
 import { CGS_DID, CGS_URL } from "@/lib/cgs";
+import { getCreatedViaSigner } from "@/lib/hypercerts/created-via";
+import { latestCommit } from "@/lib/hypercerts/repo-reads";
 import { safeFetch } from "@/lib/identity";
 import { logError } from "@/lib/log";
 
 export async function sdkContext(session: OAuthSession): Promise<SDKContext> {
-  const oauthClient = await getOAuthClient();
+  const [oauthClient, createdVia] = await Promise.all([getOAuthClient(), getCreatedViaSigner()]);
   return createSDKContext({
     client: new Client(session),
     didResolver: oauthClient.identityResolver,
     cgs: { url: CGS_URL.href, did: CGS_DID as l.DidString },
     fetch: safeFetch,
+    ...(createdVia.status === "ready" ? { signer: createdVia.signer } : {}),
   });
 }
 
@@ -39,11 +42,29 @@ export function writeTo(session: OAuthSession, actor: string): WriteOptions | un
   return actor === session.did ? undefined : { repo: actor as l.DidString };
 }
 
+// upstream: sdk-swapcommit
+/**
+ * `writeTo` for saving an edit form. An organization's edit that also creates a
+ * record (a new location) is one CGS `applyWrites`, which checks no record's
+ * CID: the SDK refuses a stale form, but a change landing between its read and
+ * the write would be overwritten. So the write also requires the repository's
+ * latest commit, read here, before the SDK reads the record. Any member's write
+ * in between refuses it as a conflict; saving again works. On the user's own
+ * repository the SDK reads the commit itself.
+ */
+export async function editTo(
+  session: OAuthSession,
+  actor: string,
+): Promise<WriteOptions | undefined> {
+  const target = writeTo(session, actor);
+  if (!target?.repo) return target;
+  return { ...target, swapCommit: await latestCommit(target.repo) };
+}
+
 /**
  * Why an SDK write failed. "unknown": it was sent but no answer came back, or
- * only some of its records were written (organizations' writes go one record
- * at a time), or the PDS returned a mismatched URI/CID after applying it;
- * reading is the only way to tell. Every other reason means nothing was written.
+ * the PDS returned a mismatched URI/CID after applying it; reading is the only
+ * way to tell. Every other reason means nothing was written.
  */
 export type WriteFailure = "forbidden" | "invalid" | "unknown" | "unavailable";
 
@@ -52,7 +73,8 @@ export function isConflict(err: unknown): boolean {
   return (
     err instanceof WriteRejectedError &&
     err.code === "InvalidSwap" &&
-    !(err instanceof RecordAlreadyExistsError)
+    !(err instanceof RecordAlreadyExistsError) &&
+    !(err.cause instanceof WriteOutcomeUnknownError)
   );
 }
 
@@ -69,15 +91,20 @@ export function editFailureReason(err: unknown, what: string): WriteFailure | "c
   return writeFailure(err, what);
 }
 
+// upstream: sdk-structured-errors
 /** Sorts a failed SDK write; logs what isn't the user's to fix. */
 export function writeFailure(err: unknown, what: string): WriteFailure {
   if (
     err instanceof WriteOutcomeUnknownError ||
-    err instanceof PartialWriteError ||
-    err instanceof WriteResultMismatchError
+    err instanceof WriteResultMismatchError ||
+    (err instanceof WriteRejectedError && err.cause instanceof WriteOutcomeUnknownError)
   ) {
     logError(`[write] ${what} outcome unknown`, err);
     return "unknown";
+  }
+  if (err instanceof SignatureError) {
+    logError(`[write] ${what} signing failed`, err);
+    return "unavailable";
   }
   if (err instanceof PermissionError) return "forbidden";
   if (err instanceof ServiceAuthError) {

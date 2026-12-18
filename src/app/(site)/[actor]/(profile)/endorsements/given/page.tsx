@@ -1,11 +1,19 @@
-import type { Metadata } from "next";
+import type { Metadata, ResolvingMetadata } from "next";
 import { ProfileEndorsementsView } from "@/components/profile-list-tabs";
+import { getEndorsements } from "@/lib/hypercerts/queries";
 import { profileTabMetadata } from "@/lib/profile-route";
 
-export function generateMetadata({
-  params,
-}: PageProps<"/[actor]/endorsements/given">): Promise<Metadata> {
-  return profileTabMetadata(params, "Endorsements given", "/endorsements/given");
+export function generateMetadata(
+  { params }: PageProps<"/[actor]/endorsements/given">,
+  parent: ResolvingMetadata,
+): Promise<Metadata> {
+  return profileTabMetadata(
+    params,
+    parent,
+    "Endorsements given",
+    "/endorsements/given",
+    async (did) => (await getEndorsements(did)).given === 0,
+  );
 }
 
 /** Endorsements the account gave. */

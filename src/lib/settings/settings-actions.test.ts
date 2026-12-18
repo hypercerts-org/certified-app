@@ -30,6 +30,7 @@ import { promotePersonalAccountToGroup } from "./group-import-action";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn(),
+  getOAuthSessionWithId: vi.fn(),
   establishElevatedSession: vi.fn(),
   endElevatedSession: vi.fn(async () => {}),
   callElevatedPds: vi.fn(),
@@ -50,13 +51,19 @@ const mocks = vi.hoisted(() => ({
   readRepositoryFor: vi.fn(),
   actorCards: vi.fn(async () => new Map()),
   updateTag: vi.fn(),
+  countInWindow: vi.fn(async () => 1),
 }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ updateTag: mocks.updateTag }));
 vi.mock("@/lib/auth/dal", () => ({
   getOAuthSession: mocks.getOAuthSession,
+  getOAuthSessionWithId: mocks.getOAuthSessionWithId,
   SessionUnavailableError: class SessionUnavailableError extends Error {},
+}));
+vi.mock("@/lib/auth/valkey", () => ({
+  countInWindow: mocks.countInWindow,
+  StoreUnavailableError: class StoreUnavailableError extends Error {},
 }));
 vi.mock("@/lib/auth/elevated-session", () => ({
   establishElevatedSession: mocks.establishElevatedSession,
@@ -106,7 +113,12 @@ const fakeSession = { did: alice } as unknown as OAuthSession;
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getOAuthSession.mockResolvedValue(fakeSession);
+  mocks.getOAuthSessionWithId.mockResolvedValue({
+    session: fakeSession,
+    sessionId: "session-hash-1",
+  });
   mocks.readPdsError.mockResolvedValue("PDS error");
+  mocks.countInWindow.mockResolvedValue(1);
 });
 
 describe("account actions (personal)", () => {
@@ -166,7 +178,11 @@ describe("account actions (personal)", () => {
     if (limited.ok) expect(limited.message).toMatch(/too many attempts/i);
 
     expect(await lockAccountSession()).toEqual({ ok: true });
-    expect(mocks.endElevatedSession).toHaveBeenCalledWith({ kind: "personal", callerDid: alice });
+    expect(mocks.endElevatedSession).toHaveBeenCalledWith({
+      kind: "personal",
+      callerDid: alice,
+      sessionId: "session-hash-1",
+    });
   });
 
   it("surfaces locked=true for personal email mutations until unlocked, then succeeds", async () => {
@@ -440,6 +456,51 @@ describe("bluesky sync actions", () => {
       expect(res.onlyBluesky.map((a) => a.did)).toEqual([carol]);
       expect(res.onlyCertified).toEqual([]);
     }
+  });
+
+  it("stops scanning follows immediately on empty pages with changing cursors and caps total pages", async () => {
+    mocks.isMember.mockResolvedValue(true);
+    let emptyCalls = 0;
+    mocks.readRepositoryFor.mockResolvedValueOnce({
+      listRecords: vi.fn(async () => ({ records: [], cursor: `cur-${++emptyCalls}` })),
+    });
+    const emptyRes = await compareSocialGraph(alice);
+    expect(emptyRes).toMatchObject({
+      ok: true,
+      certifiedCount: 0,
+      blueskyCount: 0,
+      certifiedTruncated: false,
+      blueskyTruncated: false,
+    });
+    expect(emptyCalls).toBe(2);
+
+    let tinyCalls = 0;
+    const seenSignals: (AbortSignal | undefined)[] = [];
+    mocks.readRepositoryFor.mockResolvedValueOnce({
+      listRecords: vi.fn(async (_collection: string, opts?: { signal?: AbortSignal }) => {
+        seenSignals.push(opts?.signal);
+        return {
+          records: [{ value: { subject: bob } }],
+          cursor: `next-${++tinyCalls}`,
+        };
+      }),
+    });
+    const cappedRes = await compareSocialGraph(alice);
+    expect(cappedRes).toMatchObject({
+      ok: true,
+      certifiedTruncated: true,
+      blueskyTruncated: true,
+    });
+    expect(tinyCalls).toBe(200);
+    expect(seenSignals[0]).toBeInstanceOf(AbortSignal);
+
+    // Rate-limited callers (30 per caller + repoDid per 5 min) are rejected before touching PDS.
+    mocks.readRepositoryFor.mockClear();
+    mocks.countInWindow.mockResolvedValueOnce(31);
+    const limited = await compareSocialGraph(alice);
+    expect(limited).toMatchObject({ ok: false, message: expect.stringMatching(/too many/i) });
+    expect(mocks.countInWindow).toHaveBeenLastCalledWith(`bsky-sync:${alice}:${alice}`, 300);
+    expect(mocks.readRepositoryFor).not.toHaveBeenCalled();
   });
 
   it("imports Bluesky follows, skips self/dupes, expires subject tags, and reports unknown outcomes", async () => {

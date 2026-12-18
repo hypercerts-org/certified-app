@@ -9,6 +9,7 @@ export type ListKind = {
   noun: string;
 };
 
+// upstream: lexicon-conventions
 export const LIST_KINDS: readonly ListKind[] = [
   { label: "Activities", noun: "activity" },
   { label: "Projects", noun: "project" },
@@ -44,3 +45,15 @@ export function fitsList(listType: unknown, uri: string, value: unknown): boolea
   if (!holds.collections.includes(collection)) return false;
   return holds.type === undefined || (value as { type?: unknown } | null)?.type === holds.type;
 }
+
+/** The URIs of a collection record's items (`items[].itemIdentifier.uri`), skipping malformed ones. */
+export function itemUrisOf(record: { items?: unknown }): string[] {
+  const items = Array.isArray(record.items) ? record.items : [];
+  return items.flatMap((item) => {
+    const uri = (item as { itemIdentifier?: { uri?: unknown } } | null)?.itemIdentifier?.uri;
+    return typeof uri === "string" ? [uri] : [];
+  });
+}
+
+/** A list item's key across pages: its URI. */
+export const itemKey = (item: { uri: string }) => item.uri;

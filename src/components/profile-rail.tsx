@@ -6,61 +6,53 @@ import { Card, CopyableId, Heading, Skeleton } from "@hypercerts-org/ui-react";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { skeletonSlots } from "@/components/cards";
+import { FundingStat } from "@/components/funding";
 import { LocationCard } from "@/components/location-card";
+import { OrgTeamCard } from "@/components/profile-org-membership";
+import { badgeStats } from "@/components/record-rail";
 import { type Stat, StatRow } from "@/components/stat-row";
 import { TileSlot } from "@/components/tile-slot";
-import { formatCount, nameOf } from "@/lib/format";
+import { formatCount, nameOf, plural } from "@/lib/format";
 import {
-  getAcceptedBadgeCount,
   getActorPlace,
-  getFundingSummary,
-  getGivenEndorsementCount,
+  getBadgeCount,
+  getEndorsements,
+  getEvaluationCount,
   getIssuedBadgeCount,
   getListCount,
-  getUnclaimedBadgeCount,
-  hasReceivedFunding,
+  hasFunding,
 } from "@/lib/hypercerts/queries";
 import type { ActorDetail } from "@/lib/hypercerts/views";
 
-const countLabel = (count: number, more: boolean) => `${formatCount(count)}${more ? "+" : ""}`;
-
 /**
- * The account's figures: the accounts it endorses, the badges it holds and
+ * The account's figures: the endorsements it gave, the badges it holds and
  * issues, its lists, and (on its own, as adding it up can take a while) the
  * funding it received. Only those it has; no card when it has none.
  */
 async function Figures({ did, base }: { did: string; base: string }) {
   await connection(); // per visit: not in the cached page (profile layout)
-  const [endorsed, acceptedCount, awaitingCount, issued, lists, received] = await Promise.all([
-    getGivenEndorsementCount(did),
-    getAcceptedBadgeCount(did),
-    getUnclaimedBadgeCount(did),
+  const [endorsements, badges, issued, lists, evaluations, received] = await Promise.all([
+    getEndorsements(did),
+    getBadgeCount(did, ["accepted", "unanswered"]),
     getIssuedBadgeCount(did),
     getListCount(did),
-    hasReceivedFunding(did),
+    getEvaluationCount(did),
+    hasFunding({ to: did }),
   ]);
-  const receivedBadgeCount = acceptedCount + awaitingCount;
   const stats: Stat[] = [];
-  if (endorsed.count > 0) {
+  if (endorsements.given > 0) {
     stats.push({
       label: "Endorses",
-      value: countLabel(endorsed.count, endorsed.more),
+      value: endorsements.given,
       href: `${base}/endorsements/given`,
       tone: "indigo",
     });
   }
-  if (receivedBadgeCount > 0) {
+  stats.push(...badgeStats(badges, base));
+  if (issued > 0) {
     stats.push({
-      label: receivedBadgeCount === 1 ? "Badge" : "Badges",
-      value: receivedBadgeCount,
-      href: `${base}/badges`,
-      tone: "indigo",
-    });
-  }
-  if (issued.count > 0) {
-    stats.push({
-      label: issued.count === 1 ? "Badge issued" : "Badges issued",
-      value: countLabel(issued.count, issued.more),
+      label: issued === 1 ? "Badge issued" : "Badges issued",
+      value: formatCount(issued),
       href: `${base}/badges/issued`,
       tone: "indigo",
     });
@@ -68,9 +60,17 @@ async function Figures({ did, base }: { did: string; base: string }) {
   if (lists.value > 0) {
     stats.push({
       label: lists.value === 1 && !lists.capped ? "List" : "Lists",
-      value: countLabel(lists.value, lists.capped),
+      value: lists,
       href: `${base}/lists`,
       tone: "pine",
+    });
+  }
+  if (evaluations.value > 0) {
+    stats.push({
+      label: plural(evaluations.capped ? 2 : evaluations.value, "Evaluation", "Evaluations"),
+      value: evaluations,
+      href: `${base}/evaluations`,
+      tone: "ochre",
     });
   }
   if (stats.length === 0 && !received) return null;
@@ -83,7 +83,7 @@ async function Figures({ did, base }: { did: string; base: string }) {
         {stats.length > 0 && <StatRow label="In numbers" stats={stats} />}
         {received && (
           <Suspense fallback={null}>
-            <Received did={did} base={base} />
+            <FundingStat filter={{ to: did }} base={base} />
           </Suspense>
         )}
       </div>
@@ -91,29 +91,10 @@ async function Figures({ did, base }: { did: string; base: string }) {
   );
 }
 
-async function Received({ did, base }: { did: string; base: string }) {
-  const summary = await getFundingSummary({ to: did });
-  const [main] = summary.totals;
-  if (!main) return null;
-  return (
-    <StatRow
-      label="Funding"
-      stats={[
-        {
-          label: "Received",
-          value: `${main.amount}${summary.capped ? "+" : ""}`,
-          href: `${base}/funding`,
-          tone: "terracotta",
-        },
-      ]}
-    />
-  );
-}
-
 /** Where an organization is: its place takes a geocoder, so it comes on its own. */
-async function Location({ actor }: { actor: ActorDetail }) {
+async function Location({ actor, base }: { actor: ActorDetail; base: string }) {
   await connection(); // per visit: not in the cached page (profile layout)
-  const place = await getActorPlace(actor.did);
+  const place = await getActorPlace(base.slice(1));
   return place ? (
     <LocationCard place={place} who={nameOf(actor)} imageUrl={actor.avatarUrl} />
   ) : null;
@@ -132,7 +113,20 @@ export function ProfileRail({ actor, base }: { actor: ActorDetail; base: string 
       </TileSlot>
       {actor.hasLocation && (
         <TileSlot title="Location" skeleton={null}>
-          <Location actor={actor} />
+          <Location actor={actor} base={base} />
+        </TileSlot>
+      )}
+      {actor.isOrganization && (
+        <TileSlot title="Team" skeleton={null}>
+          <OrgTeamCard
+            organization={{
+              did,
+              handle: actor.handle,
+              displayName: actor.displayName,
+              avatarUrl: actor.avatarUrl,
+              isOrganization: actor.isOrganization,
+            }}
+          />
         </TileSlot>
       )}
       <Card variant="panel" className="overview-box rail-card">

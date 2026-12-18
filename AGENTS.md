@@ -64,11 +64,11 @@ Be brief with users and developers without omitting important details.
 
 ## Project Notes
 
-This branch (`v2`) is a clean-slate rebuild of certified.app; `main` and `staging` hold the previous app. Read `README.md`, especially "How it is put together", before changing data access, caching or rendering.
+This is the clean-slate v2 rebuild of certified.app, on `main` since December 8, 2026; `staging` holds the previous app. Read `README.md`, especially "How it is put together", before changing data access, caching or rendering.
 
 To review a change against this codebase's standards (architecture, data and caching, permissions, Next.js, the UI toolkit, security, simplicity), use the `review-changes` skill (`.agents/skills/review-changes/SKILL.md`; linked from `.claude/skills`).
 
-Styling follows `docs/design-system.md`: type, spacing and colors only from its tokens, and its patterns (page header, sections, rows, empty states). Toolkit gaps bridged in CSS are listed in `docs/toolkit-gaps.md`.
+Styling follows `docs/design-system.md`: type, spacing and colors only from its tokens, and its patterns (page header, sections, rows, empty states). Toolkit gaps bridged in CSS are listed in `docs/toolkit-gaps.md`. Icons come from `@/components/icons` (`src/components/icons/`) following the Pure Aperture system in `docs/icons.md`; do not import `lucide-react` directly.
 
 Use pnpm, the version pinned in `package.json`. Before handing work back, `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test` and `pnpm build` must pass.
 
@@ -77,6 +77,33 @@ API and record types come from `@hypercerts-org/api` and `@hypercerts-org/lexico
 Ask who is signed in only through `src/lib/auth/dal.ts` (`getUser()`; `getOAuthSession()` in Server Actions and Route Handlers; `readOAuthSession()` in Server Components), and keep calls that read the session inside a Suspense boundary so public pages stay cached. Sign-in needs Valkey; see the README's "Signing in locally".
 
 Write to Hypercerts repositories only through `src/lib/hypercerts/sdk.ts` (personal PDS or an organization's through CGS via `{ repo }`), from Server Actions that authenticate first. Authoritative PDS reads for edit forms live in `src/lib/hypercerts/repo-reads.ts`. Writes must report an unknown outcome as unknown, never as a failure, and are never retried automatically.
+
+## Where things live
+
+Before writing a helper, use the one that exists. Most problems in `docs/ecosystem-friction.md` started as a second copy of one of these.
+
+| To…                                                 | Use                                                                                                                                        |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Read from the Hypercerts API                        | a query in `src/lib/hypercerts/queries/`, mapped in `views.ts`; check the `hypercerts-api` skill for filters and totals                    |
+| Read a cursor-paged list                            | `readPages` (`src/lib/read-pages.ts`), after checking the API can't answer directly                                                        |
+| Merge several feeds into one, with one cursor       | `src/lib/hypercerts/queries/merged-feed.ts`                                                                                                |
+| Write a record                                      | a Server Action in `src/lib/hypercerts/*-actions.ts`, through `sdk.ts` (`sdkContext`, `writeTo`, `editTo`); see the `hypercerts-sdk` skill |
+| Check and parse an action's input                   | `parseInput` (`src/lib/hypercerts/action-input.ts`) and `authorizeWrite` (`write-access.ts`)                                               |
+| Wait for the index after a write, then refresh      | `waitAndExpire` (`src/lib/hypercerts/index-refresh.ts`), with tags from `cache.ts`                                                         |
+| Read a record from its PDS (edit forms)             | `src/lib/hypercerts/repo-reads.ts`                                                                                                         |
+| Call the Certified Group Service; check memberships | `src/lib/cgs.ts`; `src/lib/memberships.ts`                                                                                                 |
+| Resolve a handle or DID                             | `src/lib/identity.ts` (`getDid`, `getHandle`), or the API's `getActor`                                                                     |
+| Check a DID, AT-URI, handle or record key           | `src/lib/validate.ts`                                                                                                                      |
+| Check form fields against the Lexicon               | `stringFieldValidator` (`src/lib/form-rules.ts`) with limits from `src/lib/generated/lexicon-limits.ts`, never a typed-in number           |
+| Format counts, names and labels                     | `src/lib/format.ts`                                                                                                                        |
+| Work with list kinds                                | `src/lib/lists.ts`                                                                                                                         |
+| Link to a page                                      | `src/lib/routes.ts`                                                                                                                        |
+| Accept a URL from a record; fetch an outside URL    | `safeUrl` (`src/lib/safe-url.ts`); `safeFetch` (`src/lib/safe-fetch.ts`)                                                                   |
+| Build UI                                            | `@hypercerts-org/ui-react` first; a gap goes in `docs/toolkit-gaps.md`                                                                     |
+
+## Guardrails
+
+`pnpm test` includes the guardrail tests in `guardrails/` (`pnpm guardrails` runs only them). They fail when a change adds a copy of an existing helper, imports a package outside its module, adds code nothing uses, copies a block of code, pages through the API in a loop of its own, or grows the counts in `guardrails/ratchet.json`. Each failure says what to use instead. Server Actions must authenticate, parse their input with `parseInput` and save edits with `editTo`. Code that works around something missing upstream is tagged `// upstream: <key>`, with the key listed in `docs/ecosystem-friction.md`. Every pull request gets a guardrails report comment listing the exceptions it adds. Fix the code; don't raise a baseline to get green. When a change is deliberate, run `pnpm guardrails:update` and explain it in the pull request. When a fix lowers a count, the tests ask you to run it too, so the improvement stays. `pnpm guardrails:all` lists every existing problem, for cleanup work. See `guardrails/README.md`.
 
 The block below is maintained by `next dev`. Leave it in place; edit only outside the markers.
 

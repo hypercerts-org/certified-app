@@ -62,9 +62,10 @@ describe("toBadgeCard", () => {
     expect(toBadgeCard(award({}, { response: "unanswered" }), NOW)?.status).toBe("unanswered");
   });
 
-  it("drops an award from an issuer the definition doesn't allow", () => {
+  it("drops an award from an issuer the definition doesn't allow (including empty allowedIssuers)", () => {
     const definition = { allowedIssuers: [{ did: "did:plc:someone-else" }] };
     expect(toBadgeCard(award(definition), NOW)).toBeNull();
+    expect(toBadgeCard(award({ allowedIssuers: [] }), NOW)).toBeNull();
     expect(toBadgeCard(award({ allowedIssuers: [{ did: ISSUER }] }), NOW)).not.toBeNull();
   });
 

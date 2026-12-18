@@ -1,0 +1,152 @@
+"use client";
+
+// Client controls that switch the active "acting as" identity to an
+// organization before opening its workspace/members pages, reusing the
+// standard SwitchedToast pop-up from the account switcher.
+
+import { Button } from "@hypercerts-org/ui-react";
+import { useRouter } from "next/navigation";
+import { type ReactNode, startTransition, useRef, useState } from "react";
+import { toast } from "sonner";
+import { IntentLink } from "@/components/intent-link";
+import { SwitchedToast, type SwitchIdentity } from "@/components/switched-toast";
+import { nameOf } from "@/lib/format";
+import { actorHref, WORKSPACE_PATH, workspaceHref } from "@/lib/routes";
+import { useActAs } from "@/lib/use-act-as";
+import { safeDecodePathname } from "@/lib/validate";
+
+function useSwitchToOrg(
+  organization: SwitchIdentity,
+  {
+    onSwitched,
+    onUndone,
+  }: {
+    onSwitched?: () => void;
+    onUndone: (previousDid: string) => void;
+  },
+) {
+  const actAs = useActAs();
+  const activeToastRef = useRef<string | number | undefined>(undefined);
+  const [switching, setSwitching] = useState(false);
+  const label = nameOf(organization);
+
+  const undo = (previousDid: string) =>
+    startTransition(async () => {
+      // Fresh toast ID so Sonner doesn't merge into the dismissed custom `jsx` card.
+      const undoId = toast.loading("Switching back…");
+      activeToastRef.current = undoId;
+      const reverted = await actAs(previousDid, "your previous account");
+      if (!reverted) {
+        toast.dismiss(undoId);
+        return;
+      }
+      toast("Switched back", { id: undoId });
+      onUndone(previousDid);
+    });
+
+  const trigger = () => {
+    if (switching) return;
+    setSwitching(true);
+    if (activeToastRef.current !== undefined) {
+      toast.dismiss(activeToastRef.current);
+    }
+    const toastId = toast.loading(`Switching to ${label}…`);
+    activeToastRef.current = toastId;
+    startTransition(async () => {
+      const previousDid = await actAs(organization.did, label);
+      setSwitching(false);
+      if (!previousDid) {
+        toast.dismiss(toastId);
+        return;
+      }
+      toast.custom(
+        (id) => (
+          <SwitchedToast
+            identity={organization}
+            self={false}
+            onDismiss={() => toast.dismiss(id)}
+            onUndo={() => {
+              toast.dismiss(id);
+              undo(previousDid);
+            }}
+          />
+        ),
+        { id: toastId, duration: 10_000 },
+      );
+      onSwitched?.();
+    });
+  };
+
+  return { switching, trigger };
+}
+
+/**
+ * Navigates to an organization workspace route, switching to act as that
+ * organization first (with the standard SwitchedToast) when not already acting as it.
+ */
+export function OrgWorkspaceSwitchLink({
+  organization,
+  href,
+  actingAs,
+  className,
+  children,
+}: {
+  organization: SwitchIdentity;
+  href: string;
+  actingAs: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  const router = useRouter();
+  const { switching, trigger } = useSwitchToOrg(organization, {
+    onSwitched: () => router.push(href),
+    onUndone: () => {
+      // Leave the org workspace if still inside it so Undo returns to the org profile
+      // rather than stranding the viewer on a mismatched workspace or lock gate.
+      const path = safeDecodePathname(window.location.pathname);
+      if (WORKSPACE_PATH.test(path)) {
+        router.push(actorHref(organization));
+      }
+    },
+  });
+
+  if (actingAs) {
+    return (
+      <IntentLink href={href} className={className}>
+        {children}
+      </IntentLink>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      className={className}
+      disabled={switching}
+      aria-busy={switching || undefined}
+      onClick={trigger}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Primary button that switches the viewer to act as an organization in place. */
+export function SwitchToOrgAction({ organization }: { organization: SwitchIdentity }) {
+  const router = useRouter();
+  const { switching, trigger } = useSwitchToOrg(organization, {
+    onUndone: (previousDid) => {
+      // Leave the org's gated Members/Activity page cleanly for the previous identity's workspace.
+      const path = safeDecodePathname(window.location.pathname);
+      if (WORKSPACE_PATH.test(path)) {
+        router.push(workspaceHref(previousDid));
+      }
+    },
+  });
+
+  return (
+    <Button variant="primary" loading={switching} onClick={trigger}>
+      Switch to {nameOf(organization)}
+    </Button>
+  );
+}

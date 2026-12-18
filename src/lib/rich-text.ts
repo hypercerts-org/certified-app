@@ -7,11 +7,17 @@
 // what it shows, so no third-party frame loads on our pages. Anything else is
 // left out. Links are http(s) only.
 
+import { blobCid, blobImageUrl } from "@/lib/blob-image";
 import { safeUrl } from "@/lib/safe-url";
 import { isDid } from "@/lib/validate";
 
 const MAX_LIST_DEPTH = 8;
-const CID_RE = /^(?:b[a-z2-7]{20,}|Qm[1-9A-HJ-NP-Za-km-z]{44})$/;
+const MAX_PLAINTEXT_CHARS = 100_000;
+const MAX_FACETS = 1_000;
+const MAX_FEATURES_PER_FACET = 16;
+const MAX_URI_LENGTH = 2_048;
+const MAX_BLOCKS = 500;
+const MAX_LIST_ITEMS = 500;
 
 /** A run of text with one set of styles. */
 export type Span = {
@@ -49,44 +55,148 @@ const asText = (value: unknown): string | null => (typeof value === "string" ? v
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
+type ParsedMark = {
+  order: number;
+  start: number;
+  end: number;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  href: string | undefined;
+};
+
+type SweepEvent = { pos: number; delta: 1 | -1; mark: ParsedMark };
+
+/** Binary max-heap of active link marks keyed by `order` (later facet wins). */
+class LinkHeap {
+  private readonly items: { order: number; href: string }[] = [];
+
+  push(entry: { order: number; href: string }): void {
+    this.items.push(entry);
+    let i = this.items.length - 1;
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (this.items[parent].order >= this.items[i].order) break;
+      [this.items[parent], this.items[i]] = [this.items[i], this.items[parent]];
+      i = parent;
+    }
+  }
+
+  activeHref(closed: Uint8Array): string | undefined {
+    while (this.items.length > 0 && closed[this.items[0].order] === 1) {
+      const last = this.items.pop();
+      if (this.items.length === 0 || !last) break;
+      this.items[0] = last;
+      let i = 0;
+      const len = this.items.length;
+      while (true) {
+        const left = i * 2 + 1;
+        const right = left + 1;
+        let largest = i;
+        if (left < len && this.items[left].order > this.items[largest].order) largest = left;
+        if (right < len && this.items[right].order > this.items[largest].order) largest = right;
+        if (largest === i) break;
+        [this.items[i], this.items[largest]] = [this.items[largest], this.items[i]];
+        i = largest;
+      }
+    }
+    return this.items[0]?.href;
+  }
+}
+
 /**
  * A text block's runs: Leaflet's facets mark byte ranges (UTF-8) of the
  * plaintext with features; each run between two boundaries gets the
- * features of every facet covering it.
+ * features of every facet covering it, computed in O(M log M) via a sweep
+ * over sorted start/end events with each link validated at most once.
  */
-export function spansOf(plaintext: string, facets: unknown): Span[] {
-  const bytes = encoder.encode(plaintext);
-  const marks = (Array.isArray(facets) ? facets : []).flatMap((entry) => {
-    const facet = asObject(entry);
-    const index = asObject(facet?.index);
-    const start = Number(index?.byteStart);
-    const end = Number(index?.byteEnd);
-    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start) return [];
-    const features = (Array.isArray(facet?.features) ? facet.features : []).map(asObject);
-    return [{ start: Math.min(start, bytes.length), end: Math.min(end, bytes.length), features }];
-  });
-  const cuts = [
-    ...new Set([0, bytes.length, ...marks.flatMap((mark) => [mark.start, mark.end])]),
-  ].sort((a, b) => a - b);
+export function spansOf(
+  plaintext: string,
+  facets: unknown,
+  options?: { unbounded?: boolean },
+): Span[] {
+  const unbounded = options?.unbounded === true;
+  const boundedText =
+    !unbounded && plaintext.length > MAX_PLAINTEXT_CHARS
+      ? plaintext.slice(0, MAX_PLAINTEXT_CHARS)
+      : plaintext;
+  const bytes = encoder.encode(boundedText);
+  if (bytes.length === 0) return [];
 
-  const spans: Span[] = [];
-  for (let i = 0; i < cuts.length - 1; i++) {
-    const [from, to] = [cuts[i], cuts[i + 1]];
-    if (from === to) continue;
-    const span: Span = { text: decoder.decode(bytes.slice(from, to)) };
-    for (const mark of marks) {
-      if (mark.start > from || mark.end < to) continue;
-      for (const feature of mark.features) {
-        const type = asText(feature?.$type);
-        if (type === "pub.leaflet.richtext.facet#bold") span.bold = true;
-        else if (type === "pub.leaflet.richtext.facet#italic") span.italic = true;
-        else if (type === "pub.leaflet.richtext.facet#underline") span.underline = true;
-        else if (type === "pub.leaflet.richtext.facet#link") {
-          const href = safeUrl(feature?.uri);
-          if (href) span.href = href;
+  const rawFacets = Array.isArray(facets) ? facets : [];
+  const facetCount = unbounded ? rawFacets.length : Math.min(rawFacets.length, MAX_FACETS);
+  const marks: ParsedMark[] = [];
+
+  for (let i = 0; i < facetCount; i++) {
+    const facet = asObject(rawFacets[i]);
+    const index = asObject(facet?.index);
+    const rawStart = Number(index?.byteStart);
+    const rawEnd = Number(index?.byteEnd);
+    if (
+      !Number.isInteger(rawStart) ||
+      !Number.isInteger(rawEnd) ||
+      rawStart < 0 ||
+      rawEnd <= rawStart
+    ) {
+      continue;
+    }
+    const start = Math.min(rawStart, bytes.length);
+    const end = Math.min(rawEnd, bytes.length);
+    if (end <= start) continue;
+
+    const rawFeatures = Array.isArray(facet?.features) ? facet.features : [];
+    const featureCount = unbounded
+      ? rawFeatures.length
+      : Math.min(rawFeatures.length, MAX_FEATURES_PER_FACET);
+    let bold = false;
+    let italic = false;
+    let underline = false;
+    let href: string | undefined;
+
+    for (let j = 0; j < featureCount; j++) {
+      const feature = asObject(rawFeatures[j]);
+      const type = asText(feature?.$type);
+      if (type === "pub.leaflet.richtext.facet#bold") bold = true;
+      else if (type === "pub.leaflet.richtext.facet#italic") italic = true;
+      else if (type === "pub.leaflet.richtext.facet#underline") underline = true;
+      else if (type === "pub.leaflet.richtext.facet#link") {
+        const uri = asText(feature?.uri);
+        if (uri && (unbounded || uri.length <= MAX_URI_LENGTH)) {
+          const valid = safeUrl(uri);
+          if (valid) href = valid;
         }
       }
     }
+    if (!bold && !italic && !underline && !href) continue;
+    marks.push({ order: marks.length, start, end, bold, italic, underline, href });
+  }
+
+  if (marks.length === 0) return [{ text: boundedText }];
+
+  const events: SweepEvent[] = [];
+  for (const mark of marks) {
+    events.push({ pos: mark.start, delta: 1, mark });
+    events.push({ pos: mark.end, delta: -1, mark });
+  }
+  events.sort((a, b) => a.pos - b.pos);
+
+  const spans: Span[] = [];
+  const closed = new Uint8Array(marks.length);
+  const links = new LinkHeap();
+  let boldCount = 0;
+  let italicCount = 0;
+  let underlineCount = 0;
+  let prevPos = 0;
+
+  const emit = (from: number, to: number) => {
+    if (to <= from) return;
+    const span: Span = { text: decoder.decode(bytes.subarray(from, to)) };
+    if (boldCount > 0) span.bold = true;
+    if (italicCount > 0) span.italic = true;
+    if (underlineCount > 0) span.underline = true;
+    const href = links.activeHref(closed);
+    if (href) span.href = href;
+
     const last = spans.at(-1);
     // Neighbours with the same styles read as one run.
     if (
@@ -100,7 +210,26 @@ export function spansOf(plaintext: string, facets: unknown): Span[] {
     } else {
       spans.push(span);
     }
+  };
+
+  let idx = 0;
+  while (idx < events.length) {
+    const pos = events[idx].pos;
+    emit(prevPos, pos);
+    while (idx < events.length && events[idx].pos === pos) {
+      const { delta, mark } = events[idx];
+      if (mark.bold) boldCount += delta;
+      if (mark.italic) italicCount += delta;
+      if (mark.underline) underlineCount += delta;
+      if (mark.href) {
+        if (delta === 1) links.push({ order: mark.order, href: mark.href });
+        else closed[mark.order] = 1;
+      }
+      idx++;
+    }
+    prevPos = pos;
   }
+  emit(prevPos, bytes.length);
   return spans;
 }
 
@@ -108,45 +237,35 @@ function textSpans(block: Record<string, unknown> | null): Span[] {
   return spansOf(asText(block?.plaintext) ?? "", block?.facets);
 }
 
-function listItems(children: unknown, ordered: boolean, depth = 0): ListItem[] {
-  if (depth >= MAX_LIST_DEPTH) return [];
-  return (Array.isArray(children) ? children : []).flatMap((entry) => {
+function listItems(
+  children: unknown,
+  ordered: boolean,
+  depth = 0,
+  budget: { remaining: number } = { remaining: MAX_LIST_ITEMS },
+): ListItem[] {
+  if (depth >= MAX_LIST_DEPTH || budget.remaining <= 0) return [];
+  const out: ListItem[] = [];
+  for (const entry of Array.isArray(children) ? children : []) {
+    if (budget.remaining <= 0) break;
+    budget.remaining -= 1;
     const item = asObject(entry);
     const spans = textSpans(asObject(item?.content));
-    const sameKind = listItems(item?.children, ordered, depth + 1);
+    const sameKind = listItems(item?.children, ordered, depth + 1, budget);
     const nestedBullet = ordered
-      ? listItems(asObject(item?.unorderedListChildren)?.children, false, depth + 1)
+      ? listItems(asObject(item?.unorderedListChildren)?.children, false, depth + 1, budget)
       : sameKind;
     const nestedOrdered = ordered
       ? sameKind
-      : listItems(asObject(item?.orderedListChildren)?.children, true, depth + 1);
-    return spans.length > 0 || nestedBullet.length > 0 || nestedOrdered.length > 0
-      ? [
-          {
-            spans,
-            children: nestedBullet,
-            ...(nestedOrdered.length > 0 ? { orderedChildren: nestedOrdered } : {}),
-          },
-        ]
-      : [];
-  });
-}
-
-function blobCidOf(blob: unknown): string | null {
-  const obj = asObject(blob);
-  if (!obj) return null;
-  const ref = obj.ref;
-  let candidate: string | null = null;
-  if (typeof ref === "string") candidate = ref;
-  else {
-    const refObj = asObject(ref);
-    if (typeof refObj?.$link === "string") candidate = refObj.$link;
-    else if (ref && typeof (ref as { toString?: unknown }).toString === "function") {
-      const str = String(ref);
-      if (str && str !== "[object Object]") candidate = str;
+      : listItems(asObject(item?.orderedListChildren)?.children, true, depth + 1, budget);
+    if (spans.length > 0 || nestedBullet.length > 0 || nestedOrdered.length > 0) {
+      out.push({
+        spans,
+        children: nestedBullet,
+        ...(nestedOrdered.length > 0 ? { orderedChildren: nestedOrdered } : {}),
+      });
     }
   }
-  return candidate && CID_RE.test(candidate) ? candidate : null;
+  return out;
 }
 
 function aspectRatioOf(value: unknown): { width: number; height: number } | undefined {
@@ -195,13 +314,13 @@ function blockOf(value: unknown, ownerDid?: string): Block | null {
       return { kind: "rule" };
     case "pub.leaflet.blocks.image": {
       if (!ownerDid || !isDid(ownerDid)) return null;
-      const cid = blobCidOf(block?.image);
+      const cid = blobCid(block?.image);
       if (!cid) return null;
       const alt = asText(block?.alt)?.trim();
       const aspectRatio = aspectRatioOf(block?.aspectRatio);
       return {
         kind: "image",
-        src: `https://cdn.bsky.app/img/feed_thumbnail/plain/${ownerDid}/${cid}@jpeg`,
+        src: blobImageUrl(ownerDid, cid, "card"),
         ...(alt ? { alt } : {}),
         ...(aspectRatio ? { aspectRatio } : {}),
       };
@@ -226,6 +345,7 @@ function paragraphsOf(text: string): RichText {
     .map((part) => ({ kind: "paragraph", spans: [{ text: part }] }));
 }
 
+// upstream: lexicon-conventions
 /** A record's long text as the model, or null when it has none. */
 export function richTextOf(value: unknown, ownerDid?: string): RichText | null {
   const direct = asText(value);
@@ -235,7 +355,7 @@ export function richTextOf(value: unknown, ownerDid?: string): RichText | null {
   else if (record?.$type === "org.hypercerts.defs#descriptionString") {
     blocks = paragraphsOf(asText(record.value) ?? "");
   } else if (Array.isArray(record?.blocks)) {
-    blocks = record.blocks.flatMap((entry) => {
+    blocks = record.blocks.slice(0, MAX_BLOCKS).flatMap((entry) => {
       const block = blockOf(asObject(entry)?.block, ownerDid);
       return block ? [block] : [];
     });
@@ -252,7 +372,7 @@ function wordsOf(text: string): string {
 }
 
 /** The model's plain text. */
-export function plainTextOf(text: RichText): string {
+function plainTextOf(text: RichText): string {
   const items = (list: ListItem[]): string[] =>
     list.flatMap((item) => [
       item.spans.map((span) => span.text).join(""),

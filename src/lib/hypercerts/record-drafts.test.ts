@@ -3,8 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import { activityForEditing, keptContributors, projectForEditing } from "./record-drafts";
 import type { ReadRepository } from "./repo-reads";
 
+const mocks = vi.hoisted(() => ({
+  getHandle: vi.fn(async (_did: string) => "alice.example.com"),
+}));
+
 vi.mock("@/lib/identity", () => ({
-  getHandle: async () => "alice.example.com",
+  getHandle: mocks.getHandle,
 }));
 vi.mock("@/lib/hypercerts/queries", () => ({
   getPlace: async () => ({ name: "Kitale, Kenya", short: "Kenya", point: { lat: 1, lng: 35 } }),
@@ -81,6 +85,42 @@ describe("activityForEditing", () => {
       locations: 0,
     });
     expect(editing?.initial.contributors).toEqual([]);
+  });
+
+  it("deduplicates and caps contributor DID handle lookups with bounded concurrency", async () => {
+    let active = 0;
+    let maxActive = 0;
+    mocks.getHandle.mockClear();
+    mocks.getHandle.mockImplementation(async (did: string) => {
+      active++;
+      maxActive = Math.max(maxActive, active);
+      await Promise.resolve();
+      active--;
+      return `${did.slice(-4)}.example`;
+    });
+
+    // 130 rows: first 50 repeat the same 10 DIDs, next 80 are distinct ->
+    // only distinct DIDs within the first 100 rows are resolved (<= 60 calls).
+    const contributors = Array.from({ length: 130 }, (_, i) => {
+      const idx = i < 50 ? i % 10 : i;
+      return {
+        contributorIdentity: {
+          $type: "org.hypercerts.claim.activity#contributorIdentity",
+          identity: `did:plc:user${String(idx).padStart(20, "0")}`,
+        },
+      };
+    });
+
+    const editing = await activityForEditing(
+      repoWith({ title: "Big", shortDescription: "Many", contributors }),
+      "3k",
+    );
+    expect(mocks.getHandle).toHaveBeenCalledTimes(60);
+    expect(maxActive).toBeLessThanOrEqual(5);
+    // Past-cap rows keep their raw DIDs instead of triggering unbounded lookups.
+    expect(editing?.initial.contributors[120]?.identity).toBe(
+      `did:plc:user${String(120).padStart(20, "0")}`,
+    );
   });
 });
 

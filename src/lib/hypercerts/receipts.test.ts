@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, toReceipt, totalsByCurrency } from "./views";
+import {
+  classifyFundingReceipts,
+  formatMoney,
+  GAINFOREST_DID,
+  isOtherCurrencyReceipt,
+  isTrustedFundingReceipt,
+  isUnlistedTokenTicker,
+  isValidCurrencyCode,
+  MAEARTH_DID,
+  toReceipt,
+  totalsByCurrency,
+  toWalletTarget,
+} from "./views";
 
 const view = (record: Record<string, unknown>) =>
   ({
@@ -9,10 +21,12 @@ const view = (record: Record<string, unknown>) =>
   }) as unknown as Parameters<typeof toReceipt>[0];
 
 describe("formatMoney", () => {
-  it("shows ISO currencies as money and tokens by ticker", () => {
+  it("shows ISO currencies as money and tokens (including 3-letter tickers) by ticker", () => {
     expect(formatMoney("100.00", "USD")).toBe("$100.00");
     expect(formatMoney("10000", "JPY")).toBe("¥10,000");
     expect(formatMoney("0.05", "USDC")).toBe("0.05 USDC");
+    expect(formatMoney("0.0005", "ETH")).toBe("0.0005 ETH");
+    expect(formatMoney("20", "BNB")).toBe("20 BNB");
     expect(formatMoney("1", null)).toBe("1");
   });
 });
@@ -66,13 +80,36 @@ describe("toReceipt", () => {
     const receipt = toReceipt(view({ paymentNetwork: "stripe", transactionId: "pi_123" }));
     expect(receipt.transaction).toEqual({ id: "pi_123", short: "pi_123", href: null });
   });
+
+  it("does not crash on Object.prototype keys like constructor or __proto__ in paymentNetwork (F13)", () => {
+    const wallet = `0x${"a".repeat(40)}`;
+    const txHash = `0x${"b".repeat(64)}`;
+    for (const network of ["constructor", "__proto__", "toString"]) {
+      const target = toWalletTarget(wallet, network);
+      expect(target.kind === "wallet" ? target.href : undefined).toBeNull();
+      const receipt = toReceipt(view({ paymentNetwork: network, transactionId: txHash }));
+      expect(receipt.transaction?.href).toBeNull();
+    }
+  });
+
+  it("drops malformed DIDs and handle-authority AT-URIs from account parties (F4)", () => {
+    expect(toReceipt(view({ from: { did: "did:plc:trailing:" } })).from).toEqual({
+      kind: "anonymous",
+    });
+    expect(
+      toReceipt(view({ from: { uri: "at://example.com/org.hypercerts.claim.activity/1" } })).from,
+    ).toEqual({ kind: "anonymous" });
+  });
 });
 
 describe("totalsByCurrency", () => {
-  it("adds up each currency, largest first", () => {
+  it("adds up each currency, largest first, ignoring negative or invalid amounts/currencies (F3)", () => {
     const receipts = [
       toReceipt(view({ amount: "100", currency: "USD" })),
       toReceipt(view({ amount: "25.5", currency: "USD" })),
+      toReceipt(view({ amount: "-999", currency: "USD" })),
+      toReceipt(view({ amount: "0", currency: "USD" })),
+      toReceipt(view({ amount: "999999", currency: "FAKE CURRENCY!" })),
       toReceipt(view({ amount: "1", currency: "USDC" })),
       toReceipt(view({})),
     ];
@@ -80,5 +117,126 @@ describe("totalsByCurrency", () => {
       { currency: "USD", amount: "$125.50" },
       { currency: "USDC", amount: "1 USDC" },
     ]);
+  });
+
+  it("trusts receipts recorded by the party itself or curated partner platforms (Ma Earth and GainForest), rejecting random third parties (F3, F16)", () => {
+    const recipient = "did:plc:recipient111111111111111";
+    const attacker = "did:plc:attacker1111111111111111";
+
+    expect(isTrustedFundingReceipt({ recorderDid: recipient }, recipient)).toBe(true);
+    expect(isTrustedFundingReceipt({ recorderDid: MAEARTH_DID }, recipient)).toBe(true);
+    expect(isTrustedFundingReceipt({ recorderDid: GAINFOREST_DID }, recipient)).toBe(true);
+    expect(isTrustedFundingReceipt({ recorderDid: attacker }, recipient)).toBe(false);
+  });
+
+  it("accepts known ISO 4217 currencies and curated token tickers while rejecting arbitrary strings (#329)", () => {
+    for (const valid of ["USD", "EUR", "JPY", "KES", "USDC", "ETH", "CELO", "GLO", "G$"]) {
+      expect(isValidCurrencyCode(valid)).toBe(true);
+    }
+    for (const invalid of ["FAKECOIN99", "XYZ123", "BOGUS CURRENCY!", "", null, undefined]) {
+      expect(isValidCurrencyCode(invalid)).toBe(false);
+    }
+  });
+
+  it("classifies platform, both-sides, sender-only, recipient-only, and third-party receipts (#329)", () => {
+    const recipient = "did:plc:recipient111111111111111";
+    const donor = "did:plc:donor111111111111111111111";
+    const other = "did:plc:other111111111111111111111";
+    const makeReceipt = (uri: string, did: string, amount: string) =>
+      toReceipt({
+        uri,
+        did,
+        record: {
+          createdAt: "2026-11-19T08:50:13Z",
+          from: { did: donor },
+          to: { did: recipient },
+          amount,
+          currency: "USD",
+        },
+      } as unknown as Parameters<typeof toReceipt>[0]);
+
+    const classified = classifyFundingReceipts(
+      [
+        makeReceipt("at://ma/r/1", MAEARTH_DID, "100"),
+        makeReceipt("at://rec/r/both", recipient, "200"),
+        makeReceipt("at://don/r/both", donor, "200"),
+        makeReceipt("at://don/r/sender-only", donor, "300"),
+        makeReceipt("at://rec/r/recipient-only", recipient, "400"),
+        makeReceipt("at://oth/r/other", other, "500"),
+      ],
+      recipient,
+    );
+    expect(classified.map((c) => [c.receipt.uri, c.provenance])).toEqual([
+      ["at://ma/r/1", "platform"],
+      ["at://rec/r/both", "both"],
+      ["at://don/r/sender-only", "sender"],
+      ["at://rec/r/recipient-only", "recipient"],
+      ["at://oth/r/other", "other"],
+    ]);
+
+    // Multiset pairing: 2 identical recipient receipts + 1 sender receipt -> 1 "both" + 1 "recipient";
+    // self-transfer (from === to) stays recipient-only; duplicate URIs are deduplicated.
+    const selfTransfer = toReceipt({
+      uri: "at://rec/r/self",
+      did: recipient,
+      record: {
+        createdAt: "2026-11-19T08:50:13Z",
+        from: { did: recipient },
+        to: { did: recipient },
+        amount: "999",
+        currency: "usd",
+      },
+    } as unknown as Parameters<typeof toReceipt>[0]);
+    const extra = classifyFundingReceipts(
+      [
+        makeReceipt("at://ma/r/1", MAEARTH_DID, "100"),
+        makeReceipt("at://ma/r/1", MAEARTH_DID, "100"),
+        makeReceipt("at://rec/r/dup1", recipient, "50"),
+        makeReceipt("at://rec/r/dup2", recipient, "50"),
+        makeReceipt("at://don/r/dup1", donor, "50"),
+        selfTransfer,
+      ],
+      recipient,
+    );
+    expect(extra.map((c) => [c.receipt.uri, c.provenance])).toEqual([
+      ["at://ma/r/1", "platform"],
+      ["at://rec/r/dup1", "both"],
+      ["at://rec/r/dup2", "recipient"],
+      ["at://rec/r/self", "recipient"],
+    ]);
+    expect(
+      totalsByCurrency([selfTransfer, makeReceipt("at://ma/r/1", MAEARTH_DID, "100")]),
+    ).toEqual([{ currency: "USD", amount: "$1,099.00" }]);
+  });
+
+  it("distinguishes clean unlisted token tickers from known currencies and malformed strings (#343)", () => {
+    for (const unlisted of ["NEWTOKEN", "TKN2", "MY.TOK", "A_B-C$"]) {
+      expect(isUnlistedTokenTicker(unlisted)).toBe(true);
+    }
+    for (const notUnlisted of [
+      "USD",
+      "USDC",
+      "ETH",
+      "BNB",
+      "A",
+      "1TKN",
+      "BOGUS CURRENCY!",
+      "TOOLONGTOKEN1",
+      "",
+      null,
+      undefined,
+    ]) {
+      expect(isUnlistedTokenTicker(notUnlisted)).toBe(false);
+    }
+    expect(isOtherCurrencyReceipt(toReceipt(view({ amount: "10", currency: "NEWTOKEN" })))).toBe(
+      true,
+    );
+    expect(isOtherCurrencyReceipt(toReceipt(view({ amount: "0", currency: "NEWTOKEN" })))).toBe(
+      false,
+    );
+    expect(isOtherCurrencyReceipt(toReceipt(view({ amount: "-5", currency: "NEWTOKEN" })))).toBe(
+      false,
+    );
+    expect(isOtherCurrencyReceipt(toReceipt(view({ amount: "10", currency: "USD" })))).toBe(false);
   });
 });

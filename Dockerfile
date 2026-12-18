@@ -6,7 +6,6 @@ ENV NEXT_TELEMETRY_DISABLED=1
 FROM base AS deps
 RUN corepack enable
 COPY package.json pnpm-lock.yaml ./
-COPY vendor ./vendor
 RUN pnpm install --frozen-lockfile --ignore-scripts
 
 FROM base AS builder
@@ -25,9 +24,10 @@ ENV PORT=3000
 RUN addgroup --system --gid 1001 nodejs \
   && adduser --system --uid 1001 nextjs
 
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-COPY --from=builder --chown=nextjs:nodejs /app/public ./public
+COPY --from=builder --chown=root:nodejs /app/.next/standalone ./
+COPY --from=builder --chown=root:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=root:nodejs /app/public ./public
+RUN mkdir -p /app/.next/cache && chown -R nextjs:nodejs /app/.next/cache
 
 USER nextjs
 EXPOSE 3000

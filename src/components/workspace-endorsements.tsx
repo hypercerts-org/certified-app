@@ -3,7 +3,6 @@
 // actions), given (with Revoke), and the endorsement lists the account keeps.
 
 import { Avatar, Badge, Button, Card, Text } from "@hypercerts-org/ui-react";
-import { ChevronRight, ListChecks, ThumbsUp } from "lucide-react";
 import type { ReactNode } from "react";
 import { ActorName, avatarOf } from "@/components/actor";
 import { Empty } from "@/components/empty";
@@ -13,6 +12,7 @@ import {
   GivenEndorsementRows,
   RevokeEndorsementButton,
 } from "@/components/endorsement-controls";
+import { ChevronRight, ListChecks, ThumbsUp } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { PeopleListSkeleton } from "@/components/people-list";
 import { endorsementLine, formatCount, nameOf } from "@/lib/format";

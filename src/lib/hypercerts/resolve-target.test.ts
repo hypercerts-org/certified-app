@@ -70,4 +70,14 @@ describe("resolvers", () => {
       did: "did:plc:alice111111111111111111",
     });
   });
+
+  // Group members, badge issuers and award subjects are accounts: plc or web.
+  it("doesn't take a DID of another method as an account", async () => {
+    expect(
+      await resolveAccountDid("did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"),
+    ).toBeNull();
+    expect(
+      await resolveAwardSubject("did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"),
+    ).toBeNull();
+  });
 });

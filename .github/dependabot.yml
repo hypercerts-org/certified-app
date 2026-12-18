@@ -1,0 +1,39 @@
+# Weekly version updates. Minor and patch bumps are grouped into one PR per
+# ecosystem; major bumps get their own PRs. New releases wait 7 days before
+# Dependabot proposes them. Security updates are configured separately, in the
+# organization's code security settings.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    # Node 26 types expose APIs unavailable on our Node 24 runtime.
+    ignore:
+      - dependency-name: "@types/node"
+        versions: ["^26.0.0"]
+    groups:
+      npm-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: github-actions
+    directories:
+      - /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch

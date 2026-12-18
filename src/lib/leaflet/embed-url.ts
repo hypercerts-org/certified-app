@@ -9,8 +9,34 @@ interface NormalisedEmbed {
   provider: "youtube" | "vimeo";
 }
 
-const YOUTUBE_ID = /^[A-Za-z0-9_-]{6,16}$/;
-const VIMEO_ID = /^\d{6,12}$/;
+// A video's ID on each site: what both the normaliser and the safety check accept.
+const YOUTUBE_ID = "[A-Za-z0-9_-]{6,16}";
+const VIMEO_ID = "\\d{6,12}";
+const whole = (pattern: string) => new RegExp(`^${pattern}$`);
+const YOUTUBE_ID_ONLY = whole(YOUTUBE_ID);
+const VIMEO_ID_ONLY = whole(VIMEO_ID);
+
+const WIDE = { width: 16, height: 9 };
+const TALL = { width: 9, height: 16 };
+const YOUTUBE_HOSTS = new Set(["youtube.com", "m.youtube.com", "youtube-nocookie.com"]);
+
+/** The privacy-enhanced embed for YouTube video `id`, or null when it isn't one. */
+function youtube(id: string | null | undefined, aspectRatio = WIDE): NormalisedEmbed | null {
+  return id && YOUTUBE_ID_ONLY.test(id)
+    ? { embedUrl: `https://www.youtube-nocookie.com/embed/${id}`, aspectRatio, provider: "youtube" }
+    : null;
+}
+
+/** The do-not-track embed for Vimeo video `id`, or null when it isn't one. */
+function vimeo(id: string | null | undefined): NormalisedEmbed | null {
+  return id && VIMEO_ID_ONLY.test(id)
+    ? {
+        embedUrl: `https://player.vimeo.com/video/${id}?dnt=1`,
+        aspectRatio: WIDE,
+        provider: "vimeo",
+      }
+    : null;
+}
 
 export function normaliseEmbedUrl(input: string): NormalisedEmbed | null {
   const raw = input.trim();
@@ -25,79 +51,22 @@ export function normaliseEmbedUrl(input: string): NormalisedEmbed | null {
   }
 
   const host = url.hostname.replace(/^www\./, "").toLowerCase();
-
-  const ytHosts = new Set(["youtube.com", "m.youtube.com", "youtube-nocookie.com"]);
-  if (ytHosts.has(host)) {
-    if (url.pathname === "/watch") {
-      const id = url.searchParams.get("v");
-      if (id && YOUTUBE_ID.test(id)) {
-        return {
-          embedUrl: `https://www.youtube-nocookie.com/embed/${id}`,
-          aspectRatio: { width: 16, height: 9 },
-          provider: "youtube",
-        };
-      }
-    }
-    if (url.pathname.startsWith("/embed/")) {
-      const id = url.pathname.split("/")[2];
-      if (id && YOUTUBE_ID.test(id)) {
-        return {
-          embedUrl: `https://www.youtube-nocookie.com/embed/${id}`,
-          aspectRatio: { width: 16, height: 9 },
-          provider: "youtube",
-        };
-      }
-    }
-    if (url.pathname.startsWith("/shorts/")) {
-      const id = url.pathname.split("/")[2];
-      if (id && YOUTUBE_ID.test(id)) {
-        return {
-          embedUrl: `https://www.youtube-nocookie.com/embed/${id}`,
-          aspectRatio: { width: 9, height: 16 },
-          provider: "youtube",
-        };
-      }
-    }
+  const [, first, second] = url.pathname.split("/");
+  if (YOUTUBE_HOSTS.has(host)) {
+    if (url.pathname === "/watch") return youtube(url.searchParams.get("v"));
+    if (first === "embed") return youtube(second);
+    if (first === "shorts") return youtube(second, TALL);
+    return null;
   }
-
-  if (host === "youtu.be") {
-    const id = url.pathname.slice(1).split("/")[0];
-    if (id && YOUTUBE_ID.test(id)) {
-      return {
-        embedUrl: `https://www.youtube-nocookie.com/embed/${id}`,
-        aspectRatio: { width: 16, height: 9 },
-        provider: "youtube",
-      };
-    }
-  }
-
-  if (host === "vimeo.com") {
-    const id = url.pathname.replace(/^\//, "").split("/")[0];
-    if (id && VIMEO_ID.test(id)) {
-      return {
-        embedUrl: `https://player.vimeo.com/video/${id}?dnt=1`,
-        aspectRatio: { width: 16, height: 9 },
-        provider: "vimeo",
-      };
-    }
-  }
-  if (host === "player.vimeo.com" && url.pathname.startsWith("/video/")) {
-    const id = url.pathname.split("/")[2];
-    if (id && VIMEO_ID.test(id)) {
-      return {
-        embedUrl: `https://player.vimeo.com/video/${id}?dnt=1`,
-        aspectRatio: { width: 16, height: 9 },
-        provider: "vimeo",
-      };
-    }
-  }
-
+  if (host === "youtu.be") return youtube(first);
+  if (host === "vimeo.com") return vimeo(first);
+  if (host === "player.vimeo.com" && first === "video") return vimeo(second);
   return null;
 }
 
 const YOUTUBE_EMBED_HOSTS = new Set(["youtube.com", "youtube-nocookie.com"]);
-const YOUTUBE_EMBED_PATH = /^\/embed\/[A-Za-z0-9_-]{6,16}$/;
-const VIMEO_EMBED_PATH = /^\/video\/\d{6,12}$/;
+const YOUTUBE_EMBED_PATH = whole(`/embed/${YOUTUBE_ID}`);
+const VIMEO_EMBED_PATH = whole(`/video/${VIMEO_ID}`);
 
 /** True when `url` is an https YouTube or Vimeo embed URL (no credentials, standard port, strict embed path). */
 export function isAllowedEmbedHost(url: string): boolean {

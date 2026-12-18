@@ -6,8 +6,14 @@ import {
   plainLocation,
   projectTimeframe,
   safeUrl,
+  toActivityCard,
   toActorCard,
   toActorDetail,
+  toAttachment,
+  toBadgeCard,
+  toBadgeDetail,
+  toEvaluation,
+  toProjectCard,
 } from "./views";
 
 // Records are written by anyone, so a URL in one is untrusted. These guard
@@ -171,5 +177,157 @@ describe("projectTimeframe", () => {
     expect(
       projectTimeframe([{ startDateIso: null, endDateIso: null, createdAtIso: null }]).label,
     ).toBeNull();
+  });
+});
+
+describe("defensive record mapping and ReDoS resistance", () => {
+  const did = "did:plc:ewvi7nxzyoun6zhxrhs64oiz" as const;
+  const author = { did, profile: null, organization: null };
+
+  it("parses CEL workScope linearly even with adversarial unclosed backslash payloads (F1)", () => {
+    const evil = `scope.hasAny(['${"\\".repeat(80)}])`;
+    const start = performance.now();
+    const evilCard = toActivityCard({
+      uri: `at://${did}/org.hypercerts.claim.activity/a1`,
+      cid: "bafy1",
+      did,
+      indexedAt: null,
+      author,
+      record: {
+        title: "Work",
+        workScope: { $type: "org.hypercerts.workscope.cel", expression: evil },
+      },
+    } as unknown as Parameters<typeof toActivityCard>[0]);
+    expect(performance.now() - start).toBeLessThan(100);
+    expect(evilCard.scope).toBeNull();
+
+    const goodCard = toActivityCard({
+      uri: `at://${did}/org.hypercerts.claim.activity/a2`,
+      cid: "bafy2",
+      did,
+      indexedAt: null,
+      author,
+      record: {
+        title: "Work",
+        workScope: {
+          $type: "org.hypercerts.workscope.cel",
+          expression: "scope.hasAny(['forest_protection', \"coral-reef\"])",
+        },
+      },
+    } as unknown as Parameters<typeof toActivityCard>[0]);
+    expect(goodCard.scope).toBe("Forest protection, Coral reef");
+  });
+
+  it("handles non-string fields and malformed arrays without throwing (F6, F10, F11, F14, F15)", () => {
+    const actorCard = toActorCard({
+      did,
+      profile: { record: { displayName: { bad: 1 }, description: 42 } },
+      organization: null,
+    } as unknown as Parameters<typeof toActorCard>[0]);
+    expect(actorCard.displayName).toBe(did);
+    expect(actorCard.description).toBeNull();
+
+    const projectCard = toProjectCard({
+      uri: `at://${did}/org.hypercerts.collection/p1`,
+      did,
+      author,
+      record: { title: 123, shortDescription: { bad: true }, items: [null, {}, "x"] },
+    } as unknown as Parameters<typeof toProjectCard>[0]);
+    expect(projectCard.title).toBe("Untitled project");
+    expect(projectCard.summary).toBeNull();
+    expect(projectCard.activityUris).toEqual([]);
+
+    const activityCard = toActivityCard({
+      uri: `at://${did}/org.hypercerts.claim.activity/a1`,
+      cid: "bafy1",
+      did,
+      indexedAt: null,
+      author,
+      record: { title: { x: 1 }, shortDescription: 99 },
+    } as unknown as Parameters<typeof toActivityCard>[0]);
+    expect(activityCard.title).toBe("Untitled activity");
+    expect(activityCard.summary).toBeNull();
+
+    const badgeAward = toBadgeCard({
+      uri: `at://${did}/app.certified.badge.award/b1`,
+      author,
+      responseStatus: "accepted",
+      record: { createdAt: "2026-06-01T00:00:00Z" },
+      badge: {
+        uri: `at://${did}/app.certified.badge.definition/d1`,
+        did,
+        record: { title: "Partner", badgeType: "recognition", allowedIssuers: "not-an-array" },
+      },
+    } as unknown as Parameters<typeof toBadgeCard>[0]);
+    expect(badgeAward?.title).toBe("Partner");
+
+    const badgeDetail = toBadgeDetail({
+      uri: `at://${did}/app.certified.badge.definition/d1`,
+      did,
+      author,
+      record: { title: "Partner", badgeType: "recognition", allowedIssuers: "not-an-array" },
+    } as unknown as Parameters<typeof toBadgeDetail>[0]);
+    expect(badgeDetail?.allowedIssuers).toEqual([]);
+  });
+
+  it("attributes evaluations to their actual publishing author, not claimed evaluators (F2)", () => {
+    const claimedVictim = "did:plc:victim111111111111111111";
+    const evaluation = toEvaluation(
+      {
+        uri: `at://${did}/org.hypercerts.context.evaluation/e1`,
+        did,
+        author: {
+          did,
+          profile: { record: { displayName: "Real Author" } },
+          organization: null,
+        },
+        record: {
+          evaluators: [{ did: claimedVictim }],
+          summary: "Assessment text",
+          createdAt: "2026-06-01T00:00:00Z",
+        },
+      } as unknown as Parameters<typeof toEvaluation>[0],
+      null,
+    );
+    expect(evaluation.author.did).toBe(did);
+    expect(evaluation.author.displayName).toBe("Real Author");
+  });
+
+  it("ignores Object.prototype keys in attachment mimeType and contentType (F13)", () => {
+    const attachment = toAttachment(
+      {
+        uri: `at://${did}/org.hypercerts.context.attachment/a1`,
+        did,
+        author,
+        record: {
+          title: "Proto test",
+          contentType: "constructor",
+          createdAt: "2026-06-01T00:00:00Z",
+          content: [
+            {
+              $type: "org.hypercerts.defs#smallBlob",
+              blob: {
+                $type: "blob",
+                ref: { $link: "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku" },
+                mimeType: "toString",
+                size: 10,
+              },
+            },
+            {
+              $type: "org.hypercerts.defs#smallBlob",
+              blob: {
+                $type: "blob",
+                ref: { $link: "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku" },
+                mimeType: "constructor",
+                size: 10,
+              },
+            },
+          ],
+        },
+      } as unknown as Parameters<typeof toAttachment>[0],
+      "https://pds.example",
+    );
+    expect(attachment.kind).toBe("constructor");
+    expect(attachment.files.map((f) => f.label)).toEqual(["File", "File"]);
   });
 });

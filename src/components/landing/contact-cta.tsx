@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 /** Where organizations get in touch: the Hypercerts Foundation's contact form. */
-export const CONTACT_URL = "https://hypercerts.org/contact";
+const CONTACT_URL = "https://hypercerts.org/contact";
 
 /**
  * "Get in touch": opens the Hypercerts Foundation's contact form in a new tab.

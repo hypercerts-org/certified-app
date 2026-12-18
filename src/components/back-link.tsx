@@ -1,9 +1,8 @@
 "use client";
 
-import { ArrowLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { ArrowLeft } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
-import { LinkPending } from "@/components/link-pending";
 
 /**
  * Navigates back to the previous in-app page when available, falling back to
@@ -52,7 +51,6 @@ export function BackLink({
     >
       <ArrowLeft size={15} aria-hidden />
       <span>{label}</span>
-      <LinkPending />
     </IntentLink>
   );
 }

@@ -32,6 +32,7 @@ function detectImageMime(bytes: Uint8Array): "image/png" | "image/jpeg" | "image
   return null;
 }
 
+// upstream: sdk-blob-checks
 /**
  * `image` retyped by its sniffed bytes (PNG, JPEG, or WebP), whatever type the
  * browser sent; null when it is none of these.

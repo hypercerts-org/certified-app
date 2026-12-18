@@ -1,20 +1,38 @@
-import type { Metadata } from "next";
+import type { Metadata, ResolvingMetadata } from "next";
 import { nameOf } from "@/lib/format";
-import type { ActivityCard, ActorDetail, BadgeDetail, ProjectDetail } from "@/lib/hypercerts/views";
+import type {
+  ActivityCard,
+  ActorCard,
+  ActorDetail,
+  BadgeDetail,
+  ProjectDetail,
+} from "@/lib/hypercerts/views";
 import { actorSegment } from "@/lib/routes";
 
 export const SITE_URL = "https://certified.app";
 export const SITE_NAME = "Certified";
 
 /**
- * Default social sharing image (1200×630) used when a page does not have a
- * dedicated hero/banner image of its own.
+ * Base URL for Next.js `metadataBase`. On Vercel preview deployments, resolves
+ * to the preview host so OG image links resolve against the preview build
+ * instead of production. In production (and local/test defaults), uses `SITE_URL`.
+ */
+export function metadataBaseUrl(env: NodeJS.ProcessEnv = process.env): URL {
+  if (env.VERCEL_ENV === "preview") {
+    const previewHost = env.VERCEL_BRANCH_URL || env.VERCEL_URL;
+    if (previewHost) return new URL(`https://${previewHost}`);
+  }
+  return new URL(SITE_URL);
+}
+
+/**
+ * Default social sharing image (1200×630): the static `src/app/opengraph-image.png`.
  */
 export const DEFAULT_OG_IMAGE = {
-  url: "/assets/certs-hero-1200x630.png",
+  url: "/opengraph-image.png",
   width: 1200,
   height: 630,
-  alt: "Certified | One account. Your work. Recognized everywhere.",
+  alt: "Certified | One account. Your data.",
 } as const;
 
 const MAX_DESCRIPTION = 200;
@@ -36,17 +54,36 @@ export type OgImageInput =
   | undefined;
 
 function normalizeImage(image: OgImageInput, fallbackAlt: string) {
-  if (!image) return DEFAULT_OG_IMAGE;
-  if (typeof image === "string") {
-    return image.trim() ? { url: image.trim(), alt: fallbackAlt } : DEFAULT_OG_IMAGE;
-  }
-  return image.url.trim() ? { ...image, alt: image.alt ?? fallbackAlt } : DEFAULT_OG_IMAGE;
+  if (!image) return null;
+  return typeof image === "string"
+    ? { url: image, alt: fallbackAlt }
+    : { ...image, alt: image.alt ?? fallbackAlt };
+}
+
+/**
+ * The share image a parent segment's `opengraph-image` file supplies, for a
+ * child page: a page that sets `openGraph` replaces its parent's, image
+ * included, so it passes this on as its `image` (the Next.js-documented way).
+ */
+export async function parentOgImage(parent: ResolvingMetadata): Promise<OgImageInput> {
+  const image = (await parent).openGraph?.images?.[0];
+  if (!image) return null;
+  if (typeof image === "string") return image;
+  return {
+    url: String(image.url),
+    width: Number(image.width) || undefined,
+    height: Number(image.height) || undefined,
+    alt: image.alt,
+  };
 }
 
 /**
  * Builds consistent Next.js Metadata with canonical URL, OpenGraph, and Twitter
  * card fields so link previews render cleanly on Facebook, LinkedIn, X, and
- * messaging apps.
+ * messaging apps. Pass `routeOgImage: true` only on a page whose own segment
+ * has an `opengraph-image` file, so Next.js injects that image; a child page
+ * passes `image: await parentOgImage(parent)`. All others get
+ * `DEFAULT_OG_IMAGE` (`/opengraph-image.png`).
  */
 export function pageMetadata({
   title,
@@ -54,7 +91,7 @@ export function pageMetadata({
   description,
   path,
   image,
-  card = "summary_large_image",
+  routeOgImage = false,
   type = "website",
   noIndex = false,
 }: {
@@ -63,14 +100,16 @@ export function pageMetadata({
   description: string;
   /** Path starting with `/` for canonical and OpenGraph URL. */
   path?: string;
-  /** Custom hero/banner/avatar image; falls back to `DEFAULT_OG_IMAGE`. */
+  /** The share image, when it isn't this route's own (a parent's: `parentOgImage`). */
   image?: OgImageInput;
-  card?: "summary_large_image" | "summary";
+  /** True on routes with a colocated `opengraph-image` file so Next.js supplies `og:image` and `twitter:image`. */
+  routeOgImage?: boolean;
   type?: "website" | "article" | "profile";
   noIndex?: boolean;
 }): Metadata {
   const displayTitle = absoluteTitle ?? (title ? `${title} | ${SITE_NAME}` : SITE_NAME);
-  const ogImage = normalizeImage(image, displayTitle);
+  const customImage = normalizeImage(image, displayTitle);
+  const ogImage = customImage ?? (routeOgImage ? null : DEFAULT_OG_IMAGE);
   const canonicalPath = path ? (path.startsWith("/") ? path : `/${path}`) : undefined;
 
   return {
@@ -82,15 +121,16 @@ export function pageMetadata({
       title: displayTitle,
       description,
       siteName: SITE_NAME,
+      locale: "en_US",
       type,
       ...(canonicalPath ? { url: canonicalPath } : {}),
-      images: [ogImage],
+      ...(ogImage ? { images: [ogImage] } : {}),
     },
     twitter: {
-      card,
+      card: "summary_large_image",
       title: displayTitle,
       description,
-      images: [ogImage.url],
+      ...(ogImage ? { images: [ogImage.url] } : {}),
     },
   };
 }
@@ -125,7 +165,28 @@ function breadcrumbs(items: { name: string; path: string }[]) {
   };
 }
 
-/** Landing page structured data: Organization, WebSite, SoftwareApplication, and FAQPage. */
+/**
+ * The Hypercerts Foundation, which runs Certified. Its full description lives
+ * on hypercerts.org under the same `@id`; here it is named only as the
+ * publisher of the site and the app, never of the records people publish.
+ */
+const FOUNDATION = {
+  "@type": "Organization",
+  "@id": "https://hypercerts.org/#organization",
+  name: "Hypercerts Foundation",
+  url: "https://hypercerts.org",
+};
+
+/** Certified, the website every public page is part of. */
+const WEBSITE = {
+  "@type": "WebSite",
+  "@id": `${SITE_URL}/#website`,
+  name: SITE_NAME,
+  url: SITE_URL,
+  publisher: FOUNDATION,
+};
+
+/** Landing page structured data: WebSite (published by the Foundation), SoftwareApplication, and FAQPage. */
 export function welcomeJsonLd(
   faqItems: readonly { question: string; answer: string }[],
 ): Record<string, unknown> {
@@ -133,23 +194,7 @@ export function welcomeJsonLd(
     "@context": "https://schema.org",
     "@graph": [
       {
-        "@type": "Organization",
-        "@id": `${SITE_URL}/#organization`,
-        name: "Hypercerts Foundation",
-        url: "https://hypercerts.org",
-        logo: absoluteUrl("/apple-icon.png"),
-        sameAs: [
-          "https://github.com/hypercerts-org",
-          "https://bsky.app/profile/hypercerts.org",
-          "https://x.com/hypercerts",
-        ],
-      },
-      {
-        "@type": "WebSite",
-        "@id": `${SITE_URL}/#website`,
-        name: SITE_NAME,
-        url: SITE_URL,
-        publisher: { "@id": `${SITE_URL}/#organization` },
+        ...WEBSITE,
         potentialAction: {
           "@type": "SearchAction",
           target: {
@@ -168,7 +213,7 @@ export function welcomeJsonLd(
         description:
           "Personal and organization accounts for projects, funding history, badges, and endorsements, synced across connected apps.",
         offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-        publisher: { "@id": `${SITE_URL}/#organization` },
+        publisher: { "@id": FOUNDATION["@id"] },
       },
       {
         "@type": "FAQPage",
@@ -197,6 +242,7 @@ export function profileJsonLd(actor: ActorDetail): Record<string, unknown> {
 
   const entity: Record<string, unknown> = {
     "@type": actor.isOrganization ? "Organization" : "Person",
+    "@id": accountId(actor.did),
     name,
     identifier: actor.did,
     url,
@@ -213,22 +259,29 @@ export function profileJsonLd(actor: ActorDetail): Record<string, unknown> {
     "@context": "https://schema.org",
     "@type": "ProfilePage",
     url,
+    isPartOf: WEBSITE,
     mainEntity: entity,
   };
 }
 
-function creatorEntity(author: {
-  did: string;
-  handle: string | null;
-  displayName: string;
-  isOrganization: boolean;
-}) {
-  const slug = author.handle ?? author.did;
+/**
+ * An account's `@id`, the same on every page that names it: its profile's
+ * address at its DID and `#account`. A handle can change; the DID doesn't.
+ * Its `url` is the profile's canonical address, at the handle.
+ */
+const accountId = (did: string) => `${absoluteUrl(`/${actorSegment(did)}`)}#account`;
+
+/** The account that published a record, as the record's author. */
+function accountEntity(
+  account: Pick<ActorCard, "did" | "handle" | "displayName" | "isOrganization">,
+) {
+  const url = absoluteUrl(`/${actorSegment(account.handle ?? account.did)}`);
   return {
-    "@type": author.isOrganization ? "Organization" : "Person",
-    name: nameOf(author),
-    identifier: author.did,
-    url: absoluteUrl(`/${actorSegment(slug)}`),
+    "@type": account.isOrganization ? "Organization" : "Person",
+    "@id": accountId(account.did),
+    name: nameOf(account),
+    identifier: account.did,
+    url,
   };
 }
 
@@ -245,74 +298,98 @@ function recordBreadcrumbs(
   ]);
 }
 
-/** Public project structured data (`CreativeWork` + `BreadcrumbList`). */
-export function projectJsonLd(
-  project: ProjectDetail,
+function recordGraph(
+  node: Record<string, unknown>,
+  owner: Parameters<typeof accountEntity>[0],
+  title: string,
   canonicalPath: string,
 ): Record<string, unknown> {
-  const url = absoluteUrl(canonicalPath);
-  const image = project.bannerUrl ?? project.imageUrl ?? undefined;
   return {
     "@context": "https://schema.org",
     "@graph": [
-      {
-        "@type": "CreativeWork",
-        name: project.title,
-        url,
-        identifier: project.uri,
-        creator: creatorEntity(project.author),
-        ...(project.summary ? { description: project.summary } : {}),
-        ...(image ? { image } : {}),
-        ...(project.createdAtIso ? { datePublished: project.createdAtIso } : {}),
-      },
-      recordBreadcrumbs(project.author, project.title, canonicalPath),
+      { ...node, url: absoluteUrl(canonicalPath), author: accountEntity(owner), isPartOf: WEBSITE },
+      recordBreadcrumbs(owner, title, canonicalPath),
     ],
   };
+}
+
+/** Public project structured data (`CreativeWork` + `BreadcrumbList`). */
+export function projectJsonLd(project: ProjectDetail, canonicalPath: string) {
+  const image = project.bannerUrl ?? project.imageUrl ?? undefined;
+  return recordGraph(
+    {
+      "@type": "CreativeWork",
+      name: project.title,
+      identifier: project.uri,
+      ...(project.summary ? { description: project.summary } : {}),
+      ...(image ? { image } : {}),
+      ...(project.createdAtIso ? { datePublished: project.createdAtIso } : {}),
+    },
+    project.author,
+    project.title,
+    canonicalPath,
+  );
 }
 
 /** Public activity structured data (`Article` + `BreadcrumbList`). */
-export function activityJsonLd(
-  activity: ActivityCard,
-  canonicalPath: string,
-): Record<string, unknown> {
-  const url = absoluteUrl(canonicalPath);
-  return {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "Article",
-        headline: activity.title,
-        url,
-        identifier: activity.uri,
-        author: creatorEntity(activity.author),
-        publisher: { "@type": "Organization", name: SITE_NAME, url: SITE_URL },
-        ...(activity.summary ? { description: activity.summary } : {}),
-        ...(activity.imageUrl ? { image: activity.imageUrl } : {}),
-        ...(activity.createdAtIso ? { datePublished: activity.createdAtIso } : {}),
-        ...(activity.scope ? { keywords: activity.scope } : {}),
-      },
-      recordBreadcrumbs(activity.author, activity.title, canonicalPath),
-    ],
-  };
+export function activityJsonLd(activity: ActivityCard, canonicalPath: string) {
+  return recordGraph(
+    {
+      "@type": "Article",
+      headline: activity.title,
+      identifier: activity.uri,
+      ...(activity.summary ? { description: activity.summary } : {}),
+      ...(activity.imageUrl ? { image: activity.imageUrl } : {}),
+      ...(activity.createdAtIso ? { datePublished: activity.createdAtIso } : {}),
+      ...(activity.scope ? { keywords: activity.scope } : {}),
+    },
+    activity.author,
+    activity.title,
+    canonicalPath,
+  );
 }
 
-/** Public badge definition structured data (`EducationalOccupationalCredential` + `BreadcrumbList`). */
-export function badgeJsonLd(badge: BadgeDetail, canonicalPath: string): Record<string, unknown> {
-  const url = absoluteUrl(canonicalPath);
-  return {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "EducationalOccupationalCredential",
-        name: badge.title,
-        url,
-        identifier: badge.uri,
-        recognizedBy: creatorEntity(badge.issuer),
-        ...(badge.description ? { description: badge.description } : {}),
-        ...(badge.type ? { credentialCategory: badge.type } : {}),
-        ...(badge.iconUrl ? { image: badge.iconUrl } : {}),
-      },
-      recordBreadcrumbs(badge.issuer, badge.title, canonicalPath),
-    ],
-  };
+/**
+ * Public badge definition structured data (`CreativeWork` + `BreadcrumbList`).
+ * A badge is a design its issuer awards; a credential is what someone holds.
+ */
+export function badgeJsonLd(badge: BadgeDetail, canonicalPath: string) {
+  return recordGraph(
+    {
+      "@type": "CreativeWork",
+      name: badge.title,
+      identifier: badge.uri,
+      ...(badge.description ? { description: badge.description } : {}),
+      ...(badge.type ? { genre: badge.type } : {}),
+      ...(badge.iconUrl ? { image: badge.iconUrl } : {}),
+    },
+    badge.issuer,
+    badge.title,
+    canonicalPath,
+  );
+}
+
+/** Public funding receipt structured data (`CreativeWork` + `BreadcrumbList`). */
+export function receiptJsonLd(
+  r: {
+    uri: string;
+    title: string;
+    description: string;
+    recorder: Parameters<typeof accountEntity>[0];
+    dateIso: string | null;
+  },
+  canonicalPath: string,
+) {
+  return recordGraph(
+    {
+      "@type": "CreativeWork",
+      name: r.title,
+      description: r.description,
+      identifier: r.uri,
+      ...(r.dateIso ? { datePublished: r.dateIso } : {}),
+    },
+    r.recorder,
+    r.title,
+    canonicalPath,
+  );
 }

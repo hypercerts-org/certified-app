@@ -1,8 +1,8 @@
 import "server-only";
 
 import { OAuthResolverError } from "@atproto/oauth-client-node";
-import { ipAddress } from "@vercel/functions";
 import { headers } from "next/headers";
+import { clientIp } from "@/lib/client-ip";
 import { logError } from "@/lib/log";
 import { OAUTH_SCOPE } from "./config";
 import { getOAuthClient } from "./oauth-client";
@@ -17,28 +17,38 @@ import { countInWindow } from "./valkey";
 /** Why a sign-in couldn't start or complete, as the sign-in page explains it. */
 export type SignInError = "denied" | "failed" | "unavailable" | "busy" | "handle";
 
-/** The sign-in page, explaining `reason`, then returning to `returnTo`. */
+/** The sign-in error page, explaining `reason`; trying again returns to `returnTo`. */
 export function signInErrorHref(reason: SignInError, returnTo: string): string {
-  return `/sign-in?error=${reason}&returnTo=${encodeURIComponent(returnTo)}`;
+  return `/sign-in/error?reason=${reason}&returnTo=${encodeURIComponent(returnTo)}`;
 }
 
 // Starting a sign-in costs DNS, DID and metadata lookups and a Valkey write,
 // on behalf of an anonymous visitor: at most 10 per IP address per minute.
 // A plain fixed window; @upstash/ratelimit would need Upstash-hosted Redis.
-function clientIp(h: Headers): string {
-  const raw = ipAddress(h) ?? h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return raw || "unknown";
-}
-
 async function allowSignIn(): Promise<boolean> {
   const ip = clientIp(await headers());
   return (await countInWindow(`sign-in:${ip}`, 60)) <= 10;
 }
 
 /**
+ * Checks the per-IP sign-in rate limit without starting an authorization flow.
+ * Callers that read a request body can run this first so rate-limited traffic
+ * is rejected before touching the body.
+ */
+export async function checkSignInRateLimit(): Promise<"ok" | "busy" | "unavailable"> {
+  try {
+    return (await allowSignIn()) ? "ok" : "busy";
+  } catch (err) {
+    logError("[auth] sign-in rate limit check failed", err);
+    return "unavailable";
+  }
+}
+
+/**
  * Where to send the browser: the authorization page of `target` (Certified's
  * PDS, or the server behind a handle), or the sign-in page saying why the
- * sign-in couldn't start. Only in a Route Handler.
+ * sign-in couldn't start. Only in a Route Handler; callers must run
+ * `checkSignInRateLimit()` first.
  */
 export async function signInUrl(
   target: { server: string } | { handle: string },
@@ -47,7 +57,6 @@ export async function signInUrl(
   prompt?: "login",
 ): Promise<string> {
   try {
-    if (!(await allowSignIn())) return signInErrorHref("busy", returnTo);
     const client = await getOAuthClient();
     const state = await beginSignIn(returnTo);
     const input = "server" in target ? target.server : target.handle;

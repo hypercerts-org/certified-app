@@ -1,18 +1,12 @@
 "use client";
 
 import { Eyebrow } from "@hypercerts-org/ui-react";
-import {
-  Compass,
-  LayoutGrid,
-  type LucideIcon,
-  Map as MapIcon,
-  Network,
-  Newspaper,
-} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense, useId } from "react";
+import type { CertifiedIcon } from "@/components/icons";
 import { LinkPending } from "@/components/link-pending";
+import { APPS_PAGE, FEED_PAGE, NETWORK_PAGES } from "@/components/site-sections";
 import {
   isWorkspaceNavItemActive,
   workspaceNavItems,
@@ -27,13 +21,10 @@ import { safeDecodePathname } from "@/lib/validate";
 
 type Item = {
   label: string;
-  icon: LucideIcon;
+  icon: CertifiedIcon;
   href: string;
   isActive?: (pathname: string) => boolean;
 };
-
-const under = (base: string) => (pathname: string) =>
-  pathname === base || pathname.startsWith(`${base}/`);
 
 function workspaceItems(did: string, isGroup: boolean): Item[] {
   return workspaceNavItems({ did, isGroup, includeSettings: false }).map((item) => ({
@@ -56,20 +47,8 @@ function settingsItems(did: string, isGroup: boolean): Item[] {
   ];
 }
 
-// The Feed follows your account, so it is signed-in only.
-const FEED: readonly Item[] = [
-  { label: "Feed", icon: Newspaper, href: "/feed", isActive: under("/feed") },
-];
-
-const NETWORK: readonly Item[] = [
-  { label: "Explore", icon: Compass, href: "/explore", isActive: under("/explore") },
-  { label: "Graph", icon: Network, href: "/graph", isActive: under("/graph") },
-  { label: "Map", icon: MapIcon, href: "/map", isActive: under("/map") },
-];
-
-const ECOSYSTEM: readonly Item[] = [
-  { label: "Apps", icon: LayoutGrid, href: "/apps", isActive: under("/apps") },
-];
+const FEED: readonly Item[] = [FEED_PAGE];
+const ECOSYSTEM: readonly Item[] = [APPS_PAGE];
 
 function Row({ item, pathname }: { item: Item; pathname: string | null }) {
   const { label, icon: Icon, href } = item;
@@ -116,7 +95,7 @@ export function SidebarRows(
       ? workspaceItems(props.did, props.isGroup)
       : props.group === "settings"
         ? settingsItems(props.did, props.isGroup)
-        : { network: NETWORK, feed: FEED, ecosystem: ECOSYSTEM }[props.group];
+        : { network: NETWORK_PAGES, feed: FEED, ecosystem: ECOSYSTEM }[props.group];
   return (
     <Suspense fallback={<RowsView items={items} pathname={null} />}>
       <RowsHere items={items} />

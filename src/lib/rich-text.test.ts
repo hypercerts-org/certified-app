@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { leadOf, richTextOf, spansOf } from "./rich-text";
+import * as safeUrlModule from "./safe-url";
 
 const facet = (byteStart: number, byteEnd: number, ...features: object[]) => ({
   index: { byteStart, byteEnd },
@@ -35,6 +36,50 @@ describe("spansOf", () => {
 
   it("ignores facets outside the text", () => {
     expect(spansOf("hi", [facet(5, 9, bold)])).toEqual([{ text: "hi" }]);
+  });
+
+  it("lets later overlapping links win and reverts cleanly when they end", () => {
+    expect(
+      spansOf("abcdef", [
+        facet(0, 6, link("https://outer.example")),
+        facet(2, 4, bold, link("https://inner.example")),
+      ]),
+    ).toEqual([
+      { text: "ab", href: "https://outer.example" },
+      { text: "cd", bold: true, href: "https://inner.example" },
+      { text: "ef", href: "https://outer.example" },
+    ]);
+  });
+
+  it("evaluates safeUrl once per facet (O(M), not O(M^2)) and caps excess facets", () => {
+    const spy = vi.spyOn(safeUrlModule, "safeUrl");
+    const text = "a".repeat(2_050);
+    const facets = Array.from({ length: 1_500 }, (_, i) =>
+      facet(i, 2_050 - i, link(`https://example.org/${i}`)),
+    );
+    const spans = spansOf(text, facets);
+
+    // 1,000 kept facets -> 1,000 safeUrl calls (quadratic would be ~1,000,000).
+    expect(spy).toHaveBeenCalledTimes(1_000);
+    spy.mockRestore();
+    // Facet #999 (the last within the 1,000 cap) covers the centre; #1000+ are ignored.
+    expect(spans.some((s) => s.href === "https://example.org/999")).toBe(true);
+    expect(spans.some((s) => s.href === "https://example.org/1000")).toBe(false);
+  });
+
+  it("caps excessive blocks and list items in untrusted Leaflet documents", () => {
+    const blocks = Array.from({ length: 600 }, (_, i) => ({
+      block: { $type: "pub.leaflet.blocks.text", plaintext: `Block ${i}` },
+    }));
+    expect(richTextOf({ blocks })?.length).toBe(500);
+
+    const children = Array.from({ length: 600 }, (_, i) => ({
+      content: { $type: "pub.leaflet.blocks.text", plaintext: `Item ${i}` },
+    }));
+    const parsed = richTextOf({
+      blocks: [{ block: { $type: "pub.leaflet.blocks.unorderedList", children } }],
+    });
+    expect(parsed?.[0]?.kind === "list" && parsed[0].items.length).toBe(500);
   });
 });
 

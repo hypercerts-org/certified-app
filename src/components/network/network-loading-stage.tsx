@@ -1,62 +1,25 @@
-"use client";
+// The graph's loading plate, in the place and shape of the explorer it stands
+// in for: its controls, the canvas with a guilloché watermark and a moving
+// bar, and the side panel's rows. It says only what is true (the network is
+// loading, and a first load takes a while); the page's own header names it.
 
-// Calm, on-brand loading plate shown inside <Suspense> fallbacks for network-wide
-// views (/graph, /map, /funding). Uses a subtle guilloché watermark, a slim
-// indeterminate mineral-teal progress bar, and honest stage copy so first-load
-// waits never feel stuck.
-
-import { Card, Eyebrow, Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { Card, Skeleton, Text } from "@hypercerts-org/ui-react";
+import type { ReactNode } from "react";
 
 export function NetworkLoadingStage({
-  eyebrow,
-  title,
-  stages,
-  statSlots = 5,
   controls,
   splitClassName,
 }: {
-  eyebrow: string;
-  title: string;
-  stages: readonly string[];
-  statSlots?: number;
   controls?: ReactNode;
   splitClassName?: string;
 }) {
-  const [stageIdx, setStageIdx] = useState(0);
-  const [longWait, setLongWait] = useState(false);
-
-  useEffect(() => {
-    const stepTimer = window.setInterval(() => {
-      setStageIdx((prev) => (prev + 1 < stages.length ? prev + 1 : prev));
-    }, 2400);
-    const longTimer = window.setTimeout(() => setLongWait(true), 9000);
-    return () => {
-      window.clearInterval(stepTimer);
-      window.clearTimeout(longTimer);
-    };
-  }, [stages.length]);
-
-  const currentStage = stages[stageIdx] ?? stages[0] ?? "Loading network data…";
-
   return (
     <div className="network-explorer" aria-busy="true">
-      {statSlots > 0 && (
-        <div className="network-stats-strip" aria-hidden>
-          {Array.from({ length: statSlots }, (_, i) => `slot-${i}`).map((key) => (
-            <div key={key} className="network-stat">
-              <Skeleton variant="line" className="skeleton-meta" />
-              <Skeleton variant="line" className="skeleton-heading" />
-            </div>
-          ))}
-        </div>
-      )}
-
       {controls}
 
       <div className={splitClassName ? `network-split ${splitClassName}` : "network-split"}>
         <Card variant="panel" className="network-canvas-card">
-          <div className="network-loading-stage" role="status" aria-live="polite">
+          <div className="network-loading-stage" role="status">
             <div className="network-loading-art" aria-hidden="true">
               {/* biome-ignore lint/performance/noImgElement: static decorative guilloché SVG */}
               <img
@@ -68,22 +31,15 @@ export function NetworkLoadingStage({
             </div>
 
             <div className="network-loading-inner">
-              <Eyebrow as="p">{eyebrow}</Eyebrow>
-              <Heading level={2} size="heading" className="network-loading-title">
-                {title}
-              </Heading>
-
               <div className="network-loading-bar-track" aria-hidden="true">
                 <div className="network-loading-bar-sweep" />
               </div>
-
               <Text size="body-sm" tone="ink" className="network-loading-step">
-                {currentStage}
+                Loading the network…
               </Text>
               <Text size="body-sm" tone="muted" className="network-loading-note">
-                {longWait
-                  ? "Still assembling the live snapshot — this is normal on a cold cache and subsequent visits load immediately."
-                  : "First load gathers live public records across the network (usually a few seconds) and is cached afterward."}
+                The first load reads public records from across the network and can take a few
+                seconds. Later visits are quicker.
               </Text>
             </div>
           </div>

@@ -27,7 +27,7 @@ const RELEASE = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call
 
 /** Another instance held the lock for the whole lease. Transient, not a
  *  revoked session. */
-export class LockTimeoutError extends Error {
+class LockTimeoutError extends Error {
   constructor(name: string) {
     super(`Timed out waiting for the OAuth request lock (${name})`);
     this.name = "LockTimeoutError";
@@ -43,6 +43,7 @@ async function acquire(key: string, token: string, name: string) {
   }
 }
 
+// upstream: atproto-oauth-adapter
 export const requestLock: RuntimeLock = (name, fn) =>
   requestLocalLock(name, async () => {
     const key = storeKey(`oauth:lock:${name}`);

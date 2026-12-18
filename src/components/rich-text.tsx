@@ -3,10 +3,11 @@
 // title is h1, sections h2), so a text's top level is h3. An embed is a link
 // to what it shows, named by its domain.
 
-import { ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
+import { ExternalLink } from "@/components/icons";
 import { isAllowedEmbedHost } from "@/lib/leaflet/embed-url";
 import type { Block, ListItem, RichText as RichTextModel, Span } from "@/lib/rich-text";
+import { domainOf } from "@/lib/safe-url";
 
 function Spans({ spans }: { spans: Span[] }) {
   return spans.map((span, i) => {
@@ -16,7 +17,7 @@ function Spans({ spans }: { spans: Span[] }) {
     if (span.underline) node = <u>{node}</u>;
     if (span.href) {
       node = (
-        <a href={span.href} target="_blank" rel="noopener noreferrer">
+        <a href={span.href} target="_blank" rel="ugc nofollow noopener noreferrer">
           {node}
         </a>
       );
@@ -52,8 +53,6 @@ function Items({
     </Tag>
   );
 }
-
-const domainOf = (href: string) => new URL(href).hostname.replace(/^www\./, "");
 
 function BlockView({ block }: { block: Block }) {
   switch (block.kind) {
@@ -120,7 +119,7 @@ function BlockView({ block }: { block: Block }) {
       }
       return (
         <p className="rich-text-embed">
-          <a href={block.href} target="_blank" rel="noopener noreferrer">
+          <a href={block.href} target="_blank" rel="ugc nofollow noopener noreferrer">
             <ExternalLink size={16} aria-hidden />
             Embedded content on {domainOf(block.href)}
           </a>

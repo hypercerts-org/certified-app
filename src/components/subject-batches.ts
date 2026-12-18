@@ -1,0 +1,48 @@
+import { type UseQueryOptions, type UseQueryResult, useQueries } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { chunkNewSubjects } from "@/lib/query-keys";
+
+// upstream: feed-counts
+/**
+ * Reads every `subjects` AT-URI a timeline or feed renders in batches through
+ * `queryFor`, and returns each subject's batch result. Each new page of
+ * subjects appends immutable batches so prior pages stay cached.
+ */
+export function useSubjectBatches<T, K extends readonly unknown[]>(
+  subjects: string[],
+  queryFor: (batch: string[]) => UseQueryOptions<T, Error, T, K>,
+): (subject: string) => UseQueryResult<T> | undefined {
+  const [batches, setBatches] = useState<string[][]>(() => chunkNewSubjects(subjects, new Set()));
+
+  const seen = useMemo(() => new Set(batches.flat()), [batches]);
+  const extra = useMemo(() => chunkNewSubjects(subjects, seen), [subjects, seen]);
+  const activeBatches = useMemo(
+    () => (extra.length > 0 ? [...batches, ...extra] : batches),
+    [batches, extra],
+  );
+  useEffect(() => {
+    if (extra.length === 0) return;
+    setBatches((prev) => {
+      const added = chunkNewSubjects(subjects, new Set(prev.flat()));
+      return added.length > 0 ? [...prev, ...added] : prev;
+    });
+  }, [subjects, extra.length]);
+
+  const results = useQueries({ queries: activeBatches.map((batch) => queryFor(batch)) });
+
+  const subjectBatch = useMemo(() => {
+    const map = new Map<string, number>();
+    activeBatches.forEach((batch, i) => {
+      for (const s of batch) map.set(s, i);
+    });
+    return map;
+  }, [activeBatches]);
+
+  return useCallback(
+    (subject: string) => {
+      const idx = subjectBatch.get(subject);
+      return idx === undefined ? undefined : results[idx];
+    },
+    [subjectBatch, results],
+  );
+}

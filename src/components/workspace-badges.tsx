@@ -5,16 +5,16 @@
 // visually consistent across Received and Awarded.
 
 import { Button, Card } from "@hypercerts-org/ui-react";
-import { Award, Plus } from "lucide-react";
 import { BadgeAwardReactions } from "@/components/badge-award-reactions";
 import { AwardBadgeDialog, BadgeResponseButtons } from "@/components/badge-dialogs";
 import { BadgeIcon, BadgeList } from "@/components/badges";
 import { Empty } from "@/components/empty";
+import { Badge, Plus } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { SECTION_ACTION } from "@/lib/button-roles";
 import { formatCount } from "@/lib/format";
-import type { AwardedBadge, IssuedBadge } from "@/lib/hypercerts/queries";
-import type { BadgeCard } from "@/lib/hypercerts/views";
+import type { AwardedBadge } from "@/lib/hypercerts/queries";
+import type { BadgeCard, BadgeDetail } from "@/lib/hypercerts/views";
 import { badgeHref, workspaceHref } from "@/lib/routes";
 
 const RESPONSE_KIND = {
@@ -34,7 +34,7 @@ export function ReceivedBadges({ repo, badges }: { repo: string; badges: BadgeCa
   if (badges.length === 0) {
     return (
       <Empty
-        icon={Award}
+        icon={Badge}
         title="No badges received yet"
         description="When an account awards you a badge, it shows here for you to accept or reject. Badges you accept show on your profile."
       />
@@ -70,7 +70,7 @@ type AwardedBadgeGroup = {
   awards: AwardedBadge[];
 };
 
-function groupAwardedBadges(created: IssuedBadge[], awards: AwardedBadge[]): AwardedBadgeGroup[] {
+function groupAwardedBadges(created: BadgeDetail[], awards: AwardedBadge[]): AwardedBadgeGroup[] {
   const byUri = new Map<string, AwardedBadgeGroup>();
   for (const award of awards) {
     const definitionUri = definitionUriOf(award);
@@ -121,14 +121,14 @@ export function AwardedBadges({
   badges,
 }: {
   repo: string;
-  created: IssuedBadge[];
+  created: BadgeDetail[];
   badges: AwardedBadge[];
 }) {
   const groups = groupAwardedBadges(created, badges);
   if (groups.length === 0) {
     return (
       <Empty
-        icon={Award}
+        icon={Badge}
         title="No badges awarded yet"
         description="Create a badge and award it to an account or project. It shows here with recipients' responses."
       />
@@ -151,7 +151,7 @@ export function AwardedBadges({
                 <p className="badge-meta">
                   {group.awards.length === 0
                     ? "Not awarded yet"
-                    : `${formatCount(group.awards.length)} ${group.awards.length === 1 ? "award" : "awards"}`}
+                    : formatCount(group.awards.length, "award", "awards")}
                 </p>
                 {group.description && (
                   <p className="badge-note" dir="auto">
@@ -175,12 +175,16 @@ export function AwardedBadges({
   );
 }
 
-/** "Create badge": links to the dedicated badge-creation page for `repo`. */
-export function NewBadge({ repo }: { repo: string }) {
+/** "Create badge" (or compact "+ New" in phone top bar): links to badge creation for `repo`. */
+export function NewBadge({ repo, compact = false }: { repo: string; compact?: boolean }) {
   return (
-    <Button {...SECTION_ACTION} href={`${workspaceHref(repo)}/badges/new`}>
+    <Button
+      {...SECTION_ACTION}
+      href={`${workspaceHref(repo)}/badges/new`}
+      aria-label={compact ? "Create badge" : undefined}
+    >
       <Plus size={16} aria-hidden />
-      Create badge
+      {compact ? "New" : "Create badge"}
     </Button>
   );
 }

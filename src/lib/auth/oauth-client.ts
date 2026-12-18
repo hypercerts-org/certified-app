@@ -6,7 +6,7 @@ import {
   NodeOAuthClient,
   type OAuthClientMetadataInput,
 } from "@atproto/oauth-client-node";
-import { safeFetchWrap } from "@atproto-labs/fetch-node";
+import { safeFetch } from "@/lib/safe-fetch";
 import { CALLBACK_PATH, OAUTH_SCOPE, oauthMode } from "./config";
 import { requestLock } from "./lock";
 import { sessionStore, stateStore } from "./stores";
@@ -23,7 +23,7 @@ import { sessionStore, stateStore } from "./stores";
 // ports only. Revisit them when the app uploads or reads blobs.
 // allowImplicitRedirect is needed because the client passes Request objects;
 // redirects are still checked hop by hop.
-const fetch = safeFetchWrap({ allowImplicitRedirect: true });
+const fetch = safeFetch;
 
 function webClientMetadata(publicUrl: string, confidential: boolean): OAuthClientMetadataInput {
   return {

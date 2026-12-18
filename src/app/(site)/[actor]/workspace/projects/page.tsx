@@ -1,15 +1,14 @@
 import { Banner, Button } from "@hypercerts-org/ui-react";
-import { Plus } from "lucide-react";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
-import { PendingSync } from "@/components/pending-sync";
+import { Plus } from "@/components/icons";
+import { PhoneHeaderAction } from "@/components/phone-header-action";
 import { WorkLanes, WorkLanesSkeleton } from "@/components/work-lists";
 import { isOwnWorkspace, workspaceDid } from "@/components/workspace-access";
 import { WorkspaceTitle } from "@/components/workspace-nav";
 import { SessionUnavailableError } from "@/lib/auth/dal";
 import { SECTION_ACTION } from "@/lib/button-roles";
-import { mergePendingProjects } from "@/lib/hypercerts/pending-writes";
 import { getWorkspaceProjects } from "@/lib/hypercerts/queries";
 import { logError } from "@/lib/log";
 import { getMemberships } from "@/lib/memberships";
@@ -20,11 +19,20 @@ export const metadata: Metadata = { title: "Projects", robots: { index: false } 
 async function NewProjectAction({ params }: { params: Promise<{ actor: string }> }) {
   const did = await workspaceDid(params);
   if (!did) return null;
+  const href = `${workspaceHref(did)}/projects/new-project`;
   return (
-    <Button href={`${workspaceHref(did)}/projects/new-project`} {...SECTION_ACTION}>
-      <Plus size={16} aria-hidden />
-      New project
-    </Button>
+    <>
+      <Button href={href} {...SECTION_ACTION} className="desktop-only">
+        <Plus size={16} aria-hidden />
+        New project
+      </Button>
+      <PhoneHeaderAction>
+        <Button href={href} {...SECTION_ACTION} aria-label="New project">
+          <Plus size={16} aria-hidden />
+          New
+        </Button>
+      </PhoneHeaderAction>
+    </>
   );
 }
 
@@ -52,17 +60,9 @@ async function Content({ params }: { params: Promise<{ actor: string }> }) {
         "Group projects couldn't be loaded right now. Showing your personal projects only.";
     }
   }
-  const {
-    entries: indexedEntries,
-    hasGroups,
-    truncated,
-  } = await getWorkspaceProjects(did, groupDids);
-  const { entries, pendingRepos } = await mergePendingProjects(did, groupDids, indexedEntries);
+  const { entries, hasGroups, truncated } = await getWorkspaceProjects(did, groupDids);
   return (
     <>
-      {pendingRepos.map((repo) => (
-        <PendingSync key={repo} active repo={repo} bucket="projects" />
-      ))}
       {groupsWarning && <Banner tone="warning">{groupsWarning}</Banner>}
       <WorkLanes
         did={did}

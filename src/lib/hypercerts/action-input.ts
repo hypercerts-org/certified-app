@@ -4,6 +4,7 @@
 // which is narrower than the lexicon formats (`l.string({ format: "did" })`
 // allows any DID method and an AT-URI naming a handle or no record).
 import { l } from "@atproto/lex";
+import { isImageChoice } from "@/lib/image-choice";
 import { isAtUri, isDid, isRkey } from "@/lib/validate";
 
 export const isText = (value: unknown): value is string => typeof value === "string";
@@ -17,6 +18,17 @@ export const atUri = l.custom(
   "AT-URI",
 );
 export const rkey = l.custom((value): value is string => isText(value) && isRkey(value), "rkey");
+/** The CID an edit form read, sent back to guard the write: any non-empty string. */
+export const cid = l.custom((value): value is string => isText(value) && value !== "", "CID");
+/** An image field's value (`@/lib/image-choice`). */
+export const image = l.custom(isImageChoice, "image");
+/** A location field's value: none, or an object `locationProblem` checks in full. */
+export const location = l.custom(
+  (value): value is object | null => value === null || typeof value === "object",
+  "location",
+);
+/** The records an undo deletes as well as the indexed one: those the browser knows of, up to five. */
+export const knownUris = l.array(text, { maxLength: 5 });
 
 /** `input` as `schema` describes it, or null when it doesn't fit. */
 export function parseInput<T>(schema: l.Schema<T>, input: unknown): T | null {

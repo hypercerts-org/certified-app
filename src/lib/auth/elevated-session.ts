@@ -18,7 +18,7 @@ import type { OAuthSession } from "@atproto/oauth-client-node";
 import { getPdsUrl, safeFetch } from "@/lib/identity";
 import { logError } from "@/lib/log";
 import { jsonStore } from "./stores";
-import { countInWindow } from "./valkey";
+import { countInWindow, store, storeKey } from "./valkey";
 
 // PDS calls go through safeFetch, whose own timeout (10 s, response body
 // included) bounds each one.
@@ -26,8 +26,8 @@ import { countInWindow } from "./valkey";
 const ELEVATED_TTL_SECONDS = 10 * 60;
 
 export type ElevatedScope =
-  | { kind: "personal"; callerDid: string }
-  | { kind: "group"; callerDid: string; groupDid: string };
+  | { kind: "personal"; callerDid: string; sessionId: string }
+  | { kind: "group"; callerDid: string; groupDid: string; sessionId: string };
 
 type StoredElevatedSession = {
   accessJwt: string;
@@ -45,12 +45,38 @@ export type EstablishResult =
 
 export type ElevatedPdsResult = { kind: "locked" } | { kind: "ok"; response: Response };
 
-const elevatedStore = jsonStore<StoredElevatedSession>("elevated:", ELEVATED_TTL_SECONDS);
+const ELEVATED_PREFIX = "elevated:";
+const elevatedStore = jsonStore<StoredElevatedSession>(ELEVATED_PREFIX, ELEVATED_TTL_SECONDS);
+const indexKey = (sessionId: string) => storeKey(`elevated-index:${sessionId}`);
+
+/**
+ * Atomically persists an elevated session and refreshes its browser-session
+ * index entry with the same TTL so sign-out can always revoke it even after
+ * a mid-session token refresh.
+ */
+async function saveElevatedSession(
+  sessionId: string,
+  key: string,
+  value: StoredElevatedSession,
+): Promise<void> {
+  const entry = storeKey(ELEVATED_PREFIX + key);
+  const idx = indexKey(sessionId);
+  await store((r) =>
+    r
+      .multi()
+      .set(entry, JSON.stringify(value), {
+        expiration: { type: "EX", value: ELEVATED_TTL_SECONDS },
+      })
+      .sAdd(idx, key)
+      .expire(idx, ELEVATED_TTL_SECONDS)
+      .exec(),
+  );
+}
 
 function scopeKey(scope: ElevatedScope): string {
   return scope.kind === "personal"
-    ? `personal:${scope.callerDid}`
-    : `group:${scope.callerDid}:${scope.groupDid}`;
+    ? `personal:${scope.sessionId}:${scope.callerDid}`
+    : `group:${scope.sessionId}:${scope.callerDid}:${scope.groupDid}`;
 }
 
 function targetDidOf(scope: ElevatedScope): string {
@@ -107,14 +133,17 @@ async function readSessionTokens(
 
 // Fail-closed fixed-window rate limit for password unlock attempts:
 // 10 per 10 minutes per caller DID, and 20 per 10 minutes per target DID.
+// The caller limit is checked before raising the shared target counter so one
+// rate-limited admin cannot exhaust a group's shared budget for other admins.
 async function checkUnlockRateLimit(
   callerDid: string,
   targetDid: string,
 ): Promise<"allowed" | "limited" | "unavailable"> {
   try {
     const callerCount = await countInWindow(`unlock:caller:${callerDid}`, 600);
+    if (callerCount > 10) return "limited";
     const targetCount = await countInWindow(`unlock:target:${targetDid}`, 600);
-    if (callerCount > 10 || targetCount > 20) return "limited";
+    if (targetCount > 20) return "limited";
     return "allowed";
   } catch (err) {
     logError("[elevated-session] rate limit check failed", err);
@@ -122,6 +151,7 @@ async function checkUnlockRateLimit(
   }
 }
 
+// upstream: atproto-account-settings
 /**
  * Opens a short-lived password session against `scope`'s target PDS and stores
  * the tokens in Valkey. Returns a discriminated outcome without leaking tokens.
@@ -165,11 +195,19 @@ export async function establishElevatedSession(
       logError("[elevated-session] unexpected createSession response", null, { targetDid });
       return { status: "unavailable" };
     }
-    await elevatedStore.set(scopeKey(scope), {
+    const key = scopeKey(scope);
+    const stored: StoredElevatedSession = {
       accessJwt: tokens.accessJwt,
       refreshJwt: tokens.refreshJwt,
       pdsUrl,
-    });
+    };
+    try {
+      await saveElevatedSession(scope.sessionId, key, stored);
+    } catch (err) {
+      logError("[elevated-session] store write failed", err);
+      await deleteRemoteSession(stored);
+      return { status: "unavailable" };
+    }
     return { status: "ok" };
   }
 
@@ -211,11 +249,38 @@ async function deleteRemoteSession(session: StoredElevatedSession): Promise<void
 export async function endElevatedSession(scope: ElevatedScope): Promise<void> {
   const key = scopeKey(scope);
   const existing = await elevatedStore.get(key).catch(() => undefined);
-  await elevatedStore.del(key).catch((err) => logError("[elevated-session] delete failed", err));
+  await Promise.all([
+    elevatedStore.del(key).catch((err) => logError("[elevated-session] delete failed", err)),
+    store((r) => r.sRem(indexKey(scope.sessionId), key)).catch((err) =>
+      logError("[elevated-session] index remove failed", err),
+    ),
+  ]);
   if (existing) await deleteRemoteSession(existing);
 }
 
+/**
+ * Revokes every elevated session (personal and group) opened by browser app
+ * session `sessionId`, independent of any membership cache.
+ */
+export async function endAllElevatedSessions(sessionId: string): Promise<void> {
+  const idx = indexKey(sessionId);
+  const keys = await store((r) => r.sMembers(idx));
+  await store((r) => r.del(idx)).catch((err) =>
+    logError("[elevated-session] index delete failed", err),
+  );
+  await Promise.all(
+    keys.map(async (key) => {
+      const existing = await elevatedStore.get(key).catch(() => undefined);
+      await elevatedStore
+        .del(key)
+        .catch((err) => logError("[elevated-session] delete failed", err));
+      if (existing) await deleteRemoteSession(existing);
+    }),
+  );
+}
+
 async function refreshStoredSession(
+  sessionId: string,
   key: string,
   session: StoredElevatedSession,
 ): Promise<StoredElevatedSession | null> {
@@ -232,7 +297,7 @@ async function refreshStoredSession(
       refreshJwt: tokens.refreshJwt,
       pdsUrl: session.pdsUrl,
     };
-    await elevatedStore.set(key, next);
+    await saveElevatedSession(sessionId, key, next);
     return next;
   } catch {
     return null;
@@ -264,15 +329,21 @@ export async function callElevatedPds(
 
   let response = await run(session.accessJwt, session.pdsUrl);
   if (response.status === 401) {
-    const refreshed = await refreshStoredSession(key, session);
+    const refreshed = await refreshStoredSession(scope.sessionId, key, session);
     if (!refreshed) {
-      await elevatedStore.del(key).catch(() => {});
+      await Promise.all([
+        elevatedStore.del(key).catch(() => {}),
+        store((r) => r.sRem(indexKey(scope.sessionId), key)).catch(() => {}),
+      ]);
       return { kind: "locked" };
     }
     session = refreshed;
     response = await run(session.accessJwt, session.pdsUrl);
     if (response.status === 401) {
-      await elevatedStore.del(key).catch(() => {});
+      await Promise.all([
+        elevatedStore.del(key).catch(() => {}),
+        store((r) => r.sRem(indexKey(scope.sessionId), key)).catch(() => {}),
+      ]);
       return { kind: "locked" };
     }
   }

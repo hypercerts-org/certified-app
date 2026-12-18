@@ -14,7 +14,11 @@ export const metadata = pageMetadata({
 export default function TermsPage() {
   return (
     <article className="page legal-page">
-      <PageHeader title="Terms of Service" description="Last updated: December 2, 2026" />
+      <PageHeader
+        title="Terms of Service"
+        description="Last updated: December 2, 2026"
+        compactOnPhone
+      />
 
       <nav aria-label="Contents" className="legal-toc">
         <ol>

@@ -4,39 +4,43 @@
 // `type: "project"`), to the user's own repository or (through CGS) an
 // organization's they belong to, with the Hypercerts SDK.
 
-import { jsonToLex, lexToJson } from "@atproto/lex";
+import { jsonToLex, l, lexToJson } from "@atproto/lex";
 import { org } from "@hypercerts-org/lexicon";
 import { uploadBlob } from "@hypercerts-org/sdk/blob";
 import {
   createProject,
-  deleteProject as sdkDeleteProject,
   type LeafletDocument,
+  deleteProject as sdkDeleteProject,
   updateProject as sdkUpdateProject,
 } from "@hypercerts-org/sdk/project";
-import { checkField as checkActivityField } from "@/lib/activity-rules";
-import { titleProblem } from "@/lib/form-rules";
-import { isText } from "@/lib/hypercerts/action-input";
+import { trackServerEvent } from "@/lib/analytics";
+import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
+import { fieldProblems, titleProblem } from "@/lib/form-rules";
+import {
+  cid,
+  did,
+  image,
+  isText,
+  location,
+  parseInput,
+  rkey as recordKey,
+  text,
+} from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
-import {
-  clearPendingProject,
-  clearPendingProjectEdit,
-  recordPendingProject,
-  recordPendingProjectDelete,
-  recordPendingProjectEdit,
-} from "@/lib/hypercerts/pending-writes";
 import { getIndexedProjectCid, projectIndexed } from "@/lib/hypercerts/queries";
 import {
   editFailureReason,
+  editTo,
   isNotFound,
   sdkContext,
   writeFailure,
   writeTo,
 } from "@/lib/hypercerts/sdk";
-import { formatDate, rkeyOf } from "@/lib/hypercerts/views";
+import { rkeyOf } from "@/lib/hypercerts/views";
 import { authorizeWrite } from "@/lib/hypercerts/write-access";
 import { recordMessages } from "@/lib/hypercerts/write-messages";
-import { type ImageChoice, imageProblem, isImageChoice, isKept } from "@/lib/image-choice";
+import { type ImageChoice, imageProblem, isKept } from "@/lib/image-choice";
 import { sniffImage } from "@/lib/image-mime";
 import { asLinearDocument, isEmptyLinearDocument } from "@/lib/leaflet/guards";
 import type { LeafletBlobRef } from "@/lib/leaflet/types";
@@ -47,19 +51,12 @@ import {
   checkProjectField,
   shortDescriptionProblem,
 } from "@/lib/project-rules";
-import { richTextOf } from "@/lib/rich-text";
 import { projectHref, workspaceHref } from "@/lib/routes";
-import { isAtUri, isDid, isRkey } from "@/lib/validate";
+import { isAtUri } from "@/lib/validate";
 
 const COLLECTION = org.hypercerts.collection.$type;
 const MAX_LEAFLET_DOC_BYTES = 250_000;
 const encoder = new TextEncoder();
-
-/** A new activity created inline alongside a new project. */
-export type NewProjectActivity = {
-  title: string;
-  shortDescription: string;
-};
 
 /**
  * Non-recursive wire shape for `ProjectDraft.description` so TanStack Form's
@@ -79,15 +76,13 @@ export type ProjectDraft = {
   /** A new picture, the current one kept (editing), or none. */
   banner: ImageChoice;
   activities: string[];
-  /** Brand-new activities to create atomically with a new project (ignored when editing). */
-  newActivities?: NewProjectActivity[];
   /** Where the work happens: one of the account's places, or a new one; or none. */
   location: LocationChoice | null;
 };
 
 /** `fields`: messages for the fields at fault, by the form's field names. */
 export type PublishProjectResult =
-  | { ok: true; href: string; indexed: boolean; notice?: string }
+  | { ok: true; href: string; indexed: boolean }
   | { ok: false; message: string; fields?: Record<string, string> };
 
 export type DeleteProjectResult =
@@ -106,48 +101,55 @@ const fail = (reason: keyof typeof MESSAGES, fields?: Record<string, string>) =>
   fields,
 });
 
-function isNewProjectActivity(value: unknown): value is NewProjectActivity {
-  const row = value as NewProjectActivity | null;
-  return !!row && typeof row === "object" && isText(row.title) && isText(row.shortDescription);
+const MAX_PROJECT_ACTIVITIES = 200;
+const MAX_PROJECT_SAVES_PER_MINUTE = 30;
+
+async function withinProjectSaveLimit(callerDid: string): Promise<boolean> {
+  try {
+    return (await countInWindow(`write:project:${callerDid}`, 60)) <= MAX_PROJECT_SAVES_PER_MINUTE;
+  } catch (err) {
+    if (err instanceof StoreUnavailableError) return true;
+    throw err;
+  }
 }
 
-function wellFormed(draft: unknown): draft is ProjectDraft {
-  const d = draft as ProjectDraft | null;
-  const validDescription =
-    d !== null && (isText(d.description) || asLinearDocument(d.description) !== null);
-  return (
-    !!d &&
-    [d.title, d.shortDescription].every(isText) &&
-    validDescription &&
-    Array.isArray(d.activities) &&
-    d.activities.length <= 1000 &&
-    d.activities.every(isText) &&
-    (d.newActivities === undefined ||
-      (Array.isArray(d.newActivities) &&
-        d.newActivities.length <= 100 &&
-        d.newActivities.every(isNewProjectActivity))) &&
-    (d.avatar === undefined || isImageChoice(d.avatar)) &&
-    isImageChoice(d.banner) &&
-    (d.location === null || typeof d.location === "object")
-  );
-}
+const DRAFT = l.object({
+  title: text,
+  shortDescription: text,
+  description: l.custom(
+    (value): value is ProjectDescriptionDraft => isText(value) || asLinearDocument(value) !== null,
+    "description",
+  ),
+  activities: l.array(text, { maxLength: MAX_PROJECT_ACTIVITIES }),
+  avatar: l.optional(image),
+  banner: image,
+  location,
+});
+const PUBLISH_INPUT = l.object({ repo: did, draft: DRAFT });
+const UPDATE_INPUT = l.object({
+  repo: did,
+  rkey: recordKey,
+  expectedCid: cid,
+  draft: DRAFT,
+  keptDescription: l.boolean(),
+});
+const UPLOAD_INPUT = l.object({
+  repo: did,
+  file: l.custom((value): value is Blob => value instanceof Blob, "file"),
+});
+const DELETE_INPUT = l.object({ repo: did, rkey: recordKey });
 
 /** What is wrong with the draft, by field, before anything is written. */
-function problems(
+function projectProblems(
   repo: string,
   draft: ProjectDraft,
   options?: { editing?: boolean; keptDescription?: boolean },
 ): Record<string, string> {
-  const fields: Record<string, string> = {};
-  const add = (name: string, message: string | undefined) => {
-    if (message && !fields[name]) fields[name] = message;
-  };
-  const newActs = options?.editing ? [] : (draft.newActivities ?? []);
-  const totalActivities = draft.activities.length + newActs.length;
+  const { fields, add } = fieldProblems();
   add("title", titleProblem(draft.title, checkProjectField.title));
   add(
     "shortDescription",
-    shortDescriptionProblem(draft.shortDescription, options?.editing ? 1 : totalActivities),
+    shortDescriptionProblem(draft.shortDescription, options?.editing ? 1 : draft.activities.length),
   );
   if (!options?.keptDescription) {
     if (typeof draft.description === "string") {
@@ -166,17 +168,6 @@ function problems(
   if (draft.activities.some((uri) => !isAtUri(uri) || !uri.startsWith(own))) {
     add("activities", "Choose from this account's activities.");
   }
-  for (let i = 0; i < newActs.length; i++) {
-    const row = newActs[i];
-    add(`newActivities[${i}].title`, titleProblem(row.title, checkActivityField.title));
-    const summary = row.shortDescription.trim();
-    add(
-      `newActivities[${i}].shortDescription`,
-      summary
-        ? checkActivityField.shortDescription({ value: summary })
-        : "Add a short description for this activity.",
-    );
-  }
   add("location", locationProblem(draft.location, repo));
   add("avatar", imageProblem(draft.avatar ?? null, avatarLimits));
   add("banner", imageProblem(draft.banner, bannerLimits));
@@ -192,14 +183,15 @@ export async function publishProject(
   repo: string,
   draft: ProjectDraft,
 ): Promise<PublishProjectResult> {
-  if (!isText(repo) || !isDid(repo) || !wellFormed(draft)) return fail("invalid");
-  const fields = problems(repo, draft);
+  if (!parseInput(PUBLISH_INPUT, { repo, draft })) return fail("invalid");
+  const fields = projectProblems(repo, draft);
   if (Object.keys(fields).length > 0) return fail("invalid", fields);
 
   try {
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) return fail(access.reason);
     const { session } = access;
+    if (!(await withinProjectSaveLimit(session.did))) return fail("unavailable");
 
     // The browser names the file's type; its bytes decide what is stored.
     const avatar = draft.avatar instanceof Blob ? await sniffImage(draft.avatar) : undefined;
@@ -213,18 +205,11 @@ export async function publishProject(
         ? text(draft.description)
         : isEmptyLinearDocument(draft.description)
           ? undefined
-          : (jsonToLex(
+          : // upstream: sdk-leaflet-json
+            (jsonToLex(
               asLinearDocument(draft.description) as unknown as Parameters<typeof jsonToLex>[0],
             ) as unknown as LeafletDocument);
-    const activityEntries = [
-      ...draft.activities.map((uri) => ({ activity: { uri } })),
-      ...(draft.newActivities ?? []).map((item) => ({
-        activity: {
-          title: item.title.trim(),
-          shortDescription: item.shortDescription.trim(),
-        },
-      })),
-    ];
+    const activities = [...new Set(draft.activities)];
     const created = await createProject(
       await sdkContext(session),
       {
@@ -233,12 +218,16 @@ export async function publishProject(
         description: descriptionInput,
         avatar,
         banner,
-        activities: activityEntries,
+        ...(activities.length > 0 && {
+          activities: activities.map((uri) => ({ activity: { uri } })),
+        }),
         location: draft.location ? locationRef(draft.location) : undefined,
       },
       writeTo(session, repo),
     );
 
+    // The account's projects and activities (a default activity may be new),
+    // its profile feed, and Explore's lists.
     const rkey = rkeyOf(created.uri);
     const indexed = await waitAndExpire(
       () => projectIndexed(created.uri),
@@ -250,37 +239,11 @@ export async function publishProject(
         tags.explore(),
         ...(draft.location?.kind === "new" ? [tags.locations(repo)] : []),
       ],
-      8_000,
     );
-    if (!indexed) {
-      const nowIso = new Date().toISOString();
-      await recordPendingProject(repo, {
-        uri: created.uri,
-        rkey,
-        authorDid: repo,
-        title: draft.title.trim(),
-        summary: text(draft.shortDescription) ?? null,
-        activityCount: Math.max(1, activityEntries.length),
-        activityUris: draft.activities,
-        imageUrl: null,
-        avatarUrl: null,
-        location: draft.location?.name ?? null,
-        point: draft.location?.point ?? null,
-        createdAt: formatDate(nowIso),
-        createdAtIso: nowIso,
-      });
-    }
-    return {
-      ok: true,
-      href: indexed ? projectHref({ authorDid: repo, rkey }) : `${workspaceHref(repo)}/projects`,
-      indexed,
-      ...(indexed
-        ? {}
-        : {
-            notice:
-              "Project published. It's listed below and its full page will finish syncing shortly.",
-          }),
-    };
+    await trackServerEvent("Create project", {
+      props: { scope: access.asOrg ? "organization" : "personal" },
+    });
+    return { ok: true, href: projectHref({ authorDid: repo, rkey }), indexed };
   } catch (err) {
     return fail(writeFailure(err, "publish project"));
   }
@@ -298,19 +261,10 @@ export async function updateProject(
   draft: ProjectDraft,
   keptDescription: boolean,
 ): Promise<PublishProjectResult> {
-  if (
-    !isText(repo) ||
-    !isDid(repo) ||
-    !isText(rkey) ||
-    !isRkey(rkey) ||
-    !isText(expectedCid) ||
-    !expectedCid ||
-    !wellFormed(draft) ||
-    typeof keptDescription !== "boolean"
-  ) {
+  if (!parseInput(UPDATE_INPUT, { repo, rkey, expectedCid, draft, keptDescription })) {
     return { ok: false, message: EDIT_MESSAGES.invalid };
   }
-  const fields = problems(repo, draft, { editing: true, keptDescription });
+  const fields = projectProblems(repo, draft, { editing: true, keptDescription });
   if (Object.keys(fields).length > 0) {
     return { ok: false, message: EDIT_MESSAGES.invalid, fields };
   }
@@ -322,6 +276,9 @@ export async function updateProject(
     const access = await authorizeWrite(repo, "editor");
     if (!access.ok) return { ok: false, message: EDIT_MESSAGES[access.reason] };
     const { session } = access;
+    if (!(await withinProjectSaveLimit(session.did))) {
+      return { ok: false, message: EDIT_MESSAGES.unavailable };
+    }
 
     let avatarPatch: Blob | null | undefined;
     if (draft.avatar === null) {
@@ -375,7 +332,7 @@ export async function updateProject(
         location: draft.location ? locationRef(draft.location) : null,
         activities: uniqueActivityUris.map((activityUri) => ({ activity: { uri: activityUri } })),
       },
-      writeTo(session, repo),
+      await editTo(session, repo),
     );
 
     const indexed = await waitAndExpire(
@@ -388,17 +345,9 @@ export async function updateProject(
         ...(draft.location?.kind === "new" ? [tags.locations(repo)] : []),
       ],
     );
-    if (indexed) {
-      await clearPendingProjectEdit(stored.uri);
-    } else {
-      await recordPendingProjectEdit(stored.uri, {
-        title: draft.title.trim() || "Untitled project",
-        summary: draft.shortDescription.trim() || null,
-        ...(descriptionPatch !== undefined
-          ? { description: descriptionPatch ? richTextOf(descriptionPatch, repo) : null }
-          : {}),
-      });
-    }
+    await trackServerEvent("Edit project", {
+      props: { scope: access.asOrg ? "organization" : "personal" },
+    });
     return { ok: true, href: projectHref({ authorDid: repo, rkey }), indexed };
   } catch (err) {
     if (isNotFound(err, uri)) {
@@ -432,7 +381,7 @@ export async function uploadProjectDocumentImage(
   repo: string,
   file: File,
 ): Promise<{ ok: true; blob: LeafletBlobRef } | { ok: false; message: string }> {
-  if (!isText(repo) || !isDid(repo) || !(file instanceof Blob)) {
+  if (!parseInput(UPLOAD_INPUT, { repo, file })) {
     return { ok: false, message: "Invalid image upload." };
   }
   const MAX_BYTES = 1_048_576;
@@ -460,7 +409,7 @@ export async function uploadProjectDocumentImage(
 
 /** Deletes a project (`org.hypercerts.collection` with `type: "project"`) from account `repo`. */
 export async function deleteProject(repo: string, rkey: string): Promise<DeleteProjectResult> {
-  if (!isText(repo) || !isDid(repo) || !isText(rkey) || !isRkey(rkey)) {
+  if (!parseInput(DELETE_INPUT, { repo, rkey })) {
     return { ok: false, message: DELETE_MESSAGES.invalid };
   }
 
@@ -483,11 +432,9 @@ export async function deleteProject(repo: string, rkey: string): Promise<DeleteP
         tags.reposts(uri),
       ],
     );
-    if (indexed) {
-      await Promise.all([clearPendingProject(repo, uri), clearPendingProjectEdit(uri)]);
-    } else {
-      await recordPendingProjectDelete(repo, uri);
-    }
+    await trackServerEvent("Delete project", {
+      props: { scope: access.asOrg ? "organization" : "personal" },
+    });
     return { ok: true, href: `${workspaceHref(repo)}/projects`, indexed };
   } catch (err) {
     return { ok: false, message: DELETE_MESSAGES[editFailureReason(err, "delete project")] };

@@ -1,17 +1,17 @@
 import {
-  Award,
-  FolderGit2,
-  LayoutDashboard,
-  type LucideIcon,
+  type CertifiedIcon,
+  Overview,
+  Profile,
+  Projects,
+  Recognition,
   Settings,
-  UserRound,
   Users,
-} from "lucide-react";
+} from "@/components/icons";
 import { groupSettingsHref, workspaceHref } from "@/lib/routes";
 
 export type WorkspaceNavItem = {
   readonly label: string;
-  readonly icon: LucideIcon;
+  readonly icon: CertifiedIcon;
   readonly href: string;
   readonly matchPrefix: string;
   /** Additional prefixes that mark this item active (e.g. Recognition covers Endorsements, Badges, Followers). */
@@ -38,8 +38,8 @@ export function workspaceSettingsItem(options: {
 /**
  * A workspace's navigation items, in order, shared by the desktop sidebar and
  * the mobile workspace switcher:
- * - Individual: Overview, Projects, Groups, Profile, Settings
- * - Group:      Overview, Projects, Members, Profile, Settings
+ * - Individual: Overview, Projects, Organizations, Recognition, Profile, Settings
+ * - Group:      Overview, Projects, Members, Recognition, Profile, Settings
  */
 export function workspaceNavItems(options: {
   did?: string;
@@ -52,14 +52,14 @@ export function workspaceNavItems(options: {
   const items: WorkspaceNavItem[] = [
     {
       label: "Overview",
-      icon: LayoutDashboard,
+      icon: Overview,
       href: base,
       matchPrefix: base,
       exact: true,
     },
     {
       label: "Projects",
-      icon: FolderGit2,
+      icon: Projects,
       href: `${base}/projects`,
       matchPrefix: `${base}/projects`,
     },
@@ -82,7 +82,7 @@ export function workspaceNavItems(options: {
   items.push(
     {
       label: "Recognition",
-      icon: Award,
+      icon: Recognition,
       href: `${base}/endorsements`,
       matchPrefix: `${base}/endorsements`,
       matchPrefixes: [
@@ -94,7 +94,7 @@ export function workspaceNavItems(options: {
     },
     {
       label: "Profile",
-      icon: UserRound,
+      icon: Profile,
       href: `${base}/profile`,
       matchPrefix: `${base}/profile`,
     },

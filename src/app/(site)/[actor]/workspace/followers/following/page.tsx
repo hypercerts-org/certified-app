@@ -2,14 +2,9 @@ import { Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { FollowingLists } from "@/components/follow-lists";
-import { PendingSync } from "@/components/pending-sync";
 import { PeopleListSkeleton } from "@/components/people-list";
 import { workspaceDid } from "@/components/workspace-access";
 import { getActingAs } from "@/lib/acting-as";
-import {
-  mergePendingFollowingAccounts,
-  mergePendingFollowingProjects,
-} from "@/lib/hypercerts/pending-writes";
 import { listFollows, listProjectsFollowed } from "@/lib/hypercerts/queries";
 import { workspaceHref } from "@/lib/routes";
 
@@ -23,28 +18,19 @@ async function Following({ params }: { params: Promise<{ actor: string }> }) {
     listProjectsFollowed(did),
     getActingAs(),
   ]);
-  const [mergedAccounts, mergedProjects] = await Promise.all([
-    mergePendingFollowingAccounts(did, accounts.items),
-    mergePendingFollowingProjects(did, projects.items),
-  ]);
   // Unfollowing acts as the account you act as: only in its own workspace.
   const asThis = actingAs === did;
   return (
     <>
-      <PendingSync
-        active={mergedAccounts.hasPending || mergedProjects.hasPending}
-        repo={did}
-        bucket="follows"
-      />
-      {!asThis && (mergedAccounts.items.length > 0 || mergedProjects.items.length > 0) && (
+      {!asThis && (accounts.items.length > 0 || projects.items.length > 0) && (
         <Text size="body-sm" tone="muted">
           To unfollow, act as this account (in the account menu).
         </Text>
       )}
       <FollowingLists
         did={did}
-        accounts={{ ...accounts, items: mergedAccounts.items }}
-        projects={{ ...projects, items: mergedProjects.items }}
+        accounts={accounts}
+        projects={projects}
         actingAs={asThis ? did : null}
         path={`${workspaceHref(did)}/followers/following`}
         variant="table"

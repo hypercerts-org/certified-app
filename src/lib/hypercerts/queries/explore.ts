@@ -3,31 +3,27 @@ import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
-import { logError } from "@/lib/log";
+import { itemUrisOf } from "@/lib/lists";
 import { readPages } from "@/lib/read-pages";
-import { matchesAllTerms, rank, selectiveSearchTerms } from "@/lib/search";
+import { isTestAccount } from "@/lib/test-accounts";
 import { isDid, isHandle } from "@/lib/validate";
 import { tags } from "../cache";
-import { didOfSegment } from "./actors";
 import {
   awardSubject,
   collectionOf,
   didOf,
   type ExploreAccount,
-  type ExploreActivity,
   type ExploreProject,
   type Page,
   toActorCard,
   toAge,
-  toExploreActivity,
   toExploreProject,
 } from "../views";
-import { getActorCards } from "./actors";
+import { fetchActor, getActorCards } from "./actors";
 import {
   type AtUri,
   api,
   type Did,
-  fetchActivitiesByUris,
   fetchCollectionsByUris,
   publicData,
   read,
@@ -37,187 +33,97 @@ import {
 
 // Explore
 //
-// The network's activities, projects and accounts, newest or oldest first,
-// listed or searched; and Featured, the projects in Ma Earth's Funding Round 3.
+// The network's projects and accounts, listed or searched; and Featured,
+// the projects in Ma Earth's Funding Round 3. Test accounts and their
+// projects are left out (lib/test-accounts).
 
 export type ExploreSort = "newest" | "oldest";
 export type AccountType = "all" | "people" | "organizations";
 
 export const EXPLORE_PAGE = 24;
 
-const sortDirection = (sort: ExploreSort): "asc" | "desc" => (sort === "oldest" ? "asc" : "desc");
+function pageParams(options: { sort: ExploreSort; cursor?: string; limit: number }) {
+  return {
+    sortDirection: options.sort === "oldest" ? "asc" : "desc",
+    cursor: options.cursor,
+    limit: options.limit,
+  } as const;
+}
 
-/** Candidate page size per term when fanning out a multi-word query. */
-const MULTI_TERM_CANDIDATES = 50;
+type ExploreOptions = {
+  query?: string;
+  sort: ExploreSort;
+  cursor?: string;
+  limit: number;
+  /**
+   * Keep test accounts in: for the account pickers (Add member, Award badge,
+   * Endorse), which aren't a public listing, and which tests use.
+   */
+  withTestAccounts?: boolean;
+};
+
+/** How many pages Explore reads, at most, to fill one of its own when it leaves rows out. */
+const FILL_READS = 4;
 
 /**
- * Work around the upstream API treating `search` as a single token (any space
- * currently returns 0 hits). On page 1 of a multi-word query, run the full
- * query plus up to 3 most-selective words in parallel: if upstream ever
- * answers the full query directly, prefer its result + cursor; otherwise merge
- * the term results, keep items matching all query words, and rank by relevance.
+ * Reads pages from `cursor` on, keeping the rows `keep` maps (null leaves
+ * one out): while it left rows out and has fewer than `limit`, it reads on
+ * for the rows still missing, up to FILL_READS reads. A page never holds
+ * more than `limit` rows, and the cursor continues after the last row read.
  */
-async function searchMultiTerm<T>(options: {
-  query: string;
-  limit: number;
-  fetchTerm: (term: string, limit: number) => Promise<{ items: T[]; cursor: string | null }>;
-  keyOf: (item: T) => string;
-  textOf: (item: T) => { primary: string; secondary?: string };
-}): Promise<{ items: T[]; cursor: string | null }> {
-  const terms = selectiveSearchTerms(options.query, 3);
-  if (terms.length <= 1) {
-    return options.fetchTerm(terms[0] ?? options.query, options.limit);
-  }
-  const candidateLimit = Math.max(options.limit, MULTI_TERM_CANDIDATES);
-  const settled = await Promise.allSettled([
-    options.fetchTerm(options.query, options.limit),
-    ...terms.map((term) => options.fetchTerm(term, candidateLimit)),
-  ]);
-  const [directResult, ...termResults] = settled;
-  if (directResult.status === "fulfilled" && directResult.value.items.length > 0) {
-    return directResult.value;
-  }
-  const fulfilledTerms = termResults.filter(
-    (result): result is PromiseFulfilledResult<{ items: T[]; cursor: string | null }> =>
-      result.status === "fulfilled",
-  );
-  if (fulfilledTerms.length === 0) {
-    if (directResult.status === "fulfilled") return directResult.value;
-    throw directResult.reason;
-  }
-
-  const seen = new Set<string>();
-  const merged: T[] = [];
-  for (const { value: page } of fulfilledTerms) {
-    for (const item of page.items) {
-      const key = options.keyOf(item);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      merged.push(item);
+async function fillPage<T, R>(
+  cursor: string | null,
+  limit: number,
+  read: (
+    cursor: string | undefined,
+    limit: number,
+  ) => Promise<{ rows: T[]; cursor: string | null }>,
+  keep: (row: T) => R | null,
+): Promise<Page<R>> {
+  const items: R[] = [];
+  for (let step = 0; step < FILL_READS; step++) {
+    const page = await read(cursor ?? undefined, limit - items.length);
+    let skipped = false;
+    for (const row of page.rows) {
+      const item = keep(row);
+      if (item) items.push(item);
+      else skipped = true;
     }
+    cursor = page.cursor;
+    if (!cursor || !skipped || items.length >= limit) break;
   }
-  const matched = merged.filter((item) => {
-    const { primary, secondary } = options.textOf(item);
-    return matchesAllTerms(options.query, primary, secondary);
-  });
-  return {
-    items: rank(options.query, matched, options.textOf).slice(0, options.limit),
-    cursor: null,
-  };
+  return { items, cursor };
 }
 
-export async function exploreActivities(options: {
-  query?: string;
-  sort: ExploreSort;
-  cursor?: string;
-  limit: number;
-  resolveHandles?: boolean;
-}): Promise<Page<ExploreActivity>> {
+export async function exploreProjects(options: ExploreOptions): Promise<Page<ExploreProject>> {
   "use cache";
   publicData(tags.explore());
 
   const now = Date.now();
-  const sortDir = sortDirection(options.sort);
-  const fetchOne = async (term: string, limit: number, cursor?: string) => {
-    const { activities, cursor: next } = await api.call(
-      org.hypercerts.claim.searchActivities,
-      { sortDirection: sortDir, cursor, limit, search: term },
-      read(),
-    );
-    return {
-      items: activities.map((activity) => toExploreActivity(activity, now)),
-      cursor: next ?? null,
-    };
-  };
-
-  let result: { items: ExploreActivity[]; cursor: string | null };
-  if (!options.query) {
-    const { activities, cursor } = await api.call(
-      org.hypercerts.claim.listActivities,
-      { sortDirection: sortDir, cursor: options.cursor, limit: options.limit },
-      read(),
-    );
-    result = {
-      items: activities.map((activity) => toExploreActivity(activity, now)),
-      cursor: cursor ?? null,
-    };
-  } else if (options.cursor) {
-    result = await fetchOne(options.query, options.limit, options.cursor);
-  } else {
-    result = await searchMultiTerm({
-      query: options.query,
-      limit: options.limit,
-      fetchTerm: (term, limit) => fetchOne(term, limit),
-      keyOf: (a) => a.uri,
-      textOf: (a) => ({ primary: a.title, secondary: a.summary ?? "" }),
-    });
-  }
-
-  return {
-    items:
-      options.resolveHandles === false ? result.items : await withHandlesIn(result.items, "author"),
-    cursor: result.cursor,
-  };
+  const { items, cursor } = await fillPage(
+    options.cursor ?? null,
+    options.limit,
+    async (cursor, limit) => {
+      const params = { ...pageParams({ ...options, cursor, limit }), types: ["project"] };
+      const page = options.query
+        ? await api.call(
+            org.hypercerts.collection.searchCollections,
+            {
+              ...params,
+              search: options.query,
+              sortBy: options.sort === "oldest" ? "createdAt" : "relevance",
+            },
+            read(),
+          )
+        : await api.call(org.hypercerts.collection.listCollections, params, read());
+      return { rows: page.collections, cursor: page.cursor ?? null };
+    },
+    (collection) => (isTestAccount(collection.did) ? null : toExploreProject(collection, now)),
+  );
+  return { items: await withHandlesIn(items, "author"), cursor };
 }
 
-export async function exploreProjects(options: {
-  query?: string;
-  sort: ExploreSort;
-  cursor?: string;
-  limit: number;
-  resolveHandles?: boolean;
-}): Promise<Page<ExploreProject>> {
-  "use cache";
-  publicData(tags.explore());
-
-  const now = Date.now();
-  const sortDir = sortDirection(options.sort);
-  const fetchOne = async (term: string, limit: number, cursor?: string) => {
-    const { collections, cursor: next } = await api.call(
-      org.hypercerts.collection.searchCollections,
-      { types: ["project"], sortDirection: sortDir, cursor, limit, search: term },
-      read(),
-    );
-    return {
-      items: collections.map((collection) => toExploreProject(collection, now)),
-      cursor: next ?? null,
-    };
-  };
-
-  let result: { items: ExploreProject[]; cursor: string | null };
-  if (!options.query) {
-    const { collections, cursor } = await api.call(
-      org.hypercerts.collection.listCollections,
-      { types: ["project"], sortDirection: sortDir, cursor: options.cursor, limit: options.limit },
-      read(),
-    );
-    result = {
-      items: collections.map((collection) => toExploreProject(collection, now)),
-      cursor: cursor ?? null,
-    };
-  } else if (options.cursor) {
-    result = await fetchOne(options.query, options.limit, options.cursor);
-  } else {
-    result = await searchMultiTerm({
-      query: options.query,
-      limit: options.limit,
-      fetchTerm: (term, limit) => fetchOne(term, limit),
-      keyOf: (p) => p.uri,
-      textOf: (p) => ({ primary: p.title, secondary: p.summary ?? "" }),
-    });
-  }
-
-  return {
-    items:
-      options.resolveHandles === false ? result.items : await withHandlesIn(result.items, "author"),
-    cursor: result.cursor,
-  };
-}
-
-/** An organization asked not to be listed: its page stays reachable, Explore leaves it out. */
 type ActorView = org.hypercerts.api.defs.ActorView;
-const unlisted = (view: ActorView | null | undefined) =>
-  view?.organization?.record.visibility === "unlisted";
 
 /** An account, dated by its profile (or, without one, its organization record). */
 function toExploreAccount(view: ActorView, now: number): ExploreAccount {
@@ -225,193 +131,86 @@ function toExploreAccount(view: ActorView, now: number): ExploreAccount {
   return { ...toActorCard(view), age: toAge(created, now) };
 }
 
-/** The organization records of these accounts, those that have one. */
-async function organizationsOf(dids: string[]): Promise<Map<string, ActorView>> {
-  if (dids.length === 0) return new Map();
-  const { organizations } = await api.call(
-    app.certified.actor.getOrganizations,
-    { actors: dids as Did[] },
-    read(),
-  );
-  return new Map(
-    organizations.flatMap((result) =>
-      result.organization ? [[result.actor, result.organization] as const] : [],
-    ),
-  );
-}
-
-/** A page of profiles (people and organizations alike), with their organization records. */
-async function profilePage(options: {
-  query?: string;
-  sort: ExploreSort;
-  cursor?: string;
-  limit: number;
-}) {
-  const params = {
-    sortDirection: sortDirection(options.sort),
-    cursor: options.cursor,
-    limit: options.limit,
-  } as const;
-  const { profiles, cursor } = options.query
-    ? await api.call(
-        app.certified.actor.searchProfiles,
-        { ...params, search: options.query },
-        read(),
-      )
-    : await api.call(app.certified.actor.listProfiles, params, read());
-  const organizations = await organizationsOf(profiles.map((profile) => profile.did));
-  return { profiles, organizations, cursor: cursor ?? null };
-}
-
-/** How many pages of profiles People reads, at most, to fill one of its own. */
-const PEOPLE_READS = 4;
-
-/**
- * Accounts: everyone (profiles, organizations among them), organizations
- * only, or people only. The API lists profiles and organizations but not
- * people, so People reads profiles and leaves the organizations out, reading
- * on (a few pages at most) until it has a page's worth.
- */
-export async function exploreAccounts(options: {
-  query?: string;
-  sort: ExploreSort;
-  type: AccountType;
-  cursor?: string;
-  limit: number;
-}): Promise<Page<ExploreAccount>> {
+export async function exploreAccounts(
+  options: ExploreOptions & { type: AccountType },
+): Promise<Page<ExploreAccount>> {
   "use cache";
   publicData(tags.explore());
   const now = Date.now();
 
   const cleanedQuery = options.query?.trim().replace(/^@/, "");
+  const hasOrganizationRecord =
+    options.type === "all" ? undefined : options.type === "organizations";
+  const visible = (did: string) => options.withTestAccounts || !isTestAccount(did);
   if (cleanedQuery && (isDid(cleanedQuery) || isHandle(cleanedQuery)) && !options.cursor) {
-    const resolvedDid = isDid(cleanedQuery)
-      ? (cleanedQuery as Did)
-      : ((await didOfSegment(cleanedQuery).catch((err) => {
-          logError("[explore] handle lookup failed", err);
-          return null;
-        })) as Did | null);
-    if (resolvedDid) {
-      const res = await api.xrpcSafe(app.certified.actor.getActor, {
-        params: { actor: resolvedDid },
-        ...read(),
-      });
-      if (res.success) {
-        const view = res.body.actor;
-        const exists = Boolean(view.profile || view.organization);
-        const isOrg = Boolean(view.organization);
-        const matchesType =
-          options.type === "all" || (options.type === "organizations" ? isOrg : !isOrg);
-        if (exists && matchesType && !unlisted(view)) {
-          return {
-            items: await withHandles([toExploreAccount(view, now)]),
-            cursor: null,
-          };
-        }
+    const actor = await fetchActor(cleanedQuery);
+    if (actor) {
+      const {
+        did,
+        handle,
+        displayName,
+        description,
+        avatarUrl,
+        isOrganization,
+        hasProfile,
+        unlisted,
+      } = actor.detail;
+      if (
+        (hasProfile || isOrganization) &&
+        !unlisted &&
+        visible(did) &&
+        (hasOrganizationRecord === undefined || isOrganization === hasOrganizationRecord)
+      ) {
+        return {
+          items: [
+            {
+              did,
+              handle,
+              displayName,
+              description,
+              avatarUrl,
+              isOrganization,
+              age: toAge(actor.createdAt, now),
+            },
+          ],
+          cursor: null,
+        };
       }
     }
     if (isDid(cleanedQuery)) return { items: [], cursor: null };
   }
 
-  const accountText = (account: ExploreAccount) => ({
-    primary: `${account.displayName} ${account.handle ?? ""}`,
-    secondary: account.description ?? "",
-  });
-
-  if (options.type === "organizations") {
-    const sortDir = sortDirection(options.sort);
-    const fetchOrgs = async (term: string, limit: number, cursor?: string) => {
-      const { actors, cursor: next } = await api.call(
-        app.certified.actor.searchOrganizations,
-        { sortDirection: sortDir, cursor, limit, search: term },
+  // Blank search lists the whole directory, including organizations without
+  // profiles. Only the app's own test-account filter still needs page refill.
+  const { items, cursor } = await fillPage(
+    options.cursor ?? null,
+    options.limit,
+    async (cursor, limit) => {
+      const page = await api.call(
+        app.certified.actor.searchActors,
+        {
+          ...pageParams({ ...options, cursor, limit }),
+          search: options.query ?? "",
+          sortBy: options.query && options.sort !== "oldest" ? "relevance" : "createdAt",
+          excludeUnlisted: true,
+          hasOrganizationRecord,
+        },
         read(),
       );
-      return {
-        items: actors
-          .filter((actor) => !unlisted(actor))
-          .map((actor) => toExploreAccount(actor, now)),
-        cursor: next ?? null,
-      };
-    };
-
-    let result: { items: ExploreAccount[]; cursor: string | null };
-    if (!options.query) {
-      const { actors, cursor } = await api.call(
-        app.certified.actor.listOrganizations,
-        { sortDirection: sortDir, cursor: options.cursor, limit: options.limit },
-        read(),
-      );
-      result = {
-        items: actors
-          .filter((actor) => !unlisted(actor))
-          .map((actor) => toExploreAccount(actor, now)),
-        cursor: cursor ?? null,
-      };
-    } else if (options.cursor) {
-      result = await fetchOrgs(options.query, options.limit, options.cursor);
-    } else {
-      result = await searchMultiTerm({
-        query: options.query,
-        limit: options.limit,
-        fetchTerm: (term, limit) => fetchOrgs(term, limit),
-        keyOf: (a) => a.did,
-        textOf: accountText,
-      });
-    }
-    return {
-      items: await withHandles(result.items),
-      cursor: result.cursor,
-    };
-  }
-
-  const fetchProfiles = async (
-    query: string | undefined,
-    limit: number,
-    initialCursor?: string,
-  ): Promise<{ items: ExploreAccount[]; cursor: string | null }> => {
-    const items: ExploreAccount[] = [];
-    let cursor: string | null = initialCursor ?? null;
-    for (let step = 0; step < (options.type === "people" ? PEOPLE_READS : 1); step++) {
-      const page = await profilePage({
-        query,
-        sort: options.sort,
-        limit,
-        cursor: cursor ?? undefined,
-      });
-      for (const profile of page.profiles) {
-        const organization = page.organizations.get(profile.did);
-        if (options.type === "people" && organization) continue;
-        if (unlisted(organization)) continue;
-        items.push(
-          toExploreAccount(organization ?? { did: profile.did, profile, organization: null }, now),
-        );
-      }
-      cursor = page.cursor;
-      if (!cursor || items.length >= limit) break;
-    }
-    return { items, cursor };
-  };
-
-  const result =
-    options.query && !options.cursor
-      ? await searchMultiTerm({
-          query: options.query,
-          limit: options.limit,
-          fetchTerm: (term, limit) => fetchProfiles(term, limit),
-          keyOf: (a) => a.did,
-          textOf: accountText,
-        })
-      : await fetchProfiles(options.query, options.limit, options.cursor);
-
-  return { items: await withHandles(result.items), cursor: result.cursor };
+      return { rows: page.actors, cursor: page.cursor ?? null };
+    },
+    (actor) => (visible(actor.did) ? toExploreAccount(actor, now) : null),
+  );
+  return { items: await withHandles(items), cursor };
 }
 
-export type FeaturedKind = "activities" | "projects" | "accounts";
+export type FeaturedKind = "projects" | "accounts";
 
+// upstream: api-quality-filtering
 /**
  * Featured: the projects in Ma Earth's Funding Round 3, as Ma Earth's own
  * account marked them (its "Ma Earth Round 3" badge, awarded to each project),
- * with their activities and the organizations behind them.
+ * and the organizations behind them.
  */
 const FEATURED_BADGE =
   "at://did:plc:7ffezlhobzihdt3nbazysgvr/app.certified.badge.definition/3mxttbmcbgc2e";
@@ -464,17 +263,17 @@ async function featuredProjects(): Promise<
   const collections = await fetchCollectionsByUris(projectUris);
   return collections.map((project) => ({
     uri: project.uri,
-    createdAt: String(project.record.createdAt ?? ""),
-    activityUris: (project.record.items ?? [])
-      .map((item) => item.itemIdentifier.uri)
-      .filter((uri) => collectionOf(uri) === "org.hypercerts.claim.activity"),
+    createdAt: typeof project.record.createdAt === "string" ? project.record.createdAt : "",
+    activityUris: itemUrisOf(project.record).filter(
+      (uri) => collectionOf(uri) === "org.hypercerts.claim.activity",
+    ),
   }));
 }
 
 /**
  * The featured records of one kind, by URI (accounts by DID), each once and
- * newest first: projects and activities by their own createdAt, accounts by
- * their newest featured project.
+ * newest first: projects by their own createdAt, accounts by their newest
+ * featured project.
  */
 async function featuredUris(kind: FeaturedKind): Promise<string[]> {
   "use cache";
@@ -482,13 +281,7 @@ async function featuredUris(kind: FeaturedKind): Promise<string[]> {
   cacheTag(tags.badge(FEATURED_BADGE));
   const projects = await featuredProjects();
   const newestProjects = byCreated(projects);
-  if (kind === "projects") return newestProjects;
-  if (kind === "accounts") return [...new Set(newestProjects.map(didOf))];
-  const activityUris = [...new Set(projects.flatMap((project) => project.activityUris))];
-  const activities = await fetchActivitiesByUris(activityUris);
-  return byCreated(
-    activities.map((a) => ({ uri: a.uri, createdAt: String(a.record.createdAt ?? "") })),
-  );
+  return kind === "projects" ? newestProjects : [...new Set(newestProjects.map(didOf))];
 }
 
 /** A page of Featured, from `offset` (its cursor), newest or oldest first. */
@@ -516,24 +309,14 @@ export async function exploreFeatured<K extends FeaturedKind>(
     const items = cards.map((card) => ({ ...card, age: null }));
     return { items: items as ExploreItem<K>[], cursor };
   }
-  if (kind === "projects") {
-    const collections = await fetchCollectionsByUris(uris);
-    const items = await withHandlesIn(
-      inOrder(collections.map((collection) => toExploreProject(collection, now))),
-      "author",
-    );
-    return { items: items as ExploreItem<K>[], cursor };
-  }
-  const activities = await fetchActivitiesByUris(uris);
+  const collections = await fetchCollectionsByUris(uris);
   const items = await withHandlesIn(
-    inOrder(activities.map((activity) => toExploreActivity(activity, now))),
+    inOrder(collections.map((collection) => toExploreProject(collection, now))),
     "author",
   );
   return { items: items as ExploreItem<K>[], cursor };
 }
 
-export type ExploreItem<K extends FeaturedKind> = K extends "activities"
-  ? ExploreActivity
-  : K extends "projects"
-    ? ExploreProject
-    : ExploreAccount;
+export type ExploreItem<K extends FeaturedKind> = K extends "projects"
+  ? ExploreProject
+  : ExploreAccount;

@@ -14,9 +14,6 @@ import { safeDecodePathname } from "@/lib/validate";
  * in-page tab, or changes the hash doesn't move the page.
  */
 let skipNextScroll: true | string | null = null;
-let previousHref: string | null = null;
-let currentHref: string | null = null;
-let currentPath: string | null = null;
 
 /**
  * Marks the next pathname change (e.g. `ProfileAddress` replaceState or an
@@ -25,16 +22,6 @@ let currentPath: string | null = null;
  */
 export function suppressNextScrollToTop(pathname?: string) {
   skipNextScroll = pathname ? safeDecodePathname(pathname).toLowerCase() : true;
-}
-
-/**
- * The last in-app URL visited before `forPathname`, regardless of whether
- * `ScrollToTop`'s effect has committed the new route yet.
- */
-export function getPreviousHref(forPathname: string): string | null {
-  const normalized = safeDecodePathname(forPathname).toLowerCase();
-  if (currentPath && currentPath !== normalized) return currentHref;
-  return previousHref;
 }
 
 export function ScrollToTop() {
@@ -52,25 +39,14 @@ export function ScrollToTop() {
 
   useEffect(() => {
     const normalized = safeDecodePathname(pathname).toLowerCase();
-    const nextHref = `${window.location.pathname}${window.location.search}`;
 
     if (first.current) {
       first.current = false;
-      currentPath = normalized;
-      currentHref = nextHref;
       return;
     }
 
     const expected = skipNextScroll;
     if (expected !== null) skipNextScroll = null;
-
-    // Canonical URL replace (`ProfileAddress`, `expected === true`) updates
-    // the current address in place without overwriting where the user came from.
-    if (expected !== true && currentPath && currentPath !== normalized) {
-      previousHref = currentHref;
-    }
-    currentPath = normalized;
-    currentHref = nextHref;
 
     if (expected === true || expected === normalized) {
       return;

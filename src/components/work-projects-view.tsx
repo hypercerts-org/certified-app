@@ -7,21 +7,14 @@
 // synced All / My groups / Only mine filter on personal workspaces.
 
 import { Card, Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  Folder,
-  LayoutGrid,
-  List,
-  Map as MapIcon,
-} from "lucide-react";
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { Empty } from "@/components/empty";
+import { ArrowDown, ArrowUp, ArrowUpDown, Folder } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { OwnerPill } from "@/components/owner-pill";
 import { ProjectCoverFallback } from "@/components/project-cover-fallback";
+import { type ProjectsViewMode, WorkLanesToolbar } from "@/components/work-lanes-toolbar";
 import type { ProjectRole, WorkOwner, WorkspaceTrailScope } from "@/lib/hypercerts/queries";
 import type { ProjectCard } from "@/lib/hypercerts/views";
 import { projectHref } from "@/lib/routes";
@@ -55,30 +48,8 @@ export type ProjectLane = {
   periodEndMs: number | null;
 };
 
-type ProjectsViewMode = "gallery" | "list" | "map";
 type SortColumn = "title" | "owner" | "location" | "period";
 type SortDirection = "asc" | "desc";
-
-const OWNER_OPTIONS: readonly { value: WorkspaceTrailScope; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "groups", label: "My organizations" },
-  { value: "personal", label: "Personal" },
-];
-
-const ROLE_OPTIONS: readonly { value: ProjectRole; label: string }[] = [
-  { value: "created", label: "Created" },
-  { value: "funded", label: "Funded" },
-];
-
-const VIEW_OPTIONS: readonly {
-  value: ProjectsViewMode;
-  label: string;
-  icon: typeof LayoutGrid;
-}[] = [
-  { value: "gallery", label: "Gallery", icon: LayoutGrid },
-  { value: "list", label: "List", icon: List },
-  { value: "map", label: "Map", icon: MapIcon },
-];
 
 function hasRoleInScope(
   involvement: ProjectLane["involvement"],
@@ -141,6 +112,25 @@ function SortIcon({
   return <Icon size={13} className="work-table-sort-icon" data-active="true" aria-hidden />;
 }
 
+type WorkProjectsViewProps = {
+  did: string;
+  lanes: ProjectLane[];
+  hasGroups: boolean;
+  truncatedNote: string | null;
+  mode?: "workspace" | "profile";
+  isGroup?: boolean;
+};
+
+/**
+ * A workspace with organizations: the account filter is the `?scope=` in
+ * the address, shared with the Overview. Only this reads the address, so a
+ * public profile's Projects needs nothing from the request and prerenders.
+ */
+export function ScopedWorkProjectsView(props: WorkProjectsViewProps) {
+  const [scope, setScope] = useWorkspaceScope();
+  return <WorkProjectsView {...props} scope={scope} onScopeChange={setScope} />;
+}
+
 export function WorkProjectsView({
   did,
   lanes,
@@ -148,16 +138,14 @@ export function WorkProjectsView({
   truncatedNote,
   mode = "workspace",
   isGroup = false,
-}: {
-  did: string;
-  lanes: ProjectLane[];
-  hasGroups: boolean;
-  truncatedNote: string | null;
-  mode?: "workspace" | "profile";
-  isGroup?: boolean;
+  scope = "all",
+  onScopeChange,
+}: WorkProjectsViewProps & {
+  scope?: WorkspaceTrailScope;
+  /** Shows the account filter: you, your organizations, or both. */
+  onScopeChange?: (scope: WorkspaceTrailScope) => void;
 }) {
   const selfDid = mode === "workspace" ? did : undefined;
-  const [scope, setScope] = useWorkspaceScope(did);
   const [role, setRole] = useState<ProjectRole>("created");
   const [view, setView] = useState<ProjectsViewMode>("gallery");
   const [sortColumn, setSortColumn] = useState<SortColumn>("period");
@@ -223,69 +211,14 @@ export function WorkProjectsView({
 
   return (
     <div className="work-lanes">
-      <div className="work-lanes-toolbar">
-        <div className="work-lanes-filters">
-          {hasGroups && (
-            /* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */
-            <div className="work-filter-switch" role="group" aria-label="Filter by account">
-              {OWNER_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={scope === option.value}
-                  className="work-filter-option"
-                  onClick={() => setScope(option.value)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
-          <div className="work-filter-switch" role="group" aria-label="Filter by involvement">
-            {ROLE_OPTIONS.map((option) => {
-              const active = role === option.value;
-              const count = roleCounts[option.value];
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={active}
-                  className="work-filter-option work-role-option"
-                  onClick={() => setRole(option.value)}
-                >
-                  <span>{option.label}</span>
-                  {count > 0 && <span className="work-role-chip-count">{count}</span>}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
-        <div
-          className="work-filter-switch work-view-switch"
-          role="group"
-          aria-label="Projects view"
-        >
-          {VIEW_OPTIONS.map((option) => {
-            const Icon = option.icon;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={view === option.value}
-                className="work-filter-option work-view-option"
-                onClick={() => setView(option.value)}
-              >
-                <Icon size={15} aria-hidden />
-                {option.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <WorkLanesToolbar
+        scope={hasGroups && onScopeChange ? { value: scope, onChange: onScopeChange } : null}
+        involvement={role}
+        onInvolvementChange={setRole}
+        roleCounts={roleCounts}
+        view={view}
+        onViewChange={setView}
+      />
 
       {visibleLanes.length === 0 ? (
         <Empty
@@ -399,7 +332,11 @@ export function WorkProjectsView({
                       </button>
                     </th>
                   )}
-                  <th scope="col" aria-sort={ariaSortFor("location")}>
+                  <th
+                    scope="col"
+                    aria-sort={ariaSortFor("location")}
+                    className="work-table-col-location"
+                  >
                     <button
                       type="button"
                       className="work-table-sort"

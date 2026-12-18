@@ -1,9 +1,8 @@
 "use client";
 
-// The site's search, from any page (in the sidebar; on a phone, behind the
-// header's search button): as you type, the best few activities,
-// projects and accounts (Certified's first, then Bluesky's), and a row
-// straight to a pasted handle, DID or link (/api/search, lib/search.ts). The
+// The site's search, from any page (in the sidebar; on tablet in the top bar;
+// on phones in the floating bottom dock): Explore's first projects and accounts,
+// and a shortcut to a pasted handle, DID or link (/api/search, lib/search.ts). The
 // last row, or Enter with no row picked, runs the search on Explore, with
 // every result. In the sidebar, Ctrl K (⌘K on Apple devices) puts the cursor
 // in it.
@@ -11,18 +10,15 @@
 // The toolkit's Combobox does the typeahead's keyboard and ARIA; this keeps
 // the fetch, the groups and the rows, after staging's global search.
 
-import {
-  Avatar,
-  Button,
-  Combobox,
-  ComboboxOption,
-  ResponsiveDialog,
-} from "@hypercerts-org/ui-react";
+import { Avatar, Button, Combobox, ComboboxOption, Dialog } from "@hypercerts-org/ui-react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Folder, Search, SquareCheckBig } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { avatarOf } from "@/components/actor";
+import { CloseOnRouteChange } from "@/components/close-on-route-change";
+import { ArrowRight, Folder, Search } from "@/components/icons";
+import { exploreHref } from "@/lib/explore-state";
 import { sidebarSearchQuery } from "@/lib/query-keys";
 import type { SearchRow } from "@/lib/search";
 import { useSettled } from "@/lib/use-settled";
@@ -35,14 +31,31 @@ const MIN_QUERY = 2;
 
 const GROUP_LABEL: Record<SearchRow["kind"], string | null> = {
   go: null,
-  activity: "Activities",
   project: "Projects",
   account: "Accounts",
 };
 
 type Item = SearchRow | { id: "explore"; kind: "explore"; href: string; title: string };
 
-const exploreHref = (query: string) => `/explore?q=${encodeURIComponent(query)}`;
+/** Runs `onPress` on Ctrl K / ⌘K while `target` is on screen. */
+function useSearchShortcut(
+  target: RefObject<HTMLElement | null>,
+  onPress: () => void,
+  enabled = true,
+) {
+  const press = useEffectEvent(onPress);
+  useEffect(() => {
+    if (!enabled) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return;
+      if (!target.current || target.current.offsetParent === null) return;
+      event.preventDefault();
+      press();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [target, enabled]);
+}
 
 /** A row's picture: an account's avatar, a record's image, or its kind's icon. */
 function RowPicture({ item }: { item: Item }) {
@@ -65,8 +78,7 @@ function RowPicture({ item }: { item: Item }) {
     // biome-ignore lint/performance/noImgElement: Bluesky's CDN, already sized
     return <img src={item.imageUrl} alt="" className="search-row-image" loading="lazy" />;
   }
-  const Icon = item.kind === "activity" ? SquareCheckBig : Folder;
-  return <Icon size={16} aria-hidden className="search-row-icon" />;
+  return <Folder size={16} aria-hidden className="search-row-icon" />;
 }
 
 /**
@@ -79,15 +91,18 @@ function SearchBox({
   shortcut: withShortcut = false,
   inline = false,
   autoFocus = false,
+  inputRef: externalInputRef,
   onNavigate,
 }: {
   shortcut?: boolean;
   inline?: boolean;
   autoFocus?: boolean;
+  inputRef?: RefObject<HTMLInputElement | null>;
   onNavigate?: () => void;
 }) {
   const router = useRouter();
-  const input = useRef<HTMLInputElement>(null);
+  const internalInput = useRef<HTMLInputElement>(null);
+  const input = externalInputRef ?? internalInput;
   const [value, setValue] = useState("");
   const [open, setOpen] = useState(false);
   const query = useSettled(value.trim(), DEBOUNCE_MS);
@@ -101,18 +116,16 @@ function SearchBox({
     const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
     const platform = nav.userAgentData?.platform || nav.platform || nav.userAgent;
     setShortcut(/mac|iphone|ipad|ipod/i.test(platform) ? "⌘K" : "Ctrl K");
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        // Only handle when the sidebar search input is actually visible (>= 64rem).
-        if (!input.current || input.current.offsetParent === null) return;
-        event.preventDefault();
-        input.current.focus();
-        input.current.select();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [withShortcut, inline, autoFocus]);
+  }, [withShortcut, inline, autoFocus, input]);
+  // Only while the sidebar's search input is visible (>= 64rem).
+  useSearchShortcut(
+    input,
+    () => {
+      input.current?.focus();
+      input.current?.select();
+    },
+    withShortcut,
+  );
 
   const results = useQuery(sidebarSearchQuery(query, searching));
 
@@ -120,13 +133,12 @@ function SearchBox({
   const items: Item[] = searching
     ? [
         ...(data?.go ? [data.go] : []),
-        ...(data?.activities ?? []),
         ...(data?.projects ?? []),
         ...(data?.accounts ?? []),
         {
           id: "explore",
           kind: "explore",
-          href: exploreHref(query),
+          href: exploreHref("all", `?q=${encodeURIComponent(query)}`),
           title: `Search Explore for “${query}”`,
         },
       ]
@@ -157,7 +169,7 @@ function SearchBox({
             go(`/${isDid(cleaned) ? cleaned : encodeURIComponent(cleaned)}`);
             return;
           }
-          go(exploreHref(typed));
+          go(exploreHref("all", `?q=${encodeURIComponent(typed)}`));
         }}
       >
         <Combobox<Item>
@@ -167,7 +179,7 @@ function SearchBox({
           open={open && searching}
           onOpenChange={setOpen}
           label="Search Certified"
-          placeholder={inline || autoFocus ? "Accounts, projects, usernames…" : "Search"}
+          placeholder={inline || autoFocus ? "Projects and accounts…" : "Search"}
           loading={searching && results.isFetching}
           emptyMessage={null}
           onSelect={(item) => go(item.href)}
@@ -224,18 +236,8 @@ export function SidebarSearch() {
   const railRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        if (document.documentElement.getAttribute("data-sidebar-collapsed") !== "true") return;
-        if (!buttonRef.current || buttonRef.current.offsetParent === null) return;
-        event.preventDefault();
-        setPopoverOpen(true);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  // The rail's button is only shown while the sidebar is collapsed.
+  useSearchShortcut(buttonRef, () => setPopoverOpen(true));
 
   useEffect(() => {
     if (!popoverOpen) return;
@@ -287,43 +289,93 @@ export function SidebarSearch() {
   );
 }
 
-/** On narrow screens (no sidebar): a search button in the header, opening the search in a dialog. */
-export function MobileSearchButton() {
+/**
+ * On narrow screens (no sidebar): a search button in the tablet header or phone
+ * floating dock, opening search in a top-anchored modal dialog so the input
+ * stays above the virtual keyboard on phones.
+ */
+export function MobileSearchButton({ variant = "icon" }: { variant?: "icon" | "dock" }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
+  // Mount the dialog and focus the search input synchronously inside the user
+  // gesture so iOS Safari opens the software keyboard immediately. Snapshot
+  // the prior focused element first because Dialog's focus trap mounts after
+  // flushSync has already moved focus into the input.
+  const openSearch = () => {
+    const active = document.activeElement;
+    previousFocusRef.current =
+      active instanceof HTMLElement && active !== document.body ? active : triggerRef.current;
+    flushSync(() => setOpen(true));
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  };
+
+  const closeSearch = () => {
+    const returnTo = previousFocusRef.current;
+    previousFocusRef.current = null;
+    setOpen(false);
+    if (returnTo?.isConnected) {
+      requestAnimationFrame(() => {
+        if (returnTo.isConnected) returnTo.focus();
+      });
+    }
+  };
+
+  const closeOnNavigate = () => {
+    previousFocusRef.current = null;
+    setOpen(false);
+  };
+
+  // Dialog's own effect focuses the dialog container when opening; because
+  // MobileSearchButton wraps Dialog, this parent effect runs immediately after
+  // it in the same flush and keeps focus in the search input.
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        // Only handle when the header button is visible (< 64rem, sidebar hidden).
-        if (!triggerRef.current || triggerRef.current.offsetParent === null) return;
-        event.preventDefault();
-        setOpen(true);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+    if (!open) return;
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, [open]);
+
+  // Only while this trigger is visible.
+  useSearchShortcut(triggerRef, openSearch);
 
   return (
     <>
-      <Button
-        ref={triggerRef}
-        variant="ghost"
-        size="icon"
-        aria-label="Search Certified"
-        onClick={() => setOpen(true)}
-      >
-        <Search size={18} aria-hidden />
-      </Button>
-      <ResponsiveDialog
+      <CloseOnRouteChange open={open} onClose={closeOnNavigate} />
+      {variant === "dock" ? (
+        <button
+          ref={triggerRef}
+          type="button"
+          className="bottom-nav-item"
+          aria-label="Search Certified"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={openSearch}
+        >
+          <Search size={20} strokeWidth={1.5} aria-hidden />
+        </button>
+      ) : (
+        <Button
+          ref={triggerRef}
+          variant="ghost"
+          size="icon"
+          aria-label="Search Certified"
+          onClick={openSearch}
+        >
+          <Search size={18} aria-hidden />
+        </Button>
+      )}
+      <Dialog
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={closeSearch}
         title="Search Certified"
         size="sm"
+        className={variant === "dock" ? "dock-popover search-dialog" : "search-dialog"}
       >
-        {open && <SearchBox inline onNavigate={() => setOpen(false)} />}
-      </ResponsiveDialog>
+        {open && <SearchBox inline inputRef={inputRef} onNavigate={closeOnNavigate} />}
+      </Dialog>
     </>
   );
 }

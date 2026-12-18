@@ -1,33 +1,26 @@
 // Input validation for public query parameters. Route handlers
 // accept only bounded, well-formed values; nothing is passed upstream raw.
-import type { l } from "@atproto/lex";
+import { l } from "@atproto/lex";
 
+// Handles and record keys in the Lexicon string formats.
+export const isHandle = l.isHandleString;
+export const isRkey = l.isRecordKeyString;
+
+/**
+ * An account's DID: the Lexicon format, with method plc or web (the methods AT
+ * Protocol resolves). Every caller names an account it resolves, follows,
+ * writes to or stores, so the restriction lives here.
+ */
 export function isDid(value: string): value is l.DidString {
-  return /^did:(plc|web):[a-zA-Z0-9._:%-]{1,200}$/.test(value);
+  return l.isDidString(value) && /^did:(plc|web):/.test(value);
 }
 
+/** A record's AT-URI with a DID authority of any method: `at://<did>/<collection>/<rkey>`. */
 export function isAtUri(value: string): boolean {
-  return /^at:\/\/did:(plc|web):[a-zA-Z0-9._:%-]+\/[a-zA-Z0-9.]+\/[a-zA-Z0-9._:~-]{1,512}$/.test(
-    value,
-  );
-}
-
-/** Extracts the repository DID from an AT-URI (`at://<did>/<collection>/<rkey>`). */
-export function didOfUri(uri: string): string {
-  return uri.split("/")[2] ?? "";
-}
-
-export function isRkey(value: string): boolean {
-  return value !== "." && value !== ".." && /^[A-Za-z0-9._:~-]{1,512}$/.test(value);
-}
-
-/** Syntactically valid AT Protocol handle / DNS domain name (at least two labels). */
-export function isHandle(value: string): boolean {
-  return (
-    value.length > 0 &&
-    value.length <= 253 &&
-    /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/i.test(value)
-  );
+  const [did, collection, rkey, ...rest] = value.startsWith("at://")
+    ? value.slice(5).split("/")
+    : [];
+  return rest.length === 0 && l.isDidString(did) && l.isNsidString(collection) && isRkey(rkey);
 }
 
 /** A typed handle in the form handles are compared in: trimmed, without "@", lowercase. */
@@ -48,20 +41,18 @@ export function isPdsHandleLabel(value: string): boolean {
   );
 }
 
-/** Syntactically valid single DNS label for a PDS subdomain handle prefix. */
-export function isHandleLabel(value: string): boolean {
-  return (
-    value.length > 0 && value.length <= 63 && /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i.test(value)
-  );
-}
-
 /** Basic email address format check (bounded to RFC 5321 max length). */
 export function isEmail(value: string): boolean {
   return value.length > 0 && value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
+/** Whether `value` is a 20-byte hex EVM address (`0x` + 40 hex chars). */
+export function isEvmAddress(value: string): boolean {
+  return /^0x[0-9a-fA-F]{40}$/.test(value);
+}
+
 export function cursorParam(value: string | null): string | undefined {
-  return value && value.length <= 512 ? value : undefined;
+  return value && value.length <= 8192 ? value : undefined;
 }
 
 /** An opaque base64url cursor, as the feeds make them (where each kind stopped). */
@@ -89,7 +80,14 @@ export function subjectsParam(params: URLSearchParams): string[] {
  */
 export function returnPath(value: unknown): string {
   if (typeof value !== "string" || value.length > 512) return "/";
-  return /^\/(?![/\\])[^\s\\]*$/.test(value) ? value : "/";
+  if (!/^\/(?![/\\])[^\s\\]*$/.test(value)) return "/";
+  // Never back to the sign-in pages: the "Sign in" button on one of them
+  // would otherwise nest it. Its own returnTo is where the visitor was going.
+  const url = new URL(value, "http://localhost");
+  if (url.pathname === "/sign-in" || url.pathname.startsWith("/sign-in/")) {
+    return returnPath(url.searchParams.get("returnTo"));
+  }
+  return value;
 }
 
 /** Decodes a URL segment safely, returning null on malformed percent-encoding. */
@@ -109,4 +107,9 @@ export function safeDecodePathname(value: string): string {
 /** The sign-in page, returning to `path` afterwards. */
 export function signInHref(path: string): string {
   return `/sign-in?returnTo=${encodeURIComponent(path)}`;
+}
+
+/** A search parameter's first value (Next gives repeated parameters as an array). */
+export function firstParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
 }

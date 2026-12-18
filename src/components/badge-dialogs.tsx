@@ -18,15 +18,14 @@ import {
   Textarea,
   toISODate,
 } from "@hypercerts-org/ui-react";
-import { Award, Check, Plus, X } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { FormDialog } from "@/components/action-dialogs";
 import { avatarOf } from "@/components/actor";
 import { ActorPicker } from "@/components/actor-picker";
-import { useWorkspaceTabCounts } from "@/components/workspace-tab-counts";
+import { Badge, Check, Plus, X } from "@/components/icons";
 import { ROW_ACTION } from "@/lib/button-roles";
+import { plural } from "@/lib/format";
 import * as badgeActions from "@/lib/hypercerts/badge-actions";
 import { normalizeUrl } from "@/lib/safe-url";
 import type { SearchActorHit } from "@/lib/search";
@@ -43,7 +42,6 @@ export function BadgeResponseButtons({
   badgeUri: string;
   kind: "awaiting" | "accepted" | "rejected";
 }) {
-  const router = useRouter();
   const [acting, setActing] = useState<"accepted" | "rejected" | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -67,7 +65,6 @@ export function BadgeResponseButtons({
             ? "Badge accepted. Shown on your profile."
             : "Badge rejected. Hidden from your profile.",
         );
-        router.refresh();
       } finally {
         setActing(null);
       }
@@ -138,7 +135,7 @@ export function BadgeResponseButtons({
   );
 }
 
-const MAX_BATCH_RECIPIENTS = 50;
+const MAX_BATCH_RECIPIENTS = 200;
 
 type RecipientChip = {
   key: string;
@@ -166,8 +163,6 @@ export function AwardBadgeDialog({
   definitionUri: string;
   badgeTitle: string;
 }) {
-  const router = useRouter();
-  const tabCounts = useWorkspaceTabCounts();
   const [open, setOpen] = useState(false);
   const [inputMode, setInputMode] = useState<"search" | "bulk">("search");
   const [subjectInput, setSubjectInput] = useState("");
@@ -290,16 +285,15 @@ export function AwardBadgeDialog({
         setError(result.message);
         return;
       }
-      const token = tabCounts.push("Awarded", { main: result.count });
-      tabCounts.settle(token);
       setOpen(false);
       reset();
       toast(
-        result.count === 1
-          ? `Awarded "${badgeTitle}"`
-          : `Awarded "${badgeTitle}" to ${result.count} recipients`,
+        plural(
+          result.count,
+          `Awarded "${badgeTitle}"`,
+          `Awarded "${badgeTitle}" to ${result.count} recipients`,
+        ),
       );
-      router.refresh();
     } finally {
       setSubmitting(false);
     }
@@ -314,7 +308,7 @@ export function AwardBadgeDialog({
           setOpen(true);
         }}
       >
-        <Award size={16} aria-hidden />
+        <Badge size={16} aria-hidden />
         Award
       </Button>
       <FormDialog
@@ -430,7 +424,7 @@ export function AwardBadgeDialog({
         ) : (
           <Field
             label="Recipients (required)"
-            description="Paste usernames, profile or project links, or Permanent IDs separated by new lines or commas (up to 50)."
+            description={`Paste usernames, profile or project links, or Permanent IDs separated by new lines or commas (up to ${MAX_BATCH_RECIPIENTS}).`}
           >
             {(field) => (
               <>
@@ -445,7 +439,7 @@ export function AwardBadgeDialog({
                 <Text size="body-sm" tone="muted" aria-live="polite">
                   {recipientCount === 0
                     ? "No recipients entered yet."
-                    : `${recipientCount} ${recipientCount === 1 ? "recipient" : "recipients"} to award.`}
+                    : `${recipientCount} ${plural(recipientCount, "recipient", "recipients")} to award.`}
                 </Text>
               </>
             )}

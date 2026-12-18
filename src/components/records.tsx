@@ -6,8 +6,8 @@
 // (the author, the age, other projects it is in).
 
 import { Skeleton } from "@hypercerts-org/ui-react";
-import { Folder, SquareCheckBig } from "lucide-react";
 import type { ReactNode } from "react";
+import { Activity, Folder } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import type { ActivityCard, ProjectCard } from "@/lib/hypercerts/views";
 import { activityHref, projectHref } from "@/lib/routes";
@@ -26,10 +26,8 @@ export function projectMeta(project: Pick<ProjectCard, "location" | "createdAt">
   return joined(project.location, project.createdAt);
 }
 
-export const activityCount = (n: number) => (n === 1 ? "1 activity" : `${n} activities`);
-
 /** The record's picture, or its kind's icon. */
-export function RecordThumb({ kind, src }: { kind: Kind; src: string | null }) {
+function RecordThumb({ kind, src }: { kind: Kind; src: string | null }) {
   return (
     <span className="record-thumb">
       {src ? (
@@ -38,7 +36,7 @@ export function RecordThumb({ kind, src }: { kind: Kind; src: string | null }) {
       ) : kind === "project" ? (
         <Folder size={16} aria-hidden />
       ) : (
-        <SquareCheckBig size={16} aria-hidden />
+        <Activity size={16} aria-hidden />
       )}
     </span>
   );
@@ -48,12 +46,13 @@ export function RecordThumb({ kind, src }: { kind: Kind; src: string | null }) {
  * The row itself. With `href`, the title is the link and its hit area covers
  * the row; links and buttons in `end` stay clickable on their own.
  */
-export function RecordRow({
+function RecordRow({
   kind,
   title,
   meta,
   imageUrl,
   href,
+  rel,
   start,
   end,
   className,
@@ -63,6 +62,8 @@ export function RecordRow({
   meta: string;
   imageUrl: string | null;
   href: string | null;
+  /** The link's rel: "nofollow" in lists of follows (follow-lists.tsx). */
+  rel?: string;
   start?: ReactNode;
   end?: ReactNode;
   className?: string;
@@ -75,7 +76,7 @@ export function RecordRow({
       <RecordThumb kind={kind} src={imageUrl} />
       <span className="record-row-text">
         {href ? (
-          <IntentLink href={href} className="record-row-title record-row-link" dir="auto">
+          <IntentLink href={href} rel={rel} className="record-row-title record-row-link" dir="auto">
             {title}
           </IntentLink>
         ) : (
@@ -116,12 +117,14 @@ export function ActivityRow({
 export function ProjectRow({
   project,
   href = projectHref(project),
+  rel,
   start,
   end,
   className,
 }: {
   project: ProjectCard;
   href?: string | null;
+  rel?: string;
   start?: ReactNode;
   end?: ReactNode;
   className?: string;
@@ -133,6 +136,7 @@ export function ProjectRow({
       meta={projectMeta(project)}
       imageUrl={project.avatarUrl ?? project.imageUrl}
       href={href}
+      rel={rel}
       start={start}
       end={end}
       className={className}

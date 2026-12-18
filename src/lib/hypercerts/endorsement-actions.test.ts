@@ -1,9 +1,5 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
-import {
-  PartialWriteError,
-  WriteOutcomeUnknownError,
-  WriteRejectedError,
-} from "@hypercerts-org/sdk";
+import { WriteOutcomeUnknownError, WriteRejectedError } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -56,7 +52,9 @@ vi.mock("@hypercerts-org/sdk/badge", async (importOriginal) => {
     respondToBadgeAward: (...args: unknown[]) => mocks.respondToBadgeAward(...args),
   };
 });
-vi.mock("@/lib/hypercerts/repo-reads", () => ({
+vi.mock("@/lib/hypercerts/repo-reads", async (importOriginal) => ({
+  awardedBadgeUri: (await importOriginal<typeof import("@/lib/hypercerts/repo-reads")>())
+    .awardedBadgeUri,
   findEndorsementDefinition: (...args: unknown[]) => mocks.findEndorsementDefinition(...args),
   readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
 }));
@@ -182,20 +180,7 @@ describe("endorse", () => {
     expect(mocks.awardBadge).not.toHaveBeenCalled();
   });
 
-  it("reports PartialWriteError and WriteOutcomeUnknownError as unknown, never as failure", async () => {
-    mocks.awardBadge.mockRejectedValueOnce(
-      new PartialWriteError("awardBadge", {
-        written: [{ uri: `at://${USER}/app.certified.badge.definition/def1`, cid: "bafydef" }],
-        failed: { uri: `at://${USER}/app.certified.badge.award/x`, cid: "bafyx" },
-        failure: new Error("boom"),
-        notAttempted: [],
-      }),
-    );
-    expect(await endorse({ repo: USER, subject: SUBJECT })).toMatchObject({
-      ok: false,
-      reason: "unknown",
-    });
-
+  it("reports WriteOutcomeUnknownError as unknown, never as failure", async () => {
     mocks.awardBadge.mockRejectedValueOnce(
       new WriteOutcomeUnknownError("awardBadge", [], { cause: new Error("timeout") }),
     );
@@ -305,6 +290,32 @@ describe("workspace endorsement actions", () => {
       ok: false,
       reason: "invalid",
     });
+  });
+
+  it("refuses malformed arguments from the browser", async () => {
+    const award = `at://${USER}/app.certified.badge.award/a1`;
+    const refused = (message: string) => ({ ok: false, reason: "invalid", message });
+    const endorseRefused = refused("This account can't be endorsed.");
+    const revokeRefused = refused("This endorsement couldn't be revoked.");
+    expect(await endorseFromWorkspace(USER, { target: 1 as never })).toEqual(endorseRefused);
+    expect(await endorseFromWorkspace(USER, { target: "a", note: 1 as never })).toEqual(
+      endorseRefused,
+    );
+    expect(await endorseFromWorkspace(USER, null as never)).toEqual(endorseRefused);
+    expect(await revokeEndorsement(USER, { awardUri: award, subjectDid: "x" })).toEqual(
+      revokeRefused,
+    );
+    expect(await revokeEndorsement(USER, { awardUri: "x", subjectDid: SUBJECT })).toEqual(
+      revokeRefused,
+    );
+    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
+    expect(await unendorse({ repo: USER, subject: SUBJECT, uris: Array(6).fill(award) })).toEqual(
+      revokeRefused,
+    );
+    expect(await unendorse({ repo: USER, subject: SUBJECT, uris: [1 as never] })).toEqual(
+      revokeRefused,
+    );
+    expect(mocks.deleteBadgeAward).not.toHaveBeenCalled();
   });
 
   it("revokes a specific given endorsement award via SDK deleteBadgeAward", async () => {

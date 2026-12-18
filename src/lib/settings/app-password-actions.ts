@@ -2,6 +2,7 @@
 
 // Server Actions for ATProto App Passwords (personal elevated PDS session).
 
+import { parseInput, text } from "@/lib/hypercerts/action-input";
 import { callElevated, runWithScope } from "./scope";
 import type { ActionFailure, AppPasswordInfo, CreatedAppPassword, SimpleResult } from "./types";
 
@@ -32,7 +33,7 @@ export async function listPersonalAppPasswords(): Promise<
 export async function createPersonalAppPassword(
   rawName: string,
 ): Promise<{ ok: true; created: CreatedAppPassword } | ActionFailure> {
-  const name = typeof rawName === "string" ? rawName.trim() : "";
+  const name = parseInput(text, rawName)?.trim();
   if (!name || name.length > MAX_APP_PW_NAME) {
     return { ok: false, message: "Enter a name between 1 and 100 characters." };
   }
@@ -56,7 +57,7 @@ export async function createPersonalAppPassword(
 
 /** Revokes an ATProto app password by name. */
 export async function revokePersonalAppPassword(rawName: string): Promise<SimpleResult> {
-  const name = typeof rawName === "string" ? rawName.trim() : "";
+  const name = parseInput(text, rawName)?.trim();
   if (!name || name.length > MAX_APP_PW_NAME) {
     return { ok: false, message: "Invalid app password name." };
   }

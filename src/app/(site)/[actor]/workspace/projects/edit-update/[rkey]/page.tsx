@@ -66,6 +66,7 @@ export default function EditUpdatePage({
       <PageHeader
         title="Edit update"
         description="Update the text, photos, or links on this post."
+        compactOnPhone
       />
       <Suspense fallback={<RecordFormSkeleton />}>
         <EditUpdate params={params} searchParams={searchParams} />

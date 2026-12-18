@@ -6,7 +6,8 @@
 import { XrpcResponseError } from "@atproto/lex";
 import { createOrganization } from "@hypercerts-org/sdk/organization";
 import { updateTag } from "next/cache";
-import { getOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
+import { trackServerEvent } from "@/lib/analytics";
+import { getOAuthSessionWithId, SessionUnavailableError } from "@/lib/auth/dal";
 import {
   callElevatedPds,
   type ElevatedScope,
@@ -15,12 +16,14 @@ import {
   readPdsError,
 } from "@/lib/auth/elevated-session";
 import { CgsAuthError, cgsErrorMessage, forgetMemberships, importGroup } from "@/lib/cgs";
+import { parseInput, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { sdkContext } from "@/lib/hypercerts/sdk";
 import { logError } from "@/lib/log";
 import { unlockMessage } from "./scope";
 import type { CreatedAppPassword, PromoteToGroupResult } from "./types";
 
+// upstream: cgs-group-import
 /**
  * Promotes the signed-in account into a CGS group.
  *
@@ -35,16 +38,16 @@ export async function promotePersonalAccountToGroup(input: {
   password: string;
   authFactorToken?: string;
 }): Promise<PromoteToGroupResult> {
-  const password = typeof input?.password === "string" ? input.password : "";
-  const authFactorToken =
-    typeof input?.authFactorToken === "string" ? input.authFactorToken.trim() : undefined;
+  const password = parseInput(text, input?.password) ?? "";
+  const authFactorToken = parseInput(text, input?.authFactorToken)?.trim();
   if (!password) return { ok: false, message: "Enter your account password." };
 
   try {
-    const session = await getOAuthSession();
-    if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
+    const auth = await getOAuthSessionWithId();
+    if (!auth) return { ok: false, message: "Your session has ended. Sign in again." };
+    const { session, sessionId } = auth;
 
-    const scope: ElevatedScope = { kind: "personal", callerDid: session.did };
+    const scope: ElevatedScope = { kind: "personal", callerDid: session.did, sessionId };
     const established = await establishElevatedSession(
       scope,
       password,
@@ -130,6 +133,7 @@ export async function promotePersonalAccountToGroup(input: {
     updateTag(tags.actor(session.did));
     updateTag(tags.explore());
 
+    await trackServerEvent("Create organization", { props: { via: "promote" } });
     return { ok: true, status: "ok", groupDid: imported.groupDid, handle: imported.handle };
   } catch (err) {
     if (!(err instanceof SessionUnavailableError)) {

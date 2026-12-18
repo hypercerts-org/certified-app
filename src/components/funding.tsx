@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { skeletonSlots } from "@/components/cards";
 import { Ledger, type LedgerOmit } from "@/components/receipts";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/route-tabs";
+import { StatRow } from "@/components/stat-row";
 import { formatCount } from "@/lib/format";
 import { getFundingSummary, listReceiptsPage, type ReceiptFilter } from "@/lib/hypercerts/queries";
 import { profileActor } from "@/lib/profile-route";
@@ -21,6 +22,11 @@ function Stat({ value, label }: { value: string; label: string }) {
   );
 }
 
+function joinList(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
 /** The figures: the total in each currency, gifts and donors ("+" when not all were counted). */
 async function FundingStats({
   summary: summaryPromise,
@@ -32,33 +38,67 @@ async function FundingStats({
   omit: LedgerOmit[];
 }) {
   const summary = await summaryPromise;
-  if (summary.gifts === 0) return null;
+  if (summary.gifts === 0 && summary.recipientOnlyGifts === 0) return null;
   const [main, ...others] = summary.totals;
+  const [selfMain, ...selfOthers] = summary.recipientOnlyTotals;
   const plus = summary.capped ? "+" : "";
   const count = (n: number) => `${formatCount(n)}${plus}`;
+  const headlineLabel =
+    summary.recordedBy.length > 0 ? `${label} (${joinList(summary.recordedBy)})` : label;
   return (
     <div className="funding-stats">
-      <Stat value={main ? `${main.amount}${plus}` : "—"} label={label} />
-      {others.map((total) => (
-        <Stat
-          key={total.currency}
-          value={`${total.amount}${plus}`}
-          label={`${label} in ${total.currency}`}
-        />
-      ))}
-      <Stat
-        value={count(summary.gifts)}
-        label={summary.gifts === 1 && !summary.capped ? "Contribution" : "Contributions"}
-      />
-      {!omit.includes("from") && (
+      {summary.gifts > 0 && (
+        <>
+          <Stat value={main ? `${main.amount}${plus}` : "—"} label={headlineLabel} />
+          {others.map((total) => (
+            <Stat
+              key={total.currency}
+              value={`${total.amount}${plus}`}
+              label={`${label} in ${total.currency}`}
+            />
+          ))}
+          {summary.otherCurrencyGifts > 0 && (
+            <Stat
+              value={count(summary.otherCurrencyGifts)}
+              label={
+                summary.otherCurrencyGifts === 1 && !summary.capped
+                  ? "In other token"
+                  : "In other tokens"
+              }
+            />
+          )}
+          <Stat
+            value={count(summary.gifts)}
+            label={summary.gifts === 1 && !summary.capped ? "Contribution" : "Contributions"}
+          />
+          {!omit.includes("from") && (
+            <>
+              <Stat
+                value={count(summary.namedDonors)}
+                label={
+                  summary.namedDonors === 1 && !summary.capped
+                    ? "Named supporter"
+                    : "Named supporters"
+                }
+              />
+              <Stat value={count(summary.anonymousGifts)} label="Anonymous" />
+            </>
+          )}
+        </>
+      )}
+      {summary.recipientOnlyGifts > 0 && (
         <>
           <Stat
-            value={count(summary.namedDonors)}
-            label={
-              summary.namedDonors === 1 && !summary.capped ? "Named supporter" : "Named supporters"
-            }
+            value={selfMain ? `${selfMain.amount}${plus}` : count(summary.recipientOnlyGifts)}
+            label="Recorded by recipient only"
           />
-          <Stat value={count(summary.anonymousGifts)} label="Anonymous" />
+          {selfOthers.map((total) => (
+            <Stat
+              key={`self-${total.currency}`}
+              value={`${total.amount}${plus}`}
+              label={`Recorded by recipient only in ${total.currency}`}
+            />
+          ))}
         </>
       )}
     </div>
@@ -188,4 +228,29 @@ export function ProfileFundingSkeleton({ which }: { which: Which }) {
       <FundingSkeleton />
     </div>
   );
+}
+
+/**
+ * The funding a profile or a record received, as one stat for its rail: the
+ * received total, else the recipient's self-reported one. Nothing when there
+ * is neither.
+ */
+export async function FundingStat({ filter, base }: { filter: ReceiptFilter; base: string }) {
+  const summary = await getFundingSummary(filter);
+  const [main] = summary.totals;
+  const [selfMain] = summary.recipientOnlyTotals;
+  if (!main && !selfMain) return null;
+  const stat = main
+    ? {
+        label: "Received",
+        value: `${main.amount}${summary.capped ? "+" : ""}`,
+        href: `${base}/funding`,
+        tone: "terracotta" as const,
+      }
+    : {
+        label: "Self-reported",
+        value: `${selfMain.amount}${summary.capped ? "+" : ""}`,
+        href: `${base}/funding`,
+      };
+  return <StatRow label="Funding" stats={[stat]} />;
 }

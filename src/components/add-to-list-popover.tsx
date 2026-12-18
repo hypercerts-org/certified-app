@@ -14,10 +14,11 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { Plus, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { skeletonSlots } from "@/components/cards";
+import { Plus, X } from "@/components/icons";
+import { plural } from "@/lib/format";
 import type { ListMembershipRow } from "@/lib/hypercerts/list-actions";
 import * as listActions from "@/lib/hypercerts/list-actions";
 import { LIST_KINDS, type ListKind } from "@/lib/lists";
@@ -193,7 +194,7 @@ function AddToListPanel({
             <li key={row.uri} className="add-to-list-row">
               <Checkbox
                 label={row.title}
-                description={row.itemCount === 1 ? "1 item" : `${row.itemCount} items`}
+                description={`${row.itemCount} ${plural(row.itemCount, "item", "items")}`}
                 checked={row.included}
                 disabled={busyRkey !== null}
                 onChange={(event) => void toggle(row, event.target.checked)}
@@ -229,7 +230,7 @@ function AddToListPanel({
             onChange={(event) => setNewTitle(event.currentTarget.value)}
             placeholder={`New ${noun} list…`}
             disabled={creating}
-            maxLength={256}
+            maxLength={80}
           />
           <Button
             type="submit"

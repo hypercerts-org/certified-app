@@ -124,6 +124,23 @@ describe("follow", () => {
     expect(mocks.followAccount).not.toHaveBeenCalled();
   });
 
+  it("refuses malformed arguments from the browser", async () => {
+    const followRefused = {
+      ok: false,
+      reason: "invalid",
+      message: "This account can't be followed.",
+    };
+    for (const input of [null, { repo: "alice", subject: TARGET }, { repo: USER, subject: 1 }]) {
+      expect(await follow(input as never)).toEqual(followRefused);
+    }
+    expect(await unfollow({ repo: USER, subject: TARGET, uris: [1 as never] })).toEqual({
+      ok: false,
+      reason: "invalid",
+      message: "This follow couldn't be undone.",
+    });
+    expect(mocks.unfollowAccount).not.toHaveBeenCalled();
+  });
+
   // An organization following itself is a bad request, whatever CGS would say.
   it("refuses an organization following itself without asking CGS", async () => {
     expect(await follow({ repo: ORG, subject: ORG })).toMatchObject({

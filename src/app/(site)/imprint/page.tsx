@@ -14,7 +14,7 @@ export const metadata = pageMetadata({
 export default function ImprintPage() {
   return (
     <article className="page legal-page">
-      <PageHeader title="Imprint" description="Last updated: May 11, 2026" />
+      <PageHeader title="Imprint" description="Last updated: May 11, 2026" compactOnPhone />
 
       <div className="legal-prose">
         <p>

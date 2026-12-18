@@ -1,0 +1,41 @@
+name: Guardrails report
+
+# Comments on each pull request with the baselines it raises, the checks it
+# weakens and the improvements it locks in (guardrails/report.mjs).
+#
+# pull_request_target runs this workflow and the report script as they are on
+# the base branch, with a token that may comment. The pull request's commits
+# are never fetched: report.mjs reads its baseline files and its diff through
+# the GitHub API.
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: guardrails-report-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  report:
+    name: Guardrails report
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+      - name: Post the report
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node guardrails/report.mjs "$BASE_SHA" "$HEAD_SHA"

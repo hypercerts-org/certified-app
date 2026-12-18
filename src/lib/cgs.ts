@@ -57,9 +57,9 @@ export class CgsAuthError extends Error {
  */
 async function cgsAuth(session: OAuthSession, lxm: l.NsidString) {
   try {
-    // CGS verifies service-level methods (membership.list, register, import)
-    // against the bare service DID without a `#service_id` fragment, and
-    // accepts the bare service DID on all group-scoped methods too.
+    // upstream: sdk-cgs-client
+    // CGS accepts the bare DID and `#certified_group_service`. The bare DID
+    // also works with PDSes whose lexicon still requires `aud` to be a DID.
     const { token } = await new Client(session).call(com.atproto.server.getServiceAuth, {
       aud: CGS_DID,
       lxm,
@@ -71,7 +71,7 @@ async function cgsAuth(session: OAuthSession, lxm: l.NsidString) {
 }
 
 /** Calls `method` on CGS with a fresh single-use service-auth token minted for that method. */
-export const cgsCall: {
+const cgsCall: {
   <const M extends l.Query>(
     session: OAuthSession,
     method: l.Main<M>,
@@ -91,7 +91,13 @@ export const cgsCall: {
 ) => {
   const lxm = "main" in method ? method.main.nsid : method.nsid;
   const headers = await cgsAuth(session, lxm);
-  return cgs.call(method as never, input as never, { ...options, headers } as never);
+  // @atproto/lex 0.8 types this untyped call as Promise<unknown>; the
+  // overloads on cgsCall above carry the real types.
+  return cgs.call(
+    method as never,
+    input as never,
+    { ...options, headers } as never,
+  ) as Promise<never>;
 };
 
 export type Membership = Pick<
@@ -99,7 +105,7 @@ export type Membership = Pick<
   "groupDid" | "role"
 >;
 
-/** Admins and owners may edit an organization's profile in this app. */
+/** Admins and owners may edit an organization's profile (CGS enforces it too). */
 export const manages = ({ role }: Membership) => role === "admin" || role === "owner";
 
 /** More than anyone plausibly belongs to; a guard against a looping cursor. */
@@ -281,6 +287,7 @@ export async function setGroupMemberRole(
     session,
     app.certified.group.role.set,
     { repo: groupDid, memberDid, role },
+    // upstream: cgs-error-names
     { validateResponse: false },
   );
 }
@@ -392,7 +399,9 @@ export function cgsErrorMessage(
   unknownMessage = "We couldn't confirm whether the change succeeded. Reload to check.",
 ): string {
   if (err instanceof XrpcResponseError) {
-    if (err.error && specific?.[err.error]) return specific[err.error];
+    if (err.error && specific && Object.hasOwn(specific, err.error)) {
+      return specific[err.error];
+    }
     if (err.status === 401 || err.status === 403) {
       return "You don't have permission to do that for this group.";
     }
@@ -400,8 +409,9 @@ export function cgsErrorMessage(
       logError(`[groups] ${fallback}`, err);
       return unknownMessage;
     }
-    if (err.status >= 400 && err.status < 500 && err.message?.trim()) {
-      return err.message.trim();
+    if (err.status >= 400 && err.status < 500) {
+      logError(`[groups] ${fallback}`, err, { status: err.status, error: err.error });
+      return fallback;
     }
   } else if (err instanceof XrpcError) {
     logError(`[groups] ${fallback}`, err);

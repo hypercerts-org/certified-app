@@ -5,22 +5,23 @@
 // and Badges (when it has any), Funding. On the right what stays put: its
 // figures, the projects it is part of, and its identifiers.
 
-import { Eyebrow, IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Card, Eyebrow, Heading, IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { identityOf } from "@/components/actor";
 import { AuthorLink } from "@/components/author-link";
 import { PageTitle } from "@/components/page-title";
 import { ViewablePicture } from "@/components/picture-viewer";
 import { RecordActions, RecordActionsFallback } from "@/components/record-actions";
-import { PartOf } from "@/components/record-context";
 import { RecordFacts, RecordFigures } from "@/components/record-rail";
+import { ProjectRow } from "@/components/records";
 import { ProfileTabsSkeleton, RouteTabs } from "@/components/route-tabs";
 import { TileSlot } from "@/components/tile-slot";
-import { didOfSegment, getActivityRecord } from "@/lib/hypercerts/queries";
+import { getProjectsWith } from "@/lib/hypercerts/queries";
 import type { Contributor } from "@/lib/hypercerts/views";
+import { findActivity, withAuthorHandle } from "@/lib/record-params";
 import { actorHref } from "@/lib/routes";
-import { isRkey, safeDecode } from "@/lib/validate";
 
 export type ActivityParams = Promise<{ actor: string; rkey: string }>;
 
@@ -31,17 +32,7 @@ export type ActivityParams = Promise<{ actor: string; rkey: string }>;
  * add them).
  */
 export async function activityFrom(params: ActivityParams) {
-  const { actor: rawId, rkey } = await params;
-  const id = safeDecode(rawId);
-  if (!id || !isRkey(rkey)) notFound();
-  // The route accepts a handle or DID; the record's URI needs the DID, which
-  // a DID in the URL already is.
-  const did = await didOfSegment(id);
-  if (!did) notFound();
-  const uri = `at://${did}/org.hypercerts.claim.activity/${rkey}`;
-  const activity = await getActivityRecord(uri);
-  if (!activity) notFound();
-  return { activity, uri, base: `/${id}/activity/${rkey}` };
+  return (await findActivity(await params)) ?? notFound();
 }
 
 const TABS = [
@@ -61,6 +52,27 @@ export function ActivityTabs() {
 
 export function ActivityTabsSkeleton() {
   return <ProfileTabsSkeleton labels={TABS.map((tab) => tab.label)} />;
+}
+
+/** The projects an activity belongs to, as rows. */
+async function PartOf({ uri }: { uri: string }) {
+  await connection(); // per visit: not in the cached page
+  const projects = await getProjectsWith(uri);
+  if (projects.length === 0) return null;
+  return (
+    <Card variant="panel" className="overview-box rail-card">
+      <Heading level={2} size="heading">
+        Part of
+      </Heading>
+      <ul className="context-rows">
+        {projects.map((project) => (
+          <li key={project.uri}>
+            <ProjectRow project={project} />
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
 }
 
 /** The column beside every tab: figures, the projects it is part of, what identifies it. */
@@ -93,13 +105,13 @@ export async function ActivityHeader({ params }: { params: ActivityParams }) {
     <header className="activity-head">
       <div className="activity-head-top">
         <div className="stack">
-          <Eyebrow>Activity</Eyebrow>
+          <Eyebrow className="desktop-only">Activity</Eyebrow>
           <PageTitle>
             <span dir="auto">{activity.title}</span>
           </PageTitle>
           <div className="project-meta">
             <Text as="span" size="body-sm">
-              <AuthorLink author={activity.author} />
+              <AuthorLink author={await withAuthorHandle(activity.author)} />
             </Text>
             {meta && (
               <Text as="span" size="body-sm" tone="muted">
@@ -130,7 +142,7 @@ export async function ActivityHeader({ params }: { params: ActivityParams }) {
 export function ActivityHeaderSkeleton() {
   return (
     <div className="stack" aria-hidden>
-      <Eyebrow>Activity</Eyebrow>
+      <Eyebrow className="desktop-only">Activity</Eyebrow>
       <Skeleton variant="line" className="skeleton-name" />
       <Skeleton variant="line" className="skeleton-meta" />
     </div>

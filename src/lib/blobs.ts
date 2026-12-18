@@ -1,8 +1,8 @@
 import "server-only";
 
-import { safeFetchWrap } from "@atproto-labs/fetch-node";
 import { cacheLife } from "next/cache";
 import { getPdsUrl } from "@/lib/identity";
+import { createSafeFetch } from "@/lib/safe-fetch";
 import { softFail } from "@/lib/soft-fail";
 
 // Small text a record keeps in a blob instead of inline: a location record's
@@ -18,7 +18,7 @@ const TIMEOUT_MS = 4_000;
 // rejects a larger Content-Length, and errors a streamed body (chunked, with
 // no Content-Length) as soon as it passes the cap, so nothing larger is
 // buffered. The timeout covers reading the body too.
-const fetchBlob = safeFetchWrap({
+const fetchBlob = createSafeFetch({
   allowImplicitRedirect: true,
   responseMaxSize: MAX_BYTES,
   timeout: TIMEOUT_MS,

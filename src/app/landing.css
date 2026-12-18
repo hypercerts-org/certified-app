@@ -176,12 +176,6 @@
   color: var(--lp-ink-3);
 }
 
-.lp-mono {
-  font-family: var(--lp-font-mono);
-  font-size: 0.78rem;
-  letter-spacing: -0.01em;
-}
-
 .lp-display {
   margin: 14px 0 0;
   font-family: var(--lp-font-sans);
@@ -232,19 +226,6 @@
   color: var(--lp-mist);
 }
 
-.lp-text-living {
-  background-image: linear-gradient(100deg, #0b5d69 0%, #158086 38%, #1e9a7a 72%, #0b5d69 100%);
-  background-size: 220% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: lpLiving 9s var(--lp-ease-soft) infinite alternate;
-}
-
-[data-hc-mode="dark"] .lp-text-living {
-  background-image: linear-gradient(100deg, #7ec4c9 0%, #5eead4 42%, #9be38a 76%, #7ec4c9 100%);
-}
-
 @keyframes lpLiving {
   from {
     background-position: 0% 50%;
@@ -255,15 +236,6 @@
 }
 
 /* ---------- Provenance Dots, Tags & Clickable Pills ---------- */
-
-.lp-accent-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 9999px;
-  background: var(--lp-accent);
-  flex-shrink: 0;
-}
 
 .lp-dot {
   display: inline-block;
@@ -2047,7 +2019,6 @@ details[open] .lp-faq__icon-v {
 
 @media (prefers-reduced-motion: reduce) {
   .lp-rise,
-  .lp-text-living,
   .lp-live-ping__ring {
     animation: none;
   }

@@ -1,9 +1,13 @@
-import type { Metadata } from "next";
+import type { Metadata, ResolvingMetadata } from "next";
 import { ProfileFollowsView } from "@/components/profile-list-tabs";
 import { profileTabMetadata } from "@/lib/profile-route";
 
-export function generateMetadata({ params }: PageProps<"/[actor]/followers">): Promise<Metadata> {
-  return profileTabMetadata(params, "Followers", "/followers");
+export function generateMetadata(
+  { params }: PageProps<"/[actor]/followers">,
+  parent: ResolvingMetadata,
+): Promise<Metadata> {
+  // A list of other accounts: nothing of this account's own to index.
+  return profileTabMetadata(params, parent, "Followers", "/followers", "never-index");
 }
 
 /** Who follows the account. */

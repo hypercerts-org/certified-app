@@ -1,12 +1,4 @@
-// The sidebar search's dropdown (sidebar-nav.tsx, /api/search): its rows,
-// how matches are ranked, and the row a pasted identifier gets. Pure, so it
-// is tested without the network.
-//
-// The API returns matches newest first, not by relevance, so the route asks
-// for more than it shows (fetch wide, show narrow) and ranks them here: a
-// title or name that is the search, then one that starts with it, then one
-// with a word that does, then one that contains it, then a match in the
-// description only.
+// The sidebar's search rows and navigation shortcuts. The API ranks results.
 
 import { parseTarget } from "@/lib/hypercerts/resolve-target";
 
@@ -14,10 +6,10 @@ import { parseTarget } from "@/lib/hypercerts/resolve-target";
 export type SearchRow = {
   /** Unique within the results. */
   id: string;
-  kind: "activity" | "project" | "account" | "go";
+  kind: "project" | "account" | "go";
   href: string;
   title: string;
-  /** Under the title: who made it, a handle, "On Bluesky". */
+  /** Under the title: who made it or an account handle. */
   meta: string | null;
   /** A record's picture, an account's avatar. */
   imageUrl: string | null;
@@ -38,127 +30,12 @@ export type SearchActorHit = {
 export type SearchResults = {
   /** A pasted handle, DID or link: straight to its page. */
   go: SearchRow | null;
-  activities: SearchRow[];
   projects: SearchRow[];
   accounts: SearchRow[];
 };
 
-/** Rows per group, as on staging: records first, a short accounts group after. */
+/** Rows per group in the sidebar preview. */
 export const SEARCH_GROUP_ROWS = 3;
-/** Matches asked of each source, to rank before showing SEARCH_GROUP_ROWS. */
-export const SEARCH_CANDIDATES = 25;
-/** Accounts asked of each account source (Certified, Bluesky). */
-export const ACCOUNT_CANDIDATES = 6;
-
-const STOP_WORDS = new Set([
-  "a",
-  "an",
-  "and",
-  "at",
-  "by",
-  "for",
-  "in",
-  "of",
-  "on",
-  "or",
-  "the",
-  "to",
-]);
-
-/** Lowercase, accents folded, spaces collapsed: "Bioacústico" finds "bioacustico". */
-export function normalize(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLocaleLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-/**
- * Significant words in `query` (deduplicated, punctuation stripped, common stop
- * words dropped when other words are present). Used both for multi-word
- * matching and to work around the upstream API's single-token search.
- */
-export function searchTerms(query: string): string[] {
-  const raw = normalize(query)
-    .split(/[\s,;:|()[\]{}"'&/\\!?]+/)
-    .map((word) => word.replace(/^[-.]+|[-.]+$/g, ""))
-    .filter(Boolean);
-  const unique = [...new Set(raw)];
-  const content = unique.filter((word) => word.length > 1 && !STOP_WORDS.has(word));
-  return content.length > 0 ? content : unique;
-}
-
-/** Up to `max` most selective words in `query` (longest first, ties keep order). */
-export function selectiveSearchTerms(query: string, max = 3): string[] {
-  return searchTerms(query)
-    .map((term, index) => ({ term, index }))
-    .sort((a, b) => b.term.length - a.term.length || a.index - b.index)
-    .slice(0, max)
-    .map(({ term }) => term);
-}
-
-/** Whether every significant word in `query` appears in `primary` or `secondary`. */
-export function matchesAllTerms(query: string, primary: string, secondary = ""): boolean {
-  const terms = searchTerms(query);
-  if (terms.length === 0) return false;
-  const haystack = normalize(`${primary} ${secondary}`);
-  return terms.every((term) => haystack.includes(term));
-}
-
-/** How well `query` matches: higher is better, 0 for no match in either text. */
-export function relevance(query: string, primary: string, secondary = ""): number {
-  const q = normalize(query);
-  if (!q) return 0;
-  const name = normalize(primary);
-  if (name === q) return 5;
-  if (name.startsWith(q)) return 4;
-  if (name.split(/[\s\-_.@/]+/).some((word) => word.startsWith(q))) return 3;
-  if (name.includes(q)) return 2;
-  const sec = normalize(secondary);
-  if (sec.includes(q)) return 1;
-  const terms = searchTerms(query);
-  if (terms.length > 1) {
-    if (terms.every((term) => name.includes(term))) return 2;
-    const combined = `${name} ${sec}`;
-    if (terms.every((term) => combined.includes(term))) return 1;
-  }
-  return 0;
-}
-
-/**
- * `items` best match first; ties keep the order they came in (newest first).
- * Items that match nowhere stay, last: the API matched them on a field this
- * can't see.
- */
-export function rank<T>(
-  query: string,
-  items: readonly T[],
-  text: (item: T) => { primary: string; secondary?: string },
-): T[] {
-  return items
-    .map((item, index) => {
-      const { primary, secondary } = text(item);
-      return { item, index, score: relevance(query, primary, secondary) };
-    })
-    .sort((a, b) => b.score - a.score || a.index - b.index)
-    .map(({ item }) => item);
-}
-
-/**
- * The accounts group: Certified accounts first (ranked), then Bluesky-only
- * accounts to fill it, never one twice, at most `limit`.
- */
-export function mergeAccounts(
-  certified: readonly SearchRow[],
-  bluesky: readonly (SearchRow & { did: string })[],
-  certifiedDids: ReadonlySet<string>,
-  limit = SEARCH_GROUP_ROWS,
-): SearchRow[] {
-  const others = bluesky.filter((row) => !certifiedDids.has(row.did));
-  return [...certified, ...others.map(({ did: _did, ...row }) => row)].slice(0, limit);
-}
 
 /** Where a pasted handle, DID, AT-URI or Certified link leads, or null when the text isn't one. */
 export function goRow(query: string): SearchRow | null {

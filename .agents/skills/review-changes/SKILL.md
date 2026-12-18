@@ -1,7 +1,7 @@
 ---
 
 name: review-changes
-description: Review a branch, pull request or set of uncommitted changes in certified.app v2 against this codebase's standards (architecture, data access and caching, auth and permissions, Next.js rendering and navigation, TanStack Query and API routes, the Hypercerts UI toolkit and typography, simplicity, security), then report in plain language and offer fixes. Use when someone asks to "review my changes", "validate my work", "check this PR" or "does this follow our standards".
+description: Review a branch, pull request or set of uncommitted changes in certified.app v2 against this codebase's standards (architecture, data access and caching, auth and permissions, Next.js rendering and navigation, TanStack Query and API routes, the Hypercerts UI toolkit and typography, simplicity, security), with independent reviewers checking it too, then report in plain language and offer fixes. Use when someone asks to "review my changes", "validate my work", "check this PR" or "does this follow our standards".
 ---
 
 # Review changes in certified.app v2
@@ -18,8 +18,8 @@ file, they win: say so in the report.
 
 ## 1. Establish what changed
 
-- Ask nothing you can find out. Default base: `v2`. Diff the branch against
-  it: `git diff v2...HEAD` and `git log v2..HEAD`, plus `git status` and
+- Ask nothing you can find out. Default base: `main`. Diff the branch against
+  it: `git diff main...HEAD` and `git log main..HEAD`, plus `git status` and
   `git diff` for uncommitted work. For a GitHub pull request,
   `gh pr diff <n>` and `gh pr view <n>`. For one commit, `git show <sha>`;
   for a range, `git diff A..B`.
@@ -50,7 +50,7 @@ signals (rule C7). (The first `pnpm` command may also run `postinstall`,
 which regenerates route types: expected, not a change to review.)
 
 On a branch of several commits, tell new problems from old: run the gates
-on the base (`v2`) too, and report a failure the base already has as
+on the base (`main`) too, and report a failure the base already has as
 "pre-existing", not against this change.
 
 If the change touches pages, look at them: `pnpm dev`, open
@@ -67,30 +67,38 @@ report what you could not check (signed-in pages need a sign-in).
 - `src/proxy.ts`: `/` redirects to `/workspace` or `/welcome`.
 - `/welcome` (outside the site chrome): the landing page,
   `components/landing/*`, `landing.css`, `welcome/error.tsx`.
+- `/sign-in` and `/sign-in/error` (outside the site chrome): centered sign-in
+  checkpoint (`sign-in/layout.tsx`, `sign-in/error.tsx`, `ensureStatic = "prefetch"`
+  on `/sign-in` and `"shell"` on `/sign-in/error`).
 - `(site)/layout.tsx`: the chrome (sidebar from 64rem, top bar below).
   The account parts stream in through `getAccount()`.
-  - Public and cached (`ensureStatic = "prefetch"`): `/apps`, `/terms`,
-    `/privacy`, `/imprint`, `/dsa`, profiles `/{handle}` with tabs (the
-    `(profile)` group), `/{did}/project/{rkey}/*`, `/{did}/activity/{rkey}/*`,
+  - Public and cached (`ensureStatic = "prefetch"`): `/apps`, `/help`,
+    `/graph`, `/terms`, `/privacy`, `/imprint`, `/dsa`, profiles `/{handle}`
+    with tabs (the `(profile)` group), `/{did}/project/{rkey}` (and
+    `/activities`, `/badges`, `/funding`, `/comments`),
+    `/{did}/activity/{rkey}` (and `/contributors`, `/badges`, `/funding`),
     `/{did}/badge/{rkey}` (and `/awaiting`).
   - Public `searchParams`-driven (`ensureStatic = "shell"`): `/explore/*`
     (so default links stay static while `<Link prefetch>` tabs pre-resolve
     cached query results).
   - Per viewer (`ensureStatic = "shell"` or `"prefetch"` with dynamic auth
     slot): `/feed`, `/workspace`, `/{did}/workspace/**` (Overview,
-    `/projects/*`, `/badges/*`, `/endorsements/*`, `/followers/*`,
-    `/lists/*`), `/{did}/edit`, `/settings/**`, `/{did}/settings/**`,
-    `/sign-in`.
+    `/projects/*`, `/groups` (`/new`), `/members` (`/activity`), `/profile`,
+    `/badges/*`, `/endorsements/*`, `/followers/*`, `/lists/*`), `/{did}/edit`,
+    `/settings/**`, `/{did}/settings/**`. Old settings paths
+    (`/settings/profile`, `/settings/groups`, `/{did}/settings/profile`)
+    redirect to the workspace.
   - Metadata & crawl routes: `/sitemap.xml`, `/robots.txt`.
   - `(site)/not-found.tsx`, `(site)/error.tsx`.
 - Route handlers:
   - Public (`PUBLIC_CACHE_HEADERS`): `/api/activities`, `/api/explore`,
     `/api/profile-feed`, `/api/follows`, `/api/lists/items`,
-    `/api/badges/holders`, `/api/receipts`, `/api/search`, plus
-    `/api/likes?subject=` and `/api/comments?subject=`.
-  - Private (`PRIVATE_NO_STORE_HEADERS`): `/api/feed`, `/api/likes?subjects=`,
+    `/api/badges/holders`, `/api/receipts`, `/api/search`,
+    `/api/network-graph`, plus `/api/reactions?subject=` and
+    `/api/comments?subject=`.
+  - Private (`PRIVATE_NO_STORE_HEADERS`): `/api/feed`, `/api/reactions?subjects=`,
     `/api/comments?counts=1`, `/api/places`, `/api/me/organizations`,
-    `/api/workspace-trail`.
+    `/api/workspace-trail`, `/api/feedback`, `/api/health`.
   - Auth: `/oauth/*`, `/.well-known/*`.
 
 **Modules** (`src/lib`), each the only place for its job:
@@ -102,7 +110,7 @@ report what you could not check (signed-in pages need a sign-in).
 | `hypercerts/views.ts`                              | Mapping API views to plain view models                                                                                                                                                                 |
 | `safe-url.ts`                                      | URL validation (`safeUrl`)                                                                                                                                                                             |
 | `hypercerts/cache.ts`                              | Cache tag names (`tags.*`)                                                                                                                                                                             |
-| `hypercerts/sdk.ts`, `writes.ts`, `*-actions.ts`   | Repository writes (SDK + CGS/PDS stopgaps), `index-wait.ts`, and Server Actions                                                                                                                        |
+| `hypercerts/sdk.ts`, `*-actions.ts`                | Repository writes (SDK), `index-wait.ts`, and Server Actions                                                                                                                                           |
 | `settings/*`, `auth/elevated-session.ts`           | Account/group PDS settings (`account-actions`, `app-password-actions`, `bluesky-sync-actions`, `group-import-action`, `scope`), elevated password sessions                                             |
 | `cgs.ts`                                           | The Certified Group Service: memberships, `isMember`, `canEdit`, group/org ops                                                                                                                         |
 | `auth/dal.ts`                                      | Who is signed in: `getUser`, `readOAuthSession`, `getOAuthSession`                                                                                                                                     |
@@ -140,8 +148,8 @@ cite file and line for each finding.
 
 - A1. Hypercerts API reads live only in `src/lib/hypercerts/queries/*`
   (Feed/Views in `views-service.ts`, Bluesky search fallback in
-  `src/app/api/search/route.ts`). Repository writes live only in `sdk.ts` or
-  `writes.ts` (called from Server Actions in `src/lib/hypercerts/*-actions.ts`
+  `src/app/api/search/route.ts`). Repository writes live only in `sdk.ts`
+  (called from Server Actions in `src/lib/hypercerts/*-actions.ts`
   or `src/lib/settings/*`). CGS calls live only in `cgs.ts`.
 - A2. A public read is `'use cache'` with `publicData(tag)` (or explicit
   `cacheLife("public")` + `cacheTag`). Tags are keyed by DID or AT-URI; if an
@@ -167,8 +175,11 @@ cite file and line for each finding.
   (`src/lib/safe-url.ts`, `https` only for images).
 - A7. **Write safety & read-your-own-writes.** Every write names its target
   repository explicitly (`repo` in URL, form, or action input — never
-  `getActingAs()`). Updates use compare-and-swap on CID (`swapRecord`).
-  Unknown outcomes (`WriteOutcomeUnknownError`, `PartialWriteError`,
+  `getActingAs()`). Updates use compare-and-swap on CID (`swapRecord`), except
+  multi-record organization updates through CGS `applyWrites` (e.g. an edit
+  that also creates a location), which check the CID on read and commit
+  atomically without per-record `swapRecord` or a default `swapCommit`.
+  Unknown outcomes (`WriteOutcomeUnknownError`,
   `WriteResultMismatchError`, 5xx/timeout) are reported as unknown (ask the
   user to reload), never as a clean failure, and are never retried
   automatically. After a write succeeds, wait via `waitForIndex()` against an
@@ -275,12 +286,17 @@ Before judging a Next.js API, read its guide in
   toolkit one; if the toolkit lacks something or needs a CSS bridge, update
   `docs/toolkit-gaps.md` in the same change.
 - D2. Headings: `PageTitle` for each app page's one `h1`; `Heading`
-  `size="heading"` for every heading below it, a section's or a box's. Never
-  a heading in the sans; labels are `Eyebrow`. (Marketing landing `/welcome`
-  and legal prose pages follow their own typography scale.)
+  `size="heading"` for every heading below it, a section's or a box's;
+  labels are `Eyebrow`. (Marketing landing `/welcome` and legal prose pages
+  follow their own typography scale.)
 - D3. No `font-family`, `font-size` or `font-weight` on heading classes in
   CSS; type comes from components or `--hc-type-*` / `--hc-weight-*` tokens.
-  Colours, radii and shadows from `--hc-*` tokens.
+  Every colour, size, spacing, radius, shadow, tracking and duration is a
+  token from the theme block of `globals.css` (`docs/design-system.md`);
+  `design-tokens.test.ts` fails on a literal. Mono (`--hc-font-mono`) only
+  for identifiers; numbers are the body font with tabular figures. Hover is
+  one of the four kinds in the design doc, and an option inside a rounded
+  track takes `--radius-nested`.
 - D4. Never select a toolkit component's internals (`.rounded-full`,
   `.text-hc-*`, `*` inside one), except the bridged rules at the end of
   `globals.css`, each listed in `docs/toolkit-gaps.md`.
@@ -290,14 +306,17 @@ Before judging a Next.js API, read its guide in
   is used on others.
 - D6. Organizations show square avatars, people round, everywhere (including
   search results, pickers, and rows: use `avatarOf` / `identityOf`).
-- D7. Placeholders for writes not built yet are `ComingSoonButton`.
-- D8. Skeletons have the size and shape of what they stand for, at every
+- D7. Skeletons have the size and shape of what they stand for, at every
   breakpoint, and reuse the existing skeleton for the pattern.
-- D9. Form fields have text of at least 16px on touch screens, and small icon
+- D8. Form fields have text of at least 16px on touch screens, and small icon
   action buttons expand to 44px (`2.75rem`) under `@media (pointer: coarse)`.
-- D10. Never put `overflow: hidden` on a card or container that holds a
+- D9. Never put `overflow: hidden` on a card or container that holds a
   `MenuButton`, tooltip, or popover — it clips positioned overlays. Clip only
   the edge-to-edge media child instead.
+- D10. Icons come from `@/components/icons` (`src/components/icons/`), never
+  `lucide-react` or ad-hoc inline `<svg>` glyphs. Any new icon follows
+  `docs/icons.md` (Pure Aperture pure-ink invariants, keylines, archetype) and
+  passes `src/components/icons/icons.test.ts`.
 
 ### E. Security
 
@@ -342,14 +361,51 @@ Before judging a Next.js API, read its guide in
   that would fail if the business rule, permission check, or security guard
   regressed.
 
-## 5. Verify before reporting
+## 5. Get independent reviewers
+
+You read the change with the author's intent in mind, and an agent that
+wrote it shares its blind spots. So after your own pass, have reviewers that
+didn't write it and haven't seen your findings check it too. Do this for any
+new feature or change of more than a few files; a one-line fix can skip it.
+
+- Start three reviewers in parallel, each a fresh agent (in Claude Code, the
+  Agent tool). Without subagents, make three separate passes, each on one
+  area only and reading the change again from the start.
+- Give each the same brief: the base and the branch, how to read the change
+  without touching the working tree (`git diff main...<branch>`,
+  `git show <branch>:<path>`), `AGENTS.md` and this skill as the standards,
+  its one area, and the instruction to report only critical and medium
+  issues, each checked against the code, with file and line, what goes
+  wrong, and the fix. Don't give them your findings or the author's
+  explanations: they are there to see what you didn't.
+- The three areas:
+  1. **Structure.** Duplication of what the app already has (data loaders,
+     view models, helpers, components, tokens); the libraries' prescribed
+     patterns (for Next.js, the docs of the installed version in
+     `node_modules/next/dist/docs/`); dead code, options no caller uses,
+     size out of proportion to what the code does.
+  2. **Runtime.** Caching under Cache Components (lifetimes, tags, the
+     not-found path, what still runs on every request); data fetching,
+     errors and fallbacks; security (input from records and URLs, sign-in,
+     permissions, server-side fetches); speed, measured where you can.
+  3. **What people see.** Regressions on the pages the change touches and on
+     pages that share its code: page titles and share images, layout and
+     loading states, accessibility, signed out and signed in.
+- Merge their findings with yours, drop duplicates, and verify each one as in
+  section 6. A reviewer can be wrong.
+- After the fixes, have one fresh reviewer check the whole change again, not
+  only the fixes, still without your conclusions. Repeat until a round finds
+  no critical or medium issue. After three rounds, stop and report what is
+  left.
+
+## 6. Verify before reporting
 
 Every finding must survive a second look: read the code again, run what you
 can, and drop anything you can't show. No nitpicks: report what a partner
 copying this code, or a user, would actually feel. Mark anything you suspect
 but couldn't confirm as "to check".
 
-## 6. Report
+## 7. Report
 
 Write for someone who may not be a developer. Start with the verdict in one
 or two sentences: ready to merge, ready after fixes, or needs rework.
@@ -366,6 +422,8 @@ After the findings:
   in a line or two, so the author knows what was covered.
 - **Not checked**: what you could not verify (signed-in pages, writes on a
   preview, a live CGS).
+- **Review rounds**: how many rounds of independent reviewers ran, and
+  whether the last one found anything.
 
 End by offering to make the fixes. When the author says yes, fix them one at
 a time, each as its own commit with a message that says what changed and why.

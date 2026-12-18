@@ -1,19 +1,18 @@
 "use server";
 
-// Publishing, editing, and deleting activities (`org.hypercerts.claim.activity`),
+// Editing and deleting activities (`org.hypercerts.claim.activity`),
 // to the user's own repository or (through CGS) an organization's they belong to,
 // with the Hypercerts SDK. The form checks the same rules as it goes
 // (components/activity-form); they are checked again here, as the arguments come
 // from the browser.
 
+import { l } from "@atproto/lex";
 import { org } from "@hypercerts-org/lexicon";
 import {
   type ContributorInput,
-  createActivity,
   deleteActivity as sdkDeleteActivity,
   updateActivity as sdkUpdateActivity,
 } from "@hypercerts-org/sdk/activity";
-import { addActivityToProject } from "@hypercerts-org/sdk/project";
 import { updateTag } from "next/cache";
 import {
   checkField,
@@ -22,30 +21,67 @@ import {
   isShare,
   looksLikeHandle,
 } from "@/lib/activity-rules";
-import { titleProblem } from "@/lib/form-rules";
-import { isText } from "@/lib/hypercerts/action-input";
+import { trackServerEvent } from "@/lib/analytics";
+import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
+import { fieldProblems, titleProblem } from "@/lib/form-rules";
+import {
+  cid,
+  did,
+  image as imageInput,
+  location,
+  parseInput,
+  rkey as recordKey,
+  text,
+} from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import { activityIndexed, getIndexedActivityCid, getProjectsWith } from "@/lib/hypercerts/queries";
-import { keptContributors } from "@/lib/hypercerts/record-drafts";
+import { inlineContributors, keptContributors } from "@/lib/hypercerts/record-drafts";
 import { readRepositoryFor } from "@/lib/hypercerts/repo-reads";
-import {
-  editFailureReason,
-  isNotFound,
-  sdkContext,
-  writeFailure,
-  writeTo,
-} from "@/lib/hypercerts/sdk";
+import { editFailureReason, editTo, isNotFound, sdkContext, writeTo } from "@/lib/hypercerts/sdk";
 import { authorizeWrite } from "@/lib/hypercerts/write-access";
 import { recordMessages } from "@/lib/hypercerts/write-messages";
 import { getDid } from "@/lib/identity";
-import { type ImageChoice, imageProblem, isImageChoice, isKept } from "@/lib/image-choice";
+import { type ImageChoice, imageProblem, isKept } from "@/lib/image-choice";
 import { sniffImage } from "@/lib/image-mime";
 import { type LocationChoice, locationProblem, locationRef } from "@/lib/location-choice";
 import { logError } from "@/lib/log";
 import { activityHref, workspaceHref } from "@/lib/routes";
-import { isAtUri, isDid, isRkey } from "@/lib/validate";
+import { isAtUri, isDid } from "@/lib/validate";
+
+// upstream: sdk-list-field-edits
+/** Cap preserved external record references re-resolved by the SDK on edit. */
+const MAX_PRESERVED_LOCATIONS = 50;
+const MAX_PRESERVED_FOREIGN_CONTRIBUTOR_REFS = 20;
+const MAX_PRESERVED_OWN_CONTRIBUTOR_REFS = 200;
+const MAX_ACTIVITY_SAVES_PER_MINUTE = 30;
+
+async function allowActivitySave(callerDid: string): Promise<boolean> {
+  try {
+    return (
+      (await countInWindow(`write:activity:${callerDid}`, 60)) <= MAX_ACTIVITY_SAVES_PER_MINUTE
+    );
+  } catch (err) {
+    if (!(err instanceof StoreUnavailableError)) {
+      logError("[activity] write rate limit check failed", err);
+    }
+    return true;
+  }
+}
+
+function sameContributorRows(
+  a: { identity: string; role: string; share: string }[],
+  b: { identity: string; role: string; share: string }[],
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every(
+      (row, i) =>
+        row.identity === b[i]?.identity && row.role === b[i]?.role && row.share === b[i]?.share,
+    )
+  );
+}
 
 export type ContributorDraft = { identity: string; role: string; share: string };
 
@@ -62,12 +98,10 @@ export type ActivityDraft = {
   image: ImageChoice;
   /** Where the work happened: one of the account's places, or a new one; or none. */
   location: LocationChoice | null;
-  /** Optional URI of an existing project owned by `repo` to add this new activity to. */
-  projectUri?: string;
 };
 
 /** `fields`: messages for the fields at fault, by the form's field names. */
-export type PublishActivityResult =
+export type SaveActivityResult =
   | { ok: true; href: string; indexed: boolean }
   | { ok: false; message: string; fields?: Record<string, string> };
 
@@ -79,28 +113,15 @@ const activitySchema = org.hypercerts.claim.activity;
 const check = checkField;
 const image = imageLimits;
 
-const {
-  publish: MESSAGES,
-  edit: EDIT_MESSAGES,
-  delete: DELETE_MESSAGES,
-} = recordMessages("activity");
-
-const fail = (reason: keyof typeof MESSAGES, fields?: Record<string, string>) => ({
-  ok: false as const,
-  message: MESSAGES[reason],
-  fields,
-});
+const { edit: EDIT_MESSAGES, delete: DELETE_MESSAGES } = recordMessages("activity");
 
 /** What is wrong with the draft, by field, before anything is written. */
-function problems(
+function activityProblems(
   repo: string,
   draft: ActivityDraft,
   kept?: { description?: boolean; workScope?: boolean },
 ): Record<string, string> {
-  const fields: Record<string, string> = {};
-  const add = (name: string, message: string | undefined) => {
-    if (message && !fields[name]) fields[name] = message;
-  };
+  const { fields, add } = fieldProblems();
   add("title", titleProblem(draft.title, check.title));
   const summary = draft.shortDescription.trim();
   add(
@@ -132,104 +153,37 @@ function problems(
   });
   add("location", locationProblem(draft.location, repo));
   add("image", imageProblem(draft.image, image));
-  const projectUri = draft.projectUri?.trim() ?? "";
-  if (projectUri) {
-    const ownProject = `at://${repo}/org.hypercerts.collection/`;
-    if (!isAtUri(projectUri) || !projectUri.startsWith(ownProject)) {
-      add("projectUri", "Choose one of this account's projects.");
-    }
-  }
   return fields;
 }
 
-function wellFormed(draft: unknown): draft is ActivityDraft {
-  const d = draft as ActivityDraft | null;
-  return (
-    !!d &&
-    [d.title, d.shortDescription, d.description, d.startDate, d.endDate, d.workScope].every(
-      isText,
-    ) &&
-    (d.projectUri === undefined || isText(d.projectUri)) &&
-    Array.isArray(d.contributors) &&
-    d.contributors.length <= 100 &&
-    d.contributors.every((c) => c && isText(c.identity) && isText(c.role) && isText(c.share)) &&
-    isImageChoice(d.image) &&
-    (d.location === null || typeof d.location === "object") &&
-    [d.startDate, d.endDate].every((date) => date === "" || /^\d{4}-\d{2}-\d{2}$/.test(date))
-  );
-}
+/** A day as YYYY-MM-DD, or empty. */
+const day = l.regexp(/^(\d{4}-\d{2}-\d{2})?$/);
+
+const DRAFT = l.object({
+  title: text,
+  shortDescription: text,
+  description: text,
+  startDate: day,
+  endDate: day,
+  workScope: text,
+  contributors: l.array(l.object({ identity: text, role: text, share: text }), { maxLength: 100 }),
+  image: imageInput,
+  location,
+});
+const UPDATE_INPUT = l.object({
+  repo: did,
+  rkey: recordKey,
+  expectedCid: cid,
+  draft: DRAFT,
+  kept: l.object({ description: l.boolean(), workScope: l.boolean() }),
+});
+const DELETE_INPUT = l.object({ repo: did, rkey: recordKey });
 
 /** A contributor's identity as stored: an account's DID (resolved from a handle), or a name. */
-async function identityOf(text: string): Promise<string | null> {
+async function contributorIdentity(text: string): Promise<string | null> {
   if (text.startsWith("did:")) return isDid(text) ? text : null;
   if (looksLikeHandle(text)) return getDid(text.replace(/^@/, ""));
   return text;
-}
-
-/**
- * Publishes `draft` as a new activity of account `repo`, waits for the index
- * to show it, and expires the pages it changes. Never retried automatically.
- */
-export async function publishActivity(
-  repo: string,
-  draft: ActivityDraft,
-): Promise<PublishActivityResult> {
-  if (!isText(repo) || !isDid(repo) || !wellFormed(draft)) return fail("invalid");
-  const fields = problems(repo, draft);
-  if (Object.keys(fields).length > 0) return fail("invalid", fields);
-  // The browser names the file's type; its bytes decide what is stored.
-  const image = draft.image instanceof Blob ? await sniffImage(draft.image) : undefined;
-  if (image === null) return fail("invalid", { image: "Use a JPEG, PNG or WebP image." });
-
-  try {
-    const access = await authorizeWrite(repo, "member");
-    if (!access.ok) return fail(access.reason);
-    const { session } = access;
-
-    const rows = await contributorRows(draft);
-    if (!rows.ok) return fail("invalid", rows.fields);
-    const contributors = rows.rows.map(contributorInput);
-
-    const activityInput = {
-      title: draft.title.trim(),
-      shortDescription: draft.shortDescription.trim(),
-      description: text(draft.description),
-      workScope: text(draft.workScope),
-      startDate: date(draft.startDate),
-      endDate: date(draft.endDate),
-      image,
-      contributors: contributors.length > 0 ? contributors : undefined,
-      locations: draft.location ? [locationRef(draft.location)] : undefined,
-    };
-
-    const projectUri = draft.projectUri?.trim() ?? "";
-    const ctx = await sdkContext(session);
-    const writeOptions = writeTo(session, repo);
-    const createdUri = projectUri
-      ? (
-          await addActivityToProject(
-            ctx,
-            { project: { uri: projectUri }, activity: activityInput },
-            writeOptions,
-          )
-        ).activity.uri
-      : (await createActivity(ctx, activityInput, writeOptions)).uri;
-
-    // The account's activities, its profile feed, Explore's lists, and the target project (if any).
-    const indexed = await waitAndExpire(
-      () => activityIndexed(createdUri),
-      [
-        tags.activities(repo),
-        tags.feed(repo),
-        tags.explore(),
-        ...(projectUri ? [tags.project(projectUri), tags.projects(repo)] : []),
-        ...(draft.location?.kind === "new" ? [tags.locations(repo)] : []),
-      ],
-    );
-    return { ok: true, href: activityHref(createdUri), indexed };
-  } catch (err) {
-    return fail(writeFailure(err, "publish activity"));
-  }
 }
 
 function nextDateValue(existing: unknown, day: string): string | null {
@@ -251,22 +205,10 @@ export async function updateActivity(
   expectedCid: string,
   draft: ActivityDraft,
   kept: { description: boolean; workScope: boolean },
-): Promise<PublishActivityResult> {
-  if (
-    !isText(repo) ||
-    !isDid(repo) ||
-    !isText(rkey) ||
-    !isRkey(rkey) ||
-    !isText(expectedCid) ||
-    !expectedCid ||
-    !wellFormed(draft) ||
-    !kept ||
-    typeof kept.description !== "boolean" ||
-    typeof kept.workScope !== "boolean"
-  ) {
-    return { ok: false, message: EDIT_MESSAGES.invalid };
-  }
-  const fields = problems(repo, draft, kept);
+): Promise<SaveActivityResult> {
+  const checked = parseInput(UPDATE_INPUT, { repo, rkey, expectedCid, draft, kept });
+  if (!checked) return { ok: false, message: EDIT_MESSAGES.invalid };
+  const fields = activityProblems(repo, draft, kept);
   if (Object.keys(fields).length > 0) {
     return { ok: false, message: EDIT_MESSAGES.invalid, fields };
   }
@@ -276,7 +218,10 @@ export async function updateActivity(
     const access = await authorizeWrite(repo, "editor");
     if (!access.ok) return { ok: false, message: EDIT_MESSAGES[access.reason] };
     const { session } = access;
-    const repository = await readRepositoryFor(session, repo);
+    if (!(await allowActivitySave(session.did))) {
+      return { ok: false, message: "You're saving too quickly. Wait a moment and try again." };
+    }
+    const repository = await readRepositoryFor(session, checked.repo);
 
     const rows = await contributorRows(draft);
     if (!rows.ok) return { ok: false, message: EDIT_MESSAGES.invalid, fields: rows.fields };
@@ -301,19 +246,78 @@ export async function updateActivity(
       return { ok: false, message: "This activity no longer exists." };
     }
 
-    const allContributors = [
-      ...rows.rows.map(contributorInput),
-      ...keptContributors(current.value),
-    ];
+    const storedInline = inlineContributors(current.value);
+    const contributorsUnchanged = sameContributorRows(rows.rows, storedInline);
 
-    const existingLocationUris = Array.isArray(current.value.locations)
-      ? current.value.locations
-          .map((loc) => (loc && typeof loc === "object" ? (loc as { uri?: unknown }).uri : null))
-          .filter((uri): uri is string => typeof uri === "string")
-      : [];
-    const restLocations = existingLocationUris.slice(1).map((uri) => ({ uri }));
-    const primaryLocation = draft.location ? locationRef(draft.location) : null;
-    const nextLocations = primaryLocation ? [primaryLocation, ...restLocations] : restLocations;
+    let contributorsPatch: ContributorInput[] | null | undefined;
+    if (!contributorsUnchanged) {
+      const keptList = keptContributors(current.value);
+      const ownPrefix = `at://${repo}/`;
+      const foreignRefUris = new Set<string>();
+      const ownRefUris = new Set<string>();
+      const trackRef = (refUri: string) => {
+        if (refUri.startsWith(ownPrefix)) ownRefUris.add(refUri);
+        else foreignRefUris.add(refUri);
+      };
+      for (const entry of keptList) {
+        if ("uri" in entry.identity) trackRef(entry.identity.uri);
+        if (entry.details && "uri" in entry.details) trackRef(entry.details.uri);
+      }
+      if (
+        foreignRefUris.size > MAX_PRESERVED_FOREIGN_CONTRIBUTOR_REFS ||
+        ownRefUris.size > MAX_PRESERVED_OWN_CONTRIBUTOR_REFS
+      ) {
+        return {
+          ok: false,
+          message: EDIT_MESSAGES.invalid,
+          fields: {
+            contributors:
+              "This activity has too many linked contributor records to change contributors here.",
+          },
+        };
+      }
+      const allContributors = [...rows.rows.map(contributorInput), ...keptList];
+      contributorsPatch = allContributors.length > 0 ? allContributors : null;
+    }
+
+    const existingLocationUris = [
+      ...new Set(
+        Array.isArray(current.value.locations)
+          ? current.value.locations
+              .map((loc) =>
+                loc && typeof loc === "object" ? (loc as { uri?: unknown }).uri : null,
+              )
+              .filter((locUri): locUri is string => typeof locUri === "string")
+          : [],
+      ),
+    ];
+    const primaryUnchanged =
+      (draft.location === null && existingLocationUris.length === 0) ||
+      (draft.location?.kind === "saved" &&
+        existingLocationUris.length > 0 &&
+        existingLocationUris[0] === draft.location.uri);
+
+    let locationsPatch:
+      | NonNullable<Parameters<typeof sdkUpdateActivity>[1]["locations"]>
+      | null
+      | undefined;
+    if (!primaryUnchanged) {
+      const restUris = existingLocationUris.slice(1);
+      const ownLocationPrefix = `at://${repo}/app.certified.location/`;
+      if (
+        restUris.length > MAX_PRESERVED_LOCATIONS ||
+        restUris.some((locUri) => !isAtUri(locUri) || !locUri.startsWith(ownLocationPrefix))
+      ) {
+        return {
+          ok: false,
+          message: "This activity has stored locations that cannot be edited here.",
+        };
+      }
+      const restLocations = restUris.map((locUri) => ({ uri: locUri }));
+      const primaryLocation = draft.location ? locationRef(draft.location) : null;
+      const nextLocations = primaryLocation ? [primaryLocation, ...restLocations] : restLocations;
+      locationsPatch = nextLocations.length > 0 ? nextLocations : null;
+    }
 
     const uri = `at://${repo}/${activitySchema.$type}/${rkey}`;
     const stored = await sdkUpdateActivity(
@@ -327,10 +331,10 @@ export async function updateActivity(
         startDate: nextDateValue(current.value.startDate, draft.startDate),
         endDate: nextDateValue(current.value.endDate, draft.endDate),
         ...(imagePatch !== undefined ? { image: imagePatch } : {}),
-        contributors: allContributors.length > 0 ? allContributors : null,
-        locations: nextLocations.length > 0 ? nextLocations : null,
+        ...(contributorsPatch !== undefined ? { contributors: contributorsPatch } : {}),
+        ...(locationsPatch !== undefined ? { locations: locationsPatch } : {}),
       },
-      writeTo(session, repo),
+      await editTo(session, repo),
     );
 
     const [indexed, containingProjects] = await Promise.all([
@@ -348,6 +352,9 @@ export async function updateActivity(
     updateTag(tags.explore());
     if (draft.location?.kind === "new") updateTag(tags.locations(repo));
     for (const proj of containingProjects) updateTag(tags.project(proj.uri));
+    await trackServerEvent("Edit activity", {
+      props: { scope: access.asOrg ? "organization" : "personal" },
+    });
     return { ok: true, href: activityHref(stored.uri), indexed };
   } catch (err) {
     if (savedLocationUri && isNotFound(err, savedLocationUri)) {
@@ -363,7 +370,7 @@ export async function updateActivity(
 
 /** Deletes an activity (`org.hypercerts.claim.activity`) from account `repo`. */
 export async function deleteActivity(repo: string, rkey: string): Promise<DeleteActivityResult> {
-  if (!isText(repo) || !isDid(repo) || !isText(rkey) || !isRkey(rkey)) {
+  if (!parseInput(DELETE_INPUT, { repo, rkey })) {
     return { ok: false, message: DELETE_MESSAGES.invalid };
   }
 
@@ -394,13 +401,14 @@ export async function deleteActivity(repo: string, rkey: string): Promise<Delete
         ...containingProjects.map((proj) => tags.project(proj.uri)),
       ],
     );
+    await trackServerEvent("Delete activity", {
+      props: { scope: access.asOrg ? "organization" : "personal" },
+    });
     return { ok: true, href: `${workspaceHref(repo)}/projects/activities`, indexed };
   } catch (err) {
     return { ok: false, message: DELETE_MESSAGES[editFailureReason(err, "delete activity")] };
   }
 }
-
-const text = (value: string) => value.trim() || undefined;
 
 /** A contributor row as the SDK takes it: identity and role inline, and its share. */
 function contributorInput({ identity, role, share }: ContributorDraft): ContributorInput {
@@ -410,14 +418,13 @@ function contributorInput({ identity, role, share }: ContributorDraft): Contribu
     ...(share && { weight: share }),
   };
 }
-const date = (value: string) => (value ? `${value}T00:00:00Z` : undefined);
 
 /** The contributor rows as stored (DIDs resolved from handles), or the rows at fault. */
 async function contributorRows(draft: ActivityDraft) {
   const resolved = await Promise.all(
     draft.contributors.map(async (row) => ({
       row,
-      identity: await identityOf(row.identity.trim()),
+      identity: await contributorIdentity(row.identity.trim()),
     })),
   );
   const rows = [];

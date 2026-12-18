@@ -7,9 +7,8 @@ import { AddItemsDialog, DeleteListDialog, EditListDialog } from "@/components/l
 import { ListItemsSkeleton } from "@/components/list-items";
 import { ManageListItems } from "@/components/manage-list-items";
 import { PageTitle } from "@/components/page-title";
-import { PendingSync } from "@/components/pending-sync";
 import { workspaceDid } from "@/components/workspace-access";
-import { findPendingList, mergePendingListDetail } from "@/lib/hypercerts/pending-writes";
+import { plural } from "@/lib/format";
 import { getList, getListItems } from "@/lib/hypercerts/queries";
 import { LIST_KINDS } from "@/lib/lists";
 import { workspaceHref } from "@/lib/routes";
@@ -36,27 +35,12 @@ async function Content({ params }: { params: Promise<{ actor: string; rkey: stri
   if (!isRkey(rkey)) notFound();
   const did = await workspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
-  const fetched = await getList(did, rkey);
-  let baseList = fetched;
-  let createdPending = false;
-  if (!baseList) {
-    const match = await findPendingList(did, rkey);
-    if (!match) notFound();
-    baseList = { ...match, description: match.summary, itemUris: [] };
-    createdPending = true;
-  }
-  const first = createdPending ? { items: [], cursor: null } : await getListItems(baseList);
-  const merged = await mergePendingListDetail(baseList, first.items);
-  const list = merged.list;
+  const list = await getList(did, rkey);
+  if (!list) notFound();
+  const first = await getListItems(list);
   const kind = LIST_KINDS.find((k) => k.label === list.kind) ?? LIST_KINDS[0];
   return (
     <div className="manage-list">
-      <PendingSync
-        active={createdPending || merged.hasPending}
-        repo={did}
-        bucket="listItems"
-        listUri={list.uri}
-      />
       <BackLink fallbackHref={`${workspaceHref(did)}/lists`} />
       <div className="work-page-head">
         <div>
@@ -67,7 +51,7 @@ async function Content({ params }: { params: Promise<{ actor: string; rkey: stri
             {/* An empty list's "No items yet" below says it; no "0 items" here. */}
             {kind.label} list
             {list.itemCount > 0 &&
-              ` · ${list.itemCount === 1 ? "1 item" : `${list.itemCount} items`}`}
+              ` · ${list.itemCount} ${plural(list.itemCount, "item", "items")}`}
           </Text>
         </div>
         <div className="manage-list-actions">
@@ -91,7 +75,7 @@ async function Content({ params }: { params: Promise<{ actor: string; rkey: stri
         rkey={rkey}
         list={list.uri}
         kind={list.kind}
-        initial={{ items: merged.items, cursor: first.cursor }}
+        initial={first}
         revision={listRevision(list.itemUris)}
       />
     </div>

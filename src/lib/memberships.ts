@@ -27,6 +27,7 @@ import { logError } from "@/lib/log";
 // a page that depends on them prefetch it. Only when Valkey has none does a
 // request restore the OAuth session and ask CGS, which fills Valkey again.
 
+// upstream: next-streaming-edges
 /** Thrown inside `"use cache: private"` helpers so cache misses aren't cached. */
 class CacheMissError extends Error {
   constructor(what: string) {
@@ -54,6 +55,7 @@ async function rememberedMemberships(did: string): Promise<Membership[]> {
   return memberships;
 }
 
+// upstream: cgs-service-auth-cost
 /**
  * The signed-in user's memberships (up to five minutes old), null when signed
  * out, or "expired" when they must sign in again to load them. Throws

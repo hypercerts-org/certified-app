@@ -1,9 +1,10 @@
 import { Heading, Text } from "@hypercerts-org/ui-react";
-import { ArrowUpRight } from "lucide-react";
 import Image from "next/image";
 import { FeedbackButton } from "@/components/feedback-dialog";
+import { ArrowUpRight } from "@/components/icons";
 import { PageHeader } from "@/components/page-title";
 import { APPS } from "@/lib/apps";
+import { domainOf } from "@/lib/safe-url";
 import { pageMetadata } from "@/lib/seo";
 
 export const ensureStatic = "prefetch";
@@ -14,17 +15,10 @@ export const metadata = pageMetadata({
   path: "/apps",
 });
 
-function domainOf(url: string): string {
-  return new URL(url).hostname.replace(/^www\./, "");
-}
-
 export default function AppsPage() {
   return (
     <div className="page apps-page">
-      <PageHeader
-        title="Apps"
-        description="Sign in to these connected apps with your Certified account. Your profile, projects, and recognition travel with you."
-      />
+      <PageHeader title="Apps" compactOnPhone />
       <ul className="apps-showcase-grid">
         {APPS.map((app, index) => (
           <li key={app.name} className="apps-showcase-card">

@@ -14,13 +14,12 @@ import {
   Text,
 } from "@hypercerts-org/ui-react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { AlertCircle, Filter, Inbox, Newspaper } from "lucide-react";
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { avatarOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
 import { CommentScope, PostCommentButton, PostCommentThread } from "@/components/comments";
 import { Empty } from "@/components/empty";
-import { LikeScope, PostLikeButton } from "@/components/like-button";
+import { AlertCircle, Feed, Filter, Inbox } from "@/components/icons";
 import { PageHeader } from "@/components/page-title";
 import { PostShareButton } from "@/components/profile-actions";
 import {
@@ -32,7 +31,7 @@ import {
   ProfileFeedSkeleton,
   RecordText,
 } from "@/components/profile-feed";
-import { PostRepostButton, RepostScope } from "@/components/repost-button";
+import { PostReactions, ReactionScope } from "@/components/reaction-button";
 import {
   DEFAULT_FEED_KINDS,
   DEFAULT_ORG_QUALITY,
@@ -52,11 +51,6 @@ import { groupSettingsHref } from "@/lib/routes";
 export type FeedViewer = { viewerDid: string; asGroup: boolean };
 
 const VISIBLE_FEED_KINDS = new Set<string>(DEFAULT_FEED_KINDS);
-
-const FEED_DESCRIPTION =
-  "New projects, updates and endorsements from accounts you follow and your trusted endorsers.";
-const FEED_DESCRIPTION_GROUP =
-  "New projects, updates and endorsements from accounts this organization follows and this organization's trusted endorsers.";
 
 /** Minimum visible grouped rows before auto-loading another page (absorbs endorsement bursts). */
 const MIN_VISIBLE_ITEMS = 8;
@@ -129,8 +123,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
           actions={
             <>
               <PostCommentButton subject={entry.uri} />
-              <PostRepostButton subject={entry.uri} />
-              <PostLikeButton subject={entry.uri} />
+              <PostReactions subject={entry.uri} />
               <PostShareButton path={entry.href} title={entry.title} what="Project link" />
             </>
           }
@@ -185,8 +178,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
           actions={
             <>
               <PostCommentButton subject={entry.uri} />
-              <PostRepostButton subject={entry.uri} />
-              <PostLikeButton subject={entry.uri} />
+              <PostReactions subject={entry.uri} />
               {targetHref && (
                 <PostShareButton
                   path={targetHref}
@@ -221,8 +213,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
           }
           actions={
             <>
-              <PostRepostButton subject={entry.uri} />
-              <PostLikeButton subject={entry.uri} />
+              <PostReactions subject={entry.uri} />
               {entry.target?.href && (
                 <PostShareButton path={entry.target.href} title={entry.target.title} what="Link" />
               )}
@@ -256,8 +247,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
           }
           actions={
             <>
-              <PostRepostButton subject={entry.uri} />
-              <PostLikeButton subject={entry.uri} />
+              <PostReactions subject={entry.uri} />
               {entry.target?.href && (
                 <PostShareButton path={entry.target.href} title={entry.target.title} what="Link" />
               )}
@@ -442,11 +432,6 @@ function FilterPanel({ evaluators, excluded, onToggleEvaluator, onSetExcluded }:
   );
 }
 
-/** The header's line: whose follows the feed draws on, once the viewer is known. */
-function FeedDescription({ viewer }: { viewer: Promise<FeedViewer | null> }) {
-  return use(viewer)?.asGroup ? FEED_DESCRIPTION_GROUP : FEED_DESCRIPTION;
-}
-
 type FeedFilters = {
   excludedParam: string;
   kindsParam: string;
@@ -583,7 +568,7 @@ function FeedList({
       />
     ) : (
       <Empty
-        icon={Newspaper}
+        icon={Feed}
         title="Your feed is quiet"
         description="Follow accounts on Explore, or import your Bluesky follows in Settings, to see new work here."
         action={
@@ -618,28 +603,26 @@ function FeedList({
   return (
     // Likes, reposts, and comments for every post that supports them, fetched
     // in batches. Keyed by filter combination so changing filters drops prior batches.
-    <LikeScope key={filterKey} subjects={reactionSubjects}>
-      <RepostScope key={filterKey} subjects={reactionSubjects}>
-        <CommentScope subjects={commentSubjects}>
-          <div className="stack">
-            <ul className="post-feed">
-              {grouped.map((item) => (
-                <NetworkFeedPost key={item.key} item={item} />
-              ))}
-            </ul>
-            {query.isFetchNextPageError && (
-              <ErrorMessage live>Couldn&apos;t load more items. Try again.</ErrorMessage>
-            )}
-            <LoadMoreSentinel
-              onLoadMore={() => void query.fetchNextPage()}
-              loading={query.isFetchingNextPage}
-              hasMore={query.hasNextPage}
-              label="Load more"
-            />
-          </div>
-        </CommentScope>
-      </RepostScope>
-    </LikeScope>
+    <ReactionScope key={filterKey} subjects={reactionSubjects}>
+      <CommentScope subjects={commentSubjects}>
+        <div className="stack">
+          <ul className="post-feed">
+            {grouped.map((item) => (
+              <NetworkFeedPost key={item.key} item={item} />
+            ))}
+          </ul>
+          {query.isFetchNextPageError && (
+            <ErrorMessage live>Couldn&apos;t load more items. Try again.</ErrorMessage>
+          )}
+          <LoadMoreSentinel
+            onLoadMore={() => void query.fetchNextPage()}
+            loading={query.isFetchingNextPage}
+            hasMore={query.hasNextPage}
+            label="Load more"
+          />
+        </div>
+      </CommentScope>
+    </ReactionScope>
   );
 }
 
@@ -695,12 +678,7 @@ export function NetworkFeed({
     <div className="page feed-page">
       <PageHeader
         title="Feed"
-        description={
-          // The personal wording until the viewer is known (a moment); a group's then.
-          <Suspense fallback={FEED_DESCRIPTION}>
-            <FeedDescription viewer={viewer} />
-          </Suspense>
-        }
+        compactOnPhone
         actions={
           <Button
             variant="secondary"

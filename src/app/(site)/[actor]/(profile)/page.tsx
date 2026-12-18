@@ -8,6 +8,7 @@ import { ProfileFeed, ProfileFeedSkeleton } from "@/components/profile-feed";
 import { nameOf } from "@/lib/format";
 import { getActor, getProfileFeed } from "@/lib/hypercerts/queries";
 import type { ActorCard } from "@/lib/hypercerts/views";
+import { indexableAccount } from "@/lib/profile-route";
 import { actorSegment } from "@/lib/routes";
 import { pageMetadata, profileJsonLd, trimMetaDescription } from "@/lib/seo";
 import { safeDecode } from "@/lib/validate";
@@ -28,18 +29,13 @@ export async function generateMetadata({ params }: PageProps<"/[actor]">): Promi
   const fallback = actor.handle
     ? `${name} (@${actor.handle}) on Certified: projects, badges, and endorsements.`
     : `${name} on Certified: projects, badges, and endorsements.`;
-  const image = actor.bannerUrl ?? actor.avatarFullUrl;
   return pageMetadata({
     title: actor.handle && name !== `@${actor.handle}` ? `${name} (@${actor.handle})` : name,
     description: trimMetaDescription(bio, fallback),
     path: `/${actorSegment(slug)}`,
-    image,
-    card: actor.bannerUrl
-      ? "summary_large_image"
-      : actor.avatarFullUrl
-        ? "summary"
-        : "summary_large_image",
     type: "profile",
+    routeOgImage: true,
+    noIndex: !(await indexableAccount(actor)),
   });
 }
 

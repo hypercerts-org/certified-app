@@ -5,11 +5,11 @@
 
 import { Button, Field, SegmentedControl, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { UserPlus } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, FormDialog } from "@/components/action-dialogs";
 import { ActorPicker } from "@/components/actor-picker";
+import { UserPlus } from "@/components/icons";
 import * as groupActions from "@/lib/hypercerts/group-actions";
 import { queryKeys } from "@/lib/query-keys";
 

@@ -1,10 +1,11 @@
 import type { l } from "@atproto/lex";
-import { Button, Text } from "@hypercerts-org/ui-react";
-import { Plus, Users } from "lucide-react";
+import { Button } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { Empty } from "@/components/empty";
+import { Plus, Users } from "@/components/icons";
+import { PhoneHeaderAction } from "@/components/phone-header-action";
 import { isOwnWorkspace, workspaceDid } from "@/components/workspace-access";
 import {
   type WorkspaceGroupEntry,
@@ -17,6 +18,7 @@ import { SECTION_ACTION } from "@/lib/button-roles";
 import { nameOf } from "@/lib/format";
 import { getActorCards } from "@/lib/hypercerts/queries";
 import { logError } from "@/lib/log";
+// upstream: cgs-groups-with-members
 import { getGroupMembers, getMemberships } from "@/lib/memberships";
 import { hydrateGroupMembers, ROLE_ORDER, toOrganizations } from "@/lib/organizations";
 import { workspaceHref } from "@/lib/routes";
@@ -26,11 +28,20 @@ export const metadata: Metadata = { title: "Organizations", robots: { index: fal
 async function NewGroupAction({ params }: { params: Promise<{ actor: string }> }) {
   const did = await workspaceDid(params);
   if (!did || !(await isOwnWorkspace(did))) return null;
+  const href = `${workspaceHref(did)}/groups/new`;
   return (
-    <Button {...SECTION_ACTION} href={`${workspaceHref(did)}/groups/new`}>
-      <Plus size={16} aria-hidden />
-      New organization
-    </Button>
+    <>
+      <Button {...SECTION_ACTION} href={href} className="desktop-only">
+        <Plus size={16} aria-hidden />
+        New organization
+      </Button>
+      <PhoneHeaderAction>
+        <Button {...SECTION_ACTION} href={href} aria-label="New organization">
+          <Plus size={16} aria-hidden />
+          New
+        </Button>
+      </PhoneHeaderAction>
+    </>
   );
 }
 
@@ -128,9 +139,6 @@ async function WorkspaceGroups({ params }: { params: Promise<{ actor: string }> 
 
   return (
     <div className="stack">
-      <Text tone="muted">
-        Shared organization accounts you belong to and can act for on Certified.
-      </Text>
       {entries.length === 0 ? (
         <Empty
           icon={Users}

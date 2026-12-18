@@ -3,13 +3,14 @@ import { Geist_Mono, Instrument_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 
 import { Providers } from "@/components/providers";
-import { DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from "@/lib/seo";
+import { ANALYTICS_INIT_SCRIPT, ANALYTICS_SCRIPT_PATH, plausibleConfig } from "@/lib/analytics";
+import { metadataBaseUrl, SITE_NAME } from "@/lib/seo";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
 import "./globals.css";
 
-// Shared faces matching hypercerts.org v2: Instrument Sans for UI & display
-// hierarchy, Geist Mono for labels, handles, AT-URIs, and tabular metadata.
+// Shared faces matching hypercerts.org v2: Instrument Sans for all text,
+// Geist Mono only for identifiers (DIDs, AT-URIs, codes, wallet addresses).
 // next/font self-hosts them at build time so no request goes to Google.
 const instrument = Instrument_Sans({
   subsets: ["latin"],
@@ -24,30 +25,31 @@ const geistMono = Geist_Mono({
 });
 
 const DEFAULT_DESCRIPTION =
-  "Your profile, your work, and your supporters in one portable AT Protocol account, recognized across the Hypercerts network.";
+  "Personal and organization accounts for projects, funding history, badges, and endorsements — synced across Ma Earth, GainForest, Silvi, and Simocracy.";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(SITE_URL),
+  metadataBase: metadataBaseUrl(),
   title: { default: SITE_NAME, template: `%s | ${SITE_NAME}` },
   description: DEFAULT_DESCRIPTION,
   openGraph: {
-    title: SITE_NAME,
+    title: `${SITE_NAME} | One account. Your data.`,
     description: DEFAULT_DESCRIPTION,
     siteName: SITE_NAME,
+    locale: "en_US",
     type: "website",
-    images: [DEFAULT_OG_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
-    title: SITE_NAME,
+    title: `${SITE_NAME} | One account. Your data.`,
     description: DEFAULT_DESCRIPTION,
-    images: [DEFAULT_OG_IMAGE.url],
   },
 };
 
 // Root layout: theme, design system and providers only. Site chrome lives
 // in the (site) route group.
 export default function RootLayout({ children }: { children: ReactNode }) {
+  const analyticsEnabled = Boolean(plausibleConfig());
+
   return (
     <html
       lang="en"
@@ -60,6 +62,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <link rel="dns-prefetch" href="https://cdn.bsky.app" />
         {/* biome-ignore lint/security/noDangerouslySetInnerHtml: static theme bootstrap prevents dark-mode flash */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        {analyticsEnabled && (
+          <>
+            <script async src={ANALYTICS_SCRIPT_PATH} />
+            {/* biome-ignore lint/security/noDangerouslySetInnerHtml: static Plausible v3 init targeting first-party proxy */}
+            <script dangerouslySetInnerHTML={{ __html: ANALYTICS_INIT_SCRIPT }} />
+          </>
+        )}
       </head>
       <body>
         <Providers>{children}</Providers>

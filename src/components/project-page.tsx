@@ -5,33 +5,30 @@
 // right what stays put: its figures, where it is, and its identifiers.
 
 import { Button, Eyebrow, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { Plus } from "lucide-react";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { cache, Suspense } from "react";
 import { AlsoOn } from "@/components/also-on";
 import { AuthorLink } from "@/components/author-link";
+import { Plus } from "@/components/icons";
 import { ProjectFollowersButton } from "@/components/likes-dialog";
 import { LocationCard } from "@/components/location-card";
 import { PageTitle } from "@/components/page-title";
-import { PendingSync } from "@/components/pending-sync";
 import { FollowControl } from "@/components/profile-actions";
 import { RecordActions, RecordActionsFallback } from "@/components/record-actions";
 import { RecordFacts, RecordFigures } from "@/components/record-rail";
 import { ProfileTabsSkeleton, RouteTabs } from "@/components/route-tabs";
 import { TileSlot } from "@/components/tile-slot";
 import { getActingAs } from "@/lib/acting-as";
-import { readPendingProjectEdit } from "@/lib/hypercerts/pending-writes";
 import {
-  didOfSegment,
   getEntityFollow,
   getProjectFollowerCount,
   getProjectPlace,
-  getProjectRecord,
 } from "@/lib/hypercerts/queries";
 import { mayEditAccount } from "@/lib/memberships";
+import { findProject, withAuthorHandle } from "@/lib/record-params";
 import { workspaceHref } from "@/lib/routes";
-import { isRkey, safeDecode } from "@/lib/validate";
 
 export type ProjectParams = Promise<{ actor: string; rkey: string }>;
 
@@ -40,19 +37,9 @@ export type ProjectParams = Promise<{ actor: string; rkey: string }>;
  * the API has it (getProjectRecord): its author's card comes without a
  * handle, which takes outside lookups (AuthorLink streams it in).
  */
-export const projectFrom = cache(async (params: ProjectParams) => {
-  const { actor: rawId, rkey } = await params;
-  const id = safeDecode(rawId);
-  if (!id || !isRkey(rkey)) notFound();
-  // The route accepts a handle or DID; the collection URI needs the DID,
-  // which a DID in the URL already is.
-  const did = await didOfSegment(id);
-  if (!did) notFound();
-  const uri = `at://${did}/org.hypercerts.collection/${rkey}`;
-  const project = await getProjectRecord(uri);
-  if (!project) notFound();
-  return { project, uri, base: `/${id}/project/${rkey}` };
-});
+export const projectFrom = cache(
+  async (params: ProjectParams) => (await findProject(await params)) ?? notFound(),
+);
 
 /** "158 followers", opening the project's followers dialog. */
 async function FollowerCount({ uri }: { uri: string }) {
@@ -143,39 +130,64 @@ export async function ProjectRail({ params }: { params: ProjectParams }) {
   );
 }
 
+/** Banners through the image CDN: the only remote images next.config.ts lets next/image resize. */
+const CDN_BANNER = "https://cdn.bsky.app/img/banner/plain/";
+
+/**
+ * The banner across the top, usually the page's largest image. The CDN's
+ * banner is 3000 px wide; next/image sends one the size of the screen, as
+ * WebP. A banner given as a link, from any host, loads as it is.
+ */
 export async function ProjectBanner({ params }: { params: ProjectParams }) {
   const { project } = await projectFrom(params);
   if (!project.bannerUrl) return null;
   return (
     <div className="profile-banner">
-      {/* biome-ignore lint/performance/noImgElement: indexed images come from many hosts */}
-      <img src={project.bannerUrl} alt="" fetchPriority="high" />
+      {project.bannerUrl.startsWith(CDN_BANNER) ? (
+        <Image
+          src={project.bannerUrl}
+          alt=""
+          fill
+          sizes="(min-width: 64rem) 62rem, 100vw"
+          preload
+          fetchPriority="high"
+        />
+      ) : (
+        // biome-ignore lint/performance/noImgElement: a link the author gave, from any host
+        <img src={project.bannerUrl} alt="" fetchPriority="high" />
+      )}
     </div>
   );
 }
 
-function ProjectHeaderBody({
-  title,
-  summary,
-  author,
-  uri,
-  editHref,
-}: {
-  title: string;
-  summary: string | null;
-  author: Awaited<ReturnType<typeof projectFrom>>["project"]["author"];
-  uri: string;
-  editHref?: string | null;
-}) {
+/** Prompts the project's editors to add a summary when it has none. */
+async function AddSummaryAction({ author, rkey }: { author: string; rkey: string }) {
+  if (!(await mayEditAccount(author))) return null;
+  return (
+    <div>
+      <Button
+        variant="secondary"
+        size="sm"
+        href={`${workspaceHref(author)}/projects/edit-project/${rkey}`}
+      >
+        <Plus size={15} aria-hidden />
+        Add a summary
+      </Button>
+    </div>
+  );
+}
+
+export async function ProjectHeader({ params }: { params: ProjectParams }) {
+  const { project, uri } = await projectFrom(params);
   return (
     <div className="project-intro stack">
-      <Eyebrow>Project</Eyebrow>
+      <Eyebrow className="desktop-only">Project</Eyebrow>
       <PageTitle>
-        <span dir="auto">{title}</span>
+        <span dir="auto">{project.title}</span>
       </PageTitle>
       <div className="project-meta">
-        <Text as="span" size="body-sm" tone="muted" className="project-byline">
-          By <AuthorLink author={author} />
+        <Text as="span" size="body-sm" tone="muted" className="byline">
+          By <AuthorLink author={await withAuthorHandle(project.author)} />
         </Text>
         <Suspense fallback={null}>
           <FollowerCount uri={uri} />
@@ -184,78 +196,16 @@ function ProjectHeaderBody({
       <Suspense fallback={null}>
         <AlsoOn subject={uri} what="project" />
       </Suspense>
-      {summary ? (
+      {project.summary ? (
         <Text className="project-lead measure" dir="auto">
-          {summary}
+          {project.summary}
         </Text>
       ) : (
-        editHref && (
-          <div>
-            <Button variant="secondary" size="sm" href={editHref}>
-              <Plus size={15} aria-hidden />
-              Add a summary
-            </Button>
-          </div>
-        )
+        <Suspense fallback={null}>
+          <AddSummaryAction author={project.authorDid} rkey={project.rkey} />
+        </Suspense>
       )}
     </div>
-  );
-}
-
-async function ProjectHeaderLive({
-  project,
-  uri,
-}: {
-  project: Awaited<ReturnType<typeof projectFrom>>["project"];
-  uri: string;
-}) {
-  await connection();
-  const canEdit = await mayEditAccount(project.authorDid);
-  const pending = canEdit
-    ? await readPendingProjectEdit(uri, {
-        title: project.title,
-        summary: project.summary,
-        description: project.description,
-      })
-    : { edit: null, hasPending: false };
-  const title = pending.edit?.title ?? project.title;
-  const summary = pending.edit ? pending.edit.summary : project.summary;
-  const editHref = canEdit
-    ? `${workspaceHref(project.authorDid)}/projects/edit-project/${project.rkey}`
-    : null;
-  return (
-    <>
-      <PendingSync
-        active={pending.hasPending}
-        repo={project.authorDid}
-        bucket="projectEdits"
-        listUri={uri}
-      />
-      <ProjectHeaderBody
-        title={title}
-        summary={summary}
-        author={project.author}
-        uri={uri}
-        editHref={editHref}
-      />
-    </>
-  );
-}
-
-export async function ProjectHeader({ params }: { params: ProjectParams }) {
-  const { project, uri } = await projectFrom(params);
-  const staticBody = (
-    <ProjectHeaderBody
-      title={project.title}
-      summary={project.summary}
-      author={project.author}
-      uri={uri}
-    />
-  );
-  return (
-    <Suspense fallback={staticBody}>
-      <ProjectHeaderLive project={project} uri={uri} />
-    </Suspense>
   );
 }
 
@@ -288,7 +238,7 @@ export function ProjectActionsSkeleton() {
 export function ProjectHeaderSkeleton() {
   return (
     <div className="project-intro stack" aria-hidden>
-      <Eyebrow>Project</Eyebrow>
+      <Eyebrow className="desktop-only">Project</Eyebrow>
       <Skeleton variant="line" className="skeleton-name" />
       <Skeleton variant="line" className="skeleton-meta" />
       <Skeleton variant="text" lines={3} className="skeleton-lead" />

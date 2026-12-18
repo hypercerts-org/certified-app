@@ -14,7 +14,7 @@ import { isRkey } from "@/lib/validate";
 
 export const metadata: Metadata = { title: "Edit activity", robots: { index: false } };
 
-// One of the workspace's activities, edited in the form New activity uses.
+// One of the workspace's activities, edited in the activity form.
 // Reached from the activity's page (its menu). Under Projects and
 // activities, so that section stays marked in the workspace's side list.
 
@@ -56,7 +56,11 @@ export default function EditActivityPage({
 }: PageProps<"/[actor]/workspace/projects/edit-activity/[rkey]">) {
   return (
     <>
-      <PageHeader title="Edit activity" description="Change what the published activity says." />
+      <PageHeader
+        title="Edit activity"
+        description="Change what the published activity says."
+        compactOnPhone
+      />
       <Suspense fallback={<RecordFormSkeleton />}>
         <EditActivity params={params} />
       </Suspense>

@@ -5,37 +5,33 @@
 // received, a day's in one post. The latest few
 // show; the rest fold away.
 
-import {
-  Award,
-  BarChart3,
-  CalendarClock,
-  DollarSign,
-  FileText,
-  FolderKanban,
-  Paperclip,
-  PenLine,
-  ShieldCheck,
-} from "lucide-react";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { CommentScope, PostCommentButton, PostCommentThread } from "@/components/comments";
 import { Empty } from "@/components/empty";
+import {
+  Activity,
+  Attachment,
+  Badge,
+  CalendarClock,
+  Evaluation,
+  Funding,
+  Measurement,
+  Projects,
+  Update,
+} from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
-import { LikeScope, PostLikeButton } from "@/components/like-button";
-import { PendingSync } from "@/components/pending-sync";
 import { PostShareButton } from "@/components/profile-actions";
 import { FeedPost, Name, PageLink, Post, type PostProvenance } from "@/components/profile-feed";
+import { PostReactions, ReactionScope } from "@/components/reaction-button";
 import {
   AttachmentBody,
   EvaluationBody,
-  EvaluatorNames,
   MeasurementBody,
   UpdateBody,
 } from "@/components/record-context";
-import { PostRepostButton, RepostScope } from "@/components/repost-button";
 import { PostUpdateButton, UpdateOwnerMenu } from "@/components/update-post-controls";
 import { humanize } from "@/lib/format";
-import { mergePendingTimelineUpdates } from "@/lib/hypercerts/pending-writes";
 import { getTimeline, type TimelineItem, type TimelineOn } from "@/lib/hypercerts/queries";
 import { type ActorCard, didOf, rkeyOf } from "@/lib/hypercerts/views";
 import { getHandle } from "@/lib/identity";
@@ -57,11 +53,11 @@ function On({ on }: { on: TimelineOn }) {
 }
 
 /** Kinds that don't read as a noun after "added a". */
-const KIND_NOUN: Record<string, string> = { audio: "recording" };
+const KIND_NOUN = new Map<string, string>([["audio", "recording"]]);
 
 /** "a report", "an audit", "a recording": what kind of attachment, with its article. */
 function aKind(kind: string): string {
-  const word = KIND_NOUN[kind] ?? humanize(kind).toLowerCase();
+  const word = KIND_NOUN.get(kind) ?? humanize(kind).toLowerCase();
   return `${/^[aeiou]/.test(word) ? "an" : "a"} ${word}`;
 }
 
@@ -74,49 +70,49 @@ function provenanceFor(item: TimelineItem): PostProvenance {
       return {
         tone: "pine",
         label: "Project",
-        icon: <FolderKanban size={14} strokeWidth={2.25} />,
+        icon: <Projects size={14} strokeWidth={2.25} />,
       };
     case "gifts":
       return {
         tone: "terracotta",
         label: "Funding",
-        icon: <DollarSign size={14} strokeWidth={2.25} />,
+        icon: <Funding size={14} strokeWidth={2.25} />,
       };
     case "badge":
       return {
         tone: "indigo",
         label: "Badge",
-        icon: <Award size={14} strokeWidth={2.25} />,
+        icon: <Badge size={14} strokeWidth={2.25} />,
       };
     case "evaluation":
       return {
         tone: "ochre",
         label: "Evaluation",
-        icon: <ShieldCheck size={14} strokeWidth={2.25} />,
+        icon: <Evaluation size={14} strokeWidth={2.25} />,
       };
     case "measurement":
       return {
         tone: "ochre",
         label: "Measurement",
-        icon: <BarChart3 size={14} strokeWidth={2.25} />,
+        icon: <Measurement size={14} strokeWidth={2.25} />,
       };
     case "update":
       return {
         tone: "pine",
         label: "Update",
-        icon: <PenLine size={14} strokeWidth={2.25} />,
+        icon: <Update size={14} strokeWidth={2.25} />,
       };
     case "attachment":
       return {
         tone: "pine",
         label: humanize(item.attachment.kind),
-        icon: <Paperclip size={14} strokeWidth={2.25} />,
+        icon: <Attachment size={14} strokeWidth={2.25} />,
       };
     case "activity":
       return {
         tone: "pine",
         label: "Activity",
-        icon: <FileText size={14} strokeWidth={2.25} />,
+        icon: <Activity size={14} strokeWidth={2.25} />,
       };
   }
 }
@@ -204,8 +200,7 @@ function TimelinePost({
           actions={
             <>
               <PostCommentButton subject={item.update.uri} />
-              <PostRepostButton subject={item.update.uri} />
-              <PostLikeButton subject={item.update.uri} />
+              <PostReactions subject={item.update.uri} />
               <PostShareButton
                 path={item.on?.href ?? href}
                 title={item.update.title || item.on?.title || "Update"}
@@ -232,8 +227,7 @@ function TimelinePost({
           body={<AttachmentBody attachment={item.attachment} />}
           actions={
             <>
-              <PostRepostButton subject={item.attachment.uri} />
-              <PostLikeButton subject={item.attachment.uri} />
+              <PostReactions subject={item.attachment.uri} />
               <PostShareButton
                 path={item.on?.href ?? href}
                 title={item.attachment.title || item.on?.title || "Attachment"}
@@ -244,15 +238,13 @@ function TimelinePost({
         />
       );
     case "evaluation": {
-      const [first] = item.evaluation.evaluators;
-      if (!first) return null;
       return (
         <Post
           provenance={provenance}
-          who={first}
+          who={item.evaluation.author}
           line={
             <>
-              <EvaluatorNames evaluators={item.evaluation.evaluators} /> evaluated{" "}
+              <Name actor={item.evaluation.author} /> evaluated{" "}
               {item.on ? <PageLink link={item.on} /> : `the ${noun}`}
             </>
           }
@@ -260,8 +252,7 @@ function TimelinePost({
           body={<EvaluationBody evaluation={item.evaluation} />}
           actions={
             <>
-              <PostRepostButton subject={item.evaluation.uri} />
-              <PostLikeButton subject={item.evaluation.uri} />
+              <PostReactions subject={item.evaluation.uri} />
               <PostShareButton
                 path={item.on?.href ?? href}
                 title={item.on?.title ?? "Evaluation"}
@@ -287,8 +278,7 @@ function TimelinePost({
           body={<MeasurementBody measurement={item.measurement} />}
           actions={
             <>
-              <PostRepostButton subject={item.measurement.uri} />
-              <PostLikeButton subject={item.measurement.uri} />
+              <PostReactions subject={item.measurement.uri} />
               <PostShareButton
                 path={item.on?.href ?? href}
                 title={item.on?.title ?? "Measurement"}
@@ -359,11 +349,7 @@ export async function RecordTimeline({
     owner.handle ? owner.handle : getHandle(owner.did),
     mayPublishForAccount(owner.did),
   ]);
-  const baseItems =
-    noun === "project" ? rawItems.filter((item) => item.kind !== "activity") : rawItems;
-  const { items, hasPending: hasPendingUpdates } = canPostUpdate
-    ? await mergePendingTimelineUpdates(uri, baseItems)
-    : { items: baseItems, hasPending: false };
+  const items = noun === "project" ? rawItems.filter((item) => item.kind !== "activity") : rawItems;
   owner = { ...owner, handle: ownerHandle };
 
   const updateAuthorDids = [
@@ -374,36 +360,26 @@ export async function RecordTimeline({
   );
   const editableDids = new Set(editableFlags.flatMap(([did, ok]) => (ok ? [did] : [])));
 
-  const sync = (
-    <PendingSync active={hasPendingUpdates} repo={owner.did} bucket="updates" listUri={uri} />
-  );
-
   if (items.length === 0) {
     if (emptyless) {
-      if (!canPostUpdate) return hasPendingUpdates ? sync : null;
+      if (!canPostUpdate) return null;
       return (
-        <>
-          {sync}
-          <div className="timeline-toolbar">
-            <PostUpdateButton repo={owner.did} subjectUri={uri} />
-          </div>
-        </>
+        <div className="timeline-toolbar">
+          <PostUpdateButton repo={owner.did} subjectUri={uri} />
+        </div>
       );
     }
     return (
-      <>
-        {sync}
-        <Empty
-          icon={CalendarClock}
-          title="Nothing here yet"
-          description="Updates, evaluations, badges, and funding receipts show here as they come in."
-          action={
-            canPostUpdate ? (
-              <PostUpdateButton repo={owner.did} subjectUri={uri} variant="primary" />
-            ) : undefined
-          }
-        />
-      </>
+      <Empty
+        icon={CalendarClock}
+        title="Nothing here yet"
+        description="Updates, evaluations, badges, and funding receipts show here as they come in."
+        action={
+          canPostUpdate ? (
+            <PostUpdateButton repo={owner.did} subjectUri={uri} variant="primary" />
+          ) : undefined
+        }
+      />
     );
   }
   const likeSubjects = items.flatMap((item) => {
@@ -422,51 +398,48 @@ export async function RecordTimeline({
   const shown = items.slice(0, SHOWN);
   const rest = items.slice(SHOWN);
   return (
-    <LikeScope subjects={likeSubjects}>
-      <RepostScope subjects={likeSubjects}>
-        <CommentScope subjects={commentSubjects}>
-          {sync}
-          <div className="stack">
-            {canPostUpdate && (
-              <div className="timeline-toolbar">
-                <PostUpdateButton repo={owner.did} subjectUri={uri} />
-              </div>
-            )}
-            <ul className="post-feed provenance-spine">
-              {shown.map((item) => (
-                <TimelinePost
-                  key={item.key}
-                  item={item}
-                  owner={owner}
-                  href={href}
-                  noun={noun}
-                  recordUri={uri}
-                  editableDids={editableDids}
-                />
-              ))}
-            </ul>
-            {rest.length > 0 && (
-              // A disclosure: opens without JavaScript, and its posts stay in the page for find.
-              <details className="updates-more">
-                <summary>Show {rest.length} older</summary>
-                <ul className="post-feed provenance-spine">
-                  {rest.map((item) => (
-                    <TimelinePost
-                      key={item.key}
-                      item={item}
-                      owner={owner}
-                      href={href}
-                      noun={noun}
-                      recordUri={uri}
-                      editableDids={editableDids}
-                    />
-                  ))}
-                </ul>
-              </details>
-            )}
-          </div>
-        </CommentScope>
-      </RepostScope>
-    </LikeScope>
+    <ReactionScope subjects={likeSubjects}>
+      <CommentScope subjects={commentSubjects}>
+        <div className="stack">
+          {canPostUpdate && (
+            <div className="timeline-toolbar">
+              <PostUpdateButton repo={owner.did} subjectUri={uri} />
+            </div>
+          )}
+          <ul className="post-feed provenance-spine">
+            {shown.map((item) => (
+              <TimelinePost
+                key={item.key}
+                item={item}
+                owner={owner}
+                href={href}
+                noun={noun}
+                recordUri={uri}
+                editableDids={editableDids}
+              />
+            ))}
+          </ul>
+          {rest.length > 0 && (
+            // A disclosure: opens without JavaScript, and its posts stay in the page for find.
+            <details className="updates-more">
+              <summary>Show {rest.length} older</summary>
+              <ul className="post-feed provenance-spine">
+                {rest.map((item) => (
+                  <TimelinePost
+                    key={item.key}
+                    item={item}
+                    owner={owner}
+                    href={href}
+                    noun={noun}
+                    recordUri={uri}
+                    editableDids={editableDids}
+                  />
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      </CommentScope>
+    </ReactionScope>
   );
 }

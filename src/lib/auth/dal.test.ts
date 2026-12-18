@@ -6,6 +6,7 @@ vi.mock("next/server", () => ({ connection: vi.fn(async () => {}) }));
 
 const mocks = {
   readAppSession: vi.fn(),
+  currentSessionId: vi.fn(),
   endAppSession: vi.fn(),
   restore: vi.fn(),
   isExpectedSessionError: vi.fn(),
@@ -20,13 +21,18 @@ vi.mock("./oauth-client", () => ({
 }));
 vi.mock("./session", () => ({
   readAppSession: () => mocks.readAppSession(),
+  currentSessionId: () => mocks.currentSessionId(),
   endAppSession: (...args: unknown[]) => mocks.endAppSession(...args),
 }));
 vi.mock("@/lib/log", () => ({ logError: (...args: unknown[]) => mocks.logError(...args) }));
 
-const { getUser, getOAuthSession, readOAuthSession, SessionUnavailableError } = await import(
-  "./dal"
-);
+const {
+  getUser,
+  getOAuthSession,
+  getOAuthSessionWithId,
+  readOAuthSession,
+  SessionUnavailableError,
+} = await import("./dal");
 
 const USER = "did:plc:user11111111111111111111";
 const FAKE_SESSION = { did: USER };
@@ -34,6 +40,7 @@ const FAKE_SESSION = { did: USER };
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.readAppSession.mockResolvedValue({ did: USER });
+  mocks.currentSessionId.mockResolvedValue("session-hash-1");
   mocks.endAppSession.mockResolvedValue(undefined);
   mocks.restore.mockResolvedValue(FAKE_SESSION);
   mocks.isExpectedSessionError.mockReturnValue(false);
@@ -64,5 +71,14 @@ describe("auth DAL", () => {
     await expect(getOAuthSession()).rejects.toBeInstanceOf(SessionUnavailableError);
     expect(mocks.endAppSession).not.toHaveBeenCalled();
     expect(mocks.logError).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns OAuth session with browser sessionId, or null when the cookie id is absent", async () => {
+    expect(await getOAuthSessionWithId()).toEqual({
+      session: FAKE_SESSION,
+      sessionId: "session-hash-1",
+    });
+    mocks.currentSessionId.mockResolvedValueOnce(null);
+    expect(await getOAuthSessionWithId()).toBeNull();
   });
 });

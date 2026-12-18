@@ -3,15 +3,22 @@ import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import { itemUrisOf } from "@/lib/lists";
+import { softFail } from "@/lib/soft-fail";
+import { isAtUri } from "@/lib/validate";
 import { tags } from "../cache";
 import {
   type ActivityCard,
   awardSubject,
   collectionOf,
   didOf,
+  ENDORSEMENT_BADGE_TYPE,
+  type EndorsementRef,
   formatDate,
+  isAllowedBadgeIssuer,
   type ListCard,
   type ListItem,
+  PLAIN_ENDORSEMENT,
   type Page,
   type ProjectCard,
   plainText,
@@ -19,6 +26,7 @@ import {
   toActivityCard,
   toActorCard,
   toBadgeCard,
+  toEndorsementCard,
   toProjectCard,
 } from "../views";
 import { actorCards } from "./actors";
@@ -26,33 +34,32 @@ import {
   type AtUri,
   api,
   type BadgeAwardView,
+  chunks,
   type Did,
   fetchActivitiesByUris,
   fetchCollectionsByUris,
   LIST_TYPES,
+  missingData,
   PEOPLE_PAGE,
   publicData,
   read,
   readOrNull,
 } from "./client";
+import { getIndexedEndorsement } from "./social";
 import { resolveRecordTitles } from "./work";
 
 const LIST_PAGE = 100;
 
-const LIST_KIND: Record<string, string> = {
-  "list:accounts": "Accounts",
-  "list:certs": "Activities",
-  "list:projects": "Projects",
-  "list:endorsements": "Endorsements",
-  "list:badges": "Badges",
-};
+const LIST_KIND = new Map<string, string>([
+  ["list:accounts", "Accounts"],
+  ["list:certs", "Activities"],
+  ["list:projects", "Projects"],
+  ["list:endorsements", "Endorsements"],
+  ["list:badges", "Badges"],
+]);
 
-/** A list's items' addresses, in the list's order. */
-function itemUrisOf(
-  record: org.hypercerts.collection.getCollection.CollectionView["record"],
-): string[] {
-  return (record.items ?? []).flatMap((item) => item.itemIdentifier?.uri ?? []);
-}
+const asListTitle = (value: unknown) =>
+  typeof value === "string" && value ? value : "Untitled list";
 
 export async function listLists(did: string): Promise<{ lists: ListCard[]; more: boolean }> {
   "use cache";
@@ -67,11 +74,17 @@ export async function listLists(did: string): Promise<{ lists: ListCard[]; more:
     lists: collections.map((collection) => ({
       uri: collection.uri,
       rkey: rkeyOf(collection.uri),
-      title: collection.record.title || "Untitled list",
-      kind: LIST_KIND[collection.record.type ?? ""] ?? "List",
-      itemCount: collection.record.items?.length ?? 0,
+      title: asListTitle(collection.record.title),
+      kind:
+        (typeof collection.record.type === "string"
+          ? LIST_KIND.get(collection.record.type)
+          : undefined) ?? "List",
+      itemCount: Array.isArray(collection.record.items) ? collection.record.items.length : 0,
       // The short description, else the start of the long one (as staging shows).
-      summary: collection.record.shortDescription || plainText(collection.record.description),
+      summary:
+        (typeof collection.record.shortDescription === "string"
+          ? collection.record.shortDescription
+          : null) || plainText(collection.record.description),
     })),
     more: Boolean(cursor),
   };
@@ -103,8 +116,8 @@ export async function listEndorsementListsWithItems(
   return collections.map((collection) => ({
     uri: collection.uri,
     rkey: rkeyOf(collection.uri),
-    title: collection.record.title || "Untitled list",
-    itemUris: (collection.record.items ?? []).flatMap((item) => item.itemIdentifier?.uri ?? []),
+    title: asListTitle(collection.record.title),
+    itemUris: itemUrisOf(collection.record),
   }));
 }
 
@@ -117,7 +130,7 @@ export type ListDetail = ListCard & {
 };
 
 /** How many of a list's items a page resolves. */
-export const LIST_ITEMS_PAGE = 50;
+const LIST_ITEMS_PAGE = 50;
 
 /** The list `rkey` of `did`, or null when there is none (or it isn't a list). */
 export async function getList(did: string, rkey: string): Promise<ListDetail | null> {
@@ -128,17 +141,21 @@ export async function getList(did: string, rkey: string): Promise<ListDetail | n
   const body = await readOrNull(org.hypercerts.collection.getCollection, {
     params: { uri: uri as AtUri },
   });
-  if (!body) return null;
+  if (!body) {
+    missingData();
+    return null;
+  }
+  cacheLife("public");
   const { record } = body.collection;
   if (!LIST_TYPES.includes(record.type ?? "")) return null;
   const itemUris = itemUrisOf(record);
   return {
     uri,
     rkey,
-    title: record.title || "Untitled list",
-    kind: LIST_KIND[record.type ?? ""] ?? "List",
+    title: asListTitle(record.title),
+    kind: (typeof record.type === "string" ? LIST_KIND.get(record.type) : undefined) ?? "List",
     itemCount: itemUris.length,
-    summary: record.shortDescription || null,
+    summary: typeof record.shortDescription === "string" ? record.shortDescription || null : null,
     description: plainText(record.description),
     itemUris,
   };
@@ -178,7 +195,7 @@ export async function getIndexedListsByType(
     return {
       uri: collection.uri,
       rkey: rkeyOf(collection.uri),
-      title: collection.record.title || "Untitled list",
+      title: asListTitle(collection.record.title),
       itemCount: itemUris.length,
       itemUris,
     };
@@ -186,8 +203,46 @@ export async function getIndexedListsByType(
 }
 
 /**
- * These items resolved, in their order: accounts in one batch, projects and
- * activities a hundred per call, endorsements one call each.
+ * The index's plain endorsement by `actor` of each of `subjects` (DIDs, up to
+ * 100), by subject, in one request; subjects past its one page are asked one
+ * at a time ({@link getIndexedEndorsement}). Never cached: adding accounts to
+ * an endorsement list asks it before endorsing.
+ */
+export async function getIndexedEndorsementsOf(
+  actor: string,
+  subjects: string[],
+): Promise<Map<string, EndorsementRef>> {
+  const found = new Map<string, EndorsementRef>();
+  if (subjects.length === 0) return found;
+  const out = await api.call(
+    app.certified.badge.listBadgeAwards,
+    { authors: [actor as Did], subjects, badgeTypes: [ENDORSEMENT_BADGE_TYPE], limit: 100 },
+    read(),
+  );
+  for (const award of out.badgeAwards) {
+    // The subjects filter also matches legacy awards whose subject is a bare DID.
+    const raw: unknown = award.record.subject;
+    const subject = typeof raw === "string" ? raw : awardSubject(raw);
+    if (subject && !found.has(subject) && toEndorsementCard(award).badge === PLAIN_ENDORSEMENT) {
+      found.set(subject, { uri: award.uri, cid: award.cid });
+    }
+  }
+  if (out.cursor) {
+    await Promise.all(
+      subjects
+        .filter((subject) => !found.has(subject))
+        .map(async (subject) => {
+          const endorsement = await getIndexedEndorsement(actor, subject);
+          if (endorsement) found.set(subject, endorsement);
+        }),
+    );
+  }
+  return found;
+}
+
+// upstream: api-collection-item-kinds
+/**
+ * Resolve up to a hundred records per call, then restore the list's order.
  */
 export async function resolveListItems(uris: string[], listUri?: string): Promise<ListItem[]> {
   "use cache";
@@ -213,12 +268,11 @@ export async function resolveListItems(uris: string[], listUri?: string): Promis
   const [collectionViews, activityViews] = await Promise.all([
     fetchCollectionsByUris(projectUris),
     fetchActivitiesByUris(activityUris),
-    ...awardUris.map(async (uri) => {
-      const result = await api.xrpcSafe(app.certified.badge.getBadgeAward, {
-        params: { uri: uri as AtUri },
-        ...read(),
-      });
-      if (result.success) awards.set(uri, result.body.badgeAward);
+    ...chunks([...new Set(awardUris.filter(isAtUri))]).map(async (batch) => {
+      const { badgeAwards } = await api
+        .call(app.certified.badge.listBadgeAwards, { uris: batch as AtUri[], limit: 100 }, read())
+        .catch(softFail({ badgeAwards: [] }, "[lists] badge award batch lookup failed"));
+      for (const award of badgeAwards) awards.set(award.uri, award);
     }),
   ]);
   for (const view of collectionViews) projects.set(view.uri, toProjectCard(view));
@@ -267,6 +321,9 @@ export async function resolveListItems(uris: string[], listUri?: string): Promis
     }
     const award = awards.get(uri);
     if (award) {
+      if (!isAllowedBadgeIssuer(award.badge?.record, award.author.did)) {
+        return { kind: "missing", uri };
+      }
       const subject = awardSubject(award.record.subject);
       const issuer = actors.get(award.author.did) ?? toActorCard(award.author);
       // toBadgeCard returns null for plain endorsements, so non-null means a badge award.

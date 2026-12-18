@@ -12,23 +12,19 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { Eye, Link2, Mail, Plus } from "lucide-react";
 import { connection } from "next/server";
 import { Fragment, type ReactNode, Suspense } from "react";
 import { ActorName, avatarOf } from "@/components/actor";
 import { AlsoOnRow } from "@/components/also-on";
+import { Link2, Mail, Plus } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { PageTitle } from "@/components/page-title";
 import { ViewablePicture } from "@/components/picture-viewer";
-import {
-  CopyHandleButton,
-  OwnerActions,
-  ProfileBackButton,
-  VisitorActions,
-} from "@/components/profile-actions";
+import { CopyHandleButton, OwnerActions, VisitorActions } from "@/components/profile-actions";
+import { OrgRoleIndicator } from "@/components/profile-org-membership";
 import { getActingAs } from "@/lib/acting-as";
 import { getAlsoOn } from "@/lib/also-on";
-import { formatCount, nameOf } from "@/lib/format";
+import { formatCount, nameOf, plural, profileFacts } from "@/lib/format";
 import {
   getActorPlace,
   getEndorsement,
@@ -39,6 +35,7 @@ import {
 import type { ActorCard, ActorDetail } from "@/lib/hypercerts/views";
 import { mayEditAccount } from "@/lib/memberships";
 import { workspaceHref } from "@/lib/routes";
+import { domainOf } from "@/lib/safe-url";
 
 type SocialKind =
   | "bluesky"
@@ -105,7 +102,7 @@ function ProfileLink({ link }: { link: AccountLink }) {
       <a
         href={link.href}
         target="_blank"
-        rel="noopener noreferrer"
+        rel="ugc nofollow noopener noreferrer"
         className="profile-link-icon"
         title={link.address ? `${platform} (${link.address})` : platform}
       >
@@ -129,7 +126,7 @@ function ProfileLink({ link }: { link: AccountLink }) {
       <a
         href={link.href}
         target="_blank"
-        rel="noopener noreferrer"
+        rel="ugc nofollow noopener noreferrer"
         title={link.address ?? undefined}
         dir="auto"
       >
@@ -160,9 +157,6 @@ const shortAddress = (url: string) =>
     .replace(/^https?:\/\/(www\.)?/i, "")
     .replace(/\/+$/, "")
     .toLowerCase();
-
-/** The domain a link leads to, without "www.": "facebook.com". */
-const domainOf = (url: string) => new URL(url).hostname.replace(/^www\./i, "").toLowerCase();
 
 /**
  * Every link once: the website and labelled links first, then public email,
@@ -266,13 +260,25 @@ async function AppsAndLinks({
 }
 
 /** An organization's place, last on the meta line: it takes a geocoder (getActorPlace). */
-async function PlaceFact({ did, after }: { did: string; after: boolean }) {
+async function PlaceFact({
+  identifier,
+  after,
+  afterHandle = false,
+}: {
+  identifier: string;
+  after: boolean;
+  afterHandle?: boolean;
+}) {
   await connection(); // per visit: not in the cached page (profile layout)
-  const place = await getActorPlace(did);
+  const place = await getActorPlace(identifier);
   if (!place?.short) return null;
   return (
     <>
-      {after && <span aria-hidden> · </span>}
+      {after && (
+        <span className={afterHandle ? "profile-meta-handle-sep" : undefined} aria-hidden>
+          {" · "}
+        </span>
+      )}
       <span className="profile-meta-item">{place.short}</span>
     </>
   );
@@ -283,23 +289,12 @@ async function PlaceFact({ did, after }: { did: string; after: boolean }) {
  * a geocoder and streams in.
  */
 export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: string }) {
-  const meta = actor.isOrganization
-    ? [
-        actor.organizationTypes
-          .map((type) => type.charAt(0).toUpperCase() + type.slice(1))
-          .join(", "),
-        actor.foundedDate && `Founded ${actor.foundedDate}`,
-      ]
-    : [actor.pronouns, actor.joined && `Joined ${actor.joined}`];
-  const facts = meta.filter((item): item is string => Boolean(item));
+  const facts = profileFacts(actor);
   const bio = actor.profile.description.trim() || null;
   const accountLinks = links(actor);
 
   return (
     <header className="profile-header">
-      <Suspense fallback={null}>
-        <OwnerNote did={actor.did} />
-      </Suspense>
       {actor.bannerUrl && (
         <div className="profile-banner">
           {/* biome-ignore lint/performance/noImgElement: Bluesky's CDN, already sized */}
@@ -341,13 +336,26 @@ export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: strin
                     )}
                     {facts.map((fact, i) => (
                       <Fragment key={fact}>
-                        {(i > 0 || showHandle) && <span aria-hidden> · </span>}
+                        {(i > 0 || showHandle) && (
+                          <span
+                            className={
+                              i === 0 && showHandle ? "profile-meta-handle-sep" : undefined
+                            }
+                            aria-hidden
+                          >
+                            {" · "}
+                          </span>
+                        )}
                         <span className="profile-meta-item">{fact}</span>
                       </Fragment>
                     ))}
                     {actor.hasLocation && (
                       <Suspense fallback={null}>
-                        <PlaceFact did={actor.did} after={facts.length > 0 || showHandle} />
+                        <PlaceFact
+                          identifier={base.slice(1)}
+                          after={facts.length > 0 || showHandle}
+                          afterHandle={showHandle && facts.length === 0}
+                        />
                       </Suspense>
                     )}
                   </p>
@@ -358,6 +366,19 @@ export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: strin
         </div>
         {/* Its own area, so on a wide page it can run on under the actions. */}
         <div className="profile-about">
+          {actor.isOrganization && (
+            <Suspense fallback={null}>
+              <OrgRoleIndicator
+                organization={{
+                  did: actor.did,
+                  handle: actor.handle,
+                  displayName: actor.displayName,
+                  avatarUrl: actor.avatarUrl,
+                  isOrganization: actor.isOrganization,
+                }}
+              />
+            </Suspense>
+          )}
           {bio ? (
             <ExpandableText lines={4} className="profile-lead expandable-fade">
               <Text relaxed className="prewrap" dir="auto">
@@ -437,20 +458,6 @@ async function AddBioAction({ did }: { did: string }) {
         <Plus size={15} aria-hidden />
         Add bio
       </Button>
-    </div>
-  );
-}
-
-/** The account's own profile, seen by whoever acts as it, says it's the public view. */
-async function OwnerNote({ did }: { did: string }) {
-  if ((await getActingAs()) !== did) return null;
-  return (
-    <div className="profile-owner-note">
-      <ProfileBackButton fallbackHref={`${workspaceHref(did)}/profile`} />
-      <p className="profile-owner-note-text">
-        <Eye size={16} aria-hidden />
-        This is how others see your profile.
-      </p>
     </div>
   );
 }
@@ -535,7 +542,7 @@ function endorserNames(endorsers: ActorCard[], more: boolean): ReactNode {
         {name(first)} and {name(second)}
       </>
     );
-  const others = more ? "others" : `${formatCount(rest)} ${rest === 1 ? "other" : "others"}`;
+  const others = more ? "others" : formatCount(rest, "other", "others");
   return (
     <>
       {name(first)}, {name(second)} and <span className="trust-name">{others}</span>
@@ -586,7 +593,7 @@ async function FollowCounts({ did, base }: { did: string; base: string }) {
       {followers > 0 && (
         <IntentLink href={`${base}/followers`} className="trust-count">
           <strong>{formatCount(followers)}</strong>
-          {followers === 1 ? " follower" : " followers"}
+          {plural(followers, " follower", " followers")}
         </IntentLink>
       )}
       {followers > 0 && following > 0 && <span aria-hidden> · </span>}

@@ -2,8 +2,9 @@
 import "server-only";
 
 import { app } from "@hypercerts-org/api";
-import { cacheTag } from "next/cache";
+import { cacheLife, cacheTag } from "next/cache";
 import { readPages } from "@/lib/read-pages";
+import { isDid } from "@/lib/validate";
 import { tags } from "../cache";
 import {
   type ActorCard,
@@ -25,14 +26,14 @@ import {
   type AtUri,
   api,
   type Did,
+  missingData,
   publicData,
   read,
   readOrNull,
-  withHandles,
   withHandlesIn,
 } from "./client";
 import { resolveListItems } from "./lists";
-import { resolveRecordTitles } from "./work";
+import { type Count, resolveRecordTitles } from "./work";
 
 // Badges
 //
@@ -50,7 +51,9 @@ export type Badges = {
   more: boolean;
 };
 
-async function cachedBadgeCards(did: string, response: "accepted" | "unanswered" | "rejected") {
+type BadgeResponse = "accepted" | "unanswered" | "rejected";
+
+async function cachedBadgeCards(did: string, response: BadgeResponse) {
   "use cache";
   publicData(tags.badges(did));
   const withRejected = response === "rejected";
@@ -92,6 +95,18 @@ export async function getBadges(did: string): Promise<Badges> {
   };
 }
 
+/**
+ * How many badges `did` has with these responses, as its Badges tab lists
+ * them: `capped` past BADGE_PAGES.
+ */
+export async function getBadgeCount(did: string, responses: BadgeResponse[]): Promise<Count> {
+  const lists = await Promise.all(responses.map((response) => cachedBadgeCards(did, response)));
+  return {
+    value: lists.reduce((sum, { cards }) => sum + cards.length, 0),
+    capped: lists.some(({ more }) => more),
+  };
+}
+
 /** Count of accepted badges on `did`, without handle resolution or unanswered pagination. */
 export async function getAcceptedBadgeCount(did: string): Promise<number> {
   return (await cachedBadgeCards(did, "accepted")).cards.length;
@@ -100,6 +115,29 @@ export async function getAcceptedBadgeCount(did: string): Promise<number> {
 /** Count of unclaimed (awaiting response) badges on `did`, without handle resolution. */
 export async function getUnclaimedBadgeCount(did: string): Promise<number> {
   return (await cachedBadgeCards(did, "unanswered")).cards.length;
+}
+
+/**
+ * Whether `did` holds any badge award or endorsement, accepted or awaiting its
+ * response: one row asked, for telling an empty tab from one with something
+ * in it (profile-route.ts). Endorsements only, with `endorsements`.
+ */
+export async function hasAwardsTo(did: string, only?: "endorsements"): Promise<boolean> {
+  "use cache";
+  publicData(tags.badges(did));
+  cacheTag(tags.endorsements(did));
+
+  const { badgeAwards } = await api.call(
+    app.certified.badge.listBadgeAwards,
+    {
+      subjects: [did],
+      responses: ["accepted", "unanswered"],
+      ...(only ? { badgeTypes: [ENDORSEMENT_BADGE_TYPE] } : {}),
+      limit: 1,
+    },
+    read(),
+  );
+  return badgeAwards.length > 0;
 }
 
 /** Count of rejected badges on `did`, without handle resolution. */
@@ -119,16 +157,16 @@ export async function getRejectedBadges(did: string): Promise<BadgeCard[]> {
   return sortBadges(await withHandlesIn(cards, "issuer"));
 }
 
-async function recordBadgeCards(uri: string): Promise<BadgeCard[]> {
+async function recordBadgeCards(uri: string) {
   "use cache";
   publicData(tags.badges(uri));
 
-  const { badgeAwards } = await api.call(
+  const { badgeAwards, cursor } = await api.call(
     app.certified.badge.listBadgeAwards,
     { subjects: [uri], responses: ["accepted", "unanswered"], limit: 100 },
     read(),
   );
-  return badgeAwards.flatMap((award) => toBadgeCard(award) ?? []);
+  return { cards: badgeAwards.flatMap((award) => toBadgeCard(award) ?? []), more: !!cursor };
 }
 
 /** The badges awarded to record `uri` (a project, an activity), not rejected: in force first, then newest. */
@@ -136,12 +174,13 @@ export async function getRecordBadges(uri: string): Promise<BadgeCard[]> {
   "use cache";
   publicData(tags.badges(uri));
 
-  return sortBadges(await withHandlesIn(await recordBadgeCards(uri), "issuer"));
+  return sortBadges(await withHandlesIn((await recordBadgeCards(uri)).cards, "issuer"));
 }
 
-/** Count of non-rejected badges on record `uri`, without handle resolution. */
-export async function getRecordBadgeCount(uri: string): Promise<number> {
-  return (await recordBadgeCards(uri)).length;
+/** How many badges record `uri`'s Badges tab lists, in the same read: `capped` past it. */
+export async function getRecordBadgeCount(uri: string): Promise<Count> {
+  const { cards, more } = await recordBadgeCards(uri);
+  return { value: cards.length, capped: more };
 }
 
 /**
@@ -259,12 +298,6 @@ export async function getWorkspaceAwardedBadgeCount(did: string): Promise<number
   return cards.length;
 }
 
-/** A badge an account defined, with how many hold it. */
-export type IssuedBadge = BadgeDetail & {
-  /** Awards accepted or awaiting a response (not rejected). */
-  holders: number;
-};
-
 /** How many issued badges a profile reads (one page of definitions). */
 const ISSUED_PAGE = 100;
 
@@ -273,76 +306,67 @@ const isPlainEndorsementDefinition = (badge: BadgeDetail) =>
 
 async function issuedBadgeDefinitions(
   did: string,
-): Promise<{ details: BadgeDetail[]; more: boolean }> {
+): Promise<{ details: BadgeDetail[]; more: boolean; total: number }> {
   "use cache";
   publicData(tags.badges(did));
 
-  const { badgeDefinitions, cursor } = await api.call(
+  const { badgeDefinitions, cursor, totalCount } = await api.call(
     app.certified.badge.listBadgeDefinitions,
-    { authors: [did as Did], limit: ISSUED_PAGE },
+    { authors: [did as Did], limit: ISSUED_PAGE, includeAwardCount: true, includeTotal: true },
     read(),
   );
   return {
     details: badgeDefinitions.flatMap((view) => toBadgeDetail(view) ?? []),
+    total: totalCount ?? badgeDefinitions.length,
     more: Boolean(cursor),
   };
 }
 
 /** Count of badge definitions `did` issued, without holder-count queries or handle lookups. */
-export async function getIssuedBadgeCount(did: string): Promise<{ count: number; more: boolean }> {
+export async function getIssuedBadgeCount(did: string): Promise<number> {
   "use cache";
   publicData(tags.badges(did));
 
-  const { details, more } = await issuedBadgeDefinitions(did);
-  return { count: details.length, more };
+  const { totalCount } = await api.call(
+    app.certified.badge.listBadgeDefinitions,
+    { authors: [did as Did], limit: 1, includeTotal: true },
+    read(),
+  );
+  return totalCount ?? 0;
 }
 
-/** Count of badge definitions `did` created for awarding (excluding plain Endorsement). */
+/** Count of badge definitions `did` created for awarding: all it issued but its plain Endorsement. */
 export async function getYourBadgeCount(did: string): Promise<number> {
   "use cache";
   publicData(tags.badges(did));
 
-  const { details } = await issuedBadgeDefinitions(did);
-  return details.filter((badge) => !isPlainEndorsementDefinition(badge)).length;
+  const [issued, { badgeDefinitions }] = await Promise.all([
+    getIssuedBadgeCount(did),
+    api.call(
+      app.certified.badge.listBadgeDefinitions,
+      // The API matches badgeType exactly; isPlainEndorsementDefinition ignores case.
+      { authors: [did as Did], badgeTypes: [ENDORSEMENT_BADGE_TYPE, "Endorsement"], limit: 100 },
+      read(),
+    ),
+  ]);
+  const details = badgeDefinitions.flatMap((view) => toBadgeDetail(view) ?? []);
+  // `issued` is 0 when the API leaves out its total; never show a negative count.
+  return Math.max(0, issued - details.filter(isPlainEndorsementDefinition).length);
 }
 
-/**
- * The badges `did` defined, most held first, with their holders counted: one
- * call for the definitions, then one count per badge (totals only).
- */
+/** The badges `did` defined, most awarded first. */
 export async function getIssuedBadges(
   did: string,
-): Promise<{ badges: IssuedBadge[]; more: boolean }> {
+): Promise<{ badges: BadgeDetail[]; more: boolean; total: number }> {
   "use cache";
   publicData(tags.badges(did));
 
-  const { details, more } = await issuedBadgeDefinitions(did);
-  const [badges, [issuer]] = await Promise.all([
-    Promise.all(
-      details.map(async (badge) => {
-        const { totalCount } = await api.call(
-          app.certified.badge.listBadgeAwards,
-          {
-            badgeUris: [badge.uri as AtUri],
-            ...(badge.allowedIssuers.length > 0 && {
-              authors: badge.allowedIssuers as Did[],
-            }),
-            responses: ["accepted", "unanswered"],
-            limit: 1,
-            includeTotal: true,
-          },
-          read(),
-        );
-        return { ...badge, holders: totalCount ?? 0 };
-      }),
-    ),
-    details.length > 0 ? withHandles([details[0].issuer]) : Promise.resolve([]),
-  ]);
+  const { details, more, total } = await issuedBadgeDefinitions(did);
+  const badges = await withHandlesIn(details, "issuer");
   return {
-    badges: badges
-      .map((badge) => ({ ...badge, issuer: issuer ?? badge.issuer }))
-      .sort((a, b) => b.holders - a.holders),
+    badges: badges.sort((a, b) => b.awardCount - a.awardCount),
     more,
+    total,
   };
 }
 
@@ -350,7 +374,7 @@ export async function getIssuedBadges(
  * The badges `did` created for awarding, as its workspace lists them: its
  * issued badges without its plain Endorsement, which Endorsements gives.
  */
-export async function getYourBadges(did: string): Promise<IssuedBadge[]> {
+export async function getYourBadges(did: string): Promise<BadgeDetail[]> {
   const { badges } = await getIssuedBadges(did);
   return badges.filter((badge) => !isPlainEndorsementDefinition(badge));
 }
@@ -364,9 +388,14 @@ export async function getBadge(uri: string): Promise<BadgeDetail | null> {
   cacheTag(tags.badge(uri));
 
   const body = await readOrNull(app.certified.badge.getBadgeDefinition, {
-    params: { uri: uri as AtUri },
+    params: { uri: uri as AtUri, includeAwardCount: true },
   });
-  return body ? toBadgeDetail(body.badgeDefinition) : null;
+  if (!body) {
+    missingData();
+    return null;
+  }
+  cacheLife("public");
+  return toBadgeDetail(body.badgeDefinition);
 }
 
 /** Whether badge definition `uri` is in the index. Never cached (waitForIndex). */
@@ -424,29 +453,6 @@ export type BadgeHolders = Page<BadgeHolder> & {
   total: number;
 };
 
-/** Total holders of badge `uri` for `response`, without hydrating actors or records. */
-export async function getBadgeHolderCount(
-  uri: string,
-  response: "accepted" | "unanswered",
-  allowedIssuers: string[],
-): Promise<number> {
-  "use cache";
-  publicData(tags.badge(uri));
-
-  const { totalCount } = await api.call(
-    app.certified.badge.listBadgeAwards,
-    {
-      badgeUris: [uri as AtUri],
-      ...(allowedIssuers.length > 0 && { authors: allowedIssuers as Did[] }),
-      responses: [response],
-      limit: 1,
-      includeTotal: true,
-    },
-    read(),
-  );
-  return totalCount ?? 0;
-}
-
 /**
  * Who holds the badge at `uri`, by the recipient's response: accepted, or
  * still unanswered. Awards from issuers the definition doesn't allow are left
@@ -457,15 +463,21 @@ export async function listBadgeHolders(
   response: "accepted" | "unanswered",
   allowedIssuers: string[],
   cursor?: string,
+  issuersRestricted = false,
 ): Promise<BadgeHolders> {
   "use cache";
   publicData(tags.badge(uri));
+
+  const permitted = [...new Set(allowedIssuers.filter(isDid))].slice(0, 100);
+  if (issuersRestricted && permitted.length === 0) {
+    return { items: [], cursor: null, total: 0 };
+  }
 
   const out = await api.call(
     app.certified.badge.listBadgeAwards,
     {
       badgeUris: [uri as AtUri],
-      ...(allowedIssuers.length > 0 && { authors: allowedIssuers as Did[] }),
+      ...(permitted.length > 0 && { authors: permitted as Did[] }),
       responses: [response],
       limit: 30,
       includeTotal: true,
@@ -475,7 +487,7 @@ export async function listBadgeHolders(
   );
   const { badgeAwards, totalCount } = out;
   const awards = badgeAwards.filter(
-    (award) => allowedIssuers.length === 0 || allowedIssuers.includes(award.author.did),
+    (award) => permitted.length === 0 || permitted.includes(award.author.did),
   );
   const subjects = awards.flatMap((award) => awardSubject(award.record.subject) ?? []);
   const dids = [...new Set(subjects.filter((subject) => subject.startsWith("did:")))];

@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { HANDLE_LOGIN_PATH, oauthMode } from "@/lib/auth/config";
 import { getOAuthClient } from "@/lib/auth/oauth-client";
 
+// upstream: epds-loopback
 // The OAuth client metadata, fetched by authorization servers. Its URL is the
 // client_id. Loopback clients in local development publish none, so Certified's
 // extensions below only take effect on a deployment.

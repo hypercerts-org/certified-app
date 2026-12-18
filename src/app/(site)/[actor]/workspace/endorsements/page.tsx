@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { PendingSync } from "@/components/pending-sync";
 import { workspaceDid } from "@/components/workspace-access";
 import { EndorsementRowsSkeleton, ReceivedEndorsements } from "@/components/workspace-endorsements";
-import { mergePendingReceivedEndorsements } from "@/lib/hypercerts/pending-writes";
 import { listEndorsements } from "@/lib/hypercerts/queries";
 import { getHandle } from "@/lib/identity";
 import { actorHref } from "@/lib/routes";
@@ -17,17 +15,7 @@ async function Received({ params }: { params: Promise<{ actor: string }> }) {
     listEndorsements(did, "received", true),
     getHandle(did),
   ]);
-  const { rows, hasPending } = await mergePendingReceivedEndorsements(did, page.rows);
-  return (
-    <>
-      <PendingSync active={hasPending} repo={did} bucket="badgeResponses" />
-      <ReceivedEndorsements
-        repo={did}
-        page={{ ...page, rows }}
-        profile={actorHref({ did, handle })}
-      />
-    </>
-  );
+  return <ReceivedEndorsements repo={did} page={page} profile={actorHref({ did, handle })} />;
 }
 
 /** Endorsements the workspace's account received, hidden ones included. */

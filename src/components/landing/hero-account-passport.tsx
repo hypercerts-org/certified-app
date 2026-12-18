@@ -1,5 +1,5 @@
-import { ArrowUpRight } from "lucide-react";
 import Image from "next/image";
+import { ArrowUpRight } from "@/components/icons";
 import { APPS } from "@/lib/apps";
 
 const HERO_APPS = APPS.filter((app) => app.featuredOnLanding);

@@ -4,9 +4,17 @@
 // user switch between All (personal + groups), My groups, and Only mine,
 // updating both the "At a glance" Certified dossier band and "Recent activity".
 
-import { Banner, Button, Eyebrow, Heading, Text } from "@hypercerts-org/ui-react";
+import {
+  Banner,
+  Button,
+  Eyebrow,
+  Heading,
+  SegmentedControl,
+  Skeleton,
+  Text,
+} from "@hypercerts-org/ui-react";
 import { useQuery } from "@tanstack/react-query";
-import { useId } from "react";
+import { type ReactNode, Suspense, use, useId } from "react";
 import { IntentLink } from "@/components/intent-link";
 import { WorkspaceTrail, WorkspaceTrailSkeleton } from "@/components/workspace-trail";
 import { formatCount } from "@/lib/format";
@@ -44,14 +52,16 @@ const formatFigureValue = (value: Count | number) =>
     ? formatCount(value)
     : `${formatCount(value.value)}${value.capped ? "+" : ""}`;
 
-/** Certified dossier band: whisper-subtle guilloché rosette behind oversized display numerals. */
-export function OverviewDossier({
-  figures,
-  stamp,
-}: {
-  figures: readonly OverviewFigure[];
-  stamp?: string;
-}) {
+/** The figures' labels, in order: what the skeleton shows before the counts. */
+const FIGURE_LABELS = ["Projects", "Endorsements", "Badges", "Followers", "Following"];
+
+/**
+ * Certified dossier band: whisper-subtle guilloché rosette behind oversized
+ * display numerals. Its figures are its children (`DossierFigures`, or
+ * `DossierFiguresSkeleton` while the counts load), so the band, its stamp and
+ * its cells are drawn at once and only the numbers wait.
+ */
+export function OverviewDossier({ stamp, children }: { stamp?: string; children: ReactNode }) {
   return (
     <div className="overview-dossier">
       <div className="overview-dossier-art" aria-hidden="true">
@@ -69,37 +79,69 @@ export function OverviewDossier({
           {stamp}
         </Eyebrow>
       )}
-      <ul className="overview-dossier-figures" aria-label="Account summary">
-        {figures.map((figure) => {
-          const numeric = typeof figure.value === "number" ? figure.value : figure.value.value;
-          return (
-            <li
-              key={figure.label}
-              className="overview-dossier-item"
-              data-zero={numeric === 0 || undefined}
-            >
-              <IntentLink href={figure.href} className="overview-dossier-link">
-                <span className="overview-dossier-value">{formatFigureValue(figure.value)}</span>
-                <span className="overview-dossier-label">{figure.label}</span>
-              </IntentLink>
-            </li>
-          );
-        })}
-      </ul>
+      {children}
     </div>
   );
 }
 
+export function DossierFigures({ figures }: { figures: readonly OverviewFigure[] }) {
+  return (
+    <ul className="overview-dossier-figures" aria-label="Account summary">
+      {figures.map((figure) => {
+        const numeric = typeof figure.value === "number" ? figure.value : figure.value.value;
+        return (
+          <li
+            key={figure.label}
+            className="overview-dossier-item"
+            data-zero={numeric === 0 || undefined}
+          >
+            <IntentLink href={figure.href} className="overview-dossier-link">
+              <span className="overview-dossier-value">{formatFigureValue(figure.value)}</span>
+              <span className="overview-dossier-label">{figure.label}</span>
+            </IntentLink>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** The same cells and labels, with a block where each number will be. */
+export function DossierFiguresSkeleton() {
+  return (
+    <ul className="overview-dossier-figures" aria-hidden="true">
+      {FIGURE_LABELS.map((label) => (
+        <li key={label} className="overview-dossier-item">
+          <span className="overview-dossier-link" data-loading>
+            <Skeleton variant="box" className="overview-dossier-value-skeleton" />
+            <span className="overview-dossier-label">{label}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The figures of the scope chosen, once its counts have arrived. */
+function ScopedFigures({
+  figuresByScope,
+  scope,
+}: {
+  figuresByScope: Promise<Record<WorkspaceTrailScope, OverviewFigure[]>>;
+  scope: WorkspaceTrailScope;
+}) {
+  return <DossierFigures figures={use(figuresByScope)[scope]} />;
+}
+
 export function WorkspaceOverviewStats({
-  did,
   hasGroups,
   figuresByScope,
 }: {
-  did: string;
   hasGroups: boolean;
-  figuresByScope: Record<WorkspaceTrailScope, OverviewFigure[]>;
+  /** Streams in after the band is drawn: only the numbers wait for it. */
+  figuresByScope: Promise<Record<WorkspaceTrailScope, OverviewFigure[]>>;
 }) {
-  const [scope, setScope] = useWorkspaceScope(did);
+  const [scope, setScope] = useWorkspaceScope();
   const statsHeadingId = useId();
   const activeScope: WorkspaceTrailScope = hasGroups ? scope : "personal";
 
@@ -107,20 +149,12 @@ export function WorkspaceOverviewStats({
     <div className="overview-top-group">
       {hasGroups && (
         <div className="overview-scope-bar">
-          {/* biome-ignore lint/a11y/useSemanticElements: fieldset breaks inline-flex hit-testing in WebKit */}
-          <div className="work-filter-switch" role="group" aria-label="Filter overview by account">
-            {SCOPE_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={scope === option.value}
-                className="work-filter-option"
-                onClick={() => setScope(option.value)}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            label="Filter overview by account"
+            value={scope}
+            onChange={(next) => setScope(next as WorkspaceTrailScope)}
+            options={[...SCOPE_OPTIONS]}
+          />
         </div>
       )}
 
@@ -130,10 +164,11 @@ export function WorkspaceOverviewStats({
             At a glance
           </Heading>
         </div>
-        <OverviewDossier
-          figures={figuresByScope[activeScope]}
-          stamp={hasGroups ? SCOPE_STAMPS[activeScope] : undefined}
-        />
+        <OverviewDossier stamp={hasGroups ? SCOPE_STAMPS[activeScope] : undefined}>
+          <Suspense fallback={<DossierFiguresSkeleton />}>
+            <ScopedFigures figuresByScope={figuresByScope} scope={activeScope} />
+          </Suspense>
+        </OverviewDossier>
       </section>
     </div>
   );
@@ -150,7 +185,7 @@ export function WorkspaceOverviewTrail({
   initialScope: WorkspaceTrailScope;
   initialTrail: Page<WorkspaceTrailItem>;
 }) {
-  const [scope] = useWorkspaceScope(did);
+  const [scope] = useWorkspaceScope();
   const trailHeadingId = useId();
 
   const activeScope: WorkspaceTrailScope = hasGroups ? scope : "personal";

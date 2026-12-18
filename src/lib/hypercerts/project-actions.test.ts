@@ -20,9 +20,14 @@ const mocks = {
   getIndexedProjectCid: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
+  countInWindow: vi.fn<(...args: unknown[]) => Promise<number>>(async () => 1),
 };
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
+vi.mock("@/lib/auth/valkey", () => ({
+  countInWindow: (...args: unknown[]) => mocks.countInWindow(...args),
+  StoreUnavailableError: class StoreUnavailableError extends Error {},
+}));
 vi.mock("@/lib/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
   SessionUnavailableError: class SessionUnavailableError extends Error {},
@@ -40,6 +45,10 @@ vi.mock("@/lib/hypercerts/queries", () => ({
   getIndexedProjectCid: (...args: unknown[]) => mocks.getIndexedProjectCid(...args),
 }));
 vi.mock("@/lib/identity", () => ({ safeFetch: fetch }));
+vi.mock("@/lib/hypercerts/repo-reads", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./repo-reads")>()),
+  latestCommit: async () => "bafycommit",
+}));
 vi.mock("@hypercerts-org/sdk/project", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@hypercerts-org/sdk/project")>();
   return {
@@ -50,7 +59,9 @@ vi.mock("@hypercerts-org/sdk/project", async (importOriginal) => {
   };
 });
 
-const { deleteProject, publishProject, updateProject } = await import("./project-actions");
+const { deleteProject, publishProject, updateProject, uploadProjectDocumentImage } = await import(
+  "./project-actions"
+);
 
 const USER = "did:plc:user11111111111111111111";
 const ORG = "did:plc:org111111111111111111111";
@@ -70,6 +81,7 @@ const baseDraft = (overrides: Partial<ProjectDraft> = {}): ProjectDraft => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.countInWindow.mockResolvedValue(1);
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.mayPublish.mockResolvedValue(true);
   mocks.canEdit.mockResolvedValue(true);
@@ -80,6 +92,33 @@ beforeEach(() => {
 });
 
 describe("publishProject", () => {
+  it("refuses malformed arguments from the browser before calling auth", async () => {
+    for (const draft of [
+      baseDraft({ description: { blocks: "x" } as never }),
+      baseDraft({ activities: [1] as never }),
+      baseDraft({ avatar: "x" as never }),
+    ]) {
+      expect(await publishProject(USER, draft)).toEqual({
+        ok: false,
+        message: "The project couldn't be published as entered.",
+        fields: undefined,
+      });
+    }
+    expect(await updateProject(USER, "p1", "", baseDraft(), false)).toEqual({
+      ok: false,
+      message: "The changes couldn't be saved as entered.",
+    });
+    expect(await uploadProjectDocumentImage(USER, "x" as never)).toEqual({
+      ok: false,
+      message: "Invalid image upload.",
+    });
+    expect(await deleteProject(USER, "..")).toEqual({
+      ok: false,
+      message: "This project couldn't be deleted.",
+    });
+    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
+  });
+
   // The browser names a file's type; only the bytes say what it is.
   it("stores an uploaded banner as the type its bytes show, and refuses one that is no image", async () => {
     const notImage = new Blob(["<svg onload=alert(1)>"], { type: "image/png" });
@@ -95,6 +134,7 @@ describe("publishProject", () => {
     const stored = mocks.createProject.mock.calls[0][1].banner;
     expect(stored).toBeInstanceOf(Blob);
     expect(stored.type).toBe("image/jpeg");
+    expect("activities" in mocks.createProject.mock.calls[0][1]).toBe(false);
   });
 
   it("rejects foreign or malformed activity URIs and empty shortDescription with no activities", async () => {
@@ -112,52 +152,6 @@ describe("publishProject", () => {
     expect(noDesc.ok).toBe(false);
     if (!noDesc.ok) expect(noDesc.fields?.shortDescription).toBeDefined();
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
-  });
-
-  it("passes inline newActivities to createProject so no default activity is created", async () => {
-    const res = await publishProject(
-      ORG,
-      baseDraft({
-        shortDescription: "",
-        activities: [],
-        newActivities: [
-          { title: "Plant 500 trees", shortDescription: "Community planting along the creek." },
-        ],
-      }),
-    );
-
-    expect(res).toEqual({
-      ok: true,
-      href: `/${ORG}/project/proj1`,
-      indexed: true,
-    });
-    expect(mocks.createProject).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        activities: [
-          {
-            activity: {
-              title: "Plant 500 trees",
-              shortDescription: "Community planting along the creek.",
-            },
-          },
-        ],
-      }),
-      { repo: ORG },
-    );
-
-    const badInline = await publishProject(
-      ORG,
-      baseDraft({
-        shortDescription: "",
-        newActivities: [{ title: "Hi", shortDescription: "" }],
-      }),
-    );
-    expect(badInline.ok).toBe(false);
-    if (!badInline.ok) {
-      expect(badInline.fields?.["newActivities[0].title"]).toBeDefined();
-      expect(badInline.fields?.["newActivities[0].shortDescription"]).toBeDefined();
-    }
   });
 
   it("publishes via SDK for an organization and expires project, activity, actor, and explore tags", async () => {
@@ -232,7 +226,7 @@ describe("updateProject & deleteProject", () => {
         shortDescription: null,
         activities: [{ activity: { uri: ownActivity } }],
       }),
-      { repo: ORG },
+      { repo: ORG, swapCommit: "bafycommit" },
     );
     const patchArg = mocks.sdkUpdateProject.mock.calls[0]?.[1] as Record<string, unknown>;
     expect("description" in patchArg).toBe(false);
@@ -273,5 +267,27 @@ describe("updateProject & deleteProject", () => {
     );
     expect(mocks.updateTag).toHaveBeenCalledWith(`projects:${ORG}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`project:${PROJ_URI}`);
+  });
+
+  it("caps activity fan-out at 200, deduplicates activity URIs on publish, and enforces per-user rate limits (#341)", async () => {
+    const tooMany = Array.from(
+      { length: 201 },
+      (_, i) => `at://${USER}/org.hypercerts.claim.activity/a${i}`,
+    );
+    expect((await publishProject(USER, baseDraft({ activities: tooMany }))).ok).toBe(false);
+    expect(mocks.createProject).not.toHaveBeenCalled();
+
+    const dup = `at://${USER}/org.hypercerts.claim.activity/dup1`;
+    expect((await publishProject(USER, baseDraft({ activities: [dup, dup] }))).ok).toBe(true);
+    expect(mocks.createProject).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ activities: [{ activity: { uri: dup } }] }),
+      undefined,
+    );
+
+    mocks.countInWindow.mockResolvedValueOnce(31);
+    const limited = await publishProject(USER, baseDraft());
+    expect(limited.ok).toBe(false);
+    expect(mocks.createProject).toHaveBeenCalledTimes(1);
   });
 });

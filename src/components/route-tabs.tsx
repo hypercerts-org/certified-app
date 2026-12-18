@@ -3,7 +3,6 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { IntentLink } from "@/components/intent-link";
-import { LinkPending } from "@/components/link-pending";
 import { suppressNextScrollToTop } from "@/components/scroll-to-top";
 import { safeDecodePathname } from "@/lib/validate";
 
@@ -15,6 +14,8 @@ export type ProfileTab = {
   also?: string[];
   /** Also current on the pages below it (a list under Lists). */
   nested?: boolean;
+  /** Hide this tab unless the user is already on its path. */
+  onlyWhenCurrent?: boolean;
 };
 
 /**
@@ -33,22 +34,45 @@ export function ProfileTabs({
 }) {
   const pathname = safeDecodePathname(usePathname()).toLowerCase();
   const current = (tab: ProfileTab) =>
-    [tab.href, ...(tab.also ?? [])].some((href) => href.toLowerCase() === pathname) ||
-    Boolean(tab.nested && pathname.startsWith(`${tab.href.toLowerCase()}/`));
+    [tab.href, ...(tab.also ?? [])].some(
+      (href) => safeDecodePathname(href).toLowerCase() === pathname,
+    ) ||
+    Boolean(tab.nested && pathname.startsWith(`${safeDecodePathname(tab.href).toLowerCase()}/`));
   const nav = useRef<HTMLElement>(null);
   // On a narrow screen the row scrolls sideways: keep the current tab in view
-  // (opened from a link, a tab further along would be off-screen).
+  // (opened from a link, a tab further along would be off-screen) and mark
+  // overflow edges so CSS can fade tabs cleanly at the boundary.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the page changes
   useEffect(() => {
     const row = nav.current;
-    const tab = row?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!row || !tab || row.scrollWidth <= row.clientWidth) return;
-    const start =
-      tab.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft;
-    const end = start + tab.offsetWidth;
-    if (start < row.scrollLeft) row.scrollLeft = start;
-    else if (end > row.scrollLeft + row.clientWidth) row.scrollLeft = end - row.clientWidth;
+    if (!row) return;
+    const syncOverflow = () => {
+      const overflowStart = row.scrollLeft > 1;
+      const overflowEnd = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
+      if (overflowStart) row.setAttribute("data-overflow-start", "");
+      else row.removeAttribute("data-overflow-start");
+      if (overflowEnd) row.setAttribute("data-overflow-end", "");
+      else row.removeAttribute("data-overflow-end");
+    };
+    const tab = row.querySelector<HTMLElement>('[aria-current="page"]');
+    if (tab && row.scrollWidth > row.clientWidth) {
+      const start =
+        tab.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft;
+      const end = start + tab.offsetWidth;
+      if (start < row.scrollLeft) row.scrollLeft = start;
+      else if (end > row.scrollLeft + row.clientWidth) row.scrollLeft = end - row.clientWidth;
+    }
+    syncOverflow();
+    row.addEventListener("scroll", syncOverflow, { passive: true });
+    const observer =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncOverflow) : null;
+    observer?.observe(row);
+    return () => {
+      row.removeEventListener("scroll", syncOverflow);
+      observer?.disconnect();
+    };
   }, [pathname]);
+  const visibleTabs = tabs.filter((tab) => !tab.onlyWhenCurrent || current(tab));
   return (
     <nav
       ref={nav}
@@ -57,12 +81,13 @@ export function ProfileTabs({
     >
       {/* A tab's page loads when the pointer or focus is on it, not with
           this one: eight tabs' worth of lists would compete with the page. */}
-      {tabs.map((tab) => (
+      {visibleTabs.map((tab) => (
         <IntentLink
           key={tab.href}
           href={tab.href}
           scroll={false}
           className={variant === "tabs" ? "profile-tab" : "segmented-link"}
+          pendingLook="current"
           aria-current={current(tab) ? "page" : undefined}
           onClick={(event) => {
             if (
@@ -82,7 +107,6 @@ export function ProfileTabs({
         >
           {tab.label}
           {tab.count !== undefined && <span className="profile-tab-count">{tab.count}</span>}
-          <LinkPending />
         </IntentLink>
       ))}
     </nav>
@@ -114,7 +138,23 @@ type RouteTabDef = {
   readonly path: string;
   readonly also?: readonly string[];
   readonly nested?: boolean;
+  readonly onlyWhenCurrent?: boolean;
 };
+
+/**
+ * Build a same-origin tab base path from the raw, undecoded pathname segments.
+ * Keeping segments undecoded (and escaping any raw backslash) prevents crafted
+ * paths like `/%5Cevil.com` from turning tab hrefs into `/\evil.com/...`, which
+ * browsers resolve to `https://evil.com/...`.
+ */
+export function routeTabsBase(rawPathname: string, baseSegments: number): string {
+  const segments = rawPathname
+    .split("/")
+    .filter(Boolean)
+    .slice(0, baseSegments)
+    .map((segment) => segment.replace(/\\/g, "%5C"));
+  return segments.length > 0 ? `/${segments.join("/")}` : "";
+}
 
 /**
  * Tabs whose links are built from the URL's leading `baseSegments` segments
@@ -132,16 +172,16 @@ export function RouteTabs({
   baseSegments: number;
   tabs: readonly RouteTabDef[];
 }) {
-  const pathname = safeDecodePathname(usePathname());
-  const base = `/${pathname.split("/").filter(Boolean).slice(0, baseSegments).join("/")}`;
+  const base = routeTabsBase(usePathname(), baseSegments);
   return (
     <ProfileTabs
       label={label}
       tabs={tabs.map((tab) => ({
         label: tab.label,
-        href: `${base}${tab.path}`,
-        also: tab.also?.map((sub) => `${base}${sub}`),
+        href: `${base}${tab.path}` || "/",
+        also: tab.also?.map((sub) => `${base}${sub}` || "/"),
         nested: tab.nested,
+        onlyWhenCurrent: tab.onlyWhenCurrent,
       }))}
     />
   );

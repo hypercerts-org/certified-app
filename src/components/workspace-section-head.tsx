@@ -1,4 +1,5 @@
 import { type ReactNode, Suspense } from "react";
+import { PhoneHeaderAction } from "@/components/phone-header-action";
 import {
   ProfileTabs,
   ProfileTabsSkeleton,
@@ -7,19 +8,16 @@ import {
 } from "@/components/route-tabs";
 import { workspaceDid } from "@/components/workspace-access";
 import { WorkspaceTitle } from "@/components/workspace-nav";
-import {
-  WorkspaceProfileTabs,
-  WorkspaceTabCountsProvider,
-} from "@/components/workspace-tab-counts";
 import { workspaceHref } from "@/lib/routes";
 
 const RECOGNITION_TABS = [
   { label: "Endorsements", path: "/endorsements", nested: true },
   { label: "Badges", path: "/badges", nested: true },
+  { label: "Followers", path: "/followers", nested: true },
   { label: "Lists", path: "/lists", nested: true },
 ] as const;
 
-/** Primary Recognition tab bar (Endorsements, Badges, Lists). */
+/** Primary Recognition tab bar (Endorsements, Badges, Followers, Lists). */
 export function RecognitionTabs() {
   return (
     <Suspense fallback={<ProfileTabsSkeleton labels={RECOGNITION_TABS.map((t) => t.label)} />}>
@@ -29,26 +27,40 @@ export function RecognitionTabs() {
 }
 
 /**
- * A workspace section's head: its title (below 64rem, the switcher to the
- * other sections) aligned with the section's main action (Endorse someone,
- * New badge, New list; see SECTION_ACTION), followed by its tab bar on the
- * section's hairline.
+ * A workspace section's head: its semantic title aligned with the section's
+ * main action (Endorse someone, Create badge, New list; see SECTION_ACTION),
+ * followed by its tab bar on the section's hairline. Pass `phoneAction={false}`
+ * when `action` portals its own phone trigger (so stateful dialogs stay mounted
+ * outside `PhoneHeaderAction`).
  */
 export function WorkspaceSectionHead({
   title,
   tabs,
   action,
+  phoneAction,
 }: {
   title: string;
   tabs?: ReactNode;
   action?: ReactNode;
+  phoneAction?: ReactNode | false;
 }) {
+  const selfPortaling = phoneAction === false;
+  const mobileAction = selfPortaling ? null : (phoneAction ?? action);
   return (
     <>
       <div className="work-page-head">
         <WorkspaceTitle>{title}</WorkspaceTitle>
-        {action && <div className="workspace-head-action">{action}</div>}
+        {action && (
+          <div
+            className={
+              selfPortaling ? "workspace-head-action" : "workspace-head-action desktop-only"
+            }
+          >
+            {action}
+          </div>
+        )}
       </div>
+      {mobileAction && <PhoneHeaderAction>{mobileAction}</PhoneHeaderAction>}
       {tabs && <div className="workspace-tabbar">{tabs}</div>}
     </>
   );
@@ -82,7 +94,7 @@ async function SubTabsWithCounts({
   loadCounts: (did: string) => Promise<(string | undefined)[]>;
 }) {
   const counts = await loadCounts(did);
-  return <WorkspaceProfileTabs label={label} tabs={buildTabs(base, specs, counts)} />;
+  return <ProfileTabs label={label} variant="segmented" tabs={buildTabs(base, specs, counts)} />;
 }
 
 async function WorkspaceSubTabs({
@@ -130,10 +142,10 @@ async function WorkspaceAction({
 
 /**
  * Shared layout shell for the unified Recognition section in Workspace:
- * primary tabs for Endorsements, Badges, and Followers (with the active
+ * primary tabs for Endorsements, Badges, Followers and Lists (with the active
  * section's action button in the tab bar), followed by a segmented switch for
- * the section's sub-views (Received / Given / Lists, Received / Awarded / Your
- * badges, Followers / Following).
+ * the section's sub-views (Received / Given / Endorsement lists, Received /
+ * Awarded, Followers / Following).
  */
 export function WorkspaceTabbedLayout({
   title,
@@ -142,6 +154,7 @@ export function WorkspaceTabbedLayout({
   params,
   loadCounts,
   renderAction,
+  renderPhoneAction,
   children,
 }: {
   title: string;
@@ -151,10 +164,13 @@ export function WorkspaceTabbedLayout({
   params: Promise<{ actor: string }>;
   loadCounts: (did: string) => Promise<(string | undefined)[]>;
   renderAction?: (did: string) => ReactNode;
+  renderPhoneAction?: false | ((did: string) => ReactNode);
   children: ReactNode;
 }) {
+  const selfPortaling = renderPhoneAction === false;
+  const phoneActionRenderer = selfPortaling ? undefined : (renderPhoneAction ?? renderAction);
   return (
-    <WorkspaceTabCountsProvider>
+    <>
       <WorkspaceSectionHead
         title="Recognition"
         tabs={<RecognitionTabs />}
@@ -164,6 +180,15 @@ export function WorkspaceTabbedLayout({
               <WorkspaceAction params={params} renderAction={renderAction} />
             </Suspense>
           )
+        }
+        phoneAction={
+          selfPortaling
+            ? false
+            : phoneActionRenderer && (
+                <Suspense fallback={null}>
+                  <WorkspaceAction params={params} renderAction={phoneActionRenderer} />
+                </Suspense>
+              )
         }
       />
       <Suspense
@@ -184,6 +209,6 @@ export function WorkspaceTabbedLayout({
       </Suspense>
       {/* Each page shows its own skeleton while it loads, so a tab switches at once. */}
       {children}
-    </WorkspaceTabCountsProvider>
+    </>
   );
 }

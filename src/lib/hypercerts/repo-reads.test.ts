@@ -1,6 +1,7 @@
 import { type LexMap, parseCid } from "@atproto/lex";
 import { describe, expect, it, vi } from "vitest";
 import {
+  awardedBadgeUri,
   findEndorsementDefinition,
   getAttachmentForEditing,
   getOrganizationDetails,
@@ -25,6 +26,34 @@ function repoFrom(
     listRecords: async () => pages[page++] ?? { records: [] },
   };
 }
+
+describe("awardedBadgeUri", () => {
+  const BADGE = `at://${ORG}/app.certified.badge.definition/b1`;
+
+  it("reads the badge an award is for", async () => {
+    const repo = repoFrom({
+      "app.certified.badge.award/a1": { cid: "bafya1", value: { badge: { uri: BADGE } } },
+    });
+    expect(await awardedBadgeUri(repo, "a1")).toBe(BADGE);
+  });
+
+  it("is null when the award is gone", async () => {
+    expect(await awardedBadgeUri(repoFrom({}), "a1")).toBeNull();
+  });
+
+  it("logs a failed read and is null, so the delete can go ahead", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const repo = {
+      ...repoFrom({}),
+      getRecord: async () => {
+        throw new Error("PDS down");
+      },
+    };
+    expect(await awardedBadgeUri(repo, "a1")).toBeNull();
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
+  });
+});
 
 describe("findEndorsementDefinition", () => {
   const defRecord = (

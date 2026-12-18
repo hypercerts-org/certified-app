@@ -22,16 +22,18 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { ChevronRight, Link2 } from "lucide-react";
 import { unstable_rethrow } from "next/navigation";
 import { type ReactNode, Suspense, useId } from "react";
 import { ActorHandle, avatarOf, identityOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
+import { ChevronRight, Link2 } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { RecordRowSkeleton } from "@/components/records";
 import { OverviewOrganizationsList } from "@/components/workspace-groups-list";
 import { WorkspaceTitle } from "@/components/workspace-nav";
 import {
+  DossierFigures,
+  DossierFiguresSkeleton,
   OverviewDossier,
   type OverviewFigure,
   WorkspaceOverviewStats,
@@ -40,33 +42,24 @@ import {
 import { WorkspaceTrail, WorkspaceTrailSkeleton } from "@/components/workspace-trail";
 import { SessionUnavailableError } from "@/lib/auth/dal";
 import {
-  countPendingBadgeDefsDelta,
-  countPendingProjectsDelta,
-  mergePendingEndorsementCounts,
-  mergePendingFollowCounts,
-  readPendingStatsSnapshot,
-} from "@/lib/hypercerts/pending-writes";
-import {
   type Count,
-  getAcceptedBadgeCount,
+  chunks,
   getActor,
+  getBadgeCount,
   getCombinedWorkspaceTrail,
-  getEndorsements,
-  getFollowCounts,
-  getIssuedBadges,
+  getFollowerCount,
+  getFollowingCounts,
   getProjectCount,
+  getReceivedEndorsementCount,
   getWorkspaceTrail,
   getYourBadgeCount,
-  listEndorsements,
-  listFollows,
-  listProjectsFollowed,
-  listProjectsPage,
+  type WorkspaceTrailScope,
 } from "@/lib/hypercerts/queries";
 import type { ActorDetail } from "@/lib/hypercerts/views";
 import { logError } from "@/lib/log";
 import { getMemberships } from "@/lib/memberships";
 import type { GroupMemberRow, Organization } from "@/lib/organizations";
-import { actorHref, workspaceHref } from "@/lib/routes";
+import { actorHref, withScope, workspaceHref } from "@/lib/routes";
 
 export function WorkspaceOverview({
   did,
@@ -108,9 +101,11 @@ export function WorkspaceOverview({
           ) : (
             <>
               <Section title="At a glance">
-                <Suspense fallback={<StatsGridSkeleton />}>
-                  <StatsSection did={did} />
-                </Suspense>
+                <OverviewDossier>
+                  <Suspense fallback={<DossierFiguresSkeleton />}>
+                    <StatsFigures did={did} />
+                  </Suspense>
+                </OverviewDossier>
               </Section>
 
               <Section
@@ -154,7 +149,7 @@ function Section({
   title: string;
   titleHref?: string;
   description?: string;
-  /** Beside the title, on the right ("New activity", "New group"). */
+  /** Beside the title, on the right ("New group"). */
   action?: ReactNode;
   children: ReactNode;
 }) {
@@ -194,18 +189,12 @@ function RowsSkeleton({ rows }: { rows: number }) {
   );
 }
 
+/** The band and its cells as they will be, with blocks for the numbers. */
 function StatsGridSkeleton() {
   return (
-    <div className="overview-dossier" aria-hidden>
-      <div className="overview-dossier-figures">
-        {skeletonSlots(5).map((slot) => (
-          <div key={slot} className="overview-dossier-link">
-            <Skeleton variant="line" className="skeleton-heading" />
-            <Skeleton variant="line" className="skeleton-meta" />
-          </div>
-        ))}
-      </div>
-    </div>
+    <OverviewDossier>
+      <DossierFiguresSkeleton />
+    </OverviewDossier>
   );
 }
 
@@ -260,7 +249,7 @@ const byCount = (n: number, one: string, many: string) => (n === 1 ? one : many)
 
 type AccountRawStats = {
   projects: Count;
-  badges: number;
+  badges: Count;
   endorsementsReceived: number;
   followers: number;
   following: number;
@@ -282,7 +271,7 @@ function sumRawStats(rows: readonly AccountRawStats[]): AccountRawStats {
   if (rows.length === 0) {
     return {
       projects: ZERO_COUNT,
-      badges: 0,
+      badges: ZERO_COUNT,
       endorsementsReceived: 0,
       followers: 0,
       following: 0,
@@ -290,78 +279,37 @@ function sumRawStats(rows: readonly AccountRawStats[]): AccountRawStats {
   }
   return {
     projects: addCounts(rows.map((r) => r.projects)),
-    badges: rows.reduce((sum, r) => sum + r.badges, 0),
+    badges: addCounts(rows.map((r) => r.badges)),
     endorsementsReceived: rows.reduce((sum, r) => sum + r.endorsementsReceived, 0),
     followers: rows.reduce((sum, r) => sum + r.followers, 0),
     following: rows.reduce((sum, r) => sum + r.following, 0),
   };
 }
 
-async function loadAccountStats(did: string): Promise<AccountRawStats> {
-  const [projects, endorsements, follows, badgesReceived, badgesCreated, pending] =
-    await Promise.all([
-      getProjectCount(did),
-      getEndorsements(did),
-      getFollowCounts(did),
-      getAcceptedBadgeCount(did),
-      getYourBadgeCount(did),
-      readPendingStatsSnapshot(did),
-    ]);
-  const hasPendingEndorsements =
-    pending.badgeResponses.size > 0 || pending.endorsementsGiven.size > 0;
-
-  const [projectsDelta, badgeDefsDelta, mergedEndorsements, mergedFollows] = await Promise.all([
-    pending.projects.size > 0
-      ? listProjectsPage({ author: did, limit: 100 }).then((page) =>
-          countPendingProjectsDelta(
-            did,
-            new Set(page.items.map((item) => item.uri)),
-            pending.projects,
-          ),
-        )
-      : Promise.resolve(0),
-    pending.badgeDefs.size > 0
-      ? getIssuedBadges(did).then(({ badges }) =>
-          countPendingBadgeDefsDelta(
-            did,
-            new Set(badges.map((badge) => badge.uri)),
-            pending.badgeDefs,
-          ),
-        )
-      : Promise.resolve(0),
-    hasPendingEndorsements
-      ? listEndorsements(did, "received", true).then((received) =>
-          mergePendingEndorsementCounts(did, endorsements, received.rows, undefined, pending),
-        )
-      : Promise.resolve({
-          receivedCount: endorsements.receivedCount,
-          hiddenCount: endorsements.hiddenCount,
-          given: endorsements.given,
-          hasPending: false,
-        }),
-    pending.follows.size > 0
-      ? Promise.all([listFollows(did, "following"), listProjectsFollowed(did)]).then(
-          ([followingAccounts, followingProjects]) =>
-            mergePendingFollowCounts(
-              did,
-              follows,
-              new Set(followingAccounts.items.map((row) => row.actor.did)),
-              new Set(followingProjects.items.map((row) => row.project.uri)),
-              pending.follows,
-            ),
-        )
-      : Promise.resolve({ counts: follows, hasPending: false }),
+/** One account's figures, or up to 100 added up: the counts that take several accounts in one call. */
+async function loadStats(dids: string[]): Promise<AccountRawStats> {
+  const [projects, endorsementsReceived, followers, accounts] = await Promise.all([
+    getProjectCount(...dids),
+    getReceivedEndorsementCount(...dids),
+    getFollowerCount(...dids),
+    Promise.all(dids.map(loadAccountStats)),
   ]);
+  return { ...sumRawStats(accounts), projects, endorsementsReceived, followers };
+}
 
+/** The figures that are counted one account at a time. */
+async function loadAccountStats(did: string): Promise<AccountRawStats> {
+  const [follows, badgesReceived, badgesCreated] = await Promise.all([
+    getFollowingCounts(did),
+    getBadgeCount(did, ["accepted"]),
+    getYourBadgeCount(did),
+  ]);
   return {
-    projects: {
-      ...projects,
-      value: Math.max(0, projects.value + projectsDelta),
-    },
-    badges: Math.max(0, badgesReceived + badgesCreated + badgeDefsDelta),
-    endorsementsReceived: mergedEndorsements.receivedCount,
-    followers: mergedFollows.counts.followers,
-    following: mergedFollows.counts.following,
+    projects: ZERO_COUNT,
+    badges: { ...badgesReceived, value: badgesReceived.value + badgesCreated },
+    endorsementsReceived: 0,
+    followers: 0,
+    following: follows.following,
   };
 }
 
@@ -379,7 +327,7 @@ function toOverviewFigures(did: string, raw: AccountRawStats): OverviewFigure[] 
       href: `${base}/endorsements`,
     },
     {
-      label: byCount(raw.badges, "Badge", "Badges"),
+      label: byCount(raw.badges.value, "Badge", "Badges"),
       value: raw.badges,
       href: `${base}/badges`,
     },
@@ -396,9 +344,9 @@ function toOverviewFigures(did: string, raw: AccountRawStats): OverviewFigure[] 
   ];
 }
 
-async function StatsSection({ did }: { did: string }) {
-  const raw = await loadAccountStats(did);
-  return <OverviewDossier figures={toOverviewFigures(did, raw)} />;
+async function StatsFigures({ did }: { did: string }) {
+  const raw = await loadStats([did]);
+  return <DossierFigures figures={toOverviewFigures(did, raw)} />;
 }
 
 // Personal Activity Trail ----------------------------------------------------
@@ -424,36 +372,60 @@ async function loadOverviewGroupDids(did: string): Promise<string[]> {
   return [];
 }
 
+/**
+ * Your overview's band: drawn once your organizations are known (cached, so
+ * at once), with the figures streaming into it when their counts arrive.
+ */
 async function PersonalOverviewStats({ did }: { did: string }) {
   const groupDids = await loadOverviewGroupDids(did);
+  return (
+    <WorkspaceOverviewStats
+      hasGroups={groupDids.length > 0}
+      figuresByScope={loadFiguresByScope(did, groupDids)}
+    />
+  );
+}
+
+/** The figures for each scope: All, My organizations, and Personal. */
+async function loadFiguresByScope(
+  did: string,
+  groupDids: string[],
+): Promise<Record<WorkspaceTrailScope, OverviewFigure[]>> {
   const [personalStats, groupStats] = await Promise.all([
-    loadAccountStats(did),
-    Promise.all(groupDids.map(loadAccountStats)),
+    loadStats([did]),
+    Promise.all(chunks(groupDids).map(loadStats)),
   ]);
 
   const combinedGroupsStats = sumRawStats(groupStats);
-  const combinedAllStats = sumRawStats([personalStats, ...groupStats]);
+  // "All" adds up projects only, whose page shows the same scope. The other
+  // figures open your own pages, so they show your own account's numbers.
+  const allStats = {
+    ...personalStats,
+    projects: sumRawStats([personalStats, ...groupStats]).projects,
+  };
 
+  // With several organizations, Projects opens your own Projects page in the
+  // same scope ("My organizations"), which lists their projects. The other
+  // figures have no such page and open the Groups list.
   const groupsBase =
     groupDids.length === 1 ? workspaceHref(groupDids[0]) : `${workspaceHref(did)}/groups`;
   const groupFigures =
     groupDids.length === 1
       ? toOverviewFigures(groupDids[0], combinedGroupsStats)
       : toOverviewFigures(did, combinedGroupsStats).map((figure, idx) =>
-          idx === 0 ? figure : { ...figure, href: groupsBase },
+          idx === 0
+            ? { ...figure, href: withScope(figure.href, "groups") }
+            : { ...figure, href: groupsBase },
         );
-
-  return (
-    <WorkspaceOverviewStats
-      did={did}
-      hasGroups={groupDids.length > 0}
-      figuresByScope={{
-        all: toOverviewFigures(did, combinedAllStats),
-        groups: groupFigures,
-        personal: toOverviewFigures(did, personalStats),
-      }}
-    />
+  const personalFigures = toOverviewFigures(did, personalStats).map((figure, idx) =>
+    idx === 0 ? { ...figure, href: withScope(figure.href, "personal") } : figure,
   );
+
+  return {
+    all: toOverviewFigures(did, allStats),
+    groups: groupFigures,
+    personal: personalFigures,
+  };
 }
 
 async function PersonalOverviewTrail({ did }: { did: string }) {

@@ -14,15 +14,25 @@ const mocks = {
   deleteCollection: vi.fn(),
   getIndexedList: vi.fn(),
   getIndexedListsByType: vi.fn(),
+  getIndexedEndorsementsOf: vi.fn(),
+  badgeAwardIndexed: vi.fn(),
+  findEndorsementDefinition: vi.fn(),
+  awardBadge: vi.fn(),
+  deleteBadgeAward: vi.fn(),
   readRepositoryFor: vi.fn(),
   resolvePublicRecord: vi.fn(),
   resolveAccountProfileRef: vi.fn(),
   getDid: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
+  countInWindow: vi.fn<(...args: unknown[]) => Promise<number>>(async () => 1),
 };
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
+vi.mock("@/lib/auth/valkey", () => ({
+  countInWindow: (...args: unknown[]) => mocks.countInWindow(...args),
+  StoreUnavailableError: class StoreUnavailableError extends Error {},
+}));
 vi.mock("@/lib/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
   SessionUnavailableError: class SessionUnavailableError extends Error {},
@@ -37,6 +47,13 @@ vi.mock("@/lib/hypercerts/index-wait", () => ({
 vi.mock("@/lib/hypercerts/queries", () => ({
   getIndexedList: (...args: unknown[]) => mocks.getIndexedList(...args),
   getIndexedListsByType: (...args: unknown[]) => mocks.getIndexedListsByType(...args),
+  getIndexedEndorsementsOf: (...args: unknown[]) => mocks.getIndexedEndorsementsOf(...args),
+  badgeAwardIndexed: (...args: unknown[]) => mocks.badgeAwardIndexed(...args),
+}));
+vi.mock("@hypercerts-org/sdk/badge", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@hypercerts-org/sdk/badge")>()),
+  awardBadge: (...args: unknown[]) => mocks.awardBadge(...args),
+  deleteBadgeAward: (...args: unknown[]) => mocks.deleteBadgeAward(...args),
 }));
 vi.mock("@/lib/identity", () => ({
   getDid: (...args: unknown[]) => mocks.getDid(...args),
@@ -53,10 +70,13 @@ vi.mock("@hypercerts-org/sdk/collection", async (importOriginal) => {
     deleteCollection: (...args: unknown[]) => mocks.deleteCollection(...args),
   };
 });
-vi.mock("@/lib/hypercerts/repo-reads", () => ({
+vi.mock("@/lib/hypercerts/repo-reads", async (importOriginal) => ({
+  awardedBadgeUri: (await importOriginal<typeof import("@/lib/hypercerts/repo-reads")>())
+    .awardedBadgeUri,
   readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
   resolvePublicRecord: (...args: unknown[]) => mocks.resolvePublicRecord(...args),
   resolveAccountProfileRef: (...args: unknown[]) => mocks.resolveAccountProfileRef(...args),
+  findEndorsementDefinition: (...args: unknown[]) => mocks.findEndorsementDefinition(...args),
 }));
 
 const {
@@ -64,6 +84,7 @@ const {
   editList,
   addListItems,
   removeListItems,
+  removeAndDeleteEndorsements,
   deleteList,
   getListsForItem,
   setListMembership,
@@ -91,7 +112,13 @@ beforeEach(() => {
   mocks.waitForIndex.mockResolvedValue(true);
   mocks.createCollection.mockResolvedValue({ uri: LIST_URI, cid: "bafylist", tags: [], items: [] });
   mocks.updateCollection.mockResolvedValue({ uri: LIST_URI, cid: "bafyupdated" });
-  mocks.addCollectionItems.mockResolvedValue({ uri: LIST_URI, cid: "bafyadded", items: [] });
+  mocks.addCollectionItems.mockImplementation(async (_context, input: { items: unknown[] }) => ({
+    uri: LIST_URI,
+    cid: "bafyadded",
+    added: input.items.length,
+    skipped: 0,
+    items: [],
+  }));
   mocks.removeCollectionItems.mockResolvedValue({ uri: LIST_URI, cid: "bafyremoved", removed: 1 });
   mocks.deleteCollection.mockResolvedValue(undefined);
   mocks.getDid.mockResolvedValue(OTHER);
@@ -125,6 +152,17 @@ describe("createList", () => {
       { repo: ORG },
     );
     expect(mocks.updateTag.mock.calls.flat()).toEqual([`projects:${ORG}`, `feed:${ORG}`]);
+  });
+
+  // The lexicon caps a collection title at 80 graphemes; a longer name used
+  // to pass here and then fail in the SDK with a generic message.
+  it("refuses a name over 80 characters before writing, and counts as a reader does", async () => {
+    const res = await createList(USER, { kind: "Activities", title: "a".repeat(81) });
+    expect(res).toMatchObject({ ok: false, message: "Name must be 80 characters or fewer." });
+    expect(mocks.createCollection).not.toHaveBeenCalled();
+
+    await createList(USER, { kind: "Activities", title: "🌱".repeat(80) });
+    expect(mocks.createCollection).toHaveBeenCalled();
   });
 
   it("maps Endorsements lists to list:endorsements", async () => {
@@ -207,6 +245,43 @@ describe("addListItems & removeListItems", () => {
     );
   });
 
+  it("leaves skipping listed items to the SDK, and writes nothing when every item is listed", async () => {
+    const [a1, a2] = ["a1", "a2"].map(
+      (key) => `at://${OTHER}/org.hypercerts.claim.activity/${key}`,
+    );
+    const listed = {
+      cid: "bafylist",
+      value: { type: "list:certs", items: [{ itemIdentifier: { uri: a1 } }] },
+    };
+
+    FAKE_REPO.getRecord.mockResolvedValueOnce(listed);
+    expect(await addListItems(USER, "list1", [a1])).toMatchObject({
+      ok: true,
+      added: 0,
+      skipped: 1,
+    });
+    expect(mocks.addCollectionItems).not.toHaveBeenCalled();
+
+    FAKE_REPO.getRecord.mockResolvedValueOnce(listed);
+    mocks.addCollectionItems.mockResolvedValueOnce({
+      uri: LIST_URI,
+      cid: "bafyadded",
+      added: 1,
+      skipped: 1,
+      items: [],
+    });
+    expect(await addListItems(USER, "list1", [a1, a2])).toMatchObject({
+      ok: true,
+      added: 1,
+      skipped: 1,
+    });
+    expect(mocks.addCollectionItems).toHaveBeenCalledWith(
+      expect.anything(),
+      { collection: { uri: LIST_URI, cid: "bafylist" }, items: [{ uri: a1 }, { uri: a2 }] },
+      undefined,
+    );
+  });
+
   it("writes nothing when no line fits the list", async () => {
     const res = await addListItems(USER, "list1", [`at://${OTHER}/org.hypercerts.collection/p1`]);
     expect(res).toMatchObject({
@@ -215,6 +290,117 @@ describe("addListItems & removeListItems", () => {
       wrongKind: [`at://${OTHER}/org.hypercerts.collection/p1`],
     });
     expect(mocks.addCollectionItems).not.toHaveBeenCalled();
+  });
+
+  describe("on an Endorsements list, pasted accounts are endorsed", () => {
+    const SECOND = "did:plc:second111111111111111111";
+    const awardUri = (n: number) => `at://${USER}/app.certified.badge.award/a${n}`;
+    const endorsementsList = (count: number) => ({
+      cid: "bafylist",
+      value: {
+        type: "list:endorsements",
+        items: Array.from({ length: count }, (_, i) => ({
+          itemIdentifier: { uri: `at://${USER}/app.certified.badge.award/old${i}` },
+        })),
+      },
+    });
+
+    beforeEach(() => {
+      mocks.getIndexedEndorsementsOf.mockResolvedValue(new Map());
+      mocks.findEndorsementDefinition.mockResolvedValue(
+        `at://${USER}/app.certified.badge.definition/endorse`,
+      );
+      let n = 0;
+      mocks.awardBadge.mockImplementation(async () => {
+        n++;
+        return {
+          uri: awardUri(n),
+          cid: `bafyaward${n}`,
+          definition: { uri: `at://${USER}/app.certified.badge.definition/endorse` },
+        };
+      });
+    });
+
+    it("endorses, then adds the new endorsements to the list", async () => {
+      FAKE_REPO.getRecord.mockResolvedValueOnce(endorsementsList(0));
+      const res = await addListItems(USER, "list1", [OTHER, SECOND]);
+      expect(res).toMatchObject({ ok: true, added: 2 });
+      expect(mocks.awardBadge).toHaveBeenCalledTimes(2);
+      expect(mocks.addCollectionItems).toHaveBeenCalledWith(
+        expect.anything(),
+        {
+          collection: { uri: LIST_URI, cid: "bafylist" },
+          items: [{ uri: awardUri(1) }, { uri: awardUri(2) }],
+        },
+        undefined,
+      );
+    });
+
+    it("looks up existing endorsements for every account in one call and lists them instead of endorsing again", async () => {
+      FAKE_REPO.getRecord.mockResolvedValueOnce(endorsementsList(0));
+      const existing = `at://${USER}/app.certified.badge.award/existing`;
+      mocks.getIndexedEndorsementsOf.mockResolvedValueOnce(
+        new Map([[OTHER, { uri: existing, cid: "bafyexisting" }]]),
+      );
+      const res = await addListItems(USER, "list1", [OTHER, SECOND]);
+      expect(res).toMatchObject({ ok: true, added: 2 });
+      expect(mocks.getIndexedEndorsementsOf).toHaveBeenCalledTimes(1);
+      expect(mocks.getIndexedEndorsementsOf).toHaveBeenCalledWith(USER, [OTHER, SECOND]);
+      expect(mocks.awardBadge).toHaveBeenCalledTimes(1);
+      expect(mocks.addCollectionItems).toHaveBeenCalledWith(
+        expect.anything(),
+        {
+          collection: { uri: LIST_URI, cid: "bafylist" },
+          items: [{ uri: existing }, { uri: awardUri(1) }],
+        },
+        undefined,
+      );
+    });
+
+    it("refuses a list that the new endorsements would overfill before writing anything", async () => {
+      FAKE_REPO.getRecord.mockResolvedValueOnce(endorsementsList(999));
+      const res = await addListItems(USER, "list1", [OTHER, SECOND]);
+      expect(res).toMatchObject({ ok: false, reason: "invalid" });
+      expect(mocks.awardBadge).not.toHaveBeenCalled();
+      expect(mocks.addCollectionItems).not.toHaveBeenCalled();
+    });
+
+    it("reports unknown, not invalid, when an award fails after another was written", async () => {
+      FAKE_REPO.getRecord.mockResolvedValueOnce(endorsementsList(0));
+      mocks.awardBadge
+        .mockResolvedValueOnce({
+          uri: awardUri(1),
+          cid: "bafyaward1",
+          definition: { uri: `at://${USER}/app.certified.badge.definition/endorse` },
+        })
+        .mockRejectedValueOnce(
+          new WriteRejectedError("awardBadge", [], { status: 400, code: "InvalidRequest" }),
+        );
+      const res = await addListItems(USER, "list1", [OTHER, SECOND]);
+      expect(res).toMatchObject({ ok: false, reason: "unknown" });
+      expect(mocks.addCollectionItems).not.toHaveBeenCalled();
+      // The endorsement that was written still shows: its pages are expired.
+      expect(mocks.updateTag).toHaveBeenCalledWith(expect.stringContaining(OTHER));
+    });
+
+    it("reports unknown, not invalid, when adding to the list fails after endorsing", async () => {
+      FAKE_REPO.getRecord.mockResolvedValueOnce(endorsementsList(0));
+      mocks.addCollectionItems.mockRejectedValueOnce(
+        new WriteRejectedError("addCollectionItems", [], { status: 400, code: "InvalidRequest" }),
+      );
+      const res = await addListItems(USER, "list1", [OTHER]);
+      expect(res).toMatchObject({ ok: false, reason: "unknown" });
+    });
+
+    it("refuses when the first award is rejected, since nothing was written", async () => {
+      FAKE_REPO.getRecord.mockResolvedValueOnce(endorsementsList(0));
+      mocks.awardBadge.mockRejectedValueOnce(
+        new WriteRejectedError("awardBadge", [], { status: 400, code: "InvalidRequest" }),
+      );
+      const res = await addListItems(USER, "list1", [OTHER]);
+      expect(res).toMatchObject({ ok: false, reason: "invalid" });
+      expect(mocks.addCollectionItems).not.toHaveBeenCalled();
+    });
   });
 
   it("removes selected AT-URIs via SDK removeCollectionItems and rejects non-URI inputs", async () => {
@@ -368,5 +554,101 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
         target: activityUri,
       }),
     ).toMatchObject({ ok: false, reason: "unknown" });
+  });
+
+  it("removeAndDeleteEndorsements enforces batch cap, rate limit, list type, listed-item ownership, and unknown partial failure (#341)", async () => {
+    const listedAward = `at://${USER}/app.certified.badge.award/a1`;
+    const listedAward2 = `at://${USER}/app.certified.badge.award/a2`;
+    const unlistedAward = `at://${USER}/app.certified.badge.award/unlisted`;
+
+    // >200 items rejected upfront.
+    const tooMany = Array.from({ length: 201 }, (_, i) => ({
+      uri: `at://${USER}/app.certified.badge.award/x${i}`,
+    }));
+    expect(await removeAndDeleteEndorsements(USER, "list1", tooMany)).toMatchObject({
+      ok: false,
+      reason: "invalid",
+    });
+
+    // Rate limited (>5 calls/min) -> unavailable; batches >50 and <=200 pass the batch cap.
+    const batch51 = Array.from({ length: 51 }, (_, i) => ({
+      uri: `at://${USER}/app.certified.badge.award/x${i}`,
+    }));
+    mocks.countInWindow.mockResolvedValueOnce(6);
+    expect(await removeAndDeleteEndorsements(USER, "list1", batch51)).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+
+    // Non-endorsement list rejected.
+    mocks.readRepositoryFor.mockResolvedValueOnce({
+      did: USER,
+      getRecord: vi.fn(async () => ({
+        cid: "bafylist",
+        value: { type: "list:projects", items: [{ itemIdentifier: { uri: listedAward } }] },
+      })),
+    });
+    expect(await removeAndDeleteEndorsements(USER, "list1", [{ uri: listedAward }])).toMatchObject({
+      ok: false,
+      reason: "invalid",
+    });
+    expect(mocks.deleteBadgeAward).not.toHaveBeenCalled();
+
+    // Only awards actually listed are deleted; unlisted awards are ignored.
+    mocks.removeCollectionItems.mockResolvedValueOnce({ removed: 1, cid: "bafylist2" });
+    mocks.deleteBadgeAward.mockResolvedValueOnce(undefined);
+    mocks.readRepositoryFor.mockResolvedValueOnce({
+      did: USER,
+      getRecord: vi.fn(async (collection: string) =>
+        collection === "org.hypercerts.collection"
+          ? {
+              cid: "bafylist",
+              value: {
+                type: "list:endorsements",
+                items: [{ itemIdentifier: { uri: listedAward } }],
+              },
+            }
+          : null,
+      ),
+    });
+    const ok = await removeAndDeleteEndorsements(USER, "list1", [
+      { uri: listedAward, subjectDid: OTHER },
+      { uri: unlistedAward },
+    ]);
+    expect(ok).toEqual({ ok: true, removed: 1, deleted: 1, indexed: true });
+    expect(mocks.deleteBadgeAward).toHaveBeenCalledTimes(1);
+    expect(mocks.deleteBadgeAward).toHaveBeenCalledWith(
+      expect.anything(),
+      { award: { uri: listedAward } },
+      undefined,
+    );
+
+    // Partial failure after collection removal / first delete returns "unknown".
+    mocks.removeCollectionItems.mockResolvedValueOnce({ removed: 2, cid: "bafylist3" });
+    mocks.deleteBadgeAward
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("pds timeout"));
+    mocks.readRepositoryFor.mockResolvedValueOnce({
+      did: USER,
+      getRecord: vi.fn(async (collection: string) =>
+        collection === "org.hypercerts.collection"
+          ? {
+              cid: "bafylist2",
+              value: {
+                type: "list:endorsements",
+                items: [
+                  { itemIdentifier: { uri: listedAward } },
+                  { itemIdentifier: { uri: listedAward2 } },
+                ],
+              },
+            }
+          : null,
+      ),
+    });
+    const partial = await removeAndDeleteEndorsements(USER, "list1", [
+      { uri: listedAward },
+      { uri: listedAward2 },
+    ]);
+    expect(partial).toMatchObject({ ok: false, reason: "unknown" });
   });
 });

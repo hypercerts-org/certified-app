@@ -4,10 +4,10 @@
 // render in the browser, for "Load more" and the workspace's selection.
 
 import { Avatar, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { ArrowRight, Award } from "lucide-react";
 import type { ReactNode } from "react";
 import { ActorHandle, ActorName, avatarOf, identityOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
+import { ArrowRight, Badge } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { ActivityRow, ProjectRow } from "@/components/records";
 import type { ListItem } from "@/lib/hypercerts/views";
@@ -98,7 +98,7 @@ function ListItemContent({ item, ownerDid }: { item: ListItem; ownerDid?: string
               // biome-ignore lint/performance/noImgElement: Bluesky's CDN, already sized
               <img src={item.badge.iconUrl} alt="" loading="lazy" />
             ) : (
-              <Award size={20} strokeWidth={1.5} aria-hidden />
+              <Badge size={20} strokeWidth={1.5} aria-hidden />
             )}
           </span>
           <span className="list-item-text">

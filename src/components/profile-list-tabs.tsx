@@ -1,6 +1,6 @@
-import { ThumbsUp } from "lucide-react";
 import { Suspense } from "react";
-import { FollowAccountsList, FollowingLists } from "@/components/follow-lists";
+import { FollowAccountsList, FollowingLists, NofollowLinks } from "@/components/follow-lists";
+import { ThumbsUp } from "@/components/icons";
 import { PeopleList, PeopleListSkeleton } from "@/components/people-list";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/route-tabs";
 import { formatCount } from "@/lib/format";
@@ -111,20 +111,22 @@ async function FollowsContent({
           },
         ]}
       />
-      {projects ? (
-        <FollowingLists
-          did={actor.did}
-          accounts={page}
-          projects={projects}
-          path={`${base}/following`}
-        />
-      ) : (
-        <FollowAccountsList
-          initial={page}
-          target={{ kind: "followers", actor: actor.did }}
-          empty="No followers yet"
-        />
-      )}
+      <NofollowLinks>
+        {projects ? (
+          <FollowingLists
+            did={actor.did}
+            accounts={page}
+            projects={projects}
+            path={`${base}/following`}
+          />
+        ) : (
+          <FollowAccountsList
+            initial={page}
+            target={{ kind: "followers", actor: actor.did }}
+            empty="No followers yet"
+          />
+        )}
+      </NofollowLinks>
     </div>
   );
 }

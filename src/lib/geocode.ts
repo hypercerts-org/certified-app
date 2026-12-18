@@ -1,6 +1,8 @@
 import "server-only";
 
 import { cacheLife } from "next/cache";
+import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
+import { logError } from "@/lib/log";
 import { softFail } from "@/lib/soft-fail";
 
 // Places with Nominatim, OpenStreetMap's geocoder (the same data as the map
@@ -21,6 +23,15 @@ import { softFail } from "@/lib/soft-fail";
 const NOMINATIM = "https://nominatim.openstreetmap.org";
 const USER_AGENT = "certified.app (+https://certified.app)";
 const TIMEOUT_MS = 4_000;
+const SLOT_INTERVAL_MS = 1_000;
+const MAX_PENDING_SLOTS = 5;
+const MAX_SLOT_WAIT_MS = 5_000;
+// Fleet-wide Nominatim budget (50/min total <= 1 req/s), split so anonymous
+// render-triggered lookups cannot starve the signed-in location picker.
+const RENDER_MAX_PER_MINUTE = 30;
+const PICKER_MAX_PER_MINUTE = 20;
+
+type GeocodeBucket = "render" | "picker";
 
 /** The parts of Nominatim's `address` this reads. */
 export type NominatimAddress = Partial<
@@ -58,12 +69,78 @@ export function placeLabel(address: NominatimAddress): string | null {
   return local ? `${local}, ${country}` : country;
 }
 
-// Requests from this instance, a second apart (the policy's limit).
-let queue: Promise<void> = Promise.resolve();
+type SlotWaiter = {
+  resolve: () => void;
+  reject: (err: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
+};
+
+// Bounded, deadline-enforcing 1 req/s FIFO scheduler for this instance.
+const waiters: SlotWaiter[] = [];
+let lastDispatchAt = 0;
+let pumpTimer: ReturnType<typeof setTimeout> | null = null;
+
+function schedulePump(): void {
+  if (pumpTimer !== null || waiters.length === 0) return;
+  const now = Date.now();
+  const elapsed = now < lastDispatchAt ? SLOT_INTERVAL_MS : now - lastDispatchAt;
+  const delay = Math.max(0, SLOT_INTERVAL_MS - elapsed);
+  pumpTimer = setTimeout(() => {
+    pumpTimer = null;
+    const next = waiters.shift();
+    if (next) {
+      clearTimeout(next.timer);
+      lastDispatchAt = Date.now();
+      next.resolve();
+    }
+    schedulePump();
+  }, delay);
+}
+
 function nextSlot(): Promise<void> {
-  const slot = queue;
-  queue = slot.then(() => new Promise((resolve) => setTimeout(resolve, 1_000)));
-  return slot;
+  const now = Date.now();
+  const elapsed = now < lastDispatchAt ? SLOT_INTERVAL_MS : now - lastDispatchAt;
+  if (waiters.length === 0 && elapsed >= SLOT_INTERVAL_MS) {
+    lastDispatchAt = now;
+    return Promise.resolve();
+  }
+  if (waiters.length >= MAX_PENDING_SLOTS) {
+    return Promise.reject(new Error("Nominatim queue full"));
+  }
+  const waitUntilNext = Math.max(0, SLOT_INTERVAL_MS - elapsed);
+  const estimatedWait = waitUntilNext + waiters.length * SLOT_INTERVAL_MS;
+  if (estimatedWait > MAX_SLOT_WAIT_MS) {
+    return Promise.reject(new Error("Nominatim wait deadline exceeded"));
+  }
+  return new Promise<void>((resolve, reject) => {
+    const waiter: SlotWaiter = {
+      resolve,
+      reject,
+      timer: setTimeout(() => {
+        const idx = waiters.indexOf(waiter);
+        if (idx !== -1) waiters.splice(idx, 1);
+        if (waiters.length === 0 && pumpTimer !== null) {
+          clearTimeout(pumpTimer);
+          pumpTimer = null;
+        }
+        reject(new Error("Nominatim wait deadline exceeded"));
+      }, estimatedWait + SLOT_INTERVAL_MS),
+    };
+    waiters.push(waiter);
+    schedulePump();
+  });
+}
+
+async function allowGlobalGeocode(bucket: GeocodeBucket): Promise<boolean> {
+  const limit = bucket === "picker" ? PICKER_MAX_PER_MINUTE : RENDER_MAX_PER_MINUTE;
+  try {
+    return (await countInWindow(`geocode:${bucket}`, 60)) <= limit;
+  } catch (err) {
+    if (!(err instanceof StoreUnavailableError)) {
+      logError("[geocode] global rate limit check failed", err);
+    }
+    return true;
+  }
 }
 
 /** What is at a point, at Nominatim's `zoom` level: its full name and its address parts. */
@@ -71,6 +148,7 @@ async function reverse(
   lat: number,
   lng: number,
   zoom: number,
+  bucket: GeocodeBucket,
 ): Promise<{ name: string | null; address: NominatimAddress | null }> {
   "use cache: remote";
   cacheLife("max");
@@ -83,10 +161,11 @@ async function reverse(
     addressdetails: "1",
     "accept-language": "en",
   }).toString();
-  const body = await ask<{ display_name?: string; address?: NominatimAddress }>(url);
+  const body = await ask<{ display_name?: string; address?: NominatimAddress }>(url, bucket);
   return { name: body.display_name ?? null, address: body.address ?? null };
 }
 
+// upstream: place-names
 /**
  * A point's "Locality, Country", or null when it has none or Nominatim can't
  * answer now (a failure isn't cached, so it's asked again next time).
@@ -95,7 +174,7 @@ export async function getPlaceLabel(point: { lat: number; lng: number }): Promis
   // Rounded to about 100 m: one cache entry (and one request) per spot.
   const round = (value: number) => Math.round(value * 1_000) / 1_000;
   // Zoom 10: city level.
-  return reverse(round(point.lat), round(point.lng), 10)
+  return reverse(round(point.lat), round(point.lng), 10, "render")
     .then(({ address }) => (address ? placeLabel(address) : null))
     .catch(softFail(null, "[geocode] reverse lookup failed", point));
 }
@@ -104,8 +183,11 @@ export async function getPlaceLabel(point: { lat: number; lng: number }): Promis
 export type PlaceHit = { name: string; lat: number; lng: number };
 
 /** Nominatim's answer to fetch `url`, as JSON; throws when it can't answer. */
-async function ask<T>(url: URL): Promise<T> {
+async function ask<T>(url: URL, bucket: GeocodeBucket): Promise<T> {
   await nextSlot();
+  if (!(await allowGlobalGeocode(bucket))) {
+    throw new Error("Nominatim global rate limit exceeded");
+  }
   const response = await fetch(url, {
     headers: { "User-Agent": USER_AGENT },
     signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -114,7 +196,7 @@ async function ask<T>(url: URL): Promise<T> {
   return (await response.json()) as T;
 }
 
-async function search(query: string): Promise<PlaceHit[]> {
+async function search(query: string, bucket: GeocodeBucket): Promise<PlaceHit[]> {
   "use cache: remote";
   cacheLife("days");
   const url = new URL(`${NOMINATIM}/search`);
@@ -124,7 +206,7 @@ async function search(query: string): Promise<PlaceHit[]> {
     limit: "6",
     "accept-language": "en",
   }).toString();
-  const hits = await ask<{ display_name?: string; lat?: string; lon?: string }[]>(url);
+  const hits = await ask<{ display_name?: string; lat?: string; lon?: string }[]>(url, bucket);
   return hits.flatMap((hit) => {
     const lat = Number(hit.lat);
     const lng = Number(hit.lon);
@@ -134,18 +216,28 @@ async function search(query: string): Promise<PlaceHit[]> {
   });
 }
 
-/** Places whose name matches `query`, best first; none when Nominatim can't answer now. */
-export async function searchPlaces(query: string): Promise<PlaceHit[]> {
+/**
+ * Places whose name matches `query`, best first; none when Nominatim can't
+ * answer now. Defaults to the `"render"` budget so page-render callers
+ * (`placeOf`) never consume the signed-in location picker's reserved quota;
+ * `/api/places` opts into `{ bucket: "picker" }`.
+ */
+export async function searchPlaces(
+  query: string,
+  options?: { bucket?: GeocodeBucket },
+): Promise<PlaceHit[]> {
   const q = query.trim().replace(/\s+/g, " ").toLowerCase();
   if (q.length < 3) return [];
-  return search(q).catch(softFail([], "[geocode] search failed", { query: q }));
+  return search(q, options?.bucket ?? "render").catch(
+    softFail([], "[geocode] search failed", { query: q }),
+  );
 }
 
 /** What is at a dropped pin, for its name ("Kitale, Trans-Nzoia, Kenya"); null when unknown. */
 export async function nameOfPoint(point: { lat: number; lng: number }): Promise<string | null> {
   const round = (value: number) => Math.round(value * 10_000) / 10_000;
   // Zoom 14: a neighbourhood or village, specific, not a street address.
-  return reverse(round(point.lat), round(point.lng), 14)
+  return reverse(round(point.lat), round(point.lng), 14, "picker")
     .then(({ name }) => name)
     .catch(softFail(null, "[geocode] naming a point failed", point));
 }

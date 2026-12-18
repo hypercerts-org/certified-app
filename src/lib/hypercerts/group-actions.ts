@@ -5,10 +5,12 @@
 // @hypercerts-org/sdk/organization), plus adding/removing members and updating
 // member roles.
 
-import { type l, XrpcError, XrpcResponseError } from "@atproto/lex";
+import { l, XrpcError, XrpcResponseError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { createOrganization } from "@hypercerts-org/sdk/organization";
+import { followAccount } from "@hypercerts-org/sdk/social";
 import { updateTag } from "next/cache";
+import { trackServerEvent } from "@/lib/analytics";
 import { CERTIFIED_PDS_URL } from "@/lib/auth/config";
 import { getOAuthSession } from "@/lib/auth/dal";
 import { readActingAs, setActingAs } from "@/lib/auth/session";
@@ -28,12 +30,14 @@ import {
   removeGroupMember,
   setGroupMemberRole,
 } from "@/lib/cgs";
+import { hasMoreGraphemes } from "@/lib/form-rules";
+import { did, parseInput, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
-import { characters } from "@/lib/form-rules";
+import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
-import { getIndexedProfile } from "@/lib/hypercerts/queries";
+import { getIndexedFollow, getIndexedProfile } from "@/lib/hypercerts/queries";
 import { resolveAccountDid } from "@/lib/hypercerts/resolve-target";
-import { sdkContext } from "@/lib/hypercerts/sdk";
+import { sdkContext, writeFailure } from "@/lib/hypercerts/sdk";
 import { sniffImage } from "@/lib/image-mime";
 import { logError } from "@/lib/log";
 import { type AuditEntryView, hydrateAuditEntries } from "@/lib/organizations";
@@ -43,6 +47,7 @@ import { normalizeUrl } from "@/lib/safe-url";
 import { isDid, isEmail, isPdsHandleLabel, PDS_HANDLE_MAX, PDS_HANDLE_MIN } from "@/lib/validate";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const ROLE = l.enum(["member", "admin"]);
 
 async function validateImageBlob(
   file: unknown,
@@ -95,7 +100,7 @@ function defaultGroupDomain(): string {
  * `app.certified.group.register` expects (`^[a-zA-Z0-9-]+$`). Accepts either
  * `"my-group"` or `"my-group.certified.one"`.
  */
-function normalizeHandle(raw: string): string | null {
+function groupHandle(raw: string): string | null {
   const cleaned = raw.trim().replace(/^@/, "").toLowerCase();
   if (!cleaned) return null;
   const suffix = `.${defaultGroupDomain().toLowerCase()}`;
@@ -127,18 +132,19 @@ async function runGroupAction<T>(
   knownErrors: Record<string, string>,
   work: (session: OAuthSession, group: l.DidString) => Promise<T | GroupActionFailure>,
 ): Promise<T | GroupActionFailure> {
-  if (typeof groupDid !== "string" || !isDid(groupDid)) {
-    return { ok: false, message: invalidMessage };
-  }
+  const group = parseInput(did, groupDid);
+  if (!group) return { ok: false, message: invalidMessage };
   try {
     const session = await getOAuthSession();
     if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
-    return await work(session, groupDid as l.DidString);
+    return await work(session, group);
   } catch (err) {
     // On an unknown outcome (5xx / transport error), drop the cached member
     // list so "Reload to check" actually reads live state from CGS.
     if (err instanceof XrpcError && (!(err instanceof XrpcResponseError) || err.status >= 500)) {
-      await forgetGroupMembers(groupDid).catch(() => {});
+      await forgetGroupMembers(groupDid).catch((cacheErr) =>
+        logError("[groups] failed to clear member cache", cacheErr, { groupDid }),
+      );
       updateTag(tags.groupMembers(groupDid));
     }
     return { ok: false, message: cgsErrorMessage(err, fallbackError, knownErrors) };
@@ -161,23 +167,23 @@ export async function createGroup(input: {
   avatar?: Blob | null;
   banner?: Blob | null;
 }): Promise<CreateGroupResult> {
-  const handle = typeof input?.handle === "string" ? normalizeHandle(input.handle) : null;
+  const handle = groupHandle(parseInput(text, input?.handle) ?? "");
   if (!handle) {
     return {
       ok: false,
       message: `Use ${PDS_HANDLE_MIN}–${PDS_HANDLE_MAX} lowercase letters, numbers, or hyphens (cannot start or end with a hyphen), e.g. my-org.`,
     };
   }
-  const email = typeof input?.email === "string" ? input.email.trim() : "";
+  const email = parseInput(text, input?.email)?.trim() ?? "";
   if (!email || !isEmail(email)) {
     return { ok: false, message: "Enter a valid recovery email address." };
   }
   const displayName = typeof input?.displayName === "string" ? input.displayName.trim() : "";
   const description = typeof input?.description === "string" ? input.description.trim() : "";
-  if (characters(displayName) > 64 || displayName.length > 640) {
+  if (displayName.length > 640 || hasMoreGraphemes(displayName, 64)) {
     return { ok: false, message: "Display name can be at most 64 characters." };
   }
-  if (characters(description) > 256 || description.length > 2560) {
+  if (description.length > 2560 || hasMoreGraphemes(description, 256)) {
     return { ok: false, message: "About can be at most 256 characters." };
   }
   const rawWebsite = typeof input?.website === "string" ? input.website.trim() : "";
@@ -190,11 +196,17 @@ export async function createGroup(input: {
   }
   const urls: Array<{ url: string; label?: string }> = [];
   if (Array.isArray(input?.urls)) {
+    if (input.urls.length > 50) {
+      return { ok: false, message: "Add at most 10 additional links." };
+    }
     for (const item of input.urls) {
       if (!item || typeof item !== "object") continue;
       const rawUrl = typeof item.url === "string" ? item.url.trim() : "";
       const label = typeof item.label === "string" ? item.label.trim() : "";
       if (!rawUrl && !label) continue;
+      if (urls.length >= 10) {
+        return { ok: false, message: "Add at most 10 additional links." };
+      }
       const normalized = rawUrl ? normalizeUrl(rawUrl) : null;
       if (!normalized || normalized.length > 2048) {
         return {
@@ -202,13 +214,10 @@ export async function createGroup(input: {
           message: `Link "${rawUrl || label}" must be a valid URL.`,
         };
       }
-      if (characters(label) > 64) {
+      if (label.length > 640 || hasMoreGraphemes(label, 64)) {
         return { ok: false, message: "Link labels can be at most 64 characters." };
       }
       urls.push(label ? { url: normalized, label } : { url: normalized });
-    }
-    if (urls.length > 10) {
-      return { ok: false, message: "Add at most 10 additional links." };
     }
   }
   const foundedDateRaw = typeof input?.foundedDate === "string" ? input.foundedDate.trim() : "";
@@ -218,6 +227,12 @@ export async function createGroup(input: {
   const foundedDateIso = foundedDateRaw ? `${foundedDateRaw}T00:00:00.000Z` : undefined;
   if (foundedDateIso && Number.isNaN(Date.parse(foundedDateIso))) {
     return { ok: false, message: "Enter a valid founded date (YYYY-MM-DD)." };
+  }
+  if (Array.isArray(input?.organizationType) && input.organizationType.length > 50) {
+    return {
+      ok: false,
+      message: "Choose at most 10 organization types (up to 100 characters each).",
+    };
   }
   const organizationType = Array.isArray(input?.organizationType)
     ? [
@@ -255,21 +270,19 @@ export async function createGroup(input: {
     );
     if (!bannerCheck.ok) return bannerCheck;
 
-    const registered = await registerGroup(session, {
-      handle,
-      email,
-    });
+    const registered = await registerGroup(session, { handle, email });
+    const { groupDid } = registered;
     await forgetMemberships(session.did).catch((err) =>
       logError("[groups] failed to clear membership cache", err),
     );
 
-    // Initialize the group's organization + profile records through the SDK.
-    // The group is already registered, so a failure here is surfaced as a note
-    // without hiding the one-time accountPassword.
+    // Initialize org/profile records and auto-follow (both non-fatal so accountPassword isn't hidden).
+    let context: Awaited<ReturnType<typeof sdkContext>> | null = null;
     let profileNote: string | undefined;
     try {
+      context = await sdkContext(session);
       const initialized = await createOrganization(
-        await sdkContext(session),
+        context,
         {
           organization: {
             ...(organizationType.length > 0 && { organizationType }),
@@ -284,33 +297,39 @@ export async function createGroup(input: {
             ...(bannerCheck.blob && { banner: bannerCheck.blob }),
           },
         },
-        { repo: registered.groupDid },
+        { repo: groupDid },
       );
-      if (initialized.profile?.cid) {
-        const expectedCid = initialized.profile.cid;
-        await waitForIndex(
-          async () => (await getIndexedProfile(registered.groupDid))?.cid === expectedCid,
-        );
-      }
+      const cid = initialized.profile?.cid;
+      if (cid) await waitForIndex(async () => (await getIndexedProfile(groupDid))?.cid === cid);
     } catch (err) {
-      logError("[groups] initial organization record failed", err, {
-        groupDid: registered.groupDid,
-      });
+      logError("[groups] initial organization record failed", err, { groupDid });
       profileNote =
         "The organization was created, but its initial profile couldn't be saved yet. You can edit it from the workspace.";
     }
+    if (context) {
+      const followTags = [session.did, groupDid].flatMap((d) => [tags.follows(d), tags.feed(d)]);
+      const isFollowed = async () => (await getIndexedFollow(session.did, groupDid)) !== null;
+      try {
+        await followAccount(context, { subject: { did: groupDid } });
+        await waitAndExpire(isFollowed, followTags);
+      } catch (err) {
+        if (writeFailure(err, "group creator follow") === "unknown")
+          for (const tag of followTags) updateTag(tag);
+      }
+    }
 
-    updateTag(tags.actor(registered.groupDid));
-    updateTag(tags.identity(registered.groupDid));
+    updateTag(tags.actor(groupDid));
+    updateTag(tags.identity(groupDid));
     updateTag(tags.handle(registered.handle));
     updateTag(tags.explore());
     updateTag(tags.memberships(session.did));
+    await trackServerEvent("Create organization", { props: { via: "register" } });
     return {
       ok: true,
-      groupDid: registered.groupDid,
+      groupDid,
       handle: registered.handle,
       accountPassword: registered.accountPassword ?? null,
-      href: workspaceHref(registered.groupDid),
+      href: workspaceHref(groupDid),
       profileNote,
     };
   } catch (err) {
@@ -334,7 +353,7 @@ export async function addMember(
   groupDid: string,
   input: { target: string; role: "member" | "admin" },
 ): Promise<MemberActionResult> {
-  if (typeof input?.target !== "string" || (input.role !== "member" && input.role !== "admin")) {
+  if (!parseInput(l.object({ target: text, role: ROLE }), input)) {
     return { ok: false, message: "Check the member username and role." };
   }
   return runGroupAction(
@@ -358,6 +377,7 @@ export async function addMember(
       }
       await addGroupMember(session, group, memberDid, input.role);
       await invalidateGroupCaches(group, [memberDid]);
+      await trackServerEvent("Add member", { props: { role: input.role } });
       return { ok: true };
     },
   );
@@ -368,9 +388,8 @@ export async function removeMember(
   groupDid: string,
   memberDid: string,
 ): Promise<MemberActionResult> {
-  if (typeof memberDid !== "string" || !isDid(memberDid)) {
-    return { ok: false, message: "Invalid member or group." };
-  }
+  const member = parseInput(did, memberDid);
+  if (!member) return { ok: false, message: "Invalid member or group." };
   return runGroupAction(
     groupDid,
     "Invalid member or group.",
@@ -381,8 +400,9 @@ export async function removeMember(
       Forbidden: "Only admins and owners can remove members.",
     },
     async (session, group) => {
-      await removeGroupMember(session, group, memberDid as l.DidString);
-      await invalidateGroupCaches(group, [memberDid]);
+      await removeGroupMember(session, group, member);
+      await invalidateGroupCaches(group, [member]);
+      await trackServerEvent("Remove member");
       return { ok: true };
     },
   );
@@ -393,13 +413,8 @@ export async function changeMemberRole(
   groupDid: string,
   input: { memberDid: string; role: "member" | "admin" },
 ): Promise<MemberActionResult> {
-  if (
-    typeof input?.memberDid !== "string" ||
-    !isDid(input.memberDid) ||
-    (input.role !== "member" && input.role !== "admin")
-  ) {
-    return { ok: false, message: "Invalid member or role." };
-  }
+  const checked = parseInput(l.object({ memberDid: did, role: ROLE }), input);
+  if (!checked) return { ok: false, message: "Invalid member or role." };
   return runGroupAction(
     groupDid,
     "Invalid member or role.",
@@ -409,8 +424,9 @@ export async function changeMemberRole(
       Forbidden: "Only the group's owner can change member roles.",
     },
     async (session, group) => {
-      await setGroupMemberRole(session, group, input.memberDid as l.DidString, input.role);
-      await invalidateGroupCaches(group, [input.memberDid]);
+      await setGroupMemberRole(session, group, checked.memberDid, checked.role);
+      await invalidateGroupCaches(group, [checked.memberDid]);
+      await trackServerEvent("Change member role", { props: { role: checked.role } });
       return { ok: true };
     },
   );
@@ -438,9 +454,8 @@ export async function proposeGroupOwnershipTransfer(
   groupDid: string,
   newOwnerDid: string,
 ): Promise<OwnershipTransferResult> {
-  if (typeof newOwnerDid !== "string" || !isDid(newOwnerDid)) {
-    return { ok: false, message: "Choose a valid member." };
-  }
+  const newOwner = parseInput(did, newOwnerDid);
+  if (!newOwner) return { ok: false, message: "Choose a valid member." };
   return runGroupAction(
     groupDid,
     "Choose a valid member.",
@@ -451,7 +466,8 @@ export async function proposeGroupOwnershipTransfer(
       Forbidden: "Only the current owner can propose a transfer.",
     },
     async (session, group) => {
-      const result = await proposeOwnershipTransfer(session, group, newOwnerDid as l.DidString);
+      const result = await proposeOwnershipTransfer(session, group, newOwner);
+      await trackServerEvent("Transfer ownership", { props: { step: "propose" } });
       return {
         ok: true,
         transfer: {
@@ -480,6 +496,7 @@ export async function acceptGroupOwnershipTransfer(groupDid: string): Promise<Me
         session.did,
         ...(result.previousOwner ? [result.previousOwner] : []),
       ]);
+      await trackServerEvent("Transfer ownership", { props: { step: "accept" } });
       return { ok: true };
     },
   );
@@ -494,6 +511,7 @@ export async function cancelGroupOwnershipTransfer(groupDid: string): Promise<Me
     { NoPendingTransfer: "There is no pending ownership transfer to cancel." },
     async (session, group) => {
       await cancelOwnershipTransfer(session, group);
+      await trackServerEvent("Transfer ownership", { props: { step: "cancel" } });
       return { ok: true };
     },
   );
@@ -524,6 +542,7 @@ export async function destroyGroupAccount(groupDid: string): Promise<MemberActio
       }
       await invalidateGroupCaches(group, [session.did, ...formerMembers.map((m) => m.did)]);
       updateTag(tags.actor(group));
+      await trackServerEvent("Delete organization");
       return { ok: true };
     },
   );

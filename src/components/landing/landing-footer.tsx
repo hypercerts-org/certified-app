@@ -1,4 +1,4 @@
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { Wordmark } from "@/components/wordmark";
 

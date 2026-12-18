@@ -51,7 +51,7 @@ function safeCall<T>(
 function redirectSelfGroup(did: string, path: string): never {
   const suffix = path === "/settings" ? "" : path.slice("/settings".length);
   const target =
-    suffix === "/profile" || suffix === "/appearance" || suffix === "/bluesky-sync"
+    suffix === "/profile" || suffix === "/appearance"
       ? `${groupSettingsHref(did)}${suffix}`
       : groupSettingsHref(did);
   redirect(target);
@@ -373,6 +373,7 @@ export function SettingsAccessFallback({
         <PageHeader
           title="Organization settings"
           description="Organization settings are open to this organization's members."
+          compactOnPhone
           actions={
             <Button href={actorHref(groupDid)} variant="secondary" size="sm">
               View profile
@@ -380,7 +381,7 @@ export function SettingsAccessFallback({
           }
         />
       ) : (
-        <PageHeader title={groupDid ? "Organization settings" : "Settings"} />
+        <PageHeader title={groupDid ? "Organization settings" : "Settings"} compactOnPhone />
       )}
       {body}
     </div>

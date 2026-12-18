@@ -3,15 +3,16 @@
 // `@hypercerts-org/sdk` (see `src/lib/hypercerts/sdk.ts`).
 import "server-only";
 
-import { Client, type LexMap, type l, lexToJson, XrpcResponseError } from "@atproto/lex";
+import { Client, type LexMap, l, lexToJson, XrpcResponseError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app, org } from "@hypercerts-org/lexicon";
+import { blobCid } from "@/lib/blob-image";
 import { canEdit } from "@/lib/cgs";
 import { getPdsUrl, safeFetch } from "@/lib/identity";
 import { asLinearDocument } from "@/lib/leaflet/guards";
 import type { LinearDocument } from "@/lib/leaflet/types";
 import { logError } from "@/lib/log";
-import { avatarUrl, blobCid, ENDORSEMENT_BADGE_TYPE, imageUrl, PLAIN_ENDORSEMENT } from "./views";
+import { avatarUrl, ENDORSEMENT_BADGE_TYPE, imageUrl, PLAIN_ENDORSEMENT } from "./views";
 
 const profile = app.certified.actor.profile;
 const organization = app.certified.actor.organization;
@@ -30,7 +31,7 @@ export type ReadRepository = {
   getRecord(collection: l.NsidString, rkey: string): Promise<{ cid: string; value: LexMap } | null>;
   listRecords(
     collection: l.NsidString,
-    options?: { limit?: number; cursor?: string },
+    options?: { limit?: number; cursor?: string; signal?: AbortSignal },
   ): Promise<{ records: { uri: string; cid: string; value: LexMap }[]; cursor?: string }>;
 };
 
@@ -50,11 +51,27 @@ async function getRecordFrom(
   }
 }
 
+/**
+ * The badge an award in `repo` (by rkey) is for, read before deleting it so
+ * the badge's page can be refreshed. Null when the award or its badge is
+ * gone; a failed read is logged, and the delete goes ahead without it.
+ */
+export async function awardedBadgeUri(repo: ReadRepository, rkey: string): Promise<string | null> {
+  try {
+    const award = await repo.getRecord(app.certified.badge.award.$type, rkey);
+    const badge = (award?.value as { badge?: { uri?: unknown } } | undefined)?.badge;
+    return typeof badge?.uri === "string" ? badge.uri : null;
+  } catch (err) {
+    logError("[repo-reads] award read failed", err, { repo: repo.did, rkey });
+    return null;
+  }
+}
+
 async function listRecordsFrom(
   client: Client,
   repo: l.DidString,
   collection: l.NsidString,
-  options?: { limit?: number; cursor?: string },
+  options?: { limit?: number; cursor?: string; signal?: AbortSignal },
 ) {
   const { body } = await client.listRecords(collection, { repo, ...options });
   return { records: body.records, cursor: body.cursor };
@@ -63,6 +80,20 @@ async function listRecordsFrom(
 /** Unauthenticated PDS client for reading `did`'s public records (SSRF-safe). */
 async function pdsClientFor(did: string): Promise<Client> {
   return new Client({ service: await getPdsUrl(did), fetch: safeFetch });
+}
+
+// Not among the lexicons bundled with `Client`; the SDK defines it the same way.
+const getLatestCommit = l.query(
+  "com.atproto.sync.getLatestCommit",
+  l.params({ did: l.string({ format: "did" }) }),
+  l.jsonPayload({ cid: l.string({ format: "cid" }), rev: l.string() }),
+  ["RepoNotFound", "RepoTakendown", "RepoSuspended", "RepoDeactivated"],
+);
+
+/** The CID of `did`'s latest repository commit, asked of the PDS that hosts it. */
+export async function latestCommit(did: l.DidString): Promise<l.CidString> {
+  const { body } = await (await pdsClientFor(did)).xrpc(getLatestCommit, { params: { did } });
+  return body.cid;
 }
 
 /** Read-only PDS handle for `did`: the user's own session client, or `did`'s public PDS. */
@@ -304,6 +335,7 @@ export async function getAttachmentForEditing(
 /** More badge definitions than an account plausibly keeps; guards against looping cursors. */
 const MAX_DEFINITION_PAGES = 10;
 
+// upstream: sdk-endorsement-definition
 /**
  * Finds the account's plain endorsement badge definition on its PDS: a valid
  * `app.certified.badge.definition` with `badgeType === "endorsement"`, title

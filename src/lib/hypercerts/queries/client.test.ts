@@ -20,7 +20,7 @@ vi.mock("@/lib/identity", () => ({
   getPdsUrl: mocks.getPdsUrl,
 }));
 
-const { placeOf } = await import("./client");
+const { fetchActivitiesByUris, placeOf, withHandles } = await import("./client");
 
 const DID = "did:plc:place1111111111111111111";
 
@@ -63,5 +63,46 @@ describe("placeOf", () => {
     );
     expect(place?.point).toEqual({ lat: 44.5646, lng: -123.262 });
     expect(mocks.getPlaceLabel).not.toHaveBeenCalled();
+  });
+});
+
+describe("withHandles and fetchActivitiesByUris fan-out bounds (F20, F22)", () => {
+  it("caps distinct handle lookups at 100 and bounds concurrency", async () => {
+    let active = 0;
+    let maxActive = 0;
+    mocks.getHandle.mockImplementation(async (did: string) => {
+      active++;
+      maxActive = Math.max(maxActive, active);
+      await Promise.resolve();
+      active--;
+      return `${did.slice(-4)}.example`;
+    });
+
+    const cards = Array.from({ length: 150 }, (_, i) => ({
+      did: `did:plc:user${String(i).padStart(20, "0")}`,
+      handle: null,
+      displayName: `User ${i}`,
+      description: null,
+      avatarUrl: null,
+      isOrganization: false,
+    }));
+
+    const out = await withHandles(cards);
+    expect(mocks.getHandle).toHaveBeenCalledTimes(100);
+    expect(maxActive).toBeLessThanOrEqual(20);
+    expect(out[0]?.handle).toBe("0000.example");
+    expect(out[149]?.handle).toBeNull();
+  });
+
+  it("ignores invalid and lex-rejected AT-URIs in fetchActivitiesByUris without issuing API calls", async () => {
+    await expect(
+      fetchActivitiesByUris([
+        "not-an-at-uri",
+        "at://bad",
+        "at://did:plc:bad:/org.hypercerts.claim.activity/1",
+        "at://did:plc:abc123456789012345678901/org.hypercerts.claim.activity/..",
+        "at://did:plc:abc123456789012345678901/notansid/1",
+      ]),
+    ).resolves.toEqual([]);
   });
 });

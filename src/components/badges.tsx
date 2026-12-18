@@ -5,11 +5,11 @@
 // expired badge stays, marked and dimmed, after the ones in force.
 
 import { Badge, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { Award, ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
 import { identityOf } from "@/components/actor";
 import { skeletonSlots } from "@/components/cards";
 import { Empty } from "@/components/empty";
+import { Badge as BadgeMark, ExternalLink } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/route-tabs";
 import { formatCount } from "@/lib/format";
@@ -20,9 +20,8 @@ import {
   getIssuedBadges,
   getRecordBadges,
   getUnclaimedBadgeCount,
-  type IssuedBadge,
 } from "@/lib/hypercerts/queries";
-import type { BadgeCard } from "@/lib/hypercerts/views";
+import type { BadgeCard, BadgeDetail } from "@/lib/hypercerts/views";
 import { profileActor } from "@/lib/profile-route";
 import { actorHref, badgeHref } from "@/lib/routes";
 
@@ -40,7 +39,7 @@ export function BadgeIcon({
         // biome-ignore lint/performance/noImgElement: Bluesky's CDN, already sized
         <img src={badge.iconUrl} alt="" loading="lazy" />
       ) : (
-        <Award size={20} strokeWidth={1.5} aria-hidden />
+        <BadgeMark size={20} strokeWidth={1.5} aria-hidden />
       )}
     </span>
   );
@@ -85,7 +84,9 @@ export function BadgeList<T extends BadgeCard>({
   who?: (badge: T) => ReactNode;
 }) {
   if (badges.length === 0)
-    return <Empty icon={Award} title={empty} description={emptyDescription} action={emptyAction} />;
+    return (
+      <Empty icon={BadgeMark} title={empty} description={emptyDescription} action={emptyAction} />
+    );
   return (
     <ul className="badge-list divided">
       {badges.map((badge) => (
@@ -120,7 +121,12 @@ export function BadgeList<T extends BadgeCard>({
               </p>
             )}
             {badge.url && (
-              <a href={badge.url} target="_blank" rel="noopener noreferrer" className="badge-link">
+              <a
+                href={badge.url}
+                target="_blank"
+                rel="ugc nofollow noopener noreferrer"
+                className="badge-link"
+              >
                 {badge.url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/+$/, "")}
                 <ExternalLink size={14} aria-hidden />
                 <span className="visually-hidden"> (opens in a new tab)</span>
@@ -148,8 +154,6 @@ export function BadgeListSkeleton({ rows = 4 }: { rows?: number }) {
   );
 }
 
-const holdersLabel = (n: number) => `${formatCount(n)} ${n === 1 ? "holder" : "holders"}`;
-
 /** The badges an account defined, as rows: with their description. */
 function IssuedBadgeList({
   badges,
@@ -157,15 +161,15 @@ function IssuedBadgeList({
   empty = "No badges issued yet",
   emptyDescription,
 }: {
-  badges: IssuedBadge[];
+  badges: BadgeDetail[];
   /** Buttons at a row's end (such as Award in the workspace). */
-  actions?: (badge: IssuedBadge) => ReactNode;
+  actions?: (badge: BadgeDetail) => ReactNode;
   /** The empty list's title, and in the workspace a line on how it fills. */
   empty?: string;
   emptyDescription?: string;
 }) {
   if (badges.length === 0)
-    return <Empty icon={Award} title={empty} description={emptyDescription} />;
+    return <Empty icon={BadgeMark} title={empty} description={emptyDescription} />;
   return (
     <ul className="badge-list divided">
       {badges.map((badge) => (
@@ -178,7 +182,7 @@ function IssuedBadgeList({
               </IntentLink>
               {badge.type && <span className="badge-type">{badge.type}</span>}
             </p>
-            <p className="badge-meta">{holdersLabel(badge.holders)}</p>
+            <p className="badge-meta">{formatCount(badge.awardCount, "holder", "holders")}</p>
             {badge.description && (
               <p className="badge-note" dir="auto">
                 {badge.description}
@@ -214,7 +218,7 @@ export async function ProfileBadges({
 }) {
   const { actor, base } = await profileActor(params);
   let receivedBadges: BadgeCard[] = [];
-  let issuedBadges: IssuedBadge[] = [];
+  let issuedBadges: BadgeDetail[] = [];
   let counts: Record<Which, number>;
   let more = false;
 
@@ -228,7 +232,7 @@ export async function ProfileBadges({
     more = issued.more;
     counts = {
       received: acceptedCount + awaitingCount,
-      issued: issued.badges.length,
+      issued: issued.total,
     };
   } else {
     const [received, issuedCount] = await Promise.all([
@@ -239,7 +243,7 @@ export async function ProfileBadges({
     more = received.more;
     counts = {
       received: receivedBadges.length,
-      issued: issuedCount.count,
+      issued: issuedCount,
     };
   }
 
@@ -266,7 +270,7 @@ export async function ProfileBadges({
       )}
       {more && (
         <Text size="body-sm" tone="muted">
-          Showing the latest {counts[which]}.
+          Showing the latest {which === "issued" ? issuedBadges.length : receivedBadges.length}.
         </Text>
       )}
     </div>

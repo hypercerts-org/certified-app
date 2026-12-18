@@ -5,7 +5,8 @@
 // and email management. Pass `groupDid` to act on a non-self group (verified live
 // against CGS as admin/owner); omit `groupDid` for the signed-in personal account.
 
-import { getOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
+import { trackServerEvent } from "@/lib/analytics";
+import { getOAuthSession, getOAuthSessionWithId, SessionUnavailableError } from "@/lib/auth/dal";
 import {
   callOAuthPds,
   callPublicPds,
@@ -15,18 +16,13 @@ import {
   readPdsError,
   verifyGroupPassword,
 } from "@/lib/auth/elevated-session";
+import { parseInput, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { resolveHandleFresh } from "@/lib/identity";
 import { logError } from "@/lib/log";
-import {
-  callElevated,
-  cleanEmail,
-  cleanHandle,
-  runWithScope,
-  type ScopeTarget,
-  unlockMessage,
-} from "./scope";
+import { isEmail, isHandle, normalizeHandle } from "@/lib/validate";
+import { callElevated, runWithScope, type ScopeTarget, unlockMessage } from "./scope";
 import type { ActionFailure, EmailInfoResult, SimpleResult, UnlockActionResult } from "./types";
 
 const UNKNOWN_OUTCOME = "We couldn't confirm whether the change succeeded. Reload to check.";
@@ -34,6 +30,18 @@ const UNKNOWN_OUTCOME = "We couldn't confirm whether the change succeeded. Reloa
 /** Explicit scope resolution: `undefined` → personal; any string (even `""`) → group. */
 const scopeTarget = (groupDid?: string): ScopeTarget =>
   groupDid === undefined ? { kind: "personal" } : { kind: "group", groupDid };
+
+function cleanHandle(raw: unknown): string | null {
+  const value = parseInput(text, raw);
+  if (value === null) return null;
+  const normalized = normalizeHandle(value);
+  return isHandle(normalized) ? normalized : null;
+}
+
+function cleanEmail(raw: unknown): string | null {
+  const trimmed = parseInput(text, raw)?.trim();
+  return trimmed !== undefined && isEmail(trimmed) ? trimmed : null;
+}
 
 async function expireHandleTags(did: string, handle: string) {
   await waitAndExpire(
@@ -75,6 +83,7 @@ export async function updateOwnHandle(rawHandle: string): Promise<SimpleResult> 
       return { ok: false, message: pdsMessage };
     }
     await expireHandleTags(session.did, handle);
+    await trackServerEvent("Update handle", { props: { scope: "personal" } });
     return { ok: true };
   } catch (err) {
     if (err instanceof SessionUnavailableError) {
@@ -85,6 +94,7 @@ export async function updateOwnHandle(rawHandle: string): Promise<SimpleResult> 
   }
 }
 
+// upstream: cgs-account-management
 /** Updates a non-self group's handle via its unlocked PDS session. */
 export async function updateGroupAccountHandle(
   groupDid: string,
@@ -105,6 +115,7 @@ export async function updateGroupAccountHandle(
       );
       if (!r.ok) return r;
       await expireHandleTags(groupDid, handle);
+      await trackServerEvent("Update handle", { props: { scope: "organization" } });
       return { ok: true };
     },
   );
@@ -121,9 +132,8 @@ export async function unlockAccountSession(
 ): Promise<UnlockActionResult> {
   const target = scopeTarget(groupDid);
   const isGroup = target.kind === "group";
-  const password = typeof input?.password === "string" ? input.password : "";
-  const authFactorToken =
-    typeof input?.authFactorToken === "string" ? input.authFactorToken.trim() : undefined;
+  const password = parseInput(text, input?.password) ?? "";
+  const authFactorToken = parseInput(text, input?.authFactorToken)?.trim();
   if (!password) {
     return {
       ok: false,
@@ -150,9 +160,13 @@ export async function unlockAccountSession(
 export async function lockAccountSession(groupDid?: string): Promise<SimpleResult> {
   if (groupDid === undefined) {
     try {
-      const session = await getOAuthSession();
-      if (!session) return { ok: true };
-      await endElevatedSession({ kind: "personal", callerDid: session.did });
+      const auth = await getOAuthSessionWithId();
+      if (!auth) return { ok: true };
+      await endElevatedSession({
+        kind: "personal",
+        callerDid: auth.session.did,
+        sessionId: auth.sessionId,
+      });
       return { ok: true };
     } catch (err) {
       logError("[settings] lockPersonalSession failed", err);
@@ -239,7 +253,7 @@ export async function updateAccountEmail(
 ): Promise<SimpleResult> {
   const email = cleanEmail(input?.email);
   if (!email) return { ok: false, message: "Enter a valid email address." };
-  const token = typeof input?.token === "string" ? input.token.trim() : "";
+  const token = parseInput(text, input?.token)?.trim() ?? "";
   const target = scopeTarget(groupDid);
   const isGroup = target.kind === "group";
   const subject = isGroup ? "the group's email" : "your email address";
@@ -286,7 +300,7 @@ export async function confirmAccountEmail(
   groupDid?: string,
 ): Promise<SimpleResult> {
   const email = cleanEmail(input?.email);
-  const token = typeof input?.token === "string" ? input.token.trim() : "";
+  const token = parseInput(text, input?.token)?.trim() ?? "";
   const target = scopeTarget(groupDid);
   const isGroup = target.kind === "group";
   if (!email || !token) {
@@ -349,8 +363,8 @@ export async function confirmPasswordReset(
   input: { token: string; password: string },
   groupDid?: string,
 ): Promise<SimpleResult> {
-  const token = typeof input?.token === "string" ? input.token.trim() : "";
-  const password = typeof input?.password === "string" ? input.password : "";
+  const token = parseInput(text, input?.token)?.trim() ?? "";
+  const password = parseInput(text, input?.password) ?? "";
   const target = scopeTarget(groupDid);
   const isGroup = target.kind === "group";
   if (!token) {

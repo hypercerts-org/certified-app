@@ -2,8 +2,7 @@
 
 import {
   Avatar,
-  BottomSheet,
-  Button,
+  Dialog,
   Eyebrow,
   Popover,
   PopoverContent,
@@ -11,35 +10,35 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { usePrefetchQuery, useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { toast } from "sonner";
+import { ActorName, avatarOf } from "@/components/actor";
+import { CloseOnRouteChange } from "@/components/close-on-route-change";
+import { useFeedbackDialog } from "@/components/feedback-dialog";
 import {
   Check,
   ChevronDown,
   ChevronsUpDown,
-  Compass,
-  FolderOpen,
-  LayoutGrid,
+  CircleHelp,
   LogIn,
   LogOut,
-  type LucideIcon,
-  Map as MapIcon,
-  Network,
-  Newspaper,
+  MessageSquare,
   Plus,
-  X,
-} from "lucide-react";
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { Suspense, useId, useState, useTransition } from "react";
-import { toast } from "sonner";
-import { type ActorLike, ActorName, avatarOf } from "@/components/actor";
+  Profile,
+  Settings,
+} from "@/components/icons";
 import { LinkPending } from "@/components/link-pending";
 import { SignInButton } from "@/components/sign-in-button";
 import { SignOutForm } from "@/components/sign-out-form";
-import { switchActingAs } from "@/lib/acting-as-actions";
+import { SwitchedToast, type SwitchIdentity } from "@/components/switched-toast";
+import { workspaceSettingsItem } from "@/components/workspace-sections";
 import { nameOf } from "@/lib/format";
-import { myOrganizationsQuery, queryKeys } from "@/lib/query-keys";
+import { myOrganizationsQuery } from "@/lib/query-keys";
 import {
+  actorHref,
   groupSettingsHref,
   SETTINGS_PATH,
   settingsSection,
@@ -47,262 +46,35 @@ import {
   workspaceHref,
   workspaceSection,
 } from "@/lib/routes";
+import { useActAs } from "@/lib/use-act-as";
 import { safeDecodePathname } from "@/lib/validate";
 
 /** The signed-in account, as the header shows it. */
 export type Account = Identity & {
   /** The organization this browser acts as, or null for the account itself. */
   actingAs: Identity | null;
+  /** True when the active identity is a CGS group (used to pick group vs. personal Settings). */
+  isGroup?: boolean;
 };
-
-// The app's destinations, in the order every navigation surface uses:
-// Workspace (what you and your organizations manage), Network (everyone's
-// work) and Apps (other apps that work with the same account). Profile and
-// Settings live in the account menu. Network has one page so far, Explore;
-// it becomes a menu of its pages when Feed, Map and the others arrive.
-
-type Destination = {
-  key: "workspace" | "feed" | "network" | "apps";
-  label: string;
-  href: string;
-  icon: LucideIcon;
-  isActive: (pathname: string) => boolean;
-};
-
-const under = (base: string) => (pathname: string) =>
-  pathname === base || pathname.startsWith(`${base}/`);
-
-const NETWORK_PAGES: readonly {
-  label: string;
-  description: string;
-  href: string;
-  icon: LucideIcon;
-  isActive: (pathname: string) => boolean;
-}[] = [
-  {
-    label: "Explore",
-    description: "Projects and accounts",
-    href: "/explore",
-    icon: Compass,
-    isActive: under("/explore"),
-  },
-  {
-    label: "Graph",
-    description: "Endorsements and badges",
-    href: "/graph",
-    icon: Network,
-    isActive: under("/graph"),
-  },
-  {
-    label: "Map",
-    description: "Projects and sites worldwide",
-    href: "/map",
-    icon: MapIcon,
-    isActive: under("/map"),
-  },
-];
-
-const DESTINATIONS: readonly Destination[] = [
-  {
-    key: "workspace",
-    label: "Workspace",
-    href: "/workspace",
-    icon: FolderOpen,
-    isActive: (pathname) => WORKSPACE_PATH.test(pathname),
-  },
-  {
-    key: "feed",
-    label: "Feed",
-    href: "/feed",
-    icon: Newspaper,
-    isActive: under("/feed"),
-  },
-  {
-    key: "network",
-    label: "Network",
-    href: "/explore",
-    icon: Compass,
-    isActive: (pathname) => NETWORK_PAGES.some((page) => page.isActive(pathname)),
-  },
-  {
-    key: "apps",
-    label: "Apps",
-    href: "/apps",
-    icon: LayoutGrid,
-    isActive: under("/apps"),
-  },
-];
-
-function NetworkMenuList({
-  pathname,
-  onNavigate,
-}: {
-  pathname: string | null;
-  onNavigate: () => void;
-}) {
-  return (
-    <ul className="menu-list">
-      {NETWORK_PAGES.map((page) => {
-        const active = pathname !== null && page.isActive(pathname);
-        return (
-          <li key={page.href}>
-            <Link
-              prefetch
-              href={page.href}
-              className="menu-row"
-              aria-current={active ? "page" : undefined}
-              onClick={onNavigate}
-            >
-              <page.icon size={16} strokeWidth={active ? 2 : 1.5} aria-hidden />
-              <span className="menu-row-text">
-                <span>{page.label}</span>
-                <Text as="span" size="body-sm" tone="muted">
-                  {page.description}
-                </Text>
-              </span>
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-function NetworkDestinationMenu({
-  destination,
-  variant,
-  pathname,
-}: {
-  destination: Destination;
-  variant: Variant;
-  pathname: string | null;
-}) {
-  const [open, setOpen] = useState(false);
-  const active = pathname !== null && destination.isActive(pathname);
-
-  if (variant === "bottom") {
-    return (
-      <>
-        <button
-          type="button"
-          className="bottom-nav-item"
-          aria-current={active ? "page" : undefined}
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          onClick={() => setOpen(true)}
-        >
-          <destination.icon size={22} strokeWidth={1.5} aria-hidden />
-          {destination.label}
-        </button>
-        <BottomSheet open={open} onClose={() => setOpen(false)} title="Network">
-          <NetworkMenuList pathname={pathname} onNavigate={() => setOpen(false)} />
-        </BottomSheet>
-      </>
-    );
-  }
-
-  return (
-    <Popover kind="navigation" open={open} onOpenChange={setOpen}>
-      <PopoverTrigger className="nav-link" aria-current={active ? "page" : undefined}>
-        <destination.icon size={18} strokeWidth={1.5} aria-hidden />
-        {destination.label}
-        <ChevronDown size={14} aria-hidden />
-      </PopoverTrigger>
-      <PopoverContent label="Network" align="start" className="menu-panel">
-        <NetworkMenuList pathname={pathname} onNavigate={() => setOpen(false)} />
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function useDecodedPathname() {
-  return safeDecodePathname(usePathname());
-}
-
-type Variant = "top" | "bottom";
-
-function DestinationLinks({
-  items,
-  variant,
-  pathname,
-}: {
-  items: readonly Destination[];
-  variant: Variant;
-  pathname: string | null;
-}) {
-  return items.map((destination) =>
-    destination.key === "network" ? (
-      <NetworkDestinationMenu
-        key={destination.key}
-        destination={destination}
-        variant={variant}
-        pathname={pathname}
-      />
-    ) : (
-      <Link
-        prefetch
-        key={destination.key}
-        href={destination.href}
-        className={variant === "top" ? "nav-link" : "bottom-nav-item"}
-        aria-current={pathname !== null && destination.isActive(pathname) ? "page" : undefined}
-      >
-        <destination.icon size={variant === "top" ? 18 : 22} strokeWidth={1.5} aria-hidden />
-        {destination.label}
-        <LinkPending />
-      </Link>
-    ),
-  );
-}
-
-function DestinationLinksHere(props: { items: readonly Destination[]; variant: Variant }) {
-  return <DestinationLinks {...props} pathname={useDecodedPathname()} />;
-}
-
-/**
- * Some of the app's destinations, as top bar links or phone tab bar items.
- * The page marks its own once the path is read; until then (prerendering)
- * the same links show, none marked, so nothing moves. site-header.tsx places
- * the signed-in-only ones (Workspace) behind the sign-in check, and the rest
- * at once.
- */
-export function Destinations({
-  variant,
-  only,
-}: {
-  variant: Variant;
-  only: readonly Destination["key"][];
-}) {
-  const items = DESTINATIONS.filter((destination) => only.includes(destination.key));
-  return (
-    <Suspense fallback={<DestinationLinks items={items} variant={variant} pathname={null} />}>
-      <DestinationLinksHere items={items} variant={variant} />
-    </Suspense>
-  );
-}
-
-/** The top bar's account menu (and, on phones, its sheet). */
-export function HeaderAccountMenus({ account }: { account: Account }) {
-  const switchTo = useSwitchActingAs(account);
-  return (
-    <>
-      <DesktopAccountMenu account={account} onSwitch={switchTo} />
-      <PhoneAccountMenu account={account} onSwitch={switchTo} />
-    </>
-  );
-}
 
 // Account -------------------------------------------------------------------
 
 /**
- * Your organizations, loaded on first menu open (not on every page load), then
- * kept for five minutes like the server's cache of them.
+ * Your organizations for the "Act as" list. The account control prefetches
+ * them when it mounts (usePrefetchQuery), so the list is there when the menu
+ * opens instead of loading in; kept for five minutes like the server's cache.
  */
-function useOrganizations(enabled: boolean) {
-  return useQuery({ ...myOrganizationsQuery(), enabled });
+function useOrganizations() {
+  return useQuery(myOrganizationsQuery());
+}
+
+/** Starts loading your organizations as soon as the account control shows. */
+function usePrefetchOrganizations() {
+  usePrefetchQuery(myOrganizationsQuery());
 }
 
 /** An identity you can act as: you, or an organization you belong to. */
-type Identity = ActorLike & { did: string };
+type Identity = SwitchIdentity;
 
 /** Whom the header shows: the organization you act as, or you. */
 function current(account: Account): Identity {
@@ -322,8 +94,22 @@ function byline(account: Account): string | null {
  */
 function useSwitchActingAs(account: Account) {
   const router = useRouter();
-  const queryClient = useQueryClient();
+  const actAs = useActAs();
   const [, startTransition] = useTransition();
+  // Track the active switch toast so a fresh ID is used on Undo or another switch
+  // (Sonner defers dismiss() to rAF, so reusing a custom toast's ID keeps its jsx stuck).
+  const activeToastRef = useRef<string | number | undefined>(undefined);
+  // The action answers before the page re-rendered as the new identity
+  // arrives, seconds later on a slow page, and until then the page shows and
+  // acts as the old one. So the switch is announced once `account`, rendered
+  // with that page, has it.
+  const [pending, setPending] = useState<{ did: string; announce: () => void } | null>(null);
+  const shown = current(account).did;
+  useEffect(() => {
+    if (!pending || pending.did !== shown) return;
+    setPending(null);
+    pending.announce();
+  }, [pending, shown]);
 
   const livePathname = () => safeDecodePathname(window.location.pathname);
 
@@ -351,92 +137,55 @@ function useSwitchActingAs(account: Account) {
     router.push(groupSettingsHref(did));
   };
 
+  const announce = (target: Identity, previous: Identity | null, id: string | number) => {
+    if (!previous) {
+      toast(`Switched back to ${nameOf(target)}`, { id });
+      return;
+    }
+    const inWorkspace = WORKSPACE_PATH.test(livePathname());
+    toast.custom(
+      (shownId) => (
+        <SwitchedToast
+          identity={target}
+          self={target.did === account.did}
+          onDismiss={() => toast.dismiss(shownId)}
+          onWorkspace={
+            inWorkspace
+              ? undefined
+              : () => {
+                  toast.dismiss(shownId);
+                  toWorkspace(target.did);
+                }
+          }
+          onUndo={() => {
+            toast.dismiss(shownId);
+            switchTo(previous, null);
+          }}
+        />
+      ),
+      // Long enough to reach Undo; Sonner pauses it while hovered or focused.
+      { id, duration: 10_000 },
+    );
+  };
+
   const switchTo = (target: Identity, previous: Identity | null) =>
     startTransition(async () => {
-      // A dropped connection rejects: the same toast, not the error page.
-      const result = await switchActingAs(target.did).catch(() => null);
-      if (!result?.ok) {
-        toast.error(`Couldn't switch to ${nameOf(target)}. Try again.`);
+      if (activeToastRef.current !== undefined) {
+        toast.dismiss(activeToastRef.current);
+      }
+      const activeId = toast.loading(`Switching to ${nameOf(target)}…`);
+      activeToastRef.current = activeId;
+      if (!(await actAs(target.did, nameOf(target)))) {
+        toast.dismiss(activeId);
         return;
       }
-      void queryClient.resetQueries({ queryKey: queryKeys.likesAll });
-      void queryClient.resetQueries({ queryKey: queryKeys.repostsAll });
-      void queryClient.resetQueries({ queryKey: queryKeys.commentsAll });
       const path = livePathname();
       if (WORKSPACE_PATH.test(path)) toWorkspace(target.did);
       else if (SETTINGS_PATH.test(path)) toSettings(target.did);
-      if (!previous) {
-        toast(`Switched back to ${nameOf(target)}`);
-        return;
-      }
-      toast.custom(
-        (id) => (
-          <SwitchedToast
-            identity={target}
-            self={target.did === account.did}
-            onDismiss={() => toast.dismiss(id)}
-            onWorkspace={() => {
-              toast.dismiss(id);
-              toWorkspace(target.did);
-            }}
-            onUndo={() => {
-              toast.dismiss(id);
-              switchTo(previous, null);
-            }}
-          />
-        ),
-        // Long enough to reach Undo; Sonner pauses it while hovered or focused.
-        { duration: 10_000 },
-      );
+      setPending({ did: target.did, announce: () => announce(target, previous, activeId) });
     });
 
   return (target: Identity) => switchTo(target, current(account));
-}
-
-function SwitchedToast({
-  identity,
-  self,
-  onDismiss,
-  onWorkspace,
-  onUndo,
-}: {
-  identity: Identity;
-  self: boolean;
-  onDismiss: () => void;
-  onWorkspace: () => void;
-  onUndo: () => void;
-}) {
-  return (
-    <div className="switch-toast">
-      <div className="switch-toast-header">
-        <Text as="span" tone="ink" className="switch-toast-title">
-          Switched to <ActorName actor={identity} />
-        </Text>
-        <button
-          type="button"
-          className="switch-toast-close"
-          aria-label="Dismiss"
-          onClick={onDismiss}
-        >
-          <X size={16} aria-hidden />
-        </button>
-      </div>
-      <div className="switch-toast-body">
-        <Avatar {...avatarOf(identity)} />
-        <Text as="span" size="body-sm">
-          {self ? "You're now acting as yourself." : `You're now acting as ${nameOf(identity)}.`}
-        </Text>
-      </div>
-      <div className="switch-toast-actions">
-        <Button size="sm" variant="primary" onClick={onWorkspace}>
-          Go to workspace
-        </Button>
-        <Button size="sm" variant="secondary" onClick={onUndo}>
-          Undo
-        </Button>
-      </div>
-    </div>
-  );
 }
 
 // The account menu: "Act as" (you, then every organization you belong to,
@@ -485,17 +234,15 @@ function ActAsRow({
 /** You, then every organization you belong to; the current one checked. */
 function ActAsList({
   account,
-  enabled,
   onSwitch,
   onNavigate,
 }: {
   account: Account;
-  enabled: boolean;
   onSwitch: (target: Identity) => void;
   onNavigate: () => void;
 }) {
   const labelId = useId();
-  const organizations = useOrganizations(enabled);
+  const organizations = useOrganizations();
   const activeDid = current(account).did;
   const you: Identity = account;
   return (
@@ -548,27 +295,86 @@ function ActAsList({
 
 function AccountMenuContent({
   account,
-  open,
   onNavigate,
   onSwitch,
+  showAccountLinks = false,
+  onFeedback,
 }: {
   account: Account;
-  open: boolean;
   onNavigate: () => void;
   onSwitch: (target: Identity) => void;
+  /** Shown on tablet/phone where the desktop sidebar's Profile, Settings, and Help links aren't visible. */
+  showAccountLinks?: boolean;
+  onFeedback?: () => void;
 }) {
   const youId = useId();
+  const activeIdentity = current(account);
+  const settingsHref = workspaceSettingsItem({
+    did: activeIdentity.did,
+    isGroup: Boolean(account.isGroup ?? account.actingAs),
+  }).href;
+  const profileHref = actorHref(activeIdentity);
+
+  const closeIfHere = (href: string) => () => {
+    if (safeDecodePathname(window.location.pathname) === href) onNavigate();
+  };
+
   return (
     <div className="menu-list">
       <ActAsList
         account={account}
-        enabled={open}
         onNavigate={onNavigate}
         onSwitch={(target) => {
           onNavigate();
           onSwitch(target);
         }}
       />
+      {showAccountLinks && (
+        <>
+          <hr className="menu-separator" />
+          <ul className="menu-list">
+            <li>
+              <Link href={profileHref} className="menu-row" onClick={closeIfHere(profileHref)}>
+                <Profile size={16} aria-hidden />
+                <span className="menu-row-text">View profile</span>
+                <LinkPending look="dim" />
+              </Link>
+            </li>
+            <li>
+              <Link href={settingsHref} className="menu-row" onClick={closeIfHere(settingsHref)}>
+                <Settings size={16} aria-hidden />
+                <span className="menu-row-text">Settings</span>
+                <LinkPending look="dim" />
+              </Link>
+            </li>
+          </ul>
+          <hr className="menu-separator" />
+          <ul className="menu-list">
+            {onFeedback && (
+              <li>
+                <button
+                  type="button"
+                  className="menu-row"
+                  onClick={() => {
+                    onNavigate();
+                    onFeedback();
+                  }}
+                >
+                  <MessageSquare size={16} aria-hidden />
+                  <span className="menu-row-text">Send feedback</span>
+                </button>
+              </li>
+            )}
+            <li>
+              <Link href="/help" className="menu-row" onClick={closeIfHere("/help")}>
+                <CircleHelp size={16} aria-hidden />
+                <span className="menu-row-text">Help &amp; FAQ</span>
+                <LinkPending look="dim" />
+              </Link>
+            </li>
+          </ul>
+        </>
+      )}
       <hr className="menu-separator" />
       <Eyebrow as="p" id={youId} className="menu-label menu-label-signed-in">
         Signed in as <ActorName actor={account} className="menu-label-name" />
@@ -612,66 +418,77 @@ function AccountAvatar({ identity }: { identity: Identity }) {
   );
 }
 
-function DesktopAccountMenu({
-  account,
-  onSwitch,
-}: {
-  account: Account;
-  onSwitch: (target: Identity) => void;
-}) {
+/** Tablet top bar's account popover (48rem–63.99rem). */
+export function TabletAccountMenu({ account }: { account: Account }) {
+  usePrefetchOrganizations();
+  const switchTo = useSwitchActingAs(account);
   const [open, setOpen] = useState(false);
-  const identity = current(account);
-  return (
-    <Popover kind="navigation" open={open} onOpenChange={setOpen} className="desktop-only">
-      <PopoverTrigger
-        className="account-button"
-        data-organization={identity.isOrganization || undefined}
-        aria-label={`${nameOf(identity)}, account menu`}
-      >
-        <AccountAvatar identity={identity} />
-      </PopoverTrigger>
-      <PopoverContent label="Account" align="end" className="menu-panel">
-        <AccountMenuContent
-          account={account}
-          open={open}
-          onNavigate={() => setOpen(false)}
-          onSwitch={onSwitch}
-        />
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function PhoneAccountMenu({
-  account,
-  onSwitch,
-}: {
-  account: Account;
-  onSwitch: (target: Identity) => void;
-}) {
-  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  const { openFeedback, feedbackDialog } = useFeedbackDialog();
   const identity = current(account);
   return (
     <>
+      <CloseOnRouteChange open={open} onClose={close} />
+      <Popover kind="navigation" open={open} onOpenChange={setOpen} className="desktop-only">
+        <PopoverTrigger
+          className="account-button"
+          data-organization={identity.isOrganization || undefined}
+          aria-label={`${nameOf(identity)}, account menu`}
+        >
+          <AccountAvatar identity={identity} />
+        </PopoverTrigger>
+        <PopoverContent label="Account" align="end" className="menu-panel">
+          <AccountMenuContent
+            account={account}
+            onNavigate={close}
+            onSwitch={switchTo}
+            showAccountLinks
+            onFeedback={openFeedback}
+          />
+        </PopoverContent>
+      </Popover>
+      {feedbackDialog}
+    </>
+  );
+}
+
+/** Phone floating dock's 5th item: active avatar (round personal / square org) + floating Account menu. */
+export function DockAccountButton({ account }: { account: Account }) {
+  usePrefetchOrganizations();
+  const switchTo = useSwitchActingAs(account);
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  const { openFeedback, feedbackDialog } = useFeedbackDialog();
+  const identity = current(account);
+  return (
+    <>
+      <CloseOnRouteChange open={open} onClose={close} />
       <button
         type="button"
-        className="account-button phone-only"
+        className="bottom-nav-item"
         data-organization={identity.isOrganization || undefined}
         aria-label={`${nameOf(identity)}, account menu`}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(true)}
       >
-        <AccountAvatar identity={identity} />
+        <Avatar
+          key={identity.avatarUrl ?? identity.did}
+          {...avatarOf(identity)}
+          size="sm"
+          className="bottom-nav-avatar"
+        />
       </button>
-      <BottomSheet open={open} onClose={() => setOpen(false)} title="Account">
+      <Dialog open={open} onClose={close} title="Account" size="sm" className="dock-popover">
         <AccountMenuContent
           account={account}
-          open={open}
-          onNavigate={() => setOpen(false)}
-          onSwitch={onSwitch}
+          onNavigate={close}
+          onSwitch={switchTo}
+          showAccountLinks
+          onFeedback={openFeedback}
         />
-      </BottomSheet>
+      </Dialog>
+      {feedbackDialog}
     </>
   );
 }
@@ -681,6 +498,7 @@ function PhoneAccountMenu({
  * opening the same account menu as the top bar's avatar.
  */
 export function SidebarAccountMenu({ account }: { account: Account }) {
+  usePrefetchOrganizations();
   const [open, setOpen] = useState(false);
   const switchTo = useSwitchActingAs(account);
   const identity = current(account);
@@ -712,7 +530,6 @@ export function SidebarAccountMenu({ account }: { account: Account }) {
       <PopoverContent label="Account" align="start" className="menu-panel">
         <AccountMenuContent
           account={account}
-          open={open}
           onNavigate={() => setOpen(false)}
           onSwitch={switchTo}
         />

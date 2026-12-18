@@ -1,11 +1,39 @@
 import type { NextConfig } from "next";
+import { HTML_LIMITED_BOT_UA_RE } from "next/dist/shared/lib/router/utils/html-bots";
+
+/**
+ * AI search and answer engines that fetch a page when someone asks about it.
+ * Like the crawlers in Next's own list, they read the title and meta tags
+ * from the first HTML and don't wait for streamed metadata. Training
+ * crawlers (GPTBot, ClaudeBot, CCBot) stay off the list: every bot on it
+ * skips the cached page and gets a full server render.
+ */
+const AI_RETRIEVAL_BOTS = [
+  "OAI-SearchBot",
+  "ChatGPT-User",
+  "Claude-SearchBot",
+  "Claude-User",
+  "PerplexityBot",
+  "Perplexity-User",
+];
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   output: process.env.NEXT_STANDALONE === "1" ? "standalone" : undefined,
+  // Keep Satori and Resvg WASM external so standalone/Docker builds preserve
+  // `@resvg/resvg-wasm/index_bg.wasm` on disk for `readFile()`.
+  serverExternalPackages: ["satori", "@resvg/resvg-wasm"],
+  outputFileTracingIncludes: {
+    "/**/opengraph-image*": ["./node_modules/@resvg/resvg-wasm/index_bg.wasm"],
+  },
   cacheComponents: true,
+  // Bots that get the page's metadata in <head>, not streamed after it:
+  // Next's default list and the AI retrieval bots above.
+  htmlLimitedBots: new RegExp(
+    [HTML_LIMITED_BOT_UA_RE.source, ...AI_RETRIEVAL_BOTS].join("|"),
+    HTML_LIMITED_BOT_UA_RE.flags,
+  ),
   partialPrefetching: true,
-  // Counting all profiles on /welcome pages through the API until TECH-962 adds includeTotal.
-  staticPageGenerationTimeout: 180,
   // Public, indexed data (src/lib/hypercerts/queries.ts): revalidated on the
   // server every minute, dropped after an hour. The browser reuses it for five
   // minutes (stale): five minutes or more puts it in the shell every link
@@ -21,8 +49,13 @@ const nextConfig: NextConfig = {
   experimental: {
     serverActions: { bodySizeLimit: "11mb" },
   },
+  // next/image resizes project banners from the image CDN (README, spike
+  // finding 5), and nothing else from outside: /_next/image fetches only
+  // these, never from an account's own server or any other host.
   images: {
-    remotePatterns: [{ protocol: "https", hostname: "cdn.bsky.app" }],
+    remotePatterns: [
+      { protocol: "https", hostname: "cdn.bsky.app", pathname: "/img/banner/plain/**", search: "" },
+    ],
   },
   // Hosts allowed to load the dev server besides localhost. 127.0.0.1 always:
   // local sign-in only works there (atproto's loopback client), and Next
@@ -101,18 +134,30 @@ const nextConfig: NextConfig = {
     ];
   },
   // Security headers on every response: no MIME sniffing, origin-only Referer,
-  // and no framing by other sites (clickjacking).
+  // HSTS, restricted browser features, no framing by other sites (clickjacking),
+  // and a static script policy (without nonces so public pages keep PPR /
+  // `cacheComponents` caching; see README "Security").
   async headers() {
+    const scriptSrc =
+      process.env.NODE_ENV === "production"
+        ? "script-src 'self' 'unsafe-inline'"
+        : "script-src 'self' 'unsafe-inline' 'unsafe-eval'";
+    const csp = [
+      scriptSrc,
+      "worker-src 'self' blob:",
+      "frame-ancestors 'none'",
+      "object-src 'none'",
+      "base-uri 'self'",
+    ].join("; ");
     return [
       {
         source: "/:path*",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          {
-            key: "Content-Security-Policy",
-            value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
-          },
+          { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          { key: "Content-Security-Policy", value: csp },
           { key: "X-Frame-Options", value: "DENY" },
         ],
       },
