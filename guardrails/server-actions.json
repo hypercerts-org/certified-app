@@ -3,12 +3,7 @@
     "src/lib/auth/actions.ts#signOut"
   ],
   "unparsedInput": [
-    "src/lib/auth/actions.ts#signOut",
-    "src/lib/settings/account-actions.ts#getGroupAccountStatus",
-    "src/lib/settings/account-actions.ts#lockAccountSession",
-    "src/lib/settings/account-actions.ts#readGroupAccountEmail",
-    "src/lib/settings/account-actions.ts#requestEmailConfirmation",
-    "src/lib/settings/account-actions.ts#requestEmailUpdate"
+    "src/lib/auth/actions.ts#signOut"
   ],
   "updatesWithWriteTo": {
     "src/lib/hypercerts/list-actions.ts": 1,
