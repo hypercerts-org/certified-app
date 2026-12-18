@@ -467,24 +467,17 @@ export async function addListItems(
       toEndorse = accountResult.toEndorse;
     }
 
-    const existingUris = new Set(itemUrisOf(list.value));
-    const existingCount = Array.isArray(list.value.items) ? list.value.items.length : 0;
-    const toAdd: string[] = [];
-    let skipped = 0;
-    for (const candidateUri of candidateUris) {
-      if (existingUris.has(candidateUri)) {
-        skipped++;
-        continue;
-      }
-      existingUris.add(candidateUri);
-      toAdd.push(candidateUri);
-    }
-
-    if (toAdd.length === 0 && toEndorse.length === 0) {
+    // The SDK skips items already listed or repeated, and counts them; the
+    // new ones are counted here only to refuse an overfull list before endorsing.
+    const listed = new Set(itemUrisOf(list.value));
+    const fresh = new Set(candidateUris.filter((candidateUri) => !listed.has(candidateUri)));
+    if (fresh.size === 0 && toEndorse.length === 0) {
+      const skipped = candidateUris.length;
       return { ok: true, added: 0, skipped, unresolved, wrongKind, indexed: true };
     }
+    const existingCount = Array.isArray(list.value.items) ? list.value.items.length : 0;
     // Each new endorsement becomes one new item.
-    if (existingCount + toAdd.length + toEndorse.length > MAX_LIST_ITEMS) {
+    if (existingCount + fresh.size + toEndorse.length > MAX_LIST_ITEMS) {
       return fail("invalid", "add items", `A list can hold at most ${MAX_LIST_ITEMS} items.`);
     }
 
@@ -493,7 +486,7 @@ export async function addListItems(
       const created = await createEndorsements(session, repoDid, repository, toEndorse);
       // Some endorsements were written, then one failed: reload to see which.
       if (created.partial) return fail("unknown", "add items");
-      toAdd.push(...created.uris);
+      candidateUris.push(...created.uris);
       createdEndorsements = created.uris.length;
     }
 
@@ -504,7 +497,7 @@ export async function addListItems(
         await sdkContext(session),
         {
           collection: { uri, cid: list.cid },
-          items: toAdd.map((itemUri) => ({ uri: itemUri })),
+          items: candidateUris.map((itemUri) => ({ uri: itemUri })),
         },
         writeTo(session, repoDid),
       );
@@ -521,7 +514,8 @@ export async function addListItems(
     await trackServerEvent("Edit list", {
       props: { action: "add_items", scope: session.did === repoDid ? "personal" : "organization" },
     });
-    return { ok: true, added: toAdd.length, skipped, unresolved, wrongKind, indexed };
+    const { added, skipped } = stored;
+    return { ok: true, added, skipped, unresolved, wrongKind, indexed };
   });
 }
 

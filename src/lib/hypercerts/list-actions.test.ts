@@ -112,7 +112,13 @@ beforeEach(() => {
   mocks.waitForIndex.mockResolvedValue(true);
   mocks.createCollection.mockResolvedValue({ uri: LIST_URI, cid: "bafylist", tags: [], items: [] });
   mocks.updateCollection.mockResolvedValue({ uri: LIST_URI, cid: "bafyupdated" });
-  mocks.addCollectionItems.mockResolvedValue({ uri: LIST_URI, cid: "bafyadded", items: [] });
+  mocks.addCollectionItems.mockImplementation(async (_context, input: { items: unknown[] }) => ({
+    uri: LIST_URI,
+    cid: "bafyadded",
+    added: input.items.length,
+    skipped: 0,
+    items: [],
+  }));
   mocks.removeCollectionItems.mockResolvedValue({ uri: LIST_URI, cid: "bafyremoved", removed: 1 });
   mocks.deleteCollection.mockResolvedValue(undefined);
   mocks.getDid.mockResolvedValue(OTHER);
@@ -235,6 +241,43 @@ describe("addListItems & removeListItems", () => {
         collection: { uri: LIST_URI, cid: "bafylist" },
         items: [{ uri: `at://${OTHER}/org.hypercerts.claim.activity/a1` }],
       },
+      undefined,
+    );
+  });
+
+  it("leaves skipping listed items to the SDK, and writes nothing when every item is listed", async () => {
+    const [a1, a2] = ["a1", "a2"].map(
+      (key) => `at://${OTHER}/org.hypercerts.claim.activity/${key}`,
+    );
+    const listed = {
+      cid: "bafylist",
+      value: { type: "list:certs", items: [{ itemIdentifier: { uri: a1 } }] },
+    };
+
+    FAKE_REPO.getRecord.mockResolvedValueOnce(listed);
+    expect(await addListItems(USER, "list1", [a1])).toMatchObject({
+      ok: true,
+      added: 0,
+      skipped: 1,
+    });
+    expect(mocks.addCollectionItems).not.toHaveBeenCalled();
+
+    FAKE_REPO.getRecord.mockResolvedValueOnce(listed);
+    mocks.addCollectionItems.mockResolvedValueOnce({
+      uri: LIST_URI,
+      cid: "bafyadded",
+      added: 1,
+      skipped: 1,
+      items: [],
+    });
+    expect(await addListItems(USER, "list1", [a1, a2])).toMatchObject({
+      ok: true,
+      added: 1,
+      skipped: 1,
+    });
+    expect(mocks.addCollectionItems).toHaveBeenCalledWith(
+      expect.anything(),
+      { collection: { uri: LIST_URI, cid: "bafylist" }, items: [{ uri: a1 }, { uri: a2 }] },
       undefined,
     );
   });
