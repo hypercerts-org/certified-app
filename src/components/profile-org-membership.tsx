@@ -56,7 +56,6 @@ export async function OrgRoleIndicator({ organization }: { organization: SwitchI
       {ctx.actingAs !== organization.did && (
         <OrgWorkspaceSwitchLink
           organization={organization}
-          previousDid={ctx.actingAs}
           href={workspaceHref(organization.did)}
           actingAs={false}
           className="profile-org-workspace-link"
@@ -114,7 +113,6 @@ export async function OrgTeamCard({ organization }: { organization: SwitchIdenti
           {members && members.length > MAX_RAIL_MEMBERS && (
             <OrgWorkspaceSwitchLink
               organization={organization}
-              previousDid={ctx.actingAs}
               href={membersHref}
               actingAs={isActingAs}
               className="rail-card-more"

@@ -81,9 +81,7 @@ async function MembersContent({ params }: { params: Promise<{ actor: string }> }
         icon={Users}
         title={`Switch to ${orgName}`}
         description={`Act on behalf of ${orgName} to view and manage its members.`}
-        action={
-          <SwitchToOrgAction organization={state.organization} previousDid={state.previousDid} />
-        }
+        action={<SwitchToOrgAction organization={state.organization} />}
       />
     );
   }

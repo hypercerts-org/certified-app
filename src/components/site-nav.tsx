@@ -2,7 +2,6 @@
 
 import {
   Avatar,
-  Button,
   Dialog,
   Eyebrow,
   Popover,
@@ -14,9 +13,9 @@ import {
 import { usePrefetchQuery, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { type ActorLike, ActorName, avatarOf } from "@/components/actor";
+import { ActorName, avatarOf } from "@/components/actor";
 import { CloseOnRouteChange } from "@/components/close-on-route-change";
 import { useFeedbackDialog } from "@/components/feedback-dialog";
 import {
@@ -97,8 +96,9 @@ function useSwitchActingAs(account: Account) {
   const router = useRouter();
   const actAs = useActAs();
   const [, startTransition] = useTransition();
-  // One toast per menu: "Switching to…", then the outcome in its place.
-  const toastId = useId();
+  // Track the active switch toast so a fresh ID is used on Undo or another switch
+  // (Sonner defers dismiss() to rAF, so reusing a custom toast's ID keeps its jsx stuck).
+  const activeToastRef = useRef<string | number | undefined>(undefined);
   // The action answers before the page re-rendered as the new identity
   // arrives, seconds later on a slow page, and until then the page shows and
   // acts as the old one. So the switch is announced once `account`, rendered
@@ -137,43 +137,52 @@ function useSwitchActingAs(account: Account) {
     router.push(groupSettingsHref(did));
   };
 
-  const announce = (target: Identity, previous: Identity | null) => {
+  const announce = (target: Identity, previous: Identity | null, id: string | number) => {
     if (!previous) {
-      toast(`Switched back to ${nameOf(target)}`, { id: toastId });
+      toast(`Switched back to ${nameOf(target)}`, { id });
       return;
     }
+    const inWorkspace = WORKSPACE_PATH.test(livePathname());
     toast.custom(
-      (id) => (
+      (shownId) => (
         <SwitchedToast
           identity={target}
           self={target.did === account.did}
-          onDismiss={() => toast.dismiss(id)}
-          onWorkspace={() => {
-            toast.dismiss(id);
-            toWorkspace(target.did);
-          }}
+          onDismiss={() => toast.dismiss(shownId)}
+          onWorkspace={
+            inWorkspace
+              ? undefined
+              : () => {
+                  toast.dismiss(shownId);
+                  toWorkspace(target.did);
+                }
+          }
           onUndo={() => {
-            toast.dismiss(id);
+            toast.dismiss(shownId);
             switchTo(previous, null);
           }}
         />
       ),
       // Long enough to reach Undo; Sonner pauses it while hovered or focused.
-      { id: toastId, duration: 10_000 },
+      { id, duration: 10_000 },
     );
   };
 
   const switchTo = (target: Identity, previous: Identity | null) =>
     startTransition(async () => {
-      toast.loading(`Switching to ${nameOf(target)}…`, { id: toastId });
+      if (activeToastRef.current !== undefined) {
+        toast.dismiss(activeToastRef.current);
+      }
+      const activeId = toast.loading(`Switching to ${nameOf(target)}…`);
+      activeToastRef.current = activeId;
       if (!(await actAs(target.did, nameOf(target)))) {
-        toast.dismiss(toastId);
+        toast.dismiss(activeId);
         return;
       }
       const path = livePathname();
       if (WORKSPACE_PATH.test(path)) toWorkspace(target.did);
       else if (SETTINGS_PATH.test(path)) toSettings(target.did);
-      setPending({ did: target.did, announce: () => announce(target, previous) });
+      setPending({ did: target.did, announce: () => announce(target, previous, activeId) });
     });
 
   return (target: Identity) => switchTo(target, current(account));
