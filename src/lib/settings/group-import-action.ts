@@ -16,6 +16,7 @@ import {
   readPdsError,
 } from "@/lib/auth/elevated-session";
 import { CgsAuthError, cgsErrorMessage, forgetMemberships, importGroup } from "@/lib/cgs";
+import { parseInput, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { sdkContext } from "@/lib/hypercerts/sdk";
 import { logError } from "@/lib/log";
@@ -37,9 +38,8 @@ export async function promotePersonalAccountToGroup(input: {
   password: string;
   authFactorToken?: string;
 }): Promise<PromoteToGroupResult> {
-  const password = typeof input?.password === "string" ? input.password : "";
-  const authFactorToken =
-    typeof input?.authFactorToken === "string" ? input.authFactorToken.trim() : undefined;
+  const password = parseInput(text, input?.password) ?? "";
+  const authFactorToken = parseInput(text, input?.authFactorToken)?.trim();
   if (!password) return { ok: false, message: "Enter your account password." };
 
   try {
