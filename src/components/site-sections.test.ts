@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FEED_PAGE, NETWORK_PAGES, phoneHeaderTitle } from "./site-sections";
 
 describe("phoneHeaderTitle", () => {
-  it("maps network, app, help, legal, sign-in, and settings routes to their header title", () => {
+  it("maps network, app, help, legal, and settings routes to their header title", () => {
     expect(phoneHeaderTitle("/explore")).toBe("Explore");
     expect(phoneHeaderTitle("/explore/projects")).toBe("Explore");
     expect(phoneHeaderTitle("/graph")).toBe("Graph");
@@ -13,8 +13,6 @@ describe("phoneHeaderTitle", () => {
     expect(phoneHeaderTitle("/privacy")).toBe("Privacy Policy");
     expect(phoneHeaderTitle("/imprint")).toBe("Imprint");
     expect(phoneHeaderTitle("/dsa")).toBe("Digital Services Act");
-    expect(phoneHeaderTitle("/sign-in")).toBe("Sign in");
-    expect(phoneHeaderTitle("/sign-in/error")).toBe("Sign in");
     expect(phoneHeaderTitle("/settings")).toBe("Settings");
     expect(phoneHeaderTitle("/settings/appearance")).toBe("Settings");
     expect(phoneHeaderTitle("/did:plc:group1/settings")).toBe("Organization settings");

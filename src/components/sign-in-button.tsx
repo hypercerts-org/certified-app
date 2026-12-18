@@ -13,7 +13,10 @@ export function SignInButton({
   returnTo,
   anotherAccount = false,
   buttonClassName,
+  formClassName,
+  className,
   variant = "primary",
+  size = "sm",
   ariaLabel,
   tooltip,
   children = "Sign in",
@@ -23,8 +26,13 @@ export function SignInButton({
   anotherAccount?: boolean;
   /** Replaces the design-system button with a plain one, for a menu row. */
   buttonClassName?: string;
+  /** Class on the wrapping form (e.g. full-width on the sign-in checkpoint). */
+  formClassName?: string;
+  /** Class on the design-system Button. */
+  className?: string;
   /** Secondary in the chrome (top bars), where it sits beside the navigation. */
   variant?: "primary" | "secondary";
+  size?: "sm" | "md" | "lg";
   ariaLabel?: string;
   tooltip?: string;
   children?: ReactNode;
@@ -33,7 +41,7 @@ export function SignInButton({
   const search = useSearchParams().toString();
   const here = returnTo ?? (search ? `${pathname}?${search}` : pathname);
   return (
-    <form method="post" action="/oauth/sign-in">
+    <form method="post" action="/oauth/sign-in" className={formClassName}>
       <input type="hidden" name="returnTo" value={here} />
       {anotherAccount && <input type="hidden" name="prompt" value="login" />}
       {buttonClassName ? (
@@ -46,7 +54,7 @@ export function SignInButton({
           {children}
         </button>
       ) : (
-        <Button type="submit" variant={variant} size="sm">
+        <Button type="submit" variant={variant} size={size} className={className}>
           {children}
         </Button>
       )}
