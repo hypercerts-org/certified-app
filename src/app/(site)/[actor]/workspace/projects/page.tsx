@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { Plus } from "@/components/icons";
+import { PhoneHeaderAction } from "@/components/phone-header-action";
 import { WorkLanes, WorkLanesSkeleton } from "@/components/work-lists";
 import { isOwnWorkspace, workspaceDid } from "@/components/workspace-access";
 import { WorkspaceTitle } from "@/components/workspace-nav";
@@ -18,11 +19,20 @@ export const metadata: Metadata = { title: "Projects", robots: { index: false } 
 async function NewProjectAction({ params }: { params: Promise<{ actor: string }> }) {
   const did = await workspaceDid(params);
   if (!did) return null;
+  const href = `${workspaceHref(did)}/projects/new-project`;
   return (
-    <Button href={`${workspaceHref(did)}/projects/new-project`} {...SECTION_ACTION}>
-      <Plus size={16} aria-hidden />
-      New project
-    </Button>
+    <>
+      <Button href={href} {...SECTION_ACTION} className="desktop-only">
+        <Plus size={16} aria-hidden />
+        New project
+      </Button>
+      <PhoneHeaderAction>
+        <Button href={href} {...SECTION_ACTION}>
+          <Plus size={16} aria-hidden />
+          New
+        </Button>
+      </PhoneHeaderAction>
+    </>
   );
 }
 

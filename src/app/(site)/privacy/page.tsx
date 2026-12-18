@@ -13,7 +13,11 @@ export const metadata = pageMetadata({
 export default function PrivacyPage() {
   return (
     <article className="page legal-page">
-      <PageHeader title="Privacy Policy" description="Last updated: December 15, 2026" />
+      <PageHeader
+        title="Privacy Policy"
+        description="Last updated: December 15, 2026"
+        compactOnPhone
+      />
 
       <nav aria-label="Contents" className="legal-toc">
         <ol>

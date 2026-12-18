@@ -175,7 +175,7 @@ export function RevokeEndorsementButton({
  * link, with optional note. Once sent, it opens the Given tab, where the new
  * endorsement shows.
  */
-function EndorseSomeoneDialog({ repo }: { repo: string }) {
+function EndorseSomeoneDialog({ repo, compact = false }: { repo: string; compact?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState("");
@@ -230,7 +230,7 @@ function EndorseSomeoneDialog({ repo }: { repo: string }) {
         }}
       >
         <Plus size={16} aria-hidden />
-        Endorse someone
+        {compact ? "Endorse" : "Endorse someone"}
       </Button>
       <FormDialog
         open={open}
@@ -279,10 +279,16 @@ function EndorseSomeoneDialog({ repo }: { repo: string }) {
  * Top-right action for Workspace → Endorsements: "Create endorsement list" on
  * the Endorsement lists tab, and "Endorse someone" on Received / Given.
  */
-export function EndorsementsHeaderAction({ repo }: { repo: string }) {
+export function EndorsementsHeaderAction({
+  repo,
+  compact = false,
+}: {
+  repo: string;
+  compact?: boolean;
+}) {
   const pathname = usePathname();
   if (pathname.endsWith("/endorsements/lists")) {
-    return <NewListDialog repo={repo} fixedKind="Endorsements" />;
+    return <NewListDialog repo={repo} fixedKind="Endorsements" compact={compact} />;
   }
-  return <EndorseSomeoneDialog repo={repo} />;
+  return <EndorseSomeoneDialog repo={repo} compact={compact} />;
 }

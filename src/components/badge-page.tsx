@@ -52,7 +52,9 @@ export async function BadgePage({ params, which }: { params: BadgeParams; which:
         </div>
         <BadgeIcon badge={badge} large />
         <div className="stack">
-          <Eyebrow>{badge.type ?? "Badge"}</Eyebrow>
+          <Eyebrow className={badge.type ? undefined : "desktop-only"}>
+            {badge.type ?? "Badge"}
+          </Eyebrow>
           <PageTitle>
             <span dir="auto">{badge.title}</span>
           </PageTitle>

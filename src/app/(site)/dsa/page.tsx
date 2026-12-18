@@ -17,6 +17,7 @@ export default function DsaPage() {
       <PageHeader
         title="Digital Services Act — Compliance Information"
         description="Last updated: December 2, 2026"
+        compactOnPhone
       />
 
       <nav aria-label="Contents" className="legal-toc">

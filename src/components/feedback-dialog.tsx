@@ -252,6 +252,17 @@ function FeedbackDialog({
   );
 }
 
+/** Hook returning an opener callback and a mounted FeedbackDialog element when open. */
+export function useFeedbackDialog(defaultKind: FeedbackKind = "feedback") {
+  const [open, setOpen] = useState(false);
+  return {
+    openFeedback: () => setOpen(true),
+    feedbackDialog: open ? (
+      <FeedbackDialog open={open} onClose={() => setOpen(false)} defaultKind={defaultKind} />
+    ) : null,
+  };
+}
+
 /** Button that opens the Send feedback dialog (used in the sidebar, FAQ footer, and Apps page). */
 export function FeedbackButton({
   className,
@@ -264,7 +275,7 @@ export function FeedbackButton({
   label?: string;
   defaultKind?: FeedbackKind;
 }) {
-  const [open, setOpen] = useState(false);
+  const { openFeedback, feedbackDialog } = useFeedbackDialog(defaultKind);
   return (
     <>
       <button
@@ -272,14 +283,12 @@ export function FeedbackButton({
         className={className}
         data-tooltip={label}
         aria-label={label}
-        onClick={() => setOpen(true)}
+        onClick={openFeedback}
       >
         {icon && <MessageSquare size={18} strokeWidth={1.5} aria-hidden />}
         <span className="sidebar-item-label">{label}</span>
       </button>
-      {open && (
-        <FeedbackDialog open={open} onClose={() => setOpen(false)} defaultKind={defaultKind} />
-      )}
+      {feedbackDialog}
     </>
   );
 }

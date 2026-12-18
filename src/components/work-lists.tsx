@@ -3,10 +3,10 @@
 
 import { Skeleton } from "@hypercerts-org/ui-react";
 import { skeletonSlots } from "@/components/cards";
+import { WorkLanesToolbarSkeleton } from "@/components/work-lanes-toolbar";
 import {
   type ProjectLane,
   ScopedWorkProjectsView,
-  WorkLanesToolbarSkeleton,
   WorkProjectsView,
 } from "@/components/work-projects-view";
 import type { WorkspaceProjectEntry } from "@/lib/hypercerts/queries";

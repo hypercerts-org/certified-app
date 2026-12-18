@@ -1,9 +1,9 @@
 import { Apps, type CertifiedIcon, Explore, Feed, Graph } from "@/components/icons";
-import { under } from "@/lib/routes";
+import { SETTINGS_PATH, under, WORKSPACE_PATH, workspaceSection } from "@/lib/routes";
 
-// The app's pages outside the workspace, shared by the top bar (site-nav.tsx)
-// and the sidebar (sidebar-nav.tsx), as workspace-sections.ts is for the
-// workspace's.
+// The app's pages outside the workspace, shared by the top bar and phone dock
+// (site-destinations.tsx) and the sidebar (sidebar-nav.tsx), as
+// workspace-sections.ts is for the workspace's.
 
 export type SitePage = {
   readonly label: string;
@@ -13,8 +13,9 @@ export type SitePage = {
 };
 
 // The Feed follows your account, so it is signed-in only.
-export const FEED_PAGE: SitePage = {
+export const FEED_PAGE: SitePage & { readonly description: string } = {
   label: "Feed",
+  description: "Updates from accounts you follow",
   icon: Feed,
   href: "/feed",
   isActive: under("/feed"),
@@ -45,3 +46,75 @@ export const APPS_PAGE: SitePage = {
   href: "/apps",
   isActive: under("/apps"),
 };
+
+const WORKSPACE_SECTION_TITLES: Record<string, string> = {
+  "": "Overview",
+  "/projects": "Projects",
+  "/groups": "Organizations",
+  "/members": "Members",
+  "/endorsements": "Recognition",
+  "/badges": "Recognition",
+  "/followers": "Recognition",
+  "/lists": "Recognition",
+  "/profile": "Profile",
+};
+
+const STATIC_PHONE_TITLES: readonly [string, string][] = [
+  ["/feed", "Feed"],
+  ["/explore", "Explore"],
+  ["/graph", "Graph"],
+  ["/apps", "Apps"],
+  ["/help", "Help & FAQ"],
+  ["/terms", "Terms of Service"],
+  ["/privacy", "Privacy Policy"],
+  ["/imprint", "Imprint"],
+  ["/dsa", "Digital Services Act"],
+  ["/sign-in", "Sign in"],
+];
+
+const WORKSPACE_SUBPAGE_TITLES: readonly [RegExp, string][] = [
+  [/\/workspace\/projects\/new-project(?:\/|$)/, "New project"],
+  [/\/workspace\/projects\/new-update(?:\/|$)/, "Post an update"],
+  [/\/workspace\/projects\/edit-project(?:\/|$)/, "Edit project"],
+  [/\/workspace\/projects\/edit-activity(?:\/|$)/, "Edit activity"],
+  [/\/workspace\/projects\/edit-update(?:\/|$)/, "Edit update"],
+  [/\/workspace\/groups\/new(?:\/|$)/, "New organization"],
+  [/\/workspace\/badges\/new(?:\/|$)/, "Create badge"],
+  [/\/workspace\/members\/activity(?:\/|$)/, "Activity log"],
+  [/\/workspace\/lists\/[^/]+(?:\/|$)/, "List"],
+];
+
+/**
+ * The page title shown in the phone top bar across every route in `(site)` so
+ * mobile pages share one consistent header pattern. Returns null only on `/`
+ * (which redirects) or unrecognized paths.
+ */
+export function phoneHeaderTitle(pathname: string): string | null {
+  for (const [base, title] of STATIC_PHONE_TITLES) {
+    if (under(base)(pathname)) return title;
+  }
+  if (SETTINGS_PATH.test(pathname)) {
+    return pathname === "/settings" || pathname.startsWith("/settings/")
+      ? "Settings"
+      : "Organization settings";
+  }
+  if (WORKSPACE_PATH.test(pathname)) {
+    if (/\/edit(?:\/|$)/.test(pathname)) return "Profile";
+    for (const [pattern, title] of WORKSPACE_SUBPAGE_TITLES) {
+      if (pattern.test(pathname)) return title;
+    }
+    const section = workspaceSection(pathname);
+    return WORKSPACE_SECTION_TITLES[section] ?? "Workspace";
+  }
+
+  const segments = pathname.split("/").filter(Boolean);
+  if (segments.length === 0) return null;
+  const [actor, second, third] = segments;
+  // Detail & profile routes live under an actor DID or handle (contains `.`).
+  if (!actor.startsWith("did:") && !actor.includes(".")) return null;
+  if (second === "project" && third) return "Project";
+  if (second === "activity" && third) return "Activity";
+  if (second === "badge" && third) return "Badge";
+  if (second === "lists" && third) return "List";
+  return "Public Profile";
+}

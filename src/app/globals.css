@@ -109,6 +109,14 @@
   --tracking-tight: -0.02em;
   --shadow-float: 0 2px 6px rgb(18 18 17 / 0.18);
   --shadow-text-media: 0 1px 2px rgb(0 0 0 / 0.35);
+  --surface-header-frosted: color-mix(in srgb, var(--hc-surface-panel) 90%, transparent);
+  --surface-dock: color-mix(in srgb, var(--hc-surface-panel) 84%, transparent);
+  --surface-dock-menu: color-mix(in srgb, var(--hc-surface-panel) 92%, transparent);
+  --shadow-dock:
+    0 10px 30px -8px rgb(18 18 17 / 0.18), 0 2px 6px rgb(18 18 17 / 0.06),
+    inset 0 0 0 1px rgb(18 18 17 / 0.08);
+  --dock-active-bg: var(--hc-fill-solid);
+  --dock-active-fg: var(--hc-surface-page);
   --scrim: rgb(18 18 17 / 0.5);
   --scrim-soft: rgb(18 18 17 / 0.22);
   --text-on-media-soft: color-mix(in srgb, var(--hc-text-on-media) 84%, transparent);
@@ -167,6 +175,9 @@
   --hc-shadow-card: none;
   --hc-shadow-card-hover: none;
   --hc-shadow-sm: none;
+  --surface-dock: color-mix(in srgb, var(--hc-surface-panel) 88%, transparent);
+  --surface-dock-menu: color-mix(in srgb, var(--hc-surface-panel) 94%, transparent);
+  --shadow-dock: 0 12px 32px -6px rgb(0 0 0 / 0.55), inset 0 0 0 1px rgb(255 255 255 / 0.12);
   --accent-pine: #5eead4;
   --accent-pine-solid: #0f7a5c;
   --accent-pine-bg: rgb(94 234 212 / 0.14);
@@ -225,9 +236,22 @@ p + p {
   text-wrap: balance;
 }
 
+/* Phone (< 48rem) and tablet (48rem–63.99rem): sticky frosted top bar while
+   scrolling; hidden on desktop (>= 64rem) where AppSidebar takes over. */
 .site-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 20;
   border-block-end: var(--divider);
-  background: var(--hc-surface-panel);
+  background: var(--surface-header-frosted);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+@media (width < 64rem) {
+  html {
+    scroll-padding-top: 4.5rem;
+  }
 }
 
 /* Full width, like the footer of the staging redesign: the bar's hairline runs
@@ -235,23 +259,89 @@ p + p {
 .site-header-row {
   display: flex;
   align-items: center;
-  gap: var(--space-6);
-  min-block-size: 3.5rem;
+  gap: var(--space-3);
+  min-block-size: 3.25rem;
   padding-inline: var(--space-4);
 }
 
-.site-header .brand {
+@media (min-width: 48rem) {
+  .site-header-row {
+    gap: var(--space-6);
+    min-block-size: 3.5rem;
+    padding-inline: var(--space-6);
+  }
+}
+
+.brand {
   display: flex;
   align-items: center;
   color: var(--hc-text-ink);
   text-decoration: none;
 }
 
+.phone-brand-title {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  color: var(--hc-text-ink);
+  font-size: var(--hc-type-display-3);
+  font-weight: var(--hc-weight-medium);
+  letter-spacing: var(--hc-type-display-2-ls);
+  line-height: var(--hc-type-display-3-lh);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .site-header-actions {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-3);
   margin-inline-start: auto;
+}
+
+.site-header-tablet-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.phone-header-action {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.phone-header-action:empty {
+  display: none;
+}
+
+/* Sleek 32px pill buttons aligned flush with the content column's right edge
+   in the phone top bar (matching the floating dock's capsule geometry). */
+@media not all and (min-width: 48rem) {
+  .site-header-actions {
+    gap: var(--space-2);
+  }
+
+  .phone-header-action :is(a, button):not([role="menuitem"]),
+  .site-header-actions > form button {
+    position: relative;
+    block-size: 2rem;
+    min-block-size: 2rem;
+    padding-block: 0;
+    padding-inline: var(--space-3);
+    border-radius: var(--hc-radius-chip);
+    font-size: var(--hc-type-body-sm);
+    font-weight: var(--hc-weight-medium);
+    white-space: nowrap;
+  }
+
+  .phone-header-action button.header-icon-action {
+    inline-size: 2rem;
+    min-inline-size: 2rem;
+    padding-inline: 0;
+    justify-content: center;
+  }
 }
 
 .site-nav {
@@ -277,11 +367,13 @@ p + p {
 }
 
 .nav-link:hover,
-.nav-link[aria-current="page"] {
+.nav-link[aria-current="page"],
+.nav-link:has(> .link-pending[data-pending]) {
   color: var(--hc-text-ink);
 }
 
-.nav-link[aria-current="page"] {
+.nav-link[aria-current="page"],
+.nav-link:has(> .link-pending[data-pending]) {
   background: var(--hc-fill-subtle);
 }
 
@@ -313,12 +405,35 @@ p + p {
   outline-offset: 2px;
 }
 
-/* Touch screens: the header's controls are at least 44px (WCAG 2.5.5);
-   a mouse keeps the compact sizes. */
-@media (pointer: coarse) {
+/* Touch screens: on tablets (>= 48rem), top-bar controls step up to 44px; on
+   phones (< 48rem), compact 32px header pills and footer links extend their
+   hit area invisibly via ::after (WCAG 2.5.5) without bloating visual rhythm. */
+@media (pointer: coarse) and (min-width: 48rem) {
   .site-header-actions :is(a, button) {
     min-block-size: 2.75rem;
     min-inline-size: 2.75rem;
+  }
+}
+
+@media (pointer: coarse) and (width < 48rem) {
+  .phone-header-action :is(a, button):not([role="menuitem"])::after,
+  .site-header-actions > form button::after,
+  .work-filter-menu-trigger::after {
+    content: "";
+    position: absolute;
+    inset-block: calc(var(--space-2) * -1);
+    inset-inline: calc(var(--space-1) * -1);
+  }
+
+  .phone-header-action button.header-icon-action::after {
+    inset-inline: calc(var(--space-2) * -1);
+  }
+
+  .site-footer-link::after {
+    content: "";
+    position: absolute;
+    inset-block: calc(var(--space-1) * -1);
+    inset-inline: calc(var(--space-1) * -1);
   }
 }
 
@@ -403,10 +518,15 @@ button.menu-row {
   cursor: pointer;
 }
 
-/* Hover as in every menu; the current account is marked by its check alone. */
+/* Hover as in every menu; active page rows carry a subtle fill and check. */
 a.menu-row:hover,
 button.menu-row:hover:not(:disabled) {
   background: var(--fill-hover);
+}
+
+a.menu-row[aria-current="page"] {
+  background: var(--hc-fill-subtle);
+  font-weight: var(--hc-weight-strong);
 }
 
 .menu-label {
@@ -471,38 +591,123 @@ button.menu-row:disabled:not([aria-current]) {
   padding-block: var(--space-8) var(--space-16);
 }
 
-/* Phones: the destinations move to a tab bar at the bottom of the screen. */
-.bottom-nav {
+/* Phones (< 48rem): icon-only floating frosted pill dock at the bottom,
+   holding Workspace, Network, Apps, Search, and Account (or Explore, Graph,
+   Apps, Search, Help when signed out). Menus float directly above it. */
+.bottom-nav-wrap {
   position: fixed;
   inset-block: auto 0;
   inset-inline: 0;
-  z-index: 10;
+  z-index: 30;
   display: flex;
-  border-block-start: var(--divider);
-  background: var(--hc-surface-panel);
-  padding-block-end: env(safe-area-inset-bottom);
+  justify-content: center;
+  padding: 0 var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+}
+
+.bottom-nav {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  inline-size: min(100%, 19.5rem);
+  padding: var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--hc-radius-chip);
+  background: var(--surface-dock);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow: var(--shadow-dock);
 }
 
 .bottom-nav-item {
   display: flex;
-  flex: 1;
-  flex-direction: column;
+  flex: 1 1 0;
   align-items: center;
   justify-content: center;
-  gap: var(--space-0-5);
-  min-block-size: 3.5rem;
+  min-inline-size: 0;
+  min-block-size: 2.75rem;
+  padding: 0;
   border: 0;
+  border-radius: var(--hc-radius-chip);
   background: none;
   color: var(--hc-text-muted);
-  font: inherit;
-  font-size: var(--hc-type-label);
-  text-decoration: none;
   cursor: pointer;
+  transition: color var(--motion-fast) var(--hc-motion-ease);
 }
 
-.bottom-nav-item[aria-current="page"] {
+.bottom-nav-item:hover {
   color: var(--hc-text-ink);
-  font-weight: var(--hc-weight-strong);
+  background: var(--fill-hover);
+}
+
+.bottom-nav-item[aria-expanded="true"]:not([aria-current="page"]) {
+  background: var(--hc-fill-subtle);
+  color: var(--hc-text-ink);
+}
+
+.bottom-nav-item[aria-current="page"],
+.bottom-nav-item:has(> .link-pending[data-pending]) {
+  background: var(--dock-active-bg);
+  color: var(--dock-active-fg);
+}
+
+.bottom-nav-avatar {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  flex: none;
+}
+
+/* Linear-style floating frosted Dialog anchored directly above the phone dock
+   (replaces full-width bottom drawers for dock actions). */
+.dock-popover {
+  align-self: flex-end;
+  margin-block-end: calc(var(--space-16) + env(safe-area-inset-bottom, 0px));
+  max-block-size: calc(100dvh - var(--space-16) - var(--space-12));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--hc-radius-shell);
+  background: var(--surface-dock-menu);
+  -webkit-backdrop-filter: blur(22px) saturate(1.4);
+  backdrop-filter: blur(22px) saturate(1.4);
+  box-shadow: var(--shadow-dock);
+  animation: dock-popover-in var(--motion-base) var(--hc-motion-ease);
+}
+
+@keyframes dock-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-2));
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-popover {
+    animation: none;
+  }
+}
+
+/* Search dialog keeps results scrollable within the visible viewport (dvh). */
+.search-dialog {
+  max-block-size: calc(100dvh - var(--space-8));
+  overflow-y: auto;
+}
+
+@media (forced-colors: active) {
+  .bottom-nav,
+  .dock-popover {
+    border-color: CanvasText;
+  }
+
+  .bottom-nav-item[aria-current="page"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 @media (min-width: 48rem) {
@@ -517,7 +722,39 @@ button.menu-row:disabled:not([aria-current]) {
   }
 
   .site-main {
-    padding-block-end: calc(6rem + env(safe-area-inset-bottom));
+    padding-block: var(--space-4) var(--space-8);
+  }
+
+  /* Keep the frosted search dialog top-anchored on phones so the auto-focused
+     input stays above the iOS Safari virtual keyboard instead of behind it. */
+  .dock-popover.search-dialog {
+    align-self: flex-start;
+    margin-block: var(--space-3) 0;
+    max-block-size: calc(100dvh - var(--space-8));
+  }
+
+  /* Pages show their title in the phone top bar; keep the semantic h1 in the
+     accessibility tree without duplicating it and prevent any hidden
+     workspace-switch button from taking focus. */
+  .workspace-title--section .workspace-switch {
+    display: none;
+  }
+
+  .workspace-title--section .workspace-title-text {
+    display: inline;
+  }
+
+  .page-header--phone-title-only,
+  .page-header--phone-compact .page-header-text > h1,
+  .workspace-title--section,
+  .work-page-head:has(> .workspace-title--section),
+  .phone-compact-title {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
@@ -1333,6 +1570,12 @@ button.menu-row:disabled:not([aria-current]) {
   gap: var(--rhythm-section);
 }
 
+@media not all and (min-width: 48rem) {
+  .page {
+    gap: var(--space-5);
+  }
+}
+
 .tile {
   display: flex;
   flex-direction: column;
@@ -1902,6 +2145,23 @@ button.menu-row:disabled:not([aria-current]) {
   color: var(--hc-text-muted);
 }
 
+@media not all and (min-width: 48rem) {
+  .profile-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--space-1);
+  }
+
+  .profile-handle-item {
+    flex-basis: 100%;
+  }
+
+  .profile-meta-handle-sep {
+    display: none;
+  }
+}
+
 /* Each fact stays whole ("Founded Feb 2023"); the line wraps between them. */
 .profile-meta-item {
   white-space: nowrap;
@@ -2009,6 +2269,14 @@ button.menu-row:disabled:not([aria-current]) {
   }
 }
 
+/* Own profile moves Edit + Share into the phone top bar; collapse the row
+   when every child inside is desktop-only so no empty gap remains. */
+@media not all and (min-width: 48rem) {
+  .profile-actions:not(:has(> :not(.desktop-only))) {
+    display: none;
+  }
+}
+
 /* The profile's pages: links styled as tabs, scrolling sideways if they
    don't fit. */
 /* One row that scrolls sideways on narrow screens. The hairline is an inset
@@ -2022,6 +2290,24 @@ button.menu-row:disabled:not([aria-current]) {
   overscroll-behavior-x: contain;
   scrollbar-width: none;
   box-shadow: inset 0 -1px var(--hc-line-hairline);
+}
+
+.profile-tabs[data-overflow-end] {
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--space-8)), transparent);
+}
+
+.profile-tabs[data-overflow-start] {
+  mask-image: linear-gradient(to right, transparent, #000 var(--space-8));
+}
+
+.profile-tabs[data-overflow-start][data-overflow-end] {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--space-8),
+    #000 calc(100% - var(--space-8)),
+    transparent
+  );
 }
 
 .profile-tab {
@@ -3468,25 +3754,6 @@ button.sidebar-item:hover {
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--space-2);
-}
-
-/* Profile: the owner's bar above the header with Back link and public-view note. */
-.profile-owner-note {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin: 0;
-}
-
-.profile-owner-note-text {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  color: var(--hc-text-muted);
-  font-size: var(--hc-type-body-sm);
 }
 
 /* A link shown as its service's mark (Bluesky, X, Instagram, LinkedIn, GitHub, etc.). */
@@ -5047,11 +5314,71 @@ a.badge-title:hover {
   border-block-end: var(--divider);
 }
 
-.work-lanes-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
+@media (min-width: 48rem) {
+  .work-lanes-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+}
+
+@media not all and (min-width: 48rem) {
+  .work-lanes-mobile {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
+}
+
+.work-filter-menu {
+  flex: none;
+  min-inline-size: 0;
+}
+
+.work-filter-menu--scope {
+  flex: 0 1 auto;
+}
+
+.work-filter-menu--end {
+  margin-inline-start: auto;
+}
+
+.work-filter-menu-trigger {
+  position: relative;
+  gap: var(--space-1);
+  max-inline-size: 100%;
+  block-size: 2rem;
+  padding-block: 0;
+  padding-inline: var(--space-2);
+  font-size: var(--hc-type-body-sm);
+  white-space: nowrap;
+}
+
+.work-filter-menu-trigger[aria-expanded="true"] {
+  background: var(--hc-fill-subtle);
+  border-color: var(--hc-line-strong);
+}
+
+.work-filter-menu-icon,
+.work-filter-menu-chevron {
+  flex: none;
+  color: var(--hc-text-muted);
+}
+
+.work-filter-menu-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.work-filter-menu-chevron {
+  transition: transform var(--motion-fast) var(--hc-motion-ease);
+}
+
+.work-filter-menu-trigger[aria-expanded="true"] .work-filter-menu-chevron {
+  transform: rotate(180deg);
 }
 
 .work-role-chip-count {
@@ -6250,6 +6577,13 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
   box-shadow: none;
 }
 
+.site-nav:has(.link-pending[data-pending]) .nav-link[aria-current="page"],
+.bottom-nav:has(.link-pending[data-pending]) .bottom-nav-item[aria-current="page"] {
+  background: transparent;
+  color: var(--hc-text-muted);
+  font-weight: var(--hc-weight-medium);
+}
+
 /* Workspace overview: section head, consolidated stats panel, personal trail,
    identity box avatar. */
 .overview-section-head {
@@ -6345,12 +6679,19 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
   position: absolute;
   inset-inline-end: 0;
   inset-block-start: 50%;
-  inline-size: 34rem;
-  block-size: 34rem;
+  inline-size: 20rem;
+  block-size: 20rem;
   transform: translate(58%, -50%);
   opacity: 0.34;
   mask-image: linear-gradient(to left, rgb(0 0 0 / 0.85) 30%, transparent 92%);
   pointer-events: none;
+}
+
+@container workspace (inline-size >= 38rem) {
+  .overview-dossier-art {
+    inline-size: 34rem;
+    block-size: 34rem;
+  }
 }
 
 [data-hc-mode="dark"] .overview-dossier-art {
@@ -6364,9 +6705,15 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
   align-items: center;
   gap: var(--space-2);
   margin: 0;
-  padding: var(--space-3) var(--space-5);
+  padding: var(--space-2) var(--space-3);
   border-block-end: var(--divider);
   color: var(--hc-text-muted);
+}
+
+@container workspace (inline-size >= 38rem) {
+  .overview-dossier-stamp {
+    padding: var(--space-3) var(--space-5);
+  }
 }
 
 .overview-dossier-stamp::before {
@@ -6377,11 +6724,14 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
   background: var(--accent-pine-solid);
 }
 
+/* Compact 3 + 2 balanced band on phones (Projects · Endorsements · Badges over
+   Followers · Following) so all 5 metrics fit in 2 tight rows without an
+   orphan cell; steps up to the single 5-column band at >= 38rem. */
 .overview-dossier-figures {
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 0;
   margin: 0;
   padding: 0;
@@ -6395,14 +6745,35 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
 }
 
 .overview-dossier-item {
+  grid-column: span 2;
   min-inline-size: 0;
   border-block-end: var(--divider);
   border-inline-end: var(--divider);
 }
 
+.overview-dossier-item:nth-child(n + 4) {
+  grid-column: span 3;
+  border-block-end: 0;
+}
+
+.overview-dossier-item:nth-child(3),
+.overview-dossier-item:last-child {
+  border-inline-end: 0;
+}
+
 @container workspace (inline-size >= 38rem) {
   .overview-dossier-item {
+    grid-column: auto;
     border-block-end: 0;
+    border-inline-end: var(--divider);
+  }
+
+  .overview-dossier-item:nth-child(n + 4) {
+    grid-column: auto;
+  }
+
+  .overview-dossier-item:nth-child(3) {
+    border-inline-end: var(--divider);
   }
 
   .overview-dossier-item:last-child {
@@ -6414,9 +6785,9 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-0-5);
   block-size: 100%;
-  padding: var(--space-4) var(--space-5) var(--space-5);
+  padding: var(--space-2) var(--space-3);
   color: inherit;
   text-decoration: none;
   transition: background-color var(--motion-fast) var(--hc-motion-ease);
@@ -6425,14 +6796,26 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
 .overview-dossier-link::after {
   content: "↗";
   position: absolute;
-  inset-block-start: var(--space-3);
-  inset-inline-end: var(--space-3);
+  inset-block-start: var(--space-2);
+  inset-inline-end: var(--space-2);
   color: var(--hc-text-muted);
   font-size: var(--hc-type-micro);
   opacity: 0.4;
   transition:
     opacity var(--motion-fast) var(--hc-motion-ease),
     transform var(--motion-fast) var(--hc-motion-ease);
+}
+
+@container workspace (inline-size >= 38rem) {
+  .overview-dossier-link {
+    gap: var(--space-1);
+    padding: var(--space-4) var(--space-5) var(--space-5);
+  }
+
+  .overview-dossier-link::after {
+    inset-block-start: var(--space-3);
+    inset-inline-end: var(--space-3);
+  }
 }
 
 a.overview-dossier-link:hover,
@@ -6449,8 +6832,8 @@ a.overview-dossier-link:hover::after,
 .overview-dossier-value {
   color: var(--hc-text-ink);
   font-family: var(--hc-font-display);
-  font-size: var(--hc-type-display-2);
-  line-height: var(--hc-type-display-2-lh);
+  font-size: var(--hc-type-display-3);
+  line-height: var(--hc-type-display-3-lh);
   letter-spacing: var(--hc-type-display-2-ls);
   font-weight: var(--hc-weight-display);
   font-variant-numeric: tabular-nums;
@@ -6459,8 +6842,8 @@ a.overview-dossier-link:hover::after,
 /* Where a number will be: its line's height, about two digits wide. */
 .overview-dossier-value-skeleton {
   inline-size: 2.5em;
-  block-size: calc(var(--hc-type-display-2) * var(--hc-type-display-2-lh));
-  font-size: var(--hc-type-display-2);
+  block-size: calc(var(--hc-type-display-3) * var(--hc-type-display-3-lh));
+  font-size: var(--hc-type-display-3);
   border-radius: var(--hc-radius-tag);
 }
 
@@ -6470,10 +6853,30 @@ a.overview-dossier-link:hover::after,
 }
 
 .overview-dossier-label {
+  overflow: hidden;
   color: var(--hc-text-muted);
-  font-size: var(--hc-type-body-sm);
-  line-height: var(--hc-type-body-sm-lh);
+  font-size: var(--hc-type-micro);
+  line-height: var(--hc-type-micro-lh);
+  text-overflow: ellipsis;
+  white-space: nowrap;
   transition: color var(--motion-fast) var(--hc-motion-ease);
+}
+
+@container workspace (inline-size >= 38rem) {
+  .overview-dossier-value {
+    font-size: var(--hc-type-display-2);
+    line-height: var(--hc-type-display-2-lh);
+  }
+
+  .overview-dossier-value-skeleton {
+    block-size: calc(var(--hc-type-display-2) * var(--hc-type-display-2-lh));
+    font-size: var(--hc-type-display-2);
+  }
+
+  .overview-dossier-label {
+    font-size: var(--hc-type-body-sm);
+    line-height: var(--hc-type-body-sm-lh);
+  }
 }
 
 .overview-dossier-item[data-zero="true"] .overview-dossier-value {
@@ -6874,6 +7277,8 @@ a.overview-dossier-link:hover .overview-dossier-label {
 
 .explore-featured-card {
   position: relative;
+  inline-size: 100%;
+  min-inline-size: 0;
   min-block-size: 13.25rem;
   aspect-ratio: 16 / 10;
   overflow: hidden;
@@ -7768,10 +8173,10 @@ a.overview-dossier-link:hover .overview-dossier-label {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3) var(--space-6);
+  gap: var(--space-2) var(--space-4);
   max-inline-size: var(--hc-container-max);
   margin-inline: auto;
-  padding-inline: var(--space-8);
+  padding-inline: var(--space-6);
 }
 
 /* On desktop, the app and landing sheets sit inside an outer grey tray:
@@ -7792,36 +8197,22 @@ a.overview-dossier-link:hover .overview-dossier-label {
   }
 }
 
-@media (width < 40rem) {
-  .site-footer:not(.site-footer--landing) {
-    padding: var(--space-6) 0 calc(5.5rem + env(safe-area-inset-bottom, 0px));
-  }
-
-  .site-footer--landing {
-    padding: var(--space-6) 0;
-  }
-
-  .site-footer-row {
-    padding-inline: var(--space-4);
-  }
-}
-
 .site-footer-left {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-3);
+  gap: var(--space-1) var(--space-2);
 }
 
 /* Wordmark's negative bottom margin puts its baseline at the bottom of its
-   layout box, whereas Inter's line-box reserves ~2px below the baseline for
+   layout box, whereas Instrument Sans reserves ~2px below the baseline for
    descenders; lifting the SVG by 2px locks both baselines while keeping the
    row vertically centred in the footer. */
 .site-footer-wordmark {
   display: block;
   flex-shrink: 0;
   color: var(--hc-text-ink);
-  opacity: 0.72;
+  opacity: 0.78;
   transform: translateY(-0.125rem);
 }
 
@@ -7843,7 +8234,13 @@ a.overview-dossier-link:hover .overview-dossier-label {
   text-decoration-color: currentColor;
 }
 
-.site-footer-nav,
+.site-footer-nav {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+}
+
 .site-footer-group {
   display: inline-flex;
   flex-wrap: wrap;
@@ -7851,7 +8248,16 @@ a.overview-dossier-link:hover .overview-dossier-label {
   gap: var(--space-1) var(--space-4);
 }
 
+/* Subtle hairline separating product links from legal links on single-row viewports. */
+@media (min-width: 48rem) {
+  .site-footer-group + .site-footer-group {
+    padding-inline-start: var(--space-4);
+    border-inline-start: var(--divider);
+  }
+}
+
 .site-footer-link {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: var(--space-0-5);
@@ -7870,24 +8276,55 @@ a.overview-dossier-link:hover .overview-dossier-label {
   outline-offset: 2px;
 }
 
-@media (width < 40rem) {
-  .site-footer-nav {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    align-items: start;
-    gap: var(--space-4);
-    inline-size: 100%;
+/* Phones & landscape (< 48rem): ground the end of the page on a quiet stone
+   tint with a compact colophon + two tight horizontal link rows, clearing
+   the floating bottom dock cleanly without bloating link heights. */
+@media (width < 48rem) {
+  .site-footer:not(.site-footer--landing) {
+    background: var(--hc-surface-tint);
+    padding: var(--space-5) 0 calc(5.5rem + env(safe-area-inset-bottom, 0px));
   }
 
-  .site-footer-group {
+  .site-footer--landing {
+    padding: var(--space-5) 0;
+  }
+
+  .site-footer-row {
     flex-direction: column;
-    align-items: flex-start;
+    align-items: center;
+    gap: var(--space-3);
+    text-align: center;
+  }
+
+  .site-footer-left {
+    flex-direction: column;
+    align-items: center;
     gap: var(--space-1);
   }
 
+  .site-footer-wordmark {
+    transform: none;
+  }
+
+  .site-footer-nav {
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .site-footer-group {
+    justify-content: center;
+  }
+
   .site-footer-link {
-    min-block-size: 2rem;
-    font-size: var(--hc-type-body);
+    min-block-size: 1.75rem;
+    font-size: var(--hc-type-body-sm);
+  }
+}
+
+@media (width < 40rem) {
+  .site-footer-row {
+    padding-inline: var(--space-4);
   }
 }
 
@@ -9056,7 +9493,6 @@ a.overview-dossier-link:hover .overview-dossier-label {
   .settings-action,
   .feed-filter-link,
   .feed-kind-chip,
-  .site-footer-link,
   .badge-reaction-trigger,
   .workspace-group-card-toggle,
   .back-link,

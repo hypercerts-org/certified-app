@@ -34,7 +34,7 @@ export function WorkspaceNavProvider({ children }: { children: ReactNode }) {
 export function WorkspaceTitle({ children }: { children: ReactNode }) {
   const switcher = use(SwitcherContext);
   return (
-    <PageTitle className="workspace-title">
+    <PageTitle className="workspace-title workspace-title--section">
       {switcher ? (
         <>
           <span className="workspace-title-text">{children}</span>

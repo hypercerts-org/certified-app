@@ -24,10 +24,7 @@ async function GraphContent() {
 export default function GraphPage() {
   return (
     <div className="page">
-      <PageHeader
-        title="Graph"
-        description="Who vouches for whom across the network through endorsements and badges."
-      />
+      <PageHeader title="Graph" compactOnPhone />
       <Suspense fallback={<GraphExplorerSkeleton />}>
         <GraphContent />
       </Suspense>

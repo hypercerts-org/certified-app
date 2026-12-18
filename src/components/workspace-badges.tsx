@@ -175,12 +175,12 @@ export function AwardedBadges({
   );
 }
 
-/** "Create badge": links to the dedicated badge-creation page for `repo`. */
-export function NewBadge({ repo }: { repo: string }) {
+/** "Create badge" (or compact "+ New" in phone top bar): links to badge creation for `repo`. */
+export function NewBadge({ repo, compact = false }: { repo: string; compact?: boolean }) {
   return (
     <Button {...SECTION_ACTION} href={`${workspaceHref(repo)}/badges/new`}>
       <Plus size={16} aria-hidden />
-      Create badge
+      {compact ? "New" : "Create badge"}
     </Button>
   );
 }

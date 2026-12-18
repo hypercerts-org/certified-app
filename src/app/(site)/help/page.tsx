@@ -159,10 +159,7 @@ const FAQ_SECTIONS: readonly FaqSection[] = [
 export default function HelpPage() {
   return (
     <div className="page faq-page">
-      <PageHeader
-        title="Help & FAQ"
-        description="Answers to common questions about Certified accounts, organizations, projects, and connected apps."
-      />
+      <PageHeader title="Help & FAQ" compactOnPhone />
 
       <div className="faq-layout">
         <div className="faq-sections">
