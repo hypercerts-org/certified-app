@@ -5,16 +5,17 @@
 // payment details, and permanent record identifiers (ReceiptRail).
 
 import {
+  Avatar,
   Card,
   CopyableId,
   Heading,
   IdentityLink,
-  IdentityRow,
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
 import { notFound } from "next/navigation";
-import { identityOf } from "@/components/actor";
+import { cache } from "react";
+import { avatarOf, identityOf } from "@/components/actor";
 import { BackLink } from "@/components/back-link";
 import {
   Activity,
@@ -39,9 +40,9 @@ import { trimMetaDescription } from "@/lib/seo";
 export type ReceiptParams = Promise<{ actor: string; rkey: string }>;
 
 /** The receipt at these params, or a 404. Shared by metadata and the page. */
-export async function receiptFrom(params: ReceiptParams) {
-  return (await findReceipt(await params)) ?? notFound();
-}
+export const receiptFrom = cache(
+  async (params: ReceiptParams) => (await findReceipt(await params)) ?? notFound(),
+);
 
 /** Canonical path for a receipt, using the recorder's handle when known. */
 export function receiptCanonicalPath(receipt: ReceiptDetail): string {
@@ -94,7 +95,14 @@ function ReceiptPartyCell({
   label: string;
 }) {
   if (actor) {
-    return <IdentityRow {...identityOf(actor)} href={actorHref(actor)} />;
+    return (
+      <IntentLink href={actorHref(actor)} className="receipt-party-link">
+        <Avatar {...avatarOf(actor)} size="md" />
+        <span className="receipt-party-name" dir="auto">
+          {nameOf(actor)}
+        </span>
+      </IntentLink>
+    );
   }
   if (party.kind === "anonymous") {
     return (

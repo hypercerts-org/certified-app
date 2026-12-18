@@ -17,6 +17,7 @@ vi.mock("./work", () => ({ resolveRecordTitles: mocks.resolveRecordTitles }));
 vi.mock("./client", () => ({
   api: { call: mocks.apiCall },
   missingData: mocks.missingData,
+  publicData: vi.fn(),
   read: () => ({}),
   readOrNull: mocks.readOrNull,
   withHandles: mocks.withHandles,
@@ -181,7 +182,7 @@ describe("getReceipt", () => {
         },
       },
     });
-    mocks.apiCall.mockResolvedValueOnce({
+    mocks.apiCall.mockResolvedValueOnce({ receipts: [], cursor: "page-2" }).mockResolvedValueOnce({
       receipts: [
         {
           uri: recipientUri,
@@ -196,10 +197,18 @@ describe("getReceipt", () => {
           },
         },
       ],
+      cursor: undefined,
     });
     const senderDetail = await getReceipt(senderUri);
     expect(senderDetail?.provenance).toBe("both");
     expect(senderDetail?.counterpartyUri).toBe(recipientUri);
+    expect(mocks.apiCall).toHaveBeenCalledTimes(2);
+    expect(mocks.apiCall.mock.calls[0]?.[1]).toMatchObject({
+      to: [RECIPIENT],
+      from: [DONOR],
+      authors: [RECIPIENT],
+    });
+    expect(mocks.apiCall.mock.calls[1]?.[1]).toMatchObject({ cursor: "page-2" });
   });
 
   it("classifies third-party receipts as other and falls back gracefully if counterparty lookup fails", async () => {

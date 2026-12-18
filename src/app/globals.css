@@ -3918,9 +3918,25 @@ a.explore-account-link:hover .list-item-title {
 }
 
 .ledger-receipt-link {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
   border-radius: var(--hc-radius-tag);
   text-decoration: none;
+}
+
+.ledger-receipt-chevron {
+  flex: none;
+  color: var(--hc-text-muted);
+  transition-property: color, transform;
+  transition-duration: var(--motion-fast);
+  transition-timing-function: var(--hc-motion-ease);
+}
+
+.ledger tbody tr:hover .ledger-receipt-chevron {
+  color: var(--hc-text-ink);
+  transform: translateX(var(--space-0-5));
 }
 
 /* Under the amount: its kind, the platform that confirmed it, the payment. */
@@ -3961,10 +3977,6 @@ a.explore-account-link:hover .list-item-title {
   color: inherit;
   text-decoration: none;
   transition: color var(--motion-fast) var(--hc-motion-ease);
-}
-
-.ledger-when-link:hover {
-  color: var(--hc-text-ink);
 }
 
 /* A party, and under it what the gift was for. */
@@ -4048,14 +4060,19 @@ a.explore-account-link:hover .list-item-title {
 .receipt-transfer {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
+  gap: var(--space-3);
   align-items: start;
 }
 
 @container page (inline-size >= 34rem) {
   .receipt-transfer {
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    align-items: center;
+    gap: var(--space-4);
+    align-items: start;
+  }
+
+  .receipt-transfer-arrow {
+    margin-block-start: var(--space-6);
   }
 }
 
@@ -4080,6 +4097,23 @@ a.explore-account-link:hover .list-item-title {
   text-transform: uppercase;
 }
 
+.receipt-party-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  border-radius: var(--hc-radius-control);
+  color: var(--hc-text-ink);
+  text-decoration: none;
+}
+
+.receipt-party-name {
+  font-weight: var(--hc-weight-medium);
+  line-height: var(--hc-type-body-lh);
+  overflow-wrap: anywhere;
+}
+
 .receipt-transfer-arrow,
 .receipt-for-icon {
   display: inline-flex;
@@ -4098,13 +4132,14 @@ a.explore-account-link:hover .list-item-title {
 }
 
 .receipt-for-icon {
-  border-radius: var(--radius-nested);
+  border-radius: var(--hc-radius-tag);
   background: var(--hc-surface-panel);
   color: var(--accent-pine);
 }
 
 @container page (max-width: 33.99rem) {
   .receipt-transfer-arrow {
+    margin-inline-start: var(--space-1);
     transform: rotate(90deg);
   }
 }
@@ -4133,7 +4168,7 @@ a.explore-account-link:hover .list-item-title {
   align-items: center;
   border: var(--divider);
   border-radius: var(--hc-radius-control);
-  background: var(--hc-surface-tray);
+  background: var(--hc-surface-tint);
   color: var(--hc-text-ink);
 }
 
@@ -4170,12 +4205,6 @@ a.explore-account-link:hover .list-item-title {
   font-weight: var(--hc-weight-medium);
 }
 
-.receipt-provenance[data-verified] {
-  border-color: var(--accent-terracotta-border);
-  background: var(--accent-terracotta-bg);
-  color: var(--accent-terracotta);
-}
-
 .receipt-provenance-icon {
   display: inline-flex;
   flex: none;
@@ -4183,6 +4212,16 @@ a.explore-account-link:hover .list-item-title {
 
 .receipt-provenance-label {
   min-inline-size: 0;
+}
+
+.receipt-provenance[data-verified] {
+  border-color: var(--accent-terracotta-border);
+  background: var(--accent-terracotta-bg);
+  color: var(--hc-text-ink);
+}
+
+.receipt-provenance[data-verified] .receipt-provenance-icon {
+  color: var(--accent-terracotta);
 }
 
 .receipt-counterparty-link,
@@ -4205,23 +4244,27 @@ a.explore-account-link:hover .list-item-title {
   color: var(--hc-text-muted);
 }
 
+.ledger-when-link:hover,
 .receipt-external-link:hover {
   color: var(--hc-text-ink);
+}
+
+.ledger-receipt-link:focus-visible,
+.ledger-when-link:focus-visible,
+.receipt-party-link:focus-visible,
+.receipt-for-link:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
 }
 
 .ledger-receipt-link:hover,
 .ledger-when-link:hover,
 .receipt-counterparty-link:hover,
-.receipt-external-link:hover {
+.receipt-external-link:hover,
+.receipt-party-link:hover .receipt-party-name,
+.ledger tbody tr:hover .ledger-receipt-link {
   text-decoration: underline;
   text-underline-offset: var(--link-underline-offset);
-}
-
-.ledger-receipt-link:focus-visible,
-.ledger-when-link:focus-visible,
-.receipt-for-link:focus-visible {
-  outline: var(--focus-outline);
-  outline-offset: 2px;
 }
 
 .receipt-tabular {

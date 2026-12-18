@@ -105,7 +105,8 @@ describe("Ledger receipt links", () => {
 
     const expectedReceiptHref = `/${MAEARTH_DID}/receipt/3rec1`;
     expect(html).toContain(`href="${expectedReceiptHref}"`);
-    expect(html).toContain(">$250.00</a>");
+    expect(html).toContain("<span>$250.00</span>");
+    expect(html).toContain('class="ledger-receipt-chevron"');
     expect(html).toContain(">19 Nov</a>");
     // Existing nested/sibling links stay independent and intact.
     expect(html).toContain('href="/donor.example"');
@@ -136,6 +137,6 @@ describe("Ledger receipt links", () => {
     );
 
     expect(html).toContain(`href="/${DONOR}/receipt/3inkind"`);
-    expect(html).toContain(">Receipt</a>");
+    expect(html).toContain("<span>Receipt</span>");
   });
 });

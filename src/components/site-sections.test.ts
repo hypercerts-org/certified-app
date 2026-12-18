@@ -57,6 +57,8 @@ describe("phoneHeaderTitle", () => {
     expect(phoneHeaderTitle("/alice.bsky.social/project/abc")).toBe("Project");
     expect(phoneHeaderTitle("/alice.bsky.social/activity/abc")).toBe("Activity");
     expect(phoneHeaderTitle("/alice.bsky.social/badge/abc")).toBe("Badge");
+    expect(phoneHeaderTitle("/alice.bsky.social/receipt/abc")).toBe("Receipt");
+    expect(phoneHeaderTitle("/did:plc:abc123/receipt/3n4vio4rrks2c")).toBe("Receipt");
     expect(phoneHeaderTitle("/alice.bsky.social/lists/abc")).toBe("List");
     expect(phoneHeaderTitle("/workspace")).toBe("Overview");
     expect(phoneHeaderTitle("/")).toBeNull();

@@ -25,6 +25,6 @@ describe("subjectHref", () => {
     expect(subjectHref(`at://${RECORDER_DID}/org.hypercerts.funding.receipt/3rec`)).toBe(
       `/${RECORDER_DID}/receipt/3rec`,
     );
-    expect(subjectHref(`at://${RECORDER_DID}/org.hypercerts.context.evaluation/3eval`)).toBeNull();
+    expect(subjectHref(`at://${RECORDER_DID}/org.hypercerts.context.measurement/3meas`)).toBeNull();
   });
 });

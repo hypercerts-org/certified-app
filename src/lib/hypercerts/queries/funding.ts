@@ -55,6 +55,32 @@ export type ReceiptRow = Receipt & {
 const MAX_CONFIRMATION_SENDERS = 50;
 const MAX_CONFIRMATION_PAGES = 20;
 
+/** Pages through counterparty confirmation receipts matching `params`. */
+export async function readCounterpartyConfirmations(
+  params: { to?: string[]; forUris?: AtUri[]; from?: string[]; authors: Did[] },
+  filter: (receipt: Receipt) => boolean,
+): Promise<{ receipts: Receipt[]; capped: boolean }> {
+  try {
+    const { items, more } = await readPages(
+      async (cursor) => {
+        const out = await api.call(
+          org.hypercerts.funding.listReceipts,
+          { ...params, limit: 100, cursor },
+          read(),
+        );
+        return { items: out.receipts.map(toReceipt), cursor: out.cursor };
+      },
+      { pages: MAX_CONFIRMATION_PAGES },
+    );
+    return { receipts: items.filter(filter), capped: more };
+  } catch (err) {
+    return softFail(
+      { receipts: [], capped: true },
+      "[funding] sender confirmation lookup failed",
+    )(err);
+  }
+}
+
 async function fetchSenderConfirmations(
   filter: { to: string } | { for: string },
   recipientDid: string,
@@ -80,33 +106,14 @@ async function fetchSenderConfirmations(
   const senderDidSet = new Set<string>(senderDids);
   const target = "to" in filter ? { to: [filter.to] } : { forUris: [filter.for as AtUri] };
 
-  try {
-    const { items, more } = await readPages(
-      async (cursor) => {
-        const out = await api.call(
-          org.hypercerts.funding.listReceipts,
-          { ...target, authors: senderDids, limit: 100, cursor },
-          read(),
-        );
-        return { items: out.receipts.map(toReceipt), cursor: out.cursor };
-      },
-      { pages: MAX_CONFIRMATION_PAGES },
-    );
-    return {
-      receipts: items.filter(
-        (receipt) =>
-          senderDidSet.has(receipt.recorderDid) &&
-          !isTrustedFundingPlatform(receipt.recorderDid) &&
-          receipt.recorderDid !== recipientDid,
-      ),
-      capped: sendersCapped || more,
-    };
-  } catch (err) {
-    return softFail(
-      { receipts: [], capped: true },
-      "[funding] sender confirmation lookup failed",
-    )(err);
-  }
+  const result = await readCounterpartyConfirmations(
+    { ...target, authors: senderDids },
+    (receipt) =>
+      senderDidSet.has(receipt.recorderDid) &&
+      !isTrustedFundingPlatform(receipt.recorderDid) &&
+      receipt.recorderDid !== recipientDid,
+  );
+  return { receipts: result.receipts, capped: sendersCapped || result.capped };
 }
 
 /**

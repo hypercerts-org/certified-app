@@ -165,7 +165,7 @@ describe("GET /api/at-uri", () => {
   });
 
   it("returns 404 with private no-store headers for invalid or unsupported AT-URIs", async () => {
-    const res = await GET(req(`/at://${SAMPLE_DID}/org.hypercerts.context.evaluation/3abc`));
+    const res = await GET(req(`/at://${SAMPLE_DID}/org.hypercerts.context.measurement/3abc`));
     expect(res.status).toBe(404);
     expect(res.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
   });

@@ -132,7 +132,7 @@ describe("parseAtUriPath", () => {
     ).toBeNull();
     expect(parseAtUriPath(`/at://${SAMPLE_DID}/app.certified.actor.profile/..`)).toBeNull();
     expect(
-      parseAtUriPath(`/at://${SAMPLE_DID}/org.hypercerts.context.evaluation/3mm6gvnxpsn2o`),
+      parseAtUriPath(`/at://${SAMPLE_DID}/org.hypercerts.context.measurement/3mm6gvnxpsn2o`),
     ).toBeNull();
     expect(
       parseAtUriPath(`/at://${SAMPLE_DID}/org.hypercerts.claim.activity/3mm6gvnxpsn2o/extra`),

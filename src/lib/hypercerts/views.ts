@@ -897,7 +897,7 @@ function formatStamp(value: string | null, now = Date.now()): string | null {
 }
 
 /** "19 Nov 2026, 08:42 UTC": the stamp in full, for its tooltip. */
-function formatStampFull(value: string | null): string | null {
+export function formatStampFull(value: string | null): string | null {
   if (!value) return null;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : `${stampFull.format(date)} UTC`;

@@ -3,7 +3,6 @@ import "server-only";
 
 import { org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
-import { softFail } from "@/lib/soft-fail";
 import { isDid } from "@/lib/validate";
 import { tags } from "../cache";
 import {
@@ -12,6 +11,7 @@ import {
   didOf,
   type FundingProvenance,
   formatMoney,
+  formatStampFull,
   isTrustedFundingPlatform,
   type Receipt,
   rkeyOf,
@@ -20,7 +20,8 @@ import {
   trustedFundingPlatformName,
 } from "../views";
 import { actorCards } from "./actors";
-import { type AtUri, api, type Did, missingData, read, readOrNull, withHandles } from "./client";
+import { type AtUri, type Did, missingData, readOrNull, withHandles } from "./client";
+import { readCounterpartyConfirmations } from "./funding";
 import { resolveRecordTitles } from "./work";
 
 type ReceiptView = org.hypercerts.funding.getReceipt.ReceiptView;
@@ -65,15 +66,6 @@ const PAYMENT_RAIL_LABELS = new Map<string, string>([
   ["check", "Check"],
 ]);
 
-const utcStampFormatter = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: "UTC",
-});
-
 function formatPaymentRail(value: string | undefined): string | null {
   const clean = typeof value === "string" ? value.trim() : "";
   if (!clean) return null;
@@ -86,12 +78,6 @@ function formatPaymentRail(value: string | undefined): string | null {
 function validIsoDate(value: string | undefined): string | null {
   if (typeof value !== "string" || !value) return null;
   return Number.isNaN(new Date(value).getTime()) ? null : value;
-}
-
-function formatUtcStamp(iso: string | null): string | null {
-  if (!iso) return null;
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? null : `${utcStampFormatter.format(date)} UTC`;
 }
 
 function extractViaText(via: ReceiptView["record"]["via"]): string | null {
@@ -120,7 +106,7 @@ function extractReceiptDetails(view: ReceiptView) {
       typeof record.paymentNetwork === "string" ? record.paymentNetwork.trim() || null : null,
     occurredAtIso,
     createdAtIso,
-    recordedStamp: formatUtcStamp(createdAtIso),
+    recordedStamp: formatStampFull(createdAtIso),
     viaText: extractViaText(record.via),
   };
 }
@@ -166,42 +152,31 @@ async function resolveReceiptProvenance(
     return { provenance: fallback, counterpartyUri: null };
   }
 
-  try {
-    const out = await api.call(
-      org.hypercerts.funding.listReceipts,
-      { ...target, authors: [counterpartyDid as Did], limit: 100 },
-      read(),
-    );
-    const counterpartyReceipts = out.receipts
-      .map(toReceipt)
-      .filter((entry) => entry.recorderDid === counterpartyDid);
-    if (counterpartyReceipts.length === 0) {
-      return { provenance: fallback, counterpartyUri: null };
-    }
-    const classified = classifyFundingReceipts(
-      isRecipientRecorded ? [receipt, ...counterpartyReceipts] : [...counterpartyReceipts, receipt],
-      recipientDid,
-    );
-    if (isRecipientRecorded) {
-      const own = classified.find((entry) => entry.receipt.uri === receipt.uri);
-      if (own?.provenance === "both") {
-        const remainingUris = new Set(classified.map((entry) => entry.receipt.uri));
-        const matched = counterpartyReceipts.find((entry) => !remainingUris.has(entry.uri));
-        return { provenance: "both", counterpartyUri: matched?.uri ?? null };
-      }
-      return { provenance: "recipient", counterpartyUri: null };
-    }
-    const matched = classified.find((entry) => entry.provenance === "both");
-    if (matched) {
-      return { provenance: "both", counterpartyUri: matched.receipt.uri };
-    }
-    return { provenance: "sender", counterpartyUri: null };
-  } catch (err) {
-    return softFail(
-      { provenance: fallback, counterpartyUri: null },
-      "[funding] receipt provenance confirmation failed",
-    )(err);
+  const { receipts: counterpartyReceipts } = await readCounterpartyConfirmations(
+    { ...target, from: [senderDid], authors: [counterpartyDid as Did] },
+    (entry) => entry.recorderDid === counterpartyDid,
+  );
+  if (counterpartyReceipts.length === 0) {
+    return { provenance: fallback, counterpartyUri: null };
   }
+  const classified = classifyFundingReceipts(
+    isRecipientRecorded ? [receipt, ...counterpartyReceipts] : [...counterpartyReceipts, receipt],
+    recipientDid,
+  );
+  if (isRecipientRecorded) {
+    const own = classified.find((entry) => entry.receipt.uri === receipt.uri);
+    if (own?.provenance === "both") {
+      const remainingUris = new Set(classified.map((entry) => entry.receipt.uri));
+      const matched = counterpartyReceipts.find((entry) => !remainingUris.has(entry.uri));
+      return { provenance: "both", counterpartyUri: matched?.uri ?? null };
+    }
+    return { provenance: "recipient", counterpartyUri: null };
+  }
+  const matched = classified.find((entry) => entry.provenance === "both");
+  if (matched) {
+    return { provenance: "both", counterpartyUri: matched.receipt.uri };
+  }
+  return { provenance: "sender", counterpartyUri: null };
 }
 
 /**

@@ -11,7 +11,7 @@ import { IdentityLink } from "@hypercerts-org/ui-react";
 import { useCallback } from "react";
 import { identityOf } from "@/components/actor";
 import { Empty } from "@/components/empty";
-import { ExternalLink, Funding } from "@/components/icons";
+import { ChevronRight, ExternalLink, Funding } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { LoadMoreFooter } from "@/components/load-more-footer";
 import type { ReceiptFilter, ReceiptRow } from "@/lib/hypercerts/queries";
@@ -130,7 +130,8 @@ export function Ledger({
                   )}
                   <td className="ledger-amount">
                     <IntentLink href={href} className="ledger-value ledger-receipt-link">
-                      {row.amount ?? "Receipt"}
+                      <span>{row.amount ?? "Receipt"}</span>
+                      <ChevronRight size={14} className="ledger-receipt-chevron" aria-hidden />
                     </IntentLink>
                     <span className="ledger-detail">
                       {row.type}

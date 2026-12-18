@@ -59,16 +59,12 @@ export function ReceiptRail({ receipt }: { receipt: ReceiptDetail }) {
   const provenance = provenanceSummary(receipt);
   const whenIso = receipt.occurredAtIso ?? receipt.createdAtIso ?? undefined;
   const hasPaymentDetails = Boolean(
-    receipt.date ||
-      receipt.stampFull ||
-      receipt.paymentRail ||
-      receipt.network ||
-      receipt.transaction ||
-      receipt.netAmount,
+    receipt.paymentRail || receipt.network || receipt.transaction || receipt.netAmount,
   );
   const showRecordedSeparately = Boolean(
     receipt.recordedStamp && receipt.recordedStamp !== receipt.stampFull,
   );
+  const displayDate = receipt.stampFull ?? receipt.date;
 
   return (
     <aside className="page-rail" aria-label="About this funding receipt">
@@ -94,18 +90,20 @@ export function ReceiptRail({ receipt }: { receipt: ReceiptDetail }) {
             <ChevronRight size={14} aria-hidden />
           </IntentLink>
         )}
-        <dl className="facts">
-          <div className="fact">
-            <dt>Recorded by</dt>
-            <dd>
-              <IdentityLink
-                {...recorderIdentity}
-                name={recorderName}
-                href={actorHref(receipt.recorder)}
-              />
-            </dd>
-          </div>
-        </dl>
+        {receipt.provenance !== "platform" && (
+          <dl className="facts">
+            <div className="fact">
+              <dt>Recorded by</dt>
+              <dd>
+                <IdentityLink
+                  {...recorderIdentity}
+                  name={recorderName}
+                  href={actorHref(receipt.recorder)}
+                />
+              </dd>
+            </div>
+          </dl>
+        )}
       </Card>
 
       {hasPaymentDetails && (
@@ -120,11 +118,11 @@ export function ReceiptRail({ receipt }: { receipt: ReceiptDetail }) {
                 <dd className="receipt-tabular">{receipt.netAmount}</dd>
               </div>
             )}
-            {(receipt.stampFull ?? receipt.date) && (
+            {displayDate && (
               <div className="fact">
                 <dt>Date</dt>
                 <dd className="receipt-tabular">
-                  <time dateTime={whenIso}>{receipt.stampFull ?? receipt.date}</time>
+                  <time dateTime={whenIso}>{displayDate}</time>
                 </dd>
               </div>
             )}
@@ -169,6 +167,14 @@ export function ReceiptRail({ receipt }: { receipt: ReceiptDetail }) {
           Receipt record
         </Heading>
         <dl className="facts">
+          {!hasPaymentDetails && displayDate && (
+            <div className="fact">
+              <dt>Date</dt>
+              <dd className="receipt-tabular">
+                <time dateTime={whenIso}>{displayDate}</time>
+              </dd>
+            </div>
+          )}
           {showRecordedSeparately && receipt.recordedStamp && (
             <div className="fact">
               <dt>Recorded</dt>
