@@ -234,6 +234,51 @@ describe("getNetworkFeed", () => {
     });
   });
 
+  it("keeps the view's name and avatar for an account the API knows without them", async () => {
+    mocks.actorCards.mockResolvedValueOnce(
+      new Map([
+        [
+          AUTHOR,
+          {
+            did: AUTHOR,
+            handle: null,
+            displayName: AUTHOR,
+            description: null,
+            avatarUrl: null,
+            isOrganization: true,
+          },
+        ],
+      ]),
+    );
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        feed: [
+          {
+            subject: `at://${AUTHOR}/app.certified.badge.award/aw1`,
+            view: {
+              $type: "org.hypercerts.feed.defs#hypercertsFeedView",
+              kind: "endorsement.award",
+              actor: {
+                did: AUTHOR,
+                displayName: "Forest Org",
+                avatar: { $type: "org.hypercerts.defs#uri", uri: "https://cdn.example/forest.jpg" },
+              },
+              content: {
+                subject: { did: SUBJECT, displayName: "River Steward" },
+                createdAt: "2026-07-03T10:00:00.000Z",
+              },
+            },
+          },
+        ],
+      }),
+    );
+
+    const page = await getNetworkFeed({ viewerDid: VIEWER });
+    const actor = page.items[0]?.actor;
+    expect(actor).toMatchObject({ did: AUTHOR, displayName: "Forest Org", isOrganization: true });
+    expect(actor?.avatarUrl).toBe("https://cdn.example/forest.jpg");
+  });
+
   it("throws FeedServiceError with code and status on non-OK upstream response", async () => {
     vi.stubGlobal("fetch", async () =>
       Response.json({ error: "InvalidCursor", message: "Cursor expired" }, { status: 400 }),

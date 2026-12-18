@@ -158,15 +158,20 @@ function toActor(
   const did = asString(raw?.did)?.trim() || null;
   if (!did || !isDid(did)) return null;
   const handle = handles.get(did) ?? null;
+  const viewName = asString(raw?.displayName)?.trim() || null;
+  const viewAvatar = raw?.avatar ? avatarUrl(did, raw.avatar) : null;
   const card = cards.get(did);
-  if (card) return { ...card, handle };
-  const displayName = asString(raw?.displayName)?.trim() || (handle ? `@${handle}` : did);
+  // The API's card names the DID when the account has no name: keep the view's.
+  if (card) {
+    const displayName = card.displayName === did && viewName ? viewName : card.displayName;
+    return { ...card, handle, displayName, avatarUrl: card.avatarUrl ?? viewAvatar };
+  }
   return {
     did,
     handle,
-    displayName,
+    displayName: viewName || (handle ? `@${handle}` : did),
     description: null,
-    avatarUrl: raw?.avatar ? avatarUrl(did, raw.avatar) : null,
+    avatarUrl: viewAvatar,
     // upstream: feed-hydrated-views
     isOrganization: false,
   };
