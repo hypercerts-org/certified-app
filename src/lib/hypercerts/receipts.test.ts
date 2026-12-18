@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  BIOME_TRUST_DID,
   classifyFundingReceipts,
   formatMoney,
   GAINFOREST_DID,
@@ -11,6 +12,7 @@ import {
   toReceipt,
   totalsByCurrency,
   toWalletTarget,
+  trustedFundingPlatformName,
 } from "./views";
 
 const view = (record: Record<string, unknown>) =>
@@ -119,13 +121,15 @@ describe("totalsByCurrency", () => {
     ]);
   });
 
-  it("trusts receipts recorded by the party itself or curated partner platforms (Ma Earth and GainForest), rejecting random third parties (F3, F16)", () => {
+  it("trusts receipts recorded by the party itself or curated partner platforms (Ma Earth, GainForest, and Biome Trust), rejecting random third parties (F3, F16)", () => {
     const recipient = "did:plc:recipient111111111111111";
     const attacker = "did:plc:attacker1111111111111111";
 
     expect(isTrustedFundingReceipt({ recorderDid: recipient }, recipient)).toBe(true);
     expect(isTrustedFundingReceipt({ recorderDid: MAEARTH_DID }, recipient)).toBe(true);
     expect(isTrustedFundingReceipt({ recorderDid: GAINFOREST_DID }, recipient)).toBe(true);
+    expect(isTrustedFundingReceipt({ recorderDid: BIOME_TRUST_DID }, recipient)).toBe(true);
+    expect(trustedFundingPlatformName(BIOME_TRUST_DID)).toBe("Biome Trust");
     expect(isTrustedFundingReceipt({ recorderDid: attacker }, recipient)).toBe(false);
   });
 
