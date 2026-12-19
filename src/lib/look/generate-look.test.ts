@@ -167,6 +167,13 @@ describe("generateLookFromDigest across all 4 providers", () => {
       const [url, init] = fetchMock.mock.calls[0];
       expect(url).toBe(expectedUrl);
       expect(init.headers.authorization).toBe("Bearer sk-test-key");
+      const sentBody = JSON.parse(init.body as string) as Record<string, unknown>;
+      if (provider === "openai") {
+        expect(sentBody.max_completion_tokens).toBe(4096);
+        expect(sentBody.max_tokens).toBeUndefined();
+      } else {
+        expect(sentBody.max_tokens).toBe(4096);
+      }
     }
   });
 

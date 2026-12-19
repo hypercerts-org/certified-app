@@ -41,7 +41,7 @@ describe("extractHtmlMetadata & extractSiteDesignDigest", () => {
     const html = `<!doctype html>
       <html>
         <head>
-          <title>Studio &amp; Co https://evil.test</title>
+          <title>Studio &amp; Co &amp;lt;tag&amp;gt; https://evil.test</title>
           <meta name="theme-color" content="#1e6b5e" />
           <link rel="stylesheet" href="/assets/app.css" />
           <link rel="stylesheet" href="http://insecure.org/bad.css" />
@@ -68,7 +68,7 @@ describe("extractHtmlMetadata & extractSiteDesignDigest", () => {
       </html>`;
 
     const meta = extractHtmlMetadata(html, base);
-    expect(meta.title).toBe("Studio & Co");
+    expect(meta.title).toBe("Studio & Co &lt;tag&gt;");
     expect(meta.themeColor).toBe("#1e6b5e");
     expect(meta.stylesheetUrls.map((u) => u.toString())).toEqual([
       "https://studio.org/assets/app.css",

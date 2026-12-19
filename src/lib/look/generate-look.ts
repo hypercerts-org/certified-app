@@ -127,7 +127,7 @@ function buildProviderRequest(
       },
       body: {
         model,
-        max_tokens: 1024,
+        max_tokens: 4096,
         system: LOOK_SYSTEM_PROMPT,
         tools: [
           {
@@ -181,7 +181,7 @@ function buildProviderRequest(
     },
     body: {
       model,
-      max_tokens: 1024,
+      ...(provider === "openai" ? { max_completion_tokens: 4096 } : { max_tokens: 4096 }),
       tools: [
         {
           type: "function",

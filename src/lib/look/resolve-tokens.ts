@@ -100,7 +100,14 @@ function resolveModeTokens(
       })
     : mixOklch(tray, page, 0.25);
   const fillDisabled = mixOklch(tray, panel, 0.5);
-  const allSurfaces: readonly Rgb[] = [tray, page, panel, fillSubtle];
+  const rawAccent = mustRgb(seed.accent);
+  const dossierEnd = enforceSurfacePolarity(
+    mixOklch(panel, rawAccent, isDark ? 0.1 : 0.06),
+    isDark,
+    isDark ? 0.15 : 0.9,
+    isDark ? 0.27 : 1.0,
+  );
+  const allSurfaces: readonly Rgb[] = [tray, page, panel, fillSubtle, dossierEnd];
 
   const inkDir = isDark ? "lighter" : "darker";
   const textInk = ensureContrastAgainstAll(mustRgb(seed.ink), allSurfaces, 7.0, inkDir);
@@ -117,7 +124,6 @@ function resolveModeTokens(
     inkDir,
   );
 
-  const rawAccent = mustRgb(seed.accent);
   const textAccent = ensureContrastAgainstAll(rawAccent, allSurfaces, 4.6, inkDir);
   const solid = ensureSolidFill(
     mustRgb(seed.solid ?? seed.accent),
@@ -141,7 +147,6 @@ function resolveModeTokens(
     4.6,
     inkDir,
   );
-  const dossierEnd = mixOklch(panel, rawAccent, isDark ? 0.1 : 0.06);
   const dossierBg = `linear-gradient(145deg, ${rgbToHex(panel)} 0%, ${rgbToHex(dossierEnd)} 100%)`;
   const shadows = buildShadows(spec.elevation, isDark, rawAccent);
 

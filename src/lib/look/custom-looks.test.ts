@@ -2,12 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearSessionAiConfig,
   deleteCustomLook,
+  getInMemoryAiConfig,
   readCustomLooks,
-  readSessionAiConfig,
   restoreCustomLook,
   saveCustomLook,
+  setInMemoryAiConfig,
   syncCustomLooksFromStorage,
-  writeSessionAiConfig,
 } from "@/lib/look/custom-looks";
 import { CUSTOM_LOOKS_STORAGE_KEY, MAX_CUSTOM_LOOKS, normalizeLookSpec } from "@/lib/look/spec";
 
@@ -117,41 +117,21 @@ describe("custom-looks storage", () => {
     expect(loaded[0].tokens.light["--hc-surface-page"]).toMatch(/^#[0-9a-f]{6}$/);
   });
 
-  it("stores BYO API keys only in sessionStorage when opted in, never localStorage", () => {
-    writeSessionAiConfig({
+  it("keeps BYO API keys strictly in memory and never writes them to localStorage or sessionStorage", () => {
+    setInMemoryAiConfig({
       provider: "gemini",
       model: "gemini-2.5-flash",
       customModel: "",
-      apiKey: "AIza-session-key",
-      rememberInSession: true,
+      apiKey: "AIza-memory-only-key",
     });
     expect(local.map.size).toBe(0);
-    expect(readSessionAiConfig()?.apiKey).toBe("AIza-session-key");
-    expect(readSessionAiConfig()?.provider).toBe("gemini");
+    expect(session.map.size).toBe(0);
+    expect(getInMemoryAiConfig().apiKey).toBe("AIza-memory-only-key");
+    expect(getInMemoryAiConfig().provider).toBe("gemini");
 
-    // Turning off opt-in wipes sessionStorage immediately.
-    writeSessionAiConfig({
-      provider: "gemini",
-      model: "gemini-2.5-flash",
-      customModel: "",
-      apiKey: "AIza-session-key",
-      rememberInSession: false,
-    });
-    expect(readSessionAiConfig()).toBeNull();
-
-    // Explicit clear also wipes sessionStorage.
-    writeSessionAiConfig({
-      provider: "anthropic",
-      model: "claude-sonnet-4-20250514",
-      customModel: "",
-      apiKey: "sk-ant-123",
-      rememberInSession: true,
-    });
     clearSessionAiConfig();
-    expect(readSessionAiConfig()).toBeNull();
-
-    // Non-object JSON in sessionStorage must be ignored safely.
-    session.setItem("certified-look-ai-session", "[]");
-    expect(readSessionAiConfig()).toBeNull();
+    expect(getInMemoryAiConfig().apiKey).toBe("");
+    expect(local.map.size).toBe(0);
+    expect(session.map.size).toBe(0);
   });
 });

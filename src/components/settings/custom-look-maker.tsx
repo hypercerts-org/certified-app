@@ -1,6 +1,6 @@
 "use client";
 
-import { Banner, Button, Checkbox, Field, Input, Select, Text } from "@hypercerts-org/ui-react";
+import { Banner, Button, Field, Input, Select, Text } from "@hypercerts-org/ui-react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { Sparkles } from "@/components/icons";
@@ -239,7 +239,7 @@ export function CustomLookMaker() {
 
       <Field
         label={`${providerConfig.label} API key`}
-        description="Sent directly from this browser to your chosen provider — never sent to Certified. Use a spend-capped key."
+        description="Kept in memory only for this tab and sent directly to your chosen provider — never saved to browser storage or sent to Certified. Use a spend-capped key."
       >
         {(field) => (
           <div className="look-maker-key-row">
@@ -267,13 +267,6 @@ export function CustomLookMaker() {
           </div>
         )}
       </Field>
-
-      <Checkbox
-        label="Keep key for this browser session (cleared when this tab closes or you sign out)"
-        checked={aiConfig.rememberInSession}
-        disabled={busy}
-        onChange={(e) => setAiConfig({ ...aiConfig, rememberInSession: e.currentTarget.checked })}
-      />
 
       {error && (
         <Banner tone="danger" role="alert">

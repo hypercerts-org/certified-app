@@ -159,6 +159,23 @@ describe("resolveLookTokens", () => {
       },
     },
     {
+      label: "extreme opposite-polarity accents (black accent on light, white accent on dark)",
+      light: {
+        tray: "#f4f4f4",
+        page: "#f7f7f7",
+        panel: "#f9f9f9",
+        ink: "#111111",
+        accent: "#000000",
+      },
+      dark: {
+        tray: "#181818",
+        page: "#202020",
+        panel: "#262626",
+        ink: "#f5f5f5",
+        accent: "#ffffff",
+      },
+    },
+    {
       label: "sharp brutalist crimson",
       light: {
         tray: "#e8e4dc",
@@ -206,7 +223,11 @@ describe("resolveLookTokens", () => {
         const page = mustColor(tokens["--hc-surface-page"]);
         const panel = mustColor(tokens["--hc-surface-panel"]);
         const subtle = mustColor(tokens["--hc-fill-subtle"]);
-        const surfaces = [tray, page, panel, subtle];
+        const dossierStops = [...tokens["--look-dossier-bg"].matchAll(/#[0-9a-f]{6}/g)].map((m) =>
+          mustColor(m[0]),
+        );
+        expect(dossierStops.length).toBeGreaterThanOrEqual(2);
+        const surfaces = [tray, page, panel, subtle, ...dossierStops];
 
         const textTokens = [
           "--hc-text-ink",

@@ -16,15 +16,20 @@ const MAX_INLINE_CSS_BYTES = 512_000;
 const MAX_STYLESHEET_CANDIDATES = 32;
 const MAX_TITLE_LEN = 80;
 
+const HTML_ENTITIES: Record<string, string> = {
+  "&amp;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&quot;": '"',
+  "&#39;": "'",
+};
+
 export function sanitizeSiteLabel(raw: string, maxLen: number): string {
-  return stripControlAndBidi(
-    raw
-      .replace(/&amp;/gi, "&")
-      .replace(/&lt;/gi, "<")
-      .replace(/&gt;/gi, ">")
-      .replace(/&quot;/gi, '"')
-      .replace(/&#39;/gi, "'"),
-  )
+  const decoded = raw.replace(
+    /&(?:amp|lt|gt|quot|#39);/gi,
+    (entity) => HTML_ENTITIES[entity.toLowerCase()] ?? entity,
+  );
+  return stripControlAndBidi(decoded)
     .replace(/https?:\/\/\S+/gi, "")
     .replace(/\s+/g, " ")
     .trim()
