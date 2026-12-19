@@ -4,14 +4,14 @@ const mocks = vi.hoisted(() => ({
   apiCall: vi.fn(),
   readOrNull: vi.fn(),
   getBlueskyProfiles: vi.fn(async () => []),
-  resolveHandleFresh: vi.fn(async () => null),
+  getHandlesInBudget: vi.fn(async () => new Map()),
   readTrustedEvaluatorDidsFromPds: vi.fn(async () => []),
 }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("@/lib/bluesky", () => ({ getBlueskyProfiles: mocks.getBlueskyProfiles }));
-vi.mock("@/lib/identity", () => ({ resolveHandleFresh: mocks.resolveHandleFresh }));
+vi.mock("@/lib/identity", () => ({ getHandlesInBudget: mocks.getHandlesInBudget }));
 vi.mock("@/lib/views-service", () => ({
   TRUSTED_EVALUATORS_URI: "at://did:plc:trustedowner111111111111/org.hypercerts.collection/evals",
   readTrustedEvaluatorDidsFromPds: mocks.readTrustedEvaluatorDidsFromPds,

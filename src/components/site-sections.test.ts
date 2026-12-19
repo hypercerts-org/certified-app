@@ -6,6 +6,7 @@ describe("phoneHeaderTitle", () => {
     expect(phoneHeaderTitle("/explore")).toBe("Explore");
     expect(phoneHeaderTitle("/explore/projects")).toBe("Explore");
     expect(phoneHeaderTitle("/graph")).toBe("Graph");
+    expect(phoneHeaderTitle("/map")).toBe("Map");
     expect(phoneHeaderTitle("/feed")).toBe("Feed");
     expect(phoneHeaderTitle("/apps")).toBe("Apps");
     expect(phoneHeaderTitle("/help")).toBe("Help & FAQ");
@@ -68,9 +69,9 @@ describe("phoneHeaderTitle", () => {
 });
 
 describe("network section alignment", () => {
-  it("provides descriptions for Feed, Explore, and Graph so mobile and tablet menus match desktop order", () => {
+  it("provides descriptions for Feed, Explore, Graph, and Map so mobile and tablet menus match desktop order", () => {
     const pages = [FEED_PAGE, ...NETWORK_PAGES];
-    expect(pages.map((p) => p.label)).toEqual(["Feed", "Explore", "Graph"]);
+    expect(pages.map((p) => p.label)).toEqual(["Feed", "Explore", "Graph", "Map"]);
     for (const page of pages) {
       expect(page.description.length).toBeGreaterThan(0);
     }

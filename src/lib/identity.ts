@@ -131,13 +131,17 @@ export async function getDid(handle: string): Promise<string | null> {
   }
 }
 
-async function inTime<T>(lookup: Promise<T>): Promise<T> {
+async function inTime<T>(
+  lookup: Promise<T>,
+  timeoutMs = HANDLE_TIMEOUT_MS,
+  message = "Handle check timed out",
+): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       lookup,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("Handle check timed out")), HANDLE_TIMEOUT_MS);
+        timer = setTimeout(() => reject(new Error(message)), timeoutMs);
       }),
     ]);
   } finally {
@@ -172,4 +176,50 @@ export async function getPdsUrl(did: string): Promise<string> {
   cacheLife("hours");
   cacheTag(tags.identity(did));
   return extractPdsUrl(await didDocument(did)).origin;
+}
+
+/**
+ * Uncached PDS URL lookup for batch queries inside an outer `"use cache: remote"`
+ * snapshot (avoids attaching hundreds of nested per-DID cache entries).
+ */
+export async function resolvePdsUrlFresh(did: string): Promise<string | null> {
+  try {
+    const doc = await inTime(
+      resolver.getDocumentFromDid(asAtprotoDid(did), { noCache: true }),
+      3_000,
+      "PDS lookup timed out",
+    );
+    return extractPdsUrl(doc).origin;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves verified handles in bounded parallel batches with a wall-clock
+ * budget, for bulk cached snapshots such as `/graph` and `/map` (avoids nested
+ * per-DID cache tags).
+ */
+export async function getHandlesInBudget(
+  dids: readonly string[],
+  budgetMs = 2_000,
+  batchSize = 25,
+  perCallTimeoutMs = 1_500,
+): Promise<Map<string, string>> {
+  const handles = new Map<string, string>();
+  const deadline = Date.now() + budgetMs;
+  for (let i = 0; i < dids.length; i += batchSize) {
+    if (i > 0 && Date.now() >= deadline) break;
+    const batch = dids.slice(i, i + batchSize);
+    const pairs = await Promise.all(
+      batch.map(async (did) => {
+        const handle = await inTime(resolveHandleFresh(did), perCallTimeoutMs).catch(() => null);
+        return [did, handle] as const;
+      }),
+    );
+    for (const [did, handle] of pairs) {
+      if (handle) handles.set(did, handle);
+    }
+  }
+  return handles;
 }
