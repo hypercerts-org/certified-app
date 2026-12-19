@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { formatCount, isCoordinates, isPlusCode, plural, profileFacts } from "./format";
+import {
+  formatCount,
+  formatCurrency,
+  isCoordinates,
+  isPlusCode,
+  plural,
+  profileFacts,
+} from "./format";
+
+describe("formatCurrency", () => {
+  it("preserves significant digits for sub-unit compact token and fiat values", () => {
+    expect(formatCurrency(0.04, "ETH", { compact: true })).toBe("0.04 ETH");
+    expect(formatCurrency(0.05, "USD", { compact: true })).toBe("$0.05");
+    expect(formatCurrency(0, "ETH", { compact: true })).toBe("0 ETH");
+  });
+});
 
 describe("plural and formatCount", () => {
   it("uses the singular only for exactly one", () => {

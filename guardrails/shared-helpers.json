@@ -8,7 +8,6 @@
       "src/lib/comments.ts": 1
     },
     "handle-resolution": {
-      "src/lib/hypercerts/queries/network-graph.ts": 3,
       "src/lib/settings/account-actions.ts": 1
     },
     "identifier-regex": {
@@ -24,7 +23,7 @@
     },
     "number-format": {
       "src/components/landing/network-stats-view.tsx": 1,
-      "src/lib/hypercerts/views.ts": 4
+      "src/lib/hypercerts/views.ts": 3
     },
     "plurals": {
       "src/components/image-crop-dialog.tsx": 2,

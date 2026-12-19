@@ -14,6 +14,7 @@ import { Empty } from "@/components/empty";
 import { ChevronRight, ExternalLink, Funding } from "@/components/icons";
 import { IntentLink } from "@/components/intent-link";
 import { LoadMoreFooter } from "@/components/load-more-footer";
+import { shortPartyText } from "@/lib/format";
 import type { ReceiptFilter, ReceiptRow } from "@/lib/hypercerts/queries";
 import type { ActorCard, Page, ReceiptParty } from "@/lib/hypercerts/views";
 import { actorHref, receiptHref } from "@/lib/routes";
@@ -45,12 +46,9 @@ function Party({ party, actor }: { party: ReceiptParty; actor: ActorCard | null 
     );
   if (party.kind === "anonymous") return <span className="ledger-anonymous">Anonymous</span>;
   if (party.kind === "text") {
-    // A wallet address, shortened the way wallets show them.
-    const short = isEvmAddress(party.value)
-      ? `${party.value.slice(0, 6)}…${party.value.slice(-4)}`
-      : party.value;
+    const short = shortPartyText(party.value);
     return (
-      <span className="ledger-mono" title={party.value}>
+      <span className={isEvmAddress(party.value) ? "ledger-mono" : undefined} title={party.value}>
         {short}
       </span>
     );

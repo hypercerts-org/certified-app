@@ -59,6 +59,7 @@ const MAX_CONFIRMATION_PAGES = 20;
 export async function readCounterpartyConfirmations(
   params: { to?: string[]; forUris?: AtUri[]; from?: string[]; authors: Did[] },
   filter: (receipt: Receipt) => boolean,
+  pages = MAX_CONFIRMATION_PAGES,
 ): Promise<{ receipts: Receipt[]; capped: boolean; unavailable: boolean }> {
   try {
     const { items, more } = await readPages(
@@ -70,7 +71,7 @@ export async function readCounterpartyConfirmations(
         );
         return { items: out.receipts.map(toReceipt), cursor: out.cursor };
       },
-      { pages: MAX_CONFIRMATION_PAGES },
+      { pages },
     );
     return { receipts: items.filter(filter), capped: more, unavailable: false };
   } catch (err) {

@@ -11,6 +11,14 @@ import { activityHref, actorHref } from "@/lib/routes";
 /** Keys for n placeholders of a skeleton, which have no identity of their own. */
 export const skeletonSlots = (n: number) => Array.from({ length: n }, (_, i) => `slot-${i}`);
 
+/** Indexed external image (many PDS hosts, so raw `<img>` rather than `next/image`). */
+export function ExternalImage({ src, className }: { src: string; className?: string }) {
+  return (
+    // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
+    <img src={src} alt="" loading="lazy" decoding="async" className={className} />
+  );
+}
+
 /**
  * An activity as a post, like a blog's: its title, the start of its text,
  * its meta line (as its row has it) and its author when not the page's own
@@ -60,8 +68,7 @@ export function ActivityPost({
       </div>
       {activity.imageUrl && (
         <div className="post-image">
-          {/* biome-ignore lint/performance/noImgElement: indexed images come from many hosts */}
-          <img src={activity.imageUrl} alt="" loading="lazy" />
+          <ExternalImage src={activity.imageUrl} />
         </div>
       )}
     </li>

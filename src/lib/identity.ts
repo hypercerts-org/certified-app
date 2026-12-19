@@ -118,6 +118,48 @@ export async function resolveHandleFresh(did: string): Promise<string | null> {
   }
 }
 
+const BOUNDED_HANDLE_BATCH_SIZE = 25;
+const BOUNDED_HANDLE_CALL_TIMEOUT_MS = 1_500;
+const BOUNDED_HANDLE_BUDGET_MS = 2_500;
+
+async function resolveOneHandleTimed(did: string): Promise<string | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      resolveHandleFresh(did),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), BOUNDED_HANDLE_CALL_TIMEOUT_MS);
+      }),
+    ]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Resolves handles directly (no nested `"use cache: remote"` per DID) in
+ * bounded batches so network-wide snapshots stay fast and don't attach
+ * hundreds of per-DID cache tags to the outer cached entry.
+ */
+export async function getHandlesBounded(
+  dids: readonly string[],
+  budgetMs = BOUNDED_HANDLE_BUDGET_MS,
+): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
+  const deadline = Date.now() + budgetMs;
+  for (let i = 0; i < dids.length; i += BOUNDED_HANDLE_BATCH_SIZE) {
+    if (out.size > 0 && Date.now() >= deadline) break;
+    const batch = dids.slice(i, i + BOUNDED_HANDLE_BATCH_SIZE);
+    const pairs = await Promise.all(
+      batch.map(async (did) => [did, await resolveOneHandleTimed(did)] as const),
+    );
+    for (const [did, handle] of pairs) out.set(did, handle);
+  }
+  return out;
+}
+
 /**
  * The DID a handle belongs to, verified both ways, or null. For accounts the
  * API has no records for, whose handles it can't resolve. Failures aren't
