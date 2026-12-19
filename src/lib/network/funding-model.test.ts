@@ -9,7 +9,7 @@ import {
   isDefaultConfirmSelection,
   summarizeReceipts,
 } from "./funding-model";
-import { buildFundingTimeline } from "./funding-timeline";
+import { buildFundingTimeline, formatReceiptDate } from "./funding-timeline";
 import {
   DEFAULT_CONFIRM_ROLES,
   type NetworkFundingDataset,
@@ -133,6 +133,22 @@ describe("funding-model", () => {
     });
     expect(isActiveFilterTruncated(decodedCounterparty, new Set(["platform"]))).toBe(false);
     expect(isActiveFilterTruncated(decodedCounterparty, new Set(["platform", "both"]))).toBe(true);
+    expect(isActiveFilterTruncated(decoded, new Set(["both"]))).toBe(false);
+  });
+
+  it("ignores out-of-range crafted timestamps (year >= 10000) without throwing", () => {
+    const decoded = decodeFundingDataset({
+      ...DATASET,
+      receipts: [
+        ["ok", 0, 0, 1, 1, 1, 2, 0, 50, 0, Math.floor(Date.UTC(2026, 5, 1) / 1000)],
+        // Year 10000 (+010000-01-01T00:00:00Z) would break ISO slice/Intl.DateTimeFormat if unguarded
+        ["crafted", 0, 0, 1, 1, 1, 2, 0, 999, 0, 253_402_300_800],
+      ],
+    });
+    const series = buildFundingTimeline(decoded.receipts, "all");
+    expect(series.points).toHaveLength(1);
+    expect(series.points[0]?.total).toBe(50);
+    expect(formatReceiptDate(253_402_300_800, true)).toBe("–");
   });
 
   it("auto-bins timelines by span (day vs month), fills intermediate calendar months, and includes years across multi-year spans", () => {
@@ -156,7 +172,7 @@ describe("funding-model", () => {
     expect(series.points[0]?.label).toContain("2024");
   });
 
-  it("conserves totals in treemap, tail-folding, and currency-aware Sankey flows", () => {
+  it("conserves totals in treemap, top-24 cap, and currency-aware Sankey flows", () => {
     const decoded = decodeFundingDataset(DATASET);
     const verifiedUsd = decoded.receipts.filter(
       (r) => r.currency === "USD" && (r.provenance === "platform" || r.provenance === "both"),

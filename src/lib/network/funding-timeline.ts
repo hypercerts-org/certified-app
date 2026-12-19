@@ -12,6 +12,11 @@ const SECONDS_PER_DAY = 86_400;
 const DAILY_BIN_MAX_DAYS = 120;
 const WEEKLY_BIN_MAX_DAYS = 400;
 const MAX_CONTINUOUS_MONTHS = 60;
+const MAX_TIMELINE_UNIX_SEC = Math.floor(Date.UTC(2100, 0, 1) / 1000);
+
+function isSaneUnixSec(unixSec: number): boolean {
+  return Number.isFinite(unixSec) && unixSec > 0 && unixSec < MAX_TIMELINE_UNIX_SEC;
+}
 
 const SHORT_DAY_FMT = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
@@ -45,7 +50,7 @@ export function buildFundingTimeline(
   let minSec = Number.POSITIVE_INFINITY;
   let maxSec = 0;
   for (const r of receipts) {
-    if (r.unixSec <= 0) continue;
+    if (!isSaneUnixSec(r.unixSec)) continue;
     if (r.unixSec < minSec) minSec = r.unixSec;
     if (r.unixSec > maxSec) maxSec = r.unixSec;
   }
@@ -65,7 +70,7 @@ export function buildFundingTimeline(
 
   const buckets = new Map<string, { total: number; gifts: number }>();
   for (const r of receipts) {
-    if (r.unixSec <= 0) continue;
+    if (!isSaneUnixSec(r.unixSec)) continue;
     const key =
       granularity === "month"
         ? new Date(r.unixSec * 1000).toISOString().slice(0, 7)
@@ -99,11 +104,13 @@ export function buildFundingTimeline(
   }
 
   let cumulative = 0;
-  const points: TimelinePoint[] = entries.map(([key, stats]) => {
-    cumulative += stats.total;
+  const points: TimelinePoint[] = [];
+  for (const [key, stats] of entries) {
     const d = new Date(
       granularity === "month" ? `${key}-01T00:00:00.000Z` : `${key}T00:00:00.000Z`,
     );
+    if (Number.isNaN(d.getTime())) continue;
+    cumulative += stats.total;
     const label =
       granularity === "month"
         ? MONTH_YEAR_FMT.format(d)
@@ -116,14 +123,15 @@ export function buildFundingTimeline(
         : granularity === "week"
           ? `Week of ${SHORT_DAY_YEAR_FMT.format(d)}`
           : SHORT_DAY_YEAR_FMT.format(d);
-    return { key, label, fullLabel, total: stats.total, cumulative, gifts: stats.gifts };
-  });
+    points.push({ key, label, fullLabel, total: stats.total, cumulative, gifts: stats.gifts });
+  }
 
   return { granularity, points };
 }
 
 export function formatReceiptDate(unixSec: number, includeYear: boolean): string {
-  if (unixSec <= 0) return "–";
+  if (!isSaneUnixSec(unixSec)) return "–";
   const d = new Date(unixSec * 1000);
+  if (Number.isNaN(d.getTime())) return "–";
   return includeYear ? SHORT_DAY_YEAR_FMT.format(d) : SHORT_DAY_FMT.format(d);
 }

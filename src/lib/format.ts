@@ -24,6 +24,7 @@ export function formatCurrency(
     return normalizedCurrency ? `0 ${normalizedCurrency}` : "0";
   }
   const compact = options?.compact ?? false;
+  const subUnitCompact = compact && value !== 0 && Math.abs(value) < 1;
   const dropDecimals = options?.whole || (options?.wholeAboveThousand && Math.abs(value) >= 1_000);
   const isoCandidate = normalizedCurrency?.toUpperCase();
   if (isoCandidate && KNOWN_ISO_CURRENCIES.has(isoCandidate)) {
@@ -31,11 +32,13 @@ export function formatCurrency(
       const formatOpts: Intl.NumberFormatOptions = {
         style: "currency",
         currency: isoCandidate,
-        ...(compact
-          ? { notation: "compact", maximumFractionDigits: 1 }
-          : dropDecimals
-            ? { maximumFractionDigits: 0 }
-            : {}),
+        ...(subUnitCompact
+          ? { maximumSignificantDigits: 2 }
+          : compact
+            ? { notation: "compact", maximumFractionDigits: 1 }
+            : dropDecimals
+              ? { maximumFractionDigits: 0 }
+              : {}),
       };
       return new Intl.NumberFormat("en", formatOpts).format(value);
     } catch {
@@ -44,9 +47,11 @@ export function formatCurrency(
   }
   const number = new Intl.NumberFormat(
     "en",
-    compact
-      ? { notation: "compact", maximumFractionDigits: 1 }
-      : { maximumFractionDigits: dropDecimals ? 0 : 4 },
+    subUnitCompact
+      ? { maximumSignificantDigits: 2 }
+      : compact
+        ? { notation: "compact", maximumFractionDigits: 1 }
+        : { maximumFractionDigits: dropDecimals ? 0 : 4 },
   ).format(value);
   return normalizedCurrency ? `${number} ${normalizedCurrency}` : number;
 }

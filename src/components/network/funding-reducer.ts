@@ -27,7 +27,7 @@ type ExplorerState = {
 };
 
 type ExplorerAction =
-  | { type: "hydrate"; patch: Partial<ExplorerState> }
+  | { type: "hydrate"; defaultCurrency: string; patch: Partial<ExplorerState> }
   | { type: "setView"; view: FundingViewTab }
   | { type: "setCurrency"; currency: string }
   | { type: "setRange"; range: FundingTimeRange }
@@ -62,7 +62,18 @@ export function fundingExplorerReducer(
 ): ExplorerState {
   switch (action.type) {
     case "hydrate":
-      return { ...state, ...action.patch, hydrated: true };
+      return {
+        ...state,
+        view: "projects",
+        currency: action.defaultCurrency,
+        range: "all",
+        query: "",
+        projectUri: null,
+        actorKey: null,
+        receiptLimit: RECEIPT_PAGE_SIZE,
+        ...action.patch,
+        hydrated: true,
+      };
     case "setView":
       return { ...state, view: action.view };
     case "setCurrency":
@@ -178,7 +189,10 @@ export function parseFundingUrlParams(
   return patch;
 }
 
-export function buildFundingUrlQuery(state: ExplorerState, defaultCurrency: string): string {
+export function buildFundingUrlQuery(
+  state: Pick<ExplorerState, "view" | "currency" | "range" | "query" | "projectUri" | "actorKey">,
+  defaultCurrency: string,
+): string {
   const params = new URLSearchParams();
   if (state.view !== "projects") params.set("view", state.view);
   if (state.currency !== defaultCurrency) params.set("currency", state.currency);

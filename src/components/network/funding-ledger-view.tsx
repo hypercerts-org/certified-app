@@ -163,7 +163,7 @@ export function FundingLedgerRows({
             {receipts.map((r) => {
               const row = describeReceipt(r, decoded, includeYear);
               return (
-                <TableRow key={row.key} className="network-ledger-row">
+                <TableRow key={row.key}>
                   <TableCell className="ledger-when">
                     <IntentLink href={row.href} className="ledger-when-link">
                       {row.dateLabel}
@@ -188,9 +188,13 @@ export function FundingLedgerRows({
                       {row.proj && (
                         <span className="ledger-for">
                           for{" "}
-                          <IntentLink href={row.proj.href} dir="auto">
-                            {row.proj.title}
-                          </IntentLink>
+                          {row.proj.href !== "#" ? (
+                            <IntentLink href={row.proj.href} dir="auto">
+                              {row.proj.title}
+                            </IntentLink>
+                          ) : (
+                            <span dir="auto">{row.proj.title}</span>
+                          )}
                         </span>
                       )}
                     </div>

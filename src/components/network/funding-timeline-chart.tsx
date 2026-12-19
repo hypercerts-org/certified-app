@@ -47,8 +47,8 @@ export function FundingTimelineChart({
   series: TimelineSeries;
   currency: string;
 }) {
-  const [activeIdx, setActiveIdx] = useState<number | null>(null);
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const { points, granularity } = series;
 
   if (points.length === 0) {
@@ -61,8 +61,10 @@ export function FundingTimelineChart({
     );
   }
 
-  const maxPeriod = niceCeiling(Math.max(1, ...points.map((p) => p.total)));
-  const maxCum = niceCeiling(Math.max(1, points[points.length - 1]?.cumulative ?? 1));
+  const rawMaxPeriod = Math.max(0, ...points.map((p) => p.total));
+  const maxPeriod = rawMaxPeriod > 0 ? niceCeiling(rawMaxPeriod) : 1;
+  const rawMaxCum = Math.max(0, points[points.length - 1]?.cumulative ?? 0);
+  const maxCum = rawMaxCum > 0 ? niceCeiling(rawMaxCum) : 1;
   const stepX = INNER_W / points.length;
   const barW = Math.max(3, Math.min(28, stepX * 0.68));
 
@@ -81,8 +83,9 @@ export function FundingTimelineChart({
           Math.round((slot * (points.length - 1)) / (MAX_X_TICKS - 1)),
         );
 
-  const focusedIdx = hoveredIdx ?? activeIdx;
-  const focused = focusedIdx !== null ? (points[focusedIdx] ?? null) : null;
+  const focusedKey = hoveredKey ?? activeKey;
+  const focusedIdx = focusedKey !== null ? points.findIndex((p) => p.key === focusedKey) : -1;
+  const focused = focusedIdx >= 0 ? (points[focusedIdx] ?? null) : null;
   const periodLabel = GRANULARITY_LABEL[granularity];
 
   return (
@@ -187,7 +190,7 @@ export function FundingTimelineChart({
 
             {points.length > 1 && <path d={cumPath} className="network-timeline-cum-line" />}
 
-            {focused && focusedIdx !== null && (
+            {focused && focusedIdx >= 0 && (
               <circle
                 cx={PAD_L + focusedIdx * stepX + stepX / 2}
                 cy={PAD_T + INNER_H - (focused.cumulative / maxCum) * INNER_H}
@@ -224,7 +227,7 @@ export function FundingTimelineChart({
               height: `${(INNER_H / SVG_H) * 100}%`,
             }}
           >
-            {points.map((p, i) => {
+            {points.map((p) => {
               const vol = formatCurrency(p.total, currency, { wholeAboveThousand: true });
               const cum = formatCurrency(p.cumulative, currency, { wholeAboveThousand: true });
               return (
@@ -232,13 +235,13 @@ export function FundingTimelineChart({
                   key={p.key}
                   type="button"
                   className="network-timeline-hit"
-                  aria-pressed={activeIdx === i}
+                  aria-pressed={activeKey === p.key}
                   aria-label={`${p.fullLabel}: ${vol} across ${formatCount(p.gifts, "receipt", "receipts")}, cumulative ${cum}`}
-                  onMouseEnter={() => setHoveredIdx(i)}
-                  onMouseLeave={() => setHoveredIdx(null)}
-                  onFocus={() => setHoveredIdx(i)}
-                  onBlur={() => setHoveredIdx(null)}
-                  onClick={() => setActiveIdx((prev) => (prev === i ? null : i))}
+                  onMouseEnter={() => setHoveredKey(p.key)}
+                  onMouseLeave={() => setHoveredKey(null)}
+                  onFocus={() => setHoveredKey(p.key)}
+                  onBlur={() => setHoveredKey(null)}
+                  onClick={() => setActiveKey((prev) => (prev === p.key ? null : p.key))}
                 />
               );
             })}

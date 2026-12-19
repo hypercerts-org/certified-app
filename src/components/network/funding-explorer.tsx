@@ -5,7 +5,7 @@
 // - Headline .funding-stats -> Toolkit underline Tabs -> 2-row controls stack -> Active view -> Latest receipts
 // - Desktop fullscreen HUD for Projects & Flow; Mobile fullscreen HUD for Flow (reusing /graph's pattern)
 
-import { Banner, Button, Skeleton, Tab, TabList, TabPanel, Tabs } from "@hypercerts-org/ui-react";
+import { Banner, Button, Tab, TabList, TabPanel, Tabs } from "@hypercerts-org/ui-react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Minimize } from "@/components/icons";
 import {
@@ -25,7 +25,6 @@ import {
   parseFundingUrlParams,
 } from "@/components/network/funding-reducer";
 import { FundingTimelineChart } from "@/components/network/funding-timeline-chart";
-import { NetworkLoadingStage } from "@/components/network/network-loading-stage";
 import {
   useFullscreenOverlay,
   useIsPhoneViewport,
@@ -45,34 +44,6 @@ import { buildFundingTimeline } from "@/lib/network/funding-timeline";
 import type { FundingViewTab, NetworkFundingDataset } from "@/lib/network/funding-types";
 
 const LEADERBOARD_LIMIT = 25;
-const SKELETON_STAT_SLOTS = ["stat-1", "stat-2", "stat-3", "stat-4", "stat-5"] as const;
-const SKELETON_TAB_SLOTS = ["tab-1", "tab-2", "tab-3", "tab-4", "tab-5"] as const;
-
-/** Co-located Suspense fallback shaped like /funding's stats, tabs, controls, and stage. */
-export function FundingExplorerSkeleton() {
-  return (
-    <NetworkLoadingStage
-      controls={
-        <div className="network-funding-skeleton-head" aria-hidden>
-          <div className="funding-stats">
-            {SKELETON_STAT_SLOTS.map((slot) => (
-              <Skeleton key={slot} variant="box" className="skeleton-stat" />
-            ))}
-          </div>
-          <div className="network-funding-skeleton-tabs">
-            {SKELETON_TAB_SLOTS.map((slot) => (
-              <Skeleton key={slot} variant="box" className="network-skeleton-chip" />
-            ))}
-          </div>
-          <div className="network-toolbar">
-            <Skeleton variant="box" className="network-skeleton-search" />
-            <Skeleton variant="box" className="network-skeleton-scope" />
-          </div>
-        </div>
-      }
-    />
-  );
-}
 
 export function FundingExplorer({ dataset }: { dataset: NetworkFundingDataset }) {
   const decoded = useMemo(() => decodeFundingDataset(dataset), [dataset]);
@@ -109,13 +80,15 @@ export function FundingExplorer({ dataset }: { dataset: NetworkFundingDataset })
 
   // Keep the active view tab visible and sync edge-fade overflow flags on mobile.
   useEffect(() => {
+    if (fullscreen) return;
     const list = explorerRef.current?.querySelector<HTMLElement>(".network-funding-tablist");
     if (!list) return;
     const syncOverflow = () => {
-      const start = list.scrollLeft > 2;
-      const end = list.scrollLeft + list.clientWidth < list.scrollWidth - 2;
-      list.toggleAttribute("data-overflow-start", start);
-      list.toggleAttribute("data-overflow-end", end);
+      list.toggleAttribute("data-overflow-start", list.scrollLeft > 2);
+      list.toggleAttribute(
+        "data-overflow-end",
+        list.scrollLeft + list.clientWidth < list.scrollWidth - 2,
+      );
     };
     const idx = ["projects", "accounts", "flow", "timeline", "receipts"].indexOf(state.view);
     const active = idx >= 0 ? list.children.item(idx) : null;
@@ -129,32 +102,43 @@ export function FundingExplorer({ dataset }: { dataset: NetworkFundingDataset })
       list.removeEventListener("scroll", syncOverflow);
       window.removeEventListener("resize", syncOverflow);
     };
-  }, [state.view]);
+  }, [state.view, fullscreen]);
 
   // Hydrate URL query parameters once on mount (?view=, ?currency=, ?range=, ?q=, ?project=, ?actor=).
   useEffect(() => {
-    dispatch({ type: "hydrate", patch: parseFundingUrlParams(window.location.search, decoded) });
-  }, [decoded]);
+    dispatch({
+      type: "hydrate",
+      defaultCurrency,
+      patch: parseFundingUrlParams(window.location.search, decoded),
+    });
+  }, [decoded, defaultCurrency]);
+
+  const { roles, platforms, currency, range, projectUri, actorKey, query, view, hydrated } = state;
 
   useEffect(() => {
-    if (!state.hydrated) return;
-    const qs = buildFundingUrlQuery(state, defaultCurrency);
+    if (!hydrated) return;
+    const qs = buildFundingUrlQuery(
+      { view, currency, range, query, projectUri, actorKey },
+      defaultCurrency,
+    );
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
-    window.history.replaceState(null, "", nextUrl);
-  }, [state, defaultCurrency]);
+    if (nextUrl !== `${window.location.pathname}${window.location.search}`) {
+      window.history.replaceState(null, "", nextUrl);
+    }
+  }, [hydrated, view, currency, range, query, projectUri, actorKey, defaultCurrency]);
 
   const filtered = useMemo(
     () =>
       filterFundingReceipts(decoded, {
-        roles: state.roles,
-        platforms: state.platforms,
-        currency: state.currency,
-        range: state.range,
-        projectUri: state.projectUri,
-        actorKey: state.actorKey,
-        query: state.query,
+        roles,
+        platforms,
+        currency,
+        range,
+        projectUri,
+        actorKey,
+        query,
       }),
-    [decoded, state],
+    [decoded, roles, platforms, currency, range, projectUri, actorKey, query],
   );
 
   const receipts = filtered.inCurrency;
@@ -308,6 +292,7 @@ export function FundingExplorer({ dataset }: { dataset: NetworkFundingDataset })
             currency={state.currency}
             selectedUri={state.inspectedProjectUri}
             fullscreen={fullscreen}
+            canFullscreen={canFullscreen}
             fullscreenButtonRef={fullscreenButtonRef}
             onSelect={(uri) => dispatch({ type: "inspectProject", uri })}
             onViewReceipts={(uri) => {

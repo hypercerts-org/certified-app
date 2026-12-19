@@ -146,6 +146,7 @@ export function isDefaultConfirmSelection(
   return DEFAULT_CONFIRM_ROLES.every((role) => roles.has(role));
 }
 
+/** Monotonic truncation check per provenance track: adding a role never drops a `+` marker. */
 export function isActiveFilterTruncated(
   decoded: DecodedFundingDataset,
   roles: ReadonlySet<FundingProvenance>,
@@ -154,10 +155,7 @@ export function isActiveFilterTruncated(
   if (decoded.counterpartyTruncated && roles.has("both")) return true;
   if (
     decoded.communityTruncated &&
-    (roles.has("sender") ||
-      roles.has("recipient") ||
-      roles.has("other") ||
-      (!roles.has("platform") && roles.has("both")))
+    (roles.has("sender") || roles.has("recipient") || roles.has("other"))
   ) {
     return true;
   }

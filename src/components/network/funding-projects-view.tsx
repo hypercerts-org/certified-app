@@ -1,7 +1,7 @@
 "use client";
 
 // Projects view for /funding:
-// - Desktop (>= 48rem): squarified treemap mosaic (with tail folding & ProjectCoverFallback)
+// - Desktop (>= 48rem): squarified treemap mosaic (top 24 projects + ProjectCoverFallback)
 //   + Maximize fullscreen button + Selected project inspector rail + full ranked list
 // - Mobile (< 48rem): clean 2-column visual card grid + ResponsiveDialog detail sheet on tap
 
@@ -23,7 +23,7 @@ function ProjectSparkline({ values }: { values: readonly number[] }) {
   if (values.length < 2) return null;
   const width = 220;
   const height = 40;
-  const max = Math.max(1, ...values);
+  const max = Math.max(0, ...values) || 1;
   const stepX = width / (values.length - 1);
   const points = values.map((v, i) => {
     const x = i * stepX;
@@ -105,6 +105,7 @@ export function FundingProjectsView({
   currency,
   selectedUri,
   fullscreen,
+  canFullscreen,
   fullscreenButtonRef,
   onSelect,
   onViewReceipts,
@@ -115,6 +116,7 @@ export function FundingProjectsView({
   currency: string;
   selectedUri: string | null;
   fullscreen: boolean;
+  canFullscreen: boolean;
   fullscreenButtonRef: RefObject<HTMLButtonElement | null>;
   onSelect: (uri: string) => void;
   onViewReceipts: (uri: string) => void;
@@ -172,7 +174,7 @@ export function FundingProjectsView({
       {/* Desktop: Proportional treemap mosaic + inspector rail */}
       <div className="network-split network-funding-projects-desktop">
         <Card variant="panel" className="network-canvas-card network-treemap-card">
-          {!fullscreen && (
+          {!fullscreen && canFullscreen && (
             <div className="network-stage-float-controls">
               <div className="projects-map-control-group">
                 <button

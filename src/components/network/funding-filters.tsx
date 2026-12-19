@@ -165,8 +165,9 @@ export function FundingStatsStrip({
         <div className="network-funding-phone-bar">
           <p className="network-funding-phone-summary">
             <strong>{received}</strong> ·{" "}
-            {formatCount(summary.gifts, "contribution", "contributions")} ·{" "}
-            {formatCount(summary.projects, "project", "projects")}
+            {`${formatCount(summary.gifts)}${capped ? "+" : ""} ${plural(summary.gifts, "contribution", "contributions")}`}{" "}
+            ·{" "}
+            {`${formatCount(summary.projects)}${capped ? "+" : ""} ${plural(summary.projects, "project", "projects")}`}
           </p>
           <Button size="sm" variant="secondary" onClick={onOpenMobileFilters}>
             <Filter size={15} aria-hidden />

@@ -10,7 +10,7 @@ import { Button, Card, Heading, Text } from "@hypercerts-org/ui-react";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { Empty } from "@/components/empty";
 import { Funding, Maximize, SlidersHorizontal, X } from "@/components/icons";
-import { formatCount, formatCurrency } from "@/lib/format";
+import { formatCount, formatCurrency, trimBounded } from "@/lib/format";
 import type { FlowLink, FlowNode } from "@/lib/network/funding-layout";
 
 const SVG_W = 840;
@@ -19,14 +19,10 @@ const PAD_TOP = 38;
 const PAD_BOTTOM = 28;
 const NODE_W = 14;
 const LABEL_MIN_HEIGHT = 18;
-const MAX_LABEL_CHARS = 26;
+const MAX_LABEL_CHARS = 24;
 const MIN_NODE_H = 10;
 
-const COL_X: Record<0 | 1 | 2, number> = { 0: 126, 1: 410, 2: 654 };
-
-function clampLabel(text: string): string {
-  return text.length > MAX_LABEL_CHARS ? `${text.slice(0, MAX_LABEL_CHARS - 1)}…` : text;
-}
+const COL_X: Record<0 | 1 | 2, number> = { 0: 126, 1: 396, 2: 636 };
 
 export function FundingFlowChart({
   nodes,
@@ -212,7 +208,7 @@ export function FundingFlowChart({
               ({Math.round(focusedNode.share * 100)}%) across{" "}
               {formatCount(focusedNode.count, "receipt", "receipts")}
             </span>
-            {pinnedNode?.filterProjectUri && (
+            {pinnedNode?.filterProjectUri && focusedNode.id === pinnedNode.id && (
               <Button
                 size="sm"
                 variant="secondary"
@@ -287,7 +283,7 @@ export function FundingFlowChart({
                 node.col === 0 ? node.x - 10 : isMid ? node.x + NODE_W / 2 : node.x + NODE_W + 10;
               const anchor = node.col === 0 ? "end" : isMid ? "middle" : "start";
               const labelY = node.y + node.h / 2;
-              const shortLabel = clampLabel(node.label);
+              const shortLabel = trimBounded(node.label, MAX_LABEL_CHARS) ?? node.label;
               const amountText = formatCurrency(node.total, currency, { compact: true });
               const showAmount = !isMid && node.h >= LABEL_MIN_HEIGHT;
 
@@ -296,7 +292,6 @@ export function FundingFlowChart({
                   key={node.id}
                   className="network-sankey-node"
                   data-tone={node.tone}
-                  data-active={active || undefined}
                   data-dimmed={dimmed || undefined}
                 >
                   <rect

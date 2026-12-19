@@ -209,4 +209,28 @@ describe("buildNetworkFundingDataset", () => {
     // Free-text party labels are bounded to <= 120 chars.
     expect(ds.partyTexts[0]?.length).toBeLessThanOrEqual(120);
   });
+
+  it("zeroes out-of-range crafted occurredAt timestamps (year >= 2100 / 10000)", () => {
+    const ds = buildNetworkFundingDataset({
+      rawViews: [
+        makeRawView({
+          uri: `at://${MAEARTH_DID}/org.hypercerts.funding.receipt/yr10k`,
+          authorDid: MAEARTH_DID,
+          from: { $type: "org.hypercerts.funding.receipt#didAccount", did: DONOR_DID },
+          to: { $type: "org.hypercerts.funding.receipt#didAccount", did: RECIPIENT_DID },
+          amount: "25",
+          currency: "USD",
+          occurredAt: "+010000-01-01T00:00:00.000Z",
+        }),
+      ],
+      hydratedActors: new Map(),
+      resolvedHandles: new Map(),
+      resolvedTitles: new Map(),
+      platformTruncated: false,
+      communityTruncated: false,
+      counterpartyTruncated: false,
+      partialError: false,
+    });
+    expect(ds.receipts[0]?.[10]).toBe(0);
+  });
 });

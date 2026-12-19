@@ -1,5 +1,5 @@
 // Pure visual layout math for /funding:
-// - Squarified treemap with tail folding (caps tiles so long tails stay readable)
+// - Squarified treemap capped to top 24 projects (full ranked list stays in the inspector rail)
 // - 3-column Sankey flow (Gift size -> Confirmed by -> Destination) with currency-aware tiers
 
 import { formatCurrency, KNOWN_ISO_CURRENCIES } from "@/lib/format";

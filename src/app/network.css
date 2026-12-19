@@ -1008,8 +1008,7 @@
   .network-leaderboard-row,
   .network-reset-link,
   .network-funding-pill,
-  .network-rank-amount,
-  .network-sankey-hit {
+  .network-rank-amount {
     min-block-size: 2.75rem;
   }
 
@@ -1969,6 +1968,23 @@
 .network-funding-explorer[data-fullscreen="true"] .network-flow-card {
   flex: 1 1 0;
   min-block-size: 0;
+}
+
+.network-funding-explorer[data-fullscreen="true"] .network-side-panel {
+  overflow-y: auto;
+}
+
+.network-funding-explorer[data-fullscreen="true"]
+  .network-side-panel
+  > .network-inspector-card:first-child {
+  flex: 0 1 auto;
+  overflow-y: auto;
+}
+
+.network-funding-explorer[data-fullscreen="true"] .network-funding-list-card {
+  flex: 1 1 0;
+  max-block-size: none;
+  min-block-size: 8rem;
 }
 
 /* Projects treemap + inspector */

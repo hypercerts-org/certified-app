@@ -44,6 +44,7 @@ type ActorSeed = {
 
 const MAX_STRING_CHARS = 120;
 const MAX_TOTAL_RECEIPTS = 25_000;
+const MAX_SANE_UNIX_SEC = Math.floor(Date.UTC(2100, 0, 1) / 1000);
 
 const PROV_CODE_BY_ROLE = new Map<FundingProvenance, ProvCode>(
   PROV_CODES.map((role, idx) => [role, idx as ProvCode]),
@@ -325,7 +326,8 @@ export function encodeNetworkFundingDataset(
 
     const projIdx = r.forUri && isAtUri(r.forUri) ? internProject(r.forUri) : -1;
     const provCode = PROV_CODE_BY_ROLE.get(provenance) ?? 4;
-    const unixSec = r.time > 0 ? Math.floor(r.time / 1000) : 0;
+    const rawSec = r.time > 0 ? Math.floor(r.time / 1000) : 0;
+    const unixSec = rawSec > 0 && rawSec < MAX_SANE_UNIX_SEC ? rawSec : 0;
 
     receipts.push([
       rkeyOf(r.uri),
