@@ -13,7 +13,7 @@ import { Funding, Maximize, SlidersHorizontal, X } from "@/components/icons";
 import { formatCount, formatCurrency } from "@/lib/format";
 import type { FlowLink, FlowNode } from "@/lib/network/funding-layout";
 
-const SVG_W = 920;
+const SVG_W = 840;
 const SVG_H = 472;
 const PAD_TOP = 38;
 const PAD_BOTTOM = 28;
@@ -22,7 +22,7 @@ const LABEL_MIN_HEIGHT = 18;
 const MAX_LABEL_CHARS = 26;
 const MIN_NODE_H = 10;
 
-const COL_X: Record<0 | 1 | 2, number> = { 0: 196, 1: 453, 2: 686 };
+const COL_X: Record<0 | 1 | 2, number> = { 0: 126, 1: 410, 2: 654 };
 
 function clampLabel(text: string): string {
   return text.length > MAX_LABEL_CHARS ? `${text.slice(0, MAX_LABEL_CHARS - 1)}…` : text;
@@ -37,6 +37,7 @@ export function FundingFlowChart({
   isMobileFullscreen,
   fullscreenButtonRef,
   summaryText,
+  hasActiveFilters,
   onToggleFullscreen,
   onExitFullscreen,
   onOpenMobileFilters,
@@ -50,6 +51,7 @@ export function FundingFlowChart({
   isMobileFullscreen: boolean;
   fullscreenButtonRef: RefObject<HTMLButtonElement | null>;
   summaryText: string;
+  hasActiveFilters?: boolean;
   onToggleFullscreen: () => void;
   onExitFullscreen: () => void;
   onOpenMobileFilters: () => void;
@@ -155,7 +157,10 @@ export function FundingFlowChart({
             aria-label={`Open funding filters (${summaryText})`}
             onClick={onOpenMobileFilters}
           >
-            <SlidersHorizontal size={14} aria-hidden />
+            <span className="network-mobile-dock-icon-wrap">
+              <SlidersHorizontal size={14} aria-hidden />
+              {hasActiveFilters && <span className="network-mobile-dock-dot" aria-hidden />}
+            </span>
             <span className="network-mobile-pill-label">{summaryText}</span>
           </button>
           <button
@@ -222,7 +227,7 @@ export function FundingFlowChart({
           </div>
         ) : (
           <Text as="span" size="body-sm" tone="muted">
-            Click any band to inspect its volume and filter receipts.
+            Select any band to inspect its volume and filter receipts.
           </Text>
         )}
       </div>

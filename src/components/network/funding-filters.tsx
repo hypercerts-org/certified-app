@@ -20,7 +20,6 @@ import {
   type FundingProvenance,
   type FundingSummary,
   type FundingTimeRange,
-  isVerifiedProvenance,
   PROVENANCE_LABELS,
 } from "@/lib/network/funding-types";
 
@@ -29,8 +28,7 @@ const TIME_RANGE_OPTIONS: { value: FundingTimeRange; label: string }[] = [
   { value: "90d", label: "90 days" },
   { value: "30d", label: "30 days" },
 ];
-const EXTRA_ROLES: readonly Exclude<FundingProvenance, "platform">[] = [
-  "both",
+const UNVERIFIED_ROLES: readonly Exclude<FundingProvenance, "platform" | "both">[] = [
   "sender",
   "recipient",
   "other",
@@ -236,12 +234,22 @@ export function ConfirmedByChips({
           );
         })}
 
-        {decoded.platforms.length > 0 && <span className="network-confirmed-sep" aria-hidden />}
+        <button
+          type="button"
+          className="feed-kind-chip network-kind-chip"
+          aria-pressed={roles.has("both")}
+          onClick={() => onToggleRole("both")}
+        >
+          <CheckCircle size={13} className="network-chip-verified" aria-hidden />
+          <span className="network-kind-label">{PROVENANCE_LABELS.both}</span>
+          <span className="network-kind-count">({formatCount(roleCounts.both)})</span>
+        </button>
 
-        {EXTRA_ROLES.map((role) => {
+        {!hideLabel && <span className="network-confirmed-sep" aria-hidden />}
+
+        {UNVERIFIED_ROLES.map((role) => {
           const count = roleCounts[role];
           const active = roles.has(role);
-          const verified = isVerifiedProvenance(role);
           return (
             <button
               key={role}
@@ -250,11 +258,7 @@ export function ConfirmedByChips({
               aria-pressed={active}
               onClick={() => onToggleRole(role)}
             >
-              {verified ? (
-                <CheckCircle size={13} className="network-chip-verified" aria-hidden />
-              ) : (
-                <span className="network-swatch network-swatch-muted" aria-hidden />
-              )}
+              <span className="network-swatch network-swatch-muted" aria-hidden />
               <span className="network-kind-label">{PROVENANCE_LABELS[role]}</span>
               <span className="network-kind-count">({formatCount(count)})</span>
             </button>

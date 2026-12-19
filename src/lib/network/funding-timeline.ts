@@ -11,6 +11,7 @@ import type {
 const SECONDS_PER_DAY = 86_400;
 const DAILY_BIN_MAX_DAYS = 120;
 const WEEKLY_BIN_MAX_DAYS = 400;
+const MAX_CONTINUOUS_MONTHS = 60;
 
 const SHORT_DAY_FMT = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
@@ -78,8 +79,27 @@ export function buildFundingTimeline(
   }
 
   const sorted = [...buckets.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+
+  // For monthly spans, fill intermediate zero-volume calendar months so cumulative
+  // slope stays proportional to real calendar time.
+  let entries: [string, { total: number; gifts: number }][] = sorted;
+  if (granularity === "month" && sorted.length >= 2) {
+    const [startY, startM] = sorted[0][0].split("-").map(Number);
+    const [endY, endM] = sorted[sorted.length - 1][0].split("-").map(Number);
+    const totalMonths = (endY - startY) * 12 + (endM - startM) + 1;
+    if (totalMonths > sorted.length && totalMonths <= MAX_CONTINUOUS_MONTHS) {
+      entries = [];
+      for (let i = 0; i < totalMonths; i++) {
+        const y = startY + Math.floor((startM - 1 + i) / 12);
+        const m = ((startM - 1 + i) % 12) + 1;
+        const key = `${y}-${String(m).padStart(2, "0")}`;
+        entries.push([key, buckets.get(key) ?? { total: 0, gifts: 0 }]);
+      }
+    }
+  }
+
   let cumulative = 0;
-  const points: TimelinePoint[] = sorted.map(([key, stats]) => {
+  const points: TimelinePoint[] = entries.map(([key, stats]) => {
     cumulative += stats.total;
     const d = new Date(
       granularity === "month" ? `${key}-01T00:00:00.000Z` : `${key}T00:00:00.000Z`,

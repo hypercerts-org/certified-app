@@ -135,7 +135,7 @@ describe("funding-model", () => {
     expect(isActiveFilterTruncated(decodedCounterparty, new Set(["platform", "both"]))).toBe(true);
   });
 
-  it("auto-bins timelines by span (day vs month) and includes years across multi-year spans", () => {
+  it("auto-bins timelines by span (day vs month), fills intermediate calendar months, and includes years across multi-year spans", () => {
     const decoded = decodeFundingDataset({
       ...DATASET,
       receipts: [
@@ -145,10 +145,14 @@ describe("funding-model", () => {
     });
     const series = buildFundingTimeline(decoded.receipts, "all");
     expect(series.granularity).toBe("month");
-    expect(series.points.map((p) => [p.key, p.cumulative])).toEqual([
-      ["2024-01", 50],
-      ["2026-06", 200],
-    ]);
+    expect(series.points).toHaveLength(30);
+    expect(series.points[0]).toMatchObject({ key: "2024-01", total: 50, cumulative: 50 });
+    expect(series.points[1]).toMatchObject({ key: "2024-02", total: 0, cumulative: 50 });
+    expect(series.points[series.points.length - 1]).toMatchObject({
+      key: "2026-06",
+      total: 150,
+      cumulative: 200,
+    });
     expect(series.points[0]?.label).toContain("2024");
   });
 

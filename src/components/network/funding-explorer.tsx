@@ -107,14 +107,28 @@ export function FundingExplorer({ dataset }: { dataset: NetworkFundingDataset })
     if (fullscreen && !canFullscreen) exitFullscreen();
   }, [fullscreen, canFullscreen, exitFullscreen]);
 
-  // Keep the active view tab visible inside the horizontal mobile tab bar.
+  // Keep the active view tab visible and sync edge-fade overflow flags on mobile.
   useEffect(() => {
+    const list = explorerRef.current?.querySelector<HTMLElement>(".network-funding-tablist");
+    if (!list) return;
+    const syncOverflow = () => {
+      const start = list.scrollLeft > 2;
+      const end = list.scrollLeft + list.clientWidth < list.scrollWidth - 2;
+      list.toggleAttribute("data-overflow-start", start);
+      list.toggleAttribute("data-overflow-end", end);
+    };
     const idx = ["projects", "accounts", "flow", "timeline", "receipts"].indexOf(state.view);
-    const list = explorerRef.current?.querySelector(".network-funding-tablist");
-    const active = idx >= 0 ? list?.children.item(idx) : null;
+    const active = idx >= 0 ? list.children.item(idx) : null;
     if (active instanceof HTMLElement) {
       active.scrollIntoView({ inline: "nearest", block: "nearest" });
     }
+    syncOverflow();
+    list.addEventListener("scroll", syncOverflow, { passive: true });
+    window.addEventListener("resize", syncOverflow, { passive: true });
+    return () => {
+      list.removeEventListener("scroll", syncOverflow);
+      window.removeEventListener("resize", syncOverflow);
+    };
   }, [state.view]);
 
   // Hydrate URL query parameters once on mount (?view=, ?currency=, ?range=, ?q=, ?project=, ?actor=).
@@ -140,16 +154,7 @@ export function FundingExplorer({ dataset }: { dataset: NetworkFundingDataset })
         actorKey: state.actorKey,
         query: state.query,
       }),
-    [
-      decoded,
-      state.roles,
-      state.platforms,
-      state.currency,
-      state.range,
-      state.projectUri,
-      state.actorKey,
-      state.query,
-    ],
+    [decoded, state],
   );
 
   const receipts = filtered.inCurrency;
@@ -158,11 +163,9 @@ export function FundingExplorer({ dataset }: { dataset: NetworkFundingDataset })
 
   const includeYear = useMemo(() => {
     if (receipts.length === 0) return false;
-    const firstYear = new Date((receipts[0]?.unixSec ?? 0) * 1000).getUTCFullYear();
-    const lastYear = new Date(
-      (receipts[receipts.length - 1]?.unixSec ?? 0) * 1000,
-    ).getUTCFullYear();
-    return firstYear !== lastYear || firstYear !== new Date().getUTCFullYear();
+    const y0 = new Date((receipts[0]?.unixSec ?? 0) * 1000).getUTCFullYear();
+    const y1 = new Date((receipts[receipts.length - 1]?.unixSec ?? 0) * 1000).getUTCFullYear();
+    return y0 !== y1 || y0 !== new Date().getUTCFullYear();
   }, [receipts]);
 
   const projectAggs = useMemo(
@@ -234,7 +237,7 @@ export function FundingExplorer({ dataset }: { dataset: NetworkFundingDataset })
           </span>
           <Button size="sm" variant="secondary" onClick={exitFullscreen}>
             <Minimize size={15} aria-hidden />
-            Exit fullscreen
+            Exit full screen
           </Button>
         </div>
       )}
@@ -336,6 +339,7 @@ export function FundingExplorer({ dataset }: { dataset: NetworkFundingDataset })
             isMobileFullscreen={isMobileFullscreen}
             fullscreenButtonRef={fullscreenButtonRef}
             summaryText={summaryPillText}
+            hasActiveFilters={filterBadgeCount > 0}
             onToggleFullscreen={toggleFullscreen}
             onExitFullscreen={exitFullscreen}
             onOpenMobileFilters={() => setMobileFiltersOpen(true)}

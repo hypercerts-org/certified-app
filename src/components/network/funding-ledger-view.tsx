@@ -109,6 +109,16 @@ function describeReceipt(r: DecodedReceipt, decoded: DecodedFundingDataset, incl
   };
 }
 
+function MobilePartyLabel({ text }: { text: string }) {
+  if (isDid(text)) {
+    return <span className="ledger-mono">{`${text.slice(0, 14)}…${text.slice(-4)}`}</span>;
+  }
+  if (isEvmAddress(text)) {
+    return <span className="ledger-mono">{shortPartyText(text)}</span>;
+  }
+  return <>{text}</>;
+}
+
 export function FundingLedgerRows({
   receipts,
   decoded,
@@ -226,11 +236,11 @@ export function FundingLedgerRows({
                   <span className="network-receipt-card-date">{row.dateLabel}</span>
                 </div>
                 <div className="network-receipt-card-target">
-                  {row.proj ? row.proj.title : toText}
+                  {row.proj ? row.proj.title : <MobilePartyLabel text={toText} />}
                 </div>
                 <div className="network-receipt-card-meta">
                   <span className="network-receipt-card-parties">
-                    {fromText} → {toText}
+                    <MobilePartyLabel text={fromText} /> → <MobilePartyLabel text={toText} />
                   </span>
                   <span
                     className="network-provenance-meta"

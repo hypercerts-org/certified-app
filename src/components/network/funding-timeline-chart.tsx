@@ -22,6 +22,18 @@ const INNER_W = SVG_W - PAD_L - PAD_R;
 const INNER_H = SVG_H - PAD_T - PAD_B;
 const MAX_X_TICKS = 5;
 
+const NICE_STEPS = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10] as const;
+
+/** Snaps a positive axis maximum up to a clean human-readable ceiling so midpoints divide cleanly. */
+function niceCeiling(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 1;
+  const exp = Math.floor(Math.log10(value));
+  const base = 10 ** exp;
+  const ratio = value / base;
+  const step = NICE_STEPS.find((s) => s >= ratio - 1e-9) ?? 10;
+  return step * base;
+}
+
 const GRANULARITY_LABEL: Record<TimelineGranularity, string> = {
   day: "Daily volume",
   week: "Weekly volume",
@@ -49,8 +61,8 @@ export function FundingTimelineChart({
     );
   }
 
-  const maxPeriod = Math.max(1, ...points.map((p) => p.total));
-  const maxCum = Math.max(1, points[points.length - 1]?.cumulative ?? 1);
+  const maxPeriod = niceCeiling(Math.max(1, ...points.map((p) => p.total)));
+  const maxCum = niceCeiling(Math.max(1, points[points.length - 1]?.cumulative ?? 1));
   const stepX = INNER_W / points.length;
   const barW = Math.max(3, Math.min(28, stepX * 0.68));
 
@@ -110,7 +122,7 @@ export function FundingTimelineChart({
         ) : (
           <Text as="span" size="body-sm" tone="muted">
             Select or focus any period to inspect volume and cumulative total (
-            {formatCount(points.length, "active period", "active periods")}).
+            {formatCount(points.length, "period", "periods")}).
           </Text>
         )}
       </div>

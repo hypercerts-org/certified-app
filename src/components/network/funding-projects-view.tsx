@@ -214,6 +214,7 @@ export function FundingProjectsView({
                     type="button"
                     className="network-treemap-tile"
                     data-selected={selected || undefined}
+                    data-compact={compact || undefined}
                     aria-label={ariaLabel}
                     aria-pressed={selected}
                     onClick={() => onSelect(item.uri)}

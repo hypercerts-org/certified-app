@@ -2034,8 +2034,8 @@
 }
 
 .network-treemap-tile[data-selected="true"] {
-  outline: var(--focus-outline);
-  outline-offset: -3px;
+  outline: 2px solid var(--hc-text-ink);
+  outline-offset: -4px;
   z-index: 2;
 }
 
@@ -2050,6 +2050,18 @@
 .network-treemap-bg {
   display: block;
   object-fit: cover;
+}
+
+.network-treemap-fallback .project-cover-stamp {
+  display: none;
+}
+
+.network-treemap-fallback .project-cover-monogram {
+  font-size: var(--hc-type-display-2);
+}
+
+.network-treemap-tile[data-compact="true"] .project-cover-monogram {
+  display: none;
 }
 
 .network-treemap-scrim {
@@ -2377,7 +2389,7 @@
   min-inline-size: 0;
   inline-size: min(100%, 72rem);
   max-block-size: 100%;
-  aspect-ratio: 920 / 472;
+  aspect-ratio: 840 / 472;
 }
 
 .network-funding-explorer[data-fullscreen="true"] .network-sankey-svg {
@@ -2700,13 +2712,15 @@
 
 .network-funding-explorer[data-mobile-fullscreen="true"] .network-sankey-scroll {
   justify-content: flex-start;
-  align-items: flex-start;
+  align-items: center;
+  mask-image: linear-gradient(to right, #000 0%, #000 92%, transparent 100%);
 }
 
 .network-funding-explorer[data-mobile-fullscreen="true"] .network-sankey-stage {
-  min-inline-size: 42rem;
-  inline-size: 42rem;
-  aspect-ratio: auto;
+  block-size: min(100%, 36rem);
+  inline-size: auto;
+  min-inline-size: 40rem;
+  aspect-ratio: 840 / 472;
 }
 
 @media (width < 52rem) {
@@ -2731,5 +2745,9 @@
 
   .network-receipt-cards {
     display: flex;
+  }
+
+  .network-sankey-scroll {
+    mask-image: linear-gradient(to right, #000 0%, #000 92%, transparent 100%);
   }
 }
