@@ -988,7 +988,8 @@ button.menu-row:disabled:not([aria-current]) {
 }
 
 .look-tile,
-.look-preview-card {
+.look-preview-card,
+.look-custom-bar {
   display: grid;
   align-content: start;
   background: var(--hc-surface-panel);
@@ -1076,7 +1077,8 @@ button.menu-row:disabled:not([aria-current]) {
   letter-spacing: var(--hc-type-display-2-ls);
 }
 
-.look-preview-row {
+.look-preview-row,
+.look-custom-bar-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1135,8 +1137,82 @@ button.menu-row:disabled:not([aria-current]) {
   color: var(--hc-focus-ring);
 }
 
+.look-tile-indicators {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 .look-tile-desc {
   margin: 0;
+}
+
+.look-picker-wrap {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.look-custom-bar {
+  gap: var(--space-3);
+  padding-inline: var(--space-4);
+}
+
+.look-custom-bar-head {
+  gap: var(--space-2) var(--space-4);
+}
+
+.look-custom-bar-info {
+  display: grid;
+  gap: var(--space-0-5);
+}
+
+.look-custom-bar-title {
+  color: var(--hc-text-ink);
+  font-weight: var(--hc-weight-medium);
+}
+
+.look-custom-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.look-custom-refine {
+  display: grid;
+  gap: var(--space-3);
+  padding-block-start: var(--space-3);
+  border-block-start: var(--divider);
+}
+
+.look-maker {
+  display: grid;
+  gap: var(--space-4);
+  padding-block-start: var(--space-4);
+}
+
+.look-maker-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-4);
+}
+
+.look-maker-key-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.look-maker-key-row > :first-child {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.look-maker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
 }
 
 /* Profile media thumbnails inside a settings row. */

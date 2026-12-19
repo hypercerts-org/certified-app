@@ -825,7 +825,7 @@ export function GraphCanvas({
     const themeObserver = new MutationObserver(refreshTheme);
     themeObserver.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-hc-mode", "data-hc-theme", "data-hc-look"],
+      attributeFilter: ["data-hc-mode", "data-hc-theme", "data-hc-look", "data-hc-look-rev"],
     });
     const colorSchemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
     colorSchemeQuery.addEventListener("change", refreshTheme);

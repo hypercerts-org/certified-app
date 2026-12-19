@@ -3,7 +3,8 @@
 import { ThemeToggle } from "@hypercerts-org/ui-react";
 import { useEffect, useSyncExternalStore } from "react";
 import { LOOK_STORAGE_KEY } from "@/lib/look/look-data";
-import { syncLookFromStorage } from "@/lib/look/looks";
+import { reapplyActiveCustomLook, syncLookFromStorage } from "@/lib/look/looks";
+import { CUSTOM_LOOKS_STORAGE_KEY } from "@/lib/look/spec";
 import { parseThemeMode, THEME_STORAGE_KEY, type ThemeMode } from "@/lib/theme";
 
 const modeListeners = new Set<() => void>();
@@ -19,6 +20,7 @@ function applyThemeMode(mode: ThemeMode) {
     (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
   if (dark) document.documentElement.setAttribute("data-hc-mode", "dark");
   else document.documentElement.removeAttribute("data-hc-mode");
+  reapplyActiveCustomLook();
 }
 
 function readStoredMode(): ThemeMode | null {
@@ -69,7 +71,13 @@ export function ThemeSync() {
     };
     const onStorage = (event: StorageEvent) => {
       if (event.key === null || event.key === THEME_STORAGE_KEY) syncFromStorage();
-      if (event.key === null || event.key === LOOK_STORAGE_KEY) syncLookFromStorage();
+      if (
+        event.key === null ||
+        event.key === LOOK_STORAGE_KEY ||
+        event.key === CUSTOM_LOOKS_STORAGE_KEY
+      ) {
+        syncLookFromStorage();
+      }
     };
     if (tabMode === null) syncFromStorage();
     else applyThemeMode(tabMode);
