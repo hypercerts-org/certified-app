@@ -24,17 +24,21 @@ const HTML_ENTITIES: Record<string, string> = {
   "&#39;": "'",
 };
 
-export function sanitizeSiteLabel(raw: string, maxLen: number): string {
-  const decoded = raw.replace(
-    /&(?:amp|lt|gt|quot|#39);/gi,
-    (entity) => HTML_ENTITIES[entity.toLowerCase()] ?? entity,
-  );
-  return stripControlAndBidi(decoded)
+export function sanitizePlainLabel(raw: string, maxLen: number): string {
+  return stripControlAndBidi(raw)
     .replace(/https?:\/\/\S+/gi, "")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, maxLen)
     .trim();
+}
+
+function decodeHtmlLabel(raw: string, maxLen: number): string {
+  const decoded = raw.replace(
+    /&(?:amp|lt|gt|quot|#39);/gi,
+    (entity) => HTML_ENTITIES[entity.toLowerCase()] ?? entity,
+  );
+  return sanitizePlainLabel(decoded, maxLen);
 }
 
 function isSpaceOrSlash(ch: string | undefined): boolean {
@@ -104,7 +108,7 @@ export function extractHtmlMetadata(html: string, baseUrl: URL): HtmlMetadata {
     const titleStart = lower.indexOf(">", titleOpen);
     const titleEnd = titleStart !== -1 ? lower.indexOf("</title>", titleStart + 1) : -1;
     if (titleStart !== -1 && titleEnd !== -1) {
-      title = sanitizeSiteLabel(html.slice(titleStart + 1, titleEnd), MAX_TITLE_LEN);
+      title = decodeHtmlLabel(html.slice(titleStart + 1, titleEnd), MAX_TITLE_LEN);
     }
   }
 

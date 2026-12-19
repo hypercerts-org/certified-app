@@ -82,6 +82,7 @@ describe("extractHtmlMetadata & extractSiteDesignDigest", () => {
     });
 
     expect(digest.host).toBe("studio.org");
+    expect(digest.title).toBe("Studio & Co &lt;tag&gt;");
     expect(digest.cssVars["--brand-accent"]).toBe("#c84b31");
     expect(digest.lightColors).toContain("#f6f4ef");
     expect(digest.darkColors).toContain("#1a1917");

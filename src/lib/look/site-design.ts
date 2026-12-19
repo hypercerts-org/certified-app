@@ -3,7 +3,7 @@
 // stall the server.
 
 import { parseColor, rgbToHex, rgbToOklch } from "./oklch";
-import { sanitizeSiteLabel } from "./site-html";
+import { sanitizePlainLabel } from "./site-html";
 
 export type SiteDesignDigest = {
   host: string;
@@ -318,8 +318,8 @@ export function extractSiteDesignDigest(input: {
   }
 
   const digest: SiteDesignDigest = {
-    host: sanitizeSiteLabel(input.host, MAX_HOST_LEN).toLowerCase(),
-    title: sanitizeSiteLabel(input.title, MAX_TITLE_LEN),
+    host: sanitizePlainLabel(input.host, MAX_HOST_LEN).toLowerCase(),
+    title: sanitizePlainLabel(input.title, MAX_TITLE_LEN),
     ...(input.themeColor ? { themeColor: input.themeColor } : {}),
     cssVars,
     lightColors: topEntries(lightMap, MAX_COLORS_PER_BUCKET),

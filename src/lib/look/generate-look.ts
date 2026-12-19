@@ -6,6 +6,7 @@
 import {
   type AiProviderConfig,
   type AiProviderId,
+  createRequestSignal,
   getProviderConfig,
   isValidModelId,
   LOOK_SPEC_TOOL_SCHEMA,
@@ -268,12 +269,12 @@ function extractToolPayload(provider: AiProviderId, json: unknown): unknown {
 function mapCallFailure(
   err: unknown,
   provider: AiProviderConfig,
-  timeoutSignal: AbortSignal,
+  timedOut: () => boolean,
   callerSignal: AbortSignal | undefined,
   fallbackMessage: string,
 ): { ok: false; message: string; aborted?: boolean } {
   if (callerSignal?.aborted) return { ok: false, message: "", aborted: true };
-  if (timeoutSignal.aborted || (err instanceof DOMException && err.name === "TimeoutError")) {
+  if (timedOut() || (err instanceof DOMException && err.name === "TimeoutError")) {
     return { ok: false, message: `${provider.label} timed out. Try again or pick a faster model.` };
   }
   return { ok: false, message: fallbackMessage };
@@ -291,44 +292,47 @@ async function callProvider(
     return { ok: false, message: "Enter a valid model identifier (letters, numbers, ., _, -, /)." };
   }
 
-  const timeoutSignal = AbortSignal.timeout(PROVIDER_TIMEOUT_MS);
-  const signal = params.signal ? AbortSignal.any([params.signal, timeoutSignal]) : timeoutSignal;
+  const { signal, timedOut, cleanup } = createRequestSignal(params.signal, PROVIDER_TIMEOUT_MS);
   const req = buildProviderRequest(params.provider, model, apiKey, userPrompt);
 
-  let res: Response;
   try {
-    res = await postJson(req.url, req.body, req.headers, { signal });
-  } catch (err) {
-    return mapCallFailure(
-      err,
-      provider,
-      timeoutSignal,
-      params.signal,
-      `Couldn't reach ${provider.label} from your browser. Check your connection or try another provider.`,
-    );
-  }
+    let res: Response;
+    try {
+      res = await postJson(req.url, req.body, req.headers, { signal });
+    } catch (err) {
+      return mapCallFailure(
+        err,
+        provider,
+        timedOut,
+        params.signal,
+        `Couldn't reach ${provider.label} from your browser. Check your connection or try another provider.`,
+      );
+    }
 
-  if (!res.ok) return { ok: false, message: mapProviderHttpError(provider, res.status) };
-  let json: unknown;
-  try {
-    json = await res.json();
-  } catch (err) {
-    return mapCallFailure(
-      err,
-      provider,
-      timeoutSignal,
-      params.signal,
-      `${provider.label} returned an unreadable response.`,
-    );
-  }
+    if (!res.ok) return { ok: false, message: mapProviderHttpError(provider, res.status) };
+    let json: unknown;
+    try {
+      json = await res.json();
+    } catch (err) {
+      return mapCallFailure(
+        err,
+        provider,
+        timedOut,
+        params.signal,
+        `${provider.label} returned an unreadable response.`,
+      );
+    }
 
-  const extracted = extractToolPayload(params.provider, json);
-  return extracted
-    ? { ok: true, raw: extracted }
-    : {
-        ok: false,
-        message: `${provider.label} didn't return a complete style spec. Try again or switch models.`,
-      };
+    const extracted = extractToolPayload(params.provider, json);
+    return extracted
+      ? { ok: true, raw: extracted }
+      : {
+          ok: false,
+          message: `${provider.label} didn't return a complete style spec. Try again or switch models.`,
+        };
+  } finally {
+    cleanup();
+  }
 }
 
 /** Generate a normalized `LookSpec` from a sanitized website design digest. */

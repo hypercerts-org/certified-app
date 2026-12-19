@@ -245,6 +245,35 @@ describe("generateLookFromDigest across all 4 providers", () => {
     }
   });
 
+  it("works on browsers without AbortSignal.any when a caller AbortSignal is passed", async () => {
+    const originalAny = AbortSignal.any;
+    Object.defineProperty(AbortSignal, "any", { value: undefined, configurable: true });
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+          new Response(
+            JSON.stringify({
+              content: [{ type: "tool_use", name: "emit_look_spec", input: RAW_SPEC }],
+            }),
+            { status: 200 },
+          ),
+        ),
+      );
+
+      const controller = new AbortController();
+      const res = await generateLookFromDigest(SAMPLE_DIGEST, {
+        provider: "anthropic",
+        model: "claude-sonnet-4-20250514",
+        apiKey: "sk-ant-fallback-test",
+        signal: controller.signal,
+      });
+      expect(res.ok).toBe(true);
+    } finally {
+      Object.defineProperty(AbortSignal, "any", { value: originalAny, configurable: true });
+    }
+  });
+
   it("refines an existing LookSpec via refineLookSpec", async () => {
     const current = normalizeLookSpec(RAW_SPEC);
     if (!current) throw new Error("Expected valid spec");

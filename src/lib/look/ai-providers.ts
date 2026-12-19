@@ -193,3 +193,43 @@ export function mapProviderHttpError(provider: AiProviderConfig, status: number)
   }
   return `${provider.label} returned an error (HTTP ${status}). Try again or switch models.`;
 }
+
+/**
+ * Combines an optional caller `AbortSignal` with a timeout without requiring
+ * `AbortSignal.any` (which is unavailable on Safari 16.4–17.3 / Firefox < 124).
+ */
+export function createRequestSignal(
+  callerSignal: AbortSignal | undefined,
+  timeoutMs: number,
+): { signal: AbortSignal; timedOut: () => boolean; cleanup: () => void } {
+  let isTimedOut = false;
+  if (typeof AbortSignal.any === "function" && typeof AbortSignal.timeout === "function") {
+    const timeoutSignal = AbortSignal.timeout(timeoutMs);
+    return {
+      signal: callerSignal ? AbortSignal.any([callerSignal, timeoutSignal]) : timeoutSignal,
+      timedOut: () => timeoutSignal.aborted,
+      cleanup: () => {},
+    };
+  }
+
+  const controller = new AbortController();
+  const onCallerAbort = () => controller.abort(callerSignal?.reason);
+  if (callerSignal?.aborted) {
+    controller.abort(callerSignal.reason);
+  } else {
+    callerSignal?.addEventListener("abort", onCallerAbort, { once: true });
+  }
+  const timer = setTimeout(() => {
+    isTimedOut = true;
+    controller.abort(new DOMException("The operation timed out.", "TimeoutError"));
+  }, timeoutMs);
+
+  return {
+    signal: controller.signal,
+    timedOut: () => isTimedOut,
+    cleanup: () => {
+      clearTimeout(timer);
+      callerSignal?.removeEventListener("abort", onCallerAbort);
+    },
+  };
+}
