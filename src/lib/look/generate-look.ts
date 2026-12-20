@@ -7,6 +7,7 @@ import {
   type AiProviderConfig,
   type AiProviderId,
   createRequestSignal,
+  extractProviderErrorDetail,
   getProviderConfig,
   isValidModelId,
   LOOK_SPEC_TOOL_SCHEMA,
@@ -137,7 +138,7 @@ function buildProviderRequest(
             input_schema: LOOK_SPEC_TOOL_SCHEMA,
           },
         ],
-        tool_choice: { type: "tool", name: "emit_look_spec" },
+        tool_choice: { type: "auto" },
         messages: [{ role: "user", content: userPrompt }],
       },
     };
@@ -163,8 +164,7 @@ function buildProviderRequest(
         ],
         toolConfig: {
           functionCallingConfig: {
-            mode: "ANY",
-            allowedFunctionNames: ["emit_look_spec"],
+            mode: "AUTO",
           },
         },
       },
@@ -193,7 +193,7 @@ function buildProviderRequest(
           },
         },
       ],
-      tool_choice: { type: "function", function: { name: "emit_look_spec" } },
+      tool_choice: "auto",
       messages: [
         { role: "system", content: LOOK_SYSTEM_PROMPT },
         { role: "user", content: userPrompt },
@@ -309,7 +309,11 @@ async function callProvider(
       );
     }
 
-    if (!res.ok) return { ok: false, message: mapProviderHttpError(provider, res.status) };
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => null);
+      const detail = extractProviderErrorDetail(errBody, apiKey);
+      return { ok: false, message: mapProviderHttpError(provider, res.status, detail) };
+    }
     let json: unknown;
     try {
       json = await res.json();

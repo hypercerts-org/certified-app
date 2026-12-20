@@ -134,6 +134,8 @@ describe("generateLookFromDigest across all 4 providers", () => {
     expect(url).toBe("https://api.anthropic.com/v1/messages");
     expect(init.headers["x-api-key"]).toBe("sk-ant-test-key");
     expect(init.headers["anthropic-dangerous-direct-browser-access"]).toBe("true");
+    const sentBody = JSON.parse(init.body as string) as Record<string, unknown>;
+    expect(sentBody.tool_choice).toEqual({ type: "auto" });
   });
 
   it("calls OpenAI and OpenRouter with tool_calls and parses JSON arguments", async () => {
@@ -173,6 +175,7 @@ describe("generateLookFromDigest across all 4 providers", () => {
       expect(url).toBe(expectedUrl);
       expect(init.headers.authorization).toBe("Bearer sk-test-key");
       const sentBody = JSON.parse(init.body as string) as Record<string, unknown>;
+      expect(sentBody.tool_choice).toBe("auto");
       if (provider === "openai") {
         expect(sentBody.max_completion_tokens).toBe(4096);
         expect(sentBody.max_tokens).toBeUndefined();
@@ -230,6 +233,28 @@ describe("generateLookFromDigest across all 4 providers", () => {
     if (!res.ok) {
       expect(res.message).toContain("rejected your API key");
       expect(res.message).not.toContain(secretKey);
+    }
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            error: { message: `Your credit balance is too low for key ${secretKey}` },
+          }),
+          { status: 400, headers: { "content-type": "application/json" } },
+        ),
+      ),
+    );
+    const badReq = await generateLookFromDigest(SAMPLE_DIGEST, {
+      provider: "anthropic",
+      model: "claude-sonnet-5-5",
+      apiKey: secretKey,
+    });
+    expect(badReq.ok).toBe(false);
+    if (!badReq.ok) {
+      expect(badReq.message).toContain("Your credit balance is too low");
+      expect(badReq.message).not.toContain(secretKey);
     }
   });
 
