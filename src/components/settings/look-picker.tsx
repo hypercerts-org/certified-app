@@ -218,11 +218,11 @@ function SelectedCustomLookBar({
       return;
     }
     if (!hasKey) {
-      setError("Enter your AI API key in “Create from a website” below to refine this style.");
+      setError("Enter your AI API key in “Generate your own style” above to refine this style.");
       return;
     }
     if (!isValidModelId(aiConfig.provider, effectiveModel)) {
-      setError("Select a valid model in “Create from a website” below first.");
+      setError("Select a valid model in “Generate your own style” above first.");
       return;
     }
 
@@ -296,8 +296,8 @@ function SelectedCustomLookBar({
             label="Adjustment"
             description={
               hasKey
-                ? "Uses your selected provider and model below."
-                : "Add your API key in “Create from a website” below to refine."
+                ? "Uses your selected provider and model above."
+                : "Add your API key in “Generate your own style” above to refine."
             }
           >
             {(field) => (

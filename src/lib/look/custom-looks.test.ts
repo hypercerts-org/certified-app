@@ -120,7 +120,7 @@ describe("custom-looks storage", () => {
   it("keeps BYO API keys strictly in memory and never writes them to localStorage or sessionStorage", () => {
     setInMemoryAiConfig({
       provider: "gemini",
-      model: "gemini-2.5-flash",
+      model: "gemini-4-neon",
       customModel: "",
       apiKey: "AIza-memory-only-key",
     });

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  AI_PROVIDERS,
   detectProviderFromKey,
   isValidModelId,
   LOOK_SPEC_TOOL_SCHEMA,
@@ -92,13 +93,16 @@ describe("provider detection and validation", () => {
     expect(looksLikeApiKey("maearth.org")).toBe(false);
   });
 
-  it("validates custom model IDs and blocks path traversal on Gemini", () => {
-    expect(isValidModelId("anthropic", "claude-sonnet-4-20250514")).toBe(true);
-    expect(isValidModelId("openrouter", "anthropic/claude-sonnet-4")).toBe(true);
-    expect(isValidModelId("gemini", "gemini-2.5-pro")).toBe(true);
+  it("validates every predefined and custom model ID and blocks path traversal on Gemini", () => {
+    for (const provider of AI_PROVIDERS) {
+      expect(provider.models.length).toBeGreaterThan(0);
+      for (const model of provider.models) {
+        expect(isValidModelId(provider.id, model.id), `${provider.id}:${model.id}`).toBe(true);
+      }
+    }
     expect(isValidModelId("gemini", "../models/other")).toBe(false);
     expect(isValidModelId("gemini", "foo/bar")).toBe(false);
-    expect(isValidModelId("openai", "gpt-4.1?evil=1")).toBe(false);
+    expect(isValidModelId("openai", "gpt-6.2-sol?evil=1")).toBe(false);
   });
 });
 
@@ -116,7 +120,7 @@ describe("generateLookFromDigest across all 4 providers", () => {
 
     const res = await generateLookFromDigest(SAMPLE_DIGEST, {
       provider: "anthropic",
-      model: "claude-sonnet-4-20250514",
+      model: "claude-sonnet-5-5",
       apiKey: "sk-ant-test-key",
     });
 
@@ -133,11 +137,11 @@ describe("generateLookFromDigest across all 4 providers", () => {
 
   it("calls OpenAI and OpenRouter with tool_calls and parses JSON arguments", async () => {
     for (const [provider, expectedUrl, model] of [
-      ["openai", "https://api.openai.com/v1/chat/completions", "gpt-4.1"],
+      ["openai", "https://api.openai.com/v1/chat/completions", "gpt-6.2-sol"],
       [
         "openrouter",
         "https://openrouter.ai/api/v1/chat/completions",
-        "deepseek/deepseek-chat-v3-0324",
+        "deepseek/deepseek-v4.1-flash",
       ],
     ] as const) {
       const fetchMock = vi.fn().mockResolvedValue(
@@ -196,14 +200,14 @@ describe("generateLookFromDigest across all 4 providers", () => {
 
     const res = await generateLookFromDigest(SAMPLE_DIGEST, {
       provider: "gemini",
-      model: "gemini-2.5-flash",
+      model: "gemini-4-neon",
       apiKey: "AIza-secret-key",
     });
 
     expect(res.ok).toBe(true);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-neon:generateContent",
     );
     expect(url).not.toContain("AIza");
     expect(init.headers["x-goog-api-key"]).toBe("AIza-secret-key");
@@ -218,7 +222,7 @@ describe("generateLookFromDigest across all 4 providers", () => {
 
     const res = await generateLookFromDigest(SAMPLE_DIGEST, {
       provider: "anthropic",
-      model: "claude-sonnet-4-20250514",
+      model: "claude-sonnet-5-5",
       apiKey: secretKey,
     });
     expect(res.ok).toBe(false);
@@ -236,7 +240,7 @@ describe("generateLookFromDigest across all 4 providers", () => {
 
     const res = await generateLookFromDigest(SAMPLE_DIGEST, {
       provider: "openai",
-      model: "gpt-4.1",
+      model: "gpt-6.2-sol",
       apiKey: "sk-proj-timeout-test",
     });
     expect(res.ok).toBe(false);
@@ -264,7 +268,7 @@ describe("generateLookFromDigest across all 4 providers", () => {
       const controller = new AbortController();
       const res = await generateLookFromDigest(SAMPLE_DIGEST, {
         provider: "anthropic",
-        model: "claude-sonnet-4-20250514",
+        model: "claude-sonnet-5-5",
         apiKey: "sk-ant-fallback-test",
         signal: controller.signal,
       });
@@ -296,7 +300,7 @@ describe("generateLookFromDigest across all 4 providers", () => {
 
     const res = await refineLookSpec(current, "make corners sharp", {
       provider: "anthropic",
-      model: "claude-sonnet-4-20250514",
+      model: "claude-sonnet-5-5",
       apiKey: "sk-ant-test",
     });
     expect(res.ok).toBe(true);

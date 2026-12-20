@@ -21,9 +21,10 @@ export const AI_PROVIDERS: readonly AiProviderConfig[] = [
     label: "Anthropic",
     keyPlaceholder: "sk-ant-...",
     models: [
-      { id: "claude-sonnet-4-20250514", label: "Claude Sonnet 4" },
-      { id: "claude-opus-4-20250514", label: "Claude Opus 4" },
-      { id: "claude-3-5-haiku-20241022", label: "Claude 3.5 Haiku" },
+      { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
+      { id: "claude-opus-5-5", label: "Claude Opus 5.5" },
+      { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" },
+      { id: "claude-fable-5-2", label: "Claude Fable 5.2" },
     ],
   },
   {
@@ -31,9 +32,11 @@ export const AI_PROVIDERS: readonly AiProviderConfig[] = [
     label: "OpenAI",
     keyPlaceholder: "sk-...",
     models: [
-      { id: "gpt-4.1", label: "GPT-4.1" },
-      { id: "gpt-4.1-mini", label: "GPT-4.1 mini" },
-      { id: "gpt-4o", label: "GPT-4o" },
+      { id: "gpt-6.2-sol", label: "GPT-6.2 Sol" },
+      { id: "gpt-6.3-astra", label: "GPT-6.3 Astra" },
+      { id: "gpt-6.1-terra", label: "GPT-6.1 Terra" },
+      { id: "gpt-6-luna", label: "GPT-6 Luna" },
+      { id: "gpt-5.4-mini", label: "GPT-5.4 mini" },
     ],
   },
   {
@@ -41,8 +44,11 @@ export const AI_PROVIDERS: readonly AiProviderConfig[] = [
     label: "Google Gemini",
     keyPlaceholder: "AIza...",
     models: [
-      { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash" },
-      { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro" },
+      { id: "gemini-4-neon", label: "Gemini 4 Neon" },
+      { id: "gemini-4-carbon", label: "Gemini 4 Carbon" },
+      { id: "gemini-helium", label: "Gemini Helium" },
+      { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen" },
+      { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash" },
     ],
   },
   {
@@ -50,10 +56,14 @@ export const AI_PROVIDERS: readonly AiProviderConfig[] = [
     label: "OpenRouter",
     keyPlaceholder: "sk-or-...",
     models: [
-      { id: "anthropic/claude-sonnet-4", label: "Claude Sonnet 4" },
-      { id: "openai/gpt-4.1", label: "GPT-4.1" },
-      { id: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash" },
-      { id: "deepseek/deepseek-chat-v3-0324", label: "DeepSeek V3" },
+      { id: "anthropic/claude-sonnet-5.5", label: "Claude Sonnet 5.5" },
+      { id: "anthropic/claude-opus-5.5", label: "Claude Opus 5.5" },
+      { id: "openai/gpt-6.2-sol", label: "GPT-6.2 Sol" },
+      { id: "openai/gpt-6.3-astra", label: "GPT-6.3 Astra" },
+      { id: "google/gemini-4-neon", label: "Gemini 4 Neon" },
+      { id: "google/gemini-4-carbon", label: "Gemini 4 Carbon" },
+      { id: "deepseek/deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash" },
+      { id: "openrouter/auto", label: "Auto Router" },
     ],
   },
 ] as const;

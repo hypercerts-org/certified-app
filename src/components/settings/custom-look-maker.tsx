@@ -83,7 +83,7 @@ export function CustomLookMaker() {
 
     if (atLimit) {
       setError(
-        `You already have ${MAX_CUSTOM_LOOKS} custom styles. Delete one above to add another.`,
+        `You already have ${MAX_CUSTOM_LOOKS} custom styles. Delete one below to add another.`,
       );
       return;
     }
@@ -136,7 +136,7 @@ export function CustomLookMaker() {
       if (!saved.ok) {
         setError(
           saved.reason === "limit"
-            ? `You already have ${MAX_CUSTOM_LOOKS} custom styles. Delete one above first.`
+            ? `You already have ${MAX_CUSTOM_LOOKS} custom styles. Delete one below first.`
             : "Couldn't save this style in your browser storage.",
         );
         return;

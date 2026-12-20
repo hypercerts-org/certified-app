@@ -977,7 +977,7 @@ button.menu-row:disabled:not([aria-current]) {
 /* Appearance -> Style picker (src/components/settings/look-picker.tsx). */
 .look-picker-fieldset {
   margin: 0;
-  padding: var(--space-4) 0 0;
+  padding: 0;
   border: 0;
 }
 
@@ -1188,7 +1188,22 @@ button.menu-row:disabled:not([aria-current]) {
 .look-maker {
   display: grid;
   gap: var(--space-4);
+}
+
+.look-experimental-stack {
+  display: grid;
+  gap: var(--space-6);
   padding-block-start: var(--space-4);
+}
+
+.look-experimental-block {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.look-experimental-block-divided {
+  padding-block-start: var(--space-6);
+  border-block-start: var(--divider);
 }
 
 .look-maker-row {

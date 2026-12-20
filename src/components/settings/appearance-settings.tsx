@@ -1,4 +1,4 @@
-import { Skeleton } from "@hypercerts-org/ui-react";
+import { Badge, Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { skeletonSlots } from "@/components/cards";
 import { CustomLookMaker } from "@/components/settings/custom-look-maker";
 import { LookPicker } from "@/components/settings/look-picker";
@@ -28,22 +28,41 @@ export function AppearanceSettingsContent() {
         </SettingsRow>
       </SettingsGroup>
       <SettingsGroup
-        title="Style"
-        description="Change colors, typefaces, and corners across Certified."
+        title="Experimental"
+        description="Custom visual styles are experimental and only affect this browser."
+        action={<Badge variant="tag">Experimental</Badge>}
       >
-        <LookPicker />
-      </SettingsGroup>
-      <SettingsGroup
-        title="Create from a website"
-        description="Generate a custom style from any public website using your own AI API key."
-      >
-        <CustomLookMaker />
+        <div className="look-experimental-stack">
+          <div className="look-experimental-block">
+            <div className="section-heading">
+              <Heading level={3} size="heading">
+                Generate your own style
+              </Heading>
+              <Text size="body-sm" tone="muted" className="measure">
+                Create a custom style from any public website using your own AI API key.
+              </Text>
+            </div>
+            <CustomLookMaker />
+          </div>
+
+          <div className="look-experimental-block look-experimental-block-divided">
+            <div className="section-heading">
+              <Heading level={3} size="heading">
+                Or use one of these styles
+              </Heading>
+              <Text size="body-sm" tone="muted" className="measure">
+                Change colors, typefaces, and corners across Certified.
+              </Text>
+            </div>
+            <LookPicker />
+          </div>
+        </div>
       </SettingsGroup>
     </SettingsSection>
   );
 }
 
-/** Loading placeholder shaped like Color mode + the style gallery. */
+/** Loading placeholder shaped like Color mode + Experimental styles. */
 export function AppearanceSettingsSkeleton() {
   return (
     <div className="settings-panel" aria-hidden>
@@ -53,11 +72,14 @@ export function AppearanceSettingsSkeleton() {
           <div className="settings-group-head">
             <Skeleton variant="line" className="skeleton-label" />
           </div>
-          <div className="look-picker-fieldset">
-            <div className="look-picker-grid">
-              {skeletonSlots(LOOKS.length).map((slot) => (
-                <Skeleton key={slot} variant="box" className="look-tile-skeleton" />
-              ))}
+          <div className="look-experimental-stack">
+            <Skeleton variant="box" className="look-tile-skeleton" />
+            <div className="look-picker-fieldset">
+              <div className="look-picker-grid">
+                {skeletonSlots(LOOKS.length).map((slot) => (
+                  <Skeleton key={slot} variant="box" className="look-tile-skeleton" />
+                ))}
+              </div>
             </div>
           </div>
         </div>
