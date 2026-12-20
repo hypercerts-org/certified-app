@@ -96,6 +96,7 @@ describe("provider detection and validation", () => {
   it("validates every predefined and custom model ID and blocks path traversal on Gemini", () => {
     for (const provider of AI_PROVIDERS) {
       expect(provider.models.length).toBeGreaterThan(0);
+      expect(provider.keyUrl).toMatch(/^https:\/\//);
       for (const model of provider.models) {
         expect(isValidModelId(provider.id, model.id), `${provider.id}:${model.id}`).toBe(true);
       }

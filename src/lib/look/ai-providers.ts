@@ -9,6 +9,8 @@ export type AiProviderConfig = {
   readonly id: AiProviderId;
   readonly label: string;
   readonly keyPlaceholder: string;
+  readonly keyUrl: string;
+  readonly keyUrlLabel: string;
   readonly models: readonly { readonly id: string; readonly label: string }[];
 };
 
@@ -20,6 +22,8 @@ export const AI_PROVIDERS: readonly AiProviderConfig[] = [
     id: "anthropic",
     label: "Anthropic",
     keyPlaceholder: "sk-ant-...",
+    keyUrl: "https://platform.claude.com/settings/keys",
+    keyUrlLabel: "Claude Console",
     models: [
       { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
       { id: "claude-opus-5-5", label: "Claude Opus 5.5" },
@@ -31,6 +35,8 @@ export const AI_PROVIDERS: readonly AiProviderConfig[] = [
     id: "openai",
     label: "OpenAI",
     keyPlaceholder: "sk-...",
+    keyUrl: "https://platform.openai.com/api-keys",
+    keyUrlLabel: "OpenAI Platform",
     models: [
       { id: "gpt-6.2-sol", label: "GPT-6.2 Sol" },
       { id: "gpt-6.3-astra", label: "GPT-6.3 Astra" },
@@ -43,6 +49,8 @@ export const AI_PROVIDERS: readonly AiProviderConfig[] = [
     id: "gemini",
     label: "Google Gemini",
     keyPlaceholder: "AIza...",
+    keyUrl: "https://aistudio.google.com/apikey",
+    keyUrlLabel: "Google AI Studio",
     models: [
       { id: "gemini-4-neon", label: "Gemini 4 Neon" },
       { id: "gemini-4-carbon", label: "Gemini 4 Carbon" },
@@ -55,6 +63,8 @@ export const AI_PROVIDERS: readonly AiProviderConfig[] = [
     id: "openrouter",
     label: "OpenRouter",
     keyPlaceholder: "sk-or-...",
+    keyUrl: "https://openrouter.ai/settings/keys",
+    keyUrlLabel: "OpenRouter",
     models: [
       { id: "anthropic/claude-sonnet-5.5", label: "Claude Sonnet 5.5" },
       { id: "anthropic/claude-opus-5.5", label: "Claude Opus 5.5" },

@@ -3,7 +3,7 @@
 import { Banner, Button, Field, Input, Select, Text } from "@hypercerts-org/ui-react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
-import { Sparkles } from "@/components/icons";
+import { ExternalLink, Sparkles } from "@/components/icons";
 import {
   AI_PROVIDERS,
   type AiProviderId,
@@ -239,7 +239,22 @@ export function CustomLookMaker() {
 
       <Field
         label={`${providerConfig.label} API key`}
-        description="Kept in memory only for this tab and sent directly to your chosen provider — never saved to browser storage or sent to Certified. Use a spend-capped key."
+        description={
+          <>
+            Create a key in{" "}
+            <a
+              href={providerConfig.keyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="settings-action look-maker-link"
+            >
+              {providerConfig.keyUrlLabel}
+              <ExternalLink size={12} aria-hidden="true" />
+            </a>
+            . Kept in memory only for this tab — never saved to browser storage or sent to
+            Certified. Use a spend-capped key.
+          </>
+        }
       >
         {(field) => (
           <div className="look-maker-key-row">
