@@ -6,11 +6,11 @@ import { countInWindow } from "@/lib/auth/valkey";
 import { clientIp } from "@/lib/client-ip";
 import { logError } from "@/lib/log";
 import { extractSiteDesignDigest } from "@/lib/look/site-design";
-import { extractHtmlMetadata } from "@/lib/look/site-html";
-import { siteKeyOf, validatePublicSiteUrl } from "@/lib/look/site-url";
+import { extractHtmlMetadata, selectStylesheetUrls } from "@/lib/look/site-html";
+import { validatePublicSiteUrl } from "@/lib/look/site-url";
 import { isRecord } from "@/lib/look/spec";
 import { PayloadTooLargeError, readTextBody } from "@/lib/request-body";
-import { cancelBody, readBoundedBytes } from "@/lib/response-body";
+import { cancelBody, readPrefixBytes } from "@/lib/response-body";
 import { createSafeFetch } from "@/lib/safe-fetch";
 import { isSameOrigin } from "@/lib/same-origin";
 
@@ -23,7 +23,8 @@ const MAX_REDIRECTS = 4;
 const OVERALL_TIMEOUT_MS = 12_000;
 const HTML_TIMEOUT_MS = 6_000;
 const CSS_TIMEOUT_MS = 4_000;
-const MAX_HTML_BYTES = 1_000_000;
+const MAX_HTML_BYTES = 1_500_000;
+const MAX_SAFE_FETCH_BYTES = 4_000_000;
 const MAX_CSS_FILE_BYTES = 512_000;
 const MAX_TOTAL_CSS_BYTES = 2_000_000;
 const MAX_STYLESHEETS = 8;
@@ -33,13 +34,14 @@ const CSS_CONCURRENCY = 4;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 // Single module-scoped SSRF-safe fetch instance so its undici Agent/dispatcher
-// is reused across requests rather than allocated per call.
+// is reused across requests rather than allocated per call. Allows streaming a
+// prefix from large Framer/WordPress pages without failing upfront.
 const siteSafeFetch = createSafeFetch({
   allowIpHost: false,
   allowHttp: false,
   allowCustomPort: false,
   allowImplicitRedirect: false,
-  responseMaxSize: MAX_HTML_BYTES,
+  responseMaxSize: MAX_SAFE_FETCH_BYTES,
 });
 
 const activeDids = new Set<string>();
@@ -67,9 +69,9 @@ function isAllowedMime(contentType: string | null, allowed: readonly string[]): 
   return allowed.includes(mime);
 }
 
-async function readBoundedUtf8(res: Response, maxBytes: number): Promise<string | null> {
+async function readPrefixUtf8(res: Response, maxBytes: number): Promise<string | null> {
   try {
-    const buf = await readBoundedBytes(res, maxBytes);
+    const buf = await readPrefixBytes(res, maxBytes);
     return buf ? new TextDecoder("utf-8", { fatal: false }).decode(buf) : null;
   } catch {
     await cancelBody(res);
@@ -125,25 +127,6 @@ async function fetchPublicResource(
   return null;
 }
 
-function selectStylesheetUrls(candidates: readonly URL[], pageHost: string): URL[] {
-  const pageSite = siteKeyOf(pageHost);
-  const externalHosts = new Set<string>();
-  const selected: URL[] = [];
-
-  for (const url of candidates) {
-    if (selected.length >= MAX_STYLESHEETS) break;
-    const candidateSite = siteKeyOf(url.hostname);
-    if (candidateSite !== pageSite) {
-      if (!externalHosts.has(url.hostname) && externalHosts.size >= MAX_EXTERNAL_CSS_HOSTS) {
-        continue;
-      }
-      externalHosts.add(url.hostname);
-    }
-    selected.push(url);
-  }
-  return selected;
-}
-
 async function fetchStylesheets(
   urls: readonly URL[],
   overallSignal: AbortSignal,
@@ -174,7 +157,7 @@ async function fetchStylesheets(
         await cancelBody(fetched.response);
         break;
       }
-      const text = await readBoundedUtf8(fetched.response, remaining);
+      const text = await readPrefixUtf8(fetched.response, remaining);
       if (text) {
         sharedBytes += Buffer.byteLength(text, "utf8");
         results.push(text);
@@ -325,7 +308,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const html = await readBoundedUtf8(fetched.response, MAX_HTML_BYTES);
+    const html = await readPrefixUtf8(fetched.response, MAX_HTML_BYTES);
     if (html === null) {
       return privateJson(
         {
@@ -338,11 +321,17 @@ export async function POST(request: NextRequest) {
     }
 
     const meta = extractHtmlMetadata(html, fetched.finalUrl);
-    const cssUrls = selectStylesheetUrls(meta.stylesheetUrls, fetched.finalUrl.hostname);
+    const cssUrls = selectStylesheetUrls(
+      meta.stylesheetUrls,
+      fetched.finalUrl.hostname,
+      MAX_STYLESHEETS,
+      MAX_EXTERNAL_CSS_HOSTS,
+    );
     const externalCss = await fetchStylesheets(cssUrls, overallSignal);
     const digest = extractSiteDesignDigest({
       host: fetched.finalUrl.hostname,
       title: meta.title,
+      siteName: meta.siteName,
       themeColor: meta.themeColor,
       cssTexts: [...meta.inlineStyles, ...externalCss],
     });

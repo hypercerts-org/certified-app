@@ -6,7 +6,6 @@ import { oklchToRgb, parseColor, rgbToHex, rgbToOklch } from "./oklch";
 
 const LOOK_SPEC_SCHEMA_VERSION = 1 as const;
 const CUSTOM_LOOK_ID_RE = /^custom-[0-9a-f]{8}$/;
-export const MAX_TOKEN_VALUE_LEN = 240;
 const MAX_HOST_LEN = 120;
 const MAX_NAME_LEN = 32;
 const MAX_SUMMARY_LEN = 120;
@@ -61,12 +60,28 @@ type LookOrnamentId = (typeof LOOK_ORNAMENTS)[number];
 export const LOOK_ELEVATIONS = ["flat", "crisp", "soft", "elevated"] as const;
 type LookElevation = (typeof LOOK_ELEVATIONS)[number];
 
+export const LOOK_CANVAS_STYLES = ["solid", "wash", "aura", "grid", "dots"] as const;
+type LookCanvasStyle = (typeof LOOK_CANVAS_STYLES)[number];
+
+export const LOOK_SURFACE_STYLES = ["crisp", "glass", "matte", "framed", "editorial"] as const;
+type LookSurfaceStyle = (typeof LOOK_SURFACE_STYLES)[number];
+
+export const LOOK_TRACKINGS = ["tight", "normal", "relaxed"] as const;
+type LookTracking = (typeof LOOK_TRACKINGS)[number];
+
+export const LOOK_HEADING_CASES = ["normal", "uppercase"] as const;
+type LookHeadingCase = (typeof LOOK_HEADING_CASES)[number];
+
+export const LOOK_LABEL_STYLES = ["sans", "mono"] as const;
+type LookLabelStyle = (typeof LOOK_LABEL_STYLES)[number];
+
 type LookPaletteSeed = {
   tray: string;
   page: string;
   panel: string;
   ink: string;
   accent: string;
+  secondary?: string;
   solid?: string;
 };
 
@@ -81,7 +96,10 @@ export type LookSpec = {
     display: LookTextFace;
     body: LookTextFace;
     mono: LookMonoFace;
-    displayWeight: 500 | 600 | 700;
+    displayWeight: 400 | 500 | 600 | 700;
+    tracking: LookTracking;
+    headingCase: LookHeadingCase;
+    labelStyle: LookLabelStyle;
   };
   radius: {
     shell: number;
@@ -89,110 +107,10 @@ export type LookSpec = {
     control: number;
   };
   elevation: LookElevation;
+  canvasStyle: LookCanvasStyle;
+  surfaceStyle: LookSurfaceStyle;
   ornament: LookOrnamentId;
 };
-
-/**
- * Exact set of CSS custom properties a custom look may apply via CSSOM
- * `setProperty`. Provenance accents (`--accent-pine`/`ochre`/`terracotta`/
- * `indigo`), status tokens, spacing, and motion tokens are intentionally
- * absent so semantic meaning and layout rhythm stay intact.
- */
-export const CUSTOM_TOKEN_ALLOWLIST = [
-  "--hc-surface-tray",
-  "--hc-surface-alt",
-  "--hc-surface-page",
-  "--hc-surface-panel",
-  "--hc-surface-tint",
-  "--hc-surface-warm",
-  "--hc-fill-subtle",
-  "--hc-fill-disabled",
-  "--fill-hover",
-  "--hc-line-faint",
-  "--hc-line-hairline",
-  "--hc-line-strong",
-  "--hc-text-ink",
-  "--hc-text-body",
-  "--hc-text-muted",
-  "--hc-text-accent",
-  "--hc-text-on-fill",
-  "--hc-fill-solid",
-  "--hc-fill-solid-hover",
-  "--hc-focus-ring",
-  "--hc-selection-bg",
-  "--hc-selection-fg",
-  "--accent-mineral",
-  "--hc-font-display",
-  "--hc-font-body",
-  "--hc-font-mono",
-  "--hc-weight-display",
-  "--hc-radius-shell",
-  "--hc-radius-card",
-  "--hc-radius-control",
-  "--hc-radius-tag",
-  "--hc-radius-chip",
-  "--look-nav-radius",
-  "--hc-shadow-card",
-  "--hc-shadow-card-hover",
-  "--look-dossier-bg",
-  "--look-ornament-mask",
-  "--look-ornament-color",
-  "--look-ornament-opacity",
-  "--look-tab-indicator-color",
-  "--look-nav-active-bg",
-  "--look-nav-active-fg",
-  "--look-nav-active-shadow",
-] as const;
-
-type CustomTokenKey = (typeof CUSTOM_TOKEN_ALLOWLIST)[number];
-type CustomTokenMap = Record<CustomTokenKey, string>;
-
-export type ResolvedLookTokens = {
-  light: CustomTokenMap;
-  dark: CustomTokenMap;
-};
-
-export const ALLOWED_FONT_VALUES_LIST: readonly string[] = [
-  ...Object.values(LOOK_TEXT_FACES),
-  ...Object.values(LOOK_MONO_FACES),
-];
-
-export const ALLOWED_ORNAMENT_MASKS_LIST: readonly string[] = LOOK_ORNAMENTS.map(
-  (id) => `url("/assets/ornaments/${id}.svg")`,
-);
-
-const ALLOWED_FONT_VALUES = new Set<string>(ALLOWED_FONT_VALUES_LIST);
-const ALLOWED_ORNAMENT_MASKS = new Set<string>(ALLOWED_ORNAMENT_MASKS_LIST);
-
-const HEX_COLOR_RE = /^#[0-9a-f]{6}$/;
-const RGB_ALPHA_RE = /^rgb\(\d{1,3} \d{1,3} \d{1,3}(?: \/ (?:0|1|0?\.\d{1,2}))?\)$/;
-const PIXEL_RE = /^(?:0|[1-9]\d{0,3})px$/;
-const WEIGHT_RE = /^(?:500|600|700)$/;
-const OPACITY_RE = /^0(?:\.\d{1,2})?$/;
-const SHADOW_LEN = "(?:0|-?\\d{1,2}px)";
-const SAFE_SHADOW_RE = new RegExp(
-  `^(?:none|(?:(?:inset )?${SHADOW_LEN} ${SHADOW_LEN} ${SHADOW_LEN}(?: ${SHADOW_LEN})? rgb\\(\\d{1,3} \\d{1,3} \\d{1,3}(?: \\/ (?:0|1|0?\\.\\d{1,2}))?\\)(?:, )?){1,3})$`,
-);
-const SAFE_GRADIENT_RE =
-  /^linear-gradient\(\d{1,3}deg, (?:#[0-9a-f]{6}|rgb\(\d{1,3} \d{1,3} \d{1,3}(?: \/ (?:0|1|0?\.\d{1,2}))?\)) 0%, (?:#[0-9a-f]{6}|rgb\(\d{1,3} \d{1,3} \d{1,3}(?: \/ (?:0|1|0?\.\d{1,2}))?\)) 100%\)$/;
-
-/** Strict CSS value gate enforced both on storage and before CSSOM writes. */
-export function isSafeTokenValue(key: CustomTokenKey, value: string): boolean {
-  if (typeof value !== "string" || value.length === 0 || value.length > MAX_TOKEN_VALUE_LEN) {
-    return false;
-  }
-  if (/[;{}\n\r\\<>]/.test(value)) return false;
-
-  if (key === "--hc-font-display" || key === "--hc-font-body" || key === "--hc-font-mono")
-    return ALLOWED_FONT_VALUES.has(value);
-  if (key === "--look-ornament-mask") return ALLOWED_ORNAMENT_MASKS.has(value);
-  if (key === "--hc-weight-display") return WEIGHT_RE.test(value);
-  if (key === "--look-ornament-opacity") return OPACITY_RE.test(value);
-  if (key.startsWith("--hc-radius-") || key === "--look-nav-radius") return PIXEL_RE.test(value);
-  if (key.includes("-shadow")) return SAFE_SHADOW_RE.test(value);
-  if (key === "--look-dossier-bg") return HEX_COLOR_RE.test(value) || SAFE_GRADIENT_RE.test(value);
-  return HEX_COLOR_RE.test(value) || RGB_ALPHA_RE.test(value);
-}
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -251,9 +169,18 @@ function normalizePaletteSeed(raw: unknown, fallback?: LookPaletteSeed): LookPal
   const panel = normalizeHex(own(raw, "panel")) ?? page ?? fallback?.panel ?? null;
   const ink = normalizeHex(own(raw, "ink")) ?? fallback?.ink ?? null;
   const accent = normalizeHex(own(raw, "accent")) ?? fallback?.accent ?? null;
+  const secondary = normalizeHex(own(raw, "secondary")) ?? fallback?.secondary ?? undefined;
   const solid = normalizeHex(own(raw, "solid")) ?? accent ?? fallback?.solid ?? undefined;
   if (!tray || !page || !panel || !ink || !accent) return null;
-  return solid ? { tray, page, panel, ink, accent, solid } : { tray, page, panel, ink, accent };
+  return {
+    tray,
+    page,
+    panel,
+    ink,
+    accent,
+    ...(secondary ? { secondary } : {}),
+    ...(solid ? { solid } : {}),
+  };
 }
 
 /** Derive a light or dark companion seed preserving the brand's surface and accent hues. */
@@ -264,6 +191,7 @@ export function deriveOppositeModeSeed(
   const must = (hex: string) => parseColor(hex) ?? { r: 244, g: 242, b: 238 };
   const trayLch = rgbToOklch(must(seed.tray));
   const accentLch = rgbToOklch(must(seed.accent));
+  const secondaryLch = seed.secondary ? rgbToOklch(must(seed.secondary)) : null;
   const solidLch = rgbToOklch(must(seed.solid ?? seed.accent));
   const sc = Math.min(trayLch.c, 0.025);
   const sh = trayLch.c > 0.004 ? trayLch.h : accentLch.h;
@@ -287,6 +215,18 @@ export function deriveOppositeModeSeed(
         solidL: Math.min(0.52, Math.max(0.38, solidLch.l)),
       };
 
+  const secondary = secondaryLch
+    ? rgbToHex(
+        oklchToRgb({
+          l: isDark
+            ? Math.max(0.66, Math.min(0.82, secondaryLch.l + 0.18))
+            : Math.min(0.56, Math.max(0.38, secondaryLch.l)),
+          c: Math.min(secondaryLch.c, 0.19),
+          h: secondaryLch.h,
+        }),
+      )
+    : undefined;
+
   return {
     tray: rgbToHex(oklchToRgb({ l: params.tray[0], c: params.tray[1], h: sh })),
     page: rgbToHex(oklchToRgb({ l: params.page[0], c: params.page[1], h: sh })),
@@ -295,6 +235,7 @@ export function deriveOppositeModeSeed(
     accent: rgbToHex(
       oklchToRgb({ l: params.accentL, c: Math.min(accentLch.c, 0.19), h: accentLch.h }),
     ),
+    ...(secondary ? { secondary } : {}),
     solid: rgbToHex(oklchToRgb({ l: params.solidL, c: Math.min(solidLch.c, 0.2), h: solidLch.h })),
   };
 }
@@ -304,10 +245,26 @@ function clampRadius(raw: unknown, min: number, max: number, fallback: number): 
   return Number.isFinite(num) ? Math.max(min, Math.min(max, Math.round(num))) : fallback;
 }
 
+function pickEnum<T extends string>(raw: unknown, allowed: readonly T[], fallback: T): T {
+  return typeof raw === "string" && (allowed as readonly string[]).includes(raw)
+    ? (raw as T)
+    : fallback;
+}
+
+function normalizeDisplayWeight(raw: unknown): 400 | 500 | 600 | 700 {
+  if (raw === null || raw === undefined || raw === "" || typeof raw === "boolean") return 600;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return 600;
+  if (num <= 450) return 400;
+  if (num <= 550) return 500;
+  if (num >= 650) return 700;
+  return 600;
+}
+
 /** Validate and normalize an untrusted `LookSpec` into a fresh plain object. */
 export function normalizeLookSpec(
   raw: unknown,
-  fallback?: { name?: string; sourceHost?: string },
+  fallback?: { name?: string; forceName?: string; sourceHost?: string },
 ): LookSpec | null {
   if (!isRecord(raw)) return null;
 
@@ -329,9 +286,10 @@ export function normalizeLookSpec(
     : {};
 
   const sourceHost = sanitizeHost(own(raw, "sourceHost") ?? fallback?.sourceHost);
+  const forcedName = fallback?.forceName ? sanitizeText(fallback.forceName, MAX_NAME_LEN) : "";
   const fallbackName =
     sanitizeText(fallback?.name ?? sourceHost ?? "Custom style", MAX_NAME_LEN) || "Custom style";
-  const name = sanitizeText(own(raw, "name"), MAX_NAME_LEN) || fallbackName;
+  const name = forcedName || sanitizeText(own(raw, "name"), MAX_NAME_LEN) || fallbackName;
   const summary =
     sanitizeText(own(raw, "summary"), MAX_SUMMARY_LEN) ||
     (sourceHost ? `Inspired by ${sourceHost}.` : "Custom browser style.");
@@ -339,9 +297,6 @@ export function normalizeLookSpec(
   const displayRaw = own(rawFonts, "display");
   const bodyRaw = own(rawFonts, "body");
   const monoRaw = own(rawFonts, "mono");
-  const weightNum = Number(own(rawFonts, "displayWeight"));
-  const elevRaw = own(raw, "elevation");
-  const ornRaw = own(raw, "ornament");
 
   return {
     schemaVersion: LOOK_SPEC_SCHEMA_VERSION,
@@ -363,20 +318,19 @@ export function normalizeLookSpec(
         typeof monoRaw === "string" && Object.hasOwn(LOOK_MONO_FACES, monoRaw)
           ? (monoRaw as LookMonoFace)
           : "geist-mono",
-      displayWeight: weightNum <= 550 ? 500 : weightNum >= 650 ? 700 : 600,
+      displayWeight: normalizeDisplayWeight(own(rawFonts, "displayWeight")),
+      tracking: pickEnum(own(rawFonts, "tracking"), LOOK_TRACKINGS, "normal"),
+      headingCase: pickEnum(own(rawFonts, "headingCase"), LOOK_HEADING_CASES, "normal"),
+      labelStyle: pickEnum(own(rawFonts, "labelStyle"), LOOK_LABEL_STYLES, "sans"),
     },
     radius: {
       shell: clampRadius(own(rawRadius, "shell"), 0, 26, 16),
       card: clampRadius(own(rawRadius, "card"), 0, 18, 12),
       control: clampRadius(own(rawRadius, "control"), 0, 14, 8),
     },
-    elevation:
-      typeof elevRaw === "string" && (LOOK_ELEVATIONS as readonly string[]).includes(elevRaw)
-        ? (elevRaw as LookElevation)
-        : "crisp",
-    ornament:
-      typeof ornRaw === "string" && (LOOK_ORNAMENTS as readonly string[]).includes(ornRaw)
-        ? (ornRaw as LookOrnamentId)
-        : "reticle",
+    elevation: pickEnum(own(raw, "elevation"), LOOK_ELEVATIONS, "crisp"),
+    canvasStyle: pickEnum(own(raw, "canvasStyle"), LOOK_CANVAS_STYLES, "wash"),
+    surfaceStyle: pickEnum(own(raw, "surfaceStyle"), LOOK_SURFACE_STYLES, "crisp"),
+    ornament: pickEnum(own(raw, "ornament"), LOOK_ORNAMENTS, "reticle"),
   };
 }

@@ -15,8 +15,8 @@ import {
   type LookSpec,
   MAX_CUSTOM_LOOKS,
   normalizeLookSpec,
-  type ResolvedLookTokens,
 } from "./spec";
+import type { ResolvedLookTokens } from "./token-guard";
 
 export type StoredCustomLook = {
   readonly id: CustomLookId;

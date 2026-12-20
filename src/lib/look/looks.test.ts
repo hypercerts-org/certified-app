@@ -149,7 +149,9 @@ describe("THEME_INIT_SCRIPT", () => {
           ...tokens.light,
           "--hc-surface-page": "#ffffff; background: url(https://evil.test)",
           "--look-dossier-bg": 'image-set("https://evil.test/beacon" 1x)',
+          "--look-tray-bg": 'url("https://evil.test/bg.png")',
           "--hc-font-body": '"Comic Sans MS", sans-serif',
+          "--look-font-label": '"Comic Sans MS", sans-serif',
           "--not-allowlisted": "red",
           "--look-ornament-mask": 'url("https://evil.test/x.svg")',
         },
@@ -168,7 +170,9 @@ describe("THEME_INIT_SCRIPT", () => {
     expect(env.styles.get("--hc-surface-tray")).toBe(tokens.light["--hc-surface-tray"]);
     expect(env.styles.has("--hc-surface-page")).toBe(false);
     expect(env.styles.has("--look-dossier-bg")).toBe(false);
+    expect(env.styles.has("--look-tray-bg")).toBe(false);
     expect(env.styles.has("--hc-font-body")).toBe(false);
+    expect(env.styles.has("--look-font-label")).toBe(false);
     expect(env.styles.has("--not-allowlisted")).toBe(false);
     expect(env.styles.has("--look-ornament-mask")).toBe(false);
   });

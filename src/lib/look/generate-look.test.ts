@@ -12,13 +12,19 @@ import { normalizeLookSpec } from "@/lib/look/spec";
 
 const SAMPLE_DIGEST: SiteDesignDigest = {
   host: "studio.org",
-  title: "Studio",
+  title: "Studio | Design Systems",
+  siteName: "Studio",
   themeColor: "#1d4ed8",
+  bodyBg: "#f8fafc",
+  bodyColor: "#0f172a",
   cssVars: { "--brand": "#1d4ed8" },
   lightColors: ["#f8fafc", "#ffffff"],
   darkColors: ["#0f172a"],
   accentColors: ["#1d4ed8"],
+  buttonColors: ["#1d4ed8"],
   fonts: ["Inter"],
+  headingFonts: ["Inter"],
+  bodyFonts: ["Inter"],
   radii: ["12px"],
   hasShadows: true,
   prefersDarkHint: false,
@@ -127,7 +133,8 @@ describe("generateLookFromDigest across all 4 providers", () => {
 
     expect(res.ok).toBe(true);
     if (res.ok) {
-      expect(res.spec.name).toBe("Studio Cobalt");
+      // Newly generated styles are always named after the website, never an invented LLM name.
+      expect(res.spec.name).toBe("Studio");
       expect(res.spec.sourceHost).toBe("studio.org");
     }
     const [url, init] = fetchMock.mock.calls[0];

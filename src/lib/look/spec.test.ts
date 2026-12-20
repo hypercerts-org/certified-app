@@ -4,12 +4,13 @@ import { describe, expect, it } from "vitest";
 import { compositeOver, contrastRatio, parseColor, type Rgb } from "@/lib/look/oklch";
 import { resolveLookTokens } from "@/lib/look/resolve-tokens";
 import {
-  CUSTOM_TOKEN_ALLOWLIST,
   isCustomLookId,
-  isSafeTokenValue,
+  LOOK_CANVAS_STYLES,
   LOOK_ORNAMENTS,
+  LOOK_SURFACE_STYLES,
   normalizeLookSpec,
 } from "@/lib/look/spec";
+import { CUSTOM_TOKEN_ALLOWLIST, isSafeTokenValue } from "@/lib/look/token-guard";
 
 function mustColor(raw: string): Rgb {
   const rgb = parseColor(raw);
@@ -81,6 +82,41 @@ describe("normalizeLookSpec", () => {
       const assetPath = join(process.cwd(), "public/assets/ornaments", `${id}.svg`);
       expect(existsSync(assetPath), `Missing ornament asset: ${assetPath}`).toBe(true);
     }
+  });
+
+  it("defaults empty or non-numeric displayWeight to 600 instead of 400", () => {
+    for (const bad of [null, undefined, "", false]) {
+      const spec = normalizeLookSpec({
+        name: "Weight Check",
+        light: {
+          tray: "#f4f4f5",
+          page: "#ffffff",
+          panel: "#ffffff",
+          ink: "#111111",
+          accent: "#2563eb",
+        },
+        fonts: { displayWeight: bad },
+      });
+      expect(spec?.fonts.displayWeight).toBe(600);
+    }
+  });
+
+  it("enforces website-based forceName over model-invented names", () => {
+    const spec = normalizeLookSpec(
+      {
+        name: "Tangerine Horizon",
+        light: {
+          tray: "#f5f1ea",
+          page: "#ffffff",
+          panel: "#ffffff",
+          ink: "#231f20",
+          accent: "#f99926",
+        },
+      },
+      { forceName: "Women Win", sourceHost: "www.womenwin.org" },
+    );
+    expect(spec?.name).toBe("Women Win");
+    expect(spec?.sourceHost).toBe("www.womenwin.org");
   });
 
   it("returns null when no usable palette is provided", () => {
@@ -227,7 +263,20 @@ describe("resolveLookTokens", () => {
           mustColor(m[0]),
         );
         expect(dossierStops.length).toBeGreaterThanOrEqual(2);
-        const surfaces = [tray, page, panel, subtle, ...dossierStops];
+        const sheetRaw = tokens["--look-sheet-bg"];
+        const sheetAlphaMatch = /^rgb\((\d+) (\d+) (\d+) \/ ([0-9.]+)\)$/.exec(sheetRaw);
+        const sheetSurface = sheetAlphaMatch
+          ? compositeOver(
+              {
+                r: Number(sheetAlphaMatch[1]),
+                g: Number(sheetAlphaMatch[2]),
+                b: Number(sheetAlphaMatch[3]),
+              },
+              Number(sheetAlphaMatch[4]),
+              tray,
+            )
+          : mustColor(sheetRaw);
+        const surfaces = [tray, page, panel, subtle, sheetSurface, ...dossierStops];
 
         const textTokens = [
           "--hc-text-ink",
@@ -250,8 +299,8 @@ describe("resolveLookTokens", () => {
         const fillHover = mustColor(tokens["--hc-fill-solid-hover"]);
         expect(contrastRatio(onFill, fillSolid)).toBeGreaterThanOrEqual(4.5);
         expect(contrastRatio(onFill, fillHover)).toBeGreaterThanOrEqual(4.5);
-        // Primary buttons, checkboxes, and selection must stay visible against page/panel (WCAG 1.4.11).
-        for (const bg of [page, panel]) {
+        // Primary buttons, framed active nav pills, and selection must stay visible against tray, page, and panel (WCAG 1.4.11).
+        for (const bg of [tray, page, panel]) {
           expect(
             contrastRatio(fillSolid, bg),
             `${sample.label} ${mode} fill-solid`,
@@ -270,18 +319,100 @@ describe("resolveLookTokens", () => {
           ).toBeGreaterThanOrEqual(3.0);
         }
 
-        const navBgMatch = /^rgb\((\d+) (\d+) (\d+) \/ ([0-9.]+)\)$/.exec(
-          tokens["--look-nav-active-bg"],
-        );
-        expect(navBgMatch).not.toBeNull();
-        if (navBgMatch) {
-          const navPill = compositeOver(
-            { r: Number(navBgMatch[1]), g: Number(navBgMatch[2]), b: Number(navBgMatch[3]) },
-            Number(navBgMatch[4]),
-            tray,
+        const navBgRaw = tokens["--look-nav-active-bg"];
+        const navBgMatch = /^rgb\((\d+) (\d+) (\d+) \/ ([0-9.]+)\)$/.exec(navBgRaw);
+        const navPill = navBgMatch
+          ? compositeOver(
+              { r: Number(navBgMatch[1]), g: Number(navBgMatch[2]), b: Number(navBgMatch[3]) },
+              Number(navBgMatch[4]),
+              tray,
+            )
+          : mustColor(navBgRaw);
+        const navFg = mustColor(tokens["--look-nav-active-fg"]);
+        expect(contrastRatio(navFg, navPill)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("resolves every canvasStyle and surfaceStyle combination with safe tokens and AA contrast", () => {
+    for (const canvasStyle of LOOK_CANVAS_STYLES) {
+      for (const surfaceStyle of LOOK_SURFACE_STYLES) {
+        const spec = normalizeLookSpec({
+          name: `${canvasStyle}-${surfaceStyle}`,
+          light: {
+            tray: "#edf5fa",
+            page: "#ffffff",
+            panel: "#ffffff",
+            ink: "#002e6d",
+            accent: "#008fc3",
+            secondary: "#5fd8d0",
+            solid: "#008fc3",
+          },
+          fonts: {
+            display: "jost",
+            body: "inter",
+            mono: "ibm-plex-mono",
+            displayWeight: 400,
+            tracking: "tight",
+            headingCase: surfaceStyle === "framed" ? "uppercase" : "normal",
+            labelStyle: surfaceStyle === "matte" ? "mono" : "sans",
+          },
+          radius: { shell: 20, card: 14, control: 10 },
+          elevation: "soft",
+          canvasStyle,
+          surfaceStyle,
+          ornament: "lens",
+        });
+        expect(spec).not.toBeNull();
+        if (!spec) continue;
+        const resolved = resolveLookTokens(spec);
+        for (const mode of ["light", "dark"] as const) {
+          const tokens = resolved[mode];
+          for (const key of CUSTOM_TOKEN_ALLOWLIST) {
+            expect(
+              isSafeTokenValue(key, tokens[key]),
+              `${canvasStyle}/${surfaceStyle}/${mode} ${key}=${tokens[key]}`,
+            ).toBe(true);
+          }
+          const tray = mustColor(tokens["--hc-surface-tray"]);
+          const sheetRaw = tokens["--look-sheet-bg"];
+          const sheetMatch = /^rgb\((\d+) (\d+) (\d+) \/ ([0-9.]+)\)$/.exec(sheetRaw);
+          const sheetBg = sheetMatch
+            ? compositeOver(
+                { r: Number(sheetMatch[1]), g: Number(sheetMatch[2]), b: Number(sheetMatch[3]) },
+                Number(sheetMatch[4]),
+                tray,
+              )
+            : mustColor(sheetRaw);
+          expect(contrastRatio(mustColor(tokens["--hc-text-ink"]), sheetBg)).toBeGreaterThanOrEqual(
+            4.5,
           );
-          const navFg = mustColor(tokens["--look-nav-active-fg"]);
-          expect(contrastRatio(navFg, navPill)).toBeGreaterThanOrEqual(4.5);
+          expect(
+            contrastRatio(mustColor(tokens["--hc-text-accent"]), sheetBg),
+          ).toBeGreaterThanOrEqual(4.5);
+          // Verify composited tray glow contrast when aura/wash gradients paint behind sidebar text.
+          const glowMatches = [
+            ...tokens["--look-tray-bg"].matchAll(/rgb\((\d+) (\d+) (\d+) \/ ([0-9.]+)\)/g),
+          ];
+          for (const m of glowMatches) {
+            const compositedTray = compositeOver(
+              { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]) },
+              Number(m[4]),
+              tray,
+            );
+            expect(
+              contrastRatio(mustColor(tokens["--hc-text-muted"]), compositedTray),
+              `${canvasStyle}/${surfaceStyle}/${mode} muted over tray glow`,
+            ).toBeGreaterThanOrEqual(4.5);
+            expect(
+              contrastRatio(mustColor(tokens["--hc-text-accent"]), compositedTray),
+              `${canvasStyle}/${surfaceStyle}/${mode} accent over tray glow`,
+            ).toBeGreaterThanOrEqual(4.5);
+          }
+          expect(
+            contrastRatio(mustColor(tokens["--hc-fill-solid"]), tray),
+            `${canvasStyle}/${surfaceStyle}/${mode} solid fill on tray`,
+          ).toBeGreaterThanOrEqual(3.0);
         }
       }
     }
@@ -289,7 +420,7 @@ describe("resolveLookTokens", () => {
 });
 
 describe("isSafeTokenValue", () => {
-  it("blocks CSS injection payloads, arbitrary url(), and disallowed fonts", () => {
+  it("blocks CSS injection payloads, arbitrary url(), disallowed fonts, and unsafe gradients", () => {
     expect(
       isSafeTokenValue("--hc-surface-page", "#ffffff; background: url(https://evil.test)"),
     ).toBe(false);
@@ -298,6 +429,10 @@ describe("isSafeTokenValue", () => {
       true,
     );
     expect(isSafeTokenValue("--hc-font-body", '"Comic Sans MS", sans-serif')).toBe(false);
+    expect(isSafeTokenValue("--look-font-label", '"Comic Sans MS", sans-serif')).toBe(false);
     expect(isSafeTokenValue("--hc-radius-control", "99999px")).toBe(false);
+    expect(isSafeTokenValue("--look-tray-bg", 'url("https://evil.test/bg.png")')).toBe(false);
+    expect(isSafeTokenValue("--look-sheet-backdrop", "url(#evil-filter)")).toBe(false);
+    expect(isSafeTokenValue("--look-sheet-backdrop", "blur(28px) saturate(190%)")).toBe(true);
   });
 });

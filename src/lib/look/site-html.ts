@@ -2,19 +2,27 @@
 // custom looks. Zero backtracking regexes.
 
 import { parseColor, rgbToHex } from "./oklch";
-import { validatePublicSiteUrl } from "./site-url";
+import { siteKeyOf, validatePublicSiteUrl } from "./site-url";
 import { stripControlAndBidi } from "./spec";
 
 type HtmlMetadata = {
   title: string;
+  siteName: string;
   themeColor?: string;
   stylesheetUrls: URL[];
   inlineStyles: string[];
 };
 
-const MAX_INLINE_CSS_BYTES = 512_000;
+const MAX_INLINE_CSS_BYTES = 1_000_000;
+const MAX_INLINE_ATTR_BYTES = 32_768;
 const MAX_STYLESHEET_CANDIDATES = 32;
 const MAX_TITLE_LEN = 80;
+const MAX_SITE_NAME_LEN = 48;
+const MAX_DERIVED_NAME_LEN = 32;
+const MIN_WORD_TRIM_LEN = 12;
+
+const STRUCTURAL_STYLE_TAGS = ["body", "header", "nav", "main", "section", "footer", "button"];
+const TITLE_SEPARATORS = [" | ", " — ", " – ", " · ", " - ", ": "];
 
 const HTML_ENTITIES: Record<string, string> = {
   "&amp;": "&",
@@ -93,15 +101,132 @@ function isTagStart(lower: string, lt: number, tag: string): boolean {
   return next === " " || next === "\t" || next === "\n" || next === "\r" || next === ">";
 }
 
-/** Linear-time extractor for `<title>`, `theme-color`, stylesheets, and inline `<style>`. */
+function trimAtWordBoundary(text: string, maxLen: number): string {
+  if (text.length <= maxLen) return text;
+  const sliced = text.slice(0, maxLen).trim();
+  const lastSpace = sliced.lastIndexOf(" ");
+  return lastSpace >= MIN_WORD_TRIM_LEN ? sliced.slice(0, lastSpace).trim() : sliced;
+}
+
+/**
+ * Derive a clean, recognizable website name for a custom style from extracted
+ * metadata (`og:site_name` / `application-name` -> concise brand segment of
+ * `<title>` -> cleaned hostname without `www.`).
+ */
+export function deriveWebsiteName(
+  siteName: string | undefined,
+  title: string | undefined,
+  host: string,
+): string {
+  const cleanSite = sanitizePlainLabel(siteName ?? "", MAX_SITE_NAME_LEN);
+  if (cleanSite) return trimAtWordBoundary(cleanSite, MAX_DERIVED_NAME_LEN);
+
+  const cleanTitle = sanitizePlainLabel(title ?? "", MAX_TITLE_LEN);
+  if (cleanTitle) {
+    for (const sep of TITLE_SEPARATORS) {
+      const idx = cleanTitle.indexOf(sep);
+      if (idx === -1) continue;
+      const head = cleanTitle.slice(0, idx).trim();
+      const tail = cleanTitle.slice(idx + sep.length).trim();
+      if (head.length >= 2 && head.length <= MAX_DERIVED_NAME_LEN) return head;
+      if (tail.length >= 2 && tail.length <= MAX_DERIVED_NAME_LEN && !tail.includes(sep)) {
+        return tail;
+      }
+      if (head.length >= 2) return trimAtWordBoundary(head, MAX_DERIVED_NAME_LEN);
+    }
+    return trimAtWordBoundary(cleanTitle, MAX_DERIVED_NAME_LEN);
+  }
+
+  const cleanHost = sanitizePlainLabel(host.replace(/^www\./i, ""), MAX_DERIVED_NAME_LEN);
+  return cleanHost || "Custom style";
+}
+
+const LOW_PRIORITY_CSS_HINTS = [
+  "/wp-content/plugins/",
+  "/wp-includes/",
+  "wpadminbar",
+  "admin-bar",
+  "complianz",
+  "cookie",
+  "gdpr",
+  "consent",
+  "contact-form",
+  "woocommerce",
+  "slick",
+  "swiper",
+  "owl.carousel",
+  "lightbox",
+  "fancybox",
+  "fontawesome",
+  "dashicons",
+];
+
+const HIGH_PRIORITY_CSS_HINTS = [
+  "/themes/",
+  "/_next/static/css/",
+  "/assets/css/",
+  "/styles/",
+  "app.css",
+  "main.css",
+  "style.css",
+  "theme.css",
+  "global",
+  "brand",
+  "tokens",
+];
+
+function scoreStylesheetUrl(url: URL): number {
+  const path = url.pathname.toLowerCase();
+  if (LOW_PRIORITY_CSS_HINTS.some((hint) => path.includes(hint))) return -1;
+  if (HIGH_PRIORITY_CSS_HINTS.some((hint) => path.includes(hint))) return 1;
+  return 0;
+}
+
+/**
+ * Prioritize theme/app stylesheets ahead of CMS plugin/cookie/vendor CSS while
+ * respecting the per-request stylesheet count and external-host budgets.
+ */
+export function selectStylesheetUrls(
+  candidates: readonly URL[],
+  pageHost: string,
+  maxStylesheets: number,
+  maxExternalHosts: number,
+): URL[] {
+  const pageSite = siteKeyOf(pageHost);
+  const prioritized = candidates
+    .map((url, index) => ({ url, index, score: scoreStylesheetUrl(url) }))
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map((item) => item.url);
+
+  const externalHosts = new Set<string>();
+  const selected: URL[] = [];
+
+  for (const url of prioritized) {
+    if (selected.length >= maxStylesheets) break;
+    const candidateSite = siteKeyOf(url.hostname);
+    if (candidateSite !== pageSite) {
+      if (!externalHosts.has(url.hostname) && externalHosts.size >= maxExternalHosts) {
+        continue;
+      }
+      externalHosts.add(url.hostname);
+    }
+    selected.push(url);
+  }
+  return selected;
+}
+
+/** Linear-time extractor for `<title>`, site name, `theme-color`, stylesheets, and inline styles. */
 export function extractHtmlMetadata(html: string, baseUrl: URL): HtmlMetadata {
   const lower = html.toLowerCase();
   let title = "";
+  let ogSiteName = "";
+  let appName = "";
   let themeColor: string | undefined;
   const stylesheetUrls: URL[] = [];
   const seenUrls = new Set<string>();
   const inlineStyles: string[] = [];
   let inlineBytes = 0;
+  let inlineAttrBytes = 0;
 
   const titleOpen = lower.indexOf("<title");
   if (titleOpen !== -1) {
@@ -128,10 +253,19 @@ export function extractHtmlMetadata(html: string, baseUrl: URL): HtmlMetadata {
       if (gt === -1) break;
       const isMeta = lower[lt + 1] === "m";
       const attrs = parseTagAttrs(html.slice(lt + 1, gt));
-      if (isMeta && !themeColor && attrs.get("name")?.trim().toLowerCase() === "theme-color") {
-        const parsed = parseColor(attrs.get("content") ?? "");
-        if (parsed) themeColor = rgbToHex(parsed);
-      } else if (!isMeta && stylesheetUrls.length < MAX_STYLESHEET_CANDIDATES) {
+      if (isMeta) {
+        const metaName = attrs.get("name")?.trim().toLowerCase() ?? "";
+        const metaProp = attrs.get("property")?.trim().toLowerCase() ?? "";
+        const content = attrs.get("content") ?? "";
+        if (!themeColor && metaName === "theme-color") {
+          const parsed = parseColor(content);
+          if (parsed) themeColor = rgbToHex(parsed);
+        } else if (!ogSiteName && metaProp === "og:site_name") {
+          ogSiteName = decodeHtmlLabel(content, MAX_SITE_NAME_LEN);
+        } else if (!appName && metaName === "application-name") {
+          appName = decodeHtmlLabel(content, MAX_SITE_NAME_LEN);
+        }
+      } else if (stylesheetUrls.length < MAX_STYLESHEET_CANDIDATES) {
         const relTokens = (attrs.get("rel") ?? "").toLowerCase().split(/\s+/);
         const href = attrs.get("href")?.trim();
         if (relTokens.includes("stylesheet") && href) {
@@ -154,22 +288,47 @@ export function extractHtmlMetadata(html: string, baseUrl: URL): HtmlMetadata {
       const gt = html.indexOf(">", lt + 6);
       if (gt === -1) break;
       const close = lower.indexOf("</style>", gt + 1);
-      if (close === -1) {
-        pos = gt + 1;
-        continue;
-      }
       if (inlineBytes < MAX_INLINE_CSS_BYTES) {
-        const chunk = html.slice(gt + 1, close);
+        const chunk = close === -1 ? html.slice(gt + 1) : html.slice(gt + 1, close);
         const remaining = MAX_INLINE_CSS_BYTES - inlineBytes;
         inlineStyles.push(chunk.length > remaining ? chunk.slice(0, remaining) : chunk);
         inlineBytes += Math.min(chunk.length, remaining);
       }
+      if (close === -1) break;
       pos = close + 8;
       continue;
+    }
+
+    if (inlineAttrBytes < MAX_INLINE_ATTR_BYTES) {
+      const matchedTag = STRUCTURAL_STYLE_TAGS.find((tag) => isTagStart(lower, lt, tag));
+      if (matchedTag) {
+        const gt = html.indexOf(">", lt + matchedTag.length + 1);
+        if (gt === -1) break;
+        const tagSlice = html.slice(lt + 1, gt);
+        if (tagSlice.toLowerCase().includes("style")) {
+          const rawStyleAttr = parseTagAttrs(tagSlice).get("style")?.trim();
+          const styleAttr = rawStyleAttr
+            ? rawStyleAttr.replace(
+                /&(?:amp|quot|#39);/gi,
+                (entity) => HTML_ENTITIES[entity.toLowerCase()] ?? entity,
+              )
+            : "";
+          if (styleAttr) {
+            const rule = `${matchedTag}{${styleAttr}}`;
+            const remaining = MAX_INLINE_ATTR_BYTES - inlineAttrBytes;
+            if (rule.length <= remaining) {
+              inlineStyles.push(rule);
+              inlineAttrBytes += rule.length;
+            }
+          }
+        }
+        pos = gt + 1;
+        continue;
+      }
     }
 
     pos = lt + 1;
   }
 
-  return { title, themeColor, stylesheetUrls, inlineStyles };
+  return { title, siteName: ogSiteName || appName, themeColor, stylesheetUrls, inlineStyles };
 }

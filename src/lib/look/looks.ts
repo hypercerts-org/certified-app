@@ -3,12 +3,8 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { findCustomLook, syncCustomLooksFromStorage } from "./custom-looks";
 import { DEFAULT_LOOK, isLookId, LOOK_STORAGE_KEY, type LookId, parseLookId } from "./look-data";
-import {
-  CUSTOM_TOKEN_ALLOWLIST,
-  isCustomLookId,
-  isSafeTokenValue,
-  type ResolvedLookTokens,
-} from "./spec";
+import { isCustomLookId } from "./spec";
+import { CUSTOM_TOKEN_ALLOWLIST, isSafeTokenValue, type ResolvedLookTokens } from "./token-guard";
 
 const lookListeners = new Set<() => void>();
 let lookRevision = 0;

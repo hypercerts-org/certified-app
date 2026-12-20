@@ -56,12 +56,13 @@ export function AppearanceSettingsContent() {
 
           <section className="look-experimental-block look-experimental-block-divided">
             <div className="section-heading">
-              <Eyebrow>Presets</Eyebrow>
+              <Eyebrow>Style library</Eyebrow>
               <Heading level={3} size="heading">
                 Or use one of these styles
               </Heading>
               <Text size="body-sm" tone="muted" className="measure">
-                Change colors, typefaces, and corners across Certified.
+                Your custom styles and built-in themes — changes colors, typefaces, and corners
+                across Certified.
               </Text>
             </div>
             <LookPicker />

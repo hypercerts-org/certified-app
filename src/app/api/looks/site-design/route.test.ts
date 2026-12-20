@@ -145,4 +145,25 @@ describe("POST /api/looks/site-design", () => {
     expect(body.digest.accentColors).toContain("#2563eb");
     expect(body.digest.fonts).toContain("Inter");
   });
+
+  it("reads a prefix from large (>1.5 MB) Framer-style HTML pages instead of rejecting them", async () => {
+    const head = `<html><head><title>Viva con Agua</title><style>:root{--token-1:#008fc3;--token-2:#002e6d;}body{background:#edf5fa;color:#002e6d;}</style></head><body>`;
+    const bigBody = `${head}${"x".repeat(1_700_000)}</body></html>`;
+    mockSafeFetch.mockResolvedValueOnce(
+      new Response(bigBody, {
+        status: 200,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "content-length": String(bigBody.length),
+        },
+      }),
+    );
+
+    const res = await POST(makeRequest(JSON.stringify({ url: "https://vivaconagua.org" })));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.digest.title).toBe("Viva con Agua");
+    expect(body.digest.cssVars["--token-1"]).toBe("#008fc3");
+    expect(body.digest.accentColors).toContain("#008fc3");
+  });
 });

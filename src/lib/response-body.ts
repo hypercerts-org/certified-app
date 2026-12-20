@@ -7,20 +7,29 @@ export async function cancelBody(res: Response): Promise<void> {
   await res.body?.cancel().catch(() => {});
 }
 
-/** Reads a response body up to `maxBytes`, aborting early if exceeded. */
-export async function readBoundedBytes(
+async function readStreamBytes(
   res: Response,
   maxBytes: number,
+  truncate: boolean,
 ): Promise<ArrayBuffer | null> {
-  const declared = Number(res.headers.get("content-length") ?? "0");
-  if (Number.isFinite(declared) && declared > maxBytes) {
+  if (maxBytes <= 0) {
     await cancelBody(res);
     return null;
   }
 
+  if (!truncate) {
+    const declared = Number(res.headers.get("content-length") ?? "0");
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      await cancelBody(res);
+      return null;
+    }
+  }
+
   if (!res.body) {
     const buf = await res.arrayBuffer();
-    return buf.byteLength > 0 && buf.byteLength <= maxBytes ? buf : null;
+    if (buf.byteLength === 0) return null;
+    if (buf.byteLength <= maxBytes) return buf;
+    return truncate ? buf.slice(0, maxBytes) : null;
   }
 
   const reader = res.body.getReader();
@@ -30,12 +39,19 @@ export async function readBoundedBytes(
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
+      const remaining = maxBytes - total;
+      if (truncate && value.byteLength >= remaining) {
+        chunks.push(value.subarray(0, remaining));
+        total += remaining;
+        await reader.cancel().catch(() => {});
+        break;
+      }
+      if (!truncate && value.byteLength > remaining) {
         await reader.cancel().catch(() => {});
         return null;
       }
       chunks.push(value);
+      total += value.byteLength;
     }
   } finally {
     reader.releaseLock();
@@ -48,4 +64,24 @@ export async function readBoundedBytes(
     offset += chunk.byteLength;
   }
   return out.buffer;
+}
+
+/** Reads a response body up to `maxBytes`, aborting and returning `null` if exceeded. */
+export async function readBoundedBytes(
+  res: Response,
+  maxBytes: number,
+): Promise<ArrayBuffer | null> {
+  return readStreamBytes(res, maxBytes, false);
+}
+
+/**
+ * Reads up to the first `maxBytes` of a response body and cancels the rest.
+ * Unlike `readBoundedBytes`, oversized documents (such as large Framer or
+ * WordPress HTML pages) succeed with their prefix instead of returning `null`.
+ */
+export async function readPrefixBytes(
+  res: Response,
+  maxBytes: number,
+): Promise<ArrayBuffer | null> {
+  return readStreamBytes(res, maxBytes, true);
 }

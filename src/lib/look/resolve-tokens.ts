@@ -1,5 +1,7 @@
 // Deterministic light + dark CSSOM token resolver for normalized `LookSpec`
-// records. Enforces polarity and WCAG AA contrast across all required surfaces.
+// records. Enforces polarity and WCAG AA contrast across all required surfaces,
+// including translucent frosted sheets, while unlocking every visual lever used
+// by built-in looks in `src/app/looks.css`.
 
 import {
   compositeOver,
@@ -13,57 +15,41 @@ import {
   rgbToHex,
   rgbToOklch,
 } from "./oklch";
+import { deriveOppositeModeSeed, LOOK_MONO_FACES, LOOK_TEXT_FACES, type LookSpec } from "./spec";
 import {
-  deriveOppositeModeSeed,
-  LOOK_MONO_FACES,
-  LOOK_TEXT_FACES,
-  type LookSpec,
-  type ResolvedLookTokens,
-} from "./spec";
+  buildCanvasGlowSurfaces,
+  buildCanvasTexture,
+  buildShadows,
+  buildSurfaceChrome,
+  GLASS_DARK_ALPHA,
+  GLASS_LIGHT_ALPHA,
+} from "./surface-chrome";
+import type { ResolvedLookTokens } from "./token-guard";
 
 function mustRgb(hex: string): Rgb {
   return parseColor(hex) ?? { r: 244, g: 242, b: 238 };
 }
 
-function enforceSurfacePolarity(rgb: Rgb, isDark: boolean, minL: number, maxL: number): Rgb {
+function enforceSurfacePolarity(rgb: Rgb, minL: number, maxL: number, maxChroma: number): Rgb {
   const lch = rgbToOklch(rgb);
-  const clampedL = Math.max(minL, Math.min(maxL, lch.l));
-  const maxChroma = isDark ? 0.045 : 0.04;
-  return oklchToRgb({ l: clampedL, c: Math.min(lch.c, maxChroma), h: lch.h });
+  return oklchToRgb({
+    l: Math.max(minL, Math.min(maxL, lch.l)),
+    c: Math.min(lch.c, maxChroma),
+    h: lch.h,
+  });
 }
 
-function buildShadows(
-  elevation: LookSpec["elevation"],
-  isDark: boolean,
-  accent: Rgb,
-): { card: string; cardHover: string; navActive: string } {
-  const shadowInk: Rgb = { r: 0, g: 0, b: 0 };
-  if (elevation === "flat") {
-    return {
-      card: "none",
-      cardHover: `0 0 0 1px ${rgbToCssAlpha(accent, isDark ? 0.45 : 0.35)}`,
-      navActive: "none",
-    };
-  }
-  if (elevation === "crisp") {
-    return {
-      card: `0 1px 2px ${rgbToCssAlpha(shadowInk, isDark ? 0.32 : 0.06)}`,
-      cardHover: `0 4px 12px -4px ${rgbToCssAlpha(shadowInk, isDark ? 0.45 : 0.12)}, 0 0 0 1px ${rgbToCssAlpha(accent, isDark ? 0.3 : 0.22)}`,
-      navActive: `0 1px 3px ${rgbToCssAlpha(shadowInk, isDark ? 0.35 : 0.08)}`,
-    };
-  }
-  if (elevation === "soft") {
-    return {
-      card: `0 6px 20px -8px ${rgbToCssAlpha(shadowInk, isDark ? 0.45 : 0.09)}, 0 1px 2px ${rgbToCssAlpha(shadowInk, isDark ? 0.3 : 0.04)}`,
-      cardHover: `0 12px 28px -8px ${rgbToCssAlpha(accent, isDark ? 0.28 : 0.18)}, 0 0 0 1px ${rgbToCssAlpha(accent, isDark ? 0.28 : 0.2)}`,
-      navActive: `0 4px 12px -4px ${rgbToCssAlpha(shadowInk, isDark ? 0.42 : 0.11)}`,
-    };
-  }
-  return {
-    card: `0 8px 24px -8px ${rgbToCssAlpha(shadowInk, isDark ? 0.55 : 0.14)}, 0 2px 6px -2px ${rgbToCssAlpha(shadowInk, isDark ? 0.35 : 0.06)}`,
-    cardHover: `0 14px 32px -8px ${rgbToCssAlpha(shadowInk, isDark ? 0.65 : 0.18)}, 0 0 0 1px ${rgbToCssAlpha(accent, isDark ? 0.36 : 0.26)}`,
-    navActive: `0 6px 16px -6px ${rgbToCssAlpha(shadowInk, isDark ? 0.5 : 0.14)}`,
-  };
+function resolveDisplayTracking(tracking: LookSpec["fonts"]["tracking"]): string {
+  if (tracking === "tight") return "-0.034em";
+  if (tracking === "relaxed") return "-0.012em";
+  return "-0.024em";
+}
+
+function resolveFontFeatures(display: LookSpec["fonts"]["display"]): string {
+  if (display === "instrument") return '"ss01", "cv11"';
+  if (display === "inter") return '"cv01", "ss03"';
+  if (display === "system-sans") return '"cv01"';
+  return "normal";
 }
 
 function resolveModeTokens(
@@ -73,21 +59,21 @@ function resolveModeTokens(
 ): ResolvedLookTokens["light"] {
   const tray = enforceSurfacePolarity(
     mustRgb(seed.tray),
-    isDark,
-    isDark ? 0.11 : 0.86,
+    isDark ? 0.1 : 0.87,
     isDark ? 0.19 : 0.96,
+    isDark ? 0.05 : 0.055,
   );
   const page = enforceSurfacePolarity(
     mustRgb(seed.page),
-    isDark,
-    isDark ? 0.15 : 0.93,
-    isDark ? 0.22 : 0.995,
+    isDark ? 0.14 : 0.94,
+    isDark ? 0.22 : 0.996,
+    isDark ? 0.035 : 0.028,
   );
   const panel = enforceSurfacePolarity(
     mustRgb(seed.panel),
-    isDark,
-    isDark ? 0.18 : 0.95,
+    isDark ? 0.175 : 0.96,
     isDark ? 0.25 : 1.0,
+    isDark ? 0.035 : 0.025,
   );
 
   const tint = mixOklch(panel, tray, isDark ? 0.35 : 0.45);
@@ -101,13 +87,36 @@ function resolveModeTokens(
     : mixOklch(tray, page, 0.25);
   const fillDisabled = mixOklch(tray, panel, 0.5);
   const rawAccent = mustRgb(seed.accent);
+  const rawSecondary = seed.secondary ? mustRgb(seed.secondary) : rawAccent;
+
   const dossierEnd = enforceSurfacePolarity(
-    mixOklch(panel, rawAccent, isDark ? 0.1 : 0.06),
-    isDark,
+    mixOklch(panel, rawSecondary, isDark ? 0.11 : 0.075),
     isDark ? 0.15 : 0.9,
     isDark ? 0.27 : 1.0,
+    isDark ? 0.045 : 0.04,
   );
-  const allSurfaces: readonly Rgb[] = [tray, page, panel, fillSubtle, dossierEnd];
+
+  const glowSurfaces = buildCanvasGlowSurfaces(
+    spec.canvasStyle,
+    isDark,
+    tray,
+    rawAccent,
+    rawSecondary,
+  );
+  const sheetAlpha = isDark ? GLASS_DARK_ALPHA : GLASS_LIGHT_ALPHA;
+  const sheetSurfaces: Rgb[] =
+    spec.surfaceStyle === "glass"
+      ? [tray, ...glowSurfaces].map((bg) => compositeOver(page, sheetAlpha, bg))
+      : [page];
+  const allSurfaces: readonly Rgb[] = [
+    tray,
+    page,
+    panel,
+    fillSubtle,
+    dossierEnd,
+    ...glowSurfaces,
+    ...sheetSurfaces,
+  ];
 
   const inkDir = isDark ? "lighter" : "darker";
   const textInk = ensureContrastAgainstAll(mustRgb(seed.ink), allSurfaces, 7.0, inkDir);
@@ -129,7 +138,7 @@ function resolveModeTokens(
     mustRgb(seed.solid ?? seed.accent),
     isDark,
     4.6,
-    [page, panel],
+    [tray, page, panel, ...sheetSurfaces],
     3.0,
   );
   const focusRing = ensureContrastAgainstAll(rawAccent, allSurfaces, 3.1, inkDir);
@@ -138,28 +147,45 @@ function resolveModeTokens(
   const lineHairline = mixOklch(page, textInk, isDark ? 0.16 : 0.14);
   const lineStrong = mixOklch(page, textInk, isDark ? 0.3 : 0.28);
 
-  const navActiveAlpha = isDark ? 0.15 : 0.85;
-  const navActiveBase: Rgb = isDark ? { r: 255, g: 255, b: 255 } : panel;
-  const navActiveComposite = compositeOver(navActiveBase, navActiveAlpha, tray);
-  const navActiveFg = ensureContrastAgainstAll(
-    isDark ? textInk : textAccent,
-    [navActiveComposite],
-    4.6,
-    inkDir,
-  );
   const dossierBg = `linear-gradient(145deg, ${rgbToHex(panel)} 0%, ${rgbToHex(dossierEnd)} 100%)`;
   const shadows = buildShadows(spec.elevation, isDark, rawAccent);
+  const canvas = buildCanvasTexture(spec.canvasStyle, isDark, rawAccent, rawSecondary, textInk);
+  const chrome = buildSurfaceChrome({
+    surfaceStyle: spec.surfaceStyle,
+    isDark,
+    tray,
+    page,
+    panel,
+    textInk,
+    textAccent,
+    solidFill: solid.fill,
+    solidOnFill: solid.onFill,
+    lineHairline,
+    lineStrong,
+    shadows,
+    inkDir,
+  });
 
   const { shell: shellPx, card: cardPx, control: controlPx } = spec.radius;
   const tagPx = controlPx === 0 ? 0 : Math.min(8, Math.max(2, Math.round(controlPx * 0.55)));
   const chipPx = controlPx === 0 ? 0 : controlPx >= 12 ? 9999 : controlPx;
-  const navPx = chipPx;
+  const navPx = spec.surfaceStyle === "glass" ? 9999 : chipPx;
 
   const hoverOverlay = isDark
     ? rgbToCssAlpha({ r: 255, g: 255, b: 255 }, 0.08)
     : rgbToCssAlpha(rawAccent, 0.07);
 
-  const tokens: ResolvedLookTokens["light"] = {
+  const displayFace = LOOK_TEXT_FACES[spec.fonts.display];
+  const bodyFace = LOOK_TEXT_FACES[spec.fonts.body];
+  const monoFace = LOOK_MONO_FACES[spec.fonts.mono];
+  const eyebrowTracking =
+    spec.fonts.headingCase === "uppercase"
+      ? "0.11em"
+      : spec.fonts.labelStyle === "mono"
+        ? "0.09em"
+        : "0.06em";
+
+  return {
     "--hc-surface-tray": rgbToHex(tray),
     "--hc-surface-alt": rgbToHex(tray),
     "--hc-surface-page": rgbToHex(page),
@@ -183,10 +209,16 @@ function resolveModeTokens(
     "--hc-selection-bg": rgbToHex(solid.fill),
     "--hc-selection-fg": rgbToHex(solid.onFill),
     "--accent-mineral": rgbToHex(textAccent),
-    "--hc-font-display": LOOK_TEXT_FACES[spec.fonts.display],
-    "--hc-font-body": LOOK_TEXT_FACES[spec.fonts.body],
-    "--hc-font-mono": LOOK_MONO_FACES[spec.fonts.mono],
+    "--hc-font-display": displayFace,
+    "--hc-font-body": bodyFace,
+    "--hc-font-mono": monoFace,
+    "--look-font-numeral": spec.fonts.labelStyle === "mono" ? monoFace : displayFace,
+    "--look-font-label": spec.fonts.labelStyle === "mono" ? monoFace : bodyFace,
+    "--look-font-features": resolveFontFeatures(spec.fonts.display),
     "--hc-weight-display": String(spec.fonts.displayWeight),
+    "--hc-type-display-2-ls": resolveDisplayTracking(spec.fonts.tracking),
+    "--hc-tracking-eyebrow": eyebrowTracking,
+    "--look-heading-transform": spec.fonts.headingCase === "uppercase" ? "uppercase" : "none",
     "--hc-radius-shell": `${shellPx}px`,
     "--hc-radius-card": `${cardPx}px`,
     "--hc-radius-control": `${controlPx}px`,
@@ -195,17 +227,23 @@ function resolveModeTokens(
     "--look-nav-radius": `${navPx}px`,
     "--hc-shadow-card": shadows.card,
     "--hc-shadow-card-hover": shadows.cardHover,
+    "--look-tray-bg": canvas.bg,
+    "--look-tray-bg-size": canvas.size,
+    "--look-sheet-bg": chrome.sheetBg,
+    "--look-sheet-backdrop": chrome.sheetBackdrop,
+    "--look-sheet-shadow": chrome.sheetShadow,
     "--look-dossier-bg": dossierBg,
     "--look-ornament-mask": `url("/assets/ornaments/${spec.ornament}.svg")`,
     "--look-ornament-color": rgbToHex(textAccent),
-    "--look-ornament-opacity": isDark ? "0.18" : "0.16",
+    "--look-ornament-opacity": isDark ? "0.2" : "0.18",
     "--look-tab-indicator-color": rgbToHex(textAccent),
-    "--look-nav-active-bg": rgbToCssAlpha(navActiveBase, navActiveAlpha),
-    "--look-nav-active-fg": rgbToHex(navActiveFg),
-    "--look-nav-active-shadow": shadows.navActive,
+    "--look-tab-indicator-width": chrome.tabIndicatorWidth,
+    "--look-nav-active-bg": chrome.navActiveBg,
+    "--look-nav-active-fg": chrome.navActiveFg,
+    "--look-nav-active-shadow": chrome.navActiveShadow,
+    "--look-nav-active-backdrop": chrome.navActiveBackdrop,
+    "--look-dock-border": chrome.dockBorder,
   };
-
-  return tokens;
 }
 
 /** Deterministically resolve a normalized `LookSpec` into light + dark CSSOM tokens. */
