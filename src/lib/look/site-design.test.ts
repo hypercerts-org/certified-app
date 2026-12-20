@@ -124,6 +124,8 @@ describe("extractHtmlMetadata & extractSiteDesignDigest", () => {
         <head>
           <title>Women Win | Supporting girls and women around the world</title>
           <meta property="og:site_name" content="Women Win" />
+          <meta property="og:description" content="Supporting girls and women through sport." />
+          <meta property="og:image" content="https://www.womenwin.org/hero.png" />
           <link rel="stylesheet" href="/wp-content/plugins/contact-form-7/styles.css" />
           <link rel="stylesheet" href="/wp-content/plugins/complianz-gdpr/cookie.css" />
           <link rel="stylesheet" href="/wp-content/themes/womenwin/assets/css/app.css" />
@@ -135,14 +137,19 @@ describe("extractHtmlMetadata & extractSiteDesignDigest", () => {
             }
             @font-face { font-family: "Work Sans"; src: url(/ws.woff2); }
             body { background: #ffffff; color: #231f20; font-family: "Helvetica", sans-serif; }
-            h1 { font-family: "Work Sans", sans-serif; }
+            h1 { font-family: "Work Sans", sans-serif; font-weight: 700; text-transform: uppercase; }
+            .hero { background: linear-gradient(135deg, #f99926, #ffda00); border: 2px solid #231f20; backdrop-filter: blur(12px); }
             .btn { background-color: #f99926; }
           </style>
         </head>
+        <body><h1>Every girl exercises her rights</h1></body>
       </html>`;
 
     const meta = extractHtmlMetadata(html, base);
     expect(meta.siteName).toBe("Women Win");
+    expect(meta.description).toBe("Supporting girls and women through sport.");
+    expect(meta.heroImageUrl?.toString()).toBe("https://www.womenwin.org/hero.png");
+    expect(meta.sampleHeadings).toEqual(["Every girl exercises her rights"]);
     const prioritized = selectStylesheetUrls(meta.stylesheetUrls, "www.womenwin.org", 2, 2);
     expect(prioritized[0]?.pathname).toBe("/wp-content/themes/womenwin/assets/css/app.css");
 
@@ -150,9 +157,18 @@ describe("extractHtmlMetadata & extractSiteDesignDigest", () => {
       host: "www.womenwin.org",
       title: meta.title,
       siteName: meta.siteName,
+      description: meta.description,
+      sampleHeadings: meta.sampleHeadings,
       cssTexts: meta.inlineStyles,
     });
     expect(digest.siteName).toBe("Women Win");
+    expect(digest.description).toBe("Supporting girls and women through sport.");
+    expect(digest.sampleHeadings).toEqual(["Every girl exercises her rights"]);
+    expect(digest.gradients).toContain("#f99926 -> #ffda00");
+    expect(digest.headingWeight).toBe(700);
+    expect(digest.uppercaseHeadings).toBe(true);
+    expect(digest.thickBorders).toBe(true);
+    expect(digest.hasBackdropBlur).toBe(true);
     expect(digest.cssVars["--wp-admin-theme-color"]).toBeUndefined();
     expect(digest.cssVars["--wp-block-synced-color"]).toBeUndefined();
     expect(digest.cssVars["--token-abc123"]).toBe("#008fc3");
@@ -189,6 +205,23 @@ describe("extractHtmlMetadata & extractSiteDesignDigest", () => {
     expect(digest.prefersDarkHint).toBe(false);
     expect(digest.bodyFonts).toContain("Work Sans");
     expect(digest.cssVars["--brand-accent"]).toBe("#008fc3");
+  });
+
+  it("decodes &amp; in og:image/stylesheet URLs and stays linear-time on unclosed <h1> tags", () => {
+    const htmlWithAmp = `<html><head>
+      <meta property="og:image" content="https://cdn.example.org/_next/image?url=hero.png&amp;w=1200&amp;q=75" />
+      <link rel="stylesheet" href="/app.css?v=1&amp;theme=main" />
+    </head></html>`;
+    const meta = extractHtmlMetadata(htmlWithAmp, new URL("https://example.org/"));
+    expect(meta.heroImageUrl?.toString()).toBe(
+      "https://cdn.example.org/_next/image?url=hero.png&w=1200&q=75",
+    );
+    expect(meta.stylesheetUrls[0]?.toString()).toBe("https://example.org/app.css?v=1&theme=main");
+
+    const adversarial = `${"<h1>".repeat(30_000)}${"x".repeat(300_000)}`;
+    const start = performance.now();
+    extractHtmlMetadata(adversarial, new URL("https://example.org/"));
+    expect(performance.now() - start).toBeLessThan(150);
   });
 
   it("derives clean website names from og:site_name, title brand segments, or hostname", () => {

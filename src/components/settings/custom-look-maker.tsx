@@ -120,12 +120,16 @@ export function CustomLookMaker() {
 
     setStage("generating");
     try {
-      const generated = await generateLookFromDigest(siteResult.digest, {
-        provider: aiConfig.provider,
-        model: effectiveModel,
-        apiKey: aiConfig.apiKey,
-        signal: controller.signal,
-      });
+      const generated = await generateLookFromDigest(
+        siteResult.digest,
+        {
+          provider: aiConfig.provider,
+          model: effectiveModel,
+          apiKey: aiConfig.apiKey,
+          signal: controller.signal,
+        },
+        siteResult.visualSample,
+      );
       if (controller.signal.aborted) return;
       if (!generated.ok) {
         if (!generated.aborted) setError(generated.message);

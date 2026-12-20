@@ -5,7 +5,10 @@ import { compositeOver, contrastRatio, parseColor, type Rgb } from "@/lib/look/o
 import { resolveLookTokens } from "@/lib/look/resolve-tokens";
 import {
   isCustomLookId,
+  LOOK_BORDER_STYLES,
   LOOK_CANVAS_STYLES,
+  LOOK_DISPLAY_SCALES,
+  LOOK_NAV_STYLES,
   LOOK_ORNAMENTS,
   LOOK_SURFACE_STYLES,
   normalizeLookSpec,
@@ -334,17 +337,31 @@ describe("resolveLookTokens", () => {
     }
   });
 
-  it("resolves every canvasStyle and surfaceStyle combination with safe tokens and AA contrast", () => {
+  it("resolves every canvasStyle, surfaceStyle, borderStyle, navStyle, and displayScale with safe tokens and AA contrast", () => {
+    let comboIndex = 0;
     for (const canvasStyle of LOOK_CANVAS_STYLES) {
       for (const surfaceStyle of LOOK_SURFACE_STYLES) {
+        const borderStyle = LOOK_BORDER_STYLES[comboIndex % LOOK_BORDER_STYLES.length];
+        const navStyle = LOOK_NAV_STYLES[comboIndex % LOOK_NAV_STYLES.length];
+        const displayScale = LOOK_DISPLAY_SCALES[comboIndex % LOOK_DISPLAY_SCALES.length];
+        comboIndex++;
         const spec = normalizeLookSpec({
           name: `${canvasStyle}-${surfaceStyle}`,
           light: {
-            tray: "#edf5fa",
-            page: "#ffffff",
+            tray: "#d9effa",
+            page: "#f6fbff",
             panel: "#ffffff",
             ink: "#002e6d",
             accent: "#008fc3",
+            secondary: "#5fd8d0",
+            solid: "#008fc3",
+          },
+          dark: {
+            tray: "#041a34",
+            page: "#082547",
+            panel: "#0e315c",
+            ink: "#eef7ff",
+            accent: "#55c0e9",
             secondary: "#5fd8d0",
             solid: "#008fc3",
           },
@@ -353,15 +370,18 @@ describe("resolveLookTokens", () => {
             body: "inter",
             mono: "ibm-plex-mono",
             displayWeight: 400,
+            displayScale,
             tracking: "tight",
-            headingCase: surfaceStyle === "framed" ? "uppercase" : "normal",
+            headingCase: borderStyle === "bold" ? "uppercase" : "normal",
             labelStyle: surfaceStyle === "matte" ? "mono" : "sans",
           },
           radius: { shell: 20, card: 14, control: 10 },
           elevation: "soft",
           canvasStyle,
           surfaceStyle,
-          ornament: "lens",
+          borderStyle,
+          navStyle,
+          ornament: "waves",
         });
         expect(spec).not.toBeNull();
         if (!spec) continue;
@@ -407,6 +427,23 @@ describe("resolveLookTokens", () => {
             expect(
               contrastRatio(mustColor(tokens["--hc-text-accent"]), compositedTray),
               `${canvasStyle}/${surfaceStyle}/${mode} accent over tray glow`,
+            ).toBeGreaterThanOrEqual(4.5);
+            expect(
+              contrastRatio(mustColor(tokens["--hc-fill-solid"]), compositedTray),
+              `${canvasStyle}/${surfaceStyle}/${mode} solid fill over tray glow`,
+            ).toBeGreaterThanOrEqual(3.0);
+            const navBgRaw = tokens["--look-nav-active-bg"];
+            const navMatch = /^rgb\((\d+) (\d+) (\d+) \/ ([0-9.]+)\)$/.exec(navBgRaw);
+            const navOverGlow = navMatch
+              ? compositeOver(
+                  { r: Number(navMatch[1]), g: Number(navMatch[2]), b: Number(navMatch[3]) },
+                  Number(navMatch[4]),
+                  compositedTray,
+                )
+              : mustColor(navBgRaw);
+            expect(
+              contrastRatio(mustColor(tokens["--look-nav-active-fg"]), navOverGlow),
+              `${canvasStyle}/${surfaceStyle}/${mode} nav fg over tray glow`,
             ).toBeGreaterThanOrEqual(4.5);
           }
           expect(

@@ -3,17 +3,20 @@ import {
   AI_PROVIDERS,
   detectProviderFromKey,
   isValidModelId,
-  LOOK_SPEC_TOOL_SCHEMA,
   looksLikeApiKey,
 } from "@/lib/look/ai-providers";
 import { generateLookFromDigest, refineLookSpec } from "@/lib/look/generate-look";
+import { LOOK_SPEC_TOOL_SCHEMA } from "@/lib/look/look-prompt";
 import type { SiteDesignDigest } from "@/lib/look/site-design";
 import { normalizeLookSpec } from "@/lib/look/spec";
+import type { VisualSample } from "@/lib/look/visual-sample";
 
 const SAMPLE_DIGEST: SiteDesignDigest = {
   host: "studio.org",
   title: "Studio | Design Systems",
   siteName: "Studio",
+  description: "Design studio creating bold systems.",
+  sampleHeadings: ["Design Systems"],
   themeColor: "#1d4ed8",
   bodyBg: "#f8fafc",
   bodyColor: "#0f172a",
@@ -22,12 +25,22 @@ const SAMPLE_DIGEST: SiteDesignDigest = {
   darkColors: ["#0f172a"],
   accentColors: ["#1d4ed8"],
   buttonColors: ["#1d4ed8"],
+  gradients: ["#1d4ed8 -> #0ea5e9"],
   fonts: ["Inter"],
   headingFonts: ["Inter"],
   bodyFonts: ["Inter"],
   radii: ["12px"],
+  headingWeight: 700,
+  uppercaseHeadings: false,
+  hasBackdropBlur: false,
+  thickBorders: false,
   hasShadows: true,
   prefersDarkHint: false,
+};
+
+const TINY_JPEG_SAMPLE: VisualSample = {
+  mediaType: "image/jpeg",
+  base64: "/9j/4AAQSkZJRg==",
 };
 
 const RAW_SPEC = {
@@ -125,11 +138,15 @@ describe("generateLookFromDigest across all 4 providers", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    const res = await generateLookFromDigest(SAMPLE_DIGEST, {
-      provider: "anthropic",
-      model: "claude-sonnet-5-5",
-      apiKey: "sk-ant-test-key",
-    });
+    const res = await generateLookFromDigest(
+      SAMPLE_DIGEST,
+      {
+        provider: "anthropic",
+        model: "claude-sonnet-5-5",
+        apiKey: "sk-ant-test-key",
+      },
+      TINY_JPEG_SAMPLE,
+    );
 
     expect(res.ok).toBe(true);
     if (res.ok) {
@@ -141,8 +158,13 @@ describe("generateLookFromDigest across all 4 providers", () => {
     expect(url).toBe("https://api.anthropic.com/v1/messages");
     expect(init.headers["x-api-key"]).toBe("sk-ant-test-key");
     expect(init.headers["anthropic-dangerous-direct-browser-access"]).toBe("true");
-    const sentBody = JSON.parse(init.body as string) as Record<string, unknown>;
+    const sentBody = JSON.parse(init.body as string) as {
+      tool_choice: unknown;
+      messages: { content: unknown }[];
+    };
     expect(sentBody.tool_choice).toEqual({ type: "auto" });
+    expect(Array.isArray(sentBody.messages[0].content)).toBe(true);
+    expect((sentBody.messages[0].content as { type: string }[])[0].type).toBe("image");
   });
 
   it("calls OpenAI and OpenRouter with tool_calls and parses JSON arguments", async () => {
@@ -209,11 +231,15 @@ describe("generateLookFromDigest across all 4 providers", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    const res = await generateLookFromDigest(SAMPLE_DIGEST, {
-      provider: "gemini",
-      model: "gemini-4-neon",
-      apiKey: "AIza-secret-key",
-    });
+    const res = await generateLookFromDigest(
+      SAMPLE_DIGEST,
+      {
+        provider: "gemini",
+        model: "gemini-4-neon",
+        apiKey: "AIza-secret-key",
+      },
+      TINY_JPEG_SAMPLE,
+    );
 
     expect(res.ok).toBe(true);
     const [url, init] = fetchMock.mock.calls[0];
@@ -222,6 +248,58 @@ describe("generateLookFromDigest across all 4 providers", () => {
     );
     expect(url).not.toContain("AIza");
     expect(init.headers["x-goog-api-key"]).toBe("AIza-secret-key");
+    const geminiBody = JSON.parse(init.body as string) as {
+      contents: { parts: { inlineData?: { mimeType: string } }[] }[];
+    };
+    expect(geminiBody.contents[0].parts[0].inlineData?.mimeType).toBe("image/jpeg");
+  });
+
+  it("retries cleanly without vision image when a text-only model rejects multimodal input", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: { message: "Model does not support image_url" } }), {
+          status: 400,
+          headers: { "content-type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  tool_calls: [
+                    { function: { name: "emit_look_spec", arguments: JSON.stringify(RAW_SPEC) } },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await generateLookFromDigest(
+      SAMPLE_DIGEST,
+      {
+        provider: "openrouter",
+        model: "deepseek/deepseek-v4.1-flash",
+        apiKey: "sk-or-test-key",
+      },
+      TINY_JPEG_SAMPLE,
+    );
+    expect(res.ok).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const firstBody = JSON.parse(fetchMock.mock.calls[0][1].body as string) as {
+      messages: { content: unknown }[];
+    };
+    const secondBody = JSON.parse(fetchMock.mock.calls[1][1].body as string) as {
+      messages: { content: unknown }[];
+    };
+    expect(Array.isArray(firstBody.messages[1].content)).toBe(true);
+    expect(typeof secondBody.messages[1].content).toBe("string");
   });
 
   it("maps provider HTTP errors cleanly without ever echoing the API key", async () => {

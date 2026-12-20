@@ -166,4 +166,43 @@ describe("POST /api/looks/site-design", () => {
     expect(body.digest.cssVars["--token-1"]).toBe("#008fc3");
     expect(body.digest.accentColors).toContain("#008fc3");
   });
+
+  it("fetches verified og:image visual samples and ignores spoofed non-image bytes", async () => {
+    const validPng = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 1]);
+    mockSafeFetch
+      .mockResolvedValueOnce(
+        new Response(
+          `<html><head><title>Women Win</title><meta property="og:image" content="https://www.womenwin.org/hero.png" /></head></html>`,
+          { status: 200, headers: { "content-type": "text/html" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(validPng, { status: 200, headers: { "content-type": "image/png" } }),
+      );
+
+    const okRes = await POST(makeRequest(JSON.stringify({ url: "https://www.womenwin.org" })));
+    expect(okRes.status).toBe(200);
+    const okJson = await okRes.json();
+    expect(okJson.visualSample?.mediaType).toBe("image/png");
+    expect(okJson.visualSample?.base64.length).toBeGreaterThan(0);
+
+    mockSafeFetch
+      .mockResolvedValueOnce(
+        new Response(
+          `<html><head><title>Spoof</title><meta property="og:image" content="https://spoof.org/not-png.png" /></head></html>`,
+          { status: 200, headers: { "content-type": "text/html" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response("<svg><script>alert(1)</script></svg>", {
+          status: 200,
+          headers: { "content-type": "image/png" },
+        }),
+      );
+
+    const spoofRes = await POST(makeRequest(JSON.stringify({ url: "https://spoof.org" })));
+    expect(spoofRes.status).toBe(200);
+    const spoofJson = await spoofRes.json();
+    expect(spoofJson.visualSample).toBeUndefined();
+  });
 });

@@ -24,6 +24,8 @@ export const CUSTOM_TOKEN_ALLOWLIST = [
   "--hc-line-faint",
   "--hc-line-hairline",
   "--hc-line-strong",
+  "--divider",
+  "--border-strong",
   "--hc-text-ink",
   "--hc-text-body",
   "--hc-text-muted",
@@ -42,7 +44,10 @@ export const CUSTOM_TOKEN_ALLOWLIST = [
   "--look-font-label",
   "--look-font-features",
   "--hc-weight-display",
+  "--hc-type-display-2",
+  "--hc-type-display-2-lh",
   "--hc-type-display-2-ls",
+  "--hc-type-display-3",
   "--hc-tracking-eyebrow",
   "--look-heading-transform",
   "--hc-radius-shell",
@@ -69,6 +74,7 @@ export const CUSTOM_TOKEN_ALLOWLIST = [
   "--look-nav-active-shadow",
   "--look-nav-active-backdrop",
   "--look-dock-border",
+  "--surface-dock",
 ] as const;
 
 type CustomTokenKey = (typeof CUSTOM_TOKEN_ALLOWLIST)[number];
@@ -112,12 +118,16 @@ const ALLOWED_BACKDROPS = new Set([
   "blur(18px) saturate(180%)",
 ]);
 const ALLOWED_TAB_WIDTHS = new Set(["2px", "2.5px", "3px", "4px"]);
+const ALLOWED_DISPLAY_2 = new Set(["1.875rem", "2rem", "2.15rem", "2.25rem"]);
+const ALLOWED_DISPLAY_2_LH = new Set(["1.03", "1.08", "1.1", "1.12"]);
+const ALLOWED_DISPLAY_3 = new Set(["1.25rem", "1.3125rem", "1.4rem", "1.45rem"]);
 const ALLOWED_DISPLAY_LS = new Set(["-0.034em", "-0.024em", "-0.012em"]);
 const ALLOWED_EYEBROW_TRACKING = new Set(["0.06em", "0.09em", "0.11em"]);
 const ALLOWED_HEADING_TRANSFORMS = new Set(["none", "uppercase"]);
 const ALLOWED_FONT_FEATURES = new Set(['"ss01", "cv11"', '"cv01"', '"cv01", "ss03"', "normal"]);
 
 const HEX_COLOR_RE = /^#[0-9a-f]{6}$/;
+const BORDER_RE = /^[12]px solid #[0-9a-f]{6}$/;
 const RGB_ALPHA_RE = /^rgb\(\d{1,3} \d{1,3} \d{1,3}(?: \/ (?:0|1|0?\.\d{1,3}))?\)$/;
 const PIXEL_RE = /^(?:0|[1-9]\d{0,3})px$/;
 const WEIGHT_RE = /^(?:400|500|600|700)$/;
@@ -197,10 +207,14 @@ export function isSafeTokenValue(key: CustomTokenKey, value: string): boolean {
     return ALLOWED_BACKDROPS.has(value);
   }
   if (key === "--look-tab-indicator-width") return ALLOWED_TAB_WIDTHS.has(value);
+  if (key === "--hc-type-display-2") return ALLOWED_DISPLAY_2.has(value);
+  if (key === "--hc-type-display-2-lh") return ALLOWED_DISPLAY_2_LH.has(value);
+  if (key === "--hc-type-display-3") return ALLOWED_DISPLAY_3.has(value);
   if (key === "--hc-type-display-2-ls") return ALLOWED_DISPLAY_LS.has(value);
   if (key === "--hc-tracking-eyebrow") return ALLOWED_EYEBROW_TRACKING.has(value);
   if (key === "--look-heading-transform") return ALLOWED_HEADING_TRANSFORMS.has(value);
   if (key === "--look-font-features") return ALLOWED_FONT_FEATURES.has(value);
+  if (key === "--divider" || key === "--border-strong") return BORDER_RE.test(value);
   if (key === "--look-dock-border") {
     return value === "transparent" || HEX_COLOR_RE.test(value) || RGB_ALPHA_RE.test(value);
   }

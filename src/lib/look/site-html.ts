@@ -8,7 +8,10 @@ import { stripControlAndBidi } from "./spec";
 type HtmlMetadata = {
   title: string;
   siteName: string;
+  description: string;
   themeColor?: string;
+  heroImageUrl?: URL;
+  sampleHeadings: string[];
   stylesheetUrls: URL[];
   inlineStyles: string[];
 };
@@ -17,6 +20,10 @@ const MAX_INLINE_CSS_BYTES = 1_000_000;
 const MAX_INLINE_ATTR_BYTES = 32_768;
 const MAX_STYLESHEET_CANDIDATES = 32;
 const MAX_TITLE_LEN = 80;
+const MAX_DESC_LEN = 160;
+const MAX_HEADING_SAMPLES = 4;
+const MAX_HEADING_LEN = 60;
+const MAX_HEADING_SCAN_LEN = 406;
 const MAX_SITE_NAME_LEN = 48;
 const MAX_DERIVED_NAME_LEN = 32;
 const MIN_WORD_TRIM_LEN = 12;
@@ -141,39 +148,15 @@ export function deriveWebsiteName(
   return cleanHost || "Custom style";
 }
 
-const LOW_PRIORITY_CSS_HINTS = [
-  "/wp-content/plugins/",
-  "/wp-includes/",
-  "wpadminbar",
-  "admin-bar",
-  "complianz",
-  "cookie",
-  "gdpr",
-  "consent",
-  "contact-form",
-  "woocommerce",
-  "slick",
-  "swiper",
-  "owl.carousel",
-  "lightbox",
-  "fancybox",
-  "fontawesome",
-  "dashicons",
-];
+const LOW_PRIORITY_CSS_HINTS =
+  "/wp-content/plugins/,/wp-includes/,wpadminbar,admin-bar,complianz,cookie,gdpr,consent,contact-form,woocommerce,slick,swiper,owl.carousel,lightbox,fancybox,fontawesome,dashicons".split(
+    ",",
+  );
 
-const HIGH_PRIORITY_CSS_HINTS = [
-  "/themes/",
-  "/_next/static/css/",
-  "/assets/css/",
-  "/styles/",
-  "app.css",
-  "main.css",
-  "style.css",
-  "theme.css",
-  "global",
-  "brand",
-  "tokens",
-];
+const HIGH_PRIORITY_CSS_HINTS =
+  "/themes/,/_next/static/css/,/assets/css/,/styles/,app.css,main.css,style.css,theme.css,global,brand,tokens".split(
+    ",",
+  );
 
 function scoreStylesheetUrl(url: URL): number {
   const path = url.pathname.toLowerCase();
@@ -215,13 +198,31 @@ export function selectStylesheetUrls(
   return selected;
 }
 
-/** Linear-time extractor for `<title>`, site name, `theme-color`, stylesheets, and inline styles. */
+function extractPlainTagText(fragment: string, maxLen: number): string {
+  let text = "";
+  let inTag = false;
+  for (let i = 0; i < fragment.length; i++) {
+    const ch = fragment[i];
+    if (ch === "<") inTag = true;
+    else if (ch === ">") {
+      inTag = false;
+      text += " ";
+    } else if (!inTag) text += ch;
+  }
+  return decodeHtmlLabel(text, maxLen);
+}
+
+/** Linear-time extractor for metadata, hero image URL, headings, stylesheets, and inline styles. */
 export function extractHtmlMetadata(html: string, baseUrl: URL): HtmlMetadata {
   const lower = html.toLowerCase();
   let title = "";
   let ogSiteName = "";
   let appName = "";
+  let ogDesc = "";
+  let metaDesc = "";
   let themeColor: string | undefined;
+  let heroImageUrl: URL | undefined;
+  const sampleHeadings: string[] = [];
   const stylesheetUrls: URL[] = [];
   const seenUrls = new Set<string>();
   const inlineStyles: string[] = [];
@@ -264,10 +265,26 @@ export function extractHtmlMetadata(html: string, baseUrl: URL): HtmlMetadata {
           ogSiteName = decodeHtmlLabel(content, MAX_SITE_NAME_LEN);
         } else if (!appName && metaName === "application-name") {
           appName = decodeHtmlLabel(content, MAX_SITE_NAME_LEN);
+        } else if (!ogDesc && metaProp === "og:description") {
+          ogDesc = decodeHtmlLabel(content, MAX_DESC_LEN);
+        } else if (!metaDesc && metaName === "description") {
+          metaDesc = decodeHtmlLabel(content, MAX_DESC_LEN);
+        } else if (
+          !heroImageUrl &&
+          (metaProp === "og:image" || metaName === "twitter:image") &&
+          content.trim()
+        ) {
+          try {
+            const decodedUrl = content.trim().replace(/&amp;/gi, "&");
+            heroImageUrl =
+              validatePublicSiteUrl(new URL(decodedUrl, baseUrl).toString()) ?? undefined;
+          } catch {
+            // Ignore malformed meta image URLs.
+          }
         }
       } else if (stylesheetUrls.length < MAX_STYLESHEET_CANDIDATES) {
         const relTokens = (attrs.get("rel") ?? "").toLowerCase().split(/\s+/);
-        const href = attrs.get("href")?.trim();
+        const href = attrs.get("href")?.trim().replace(/&amp;/gi, "&");
         if (relTokens.includes("stylesheet") && href) {
           try {
             const safe = validatePublicSiteUrl(new URL(href, baseUrl).toString());
@@ -279,6 +296,28 @@ export function extractHtmlMetadata(html: string, baseUrl: URL): HtmlMetadata {
             // Ignore malformed hrefs.
           }
         }
+      }
+      pos = gt + 1;
+      continue;
+    }
+
+    if (
+      sampleHeadings.length < MAX_HEADING_SAMPLES &&
+      (isTagStart(lower, lt, "h1") || isTagStart(lower, lt, "h2"))
+    ) {
+      const tag = lower.slice(lt + 1, lt + 3);
+      const gt = html.indexOf(">", lt + 3);
+      if (gt === -1) break;
+      const windowEnd = Math.min(len, gt + 1 + MAX_HEADING_SCAN_LEN);
+      const relClose = lower.slice(gt + 1, windowEnd).indexOf(`</${tag}>`);
+      if (relClose !== -1) {
+        const close = gt + 1 + relClose;
+        const headingText = extractPlainTagText(html.slice(gt + 1, close), MAX_HEADING_LEN);
+        if (headingText && !sampleHeadings.includes(headingText)) {
+          sampleHeadings.push(headingText);
+        }
+        pos = close + 5;
+        continue;
       }
       pos = gt + 1;
       continue;
@@ -330,5 +369,14 @@ export function extractHtmlMetadata(html: string, baseUrl: URL): HtmlMetadata {
     pos = lt + 1;
   }
 
-  return { title, siteName: ogSiteName || appName, themeColor, stylesheetUrls, inlineStyles };
+  return {
+    title,
+    siteName: ogSiteName || appName,
+    description: ogDesc || metaDesc,
+    themeColor,
+    heroImageUrl,
+    sampleHeadings,
+    stylesheetUrls,
+    inlineStyles,
+  };
 }

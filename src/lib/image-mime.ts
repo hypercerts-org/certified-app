@@ -1,5 +1,7 @@
-/** Sniffs PNG, JPEG, or WebP magic bytes so uploads never trust client MIME headers alone. */
-function detectImageMime(bytes: Uint8Array): "image/png" | "image/jpeg" | "image/webp" | null {
+/** Sniffs PNG, JPEG, or WebP magic bytes so uploads and external fetches never trust MIME headers alone. */
+export function detectImageMime(
+  bytes: Uint8Array,
+): "image/png" | "image/jpeg" | "image/webp" | null {
   if (
     bytes.length >= 8 &&
     bytes[0] === 0x89 &&

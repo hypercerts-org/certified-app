@@ -2,13 +2,24 @@
 // Runs in O(n) with zero backtracking regexes so untrusted stylesheets cannot
 // stall the server.
 
-import { parseColor, rgbToHex, rgbToOklch } from "./oklch";
+import { parseColor, rgbToOklch } from "./oklch";
+import {
+  addWeighted,
+  recordColor,
+  recordFonts,
+  recordRadii,
+  scanColors,
+  stripCssComments,
+  topEntries,
+} from "./site-css-scan";
 import { sanitizePlainLabel } from "./site-html";
 
 export type SiteDesignDigest = {
   host: string;
   title: string;
   siteName?: string;
+  description?: string;
+  sampleHeadings: string[];
   themeColor?: string;
   bodyBg?: string;
   bodyColor?: string;
@@ -17,10 +28,15 @@ export type SiteDesignDigest = {
   darkColors: string[];
   accentColors: string[];
   buttonColors: string[];
+  gradients: string[];
   fonts: string[];
   headingFonts: string[];
   bodyFonts: string[];
   radii: string[];
+  headingWeight?: number;
+  uppercaseHeadings: boolean;
+  hasBackdropBlur: boolean;
+  thickBorders: boolean;
   hasShadows: boolean;
   prefersDarkHint: boolean;
 };
@@ -29,21 +45,18 @@ const MAX_DIGEST_BYTES = 8_192;
 const MAX_CSS_VARS = 36;
 const MAX_COLORS_PER_BUCKET = 10;
 const MAX_BUTTON_COLORS = 6;
+const MAX_GRADIENTS = 4;
 const MAX_FONTS = 10;
 const MAX_ROLE_FONTS = 4;
 const MAX_RADII = 8;
-const MAX_FONT_NAME_LEN = 40;
 const MAX_CSS_DECL_VAL_LEN = 240;
 const MAX_CSS_VAR_VAL_LEN = 64;
 const MAX_TITLE_LEN = 80;
+const MAX_DESC_LEN = 160;
+const MAX_HEADING_LEN = 60;
+const MAX_HEADING_SAMPLES = 4;
 const MAX_SITE_NAME_LEN = 48;
 const MAX_HOST_LEN = 120;
-
-const GENERIC_FONTS = new Set(
-  "-apple-system,blinkmacsystemfont,cursive,emoji,fangsong,fantasy,inherit,initial,math,monospace,revert,sans-serif,segoe ui,serif,system-ui,ui-monospace,ui-rounded,ui-sans-serif,ui-serif,unset".split(
-    ",",
-  ),
-);
 
 const SEMANTIC_VAR_KEYWORDS =
   "accent,background,bg,border,brand,canvas,color,fg,font,foreground,ink,panel,primary,radius,secondary,surface,text,theme".split(
@@ -98,119 +111,13 @@ function classifySelector(selector: string): {
     isButton,
   };
 }
-function stripCssComments(css: string): string {
-  if (!css.includes("/*")) return css;
-  const parts: string[] = [];
-  let pos = 0;
-  while (pos < css.length) {
-    const start = css.indexOf("/*", pos);
-    if (start === -1) {
-      parts.push(css.slice(pos));
-      break;
-    }
-    if (start > pos) parts.push(css.slice(pos, start));
-    const end = css.indexOf("*/", start + 2);
-    if (end === -1) break;
-    pos = end + 2;
-  }
-  return parts.join(" ");
-}
-
-function addWeighted(map: Map<string, number>, key: string, weight: number) {
-  map.set(key, (map.get(key) ?? 0) + weight);
-}
-
-function topEntries(map: Map<string, number>, limit: number): string[] {
-  return [...map.entries()]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .slice(0, limit)
-    .map(([key]) => key);
-}
-
-function isHexDigit(code: number): boolean {
-  return (code >= 48 && code <= 57) || (code >= 65 && code <= 70) || (code >= 97 && code <= 102);
-}
-
-function scanColors(value: string, onHex: (hex: string) => void) {
-  const len = value.length;
-  let i = 0;
-  while (i < len) {
-    const ch = value[i];
-    if (ch === "#") {
-      let end = i + 1;
-      while (end < len && isHexDigit(value.charCodeAt(end))) end++;
-      const hexLen = end - i - 1;
-      if (hexLen === 3 || hexLen === 4 || hexLen === 6 || hexLen === 8) {
-        const parsed = parseColor(value.slice(i, end));
-        if (parsed) onHex(rgbToHex(parsed));
-      }
-      i = end;
-      continue;
-    }
-    if (ch === "r" || ch === "R" || ch === "h" || ch === "H" || ch === "o" || ch === "O") {
-      const rest = value.slice(i, i + 6).toLowerCase();
-      if (
-        rest.startsWith("rgb(") ||
-        rest.startsWith("rgba(") ||
-        rest.startsWith("hsl(") ||
-        rest.startsWith("hsla(") ||
-        rest.startsWith("oklch(")
-      ) {
-        const close = value.indexOf(")", i + 4);
-        if (close !== -1 && close - i <= MAX_CSS_VAR_VAL_LEN) {
-          const parsed = parseColor(value.slice(i, close + 1));
-          if (parsed) onHex(rgbToHex(parsed));
-          i = close + 1;
-          continue;
-        }
-      }
-    }
-    i++;
-  }
-}
-
-function recordColor(
-  hex: string,
-  weight: number,
-  lightMap: Map<string, number>,
-  darkMap: Map<string, number>,
-  accentMap: Map<string, number>,
-) {
-  const rgb = parseColor(hex);
-  if (!rgb) return;
-  const lch = rgbToOklch(rgb);
-  if (lch.c >= 0.045 && lch.l >= 0.16 && lch.l <= 0.88) addWeighted(accentMap, hex, weight);
-  else if (lch.l >= 0.78) addWeighted(lightMap, hex, weight);
-  else if (lch.l <= 0.3) addWeighted(darkMap, hex, weight);
-}
-
-function recordFonts(value: string, fontMap: Map<string, number>, weight: number) {
-  for (const part of value.split(",")) {
-    const trimmed = part
-      .trim()
-      .replace(/^['"]|['"]$/g, "")
-      .trim();
-    if (!trimmed || trimmed.length > MAX_FONT_NAME_LEN) continue;
-    const lower = trimmed.toLowerCase();
-    if (lower.startsWith("var(") || GENERIC_FONTS.has(lower)) continue;
-    if (/^[a-zA-Z0-9 _-]+$/.test(trimmed)) addWeighted(fontMap, trimmed, weight);
-  }
-}
-
-function recordRadii(value: string, radiusMap: Map<string, number>, weight: number) {
-  for (const tok of value.trim().split(/\s+/)) {
-    if (tok === "0" || /^(?:\d{1,4}(?:\.\d{1,2})?(?:px|rem|em)|50%|9999px)$/.test(tok)) {
-      addWeighted(radiusMap, tok === "0" ? "0px" : tok, weight);
-      break;
-    }
-  }
-}
-
 /** Scan CSS texts in linear time and return a bounded `<= 8 KB` design digest. */
 export function extractSiteDesignDigest(input: {
   host: string;
   title: string;
   siteName?: string;
+  description?: string;
+  sampleHeadings?: readonly string[];
   themeColor?: string;
   cssTexts: readonly string[];
 }): SiteDesignDigest {
@@ -220,13 +127,18 @@ export function extractSiteDesignDigest(input: {
   const buttonColorMap = new Map<string, number>();
   const bodyBgMap = new Map<string, number>();
   const bodyColorMap = new Map<string, number>();
+  const gradientMap = new Map<string, number>();
   const fontMap = new Map<string, number>();
   const headingFontMap = new Map<string, number>();
   const bodyFontMap = new Map<string, number>();
+  const headingWeightMap = new Map<string, number>();
   const radiusMap = new Map<string, number>();
   const cssVars: Record<string, string> = {};
   let cssVarCount = 0;
   let hasShadows = false;
+  let uppercaseHeadings = false;
+  let hasBackdropBlur = false;
+  let thickBorders = false;
   let prefersDarkHint = false;
 
   if (input.themeColor) recordColor(input.themeColor, 6, lightMap, darkMap, accentMap);
@@ -332,18 +244,35 @@ export function extractSiteDesignDigest(input: {
             }
           } else if (COLOR_PROPS.has(prop)) {
             const isBgProp = prop === "background" || prop === "background-color";
+            const bgColors: string[] = [];
             scanColors(val, (hex) => {
               recordColor(hex, role.rootWeight, lightMap, darkMap, accentMap);
+              if (isBgProp) bgColors.push(hex);
               if (role.isBody && isBgProp) addWeighted(bodyBgMap, hex, 2);
               if (role.isBody && prop === "color") addWeighted(bodyColorMap, hex, 2);
               if (role.isButton && (isBgProp || prop === "border-color")) {
                 addWeighted(buttonColorMap, hex, 2);
               }
             });
+            if (isBgProp && val.toLowerCase().includes("gradient(") && bgColors.length >= 2) {
+              const second = bgColors.find((c) => c !== bgColors[0]);
+              if (second) addWeighted(gradientMap, `${bgColors[0]} -> ${second}`, role.rootWeight);
+            }
           } else if (prop === "font-family") {
             recordFonts(val, fontMap, role.rootWeight);
             if (role.isHeading) recordFonts(val, headingFontMap, 2);
             if (role.isBody) recordFonts(val, bodyFontMap, 2);
+          } else if (prop === "font-weight" && role.isHeading) {
+            const num = val === "bold" ? 700 : val === "normal" ? 400 : Number.parseInt(val, 10);
+            if (Number.isFinite(num) && num >= 300 && num <= 900) {
+              addWeighted(headingWeightMap, String(Math.round(num / 100) * 100), 1);
+            }
+          } else if (prop === "text-transform" && (role.isHeading || role.isButton)) {
+            if (val.toLowerCase().startsWith("uppercase")) uppercaseHeadings = true;
+          } else if (prop === "backdrop-filter" || prop === "-webkit-backdrop-filter") {
+            if (val.toLowerCase().includes("blur(")) hasBackdropBlur = true;
+          } else if (prop === "border" || prop === "border-width") {
+            if (/\b[2-6]px\b/.test(val.toLowerCase())) thickBorders = true;
           } else if (prop === "border-radius") {
             recordRadii(val, radiusMap, role.rootWeight);
           } else if (prop === "box-shadow" && val.toLowerCase() !== "none") {
@@ -362,11 +291,19 @@ export function extractSiteDesignDigest(input: {
     if (parsedBg && rgbToOklch(parsedBg).l <= 0.32) prefersDarkHint = true;
   }
   const cleanSiteName = input.siteName ? sanitizePlainLabel(input.siteName, MAX_SITE_NAME_LEN) : "";
+  const cleanDesc = input.description ? sanitizePlainLabel(input.description, MAX_DESC_LEN) : "";
+  const sampleHeadings = (input.sampleHeadings ?? [])
+    .map((h) => sanitizePlainLabel(h, MAX_HEADING_LEN))
+    .filter(Boolean)
+    .slice(0, MAX_HEADING_SAMPLES);
+  const topHeadingWeight = topEntries(headingWeightMap, 1)[0];
 
   const digest: SiteDesignDigest = {
     host: sanitizePlainLabel(input.host, MAX_HOST_LEN).toLowerCase(),
     title: sanitizePlainLabel(input.title, MAX_TITLE_LEN),
     ...(cleanSiteName ? { siteName: cleanSiteName } : {}),
+    ...(cleanDesc ? { description: cleanDesc } : {}),
+    sampleHeadings,
     ...(input.themeColor ? { themeColor: input.themeColor } : {}),
     ...(bodyBg ? { bodyBg } : {}),
     ...(bodyColor ? { bodyColor } : {}),
@@ -375,10 +312,15 @@ export function extractSiteDesignDigest(input: {
     darkColors: topEntries(darkMap, MAX_COLORS_PER_BUCKET),
     accentColors: topEntries(accentMap, MAX_COLORS_PER_BUCKET),
     buttonColors: topEntries(buttonColorMap, MAX_BUTTON_COLORS),
+    gradients: topEntries(gradientMap, MAX_GRADIENTS),
     fonts: topEntries(fontMap, MAX_FONTS),
     headingFonts: topEntries(headingFontMap, MAX_ROLE_FONTS),
     bodyFonts: topEntries(bodyFontMap, MAX_ROLE_FONTS),
     radii: topEntries(radiusMap, MAX_RADII),
+    ...(topHeadingWeight ? { headingWeight: Number(topHeadingWeight) } : {}),
+    uppercaseHeadings,
+    hasBackdropBlur,
+    thickBorders,
     hasShadows,
     prefersDarkHint,
   };

@@ -4,13 +4,15 @@ import { PRIVATE_NO_STORE_HEADERS } from "@/lib/api-response";
 import { getUser, SessionUnavailableError } from "@/lib/auth/dal";
 import { countInWindow } from "@/lib/auth/valkey";
 import { clientIp } from "@/lib/client-ip";
+import { detectImageMime } from "@/lib/image-mime";
 import { logError } from "@/lib/log";
 import { extractSiteDesignDigest } from "@/lib/look/site-design";
 import { extractHtmlMetadata, selectStylesheetUrls } from "@/lib/look/site-html";
 import { validatePublicSiteUrl } from "@/lib/look/site-url";
 import { isRecord } from "@/lib/look/spec";
+import type { VisualSample } from "@/lib/look/visual-sample";
 import { PayloadTooLargeError, readTextBody } from "@/lib/request-body";
-import { cancelBody, readPrefixBytes } from "@/lib/response-body";
+import { cancelBody, readBoundedBytes, readPrefixBytes } from "@/lib/response-body";
 import { createSafeFetch } from "@/lib/safe-fetch";
 import { isSameOrigin } from "@/lib/same-origin";
 
@@ -27,9 +29,49 @@ const MAX_HTML_BYTES = 1_500_000;
 const MAX_SAFE_FETCH_BYTES = 4_000_000;
 const MAX_CSS_FILE_BYTES = 512_000;
 const MAX_TOTAL_CSS_BYTES = 2_000_000;
+const MAX_VISUAL_SAMPLE_BYTES = 1_200_000;
 const MAX_STYLESHEETS = 8;
 const MAX_EXTERNAL_CSS_HOSTS = 2;
 const CSS_CONCURRENCY = 4;
+
+const IMAGE_FETCH_HEADERS: Record<string, string> = {
+  accept: "image/jpeg,image/png,image/webp;q=0.9,*/*;q=0.1",
+  "user-agent": "CertifiedThemeExtractor/1.0 (+https://certified.app)",
+};
+
+async function fetchVisualSample(
+  url: URL | undefined,
+  overallSignal: AbortSignal,
+): Promise<VisualSample | undefined> {
+  if (!url) return undefined;
+  const fetched = await fetchPublicResource(
+    url,
+    IMAGE_FETCH_HEADERS,
+    CSS_TIMEOUT_MS,
+    overallSignal,
+  );
+  if (!fetched) return undefined;
+  if (
+    !isAllowedMime(fetched.response.headers.get("content-type"), [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+    ])
+  ) {
+    await cancelBody(fetched.response);
+    return undefined;
+  }
+  try {
+    const buf = await readBoundedBytes(fetched.response, MAX_VISUAL_SAMPLE_BYTES);
+    if (!buf) return undefined;
+    const bytes = new Uint8Array(buf);
+    const mediaType = detectImageMime(bytes);
+    return mediaType ? { mediaType, base64: Buffer.from(bytes).toString("base64") } : undefined;
+  } catch {
+    await cancelBody(fetched.response);
+    return undefined;
+  }
+}
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
@@ -327,16 +369,21 @@ export async function POST(request: NextRequest) {
       MAX_STYLESHEETS,
       MAX_EXTERNAL_CSS_HOSTS,
     );
-    const externalCss = await fetchStylesheets(cssUrls, overallSignal);
+    const [externalCss, visualSample] = await Promise.all([
+      fetchStylesheets(cssUrls, overallSignal),
+      fetchVisualSample(meta.heroImageUrl, overallSignal),
+    ]);
     const digest = extractSiteDesignDigest({
       host: fetched.finalUrl.hostname,
       title: meta.title,
       siteName: meta.siteName,
+      description: meta.description,
+      sampleHeadings: meta.sampleHeadings,
       themeColor: meta.themeColor,
       cssTexts: [...meta.inlineStyles, ...externalCss],
     });
 
-    return privateJson({ digest }, 200);
+    return privateJson({ digest, ...(visualSample ? { visualSample } : {}) }, 200);
   } finally {
     activeDids.delete(userDid);
     activeGlobal = Math.max(0, activeGlobal - 1);

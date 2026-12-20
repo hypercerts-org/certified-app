@@ -53,6 +53,10 @@ export const LOOK_ORNAMENTS = [
   "enso",
   "prism",
   "blueprint",
+  "waves",
+  "sunburst",
+  "topography",
+  "botanical",
 ] as const;
 
 type LookOrnamentId = (typeof LOOK_ORNAMENTS)[number];
@@ -60,11 +64,28 @@ type LookOrnamentId = (typeof LOOK_ORNAMENTS)[number];
 export const LOOK_ELEVATIONS = ["flat", "crisp", "soft", "elevated"] as const;
 type LookElevation = (typeof LOOK_ELEVATIONS)[number];
 
-export const LOOK_CANVAS_STYLES = ["solid", "wash", "aura", "grid", "dots"] as const;
+export const LOOK_CANVAS_STYLES = [
+  "solid",
+  "wash",
+  "aura",
+  "grid",
+  "blueprint-grid",
+  "dots",
+  "color-block",
+] as const;
 type LookCanvasStyle = (typeof LOOK_CANVAS_STYLES)[number];
 
 export const LOOK_SURFACE_STYLES = ["crisp", "glass", "matte", "framed", "editorial"] as const;
 type LookSurfaceStyle = (typeof LOOK_SURFACE_STYLES)[number];
+
+export const LOOK_BORDER_STYLES = ["hairline", "crisp", "tinted", "bold"] as const;
+type LookBorderStyle = (typeof LOOK_BORDER_STYLES)[number];
+
+export const LOOK_NAV_STYLES = ["pill", "glass", "solid", "ink-stripe"] as const;
+type LookNavStyle = (typeof LOOK_NAV_STYLES)[number];
+
+export const LOOK_DISPLAY_SCALES = ["compact", "balanced", "editorial", "poster"] as const;
+type LookDisplayScale = (typeof LOOK_DISPLAY_SCALES)[number];
 
 export const LOOK_TRACKINGS = ["tight", "normal", "relaxed"] as const;
 type LookTracking = (typeof LOOK_TRACKINGS)[number];
@@ -97,6 +118,7 @@ export type LookSpec = {
     body: LookTextFace;
     mono: LookMonoFace;
     displayWeight: 400 | 500 | 600 | 700;
+    displayScale: LookDisplayScale;
     tracking: LookTracking;
     headingCase: LookHeadingCase;
     labelStyle: LookLabelStyle;
@@ -109,6 +131,8 @@ export type LookSpec = {
   elevation: LookElevation;
   canvasStyle: LookCanvasStyle;
   surfaceStyle: LookSurfaceStyle;
+  borderStyle: LookBorderStyle;
+  navStyle: LookNavStyle;
   ornament: LookOrnamentId;
 };
 
@@ -297,6 +321,15 @@ export function normalizeLookSpec(
   const displayRaw = own(rawFonts, "display");
   const bodyRaw = own(rawFonts, "body");
   const monoRaw = own(rawFonts, "mono");
+  const surfaceStyle = pickEnum(own(raw, "surfaceStyle"), LOOK_SURFACE_STYLES, "crisp");
+  const defaultNavStyle: LookNavStyle =
+    surfaceStyle === "glass"
+      ? "glass"
+      : surfaceStyle === "framed"
+        ? "solid"
+        : surfaceStyle === "matte"
+          ? "ink-stripe"
+          : "pill";
 
   return {
     schemaVersion: LOOK_SPEC_SCHEMA_VERSION,
@@ -319,6 +352,7 @@ export function normalizeLookSpec(
           ? (monoRaw as LookMonoFace)
           : "geist-mono",
       displayWeight: normalizeDisplayWeight(own(rawFonts, "displayWeight")),
+      displayScale: pickEnum(own(rawFonts, "displayScale"), LOOK_DISPLAY_SCALES, "balanced"),
       tracking: pickEnum(own(rawFonts, "tracking"), LOOK_TRACKINGS, "normal"),
       headingCase: pickEnum(own(rawFonts, "headingCase"), LOOK_HEADING_CASES, "normal"),
       labelStyle: pickEnum(own(rawFonts, "labelStyle"), LOOK_LABEL_STYLES, "sans"),
@@ -330,7 +364,9 @@ export function normalizeLookSpec(
     },
     elevation: pickEnum(own(raw, "elevation"), LOOK_ELEVATIONS, "crisp"),
     canvasStyle: pickEnum(own(raw, "canvasStyle"), LOOK_CANVAS_STYLES, "wash"),
-    surfaceStyle: pickEnum(own(raw, "surfaceStyle"), LOOK_SURFACE_STYLES, "crisp"),
+    surfaceStyle,
+    borderStyle: pickEnum(own(raw, "borderStyle"), LOOK_BORDER_STYLES, "crisp"),
+    navStyle: pickEnum(own(raw, "navStyle"), LOOK_NAV_STYLES, defaultNavStyle),
     ornament: pickEnum(own(raw, "ornament"), LOOK_ORNAMENTS, "reticle"),
   };
 }
