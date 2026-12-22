@@ -5,8 +5,9 @@
 // @hypercerts-org/sdk/organization), plus adding/removing members and updating
 // member roles.
 
-import { l, XrpcError, XrpcResponseError } from "@atproto/lex";
+import { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
+import { addGroupMember } from "@hypercerts-org/sdk/group";
 import { createOrganization } from "@hypercerts-org/sdk/organization";
 import { followAccount } from "@hypercerts-org/sdk/social";
 import { updateTag } from "next/cache";
@@ -16,9 +17,7 @@ import { getOAuthSession } from "@/lib/auth/dal";
 import { readActingAs, setActingAs } from "@/lib/auth/session";
 import {
   acceptOwnershipTransfer,
-  addGroupMember,
   cancelOwnershipTransfer,
-  cgsErrorMessage,
   destroyGroup,
   forgetGroupMembers,
   forgetMemberships,
@@ -33,6 +32,7 @@ import {
 import { hasMoreGraphemes } from "@/lib/form-rules";
 import { did, parseInput, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
+import { cgsErrorMessage, isUnknownCgsOutcome } from "@/lib/hypercerts/cgs-messages";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
 import { getIndexedFollow, getIndexedProfile } from "@/lib/hypercerts/queries";
@@ -141,7 +141,7 @@ async function runGroupAction<T>(
   } catch (err) {
     // On an unknown outcome (5xx / transport error), drop the cached member
     // list so "Reload to check" actually reads live state from CGS.
-    if (err instanceof XrpcError && (!(err instanceof XrpcResponseError) || err.status >= 500)) {
+    if (isUnknownCgsOutcome(err)) {
       await forgetGroupMembers(groupDid).catch((cacheErr) =>
         logError("[groups] failed to clear member cache", cacheErr, { groupDid }),
       );
@@ -375,7 +375,7 @@ export async function addMember(
       if (memberDid === group) {
         return { ok: false, message: "An organization can't be added as its own member." };
       }
-      await addGroupMember(session, group, memberDid, input.role);
+      await addGroupMember(await sdkContext(session), { repo: group, memberDid, role: input.role });
       await invalidateGroupCaches(group, [memberDid]);
       await trackServerEvent("Add member", { props: { role: input.role } });
       return { ok: true };

@@ -1,13 +1,12 @@
 import { XrpcResponseError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cgsErrorMessage } from "@/lib/hypercerts/cgs-messages";
 import {
   acceptOwnershipTransfer,
-  addGroupMember,
   CgsAuthError,
   cancelOwnershipTransfer,
   canEdit,
-  cgsErrorMessage,
   destroyGroup,
   forgetGroupMembers,
   forgetMemberships,
@@ -194,14 +193,6 @@ describe("CGS calls", () => {
             members: [{ did: user, role: "owner", addedAt: "2026-11-01T00:00:00.000Z" }],
           });
         }
-        if (path.endsWith("member.add")) {
-          return Response.json({
-            memberDid: memberOf,
-            role: "admin",
-            addedBy: user,
-            addedAt: "2026-11-01T00:00:00.000Z",
-          });
-        }
         if (path.endsWith("role.set")) {
           // Matches CGS's current response shape (omits lexicon-required `updatedAt`).
           return Response.json({
@@ -220,14 +211,12 @@ describe("CGS calls", () => {
       expect(await listGroupMembers(session, org)).toEqual([
         { did: user, role: "owner", addedBy: undefined, addedAt: "2026-11-01T00:00:00.000Z" },
       ]);
-      await addGroupMember(session, org, memberOf, "admin");
       await setGroupMemberRole(session, org, memberOf, "member");
       await removeGroupMember(session, org, memberOf);
 
       expect(minted.map((url) => url.searchParams.get("lxm"))).toEqual([
         "app.certified.group.register",
         "app.certified.group.member.list",
-        "app.certified.group.member.add",
         "app.certified.group.role.set",
         "app.certified.group.member.remove",
       ]);

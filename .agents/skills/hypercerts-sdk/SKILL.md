@@ -13,7 +13,7 @@ certified.app writes every Hypercerts record through `@hypercerts-org/sdk`. Befo
 The installed package is the reference, so it always matches the version the app uses:
 
 - `node_modules/@hypercerts-org/sdk/README.md`: set-up, organizations (CGS), concurrent edits (`cid`, `swapCommit`) and signing.
-- `node_modules/@hypercerts-org/sdk/dist/<domain>/index.d.ts`: every function of a domain, with its documentation. The domains are the package's subpaths: `activity`, `actor`, `badge`, `blob`, `collection`, `context`, `feature`, `location`, `organization`, `project`, `signature`, `social` and `tag`. Errors come from the root, `@hypercerts-org/sdk`.
+- `node_modules/@hypercerts-org/sdk/dist/<domain>/index.d.ts`: every function of a domain, with its documentation. The domains are the package's subpaths: `activity`, `actor`, `badge`, `blob`, `collection`, `context`, `feature`, `funding`, `group`, `location`, `organization`, `project`, `signature`, `social` and `tag`. Errors come from the root, `@hypercerts-org/sdk`.
 
 ## How the app calls it
 
@@ -31,6 +31,8 @@ Use these instead of writing them again:
 - Collection items may be any record (`{ uri }`), not only activities.
 - Updates check the record's `cid` when you pass it, and refuse a stale form with `WriteRejectedError` (`code` `"InvalidSwap"`).
 - Organization writes go through CGS in one atomic `applyWrites`.
+- Group members: `@hypercerts-org/sdk/group` adds, lists, removes and changes roles; the app uses its `addGroupMember`, while the other CGS calls stay in `cgs.ts`.
+- Funding receipts: `@hypercerts-org/sdk/funding` creates, updates and deletes `org.hypercerts.funding.receipt`; certified.app currently only reads them.
 - Typed errors: `WriteOutcomeUnknownError`, `WriteRejectedError`, `WriteResultMismatchError`, `PermissionError`, `ServiceAuthError`, `RecordResolutionError`, `SignatureError`.
 
 ## What it doesn't do yet

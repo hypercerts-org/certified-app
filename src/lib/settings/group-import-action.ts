@@ -15,9 +15,10 @@ import {
   establishElevatedSession,
   readPdsError,
 } from "@/lib/auth/elevated-session";
-import { CgsAuthError, cgsErrorMessage, forgetMemberships, importGroup } from "@/lib/cgs";
+import { CgsAuthError, forgetMemberships, importGroup } from "@/lib/cgs";
 import { parseInput, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
+import { cgsErrorMessage } from "@/lib/hypercerts/cgs-messages";
 import { sdkContext } from "@/lib/hypercerts/sdk";
 import { logError } from "@/lib/log";
 import { unlockMessage } from "./scope";

@@ -6,10 +6,9 @@
 // the organization is named by `repo` in the call itself.
 import "server-only";
 
-import { Client, type l, XrpcError, XrpcResponseError } from "@atproto/lex";
+import { Client, type l, XrpcError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app, com } from "@hypercerts-org/certified-group-service";
-import { SessionUnavailableError } from "@/lib/auth/dal";
 import { jsonStore } from "@/lib/auth/stores";
 import { logError } from "@/lib/log";
 import { readPages } from "@/lib/read-pages";
@@ -254,16 +253,6 @@ export async function forgetGroupMembers(groupDid: string): Promise<void> {
   await groupMembersCache.del(groupDid);
 }
 
-/** Adds `memberDid` to group `groupDid` with `role` (requires admin or owner). */
-export async function addGroupMember(
-  session: OAuthSession,
-  groupDid: l.DidString,
-  memberDid: l.DidString,
-  role: "member" | "admin",
-) {
-  return cgsCall(session, app.certified.group.member.add, { repo: groupDid, memberDid, role });
-}
-
 /** Removes `memberDid` from group `groupDid` (requires admin or owner). */
 export async function removeGroupMember(
   session: OAuthSession,
@@ -389,38 +378,6 @@ export async function proposeOwnershipTransfer(
 /** Accepts a pending ownership transfer (proposed owner only). */
 export async function acceptOwnershipTransfer(session: OAuthSession, groupDid: l.DidString) {
   return cgsCall(session, app.certified.group.ownershipTransfer.accept, { repo: groupDid });
-}
-
-/** Maps a CGS XRPC/auth failure to a user-facing message, preserving unknown-outcome wording on 5xx/network errors. */
-export function cgsErrorMessage(
-  err: unknown,
-  fallback: string,
-  specific?: Record<string, string>,
-  unknownMessage = "We couldn't confirm whether the change succeeded. Reload to check.",
-): string {
-  if (err instanceof XrpcResponseError) {
-    if (err.error && specific && Object.hasOwn(specific, err.error)) {
-      return specific[err.error];
-    }
-    if (err.status === 401 || err.status === 403) {
-      return "You don't have permission to do that for this group.";
-    }
-    if (err.status >= 500) {
-      logError(`[groups] ${fallback}`, err);
-      return unknownMessage;
-    }
-    if (err.status >= 400 && err.status < 500) {
-      logError(`[groups] ${fallback}`, err, { status: err.status, error: err.error });
-      return fallback;
-    }
-  } else if (err instanceof XrpcError) {
-    logError(`[groups] ${fallback}`, err);
-    return unknownMessage;
-  }
-  if (!(err instanceof SessionUnavailableError) && !(err instanceof CgsAuthError)) {
-    logError(`[groups] ${fallback}`, err);
-  }
-  return fallback;
 }
 
 /** Cancels or declines a pending ownership transfer (owner or proposed owner). */

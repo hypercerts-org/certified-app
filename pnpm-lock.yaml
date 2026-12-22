@@ -197,8 +197,8 @@ importers:
         specifier: 2.1.0
         version: 2.1.0(@atproto/lex@0.8.2)
       '@hypercerts-org/sdk':
-        specifier: 3.0.0-beta.0
-        version: 3.0.0-beta.0(@atproto/lex@0.8.2)(@hypercerts-org/lexicon@2.1.0(@atproto/lex@0.8.2))
+        specifier: 3.0.0-beta.1
+        version: 3.0.0-beta.1(@atproto/lex@0.8.2)(@hypercerts-org/lexicon@2.1.0(@atproto/lex@0.8.2))
       '@hypercerts-org/ui-react':
         specifier: 0.3.5
         version: 0.3.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -570,8 +570,8 @@ packages:
     peerDependencies:
       '@atproto/lex': ^0.4.2
 
-  '@hypercerts-org/sdk@3.0.0-beta.0':
-    resolution: {integrity: sha512-ctEVDtmdkckT2gpp0Zkh3/eIs6SNPM/3BT3hTnqSjVZ8zAG0Y4JtzSEXw0qnWJOVaQeRRI2Tq5CtvxiWJ28HIg==}
+  '@hypercerts-org/sdk@3.0.0-beta.1':
+    resolution: {integrity: sha512-KiRjib8ZjTO0Jy/vU9FTdz8/Af73NRDRBccvmY0BhToXA3lRDckJu89F8NhlKMw2mejB0A/HA8HKPB4Dtfe9Kg==}
     engines: {node: '>=24'}
     peerDependencies:
       '@atproto/lex': ^0.4.8
@@ -3135,7 +3135,7 @@ snapshots:
       '@atproto/lexicon': 0.6.2
       multiformats: 13.4.2
 
-  '@hypercerts-org/sdk@3.0.0-beta.0(@atproto/lex@0.8.2)(@hypercerts-org/lexicon@2.1.0(@atproto/lex@0.8.2))':
+  '@hypercerts-org/sdk@3.0.0-beta.1(@atproto/lex@0.8.2)(@hypercerts-org/lexicon@2.1.0(@atproto/lex@0.8.2))':
     dependencies:
       '@atproto-labs/did-resolver': 0.3.11
       '@atproto/crypto': 0.5.7

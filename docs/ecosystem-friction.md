@@ -2,7 +2,7 @@
 
 certified.app shows what the Hypercerts stack can do, so it should contain very little code of its own. React components, data calls from Server Components or TanStack Query, and small glue (format a number, pick a field, map a view to a component's props) are fine. Functions with loops and branches that page, merge, parse, retry, cache or work around a protocol are not: each one is a sign that something belongs in a shared library or service, or can be simplified in the app.
 
-This document lists that code as of 17 December 2026: `main` at `920c7730`, with the Hypercerts API 0.7.0 and `@hypercerts-org/sdk@3.0.0-beta.0` ([#335](https://github.com/hypercerts-org/certified-app/pull/335)). Each entry names the code, why it exists and where it belongs. Each upstream entry ends with its tag, such as `upstream: api-handles`, which marks the code that exists because of it (`// upstream: api-handles`); `guardrails/upstream.test.ts` keeps the tags and this list in step, so an entry is removed when its code is, and new workaround code is listed here. UI toolkit gaps are listed in [`toolkit-gaps.md`](toolkit-gaps.md). Line counts exclude tests.
+This document lists that code as of 17 December 2026: `main` at `920c7730`, with the Hypercerts API 0.7.0 and `@hypercerts-org/sdk@3.0.0-beta.1` ([#335](https://github.com/hypercerts-org/certified-app/pull/335)). Each entry names the code, why it exists and where it belongs. Each upstream entry ends with its tag, such as `upstream: api-handles`, which marks the code that exists because of it (`// upstream: api-handles`); `guardrails/upstream.test.ts` keeps the tags and this list in step, so an entry is removed when its code is, and new workaround code is listed here. UI toolkit gaps are listed in [`toolkit-gaps.md`](toolkit-gaps.md). Line counts exclude tests.
 
 ## Where the code is
 
@@ -48,7 +48,7 @@ These need no upstream change.
 **After checking production**
 
 - **Response validation.** HappyView modules 0.9.0 leave records that fail their Lexicon out of every response. If that is on in production, turn `validateResponse` and `strictResponseProcessing` back on (`queries/client.ts`) and remove the defensive parsing (the `asString`/`asRecord` calls in `views.ts` and `views-service.ts`).
-- **`rpc:` scopes.** groups.certified.app runs group-service 0.8.1, which accepts `did#certified_group_service` as `aud`, so sign-in could move from `transition:generic` to `rpc:` scopes. That changes what users consent to. It also needs the fragment form of `aud`, which PDSes with the older `getServiceAuth` lexicon refuse; `cgs.ts` sends the bare DID until then.
+- **`rpc:` scopes.** groups.certified.app runs group-service 0.8.1, which accepts `did#certified_group_service` as `aud`, so sign-in could move from `transition:generic` to `rpc:` scopes. That changes what users consent to. It also needs the fragment form of `aud`, which PDSes with the older `getServiceAuth` lexicon refuse; the remaining `cgs.ts` calls send the bare DID until then, while `addMember` uses the SDK group helper (and SDK organization writes) which send `<CGS_DID>#certified_group_service` as `aud`.
 
 ## Upstream
 
@@ -78,7 +78,7 @@ These need no upstream change.
 - **Leaflet documents as JSON.** The SDK takes only the lex form, so the app casts through `jsonToLex(... as unknown as ...)`. Code: `upstream: sdk-leaflet-json`.
 - **The plain endorsement definition.** The app scans up to ten PDS pages for it before each endorsement (`repo-reads.ts`). A fixed rkey or find-or-create would replace it. Code: `upstream: sdk-endorsement-definition`.
 - **A read layer, or a decision against one** (1.2 before). SDK 3 is writes only, but its README still says "reading and writing" and "not published yet". `queries/index.ts` still waits for "the SDK's read layer". Code: `upstream: sdk-read-layer`.
-- **A CGS client.** `cgs.ts` mints service auth itself; the SDK has the same logic internally (`internal/cgs-auth.ts`). Also a helper for the `did:web` document behind `createdVia` signing (`created-via.ts`, 131 lines). Code: `upstream: sdk-cgs-client`.
+- **A CGS client.** `cgs.ts` mints service auth itself with the bare `CGS_DID` as `aud`; the SDK has the same logic internally (`internal/cgs-auth.ts`) but sends `<CGS_DID>#certified_group_service` as `aud`. Adding a member uses the SDK's `@hypercerts-org/sdk/group` helper (`addGroupMember`); listing members, removing them and changing roles still go through `cgs.ts`. Also a helper for the `did:web` document behind `createdVia` signing (`created-via.ts`, 131 lines). Code: `upstream: sdk-cgs-client`.
 
 ### Feed/Views service
 
