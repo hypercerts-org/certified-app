@@ -38,7 +38,7 @@ import { type Count, resolveRecordTitles } from "./work";
 // Badges
 //
 // Every badge awarded to an account, apart from the ones a profile shows as
-// endorsements (views.ts, toBadgeCard): accepted by the recipient, or still
+// endorsements (views/badges.ts, toBadgeCard): accepted by the recipient, or still
 // awaiting its response. Rejected ones never show.
 
 /** Pages of awards read per response, a hundred each. */

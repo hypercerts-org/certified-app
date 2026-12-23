@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { locationBlobCid, toPlace } from "./views";
+import { locationBlobCid, toPlace } from "./places";
 
 // Location records are written by any app, in any of the Location Protocol's
 // formats. Only a point read with certainty reaches the map.

@@ -1,7 +1,14 @@
 {
   "defensiveParsing": {
     "src/server/external/views-service.ts": 29,
-    "src/server/hypercerts/views.ts": 108
+    "src/server/hypercerts/views/actors.ts": 14,
+    "src/server/hypercerts/views/badges.ts": 13,
+    "src/server/hypercerts/views/context.ts": 23,
+    "src/server/hypercerts/views/explore.ts": 1,
+    "src/server/hypercerts/views/fields.ts": 13,
+    "src/server/hypercerts/views/places.ts": 8,
+    "src/server/hypercerts/views/receipts.ts": 17,
+    "src/server/hypercerts/views/work.ts": 19
   },
   "handBuiltWidgets": {
     "src/components/layout/site-search.tsx": 1,
@@ -59,7 +66,6 @@
     "src/server/hypercerts/queries/work.ts": 800,
     "src/server/hypercerts/queries/workspace-trail.ts": 1000,
     "src/server/hypercerts/test-accounts/index.ts": 500,
-    "src/server/hypercerts/views.ts": 1800,
     "src/server/hypercerts/write/repo-reads.ts": 450,
     "src/server/seo/metadata.ts": 450,
     "src/server/seo/og/card.tsx": 500
@@ -128,7 +134,8 @@
     "src/lib/records/at-uri-path.ts": 1,
     "src/lib/records/validate.ts": 4,
     "src/server/hypercerts/queries/merged-feed.ts": 1,
-    "src/server/hypercerts/views.ts": 3,
+    "src/server/hypercerts/views/actors.ts": 1,
+    "src/server/hypercerts/views/receipts.ts": 2,
     "src/server/hypercerts/write/resolve-target.ts": 1
   },
   "pageReads": {
