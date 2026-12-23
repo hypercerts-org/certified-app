@@ -73,9 +73,9 @@ const METRICS: Record<string, Metric> = {
   pagingLoops: {
     cap: 0,
     advice:
-      "Page through a cursor-paged list with `readPages` (src/lib/read-pages.ts), which caps pages and stops on a repeated cursor, not with a loop of your own.",
+      "Page through a cursor-paged list with `readPages` (src/server/hypercerts/read-pages.ts), which caps pages and stops on a repeated cursor, not with a loop of your own.",
     count: (source) => {
-      if (source.file === "src/lib/read-pages.ts") return 0;
+      if (source.file === "src/server/hypercerts/read-pages.ts") return 0;
       let count = 0;
       walk(source.program, (node) => {
         if (!LOOP.has(node.type) || !mentionsCursor(node)) return undefined;
@@ -94,7 +94,7 @@ const METRICS: Record<string, Metric> = {
   useState: {
     cap: 6,
     advice:
-      "Many `useState`s usually mean a hand-built form or state machine. Use the form hook and the shared validators (src/lib/form-rules.ts), or a Server Action.",
+      "Many `useState`s usually mean a hand-built form or state machine. Use the form hook and the shared validators (src/lib/forms/form-rules.ts), or a Server Action.",
     count: (source) => countNodes(source, (node) => isCall(node, "useState")),
   },
   literalLengths: {
@@ -177,13 +177,13 @@ const METRICS: Record<string, Metric> = {
   rawFetch: {
     cap: 0,
     advice:
-      "Network calls go through the modules that own them (src/lib/hypercerts/queries/, src/lib/cgs.ts, src/lib/identity.ts) or a typed client, with SSRF-safe `safeFetch`.",
+      "Network calls go through the modules that own them (src/server/hypercerts/queries/, src/server/groups/cgs.ts, src/server/external/identity.ts) or a typed client, with SSRF-safe `safeFetch`.",
     count: (source) => countNodes(source, (node) => isCall(node, "fetch")),
   },
   lexClients: {
     cap: 0,
     advice:
-      "A new `Client` is a new way to talk to a PDS or service. Use the existing readers: src/lib/hypercerts/repo-reads.ts, src/lib/cgs.ts, or the SDK.",
+      "A new `Client` is a new way to talk to a PDS or service. Use the existing readers: src/server/hypercerts/write/repo-reads.ts, src/server/groups/cgs.ts, or the SDK.",
     count: (source) =>
       countNodes(
         source,

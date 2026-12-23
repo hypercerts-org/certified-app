@@ -1,12 +1,12 @@
 import { Avatar } from "@hypercerts-org/ui-react";
 import Link from "next/link";
 import { Suspense } from "react";
-import { avatarOf } from "@/components/actor";
+import { avatarOf } from "@/components/accounts/actor";
 import { ArrowUpRight } from "@/components/icons";
-import { IntentLink } from "@/components/intent-link";
 import LandingTopBarShell from "@/components/landing/landing-topbar-shell";
-import { getAccount } from "@/components/site-header";
-import { Wordmark } from "@/components/wordmark";
+import { getAccount } from "@/components/layout/site-header";
+import { Wordmark } from "@/components/layout/wordmark";
+import { IntentLink } from "@/components/ui/intent-link";
 
 /**
  * Floating sticky topbar matching hypercerts.org v2: Certified.app wordmark

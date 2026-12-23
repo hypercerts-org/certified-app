@@ -1,7 +1,7 @@
 import { type CertifiedIcon, Feed, LogIn, Overview, Settings } from "@/components/icons";
-import type { SignInError } from "@/lib/auth/start-sign-in";
-import { SETTINGS_PATH, under, WORKSPACE_PATH } from "@/lib/routes";
-import { safeDecodePathname } from "@/lib/validate";
+import { SETTINGS_PATH, under, WORKSPACE_PATH } from "@/lib/navigation/routes";
+import { safeDecodePathname } from "@/lib/records/validate";
+import type { SignInError } from "@/server/auth/start-sign-in";
 
 export type SignInDestination = {
   icon: CertifiedIcon;

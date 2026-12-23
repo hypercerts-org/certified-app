@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { SettingsRowsSkeleton } from "@/components/settings/settings-access";
-import { getUser } from "@/lib/auth/dal";
-import { workspaceHref } from "@/lib/routes";
-import { signInHref } from "@/lib/validate";
+import { workspaceHref } from "@/lib/navigation/routes";
+import { signInHref } from "@/lib/records/validate";
+import { getUser } from "@/server/auth/dal";
 
 export const metadata: Metadata = { title: "Profile" };
 

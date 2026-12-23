@@ -1,7 +1,11 @@
 import type { NextRequest } from "next/server";
-import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
-import { getProjectFollowers, listFollows, listProjectsFollowed } from "@/lib/hypercerts/queries";
-import { cursorParam, isAtUri, isDid } from "@/lib/validate";
+import { cursorParam, isAtUri, isDid } from "@/lib/records/validate";
+import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import {
+  getProjectFollowers,
+  listFollows,
+  listProjectsFollowed,
+} from "@/server/hypercerts/queries";
 
 // Later pages of an account's followers / following (accounts or projects), or
 // a project's followers, for "Load more". Public data, briefly CDN-cacheable.

@@ -2,7 +2,6 @@ import type { l } from "@atproto/lex";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
-import { type ProfileTab, ProfileTabs } from "@/components/route-tabs";
 import {
   groupSettingsLayoutAccess,
   loadGroupIdentity,
@@ -13,8 +12,9 @@ import {
 } from "@/components/settings/settings-access";
 import { SettingsHashRedirect } from "@/components/settings/settings-hash-redirect";
 import { SettingsHeader, SettingsHeaderSkeleton } from "@/components/settings/settings-header";
-import { workspaceHref } from "@/lib/routes";
-import { signInHref } from "@/lib/validate";
+import { type ProfileTab, ProfileTabs } from "@/components/ui/route-tabs";
+import { workspaceHref } from "@/lib/navigation/routes";
+import { signInHref } from "@/lib/records/validate";
 
 export const ensureStatic = "shell";
 

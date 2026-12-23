@@ -1,5 +1,5 @@
 import NetworkStatsView from "@/components/landing/network-stats-view";
-import { getNetworkCounts } from "@/lib/hypercerts/queries";
+import { getNetworkCounts } from "@/server/hypercerts/queries";
 
 /** Height-preserving placeholder while network counts stream in. */
 export function NetworkStatsSkeleton() {

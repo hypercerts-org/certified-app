@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
-import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
-import { listActorEvaluations } from "@/lib/hypercerts/queries";
-import { cursorParam, isDid } from "@/lib/validate";
+import { cursorParam, isDid } from "@/lib/records/validate";
+import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { listActorEvaluations } from "@/server/hypercerts/queries";
 
 // Later pages of an account's authored evaluations, for "Load more".
 // Public data, briefly CDN-cacheable.

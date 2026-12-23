@@ -1,6 +1,6 @@
 import { connection } from "next/server";
-import { HANDLE_LOGIN_PATH, oauthMode } from "@/lib/auth/config";
-import { getOAuthClient } from "@/lib/auth/oauth-client";
+import { HANDLE_LOGIN_PATH, oauthMode } from "@/server/auth/config";
+import { getOAuthClient } from "@/server/auth/oauth-client";
 
 // upstream: epds-loopback
 // The OAuth client metadata, fetched by authorization servers. Its URL is the

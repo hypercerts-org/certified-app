@@ -2,18 +2,18 @@ import type { l } from "@atproto/lex";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
-import { isOwnWorkspace, workspaceDid } from "@/components/workspace-access";
+import { isOwnWorkspace, workspaceDid } from "@/components/workspace/workspace-access";
 import {
   GroupMembersSection,
   OrganizationsSection,
   OrganizationsSkeleton,
   OverviewSkeleton,
   WorkspaceOverview,
-} from "@/components/workspace-overview";
-import { getUser, SessionUnavailableError } from "@/lib/auth/dal";
-import { logError } from "@/lib/log";
-import { getGroupMembers, getMemberships } from "@/lib/memberships";
-import { hydrateGroupMembers, toOrganizations } from "@/lib/organizations";
+} from "@/components/workspace/workspace-overview";
+import { getUser, SessionUnavailableError } from "@/server/auth/dal";
+import { getGroupMembers, getMemberships } from "@/server/groups/memberships";
+import { hydrateGroupMembers, toOrganizations } from "@/server/groups/organizations";
+import { logError } from "@/server/telemetry/log";
 
 export const metadata: Metadata = { title: "Workspace", robots: { index: false } };
 

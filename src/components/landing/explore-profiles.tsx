@@ -1,12 +1,12 @@
 import { Avatar } from "@hypercerts-org/ui-react";
 import { unstable_rethrow } from "next/navigation";
-import { ActorName, avatarOf } from "@/components/actor";
-import { IntentLink } from "@/components/intent-link";
+import { ActorName, avatarOf } from "@/components/accounts/actor";
 import LpArrow from "@/components/landing/lp-arrow";
+import { IntentLink } from "@/components/ui/intent-link";
 import { formatCount } from "@/lib/format";
-import { getAcceptedBadgeCount, getActor, getRecordCounts } from "@/lib/hypercerts/queries";
-import { logError } from "@/lib/log";
-import { actorHref } from "@/lib/routes";
+import { actorHref } from "@/lib/navigation/routes";
+import { getAcceptedBadgeCount, getActor, getRecordCounts } from "@/server/hypercerts/queries";
+import { logError } from "@/server/telemetry/log";
 
 /** Three organizations from the founding community, as on staging. */
 const FEATURED = [

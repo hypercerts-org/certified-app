@@ -1,7 +1,4 @@
 import { connection, type NextRequest } from "next/server";
-import { getActingAs } from "@/lib/acting-as";
-import { apiUnavailable, jsonError, PRIVATE_NO_STORE_HEADERS } from "@/lib/api-response";
-import { getUser } from "@/lib/auth/dal";
 import {
   DEFAULT_FEED_KINDS,
   DEFAULT_ORG_QUALITY,
@@ -9,9 +6,16 @@ import {
   type FeedEventKind,
   ORG_QUALITY_TIERS,
   type OrgQualityTier,
-} from "@/lib/feed-grouping";
-import { isDid, isOpaqueCursor } from "@/lib/validate";
-import { FeedServiceError, getNetworkFeed, getTrustedEvaluatorDids } from "@/lib/views-service";
+} from "@/lib/records/feed-grouping";
+import { isDid, isOpaqueCursor } from "@/lib/records/validate";
+import { getActingAs } from "@/server/auth/acting-as";
+import { getUser } from "@/server/auth/dal";
+import {
+  FeedServiceError,
+  getNetworkFeed,
+  getTrustedEvaluatorDids,
+} from "@/server/external/views-service";
+import { apiUnavailable, jsonError, PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 
 const VALID_KINDS = new Set<string>(FEED_EVENT_KINDS);
 const VALID_ORG_TIERS = new Set<string>(ORG_QUALITY_TIERS);

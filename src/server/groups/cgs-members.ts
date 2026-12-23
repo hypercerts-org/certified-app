@@ -1,0 +1,148 @@
+// Group memberships and member lists, read and changed through
+// `@hypercerts-org/sdk/group`. Cached copies for display only: decisions about
+// what the user may do never read them, because CGS checks the role again on
+// every write.
+import "server-only";
+
+import type { l } from "@atproto/lex";
+import type { OAuthSession } from "@atproto/oauth-client-node";
+import {
+  type GroupMember,
+  type GroupMembership,
+  listGroupMemberships,
+  listGroupMembers as sdkListGroupMembers,
+} from "@hypercerts-org/sdk/group";
+import { jsonStore } from "@/server/auth/stores";
+import { readPages } from "@/server/hypercerts/read-pages";
+import { sdkContext } from "@/server/hypercerts/write/sdk";
+import { logError } from "@/server/telemetry/log";
+
+export type { GroupMember };
+
+export type Membership = Pick<GroupMembership, "groupDid" | "role">;
+
+/** Admins and owners may edit an organization's profile (CGS enforces it too). */
+export const manages = ({ role }: Membership) => role === "admin" || role === "owner";
+
+/** More than anyone plausibly belongs to; a guard against a looping cursor. */
+const MAX_PAGES = 10;
+
+/** Every organization the session's user belongs to on CGS, with their role. */
+export async function listMemberships(session: OAuthSession): Promise<Membership[]> {
+  const context = await sdkContext(session);
+  const { items } = await readPages(
+    async (cursor) => {
+      const result = await listGroupMemberships(context, { limit: 100, cursor });
+      return {
+        items: result.items.map(({ groupDid, role }) => ({ groupDid, role })),
+        cursor: result.cursor,
+      };
+    },
+    { pages: MAX_PAGES },
+  );
+  return items;
+}
+
+// Memberships for display (the account menu, pages, acting as), kept in Valkey
+// for five minutes per user, so showing them doesn't cost a service-auth token
+// and a CGS call on every request. Decisions about what the user may do never
+// read it: canEdit asks CGS, and CGS checks the role again on every write. A
+// change made elsewhere shows within five minutes; signing out clears it.
+const membershipCache = jsonStore<Membership[]>("cgs:memberships:", 5 * 60);
+const groupMembersCache = jsonStore<GroupMember[]>("cgs:group-members:", 5 * 60);
+
+/**
+ * The memberships cached for `did`, without asking CGS (no OAuth session
+ * needed), or undefined when none are cached. memberships.ts reads them so
+ * pages can remember them per session.
+ */
+export async function readCachedMemberships(did: string): Promise<Membership[] | undefined> {
+  return membershipCache.get(did);
+}
+
+/** The user's memberships for display: up to five minutes old. */
+export async function listMembershipsForDisplay(session: OAuthSession): Promise<Membership[]> {
+  // The cache is an optimization: if Valkey fails, ask CGS.
+  const cached = await membershipCache.get(session.did).catch((err) => {
+    logError("[cgs] membership cache read failed", err);
+    return undefined;
+  });
+  if (cached) return cached;
+  const memberships = await listMemberships(session);
+  await membershipCache
+    .set(session.did, memberships)
+    .catch((err) => logError("[cgs] membership cache write failed", err));
+  return memberships;
+}
+
+/** Drops the user's cached memberships (on sign-out). */
+export async function forgetMemberships(did: string): Promise<void> {
+  await membershipCache.del(did);
+}
+
+/**
+ * Whether the session's user belongs to `did`: their own account, or any
+ * organization they are a member of on CGS (asked live, never cached).
+ */
+export async function isMember(session: OAuthSession, did: string): Promise<boolean> {
+  if (did === session.did) return true;
+  return (await listMemberships(session)).some((m) => m.groupDid === did);
+}
+
+/**
+ * Whether the session's user may edit profile `did`: their own, or an
+ * organization they manage.
+ */
+export async function canEdit(session: OAuthSession, did: string): Promise<boolean> {
+  if (did === session.did) return true;
+  return (await listMemberships(session)).some((m) => m.groupDid === did && manages(m));
+}
+
+/** Lists every member of group `groupDid` (requires membership). */
+export async function listGroupMembers(
+  session: OAuthSession,
+  groupDid: l.DidString,
+): Promise<GroupMember[]> {
+  const context = await sdkContext(session);
+  const { items } = await readPages(
+    async (cursor) => {
+      const result = await sdkListGroupMembers(context, {
+        repo: groupDid,
+        limit: 100,
+        cursor,
+      });
+      return { items: [...result.items], cursor: result.cursor };
+    },
+    { pages: MAX_PAGES },
+  );
+  return items;
+}
+
+/** Cached member list for `groupDid` (without asking CGS), or undefined on miss. */
+export async function readCachedGroupMembers(groupDid: string): Promise<GroupMember[] | undefined> {
+  return groupMembersCache.get(groupDid);
+}
+
+/** A group's member list for display: cached in Valkey for five minutes. */
+export async function listGroupMembersForDisplay(
+  session: OAuthSession,
+  groupDid: l.DidString,
+): Promise<GroupMember[]> {
+  const cached = await groupMembersCache.get(groupDid).catch((err) => {
+    logError("[cgs] group members cache read failed", err, { groupDid });
+    return undefined;
+  });
+  // Only serve the shared cache when the caller is actually in that cached
+  // roster; non-members (or newly added members) fall through to live CGS.
+  if (cached?.some((m) => m.did === session.did)) return cached;
+  const members = await listGroupMembers(session, groupDid);
+  await groupMembersCache
+    .set(groupDid, members)
+    .catch((err) => logError("[cgs] group members cache write failed", err, { groupDid }));
+  return members;
+}
+
+/** Drops the cached member list for `groupDid` after a membership change. */
+export async function forgetGroupMembers(groupDid: string): Promise<void> {
+  await groupMembersCache.del(groupDid);
+}

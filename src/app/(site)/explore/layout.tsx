@@ -1,7 +1,7 @@
 import { Suspense } from "react";
-import { ExploreTabs, ExploreTabsSkeleton } from "@/components/explore-toolbar";
-import { PageHeader } from "@/components/page-title";
-import { pageMetadata } from "@/lib/seo";
+import { ExploreTabs, ExploreTabsSkeleton } from "@/components/explore/explore-toolbar";
+import { PageHeader } from "@/components/ui/page-title";
+import { pageMetadata } from "@/server/seo/metadata";
 
 // Keep default links on a static App Shell while allowing the 4 Explore tabs
 // and sidebar `<Link prefetch>` links to resolve cached `searchParams` results

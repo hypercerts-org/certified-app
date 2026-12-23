@@ -3,9 +3,9 @@
 import { Banner, Field, Input, Text } from "@hypercerts-org/ui-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { confirmPasswordReset, requestPasswordReset } from "@/lib/settings/account-actions";
-import type { SimpleResult } from "@/lib/settings/types";
-import { isEmail } from "@/lib/validate";
+import { confirmPasswordReset, requestPasswordReset } from "@/actions/settings/account";
+import type { SimpleResult } from "@/actions/settings/types";
+import { isEmail } from "@/lib/records/validate";
 import { SettingsAction, SettingsFormActions, SettingsRow } from "./settings-frame";
 
 /**

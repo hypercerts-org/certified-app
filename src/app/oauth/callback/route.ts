@@ -2,13 +2,13 @@ import { OAuthCallbackError } from "@atproto/oauth-client-node";
 import { revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { connection, type NextRequest } from "next/server";
-import { trackServerEvent } from "@/lib/analytics";
-import { getOAuthClient } from "@/lib/auth/oauth-client";
-import { createAppSession, endAppSession } from "@/lib/auth/session";
-import { completeSignIn, returnPathFromState } from "@/lib/auth/sign-in-state";
-import { signInErrorHref } from "@/lib/auth/start-sign-in";
-import { tags } from "@/lib/hypercerts/cache";
-import { logError } from "@/lib/log";
+import { getOAuthClient } from "@/server/auth/oauth-client";
+import { createAppSession, endAppSession } from "@/server/auth/session";
+import { completeSignIn, returnPathFromState } from "@/server/auth/sign-in-state";
+import { signInErrorHref } from "@/server/auth/start-sign-in";
+import { tags } from "@/server/hypercerts/cache";
+import { trackServerEvent } from "@/server/telemetry/analytics";
+import { logError } from "@/server/telemetry/log";
 
 function backToSignIn(reason: "denied" | "failed", returnTo: string): never {
   redirect(signInErrorHref(reason, returnTo));

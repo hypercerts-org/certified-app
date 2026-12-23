@@ -1,9 +1,9 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { ActivityList } from "@/components/activity-list";
-import { ActivityPostsSkeleton } from "@/components/cards";
-import { projectFrom } from "@/components/project-page";
-import { listProjectActivitiesPage } from "@/lib/hypercerts/queries";
+import { ActivityList } from "@/components/records/activity-list";
+import { ActivityPostsSkeleton } from "@/components/records/cards";
+import { projectFrom } from "@/components/records/project-page";
+import { listProjectActivitiesPage } from "@/server/hypercerts/queries";
 
 async function Activities({
   params,

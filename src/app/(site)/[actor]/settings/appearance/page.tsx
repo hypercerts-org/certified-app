@@ -6,7 +6,7 @@ import {
   AppearanceSettingsSkeleton,
 } from "@/components/settings/appearance-settings";
 import { requireGroupPage } from "@/components/settings/settings-access";
-import { groupSettingsHref } from "@/lib/routes";
+import { groupSettingsHref } from "@/lib/navigation/routes";
 
 export const metadata: Metadata = { title: "Appearance" };
 

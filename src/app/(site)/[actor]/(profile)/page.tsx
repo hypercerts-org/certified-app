@@ -3,15 +3,15 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { JsonLd } from "@/components/json-ld";
-import { ProfileFeed, ProfileFeedSkeleton } from "@/components/profile-feed";
+import { ProfileFeed, ProfileFeedSkeleton } from "@/components/feed/profile-feed";
+import { JsonLd } from "@/components/ui/json-ld";
 import { nameOf } from "@/lib/format";
-import { getActor, getProfileFeed } from "@/lib/hypercerts/queries";
-import type { ActorCard } from "@/lib/hypercerts/views";
-import { indexableAccount } from "@/lib/profile-route";
-import { actorSegment } from "@/lib/routes";
-import { pageMetadata, profileJsonLd, trimMetaDescription } from "@/lib/seo";
-import { safeDecode } from "@/lib/validate";
+import { actorSegment } from "@/lib/navigation/routes";
+import { safeDecode } from "@/lib/records/validate";
+import { getActor, getProfileFeed } from "@/server/hypercerts/queries";
+import type { ActorCard } from "@/server/hypercerts/views";
+import { indexableAccount } from "@/server/routing/profile-route";
+import { pageMetadata, profileJsonLd, trimMetaDescription } from "@/server/seo/metadata";
 
 // The profile's Overview, the left column under the tabs: About (an
 // organization's long description) as the first card, then the feed of what

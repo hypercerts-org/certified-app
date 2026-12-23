@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { didOf, rkeyOf } from "@/lib/at-uri";
+import { badgeHref } from "@/lib/navigation/routes";
 import type {
   GraphBadgeKind,
   GraphEdge,
@@ -7,8 +7,8 @@ import type {
   GraphFocusDirection,
   GraphNode,
 } from "@/lib/network/graph-model";
-import { badgeHref } from "@/lib/routes";
-import { isAtUri } from "@/lib/validate";
+import { didOf, rkeyOf } from "@/lib/records/at-uri";
+import { isAtUri } from "@/lib/records/validate";
 
 export const DEFAULT_KINDS: readonly GraphBadgeKind[] = ["endorsement", "award"];
 

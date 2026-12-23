@@ -1,5 +1,5 @@
-import { IntentLink } from "@/components/intent-link";
 import LpArrow from "@/components/landing/lp-arrow";
+import { IntentLink } from "@/components/ui/intent-link";
 
 export type StatItem = {
   key: string;

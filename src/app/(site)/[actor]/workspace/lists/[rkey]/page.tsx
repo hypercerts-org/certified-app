@@ -2,17 +2,17 @@ import { Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { BackLink } from "@/components/back-link";
-import { AddItemsDialog, DeleteListDialog, EditListDialog } from "@/components/list-dialogs";
-import { ListItemsSkeleton } from "@/components/list-items";
-import { ManageListItems } from "@/components/manage-list-items";
-import { PageTitle } from "@/components/page-title";
-import { workspaceDid } from "@/components/workspace-access";
+import { AddItemsDialog, DeleteListDialog, EditListDialog } from "@/components/lists/list-dialogs";
+import { ListItemsSkeleton } from "@/components/lists/list-items";
+import { ManageListItems } from "@/components/lists/manage-list-items";
+import { BackLink } from "@/components/ui/back-link";
+import { PageTitle } from "@/components/ui/page-title";
+import { workspaceDid } from "@/components/workspace/workspace-access";
 import { plural } from "@/lib/format";
-import { getList, getListItems } from "@/lib/hypercerts/queries";
-import { LIST_KINDS } from "@/lib/lists";
-import { workspaceHref } from "@/lib/routes";
-import { isRkey } from "@/lib/validate";
+import { workspaceHref } from "@/lib/navigation/routes";
+import { LIST_KINDS } from "@/lib/records/lists";
+import { isRkey } from "@/lib/records/validate";
+import { getList, getListItems } from "@/server/hypercerts/queries";
 
 export const metadata: Metadata = { title: "List", robots: { index: false } };
 

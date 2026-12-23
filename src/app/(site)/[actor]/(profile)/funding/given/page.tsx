@@ -1,8 +1,8 @@
 import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
-import { ProfileFunding, ProfileFundingSkeleton } from "@/components/funding";
-import { hasFunding } from "@/lib/hypercerts/queries";
-import { profileTabMetadata } from "@/lib/profile-route";
+import { ProfileFunding, ProfileFundingSkeleton } from "@/components/funding/funding";
+import { hasFunding } from "@/server/hypercerts/queries";
+import { profileTabMetadata } from "@/server/routing/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/funding/given">,

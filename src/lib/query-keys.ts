@@ -4,16 +4,16 @@
 // (`HttpError`) so `QueryClient` can skip retrying 4xx responses.
 
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
-import type { CommentItem } from "@/lib/comments";
+import type { CommentItem } from "@/lib/records/comments";
+import type { ReactionKind, Reactions } from "@/lib/records/reactions";
+import type { Organization } from "@/server/groups/organizations";
 import type {
   NetworkGraphKindSlice,
   WorkspaceTrailItem,
   WorkspaceTrailScope,
-} from "@/lib/hypercerts/queries";
-import type { ActorCard, Page, PersonRow } from "@/lib/hypercerts/views";
-import type { Organization } from "@/lib/organizations";
-import type { ReactionKind, Reactions } from "@/lib/reactions";
-import type { SearchActorHit, SearchResults } from "@/lib/search";
+} from "@/server/hypercerts/queries";
+import type { SearchActorHit, SearchResults } from "@/server/hypercerts/search";
+import type { ActorCard, Page, PersonRow } from "@/server/hypercerts/views";
 
 /** Error thrown by `fetchJson` with the HTTP status so retries can skip 4xx. */
 export class HttpError extends Error {
