@@ -168,7 +168,7 @@ trust icons). Never import `lucide-react` directly. Automated invariants live in
   then the content `--rhythm-block` below.
 - **Rows**: a hairline between rows, a picture or avatar, the title in
   `body` medium, a meta line in `body-sm` muted.
-- **Empty states**: always `Empty` (`src/components/empty.tsx`), a card with
+- **Empty states**: always `Empty` (`src/components/ui/empty.tsx`), a card with
   a circular icon medallion, the icon of what the list holds, and at most one
   action. Never plain text. The title names the list, after its tab: "No
   {list} yet" ("No endorsements given yet", "No accounts followed yet", "No

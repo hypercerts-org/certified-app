@@ -1,10 +1,10 @@
 import { l } from "@atproto/lex";
 import { redirect } from "next/navigation";
 import { connection, type NextRequest } from "next/server";
-import { acceptHandOff, pendingReturnTo } from "@/lib/auth/sign-in-state";
-import { checkSignInRateLimit, signInErrorHref, signInUrl } from "@/lib/auth/start-sign-in";
-import { logError } from "@/lib/log";
-import { normalizeHandle } from "@/lib/validate";
+import { normalizeHandle } from "@/lib/records/validate";
+import { acceptHandOff, pendingReturnTo } from "@/server/auth/sign-in-state";
+import { checkSignInRateLimit, signInErrorHref, signInUrl } from "@/server/auth/start-sign-in";
+import { logError } from "@/server/telemetry/log";
 
 // Certified's sign-in page hands a sign-in over here when someone chooses
 // "Sign in with Atmosphere" and types a handle on another server (named in the

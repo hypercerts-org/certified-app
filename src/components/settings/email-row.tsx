@@ -9,8 +9,8 @@ import {
   requestEmailUpdate,
   unlockAccountSession,
   updateAccountEmail,
-} from "@/lib/settings/account-actions";
-import { isEmail } from "@/lib/validate";
+} from "@/actions/settings/account";
+import { isEmail } from "@/lib/records/validate";
 import { SettingsAction, SettingsFormActions, SettingsRow } from "./settings-frame";
 import { UnlockDialog, useUnlockSession } from "./unlock-session";
 

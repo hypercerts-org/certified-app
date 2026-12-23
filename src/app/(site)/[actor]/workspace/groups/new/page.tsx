@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { NewGroupForm } from "@/components/new-group-form";
-import { PageHeader } from "@/components/page-title";
-import { RecordFormSkeleton } from "@/components/record-form";
-import { isOwnWorkspace, workspaceDid } from "@/components/workspace-access";
-import { CERTIFIED_PDS_URL } from "@/lib/auth/config";
-import { workspaceHref } from "@/lib/routes";
+import { RecordFormSkeleton } from "@/components/records/record-form";
+import { PageHeader } from "@/components/ui/page-title";
+import { NewGroupForm } from "@/components/workspace/new-group-form";
+import { isOwnWorkspace, workspaceDid } from "@/components/workspace/workspace-access";
+import { workspaceHref } from "@/lib/navigation/routes";
+import { CERTIFIED_PDS_URL } from "@/server/auth/config";
 
 export const metadata: Metadata = { title: "New organization", robots: { index: false } };
 

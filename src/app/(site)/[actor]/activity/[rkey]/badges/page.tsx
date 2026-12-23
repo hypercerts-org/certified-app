@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { activityFrom } from "@/components/activity-page";
-import { BadgeListSkeleton, RecordBadgeList } from "@/components/badges";
+import { BadgeListSkeleton, RecordBadgeList } from "@/components/badges/badges";
+import { activityFrom } from "@/components/records/activity-page";
 
 async function ActivityBadges({
   params,

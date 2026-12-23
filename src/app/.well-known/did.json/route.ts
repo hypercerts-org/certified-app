@@ -3,8 +3,8 @@ import {
   getCreatedViaDidDocument,
   getCreatedViaSigner,
   INVALID_KEY_MESSAGE,
-} from "@/lib/hypercerts/created-via";
-import { logError } from "@/lib/log";
+} from "@/server/hypercerts/write/created-via";
+import { logError } from "@/server/telemetry/log";
 
 // Public did:web document for the app's `#createdVia` record-signing key.
 // 404 while signing is disabled, 500 when the configured key is malformed.

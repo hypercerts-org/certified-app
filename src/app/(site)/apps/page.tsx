@@ -1,11 +1,11 @@
 import { Heading, Text } from "@hypercerts-org/ui-react";
 import Image from "next/image";
-import { FeedbackButton } from "@/components/feedback-dialog";
 import { ArrowUpRight } from "@/components/icons";
-import { PageHeader } from "@/components/page-title";
+import { FeedbackButton } from "@/components/layout/feedback-dialog";
+import { PageHeader } from "@/components/ui/page-title";
 import { APPS } from "@/lib/apps";
 import { domainOf } from "@/lib/safe-url";
-import { pageMetadata } from "@/lib/seo";
+import { pageMetadata } from "@/server/seo/metadata";
 
 export const ensureStatic = "prefetch";
 

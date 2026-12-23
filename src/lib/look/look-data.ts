@@ -1,5 +1,5 @@
 // Server-safe catalog of built-in visual styles ("looks").
-// Kept free of "use client" so `src/app/layout.tsx` and `src/lib/theme.ts` can
+// Kept free of "use client" so `src/app/layout.tsx` and `src/lib/look/theme.ts` can
 // inline the before-paint bootstrap script into `<head>` without pulling a
 // client chunk into the root shell.
 

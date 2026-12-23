@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { PageHeader } from "@/components/page-title";
-import { RecordFormSkeleton } from "@/components/record-form";
-import { UpdateForm } from "@/components/update-form";
-import { workspaceDid } from "@/components/workspace-access";
-import { getActivityRecord, getProjectRecord } from "@/lib/hypercerts/queries";
-import { subjectHref, workspaceHref } from "@/lib/routes";
-import { isAtUri } from "@/lib/validate";
+import { RecordFormSkeleton } from "@/components/records/record-form";
+import { UpdateForm } from "@/components/records/update-form";
+import { PageHeader } from "@/components/ui/page-title";
+import { workspaceDid } from "@/components/workspace/workspace-access";
+import { subjectHref, workspaceHref } from "@/lib/navigation/routes";
+import { isAtUri } from "@/lib/records/validate";
+import { getActivityRecord, getProjectRecord } from "@/server/hypercerts/queries";
 
 export const metadata: Metadata = { title: "Post an update", robots: { index: false } };
 

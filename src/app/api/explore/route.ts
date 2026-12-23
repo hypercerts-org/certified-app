@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
-import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
-import { exploreFrom, explorePage } from "@/lib/explore";
-import { cursorParam } from "@/lib/validate";
+import { cursorParam } from "@/lib/records/validate";
+import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { exploreFrom, explorePage } from "@/server/hypercerts/queries/explore-page";
 
 // Later pages of Explore's lists, for "Load more". Public data, so the CDN may
 // cache each page briefly.

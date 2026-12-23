@@ -1,13 +1,13 @@
 import { connection, type NextRequest } from "next/server";
-import { apiUnavailable, jsonError, PRIVATE_NO_STORE_HEADERS } from "@/lib/api-response";
-import { getUser } from "@/lib/auth/dal";
+import { isDid } from "@/lib/records/validate";
+import { getUser } from "@/server/auth/dal";
+import { getMemberships, mayPublishForAccount } from "@/server/groups/memberships";
+import { apiUnavailable, jsonError, PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 import {
   getCombinedWorkspaceTrail,
   getWorkspaceTrail,
   type WorkspaceTrailScope,
-} from "@/lib/hypercerts/queries";
-import { getMemberships, mayPublishForAccount } from "@/lib/memberships";
-import { isDid } from "@/lib/validate";
+} from "@/server/hypercerts/queries";
 
 const MAX_TRAIL_CURSOR = 16_384;
 

@@ -1,11 +1,11 @@
 import { connection, type NextRequest } from "next/server";
-import { ANALYTICS_DOMAIN, plausibleConfig } from "@/lib/analytics";
-import { PRIVATE_NO_STORE_HEADERS } from "@/lib/api-response";
-import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
-import { clientIp } from "@/lib/client-ip";
-import { logError } from "@/lib/log";
-import { PayloadTooLargeError, readTextBody } from "@/lib/request-body";
-import { isSameOrigin } from "@/lib/same-origin";
+import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
+import { clientIp } from "@/server/http/client-ip";
+import { PayloadTooLargeError, readTextBody } from "@/server/http/request-body";
+import { isSameOrigin } from "@/server/http/same-origin";
+import { ANALYTICS_DOMAIN, plausibleConfig } from "@/server/telemetry/analytics";
+import { logError } from "@/server/telemetry/log";
+import { countInWindow, StoreUnavailableError } from "@/server/valkey";
 
 const MAX_BODY_BYTES = 16_384;
 const EVENT_TIMEOUT_MS = 5_000;

@@ -2,15 +2,15 @@ import { Heading, Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { BackLink } from "@/components/back-link";
-import { ListItemList } from "@/components/list-item-list";
-import { ListItemsSkeleton } from "@/components/list-items";
+import { ListItemList } from "@/components/lists/list-item-list";
+import { ListItemsSkeleton } from "@/components/lists/list-items";
+import { BackLink } from "@/components/ui/back-link";
 import { nameOf } from "@/lib/format";
-import { getListItems } from "@/lib/hypercerts/queries";
-import { indexableAccount, profileActor } from "@/lib/profile-route";
-import { findList } from "@/lib/record-params";
-import { actorSegment } from "@/lib/routes";
-import { pageMetadata, trimMetaDescription } from "@/lib/seo";
+import { actorSegment } from "@/lib/navigation/routes";
+import { getListItems } from "@/server/hypercerts/queries";
+import { indexableAccount, profileActor } from "@/server/routing/profile-route";
+import { findList } from "@/server/routing/record-params";
+import { pageMetadata, trimMetaDescription } from "@/server/seo/metadata";
 
 export async function generateMetadata({
   params,

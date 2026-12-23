@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CreatedViaSigner } from "@/lib/hypercerts/created-via";
+import type { CreatedViaSigner } from "@/server/hypercerts/write/created-via";
 
 const getCreatedViaSigner = vi.fn<() => Promise<CreatedViaSigner>>();
 const logError = vi.fn();
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/server", () => ({ connection: vi.fn(async () => {}) }));
-vi.mock("@/lib/log", () => ({ logError: (...args: unknown[]) => logError(...args) }));
-vi.mock("@/lib/hypercerts/created-via", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/hypercerts/created-via")>();
+vi.mock("@/server/telemetry/log", () => ({ logError: (...args: unknown[]) => logError(...args) }));
+vi.mock("@/server/hypercerts/write/created-via", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/hypercerts/write/created-via")>();
   return {
     getCreatedViaDidDocument: actual.getCreatedViaDidDocument,
     INVALID_KEY_MESSAGE: actual.INVALID_KEY_MESSAGE,

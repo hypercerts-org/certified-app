@@ -4,13 +4,13 @@ import { Text } from "@hypercerts-org/ui-react";
 import { unstable_rethrow } from "next/navigation";
 import { ProfileSettings } from "@/components/settings/profile-settings";
 import { SettingsSection } from "@/components/settings/settings-frame";
-import { getActorPlace, listSavedPlaces } from "@/lib/hypercerts/queries";
+import { getActorPlace, listSavedPlaces } from "@/server/hypercerts/queries";
 import {
   editableRepository,
   getOrganizationDetails,
   getProfileDetails,
-} from "@/lib/hypercerts/repo-reads";
-import { logError } from "@/lib/log";
+} from "@/server/hypercerts/write/repo-reads";
+import { logError } from "@/server/telemetry/log";
 
 /** Shared server loader for `/settings/profile` and `/[actor]/settings/profile`. */
 export async function ProfileSettingsLoader({

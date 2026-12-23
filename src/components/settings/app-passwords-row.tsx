@@ -11,15 +11,15 @@
 import { Banner, Button, CopyableId, Field, Input, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { ConfirmDialog } from "@/components/action-dialogs";
-import { plural } from "@/lib/format";
-import { lockAccountSession, unlockAccountSession } from "@/lib/settings/account-actions";
+import { lockAccountSession, unlockAccountSession } from "@/actions/settings/account";
 import {
   createPersonalAppPassword,
   listPersonalAppPasswords,
   revokePersonalAppPassword,
-} from "@/lib/settings/app-password-actions";
-import type { AppPasswordInfo, CreatedAppPassword } from "@/lib/settings/types";
+} from "@/actions/settings/app-password";
+import type { AppPasswordInfo, CreatedAppPassword } from "@/actions/settings/types";
+import { ConfirmDialog } from "@/components/ui/action-dialogs";
+import { plural } from "@/lib/format";
 import { SettingsAction, SettingsRow } from "./settings-frame";
 import { UnlockDialog, useUnlockSession } from "./unlock-session";
 

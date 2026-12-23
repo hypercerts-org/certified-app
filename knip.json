@@ -1,8 +1,8 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
-    "src/lib/also-on/update-maearth-pages.mjs",
-    "src/lib/test-accounts/find-test-server-accounts.mjs",
+    "src/server/external/also-on/update-maearth-pages.mjs",
+    "src/server/hypercerts/test-accounts/find-test-server-accounts.mjs",
     "guardrails/report.mjs"
   ],
   "ignore": ["src/lib/generated/**"]

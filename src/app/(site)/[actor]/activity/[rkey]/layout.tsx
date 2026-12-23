@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { ProfileRailSkeleton } from "@/components/profile/profile-rail";
 import {
   ActivityHeader,
   ActivityHeaderSkeleton,
@@ -7,14 +8,13 @@ import {
   ActivityTabs,
   ActivityTabsSkeleton,
   activityFrom,
-} from "@/components/activity-page";
-import { ProfileRailSkeleton } from "@/components/profile-rail";
+} from "@/components/records/activity-page";
 import { nameOf } from "@/lib/format";
-import { rkeyOf } from "@/lib/hypercerts/views";
-import { indexableRecord } from "@/lib/profile-route";
-import { withAuthorHandle } from "@/lib/record-params";
-import { actorSegment } from "@/lib/routes";
-import { pageMetadata, trimMetaDescription } from "@/lib/seo";
+import { actorSegment } from "@/lib/navigation/routes";
+import { rkeyOf } from "@/server/hypercerts/views";
+import { indexableRecord } from "@/server/routing/profile-route";
+import { withAuthorHandle } from "@/server/routing/record-params";
+import { pageMetadata, trimMetaDescription } from "@/server/seo/metadata";
 
 // An activity: its header across the top, then (as on a project) the tabs
 // and the open tab on the left, and the side column on the right.

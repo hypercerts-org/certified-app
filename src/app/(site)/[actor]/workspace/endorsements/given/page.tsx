@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { workspaceDid } from "@/components/workspace-access";
-import { EndorsementRowsSkeleton, GivenEndorsements } from "@/components/workspace-endorsements";
-import { listEndorsementListsWithItems, listEndorsements } from "@/lib/hypercerts/queries";
+import { workspaceDid } from "@/components/workspace/workspace-access";
+import {
+  EndorsementRowsSkeleton,
+  GivenEndorsements,
+} from "@/components/workspace/workspace-endorsements";
+import { listEndorsementListsWithItems, listEndorsements } from "@/server/hypercerts/queries";
 
 export const metadata: Metadata = { title: "Endorsements given", robots: { index: false } };
 

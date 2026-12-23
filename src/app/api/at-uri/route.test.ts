@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PRIVATE_NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
+import { PRIVATE_NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
 
 const SAMPLE_DID = "did:plc:4e6f7ttsgwnupd7w3rhpkxvc";
 
@@ -15,11 +15,11 @@ vi.mock("next/server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("next/server")>();
   return { ...actual, connection: vi.fn(async () => {}) };
 });
-vi.mock("@/lib/auth/valkey", () => ({
+vi.mock("@/server/valkey", () => ({
   countInWindow: mocks.countInWindow,
   StoreUnavailableError: class StoreUnavailableError extends Error {},
 }));
-vi.mock("@/lib/hypercerts/queries", () => ({
+vi.mock("@/server/hypercerts/queries", () => ({
   didOfSegment: mocks.didOfSegment,
   getActor: mocks.getActor,
   getList: mocks.getList,

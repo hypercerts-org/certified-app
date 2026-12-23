@@ -19,8 +19,7 @@ import {
 } from "@hypercerts-org/ui-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { avatarOf } from "@/components/actor";
-import { Empty } from "@/components/empty";
+import { avatarOf } from "@/components/accounts/actor";
 import { ChevronDown, Graph, Loader, Minimize, Search, X } from "@/components/icons";
 import { GraphCanvas } from "@/components/network/graph-canvas";
 import { GraphSelectionInspector } from "@/components/network/graph-inspector";
@@ -29,14 +28,15 @@ import {
   buildNodePeek,
   DEFAULT_KINDS,
   DEGREE_OPTIONS,
-  degreeShortLabel,
   DIRECTION_OPTIONS,
+  degreeShortLabel,
   KIND_META,
   useIsPhoneViewport,
 } from "@/components/network/graph-meta";
 import { GraphMobileFullscreen } from "@/components/network/graph-mobile-fullscreen";
 import { EveryoneWarningBanner, SearchOptionContent } from "@/components/network/graph-mobile-peek";
 import { NetworkLoadingStage } from "@/components/network/network-loading-stage";
+import { Empty } from "@/components/ui/empty";
 import { formatCount } from "@/lib/format";
 import {
   extractNeighborhood,

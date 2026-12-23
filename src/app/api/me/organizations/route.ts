@@ -1,7 +1,7 @@
 import { connection } from "next/server";
-import { apiUnavailable, jsonError, PRIVATE_NO_STORE_HEADERS } from "@/lib/api-response";
-import { getMemberships } from "@/lib/memberships";
-import { toOrganizations } from "@/lib/organizations";
+import { getMemberships } from "@/server/groups/memberships";
+import { toOrganizations } from "@/server/groups/organizations";
+import { apiUnavailable, jsonError, PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 
 // The signed-in user's organizations, for the account menu's "Act as" list:
 // the memberships for display (memberships.ts: Valkey, no OAuth restore on a

@@ -1,7 +1,7 @@
 import Image from "next/image";
 import { ArrowUpRight } from "@/components/icons";
-import { IntentLink } from "@/components/intent-link";
 import LpArrow from "@/components/landing/lp-arrow";
+import { IntentLink } from "@/components/ui/intent-link";
 import { APPS } from "@/lib/apps";
 
 const LANDING_APPS = APPS.filter((app) => app.featuredOnLanding);

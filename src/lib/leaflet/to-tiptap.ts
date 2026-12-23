@@ -1,4 +1,4 @@
-import { spansOf } from "@/lib/rich-text";
+import { spansOf } from "@/lib/records/rich-text";
 import {
   BLOCK_HEADER,
   BLOCK_IFRAME,

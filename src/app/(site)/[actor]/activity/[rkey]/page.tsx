@@ -1,16 +1,16 @@
 import { Text } from "@hypercerts-org/ui-react";
 import { Suspense } from "react";
-import { activityFrom } from "@/components/activity-page";
-import { RecordComments } from "@/components/comments";
-import { JsonLd } from "@/components/json-ld";
-import { ProfileFeedSkeleton } from "@/components/profile-feed";
-import { RecordTimeline } from "@/components/record-timeline";
-import { RichText } from "@/components/rich-text";
-import { rkeyOf } from "@/lib/hypercerts/views";
-import { withAuthorHandle } from "@/lib/record-params";
-import { leadOf } from "@/lib/rich-text";
-import { actorSegment } from "@/lib/routes";
-import { activityJsonLd } from "@/lib/seo";
+import { ProfileFeedSkeleton } from "@/components/feed/profile-feed";
+import { activityFrom } from "@/components/records/activity-page";
+import { RecordTimeline } from "@/components/records/record-timeline";
+import { RecordComments } from "@/components/social/comments";
+import { JsonLd } from "@/components/ui/json-ld";
+import { RichText } from "@/components/ui/rich-text";
+import { actorSegment } from "@/lib/navigation/routes";
+import { leadOf } from "@/lib/records/rich-text";
+import { rkeyOf } from "@/server/hypercerts/views";
+import { withAuthorHandle } from "@/server/routing/record-params";
+import { activityJsonLd } from "@/server/seo/metadata";
 
 async function Overview({ params }: Pick<PageProps<"/[actor]/activity/[rkey]">, "params">) {
   const { activity, uri, base } = await activityFrom(params);

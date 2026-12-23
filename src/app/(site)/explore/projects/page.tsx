@@ -1,5 +1,5 @@
-import { ExploreKindPage } from "@/components/explore-page";
-import { pageMetadata } from "@/lib/seo";
+import { ExploreKindPage } from "@/components/explore/explore-page";
+import { pageMetadata } from "@/server/seo/metadata";
 
 export const metadata = pageMetadata({
   title: "Projects · Explore",

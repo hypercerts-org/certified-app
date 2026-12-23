@@ -11,7 +11,7 @@ import {
   requestPasswordReset,
   unlockAccountSession,
   updateGroupAccountHandle,
-} from "@/lib/settings/account-actions";
+} from "@/actions/settings/account";
 import { EmailRow } from "./email-row";
 import { HandleRow } from "./handle-row";
 import { PasswordResetRow } from "./password-reset-row";

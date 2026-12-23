@@ -1,16 +1,16 @@
 import { unstable_rethrow } from "next/navigation";
 import { connection, type NextRequest } from "next/server";
-import { trackServerEvent } from "@/lib/analytics";
-import { PRIVATE_NO_STORE_HEADERS } from "@/lib/api-response";
-import { getOAuthSession, getUser, SessionUnavailableError } from "@/lib/auth/dal";
-import { callOAuthPds } from "@/lib/auth/elevated-session";
-import { countInWindow } from "@/lib/auth/valkey";
-import { clientIp } from "@/lib/client-ip";
-import { logError } from "@/lib/log";
-import { PayloadTooLargeError, readTextBody } from "@/lib/request-body";
-import { isSameOrigin } from "@/lib/same-origin";
-import { escapeSlackText } from "@/lib/slack";
-import { isEmail, returnPath } from "@/lib/validate";
+import { isEmail, returnPath } from "@/lib/records/validate";
+import { getOAuthSession, getUser, SessionUnavailableError } from "@/server/auth/dal";
+import { callOAuthPds } from "@/server/auth/elevated-session";
+import { escapeSlackText } from "@/server/external/slack";
+import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
+import { clientIp } from "@/server/http/client-ip";
+import { PayloadTooLargeError, readTextBody } from "@/server/http/request-body";
+import { isSameOrigin } from "@/server/http/same-origin";
+import { trackServerEvent } from "@/server/telemetry/analytics";
+import { logError } from "@/server/telemetry/log";
+import { countInWindow } from "@/server/valkey";
 
 const VALID_KINDS = new Set(["feedback", "support", "bug", "idea", "other"]);
 const MAX_BODY_BYTES = 16_384;

@@ -1,8 +1,8 @@
 import { Eyebrow, Heading, Text } from "@hypercerts-org/ui-react";
-import { FeedbackButton } from "@/components/feedback-dialog";
 import { ArrowUpRight, Plus } from "@/components/icons";
-import { PageHeader } from "@/components/page-title";
-import { pageMetadata } from "@/lib/seo";
+import { FeedbackButton } from "@/components/layout/feedback-dialog";
+import { PageHeader } from "@/components/ui/page-title";
+import { pageMetadata } from "@/server/seo/metadata";
 
 export const ensureStatic = "prefetch";
 

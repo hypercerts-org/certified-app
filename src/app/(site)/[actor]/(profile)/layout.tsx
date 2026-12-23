@@ -1,14 +1,14 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { ProfileAddress } from "@/components/profile-address";
-import { ProfileHeader, ProfileHeaderSkeleton } from "@/components/profile-header";
-import { ProfileRail, ProfileRailSkeleton } from "@/components/profile-rail";
-import { ProfileTabsSkeleton, RouteTabs } from "@/components/route-tabs";
-import { getActor, getEvaluationCount } from "@/lib/hypercerts/queries";
-import { actorSegment } from "@/lib/routes";
-import { softFail } from "@/lib/soft-fail";
-import { safeDecode } from "@/lib/validate";
+import { ProfileAddress } from "@/components/profile/profile-address";
+import { ProfileHeader, ProfileHeaderSkeleton } from "@/components/profile/profile-header";
+import { ProfileRail, ProfileRailSkeleton } from "@/components/profile/profile-rail";
+import { ProfileTabsSkeleton, RouteTabs } from "@/components/ui/route-tabs";
+import { actorSegment } from "@/lib/navigation/routes";
+import { safeDecode } from "@/lib/records/validate";
+import { getActor, getEvaluationCount } from "@/server/hypercerts/queries";
+import { softFail } from "@/server/telemetry/soft-fail";
 
 // A public profile: the header, then its pages as tabs beside its facts. Each tab is its own
 // URL, prerendered and cached like the rest of the profile; only the header's

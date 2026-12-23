@@ -12,13 +12,13 @@ vi.mock("next/server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("next/server")>();
   return { ...actual, connection: mocks.connection };
 });
-vi.mock("@/lib/auth/dal", () => ({
+vi.mock("@/server/auth/dal", () => ({
   getUser: mocks.getUser,
   SessionUnavailableError: class SessionUnavailableError extends Error {},
 }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/auth/valkey", () => ({ countInWindow: mocks.countInWindow }));
-vi.mock("@/lib/log", () => ({ logError: mocks.logError }));
+vi.mock("@/server/valkey", () => ({ countInWindow: mocks.countInWindow }));
+vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
 const { POST } = await import("./route");
 

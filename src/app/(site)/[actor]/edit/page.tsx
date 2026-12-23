@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { SettingsRowsSkeleton } from "@/components/settings/settings-access";
-import { getUser } from "@/lib/auth/dal";
-import { workspaceHref } from "@/lib/routes";
-import { isDid, safeDecode, signInHref } from "@/lib/validate";
+import { workspaceHref } from "@/lib/navigation/routes";
+import { isDid, safeDecode, signInHref } from "@/lib/records/validate";
+import { getUser } from "@/server/auth/dal";
 
 export const ensureStatic = "shell";
 

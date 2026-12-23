@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ProfileRailSkeleton } from "@/components/profile-rail";
+import { ProfileRailSkeleton } from "@/components/profile/profile-rail";
 import {
   ProjectActionsSkeleton,
   ProjectBanner,
@@ -11,12 +11,12 @@ import {
   ProjectTabs,
   ProjectTabsSkeleton,
   projectFrom,
-} from "@/components/project-page";
+} from "@/components/records/project-page";
 import { nameOf } from "@/lib/format";
-import { indexableRecord } from "@/lib/profile-route";
-import { withAuthorHandle } from "@/lib/record-params";
-import { actorSegment } from "@/lib/routes";
-import { pageMetadata, trimMetaDescription } from "@/lib/seo";
+import { actorSegment } from "@/lib/navigation/routes";
+import { indexableRecord } from "@/server/routing/profile-route";
+import { withAuthorHandle } from "@/server/routing/record-params";
+import { pageMetadata, trimMetaDescription } from "@/server/seo/metadata";
 
 // A project: its header across the top, then (as on a profile) the tabs and
 // the open tab on the left, and the side column on the right.

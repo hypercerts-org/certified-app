@@ -11,18 +11,18 @@ import {
 } from "@hypercerts-org/ui-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ActorName, avatarOf } from "@/components/actor";
-import { Users, X } from "@/components/icons";
-import { StatRow } from "@/components/stat-row";
-import { nameOf, plural } from "@/lib/format";
-import type { ActorCard } from "@/lib/hypercerts/views";
 import {
   compareSocialGraph,
   exportCertifiedFollowsToBluesky,
   importBlueskyFollows,
   revalidateBlueskySync,
-} from "@/lib/settings/bluesky-sync-actions";
-import type { SocialGraphComparison } from "@/lib/settings/types";
+} from "@/actions/settings/bluesky-sync";
+import type { SocialGraphComparison } from "@/actions/settings/types";
+import { ActorName, avatarOf } from "@/components/accounts/actor";
+import { Users, X } from "@/components/icons";
+import { StatRow } from "@/components/ui/stat-row";
+import { nameOf, plural } from "@/lib/format";
+import type { ActorCard } from "@/server/hypercerts/views";
 import { SettingsAction, SettingsRow } from "./settings-frame";
 
 // Send one follow per call so counts and progress tick live one-by-one and Stop

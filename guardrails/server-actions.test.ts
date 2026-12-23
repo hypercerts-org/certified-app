@@ -3,7 +3,7 @@
 //
 // - It authenticates: it calls one of AUTHENTICATES below, directly or
 //   through helpers defined in its own file.
-// - It parses its input with `parseInput` (src/lib/hypercerts/action-input.ts)
+// - It parses its input with `parseInput` (src/server/hypercerts/write/action-input.ts)
 //   instead of checking `typeof` by hand, directly or through its own helpers.
 //   An action that takes no parameters has no input to parse, and one whose
 //   only parameter is `groupDid` has it parsed by `runWithScope`.
@@ -29,7 +29,7 @@ import {
 } from "./source";
 
 /**
- * Calls that authenticate. `runWithScope` (src/lib/settings/scope.ts) gets the
+ * Calls that authenticate. `runWithScope` (src/server/auth/scope.ts) gets the
  * session, and for a group checks the caller may manage it, before its work.
  * `signOut` stays in the baseline: it needs no session to end one.
  */
@@ -221,20 +221,20 @@ describe("server actions", { timeout: 30_000 }, () => {
         "unauthenticated",
         baseline.unauthenticated,
         now.unauthenticated,
-        "this Server Action never authenticates. Call `authorizeWrite` (src/lib/hypercerts/write-access.ts) or `getOAuthSession` (src/lib/auth/dal.ts) before doing anything.",
+        "this Server Action never authenticates. Call `authorizeWrite` (src/server/hypercerts/write/write-access.ts) or `getOAuthSession` (src/server/auth/dal.ts) before doing anything.",
       ),
       ...compareLists(
         "unparsedInput",
         baseline.unparsedInput,
         now.unparsedInput,
-        "this Server Action checks its input by hand. Describe it with `parseInput` and the field parsers in src/lib/hypercerts/action-input.ts.",
+        "this Server Action checks its input by hand. Describe it with `parseInput` and the field parsers in src/server/hypercerts/write/action-input.ts.",
       ),
     ];
     for (const [file, count] of Object.entries(now.updatesWithWriteTo)) {
       const limit = baseline.updatesWithWriteTo[file] ?? 0;
       if (count > limit) {
         problems.push(
-          `${file}: ${count} SDK update call(s) with \`writeTo\` (allowed ${limit}). Save an edit with \`editTo\` (src/lib/hypercerts/sdk.ts), which guards an organization's multi-record write with \`swapCommit\`. ${RAISE_HINT}`,
+          `${file}: ${count} SDK update call(s) with \`writeTo\` (allowed ${limit}). Save an edit with \`editTo\` (src/server/hypercerts/write/sdk.ts), which guards an organization's multi-record write with \`swapCommit\`. ${RAISE_HINT}`,
         );
       } else if (count < limit) {
         problems.push(

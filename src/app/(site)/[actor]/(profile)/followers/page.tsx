@@ -1,6 +1,6 @@
 import type { Metadata, ResolvingMetadata } from "next";
-import { ProfileFollowsView } from "@/components/profile-list-tabs";
-import { profileTabMetadata } from "@/lib/profile-route";
+import { ProfileFollowsView } from "@/components/profile/profile-list-tabs";
+import { profileTabMetadata } from "@/server/routing/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/followers">,

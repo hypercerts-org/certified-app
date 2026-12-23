@@ -14,10 +14,10 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
+import { updateOwnHandle } from "@/actions/settings/account";
+import type { SimpleResult } from "@/actions/settings/types";
 import { queryKeys } from "@/lib/query-keys";
-import { updateOwnHandle } from "@/lib/settings/account-actions";
-import type { SimpleResult } from "@/lib/settings/types";
-import { isHandle, isPdsHandleLabel, PDS_HANDLE_MAX, PDS_HANDLE_MIN } from "@/lib/validate";
+import { isHandle, isPdsHandleLabel, PDS_HANDLE_MAX, PDS_HANDLE_MIN } from "@/lib/records/validate";
 import { SettingsAction, SettingsFormActions, SettingsRow } from "./settings-frame";
 
 function isSubdomainOfPds(handle: string | null, pdsDomain: string): boolean {
