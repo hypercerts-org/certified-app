@@ -11,12 +11,13 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import {
   DEFAULT_ORG_QUALITY,
+  FEED_EVENT_KINDS,
   type FeedEventKind,
   type NetworkFeedEntry,
   type OrgQualityTier,
 } from "@/lib/feed-grouping";
 import { tags } from "@/lib/hypercerts/cache";
-import { actorCards, getActorCards, getList, resolveRecordTitles } from "@/lib/hypercerts/queries";
+import { getActorCards, getList, resolveRecordTitles } from "@/lib/hypercerts/queries";
 import { resolvePublicRecord } from "@/lib/hypercerts/repo-reads";
 import {
   type ActorCard,
@@ -28,7 +29,6 @@ import {
   imageUrl,
   type Page,
 } from "@/lib/hypercerts/views";
-import { getHandle } from "@/lib/identity";
 import { itemUrisOf } from "@/lib/lists";
 import { logError } from "@/lib/log";
 import { activityHref, projectHref } from "@/lib/routes";
@@ -49,19 +49,9 @@ const CERTIFIED_NETWORK_PARAMS_TYPE = "org.hypercerts.view.certifiedNetwork#netw
 const ITEM_VIEW_TYPE = "org.hypercerts.view.defs#itemView";
 const GROUP_VIEW_TYPE = "org.hypercerts.view.defs#groupView";
 
-const FEED_KIND_ALIASES: readonly (readonly [FeedEventKind, string])[] = [
-  ["cert.create", "cert"],
-  ["collection.create", "collection"],
-  ["project.created_with_cert", "project-with-cert"],
-  ["update.create", "update"],
-  ["evaluation.create", "evaluation"],
-  ["measurement.create", "measurement"],
-  ["endorsement.award", "endorsement"],
-];
-const SERVICE_KIND_BY_FEED_KIND = new Map<FeedEventKind, string>(FEED_KIND_ALIASES);
-const FEED_KIND_BY_SERVICE_KIND = new Map<string, FeedEventKind>(
-  FEED_KIND_ALIASES.map(([feedKind, serviceKind]) => [serviceKind, feedKind]),
-);
+function feedEventKindOf(rawKind: string | null): FeedEventKind | null {
+  return FEED_EVENT_KINDS.find((kind) => kind === rawKind) ?? null;
+}
 
 /**
  * Curated `list:accounts` record holding Certified's default trusted endorsers,
@@ -187,47 +177,15 @@ function readRecordViews(rawRecords: unknown[]): Map<string, Record<string, unkn
   }
   return records;
 }
-function collectReferencedDids(feed: unknown[]): string[] {
-  const dids = new Set<string>();
-  const add = (ref: unknown) => {
-    const did = accountRefDid(ref);
-    if (did) dids.add(did);
-  };
-  for (const raw of feed) {
-    const row = asRecord(raw);
-    if (row?.$type === ITEM_VIEW_TYPE) {
-      for (const ref of [row.actor, row.subject, row.context]) add(ref);
-    }
-    if (row?.$type !== GROUP_VIEW_TYPE) continue;
-    for (const members of [row.actors, row.subjects]) {
-      if (Array.isArray(members)) for (const member of members) add(asRecord(member)?.ref);
-    }
-  }
-  return [...dids];
-}
-async function loadMissingActors(dids: string[]): Promise<Map<string, ActorCard>> {
-  const actors = new Map<string, ActorCard>();
-  if (dids.length === 0) return actors;
-  const [handlePairs, cards] = await Promise.all([
-    Promise.all(dids.map(async (did) => [did, await getHandle(did)] as const)),
-    actorCards(dids, false),
-  ]);
-  const handles = new Map(handlePairs);
-  for (const did of dids) {
-    const card = cards.get(did);
-    const handle = handles.get(did) ?? card?.handle ?? null;
-    const actor = card ?? {
-      did,
-      handle,
-      displayName: handle ? `@${handle}` : did,
-      description: null,
-      avatarUrl: null,
-      // upstream: feed-hydrated-views
-      isOrganization: false,
-    };
-    actors.set(did, card ? { ...card, handle } : actor);
-  }
-  return actors;
+function requireActor(
+  actors: Map<string, ActorCard>,
+  missingDids: Set<string>,
+  did: string | null,
+): ActorCard | null {
+  if (!did) return null;
+  const actor = actors.get(did);
+  if (!actor) missingDids.add(did);
+  return actor ?? null;
 }
 function targetUriOf(
   record: Record<string, unknown> | undefined,
@@ -287,19 +245,19 @@ function mapItemView(
   item: Record<string, unknown>,
   records: Map<string, Record<string, unknown>>,
   actors: Map<string, ActorCard>,
+  missingActorDids: Set<string>,
   targetLinks: Map<string, FeedLink>,
 ): NetworkFeedEntry | null {
   const uri = trimmed(item.uri);
   if (!uri || !isAtUri(uri)) return null;
-  const actorDid = accountRefDid(item.actor);
-  const actor = actorDid ? actors.get(actorDid) : undefined;
+  const actor = requireActor(actors, missingActorDids, accountRefDid(item.actor));
   if (!actor) return null;
   const rawKind = trimmed(item.kind);
   if (!rawKind) return null;
 
   const createdAt = trimmed(item.createdAt);
   const base = { uri, actor, date: formatDate(createdAt), createdAt };
-  const kind = FEED_KIND_BY_SERVICE_KIND.get(rawKind);
+  const kind = feedEventKindOf(rawKind);
   if (!kind) return { ...base, kind: "unknown", rawKind };
 
   const view = records.get(uri);
@@ -310,7 +268,7 @@ function mapItemView(
   const target = targetUri ? (targetLinks.get(targetUri) ?? null) : null;
 
   switch (kind) {
-    case "cert.create": {
+    case "cert": {
       const href = hrefForAtUri(uri);
       if (!title || !href) return null;
       const locationCount = asNumber(view?.locationCount);
@@ -323,8 +281,8 @@ function mapItemView(
       return { ...base, kind, href, title, summary, meta, imageUrl: mediaUrl };
     }
 
-    case "collection.create":
-    case "project.created_with_cert": {
+    case "collection":
+    case "project-with-cert": {
       const href = hrefForAtUri(uri);
       if (!title || !href) return null;
       const itemCount = asNumber(view?.itemCount);
@@ -334,15 +292,14 @@ function mapItemView(
           : null;
       return { ...base, kind, href, title, summary, meta, imageUrl: mediaUrl };
     }
-    case "update.create":
+    case "update":
       return { ...base, kind, title, summary, imageUrl: mediaUrl, target };
-    case "evaluation.create":
+    case "evaluation":
       return { ...base, kind, summary, target };
-    case "measurement.create":
+    case "measurement":
       return { ...base, kind, metric: title, target };
-    case "endorsement.award": {
-      const subjectDid = accountRefDid(item.subject);
-      const subject = subjectDid ? actors.get(subjectDid) : undefined;
+    case "endorsement": {
+      const subject = requireActor(actors, missingActorDids, accountRefDid(item.subject));
       return subject ? { ...base, kind, subject } : null;
     }
     default:
@@ -352,11 +309,12 @@ function mapItemView(
 function mapGroupView(
   group: Record<string, unknown>,
   actors: Map<string, ActorCard>,
+  missingActorDids: Set<string>,
 ): NetworkFeedEntry[] {
   if (trimmed(group.kind) !== "endorsement") return [];
   const actorMembers = Array.isArray(group.actors) ? group.actors : [];
   const actorDid = accountRefDid(asRecord(actorMembers[0])?.ref);
-  const actor = actorDid ? actors.get(actorDid) : undefined;
+  const actor = requireActor(actors, missingActorDids, actorDid);
   if (!actor) return [];
   const subjects = Array.isArray(group.subjects) ? group.subjects : [];
   const from = trimmed(group.from);
@@ -364,14 +322,13 @@ function mapGroupView(
   const date = formatDate(createdAt);
   const entries: NetworkFeedEntry[] = [];
   for (const member of subjects) {
-    const subjectDid = accountRefDid(asRecord(member)?.ref);
-    const subject = subjectDid ? actors.get(subjectDid) : undefined;
+    const subject = requireActor(actors, missingActorDids, accountRefDid(asRecord(member)?.ref));
     if (!subject) continue;
     // groupView names no record URI and caps subjects at 10 while count is exact;
     // synthesize a stable key per group and subject. The entry model has no group
     // count, so the UI counts the subjects mapped from this group.
     const uri = `at://${actor.did}/org.hypercerts.view.endorsementGroup/${from ?? createdAt ?? ""}-${subject.did}`;
-    entries.push({ uri, actor, date, createdAt, kind: "endorsement.award", subject });
+    entries.push({ uri, actor, date, createdAt, kind: "endorsement", subject });
   }
   return entries;
 }
@@ -386,15 +343,12 @@ export type NetworkFeedQuery = {
 
 /**
  * Loads one page of the Hypercerts viewer-scope network feed from the Views
- * service, using its hydrated actors and falling back to API enrichment for
- * any referenced actor the page did not name.
+ * service, using its hydrated actors and records.
  */
 export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<NetworkFeedEntry>> {
   const orgQuality = query.organizationQuality ?? DEFAULT_ORG_QUALITY;
   const evaluators = (query.trustedEvaluators ?? []).filter(isDid);
-  const serviceKinds = (query.kinds ?? [])
-    .map((kind) => SERVICE_KIND_BY_FEED_KIND.get(kind))
-    .filter((kind): kind is string => Boolean(kind));
+  const kinds = query.kinds ?? [];
   const params: Record<string, unknown> = {
     $type: CERTIFIED_NETWORK_PARAMS_TYPE,
     ...(evaluators.length > 0 ? { trustedEvaluators: evaluators } : {}),
@@ -402,7 +356,7 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
       allowed: [...orgQuality.allowed],
       includeUnrated: orgQuality.includeUnrated,
     },
-    ...(serviceKinds.length > 0 ? { kinds: serviceKinds } : {}),
+    ...(kinds.length > 0 ? { kinds } : {}),
   };
   const {
     feed,
@@ -414,23 +368,27 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
     cursor: query.cursor,
   });
   const records = readRecordViews(rawRecords);
-  const hydratedActors = readActorViews(rawActors);
-  const missingDids = collectReferencedDids(feed).filter((did) => !hydratedActors.has(did));
-  const [fallbackActors, targetLinks] = await Promise.all([
-    loadMissingActors(missingDids),
-    resolveTargetLinks(collectTargetUris(feed, records)),
-  ]);
-  const actors = new Map(fallbackActors);
-  for (const [did, actor] of hydratedActors) actors.set(did, actor);
+  const actors = readActorViews(rawActors);
+  const targetLinks = await resolveTargetLinks(collectTargetUris(feed, records));
+  const missingActorDids = new Set<string>();
   const items: NetworkFeedEntry[] = [];
   for (const raw of feed) {
     const row = asRecord(raw);
     if (row?.$type === ITEM_VIEW_TYPE) {
-      const entry = mapItemView(row, records, actors, targetLinks);
+      const entry = mapItemView(row, records, actors, missingActorDids, targetLinks);
       if (entry) items.push(entry);
     } else if (row?.$type === GROUP_VIEW_TYPE) {
-      items.push(...mapGroupView(row, actors));
+      items.push(...mapGroupView(row, actors, missingActorDids));
     }
+  }
+  for (const did of missingActorDids) {
+    logError(
+      "[feed] referenced actor missing from hydrated actors",
+      new Error("missing actor view"),
+      {
+        did,
+      },
+    );
   }
   return { items, cursor };
 }

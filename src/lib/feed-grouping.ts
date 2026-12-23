@@ -6,23 +6,23 @@
 import type { ActorCard, FeedLink } from "@/lib/hypercerts/views";
 
 export const FEED_EVENT_KINDS = [
-  "cert.create",
-  "collection.create",
-  "project.created_with_cert",
-  "update.create",
-  "evaluation.create",
-  "measurement.create",
-  "endorsement.award",
+  "cert",
+  "collection",
+  "project-with-cert",
+  "update",
+  "evaluation",
+  "measurement",
+  "endorsement",
 ] as const;
 
 export type FeedEventKind = (typeof FEED_EVENT_KINDS)[number];
 
 /** Default feed kinds shown in `/feed` (projects, updates, and endorsements). */
 export const DEFAULT_FEED_KINDS: readonly FeedEventKind[] = [
-  "collection.create",
-  "project.created_with_cert",
-  "update.create",
-  "endorsement.award",
+  "collection",
+  "project-with-cert",
+  "update",
+  "endorsement",
 ];
 
 export const ORG_QUALITY_TIERS = ["high-quality", "standard", "draft", "likely-test"] as const;
@@ -43,17 +43,17 @@ export const FEED_KIND_GROUPS = [
   {
     id: "projects",
     label: "Projects",
-    kinds: ["collection.create", "project.created_with_cert"] as readonly FeedEventKind[],
+    kinds: ["collection", "project-with-cert"] as readonly FeedEventKind[],
   },
   {
     id: "updates",
     label: "Updates",
-    kinds: ["update.create"] as readonly FeedEventKind[],
+    kinds: ["update"] as readonly FeedEventKind[],
   },
   {
     id: "endorsements",
     label: "Endorsements",
-    kinds: ["endorsement.award"] as readonly FeedEventKind[],
+    kinds: ["endorsement"] as readonly FeedEventKind[],
   },
 ] as const;
 
@@ -71,7 +71,7 @@ export type NetworkFeedEntryBase = {
 
 export type NetworkFeedEntry =
   | (NetworkFeedEntryBase & {
-      kind: "cert.create" | "collection.create" | "project.created_with_cert";
+      kind: "cert" | "collection" | "project-with-cert";
       href: string;
       title: string;
       summary: string | null;
@@ -79,24 +79,24 @@ export type NetworkFeedEntry =
       imageUrl: string | null;
     })
   | (NetworkFeedEntryBase & {
-      kind: "update.create";
+      kind: "update";
       title: string | null;
       summary: string | null;
       imageUrl: string | null;
       target: FeedLink | null;
     })
   | (NetworkFeedEntryBase & {
-      kind: "evaluation.create";
+      kind: "evaluation";
       summary: string | null;
       target: FeedLink | null;
     })
   | (NetworkFeedEntryBase & {
-      kind: "measurement.create";
+      kind: "measurement";
       metric: string | null;
       target: FeedLink | null;
     })
   | (NetworkFeedEntryBase & {
-      kind: "endorsement.award";
+      kind: "endorsement";
       subject: ActorCard;
     })
   | (NetworkFeedEntryBase & {
@@ -117,14 +117,14 @@ export type GroupedFeedItem =
 
 // upstream: feed-grouping
 /**
- * Collapses consecutive `endorsement.award` entries by the same actor into one
+ * Collapses consecutive `endorsement` entries by the same actor into one
  * grouped item ("X endorsed A, B and 3 others"), preserving chronological order
  * and deduplicating repeated subject DIDs within a run.
  */
 export function groupNetworkFeed(entries: readonly NetworkFeedEntry[]): GroupedFeedItem[] {
   const out: GroupedFeedItem[] = [];
   for (const entry of entries) {
-    if (entry.kind !== "endorsement.award") {
+    if (entry.kind !== "endorsement") {
       out.push({ type: "entry", key: entry.uri, entry });
       continue;
     }
@@ -139,7 +139,7 @@ export function groupNetworkFeed(entries: readonly NetworkFeedEntry[]): GroupedF
 
     if (
       last?.type === "entry" &&
-      last.entry.kind === "endorsement.award" &&
+      last.entry.kind === "endorsement" &&
       last.entry.actor.did === entry.actor.did
     ) {
       const subjects = [last.entry.subject];

@@ -23,7 +23,7 @@ function endorsement(
   date = "Jun 30, 2026",
 ): NetworkFeedEntry {
   return {
-    kind: "endorsement.award",
+    kind: "endorsement",
     uri: `at://${who.did}/app.certified.badge.award/${id}`,
     actor: who,
     subject,
@@ -34,7 +34,7 @@ function endorsement(
 
 function activity(id: string, who = alice): NetworkFeedEntry {
   return {
-    kind: "cert.create",
+    kind: "cert",
     uri: `at://${who.did}/org.hypercerts.claim.activity/${id}`,
     actor: who,
     href: `/${who.did}/activity/${id}`,

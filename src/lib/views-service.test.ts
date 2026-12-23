@@ -6,7 +6,6 @@ const mocks = {
   getHandle: vi.fn<(did: string) => Promise<string | null>>(),
   getList: vi.fn(),
   getActorCards: vi.fn(),
-  actorCards: vi.fn(),
   resolveRecordTitles: vi.fn(),
   resolvePublicRecord: vi.fn(),
   logError: vi.fn(),
@@ -17,7 +16,6 @@ vi.mock("@/lib/identity", () => ({ getHandle: (did: string) => mocks.getHandle(d
 vi.mock("@/lib/hypercerts/queries", () => ({
   getList: (...args: unknown[]) => mocks.getList(...args),
   getActorCards: (...args: unknown[]) => mocks.getActorCards(...args),
-  actorCards: (...args: unknown[]) => mocks.actorCards(...args),
   resolveRecordTitles: (...args: unknown[]) => mocks.resolveRecordTitles(...args),
 }));
 vi.mock("@/lib/hypercerts/repo-reads", () => ({
@@ -83,7 +81,6 @@ beforeEach(() => {
     did === AUTHOR ? "author.certified.one" : null,
   );
   mocks.resolveRecordTitles.mockResolvedValue(new Map());
-  mocks.actorCards.mockResolvedValue(new Map());
 });
 
 afterEach(() => {
@@ -260,13 +257,13 @@ describe("getNetworkFeed", () => {
       trustedEvaluators: [EVALUATOR],
       organizationQuality: { allowed: ["high-quality"], includeUnrated: false },
       kinds: [
-        "cert.create",
-        "collection.create",
-        "project.created_with_cert",
-        "update.create",
-        "evaluation.create",
-        "measurement.create",
-        "endorsement.award",
+        "cert",
+        "collection",
+        "project-with-cert",
+        "update",
+        "evaluation",
+        "measurement",
+        "endorsement",
       ],
       limit: 20,
     });
@@ -295,22 +292,21 @@ describe("getNetworkFeed", () => {
     });
     expect(mocks.resolveRecordTitles).toHaveBeenCalledWith([CERT_URI, PROJECT_URI]);
     expect(mocks.getHandle).not.toHaveBeenCalled();
-    expect(mocks.actorCards).not.toHaveBeenCalled();
 
     expect(page.cursor).toBe("next-cursor-token");
     expect(page.items.map((entry) => entry.kind)).toEqual([
-      "cert.create",
-      "collection.create",
-      "project.created_with_cert",
-      "update.create",
-      "evaluation.create",
-      "measurement.create",
-      "endorsement.award",
+      "cert",
+      "collection",
+      "project-with-cert",
+      "update",
+      "evaluation",
+      "measurement",
+      "endorsement",
       "unknown",
     ]);
 
     expect(page.items[0]).toMatchObject({
-      kind: "cert.create",
+      kind: "cert",
       href: `/${AUTHOR}/activity/act1`,
       title: "Tree Planting",
       summary: "Planted 1000 native trees",
@@ -324,22 +320,20 @@ describe("getNetworkFeed", () => {
         isOrganization: true,
       },
     });
-    expect(page.items[0].kind === "cert.create" && page.items[0].imageUrl).toContain(IMG_CID);
+    expect(page.items[0].kind === "cert" && page.items[0].imageUrl).toContain(IMG_CID);
 
     expect(page.items[1]).toMatchObject({
-      kind: "collection.create",
+      kind: "collection",
       href: `/${AUTHOR}/project/col1`,
       title: "Seed Bank",
       summary: "Local seed collection",
       meta: "1 activity",
       date: "1 Jul 2026",
     });
-    expect(page.items[1].kind === "collection.create" && page.items[1].imageUrl).toContain(
-      OTHER_CID,
-    );
+    expect(page.items[1].kind === "collection" && page.items[1].imageUrl).toContain(OTHER_CID);
 
     expect(page.items[2]).toMatchObject({
-      kind: "project.created_with_cert",
+      kind: "project-with-cert",
       href: `/${AUTHOR}/project/proj1`,
       title: "Mangrove Restore",
       summary: "Coastal restoration",
@@ -348,30 +342,30 @@ describe("getNetworkFeed", () => {
     });
 
     expect(page.items[3]).toMatchObject({
-      kind: "update.create",
+      kind: "update",
       title: "Month 1 report",
       summary: "90% survival rate",
       target: { title: "Tree Planting", href: `/${AUTHOR}/activity/act1` },
       date: "2 Jul 2026",
     });
-    expect(page.items[3].kind === "update.create" && page.items[3].imageUrl).toContain(IMG_CID);
+    expect(page.items[3].kind === "update" && page.items[3].imageUrl).toContain(IMG_CID);
 
     expect(page.items[4]).toMatchObject({
-      kind: "evaluation.create",
+      kind: "evaluation",
       summary: "Strong evidence of impact",
       target: { title: "Tree Planting", href: `/${AUTHOR}/activity/act1` },
       date: "2 Jul 2026",
     });
 
     expect(page.items[5]).toMatchObject({
-      kind: "measurement.create",
+      kind: "measurement",
       metric: "Carbon sequestered (tCO2e)",
       target: { title: "a project", href: `/${AUTHOR}/project/proj1` },
       date: "2 Jul 2026",
     });
 
     expect(page.items[6]).toMatchObject({
-      kind: "endorsement.award",
+      kind: "endorsement",
       actor: { did: AUTHOR },
       subject: {
         did: SUBJECT,
@@ -424,12 +418,9 @@ describe("getNetworkFeed", () => {
 
     const page = await getNetworkFeed({ viewerDid: VIEWER });
     expect(page.items).toHaveLength(2);
-    expect(page.items.map((entry) => entry.kind)).toEqual([
-      "endorsement.award",
-      "endorsement.award",
-    ]);
+    expect(page.items.map((entry) => entry.kind)).toEqual(["endorsement", "endorsement"]);
     expect(
-      page.items.map((entry) => (entry.kind === "endorsement.award" ? entry.subject.did : null)),
+      page.items.map((entry) => (entry.kind === "endorsement" ? entry.subject.did : null)),
     ).toEqual([SUBJECT, SUBJECT_TWO]);
     for (const entry of page.items) {
       expect(entry).toMatchObject({
@@ -438,12 +429,12 @@ describe("getNetworkFeed", () => {
         date: "3 Jul 2026",
       });
     }
-    expect(page.items[0].kind === "endorsement.award" && page.items[0].subject).toMatchObject({
+    expect(page.items[0].kind === "endorsement" && page.items[0].subject).toMatchObject({
       did: SUBJECT,
       handle: "river.certified.one",
       displayName: "River Steward",
     });
-    expect(page.items[1].kind === "endorsement.award" && page.items[1].subject).toMatchObject({
+    expect(page.items[1].kind === "endorsement" && page.items[1].subject).toMatchObject({
       did: SUBJECT_TWO,
       handle: null,
       displayName: SUBJECT_TWO,
@@ -514,7 +505,7 @@ describe("getNetworkFeed", () => {
     expect(mocks.resolveRecordTitles).toHaveBeenCalledWith([CERT_URI]);
     expect(page.items).toHaveLength(3);
     expect(page.items[0]).toMatchObject({
-      kind: "cert.create",
+      kind: "cert",
       title: "Bare Activity",
       summary: "Basic summary",
       meta: null,
@@ -528,14 +519,14 @@ describe("getNetworkFeed", () => {
       },
     });
     expect(page.items[1]).toMatchObject({
-      kind: "collection.create",
+      kind: "collection",
       title: "Bare Collection",
       summary: "Basic project",
       meta: null,
       imageUrl: "https://cdn.example/bare-collection.jpg",
     });
     expect(page.items[2]).toMatchObject({
-      kind: "update.create",
+      kind: "update",
       title: "Bare Update",
       summary: "Basic update",
       imageUrl: "https://cdn.example/bare-update.jpg",
@@ -543,25 +534,9 @@ describe("getNetworkFeed", () => {
     });
   });
 
-  it("uses hydrated actors and only enriches referenced accounts absent from the response", async () => {
-    mocks.getHandle.mockImplementation(async (did) =>
-      did === AUTHOR ? "forest.certified.one" : null,
-    );
-    mocks.actorCards.mockResolvedValueOnce(
-      new Map([
-        [
-          AUTHOR,
-          {
-            did: AUTHOR,
-            handle: null,
-            displayName: "Forest Org",
-            description: "Org description",
-            avatarUrl: "https://cdn.example/forest.jpg",
-            isOrganization: true,
-          },
-        ],
-      ]),
-    );
+  it("skips rows with referenced actors missing from actors[] and logs only the DIDs", async () => {
+    const missingSubject = "did:plc:missing55555555555555555555";
+    const missingActor = "did:plc:missing66666666666666666666";
     vi.stubGlobal("fetch", async () =>
       Response.json({
         feed: [
@@ -577,12 +552,26 @@ describe("getNetworkFeed", () => {
             uri: `at://${AUTHOR}/app.certified.badge.award/aw2`,
             kind: "endorsement",
             actor: accountRef(AUTHOR),
-            subject: accountRef(SUBJECT_TWO),
+            subject: accountRef(missingSubject),
             sortAt: "2026-07-03T11:00:00.000Z",
             createdAt: "2026-07-03T11:00:00.000Z",
           }),
+          itemView({
+            uri: CERT_URI,
+            kind: "cert",
+            actor: accountRef(missingActor),
+            sortAt: "2026-07-03T12:00:00.000Z",
+            createdAt: "2026-07-03T12:00:00.000Z",
+          }),
         ],
         actors: [
+          {
+            did: AUTHOR,
+            handle: "author.certified.one",
+            displayName: "Forest Org",
+            avatar: "https://cdn.example/forest.jpg",
+            isOrganization: true,
+          },
           {
             did: SUBJECT,
             handle: "river.certified.one",
@@ -591,46 +580,52 @@ describe("getNetworkFeed", () => {
             isOrganization: true,
           },
         ],
-        records: [],
+        records: [
+          {
+            $type: "org.hypercerts.view.defs#activityRecordView",
+            uri: CERT_URI,
+            title: "Private Title",
+          },
+        ],
       }),
     );
 
     const page = await getNetworkFeed({ viewerDid: VIEWER });
-    expect(mocks.getHandle).toHaveBeenCalledTimes(2);
-    expect(mocks.getHandle).toHaveBeenCalledWith(AUTHOR);
-    expect(mocks.getHandle).toHaveBeenCalledWith(SUBJECT_TWO);
-    expect(mocks.getHandle).not.toHaveBeenCalledWith(SUBJECT);
-    expect(mocks.actorCards).toHaveBeenCalledWith([AUTHOR, SUBJECT_TWO], false);
-
-    expect(page.items[0]).toMatchObject({
-      kind: "endorsement.award",
-      actor: {
-        did: AUTHOR,
-        handle: "forest.certified.one",
-        displayName: "Forest Org",
-        description: "Org description",
-        avatarUrl: "https://cdn.example/forest.jpg",
-        isOrganization: true,
-      },
-      subject: {
-        did: SUBJECT,
-        handle: "river.certified.one",
-        displayName: "River Steward",
-        avatarUrl: "https://cdn.example/river.jpg",
-        isOrganization: true,
-      },
-    });
-    expect(page.items[1]).toMatchObject({
-      kind: "endorsement.award",
-      actor: { did: AUTHOR, handle: "forest.certified.one", displayName: "Forest Org" },
-      subject: {
-        did: SUBJECT_TWO,
-        handle: null,
-        displayName: SUBJECT_TWO,
-        avatarUrl: null,
-        isOrganization: false,
-      },
-    });
+    expect(mocks.getHandle).not.toHaveBeenCalled();
+    expect(mocks.getActorCards).not.toHaveBeenCalled();
+    expect(page.items).toEqual([
+      expect.objectContaining({
+        kind: "endorsement",
+        actor: expect.objectContaining({
+          did: AUTHOR,
+          handle: "author.certified.one",
+          displayName: "Forest Org",
+          avatarUrl: "https://cdn.example/forest.jpg",
+          isOrganization: true,
+        }),
+        subject: expect.objectContaining({
+          did: SUBJECT,
+          handle: "river.certified.one",
+          displayName: "River Steward",
+          avatarUrl: "https://cdn.example/river.jpg",
+          isOrganization: true,
+        }),
+      }),
+    ]);
+    expect(mocks.logError).toHaveBeenCalledTimes(2);
+    expect(mocks.logError).toHaveBeenCalledWith(
+      "[feed] referenced actor missing from hydrated actors",
+      expect.any(Error),
+      { did: missingSubject },
+    );
+    expect(mocks.logError).toHaveBeenCalledWith(
+      "[feed] referenced actor missing from hydrated actors",
+      expect.any(Error),
+      { did: missingActor },
+    );
+    const logged = JSON.stringify(mocks.logError.mock.calls);
+    expect(logged).not.toContain(CERT_URI);
+    expect(logged).not.toContain("Private Title");
   });
 
   it("defaults the limit to 30, clamps it to 1–50, forwards the cursor, and omits empty optional params", async () => {
