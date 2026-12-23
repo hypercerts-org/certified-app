@@ -3,7 +3,7 @@
 // places, or a new point with a name. Checked again on the server, as it
 // comes from the browser; written as an app.certified.location record in the
 // Location Protocol's "coordinate-decimal" format ("lat, lng" in WGS 84,
-// EPSG:4326), which pages read back (views.ts, toPlace).
+// EPSG:4326), which pages read back (server/hypercerts/views/places.ts).
 
 import { isAtUri } from "@/lib/records/validate";
 

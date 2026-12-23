@@ -1,5 +1,5 @@
 // The parts of an AT-URI (`at://<did>/<collection>/<rkey>`). Plain string
-// work, safe on the server and in the browser; `views.ts` re-exports them.
+// work, safe on the server and in the browser; `server/hypercerts/views` re-exports them.
 
 /** The repository's DID (the URI itself when it has no path). */
 export function didOf(uri: string): string {
