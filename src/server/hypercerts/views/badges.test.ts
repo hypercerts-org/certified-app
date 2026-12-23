@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sortBadges, toBadgeCard } from "./views";
+import { sortBadges, toBadgeCard } from "./badges";
 
 // The rules for which awards show as badges, and in what order.
 

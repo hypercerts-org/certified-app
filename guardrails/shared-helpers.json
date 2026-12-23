@@ -1,7 +1,7 @@
 {
   "families": {
     "collection-items": {
-      "src/server/hypercerts/views.ts": 1,
+      "src/server/hypercerts/views/work.ts": 1,
       "src/server/hypercerts/write/record-drafts.ts": 2
     },
     "graphemes": {
@@ -24,7 +24,9 @@
     },
     "number-format": {
       "src/components/landing/network-stats-view.tsx": 1,
-      "src/server/hypercerts/views.ts": 4
+      "src/server/hypercerts/views/currencies.ts": 1,
+      "src/server/hypercerts/views/fields.ts": 1,
+      "src/server/hypercerts/views/work.ts": 2
     },
     "plurals": {
       "src/components/network/graph-canvas.tsx": 2,
@@ -67,11 +69,11 @@
     ],
     "formatDate": [
       "src/components/settings/app-passwords-row.tsx",
-      "src/server/hypercerts/views.ts"
+      "src/server/hypercerts/views/fields.ts"
     ],
     "formatValue": [
       "src/components/ui/stat-row.tsx",
-      "src/server/hypercerts/views.ts"
+      "src/server/hypercerts/views/fields.ts"
     ],
     "loadCounts": [
       "src/app/(site)/[actor]/workspace/badges/(tabs)/layout.tsx",

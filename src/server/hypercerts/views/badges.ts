@@ -1,0 +1,211 @@
+// Badges and endorsements awarded to an account.
+//
+// A badge award comes with its definition (what the badge is) and the
+// recipient's response. Shown literally: the definition's own title and type,
+// the issuer's note. What a badge means is for its issuer to say.
+
+import "server-only";
+
+import { l } from "@atproto/lex";
+import type { app } from "@hypercerts-org/api";
+import { blobCid, blobImageUrl } from "@/lib/images/blob-image";
+import { rkeyOf } from "@/lib/records/at-uri";
+import { safeUrl } from "@/lib/safe-url";
+import { type ActorCard, toActorCard } from "./actors";
+import { asRecord, asString, formatDate, formatMonth } from "./fields";
+
+/** An endorsement award record: what revoking deletes. */
+export type EndorsementRef = { uri: string; cid: string };
+
+type BadgeAwardView = app.certified.badge.getBadgeAward.BadgeAwardView;
+
+type BadgeDefinitionView = app.certified.badge.getBadgeDefinition.BadgeDefinitionView;
+
+type BadgeDefinitionRecordView = app.certified.badge.getBadgeAward.BadgeDefinitionRecordView;
+
+/** A badge award of type "endorsement" that an account received. */
+export type EndorsementCard = {
+  uri: string;
+  issuer: ActorCard;
+  /** Its badge's title, what kind of endorsement it is: "Highly recommended". */
+  badge: string | null;
+  note: string | null;
+  createdAt: string | null;
+};
+
+export function toEndorsementCard(award: BadgeAwardView): EndorsementCard {
+  return {
+    uri: award.uri,
+    issuer: toActorCard(award.author),
+    badge: asString(award.badge?.record.title)?.trim() || null,
+    note: asString(award.record.note),
+    createdAt: formatDate(award.record.createdAt),
+  };
+}
+
+export type BadgeCard = {
+  uri: string;
+  /** The definition's owner and record key: its page (badgeHref). */
+  ownerDid: string;
+  rkey: string;
+  title: string;
+  /** The definition's type, as a label: "Certification", "Recognition". */
+  type: string | null;
+  description: string | null;
+  iconUrl: string | null;
+  issuer: ActorCard;
+  /** When it was awarded: "12 Jun 2026". */
+  awarded: string | null;
+  /** When it stops applying, if it does: "Mar 2027". */
+  validUntil: string | null;
+  expired: boolean;
+  note: string | null;
+  /** A link the award gives, http(s) only. */
+  url: string | null;
+  /** The recipient's response. Rejected ones show only in its workspace. */
+  status: "accepted" | "unanswered" | "rejected";
+  /** Sort keys: the recipient's weight (0 without one), and the award's time. */
+  weight: number;
+  time: number;
+};
+
+/** The definition title and type the per-account endorsements use, which the profile shows apart. */
+export const PLAIN_ENDORSEMENT = "Endorsement";
+
+export const ENDORSEMENT_BADGE_TYPE = "endorsement";
+
+// upstream: api-badge-award-filters
+/**
+ * True when `issuerDid` is allowed to issue a badge defined by `definition`.
+ * Per `@hypercerts-org/sdk`, omitted `allowedIssuers` means anyone may award;
+ * an array restricts issuance strictly to its listed DIDs (`[]` denies all).
+ */
+export function isAllowedBadgeIssuer(
+  definition: { allowedIssuers?: unknown } | null | undefined,
+  issuerDid: string,
+): boolean {
+  if (!definition || !Array.isArray(definition.allowedIssuers)) return true;
+  return definition.allowedIssuers.some((issuer) => asString(asRecord(issuer)?.did) === issuerDid);
+}
+
+const MAX_ALLOWED_ISSUERS = 100;
+
+/**
+ * An award as a badge card, or null when it isn't shown as a badge:
+ * - rejected by the recipient (unless `withRejected`: its workspace), or its
+ *   definition can't be read;
+ * - a plain endorsement (a definition of type "endorsement" titled
+ *   "Endorsement", one per endorser): the profile's Endorsements show those.
+ *   Endorsement-type badges with other titles ("Trusted Evaluator") are badges;
+ * - issued by someone the definition doesn't allow (allowedIssuers).
+ */
+export function toBadgeCard(
+  award: BadgeAwardView,
+  now = Date.now(),
+  { withRejected = false } = {},
+): BadgeCard | null {
+  if (!award.badge || (award.responseStatus === "rejected" && !withRejected)) return null;
+  const badge = toBadgeDefinition(award.badge);
+  if (!badge) return null;
+  const definition = award.badge.record;
+  if (definition.badgeType === ENDORSEMENT_BADGE_TYPE && badge.title === PLAIN_ENDORSEMENT) {
+    return null;
+  }
+  if (!isAllowedBadgeIssuer(definition, award.author.did)) return null;
+
+  const until = asString(award.record.validUntil);
+  const untilTime = until ? new Date(until).getTime() : Number.NaN;
+  const weight = Number(asString(award.recipientResponse?.record.weight));
+  return {
+    uri: award.uri,
+    ...badge,
+    issuer: toActorCard(award.author),
+    awarded: formatDate(award.record.createdAt),
+    validUntil: formatMonth(until),
+    expired: Number.isFinite(untilTime) && untilTime < now,
+    note: asString(award.record.note)?.trim() || null,
+    url: safeUrl(award.record.url),
+    status: award.responseStatus === "unanswered" ? "unanswered" : award.responseStatus,
+    weight: Number.isFinite(weight) ? weight : 0,
+    time: new Date(asString(award.record.createdAt) ?? 0).getTime() || 0,
+  };
+}
+
+/** Badges in force first, by the recipient's weight, then newest; expired ones last. */
+export function sortBadges<T extends BadgeCard>(cards: T[]): T[] {
+  return [...cards].sort(
+    (a, b) => Number(a.expired) - Number(b.expired) || b.weight - a.weight || b.time - a.time,
+  );
+}
+
+/** A badge type as a label: "certification" reads "Certification". */
+function badgeTypeLabel(type: string | null): string | null {
+  return type ? type.charAt(0).toUpperCase() + type.slice(1) : null;
+}
+
+/** A badge's icon: a blob in the repository of the account that defined it. */
+function badgeIconUrl(ownerDid: string, icon: unknown): string | null {
+  const cid = blobCid(icon);
+  return cid ? blobImageUrl(ownerDid, cid, "thumbnail") : null;
+}
+
+/** What a badge definition says of itself, and its page; null without a title. */
+function toBadgeDefinition(
+  view: BadgeDefinitionView | BadgeDefinitionRecordView,
+): Pick<BadgeCard, "ownerDid" | "rkey" | "title" | "type" | "description" | "iconUrl"> | null {
+  const definition = view.record;
+  const title = asString(definition.title)?.trim();
+  if (!title) return null;
+  return {
+    ownerDid: view.did,
+    rkey: rkeyOf(view.uri),
+    title,
+    type: badgeTypeLabel(asString(definition.badgeType)),
+    description: asString(definition.description)?.trim() || null,
+    iconUrl: badgeIconUrl(view.did, definition.icon),
+  };
+}
+
+/** A badge definition, for its own page. */
+export type BadgeDetail = {
+  /** Accepted and unanswered awards by permitted issuers, not unique recipients. */
+  awardCount: number;
+  uri: string;
+  ownerDid: string;
+  rkey: string;
+  title: string;
+  type: string | null;
+  description: string | null;
+  iconUrl: string | null;
+  /** The account that defined it. */
+  issuer: ActorCard;
+  /** Who may award it, when the definition restricts issuers; empty when open or closed. */
+  allowedIssuers: string[];
+  /** True when the definition specifies an `allowedIssuers` list (empty array means closed). */
+  issuersRestricted: boolean;
+};
+
+export function toBadgeDetail(view: BadgeDefinitionView): BadgeDetail | null {
+  const badge = toBadgeDefinition(view);
+  if (!badge) return null;
+  const rawAllowed = view.record.allowedIssuers;
+  const issuersRestricted = Array.isArray(rawAllowed);
+  const allowedIssuers = issuersRestricted
+    ? [
+        ...new Set(
+          rawAllowed.flatMap((issuer) => {
+            const candidate = asString(asRecord(issuer)?.did);
+            return candidate && l.isDidString(candidate) ? [candidate] : [];
+          }),
+        ),
+      ].slice(0, MAX_ALLOWED_ISSUERS)
+    : [];
+  return {
+    uri: view.uri,
+    awardCount: view.awardCount ?? 0,
+    ...badge,
+    issuer: toActorCard(view.author),
+    allowedIssuers,
+    issuersRestricted,
+  };
+}

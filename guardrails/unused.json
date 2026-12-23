@@ -38,7 +38,6 @@
   "types: src/server/hypercerts/queries/index.ts: Work",
   "types: src/server/hypercerts/queries/work.ts: Work",
   "types: src/server/hypercerts/queries/workspace-trail.ts: TrailLink",
-  "types: src/server/hypercerts/views.ts: ProfileFields",
   "types: src/server/hypercerts/write/resolve-target.ts: RecordSegment",
   "types: src/server/seo/og/card.tsx: OgAccent",
   "types: src/server/telemetry/analytics.ts: AnalyticsProps"
