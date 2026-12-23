@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { recordMessages } from "./write-messages";
+import { failed, invalidInput, recordMessages, SIGN_IN_DOESNT_ALLOW } from "./write-messages";
 
 // The messages as each action spelled them out before they were built from
 // one table: the activity's and the project's differ only by the noun.
@@ -66,5 +66,34 @@ const SPELLED_OUT = {
 describe("recordMessages", () => {
   it.each(["activity", "project"] as const)("says exactly what the %s actions said", (noun) => {
     expect(recordMessages(noun)).toEqual(SPELLED_OUT[noun]);
+  });
+});
+
+describe("failed", () => {
+  const messages = { forbidden: "The group refused.", unavailable: "Try again." };
+
+  it("answers with the reason and what the messages say about it", () => {
+    expect(failed("unavailable", messages)).toEqual({
+      ok: false,
+      reason: "unavailable",
+      message: "Try again.",
+    });
+  });
+
+  it("blames the sign-in only when a personal account is refused", () => {
+    expect(failed("forbidden", messages, false).message).toBe(SIGN_IN_DOESNT_ALLOW);
+    expect(failed("forbidden", messages, true).message).toBe("The group refused.");
+    expect(failed("forbidden", messages).message).toBe("The group refused.");
+    expect(failed("unavailable", messages, false).message).toBe("Try again.");
+  });
+});
+
+describe("invalidInput", () => {
+  it("says what to fix", () => {
+    expect(invalidInput("Add a title.")).toEqual({
+      ok: false,
+      reason: "invalid",
+      message: "Add a title.",
+    });
   });
 });
