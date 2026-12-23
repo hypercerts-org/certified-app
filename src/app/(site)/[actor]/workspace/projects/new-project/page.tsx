@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { PageHeader } from "@/components/page-title";
-import { ProjectForm } from "@/components/project-form";
-import { RecordFormSkeleton } from "@/components/record-form";
-import { workspaceDid } from "@/components/workspace-access";
-import { listSavedPlaces } from "@/lib/hypercerts/queries";
-import { workspaceHref } from "@/lib/routes";
+import { ProjectForm } from "@/components/records/project-form";
+import { RecordFormSkeleton } from "@/components/records/record-form";
+import { PageHeader } from "@/components/ui/page-title";
+import { workspaceDid } from "@/components/workspace/workspace-access";
+import { workspaceHref } from "@/lib/navigation/routes";
+import { listSavedPlaces } from "@/server/hypercerts/queries";
 
 export const metadata: Metadata = { title: "New project", robots: { index: false } };
 

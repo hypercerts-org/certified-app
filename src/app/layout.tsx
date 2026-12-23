@@ -14,10 +14,14 @@ import {
 } from "next/font/google";
 import type { ReactNode } from "react";
 
-import { Providers } from "@/components/providers";
-import { ANALYTICS_INIT_SCRIPT, ANALYTICS_SCRIPT_PATH, plausibleConfig } from "@/lib/analytics";
-import { metadataBaseUrl, SITE_NAME } from "@/lib/seo";
-import { THEME_INIT_SCRIPT } from "@/lib/theme";
+import { Providers } from "@/components/layout/providers";
+import { THEME_INIT_SCRIPT } from "@/lib/look/theme";
+import { metadataBaseUrl, SITE_NAME } from "@/server/seo/metadata";
+import {
+  ANALYTICS_INIT_SCRIPT,
+  ANALYTICS_SCRIPT_PATH,
+  plausibleConfig,
+} from "@/server/telemetry/analytics";
 
 import "./globals.css";
 import "./looks.css";

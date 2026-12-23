@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { BadgeListSkeleton } from "@/components/badges";
-import { workspaceDid } from "@/components/workspace-access";
-import { ReceivedBadges } from "@/components/workspace-badges";
-import { getBadges, getRejectedBadges } from "@/lib/hypercerts/queries";
+import { BadgeListSkeleton } from "@/components/badges/badges";
+import { workspaceDid } from "@/components/workspace/workspace-access";
+import { ReceivedBadges } from "@/components/workspace/workspace-badges";
+import { getBadges, getRejectedBadges } from "@/server/hypercerts/queries";
 
 export const metadata: Metadata = { title: "Badges received", robots: { index: false } };
 

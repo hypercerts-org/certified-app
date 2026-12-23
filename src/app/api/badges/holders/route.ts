@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
-import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
-import { getBadge, listBadgeHolders } from "@/lib/hypercerts/queries";
-import { cursorParam, isAtUri } from "@/lib/validate";
+import { cursorParam, isAtUri } from "@/lib/records/validate";
+import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { getBadge, listBadgeHolders } from "@/server/hypercerts/queries";
 
 // Later pages of a badge's holders, for "Load more" on its page. Public data,
 // so the CDN may cache each page briefly.

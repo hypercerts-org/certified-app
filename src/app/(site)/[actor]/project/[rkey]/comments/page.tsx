@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { RecordComments, RecordCommentsSkeleton } from "@/components/comments";
-import { projectFrom } from "@/components/project-page";
+import { projectFrom } from "@/components/records/project-page";
+import { RecordComments, RecordCommentsSkeleton } from "@/components/social/comments";
 
 async function Comments({ params }: Pick<PageProps<"/[actor]/project/[rkey]/comments">, "params">) {
   await connection(); // per visit: not in the cached page

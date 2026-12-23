@@ -1,9 +1,9 @@
 import { Skeleton, Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { SignInButton } from "@/components/accounts/sign-in-button";
 import { AlertCircle, ArrowRight } from "@/components/icons";
-import { SignInButton } from "@/components/sign-in-button";
-import { firstParam, returnPath } from "@/lib/validate";
+import { firstParam, returnPath } from "@/lib/records/validate";
 import { signInErrorReason } from "../destination";
 import { SignInCard } from "../sign-in-card";
 

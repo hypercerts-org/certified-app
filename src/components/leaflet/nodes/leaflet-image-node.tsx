@@ -2,7 +2,7 @@
 
 import { mergeAttributes, Node } from "@tiptap/core";
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
-import { blobImageUrl } from "@/lib/blob-image";
+import { blobImageUrl } from "@/lib/images/blob-image";
 
 export interface LeafletImageOptions {
   /** Initial DID of the repository owning blobs referenced by image nodes. */

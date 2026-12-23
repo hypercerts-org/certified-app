@@ -1,17 +1,17 @@
 import type { Metadata } from "next";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
-import { ProfileTabs, ProfileTabsSkeleton } from "@/components/route-tabs";
 import {
   personalSettingsLayoutAccess,
   SettingsRowsSkeleton,
 } from "@/components/settings/settings-access";
 import { SettingsHashRedirect } from "@/components/settings/settings-hash-redirect";
 import { SettingsHeader, SettingsHeaderSkeleton } from "@/components/settings/settings-header";
-import { getActor } from "@/lib/hypercerts/queries";
-import { logError } from "@/lib/log";
-import { groupSettingsHref, workspaceHref } from "@/lib/routes";
-import { signInHref } from "@/lib/validate";
+import { ProfileTabs, ProfileTabsSkeleton } from "@/components/ui/route-tabs";
+import { groupSettingsHref, workspaceHref } from "@/lib/navigation/routes";
+import { signInHref } from "@/lib/records/validate";
+import { getActor } from "@/server/hypercerts/queries";
+import { logError } from "@/server/telemetry/log";
 
 export const ensureStatic = "shell";
 

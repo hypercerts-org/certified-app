@@ -1817,7 +1817,7 @@ button.menu-row:disabled:not([aria-current]) {
   gap: var(--space-2);
 }
 
-/* Workspace overview (src/components/workspace-overview.tsx). One column in
+/* Workspace overview (src/components/workspace/workspace-overview.tsx). One column in
    DOM order below 1100px; from 1100px the identity and organizations boxes
    move to a column on the right, level with the first section. */
 .overview {
@@ -2178,7 +2178,7 @@ button.menu-row:disabled:not([aria-current]) {
   text-decoration: underline;
 }
 
-/* Public profile (src/components/profile-header.tsx and the (profile) pages). */
+/* Public profile (src/components/profile/profile-header.tsx and the (profile) pages). */
 /* A profile, a project or an activity, centered at its own width: the header
    across the top, then two columns (.page-columns), each no wider than its
    maximum. */
@@ -2913,7 +2913,7 @@ a.post-amount:hover {
   object-fit: cover;
 }
 
-/* Network feed (/feed, src/components/network-feed.tsx).
+/* Network feed (/feed, src/components/feed/network-feed.tsx).
    Note: .feed-kind-bar and .feed-kind-chip share the unified Tier 2 recessed
    stone track switcher styles with .segmented-links and .work-filter-switch. */
 .feed-page {
@@ -3380,7 +3380,7 @@ a.post-amount:hover {
   gap: var(--space-4);
 }
 
-/* Whom an account follows (src/components/follow-lists.tsx): accounts, then
+/* Whom an account follows (src/components/social/follow-lists.tsx): accounts, then
    projects, each under its heading when both are there. */
 .following-lists {
   display: flex;
@@ -3422,7 +3422,7 @@ a.post-amount:hover {
   min-inline-size: 0;
 }
 
-/* The app sidebar (src/components/app-sidebar.tsx), from 64rem: on the left,
+/* The app sidebar (src/components/layout/app-sidebar.tsx), from 64rem: on the left,
    the window's full height, staying put while the page scrolls. */
 .app-sidebar,
 .sidebar-toggle-rail,
@@ -4050,7 +4050,7 @@ button.sidebar-item:not([aria-current="page"]):hover {
   font-weight: var(--hc-weight-body);
 }
 
-/* Lists (src/components/profile-lists.tsx, list-items.tsx): a profile's
+/* Lists (src/components/profile/profile-lists.tsx, list-items.tsx): a profile's
    lists grouped by kind, as rows, and a list's items as rows, after staging. */
 .list-groups {
   display: flex;
@@ -4166,7 +4166,7 @@ a.explore-account-link:hover .list-item-title {
   gap: var(--space-2);
 }
 
-/* Badges (src/components/badges.tsx): rows on the Badges tab. The icon is the
+/* Badges (src/components/badges/badges.tsx): rows on the Badges tab. The icon is the
    issuer's, in a square frame; an expired badge keeps its place after the
    others, its icon dimmed. */
 .badge-icon {
@@ -4199,7 +4199,7 @@ a.explore-account-link:hover .list-item-title {
   block-size: 6rem;
 }
 
-/* Funding (src/components/funding.tsx, receipts.tsx): the figures, then the
+/* Funding (src/components/funding/funding.tsx, receipts.tsx): the figures, then the
    ledger of receipts, after staging's Funding page. */
 .funding {
   display: flex;
@@ -4745,7 +4745,7 @@ a.explore-account-link:hover .list-item-title {
   }
 }
 
-/* A long text (src/components/rich-text.tsx): a record's description or an
+/* A long text (src/components/ui/rich-text.tsx): a record's description or an
    update, in the body type, paragraphs a paragraph's distance apart. A block
    (not flex), so a "Read more" fold can clamp it by lines. */
 .rich-text {
@@ -4850,7 +4850,7 @@ a.explore-account-link:hover .list-item-title {
   line-height: var(--hc-type-heading-lh);
 }
 
-/* What others add to a record (src/components/record-context.tsx). */
+/* What others add to a record (src/components/records/record-context.tsx). */
 .context-rows {
   display: flex;
   flex-direction: column;
@@ -5222,7 +5222,7 @@ a.attachment-title:hover {
   font-size: var(--hc-type-body-sm);
 }
 
-/* "Also on" (src/components/also-on.tsx): the other apps that show
+/* "Also on" (src/components/records/also-on.tsx): the other apps that show
    a project or an account, as quiet links with each app's icon, in a row
    that wraps. Its label sits on the same line as the links. */
 .also-on {
@@ -5796,7 +5796,7 @@ a.badge-title:hover {
   border-radius: 50%;
 }
 
-/* A project or an activity as a row (src/components/records.tsx). The row
+/* A project or an activity as a row (src/components/records/records.tsx). The row
    reaches past its list's edge by its padding, so its text lines up with the
    list's and the hover tint has room. With a link, the title's hit area
    covers the row; what sits at its end stays clickable above it. */
@@ -5884,7 +5884,7 @@ a.badge-title:hover {
   min-inline-size: 0;
 }
 
-/* Workspace → Projects (src/components/work-lists.tsx, work-projects-view.tsx,
+/* Workspace → Projects (src/components/workspace/work-lists.tsx, work-projects-view.tsx,
    projects-map.tsx): account filter + Gallery / List / Map switcher and views. */
 .work-page-head {
   display: flex;
@@ -7166,7 +7166,7 @@ html[data-hc-look] .project-cover-plate[data-palette="4"] {
   font-size: var(--hc-type-body-sm);
 }
 
-/* Workspace → Endorsements (src/components/workspace-endorsements.tsx): the
+/* Workspace → Endorsements (src/components/workspace/workspace-endorsements.tsx): the
    tabs with "Endorse someone" on their line, then rows of accounts. */
 .workspace-tabbar {
   display: flex;
@@ -7212,7 +7212,7 @@ html[data-hc-look] .project-cover-plate[data-palette="4"] {
   border-radius: var(--hc-radius-control);
 }
 
-/* Instant feedback (src/components/link-pending.tsx): a clicked tab or
+/* Instant feedback (src/components/ui/link-pending.tsx): a clicked tab or
    navigation item looks current at once, while its page loads, and the one
    it leaves stops looking current. */
 .link-pending {
@@ -8229,7 +8229,7 @@ html[data-hc-look] .avatar-tint-4 {
   --avatar-tint-fg: var(--hc-text-ink);
 }
 
-/* The activity and project forms (src/components/record-form.tsx and the
+/* The activity and project forms (src/components/records/record-form.tsx and the
    forms on it). Laid out like the record's page: the text on the left, the
    image and details on the right (from 52rem of workspace), one column below
    that, the details after the text. Then the action bar. */
@@ -8344,7 +8344,7 @@ html[data-hc-look] .avatar-tint-4 {
   min-inline-size: 0;
 }
 
-/* A form's location (components/location-picker): the chosen place with
+/* A form's location (components/maps/location-picker): the chosen place with
    Change and Remove under it, or Add location. */
 .location-field {
   display: flex;
@@ -8828,7 +8828,7 @@ html[data-hc-look] .avatar-tint-4 {
   white-space: pre-wrap;
 }
 
-/* Site footer (src/components/site-footer.tsx) and legal pages (/terms,
+/* Site footer (src/components/layout/site-footer.tsx) and legal pages (/terms,
    /privacy, /imprint, /dsa). */
 .app-body {
   display: flex;
@@ -9144,7 +9144,7 @@ html[data-hc-look] .avatar-tint-4 {
   inline-size: 50%;
 }
 
-/* Add-to-list anchored popover (src/components/add-to-list-popover.tsx). */
+/* Add-to-list anchored popover (src/components/lists/add-to-list-popover.tsx). */
 .add-to-list-panel {
   inline-size: min(21rem, calc(100vw - 2rem));
   padding: var(--space-3);
@@ -9203,7 +9203,7 @@ html[data-hc-look] .avatar-tint-4 {
   min-inline-size: 0;
 }
 
-/* Likes and reposts (src/components/reaction-button.tsx) in record headers and timeline posts. */
+/* Likes and reposts (src/components/social/reaction-button.tsx) in record headers and timeline posts. */
 .like-heart {
   transition:
     transform var(--motion-fast) var(--hc-motion-ease),
@@ -9627,7 +9627,7 @@ html[data-hc-look] .avatar-tint-4 {
   color: var(--hc-text-muted);
 }
 
-/* Send feedback dialog (src/components/feedback-dialog.tsx). */
+/* Send feedback dialog (src/components/layout/feedback-dialog.tsx). */
 .feedback-form {
   display: flex;
   flex-direction: column;
@@ -9644,7 +9644,7 @@ html[data-hc-look] .avatar-tint-4 {
   padding-block-start: var(--space-1);
 }
 
-/* Image crop & resize dialog (src/components/image-crop-dialog.tsx). */
+/* Image crop & resize dialog (src/components/ui/image-crop-dialog.tsx). */
 .image-crop-body {
   display: flex;
   flex-direction: column;

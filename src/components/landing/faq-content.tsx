@@ -1,7 +1,7 @@
 import { Fragment } from "react";
-import { IntentLink } from "@/components/intent-link";
 import ContactCta from "@/components/landing/contact-cta";
 import LpArrow from "@/components/landing/lp-arrow";
+import { IntentLink } from "@/components/ui/intent-link";
 
 // Also feeds the FAQPage JSON-LD in src/app/welcome/page.tsx.
 export const FAQ_ITEMS = [

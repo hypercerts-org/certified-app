@@ -1,11 +1,11 @@
 import { connection, type NextRequest } from "next/server";
-import { apiUnavailable, jsonError, PRIVATE_NO_STORE_HEADERS } from "@/lib/api-response";
-import { getUser } from "@/lib/auth/dal";
-import { countInWindow } from "@/lib/auth/valkey";
-import { nameOfPoint, searchPlaces } from "@/lib/geocode";
+import { getUser } from "@/server/auth/dal";
+import { nameOfPoint, searchPlaces } from "@/server/external/geocode";
+import { apiUnavailable, jsonError, PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
+import { countInWindow } from "@/server/valkey";
 
-// Places for the location picker (components/location-picker), through
-// Nominatim (lib/geocode): `?q=` finds places by name; `?lat=&lng=` names a
+// Places for the location picker (components/maps/location-picker), through
+// Nominatim (server/external/geocode): `?q=` finds places by name; `?lat=&lng=` names a
 // dropped pin. For signed-in users only, rate-limited per user, so it isn't
 // an open proxy to Nominatim, whose limit (a request a second) this server
 // shares.

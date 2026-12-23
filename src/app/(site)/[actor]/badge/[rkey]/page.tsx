@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { BadgePage, BadgePageSkeleton, badgeFrom } from "@/components/badge-page";
-import { JsonLd } from "@/components/json-ld";
+import { BadgePage, BadgePageSkeleton, badgeFrom } from "@/components/badges/badge-page";
+import { JsonLd } from "@/components/ui/json-ld";
 import { nameOf } from "@/lib/format";
-import { indexableRecord } from "@/lib/profile-route";
-import { withAuthorHandle } from "@/lib/record-params";
-import { actorSegment } from "@/lib/routes";
-import { badgeJsonLd, pageMetadata, trimMetaDescription } from "@/lib/seo";
+import { actorSegment } from "@/lib/navigation/routes";
+import { indexableRecord } from "@/server/routing/profile-route";
+import { withAuthorHandle } from "@/server/routing/record-params";
+import { badgeJsonLd, pageMetadata, trimMetaDescription } from "@/server/seo/metadata";
 
 // Keep App Shell and hover per-link prefetches static (see the profile layout).
 export const ensureStatic = "prefetch";

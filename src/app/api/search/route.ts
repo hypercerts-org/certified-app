@@ -1,17 +1,26 @@
 import type { NextRequest } from "next/server";
-import { PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
-import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
-// upstream: api-search
-import { type BlueskyProfile, getBlueskyProfile, searchBlueskyActors } from "@/lib/bluesky";
-import { clientIp } from "@/lib/client-ip";
-import { explorePreview } from "@/lib/explore";
 import { nameOf } from "@/lib/format";
-import { exploreAccounts, getActor } from "@/lib/hypercerts/queries";
-import { logError } from "@/lib/log";
-import { actorHref, projectHref } from "@/lib/routes";
-import { goRow, SEARCH_GROUP_ROWS, type SearchActorHit, type SearchResults } from "@/lib/search";
-import { softFail } from "@/lib/soft-fail";
-import { isDid, isHandle } from "@/lib/validate";
+import { actorHref, projectHref } from "@/lib/navigation/routes";
+import { isDid, isHandle } from "@/lib/records/validate";
+// upstream: api-search
+import {
+  type BlueskyProfile,
+  getBlueskyProfile,
+  searchBlueskyActors,
+} from "@/server/external/bluesky";
+import { PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { clientIp } from "@/server/http/client-ip";
+import { exploreAccounts, getActor } from "@/server/hypercerts/queries";
+import { explorePreview } from "@/server/hypercerts/queries/explore-page";
+import {
+  goRow,
+  SEARCH_GROUP_ROWS,
+  type SearchActorHit,
+  type SearchResults,
+} from "@/server/hypercerts/search";
+import { logError } from "@/server/telemetry/log";
+import { softFail } from "@/server/telemetry/soft-fail";
+import { countInWindow, StoreUnavailableError } from "@/server/valkey";
 
 // The sidebar previews Explore, with a shortcut for a pasted identifier or link.
 //

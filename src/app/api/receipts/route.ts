@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
-import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
-import { listReceiptsPage, type ReceiptFilter } from "@/lib/hypercerts/queries";
-import { cursorParam, isAtUri, isDid } from "@/lib/validate";
+import { cursorParam, isAtUri, isDid } from "@/lib/records/validate";
+import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { listReceiptsPage, type ReceiptFilter } from "@/server/hypercerts/queries";
 
 // Later pages of a ledger of receipts, for "Load more": to or from an
 // account, or for a record. Public data, so the CDN may cache each page.

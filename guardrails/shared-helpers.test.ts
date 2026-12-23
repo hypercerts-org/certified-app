@@ -42,30 +42,31 @@ const FAMILIES: Record<string, Family> = {
     pattern: /===\s*1\s*\?/g,
   },
   graphemes: {
-    home: "src/lib/form-rules.ts",
-    advice: "Count characters with `characters`/`hasMoreGraphemes` from @/lib/form-rules.",
+    home: "src/lib/forms/form-rules.ts",
+    advice: "Count characters with `characters`/`hasMoreGraphemes` from @/lib/forms/form-rules.",
     pattern: /new Intl\.Segmenter\b/g,
   },
   "identifier-regex": {
-    home: "src/lib/validate.ts",
+    home: "src/lib/records/validate.ts",
     advice:
-      "Check DIDs, AT-URIs, handles and record keys with @/lib/validate (or `@atproto/lex`'s `is*String`).",
+      "Check DIDs, AT-URIs, handles and record keys with @/lib/records/validate (or `@atproto/lex`'s `is*String`).",
     pattern: /\/\^?(?:at:\\\/\\\/|did:)/g,
   },
   "list-types": {
-    home: "src/lib/lists.ts",
-    advice: "Use the list kinds and their collection types from @/lib/lists.",
+    home: "src/lib/records/lists.ts",
+    advice: "Use the list kinds and their collection types from @/lib/records/lists.",
     pattern: /["'`]list:(?:accounts|certs|projects|endorsements)["'`]/g,
   },
   "collection-items": {
-    home: "src/lib/lists.ts",
+    home: "src/lib/records/lists.ts",
     advice:
-      "Read a collection's items with the helpers in @/lib/lists, or ask the API (`listCollectionItems`).",
+      "Read a collection's items with the helpers in @/lib/records/lists, or ask the API (`listCollectionItems`).",
     pattern: /\bitemIdentifier\b/g,
   },
   "handle-resolution": {
-    home: "src/lib/identity.ts",
-    advice: "Resolve handles with @/lib/identity (or `getActor`, which returns a verified handle).",
+    home: "src/server/external/identity.ts",
+    advice:
+      "Resolve handles with @/server/external/identity (or `getActor`, which returns a verified handle).",
     pattern: /\bresolveHandle\w*\(|\bidentityResolver\.resolve\(/g,
   },
 };
@@ -167,7 +168,7 @@ describe("shared helpers", { timeout: 30_000 }, () => {
         (existing.length > 0
           ? `\`${name}\` is defined in ${added.join(", ")}, and also in ${existing.join(", ")}. `
           : `\`${name}\` is defined in ${files.length} files: ${files.join(", ")}. `) +
-          "Import the existing one, or move it to a shared module in src/lib and use it from both. " +
+          "Import the existing one, or move it to a shared module (src/lib, or src/server when only the server needs it) and use it from both. " +
           "If the two do different things, give them different names. " +
           RAISE_HINT,
       );

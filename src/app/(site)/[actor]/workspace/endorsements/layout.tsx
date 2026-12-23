@@ -1,7 +1,10 @@
-import { EndorsementsAction } from "@/components/workspace-endorsements";
-import { WorkspaceTabbedLayout, type WorkspaceTabSpec } from "@/components/workspace-section-head";
+import { EndorsementsAction } from "@/components/workspace/workspace-endorsements";
+import {
+  WorkspaceTabbedLayout,
+  type WorkspaceTabSpec,
+} from "@/components/workspace/workspace-section-head";
 import { formatCount } from "@/lib/format";
-import { getEndorsements, listLists } from "@/lib/hypercerts/queries";
+import { getEndorsements, listLists } from "@/server/hypercerts/queries";
 
 // Workspace → Endorsements: received, given and the endorsement lists, each
 // its own page under the tab bar. Every count and row is public data about

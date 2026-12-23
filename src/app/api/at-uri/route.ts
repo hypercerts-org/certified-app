@@ -1,11 +1,11 @@
 import { unstable_rethrow } from "next/navigation";
 import { connection, type NextRequest, NextResponse } from "next/server";
-import { PRIVATE_NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
-import { atUriDestination, parseAtUriPath } from "@/lib/at-uri-path";
-import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
-import { clientIp } from "@/lib/client-ip";
-import { didOfSegment, getActor, getList } from "@/lib/hypercerts/queries";
-import { logError } from "@/lib/log";
+import { atUriDestination, parseAtUriPath } from "@/lib/records/at-uri-path";
+import { PRIVATE_NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { clientIp } from "@/server/http/client-ip";
+import { didOfSegment, getActor, getList } from "@/server/hypercerts/queries";
+import { logError } from "@/server/telemetry/log";
+import { countInWindow, StoreUnavailableError } from "@/server/valkey";
 
 const MAX_AT_URI_LOOKUPS_PER_MINUTE = 60;
 

@@ -20,38 +20,38 @@ type Boundary = {
 const BOUNDARIES: Boundary[] = [
   {
     module: /^@hypercerts-org\/api$/,
-    allowed: ["src/lib/hypercerts/queries/**", "src/lib/hypercerts/views.ts"],
+    allowed: ["src/server/hypercerts/queries/**", "src/server/hypercerts/views.ts"],
     advice:
-      "Hypercerts API reads live in src/lib/hypercerts/queries/, mapped to view models in views.ts. Add or extend a query there and call it from here.",
+      "Hypercerts API reads live in src/server/hypercerts/queries/, mapped to view models in views.ts. Add or extend a query there and call it from here.",
   },
   {
     module: /^@hypercerts-org\/sdk(\/|$)/,
-    allowed: ["src/lib/hypercerts/**", "src/lib/settings/**"],
+    allowed: ["src/server/hypercerts/**", "src/server/groups/**", "src/actions/**"],
     advice:
-      "Repository writes go through the SDK in src/lib/hypercerts/sdk.ts, from the Server Actions in src/lib/hypercerts/*-actions.ts (or src/lib/settings/).",
+      "Repository writes go through the SDK in src/server/hypercerts/write/sdk.ts, from the Server Actions in src/actions/.",
   },
   {
     module: /^@hypercerts-org\/certified-group-service$/,
-    allowed: ["src/lib/cgs.ts"],
-    advice: "Certified Group Service calls live in src/lib/cgs.ts.",
+    allowed: ["src/server/groups/cgs.ts"],
+    advice: "Certified Group Service calls live in src/server/groups/cgs.ts.",
   },
   {
     module: /^@atproto\/lex$/,
     names: ["Client"],
     allowed: [
-      "src/lib/cgs.ts",
-      "src/lib/hypercerts/queries/client.ts",
-      "src/lib/hypercerts/sdk.ts",
-      "src/lib/hypercerts/repo-reads.ts",
-      "src/lib/settings/bluesky-sync-actions.ts",
+      "src/server/groups/cgs.ts",
+      "src/server/hypercerts/queries/client.ts",
+      "src/server/hypercerts/write/sdk.ts",
+      "src/server/hypercerts/write/repo-reads.ts",
+      "src/actions/settings/bluesky-sync.ts",
     ],
     advice:
-      "A new XRPC client is a new way to reach a PDS or service. Query the API through src/lib/hypercerts/queries/, read records with src/lib/hypercerts/repo-reads.ts, call CGS through src/lib/cgs.ts, and write with the SDK.",
+      "A new XRPC client is a new way to reach a PDS or service. Query the API through src/server/hypercerts/queries/, read records with src/server/hypercerts/write/repo-reads.ts, call CGS through src/server/groups/cgs.ts, and write with the SDK.",
   },
   {
     module: /^@vercel\/functions$/,
-    allowed: ["src/lib/client-ip.ts"],
-    advice: "Hosting-specific code lives in src/lib/client-ip.ts.",
+    allowed: ["src/server/http/client-ip.ts"],
+    advice: "Hosting-specific code lives in src/server/http/client-ip.ts.",
   },
   {
     module: /^lucide-react$/,

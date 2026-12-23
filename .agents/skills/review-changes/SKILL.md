@@ -24,8 +24,9 @@ file, they win: say so in the report.
   `gh pr diff <n>` and `gh pr view <n>`. For one commit, `git show <sha>`;
   for a range, `git diff A..B`.
 - List the changed files and group them: pages and layouts
-  (`src/app/**`), components (`src/components/**`), data and auth
-  (`src/lib/**`), styles (`globals.css`, `landing.css`), config, docs.
+  (`src/app/**`), components and hooks (`src/components/**`, `src/hooks/**`),
+  Server Actions (`src/actions/**`), data and auth (`src/server/**`), shared
+  code (`src/lib/**`), styles (`globals.css`, `landing.css`), config, docs.
 - Read every changed file in full, and the callers and helpers it uses.
   Judge the change in context, not the diff alone.
 
@@ -101,35 +102,36 @@ report what you could not check (signed-in pages need a sign-in).
     `/api/workspace-trail`, `/api/feedback`, `/api/health`.
   - Auth: `/oauth/*`, `/.well-known/*`.
 
-**Modules** (`src/lib`), each the only place for its job:
+**Modules**, each the only place for its job. Paths are under `src/`; what
+each folder is for is in the README, "Folder structure":
 
-| Module                                             | Owns                                                                                                                                                                                                   |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `hypercerts/queries/*` (re-exported via `queries`) | Reads from the Hypercerts API (split by domain: `actors`, `work`, `social`, `badges`, `lists`, `funding`, `timeline`, `comments`, `locations`, `explore`, `profile-feed`, `workspace-trail`, `client`) |
-| `views-service.ts`                                 | Reads from the Hypercerts Feed / Views service                                                                                                                                                         |
-| `hypercerts/views.ts`                              | Mapping API views to plain view models                                                                                                                                                                 |
-| `safe-url.ts`                                      | URL validation (`safeUrl`)                                                                                                                                                                             |
-| `hypercerts/cache.ts`                              | Cache tag names (`tags.*`)                                                                                                                                                                             |
-| `hypercerts/sdk.ts`, `*-actions.ts`                | Repository writes (SDK), `index-wait.ts`, and Server Actions                                                                                                                                           |
-| `settings/*`, `auth/elevated-session.ts`           | Account/group PDS settings (`account-actions`, `app-password-actions`, `bluesky-sync-actions`, `group-import-action`, `scope`), elevated password sessions                                             |
-| `hypercerts/cgs-members.ts`                        | Membership helpers via `@hypercerts-org/sdk/group`: member/membership lists, `isMember`, `canEdit`, display caches                                                                                     |
-| `cgs.ts`                                           | Direct Certified Group Service operations the SDK does not wrap: group register/import/destroy, audit log, ownership transfer                                                                          |
-| `auth/dal.ts`                                      | Who is signed in: `getUser`, `readOAuthSession`, `getOAuthSession`                                                                                                                                     |
-| `memberships.ts`                                   | Your memberships for display, `mayEditAccount`, `mayPublishForAccount`, `getGroupMembers`                                                                                                              |
-| `acting-as.ts`                                     | Whom you act as (display only, never writes)                                                                                                                                                           |
-| `identity.ts`                                      | Handles ↔ DIDs, verified both ways                                                                                                                                                                     |
-| `query-keys.ts`                                    | Shared TanStack Query keys, `HttpError`, `fetchJson`, and `queryOptions()` factories                                                                                                                   |
-| `api-response.ts`                                  | Shared GET route cache headers (`PUBLIC_CACHE_HEADERS`, `PRIVATE_NO_STORE_HEADERS`) and `apiUnavailable`                                                                                               |
-| `routes.ts`                                        | Pure href builders (`actorHref`, `workspaceHref`, `groupSettingsHref`, `projectHref`, `activityHref`, `badgeHref`)                                                                                     |
-| `search.ts`, `seo.ts`, `profile-route.ts`          | Live search ranking/types, OpenGraph/canonical metadata, profile tab metadata                                                                                                                          |
-| `validate.ts`, `image-mime.ts`                     | `isDid`, `isAtUri`, `isRkey`, `returnPath`, `signInHref`, magic-byte image validation (`detectImageMime`)                                                                                              |
+| Module                                                                                     | Owns                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `server/hypercerts/queries/*` (re-exported via `queries`)                                  | Reads from the Hypercerts API (split by domain: `actors`, `work`, `social`, `badges`, `lists`, `funding`, `timeline`, `comments`, `locations`, `explore`, `profile-feed`, `workspace-trail`, `client`) |
+| `server/external/views-service.ts`                                                         | Reads from the Hypercerts Feed / Views service                                                                                                                                                         |
+| `server/hypercerts/views.ts`                                                               | Mapping API views to plain view models                                                                                                                                                                 |
+| `lib/safe-url.ts`                                                                          | URL validation (`safeUrl`)                                                                                                                                                                             |
+| `server/hypercerts/cache.ts`                                                               | Cache tag names (`tags.*`)                                                                                                                                                                             |
+| `server/hypercerts/write/*`, `actions/*`                                                   | Repository writes: `sdk.ts`, input and access checks, `index-wait.ts`, reads for edit forms; and the Server Actions that call them                                                                     |
+| `actions/settings/*`, `server/auth/elevated-session.ts`                                    | Account/group PDS settings (`account`, `app-password`, `bluesky-sync`, `group-import`; scope checks in `server/auth/scope.ts`), elevated password sessions                                             |
+| `server/groups/cgs-members.ts`                                                             | Membership helpers via `@hypercerts-org/sdk/group`: member/membership lists, `isMember`, `canEdit`, display caches                                                                                     |
+| `server/groups/cgs.ts`                                                                     | Direct Certified Group Service operations the SDK does not wrap: group register/import/destroy, audit log, ownership transfer                                                                          |
+| `server/auth/dal.ts`                                                                       | Who is signed in: `getUser`, `readOAuthSession`, `getOAuthSession`                                                                                                                                     |
+| `server/groups/memberships.ts`                                                             | Your memberships for display, `mayEditAccount`, `mayPublishForAccount`, `getGroupMembers`                                                                                                              |
+| `server/auth/acting-as.ts`                                                                 | Whom you act as (display only, never writes)                                                                                                                                                           |
+| `server/external/identity.ts`                                                              | Handles ↔ DIDs, verified both ways                                                                                                                                                                     |
+| `lib/query-keys.ts`                                                                        | Shared TanStack Query keys, `HttpError`, `fetchJson`, and `queryOptions()` factories                                                                                                                   |
+| `server/http/api-response.ts`                                                              | Shared GET route cache headers (`PUBLIC_CACHE_HEADERS`, `PRIVATE_NO_STORE_HEADERS`) and `apiUnavailable`                                                                                               |
+| `lib/navigation/routes.ts`                                                                 | Pure href builders (`actorHref`, `workspaceHref`, `groupSettingsHref`, `projectHref`, `activityHref`, `badgeHref`)                                                                                     |
+| `server/hypercerts/search.ts`, `server/seo/metadata.ts`, `server/routing/profile-route.ts` | Live search ranking/types, OpenGraph/canonical metadata, profile tab metadata                                                                                                                          |
+| `lib/records/validate.ts`, `lib/images/image-mime.ts`                                      | `isDid`, `isAtUri`, `isRkey`, `returnPath`, `signInHref`, magic-byte image validation (`detectImageMime`)                                                                                              |
 
 Components to reuse rather than rewrite: `PageTitle`, `PageHeader`, `Empty`,
 `StatRow`, `ComingSoonButton`, `IntentLink`, `LinkPending`, `ProfileTabs` /
 `RouteTabs` (tabs as links), `PeopleList`, `TileSlot`, `WorkspaceAccess` /
 `workspaceDid`, `SignInButton`, `RichText`, `SettingsFrame` / `SettingsGroup` /
-`SettingsRow`, `avatarOf` / `identityOf` (`src/components/actor.tsx`), and the
-href helpers in `src/lib/routes.ts`.
+`SettingsRow`, `avatarOf` / `identityOf` (`src/components/accounts/actor.tsx`), and the
+href helpers in `src/lib/navigation/routes.ts`.
 
 **Caching layers:** `'use cache'` + `cacheLife("public")` + `cacheTag` for
 public API data (`queries/*`); `'use cache: remote'` strictly for slow or
@@ -147,11 +149,11 @@ cite file and line for each finding.
 
 ### A. Data access, writes, and client queries
 
-- A1. Hypercerts API reads live only in `src/lib/hypercerts/queries/*`
+- A1. Hypercerts API reads live only in `src/server/hypercerts/queries/*`
   (Feed/Views in `views-service.ts`, Bluesky search fallback in
   `src/app/api/search/route.ts`). Repository writes live only in `sdk.ts`
-  (called from Server Actions in `src/lib/hypercerts/*-actions.ts`
-  or `src/lib/settings/*`). Direct CGS calls the SDK does not wrap (register/import/destroy, audit log, ownership transfer) live only in `cgs.ts`; membership operations use `@hypercerts-org/sdk/group` via `src/lib/hypercerts/cgs-members.ts` and `group-actions.ts`.
+  (called from Server Actions in `src/actions/*.ts`
+  and `src/actions/settings/*.ts`). Direct CGS calls the SDK does not wrap (register/import/destroy, audit log, ownership transfer) live only in `cgs.ts`; membership operations use `@hypercerts-org/sdk/group` via `src/server/groups/cgs-members.ts` and `src/actions/group.ts`.
 - A2. A public read is `'use cache'` with `publicData(tag)` (or explicit
   `cacheLife("public")` + `cacheTag`). Tags are keyed by DID or AT-URI; if an
   entry accepts a handle, also tag `tags.actor(did)` once resolved so a save
@@ -196,7 +198,7 @@ cite file and line for each finding.
   `setQueriesData` / `refetchQueries` caller on that prefix so mismatched cache
   shapes (`InfiniteData` vs batch objects) cannot collide or throw. Optimistic
   toggles use React 19 `useOptimistic` + `useTransition`. Every GET route
-  handler uses `src/lib/api-response.ts` (`PUBLIC_CACHE_HEADERS` or
+  handler uses `src/server/http/api-response.ts` (`PUBLIC_CACHE_HEADERS` or
   `PRIVATE_NO_STORE_HEADERS`) and wraps upstream calls in `try/catch` returning
   `apiUnavailable(...)` (uncached 503).
 
@@ -213,7 +215,7 @@ cite file and line for each finding.
 - B4. Authorization for a write uses `canEdit` or `isMember` / `mayPublish`
   (CGS, live), never the display memberships, `getActingAs` or a cookie.
   Settings mutations that need an elevated password session go through
-  `personalScope` / `groupScope` (`src/lib/settings/scope.ts`) and map errors
+  `personalScope` / `groupScope` (`src/server/auth/scope.ts`) and map errors
   via `readPdsError`.
 - B5. Every Server Action and POST handler authenticates first and validates
   every argument (`isDid`, `isAtUri`, `isRkey`, lengths): its arguments come
@@ -358,7 +360,7 @@ Before judging a Next.js API, read its guide in
   or schemas without a stated reason to copy rather than install, and nothing
   a tool generates kept by hand.
 - F9. **Tests verify intent, not just behavior (`AGENTS.md` Rule 7).** New
-  logic in `src/lib/**`, Server Actions, or API routes includes unit tests
+  logic in `src/lib/**`, `src/server/**`, Server Actions, or API routes includes unit tests
   that would fail if the business rule, permission check, or security guard
   regressed.
 

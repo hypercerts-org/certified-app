@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { BadgeListSkeleton, RecordBadgeList } from "@/components/badges";
-import { projectFrom } from "@/components/project-page";
+import { BadgeListSkeleton, RecordBadgeList } from "@/components/badges/badges";
+import { projectFrom } from "@/components/records/project-page";
 
 async function ProjectBadges({
   params,

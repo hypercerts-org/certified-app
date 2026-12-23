@@ -12,11 +12,11 @@ vi.mock("next/server", async (importOriginal) => {
   return { ...actual, connection: mocks.connection };
 });
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/auth/valkey", () => ({
+vi.mock("@/server/valkey", () => ({
   countInWindow: mocks.countInWindow,
   StoreUnavailableError: class StoreUnavailableError extends Error {},
 }));
-vi.mock("@/lib/log", () => ({ logError: mocks.logError }));
+vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
 const { POST } = await import("./route");
 

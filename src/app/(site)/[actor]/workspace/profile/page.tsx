@@ -3,18 +3,18 @@ import { Button, Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
-import { PhoneHeaderAction } from "@/components/phone-header-action";
+import { SignInAgain } from "@/components/accounts/sign-out-form";
+import { PhoneHeaderAction } from "@/components/layout/phone-header-action";
 import { ProfileSettingsLoader } from "@/components/settings/profile-settings-loader";
 import { SettingsRowsSkeleton } from "@/components/settings/settings-access";
 import { SettingsGroup, SettingsRow, SettingsSection } from "@/components/settings/settings-frame";
-import { SignInAgain } from "@/components/sign-out-form";
-import { isOwnWorkspace, workspaceDid } from "@/components/workspace-access";
-import { WorkspaceTitle } from "@/components/workspace-nav";
-import { readOAuthSession, SessionUnavailableError } from "@/lib/auth/dal";
-import { getActor } from "@/lib/hypercerts/queries";
-import { logError } from "@/lib/log";
-import { getMemberships, mayEditAccount } from "@/lib/memberships";
-import { actorHref, workspaceHref } from "@/lib/routes";
+import { isOwnWorkspace, workspaceDid } from "@/components/workspace/workspace-access";
+import { WorkspaceTitle } from "@/components/workspace/workspace-nav";
+import { actorHref, workspaceHref } from "@/lib/navigation/routes";
+import { readOAuthSession, SessionUnavailableError } from "@/server/auth/dal";
+import { getMemberships, mayEditAccount } from "@/server/groups/memberships";
+import { getActor } from "@/server/hypercerts/queries";
+import { logError } from "@/server/telemetry/log";
 
 export const metadata: Metadata = { title: "Profile", robots: { index: false } };
 

@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { BadgeForm } from "@/components/badge-form";
-import { PageHeader } from "@/components/page-title";
-import { RecordFormSkeleton } from "@/components/record-form";
-import { workspaceDid } from "@/components/workspace-access";
-import { workspaceHref } from "@/lib/routes";
+import { BadgeForm } from "@/components/badges/badge-form";
+import { RecordFormSkeleton } from "@/components/records/record-form";
+import { PageHeader } from "@/components/ui/page-title";
+import { workspaceDid } from "@/components/workspace/workspace-access";
+import { workspaceHref } from "@/lib/navigation/routes";
 
 export const metadata: Metadata = { title: "Create badge", robots: { index: false } };
 

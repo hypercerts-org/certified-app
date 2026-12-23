@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
-import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
-import { listProjectActivitiesPage } from "@/lib/hypercerts/queries";
-import { cursorParam, isAtUri } from "@/lib/validate";
+import { cursorParam, isAtUri } from "@/lib/records/validate";
+import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { listProjectActivitiesPage } from "@/server/hypercerts/queries";
 
 // Later pages of a project's activities, for "Load more".
 // Public data, so the CDN may cache each page briefly.

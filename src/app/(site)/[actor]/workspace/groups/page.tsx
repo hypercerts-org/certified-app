@@ -3,25 +3,25 @@ import { Button } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
-import { Empty } from "@/components/empty";
 import { Plus, Users } from "@/components/icons";
-import { PhoneHeaderAction } from "@/components/phone-header-action";
-import { isOwnWorkspace, workspaceDid } from "@/components/workspace-access";
+import { PhoneHeaderAction } from "@/components/layout/phone-header-action";
+import { SECTION_ACTION } from "@/components/ui/button-roles";
+import { Empty } from "@/components/ui/empty";
+import { isOwnWorkspace, workspaceDid } from "@/components/workspace/workspace-access";
 import {
   type WorkspaceGroupEntry,
   WorkspaceGroupsList,
   WorkspaceGroupsListSkeleton,
-} from "@/components/workspace-groups-list";
-import { WorkspaceTitle } from "@/components/workspace-nav";
-import { SessionUnavailableError } from "@/lib/auth/dal";
-import { SECTION_ACTION } from "@/lib/button-roles";
+} from "@/components/workspace/workspace-groups-list";
+import { WorkspaceTitle } from "@/components/workspace/workspace-nav";
 import { nameOf } from "@/lib/format";
-import { getActorCards } from "@/lib/hypercerts/queries";
-import { logError } from "@/lib/log";
+import { workspaceHref } from "@/lib/navigation/routes";
+import { SessionUnavailableError } from "@/server/auth/dal";
 // upstream: cgs-groups-with-members
-import { getGroupMembers, getMemberships } from "@/lib/memberships";
-import { hydrateGroupMembers, ROLE_ORDER, toOrganizations } from "@/lib/organizations";
-import { workspaceHref } from "@/lib/routes";
+import { getGroupMembers, getMemberships } from "@/server/groups/memberships";
+import { hydrateGroupMembers, ROLE_ORDER, toOrganizations } from "@/server/groups/organizations";
+import { getActorCards } from "@/server/hypercerts/queries";
+import { logError } from "@/server/telemetry/log";
 
 export const metadata: Metadata = { title: "Organizations", robots: { index: false } };
 

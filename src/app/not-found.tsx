@@ -1,5 +1,5 @@
 import { Button } from "@hypercerts-org/ui-react";
-import { PageHeader } from "@/components/page-title";
+import { PageHeader } from "@/components/ui/page-title";
 
 /** Fallback 404 for unmatched URLs outside `(site)` (e.g. `/welcome/missing`). */
 export default function RootNotFound() {

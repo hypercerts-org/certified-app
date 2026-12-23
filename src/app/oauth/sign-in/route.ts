@@ -1,9 +1,9 @@
 import { connection, type NextRequest, NextResponse } from "next/server";
-import { PRIVATE_NO_STORE_HEADERS } from "@/lib/api-response";
-import { CERTIFIED_PDS_URL } from "@/lib/auth/config";
-import { checkSignInRateLimit, signInErrorHref, signInUrl } from "@/lib/auth/start-sign-in";
-import { PayloadTooLargeError, readTextBody } from "@/lib/request-body";
-import { returnPath } from "@/lib/validate";
+import { returnPath } from "@/lib/records/validate";
+import { CERTIFIED_PDS_URL } from "@/server/auth/config";
+import { checkSignInRateLimit, signInErrorHref, signInUrl } from "@/server/auth/start-sign-in";
+import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
+import { PayloadTooLargeError, readTextBody } from "@/server/http/request-body";
 
 /** The sign-in form carries only two short fields (`returnTo` and `prompt`). */
 const MAX_SIGN_IN_BODY_BYTES = 4_096;

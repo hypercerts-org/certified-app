@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { JsonLd } from "@/components/json-ld";
 import {
   ReceiptPage,
   ReceiptPageSkeleton,
@@ -8,9 +7,10 @@ import {
   receiptFrom,
   receiptPageDescription,
   receiptPageTitle,
-} from "@/components/receipt-page";
-import { indexableRecord } from "@/lib/profile-route";
-import { pageMetadata, receiptJsonLd } from "@/lib/seo";
+} from "@/components/funding/receipt-page";
+import { JsonLd } from "@/components/ui/json-ld";
+import { indexableRecord } from "@/server/routing/profile-route";
+import { pageMetadata, receiptJsonLd } from "@/server/seo/metadata";
 
 // Keep App Shell and hover per-link prefetches static (see the profile layout).
 export const ensureStatic = "prefetch";

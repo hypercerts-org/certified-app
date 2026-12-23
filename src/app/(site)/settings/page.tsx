@@ -1,5 +1,6 @@
 import { CopyableId, Text } from "@hypercerts-org/ui-react";
 import { Suspense } from "react";
+import { SignOutForm } from "@/components/accounts/sign-out-form";
 import { AppPasswordsRow } from "@/components/settings/app-passwords-row";
 import { BlueskySyncSection } from "@/components/settings/bluesky-sync-section";
 import { EmailRow } from "@/components/settings/email-row";
@@ -12,7 +13,6 @@ import {
   SettingsRowsSkeleton,
 } from "@/components/settings/settings-access";
 import { SettingsGroup, SettingsRow, SettingsSection } from "@/components/settings/settings-frame";
-import { SignOutForm } from "@/components/sign-out-form";
 
 async function AccountSettings() {
   const access = await requirePersonalSettings("/settings");
