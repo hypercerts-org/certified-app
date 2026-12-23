@@ -1,5 +1,7 @@
 "use client";
 
+// Marks a clicked link while its page loads.
+
 import { useLinkStatus } from "next/link";
 
 /**

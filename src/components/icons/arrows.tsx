@@ -1,3 +1,5 @@
+// Arrow and direction icons.
+
 import { createIcon } from "./create-icon";
 
 /** ArrowUp — directional arrow up. */

@@ -1,3 +1,5 @@
+// Landing page, section 05: featured organizations with live counts.
+
 import { Avatar } from "@hypercerts-org/ui-react";
 import { unstable_rethrow } from "next/navigation";
 import { ActorName, avatarOf } from "@/components/accounts/actor";

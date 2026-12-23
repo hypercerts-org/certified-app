@@ -1,3 +1,5 @@
+// Types and block names of Leaflet documents, the rich text format records use.
+
 /**
  * Shared types for `pub.leaflet.pages.linearDocument` records.
  *

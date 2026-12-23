@@ -1,3 +1,6 @@
+// /[actor]/projects: an account's projects in Gallery, sortable List, or Map
+// view.
+
 import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
 import { WorkLanes, WorkLanesSkeleton } from "@/components/workspace/work-lists";
@@ -29,7 +32,6 @@ async function Content({ params }: Pick<PageProps<"/[actor]/projects">, "params"
   );
 }
 
-/** An account's projects in Gallery, sortable List, or Map view. */
 export default function ProjectsPage(props: PageProps<"/[actor]/projects">) {
   return (
     <Suspense fallback={<WorkLanesSkeleton />}>

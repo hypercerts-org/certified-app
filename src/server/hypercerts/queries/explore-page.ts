@@ -1,3 +1,5 @@
+// One page of an Explore list, whichever kind is asked for.
+
 import "server-only";
 
 import { type ExploreKind, type ExploreState, exploreFrom } from "@/lib/navigation/explore-state";

@@ -1,3 +1,5 @@
+// GET /api/health: says the server is up, for the host's checks.
+
 import { connection } from "next/server";
 import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 

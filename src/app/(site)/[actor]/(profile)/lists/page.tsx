@@ -1,3 +1,5 @@
+// /[actor]/lists: the lists the account keeps, by what they hold.
+
 import { Text } from "@hypercerts-org/ui-react";
 import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
@@ -36,7 +38,6 @@ async function Content({ params }: Pick<PageProps<"/[actor]/lists">, "params">) 
   );
 }
 
-/** The lists the account keeps, by what they hold. */
 export default function ListsPage(props: PageProps<"/[actor]/lists">) {
   return (
     <Suspense fallback={<ListGroupsSkeleton />}>

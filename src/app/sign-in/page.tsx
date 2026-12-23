@@ -1,3 +1,5 @@
+// /sign-in: asks you to sign in before opening the page you wanted.
+
 import { Skeleton, Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";

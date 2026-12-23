@@ -1,3 +1,6 @@
+// Place names from OpenStreetMap's geocoder (Nominatim), for profiles and the
+// location picker.
+
 import "server-only";
 
 import { cacheLife } from "next/cache";

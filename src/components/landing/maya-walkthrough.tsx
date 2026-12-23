@@ -1,5 +1,8 @@
 "use client";
 
+// Landing page, section 03: an interactive walkthrough of how a record grows
+// across apps.
+
 import { useEffect, useRef, useState } from "react";
 
 /**

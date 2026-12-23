@@ -1,3 +1,5 @@
+// /privacy: the privacy policy.
+
 import { PageHeader } from "@/components/ui/page-title";
 import { pageMetadata } from "@/server/seo/metadata";
 

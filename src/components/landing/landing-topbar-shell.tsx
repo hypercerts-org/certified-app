@@ -1,5 +1,7 @@
 "use client";
 
+// The landing page top bar's frame, which turns into a floating bar on scroll.
+
 import { type ReactNode, useEffect, useState } from "react";
 
 /**

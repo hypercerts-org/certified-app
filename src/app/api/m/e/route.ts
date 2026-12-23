@@ -1,3 +1,5 @@
+// POST /api/m/e: passes analytics events on to Plausible, without cookies.
+
 import { connection, type NextRequest } from "next/server";
 import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 import { clientIp } from "@/server/http/client-ip";

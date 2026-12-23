@@ -1,5 +1,8 @@
 "use client";
 
+// Loads the rich text editor only on pages that use it. Always import the
+// editor from here.
+
 import dynamic from "next/dynamic";
 import type { LeafletEditorProps } from "./leaflet-editor";
 

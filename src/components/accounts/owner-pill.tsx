@@ -1,3 +1,5 @@
+// The small pill that names a project's owner on cards and in tables.
+
 import { User, Users } from "@/components/icons";
 
 /** Compact owner pill shared by Explore and Workspace project cards and tables. */

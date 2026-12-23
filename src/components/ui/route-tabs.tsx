@@ -1,5 +1,7 @@
 "use client";
 
+// Tabs that are links, each with its own URL.
+
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { suppressNextScrollToTop } from "@/components/layout/scroll-to-top";

@@ -1,3 +1,5 @@
+// GET /oauth/callback: finishes a sign-in and starts the app session.
+
 import { OAuthCallbackError } from "@atproto/oauth-client-node";
 import { revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";

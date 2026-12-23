@@ -1,3 +1,6 @@
+// Every organization settings page's frame: the access check, the header and
+// the tabs.
+
 import type { l } from "@atproto/lex";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";

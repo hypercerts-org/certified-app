@@ -1,5 +1,7 @@
 "use client";
 
+// Settings: the gallery of visual styles, with live previews.
+
 import { Text } from "@hypercerts-org/ui-react";
 import { useId } from "react";
 import { Check } from "@/components/icons";

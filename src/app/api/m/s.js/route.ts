@@ -1,3 +1,5 @@
+// GET /api/m/s.js: serves Plausible's script from this site.
+
 import { connection } from "next/server";
 import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 import { plausibleConfig } from "@/server/telemetry/analytics";

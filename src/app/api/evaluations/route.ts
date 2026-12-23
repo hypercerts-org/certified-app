@@ -1,10 +1,11 @@
+// Later pages of an account's authored evaluations, for "Load more".
+// Public data, briefly CDN-cacheable.
+
 import type { NextRequest } from "next/server";
 import { cursorParam, isDid } from "@/lib/records/validate";
 import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
 import { listActorEvaluations } from "@/server/hypercerts/queries";
 
-// Later pages of an account's authored evaluations, for "Load more".
-// Public data, briefly CDN-cacheable.
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const actor = params.get("actor") ?? "";

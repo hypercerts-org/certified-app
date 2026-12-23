@@ -1,3 +1,6 @@
+// The app session cookie: which account this browser is signed in as, and whom
+// it acts as.
+
 import "server-only";
 
 import { createHash, randomBytes } from "node:crypto";

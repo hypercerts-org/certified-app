@@ -1,3 +1,5 @@
+// /explore/projects: every project on the network, to browse and search.
+
 import { ExploreKindPage } from "@/components/explore/explore-page";
 import { pageMetadata } from "@/server/seo/metadata";
 

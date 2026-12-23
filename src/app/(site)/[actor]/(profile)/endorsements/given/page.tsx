@@ -1,3 +1,5 @@
+// /[actor]/endorsements/given: endorsements the account gave.
+
 import type { Metadata, ResolvingMetadata } from "next";
 import { ProfileEndorsementsView } from "@/components/profile/profile-list-tabs";
 import { getEndorsements } from "@/server/hypercerts/queries";
@@ -16,7 +18,6 @@ export function generateMetadata(
   );
 }
 
-/** Endorsements the account gave. */
 export default function EndorsementsGivenPage(props: PageProps<"/[actor]/endorsements/given">) {
   return <ProfileEndorsementsView params={props.params} tab="given" />;
 }

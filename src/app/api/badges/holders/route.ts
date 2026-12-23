@@ -1,10 +1,11 @@
+// Later pages of a badge's holders, for "Load more" on its page. Public data,
+// so the CDN may cache each page briefly.
+
 import type { NextRequest } from "next/server";
 import { cursorParam, isAtUri } from "@/lib/records/validate";
 import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
 import { getBadge, listBadgeHolders } from "@/server/hypercerts/queries";
 
-// Later pages of a badge's holders, for "Load more" on its page. Public data,
-// so the CDN may cache each page briefly.
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const uri = params.get("badge") ?? "";

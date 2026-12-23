@@ -1,3 +1,5 @@
+// Who may open a workspace, and the notice shown to those who can't.
+
 import { Text } from "@hypercerts-org/ui-react";
 import { notFound, redirect, unstable_rethrow } from "next/navigation";
 import { cache } from "react";

@@ -1,3 +1,6 @@
+// Resolves handles to DIDs and back, and finds the server (PDS) that holds an
+// account's data.
+
 import "server-only";
 
 import { asAtprotoDid, extractPdsUrl } from "@atproto/did";

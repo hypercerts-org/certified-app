@@ -1,5 +1,7 @@
 "use client";
 
+// The graph's details panel for a selected account or connection.
+
 import { Avatar, Badge, Button, Eyebrow, Heading, Text } from "@hypercerts-org/ui-react";
 import { avatarOf } from "@/components/accounts/actor";
 import { ArrowRight, ArrowUpRight, Evaluation, Focus, X } from "@/components/icons";

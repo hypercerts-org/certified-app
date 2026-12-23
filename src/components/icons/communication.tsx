@@ -1,3 +1,5 @@
+// Icons for mail, comments and notifications.
+
 import { createIcon } from "./create-icon";
 
 /** Mail — envelope with left-edge aperture. */

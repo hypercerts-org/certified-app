@@ -1,5 +1,7 @@
 "use client";
 
+// Settings: compares follows on Certified and Bluesky, and copies them across.
+
 import {
   Avatar,
   Banner,

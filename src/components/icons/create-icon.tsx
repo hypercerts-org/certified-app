@@ -1,3 +1,6 @@
+// Builds an icon component from its shapes, with the icon set's shared stroke
+// and size.
+
 import { createElement } from "react";
 import type {
   CertifiedIcon,

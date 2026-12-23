@@ -1,3 +1,5 @@
+// Landing page: the frequently asked questions.
+
 import { Fragment } from "react";
 import ContactCta from "@/components/landing/contact-cta";
 import LpArrow from "@/components/landing/lp-arrow";

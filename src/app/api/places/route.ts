@@ -1,3 +1,5 @@
+// GET /api/places: finds places for the location picker.
+
 import { connection, type NextRequest } from "next/server";
 import { getUser } from "@/server/auth/dal";
 import { nameOfPoint, searchPlaces } from "@/server/external/geocode";

@@ -1,5 +1,8 @@
 "use client";
 
+// The client-side providers around every page: TanStack Query, the UI toolkit,
+// theme and toasts.
+
 import { UIProvider } from "@hypercerts-org/ui-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { type ReactNode, Suspense } from "react";

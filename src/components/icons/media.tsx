@@ -1,3 +1,5 @@
+// Icons for images, files and maps.
+
 import { createIcon } from "./create-icon";
 
 /** Image — cover photo / picture frame on [3.25, 20.75] square keyline with NE aperture. */

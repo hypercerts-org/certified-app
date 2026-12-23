@@ -1,5 +1,7 @@
 "use server";
 
+// Server Action that signs this browser out.
+
 import { updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { returnPath } from "@/lib/records/validate";

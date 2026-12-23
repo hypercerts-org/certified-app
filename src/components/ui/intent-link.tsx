@@ -1,5 +1,7 @@
 "use client";
 
+// A link that prefetches its page's content only on hover, focus or touch.
+
 import Link from "next/link";
 import { type ComponentProps, useState } from "react";
 import { LinkPending } from "@/components/ui/link-pending";

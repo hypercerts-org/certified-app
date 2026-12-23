@@ -1,3 +1,5 @@
+// GET /api/feed: pages of the signed-in network feed, with its filters.
+
 import { connection, type NextRequest } from "next/server";
 import {
   DEFAULT_FEED_KINDS,

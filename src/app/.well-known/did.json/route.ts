@@ -1,3 +1,7 @@
+// Public did:web document for the app's `#createdVia` record-signing key.
+// 404 while signing is disabled, 500 when the configured key is malformed.
+// Only the 200 is cacheable so a cached 404 cannot outlive the key being set.
+
 import { connection } from "next/server";
 import {
   getCreatedViaDidDocument,
@@ -6,9 +10,6 @@ import {
 } from "@/server/hypercerts/write/created-via";
 import { logError } from "@/server/telemetry/log";
 
-// Public did:web document for the app's `#createdVia` record-signing key.
-// 404 while signing is disabled, 500 when the configured key is malformed.
-// Only the 200 is cacheable so a cached 404 cannot outlive the key being set.
 export async function GET() {
   await connection();
   const signer = await getCreatedViaSigner();

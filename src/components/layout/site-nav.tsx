@@ -1,5 +1,8 @@
 "use client";
 
+// The account menu, where you switch identity and sign out, for each screen
+// size.
+
 import {
   Avatar,
   Dialog,

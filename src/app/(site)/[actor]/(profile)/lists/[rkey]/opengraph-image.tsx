@@ -1,3 +1,5 @@
+// The share image of a list.
+
 import { cacheLife } from "next/cache";
 import { List } from "@/components/icons";
 import { nameOf } from "@/lib/format";

@@ -1,3 +1,5 @@
+// The workspace's navigation items, shared by the sidebar and the phone menu.
+
 import {
   type CertifiedIcon,
   Overview,

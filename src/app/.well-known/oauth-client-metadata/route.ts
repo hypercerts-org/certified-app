@@ -1,3 +1,5 @@
+// The OAuth client's public metadata. Its URL is the app's client ID.
+
 import { connection } from "next/server";
 import { HANDLE_LOGIN_PATH, oauthMode } from "@/server/auth/config";
 import { getOAuthClient } from "@/server/auth/oauth-client";

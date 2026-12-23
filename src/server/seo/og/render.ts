@@ -1,3 +1,6 @@
+// Turns a share image's JSX into a PNG, fetching fonts for other scripts when a
+// text needs them.
+
 import "server-only";
 
 import { createHash } from "node:crypto";

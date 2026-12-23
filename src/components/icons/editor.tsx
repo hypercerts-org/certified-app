@@ -1,3 +1,5 @@
+// Icons for the rich text editor's toolbar.
+
 import { createIcon } from "./create-icon";
 
 /** Bold — rich-text bold formatting (single-stroke crossbar). */

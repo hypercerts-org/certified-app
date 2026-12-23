@@ -1,5 +1,7 @@
 "use client";
 
+// The Feed page's content: filters, grouped posts and Load more.
+
 import {
   Avatar,
   AvatarStack,

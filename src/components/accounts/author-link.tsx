@@ -1,3 +1,9 @@
+// A record's author on its page, with the handle its account's API view
+// gives (withAuthorHandle in server/routing/record-params). When it has none, the page
+// doesn't wait for one, which takes outside lookups: the link leads to the
+// author's DID at once (which redirects to the handle), and to the handle
+// once it is checked.
+
 import { IdentityLink } from "@hypercerts-org/ui-react";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -5,12 +11,6 @@ import { identityOf } from "@/components/accounts/actor";
 import { actorHref } from "@/lib/navigation/routes";
 import { getHandle } from "@/server/external/identity";
 import type { ActorCard } from "@/server/hypercerts/views";
-
-// A record's author on its page, with the handle its account's API view
-// gives (withAuthorHandle in server/routing/record-params). When it has none, the page
-// doesn't wait for one, which takes outside lookups: the link leads to the
-// author's DID at once (which redirects to the handle), and to the handle
-// once it is checked.
 
 /** The author's link: by DID at once, then by its handle once that is checked. */
 export function AuthorLink({ author }: { author: ActorCard }) {

@@ -1,5 +1,7 @@
 "use client";
 
+// The button (and Ctrl/Cmd+B shortcut) that collapses the sidebar.
+
 import { Tooltip } from "@hypercerts-org/ui-react";
 import { useEffect, useSyncExternalStore } from "react";
 import { ChevronLeft, ChevronRight } from "@/components/icons";

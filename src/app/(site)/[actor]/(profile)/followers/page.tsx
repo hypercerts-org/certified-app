@@ -1,3 +1,5 @@
+// /[actor]/followers: who follows the account.
+
 import type { Metadata, ResolvingMetadata } from "next";
 import { ProfileFollowsView } from "@/components/profile/profile-list-tabs";
 import { profileTabMetadata } from "@/server/routing/profile-route";
@@ -10,7 +12,6 @@ export function generateMetadata(
   return profileTabMetadata(params, parent, "Followers", "/followers", "never-index");
 }
 
-/** Who follows the account. */
 export default function FollowersPage(props: PageProps<"/[actor]/followers">) {
   return <ProfileFollowsView params={props.params} tab="followers" />;
 }

@@ -1,3 +1,6 @@
+// /[actor]/project/[rkey]/comments: all comments on the project, with a
+// composer to add new ones.
+
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { projectFrom } from "@/components/records/project-page";
@@ -9,7 +12,6 @@ async function Comments({ params }: Pick<PageProps<"/[actor]/project/[rkey]/comm
   return <RecordComments subject={uri} />;
 }
 
-/** All comments on the project, with a composer to add new ones. */
 export default function Page(props: PageProps<"/[actor]/project/[rkey]/comments">) {
   return (
     <Suspense fallback={<RecordCommentsSkeleton />}>

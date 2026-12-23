@@ -1,5 +1,7 @@
 "use client";
 
+// Asks for the account's password before a sensitive settings change.
+
 import { Banner, Button, Field, Input, ResponsiveDialog, Text } from "@hypercerts-org/ui-react";
 import { type ReactNode, useCallback, useId, useState } from "react";
 import type { UnlockActionResult } from "@/actions/settings/types";

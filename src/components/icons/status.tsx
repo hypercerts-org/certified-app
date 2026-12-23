@@ -1,3 +1,5 @@
+// Icons for states, such as info, warning, success and failure.
+
 import { createIcon } from "./create-icon";
 
 /** Info — information badge with SW C-cut ring. */

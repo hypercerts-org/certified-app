@@ -1,3 +1,5 @@
+// Landing page: the opening section, with its headline and artwork.
+
 import GradientField from "@/components/landing/gradient-field";
 import GuillocheArt from "@/components/landing/guilloche-art";
 import HeroAccountPassport from "@/components/landing/hero-account-passport";

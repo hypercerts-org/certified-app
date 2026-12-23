@@ -1,3 +1,6 @@
+// /[actor]/project/[rkey]/badges: the badges the project received, with every
+// detail, as a profile lists its own.
+
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { BadgeListSkeleton, RecordBadgeList } from "@/components/badges/badges";
@@ -11,7 +14,6 @@ async function ProjectBadges({
   return <RecordBadgeList uri={uri} />;
 }
 
-/** The badges the project received, with every detail, as a profile lists its own. */
 export default function Page(props: PageProps<"/[actor]/project/[rkey]/badges">) {
   return (
     <Suspense fallback={<BadgeListSkeleton />}>

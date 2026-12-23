@@ -1,5 +1,7 @@
 "use client";
 
+// Hook that gives a Blob a temporary URL, for previewing a picked image.
+
 import { useEffect, useState } from "react";
 
 /**

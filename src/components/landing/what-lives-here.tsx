@@ -1,3 +1,5 @@
+// Landing page, section 02: what an account holds.
+
 /**
  * Section 02: "Inside your account" warm stone tone plate holding three crisp
  * white inner cards, explicitly framed as the core foundation that connected

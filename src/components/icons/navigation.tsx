@@ -1,3 +1,5 @@
+// Icons for the app's sections, such as Overview, Projects and Explore.
+
 import { createIcon } from "./create-icon";
 
 /** Workspace overview — asymmetric 4-tile dossier with NE aperture on primary tile. */

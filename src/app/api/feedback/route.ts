@@ -1,3 +1,6 @@
+// /api/feedback: GET looks up your email to fill in the form, POST sends the
+// message to our Slack webhook.
+
 import { unstable_rethrow } from "next/navigation";
 import { connection, type NextRequest } from "next/server";
 import { isEmail, returnPath } from "@/lib/records/validate";

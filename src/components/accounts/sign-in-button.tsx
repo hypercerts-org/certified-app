@@ -1,5 +1,7 @@
 "use client";
 
+// The Sign in button: a plain form that posts to `/oauth/sign-in`.
+
 import { Button } from "@hypercerts-org/ui-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";

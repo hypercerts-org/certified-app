@@ -1,3 +1,5 @@
+// Landing page, section 04: reads the network's live counts.
+
 import NetworkStatsView from "@/components/landing/network-stats-view";
 import { getNetworkCounts } from "@/server/hypercerts/queries";
 

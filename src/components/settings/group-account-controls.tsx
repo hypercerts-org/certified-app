@@ -1,5 +1,8 @@
 "use client";
 
+// Organization settings: its username, email and password reset, for admins and
+// owners.
+
 import { Banner, CopyableId, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";

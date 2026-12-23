@@ -1,5 +1,7 @@
 "use client";
 
+// Hook that debounces a value, such as a search box's query.
+
 import { useEffect, useState } from "react";
 
 /** `value`, once it has stopped changing for `ms`: a typeahead's query. */

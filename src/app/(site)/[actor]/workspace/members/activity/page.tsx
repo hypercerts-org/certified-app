@@ -1,3 +1,6 @@
+// /[actor]/workspace/members/activity: a group workspace's CGS audit log,
+// linked from Members.
+
 import type { l } from "@atproto/lex";
 import { Banner, Skeleton, Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
@@ -179,7 +182,6 @@ function ActivityLogSkeleton() {
   );
 }
 
-/** A group workspace's CGS audit log, linked from Members. */
 export default function GroupActivityLogPage({
   params,
 }: PageProps<"/[actor]/workspace/members/activity">) {

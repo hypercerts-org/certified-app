@@ -1,3 +1,6 @@
+// GET /oauth/handle-login: continues a sign-in at another server, handed over
+// by Certified's sign-in page.
+
 import { l } from "@atproto/lex";
 import { redirect } from "next/navigation";
 import { connection, type NextRequest } from "next/server";

@@ -1,5 +1,8 @@
 "use client";
 
+// Corrects a profile's address in the browser, from a DID to its handle,
+// without reloading.
+
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { suppressNextScrollToTop } from "@/components/layout/scroll-to-top";

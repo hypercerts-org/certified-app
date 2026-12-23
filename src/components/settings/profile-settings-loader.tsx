@@ -1,3 +1,5 @@
+// Reads the profile from its server (PDS) for the profile form.
+
 import type { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { Text } from "@hypercerts-org/ui-react";

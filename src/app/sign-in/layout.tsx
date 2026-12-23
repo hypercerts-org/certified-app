@@ -1,3 +1,5 @@
+// The centered frame of the sign-in pages, without the site's navigation.
+
 import type { ReactNode } from "react";
 
 // Chrome-free centered shell for /sign-in and /sign-in/error. Pages render

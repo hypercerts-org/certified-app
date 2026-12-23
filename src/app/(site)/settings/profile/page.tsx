@@ -1,3 +1,5 @@
+// /settings/profile: an old address, sent on to the workspace's Profile page.
+
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";

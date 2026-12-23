@@ -1,5 +1,7 @@
 "use client";
 
+// The graph's search and filter sheets on phones.
+
 import { Button, Eyebrow, Input, Text } from "@hypercerts-org/ui-react";
 import type { ReactNode, RefObject } from "react";
 import { Search, X } from "@/components/icons";
