@@ -23,9 +23,9 @@ import { getMemberships } from "@/lib/memberships";
 // - Tablet (48rem–63.99rem): sticky frosted top bar with the desktop sidebar's
 //   3 groups (Workspace, Network, Apps) plus Search and Account/Help.
 // - Phone (< 48rem): sticky frosted top bar (page title + right page action
-//   or Sign in) paired with a 5-slot icon-only floating frosted pill dock at
-//   the bottom (Workspace, Network, Apps, Search, Account — or Explore, Graph,
-//   Apps, Search, Help when signed out).
+//   or Sign in) paired with a floating frosted pill dock at the bottom
+//   (Workspace, Network, Apps, Search, Account when signed in; Network, Apps,
+//   Search, Help when signed out).
 // Wider (>= 64rem), AppSidebar takes over. Public chrome stays cached; every
 // auth read lives inside a Suspense boundary.
 export function SiteHeader() {

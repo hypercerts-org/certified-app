@@ -28,11 +28,11 @@ These need no upstream change.
 
 **Use what the API and SDK already do**
 
-- The toolkit's `Table` (in 0.3.5, never imported) instead of seven hand-built `.work-table`s, and its `Combobox` instead of the hand-built search listbox in `graph-explorer.tsx`.
+- The toolkit's `Table` (used on `/funding`, still unused in seven hand-built `.work-table`s), and its `Combobox` instead of the hand-built search listbox in `graph-explorer.tsx`.
 
 **One copy instead of several**
 
-- Handle resolution: `network-graph.ts` and `account-actions.ts` still resolve handles themselves. Most of this goes when the API returns handles (see below).
+- Handle resolution: `account-actions.ts` still resolves handles itself (`network-graph.ts` and `network-funding.ts` share `getHandlesBounded` in `src/lib/identity.ts`). Most of this goes when the API returns handles (see below).
 - Follow, like and endorse toggles: the same index check, create, union and delete sequence in `follow-actions.ts`, `reaction-actions.ts` and `endorsement-actions.ts`. A shared helper added more code than it removed (#361, closed); a batch delete in the SDK would remove most of it.
 - The list-type table (`list-actions.ts`, `queries/client.ts`, `queries/lists.ts`, `views-service.ts`).
 - Plurals: `plural` in `lib/format.ts` replaced the local helpers and most inline `n === 1 ? ... : ...`; about fifteen remain (`guardrails/shared-helpers.json`, family `plurals`).
@@ -59,7 +59,7 @@ These need no upstream change.
 - **Quality and test filtering** (`TECH-709`). A hand-kept list of 435 test DIDs (`test-accounts/index.ts`) is applied after paging, so Explore pages come back short and totals are off. Also behind the hand-picked `FEATURED_BADGE` and landing lists. Code: `upstream: api-quality-filtering`.
 - **Badge award filters.** `listBadgeAwards` can't enforce `allowedIssuers` or leave out plain endorsements, so `isAllowedBadgeIssuer` filters on the client at nine sites, and `getIndexedEndorsements` reads up to five pages to filter by title. Code: `upstream: api-badge-award-filters`.
 - **Collection items of every kind.** `listCollectionItems` resolves activities, projects and features, but not profiles or badge awards, so `resolveListItems` (about 120 lines) resolves them by hand. Code: `upstream: api-collection-item-kinds`.
-- **Funding sums** (`TECH-929`). `getFundingSummary` reads up to 200 pages of receipts and up to 50 senders × 20 pages of confirmations; the classification and currency code in `views.ts` is about 520 lines. Also: no `via` filter on `listReceipts` (`TECH-962`). Code: `upstream: api-funding-sums`.
+- **Funding sums** (`TECH-929`). `getFundingSummary` and `getNetworkFundingData` (`network-funding.ts`) read up to 200 pages of receipts and counterparty confirmations; the classification and currency code in `views.ts` is about 520 lines. Also: no `via` filter on `listReceipts` (`TECH-962`). Code: `upstream: api-funding-sums`.
 - **Portfolio and network queries.** The workspace's created-and-funded portfolio (`work.ts`, about 310 lines) and the network graph (`network-graph.ts`, reading up to 55,000 awards) have no endpoint. Code: `upstream: api-portfolio-network`.
 - **Not-found errors.** A missing record is an HTTP 500 whose message contains `RecordNotFound:`; the API documents this until HappyView v3 (`TECH-858` canceled), so `notFound` in `client.ts` matches the substring. Code: `upstream: api-not-found-errors`.
 - **Indexed-record lookups.** After a write, the app polls for up to 3 s (5 s for profiles) through 18 per-collection index checks with about 31 call sites (`index-wait.ts`, `queries/*`). A generic "is this URI at this CID indexed" read would replace the 18 (`TECH-938` canceled the revision signal). Code: `upstream: api-indexed-lookup`.
@@ -110,7 +110,7 @@ These need no upstream change.
 
 ### Hosting and Next.js
 
-- **Regions.** Vercel functions in Frankfurt call `api.hypercerts.dev` in the US on every cache miss. `'use cache: remote'` is used for external lookups and for two heavy aggregations (`sitemap.ts`, `network-graph.ts`); the README says external lookups only.
+- **Regions.** Vercel functions in Frankfurt call `api.hypercerts.dev` in the US on every cache miss. `'use cache: remote'` is used for external lookups and for three heavy aggregations (`sitemap.ts`, `network-graph.ts`, `network-funding.ts`).
 - **Hosting coupling and Valkey.** Client IPs, preview URLs and the Valkey namespace depend on Vercel and Railway variables (`client-ip.ts`, `auth/config.ts`, `seo.ts`, `valkey.ts`). Preview and production should not share a Valkey database (`TECH-738`); check the database's environments. Code: `upstream: hosting-coupling`.
 - **Streaming edges.** An unknown account inside a streamed boundary answers 200, because the profile layout calls `getActor` inside `<Suspense>`. `"use cache"` strips Error prototypes (`memberships.ts` checks `err.name`) and CID prototypes (mapping happens inside cached functions). Server Actions need an 11 MB body limit for images. Code: `upstream: next-streaming-edges`.
 
