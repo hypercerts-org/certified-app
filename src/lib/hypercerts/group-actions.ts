@@ -7,7 +7,7 @@
 
 import { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
-import { addGroupMember } from "@hypercerts-org/sdk/group";
+import { addGroupMember, removeGroupMember, setGroupMemberRole } from "@hypercerts-org/sdk/group";
 import { createOrganization } from "@hypercerts-org/sdk/organization";
 import { followAccount } from "@hypercerts-org/sdk/social";
 import { updateTag } from "next/cache";
@@ -19,19 +19,15 @@ import {
   acceptOwnershipTransfer,
   cancelOwnershipTransfer,
   destroyGroup,
-  forgetGroupMembers,
-  forgetMemberships,
-  listGroupMembers,
   type OwnershipTransferStatus,
   proposeOwnershipTransfer,
   queryGroupAuditLog,
   registerGroup,
-  removeGroupMember,
-  setGroupMemberRole,
 } from "@/lib/cgs";
 import { hasMoreGraphemes } from "@/lib/form-rules";
 import { did, parseInput, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
+import { forgetGroupMembers, forgetMemberships, listGroupMembers } from "./cgs-members";
 import { cgsErrorMessage, isUnknownCgsOutcome } from "@/lib/hypercerts/cgs-messages";
 import { waitAndExpire } from "@/lib/hypercerts/index-refresh";
 import { waitForIndex } from "@/lib/hypercerts/index-wait";
@@ -400,7 +396,7 @@ export async function removeMember(
       Forbidden: "Only admins and owners can remove members.",
     },
     async (session, group) => {
-      await removeGroupMember(session, group, member);
+      await removeGroupMember(await sdkContext(session), { repo: group, memberDid: member });
       await invalidateGroupCaches(group, [member]);
       await trackServerEvent("Remove member");
       return { ok: true };
@@ -424,7 +420,8 @@ export async function changeMemberRole(
       Forbidden: "Only the group's owner can change member roles.",
     },
     async (session, group) => {
-      await setGroupMemberRole(session, group, checked.memberDid, checked.role);
+      const { memberDid, role } = checked;
+      await setGroupMemberRole(await sdkContext(session), { repo: group, memberDid, role });
       await invalidateGroupCaches(group, [checked.memberDid]);
       await trackServerEvent("Change member role", { props: { role: checked.role } });
       return { ok: true };

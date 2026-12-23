@@ -2,7 +2,7 @@
 
 import { updateTag } from "next/cache";
 import { redirect } from "next/navigation";
-import { forgetMemberships } from "@/lib/cgs";
+import { forgetMemberships } from "@/lib/hypercerts/cgs-members";
 import { parseInput, text } from "@/lib/hypercerts/action-input";
 import { tags } from "@/lib/hypercerts/cache";
 import { logError } from "@/lib/log";

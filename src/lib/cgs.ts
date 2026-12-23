@@ -1,17 +1,17 @@
 // The Certified Group Service (CGS): shared repositories for organizations,
-// with members, roles and an audit log. Calls go straight to the configured
-// CGS, as its integration guide recommends (not proxied through the user's
-// PDS). Each call carries a single-use service-auth token that the user's PDS
-// mints for exactly that method: `aud` is the CGS DID and `lxm` the method;
-// the organization is named by `repo` in the call itself.
+// with members, roles and an audit log. Membership operations use
+// `@hypercerts-org/sdk/group` (src/lib/hypercerts/cgs-members.ts); the CGS
+// operations the SDK does not provide (register/import/destroy, audit log,
+// ownership transfer) call the configured CGS directly, as its integration
+// guide recommends (not proxied through the user's PDS). Each call carries a
+// single-use service-auth token that the user's PDS mints for exactly that
+// method: `aud` is the bare CGS DID and `lxm` the method; the organization is
+// named by `repo` in the call itself.
 import "server-only";
 
 import { Client, type l, XrpcError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app, com } from "@hypercerts-org/certified-group-service";
-import { jsonStore } from "@/lib/auth/stores";
-import { logError } from "@/lib/log";
-import { readPages } from "@/lib/read-pages";
 
 export const CGS_URL = new URL(process.env.CGS_URL || "https://groups.certified.app");
 if (
@@ -25,20 +25,21 @@ if (
 // of its hostname, without a port (CGS src/config.ts). Tokens must match it.
 export const CGS_DID = process.env.CGS_DID || `did:web:${CGS_URL.hostname}`;
 
+/**
+ * Direct fetch for the configured CGS: bounded and without redirects, and no
+ * SSRF block so operator-configured local/private CGS deployments work. Shared
+ * with the SDK context's fetch for the configured CGS origin.
+ */
+export function cgsFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  return fetch(input, {
+    ...init,
+    redirect: "error",
+    signal: AbortSignal.any([AbortSignal.timeout(15_000), ...(init?.signal ? [init.signal] : [])]),
+  });
+}
+
 /** Unauthenticated: each call passes its own token (see cgsCall). */
-const cgs = new Client({
-  service: CGS_URL,
-  // Looked up per call, and bounded: a hung CGS must not hold a Server Action.
-  fetch: (input, init) =>
-    fetch(input, {
-      ...init,
-      redirect: "error",
-      signal: AbortSignal.any([
-        AbortSignal.timeout(15_000),
-        ...(init?.signal ? [init.signal] : []),
-      ]),
-    }),
-});
+const cgs = new Client({ service: CGS_URL, fetch: cgsFetch });
 
 /** The user's PDS didn't mint a service-auth token, so CGS was never called. */
 export class CgsAuthError extends Error {
@@ -80,13 +81,13 @@ const cgsCall: {
     session: OAuthSession,
     method: l.Main<M>,
     body?: l.InferMethodInputBody<M, Uint8Array>,
-    options?: { params?: l.InferMethodParams<M>; validateResponse?: boolean },
+    options?: { params?: l.InferMethodParams<M> },
   ): Promise<l.InferMethodOutputBody<M, Uint8Array>>;
 } = async (
   session: OAuthSession,
   method: l.Main<l.Query> | l.Main<l.Procedure>,
   input?: unknown,
-  options?: { params?: unknown; validateResponse?: boolean },
+  options?: { params?: unknown },
 ) => {
   const lxm = "main" in method ? method.main.nsid : method.nsid;
   const headers = await cgsAuth(session, lxm);
@@ -99,92 +100,6 @@ const cgsCall: {
   ) as Promise<never>;
 };
 
-export type Membership = Pick<
-  app.certified.groups.membership.list.GroupMembership,
-  "groupDid" | "role"
->;
-
-/** Admins and owners may edit an organization's profile (CGS enforces it too). */
-export const manages = ({ role }: Membership) => role === "admin" || role === "owner";
-
-/** More than anyone plausibly belongs to; a guard against a looping cursor. */
-const MAX_PAGES = 10;
-
-/** Every organization the session's user belongs to on CGS, with their role. */
-export async function listMemberships(session: OAuthSession): Promise<Membership[]> {
-  const { items } = await readPages(
-    async (cursor) => {
-      const result = await cgsCall(session, app.certified.groups.membership.list, {
-        limit: 100,
-        cursor,
-      });
-      return {
-        items: result.groups.map(({ groupDid, role }) => ({ groupDid, role })),
-        cursor: result.cursor,
-      };
-    },
-    { pages: MAX_PAGES },
-  );
-  return items;
-}
-
-// Memberships for display (the account menu, pages, acting as), kept in Valkey
-// for five minutes per user, so showing them doesn't cost a service-auth token
-// and a CGS call on every request. Decisions about what the user may do never
-// read it: canEdit asks CGS, and CGS checks the role again on every write. A
-// change made elsewhere shows within five minutes; signing out clears it.
-const membershipCache = jsonStore<Membership[]>("cgs:memberships:", 5 * 60);
-const groupMembersCache = jsonStore<GroupMember[]>("cgs:group-members:", 5 * 60);
-
-/**
- * The memberships cached for `did`, without asking CGS (no OAuth session
- * needed), or undefined when none are cached. memberships.ts reads them so
- * pages can remember them per session.
- */
-export async function readCachedMemberships(did: string): Promise<Membership[] | undefined> {
-  return membershipCache.get(did);
-}
-
-/** The user's memberships for display: up to five minutes old. */
-export async function listMembershipsForDisplay(session: OAuthSession): Promise<Membership[]> {
-  // The cache is an optimization: if Valkey fails, ask CGS.
-  const cached = await membershipCache.get(session.did).catch((err) => {
-    logError("[cgs] membership cache read failed", err);
-    return undefined;
-  });
-  if (cached) return cached;
-  const memberships = await listMemberships(session);
-  await membershipCache
-    .set(session.did, memberships)
-    .catch((err) => logError("[cgs] membership cache write failed", err));
-  return memberships;
-}
-
-/** Drops the user's cached memberships (on sign-out). */
-export async function forgetMemberships(did: string): Promise<void> {
-  await membershipCache.del(did);
-}
-
-/**
- * Whether the session's user belongs to `did`: their own account, or any
- * organization they are a member of on CGS (asked live, never cached).
- */
-export async function isMember(session: OAuthSession, did: string): Promise<boolean> {
-  if (did === session.did) return true;
-  return (await listMemberships(session)).some((m) => m.groupDid === did);
-}
-
-/**
- * Whether the session's user may edit profile `did`: their own, or an
- * organization they manage.
- */
-export async function canEdit(session: OAuthSession, did: string): Promise<boolean> {
-  if (did === session.did) return true;
-  return (await listMemberships(session)).some((m) => m.groupDid === did && manages(m));
-}
-
-export type GroupMember = app.certified.group.member.list.Member;
-
 /** Registers a new group account on CGS with the signed-in user as owner. */
 export async function registerGroup(
   session: OAuthSession,
@@ -195,90 +110,6 @@ export async function registerGroup(
     ownerDid: session.did,
     ...(input.email && { email: input.email }),
   });
-}
-
-/** Lists every member of group `groupDid` (requires membership). */
-export async function listGroupMembers(
-  session: OAuthSession,
-  groupDid: l.DidString,
-): Promise<GroupMember[]> {
-  const { items } = await readPages(
-    async (cursor) => {
-      const result = await cgsCall(session, app.certified.group.member.list, {
-        repo: groupDid,
-        limit: 100,
-        cursor,
-      });
-      return {
-        items: result.members.map(({ did, role, addedBy, addedAt }) => ({
-          did,
-          role,
-          addedBy,
-          addedAt,
-        })),
-        cursor: result.cursor,
-      };
-    },
-    { pages: MAX_PAGES },
-  );
-  return items;
-}
-
-/** Cached member list for `groupDid` (without asking CGS), or undefined on miss. */
-export async function readCachedGroupMembers(groupDid: string): Promise<GroupMember[] | undefined> {
-  return groupMembersCache.get(groupDid);
-}
-
-/** A group's member list for display: cached in Valkey for five minutes. */
-export async function listGroupMembersForDisplay(
-  session: OAuthSession,
-  groupDid: l.DidString,
-): Promise<GroupMember[]> {
-  const cached = await groupMembersCache.get(groupDid).catch((err) => {
-    logError("[cgs] group members cache read failed", err, { groupDid });
-    return undefined;
-  });
-  // Only serve the shared cache when the caller is actually in that cached
-  // roster; non-members (or newly added members) fall through to live CGS.
-  if (cached?.some((m) => m.did === session.did)) return cached;
-  const members = await listGroupMembers(session, groupDid);
-  await groupMembersCache
-    .set(groupDid, members)
-    .catch((err) => logError("[cgs] group members cache write failed", err, { groupDid }));
-  return members;
-}
-
-/** Drops the cached member list for `groupDid` after a membership change. */
-export async function forgetGroupMembers(groupDid: string): Promise<void> {
-  await groupMembersCache.del(groupDid);
-}
-
-/** Removes `memberDid` from group `groupDid` (requires admin or owner). */
-export async function removeGroupMember(
-  session: OAuthSession,
-  groupDid: l.DidString,
-  memberDid: l.DidString,
-) {
-  await cgsCall(session, app.certified.group.member.remove, { repo: groupDid, memberDid });
-}
-
-/** Changes `memberDid`'s role in group `groupDid` (owner only). */
-export async function setGroupMemberRole(
-  session: OAuthSession,
-  groupDid: l.DidString,
-  memberDid: l.DidString,
-  role: "member" | "admin",
-) {
-  // CGS's role.set handler currently returns `{ memberDid, role }` without
-  // `updatedAt`, which the published lexicon marks required. Skipping response
-  // schema validation avoids rejecting a successful 200 from CGS.
-  return cgsCall(
-    session,
-    app.certified.group.role.set,
-    { repo: groupDid, memberDid, role },
-    // upstream: cgs-error-names
-    { validateResponse: false },
-  );
 }
 
 export type GroupAuditEntry = app.certified.group.audit.query.AuditEntry;

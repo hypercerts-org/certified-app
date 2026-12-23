@@ -8,11 +8,8 @@ import { SignInAgain } from "@/components/sign-out-form";
 import { CERTIFIED_PDS_URL } from "@/lib/auth/config";
 import { getUser, readOAuthSession, SessionUnavailableError, type User } from "@/lib/auth/dal";
 import { callOAuthPds } from "@/lib/auth/elevated-session";
-import {
-  getOwnershipTransferStatus,
-  type Membership,
-  type OwnershipTransferStatus,
-} from "@/lib/cgs";
+import { getOwnershipTransferStatus, type OwnershipTransferStatus } from "@/lib/cgs";
+import type { Membership } from "@/lib/hypercerts/cgs-members";
 import { nameOf } from "@/lib/format";
 import { getActor } from "@/lib/hypercerts/queries";
 import { getDid, getHandle } from "@/lib/identity";

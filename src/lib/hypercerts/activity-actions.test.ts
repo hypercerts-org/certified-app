@@ -30,8 +30,8 @@ vi.mock("@/lib/auth/valkey", () => ({
   countInWindow: (...args: unknown[]) => mocks.countInWindow(...args),
   StoreUnavailableError: class StoreUnavailableError extends Error {},
 }));
-vi.mock("@/lib/cgs", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/cgs")>()),
+vi.mock("@/lib/hypercerts/cgs-members", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/hypercerts/cgs-members")>()),
   isMember: (...args: unknown[]) => mocks.mayPublish(...args),
   canEdit: (...args: unknown[]) => mocks.canEdit(...args),
 }));
@@ -43,9 +43,11 @@ vi.mock("@/lib/hypercerts/queries", () => ({
   getIndexedActivityCid: (...args: unknown[]) => mocks.getIndexedActivityCid(...args),
   getProjectsWith: (...args: unknown[]) => mocks.getProjectsWith(...args),
 }));
+vi.mock("@/lib/hypercerts/latest-commit", () => ({
+  latestCommit: async () => "bafycommit",
+}));
 vi.mock("@/lib/hypercerts/repo-reads", () => ({
   readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
-  latestCommit: async () => "bafycommit",
 }));
 vi.mock("@/lib/identity", () => ({
   getDid: (...args: unknown[]) => mocks.getDid(...args),

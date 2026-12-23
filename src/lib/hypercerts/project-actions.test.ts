@@ -32,8 +32,8 @@ vi.mock("@/lib/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
   SessionUnavailableError: class SessionUnavailableError extends Error {},
 }));
-vi.mock("@/lib/cgs", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/cgs")>()),
+vi.mock("@/lib/hypercerts/cgs-members", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/hypercerts/cgs-members")>()),
   isMember: (...args: unknown[]) => mocks.mayPublish(...args),
   canEdit: (...args: unknown[]) => mocks.canEdit(...args),
 }));
@@ -45,8 +45,7 @@ vi.mock("@/lib/hypercerts/queries", () => ({
   getIndexedProjectCid: (...args: unknown[]) => mocks.getIndexedProjectCid(...args),
 }));
 vi.mock("@/lib/identity", () => ({ safeFetch: fetch }));
-vi.mock("@/lib/hypercerts/repo-reads", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./repo-reads")>()),
+vi.mock("@/lib/hypercerts/latest-commit", () => ({
   latestCommit: async () => "bafycommit",
 }));
 vi.mock("@hypercerts-org/sdk/project", async (importOriginal) => {

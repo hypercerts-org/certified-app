@@ -5,7 +5,7 @@ import "server-only";
 
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { getOAuthSession } from "@/lib/auth/dal";
-import { canEdit, isMember } from "@/lib/cgs";
+import { canEdit, isMember } from "@/lib/hypercerts/cgs-members";
 
 /**
  * Who may write. "member": the account itself, or any member of the

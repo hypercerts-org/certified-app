@@ -1,6 +1,6 @@
 import { isValidElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { GroupMember, Membership } from "@/lib/cgs";
+import type { GroupMember, Membership } from "@/lib/hypercerts/cgs-members";
 import type { ActorCard } from "@/lib/hypercerts/views";
 
 vi.mock("server-only", () => ({}));

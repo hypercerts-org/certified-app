@@ -20,11 +20,28 @@ import {
 } from "@hypercerts-org/sdk";
 import { SessionUnavailableError } from "@/lib/auth/dal";
 import { getOAuthClient } from "@/lib/auth/oauth-client";
-import { CGS_DID, CGS_URL } from "@/lib/cgs";
+import { CGS_DID, CGS_URL, cgsFetch } from "@/lib/cgs";
 import { getCreatedViaSigner } from "@/lib/hypercerts/created-via";
-import { latestCommit } from "@/lib/hypercerts/repo-reads";
+import { latestCommit } from "@/lib/hypercerts/latest-commit";
 import { safeFetch } from "@/lib/identity";
 import { logError } from "@/lib/log";
+
+/**
+ * The configured CGS origin is operator configuration (including loopback for
+ * local/dev CGS), so requests to it go through `cgsFetch`, the same bounded
+ * fetch as `cgs.ts`'s client. Every other host keeps the SSRF-safe fetch.
+ */
+function sdkFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const raw = typeof input === "string" || input instanceof URL ? input : input.url;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return safeFetch(input, init);
+  }
+  if (url.origin !== CGS_URL.origin) return safeFetch(input, init);
+  return cgsFetch(input, init);
+}
 
 export async function sdkContext(session: OAuthSession): Promise<SDKContext> {
   const [oauthClient, createdVia] = await Promise.all([getOAuthClient(), getCreatedViaSigner()]);
@@ -32,7 +49,7 @@ export async function sdkContext(session: OAuthSession): Promise<SDKContext> {
     client: new Client(session),
     didResolver: oauthClient.identityResolver,
     cgs: { url: CGS_URL.href, did: CGS_DID as l.DidString },
-    fetch: safeFetch,
+    fetch: sdkFetch,
     ...(createdVia.status === "ready" ? { signer: createdVia.signer } : {}),
   });
 }

@@ -48,7 +48,7 @@ These need no upstream change.
 **After checking production**
 
 - **Response validation.** HappyView modules 0.9.0 leave records that fail their Lexicon out of every response. If that is on in production, turn `validateResponse` and `strictResponseProcessing` back on (`queries/client.ts`) and remove the defensive parsing (the `asString`/`asRecord` calls in `views.ts` and `views-service.ts`).
-- **`rpc:` scopes.** groups.certified.app runs group-service 0.8.1, which accepts `did#certified_group_service` as `aud`, so sign-in could move from `transition:generic` to `rpc:` scopes. That changes what users consent to. It also needs the fragment form of `aud`, which PDSes with the older `getServiceAuth` lexicon refuse; the remaining `cgs.ts` calls send the bare DID until then, while `addMember` uses the SDK group helper (and SDK organization writes) which send `<CGS_DID>#certified_group_service` as `aud`.
+- **`rpc:` scopes.** groups.certified.app runs group-service 0.8.1, which accepts `did#certified_group_service` as `aud`, so sign-in could move from `transition:generic` to `rpc:` scopes. That changes what users consent to. It also needs the fragment form of `aud`, which PDSes with the older `getServiceAuth` lexicon refuse; the remaining `cgs.ts` calls send the bare DID until then, while membership operations use the SDK group helpers (and SDK organization writes) which send `<CGS_DID>#certified_group_service` as `aud`.
 
 ## Upstream
 
@@ -78,7 +78,7 @@ These need no upstream change.
 - **Leaflet documents as JSON.** The SDK takes only the lex form, so the app casts through `jsonToLex(... as unknown as ...)`. Code: `upstream: sdk-leaflet-json`.
 - **The plain endorsement definition.** The app scans up to ten PDS pages for it before each endorsement (`repo-reads.ts`). A fixed rkey or find-or-create would replace it. Code: `upstream: sdk-endorsement-definition`.
 - **A read layer, or a decision against one** (1.2 before). SDK 3 has no record read layer (it is writes only apart from the group membership read helpers `listGroupMembers` and `listGroupMemberships`), but its README still says "reading and writing" and "not published yet". `queries/index.ts` still waits for "the SDK's read layer". Code: `upstream: sdk-read-layer`.
-- **A CGS client.** `cgs.ts` mints service auth itself with the bare `CGS_DID` as `aud`; the SDK has the same logic internally (`internal/cgs-auth.ts`) but sends `<CGS_DID>#certified_group_service` as `aud`. Adding a member uses the SDK's `@hypercerts-org/sdk/group` helper (`addGroupMember`); listing members, removing them and changing roles still go through `cgs.ts`. Also a helper for the `did:web` document behind `createdVia` signing (`created-via.ts`, 131 lines). Code: `upstream: sdk-cgs-client`.
+- **A CGS client.** `cgs.ts` mints service auth itself with the bare `CGS_DID` as `aud` for CGS calls the SDK does not wrap (group registration, import, destroy, audit log and ownership transfer); the SDK has the same logic internally (`internal/cgs-auth.ts`) but sends `<CGS_DID>#certified_group_service` as `aud`, and all membership operations (add, list, remove, role change) now use its `@hypercerts-org/sdk/group` helpers. Also a helper for the `did:web` document behind `createdVia` signing (`created-via.ts`, 131 lines). Code: `upstream: sdk-cgs-client`.
 
 ### Feed/Views service
 
@@ -92,8 +92,8 @@ These need no upstream change.
 
 - **Group account management** (`TECH-967`). Changing a group's handle or email needs the group's PDS password and a 10-minute elevated session. Code: `upstream: cgs-account-management`.
 - **Group import** (`TECH-967`). Needs the account password and an app password, which is left unrevoked on a 5xx or timeout (`group-import-action.ts`). Code: `upstream: cgs-group-import`.
-- **Error names** (`TECH-936`). Refusals share one name. `role.set` returns no `updatedAt`, so `cgs.ts` turns off response validation for it. Code: `upstream: cgs-error-names`.
-- **Service-auth cost.** Each CGS call, and each page of a member list, costs a round trip to the user's PDS for a token, which led to two cache tiers and cross-member invalidation (`cgs.ts`, `memberships.ts`). Code: `upstream: cgs-service-auth-cost`.
+- **CGS response error names** (`TECH-936`). Refusals share one name, so callers cannot tell a role refusal from a missing record or member without extra checks.
+- **Service-auth cost.** Each CGS call, and each page of a member list, costs a round trip to the user's PDS for a token, which led to two cache tiers and cross-member invalidation (`cgs.ts`, `cgs-members.ts`, `memberships.ts`). Code: `upstream: cgs-service-auth-cost`.
 - **"My groups with members."** The groups page calls `getGroupMembers` once per group and merges the results. Code: `upstream: cgs-groups-with-members`.
 
 ### ATProto, sign-in and lexicons
@@ -116,6 +116,7 @@ These need no upstream change.
 
 ## Resolved
 
+- **`role.set` response shape** (`TECH-936`). The app no longer works around CGS's missing `updatedAt`: all membership operations use `@hypercerts-org/sdk/group`, whose `setGroupMemberRole` accepts and checks both response shapes itself.
 - **Step 4 of the guardrails plan** (#363 to #368):
   - Pasted accounts are checked for existing endorsements with one `listBadgeAwards` call (`subjects[]`), and `addCollectionItems` does the de-duplication. The app keeps its 1,000-item check, which must run before endorsements are written, and the list read, which refuses a collection that isn't a list (so `deleteList` still reads first).
   - Item URIs come from one helper, `itemUrisOf`. `listCollectionItems` doesn't fit these reads: it pages at 100 and resolves only some kinds.
@@ -129,7 +130,7 @@ These need no upstream change.
 - **One copy of small helpers** ([#359](https://github.com/hypercerts-org/certified-app/pull/359), [#360](https://github.com/hypercerts-org/certified-app/pull/360)): `under`, `isSameOrigin`, `itemUrisOf` and the form validation helpers.
 - **Form limits from the Lexicon** ([#355](https://github.com/hypercerts-org/certified-app/pull/355)). The forms take their limits from `src/lib/generated/lexicon-limits.ts`, generated from `@hypercerts-org/lexicon`, instead of copies in `*-rules.ts`. (`@atproto/lex` still doesn't expose typed field constraints, `bluesky-social/atproto#5738`; the generator reads the Lexicon JSON instead.)
 - **SDK on npm, with signing and atomic organization writes** (#335). The vendored tarball, `PartialWriteError` and the deferred signing are gone; records carry `createdVia` signatures.
-- **SDK updates and deletes, any-record collection items and a caller-supplied `fetch`.** `writes.ts` is deleted; every write goes through `sdk.ts`, which passes `safeFetch`. `createListWithItem` is one `createCollection`.
+- **SDK updates and deletes, any-record collection items and a caller-supplied `fetch`.** `writes.ts` is deleted; every write goes through `sdk.ts`, whose `sdkFetch` routes the configured `CGS_URL.origin` through bounded `cgsFetch` and every other host through SSRF-safe `safeFetch`. `createListWithItem` is one `createCollection`.
 - **API 0.7.0** (#332). Counts are one `includeTotal` call per kind; search, totals and batch reads run in the API.
 - **Lexicon schemas for CGS** (group-service 0.2.0): `getServiceAuth` comes from the package.
 - **CGS `swapRecord` on single-record updates, `applyWrites`, idempotent delete and the admin rule** (group-service 0.7 and 0.8; the app depends on production running 0.8).

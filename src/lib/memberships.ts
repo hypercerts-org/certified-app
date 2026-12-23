@@ -13,7 +13,7 @@ import {
   manages,
   readCachedGroupMembers,
   readCachedMemberships,
-} from "@/lib/cgs";
+} from "@/lib/hypercerts/cgs-members";
 import { tags } from "@/lib/hypercerts/cache";
 import { logError } from "@/lib/log";
 
@@ -21,7 +21,7 @@ import { logError } from "@/lib/log";
 // show (whom you act as, whose workspace you may open, the owner's controls).
 // Writes never rely on it: CGS checks the role on every write.
 //
-// They're kept in Valkey for five minutes per user (cgs.ts). Read from there,
+// They're kept in Valkey for five minutes per user (cgs-members.ts). Read from there,
 // they need no OAuth session, so they're cached per session ("use cache:
 // private"): the browser remembers them between navigations, and links into
 // a page that depends on them prefetch it. Only when Valkey has none does a

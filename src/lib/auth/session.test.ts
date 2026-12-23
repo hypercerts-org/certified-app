@@ -24,7 +24,7 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("next/cache", () => ({ updateTag: mocks.updateTag }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
-vi.mock("@/lib/cgs", () => ({ forgetMemberships: mocks.forgetMemberships }));
+vi.mock("@/lib/hypercerts/cgs-members", () => ({ forgetMemberships: mocks.forgetMemberships }));
 vi.mock("@/lib/log", () => ({ logError: mocks.logError }));
 vi.mock("./config", () => ({
   oauthMode: () => "loopback",
