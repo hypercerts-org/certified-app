@@ -30,13 +30,14 @@ import {
   classifyAttachmentContentEntry,
   readRepositoryFor,
 } from "@/server/hypercerts/write/repo-reads";
-import {
-  editFailureReason,
-  sdkContext,
-  type WriteFailure,
-  writeTo,
-} from "@/server/hypercerts/write/sdk";
+import { editFailureReason, sdkContext, writeTo } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
+import {
+  type ActionFailed,
+  type ActionFailure,
+  failed,
+  invalidInput,
+} from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 
 const ATTACHMENT = org.hypercerts.context.attachment.$type;
@@ -67,19 +68,16 @@ const SAVE_INPUT = l.object({
 });
 const DELETE_INPUT = l.object({ repo: did, rkey, subjectUri: atUri });
 
-type UpdateActionFailure = {
-  ok: false;
-  reason: WriteFailure | "signed-out" | "conflict";
-  message: string;
-};
+type UpdateFailure = ActionFailure | "conflict";
+type UpdateFailed = ActionFailed<UpdateFailure>;
 
-export type PublishUpdateResult = { ok: true; uri: string; indexed: boolean } | UpdateActionFailure;
+export type PublishUpdateResult = { ok: true; uri: string; indexed: boolean } | UpdateFailed;
 export type SaveUpdateResult =
   | { ok: true; uri: string; cid: string; indexed: boolean }
-  | UpdateActionFailure;
-export type DeleteUpdateResult = { ok: true; indexed: boolean } | UpdateActionFailure;
+  | UpdateFailed;
+export type DeleteUpdateResult = { ok: true; indexed: boolean } | UpdateFailed;
 
-const MESSAGES: Record<UpdateActionFailure["reason"], string> = {
+const MESSAGES: Record<UpdateFailure, string> = {
   "signed-out": "Your session has ended. Sign in again to continue.",
   conflict: "This update was changed somewhere else. Reload and try again.",
   forbidden: "You don't have permission to change updates for this account.",
@@ -90,11 +88,6 @@ const MESSAGES: Record<UpdateActionFailure["reason"], string> = {
 
 /** Posting needs only membership, so its refusal says so. */
 const POST_FORBIDDEN = "You can't post updates for this account. Check that you're still a member.";
-
-function mapError(err: unknown, label: string): UpdateActionFailure {
-  const reason = editFailureReason(err, `update ${label}`);
-  return { ok: false, reason, message: MESSAGES[reason] };
-}
 
 function parseJsonStringArray(raw: FormDataEntryValue | null, max: number): string[] | null {
   if (raw === null || raw === "") return [];
@@ -218,11 +211,11 @@ export async function publishUpdate(formData: FormData): Promise<PublishUpdateRe
   const linksRaw = parseJsonStringArray(formData.get("links"), MAX_LINKS);
 
   if (!checked || linksRaw === null) {
-    return { ok: false, reason: "invalid", message: MESSAGES.invalid };
+    return failed("invalid", MESSAGES);
   }
   const { repo, subjectUri, title, shortDescription, description } = checked;
   if (!descriptionDocCheck.ok) {
-    return { ok: false, reason: "invalid", message: descriptionDocCheck.message };
+    return invalidInput(descriptionDocCheck.message);
   }
 
   const textProblem = validateTextFields(
@@ -230,25 +223,20 @@ export async function publishUpdate(formData: FormData): Promise<PublishUpdateRe
     shortDescription,
     descriptionDocCheck.present ? undefined : description,
   );
-  if (textProblem) return { ok: false, reason: "invalid", message: textProblem };
+  if (textProblem) return invalidInput(textProblem);
 
   const linksCheck = validateLinks(linksRaw);
-  if (!linksCheck.ok) return { ok: false, reason: "invalid", message: linksCheck.message };
+  if (!linksCheck.ok) return invalidInput(linksCheck.message);
 
   try {
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) {
-      const { reason } = access;
-      return {
-        ok: false,
-        reason,
-        message: reason === "forbidden" ? POST_FORBIDDEN : MESSAGES[reason],
-      };
+      return failed(access.reason, { ...MESSAGES, forbidden: POST_FORBIDDEN });
     }
     const { session } = access;
 
     const imagesCheck = await readImageFiles(formData.getAll("files"), MAX_IMAGES);
-    if (!imagesCheck.ok) return { ok: false, reason: "invalid", message: imagesCheck.message };
+    if (!imagesCheck.ok) return invalidInput(imagesCheck.message);
 
     const content: (Blob | string)[] = [...imagesCheck.images, ...linksCheck.cleaned];
     const descriptionInput: string | LeafletDocument | undefined = descriptionDocCheck.present
@@ -277,7 +265,7 @@ export async function publishUpdate(formData: FormData): Promise<PublishUpdateRe
     });
     return { ok: true, uri: created.uri, indexed };
   } catch (err) {
-    return mapError(err, "publish");
+    return failed(editFailureReason(err, "update publish"), MESSAGES);
   }
 }
 
@@ -297,12 +285,12 @@ export async function saveUpdate(formData: FormData): Promise<SaveUpdateResult> 
   const linksRaw = parseJsonStringArray(formData.get("links"), MAX_LINKS);
 
   if (!checked?.expectedCid || keptRaw === null || linksRaw === null) {
-    return { ok: false, reason: "invalid", message: MESSAGES.invalid };
+    return failed("invalid", MESSAGES);
   }
   const { repo, rkey, expectedCid, subjectUri, title, shortDescription } = checked;
   const descriptionRaw = checked.description;
   if (!descriptionDocCheck.ok) {
-    return { ok: false, reason: "invalid", message: descriptionDocCheck.message };
+    return invalidInput(descriptionDocCheck.message);
   }
 
   const description = descriptionRaw === null ? undefined : descriptionRaw;
@@ -311,25 +299,25 @@ export async function saveUpdate(formData: FormData): Promise<SaveUpdateResult> 
     shortDescription,
     descriptionDocCheck.present ? undefined : description,
   );
-  if (textProblem) return { ok: false, reason: "invalid", message: textProblem };
+  if (textProblem) return invalidInput(textProblem);
 
   const linksCheck = validateLinks(linksRaw);
-  if (!linksCheck.ok) return { ok: false, reason: "invalid", message: linksCheck.message };
+  if (!linksCheck.ok) return invalidInput(linksCheck.message);
 
   const remainingSlots = Math.max(0, MAX_IMAGES - keptRaw.length);
 
   try {
     const access = await authorizeWrite(repo, "editor");
-    if (!access.ok) return { ok: false, reason: access.reason, message: MESSAGES[access.reason] };
+    if (!access.ok) return failed(access.reason, MESSAGES);
     const { session } = access;
     const repository = await readRepositoryFor(session, repo);
 
     const imagesCheck = await readImageFiles(formData.getAll("files"), remainingSlots);
-    if (!imagesCheck.ok) return { ok: false, reason: "invalid", message: imagesCheck.message };
+    if (!imagesCheck.ok) return invalidInput(imagesCheck.message);
 
     const current = await repository.getRecord(ATTACHMENT, rkey);
     if (!current) {
-      return { ok: false, reason: "invalid", message: "This update no longer exists." };
+      return invalidInput("This update no longer exists.");
     }
 
     // Preserve selected existing images and any non-image blobs (e.g. PDFs) by blobCid.
@@ -380,7 +368,7 @@ export async function saveUpdate(formData: FormData): Promise<SaveUpdateResult> 
     });
     return { ok: true, uri: stored.uri, cid: stored.cid, indexed };
   } catch (err) {
-    return mapError(err, "save");
+    return failed(editFailureReason(err, "update save"), MESSAGES);
   }
 }
 
@@ -391,12 +379,12 @@ export async function deleteUpdate(input: {
   subjectUri: string;
 }): Promise<DeleteUpdateResult> {
   const checked = parseInput(DELETE_INPUT, input);
-  if (!checked) return { ok: false, reason: "invalid", message: "Invalid update reference." };
+  if (!checked) return invalidInput("Invalid update reference.");
   const { repo, subjectUri } = checked;
 
   try {
     const access = await authorizeWrite(repo, "editor");
-    if (!access.ok) return { ok: false, reason: access.reason, message: MESSAGES[access.reason] };
+    if (!access.ok) return failed(access.reason, MESSAGES);
     const { session } = access;
 
     const uri = `at://${repo}/${ATTACHMENT}/${checked.rkey}`;
@@ -414,6 +402,6 @@ export async function deleteUpdate(input: {
     });
     return { ok: true, indexed };
   } catch (err) {
-    return mapError(err, "delete");
+    return failed(editFailureReason(err, "update delete"), MESSAGES);
   }
 }

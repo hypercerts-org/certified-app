@@ -56,17 +56,6 @@
       "src/server/hypercerts/queries/profile-feed.ts",
       "src/server/hypercerts/queries/sitemap.ts"
     ],
-    "fail": [
-      "src/actions/badge.ts",
-      "src/actions/comment.ts",
-      "src/actions/list.ts",
-      "src/actions/project.ts",
-      "src/actions/reaction.ts"
-    ],
-    "failure": [
-      "src/actions/endorsement.ts",
-      "src/actions/follow.ts"
-    ],
     "formatDate": [
       "src/components/settings/app-passwords-row.tsx",
       "src/server/hypercerts/views/fields.ts"
@@ -80,14 +69,6 @@
       "src/app/(site)/[actor]/workspace/endorsements/layout.tsx",
       "src/app/(site)/[actor]/workspace/followers/layout.tsx"
     ],
-    "mapError": [
-      "src/actions/profile.ts",
-      "src/actions/update.ts"
-    ],
-    "message": [
-      "src/actions/endorsement.ts",
-      "src/actions/follow.ts"
-    ],
     "Section": [
       "src/components/explore/explore-page.tsx",
       "src/components/workspace/workspace-overview.tsx"
@@ -95,10 +76,6 @@
     "SettingsRow": [
       "src/components/layout/app-sidebar.tsx",
       "src/components/settings/settings-frame.tsx"
-    ],
-    "writer": [
-      "src/actions/endorsement.ts",
-      "src/actions/follow.ts"
     ]
   }
 }

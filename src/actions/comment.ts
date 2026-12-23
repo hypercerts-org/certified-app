@@ -23,30 +23,26 @@ import { atUri, did, parseInput, text } from "@/server/hypercerts/write/action-i
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import { waitForIndex } from "@/server/hypercerts/write/index-wait";
 import { readRepositoryFor } from "@/server/hypercerts/write/repo-reads";
-import {
-  sdkContext,
-  type WriteFailure,
-  writeFailure,
-  writeTo,
-} from "@/server/hypercerts/write/sdk";
+import { sdkContext, writeFailure, writeTo } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
-import { SIGN_IN_DOESNT_ALLOW } from "@/server/hypercerts/write/write-messages";
+import {
+  type ActionFailed,
+  type ActionFailure,
+  failed,
+  invalidInput,
+} from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
 
-type CommentFailure = WriteFailure | "signed-out";
 type Action = "post" | "delete";
-type CommentActionFailed = { ok: false; reason: CommentFailure; message: string };
-export type PostCommentResult =
-  | { ok: true; comment: CommentItem; indexed: boolean }
-  | CommentActionFailed;
-export type DeleteCommentResult = { ok: true; indexed: boolean } | CommentActionFailed;
+export type PostCommentResult = { ok: true; comment: CommentItem; indexed: boolean } | ActionFailed;
+export type DeleteCommentResult = { ok: true; indexed: boolean } | ActionFailed;
 
 const POST_INPUT = l.object({ repo: did, subject: atUri, text });
 const DELETE_INPUT = l.object({ commentUri: atUri, subject: atUri });
 
 /** `forbidden`: what a group's refusal says; refused for a personal account, the sign-in is at fault. */
-const MESSAGES: Record<Action, Record<CommentFailure, string>> = {
+const MESSAGES: Record<Action, Record<ActionFailure, string>> = {
   post: {
     "signed-out": "Your session has ended. Sign in again to post comments.",
     forbidden: "The group refused the comment. Check that you're still a member.",
@@ -63,17 +59,6 @@ const MESSAGES: Record<Action, Record<CommentFailure, string>> = {
   },
 };
 
-function fail(
-  reason: CommentFailure,
-  action: Action,
-  asOrg = false,
-  override?: string,
-): CommentActionFailed {
-  const message =
-    reason === "forbidden" && !asOrg ? SIGN_IN_DOESNT_ALLOW : MESSAGES[action][reason];
-  return { ok: false, reason, message: override ?? message };
-}
-
 /** Posts a comment on `subject` (AT-URI) as `repo` (DID). */
 export async function postComment(input: {
   repo: string;
@@ -81,17 +66,12 @@ export async function postComment(input: {
   text: string;
 }): Promise<PostCommentResult> {
   const checked = parseInput(POST_INPUT, input);
-  if (!checked) return fail("invalid", "post");
+  if (!checked) return failed("invalid", MESSAGES.post);
 
   const problem = commentDraftProblem(checked.text);
-  if (problem === "empty") return fail("invalid", "post", false, "Write a comment first.");
+  if (problem === "empty") return invalidInput("Write a comment first.");
   if (problem === "too-long") {
-    return fail(
-      "invalid",
-      "post",
-      false,
-      `Comments can be at most ${MAX_COMMENT_LENGTH} characters.`,
-    );
+    return invalidInput(`Comments can be at most ${MAX_COMMENT_LENGTH} characters.`);
   }
 
   const { repo, subject } = checked;
@@ -100,7 +80,7 @@ export async function postComment(input: {
   try {
     const access = await authorizeWrite(repo, "member");
     asOrg = access.asOrg;
-    if (!access.ok) return fail(access.reason, "post", asOrg);
+    if (!access.ok) return failed(access.reason, MESSAGES.post, asOrg);
     const { session } = access;
 
     const createdAt = new Date().toISOString();
@@ -160,7 +140,7 @@ export async function postComment(input: {
       },
     };
   } catch (err) {
-    return fail(writeFailure(err, "comment post"), "post", asOrg);
+    return failed(writeFailure(err, "comment post"), MESSAGES.post, asOrg);
   }
 }
 
@@ -171,19 +151,19 @@ export async function deleteComment(input: {
 }): Promise<DeleteCommentResult> {
   const checked = parseInput(DELETE_INPUT, input);
   if (!checked || collectionOf(checked.commentUri) !== "org.hypercerts.context.attachment") {
-    return fail("invalid", "delete");
+    return failed("invalid", MESSAGES.delete);
   }
   const { commentUri, subject } = checked;
 
   const repo = didOf(commentUri);
   const rkey = rkeyOf(commentUri);
-  if (!isDid(repo) || !isRkey(rkey)) return fail("invalid", "delete");
+  if (!isDid(repo) || !isRkey(rkey)) return failed("invalid", MESSAGES.delete);
 
   let asOrg = false;
   try {
     const access = await authorizeWrite(repo, "member");
     asOrg = access.asOrg;
-    if (!access.ok) return fail(access.reason, "delete", asOrg);
+    if (!access.ok) return failed(access.reason, MESSAGES.delete, asOrg);
     const { session } = access;
 
     // Verify the target attachment is actually a comment before deleting at
@@ -195,7 +175,7 @@ export async function deleteComment(input: {
         ? existing.value.contentType.trim().toLowerCase()
         : null;
     if (!existing || existingType !== COMMENT_CONTENT_TYPE) {
-      return fail("invalid", "delete", asOrg);
+      return failed("invalid", MESSAGES.delete);
     }
 
     await deleteAttachment(
@@ -213,6 +193,6 @@ export async function deleteComment(input: {
     });
     return { ok: true, indexed };
   } catch (err) {
-    return fail(writeFailure(err, "comment delete"), "delete", asOrg);
+    return failed(writeFailure(err, "comment delete"), MESSAGES.delete, asOrg);
   }
 }

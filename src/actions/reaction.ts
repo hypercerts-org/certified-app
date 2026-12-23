@@ -13,27 +13,24 @@ import { tags } from "@/server/hypercerts/cache";
 import { getIndexedActorReaction } from "@/server/hypercerts/queries";
 import { atUri, did, parseInput } from "@/server/hypercerts/write/action-input";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
-import {
-  sdkContext,
-  type WriteFailure,
-  writeFailure,
-  writeTo,
-} from "@/server/hypercerts/write/sdk";
+import { sdkContext, writeFailure, writeTo } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
-import { SIGN_IN_DOESNT_ALLOW } from "@/server/hypercerts/write/write-messages";
+import {
+  type ActionFailed,
+  type ActionFailure,
+  failed,
+} from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
 
-type ReactionFailure = WriteFailure | "signed-out";
 type Step = "add" | "remove";
-type ReactionFailed = { ok: false; reason: ReactionFailure; message: string };
-export type AddReactionResult = { ok: true; uri: string; indexed: boolean } | ReactionFailed;
-export type RemoveReactionResult = { ok: true; uri: null; indexed: boolean } | ReactionFailed;
+export type AddReactionResult = { ok: true; uri: string; indexed: boolean } | ActionFailed;
+export type RemoveReactionResult = { ok: true; uri: null; indexed: boolean } | ActionFailed;
 
 const REACTION_INPUT = l.object({ repo: did, subject: atUri });
 
 /** `forbidden`: what a group's refusal says; refused for a personal account, the sign-in is at fault. */
-const MESSAGES: Record<ReactionKind, Record<Step, Record<ReactionFailure, string>>> = {
+const MESSAGES: Record<ReactionKind, Record<Step, Record<ActionFailure, string>>> = {
   like: {
     add: {
       "signed-out": "Your session has ended. Sign in again to like records.",
@@ -68,12 +65,6 @@ const MESSAGES: Record<ReactionKind, Record<Step, Record<ReactionFailure, string
   },
 };
 
-function fail(reason: ReactionFailure, kind: ReactionKind, step: Step, asOrg = false) {
-  const message =
-    reason === "forbidden" && !asOrg ? SIGN_IN_DOESNT_ALLOW : MESSAGES[kind][step][reason];
-  return { ok: false as const, reason, message };
-}
-
 /** The cache tags a `kind` reaction by `repo` on `subject` changes. */
 function reactionTags(kind: ReactionKind, repo: string, subject: string) {
   return kind === "like"
@@ -99,15 +90,15 @@ export async function addReaction(input: {
   subject: string;
 }): Promise<AddReactionResult> {
   const kind = isReactionKind(input?.kind) ? input.kind : null;
-  if (!kind) return fail("invalid", "like", "add");
+  if (!kind) return failed("invalid", MESSAGES.like.add);
   const checked = parseInput(REACTION_INPUT, input);
-  if (!checked) return fail("invalid", kind, "add");
+  if (!checked) return failed("invalid", MESSAGES[kind].add);
   const { repo, subject } = checked;
   let asOrg = false;
   try {
     const access = await authorizeWrite(repo, "member");
     asOrg = access.asOrg;
-    if (!access.ok) return fail(access.reason, kind, "add", asOrg);
+    if (!access.ok) return failed(access.reason, MESSAGES[kind].add, asOrg);
     const { session } = access;
 
     const existing = await indexed(kind, repo, subject);
@@ -128,7 +119,7 @@ export async function addReaction(input: {
     });
     return { ok: true, uri: made.uri, indexed: done };
   } catch (err) {
-    return fail(writeFailure(err, kind), kind, "add", asOrg);
+    return failed(writeFailure(err, kind), MESSAGES[kind].add, asOrg);
   }
 }
 
@@ -143,20 +134,20 @@ export async function removeReaction(input: {
   uris: string[];
 }): Promise<RemoveReactionResult> {
   const kind = isReactionKind(input?.kind) ? input.kind : null;
-  if (!kind) return fail("invalid", "like", "remove");
+  if (!kind) return failed("invalid", MESSAGES.like.remove);
   const checked = parseInput(REACTION_INPUT, input);
-  if (!checked) return fail("invalid", kind, "remove");
+  if (!checked) return failed("invalid", MESSAGES[kind].remove);
   const { repo, subject } = checked;
   const known = Array.isArray(input.uris) ? input.uris : [];
   if (known.length > 5 || known.some((uri) => typeof uri !== "string" || !isAtUri(uri))) {
-    return fail("invalid", kind, "remove");
+    return failed("invalid", MESSAGES[kind].remove);
   }
 
   let asOrg = false;
   try {
     const access = await authorizeWrite(repo, "member");
     asOrg = access.asOrg;
-    if (!access.ok) return fail(access.reason, kind, "remove", asOrg);
+    if (!access.ok) return failed(access.reason, MESSAGES[kind].remove, asOrg);
     const { session } = access;
 
     const shown = await indexed(kind, repo, subject);
@@ -182,6 +173,10 @@ export async function removeReaction(input: {
     }
     return { ok: true, uri: null, indexed: done };
   } catch (err) {
-    return fail(writeFailure(err, kind === "like" ? "unlike" : "unrepost"), kind, "remove", asOrg);
+    return failed(
+      writeFailure(err, kind === "like" ? "unlike" : "unrepost"),
+      MESSAGES[kind].remove,
+      asOrg,
+    );
   }
 }
