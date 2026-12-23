@@ -7,7 +7,7 @@ import {
   type EstablishResult,
   readPdsError,
 } from "@/lib/auth/elevated-session";
-import { canEdit } from "@/lib/cgs";
+import { canEdit } from "@/lib/hypercerts/cgs-members";
 import { did, parseInput } from "@/lib/hypercerts/action-input";
 import { logError } from "@/lib/log";
 import type { ActionFailure } from "./types";

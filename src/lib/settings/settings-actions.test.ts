@@ -79,9 +79,15 @@ vi.mock("@/lib/cgs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/cgs")>();
   return {
     ...actual,
+    importGroup: mocks.importGroup,
+  };
+});
+vi.mock("@/lib/hypercerts/cgs-members", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/hypercerts/cgs-members")>();
+  return {
+    ...actual,
     canEdit: mocks.canEdit,
     forgetMemberships: mocks.forgetMemberships,
-    importGroup: mocks.importGroup,
     isMember: mocks.isMember,
   };
 });

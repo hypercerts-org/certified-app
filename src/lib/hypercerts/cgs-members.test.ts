@@ -1,0 +1,209 @@
+import type { OAuthSession } from "@atproto/oauth-client-node";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Valkey, as an in-memory map that can be made to fail.
+const valkey = vi.hoisted(() => ({ data: new Map<string, unknown>(), down: false }));
+const sdk = vi.hoisted(() => ({
+  sdkContext: vi.fn(),
+  listGroupMemberships: vi.fn(),
+  listGroupMembers: vi.fn(),
+}));
+
+vi.mock("@/lib/auth/stores", () => ({
+  jsonStore: (prefix: string) => {
+    const reach = async () => {
+      if (valkey.down) throw new Error("Valkey unreachable");
+    };
+    return {
+      get: async (key: string) => {
+        await reach();
+        return valkey.data.get(prefix + key);
+      },
+      set: async (key: string, value: unknown) => {
+        await reach();
+        valkey.data.set(prefix + key, value);
+      },
+      del: async (key: string) => {
+        await reach();
+        valkey.data.delete(prefix + key);
+      },
+    };
+  },
+}));
+vi.mock("@/lib/log", () => ({ logError: () => {} }));
+vi.mock("@/lib/hypercerts/sdk", () => ({
+  sdkContext: (...args: unknown[]) => sdk.sdkContext(...args),
+}));
+vi.mock("@hypercerts-org/sdk/group", () => ({
+  listGroupMemberships: (...args: unknown[]) => sdk.listGroupMemberships(...args),
+  listGroupMembers: (...args: unknown[]) => sdk.listGroupMembers(...args),
+}));
+
+import {
+  canEdit,
+  forgetGroupMembers,
+  forgetMemberships,
+  isMember,
+  listGroupMembers,
+  listGroupMembersForDisplay,
+  listMemberships,
+  listMembershipsForDisplay,
+  readCachedGroupMembers,
+  readCachedMemberships,
+} from "./cgs-members";
+
+const user = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
+const org = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
+const memberOf = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb";
+const outsider = "did:plc:cccccccccccccccccccccccc";
+const SESSION = { did: user } as unknown as OAuthSession;
+const SDK_CONTEXT = { ctx: true };
+const joinedAt = "2026-11-01T00:00:00.000Z";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  valkey.data.clear();
+  valkey.down = false;
+  sdk.sdkContext.mockResolvedValue(SDK_CONTEXT);
+});
+
+describe("SDK-backed memberships", () => {
+  beforeEach(() => {
+    sdk.listGroupMemberships.mockResolvedValue({
+      items: [
+        { groupDid: memberOf, role: "member", joinedAt },
+        { groupDid: org, role: "admin", joinedAt },
+      ],
+    });
+  });
+
+  it("lists memberships across pages through the SDK with limit 100 and cursor", async () => {
+    sdk.listGroupMemberships
+      .mockResolvedValueOnce({
+        items: [{ groupDid: memberOf, role: "member", joinedAt }],
+        cursor: "next",
+      })
+      .mockResolvedValueOnce({
+        items: [{ groupDid: org, role: "admin", joinedAt }],
+      });
+
+    expect(await listMemberships(SESSION)).toEqual([
+      { groupDid: memberOf, role: "member" },
+      { groupDid: org, role: "admin" },
+    ]);
+    expect(sdk.sdkContext).toHaveBeenCalledWith(SESSION);
+    expect(sdk.listGroupMemberships).toHaveBeenNthCalledWith(1, SDK_CONTEXT, {
+      limit: 100,
+      cursor: undefined,
+    });
+    expect(sdk.listGroupMemberships).toHaveBeenNthCalledWith(2, SDK_CONTEXT, {
+      limit: 100,
+      cursor: "next",
+    });
+  });
+
+  it("lets the account itself and any organization member pass isMember live against CGS", async () => {
+    expect(await isMember(SESSION, user)).toBe(true);
+    expect(await isMember(SESSION, org)).toBe(true);
+    expect(await isMember(SESSION, memberOf)).toBe(true);
+    expect(await isMember(SESSION, outsider)).toBe(false);
+  });
+
+  it("lets the account itself and an organization's admins edit, not its members", async () => {
+    expect(await canEdit(SESSION, user)).toBe(true);
+    expect(await canEdit(SESSION, org)).toBe(true);
+    expect(await canEdit(SESSION, memberOf)).toBe(false);
+    expect(await canEdit(SESSION, outsider)).toBe(false);
+  });
+
+  describe("memberships for display", () => {
+    it("asks CGS once, then shows the cached list without another SDK call", async () => {
+      const first = await listMembershipsForDisplay(SESSION);
+      expect(await listMembershipsForDisplay(SESSION)).toEqual(first);
+      expect(sdk.listGroupMemberships).toHaveBeenCalledTimes(1);
+      expect(await readCachedMemberships(user)).toEqual(first);
+    });
+
+    it("asks CGS again once the user's cache is forgotten (sign-out)", async () => {
+      await listMembershipsForDisplay(SESSION);
+      await forgetMemberships(user);
+      expect(await readCachedMemberships(user)).toBeUndefined();
+      await listMembershipsForDisplay(SESSION);
+      expect(sdk.listGroupMemberships).toHaveBeenCalledTimes(2);
+    });
+
+    it("falls back to CGS when Valkey is unreachable, rather than failing", async () => {
+      valkey.down = true;
+      expect(await listMembershipsForDisplay(SESSION)).toEqual([
+        { groupDid: memberOf, role: "member" },
+        { groupDid: org, role: "admin" },
+      ]);
+    });
+
+    it("never decides permissions: canEdit asks CGS even when the cache says owner", async () => {
+      await listMembershipsForDisplay(SESSION);
+      // A stale cache claiming more than CGS now grants.
+      for (const [key] of valkey.data) {
+        valkey.data.set(key, [{ groupDid: memberOf, role: "owner" }]);
+      }
+      expect(await canEdit(SESSION, memberOf)).toBe(false);
+    });
+  });
+});
+
+describe("SDK-backed group members", () => {
+  it("lists group members across pages through the SDK preserving the member shape", async () => {
+    const first = { did: user, role: "owner", addedAt: "2026-11-01T00:00:00.000Z" };
+    const second = {
+      did: memberOf,
+      role: "member",
+      addedBy: user,
+      addedAt: "2026-11-02T00:00:00.000Z",
+    };
+    sdk.listGroupMembers
+      .mockResolvedValueOnce({ items: [first], cursor: "next" })
+      .mockResolvedValueOnce({ items: [second] });
+
+    expect(await listGroupMembers(SESSION, org)).toEqual([first, second]);
+    expect(sdk.sdkContext).toHaveBeenCalledWith(SESSION);
+    expect(sdk.listGroupMembers).toHaveBeenNthCalledWith(1, SDK_CONTEXT, {
+      repo: org,
+      limit: 100,
+      cursor: undefined,
+    });
+    expect(sdk.listGroupMembers).toHaveBeenNthCalledWith(2, SDK_CONTEXT, {
+      repo: org,
+      limit: 100,
+      cursor: "next",
+    });
+  });
+
+  it("caches group members for display and refreshes after forgetGroupMembers", async () => {
+    sdk.listGroupMembers.mockResolvedValue({
+      items: [{ did: user, role: "owner", addedAt: "2026-11-01T00:00:00.000Z" }],
+    });
+
+    const first = await listGroupMembersForDisplay(SESSION, org);
+    expect(await listGroupMembersForDisplay(SESSION, org)).toEqual(first);
+    expect(await readCachedGroupMembers(org)).toEqual(first);
+    expect(sdk.listGroupMembers).toHaveBeenCalledTimes(1);
+
+    await forgetGroupMembers(org);
+    expect(await readCachedGroupMembers(org)).toBeUndefined();
+    await listGroupMembersForDisplay(SESSION, org);
+    expect(sdk.listGroupMembers).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not return cached group members to a caller not present in that cached roster", async () => {
+    sdk.listGroupMembers.mockResolvedValueOnce({
+      items: [{ did: user, role: "owner", addedAt: "2026-11-01T00:00:00.000Z" }],
+    });
+    await listGroupMembersForDisplay(SESSION, org);
+
+    const outsiderSession = { did: outsider } as unknown as OAuthSession;
+    sdk.listGroupMembers.mockRejectedValueOnce(new Error("Not a member"));
+    await expect(listGroupMembersForDisplay(outsiderSession, org)).rejects.toThrow("Not a member");
+    expect(sdk.listGroupMembers).toHaveBeenCalledTimes(2);
+    expect(sdk.sdkContext).toHaveBeenLastCalledWith(outsiderSession);
+  });
+});

@@ -40,7 +40,6 @@
     "src/components/update-form.tsx": 500,
     "src/components/work-projects-view.tsx": 450,
     "src/components/workspace-overview.tsx": 600,
-    "src/lib/cgs.ts": 450,
     "src/lib/hypercerts/activity-actions.ts": 450,
     "src/lib/hypercerts/badge-actions.ts": 450,
     "src/lib/hypercerts/group-actions.ts": 550,
@@ -132,7 +131,7 @@
     "src/lib/validate.ts": 4
   },
   "pageReads": {
-    "src/lib/cgs.ts": 2,
+    "src/lib/hypercerts/cgs-members.ts": 2,
     "src/lib/hypercerts/queries/badges.ts": 2,
     "src/lib/hypercerts/queries/explore.ts": 1,
     "src/lib/hypercerts/queries/funding.ts": 2,

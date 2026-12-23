@@ -16,7 +16,7 @@ vi.mock("@hypercerts-org/sdk/context", () => ({
   deleteEvaluation: mocks.deleteEvaluation,
 }));
 vi.mock("@/lib/auth/dal", () => ({ getOAuthSession: mocks.getOAuthSession }));
-vi.mock("@/lib/cgs", () => ({ canEdit: mocks.canEdit }));
+vi.mock("@/lib/hypercerts/cgs-members", () => ({ canEdit: mocks.canEdit }));
 vi.mock("@/lib/hypercerts/queries", () => ({
   evaluationIndexed: mocks.evaluationIndexed,
 }));

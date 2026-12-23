@@ -1,5 +1,9 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
-import { WriteOutcomeUnknownError } from "@hypercerts-org/sdk";
+import {
+  ServiceAuthError,
+  WriteOutcomeUnknownError,
+  WriteRejectedError,
+} from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -9,6 +13,8 @@ const mocks = {
   registerGroup: vi.fn(),
   forgetMemberships: vi.fn(),
   forgetGroupMembers: vi.fn(),
+  listGroupMembers: vi.fn(),
+  sdkContext: vi.fn(),
   addGroupMember: vi.fn(),
   removeGroupMember: vi.fn(),
   setGroupMemberRole: vi.fn(),
@@ -30,8 +36,17 @@ vi.mock("@/lib/cgs", async (importOriginal) => {
   return {
     ...actual,
     registerGroup: (...args: unknown[]) => mocks.registerGroup(...args),
-    forgetMemberships: (...args: unknown[]) => mocks.forgetMemberships(...args),
-    forgetGroupMembers: (...args: unknown[]) => mocks.forgetGroupMembers(...args),
+  };
+});
+vi.mock("@/lib/hypercerts/cgs-members", () => ({
+  forgetMemberships: (...args: unknown[]) => mocks.forgetMemberships(...args),
+  forgetGroupMembers: (...args: unknown[]) => mocks.forgetGroupMembers(...args),
+  listGroupMembers: (...args: unknown[]) => mocks.listGroupMembers(...args),
+}));
+vi.mock("@hypercerts-org/sdk/group", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@hypercerts-org/sdk/group")>();
+  return {
+    ...actual,
     addGroupMember: (...args: unknown[]) => mocks.addGroupMember(...args),
     removeGroupMember: (...args: unknown[]) => mocks.removeGroupMember(...args),
     setGroupMemberRole: (...args: unknown[]) => mocks.setGroupMemberRole(...args),
@@ -58,6 +73,13 @@ vi.mock("@/lib/hypercerts/queries", () => ({
   getIndexedProfile: vi.fn(async () => null),
 }));
 vi.mock("@/lib/log", () => ({ logError: (...args: unknown[]) => mocks.logError(...args) }));
+vi.mock("@/lib/hypercerts/sdk", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./sdk")>();
+  return {
+    ...actual,
+    sdkContext: (...args: unknown[]) => mocks.sdkContext(...args),
+  };
+});
 vi.mock("@/lib/hypercerts/resolve-target", () => ({
   resolveAccountDid: (...args: unknown[]) => mocks.resolveAccountDid(...args),
 }));
@@ -68,6 +90,7 @@ const USER = "did:plc:user11111111111111111111";
 const ORG = "did:plc:org111111111111111111111";
 const MEMBER = "did:plc:mem111111111111111111111";
 const FAKE_SESSION = { did: USER, fetchHandler: vi.fn() } as unknown as OAuthSession;
+const SDK_CONTEXT = { ctx: true };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -97,6 +120,8 @@ beforeEach(() => {
     cid: "bafyfollow",
   });
   mocks.resolveAccountDid.mockResolvedValue(MEMBER);
+  mocks.listGroupMembers.mockResolvedValue([]);
+  mocks.sdkContext.mockResolvedValue(SDK_CONTEXT);
   mocks.addGroupMember.mockResolvedValue({ memberDid: MEMBER, role: "admin" });
   mocks.removeGroupMember.mockResolvedValue(undefined);
   mocks.setGroupMemberRole.mockResolvedValue({ memberDid: MEMBER, role: "member" });
@@ -289,16 +314,169 @@ describe("group member management", () => {
     expect(await addMember(ORG, { target: "@alice.bsky.social", role: "admin" })).toEqual({
       ok: true,
     });
-    expect(mocks.addGroupMember).toHaveBeenCalledWith(FAKE_SESSION, ORG, MEMBER, "admin");
+    expect(mocks.sdkContext).toHaveBeenCalledWith(FAKE_SESSION);
+    expect(mocks.addGroupMember).toHaveBeenCalledWith(SDK_CONTEXT, {
+      repo: ORG,
+      memberDid: MEMBER,
+      role: "admin",
+    });
     expect(mocks.forgetMemberships).toHaveBeenCalledWith(MEMBER);
 
     expect(await changeMemberRole(ORG, { memberDid: MEMBER, role: "member" })).toEqual({
       ok: true,
     });
-    expect(mocks.setGroupMemberRole).toHaveBeenCalledWith(FAKE_SESSION, ORG, MEMBER, "member");
+    expect(mocks.setGroupMemberRole).toHaveBeenCalledWith(SDK_CONTEXT, {
+      repo: ORG,
+      memberDid: MEMBER,
+      role: "member",
+    });
 
     expect(await removeMember(ORG, MEMBER)).toEqual({ ok: true });
-    expect(mocks.removeGroupMember).toHaveBeenCalledWith(FAKE_SESSION, ORG, MEMBER);
+    expect(mocks.removeGroupMember).toHaveBeenCalledWith(SDK_CONTEXT, {
+      repo: ORG,
+      memberDid: MEMBER,
+    });
+    expect(mocks.forgetGroupMembers).toHaveBeenCalledWith(ORG);
+  });
+
+  it("maps SDK refusals for removing a member and changing a role to their messages", async () => {
+    mocks.removeGroupMember.mockRejectedValueOnce(
+      new WriteRejectedError("missing member", [], { status: 404, code: "MemberNotFound" }),
+    );
+    expect(await removeMember(ORG, MEMBER)).toEqual({
+      ok: false,
+      message: "That account is no longer a member.",
+    });
+
+    mocks.removeGroupMember.mockRejectedValueOnce(
+      new WriteRejectedError("owner", [], { status: 409, code: "CannotRemoveOwner" }),
+    );
+    expect(await removeMember(ORG, MEMBER)).toEqual({
+      ok: false,
+      message: "The group's owner can't be removed.",
+    });
+
+    mocks.removeGroupMember.mockRejectedValueOnce(
+      new WriteRejectedError("forbidden", [], { status: 403, code: "Forbidden" }),
+    );
+    expect(await removeMember(ORG, MEMBER)).toEqual({
+      ok: false,
+      message: "Only admins and owners can remove members.",
+    });
+
+    mocks.setGroupMemberRole.mockRejectedValueOnce(
+      new WriteRejectedError("owner role", [], { status: 409, code: "CannotModifyOwner" }),
+    );
+    expect(await changeMemberRole(ORG, { memberDid: MEMBER, role: "admin" })).toEqual({
+      ok: false,
+      message: "The owner's role can't be changed here.",
+    });
+
+    mocks.setGroupMemberRole.mockRejectedValueOnce(
+      new WriteRejectedError("forbidden", [], { status: 403, code: "Forbidden" }),
+    );
+    expect(await changeMemberRole(ORG, { memberDid: MEMBER, role: "admin" })).toEqual({
+      ok: false,
+      message: "Only the group's owner can change member roles.",
+    });
+    expect(mocks.forgetGroupMembers).not.toHaveBeenCalled();
+  });
+
+  it("clears the cached member list when removing or changing a role has an unknown outcome", async () => {
+    mocks.removeGroupMember.mockRejectedValueOnce(
+      new WriteOutcomeUnknownError("removeGroupMember: no usable answer", []),
+    );
+    expect(await removeMember(ORG, MEMBER)).toEqual({
+      ok: false,
+      message: "We couldn't confirm whether the change succeeded. Reload to check.",
+    });
+    expect(mocks.forgetGroupMembers).toHaveBeenCalledWith(ORG);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`group-members:${ORG}`);
+
+    mocks.forgetGroupMembers.mockClear();
+    mocks.updateTag.mockClear();
+    mocks.setGroupMemberRole.mockRejectedValueOnce(
+      new WriteRejectedError("CGS unavailable", [], { status: 503, code: "Unavailable" }),
+    );
+    expect(await changeMemberRole(ORG, { memberDid: MEMBER, role: "admin" })).toEqual({
+      ok: false,
+      message: "We couldn't confirm whether the change succeeded. Reload to check.",
+    });
+    expect(mocks.forgetGroupMembers).toHaveBeenCalledWith(ORG);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`group-members:${ORG}`);
+  });
+
+  it("falls back without clearing caches on ServiceAuthError for remove and role change", async () => {
+    mocks.removeGroupMember.mockRejectedValueOnce(
+      new ServiceAuthError("missing rpc scope", "app.certified.group.member.remove"),
+    );
+    expect(await removeMember(ORG, MEMBER)).toEqual({
+      ok: false,
+      message: "Couldn't remove that member right now. Please try again.",
+    });
+
+    mocks.setGroupMemberRole.mockRejectedValueOnce(
+      new ServiceAuthError("missing rpc scope", "app.certified.group.role.set"),
+    );
+    expect(await changeMemberRole(ORG, { memberDid: MEMBER, role: "admin" })).toEqual({
+      ok: false,
+      message: "Couldn't update that role right now. Please try again.",
+    });
+    expect(mocks.forgetGroupMembers).not.toHaveBeenCalled();
+  });
+
+  it("maps SDK MemberAlreadyExists and Forbidden refusals to the add-member messages", async () => {
+    mocks.addGroupMember.mockRejectedValueOnce(
+      new WriteRejectedError("already a member", [], {
+        status: 409,
+        code: "MemberAlreadyExists",
+      }),
+    );
+    expect(await addMember(ORG, { target: "@alice.bsky.social", role: "member" })).toEqual({
+      ok: false,
+      message: "That account is already a member of this organization.",
+    });
+
+    mocks.addGroupMember.mockRejectedValueOnce(
+      new WriteRejectedError("forbidden", [], { status: 403, code: "Forbidden" }),
+    );
+    expect(await addMember(ORG, { target: "@alice.bsky.social", role: "member" })).toEqual({
+      ok: false,
+      message: "Only admins and owners can add members.",
+    });
+    expect(mocks.forgetGroupMembers).not.toHaveBeenCalled();
+    expect(mocks.forgetMemberships).not.toHaveBeenCalled();
+  });
+
+  it("maps SDK 401/403 and ServiceAuthError failures without treating them as unknown outcomes", async () => {
+    mocks.addGroupMember.mockRejectedValueOnce(
+      new WriteRejectedError("unauthorized", [], { status: 401, code: "Unauthorized" }),
+    );
+    expect(await addMember(ORG, { target: "@alice.bsky.social", role: "member" })).toEqual({
+      ok: false,
+      message: "You don't have permission to do that for this group.",
+    });
+
+    mocks.addGroupMember.mockRejectedValueOnce(
+      new ServiceAuthError("missing rpc scope", "app.certified.group.member.add"),
+    );
+    expect(await addMember(ORG, { target: "@alice.bsky.social", role: "member" })).toEqual({
+      ok: false,
+      message: "Couldn't add that member right now. Please try again.",
+    });
+    expect(mocks.forgetGroupMembers).not.toHaveBeenCalled();
+  });
+
+  it("clears the cached member list and tag when adding a member has an unknown outcome", async () => {
+    mocks.addGroupMember.mockRejectedValueOnce(
+      new WriteOutcomeUnknownError("addGroupMember: no usable answer", []),
+    );
+    expect(await addMember(ORG, { target: "@alice.bsky.social", role: "member" })).toEqual({
+      ok: false,
+      message: "We couldn't confirm whether the change succeeded. Reload to check.",
+    });
+    expect(mocks.forgetGroupMembers).toHaveBeenCalledWith(ORG);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`group-members:${ORG}`);
   });
 
   it("refuses adding a group as its own member", async () => {

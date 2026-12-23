@@ -27,8 +27,8 @@ const {
 vi.mock("next/cache", () => ({ updateTag }));
 vi.mock("@hypercerts-org/sdk/social", () => ({ like, unlike, repost, unrepost }));
 vi.mock("@/lib/auth/dal", () => ({ getOAuthSession }));
-vi.mock("@/lib/cgs", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/cgs")>()),
+vi.mock("@/lib/hypercerts/cgs-members", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/hypercerts/cgs-members")>()),
   isMember,
 }));
 vi.mock("@/lib/hypercerts/queries", () => ({ getIndexedActorReaction }));

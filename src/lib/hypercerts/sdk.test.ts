@@ -1,4 +1,5 @@
 import { XrpcResponseError } from "@atproto/lex";
+import type { OAuthSession } from "@atproto/oauth-client-node";
 import {
   PermissionError,
   RecordAlreadyExistsError,
@@ -9,16 +10,39 @@ import {
   WriteRejectedError,
   WriteResultMismatchError,
 } from "@hypercerts-org/sdk";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionUnavailableError } from "@/lib/auth/dal";
-import { editFailureReason, isConflict, writeFailure } from "./sdk";
+import { CGS_URL } from "@/lib/cgs";
+import { editFailureReason, isConflict, sdkContext, writeFailure } from "./sdk";
 
 vi.mock("server-only", () => ({}));
 const logError = vi.fn();
 vi.mock("@/lib/log", () => ({ logError: (...args: unknown[]) => logError(...args) }));
 
+const sdkContextMocks = vi.hoisted(() => ({
+  createSDKContext: vi.fn(),
+  getOAuthClient: vi.fn(),
+  getCreatedViaSigner: vi.fn(),
+  safeFetch: vi.fn(),
+}));
+vi.mock("@hypercerts-org/sdk", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@hypercerts-org/sdk")>()),
+  createSDKContext: (...args: unknown[]) => sdkContextMocks.createSDKContext(...args),
+}));
+vi.mock("@/lib/auth/oauth-client", () => ({
+  getOAuthClient: () => sdkContextMocks.getOAuthClient(),
+}));
+vi.mock("@/lib/hypercerts/created-via", () => ({
+  getCreatedViaSigner: () => sdkContextMocks.getCreatedViaSigner(),
+}));
+vi.mock("@/lib/identity", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/identity")>()),
+  safeFetch: (...args: unknown[]) => sdkContextMocks.safeFetch(...args),
+}));
+
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   logError.mockClear();
 });
 
@@ -170,5 +194,56 @@ describe("writeFailure", () => {
     expect(editFailureReason(swap, "op")).toBe("conflict");
     expect(isConflict(exists)).toBe(false);
     expect(editFailureReason(exists, "op")).toBe("invalid");
+  });
+});
+
+describe("sdkContext fetch routing", () => {
+  const SESSION = { did: "did:plc:ewvi7nxzyoun6zhxrhs64oiz" } as unknown as OAuthSession;
+  let fetchImpl: typeof fetch | undefined;
+
+  beforeEach(() => {
+    fetchImpl = undefined;
+    sdkContextMocks.createSDKContext.mockReset().mockImplementation((options: unknown) => {
+      fetchImpl = (options as { fetch: typeof fetch }).fetch;
+      return {};
+    });
+    sdkContextMocks.getOAuthClient.mockReset().mockResolvedValue({ identityResolver: {} });
+    sdkContextMocks.getCreatedViaSigner
+      .mockReset()
+      .mockResolvedValue({ status: "disabled", reason: "test" });
+    sdkContextMocks.safeFetch.mockReset().mockResolvedValue(new Response(null));
+  });
+
+  it("routes the configured CGS origin through bounded direct fetch and every other host through safeFetch", async () => {
+    const directFetch = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(null),
+    );
+    vi.stubGlobal("fetch", directFetch);
+    await sdkContext(SESSION);
+    const runFetch = fetchImpl;
+    if (!runFetch) throw new Error("sdkContext did not pass a fetch function");
+
+    const controller = new AbortController();
+    const cgsUrl = new URL("/xrpc/app.certified.group.member.list", CGS_URL);
+    await runFetch(cgsUrl.href, {
+      headers: { authorization: "Bearer token-1" },
+      signal: controller.signal,
+    });
+    expect(directFetch).toHaveBeenCalledTimes(1);
+    const init = directFetch.mock.calls[0]?.[1];
+    expect(init?.redirect).toBe("error");
+    expect(init?.headers).toEqual({ authorization: "Bearer token-1" });
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+    controller.abort();
+    expect(init?.signal?.aborted).toBe(true);
+    expect(sdkContextMocks.safeFetch).not.toHaveBeenCalled();
+
+    await runFetch("https://pds.example/xrpc/com.atproto.repo.getRecord", { headers: {} });
+    expect(sdkContextMocks.safeFetch).toHaveBeenCalledTimes(1);
+    expect(directFetch).toHaveBeenCalledTimes(1);
+
+    await runFetch("https://other.example/xrpc/app.certified.group.member.list");
+    expect(sdkContextMocks.safeFetch).toHaveBeenCalledTimes(2);
+    expect(directFetch).toHaveBeenCalledTimes(1);
   });
 });

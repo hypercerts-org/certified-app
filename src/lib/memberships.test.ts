@@ -20,8 +20,8 @@ vi.mock("@/lib/auth/dal", () => ({
   readOAuthSession: () => mocks.readOAuthSession(),
   SessionUnavailableError: class SessionUnavailableError extends Error {},
 }));
-vi.mock("@/lib/cgs", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/cgs")>();
+vi.mock("@/lib/hypercerts/cgs-members", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/hypercerts/cgs-members")>();
   return {
     ...actual,
     readCachedMemberships: (...args: unknown[]) => mocks.readCachedMemberships(...args),

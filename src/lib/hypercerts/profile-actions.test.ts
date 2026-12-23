@@ -29,7 +29,7 @@ vi.mock("@/lib/auth/valkey", () => ({
   countInWindow: (...args: unknown[]) => mocks.countInWindow(...args),
   StoreUnavailableError: class StoreUnavailableError extends Error {},
 }));
-vi.mock("@/lib/cgs", () => ({
+vi.mock("@/lib/hypercerts/cgs-members", () => ({
   canEdit: (...args: unknown[]) => mocks.canEdit(...args),
 }));
 vi.mock("@/lib/hypercerts/index-wait", () => ({
@@ -54,11 +54,13 @@ vi.mock("@hypercerts-org/sdk/actor", () => ({
 vi.mock("@hypercerts-org/sdk/organization", () => ({
   updateOrganization: (...args: unknown[]) => mocks.updateOrganization(...args),
 }));
+vi.mock("@/lib/hypercerts/latest-commit", () => ({
+  latestCommit: async () => "bafycommit",
+}));
 vi.mock("@/lib/hypercerts/repo-reads", () => ({
   readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
   getProfileDetails: (...args: unknown[]) => mocks.getProfileDetails(...args),
   getOrganizationDetails: (...args: unknown[]) => mocks.getOrganizationDetails(...args),
-  latestCommit: async () => "bafycommit",
 }));
 
 const { saveOrganizationField, saveProfileField, saveProfileMedia } = await import(
