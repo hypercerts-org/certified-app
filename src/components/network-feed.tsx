@@ -88,17 +88,11 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
             <Name actor={item.actor} /> endorsed{" "}
             <Names
               items={shown.map((subject) => <Name key={subject.did} actor={subject} />)}
-              count={item.subjects.length}
+              count={item.total}
             />
           </>
         }
-        body={
-          <AvatarStack
-            avatars={item.subjects.map(avatarOf)}
-            total={item.subjects.length}
-            ring="panel"
-          />
-        }
+        body={<AvatarStack avatars={item.subjects.map(avatarOf)} total={item.total} ring="panel" />}
       />
     );
   }

@@ -15,12 +15,14 @@ const bob = actor("did:plc:bob222222222222222222222", "Bob");
 const orgA = actor("did:plc:orga33333333333333333333", "OrgA");
 const orgB = actor("did:plc:orgb44444444444444444444", "OrgB");
 const orgC = actor("did:plc:orgc55555555555555555555", "OrgC");
+const orgD = actor("did:plc:orgd66666666666666666666", "OrgD");
 
 function endorsement(
   id: string,
   who = alice,
   subject = orgA,
   date = "Jun 30, 2026",
+  group?: { groupCount: number; groupKey: string },
 ): NetworkFeedEntry {
   return {
     kind: "endorsement",
@@ -29,6 +31,7 @@ function endorsement(
     subject,
     date,
     createdAt: "2026-06-30T12:00:00.000Z",
+    ...group,
   };
 }
 
@@ -67,6 +70,23 @@ describe("groupNetworkFeed", () => {
       key: `at://${alice.did}/app.certified.badge.award/1`,
       actor: alice,
       subjects: [orgA, orgB, orgC],
+      total: 3,
+    });
+  });
+
+  it("sums each source group's exact count once and adds plain endorsements", () => {
+    const items = groupNetworkFeed([
+      endorsement("1", alice, orgA, "Jun 30, 2026", { groupCount: 27, groupKey: "group-1" }),
+      endorsement("2", alice, orgB, "Jun 30, 2026", { groupCount: 27, groupKey: "group-1" }),
+      endorsement("3", alice, orgC, "Jun 30, 2026", { groupCount: 4, groupKey: "group-2" }),
+      endorsement("4", alice, orgD, "Jun 30, 2026"),
+      endorsement("5", alice, orgD, "Jun 30, 2026"),
+    ]);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      type: "endorsementGroup",
+      subjects: [orgA, orgB, orgC, orgD],
+      total: 32,
     });
   });
 

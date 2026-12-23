@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { groupNetworkFeed } from "./feed-grouping";
 
 vi.mock("server-only", () => ({}));
 
@@ -442,6 +443,105 @@ describe("getNetworkFeed", () => {
       isOrganization: false,
     });
     expect(new Set(page.items.map((entry) => entry.uri)).size).toBe(2);
+    for (const entry of page.items) {
+      expect(entry).toMatchObject({ kind: "endorsement", groupCount: 27 });
+    }
+    const firstKey = page.items[0].kind === "endorsement" ? page.items[0].groupKey : null;
+    const secondKey = page.items[1].kind === "endorsement" ? page.items[1].groupKey : null;
+    expect(firstKey).toBeTruthy();
+    expect(secondKey).toBe(firstKey);
+    const grouped = groupNetworkFeed(page.items);
+    expect(grouped).toHaveLength(1);
+    expect(grouped[0]).toMatchObject({ type: "endorsementGroup", total: 27 });
+    expect(grouped[0].type === "endorsementGroup" && grouped[0].subjects).toHaveLength(2);
+  });
+
+  it("skips endorsement groups without listed subjects, logging one bounded count per page", async () => {
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        feed: [
+          groupView({
+            kind: "endorsement",
+            count: 27,
+            anchor: "actor",
+            actors: [{ ref: accountRef(AUTHOR) }],
+            from: "2026-07-03T10:00:00.000Z",
+            sortAt: "2026-07-03T10:45:00.000Z",
+          }),
+          groupView({
+            kind: "endorsement",
+            count: 4,
+            anchor: "actor",
+            actors: [{ ref: accountRef(AUTHOR) }],
+            subjects: [],
+            from: "2026-07-03T10:00:00.000Z",
+            sortAt: "2026-07-03T10:46:00.000Z",
+          }),
+        ],
+        actors: [{ did: AUTHOR, handle: "author.certified.one", displayName: "Forest Org" }],
+        records: [],
+      }),
+    );
+
+    const page = await getNetworkFeed({ viewerDid: VIEWER });
+    expect(page.items).toEqual([]);
+    expect(mocks.logError).toHaveBeenCalledTimes(1);
+    expect(mocks.logError).toHaveBeenCalledWith(
+      "[feed] endorsement groups with no listed subjects skipped",
+      expect.any(Error),
+      { count: 2 },
+    );
+  });
+
+  it("drops the handle.invalid sentinel when hydrating actors", async () => {
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        feed: [
+          itemView({
+            uri: ENDORSEMENT_URI,
+            kind: "endorsement",
+            actor: accountRef(AUTHOR),
+            subject: accountRef(SUBJECT),
+            sortAt: "2026-07-03T10:00:00.000Z",
+            createdAt: "2026-07-03T10:00:00.000Z",
+          }),
+        ],
+        actors: [{ did: AUTHOR, handle: "handle.invalid" }, { did: SUBJECT }],
+        records: [],
+      }),
+    );
+
+    const page = await getNetworkFeed({ viewerDid: VIEWER });
+    expect(page.items[0]).toMatchObject({
+      kind: "endorsement",
+      actor: { did: AUTHOR, handle: null, displayName: AUTHOR },
+    });
+    expect(JSON.stringify(page.items)).not.toContain("handle.invalid");
+  });
+
+  it("falls back to sortAt for an item's createdAt and date", async () => {
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        feed: [
+          itemView({
+            uri: ENDORSEMENT_URI,
+            kind: "endorsement",
+            actor: accountRef(AUTHOR),
+            subject: accountRef(SUBJECT),
+            sortAt: "2026-07-03T10:45:00.000Z",
+          }),
+        ],
+        actors: [{ did: AUTHOR, handle: "author.certified.one" }, { did: SUBJECT }],
+        records: [],
+      }),
+    );
+
+    const page = await getNetworkFeed({ viewerDid: VIEWER });
+    expect(page.items[0]).toMatchObject({
+      kind: "endorsement",
+      createdAt: "2026-07-03T10:45:00.000Z",
+      date: "3 Jul 2026",
+    });
   });
 
   it("maps recordViewBasic fallback views, direct-URL media, and context-referenced update targets", async () => {

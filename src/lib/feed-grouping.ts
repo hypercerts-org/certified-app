@@ -98,6 +98,10 @@ export type NetworkFeedEntry =
   | (NetworkFeedEntryBase & {
       kind: "endorsement";
       subject: ActorCard;
+      /** Exact total subjects in the source groupView, when `subjects` was capped. */
+      groupCount?: number;
+      /** Stable identity of the source groupView so its count is summed once. */
+      groupKey?: string;
     })
   | (NetworkFeedEntryBase & {
       kind: "unknown";
@@ -113,6 +117,7 @@ export type GroupedFeedItem =
       date: string | null;
       createdAt: string | null;
       subjects: ActorCard[];
+      total: number;
     };
 
 // upstream: feed-grouping
@@ -123,14 +128,32 @@ export type GroupedFeedItem =
  */
 export function groupNetworkFeed(entries: readonly NetworkFeedEntry[]): GroupedFeedItem[] {
   const out: GroupedFeedItem[] = [];
+  let groupKeys = new Set<string>();
+
+  // One groupKey contributes its exact count once; plain entries count once per
+  // new subject, keeping total equal to subjects.length without group metadata.
+  function contribution(
+    entry: Extract<NetworkFeedEntry, { kind: "endorsement" }>,
+    subjects: readonly ActorCard[],
+  ): number {
+    if (entry.groupKey !== undefined && entry.groupCount !== undefined) {
+      if (groupKeys.has(entry.groupKey)) return 0;
+      groupKeys.add(entry.groupKey);
+      return entry.groupCount;
+    }
+    return subjects.some((s) => s.did === entry.subject.did) ? 0 : 1;
+  }
+
   for (const entry of entries) {
     if (entry.kind !== "endorsement") {
       out.push({ type: "entry", key: entry.uri, entry });
+      groupKeys = new Set();
       continue;
     }
 
     const last = out[out.length - 1];
     if (last?.type === "endorsementGroup" && last.actor.did === entry.actor.did) {
+      last.total += contribution(entry, last.subjects);
       if (!last.subjects.some((s) => s.did === entry.subject.did)) {
         last.subjects.push(entry.subject);
       }
@@ -143,6 +166,9 @@ export function groupNetworkFeed(entries: readonly NetworkFeedEntry[]): GroupedF
       last.entry.actor.did === entry.actor.did
     ) {
       const subjects = [last.entry.subject];
+      groupKeys = new Set();
+      let total = contribution(last.entry, []);
+      total += contribution(entry, subjects);
       if (!subjects.some((s) => s.did === entry.subject.did)) {
         subjects.push(entry.subject);
       }
@@ -153,11 +179,13 @@ export function groupNetworkFeed(entries: readonly NetworkFeedEntry[]): GroupedF
         date: last.entry.date,
         createdAt: last.entry.createdAt,
         subjects,
+        total,
       };
       continue;
     }
 
     out.push({ type: "entry", key: entry.uri, entry });
+    groupKeys = new Set();
   }
   return out;
 }

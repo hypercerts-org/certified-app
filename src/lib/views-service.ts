@@ -153,7 +153,8 @@ function resolveMediaUrl(did: string, raw: unknown): string | null {
 function toHydratedActor(raw: Record<string, unknown>): ActorCard | null {
   const did = trimmed(raw.did);
   if (!did || !isDid(did)) return null;
-  const handle = trimmed(raw.handle);
+  const rawHandle = trimmed(raw.handle);
+  const handle = rawHandle && rawHandle !== "handle.invalid" ? rawHandle : null;
   const avatar = trimmed(raw.avatar);
   const displayName = trimmed(raw.displayName) || (handle ? `@${handle}` : did);
   const avatarUrl = avatar ? safeUrl(avatar, true) : null;
@@ -255,7 +256,7 @@ function mapItemView(
   const rawKind = trimmed(item.kind);
   if (!rawKind) return null;
 
-  const createdAt = trimmed(item.createdAt);
+  const createdAt = trimmed(item.createdAt) ?? trimmed(item.sortAt);
   const base = { uri, actor, date: formatDate(createdAt), createdAt };
   const kind = feedEventKindOf(rawKind);
   if (!kind) return { ...base, kind: "unknown", rawKind };
@@ -310,6 +311,7 @@ function mapGroupView(
   group: Record<string, unknown>,
   actors: Map<string, ActorCard>,
   missingActorDids: Set<string>,
+  skippedGroups: { emptySubjects: number },
 ): NetworkFeedEntry[] {
   if (trimmed(group.kind) !== "endorsement") return [];
   const actorMembers = Array.isArray(group.actors) ? group.actors : [];
@@ -317,18 +319,31 @@ function mapGroupView(
   const actor = requireActor(actors, missingActorDids, actorDid);
   if (!actor) return [];
   const subjects = Array.isArray(group.subjects) ? group.subjects : [];
+  const rawCount = asNumber(group.count);
+  const groupCount = rawCount !== null && rawCount > 0 ? rawCount : undefined;
+  if (subjects.length === 0) {
+    if (groupCount !== undefined) skippedGroups.emptySubjects += 1;
+    return [];
+  }
   const from = trimmed(group.from);
   const createdAt = trimmed(group.sortAt) ?? from;
   const date = formatDate(createdAt);
+  // groupView names no record URI and caps subjects at 10 while count is exact.
+  const groupKey = `at://${actor.did}/org.hypercerts.view.endorsementGroup/${from ?? createdAt ?? ""}`;
   const entries: NetworkFeedEntry[] = [];
   for (const member of subjects) {
     const subject = requireActor(actors, missingActorDids, accountRefDid(asRecord(member)?.ref));
     if (!subject) continue;
-    // groupView names no record URI and caps subjects at 10 while count is exact;
-    // synthesize a stable key per group and subject. The entry model has no group
-    // count, so the UI counts the subjects mapped from this group.
-    const uri = `at://${actor.did}/org.hypercerts.view.endorsementGroup/${from ?? createdAt ?? ""}-${subject.did}`;
-    entries.push({ uri, actor, date, createdAt, kind: "endorsement", subject });
+    const uri = `${groupKey}-${subject.did}`;
+    entries.push({
+      uri,
+      actor,
+      date,
+      createdAt,
+      kind: "endorsement",
+      subject,
+      ...(groupCount !== undefined ? { groupCount, groupKey } : {}),
+    });
   }
   return entries;
 }
@@ -371,6 +386,7 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
   const actors = readActorViews(rawActors);
   const targetLinks = await resolveTargetLinks(collectTargetUris(feed, records));
   const missingActorDids = new Set<string>();
+  const skippedGroups = { emptySubjects: 0 };
   const items: NetworkFeedEntry[] = [];
   for (const raw of feed) {
     const row = asRecord(raw);
@@ -378,7 +394,7 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
       const entry = mapItemView(row, records, actors, missingActorDids, targetLinks);
       if (entry) items.push(entry);
     } else if (row?.$type === GROUP_VIEW_TYPE) {
-      items.push(...mapGroupView(row, actors, missingActorDids));
+      items.push(...mapGroupView(row, actors, missingActorDids, skippedGroups));
     }
   }
   for (const did of missingActorDids) {
@@ -388,6 +404,13 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
       {
         did,
       },
+    );
+  }
+  if (skippedGroups.emptySubjects > 0) {
+    logError(
+      "[feed] endorsement groups with no listed subjects skipped",
+      new Error("endorsement group has no subjects to display"),
+      { count: skippedGroups.emptySubjects },
     );
   }
   return { items, cursor };
