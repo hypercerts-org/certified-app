@@ -26,7 +26,7 @@ import { logError } from "@/server/telemetry/log";
 
 type ReactionFailure = WriteFailure | "signed-out";
 type Step = "add" | "remove";
-export type ReactionFailed = { ok: false; reason: ReactionFailure; message: string };
+type ReactionFailed = { ok: false; reason: ReactionFailure; message: string };
 export type AddReactionResult = { ok: true; uri: string; indexed: boolean } | ReactionFailed;
 export type RemoveReactionResult = { ok: true; uri: null; indexed: boolean } | ReactionFailed;
 

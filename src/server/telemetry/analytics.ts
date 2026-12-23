@@ -59,7 +59,7 @@ export type AnalyticsEvent =
   | "Bluesky sync"
   | "Send feedback";
 
-export type AnalyticsProps = Record<string, string | number | boolean>;
+type AnalyticsProps = Record<string, string | number | boolean>;
 
 export interface TrackEventOptions {
   /** Safe categorical properties (never PII: no DIDs, handles, emails, or free text). */

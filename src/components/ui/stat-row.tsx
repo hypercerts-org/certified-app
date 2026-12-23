@@ -13,7 +13,7 @@ const formatValue = (value: Count | number | string) =>
       ? formatCount(value)
       : `${formatCount(value.value)}${value.capped ? "+" : ""}`;
 
-export type StatTone = "pine" | "terracotta" | "ochre" | "indigo";
+type StatTone = "pine" | "terracotta" | "ochre" | "indigo";
 
 export type Stat = {
   label: string;

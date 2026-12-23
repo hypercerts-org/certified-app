@@ -67,7 +67,7 @@ const SAVE_INPUT = l.object({
 });
 const DELETE_INPUT = l.object({ repo: did, rkey, subjectUri: atUri });
 
-export type UpdateActionFailure = {
+type UpdateActionFailure = {
   ok: false;
   reason: WriteFailure | "signed-out" | "conflict";
   message: string;

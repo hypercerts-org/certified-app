@@ -8,7 +8,7 @@ import "server-only";
 import { isAtUri, isDid, isHandle, isRkey } from "@/lib/records/validate";
 import { getDid } from "@/server/external/identity";
 
-export type RecordSegment = "project" | "activity" | "badge" | "lists";
+type RecordSegment = "project" | "activity" | "badge" | "lists";
 
 const PATH_COLLECTIONS: Record<RecordSegment, string> = {
   project: "org.hypercerts.collection",
