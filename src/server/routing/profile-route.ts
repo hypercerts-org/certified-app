@@ -1,3 +1,6 @@
+// What every profile page shares: the account from the URL, its metadata, and
+// whether to index it.
+
 import "server-only";
 
 import type { Metadata, ResolvingMetadata } from "next";

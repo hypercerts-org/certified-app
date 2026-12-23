@@ -1,5 +1,8 @@
 "use client";
 
+// Profile settings: the editable text rows, and the avatar, banner and logo
+// uploads.
+
 import {
   CharacterCount,
   ErrorMessage,

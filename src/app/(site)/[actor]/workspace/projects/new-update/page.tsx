@@ -1,3 +1,6 @@
+// /[actor]/workspace/projects/new-update: the form that posts an update on a
+// project or an activity.
+
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";

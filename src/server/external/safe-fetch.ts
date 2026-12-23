@@ -1,3 +1,6 @@
+// A fetch that refuses private and local addresses, for any URL a user or
+// record supplies.
+
 import "server-only";
 
 import { safeFetchWrap } from "@atproto-labs/fetch-node";

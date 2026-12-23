@@ -1,3 +1,5 @@
+// Settings → Appearance: color mode and visual style.
+
 import { Skeleton } from "@hypercerts-org/ui-react";
 import { ThemeModeControl } from "@/components/layout/theme-control";
 import { skeletonSlots } from "@/components/records/cards";

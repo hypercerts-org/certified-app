@@ -1,3 +1,6 @@
+// /[actor]/workspace/endorsements: endorsements the workspace's account
+// received, hidden ones included.
+
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { workspaceDid } from "@/components/workspace/workspace-access";
@@ -21,7 +24,6 @@ async function Received({ params }: { params: Promise<{ actor: string }> }) {
   return <ReceivedEndorsements repo={did} page={page} profile={actorHref({ did, handle })} />;
 }
 
-/** Endorsements the workspace's account received, hidden ones included. */
 export default function ReceivedPage({ params }: PageProps<"/[actor]/workspace/endorsements">) {
   return (
     <Suspense fallback={<EndorsementRowsSkeleton />}>

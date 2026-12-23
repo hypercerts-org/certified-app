@@ -1,5 +1,7 @@
 "use client";
 
+// Settings: turning a personal account into an organization.
+
 import { Banner, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";

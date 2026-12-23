@@ -1,3 +1,5 @@
+// Types that describe an icon: its shapes, category and drawing style.
+
 import type { ComponentType, SVGProps } from "react";
 
 /** Allowed SVG primitives inside a Certified Pure Aperture icon. */

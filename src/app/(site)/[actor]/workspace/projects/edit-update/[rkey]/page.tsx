@@ -1,3 +1,6 @@
+// /[actor]/workspace/projects/edit-update/[rkey]: the form that edits an
+// update.
+
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";

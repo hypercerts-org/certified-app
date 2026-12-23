@@ -1,3 +1,5 @@
+// /[actor]/workspace/followers: who follows the workspace's account.
+
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PeopleListSkeleton } from "@/components/accounts/people-list";
@@ -20,7 +22,6 @@ async function Followers({ params }: { params: Promise<{ actor: string }> }) {
   );
 }
 
-/** Who follows the workspace's account. */
 export default function FollowersPage({ params }: PageProps<"/[actor]/workspace/followers">) {
   return (
     <Suspense fallback={<PeopleListSkeleton />}>

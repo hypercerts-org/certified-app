@@ -1,3 +1,5 @@
+// Icons for actions, such as add, close and search.
+
 import { createIcon } from "./create-icon";
 
 /** Plus — add / create. */

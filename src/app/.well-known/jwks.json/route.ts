@@ -1,7 +1,8 @@
+// Public keys of a confidential OAuth client (OAUTH_PRIVATE_KEY set).
+
 import { connection } from "next/server";
 import { getOAuthClient } from "@/server/auth/oauth-client";
 
-// Public keys of a confidential OAuth client (OAUTH_PRIVATE_KEY set).
 export async function GET() {
   await connection();
   const client = await getOAuthClient();

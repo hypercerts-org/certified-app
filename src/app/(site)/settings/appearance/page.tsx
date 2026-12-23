@@ -1,3 +1,5 @@
+// /settings/appearance: how the app looks in this browser.
+
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import {

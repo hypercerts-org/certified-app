@@ -1,3 +1,5 @@
+// /sign-in/error: says why a sign-in failed, and offers another try.
+
 import { Skeleton, Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";

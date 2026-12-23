@@ -1,3 +1,5 @@
+// The share image of a badge.
+
 import { cacheLife } from "next/cache";
 import { Badge } from "@/components/icons";
 import { nameOf } from "@/lib/format";

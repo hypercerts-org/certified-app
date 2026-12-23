@@ -1,5 +1,7 @@
 "use client";
 
+// Sends old `/settings#…` links to the page each section moved to.
+
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 

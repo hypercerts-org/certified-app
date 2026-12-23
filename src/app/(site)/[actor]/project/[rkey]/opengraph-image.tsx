@@ -1,3 +1,5 @@
+// The share image of a project.
+
 import { cacheLife } from "next/cache";
 import { Projects } from "@/components/icons";
 import { isCoordinates, isPlusCode, nameOf } from "@/lib/format";

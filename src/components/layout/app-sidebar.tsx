@@ -1,3 +1,5 @@
+// The sidebar: the app's navigation on wide screens (from 64rem).
+
 import { Skeleton } from "@hypercerts-org/ui-react";
 import Link from "next/link";
 import { Suspense } from "react";

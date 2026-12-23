@@ -1,3 +1,6 @@
+// The Valkey client every server instance shares, with key names and rate-limit
+// counters.
+
 import "server-only";
 
 import { createClient } from "redis";

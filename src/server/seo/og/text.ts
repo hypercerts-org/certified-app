@@ -1,3 +1,5 @@
+// Cleans, shortens and sizes the text on share images.
+
 import "server-only";
 
 export const OG_SIZE = { width: 1200, height: 630 } as const;

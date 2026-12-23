@@ -1,5 +1,8 @@
 "use server";
 
+// Server Action that switches which identity the user acts as: their own
+// account or an organization.
+
 import { getActingAs } from "@/server/auth/acting-as";
 import { getUser, SessionUnavailableError } from "@/server/auth/dal";
 import { setActingAs } from "@/server/auth/session";

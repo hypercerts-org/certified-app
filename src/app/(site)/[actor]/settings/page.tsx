@@ -1,3 +1,5 @@
+// /[actor]/settings: an organization's account settings.
+
 import { CopyableId, Text } from "@hypercerts-org/ui-react";
 import { Suspense } from "react";
 import { SignOutForm } from "@/components/accounts/sign-out-form";

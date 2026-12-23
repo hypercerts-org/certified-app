@@ -1,3 +1,5 @@
+// An activity as a post, and the placeholders shown while posts load.
+
 import { Heading, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { identityOf } from "@/components/accounts/actor";
 import { activityMeta } from "@/components/records/records";

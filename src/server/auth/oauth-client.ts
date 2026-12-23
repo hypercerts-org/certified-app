@@ -1,3 +1,5 @@
+// The app's AT Protocol OAuth client, one per server process.
+
 import "server-only";
 
 import {

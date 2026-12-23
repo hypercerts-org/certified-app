@@ -1,5 +1,8 @@
 "use client";
 
+// For a badge's issuer: how many recipients accepted, rejected or haven't
+// answered, and who.
+
 import { IdentityLink } from "@hypercerts-org/ui-react";
 import { useId, useState } from "react";
 import { identityOf } from "@/components/accounts/actor";

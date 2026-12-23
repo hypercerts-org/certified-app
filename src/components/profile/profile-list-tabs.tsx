@@ -1,3 +1,5 @@
+// The shared content of a profile's Endorsements and Followers tabs.
+
 import { Suspense } from "react";
 import { PeopleList, PeopleListSkeleton } from "@/components/accounts/people-list";
 import { ThumbsUp } from "@/components/icons";

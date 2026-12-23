@@ -1,5 +1,7 @@
 "use client";
 
+// Applies and remembers the visual style ("look") chosen in this browser.
+
 import { useCallback, useSyncExternalStore } from "react";
 import { DEFAULT_LOOK, isLookId, LOOK_STORAGE_KEY, type LookId, parseLookId } from "./look-data";
 

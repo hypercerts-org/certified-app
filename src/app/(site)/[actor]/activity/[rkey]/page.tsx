@@ -1,3 +1,6 @@
+// /[actor]/activity/[rkey]: the activity's text, then what happened in it: its
+// default tab.
+
 import { Text } from "@hypercerts-org/ui-react";
 import { Suspense } from "react";
 import { ProfileFeedSkeleton } from "@/components/feed/profile-feed";
@@ -46,7 +49,6 @@ async function Overview({ params }: Pick<PageProps<"/[actor]/activity/[rkey]">, 
   );
 }
 
-/** The activity's text, then what happened in it: its default tab. */
 export default function ActivityOverviewPage(props: PageProps<"/[actor]/activity/[rkey]">) {
   return (
     <Suspense fallback={<ProfileFeedSkeleton />}>

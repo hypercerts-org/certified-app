@@ -1,3 +1,5 @@
+// Layout pieces for settings pages: sections, groups, rows and their actions.
+
 import { Button, Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
 import Link from "next/link";
 import { type ButtonHTMLAttributes, type ReactNode, useId } from "react";

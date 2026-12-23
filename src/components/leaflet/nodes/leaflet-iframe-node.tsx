@@ -1,5 +1,7 @@
 "use client";
 
+// How the rich text editor shows an embedded video.
+
 import { mergeAttributes, Node } from "@tiptap/core";
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import { isAllowedEmbedHost } from "@/lib/leaflet/embed-url";

@@ -1,3 +1,6 @@
+// /[actor]/workspace/badges: badges awarded to the workspace's account:
+// awaiting its response first.
+
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BadgeListSkeleton } from "@/components/badges/badges";
@@ -17,7 +20,6 @@ async function Content({ params }: { params: Promise<{ actor: string }> }) {
   return <ReceivedBadges repo={did} badges={[...awaiting, ...accepted, ...rejected]} />;
 }
 
-/** Badges awarded to the workspace's account: awaiting its response first. */
 export default function Page({ params }: PageProps<"/[actor]/workspace/badges">) {
   return (
     <Suspense fallback={<BadgeListSkeleton />}>

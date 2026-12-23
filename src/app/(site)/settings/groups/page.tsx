@@ -1,3 +1,6 @@
+// /settings/groups: an old address, sent on to the workspace's Organizations
+// page.
+
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";

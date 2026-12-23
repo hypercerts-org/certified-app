@@ -1,5 +1,7 @@
 "use client";
 
+// The light, dark or system control, and keeping the theme in step across tabs.
+
 import { ThemeToggle } from "@hypercerts-org/ui-react";
 import { useEffect, useSyncExternalStore } from "react";
 import { LOOK_STORAGE_KEY } from "@/lib/look/look-data";

@@ -1,3 +1,5 @@
+// The connected apps shown on the Apps page and the landing page.
+
 /** An app built on the same AT Protocol account. */
 export type App = {
   name: string;

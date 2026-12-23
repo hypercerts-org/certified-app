@@ -1,3 +1,6 @@
+// /[actor]/workspace/followers/following: whom the workspace's account follows:
+// accounts, then projects, each with Following to unfollow.
+
 import { Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -39,7 +42,6 @@ async function Following({ params }: { params: Promise<{ actor: string }> }) {
   );
 }
 
-/** Whom the workspace's account follows: accounts, then projects, each with Following to unfollow. */
 export default function FollowingPage({
   params,
 }: PageProps<"/[actor]/workspace/followers/following">) {

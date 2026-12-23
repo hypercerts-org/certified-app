@@ -1,3 +1,5 @@
+// A page's title, and its header with an intro and actions.
+
 import { Heading, Text } from "@hypercerts-org/ui-react";
 import type { ReactNode } from "react";
 import { PhoneHeaderAction } from "@/components/layout/phone-header-action";

@@ -1,14 +1,14 @@
+// Small text a record keeps in a blob instead of inline: a location record's
+// coordinates, for one ("org.hypercerts.defs#smallBlob"). Read from the
+// account's own server (com.atproto.sync.getBlob), through a fetch that
+// refuses private addresses, capped in size and time.
+
 import "server-only";
 
 import { cacheLife } from "next/cache";
 import { getPdsUrl } from "@/server/external/identity";
 import { createSafeFetch } from "@/server/external/safe-fetch";
 import { softFail } from "@/server/telemetry/soft-fail";
-
-// Small text a record keeps in a blob instead of inline: a location record's
-// coordinates, for one ("org.hypercerts.defs#smallBlob"). Read from the
-// account's own server (com.atproto.sync.getBlob), through a fetch that
-// refuses private addresses, capped in size and time.
 
 /** More than any location needs: a GeoJSON point is under 100 bytes. */
 const MAX_BYTES = 4_096;

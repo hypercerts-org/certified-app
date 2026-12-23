@@ -1,3 +1,5 @@
+// /[actor]/workspace/badges/new: the form that creates a badge.
+
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BadgeForm } from "@/components/badges/badge-form";

@@ -1,5 +1,7 @@
 "use client";
 
+// The toast shown after switching which identity you act as.
+
 import { Avatar, Button, Text } from "@hypercerts-org/ui-react";
 import { type ActorLike, ActorName, avatarOf } from "@/components/accounts/actor";
 import { X } from "@/components/icons";

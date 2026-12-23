@@ -1,3 +1,5 @@
+// The top bar on narrower screens, and who the navigation is for.
+
 import { Skeleton } from "@hypercerts-org/ui-react";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";

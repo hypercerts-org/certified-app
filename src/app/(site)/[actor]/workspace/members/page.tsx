@@ -1,3 +1,6 @@
+// /[actor]/workspace/members: a group workspace's members list and role
+// management.
+
 import type { l } from "@atproto/lex";
 import { Badge, Button, IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
@@ -189,7 +192,6 @@ function MembersSkeleton() {
   );
 }
 
-/** A group workspace's members list and role management. */
 export default function MembersPage({ params }: PageProps<"/[actor]/workspace/members">) {
   return (
     <>

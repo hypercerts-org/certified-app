@@ -1,3 +1,5 @@
+// Landing page, last section: the closing invitation to sign up or explore.
+
 import GradientField from "@/components/landing/gradient-field";
 import GuillocheArt from "@/components/landing/guilloche-art";
 import HeroCta from "@/components/landing/hero-cta";

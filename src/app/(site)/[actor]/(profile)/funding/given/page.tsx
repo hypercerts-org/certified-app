@@ -1,3 +1,5 @@
+// /[actor]/funding/given: the funding the account gave: figures and receipts.
+
 import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
 import { ProfileFunding, ProfileFundingSkeleton } from "@/components/funding/funding";
@@ -17,7 +19,6 @@ export function generateMetadata(
   );
 }
 
-/** The funding the account gave: figures and receipts. */
 export default function Page(props: PageProps<"/[actor]/funding/given">) {
   return (
     <Suspense fallback={<ProfileFundingSkeleton which="given" />}>

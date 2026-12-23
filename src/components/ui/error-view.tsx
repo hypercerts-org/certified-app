@@ -1,5 +1,7 @@
 "use client";
 
+// The card shown when a page fails to load.
+
 import { Button, Eyebrow, Heading, Text } from "@hypercerts-org/ui-react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Explore, RotateCw } from "@/components/icons";

@@ -1,3 +1,6 @@
+// The frame of Workspace → Badges: Create badge, and the Received and Awarded
+// tabs.
+
 import { NewBadge } from "@/components/workspace/workspace-badges";
 import {
   WorkspaceTabbedLayout,

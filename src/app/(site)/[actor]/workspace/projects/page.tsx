@@ -1,3 +1,6 @@
+// /[actor]/workspace/projects: the workspace's projects in Gallery, sortable
+// List, or Map view.
+
 import { Banner, Button } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
@@ -75,7 +78,6 @@ async function Content({ params }: { params: Promise<{ actor: string }> }) {
   );
 }
 
-/** The workspace's projects in Gallery, sortable List, or Map view. */
 export default function Page({ params }: PageProps<"/[actor]/workspace/projects">) {
   return (
     <>

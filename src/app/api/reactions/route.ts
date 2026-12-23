@@ -1,3 +1,6 @@
+// GET /api/reactions: who liked or reposted a record, or the counts for many
+// records.
+
 import { connection, type NextRequest } from "next/server";
 import { isReactionKind } from "@/lib/records/reactions";
 import { cursorParam, isAtUri, subjectsParam } from "@/lib/records/validate";

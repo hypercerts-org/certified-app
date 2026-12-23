@@ -1,3 +1,6 @@
+// GET /api/at-uri: redirects an `/at://…` address to the page that shows the
+// record.
+
 import { unstable_rethrow } from "next/navigation";
 import { connection, type NextRequest, NextResponse } from "next/server";
 import { atUriDestination, parseAtUriPath } from "@/lib/records/at-uri-path";

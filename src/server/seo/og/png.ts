@@ -1,3 +1,5 @@
+// Caches share images, limits how often they are drawn, and serves them.
+
 import "server-only";
 
 import { headers } from "next/headers";

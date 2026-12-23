@@ -1,3 +1,5 @@
+// /robots.txt: which pages crawlers may visit.
+
 import type { MetadataRoute } from "next";
 import { SITE_URL } from "@/server/seo/metadata";
 

@@ -1,3 +1,5 @@
+// /[actor]/evaluations: evaluations authored by this account.
+
 import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
 import { ProfileEvaluations, ProfileEvaluationsSkeleton } from "@/components/records/evaluations";
@@ -17,7 +19,6 @@ export function generateMetadata(
   );
 }
 
-/** Evaluations authored by this account. */
 export default function EvaluationsPage(props: PageProps<"/[actor]/evaluations">) {
   return (
     <Suspense fallback={<ProfileEvaluationsSkeleton />}>

@@ -1,3 +1,6 @@
+// /[actor]/workspace/profile: workspace → Profile: edit the account's public
+// profile, with a link to view it live.
+
 import type { l } from "@atproto/lex";
 import { Button, Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
@@ -116,7 +119,6 @@ async function ProfileEditor({ params }: { params: Promise<{ actor: string }> })
   );
 }
 
-/** Workspace → Profile: edit the account's public profile, with a link to view it live. */
 export default function WorkspaceProfilePage({ params }: PageProps<"/[actor]/workspace/profile">) {
   return (
     <>

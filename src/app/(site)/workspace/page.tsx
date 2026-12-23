@@ -1,3 +1,5 @@
+// /workspace: opens the workspace of whoever you act as.
+
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -15,7 +17,6 @@ async function ToWorkspace(): Promise<never> {
   redirect(actingAs ? workspaceHref(actingAs) : signInHref("/workspace"));
 }
 
-/** `/workspace` opens the workspace of whoever you act as. */
 export default function WorkspacePage() {
   return (
     <Suspense fallback={<OverviewSkeleton />}>

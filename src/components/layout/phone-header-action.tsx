@@ -1,5 +1,7 @@
 "use client";
 
+// Puts a page's main action in the phone's top bar.
+
 import { Button } from "@hypercerts-org/ui-react";
 import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";

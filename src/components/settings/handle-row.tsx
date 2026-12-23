@@ -1,5 +1,7 @@
 "use client";
 
+// Settings: changing the account's username, or using your own domain.
+
 import {
   Banner,
   Button,

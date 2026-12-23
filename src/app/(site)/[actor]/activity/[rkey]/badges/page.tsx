@@ -1,3 +1,5 @@
+// /[actor]/activity/[rkey]/badges: the badges the activity received.
+
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { BadgeListSkeleton, RecordBadgeList } from "@/components/badges/badges";
@@ -11,7 +13,6 @@ async function ActivityBadges({
   return <RecordBadgeList uri={uri} />;
 }
 
-/** The badges the activity received. */
 export default function Page(props: PageProps<"/[actor]/activity/[rkey]/badges">) {
   return (
     <Suspense fallback={<BadgeListSkeleton />}>

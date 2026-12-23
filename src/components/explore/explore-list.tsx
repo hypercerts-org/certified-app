@@ -1,5 +1,7 @@
 "use client";
 
+// One full Explore list, as a gallery or rows, with Load more.
+
 import { useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 import { type ExploreItem, ExploreItems, exploreKey } from "@/components/explore/explore-items";

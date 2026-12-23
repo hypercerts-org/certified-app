@@ -1,3 +1,6 @@
+// The record a route's address names, or null: shared by the record pages
+// (which say "not found") and their share images (which show the brand card).
+
 import "server-only";
 
 import { isRkey, safeDecode } from "@/lib/records/validate";
@@ -12,9 +15,6 @@ import {
 } from "@/server/hypercerts/queries";
 import type { ActorCard } from "@/server/hypercerts/views";
 import { softFail } from "@/server/telemetry/soft-fail";
-
-// The record a route's address names, or null: shared by the record pages
-// (which say "not found") and their share images (which show the brand card).
 
 /** A record route's segments: a handle or DID, and the record key. */
 export type RecordSegments = { actor: string; rkey: string };

@@ -1,3 +1,6 @@
+// /[actor]/workspace/groups: the organizations you belong to, with their
+// members.
+
 import type { l } from "@atproto/lex";
 import { Button } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
@@ -152,7 +155,6 @@ async function WorkspaceGroups({ params }: { params: Promise<{ actor: string }> 
   );
 }
 
-/** Workspace → Organizations: all shared organizations the user belongs to, with inline members and switching. */
 export default function WorkspaceGroupsPage({ params }: PageProps<"/[actor]/workspace/groups">) {
   return (
     <>

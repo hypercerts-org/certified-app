@@ -1,3 +1,5 @@
+// Every project page's frame: the header, the tabs and the side column.
+
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ProfileRailSkeleton } from "@/components/profile/profile-rail";

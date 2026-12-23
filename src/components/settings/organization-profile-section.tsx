@@ -1,5 +1,8 @@
 "use client";
 
+// Profile settings: the rows only organizations have, and the prompt to become
+// one.
+
 import {
   Badge,
   Button,

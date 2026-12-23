@@ -1,3 +1,6 @@
+// The read queries that pages, route handlers and actions use, gathered from
+// the modules beside this one.
+
 // upstream: sdk-read-layer
 // Read queries against the Hypercerts API.
 //

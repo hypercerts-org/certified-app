@@ -1,5 +1,8 @@
 "use client";
 
+// Organization settings: ownership transfer and status, and the members'
+// activity log.
+
 import { Badge, Banner, Button, Field, IdentityRow, Select, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";

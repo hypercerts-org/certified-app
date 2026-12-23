@@ -1,5 +1,7 @@
 "use client";
 
+// The graph's fullscreen view on phones.
+
 import { Button, Heading, Text } from "@hypercerts-org/ui-react";
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
