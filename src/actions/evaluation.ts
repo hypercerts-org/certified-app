@@ -12,14 +12,13 @@ import { evaluationIndexed } from "@/server/hypercerts/queries";
 import { collectionOf, didOf, rkeyOf } from "@/server/hypercerts/views";
 import { atUri, parseInput } from "@/server/hypercerts/write/action-input";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
-import {
-  sdkContext,
-  type WriteFailure,
-  writeFailure,
-  writeTo,
-} from "@/server/hypercerts/write/sdk";
+import { sdkContext, writeFailure, writeTo } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
-import { recordMessages, SIGN_IN_DOESNT_ALLOW } from "@/server/hypercerts/write/write-messages";
+import {
+  type ActionFailed,
+  failed,
+  recordMessages,
+} from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 
 const EVALUATION_COLLECTION = org.hypercerts.context.evaluation.$type;
@@ -30,21 +29,7 @@ const DELETE_INPUT = l.object({
   subjectUris: l.optional(l.array(atUri, { maxLength: MAX_EVALUATION_SUBJECTS })),
 });
 
-type DeleteEvaluationFailure = {
-  ok: false;
-  reason: WriteFailure | "signed-out";
-  message: string;
-};
-
-export type DeleteEvaluationResult = { ok: true; indexed: boolean } | DeleteEvaluationFailure;
-
-function evaluationDeleteFailure(
-  reason: WriteFailure | "signed-out",
-  asOrg = false,
-): DeleteEvaluationFailure {
-  const message = reason === "forbidden" && !asOrg ? SIGN_IN_DOESNT_ALLOW : DELETE_MESSAGES[reason];
-  return { ok: false, reason, message };
-}
+export type DeleteEvaluationResult = { ok: true; indexed: boolean } | ActionFailed;
 
 /**
  * Deletes evaluation `uri` (`org.hypercerts.context.evaluation`) from its
@@ -57,21 +42,21 @@ export async function deleteEvaluation(input: {
 }): Promise<DeleteEvaluationResult> {
   const checked = parseInput(DELETE_INPUT, input);
   if (!checked || collectionOf(checked.uri) !== EVALUATION_COLLECTION) {
-    return evaluationDeleteFailure("invalid");
+    return failed("invalid", DELETE_MESSAGES);
   }
   const { uri, subjectUris } = checked;
 
   const repo = didOf(uri);
   const rkey = rkeyOf(uri);
   if (!isDid(repo) || !isRkey(rkey)) {
-    return evaluationDeleteFailure("invalid");
+    return failed("invalid", DELETE_MESSAGES);
   }
 
   let asOrg = false;
   try {
     const access = await authorizeWrite(repo, "editor");
     asOrg = access.asOrg;
-    if (!access.ok) return evaluationDeleteFailure(access.reason, asOrg);
+    if (!access.ok) return failed(access.reason, DELETE_MESSAGES, asOrg);
     const { session } = access;
 
     await sdkDeleteEvaluation(
@@ -91,6 +76,6 @@ export async function deleteEvaluation(input: {
     });
     return { ok: true, indexed };
   } catch (err) {
-    return evaluationDeleteFailure(writeFailure(err, "evaluation delete"), asOrg);
+    return failed(writeFailure(err, "evaluation delete"), DELETE_MESSAGES, asOrg);
   }
 }

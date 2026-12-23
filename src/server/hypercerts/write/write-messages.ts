@@ -8,6 +8,35 @@ export const SIGN_IN_DOESNT_ALLOW = "Your sign-in doesn't allow this. Sign out a
 
 type Messages<Reason extends string> = Record<Reason, string>;
 
+/** Why an action that writes failed. Edits can also fail on a "conflict". */
+export type ActionFailure = WriteFailure | "signed-out";
+
+/** What an action that failed answers: why, and what to tell the user. */
+export type ActionFailed<Reason extends string = ActionFailure> = {
+  ok: false;
+  reason: Reason;
+  message: string;
+};
+
+/**
+ * The answer of an action that failed for `reason`, with what `messages` says
+ * about it. Pass `asOrg` when `messages.forbidden` speaks of a group: for a
+ * personal account (false), a refusal means the sign-in lacks a permission.
+ */
+export function failed<Reason extends string>(
+  reason: Reason,
+  messages: Messages<NoInfer<Reason>>,
+  asOrg = true,
+): ActionFailed<Reason> {
+  const message = reason === "forbidden" && !asOrg ? SIGN_IN_DOESNT_ALLOW : messages[reason];
+  return { ok: false, reason, message };
+}
+
+/** The answer when what the user entered can't be used, with what to fix. */
+export function invalidInput(message: string): ActionFailed<"invalid"> {
+  return { ok: false, reason: "invalid", message };
+}
+
 /**
  * The messages for publishing, editing and deleting a record the workspace
  * forms make (`noun`: "activity", "project"), by why the write failed.
