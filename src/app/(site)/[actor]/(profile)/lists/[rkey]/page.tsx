@@ -1,3 +1,5 @@
+// /[actor]/lists/[rkey]: one of the account's lists, and its items.
+
 import { Heading, Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -55,7 +57,6 @@ async function Content({ params }: Pick<PageProps<"/[actor]/lists/[rkey]">, "par
   );
 }
 
-/** One of the account's lists, and its items. */
 export default function ListPage(props: PageProps<"/[actor]/lists/[rkey]">) {
   return (
     <Suspense fallback={<ListItemsSkeleton />}>

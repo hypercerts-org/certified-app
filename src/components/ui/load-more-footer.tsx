@@ -1,5 +1,7 @@
 "use client";
 
+// The Load more button and error message under a list.
+
 import { Button, ErrorMessage } from "@hypercerts-org/ui-react";
 
 /** Shared error banner and "Load more" button for `useCursorPages` lists. */

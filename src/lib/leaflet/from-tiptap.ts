@@ -1,3 +1,6 @@
+// Converts the rich text editor's document (TipTap JSON) to a Leaflet document,
+// as records store it.
+
 import { safeUrl } from "@/lib/safe-url";
 import { isAllowedEmbedHost, normaliseEmbedUrl } from "./embed-url";
 import {

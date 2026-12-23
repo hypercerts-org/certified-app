@@ -1,3 +1,5 @@
+// The 404 page for addresses outside the site's navigation.
+
 import { Button } from "@hypercerts-org/ui-react";
 import { PageHeader } from "@/components/ui/page-title";
 

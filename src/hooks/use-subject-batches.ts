@@ -1,3 +1,5 @@
+// Hook that reads likes or comment counts for a feed's records in batches.
+
 import { type UseQueryOptions, type UseQueryResult, useQueries } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { chunkNewSubjects } from "@/lib/query-keys";

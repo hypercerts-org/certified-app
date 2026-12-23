@@ -1,3 +1,5 @@
+// The card that the sign-in pages share.
+
 import type { ReactNode } from "react";
 import type { CertifiedIcon } from "@/components/icons";
 import { PageTitle } from "@/components/ui/page-title";

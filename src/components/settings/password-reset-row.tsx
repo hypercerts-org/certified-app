@@ -1,5 +1,7 @@
 "use client";
 
+// Settings: resetting the account's password by email.
+
 import { Banner, Field, Input, Text } from "@hypercerts-org/ui-react";
 import { useState } from "react";
 import { toast } from "sonner";

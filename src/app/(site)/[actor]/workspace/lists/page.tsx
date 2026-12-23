@@ -1,3 +1,5 @@
+// /[actor]/workspace/lists: the account's lists, to open and manage.
+
 import { Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -51,7 +53,6 @@ async function NewListAction({ params }: { params: Promise<{ actor: string }> })
   return <NewListDialog repo={did} />;
 }
 
-/** The workspace account's lists, to open and manage. */
 export default function ListsPage({ params }: PageProps<"/[actor]/workspace/lists">) {
   return (
     <>

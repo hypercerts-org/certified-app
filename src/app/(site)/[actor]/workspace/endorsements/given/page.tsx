@@ -1,3 +1,6 @@
+// /[actor]/workspace/endorsements/given: endorsements the workspace's account
+// gave.
+
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { workspaceDid } from "@/components/workspace/workspace-access";
@@ -27,7 +30,6 @@ async function Given({ params }: { params: Promise<{ actor: string }> }) {
   return <GivenEndorsements repo={did} page={page} listsByAward={listsByAward} />;
 }
 
-/** Endorsements the workspace's account gave. */
 export default function GivenPage({ params }: PageProps<"/[actor]/workspace/endorsements/given">) {
   return (
     <Suspense fallback={<EndorsementRowsSkeleton />}>

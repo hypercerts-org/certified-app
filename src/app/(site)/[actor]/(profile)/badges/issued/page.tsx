@@ -1,3 +1,6 @@
+// /[actor]/badges/issued: the badges the account defined, and how many hold
+// each.
+
 import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
 import { ProfileBadges, ProfileBadgesSkeleton } from "@/components/badges/badges";
@@ -17,7 +20,6 @@ export function generateMetadata(
   );
 }
 
-/** The badges the account defined, and how many hold each. */
 export default function IssuedBadgesPage(props: PageProps<"/[actor]/badges/issued">) {
   return (
     <Suspense fallback={<ProfileBadgesSkeleton which="issued" />}>

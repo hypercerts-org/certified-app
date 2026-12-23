@@ -1,11 +1,12 @@
+// The signed-in user's organizations, for the account menu's "Act as" list:
+// the memberships for display (memberships.ts: Valkey, no OAuth restore on a
+// hit), with names and avatars from the index.
+
 import { connection } from "next/server";
 import { getMemberships } from "@/server/groups/memberships";
 import { toOrganizations } from "@/server/groups/organizations";
 import { apiUnavailable, jsonError, PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 
-// The signed-in user's organizations, for the account menu's "Act as" list:
-// the memberships for display (memberships.ts: Valkey, no OAuth restore on a
-// hit), with names and avatars from the index.
 export async function GET() {
   // Per user: never prerendered.
   await connection();

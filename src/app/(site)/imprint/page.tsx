@@ -1,3 +1,5 @@
+// /imprint: who runs the site, as German law requires.
+
 import Link from "next/link";
 import { PageHeader } from "@/components/ui/page-title";
 import { pageMetadata } from "@/server/seo/metadata";

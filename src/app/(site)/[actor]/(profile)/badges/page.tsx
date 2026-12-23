@@ -1,3 +1,6 @@
+// /[actor]/badges: the badges the account received (accepted and awaiting
+// response).
+
 import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
 import { ProfileBadges, ProfileBadgesSkeleton } from "@/components/badges/badges";
@@ -19,7 +22,6 @@ export function generateMetadata(
   );
 }
 
-/** The badges the account received (accepted and awaiting response). */
 export default function BadgesPage(props: PageProps<"/[actor]/badges">) {
   return (
     <Suspense fallback={<ProfileBadgesSkeleton which="received" />}>

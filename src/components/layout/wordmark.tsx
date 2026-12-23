@@ -1,3 +1,5 @@
+// The Certified wordmark and the Hypercerts mark, as inline SVG.
+
 import type { CSSProperties, SVGProps } from "react";
 
 type WordmarkProps = Omit<SVGProps<SVGSVGElement>, "height"> & {

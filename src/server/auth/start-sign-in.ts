@@ -1,3 +1,5 @@
+// Starts a sign-in, with its rate limit, and says where to send the browser.
+
 import "server-only";
 
 import { OAuthResolverError } from "@atproto/oauth-client-node";

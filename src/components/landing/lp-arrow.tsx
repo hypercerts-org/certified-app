@@ -1,3 +1,5 @@
+// The ↗ arrow on the landing page's links.
+
 /**
  * The ↗ glyph used on every outbound / drill-in link on the landing
  * page. Decorative — callers carry the accessible label.

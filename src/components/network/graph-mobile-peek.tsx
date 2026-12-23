@@ -1,5 +1,8 @@
 "use client";
 
+// The graph's phone top bar and preview card, and the search rows and banner
+// desktop shares.
+
 import { Avatar, Badge, Banner, Button } from "@hypercerts-org/ui-react";
 import type { ReactNode, RefObject } from "react";
 import { avatarOf } from "@/components/accounts/actor";

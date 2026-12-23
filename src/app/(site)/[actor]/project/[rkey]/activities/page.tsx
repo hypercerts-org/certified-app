@@ -1,3 +1,6 @@
+// /[actor]/project/[rkey]/activities: a project's activities, newest first, as
+// posts: a tab of its own.
+
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { ActivityList } from "@/components/records/activity-list";
@@ -14,7 +17,6 @@ async function Activities({
   return <ActivityList initial={page} projectUri={uri} ownerDid={project.authorDid} />;
 }
 
-/** A project's activities, newest first, as posts: a tab of its own. */
 export default function ProjectActivitiesPage(
   props: PageProps<"/[actor]/project/[rkey]/activities">,
 ) {

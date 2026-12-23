@@ -1,3 +1,6 @@
+// Runs before routing: sends `/` to the workspace or the landing page, and
+// `/at://…` addresses to their record.
+
 import { type NextRequest, NextResponse } from "next/server";
 import { parseAtUriPath } from "@/lib/records/at-uri-path";
 import { hasAppSession, sessionCookie } from "@/server/auth/session";

@@ -1,3 +1,6 @@
+// Converts a stored Leaflet document to the rich text editor's format (TipTap
+// JSON).
+
 import { spansOf } from "@/lib/records/rich-text";
 import {
   BLOCK_HEADER,

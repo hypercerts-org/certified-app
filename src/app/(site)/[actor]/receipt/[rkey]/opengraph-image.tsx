@@ -1,3 +1,5 @@
+// The share image of a funding receipt.
+
 import { cacheLife } from "next/cache";
 import { Funding } from "@/components/icons";
 import { nameOf } from "@/lib/format";

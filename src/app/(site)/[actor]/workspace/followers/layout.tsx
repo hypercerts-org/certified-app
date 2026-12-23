@@ -1,3 +1,5 @@
+// The frame of Workspace → Followers: the Followers and Following tabs.
+
 import {
   WorkspaceTabbedLayout,
   type WorkspaceTabSpec,

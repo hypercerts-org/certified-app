@@ -1,3 +1,5 @@
+// POST /oauth/sign-in: starts a sign-in from the Sign in buttons.
+
 import { connection, type NextRequest, NextResponse } from "next/server";
 import { returnPath } from "@/lib/records/validate";
 import { CERTIFIED_PDS_URL } from "@/server/auth/config";

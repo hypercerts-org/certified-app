@@ -1,3 +1,5 @@
+// A list of every icon, for the tests that check them against the icon spec.
+
 import * as actions from "./actions";
 import * as arrows from "./arrows";
 import * as communication from "./communication";

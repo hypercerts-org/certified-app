@@ -1,3 +1,5 @@
+// A titled box for one piece of a page's side column.
+
 import { Heading } from "@hypercerts-org/ui-react";
 import type { ReactNode } from "react";
 

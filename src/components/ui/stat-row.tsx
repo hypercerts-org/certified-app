@@ -1,10 +1,9 @@
-import { IntentLink } from "@/components/ui/intent-link";
-import type { Count } from "@/server/hypercerts/queries";
-
 // Figures in a row, each a large number over its label, and a link to where
 // the figure comes from: the workspace's and a profile's Overview.
 
+import { IntentLink } from "@/components/ui/intent-link";
 import { formatCount } from "@/lib/format";
+import type { Count } from "@/server/hypercerts/queries";
 
 /** A count ("1,000+" when it stopped counting), or a figure already written ("$21,503"). */
 const formatValue = (value: Count | number | string) =>

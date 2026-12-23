@@ -70,7 +70,7 @@ Certified-specific choices a copy for another Hypercerts app would change:
 
 ## Folder structure
 
-`src/` splits first by where the code runs, then by what it is about. `guardrails/structure.test.ts` keeps it that way.
+`src/` splits first by where the code runs, then by what it is about, and every file opens with a comment that says what it is for. `guardrails/structure.test.ts` keeps it that way.
 
 | Folder            | What goes there                                                                                         | Runs                                                 |
 | ----------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |

@@ -1,3 +1,5 @@
+// /sitemap.xml: the public pages, for search engines.
+
 import type { MetadataRoute } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { getSitemapRecords, noSitemapRecordsYet } from "@/server/hypercerts/queries/sitemap";

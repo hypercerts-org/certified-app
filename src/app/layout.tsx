@@ -1,3 +1,5 @@
+// The root layout: fonts, theme, analytics and the providers around every page.
+
 import type { Metadata } from "next";
 import {
   Geist_Mono,

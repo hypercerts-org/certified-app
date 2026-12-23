@@ -1,5 +1,7 @@
 "use client";
 
+// The Send feedback dialog, and the button and hook that open it.
+
 import {
   Button,
   CharacterCount,

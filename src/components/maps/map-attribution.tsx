@@ -1,5 +1,7 @@
 "use client";
 
+// The map's credits button.
+
 import { useState } from "react";
 import { Info } from "@/components/icons";
 

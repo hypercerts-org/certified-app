@@ -1,3 +1,5 @@
+// Writes structured data (JSON-LD) into a page, safely escaped.
+
 import { jsonLdScript } from "@/server/seo/metadata";
 
 /** Renders a safely-escaped JSON-LD script block for search engines and AI crawlers. */

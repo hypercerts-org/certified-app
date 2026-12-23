@@ -1,3 +1,5 @@
+// Who may open which settings page, and what to show when they can't.
+
 import type { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { Button, Text } from "@hypercerts-org/ui-react";

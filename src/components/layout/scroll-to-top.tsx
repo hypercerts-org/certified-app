@@ -1,5 +1,7 @@
 "use client";
 
+// Scrolls to the top when a link opens another page.
+
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { safeDecodePathname } from "@/lib/records/validate";

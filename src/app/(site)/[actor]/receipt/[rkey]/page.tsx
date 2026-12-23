@@ -1,3 +1,5 @@
+// /[actor]/receipt/[rkey]: a single funding receipt's detail page.
+
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import {
@@ -55,7 +57,6 @@ async function ReceiptStructuredData({
   );
 }
 
-/** A single funding receipt's detail page. */
 export default function FundingReceiptPage(props: PageProps<"/[actor]/receipt/[rkey]">) {
   return (
     <div className="page record-page">

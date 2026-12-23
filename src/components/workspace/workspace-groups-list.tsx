@@ -1,5 +1,7 @@
 "use client";
 
+// The organizations you belong to, with their members and a switch into each.
+
 import {
   Avatar,
   AvatarStack,

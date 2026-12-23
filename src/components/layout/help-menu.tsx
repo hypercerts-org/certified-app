@@ -1,5 +1,7 @@
 "use client";
 
+// The Help menu in the sidebar, the tablet top bar and the phone dock.
+
 import { Button, Dialog, Popover, PopoverContent, PopoverTrigger } from "@hypercerts-org/ui-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";

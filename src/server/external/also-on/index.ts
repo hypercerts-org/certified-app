@@ -1,3 +1,6 @@
+// Finds a project's or an account's pages on other apps that show the same
+// records.
+
 import "server-only";
 
 import { cacheLife } from "next/cache";

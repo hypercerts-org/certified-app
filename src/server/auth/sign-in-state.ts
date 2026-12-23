@@ -1,3 +1,6 @@
+// Ties each sign-in to the browser that started it, so a callback link can't
+// sign in someone else.
+
 import "server-only";
 
 import { randomBytes } from "node:crypto";

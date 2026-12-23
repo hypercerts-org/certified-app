@@ -1,5 +1,8 @@
 "use client";
 
+// The rich text editor for long descriptions, built on TipTap and saved as a
+// Leaflet document.
+
 import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
 import { type Editor, EditorContent, useEditor } from "@tiptap/react";

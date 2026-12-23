@@ -1,5 +1,8 @@
 "use client";
 
+// The slow, animated WebGL color gradient behind the landing page's dark
+// sections.
+
 import { useEffect, useRef } from "react";
 
 /*

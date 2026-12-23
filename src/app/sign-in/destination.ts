@@ -1,3 +1,6 @@
+// The sign-in card's title and icon for where you are headed, and its error
+// messages.
+
 import { type CertifiedIcon, Feed, LogIn, Overview, Settings } from "@/components/icons";
 import { SETTINGS_PATH, under, WORKSPACE_PATH } from "@/lib/navigation/routes";
 import { safeDecodePathname } from "@/lib/records/validate";

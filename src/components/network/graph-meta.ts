@@ -1,3 +1,5 @@
+// Labels, colors and options for the graph's connection types and filters.
+
 import { useSyncExternalStore } from "react";
 import { badgeHref } from "@/lib/navigation/routes";
 import type {

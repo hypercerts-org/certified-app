@@ -1,3 +1,5 @@
+// The share image of an activity.
+
 import { cacheLife } from "next/cache";
 import { Activity } from "@/components/icons";
 import { nameOf } from "@/lib/format";

@@ -1,3 +1,5 @@
+// Lists of accounts as rows: avatar, name, a note, a date and an action.
+
 import { IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-react";
 import type { ReactNode } from "react";
 import { identityOf } from "@/components/accounts/actor";

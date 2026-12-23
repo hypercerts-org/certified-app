@@ -1,5 +1,7 @@
 "use client";
 
+// A project's activities as posts, with Load more.
+
 import { useCallback } from "react";
 import { Activity } from "@/components/icons";
 import { Empty } from "@/components/ui/empty";

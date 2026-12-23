@@ -1,3 +1,6 @@
+// GET /api/workspace-trail: later pages of a workspace's private activity
+// trail.
+
 import { connection, type NextRequest } from "next/server";
 import { isDid } from "@/lib/records/validate";
 import { getUser } from "@/server/auth/dal";

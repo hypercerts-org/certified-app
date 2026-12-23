@@ -1,3 +1,5 @@
+// /[actor]/badge/[rkey]: a badge, and the accounts that accepted it.
+
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BadgePage, BadgePageSkeleton, badgeFrom } from "@/components/badges/badge-page";
@@ -42,7 +44,6 @@ async function BadgeStructuredData({ params }: Pick<PageProps<"/[actor]/badge/[r
   return <JsonLd data={badgeJsonLd({ ...badge, issuer }, path)} />;
 }
 
-/** A badge, and the accounts that accepted it. */
 export default function Page(props: PageProps<"/[actor]/badge/[rkey]">) {
   return (
     <div className="page">

@@ -1,5 +1,7 @@
 "use client";
 
+// Closes a menu or dialog when the page changes.
+
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useEffectEvent, useRef } from "react";
 

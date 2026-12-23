@@ -1,5 +1,7 @@
 "use client";
 
+// A link back to the previous page, or to a fallback when there is none.
+
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "@/components/icons";
 import { IntentLink } from "@/components/ui/intent-link";

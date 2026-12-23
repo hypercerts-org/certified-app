@@ -1,3 +1,5 @@
+// Every profile page's frame: the header, the tabs and the right column.
+
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";

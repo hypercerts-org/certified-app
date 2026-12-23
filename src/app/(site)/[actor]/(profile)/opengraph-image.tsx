@@ -1,3 +1,5 @@
+// The share image of a profile.
+
 import { cacheLife } from "next/cache";
 import { nameOf } from "@/lib/format";
 import { resizedImageUrl } from "@/lib/images/blob-image";

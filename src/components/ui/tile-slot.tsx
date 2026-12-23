@@ -1,5 +1,8 @@
 "use client";
 
+// Where a page places a tile: its loading state, and its own error state if it
+// fails.
+
 import { Banner, Button } from "@hypercerts-org/ui-react";
 import { catchError, type ErrorInfo } from "next/error";
 import { type ReactNode, Suspense } from "react";

@@ -1,3 +1,6 @@
+// Plausible analytics: the browser script's settings and events sent from the
+// server.
+
 import "server-only";
 
 import { headers as nextHeaders } from "next/headers";

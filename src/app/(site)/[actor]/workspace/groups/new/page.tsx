@@ -1,3 +1,5 @@
+// /[actor]/workspace/groups/new: the form that creates an organization.
+
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
