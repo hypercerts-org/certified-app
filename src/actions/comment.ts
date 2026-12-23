@@ -36,7 +36,7 @@ import { logError } from "@/server/telemetry/log";
 
 type CommentFailure = WriteFailure | "signed-out";
 type Action = "post" | "delete";
-export type CommentActionFailed = { ok: false; reason: CommentFailure; message: string };
+type CommentActionFailed = { ok: false; reason: CommentFailure; message: string };
 export type PostCommentResult =
   | { ok: true; comment: CommentItem; indexed: boolean }
   | CommentActionFailed;

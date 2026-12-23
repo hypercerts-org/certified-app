@@ -291,7 +291,7 @@ export async function getNetworkCounts(): Promise<NetworkCounts> {
 }
 
 /** What a workspace's Projects and activities lists. */
-export type Work = {
+type Work = {
   projects: ProjectCard[];
   /** The account's own activities, newest first. */
   activities: ActivityCard[];
@@ -320,35 +320,13 @@ async function ownActivities(did: string): Promise<{ items: ActivityCard[]; more
   );
 }
 
-async function ownProjects(did: string): Promise<{ items: ProjectCard[]; more: boolean }> {
-  "use cache";
-  publicData(tags.projects(did));
-
-  return readPages(
-    async (cursor) => {
-      const page = await api.call(
-        org.hypercerts.collection.listCollections,
-        { authors: [did as Did], types: ["project"], limit: 100, cursor },
-        read(),
-      );
-      return { items: page.collections.map(toProjectCard), cursor: page.cursor };
-    },
-    { items: MAX_WORK },
-  );
-}
-
-/** An account's own projects (newest first). */
-export async function listOwnProjects(did: string): Promise<ProjectCard[]> {
-  return (await ownProjects(did)).items;
-}
-
 // upstream: api-portfolio-network
 /**
  * An account's projects and activities, for its workspace: every activity
  * it published, every project, and the activities other accounts published
  * that its projects hold.
  */
-export async function getWork(did: string): Promise<Work> {
+async function getWork(did: string): Promise<Work> {
   "use cache";
   publicData(tags.activities(did));
   cacheTag(tags.projects(did));

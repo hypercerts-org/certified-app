@@ -90,7 +90,7 @@ export async function listLists(did: string): Promise<{ lists: ListCard[]; more:
   };
 }
 
-export type EndorsementListMembership = {
+type EndorsementListMembership = {
   uri: string;
   rkey: string;
   title: string;

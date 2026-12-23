@@ -60,7 +60,7 @@ export type WorkspaceTrailKind =
   | "measurement"
   | "follow";
 
-export type TrailLink = { label: string; href: string };
+type TrailLink = { label: string; href: string };
 
 export type WorkspaceTrailItem = {
   key: string;

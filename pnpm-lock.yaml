@@ -181,9 +181,6 @@ importers:
       '@atproto/lex':
         specifier: 0.8.2
         version: 0.8.2
-      '@atproto/lex-cbor':
-        specifier: 0.1.12
-        version: 0.1.12
       '@atproto/oauth-client-node':
         specifier: 0.5.25
         version: 0.5.25

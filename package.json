@@ -37,7 +37,6 @@
     "@atproto/crypto": "0.5.7",
     "@atproto/did": "0.5.7",
     "@atproto/lex": "0.8.2",
-    "@atproto/lex-cbor": "0.1.12",
     "@atproto/oauth-client-node": "0.5.25",
     "@hypercerts-org/api": "0.7.0",
     "@hypercerts-org/certified-group-service": "0.3.1",
