@@ -83,7 +83,7 @@ These need no upstream change.
 ### Feed/Views service
 
 - **Typed client** (`TECH-880`). `views-service.ts` posts raw `fetch` with hard-coded `$type` strings and casts. Code: `upstream: feed-typed-client`.
-- **Hydrated views** (`TECH-963`). Views lack handles and target titles, so each page looks up handles per account and titles through the API. Code: `upstream: feed-hydrated-views`.
+- **Hydrated views** (`TECH-963`). Views can omit referenced accounts, so missing handles are looked up per account, and target titles still come through the API. Code: `upstream: feed-hydrated-views`.
 - **Profile feeds and timelines** (`TECH-963`). Three merged feeds are built in the app: the profile feed (10 sources, up to five pages each, `profile-feed.ts`, 624 lines), the workspace trail (8 sources, `workspace-trail.ts`, 1,031 lines) and the record timeline (6 reads, `timeline.ts`). The timeline silently drops results past 100. Code: `upstream: feed-timelines`.
 - **Grouping and filtering.** Endorsement bursts are grouped twice (`feed-grouping.ts` and `groupFeed` in `profile-feed.ts`), and `network-feed.tsx` filters by kind and loads up to six extra pages to fill eight rows. The curator list's DID and rkey are hard-coded, and its read is duplicated in `network-graph.ts`. Code: `upstream: feed-grouping`.
 - **Counts in views.** Reaction and comment counts are fetched per page in batches from the client. Code: `upstream: feed-counts`.
