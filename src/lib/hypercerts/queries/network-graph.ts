@@ -4,11 +4,11 @@
 import "server-only";
 
 import { l } from "@atproto/lex";
-import { app, org } from "@hypercerts-org/api";
+import { app } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { getBlueskyProfiles } from "@/lib/bluesky";
-import { resolveHandleFresh } from "@/lib/identity";
+import { getHandlesInBudget } from "@/lib/identity";
 import { logError } from "@/lib/log";
 import type {
   GraphBadgeKind,
@@ -16,13 +16,13 @@ import type {
   GraphNode,
   NetworkGraphData,
 } from "@/lib/network/graph-model";
-import { itemUrisOf } from "@/lib/lists";
 import { readPages } from "@/lib/read-pages";
 import { isDid } from "@/lib/validate";
-import { readTrustedEvaluatorDidsFromPds, TRUSTED_EVALUATORS_URI } from "@/lib/views-service";
+import { TRUSTED_EVALUATORS_URI } from "@/lib/views-service";
 import { tags } from "../cache";
 import { awardSubject, didOf, formatDate, isAllowedBadgeIssuer, toActorCard } from "../views";
-import { type AtUri, api, chunks, type Did, read, readOrNull } from "./client";
+import { api, chunks, type Did, read } from "./client";
+import { readTrustedEvaluatorDids } from "./trusted-evaluators";
 
 /** Loaded on initial /graph visit: all endorsements, awards, and recognitions. */
 const INITIAL_GRAPH_KINDS: readonly GraphBadgeKind[] = ["endorsement", "award", "recognition"];
@@ -67,42 +67,6 @@ function trimBounded(value: unknown, maxChars: number): string | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
   return trimmed.length > maxChars ? `${trimmed.slice(0, maxChars - 1)}…` : trimmed;
-}
-async function resolveOneHandle(did: string): Promise<string | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      resolveHandleFresh(did),
-      new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), HANDLE_CALL_TIMEOUT_MS);
-      }),
-    ]);
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/**
- * Resolves handles directly (no nested `"use cache: remote"` per DID) in bounded
- * batches so cold `/graph` loads stay fast and don't attach hundreds of per-DID
- * cache entries/tags to the outer cached graph snapshot.
- */
-async function resolveHandlesBounded(
-  dids: string[],
-  budgetMs = HANDLE_BUDGET_MS,
-): Promise<Map<string, string | null>> {
-  const out = new Map<string, string | null>();
-  const deadline = Date.now() + budgetMs;
-  for (const batch of chunks(dids, HANDLE_BATCH_SIZE)) {
-    if (out.size > 0 && Date.now() >= deadline) break;
-    const pairs = await Promise.all(
-      batch.map(async (did) => [did, await resolveOneHandle(did)] as const),
-    );
-    for (const [did, handle] of pairs) out.set(did, handle);
-  }
-  return out;
 }
 
 async function fetchPriorityAwards(kind: GraphBadgeKind, authors: readonly Did[]) {
@@ -344,8 +308,13 @@ async function assembleKinds(
 
   const handleByDid =
     handleCandidates.length > 0
-      ? await resolveHandlesBounded(handleCandidates)
-      : new Map<string, string | null>();
+      ? await getHandlesInBudget(
+          handleCandidates,
+          HANDLE_BUDGET_MS,
+          HANDLE_BATCH_SIZE,
+          HANDLE_CALL_TIMEOUT_MS,
+        )
+      : new Map<string, string>();
 
   const nodes: GraphNode[] = [...allDids].map((did) => {
     const base = hydratedByDid.get(did) ?? issuerSeed.get(did);
@@ -378,19 +347,7 @@ export async function getNetworkGraphData(): Promise<NetworkGraphData> {
   cacheLife("hours");
   cacheTag(tags.networkGraph(), tags.list(TRUSTED_EVALUATORS_URI));
 
-  // Read the trusted-evaluators list via `readOrNull` (not `"use cache"` helpers
-  // so we never nest 60s `public` cache inside `"use cache: remote"`, and not
-  // `getIndexedList` so an API outage throws instead of caching `trustedDids: []`).
-  // Fall back to the owner's PDS when the indexer doesn't have it indexed.
-  const body = await readOrNull(org.hypercerts.collection.getCollection, {
-    params: { uri: TRUSTED_EVALUATORS_URI as AtUri },
-  });
-  const rawDids = body
-    ? [...new Set(itemUrisOf(body.collection.record).map((uri) => uri.split("/")[2]))]
-    : await readTrustedEvaluatorDidsFromPds();
-  const trustedDids = rawDids.filter(
-    (did): did is Did => Boolean(did) && isDid(did) && l.isDidString(did),
-  );
+  const trustedDids = await readTrustedEvaluatorDids();
 
   const { nodes, edges, truncatedKinds } = await assembleKinds(
     INITIAL_GRAPH_KINDS,

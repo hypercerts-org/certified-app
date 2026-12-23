@@ -1,10 +1,14 @@
 "use client";
 
 import { Avatar, Badge, Banner, Button } from "@hypercerts-org/ui-react";
-import type { ReactNode, RefObject } from "react";
 import { avatarOf } from "@/components/actor";
-import { Evaluation, Focus, Loader, Minimize, X } from "@/components/icons";
+import { Evaluation, Focus, Loader } from "@/components/icons";
 import { degreeShortLabel } from "@/components/network/graph-meta";
+import {
+  type MobilePeekCardModel,
+  NetworkMobileClearablePill,
+  NetworkMobileTopShell,
+} from "@/components/network/network-mobile-shells";
 import { formatCount } from "@/lib/format";
 import type {
   GraphBadgeKind,
@@ -108,29 +112,19 @@ export function GraphMobileTopBar({
   onExitFullscreen: () => void;
 }) {
   return (
-    <div className="network-mobile-top" inert={inert}>
+    <NetworkMobileTopShell inert={inert} onExit={onExitFullscreen}>
       {focusRootNode ? (
-        <div className="network-mobile-pill network-mobile-focus-pill frosted-hud">
-          <button
-            type="button"
-            className="network-mobile-pill-main"
-            onClick={(e) => onOpenFilters(e.currentTarget)}
-            aria-expanded={filtersOpen}
-            aria-label={`Focused on ${focusRootNode.displayName}, ${degreeShortLabel(focusDepth)}. Open focus filters`}
-          >
-            <Avatar {...avatarOf(focusRootNode)} size="sm" />
-            <span className="network-mobile-pill-label">{focusRootNode.displayName}</span>
-            <span className="network-mobile-pill-meta">{degreeShortLabel(focusDepth)}</span>
-          </button>
-          <button
-            type="button"
-            className="network-mobile-pill-clear"
-            aria-label="Exit focus"
-            onClick={onClearFocus}
-          >
-            <X size={14} aria-hidden />
-          </button>
-        </div>
+        <NetworkMobileClearablePill
+          filtersOpen={filtersOpen}
+          mainAriaLabel={`Focused on ${focusRootNode.displayName}, ${degreeShortLabel(focusDepth)}. Open focus filters`}
+          clearAriaLabel="Exit focus"
+          onOpenFilters={onOpenFilters}
+          onClear={onClearFocus}
+        >
+          <Avatar {...avatarOf(focusRootNode)} size="sm" />
+          <span className="network-mobile-pill-label">{focusRootNode.displayName}</span>
+          <span className="network-mobile-pill-meta">{degreeShortLabel(focusDepth)}</span>
+        </NetworkMobileClearablePill>
       ) : (
         <button
           type="button"
@@ -155,140 +149,67 @@ export function GraphMobileTopBar({
           </span>
         </button>
       )}
-
-      <button
-        type="button"
-        className="network-mobile-exit frosted-hud"
-        aria-label="Exit full screen"
-        onClick={onExitFullscreen}
-      >
-        <Minimize size={17} aria-hidden />
-      </button>
-    </div>
+    </NetworkMobileTopShell>
   );
 }
 
-/** Compact floating peek card shown above the dock when a node or connection is tapped. */
-export function GraphMobilePeekCard({
+/** Builds the compact peek card model when a node or connection is tapped. */
+export function buildGraphPeekCard({
   nodePeek,
   edgePeek,
-  hidden = false,
-  detailsButtonRef,
-  onClearSelection,
   onClearFocus,
   onFocusAccount,
-  onOpenDetails,
 }: {
   nodePeek: MobileNodePeek | null;
   edgePeek: MobileEdgePeek | null;
-  hidden?: boolean;
-  detailsButtonRef?: RefObject<HTMLButtonElement | null>;
-  onClearSelection: () => void;
   onClearFocus: () => void;
   onFocusAccount: (did: string) => void;
-  onOpenDetails: (trigger: HTMLElement) => void;
-}) {
+}): MobilePeekCardModel | null {
   if (!nodePeek && !edgePeek) return null;
 
-  let ariaLabel: string;
-  let leading: ReactNode;
-  let title: string;
-  let badge: ReactNode = null;
-  let meta: string;
-  let stats: string;
-  let primaryAction: ReactNode = null;
-
   if (nodePeek) {
-    ariaLabel = `Selected account: ${nodePeek.node.displayName}`;
-    leading = <Avatar {...avatarOf(nodePeek.node)} size="sm" />;
-    title = nodePeek.node.displayName;
-    if (nodePeek.trusted) {
-      badge = (
+    return {
+      ariaLabel: `Selected account: ${nodePeek.node.displayName}`,
+      leading: <Avatar {...avatarOf(nodePeek.node)} size="sm" />,
+      title: nodePeek.node.displayName,
+      badge: nodePeek.trusted ? (
         <Badge variant="success" icon={<Evaluation size={11} aria-hidden />}>
           Trusted
         </Badge>
-      );
-    }
-    meta = nodePeek.node.handle ? `@${nodePeek.node.handle}` : (nodePeek.hopLabel ?? "Account");
-    stats = `${nodePeek.outDegree} given · ${nodePeek.inDegree} received${
-      nodePeek.mutualCount > 0 ? ` · ${nodePeek.mutualCount} mutual` : ""
-    }`;
-    primaryAction = nodePeek.isFocusedRoot ? (
-      <Button type="button" variant="secondary" size="sm" onClick={onClearFocus}>
-        Exit focus
-      </Button>
-    ) : (
-      <Button
-        type="button"
-        variant="primary"
-        size="sm"
-        onClick={() => onFocusAccount(nodePeek.node.did)}
-      >
-        <Focus size={13} aria-hidden />
-        Focus
-      </Button>
-    );
-  } else {
-    const edge = edgePeek as MobileEdgePeek;
-    ariaLabel = `Selected connection: ${edge.title}`;
-    leading = (
+      ) : null,
+      meta: nodePeek.node.handle ? `@${nodePeek.node.handle}` : (nodePeek.hopLabel ?? "Account"),
+      stats: `${nodePeek.outDegree} given · ${nodePeek.inDegree} received${
+        nodePeek.mutualCount > 0 ? ` · ${nodePeek.mutualCount} mutual` : ""
+      }`,
+      primaryAction: nodePeek.isFocusedRoot ? (
+        <Button type="button" variant="secondary" size="sm" onClick={onClearFocus}>
+          Exit focus
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          variant="primary"
+          size="sm"
+          onClick={() => onFocusAccount(nodePeek.node.did)}
+        >
+          <Focus size={13} aria-hidden />
+          Focus
+        </Button>
+      ),
+    };
+  }
+
+  const edge = edgePeek as MobileEdgePeek;
+  return {
+    ariaLabel: `Selected connection: ${edge.title}`,
+    leading: (
       <span
         className={`network-swatch network-swatch-line ${edge.toneClass}${edge.dashed ? " network-swatch-dashed" : ""}`}
         aria-hidden
       />
-    );
-    title = edge.title;
-    meta = edge.partiesLabel;
-    stats = edge.note ? `“${edge.note}”` : edge.kindLabel;
-  }
-
-  return (
-    <section
-      className="network-mobile-peek frosted-hud frosted-hud--panel"
-      aria-label={ariaLabel}
-      hidden={hidden}
-      inert={hidden}
-    >
-      <div className="network-mobile-peek-head">
-        <button
-          type="button"
-          className="network-mobile-peek-identity"
-          onClick={(e) => onOpenDetails(e.currentTarget)}
-        >
-          {leading}
-          <span className="network-mobile-peek-copy">
-            <span className="network-mobile-peek-name">
-              <span className="network-mobile-peek-name-text">{title}</span>
-              {badge}
-            </span>
-            <span className="network-mobile-peek-meta">{meta}</span>
-          </span>
-        </button>
-        <button
-          type="button"
-          className="network-mobile-peek-close"
-          aria-label="Clear selection"
-          onClick={onClearSelection}
-        >
-          <X size={15} aria-hidden />
-        </button>
-      </div>
-
-      <div className="network-mobile-peek-foot">
-        <span className="network-mobile-peek-stats">{stats}</span>
-        <div className="network-mobile-peek-actions">
-          {primaryAction}
-          <Button
-            ref={detailsButtonRef}
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={(e) => onOpenDetails(e.currentTarget)}
-          >
-            Details
-          </Button>
-        </div>
-      </div>
-    </section>
-  );
+    ),
+    title: edge.title,
+    meta: edge.partiesLabel,
+    stats: edge.note ? `“${edge.note}”` : edge.kindLabel,
+  };
 }

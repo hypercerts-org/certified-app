@@ -5,7 +5,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense, useState } from "react";
 import { CloseOnRouteChange } from "@/components/close-on-route-change";
-import { type CertifiedIcon, Check, ChevronDown, Explore, FolderOpen } from "@/components/icons";
+import {
+  type CertifiedIcon,
+  Check,
+  ChevronDown,
+  Explore,
+  FolderOpen,
+  Graph,
+} from "@/components/icons";
 import { LinkPending } from "@/components/link-pending";
 import {
   APPS_PAGE,
@@ -26,11 +33,15 @@ import { safeDecodePathname } from "@/lib/validate";
 // Top bar (48rem–63.99rem) and phone floating dock (< 48rem) navigation.
 // Signed in, both surfaces share the desktop sidebar's 3 groups:
 // Workspace (every workspace section + Settings), Network (Feed, Explore,
-// Graph), and Apps. Signed out, they flatten to Explore, Graph, and Apps.
+// Graph, Map), and Apps. Signed out, they keep the same 2 primary slots
+// (Explore + Network menu with Graph & Map) and Apps so Suspense hydration
+// never shifts dock slot counts and phone targets stay >= 44px.
 
 type Variant = "top" | "bottom";
 
 const SIGNED_IN_NETWORK_PAGES = [FEED_PAGE, ...NETWORK_PAGES] as const;
+const EXPLORE_PAGE = NETWORK_PAGES[0];
+const SIGNED_OUT_NETWORK_MENU_PAGES = NETWORK_PAGES.slice(1);
 
 function useDecodedPathname() {
   return safeDecodePathname(usePathname());
@@ -166,15 +177,17 @@ function WorkspaceMenuList({
 }
 
 function NetworkMenuList({
+  pages,
   pathname,
   onNavigate,
 }: {
+  pages: readonly (SitePage & { readonly description: string })[];
   pathname: string | null;
   onNavigate: () => void;
 }) {
   return (
     <ul className="menu-list">
-      {SIGNED_IN_NETWORK_PAGES.map((page) => {
+      {pages.map((page) => {
         const active = pathname !== null && page.isActive(pathname);
         return (
           <li key={page.href}>
@@ -234,7 +247,9 @@ function SignedInPrimaryView({
         icon={Explore}
         variant={variant}
         active={networkActive}
-        renderContent={(close) => <NetworkMenuList pathname={pathname} onNavigate={close} />}
+        renderContent={(close) => (
+          <NetworkMenuList pages={SIGNED_IN_NETWORK_PAGES} pathname={pathname} onNavigate={close} />
+        )}
       />
     </>
   );
@@ -290,16 +305,33 @@ function SignedOutPrimaryView({
   variant: Variant;
   pathname: string | null;
 }) {
-  return NETWORK_PAGES.map((page) => (
-    <DirectLink key={page.href} page={page} variant={variant} pathname={pathname} />
-  ));
+  const viewsActive =
+    pathname !== null && SIGNED_OUT_NETWORK_MENU_PAGES.some((page) => page.isActive(pathname));
+  return (
+    <>
+      <DirectLink page={EXPLORE_PAGE} variant={variant} pathname={pathname} />
+      <DestinationMenu
+        label="Network"
+        icon={Graph}
+        variant={variant}
+        active={viewsActive}
+        renderContent={(close) => (
+          <NetworkMenuList
+            pages={SIGNED_OUT_NETWORK_MENU_PAGES}
+            pathname={pathname}
+            onNavigate={close}
+          />
+        )}
+      />
+    </>
+  );
 }
 
 function SignedOutPrimaryHere({ variant }: { variant: Variant }) {
   return <SignedOutPrimaryView variant={variant} pathname={useDecodedPathname()} />;
 }
 
-/** Signed-out primary links (Explore + Graph), matching the 2-slot width of signed-in menus. */
+/** Signed-out primary links (Explore + Network menu for Graph & Map), matching signed-in's 2-slot width. */
 export function SignedOutPrimaryDestinations({ variant }: { variant: Variant }) {
   return (
     <Suspense fallback={<SignedOutPrimaryView variant={variant} pathname={null} />}>

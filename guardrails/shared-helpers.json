@@ -8,12 +8,10 @@
       "src/lib/comments.ts": 1
     },
     "handle-resolution": {
-      "src/lib/hypercerts/queries/network-graph.ts": 3,
       "src/lib/settings/account-actions.ts": 1
     },
     "identifier-regex": {
       "src/components/list-dialogs.tsx": 3,
-      "src/lib/hypercerts/queries/explore.ts": 1,
       "src/lib/routes.ts": 1
     },
     "list-types": {
