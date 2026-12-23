@@ -75,7 +75,7 @@ const COLLECTION_TYPES: Record<ListKind["label"], string> = {
 };
 
 type ListFailure = WriteFailure | "signed-out" | "conflict";
-export type ListActionFailed = { ok: false; reason: ListFailure; message: string };
+type ListActionFailed = { ok: false; reason: ListFailure; message: string };
 
 export type CreateListResult = { ok: true; href: string; indexed: boolean } | ListActionFailed;
 export type EditListResult = { ok: true; indexed: boolean } | ListActionFailed;

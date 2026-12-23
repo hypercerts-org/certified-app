@@ -63,12 +63,12 @@
     "src/server/hypercerts/queries/profile-feed.ts": 650,
     "src/server/hypercerts/queries/sitemap.ts": 450,
     "src/server/hypercerts/queries/social.ts": 600,
-    "src/server/hypercerts/queries/work.ts": 800,
+    "src/server/hypercerts/queries/work.ts": 750,
     "src/server/hypercerts/queries/workspace-trail.ts": 1000,
     "src/server/hypercerts/test-accounts/index.ts": 500,
     "src/server/hypercerts/write/repo-reads.ts": 450,
     "src/server/seo/metadata.ts": 450,
-    "src/server/seo/og/card.tsx": 500
+    "src/server/seo/og/card.tsx": 450
   },
   "lintSuppressions": {
     "src/app/layout.tsx": 2,
@@ -146,7 +146,7 @@
     "src/server/hypercerts/queries/funding.ts": 2,
     "src/server/hypercerts/queries/network-graph.ts": 2,
     "src/server/hypercerts/queries/social.ts": 1,
-    "src/server/hypercerts/queries/work.ts": 4
+    "src/server/hypercerts/queries/work.ts": 3
   },
   "pagingLoops": {
     "src/server/hypercerts/queries/explore.ts": 1,

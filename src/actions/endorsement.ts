@@ -44,7 +44,7 @@ import { logError } from "@/server/telemetry/log";
 type EndorseFailure = "signed-out" | "forbidden" | "invalid" | "unknown" | "unavailable";
 type Action = "endorse" | "unendorse";
 
-export type EndorseFailed = { ok: false; reason: EndorseFailure; message: string };
+type EndorseFailed = { ok: false; reason: EndorseFailure; message: string };
 /**
  * `endorsement`: the award record after the action (null after revoking).
  * `indexed`: the index showed the change before the action gave up waiting.

@@ -23,7 +23,6 @@ export {
 export {
   type AwardedBadge,
   type BadgeHolder,
-  type Badges,
   badgeAwardIndexed,
   badgeDefinitionIndexed,
   getAcceptedBadgeCount,
@@ -72,7 +71,6 @@ export {
   type ReceiptRow,
 } from "./funding";
 export {
-  type EndorsementListMembership,
   getIndexedEndorsementsOf,
   getIndexedList,
   getIndexedListsByType,
@@ -90,8 +88,6 @@ export {
 export { getProfileFeed } from "./profile-feed";
 export { getReceipt, type ReceiptDetail } from "./receipt";
 export {
-  type Endorsements,
-  type FollowCounts,
   getEndorsement,
   getEndorsements,
   getEndorsers,
@@ -137,21 +133,17 @@ export {
   getProjectRecord,
   getProjectsWith,
   getRecordCounts,
-  getWork,
   getWorkspaceProjects,
-  listOwnProjects,
   listProjectActivitiesPage,
   type ProjectRole,
   projectIndexed,
   resolveRecordTitles,
-  type Work,
   type WorkOwner,
   type WorkspaceProjectEntry,
 } from "./work";
 export {
   getCombinedWorkspaceTrail,
   getWorkspaceTrail,
-  type TrailLink,
   type WorkspaceTrailItem,
   type WorkspaceTrailKind,
   type WorkspaceTrailScope,

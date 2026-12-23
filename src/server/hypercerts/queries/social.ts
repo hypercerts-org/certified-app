@@ -39,7 +39,7 @@ import {
   withHandlesIn,
 } from "./client";
 
-export type Endorsements = {
+type Endorsements = {
   /** Received, leaving out those the account rejected. */
   receivedCount: number;
   /** Received and hidden by the account (rejected). */
@@ -220,7 +220,7 @@ export async function getEntityFollow(actor: string, entity: string): Promise<Fo
  * How many follow `did`, and how many it follows: accounts and projects
  * together (`following`), and each kind on its own.
  */
-export type FollowCounts = {
+type FollowCounts = {
   followers: number;
   following: number;
   followingAccounts: number;
