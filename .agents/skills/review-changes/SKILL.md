@@ -112,7 +112,8 @@ report what you could not check (signed-in pages need a sign-in).
 | `hypercerts/cache.ts`                              | Cache tag names (`tags.*`)                                                                                                                                                                             |
 | `hypercerts/sdk.ts`, `*-actions.ts`                | Repository writes (SDK), `index-wait.ts`, and Server Actions                                                                                                                                           |
 | `settings/*`, `auth/elevated-session.ts`           | Account/group PDS settings (`account-actions`, `app-password-actions`, `bluesky-sync-actions`, `group-import-action`, `scope`), elevated password sessions                                             |
-| `cgs.ts`                                           | The Certified Group Service: memberships, `isMember`, `canEdit`, group/org ops                                                                                                                         |
+| `hypercerts/cgs-members.ts`                        | Membership helpers via `@hypercerts-org/sdk/group`: member/membership lists, `isMember`, `canEdit`, display caches                                                                                     |
+| `cgs.ts`                                           | Direct Certified Group Service operations the SDK does not wrap: group register/import/destroy, audit log, ownership transfer                                                                          |
 | `auth/dal.ts`                                      | Who is signed in: `getUser`, `readOAuthSession`, `getOAuthSession`                                                                                                                                     |
 | `memberships.ts`                                   | Your memberships for display, `mayEditAccount`, `mayPublishForAccount`, `getGroupMembers`                                                                                                              |
 | `acting-as.ts`                                     | Whom you act as (display only, never writes)                                                                                                                                                           |
@@ -150,7 +151,7 @@ cite file and line for each finding.
   (Feed/Views in `views-service.ts`, Bluesky search fallback in
   `src/app/api/search/route.ts`). Repository writes live only in `sdk.ts`
   (called from Server Actions in `src/lib/hypercerts/*-actions.ts`
-  or `src/lib/settings/*`). CGS calls live only in `cgs.ts`.
+  or `src/lib/settings/*`). Direct CGS calls the SDK does not wrap (register/import/destroy, audit log, ownership transfer) live only in `cgs.ts`; membership operations use `@hypercerts-org/sdk/group` via `src/lib/hypercerts/cgs-members.ts` and `group-actions.ts`.
 - A2. A public read is `'use cache'` with `publicData(tag)` (or explicit
   `cacheLife("public")` + `cacheTag`). Tags are keyed by DID or AT-URI; if an
   entry accepts a handle, also tag `tags.actor(did)` once resolved so a save

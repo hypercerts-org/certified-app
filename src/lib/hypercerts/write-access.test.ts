@@ -8,7 +8,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/auth/dal", () => ({ getOAuthSession: mocks.getOAuthSession }));
-vi.mock("@/lib/cgs", () => ({ isMember: mocks.isMember, canEdit: mocks.canEdit }));
+vi.mock("@/lib/hypercerts/cgs-members", () => ({
+  isMember: mocks.isMember,
+  canEdit: mocks.canEdit,
+}));
 
 import { authorizeWrite } from "./write-access";
 

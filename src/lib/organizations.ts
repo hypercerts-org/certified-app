@@ -1,6 +1,7 @@
 import "server-only";
 
-import { type GroupAuditEntry, type GroupMember, type Membership, manages } from "@/lib/cgs";
+import type { GroupAuditEntry } from "@/lib/cgs";
+import { type GroupMember, type Membership, manages } from "@/lib/hypercerts/cgs-members";
 import { getActorCards } from "@/lib/hypercerts/queries";
 import type { ActorCard } from "@/lib/hypercerts/views";
 

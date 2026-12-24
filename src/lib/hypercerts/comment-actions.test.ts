@@ -20,7 +20,7 @@ vi.mock("@hypercerts-org/sdk/context", () => ({
   deleteAttachment: mocks.deleteAttachment,
 }));
 vi.mock("@/lib/auth/dal", () => ({ getOAuthSession: mocks.getOAuthSession }));
-vi.mock("@/lib/cgs", () => ({ isMember: mocks.isMember }));
+vi.mock("@/lib/hypercerts/cgs-members", () => ({ isMember: mocks.isMember }));
 vi.mock("@/lib/hypercerts/queries", () => ({
   attachmentIndexed: mocks.attachmentIndexed,
   getActorCards: mocks.getActorCards,

@@ -27,8 +27,8 @@ vi.mock("@/lib/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
   SessionUnavailableError: class SessionUnavailableError extends Error {},
 }));
-vi.mock("@/lib/cgs", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/cgs")>()),
+vi.mock("@/lib/hypercerts/cgs-members", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/hypercerts/cgs-members")>()),
   isMember: (...args: unknown[]) => mocks.mayPublish(...args),
 }));
 vi.mock("@/lib/hypercerts/index-wait", () => ({
