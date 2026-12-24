@@ -140,7 +140,12 @@ function recordRefUri(ref: unknown): string | null {
 function asNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
-function resolveMediaUrl(did: string, raw: unknown): string | null {
+function resolveMediaUrl(did: string, view: Record<string, unknown> | undefined): string | null {
+  // Prefer the Views service's ready URL; fall back to the image source ref
+  // (or the legacy URL string) so the app works with either service version.
+  const ready = safeUrl(view?.imageUrl, true);
+  if (ready) return ready;
+  const raw = view?.image;
   if (typeof raw === "string") return safeUrl(raw, true);
   const rec = asRecord(raw);
   if (!rec) return null;
@@ -155,9 +160,10 @@ function toHydratedActor(raw: Record<string, unknown>): ActorCard | null {
   if (!did || !isDid(did)) return null;
   const rawHandle = trimmed(raw.handle);
   const handle = rawHandle && rawHandle !== "handle.invalid" ? rawHandle : null;
-  const avatar = trimmed(raw.avatar);
+  // The deployed service sends `avatar` as a URL string; the updated contract
+  // adds `avatarUrl` and turns `avatar` into a source ref, which this ignores.
+  const avatarUrl = safeUrl(trimmed(raw.avatarUrl), true) ?? safeUrl(trimmed(raw.avatar), true);
   const displayName = trimmed(raw.displayName) || (handle ? `@${handle}` : did);
-  const avatarUrl = avatar ? safeUrl(avatar, true) : null;
   const org = raw.isOrganization === true;
   return { did, handle, displayName, description: null, avatarUrl, isOrganization: org };
 }
@@ -264,7 +270,7 @@ function mapItemView(
   const view = records.get(uri);
   const title = trimmed(view?.title);
   const summary = trimmed(view?.shortDescription);
-  const mediaUrl = resolveMediaUrl(actor.did, view?.image);
+  const mediaUrl = resolveMediaUrl(actor.did, view);
   const targetUri = targetUriOf(view, item);
   const target = targetUri ? (targetLinks.get(targetUri) ?? null) : null;
 
