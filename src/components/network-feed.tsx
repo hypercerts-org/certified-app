@@ -88,25 +88,19 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
             <Name actor={item.actor} /> endorsed{" "}
             <Names
               items={shown.map((subject) => <Name key={subject.did} actor={subject} />)}
-              count={item.subjects.length}
+              count={item.total}
             />
           </>
         }
-        body={
-          <AvatarStack
-            avatars={item.subjects.map(avatarOf)}
-            total={item.subjects.length}
-            ring="panel"
-          />
-        }
+        body={<AvatarStack avatars={item.subjects.map(avatarOf)} total={item.total} ring="panel" />}
       />
     );
   }
 
   const { entry } = item;
   switch (entry.kind) {
-    case "collection.create":
-    case "project.created_with_cert": {
+    case "collection":
+    case "project-with-cert": {
       return (
         <Post
           who={entry.actor}
@@ -132,7 +126,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
       );
     }
 
-    case "update.create": {
+    case "update": {
       const targetHref = entry.target?.href ?? null;
       return (
         <Post
@@ -193,7 +187,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
       );
     }
 
-    case "evaluation.create":
+    case "evaluation":
       return (
         <Post
           who={entry.actor}
@@ -222,7 +216,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
         />
       );
 
-    case "measurement.create":
+    case "measurement":
       return (
         <Post
           who={entry.actor}
@@ -256,7 +250,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
         />
       );
 
-    case "endorsement.award":
+    case "endorsement":
       return (
         <Post
           who={entry.actor}
@@ -586,17 +580,15 @@ function FeedList({
   }
   const commentSubjects = grouped.flatMap((item) =>
     item.type === "entry" &&
-    (item.entry.kind === "cert.create" ||
-      item.entry.kind === "collection.create" ||
-      item.entry.kind === "project.created_with_cert" ||
-      item.entry.kind === "update.create")
+    (item.entry.kind === "cert" ||
+      item.entry.kind === "collection" ||
+      item.entry.kind === "project-with-cert" ||
+      item.entry.kind === "update")
       ? [item.entry.uri]
       : [],
   );
   const reactionSubjects = grouped.flatMap((item) =>
-    item.type === "entry" &&
-    item.entry.kind !== "endorsement.award" &&
-    item.entry.kind !== "unknown"
+    item.type === "entry" && item.entry.kind !== "endorsement" && item.entry.kind !== "unknown"
       ? [item.entry.uri]
       : [],
   );

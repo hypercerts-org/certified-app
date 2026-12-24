@@ -54,7 +54,7 @@ These need no upstream change.
 
 ### Hypercerts API
 
-- **Handles in `getActors`, `searchActors` and embedded author views.** Only `getActor` returns one. This is the biggest remaining cost: 28 `withHandles` call sites, five resolution paths, the sitemap's own lookups and the Feed views' per-account lookups. No open Linear issue (`TECH-896` was canceled). Code: `upstream: api-handles`.
+- **Handles in `getActors`, `searchActors` and embedded author views.** Only `getActor` returns one. This is the biggest remaining cost: `withHandles` call sites and several resolution paths, including the sitemap's own lookups. No open Linear issue (`TECH-896` was canceled). Code: `upstream: api-handles`.
 - **Image URLs.** Views carry raw blob references, so the app builds `cdn.bsky.app` URLs (`blob-image.ts`), a Bluesky service with no agreement for Hypercerts apps, and resolves each author's PDS for other blobs (`blobBases`). No Linear issue. Code: `upstream: api-image-urls`.
 - **Quality and test filtering** (`TECH-709`). A hand-kept list of 435 test DIDs (`test-accounts/index.ts`) is applied after paging, so Explore pages come back short and totals are off. Also behind the hand-picked `FEATURED_BADGE` and landing lists. Code: `upstream: api-quality-filtering`.
 - **Badge award filters.** `listBadgeAwards` can't enforce `allowedIssuers` or leave out plain endorsements, so `isAllowedBadgeIssuer` filters on the client at nine sites, and `getIndexedEndorsements` reads up to five pages to filter by title. Code: `upstream: api-badge-award-filters`.
@@ -83,7 +83,6 @@ These need no upstream change.
 ### Feed/Views service
 
 - **Typed client** (`TECH-880`). `views-service.ts` posts raw `fetch` with hard-coded `$type` strings and casts. Code: `upstream: feed-typed-client`.
-- **Hydrated views** (`TECH-963`). Views lack handles and target titles, so each page looks up handles per account and titles through the API. Code: `upstream: feed-hydrated-views`.
 - **Profile feeds and timelines** (`TECH-963`). Three merged feeds are built in the app: the profile feed (10 sources, up to five pages each, `profile-feed.ts`, 624 lines), the workspace trail (8 sources, `workspace-trail.ts`, 1,031 lines) and the record timeline (6 reads, `timeline.ts`). The timeline silently drops results past 100. Code: `upstream: feed-timelines`.
 - **Grouping and filtering.** Endorsement bursts are grouped twice (`feed-grouping.ts` and `groupFeed` in `profile-feed.ts`), and `network-feed.tsx` filters by kind and loads up to six extra pages to fill eight rows. The curator list's DID and rkey are hard-coded, and its read is duplicated in `network-graph.ts`. Code: `upstream: feed-grouping`.
 - **Counts in views.** Reaction and comment counts are fetched per page in batches from the client. Code: `upstream: feed-counts`.
@@ -116,6 +115,7 @@ These need no upstream change.
 
 ## Resolved
 
+- **Hydrated views** (`TECH-963`). The Views service now includes an `actors[]` entry for every account a feed page references, so the network feed builds its actor map from the response and no longer looks up missing accounts per DID.
 - **`role.set` response shape** (`TECH-936`). The app no longer works around CGS's missing `updatedAt`: all membership operations use `@hypercerts-org/sdk/group`, whose `setGroupMemberRole` accepts and checks both response shapes itself.
 - **Step 4 of the guardrails plan** (#363 to #368):
   - Pasted accounts are checked for existing endorsements with one `listBadgeAwards` call (`subjects[]`), and `addCollectionItems` does the de-duplication. The app keeps its 1,000-item check, which must run before endorsements are written, and the list read, which refuses a collection that isn't a list (so `deleteList` still reads first).
