@@ -23,7 +23,12 @@ Built-in visual styles ("looks", selectable in Settings → Appearance) live in
 under `:root[data-hc-theme="certified"][data-hc-look="<id>"]` (keeping
 provenance accents intact and never touching toolkit component internals).
 `src/app/looks.test.ts` enforces token completeness, Certified preview parity,
-and WCAG AA contrast in both light and dark modes.
+and WCAG AA contrast in both light and dark modes. Users can also generate up
+to 8 browser-local custom styles from any public website (`src/lib/look/spec.ts`,
+`src/lib/look/oklch.ts`, `src/lib/look/generate-look.ts`, and
+`/api/looks/site-design`); custom styles store validated JSON only and apply
+allowlisted CSS custom properties via CSSOM (`setProperty`), never raw `<style>`
+tags, with WCAG AA contrast enforced deterministically in both modes.
 
 ## Type
 

@@ -157,6 +157,7 @@
     "src/lib/cgs.ts": 1,
     "src/lib/geocode.ts": 1,
     "src/lib/hypercerts/queries/client.ts": 1,
+    "src/lib/look/generate-look.ts": 1,
     "src/lib/og/assets.ts": 1,
     "src/lib/query-keys.ts": 1,
     "src/lib/views-service.ts": 1

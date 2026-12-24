@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import type { ReactElement } from "react";
 import satori, { type Font } from "satori";
-import { cancelBody, loadOgFonts, readBoundedBytes } from "./assets";
+import { cancelBody, readBoundedBytes } from "@/lib/response-body";
+import { loadOgFonts } from "./assets";
 import { OG_SIZE } from "./text";
 
 // Maps Satori's language/script codes to Google Fonts families, matching
