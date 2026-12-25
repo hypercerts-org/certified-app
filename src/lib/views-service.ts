@@ -1,4 +1,4 @@
-// Client for the Hypercerts Views service (`https://feed.hypercerts.dev`).
+// Client for the Hypercerts Views service (`https://views.hypercerts.dev`).
 //
 // Isolated behind one module so the network feed and upcoming account / project /
 // activity timelines change only here.
@@ -34,7 +34,7 @@ import { activityHref, projectHref } from "@/lib/routes";
 import { safeUrl } from "@/lib/safe-url";
 import { isAtUri, isDid } from "@/lib/validate";
 
-const FEED_SERVICE_URL = new URL(process.env.HYPERCERTS_FEED_URL || "https://feed.hypercerts.dev");
+const FEED_SERVICE_URL = new URL(process.env.HYPERCERTS_FEED_URL || "https://views.hypercerts.dev");
 if (
   FEED_SERVICE_URL.protocol !== "https:" &&
   !["127.0.0.1", "[::1]", "localhost"].includes(FEED_SERVICE_URL.hostname)
