@@ -634,6 +634,229 @@ describe("getNetworkFeed", () => {
     });
   });
 
+  it("prefers avatarUrl, keeps legacy strings, and ignores avatar source refs", async () => {
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        feed: [
+          itemView({
+            uri: `at://${AUTHOR}/app.certified.badge.award/aw1`,
+            kind: "endorsement",
+            actor: accountRef(AUTHOR),
+            subject: accountRef(SUBJECT),
+            sortAt: "2026-07-03T10:00:00.000Z",
+          }),
+          itemView({
+            uri: `at://${AUTHOR}/app.certified.badge.award/aw2`,
+            kind: "endorsement",
+            actor: accountRef(SUBJECT),
+            subject: accountRef(SUBJECT),
+            sortAt: "2026-07-03T11:00:00.000Z",
+          }),
+          itemView({
+            uri: `at://${AUTHOR}/app.certified.badge.award/aw3`,
+            kind: "endorsement",
+            actor: accountRef(SUBJECT_TWO),
+            subject: accountRef(SUBJECT),
+            sortAt: "2026-07-03T12:00:00.000Z",
+          }),
+          itemView({
+            uri: `at://${AUTHOR}/app.certified.badge.award/aw4`,
+            kind: "endorsement",
+            actor: accountRef(EVALUATOR),
+            subject: accountRef(SUBJECT),
+            sortAt: "2026-07-03T13:00:00.000Z",
+          }),
+        ],
+        actors: [
+          {
+            did: AUTHOR,
+            avatarUrl: "https://views.example/ready-avatar.jpg",
+            avatar: "https://cdn.example/legacy-avatar.jpg",
+          },
+          {
+            did: SUBJECT,
+            avatarUrl: "http://insecure.example/avatar.jpg",
+            avatar: "https://cdn.example/legacy-avatar.jpg",
+          },
+          { did: SUBJECT_TWO, avatarUrl: "http://insecure.example/only-avatar.jpg" },
+          {
+            did: EVALUATOR,
+            avatar: {
+              $type: "org.hypercerts.defs#smallImage",
+              image: imageBlobRef(IMG_CID),
+            },
+          },
+        ],
+        records: [],
+      }),
+    );
+
+    const page = await getNetworkFeed({ viewerDid: VIEWER });
+    expect(page.items.map((entry) => entry.actor.avatarUrl)).toEqual([
+      "https://views.example/ready-avatar.jpg",
+      "https://cdn.example/legacy-avatar.jpg",
+      null,
+      null,
+    ]);
+  });
+
+  it("prefers ready imageUrl for basic and typed record views", async () => {
+    const BASIC_URI = `at://${AUTHOR}/org.hypercerts.claim.activity/basic1`;
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        feed: [
+          itemView({
+            uri: CERT_URI,
+            kind: "cert",
+            actor: accountRef(AUTHOR),
+            sortAt: "2026-07-01T10:00:00.000Z",
+          }),
+          itemView({
+            uri: PROJECT_URI,
+            kind: "project-with-cert",
+            actor: accountRef(AUTHOR),
+            subject: recordRef(CERT_URI, "bafycid"),
+            sortAt: "2026-07-01T11:00:00.000Z",
+          }),
+          itemView({
+            uri: UPDATE_URI,
+            kind: "update",
+            actor: accountRef(AUTHOR),
+            context: recordRef(CERT_URI, "bafycid"),
+            sortAt: "2026-07-01T12:00:00.000Z",
+          }),
+          itemView({
+            uri: BASIC_URI,
+            kind: "cert",
+            actor: accountRef(AUTHOR),
+            sortAt: "2026-07-01T13:00:00.000Z",
+          }),
+        ],
+        actors: [{ did: AUTHOR }],
+        records: [
+          {
+            $type: "org.hypercerts.view.defs#activityRecordView",
+            uri: CERT_URI,
+            title: "Typed Cert",
+            imageUrl: "https://views.example/cert.jpg",
+            image: {
+              $type: "org.hypercerts.defs#smallImage",
+              image: imageBlobRef(IMG_CID),
+            },
+          },
+          {
+            $type: "org.hypercerts.view.defs#collectionRecordView",
+            uri: PROJECT_URI,
+            collectionType: "project",
+            title: "Typed Project",
+            imageUrl: "https://views.example/project.jpg",
+            image: { $type: "org.hypercerts.defs#uri", uri: "https://legacy.example/project.jpg" },
+          },
+          {
+            $type: "org.hypercerts.view.defs#updateRecordView",
+            uri: UPDATE_URI,
+            title: "Typed Update",
+            imageUrl: "https://views.example/update.jpg",
+            image: {
+              $type: "org.hypercerts.defs#smallBlob",
+              blob: imageBlobRef(OTHER_CID),
+            },
+            target: { uri: CERT_URI, cid: "bafycid" },
+          },
+          {
+            $type: "org.hypercerts.view.defs#recordViewBasic",
+            uri: BASIC_URI,
+            subtype: "activity",
+            title: "Basic Cert",
+            imageUrl: "https://views.example/basic.jpg",
+            image: "https://legacy.example/basic.jpg",
+          },
+        ],
+      }),
+    );
+
+    const page = await getNetworkFeed({ viewerDid: VIEWER });
+    expect(page.items).toMatchObject([
+      { kind: "cert", imageUrl: "https://views.example/cert.jpg" },
+      { kind: "project-with-cert", imageUrl: "https://views.example/project.jpg" },
+      { kind: "update", imageUrl: "https://views.example/update.jpg" },
+      { kind: "cert", imageUrl: "https://views.example/basic.jpg" },
+    ]);
+  });
+
+  it("falls back to legacy image handling when imageUrl is unsafe or missing", async () => {
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        feed: [
+          itemView({
+            uri: CERT_URI,
+            kind: "cert",
+            actor: accountRef(AUTHOR),
+            sortAt: "2026-07-01T10:00:00.000Z",
+          }),
+          itemView({
+            uri: COLLECTION_URI,
+            kind: "collection",
+            actor: accountRef(AUTHOR),
+            sortAt: "2026-07-01T11:00:00.000Z",
+          }),
+          itemView({
+            uri: UPDATE_URI,
+            kind: "update",
+            actor: accountRef(AUTHOR),
+            context: recordRef(CERT_URI, "bafycid"),
+            sortAt: "2026-07-01T12:00:00.000Z",
+          }),
+        ],
+        actors: [{ did: AUTHOR }],
+        records: [
+          {
+            $type: "org.hypercerts.view.defs#recordViewBasic",
+            uri: CERT_URI,
+            subtype: "activity",
+            title: "Basic Cert",
+            imageUrl: "http://insecure.example/basic.jpg",
+            image: "https://legacy.example/basic.jpg",
+          },
+          {
+            $type: "org.hypercerts.view.defs#collectionRecordView",
+            uri: COLLECTION_URI,
+            collectionType: "project",
+            title: "Typed Collection",
+            imageUrl: "javascript:alert(1)",
+            image: {
+              $type: "org.hypercerts.defs#smallImage",
+              image: imageBlobRef(IMG_CID),
+            },
+          },
+          {
+            $type: "org.hypercerts.view.defs#updateRecordView",
+            uri: UPDATE_URI,
+            title: "Typed Update",
+            image: {
+              $type: "org.hypercerts.defs#smallBlob",
+              blob: imageBlobRef(OTHER_CID),
+            },
+            target: { uri: CERT_URI, cid: "bafycid" },
+          },
+        ],
+      }),
+    );
+
+    const page = await getNetworkFeed({ viewerDid: VIEWER });
+    expect(page.items).toMatchObject([
+      { kind: "cert", imageUrl: "https://legacy.example/basic.jpg" },
+      {
+        kind: "collection",
+        imageUrl: `https://cdn.bsky.app/img/feed_thumbnail/plain/${AUTHOR}/${IMG_CID}@jpeg`,
+      },
+      {
+        kind: "update",
+        imageUrl: `https://cdn.bsky.app/img/feed_thumbnail/plain/${AUTHOR}/${OTHER_CID}@jpeg`,
+      },
+    ]);
+  });
+
   it("skips rows with referenced actors missing from actors[] and logs only the DIDs", async () => {
     const missingSubject = "did:plc:missing55555555555555555555";
     const missingActor = "did:plc:missing66666666666666666666";
