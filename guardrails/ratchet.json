@@ -1,7 +1,7 @@
 {
   "defensiveParsing": {
     "src/lib/hypercerts/views.ts": 108,
-    "src/lib/views-service.ts": 11
+    "src/lib/views-service.ts": 10
   },
   "handBuiltWidgets": {
     "src/components/network/graph-explorer.tsx": 1,
@@ -24,7 +24,7 @@
     "src/components/landing/guilloche-art.tsx": 500,
     "src/components/leaflet/leaflet-editor.tsx": 550,
     "src/components/list-dialogs.tsx": 500,
-    "src/components/network-feed.tsx": 800,
+    "src/components/network-feed.tsx": 750,
     "src/components/network/graph-canvas.tsx": 1200,
     "src/components/network/graph-explorer.tsx": 1200,
     "src/components/new-group-form.tsx": 600,
@@ -36,7 +36,7 @@
     "src/components/settings/bluesky-sync-section.tsx": 450,
     "src/components/settings/group-sections.tsx": 500,
     "src/components/settings/organization-profile-section.tsx": 800,
-    "src/components/site-nav.tsx": 600,
+    "src/components/site-nav.tsx": 550,
     "src/components/update-form.tsx": 500,
     "src/components/work-projects-view.tsx": 450,
     "src/components/workspace-overview.tsx": 600,
@@ -53,7 +53,6 @@
     "src/lib/hypercerts/queries/social.ts": 600,
     "src/lib/hypercerts/queries/work.ts": 800,
     "src/lib/hypercerts/queries/workspace-trail.ts": 1000,
-    "src/lib/hypercerts/repo-reads.ts": 450,
     "src/lib/hypercerts/update-actions.ts": 450,
     "src/lib/hypercerts/views.ts": 1800,
     "src/lib/network/graph-model.ts": 700,

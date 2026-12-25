@@ -26,7 +26,6 @@ import {
   type FeedLink,
   formatDate,
   formatPeriod,
-  imageUrl,
   type Page,
 } from "@/lib/hypercerts/views";
 import { itemUrisOf } from "@/lib/lists";
@@ -140,28 +139,13 @@ function recordRefUri(ref: unknown): string | null {
 function asNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
-function resolveMediaUrl(did: string, view: Record<string, unknown> | undefined): string | null {
-  // Prefer the Views service's ready URL; fall back to the image source ref
-  // (or the legacy URL string) so the app works with either service version.
-  const ready = safeUrl(view?.imageUrl, true);
-  if (ready) return ready;
-  const raw = view?.image;
-  if (typeof raw === "string") return safeUrl(raw, true);
-  const rec = asRecord(raw);
-  if (!rec) return null;
-  if (rec.$type === "org.hypercerts.defs#smallBlob") {
-    return imageUrl(did, { image: rec.blob }, "card");
-  }
-  return imageUrl(did, rec, "card");
-}
-
 function toHydratedActor(raw: Record<string, unknown>): ActorCard | null {
   const did = trimmed(raw.did);
   if (!did || !isDid(did)) return null;
   const rawHandle = trimmed(raw.handle);
   const handle = rawHandle && rawHandle !== "handle.invalid" ? rawHandle : null;
-  // The deployed service sends `avatar` as a URL string; the updated contract
-  // adds `avatarUrl` and turns `avatar` into a source ref, which this ignores.
+  // `avatarUrl` is the display URL. A string `avatar` is the older service's
+  // shape; the current source-ref object is ignored.
   const avatarUrl = safeUrl(trimmed(raw.avatarUrl), true) ?? safeUrl(trimmed(raw.avatar), true);
   const displayName = trimmed(raw.displayName) || (handle ? `@${handle}` : did);
   const org = raw.isOrganization === true;
@@ -270,7 +254,7 @@ function mapItemView(
   const view = records.get(uri);
   const title = trimmed(view?.title);
   const summary = trimmed(view?.shortDescription);
-  const mediaUrl = resolveMediaUrl(actor.did, view);
+  const mediaUrl = safeUrl(view?.imageUrl, true);
   const targetUri = targetUriOf(view, item);
   const target = targetUri ? (targetLinks.get(targetUri) ?? null) : null;
 
