@@ -186,10 +186,7 @@ describe("getNetworkFeed", () => {
             cid: "bafycert",
             title: "Tree Planting",
             shortDescription: "Planted 1000 native trees",
-            image: {
-              $type: "org.hypercerts.defs#smallImage",
-              image: imageBlobRef(IMG_CID),
-            },
+            imageUrl: "https://cdn.example/cert.jpg",
             createdAt: "2026-07-01T10:00:00.000Z",
             startDate: "2026-06-01T00:00:00.000Z",
             endDate: "2026-06-30T00:00:00.000Z",
@@ -202,10 +199,7 @@ describe("getNetworkFeed", () => {
             collectionType: "project",
             title: "Seed Bank",
             shortDescription: "Local seed collection",
-            image: {
-              $type: "org.hypercerts.defs#largeImage",
-              image: imageBlobRef(OTHER_CID),
-            },
+            imageUrl: "https://cdn.example/collection.jpg",
             createdAt: "2026-07-01T11:00:00.000Z",
             itemCount: 1,
           },
@@ -216,7 +210,7 @@ describe("getNetworkFeed", () => {
             collectionType: "project",
             title: "Mangrove Restore",
             shortDescription: "Coastal restoration",
-            image: { $type: "org.hypercerts.defs#uri", uri: "https://cdn.example/mangrove.jpg" },
+            imageUrl: "https://cdn.example/mangrove.jpg",
             createdAt: "2026-07-01T12:00:00.000Z",
             itemCount: 3,
           },
@@ -226,10 +220,7 @@ describe("getNetworkFeed", () => {
             cid: "bafyupd",
             title: "Month 1 report",
             shortDescription: "90% survival rate",
-            image: {
-              $type: "org.hypercerts.defs#smallBlob",
-              blob: imageBlobRef(IMG_CID),
-            },
+            imageUrl: "https://cdn.example/update.jpg",
             createdAt: "2026-07-02T10:00:00.000Z",
             target: { uri: CERT_URI, cid: "bafycert" },
           },
@@ -321,7 +312,9 @@ describe("getNetworkFeed", () => {
         isOrganization: true,
       },
     });
-    expect(page.items[0].kind === "cert" && page.items[0].imageUrl).toContain(IMG_CID);
+    expect(page.items[0].kind === "cert" && page.items[0].imageUrl).toBe(
+      "https://cdn.example/cert.jpg",
+    );
 
     expect(page.items[1]).toMatchObject({
       kind: "collection",
@@ -331,7 +324,9 @@ describe("getNetworkFeed", () => {
       meta: "1 activity",
       date: "1 Jul 2026",
     });
-    expect(page.items[1].kind === "collection" && page.items[1].imageUrl).toContain(OTHER_CID);
+    expect(page.items[1].kind === "collection" && page.items[1].imageUrl).toBe(
+      "https://cdn.example/collection.jpg",
+    );
 
     expect(page.items[2]).toMatchObject({
       kind: "project-with-cert",
@@ -349,7 +344,9 @@ describe("getNetworkFeed", () => {
       target: { title: "Tree Planting", href: `/${AUTHOR}/activity/act1` },
       date: "2 Jul 2026",
     });
-    expect(page.items[3].kind === "update" && page.items[3].imageUrl).toContain(IMG_CID);
+    expect(page.items[3].kind === "update" && page.items[3].imageUrl).toBe(
+      "https://cdn.example/update.jpg",
+    );
 
     expect(page.items[4]).toMatchObject({
       kind: "evaluation",
@@ -579,7 +576,7 @@ describe("getNetworkFeed", () => {
             subtype: "activity",
             title: "Bare Activity",
             shortDescription: "Basic summary",
-            image: "https://cdn.example/bare.jpg",
+            imageUrl: "https://cdn.example/bare.jpg",
           },
           {
             $type: "org.hypercerts.view.defs#recordViewBasic",
@@ -587,7 +584,7 @@ describe("getNetworkFeed", () => {
             subtype: "collection",
             title: "Bare Collection",
             shortDescription: "Basic project",
-            image: "https://cdn.example/bare-collection.jpg",
+            imageUrl: "https://cdn.example/bare-collection.jpg",
           },
           {
             $type: "org.hypercerts.view.defs#recordViewBasic",
@@ -595,7 +592,7 @@ describe("getNetworkFeed", () => {
             subtype: "update",
             title: "Bare Update",
             shortDescription: "Basic update",
-            image: "https://cdn.example/bare-update.jpg",
+            imageUrl: "https://cdn.example/bare-update.jpg",
           },
         ],
       }),
@@ -784,7 +781,7 @@ describe("getNetworkFeed", () => {
     ]);
   });
 
-  it("falls back to legacy image handling when imageUrl is unsafe or missing", async () => {
+  it("shows no image when imageUrl is unsafe or missing, ignoring the source ref", async () => {
     vi.stubGlobal("fetch", async () =>
       Response.json({
         feed: [
@@ -845,15 +842,9 @@ describe("getNetworkFeed", () => {
 
     const page = await getNetworkFeed({ viewerDid: VIEWER });
     expect(page.items).toMatchObject([
-      { kind: "cert", imageUrl: "https://legacy.example/basic.jpg" },
-      {
-        kind: "collection",
-        imageUrl: `https://cdn.bsky.app/img/feed_thumbnail/plain/${AUTHOR}/${IMG_CID}@jpeg`,
-      },
-      {
-        kind: "update",
-        imageUrl: `https://cdn.bsky.app/img/feed_thumbnail/plain/${AUTHOR}/${OTHER_CID}@jpeg`,
-      },
+      { kind: "cert", imageUrl: null },
+      { kind: "collection", imageUrl: null },
+      { kind: "update", imageUrl: null },
     ]);
   });
 
