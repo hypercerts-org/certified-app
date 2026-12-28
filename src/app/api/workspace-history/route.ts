@@ -6,7 +6,7 @@ import { isDid } from "@/lib/records/validate";
 import { getUser } from "@/server/auth/dal";
 import { getMemberships, mayPublishForAccount } from "@/server/groups/memberships";
 import { jsonError, PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
-import { feedPageError, isViewsCursor } from "@/server/http/feed-page";
+import { checkFeedCursor, feedPageError } from "@/server/http/feed-page";
 import {
   getCombinedWorkspaceHistory,
   getWorkspaceHistory,
@@ -40,8 +40,7 @@ export async function GET(request: NextRequest) {
   const did = searchParams.get("did")?.trim() ?? "";
   if (!isDid(did)) return jsonError("InvalidDid", 400, PRIVATE_NO_STORE_HEADERS);
 
-  const rawCursor = searchParams.get("cursor");
-  const cursor = rawCursor && isViewsCursor(rawCursor) ? rawCursor : undefined;
+  const cursor = searchParams.get("cursor") ?? undefined;
   const rawScope = searchParams.get("scope");
   const scope: WorkspaceScope = rawScope === "groups" || rawScope === "personal" ? rawScope : "all";
 
@@ -54,6 +53,8 @@ export async function GET(request: NextRequest) {
     if (!(await mayPublishForAccount(did))) {
       return jsonError("Forbidden", 403, PRIVATE_NO_STORE_HEADERS);
     }
+    const invalid = checkFeedCursor(cursor);
+    if (invalid) return invalid;
 
     let page: Awaited<ReturnType<typeof getWorkspaceHistory>>;
     if (did === user.did && scope !== "personal") {

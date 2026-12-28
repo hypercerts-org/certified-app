@@ -34,7 +34,7 @@ Everything is optional except sign-in's `VALKEY_URL` (or `REDIS_URL`) and, on a 
 
 ### Views rollout
 
-`HYPERCERTS_FEED_URL` selects the Views service. Deploy `certified-workspace`, `certified-profile` and `certified-timeline` there first. Each page requires one ordered Views response. Certified resolves membership and edit rights on each visit and sends the full workspace scope (up to 1,000 groups plus the person). Old profile and workspace merge cursors restart on the first Views page. A changed membership set requires a reload.
+`HYPERCERTS_FEED_URL` selects the Views service. Deploy `certified-workspace`, `certified-profile` and `certified-timeline` there first. Each page requires one ordered Views response. Certified resolves membership and edit rights on each visit and sends the full workspace scope (up to 1,000 groups plus the person). Old profile and workspace merge cursors and changed membership sets require a reload (HTTP 409) so old tabs never append incompatible event kinds.
 
 Public profiles and project or activity timelines request engagement for the acting account on the initial page. The viewer is part of the server cache key. Later profile pages are public, while `/api/record-timeline` and `/api/workspace-history` are private and uncached. Missing engagement and later pages use the existing browser batches.
 

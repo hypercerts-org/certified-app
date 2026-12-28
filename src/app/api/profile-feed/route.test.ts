@@ -44,15 +44,16 @@ describe("GET /api/profile-feed", () => {
     expect(await res.json()).toEqual({ items: [{ id: "1" }], cursor: "next_1" });
   });
 
-  it("restarts old merged cursors without passing them to Views", async () => {
-    mocks.getProfileFeed.mockResolvedValueOnce({ items: [], cursor: "views_next" });
+  it("requires old tabs to reload before receiving new event kinds", async () => {
     const res = await GET(
       new NextRequest(
         `http://localhost:3000/api/profile-feed?did=${validDid}&cursor=eyJjIjoiZG9uZSJ9`,
       ),
     );
-    expect(mocks.getProfileFeed).toHaveBeenCalledWith(validDid, undefined);
-    expect(await res.json()).toMatchObject({ cursor: "views_next" });
+    expect(res.status).toBe(409);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(await res.json()).toEqual({ error: "InvalidCursor" });
+    expect(mocks.getProfileFeed).not.toHaveBeenCalled();
   });
 
   it("returns 503 with private no-store when upstream fails", async () => {

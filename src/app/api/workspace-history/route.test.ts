@@ -111,7 +111,7 @@ describe("GET /api/workspace-history", () => {
     expect(mocks.getWorkspaceHistory).toHaveBeenCalledWith(orgDid, undefined);
   });
 
-  it("combines user and group histories on the personal workspace and drops oversized cursors", async () => {
+  it("combines user and group histories and rejects oversized cursors", async () => {
     mocks.getCombinedWorkspaceHistory.mockResolvedValueOnce({
       items: [
         {
@@ -144,27 +144,25 @@ describe("GET /api/workspace-history", () => {
     expect(await res.json()).toMatchObject({ cursor: "next-cursor" });
 
     const hugeCursor = "a".repeat(17_000);
-    await GET(
+    const invalid = await GET(
       new NextRequest(
         `http://localhost:3000/api/workspace-history?did=${encodeURIComponent(userDid)}&cursor=${hugeCursor}&scope=groups`,
       ),
     );
-    expect(mocks.getCombinedWorkspaceHistory).toHaveBeenLastCalledWith(
-      userDid,
-      [orgDid],
-      undefined,
-      "groups",
-    );
+    expect(invalid.status).toBe(400);
+    expect(mocks.getCombinedWorkspaceHistory).toHaveBeenCalledTimes(1);
   });
 
-  it("restarts old cursors within the authorized group's own history", async () => {
+  it("keeps new workspace actions out of old tabs until reload", async () => {
     const res = await GET(
       new NextRequest(
         `http://localhost:3000/api/workspace-history?did=${encodeURIComponent(orgDid)}&cursor=g1`,
       ),
     );
-    expect(res.status).toBe(200);
-    expect(mocks.getWorkspaceHistory).toHaveBeenCalledWith(orgDid, undefined);
+    expect(res.status).toBe(409);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(await res.json()).toEqual({ error: "InvalidCursor" });
+    expect(mocks.getWorkspaceHistory).not.toHaveBeenCalled();
     expect(mocks.getCombinedWorkspaceHistory).not.toHaveBeenCalled();
   });
 
