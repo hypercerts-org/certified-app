@@ -4,6 +4,7 @@ import "server-only";
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { activityHref } from "@/lib/navigation/routes";
+import { logError } from "@/server/telemetry/log";
 import { tags } from "../cache";
 import {
   type ActivityCard,
@@ -37,6 +38,7 @@ import {
   withHandlesIn,
 } from "./client";
 import { hydrateEvaluations } from "./evaluations";
+import { timeOf } from "./merged-feed";
 import { giftEvent, groupFeed } from "./profile-feed";
 import { getProjectRecord } from "./work";
 
@@ -195,9 +197,22 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
     isTrustedFundingPlatform(toReceipt(view).recorderDid),
   );
   const gifts = receipts.map((view) => giftEvent(view, "received"));
+  // The API's records are not validated (./client), so an activity that can't
+  // be read is left out instead of failing the whole timeline.
+  const activityCards: ActivityCard[] = [];
+  const created = new Map<string, number>();
+  for (const view of activityViews) {
+    try {
+      const card = toActivityCard(view);
+      created.set(view.uri, timeOf(view.record.createdAt));
+      activityCards.push(card);
+    } catch (err) {
+      logError("[timeline] skipping malformed activity", err, { uri: view.uri });
+    }
+  }
   const [donors, activities, badges] = await Promise.all([
     actorCards([...new Set(gifts.flatMap((gift) => (gift.counterpart ? [gift.counterpart] : [])))]),
-    withHandlesIn(activityViews.map(toActivityCard), "author"),
+    withHandlesIn(activityCards, "author"),
     withHandlesIn(
       awards.flatMap((award) => {
         const card = toBadgeCard(award);
@@ -223,12 +238,6 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
     about.includes(uri)
       ? null
       : (about.map((subject) => activityLinks.get(subject)).find(Boolean) ?? null);
-  const created = new Map<string, number>(
-    activityViews.map((view) => [
-      view.uri,
-      new Date(String(view.record.createdAt ?? "")).getTime(),
-    ]),
-  );
 
   const projectCreatedTime = project?.createdAtIso ? new Date(project.createdAtIso).getTime() : 0;
 
