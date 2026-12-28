@@ -20,6 +20,9 @@ export const profileLimits = {
 /** How many types an organization may have. */
 export const MAX_ORGANIZATION_TYPES = organization.organizationType.maxItems;
 
+/** How many additional links an organization may have: ours, the lexicon sets none. */
+export const MAX_ORGANIZATION_LINKS = 10;
+
 /** Each text field's check against its lexicon limits: undefined, or what is wrong. */
 export const checkProfileField = {
   displayName: stringFieldValidator(profileLimits.displayName),

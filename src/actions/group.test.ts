@@ -5,6 +5,7 @@ import {
   WriteRejectedError,
 } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { NewOrganization } from "./group";
 
 vi.mock("server-only", () => ({}));
 
@@ -130,13 +131,24 @@ beforeEach(() => {
 });
 
 describe("createGroup", () => {
-  it("sends the bare handle label to CGS (stripping the default PDS suffix) and initializes organization via SDK", async () => {
-    const res = await createGroup({
-      handle: "forest-co.certified.one",
-      displayName: "Forest Collective",
-      description: "Stewardship network",
-      email: "team@forest.example",
-    });
+  const organization = (overrides: Partial<NewOrganization> = {}): NewOrganization => ({
+    handle: "forest-co",
+    email: "team@forest.example",
+    displayName: "",
+    description: "",
+    website: "",
+    urls: [],
+    foundedDate: "",
+    organizationType: [],
+    avatar: null,
+    banner: null,
+    ...overrides,
+  });
+
+  it("registers the username with CGS and initializes the organization via SDK", async () => {
+    const res = await createGroup(
+      organization({ displayName: "Forest Collective ", description: "Stewardship network" }),
+    );
 
     expect(res).toEqual({
       ok: true,
@@ -176,7 +188,7 @@ describe("createGroup", () => {
 
   it("still returns the one-time password without retrying if creator auto-follow fails", async () => {
     mocks.followAccount.mockRejectedValueOnce(new Error("missing follow scope"));
-    const res = await createGroup({ handle: "forest-co", email: "team@forest.example" });
+    const res = await createGroup(organization());
     expect(res).toEqual({
       ok: true,
       groupDid: ORG,
@@ -196,7 +208,7 @@ describe("createGroup", () => {
 
   it("expires follow and feed tags when creator auto-follow fails with an unknown outcome", async () => {
     mocks.followAccount.mockRejectedValueOnce(new WriteOutcomeUnknownError("followAccount", []));
-    const res = await createGroup({ handle: "forest-co", email: "team@forest.example" });
+    const res = await createGroup(organization());
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.accountPassword).toBe("secret-one-time-password");
     expect(mocks.followAccount).toHaveBeenCalledTimes(1);
@@ -208,7 +220,7 @@ describe("createGroup", () => {
 
   it("still returns the one-time password if initial organization record fails", async () => {
     mocks.createOrganization.mockRejectedValueOnce(new Error("pds busy"));
-    const res = await createGroup({ handle: "forest-co", email: "team@forest.example" });
+    const res = await createGroup(organization());
     expect(res.ok).toBe(true);
     if (res.ok) {
       expect(res.accountPassword).toBe("secret-one-time-password");
@@ -216,23 +228,23 @@ describe("createGroup", () => {
     }
   });
 
-  it("passes website, foundedDate, organizationType, and validated images to createOrganization", async () => {
-    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-    const avatar = new Blob([pngBytes], { type: "image/png" });
-    const banner = new Blob([pngBytes], { type: "image/png" });
+  it("passes website, foundedDate, organizationType, and images to createOrganization", async () => {
+    const avatar = new Blob(["avatar"], { type: "image/png" });
+    const banner = new Blob(["banner"], { type: "image/png" });
 
-    const res = await createGroup({
-      handle: "forest-co",
-      displayName: "Forest Collective",
-      description: "Stewardship network",
-      email: "team@forest.example",
-      website: "https://forest.example",
-      urls: [{ url: "https://forest.example/donate", label: "Donate" }],
-      foundedDate: "2020-04-22",
-      organizationType: ["nonprofit", "community", "nonprofit"],
-      avatar,
-      banner,
-    });
+    const res = await createGroup(
+      organization({
+        website: "forest.example",
+        urls: [
+          { url: "https://forest.example/donate", label: "Donate" },
+          { url: "https://forest.example/blog", label: "" },
+        ],
+        foundedDate: "2020-04-22",
+        organizationType: ["nonprofit", "community"],
+        avatar,
+        banner,
+      }),
+    );
 
     expect(res.ok).toBe(true);
     expect(mocks.createOrganization).toHaveBeenCalledWith(
@@ -241,72 +253,33 @@ describe("createGroup", () => {
         organization: {
           organizationType: ["nonprofit", "community"],
           foundedDate: "2020-04-22T00:00:00.000Z",
-          urls: [{ url: "https://forest.example/donate", label: "Donate" }],
+          urls: [
+            { url: "https://forest.example/donate", label: "Donate" },
+            { url: "https://forest.example/blog" },
+          ],
         },
-        profileIfMissing: {
-          displayName: "Forest Collective",
-          description: "Stewardship network",
-          website: "https://forest.example",
-          avatar: expect.any(Blob),
-          banner: expect.any(Blob),
-        },
+        profileIfMissing: { website: "https://forest.example", avatar, banner },
       },
       { repo: ORG },
     );
   });
 
-  it("answers a handle or email that isn't text with that field's message", async () => {
-    expect(await createGroup({ handle: 1, email: "team@forest.example" } as never)).toEqual({
-      ok: false,
-      message: expect.stringMatching(/^Use \d+–\d+ lowercase letters/),
-    });
-    expect(await createGroup(null as never)).toMatchObject({
-      message: expect.stringMatching(/^Use /),
-    });
-    expect(await createGroup({ handle: "good-org", email: ["a@b.example"] } as never)).toEqual({
-      ok: false,
-      message: "Enter a valid recovery email address.",
-    });
-  });
-
-  it("rejects invalid handles, missing/invalid emails, and bad websites before calling CGS", async () => {
-    expect(
-      await createGroup({ handle: "bad handle!", email: "team@forest.example" }),
-    ).toMatchObject({ ok: false });
-    expect(await createGroup({ handle: "ab", email: "team@forest.example" })).toMatchObject({
-      ok: false,
-    });
-    expect(
-      await createGroup({ handle: "bees-and-trees-uganda", email: "team@forest.example" }),
-    ).toMatchObject({ ok: false });
-    expect(await createGroup({ handle: "good-org", email: "" })).toMatchObject({ ok: false });
-    expect(await createGroup({ handle: "good-org", email: "not-an-email" })).toMatchObject({
-      ok: false,
-    });
-    expect(
-      await createGroup({
-        handle: "good-org",
-        email: "team@forest.example",
-        website: "javascript:alert(1)",
-      }),
-    ).toMatchObject({ ok: false });
-    const segmentSpy = vi.spyOn(Intl.Segmenter.prototype, "segment");
-    expect(
-      await createGroup({
-        handle: "good-org",
-        email: "team@forest.example",
-        displayName: "a".repeat(10_000),
-      }),
-    ).toMatchObject({ ok: false });
-    expect(segmentSpy).not.toHaveBeenCalled();
-    segmentSpy.mockRestore();
-    expect(
-      await createGroup({
-        handle: "good-org",
-        email: "team@forest.example",
-        urls: Array.from({ length: 100 }, () => ({ url: "", label: "" })),
-      }),
-    ).toMatchObject({ ok: false });
+  it("refuses what the form wouldn't send before registering anything", async () => {
+    for (const wrong of [
+      { handle: "bad handle!" },
+      { handle: "ab" },
+      { handle: "bees-and-trees-uganda" },
+      { handle: 1 as unknown as string },
+      { email: "" },
+      { email: "not-an-email" },
+      { website: "javascript:alert(1)" },
+      { urls: Array.from({ length: 11 }, () => ({ url: "https://a.example", label: "" })) },
+      { foundedDate: "last spring" },
+      { avatar: "avatar.png" as unknown as Blob },
+    ]) {
+      expect(await createGroup(organization(wrong))).toMatchObject({ ok: false });
+    }
+    expect(await createGroup(null as never)).toMatchObject({ ok: false });
     expect(mocks.registerGroup).not.toHaveBeenCalled();
   });
 });

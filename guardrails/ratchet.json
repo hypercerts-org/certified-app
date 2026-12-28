@@ -19,7 +19,7 @@
     "src/server/hypercerts/write/sdk.ts": 1
   },
   "lines": {
-    "src/actions/group.ts": 600,
+    "src/actions/group.ts": 450,
     "src/actions/list.ts": 900,
     "src/actions/settings/account.ts": 450,
     "src/app/(site)/privacy/page.tsx": 650,
@@ -91,7 +91,6 @@
   },
   "literalLengths": {
     "src/actions/endorsement.ts": 1,
-    "src/actions/group.ts": 10,
     "src/actions/settings/account.ts": 1,
     "src/app/api/feed/route.ts": 1,
     "src/app/api/m/e/route.ts": 2,
@@ -102,7 +101,6 @@
     "src/components/network/graph-explorer.tsx": 1,
     "src/components/settings/app-passwords-row.tsx": 1,
     "src/components/social/endorsement-controls.tsx": 1,
-    "src/lib/images/image-mime.ts": 1,
     "src/lib/network/graph-model.ts": 1,
     "src/lib/records/at-uri-path.ts": 1,
     "src/lib/records/validate.ts": 4,
@@ -171,7 +169,7 @@
     "src/components/settings/app-passwords-row.tsx": 9,
     "src/components/settings/bluesky-sync-section.tsx": 10,
     "src/components/settings/group-account-controls.tsx": 8,
-    "src/components/settings/group-sections.tsx": 13,
+    "src/components/settings/group-sections.tsx": 12,
     "src/components/ui/image-crop-dialog.tsx": 8
   }
 }

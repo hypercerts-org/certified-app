@@ -12,7 +12,7 @@ import { collectionOf, didOf } from "@/lib/records/at-uri";
 import { isAtUri, isDid, isRkey } from "@/lib/records/validate";
 import { normalizeUrl } from "@/lib/safe-url";
 
-const isText = (value: unknown): value is string => typeof value === "string";
+export const isText = (value: unknown): value is string => typeof value === "string";
 
 /** A string as sent: unlike `l.string()`, nothing (a Date, a URL) is coerced into one. */
 export const text = l.custom(isText, "string");

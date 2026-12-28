@@ -71,8 +71,7 @@ export function GroupOwnershipSection({
   const [targetDid, setTargetDid] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmPropose, setConfirmPropose] = useState(false);
-  const [confirmAccept, setConfirmAccept] = useState(false);
+  const [confirming, setConfirming] = useState<"propose" | "accept" | null>(null);
 
   const isRecipient =
     !isOwner && Boolean(transfer?.pending && transfer.proposedOwner === callerDid);
@@ -81,72 +80,55 @@ export function GroupOwnershipSection({
   const targetMember = targetDid ? memberByDid(targetDid) : undefined;
   const proposedMember = transfer?.proposedOwner ? memberByDid(transfer.proposedOwner) : undefined;
 
-  const handlePropose = async () => {
-    if (!targetDid || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await proposeGroupOwnershipTransfer(groupDid, targetDid);
-      if (!res.ok) {
-        setError(res.message);
-        setConfirmPropose(false);
-        return;
-      }
-      setTransfer(res.transfer);
-      setTargetDid("");
-      setConfirmPropose(false);
-      toast("Ownership transfer proposed");
-      router.refresh();
-    } catch {
-      setConfirmPropose(false);
-      setError("Couldn't confirm whether the transfer was proposed. Reload to check.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleAccept = async () => {
+  /** Runs `action` on the transfer, closes its dialog, then says what went wrong or calls `onDone`. */
+  const run = async <T extends { ok: true }>(
+    action: () => Promise<T | { ok: false; message: string }>,
+    lost: string,
+    onDone: (result: T) => void,
+  ) => {
     if (busy) return;
     setBusy(true);
     setError(null);
-    try {
-      const res = await acceptGroupOwnershipTransfer(groupDid);
-      if (!res.ok) {
-        setError(res.message);
-        setConfirmAccept(false);
-        return;
-      }
-      setConfirmAccept(false);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
-      toast(`You are now the owner of ${groupName}`);
-      setTransfer({ groupDid, pending: false });
-    } catch {
-      setConfirmAccept(false);
-      setError("Couldn't confirm whether ownership transferred. Reload to check.");
-    } finally {
-      setBusy(false);
-    }
+    const result = await action().catch(() => ({ ok: false as const, message: lost }));
+    setBusy(false);
+    setConfirming(null);
+    if (result.ok) onDone(result);
+    else setError(result.message);
   };
 
-  const handleCancel = async () => {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await cancelGroupOwnershipTransfer(groupDid);
-      if (!res.ok) {
-        setError(res.message);
-        return;
-      }
-      setTransfer({ groupDid, pending: false });
-      toast(isRecipient ? "Ownership transfer declined" : "Transfer cancelled");
-      router.refresh();
-    } catch {
-      setError("Couldn't confirm whether the transfer was cancelled. Reload to check.");
-    } finally {
-      setBusy(false);
-    }
-  };
+  const propose = () =>
+    run(
+      () => proposeGroupOwnershipTransfer(groupDid, targetDid),
+      "Couldn't confirm whether the transfer was proposed. Reload to check.",
+      (result) => {
+        setTransfer(result.transfer);
+        setTargetDid("");
+        toast("Ownership transfer proposed");
+        router.refresh();
+      },
+    );
+
+  const accept = () =>
+    run(
+      () => acceptGroupOwnershipTransfer(groupDid),
+      "Couldn't confirm whether ownership transferred. Reload to check.",
+      () => {
+        setTransfer({ groupDid, pending: false });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
+        toast(`You are now the owner of ${groupName}`);
+      },
+    );
+
+  const cancel = () =>
+    run(
+      () => cancelGroupOwnershipTransfer(groupDid),
+      "Couldn't confirm whether the transfer was cancelled. Reload to check.",
+      () => {
+        setTransfer({ groupDid, pending: false });
+        toast(isRecipient ? "Ownership transfer declined" : "Transfer cancelled");
+        router.refresh();
+      },
+    );
 
   const pending = transfer?.pending && transfer.proposedOwner;
 
@@ -164,15 +146,15 @@ export function GroupOwnershipSection({
             actions={
               isRecipient ? (
                 <>
-                  <SettingsAction tone="muted" disabled={busy} onClick={() => void handleCancel()}>
+                  <SettingsAction tone="muted" disabled={busy} onClick={() => void cancel()}>
                     Decline
                   </SettingsAction>
-                  <SettingsAction disabled={busy} onClick={() => setConfirmAccept(true)}>
+                  <SettingsAction disabled={busy} onClick={() => setConfirming("accept")}>
                     Accept
                   </SettingsAction>
                 </>
               ) : (
-                <SettingsAction disabled={busy} onClick={() => void handleCancel()}>
+                <SettingsAction disabled={busy} onClick={() => void cancel()}>
                   Cancel transfer
                 </SettingsAction>
               )
@@ -238,7 +220,7 @@ export function GroupOwnershipSection({
                     size="sm"
                     disabled={!targetDid || busy}
                     loading={busy}
-                    onClick={() => setConfirmPropose(true)}
+                    onClick={() => setConfirming("propose")}
                   >
                     Propose transfer
                   </Button>
@@ -254,13 +236,13 @@ export function GroupOwnershipSection({
       </SettingsGroup>
 
       <ConfirmDialog
-        open={confirmPropose}
-        onClose={() => setConfirmPropose(false)}
+        open={confirming === "propose"}
+        onClose={() => setConfirming(null)}
         title="Propose new owner"
         confirmLabel="Propose transfer"
         confirmVariant="primary"
         loading={busy}
-        onConfirm={() => void handlePropose()}
+        onConfirm={() => void propose()}
       >
         <Text>
           Propose{" "}
@@ -277,13 +259,13 @@ export function GroupOwnershipSection({
       </ConfirmDialog>
 
       <ConfirmDialog
-        open={confirmAccept}
-        onClose={() => setConfirmAccept(false)}
+        open={confirming === "accept"}
+        onClose={() => setConfirming(null)}
         title="Accept ownership"
         confirmLabel="Accept ownership"
         confirmVariant="primary"
         loading={busy}
-        onConfirm={() => void handleAccept()}
+        onConfirm={() => void accept()}
       >
         <Text>
           Become the owner of <strong>{groupHandle ? `@${groupHandle}` : groupName}</strong>? The

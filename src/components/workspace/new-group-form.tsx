@@ -29,7 +29,11 @@ import {
 import { useActAs } from "@/hooks/use-act-as";
 import { optionalUrl, textRule } from "@/lib/forms/form-rules";
 import { type ImageChoice, imageProblem } from "@/lib/forms/image-choice";
-import { checkProfileField, profileLimits } from "@/lib/forms/profile-rules";
+import {
+  checkProfileField,
+  MAX_ORGANIZATION_LINKS,
+  profileLimits,
+} from "@/lib/forms/profile-rules";
 import { avatarLimits, bannerLimits } from "@/lib/forms/project-rules";
 import { queryKeys } from "@/lib/query-keys";
 import {
@@ -39,7 +43,6 @@ import {
   PDS_HANDLE_MAX,
   PDS_HANDLE_MIN,
 } from "@/lib/records/validate";
-import { normalizeUrl } from "@/lib/safe-url";
 import type { OrganizationUrlItem } from "@/server/hypercerts/write/repo-reads";
 
 type Created = Extract<CreateGroupResult, { ok: true }>;
@@ -108,22 +111,19 @@ function OrganizationForm({
   const queryClient = useQueryClient();
   const form = useActionForm({
     defaultValues: EMPTY,
-    action: async (draft) => {
-      const urls = toLinks(draft.links);
-      const organizationType = toTypes(draft.types);
-      return createGroup({
+    action: (draft) =>
+      createGroup({
         handle: normalizeHandle(draft.handle),
-        displayName: draft.displayName.trim() || undefined,
-        description: draft.about.trim() || undefined,
+        displayName: draft.displayName,
+        description: draft.about,
         email: draft.email.trim(),
-        website: normalizeUrl(draft.website.trim()) || undefined,
-        urls: urls.length > 0 ? urls : undefined,
-        foundedDate: draft.foundedDate || undefined,
-        organizationType: organizationType.length > 0 ? organizationType : undefined,
+        website: draft.website,
+        urls: toLinks(draft.links),
+        foundedDate: draft.foundedDate,
+        organizationType: toTypes(draft.types),
         avatar: draft.avatar instanceof Blob ? draft.avatar : null,
         banner: draft.banner instanceof Blob ? draft.banner : null,
-      });
-    },
+      }),
     // The page stays, to show the new account's details.
     onDone: (result: Created) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
@@ -274,7 +274,7 @@ function OrganizationForm({
               )}
             </form.AppField>
 
-            <LinkFields form={form} fields={{ links: "links" }} max={10} />
+            <LinkFields form={form} fields={{ links: "links" }} max={MAX_ORGANIZATION_LINKS} />
           </aside>
         </div>
 

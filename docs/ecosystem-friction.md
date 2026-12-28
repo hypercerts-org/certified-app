@@ -73,7 +73,6 @@ These need no upstream change.
 - **Badge awards as collection items.** An endorsement list creates awards, then appends them, then deletes them on removal: three non-atomic steps (about 260 lines in `actions/list.ts`). Code: `upstream: sdk-awards-as-items`.
 - **`swapCommit` for multi-record organization writes**, fetched automatically when `cid` is passed (see the race above). Code: `upstream: sdk-swapcommit`.
 - **Structured errors.** Validation throws a `TypeError` naming the field in text, and the capacity error is a plain `Error`, so the app re-validates every form to get per-field messages and copies Lexicon limits by hand into `*-rules.ts`. `sdk.ts` classifies errors with a regex over `ServiceAuthError.cause` (about 75 lines). Wanted: a `ValidationError` with a field path, flags such as `outcomeUnknown` and `missingScope`, and exported limits. Code: `upstream: sdk-structured-errors`.
-- **Blob checks before upload.** Images are sniffed and size-checked in the app (`image-mime.ts`, eleven call sites); the SDK checks only after uploading. Code: `upstream: sdk-blob-checks`.
 - **Leaflet documents as JSON.** The SDK takes only the lex form, so the app casts through `jsonToLex(... as unknown as ...)`. Code: `upstream: sdk-leaflet-json`.
 - **The plain endorsement definition.** The app scans up to ten PDS pages for it before each endorsement (`repo-reads.ts`). A fixed rkey or find-or-create would replace it. Code: `upstream: sdk-endorsement-definition`.
 - **A read layer, or a decision against one** (1.2 before). SDK 3 has no record read layer (it is writes only apart from the group membership read helpers `listGroupMembers` and `listGroupMemberships`), but its README still says "reading and writing" and "not published yet". `queries/index.ts` still waits for "the SDK's read layer". Code: `upstream: sdk-read-layer`.
@@ -113,6 +112,7 @@ These need no upstream change.
 
 ## Resolved
 
+- **Image checks.** The SDK checks an image's type and size before it uploads it, and the PDS records the type it finds in the bytes, so the app no longer inspects uploads itself.
 - **Profile feeds and timelines** (`TECH-963`). Views selects, groups and pages profile events, workspace history and record timelines. Certified supplies workspace membership and funding policy, maps the display records and checks update permissions on each visit.
 - **Hydrated views** (`TECH-963`). The Views service now includes an `actors[]` entry for every account a feed page references, so the network feed builds its actor map from the response and no longer looks up missing accounts per DID.
 - **`role.set` response shape** (`TECH-936`). The app no longer works around CGS's missing `updatedAt`: all membership operations use `@hypercerts-org/sdk/group`, whose `setGroupMemberRole` accepts and checks both response shapes itself.
