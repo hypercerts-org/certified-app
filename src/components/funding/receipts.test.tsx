@@ -23,6 +23,7 @@ vi.mock("@/components/ui/intent-link", () => ({
 }));
 
 vi.mock("@hypercerts-org/ui-react", () => ({
+  Banner: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   IdentityLink: ({ name, href }: { name: string; href: string }) => <a href={href}>{name}</a>,
 }));
 
@@ -97,7 +98,7 @@ describe("Ledger receipt links", () => {
     const html = renderLedger(
       <Ledger
         filter={{ to: RECIPIENT }}
-        initial={{ items: [sampleRow()], cursor: null }}
+        initial={{ items: [sampleRow()], cursor: null, confirmationCapped: false }}
         omit={["to"]}
         empty="No funding received yet"
       />,
@@ -130,6 +131,7 @@ describe("Ledger receipt links", () => {
             }),
           ],
           cursor: null,
+          confirmationCapped: false,
         }}
         omit={["from"]}
         empty="No funding given yet"
@@ -138,5 +140,20 @@ describe("Ledger receipt links", () => {
 
     expect(html).toContain(`href="/${DONOR}/receipt/3inkind"`);
     expect(html).toContain("<span>Receipt</span>");
+  });
+
+  // Otherwise "recorded by the recipient" reads as a finding, when nobody could check.
+  it("says so when senders' confirmations couldn't all be checked", () => {
+    const ledger = (confirmationCapped: boolean) =>
+      renderLedger(
+        <Ledger
+          filter={{ to: RECIPIENT }}
+          initial={{ items: [sampleRow()], cursor: null, confirmationCapped }}
+          omit={["to"]}
+          empty="No funding received yet"
+        />,
+      );
+    expect(ledger(true)).toContain("check every sender");
+    expect(ledger(false)).not.toContain("check every sender");
   });
 });

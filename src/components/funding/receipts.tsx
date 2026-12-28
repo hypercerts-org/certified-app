@@ -8,15 +8,14 @@
 // payment links to its transaction. A page loads at a time ("Load more").
 
 import { Banner, IdentityLink } from "@hypercerts-org/ui-react";
-import { useInfiniteQuery } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { identityOf } from "@/components/accounts/actor";
 import { ChevronRight, ExternalLink, Funding } from "@/components/icons";
 import { Empty } from "@/components/ui/empty";
 import { IntentLink } from "@/components/ui/intent-link";
 import { LoadMoreFooter } from "@/components/ui/load-more-footer";
+import { useCursorPages } from "@/hooks/use-cursor-pages";
 import { actorHref, receiptHref } from "@/lib/navigation/routes";
-import { fetchJson, queryKeys } from "@/lib/query-keys";
 import { isEvmAddress } from "@/lib/records/validate";
 import type { ReceiptFilter, ReceiptRow } from "@/server/hypercerts/queries";
 import type { ActorCard, Page, ReceiptParty } from "@/server/hypercerts/views";
@@ -24,7 +23,9 @@ import type { ActorCard, Page, ReceiptParty } from "@/server/hypercerts/views";
 /** What a ledger leaves out: what every row would repeat (a project's page: to and for). */
 export type LedgerOmit = "from" | "to" | "for" | "by";
 
-type ReceiptPage = Page<ReceiptRow> & { confirmationCapped?: boolean };
+type ReceiptPage = Page<ReceiptRow> & { confirmationCapped: boolean };
+
+const receiptKey = (row: ReceiptRow) => row.uri;
 
 /** What the gift was for, as a line under a party. */
 function For({ row }: { row: ReceiptRow }) {
@@ -62,13 +63,11 @@ function Party({ party, actor }: { party: ReceiptParty; actor: ActorCard | null 
 export function Ledger({
   filter,
   initial,
-  confirmationCapped: initialConfirmationCapped = initial.confirmationCapped ?? false,
   omit,
   empty,
 }: {
   filter: ReceiptFilter;
   initial: ReceiptPage;
-  confirmationCapped?: boolean;
   omit: LedgerOmit[];
   empty: string;
 }) {
@@ -77,30 +76,11 @@ export function Ledger({
       `/api/receipts?${new URLSearchParams({ ...(filter as Record<string, string>), cursor })}`,
     [filter],
   );
-  const query = useInfiniteQuery({
-    queryKey: queryKeys.cursorPages(pageUrl(""), initial.cursor, null),
-    queryFn: ({ pageParam, signal }) => fetchJson<ReceiptPage>(pageUrl(pageParam), { signal }),
-    initialPageParam: initial.cursor ?? "",
-    getNextPageParam: (last) => last.cursor ?? undefined,
-    enabled: false,
-    staleTime: "static",
-  });
-
-  const seen = new Set<string>();
-  const pages = [initial, ...(query.data?.pages ?? [])];
-  const items = pages
-    .flatMap((page) => page.items)
-    .filter((row) => {
-      if (seen.has(row.uri)) return false;
-      seen.add(row.uri);
-      return true;
-    });
-  const hasMore = query.data ? query.hasNextPage : initial.cursor != null;
-  const loading = query.isFetching;
-  const error = query.isError ? query.error.message : null;
-  const loadMore = () => void (query.data ? query.fetchNextPage() : query.refetch());
-  const confirmationCapped =
-    initialConfirmationCapped || pages.some((page) => Boolean(page.confirmationCapped));
+  const { items, pages, hasMore, loading, error, loadMore } = useCursorPages(
+    initial,
+    pageUrl,
+    receiptKey,
+  );
 
   if (items.length === 0 && !hasMore) return <Empty icon={Funding} title={empty} />;
   const show = (column: LedgerOmit) => !omit.includes(column);
@@ -108,10 +88,10 @@ export function Ledger({
   const forUnder = show("for") ? (show("to") ? "to" : "from") : null;
   return (
     <div className="stack">
-      {confirmationCapped && (
+      {pages.some((page) => page.confirmationCapped) && (
         <Banner tone="info">
-          Some counterparty confirmations could not all be checked, so a few receipts may not show
-          as confirmed by both sides.
+          We couldn't check every sender's confirmation right now. Some gifts confirmed by both
+          sides may show as recorded by the recipient only.
         </Banner>
       )}
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable overflow region */}
