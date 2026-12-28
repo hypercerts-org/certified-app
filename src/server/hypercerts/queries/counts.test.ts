@@ -14,6 +14,7 @@ import {
   getFollowerCount,
   getReceivedEndorsementCount,
 } from "./social";
+import { badgeAwardView, badgeDefinitionView } from "./test-views";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("@/server/external/identity", () => ({ getHandle: async () => null }));
@@ -27,11 +28,10 @@ it("orders issued badges by award count in a single read and counts definitions 
     requests.push(url);
     return Response.json({
       badgeDefinitions: [2, 15].map((awardCount) => ({
-        did,
-        author: { did },
-        uri: `at://${did}/app.certified.badge.definition/${awardCount}`,
+        ...badgeDefinitionView(`at://${did}/app.certified.badge.definition/${awardCount}`, {
+          title: `Badge ${awardCount}`,
+        }),
         awardCount,
-        record: { title: `Badge ${awardCount}` },
       })),
       totalCount: 123,
       cursor: "more",
@@ -62,7 +62,7 @@ it("counts only followed projects, even beyond the old 500-project limit", async
     if (url.pathname.endsWith(".getFollowerCounts")) {
       return Response.json({ counts: [{ subject: did, followerCount: 3 }] });
     }
-    return Response.json({ totalCount: 8 });
+    return Response.json({ following: [], totalCount: 8 });
   });
   expect(await getFollowCounts(did)).toMatchObject({ followers: 3, following: 509 });
 });
@@ -74,17 +74,19 @@ it("counts listed accounts once and separates endorsements from the network's aw
     expect(params.get("limit")).toBe("1");
     if (url.pathname.endsWith(".listBadgeAwards")) {
       expect(params.getAll("responses")).toEqual(["accepted", "unanswered"]);
-      return Response.json({ totalCount: params.get("badgeTypes") === "endorsement" ? 4 : 15 });
+      const totalCount = params.get("badgeTypes") === "endorsement" ? 4 : 15;
+      return Response.json({ badgeAwards: [], totalCount });
     }
     if (url.pathname.endsWith(".listCollections")) {
       expect(params.get("types")).toBe("project");
-      return Response.json({ totalCount: 5 });
+      return Response.json({ collections: [], totalCount: 5 });
     }
     expect(params.get("excludeUnlisted")).toBe("true");
-    if (url.pathname.endsWith(".listOrganizations")) return Response.json({ totalCount: 10 });
+    if (url.pathname.endsWith(".listOrganizations"))
+      return Response.json({ actors: [], totalCount: 10 });
     expect(url.pathname).toMatch(/\.searchActors$/);
     expect(params.get("search")).toBe("");
-    return Response.json({ totalCount: 30 });
+    return Response.json({ actors: [], totalCount: 30 });
   });
   expect(await getNetworkCounts()).toEqual({
     accounts: 30,
@@ -95,18 +97,12 @@ it("counts listed accounts once and separates endorsements from the network's aw
   });
 });
 
-const award = (n: number, title = "Badge", badgeType = "certificate") => ({
-  uri: `at://${did}/app.certified.badge.award/${n}`,
-  cid: "bafy",
-  author: { did },
-  badge: {
-    did,
-    uri: `at://${did}/app.certified.badge.definition/${title}`,
-    record: { title, badgeType },
-  },
-  record: { subject: { did }, createdAt: "2026-01-01T00:00:00Z" },
-  responseStatus: "accepted",
-});
+const award = (n: number, title = "Badge", badgeType = "certificate") =>
+  badgeAwardView(`at://${did}/app.certified.badge.award/${n}`, {
+    subject: did,
+    badgeUri: `at://${did}/app.certified.badge.definition/${title}`,
+    badge: { title, badgeType },
+  });
 
 it("counts badges past three pages as capped, leaving plain endorsements out", async () => {
   vi.stubGlobal("fetch", async (url: URL) => {
@@ -153,12 +149,9 @@ it("counts every badge an account defined beyond the first page, but its plain E
         badgeDefinitions: [
           { title: "Endorsement", badgeType: "Endorsement" },
           { title: "Trusted Evaluator", badgeType: "endorsement" },
-        ].map((record) => ({
-          did,
-          uri: `at://${did}/app.certified.badge.definition/${record.title}`,
-          author: { did },
-          record,
-        })),
+        ].map((record, i) =>
+          badgeDefinitionView(`at://${did}/app.certified.badge.definition/${i}`, record),
+        ),
       });
     }
     expect(url.searchParams.get("limit")).toBe("1");

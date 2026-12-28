@@ -18,32 +18,24 @@ import { getPlaceLabel, searchPlaces } from "@/server/external/geocode";
 import { getHandle, getPdsUrl } from "@/server/external/identity";
 import { type ActorCard, locationBlobCid, type Place, toPlace } from "../views";
 
-// The API leaves out records that don't match their Lexicon, so the views read
-// its answers by their types. Checking the answers here as well stays off until
-// the API's own contributor views match their Lexicon (hypercerts-org/api#181):
-// with it on, one activity with a typed contributor fails its whole page.
 export type BadgeAwardView = app.certified.badge.getBadgeAward.BadgeAwardView;
 export type ActivityView = org.hypercerts.claim.getActivity.ActivityView;
 export type Did = l.DidString;
 export type AtUri = l.AtUriString;
 
 const apiBase = process.env.HYPERCERTS_API_URL ?? "https://api.hypercerts.dev";
-export const api = new Client(
-  (path, init) => {
-    const url = new URL(path, apiBase);
-    // upstream: api-search
-    // HappyView reads form-encoded spaces as literal pluses (TECH-982).
-    // After lex serializes the query, actual plus signs are already %2B.
-    url.search = url.search.replaceAll("+", "%20");
-    return fetch(url, init);
-  },
-  {
-    validateResponse: false,
-    // Nor reject a whole response over one record's malformed blob reference
-    // (a banner whose $link is "[object Object]" failed every page holding it).
-    strictResponseProcessing: false,
-  },
-);
+/**
+ * The Hypercerts API. The client checks every answer against its Lexicon, and
+ * a call whose answer doesn't match fails, so the views can trust the types.
+ */
+export const api = new Client((path, init) => {
+  const url = new URL(path, apiBase);
+  // upstream: api-search
+  // HappyView reads form-encoded spaces as literal pluses (TECH-982).
+  // After lex serializes the query, actual plus signs are already %2B.
+  url.search = url.search.replaceAll("+", "%20");
+  return fetch(url, init);
+});
 
 /** The options every API call gets: it fails after eight seconds. A new timer each time, so call it per request. */
 export const requestOptions = () => ({ signal: AbortSignal.timeout(8_000) });

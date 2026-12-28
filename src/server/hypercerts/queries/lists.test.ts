@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { getIndexedEndorsementsOf, getItemsByUris } from "./lists";
+import { badgeAwardView, CID } from "./test-views";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 afterEach(() => vi.unstubAllGlobals());
@@ -15,16 +16,12 @@ it("batches award URIs and preserves list order, duplicates and gaps despite API
     expect(url.pathname).toMatch(/\.listBadgeAwards$/);
     batches.push(url.searchParams.getAll("uris"));
     return Response.json({
-      badgeAwards: [b, a].map((uri) => ({
-        uri,
-        author: { did },
-        record: { subject: { did } },
-        badge: {
-          did,
-          uri: `at://${did}/app.certified.badge.definition/one`,
-          record: { title: "Friend" },
-        },
-      })),
+      badgeAwards: [b, a].map((uri) =>
+        badgeAwardView(uri, {
+          subject: did,
+          badgeUri: `at://${did}/app.certified.badge.definition/one`,
+        }),
+      ),
     });
   });
   const items = await getItemsByUris([a, gone, b, a]);
@@ -46,26 +43,16 @@ it("treats unauthorized badge awards as missing rather than misclassifying them 
     if (url.pathname.endsWith(".getActors")) return Response.json({ actors: [] });
     return Response.json({
       badgeAwards: [
-        {
-          uri: forged,
-          author: { did: issuer },
-          record: { subject: { did: allowed } },
-          badge: {
-            did: allowed,
-            uri: `at://${allowed}/app.certified.badge.definition/restricted`,
-            record: { title: "Restricted", allowedIssuers: [{ did: allowed }] },
-          },
-        },
-        {
-          uri: closed,
-          author: { did: issuer },
-          record: { subject: { did: allowed } },
-          badge: {
-            did: allowed,
-            uri: `at://${allowed}/app.certified.badge.definition/closed`,
-            record: { title: "Closed", allowedIssuers: [] },
-          },
-        },
+        badgeAwardView(forged, {
+          subject: allowed,
+          badgeUri: `at://${allowed}/app.certified.badge.definition/restricted`,
+          badge: { allowedIssuers: [{ $type: "app.certified.defs#did", did: allowed }] },
+        }),
+        badgeAwardView(closed, {
+          subject: allowed,
+          badgeUri: `at://${allowed}/app.certified.badge.definition/closed`,
+          badge: { allowedIssuers: [] },
+        }),
       ],
     });
   });
@@ -79,13 +66,12 @@ it("treats unauthorized badge awards as missing rather than misclassifying them 
 it("finds an actor's plain endorsements of many accounts in one request, asking one at a time only past its page", async () => {
   const actor = "did:plc:actor111111111111111111111";
   const [a, b, c] = ["a", "b", "c"].map((key) => `did:plc:${key.repeat(24)}`);
-  const award = (key: string, subject: { did: string }, title: string) => ({
-    uri: `at://${actor}/app.certified.badge.award/${key}`,
-    cid: `bafy${key}`,
-    author: { did: actor },
-    record: { subject },
-    badge: { did: actor, uri: `at://${actor}/app.certified.badge.definition/d`, record: { title } },
-  });
+  const award = (key: string, subject: string, title: string) =>
+    badgeAwardView(`at://${actor}/app.certified.badge.award/${key}`, {
+      subject,
+      badgeUri: `at://${actor}/app.certified.badge.definition/d`,
+      badge: { title },
+    });
   const requests: URLSearchParams[] = [];
   const stub = (cursor?: string) =>
     vi.stubGlobal("fetch", async (url: URL) => {
@@ -93,9 +79,9 @@ it("finds an actor's plain endorsements of many accounts in one request, asking 
       if (url.searchParams.getAll("subjects").length > 1) {
         return Response.json({
           badgeAwards: [
-            award("a1", { did: a }, "Endorsement"),
-            award("b1", { did: b }, "Mentor"),
-            award("c1", { did: c }, "Endorsement"),
+            award("a1", a, "Endorsement"),
+            award("b1", b, "Mentor"),
+            award("c1", c, "Endorsement"),
           ],
           cursor,
         });
@@ -106,8 +92,8 @@ it("finds an actor's plain endorsements of many accounts in one request, asking 
   stub();
   const found = await getIndexedEndorsementsOf(actor, [a, b, c]);
   expect([...found]).toEqual([
-    [a, { uri: `at://${actor}/app.certified.badge.award/a1`, cid: "bafya1" }],
-    [c, { uri: `at://${actor}/app.certified.badge.award/c1`, cid: "bafyc1" }],
+    [a, { uri: `at://${actor}/app.certified.badge.award/a1`, cid: CID }],
+    [c, { uri: `at://${actor}/app.certified.badge.award/c1`, cid: CID }],
   ]);
   expect(requests).toHaveLength(1);
   expect(requests[0].getAll("subjects")).toEqual([a, b, c]);

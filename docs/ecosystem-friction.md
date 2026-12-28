@@ -47,7 +47,7 @@ These need no upstream change.
 
 **After checking production**
 
-- **Response validation.** Production leaves records that fail their Lexicon out of every response, and `views/*` read the typed answers without re-checking them. Once [api#181](https://github.com/hypercerts-org/api/pull/181) is deployed, turn `validateResponse` and `strictResponseProcessing` back on (`queries/client.ts`). `views-service.ts` still parses by hand (`asString`/`asRecord`): check what the Views service guarantees, then type it too.
+- **Response validation.** The API leaves records that fail their Lexicon out of every response, `queries/client.ts` checks each answer again, and `views/*` read them by type. A new record can be served for a moment before the API has checked it; if it is invalid, the call that returns it fails until then. `views-service.ts` still parses by hand (`asString`/`asRecord`): check what the Views service guarantees, then type it too.
 - **`rpc:` scopes.** groups.certified.app runs group-service 0.8.1, which accepts `did#certified_group_service` as `aud`, so sign-in could move from `transition:generic` to `rpc:` scopes. That changes what users consent to. It also needs the fragment form of `aud`, which PDSes with the older `getServiceAuth` lexicon refuse; the remaining `cgs.ts` calls send the bare DID until then, while membership operations use the SDK group helpers (and SDK organization writes) which send `<CGS_DID>#certified_group_service` as `aud`.
 
 ## Upstream
