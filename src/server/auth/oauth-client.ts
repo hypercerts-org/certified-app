@@ -103,17 +103,17 @@ export function getOAuthClient(): Promise<NodeOAuthClient> {
 // upstream: atproto-oauth-adapter
 /**
  * Completes the authorization that a callback's `params` carry and hands the
- * new tokens to `keep` to store. The process-wide client's callback() can't be
- * used: it revokes the account's previous tokens and stores the new ones in
- * one go, while whether the previous ones were still good has to be checked in
- * between (replaceOAuthSession in ./session), and the account is only known
- * once the code is exchanged. So a client of its own exchanges the code and
- * holds the new tokens in memory. As in callback(), tokens that can't be kept
- * are revoked, and the error carries the app state.
+ * new tokens (and app state) to `keep` to store. The process-wide client's
+ * callback() can't be used: it revokes the account's previous tokens and stores
+ * the new ones in one go, while browser-state CSRF and previous-token validity
+ * have to be checked first (finishSignInSession in ./session), and the account
+ * is only known once the code is exchanged. So a client of its own exchanges
+ * the code and holds the new tokens in memory. As in callback(), tokens that
+ * can't be kept are revoked, and the error carries the app state.
  */
 export async function exchangeCode(
   params: URLSearchParams,
-  keep: (did: string, tokens: NodeSavedSession) => Promise<void>,
+  keep: (did: string, tokens: NodeSavedSession, state: string | null) => Promise<void>,
 ): Promise<{ did: string; state: string | null }> {
   const issued = new Map<string, NodeSavedSession>();
   // Nothing else reads this store, so a lock in this process will do. The
@@ -134,7 +134,7 @@ export async function exchangeCode(
   try {
     const tokens = issued.get(session.did);
     if (!tokens) throw new Error("The code exchange left no tokens");
-    await keep(session.did, tokens);
+    await keep(session.did, tokens, state);
   } catch (err) {
     await signInClient
       .revoke(session.did)

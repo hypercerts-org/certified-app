@@ -1,4 +1,4 @@
-import { OAuthCallbackError } from "@atproto/oauth-client-node";
+import { type NodeSavedSession, OAuthCallbackError } from "@atproto/oauth-client-node";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,9 +9,8 @@ const mocks = vi.hoisted(() => ({
     throw new Error(`REDIRECT:${to}`);
   }),
   exchangeCode: vi.fn(),
-  createAppSession: vi.fn(),
   endAppSession: vi.fn(),
-  replaceOAuthSession: vi.fn(),
+  finishSignInSession: vi.fn(),
   completeSignIn: vi.fn(),
   trackServerEvent: vi.fn(),
   logError: vi.fn(),
@@ -26,9 +25,8 @@ vi.mock("next/cache", () => ({ revalidateTag: mocks.revalidateTag }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("@/server/auth/oauth-client", () => ({ exchangeCode: mocks.exchangeCode }));
 vi.mock("@/server/auth/session", () => ({
-  createAppSession: mocks.createAppSession,
   endAppSession: mocks.endAppSession,
-  replaceOAuthSession: mocks.replaceOAuthSession,
+  finishSignInSession: mocks.finishSignInSession,
 }));
 vi.mock("@/server/auth/sign-in-state", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/auth/sign-in-state")>();
@@ -40,6 +38,7 @@ vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 const { GET } = await import("./route");
 
 const ALICE = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
+const NEW_TOKENS = { tokenSet: { access_token: "new-access-token" } } as NodeSavedSession;
 
 function makeRequest(query = "?code=abc&state=state-1&iss=https%3A%2F%2Fpds.example") {
   return new NextRequest(`https://certified.app/oauth/callback${query}`, {
@@ -49,17 +48,30 @@ function makeRequest(query = "?code=abc&state=state-1&iss=https%3A%2F%2Fpds.exam
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.exchangeCode.mockResolvedValue({ did: ALICE, state: "app-state" });
+  mocks.exchangeCode.mockImplementation(
+    async (
+      params: URLSearchParams,
+      keep: (did: string, tokens: NodeSavedSession, state: string | null) => Promise<void>,
+    ) => {
+      try {
+        await keep(ALICE, NEW_TOKENS, "app-state");
+      } catch (err) {
+        throw OAuthCallbackError.from(err, params, "app-state");
+      }
+      return { did: ALICE, state: "app-state" };
+    },
+  );
   mocks.completeSignIn.mockResolvedValue("/workspace");
   mocks.endAppSession.mockResolvedValue(null);
-  mocks.createAppSession.mockResolvedValue(undefined);
+  mocks.finishSignInSession.mockResolvedValue(undefined);
   mocks.trackServerEvent.mockResolvedValue(undefined);
 });
 
 describe("GET /oauth/callback", () => {
-  // Without verifying that this browser started the sign-in, an attacker could
-  // send a victim a callback link for the attacker's own sign-in (login CSRF).
-  it("rejects callbacks not started in this browser without creating a session", async () => {
+  // Without verifying that this browser started the sign-in before touching
+  // tokens or sessions, an attacker could send a victim a callback link for
+  // the attacker's own sign-in (login CSRF).
+  it("rejects callbacks not started in this browser before touching tokens or creating a session", async () => {
     mocks.completeSignIn.mockResolvedValueOnce(null);
 
     await expect(GET(makeRequest())).rejects.toThrow(
@@ -67,9 +79,10 @@ describe("GET /oauth/callback", () => {
     );
 
     expect(mocks.endAppSession).not.toHaveBeenCalled();
-    expect(mocks.createAppSession).not.toHaveBeenCalled();
+    expect(mocks.finishSignInSession).not.toHaveBeenCalled();
     expect(mocks.revalidateTag).not.toHaveBeenCalled();
     expect(mocks.trackServerEvent).not.toHaveBeenCalled();
+    expect(mocks.logError).toHaveBeenCalledTimes(1);
     expect(mocks.logError).toHaveBeenCalledWith(
       "[auth] callback not started in this browser",
       null,
@@ -77,21 +90,23 @@ describe("GET /oauth/callback", () => {
     );
   });
 
-  // Ending the prior session before creating a new one prevents session
-  // fixation while keeping other browsers' sessions alive (`revokeIfLast: false`).
-  it("rotates the session ID before creating the new session, revalidates the tag, tracks sign-in, and redirects to returnTo", async () => {
+  // Verifying sign-in state before rotating the prior session and committing
+  // tokens + app session together prevents login CSRF, session fixation, and
+  // concurrent sign-out revocation races.
+  it("verifies browser state, rotates the session ID, commits tokens and app session together, revalidates, tracks sign-in, and redirects", async () => {
     const req = makeRequest();
 
     await expect(GET(req)).rejects.toThrow("REDIRECT:/workspace");
 
-    expect(mocks.exchangeCode).toHaveBeenCalledWith(
-      req.nextUrl.searchParams,
-      mocks.replaceOAuthSession,
-    );
+    expect(mocks.exchangeCode).toHaveBeenCalledWith(req.nextUrl.searchParams, expect.any(Function));
+    expect(mocks.completeSignIn).toHaveBeenCalledWith("app-state");
     expect(mocks.endAppSession).toHaveBeenCalledWith({ revokeIfLast: false });
-    expect(mocks.createAppSession).toHaveBeenCalledWith(ALICE);
+    expect(mocks.finishSignInSession).toHaveBeenCalledWith(ALICE, NEW_TOKENS);
+    expect(mocks.completeSignIn.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.endAppSession.mock.invocationCallOrder[0] ?? -1,
+    );
     expect(mocks.endAppSession.mock.invocationCallOrder[0]).toBeLessThan(
-      mocks.createAppSession.mock.invocationCallOrder[0] ?? -1,
+      mocks.finishSignInSession.mock.invocationCallOrder[0] ?? -1,
     );
     expect(mocks.revalidateTag).toHaveBeenCalledWith("session", { expire: 0 });
     expect(mocks.trackServerEvent).toHaveBeenCalledWith("Sign in", {
@@ -115,7 +130,7 @@ describe("GET /oauth/callback", () => {
     );
 
     expect(mocks.logError).not.toHaveBeenCalled();
-    expect(mocks.createAppSession).not.toHaveBeenCalled();
+    expect(mocks.finishSignInSession).not.toHaveBeenCalled();
   });
 
   it("maps other OAuthCallbackError failures to reason=failed using returnPathFromState and logs the error", async () => {
@@ -133,7 +148,7 @@ describe("GET /oauth/callback", () => {
     );
 
     expect(mocks.logError).toHaveBeenCalledWith("[auth] callback failed", expect.any(Error));
-    expect(mocks.createAppSession).not.toHaveBeenCalled();
+    expect(mocks.finishSignInSession).not.toHaveBeenCalled();
   });
 
   it("falls back to / when a non-OAuthCallbackError occurs or error state holds an unsafe returnTo", async () => {

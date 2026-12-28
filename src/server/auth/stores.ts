@@ -51,7 +51,7 @@ export const stateStore: NodeSavedStateStore = jsonStore<NodeSavedState>(
 /**
  * Keyed by DID: the account's tokens and DPoP key. Every browser signed in to
  * the account shares them; a new sign-in replaces them and revokes the
- * previous set (replaceOAuthSession in ./session). Renewed on every token
+ * previous set (finishSignInSession in ./session). Renewed on every token
  * refresh, so only idle sessions expire.
  */
 export const sessionStore: NodeSavedSessionStore = jsonStore<NodeSavedSession>(

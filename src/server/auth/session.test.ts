@@ -61,9 +61,7 @@ vi.mock("@/server/valkey", () => ({
   StoreUnavailableError: mocks.StoreUnavailableError,
 }));
 
-const { createAppSession, endAccountSessions, endAppSession, replaceOAuthSession } = await import(
-  "./session"
-);
+const { endAccountSessions, endAppSession, finishSignInSession } = await import("./session");
 const { signOut } = await import("@/actions/auth");
 
 const RAW_TOKEN = "raw-session-token-123";
@@ -224,7 +222,8 @@ describe("endAppSession and signOut elevated-session cleanup (F33)", () => {
     expect(mocks.revoke).not.toHaveBeenCalled();
   });
 
-  it("registers new browser sessions under the same session-lifecycle lock as sign-out", async () => {
+  it("commits OAuth tokens and registers the new browser session under a single session-lifecycle lock", async () => {
+    const newTokens = { tokenSet: { access_token: "new-access-token" } } as NodeSavedSession;
     let lockHeld = false;
     mocks.requestLock.mockImplementation(async (name: string, fn: () => Promise<unknown>) => {
       expect(name).toBe(`session-lifecycle:${ALICE}`);
@@ -236,24 +235,51 @@ describe("endAppSession and signOut elevated-session cleanup (F33)", () => {
       }
     });
 
+    mocks.restore.mockImplementation(async () => {
+      expect(lockHeld).toBe(true);
+      throw new Error("no previous session");
+    });
+    mocks.isExpectedSessionError.mockReturnValue(true);
+    mocks.tokensSet.mockImplementation(async () => {
+      expect(lockHeld).toBe(true);
+    });
+
     const tx = {
       set: vi.fn(() => tx),
       sAdd: vi.fn(() => tx),
       expire: vi.fn(() => tx),
       exec: vi.fn(async () => {
         expect(lockHeld).toBe(true);
+        expect(mocks.tokensSet).toHaveBeenCalledWith(ALICE, newTokens);
         return [];
       }),
     };
-    mocks.store.mockImplementation(
-      async (op: (r: { multi: () => typeof tx }) => Promise<unknown>) => op({ multi: () => tx }),
+    const fakeRedis = {
+      sMembers: vi.fn(async () => []),
+      multi: () => tx,
+    };
+    mocks.store.mockImplementation(async (op: (r: typeof fakeRedis) => Promise<unknown>) =>
+      op(fakeRedis),
     );
 
-    await createAppSession(ALICE);
+    await finishSignInSession(ALICE, newTokens);
 
+    // One lock acquisition covers both token replacement and app session registration,
+    // so endAppSession({ revokeIfLast: true }) cannot interleave between them.
     expect(mocks.requestLock).toHaveBeenCalledTimes(1);
+    expect(mocks.tokensSet).toHaveBeenCalledWith(ALICE, newTokens);
     expect(tx.sAdd).toHaveBeenCalledWith(`certified:account-sessions:${ALICE}`, expect.any(String));
     expect(tx.exec).toHaveBeenCalledTimes(1);
+    expect(mocks.cookieSet).toHaveBeenCalledWith(
+      "certified_session",
+      expect.any(String),
+      expect.objectContaining({ maxAge: 30 * 24 * 60 * 60 }),
+    );
+    expect(mocks.cookieSet).toHaveBeenCalledWith(
+      "certified_acting_as",
+      "",
+      expect.objectContaining({ maxAge: 0 }),
+    );
     expect(lockHeld).toBe(false);
   });
 });
@@ -280,6 +306,25 @@ describe("app sessions end with the OAuth tokens they were opened under", () => 
       sRem: async (_account: string, ids: string[]) => {
         for (const id of ids) listed.delete(id);
       },
+      multi: () => {
+        const ops: Array<() => void> = [];
+        const tx = {
+          set: (key: string) => {
+            ops.push(() => records.add(key));
+            return tx;
+          },
+          sAdd: (_account: string, id: string) => {
+            ops.push(() => listed.add(id));
+            return tx;
+          },
+          expire: () => tx,
+          exec: async () => {
+            for (const op of ops) op();
+            return [];
+          },
+        };
+        return tx;
+      },
     };
     mocks.store.mockImplementation(async (op: (r: typeof fakeRedis) => Promise<unknown>) =>
       op(fakeRedis),
@@ -289,6 +334,7 @@ describe("app sessions end with the OAuth tokens they were opened under", () => 
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.requestLock.mockImplementation(async (_name: string, fn: () => Promise<unknown>) => fn());
     for (const mock of [mocks.restore, mocks.serverRevoke, mocks.tokensGet, mocks.tokensSet]) {
       mock.mockReset();
     }
@@ -315,12 +361,17 @@ describe("app sessions end with the OAuth tokens they were opened under", () => 
       expect([...left.records]).toEqual([]);
     });
 
-    await replaceOAuthSession(ALICE, NEW_TOKENS);
+    await finishSignInSession(ALICE, NEW_TOKENS);
 
     // Only a forced refresh shows a revocation at the authorization server.
     expect(mocks.restore).toHaveBeenCalledWith(ALICE, true);
     expect(mocks.tokensSet).toHaveBeenCalledWith(ALICE, NEW_TOKENS);
-    expect([...left.records]).toEqual([]);
+    for (const id of STALE) {
+      expect(left.listed.has(id)).toBe(false);
+      expect(left.records.has(`certified:session:${id}`)).toBe(false);
+    }
+    expect(left.listed.size).toBe(1);
+    expect(left.records.size).toBe(1);
     expect(mocks.serverRevoke).not.toHaveBeenCalled();
     expect(mocks.logError).not.toHaveBeenCalled();
   });
@@ -332,9 +383,10 @@ describe("app sessions end with the OAuth tokens they were opened under", () => 
     const failure = new Error("fetch failed");
     mocks.restore.mockRejectedValue(failure);
 
-    await replaceOAuthSession(ALICE, NEW_TOKENS);
+    await finishSignInSession(ALICE, NEW_TOKENS);
 
-    expect([...left.records]).toEqual([]);
+    for (const id of STALE) expect(left.listed.has(id)).toBe(false);
+    expect(left.listed.size).toBe(1);
     expect(mocks.tokensSet).toHaveBeenCalledWith(ALICE, NEW_TOKENS);
     expect(mocks.logError).toHaveBeenCalledWith(expect.any(String), failure, { did: ALICE });
   });
@@ -347,12 +399,14 @@ describe("app sessions end with the OAuth tokens they were opened under", () => 
       // Never a moment without tokens: another browser's request would read
       // that as a gone OAuth session.
       expect(mocks.tokensSet).toHaveBeenCalledWith(ALICE, NEW_TOKENS);
+      // New browser session is already registered before releasing the lock.
+      expect(left.listed.size).toBe(STALE.length + 1);
     });
 
-    await replaceOAuthSession(ALICE, NEW_TOKENS);
+    await finishSignInSession(ALICE, NEW_TOKENS);
 
-    expect(left.records.size).toBe(STALE.length);
-    expect(left.listed.size).toBe(STALE.length);
+    expect(left.records.size).toBe(STALE.length + 1);
+    expect(left.listed.size).toBe(STALE.length + 1);
     expect(mocks.endAllElevatedSessions).not.toHaveBeenCalled();
     expect(mocks.serverRevoke).toHaveBeenCalledWith("previous-access-token");
   });
@@ -370,11 +424,12 @@ describe("app sessions end with the OAuth tokens they were opened under", () => 
       const left = valkeyWith(STALE);
       mocks.restore.mockRejectedValue(failure);
 
-      await expect(replaceOAuthSession(ALICE, NEW_TOKENS)).rejects.toBe(failure);
+      await expect(finishSignInSession(ALICE, NEW_TOKENS)).rejects.toBe(failure);
 
       expect(left.records.size).toBe(STALE.length);
       expect(left.listed.size).toBe(STALE.length);
       expect(mocks.tokensSet).not.toHaveBeenCalled();
+      expect(mocks.cookieSet).not.toHaveBeenCalled();
       expect(mocks.isExpectedSessionError).not.toHaveBeenCalled();
     }
   });
