@@ -73,6 +73,7 @@ export {
   getEvaluationCount,
   type ProfileEvaluation,
 } from "./evaluations";
+export { getProfileFeed } from "./event-pages";
 export {
   type AccountType,
   EXPLORE_PAGE,
@@ -105,7 +106,6 @@ export {
   getNetworkGraphKindData,
   type NetworkGraphKindSlice,
 } from "./network-graph";
-export { getProfileFeed } from "./profile-feed";
 export {
   getIndexedProjectCid,
   getProjectPlace,
@@ -141,10 +141,10 @@ export {
 export {
   attachmentIndexed,
   getIndexedAttachmentCid,
-  getTimeline,
   type TimelineItem,
   type TimelineOn,
 } from "./timeline";
+export { timelineForVisit } from "./timeline-access";
 export {
   getCombinedWorkspaceHistory,
   getWorkspaceHistory,

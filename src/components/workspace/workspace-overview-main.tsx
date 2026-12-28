@@ -179,7 +179,7 @@ export function WorkspaceOverviewHistory({
   did: string;
   hasGroups: boolean;
   initialScope: WorkspaceScope;
-  initialHistory: Page<WorkspaceHistoryItem>;
+  initialHistory: Page<WorkspaceHistoryItem> & { scopeKey: string };
 }) {
   const [scope] = useWorkspaceScope();
   const historyHeadingId = useId();
@@ -187,7 +187,7 @@ export function WorkspaceOverviewHistory({
   const activeScope: WorkspaceScope = hasGroups ? scope : "personal";
   const needsFetch = activeScope !== initialScope;
   const scopedHistory = useQuery({
-    ...workspaceHistoryQuery(did, activeScope),
+    ...workspaceHistoryQuery(did, activeScope, initialHistory.scopeKey),
     enabled: needsFetch,
   });
   const activeHistory = needsFetch ? scopedHistory.data : initialHistory;

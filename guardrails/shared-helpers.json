@@ -51,10 +51,6 @@
       "src/server/auth/session.ts",
       "src/server/auth/sign-in-state.ts"
     ],
-    "dayOf": [
-      "src/server/hypercerts/queries/profile-feed.ts",
-      "src/server/hypercerts/queries/sitemap.ts"
-    ],
     "formatDate": [
       "src/components/settings/app-passwords-row.tsx",
       "src/server/hypercerts/views/fields.ts"

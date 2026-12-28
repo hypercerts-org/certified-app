@@ -1,0 +1,74 @@
+// Validate the nested display fields of a Views event using the source Lexicons.
+import "server-only";
+import { jsonToLex, l, type Schema } from "@atproto/lex";
+import { org, pub } from "@hypercerts-org/api";
+import { activityHref, badgeHref, projectHref } from "@/lib/navigation/routes";
+import { collectionOf, didOf, rkeyOf } from "@/lib/records/at-uri";
+import { projection } from "@/server/external/views-response";
+import type { FeedLink } from "./feed";
+
+// One bad optional field must not hide the rest of the post.
+function optionalField<T>(schema: Schema<T>, raw: unknown) {
+  if (raw === undefined) return undefined;
+  try {
+    const parsed = schema.safeParse(jsonToLex(raw));
+    return parsed.success ? parsed.value : undefined;
+  } catch {
+    // A malformed JSON link can fail decoding before validation.
+    return undefined;
+  }
+}
+const defs = org.hypercerts.defs;
+const webUri = l.typedRef(() => defs.uri);
+const image = l.typedUnion([webUri, l.typedRef(() => defs.smallImage)], true);
+const banner = l.typedUnion([webUri, l.typedRef(() => defs.largeImage)], true);
+const file = l.typedUnion([webUri, l.typedRef(() => defs.smallBlob)], true);
+const scope = l.typedUnion(
+  [
+    l.typedRef(() => org.hypercerts.workscope.cel.main),
+    l.typedRef(() => org.hypercerts.claim.activity.workScopeString),
+  ],
+  true,
+);
+const description = l.typedUnion(
+  [
+    l.typedRef(() => defs.descriptionString),
+    l.typedRef(() => pub.leaflet.pages.linearDocument.main),
+  ],
+  true,
+);
+const score = l.object({ min: l.string(), max: l.string(), value: l.string() });
+const icon = l.blob({});
+export function toEventRecord(raw: unknown) {
+  const parsed = projection.safeParse(raw);
+  if (!parsed.success) return null;
+  const record = parsed.value;
+  return {
+    ...record,
+    image: optionalField(image, record.image),
+    workScope: optionalField(scope, record.workScope),
+    avatar: optionalField(image, record.avatar),
+    banner: optionalField(banner, record.banner),
+    icon: optionalField(icon, record.icon),
+    content: record.content?.flatMap((item) => optionalField(file, item) ?? []),
+    score: optionalField(score, record.score),
+    activityDescription: optionalField(description, record.description),
+  };
+}
+export type EventRecord = NonNullable<ReturnType<typeof toEventRecord>>;
+
+export function eventLink(uri: string | undefined, record?: { title?: string }): FeedLink | null {
+  if (!uri) return null;
+  const title = record?.title?.trim();
+  const rkey = rkeyOf(uri);
+  switch (collectionOf(uri)) {
+    case "org.hypercerts.collection":
+      return { href: projectHref({ authorDid: didOf(uri), rkey }), title: title || "Project" };
+    case "org.hypercerts.claim.activity":
+      return { href: activityHref(uri), title: title || "Activity" };
+    case "app.certified.badge.definition":
+      return { href: badgeHref({ ownerDid: didOf(uri), rkey }), title: title || "Badge" };
+    default:
+      return null;
+  }
+}

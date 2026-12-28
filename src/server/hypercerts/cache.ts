@@ -9,7 +9,7 @@ export const tags = {
   actor: (did: string) => `actor:${did}`,
   /** Remote DID document, verified handle, and PDS URL (`src/server/external/identity.ts`). */
   identity: (did: string) => `identity:${did}`,
-  /** Chronological profile activity feed (`queries/profile-feed.ts`). */
+  /** Chronological profile activity feed (`queries/event-pages.ts`). */
   feed: (did: string) => `feed:${did}`,
   handle: (handle: string) => `handle:${handle.toLowerCase()}`,
   activities: (author: string) => `activities:${author}`,
