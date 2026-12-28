@@ -124,6 +124,7 @@ export function FormDialog({
     >
       <form
         id={formId}
+        method="post"
         className="stack"
         noValidate
         onSubmit={(event) => {

@@ -242,6 +242,7 @@ export function UnlockDialog({
     >
       <form
         id={formId}
+        method="post"
         noValidate
         onSubmit={(event) => {
           event.preventDefault();

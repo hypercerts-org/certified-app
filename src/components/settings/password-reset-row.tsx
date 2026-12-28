@@ -133,6 +133,7 @@ export function PasswordResetRow({
     >
       {step === "form" ? (
         <form
+          method="post"
           className="settings-form"
           noValidate
           onSubmit={(e) => {
@@ -200,6 +201,7 @@ export function PasswordResetRow({
           </Text>
           {step === "asking" && (
             <form
+              method="post"
               className="settings-form"
               noValidate
               onSubmit={(e) => {

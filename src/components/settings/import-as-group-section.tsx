@@ -70,6 +70,7 @@ export function TurnAccountIntoGroupRow({ did, handle }: { did: string; handle: 
       >
         {converting ? (
           <form
+            method="post"
             className="settings-form"
             noValidate
             onSubmit={(e) => {

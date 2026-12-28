@@ -211,6 +211,7 @@ function AddToListPanel({
       )}
 
       <form
+        method="post"
         className="add-to-list-create"
         noValidate
         onSubmit={(event) => {

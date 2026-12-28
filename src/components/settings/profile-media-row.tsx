@@ -73,6 +73,7 @@ export function EditableSettingsRow({
     >
       {!readOnly && editing ? (
         <form
+          method="post"
           className="settings-form"
           onSubmit={(e) => {
             e.preventDefault();

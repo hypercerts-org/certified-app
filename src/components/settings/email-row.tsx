@@ -207,6 +207,7 @@ export function EmailRow({
       >
         {step === "form" ? (
           <form
+            method="post"
             className="settings-form"
             noValidate
             onSubmit={(e) => {
@@ -273,6 +274,7 @@ export function EmailRow({
           </form>
         ) : step === "confirm" ? (
           <form
+            method="post"
             className="settings-form"
             noValidate
             onSubmit={(e) => {

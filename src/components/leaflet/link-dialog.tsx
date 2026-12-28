@@ -57,7 +57,7 @@ export default function LinkDialog({
 
   return (
     <ResponsiveDialog open={open} onClose={onClose} title={title} size="sm">
-      <form className="leaflet-dialog-form" onSubmit={handleSubmit} noValidate>
+      <form method="post" className="leaflet-dialog-form" onSubmit={handleSubmit} noValidate>
         <Field label="URL (required)" error={error}>
           {(wiring) => (
             <Input

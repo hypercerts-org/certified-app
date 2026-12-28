@@ -152,6 +152,7 @@ export function LocationPicker({
     >
       <form
         id={formId}
+        method="post"
         className="location-picker"
         noValidate
         onSubmit={(event) => {
