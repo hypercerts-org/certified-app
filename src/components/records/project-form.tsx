@@ -8,15 +8,11 @@
 
 import { Button, Field } from "@hypercerts-org/ui-react";
 import { useCallback, useState } from "react";
-import {
-  type ProjectDraft,
-  publishProject,
-  updateProject,
-  uploadProjectDocumentImage,
-} from "@/actions/project";
-import LeafletEditor from "@/components/leaflet/leaflet-editor-dynamic";
+import { type ProjectDraft, publishProject, updateProject } from "@/actions/project";
 import { LocationField } from "@/components/maps/location-picker";
+import { DescriptionField } from "@/components/records/description-field";
 import { KeptField, useRecordForm } from "@/components/records/record-form";
+import { descriptionProblem } from "@/lib/forms/description-draft";
 import { TITLE_MIN, titleProblem } from "@/lib/forms/form-rules";
 import { imageProblem } from "@/lib/forms/image-choice";
 import { locationProblem } from "@/lib/forms/location-choice";
@@ -24,11 +20,9 @@ import {
   avatarLimits,
   bannerLimits,
   checkProjectField,
-  descriptionProblem,
   projectFieldLimits,
   shortDescriptionProblem,
 } from "@/lib/forms/project-rules";
-import type { LeafletBlobRef, LinearDocument } from "@/lib/leaflet/types";
 import type { SavedPlace } from "@/server/hypercerts/queries";
 
 const titleLimit = projectFieldLimits.title.maxGraphemes;
@@ -82,14 +76,6 @@ export function ProjectForm({
 }) {
   const [convertingDescription, setConvertingDescription] = useState(false);
   const keptDescription = Boolean(project?.keptDescription) && !convertingDescription;
-  const handleDocumentImageUpload = useCallback(
-    async (file: File): Promise<LeafletBlobRef> => {
-      const result = await uploadProjectDocumentImage(repo, file);
-      if (!result.ok) throw new Error(result.message);
-      return result.blob;
-    },
-    [repo],
-  );
   const form = useRecordForm({
     defaultValues: project ? project.initial : EMPTY,
     publish: (values) =>
@@ -185,25 +171,15 @@ export function ProjectForm({
                 {(field) => {
                   const error = field.state.meta.errors.find(Boolean) as string | undefined;
                   return (
-                    <Field
-                      label="Description"
-                      description="Add headings, lists, links, images, or videos to tell your project's story."
+                    <DescriptionField
+                      repo={repo}
+                      value={field.state.value}
+                      onChange={field.handleChange}
                       error={error}
-                    >
-                      {(wiring) => (
-                        <LeafletEditor
-                          id={wiring.id}
-                          ariaDescribedBy={wiring["aria-describedby"]}
-                          invalid={wiring.invalid}
-                          value={field.state.value as string | LinearDocument}
-                          onChange={(next: LinearDocument) => field.handleChange(next)}
-                          placeholder="Its goals, who is involved, where it stands..."
-                          ariaLabel="Project description"
-                          did={repo}
-                          onImageUpload={handleDocumentImageUpload}
-                        />
-                      )}
-                    </Field>
+                      description="Add headings, lists, links, images, or videos to tell your project's story."
+                      placeholder="Its goals, who is involved, where it stands..."
+                      ariaLabel="Project description"
+                    />
                   );
                 }}
               </form.AppField>

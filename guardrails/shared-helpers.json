@@ -45,6 +45,10 @@
       "src/app/(site)/[actor]/badge/[rkey]/opengraph-image.tsx",
       "src/app/(site)/[actor]/project/[rkey]/opengraph-image.tsx"
     ],
+    "changedLocations": [
+      "src/actions/activity.ts",
+      "src/actions/profile.ts"
+    ],
     "cookie": [
       "src/server/auth/session.ts",
       "src/server/auth/sign-in-state.ts"
@@ -69,6 +73,10 @@
     "SettingsRow": [
       "src/components/layout/app-sidebar.tsx",
       "src/components/settings/settings-frame.tsx"
+    ],
+    "toLinks": [
+      "src/actions/update.ts",
+      "src/components/settings/organization-fields.tsx"
     ]
   }
 }

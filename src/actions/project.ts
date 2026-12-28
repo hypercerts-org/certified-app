@@ -4,20 +4,18 @@
 // `type: "project"`), to the user's own repository or (through CGS) an
 // organization's they belong to, with the Hypercerts SDK.
 
-import { jsonToLex, l, lexToJson } from "@atproto/lex";
+import { l, lexToJson } from "@atproto/lex";
 import { org } from "@hypercerts-org/lexicon";
 import { uploadBlob } from "@hypercerts-org/sdk/blob";
 import {
   createProject,
-  type LeafletDocument,
   deleteProject as sdkDeleteProject,
   updateProject as sdkUpdateProject,
 } from "@hypercerts-org/sdk/project";
+import type { DescriptionDraft } from "@/lib/forms/description-draft";
 import { type ImageChoice, isKept } from "@/lib/forms/image-choice";
 import { type LocationChoice, locationRef } from "@/lib/forms/location-choice";
-import { descriptionProblem } from "@/lib/forms/project-rules";
 import { lexiconLimits } from "@/lib/generated/lexicon-limits";
-import { asLinearDocument, isEmptyLinearDocument } from "@/lib/leaflet/guards";
 import type { LeafletBlobRef } from "@/lib/leaflet/types";
 import { projectHref, workspaceHref } from "@/lib/navigation/routes";
 import { withinRateLimit } from "@/server/http/rate-limit";
@@ -26,6 +24,7 @@ import { getIndexedProjectCid, projectIndexed } from "@/server/hypercerts/querie
 import { didOf, rkeyOf } from "@/server/hypercerts/views";
 import {
   cid,
+  description,
   did,
   image,
   location,
@@ -33,6 +32,7 @@ import {
   recordUri,
   text,
 } from "@/server/hypercerts/write/action-input";
+import { toDescription } from "@/server/hypercerts/write/description-input";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import {
   editFailureReason,
@@ -49,18 +49,11 @@ import { trackServerEvent } from "@/server/telemetry/analytics";
 const COLLECTION = org.hypercerts.collection.$type;
 const EMBEDDED_IMAGE = lexiconLimits["pub.leaflet.blocks.image"].image;
 
-/**
- * Non-recursive wire shape for `ProjectDraft.description` so TanStack Form's
- * `DeepKeys<ProjectDraft>` doesn't recurse infinitely into nested list items.
- */
-type ProjectDescriptionDraft =
-  string | { $type?: "pub.leaflet.pages.linearDocument"; blocks: unknown[] };
-
 /** The form's values. The project's activities aren't among them: a save keeps them as stored. */
 export type ProjectDraft = {
   title: string;
   shortDescription: string;
-  description: ProjectDescriptionDraft;
+  description: DescriptionDraft;
   /** A new square project avatar, the current one kept (editing), or none. */
   avatar: ImageChoice;
   /** A new picture, the current one kept (editing), or none. */
@@ -95,10 +88,7 @@ const MAX_PROJECT_SAVES_PER_MINUTE = 30;
 const DRAFT = l.object({
   title: text,
   shortDescription: text,
-  description: l.custom(
-    (value): value is ProjectDescriptionDraft => !descriptionProblem(value),
-    "description",
-  ),
+  description,
   avatar: image,
   banner: image,
   location,
@@ -135,15 +125,6 @@ function toProjectInput<None extends null | undefined>(draft: ProjectDraft, none
     banner: picture(draft.banner),
     location: orNone(draft.location && locationRef(draft.location)),
   };
-}
-
-function toDescription(description: ProjectDescriptionDraft): string | LeafletDocument | null {
-  if (typeof description === "string") return description.trim() || null;
-  if (isEmptyLinearDocument(description)) return null;
-  // upstream: sdk-leaflet-json
-  return jsonToLex(
-    asLinearDocument(description) as unknown as Parameters<typeof jsonToLex>[0],
-  ) as unknown as LeafletDocument;
 }
 
 /**
@@ -261,7 +242,7 @@ export async function updateProject(
  * Uploads an inline image blob (max 1 MB) for a Leaflet linearDocument block
  * inside a project or update description. Authenticates and verifies repo membership first.
  */
-export async function uploadProjectDocumentImage(
+export async function uploadDocumentImage(
   repo: string,
   file: File,
 ): Promise<{ ok: true; blob: LeafletBlobRef } | { ok: false; message: string }> {

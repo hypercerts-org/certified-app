@@ -95,7 +95,6 @@ describe("activity rules", () => {
     expect(projectFieldLimits).toEqual({
       title: readLexiconStringLimit(fieldOf(collection.main.schema, "title")),
       shortDescription: readLexiconStringLimit(fieldOf(collection.main.schema, "shortDescription")),
-      description: readLexiconStringLimit(fieldOf(defs.descriptionString.schema, "value")),
     });
     expect(bannerLimits).toEqual(readLexiconBlobLimits(fieldOf(defs.largeImage.schema, "image")));
 

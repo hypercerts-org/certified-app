@@ -58,7 +58,7 @@ vi.mock("@hypercerts-org/sdk/project", async (importOriginal) => {
   };
 });
 
-const { deleteProject, publishProject, updateProject, uploadProjectDocumentImage } = await import(
+const { deleteProject, publishProject, updateProject, uploadDocumentImage } = await import(
   "./project"
 );
 
@@ -109,7 +109,7 @@ describe("publishProject", () => {
     });
     // A description that holds a bigger image couldn't be published.
     for (const file of ["x", new Blob([new Uint8Array(1_000_001)])]) {
-      expect(await uploadProjectDocumentImage(USER, file as never)).toEqual({
+      expect(await uploadDocumentImage(USER, file as never)).toEqual({
         ok: false,
         message: "Embedded images must be 1 MB or smaller.",
       });

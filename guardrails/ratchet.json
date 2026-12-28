@@ -19,12 +19,10 @@
     "src/server/hypercerts/write/sdk.ts": 1
   },
   "lines": {
-    "src/actions/activity.ts": 450,
     "src/actions/badge.ts": 450,
     "src/actions/group.ts": 600,
     "src/actions/list.ts": 900,
     "src/actions/settings/account.ts": 450,
-    "src/actions/update.ts": 450,
     "src/app/(site)/privacy/page.tsx": 650,
     "src/app/(site)/terms/page.tsx": 700,
     "src/components/feed/network-feed.tsx": 750,
@@ -36,7 +34,6 @@
     "src/components/network/graph-explorer.tsx": 1200,
     "src/components/profile/profile-actions.tsx": 600,
     "src/components/profile/profile-header.tsx": 650,
-    "src/components/records/update-form.tsx": 450,
     "src/components/settings/bluesky-sync-section.tsx": 450,
     "src/components/settings/group-sections.tsx": 500,
     "src/components/social/comments.tsx": 500,
@@ -98,7 +95,6 @@
     "src/actions/endorsement.ts": 1,
     "src/actions/group.ts": 10,
     "src/actions/settings/account.ts": 1,
-    "src/actions/update.ts": 1,
     "src/app/api/feed/route.ts": 1,
     "src/app/api/m/e/route.ts": 2,
     "src/app/api/places/route.ts": 1,
@@ -164,12 +160,12 @@
     "src/server/hypercerts/queries/sitemap.ts": 2
   },
   "typeEscapes": {
-    "src/actions/project.ts": 3,
-    "src/actions/update.ts": 2,
+    "src/actions/project.ts": 1,
     "src/components/leaflet/leaflet-editor.tsx": 3,
     "src/components/leaflet/nodes/leaflet-image-node.tsx": 1,
     "src/lib/leaflet/guards.ts": 1,
-    "src/lib/leaflet/to-tiptap.ts": 1
+    "src/lib/leaflet/to-tiptap.ts": 1,
+    "src/server/hypercerts/write/description-input.ts": 2
   },
   "useState": {
     "src/components/maps/location-picker.tsx": 8,

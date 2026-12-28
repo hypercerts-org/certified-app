@@ -6,6 +6,7 @@
 import "server-only";
 
 import { l } from "@atproto/lex";
+import { type DescriptionDraft, descriptionProblem } from "@/lib/forms/description-draft";
 import { isImageChoice } from "@/lib/forms/image-choice";
 import { collectionOf, didOf } from "@/lib/records/at-uri";
 import { isAtUri, isDid, isRkey } from "@/lib/records/validate";
@@ -31,6 +32,11 @@ export const recordUri = (collection: string) =>
 export const rkey = l.custom((value): value is string => isText(value) && isRkey(value), "rkey");
 /** The CID an edit form read, sent back to guard the write: any non-empty string. */
 export const cid = l.custom((value): value is string => isText(value) && value !== "", "CID");
+/** A description field's value (`@/lib/forms/description-draft`). */
+export const description = l.custom(
+  (value): value is DescriptionDraft => !descriptionProblem(value),
+  "description",
+);
 /** An image field's value (`@/lib/forms/image-choice`). */
 export const image = l.custom(isImageChoice, "image");
 /** A picture just chosen. */
