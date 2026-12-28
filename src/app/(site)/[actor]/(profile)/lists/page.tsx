@@ -7,7 +7,7 @@ import { ListChecks } from "@/components/icons";
 import { ListGroups, ListGroupsSkeleton } from "@/components/profile/profile-lists";
 import { Empty } from "@/components/ui/empty";
 import { getListCount, listLists } from "@/server/hypercerts/queries";
-import { profileActor, profileTabMetadata } from "@/server/routing/profile-route";
+import { loadProfileTab, profileTabMetadata } from "@/server/routing/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/lists">,
@@ -23,7 +23,7 @@ export function generateMetadata(
 }
 
 async function Content({ params }: Pick<PageProps<"/[actor]/lists">, "params">) {
-  const { actor, base } = await profileActor(params);
+  const { actor, base } = await loadProfileTab(params);
   const { lists, more } = await listLists(actor.did);
   if (lists.length === 0) return <Empty icon={ListChecks} title="No lists yet" />;
   return (

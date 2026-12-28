@@ -5,7 +5,7 @@ import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
 import { WorkLanes, WorkLanesSkeleton } from "@/components/workspace/work-lists";
 import { getProjectCount, getWorkspaceProjects, hasFunding } from "@/server/hypercerts/queries";
-import { profileActor, profileTabMetadata } from "@/server/routing/profile-route";
+import { loadProfileTab, profileTabMetadata } from "@/server/routing/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/projects">,
@@ -19,7 +19,7 @@ export function generateMetadata(
 }
 
 async function Content({ params }: Pick<PageProps<"/[actor]/projects">, "params">) {
-  const { actor } = await profileActor(params);
+  const { actor } = await loadProfileTab(params);
   const { entries, truncated } = await getWorkspaceProjects(actor.did, []);
   return (
     <WorkLanes

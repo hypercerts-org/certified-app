@@ -23,7 +23,7 @@ import {
   getUnclaimedBadgeCount,
 } from "@/server/hypercerts/queries";
 import type { BadgeCard, BadgeDetail } from "@/server/hypercerts/views";
-import { profileActor } from "@/server/routing/profile-route";
+import type { Profile } from "@/server/routing/profile-route";
 
 /** A badge's icon, or a generic one. `large` on the badge's own page. */
 export function BadgeIcon({
@@ -210,13 +210,13 @@ const BADGE_TABS: Record<Which, { label: string; path: string }> = {
  * - Issued: badges the account defined for others.
  */
 export async function ProfileBadges({
-  params,
+  loading,
   which,
 }: {
-  params: Promise<{ actor: string }>;
+  loading: Promise<Profile>;
   which: Which;
 }) {
-  const { actor, base } = await profileActor(params);
+  const { actor, base } = await loading;
   let receivedBadges: BadgeCard[] = [];
   let issuedBadges: BadgeDetail[] = [];
   let counts: Record<Which, number>;

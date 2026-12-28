@@ -2,9 +2,9 @@
 // default tab.
 
 import { Text } from "@hypercerts-org/ui-react";
+import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ProfileFeedSkeleton } from "@/components/feed/profile-feed";
-import { getActivityOr404 } from "@/components/records/activity-page";
 import { RecordTimeline } from "@/components/records/record-timeline";
 import { RecordComments } from "@/components/social/comments";
 import { JsonLd } from "@/components/ui/json-ld";
@@ -12,11 +12,13 @@ import { RichText } from "@/components/ui/rich-text";
 import { actorSegment } from "@/lib/navigation/routes";
 import { leadOf } from "@/lib/records/rich-text";
 import { rkeyOf } from "@/server/hypercerts/views";
-import { withAuthorHandle } from "@/server/routing/record-params";
+import { getActivityByRoute, withAuthorHandle } from "@/server/routing/record-params";
 import { activityJsonLd } from "@/server/seo/metadata";
 
 async function Overview({ params }: Pick<PageProps<"/[actor]/activity/[rkey]">, "params">) {
-  const { activity, uri, base } = await getActivityOr404(params);
+  const found = await getActivityByRoute(await params);
+  if (!found) notFound();
+  const { activity, uri, base } = found;
   const author = await withAuthorHandle(activity.author);
   const canonicalPath = `/${actorSegment(author.handle ?? author.did)}/activity/${rkeyOf(activity.uri)}`;
   const lead = leadOf(activity.shortDescription, activity.description);

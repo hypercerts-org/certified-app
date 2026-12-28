@@ -1,6 +1,7 @@
 // Every activity page's frame: the header, the tabs and the side column.
 
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ProfileRailSkeleton } from "@/components/profile/profile-rail";
 import {
@@ -9,13 +10,12 @@ import {
   ActivityRail,
   ActivityTabs,
   ActivityTabsSkeleton,
-  getActivityOr404,
 } from "@/components/records/activity-page";
 import { nameOf } from "@/lib/format";
 import { actorSegment } from "@/lib/navigation/routes";
 import { rkeyOf } from "@/server/hypercerts/views";
 import { indexableRecord } from "@/server/routing/profile-route";
-import { withAuthorHandle } from "@/server/routing/record-params";
+import { getActivityByRoute, withAuthorHandle } from "@/server/routing/record-params";
 import { pageMetadata, trimMetaDescription } from "@/server/seo/metadata";
 
 // An activity: its header across the top, then (as on a project) the tabs
@@ -39,10 +39,17 @@ export async function generateStaticParams() {
   return [{ actor: "did:plc:6taywkxm2zmfsbqikjdaapey", rkey: "3msindbwqzs2t" }];
 }
 
+/** The activity in the address, or the 404 page when there is none. */
+async function loadActivity(params: LayoutProps<"/[actor]/activity/[rkey]">["params"]) {
+  const found = await getActivityByRoute(await params);
+  if (!found) notFound();
+  return found;
+}
+
 export async function generateMetadata({
   params,
 }: LayoutProps<"/[actor]/activity/[rkey]">): Promise<Metadata> {
-  const { activity } = await getActivityOr404(params);
+  const { activity } = await loadActivity(params);
   const by = await withAuthorHandle(activity.author);
   const author = nameOf(by);
   const slug = by.handle ?? by.did;
@@ -61,10 +68,12 @@ export default function ActivityLayout({
   children,
   params,
 }: LayoutProps<"/[actor]/activity/[rkey]">) {
+  // Not awaited here: the tabs show at once, and each part waits for it in its own Suspense.
+  const loading = loadActivity(params);
   return (
     <div className="page record-page">
       <Suspense fallback={<ActivityHeaderSkeleton />}>
-        <ActivityHeader params={params} />
+        <ActivityHeader loading={loading} />
       </Suspense>
       <div className="page-columns">
         <div className="page-main">
@@ -75,7 +84,7 @@ export default function ActivityLayout({
         </div>
         <aside className="page-rail" aria-label="About this activity">
           <Suspense fallback={<ProfileRailSkeleton />}>
-            <ActivityRail params={params} />
+            <ActivityRail loading={loading} />
           </Suspense>
         </aside>
       </div>

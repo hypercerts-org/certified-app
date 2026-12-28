@@ -5,7 +5,6 @@
 // it.
 
 import { Eyebrow, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { AuthorLink } from "@/components/accounts/author-link";
@@ -19,23 +18,24 @@ import { formatCount } from "@/lib/format";
 import { actorHref } from "@/lib/navigation/routes";
 import { listBadgeHolders } from "@/server/hypercerts/queries";
 import type { BadgeDetail } from "@/server/hypercerts/views";
-import { getBadgeByRoute, withAuthorHandle } from "@/server/routing/record-params";
+import { withAuthorHandle } from "@/server/routing/record-params";
 
-export type BadgeParams = Promise<{ actor: string; rkey: string }>;
 type Which = "accepted" | "awaiting";
-
-/** The badge at these params, or a 404. Shared with the pages' titles. */
-export async function getBadgeOr404(params: BadgeParams) {
-  return (await getBadgeByRoute(await params)) ?? notFound();
-}
 
 /**
  * The badge, from its definition (cached with the page), then its holders:
  * lists that render on each visit, so a badge not yet cached waits only for
  * the definition (see the profile layout).
  */
-export async function BadgePage({ params, which }: { params: BadgeParams; which: Which }) {
-  const { badge, base } = await getBadgeOr404(params);
+export async function BadgePage({
+  badge,
+  base,
+  which,
+}: {
+  badge: BadgeDetail;
+  base: string;
+  which: Which;
+}) {
   return (
     <>
       <BackLink fallbackHref={`${actorHref(badge.issuer)}/badges`} />

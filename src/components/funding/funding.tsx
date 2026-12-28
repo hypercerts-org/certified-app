@@ -13,7 +13,7 @@ import {
   listReceiptsPage,
   type ReceiptFilter,
 } from "@/server/hypercerts/queries";
-import { profileActor } from "@/server/routing/profile-route";
+import type { Profile } from "@/server/routing/profile-route";
 
 function Stat({ value, label }: { value: string; label: string }) {
   return (
@@ -125,7 +125,7 @@ function FundingStatsSkeleton() {
  * figures load on their own: adding up a large account takes a while, and
  * the ledger needn't wait for it.
  */
-export async function Funding({
+async function Funding({
   filter,
   label,
   omit,
@@ -171,6 +171,16 @@ export function FundingSkeleton() {
   );
 }
 
+/**
+ * The funding recorded for a project or activity. Every row is for it, to its
+ * organization: neither is repeated.
+ */
+export function RecordFunding({ uri }: { uri: string }) {
+  return (
+    <Funding filter={{ for: uri }} label="Received" omit={["to", "for"]} empty="No funding yet" />
+  );
+}
+
 type Which = "received" | "given";
 
 const FUNDING_TABS: Record<Which, { label: string; path: string }> = {
@@ -183,13 +193,13 @@ const FUNDING_TABS: Record<Which, { label: string; path: string }> = {
  * and what it gave.
  */
 export async function ProfileFunding({
-  params,
+  loading,
   which,
 }: {
-  params: Promise<{ actor: string }>;
+  loading: Promise<Profile>;
   which: Which;
 }) {
-  const { actor, base } = await profileActor(params);
+  const { actor, base } = await loading;
   const did = actor.did;
   return (
     <div className="profile-list-page funding-page">

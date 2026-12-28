@@ -10,7 +10,7 @@ import { BackLink } from "@/components/ui/back-link";
 import { nameOf } from "@/lib/format";
 import { actorSegment } from "@/lib/navigation/routes";
 import { getListItems } from "@/server/hypercerts/queries";
-import { indexableAccount, profileActor } from "@/server/routing/profile-route";
+import { indexableAccount, loadProfileTab } from "@/server/routing/profile-route";
 import { getListByRoute } from "@/server/routing/record-params";
 import { pageMetadata, trimMetaDescription } from "@/server/seo/metadata";
 
@@ -35,7 +35,7 @@ export async function generateMetadata({
 }
 
 async function Content({ params }: Pick<PageProps<"/[actor]/lists/[rkey]">, "params">) {
-  const { base } = await profileActor(params);
+  const { base } = await loadProfileTab(params);
   const found = await getListByRoute(await params);
   if (!found) notFound();
   const { list } = found;

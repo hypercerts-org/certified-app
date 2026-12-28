@@ -119,6 +119,7 @@ export {
   type TimelineOn,
 } from "./timeline";
 export {
+  type ActivityDetail,
   activityIndexed,
   type Count,
   getActivityContributors,

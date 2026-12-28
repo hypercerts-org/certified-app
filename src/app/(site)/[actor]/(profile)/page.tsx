@@ -9,10 +9,9 @@ import { ProfileFeed, ProfileFeedSkeleton } from "@/components/feed/profile-feed
 import { JsonLd } from "@/components/ui/json-ld";
 import { nameOf } from "@/lib/format";
 import { actorSegment } from "@/lib/navigation/routes";
-import { safeDecode } from "@/lib/records/validate";
-import { getActor, getProfileFeed } from "@/server/hypercerts/queries";
+import { getProfileFeed } from "@/server/hypercerts/queries";
 import type { ActorCard } from "@/server/hypercerts/views";
-import { indexableAccount } from "@/server/routing/profile-route";
+import { getProfileByRoute, indexableAccount } from "@/server/routing/profile-route";
 import { pageMetadata, profileJsonLd, trimMetaDescription } from "@/server/seo/metadata";
 
 // The profile's Overview, the left column under the tabs: About (an
@@ -22,9 +21,9 @@ import { pageMetadata, profileJsonLd, trimMetaDescription } from "@/server/seo/m
 // header, so nothing here repeats them.
 
 export async function generateMetadata({ params }: PageProps<"/[actor]">): Promise<Metadata> {
-  const id = safeDecode((await params).actor);
-  const actor = id ? await getActor(id) : null;
-  if (!actor) return { title: "Not found", robots: { index: false } };
+  const found = await getProfileByRoute(await params);
+  if (!found) return { title: "Not found", robots: { index: false } };
+  const { actor } = found;
   const name = nameOf(actor);
   const slug = actor.handle ?? actor.did;
   const bio = actor.profile.description || actor.longDescription;
@@ -49,9 +48,9 @@ async function Feed({ owner }: { owner: ActorCard }) {
 }
 
 async function Overview({ params }: Pick<PageProps<"/[actor]">, "params">) {
-  const id = safeDecode((await params).actor);
-  const actor = id ? await getActor(id) : null;
-  if (!actor) notFound();
+  const found = await getProfileByRoute(await params);
+  if (!found) notFound();
+  const { actor } = found;
   // An organization's longer description always lives in its own About card.
   const about = actor.longDescription;
   const owner: ActorCard = {

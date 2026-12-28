@@ -4,7 +4,7 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { Funding, FundingSkeleton } from "@/components/funding/funding";
+import { FundingSkeleton, RecordFunding } from "@/components/funding/funding";
 import { getProjectByRoute } from "@/server/routing/record-params";
 
 async function ProjectFunding({
@@ -14,10 +14,7 @@ async function ProjectFunding({
   const found = await getProjectByRoute(await params);
   if (!found) notFound();
   const { uri } = found;
-  // Every row is for this project, to its organization: neither is repeated.
-  return (
-    <Funding filter={{ for: uri }} label="Received" omit={["to", "for"]} empty="No funding yet" />
-  );
+  return <RecordFunding uri={uri} />;
 }
 
 export default function Page(props: PageProps<"/[actor]/project/[rkey]/funding">) {

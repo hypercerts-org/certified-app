@@ -6,7 +6,6 @@
 // figures, the projects it is part of, and its identifiers.
 
 import { Card, Eyebrow, Heading, IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { identityOf } from "@/components/accounts/actor";
@@ -19,21 +18,17 @@ import { ViewablePicture } from "@/components/ui/picture-viewer";
 import { ProfileTabsSkeleton, RouteTabs } from "@/components/ui/route-tabs";
 import { TileSlot } from "@/components/ui/tile-slot";
 import { actorHref } from "@/lib/navigation/routes";
-import { getProjectsWith } from "@/server/hypercerts/queries";
+import { type ActivityDetail, getProjectsWith } from "@/server/hypercerts/queries";
 import type { Contributor } from "@/server/hypercerts/views";
-import { getActivityByRoute, withAuthorHandle } from "@/server/routing/record-params";
-
-export type ActivityParams = Promise<{ actor: string; rkey: string }>;
+import { withAuthorHandle } from "@/server/routing/record-params";
 
 /**
- * The activity these params name, and its pages' base address; else a 404.
- * As the API has it (getActivityRecord): its accounts' cards come without
- * handles, which take outside lookups (AuthorLink and the Contributors tab
- * add them).
+ * The activity and its pages' base address, still loading: the layout looks it
+ * up and decides what a missing one means. Its accounts' cards come without
+ * handles, which take outside lookups (AuthorLink and the Contributors tab add
+ * them).
  */
-export async function getActivityOr404(params: ActivityParams) {
-  return (await getActivityByRoute(await params)) ?? notFound();
-}
+type LoadingActivity = Promise<{ activity: ActivityDetail; uri: string; base: string }>;
 
 const TABS = [
   { label: "Overview", path: "" },
@@ -76,8 +71,8 @@ async function PartOf({ uri }: { uri: string }) {
 }
 
 /** The column beside every tab: figures, the projects it is part of, what identifies it. */
-export async function ActivityRail({ params }: { params: ActivityParams }) {
-  const { activity, uri, base } = await getActivityOr404(params);
+export async function ActivityRail({ loading }: { loading: LoadingActivity }) {
+  const { activity, uri, base } = await loading;
   return (
     <>
       <TileSlot title="In numbers" skeleton={null}>
@@ -97,8 +92,8 @@ export async function ActivityRail({ params }: { params: ActivityParams }) {
 }
 
 /** Title, by whom, when and in what scope; its picture beside, as a blog post's hero. */
-export async function ActivityHeader({ params }: { params: ActivityParams }) {
-  const { activity, uri, base } = await getActivityOr404(params);
+export async function ActivityHeader({ loading }: { loading: LoadingActivity }) {
+  const { activity, uri, base } = await loading;
   // When, then the work scope, as Explore's rows say them.
   const meta = [activity.period ?? activity.createdAt, activity.scope].filter(Boolean).join(" · ");
   return (

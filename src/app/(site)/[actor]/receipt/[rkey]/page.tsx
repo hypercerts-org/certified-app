@@ -1,9 +1,9 @@
 // /[actor]/receipt/[rkey]: a single funding receipt's detail page.
 
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import {
-  getReceiptOr404,
   ReceiptPage,
   ReceiptPageSkeleton,
   receiptCanonicalPath,
@@ -11,7 +11,9 @@ import {
   receiptPageTitle,
 } from "@/components/funding/receipt-page";
 import { JsonLd } from "@/components/ui/json-ld";
+import type { ReceiptDetail } from "@/server/hypercerts/queries";
 import { indexableRecord } from "@/server/routing/profile-route";
+import { getReceiptByRoute } from "@/server/routing/record-params";
 import { pageMetadata, receiptJsonLd } from "@/server/seo/metadata";
 
 // Keep App Shell and hover per-link prefetches static (see the profile layout).
@@ -26,7 +28,9 @@ export async function generateStaticParams() {
 export async function generateMetadata({
   params,
 }: PageProps<"/[actor]/receipt/[rkey]">): Promise<Metadata> {
-  const { receipt } = await getReceiptOr404(params);
+  const found = await getReceiptByRoute(await params);
+  if (!found) notFound();
+  const { receipt } = found;
   return pageMetadata({
     title: receiptPageTitle(receipt),
     description: receiptPageDescription(receipt),
@@ -36,10 +40,7 @@ export async function generateMetadata({
   });
 }
 
-async function ReceiptStructuredData({
-  params,
-}: Pick<PageProps<"/[actor]/receipt/[rkey]">, "params">) {
-  const { receipt } = await getReceiptOr404(params);
+function ReceiptStructuredData({ receipt }: { receipt: ReceiptDetail }) {
   const path = receiptCanonicalPath(receipt);
   return (
     <JsonLd
@@ -57,14 +58,23 @@ async function ReceiptStructuredData({
   );
 }
 
+async function Content({ params }: Pick<PageProps<"/[actor]/receipt/[rkey]">, "params">) {
+  const found = await getReceiptByRoute(await params);
+  if (!found) notFound();
+  const { receipt } = found;
+  return (
+    <>
+      <ReceiptStructuredData receipt={receipt} />
+      <ReceiptPage receipt={receipt} />
+    </>
+  );
+}
+
 export default function FundingReceiptPage(props: PageProps<"/[actor]/receipt/[rkey]">) {
   return (
     <div className="page record-page">
-      <Suspense fallback={null}>
-        <ReceiptStructuredData params={props.params} />
-      </Suspense>
       <Suspense fallback={<ReceiptPageSkeleton />}>
-        <ReceiptPage params={props.params} />
+        <Content params={props.params} />
       </Suspense>
     </div>
   );

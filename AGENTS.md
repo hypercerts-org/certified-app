@@ -102,7 +102,7 @@ Before writing a helper, use the one that exists. Most problems in `docs/ecosyst
 | Accept a URL from a record; fetch an outside URL    | `safeUrl` (`src/lib/safe-url.ts`); `safeFetch` (`src/server/external/safe-fetch.ts`)                                                                                                                                                           |
 | Build UI                                            | `@hypercerts-org/ui-react` first; a gap goes in `docs/toolkit-gaps.md`                                                                                                                                                                         |
 
-Name a lookup `get…` when the caller says exactly which item it wants, and `find…` only when it looks through several for a match. A `get…` returns `null` when the item doesn't exist; one that shows the 404 page instead ends in `Or404`.
+Name a lookup `get…` when the caller says exactly which item it wants, and `find…` only when it looks through several for a match. A `get…` returns `null` when the item doesn't exist. The route's layout or page decides what that means, usually `notFound()`, and gives its components the item, not the `params`.
 
 ## Guardrails
 

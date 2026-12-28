@@ -17,19 +17,19 @@ import {
   listFollows,
   listProjectsFollowed,
 } from "@/server/hypercerts/queries";
-import { profileActor } from "@/server/routing/profile-route";
+import type { Profile } from "@/server/routing/profile-route";
 
 /** A sub-tab's count, as the Badges tabs show theirs; none when there are none. */
 const tabCount = (n: number) => (n > 0 ? formatCount(n) : undefined);
 
 async function EndorsementsContent({
-  params,
+  loading,
   tab,
 }: {
-  params: Promise<{ actor: string }>;
+  loading: Promise<Profile>;
   tab: "received" | "given";
 }) {
-  const { actor, base } = await profileActor(params);
+  const { actor, base } = await loading;
   const [page, counts] = await Promise.all([
     listEndorsements(actor.did, tab),
     getEndorsements(actor.did),
@@ -63,10 +63,10 @@ async function EndorsementsContent({
 
 /** Shared profile Endorsements tab page (Received or Given). */
 export function ProfileEndorsementsView({
-  params,
+  loading,
   tab,
 }: {
-  params: Promise<{ actor: string }>;
+  loading: Promise<Profile>;
   tab: "received" | "given";
 }) {
   return (
@@ -81,19 +81,19 @@ export function ProfileEndorsementsView({
         </div>
       }
     >
-      <EndorsementsContent params={params} tab={tab} />
+      <EndorsementsContent loading={loading} tab={tab} />
     </Suspense>
   );
 }
 
 async function FollowsContent({
-  params,
+  loading,
   tab,
 }: {
-  params: Promise<{ actor: string }>;
+  loading: Promise<Profile>;
   tab: "followers" | "following";
 }) {
-  const { actor, base } = await profileActor(params);
+  const { actor, base } = await loading;
   const [page, counts, projects] = await Promise.all([
     listFollows(actor.did, tab),
     getFollowCounts(actor.did),
@@ -139,10 +139,10 @@ async function FollowsContent({
 
 /** Shared profile Follows tab page (Followers or Following). */
 export function ProfileFollowsView({
-  params,
+  loading,
   tab,
 }: {
-  params: Promise<{ actor: string }>;
+  loading: Promise<Profile>;
   tab: "followers" | "following";
 }) {
   return (
@@ -157,7 +157,7 @@ export function ProfileFollowsView({
         </div>
       }
     >
-      <FollowsContent params={params} tab={tab} />
+      <FollowsContent loading={loading} tab={tab} />
     </Suspense>
   );
 }
