@@ -3,9 +3,9 @@
 // while participation can be loaded on demand via getNetworkGraphKindData().
 import "server-only";
 
-import { l } from "@atproto/lex";
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import { lexiconLimits } from "@/lib/generated/lexicon-limits";
 import type {
   GraphBadgeKind,
   GraphEdge,
@@ -26,6 +26,9 @@ import { softFail } from "@/server/telemetry/soft-fail";
 import { tags } from "../cache";
 import { awardSubject, didOf, formatDate, isAllowedBadgeIssuer, toActorCard } from "../views";
 import { type AtUri, api, chunks, type Did, fetchOrNull, requestOptions } from "./client";
+
+/** Anyone can award a longer one, and enough of them make `getActors` refuse its URL. */
+const MAX_DID_LENGTH = lexiconLimits["app.certified.defs#did"].did.maxLength;
 
 /** Loaded on initial /graph visit: all endorsements, awards, and recognitions. */
 const INITIAL_GRAPH_KINDS: readonly GraphBadgeKind[] = ["endorsement", "award", "recognition"];
@@ -220,9 +223,7 @@ async function assembleKinds(
       try {
         if (award.responseStatus === "rejected" || seenEdgeUris.has(award.uri)) continue;
         const issuerDid = award.author?.did;
-        if (typeof issuerDid !== "string" || !isDid(issuerDid) || !l.isDidString(issuerDid)) {
-          continue;
-        }
+        if (typeof issuerDid !== "string" || !isDid(issuerDid)) continue;
         if (!isAllowedBadgeIssuer(award.badge?.record, issuerDid)) continue;
         const issuerCount = countByIssuer.get(issuerDid) ?? 0;
         if (issuerCount >= MAX_AWARDS_PER_ISSUER) continue;
@@ -236,7 +237,7 @@ async function assembleKinds(
         if (
           !subjectDid ||
           !isDid(subjectDid) ||
-          !l.isDidString(subjectDid) ||
+          subjectDid.length > MAX_DID_LENGTH ||
           subjectDid === issuerDid
         ) {
           continue;
@@ -405,9 +406,7 @@ export async function getNetworkGraphData(): Promise<NetworkGraphData> {
   // A PDS that is down mustn't take the graph with it: keep it briefly, without the list.
   if (rawDids) cacheLife("hours");
   else cacheLife("minutes");
-  const trustedDids = (rawDids ?? []).filter(
-    (did): did is Did => Boolean(did) && isDid(did) && l.isDidString(did),
-  );
+  const trustedDids = (rawDids ?? []).filter((did): did is Did => Boolean(did) && isDid(did));
 
   const { nodes, edges, truncatedKinds } = await assembleKinds(
     INITIAL_GRAPH_KINDS,
