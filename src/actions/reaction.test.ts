@@ -151,4 +151,31 @@ describe("addReaction & removeReaction", () => {
     expect(unrepost).toHaveBeenCalledWith({}, { repost: { uri: REPOST_URI } }, undefined);
     expect(updateTag.mock.calls.flat()).toEqual([`reposts:${SUBJECT}`, `actor-reposts:${USER}`]);
   });
+
+  it("fails closed when the index check fails on addReaction or removeReaction", async () => {
+    getIndexedActorReaction.mockRejectedValueOnce(new Error("API down"));
+    expect(await addReaction({ kind: "like", repo: USER, subject: SUBJECT })).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+    expect(like).not.toHaveBeenCalled();
+
+    getIndexedActorReaction.mockRejectedValueOnce(new Error("API down"));
+    expect(
+      await removeReaction({ kind: "like", repo: USER, subject: SUBJECT, uris: [] }),
+    ).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+    expect(unlike).not.toHaveBeenCalled();
+  });
+
+  // Deleting a record the browser named can't duplicate anything, so an outage mustn't stop it.
+  it("still removes a known reaction while the index is down", async () => {
+    getIndexedActorReaction.mockRejectedValueOnce(new Error("API down"));
+    expect(
+      await removeReaction({ kind: "like", repo: USER, subject: SUBJECT, uris: [LIKE_URI] }),
+    ).toMatchObject({ ok: true, uri: null });
+    expect(unlike).toHaveBeenCalledExactlyOnceWith({}, { like: { uri: LIKE_URI } }, undefined);
+  });
 });

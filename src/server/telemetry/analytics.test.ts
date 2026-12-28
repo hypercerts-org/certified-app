@@ -15,8 +15,13 @@ vi.mock("next/server", () => ({
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
-const { ANALYTICS_EVENT_PATH, ANALYTICS_INIT_SCRIPT, plausibleConfig, trackServerEvent } =
-  await import("./analytics");
+const {
+  ANALYTICS_EVENT_PATH,
+  ANALYTICS_INIT_SCRIPT,
+  plausibleConfig,
+  sanitizeAnalyticsUrl,
+  trackServerEvent,
+} = await import("./analytics");
 
 const originalScriptUrl = process.env.PLAUSIBLE_SCRIPT_URL;
 const originalFetch = globalThis.fetch;
@@ -56,6 +61,59 @@ describe("plausibleConfig", () => {
 
   it("points the inline init script at the first-party event proxy", () => {
     expect(ANALYTICS_INIT_SCRIPT).toContain(`endpoint:"${ANALYTICS_EVENT_PATH}"`);
+  });
+});
+
+describe("sanitizeAnalyticsUrl", () => {
+  it("strips query parameters and fragments while keeping public routes intact", () => {
+    expect(
+      sanitizeAnalyticsUrl("https://certified.app/explore?token=secret&returnTo=/x#results"),
+    ).toBe("https://certified.app/explore");
+    expect(
+      sanitizeAnalyticsUrl("https://certified.app/did:plc:abc123/project/3k2xyz?tab=updates#top"),
+    ).toBe("https://certified.app/did:plc:abc123/project/3k2xyz");
+  });
+
+  it("redacts actor identifiers and sensitive subpaths on private and auth routes", () => {
+    expect(
+      sanitizeAnalyticsUrl(
+        "https://certified.app/did:plc:abc123/workspace/projects?token=secret#frag",
+      ),
+    ).toBe("https://certified.app/workspace/projects");
+    expect(
+      sanitizeAnalyticsUrl(
+        "https://certified.app/did:plc:abc123/workspace/projects/edit-project/3k2xyz",
+      ),
+    ).toBe("https://certified.app/workspace/projects");
+    expect(sanitizeAnalyticsUrl("https://certified.app/alice.bsky.social/workspace")).toBe(
+      "https://certified.app/workspace",
+    );
+    expect(sanitizeAnalyticsUrl("https://certified.app/did:plc:abc123/settings/profile?x=1")).toBe(
+      "https://certified.app/settings",
+    );
+    expect(sanitizeAnalyticsUrl("https://certified.app/did:plc:abc123/edit?returnTo=/x")).toBe(
+      "https://certified.app/edit",
+    );
+    expect(sanitizeAnalyticsUrl("https://certified.app/oauth/callback?code=secret&state=xyz")).toBe(
+      "https://certified.app/oauth",
+    );
+    expect(
+      sanitizeAnalyticsUrl(
+        "https://certified.app/sign-in/error?reason=denied&returnTo=/did:plc:abc123/workspace",
+      ),
+    ).toBe("https://certified.app/sign-in");
+    expect(sanitizeAnalyticsUrl("https://certified.app//did:plc:abc123//workspace//projects")).toBe(
+      "https://certified.app/workspace/projects",
+    );
+  });
+
+  it("rejects malformed, non-http(s), credentialed, and cross-origin URLs", () => {
+    expect(sanitizeAnalyticsUrl("not-a-url")).toBeNull();
+    expect(sanitizeAnalyticsUrl("javascript:alert(1)")).toBeNull();
+    expect(sanitizeAnalyticsUrl("data:text/html,hi")).toBeNull();
+    expect(sanitizeAnalyticsUrl("https://evil.example/explore")).toBeNull();
+    expect(sanitizeAnalyticsUrl("https://certified.app.evil.example/explore")).toBeNull();
+    expect(sanitizeAnalyticsUrl("https://user:pass@certified.app/explore")).toBeNull();
   });
 });
 
@@ -107,7 +165,7 @@ describe("trackServerEvent", () => {
     });
   });
 
-  it("falls back to options.path when Referer is absent and never throws if Plausible is down", async () => {
+  it("falls back to sanitized options.path when Referer is absent and never throws if Plausible is down", async () => {
     process.env.PLAUSIBLE_SCRIPT_URL = "https://analytics.hypercerts.org/js/pa-test.js";
     const fetchMock = vi.fn(async () => {
       throw new Error("network down");
@@ -123,9 +181,39 @@ describe("trackServerEvent", () => {
     const [, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
     expect(JSON.parse(init.body as string)).toEqual({
       name: "Sign in",
-      url: "https://certified.app/oauth/callback",
+      url: "https://certified.app/oauth",
       domain: "certified.app",
     });
     expect(mocks.logError).toHaveBeenCalled();
+  });
+
+  it("redacts actor routes from Referer and ignores cross-origin Referer headers", async () => {
+    process.env.PLAUSIBLE_SCRIPT_URL = "https://analytics.hypercerts.org/js/pa-test.js";
+    const fetchMock = vi.fn(async () => new Response("ok", { status: 202 }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    await trackServerEvent("Edit profile", {
+      headers: new Headers({
+        referer: "https://certified.app/did:plc:abc123/settings/profile?token=secret#bio",
+      }),
+    });
+    await trackServerEvent("Edit project", {
+      path: "/did:plc:abc123/workspace/projects?token=secret",
+      headers: new Headers({
+        referer: "https://evil.example/leaked/path?secret=1",
+      }),
+    });
+
+    for (const cb of mocks.afterCallbacks) await cb();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    const firstBody = JSON.parse(
+      (fetchMock.mock.calls[0] as unknown as [URL, RequestInit])[1].body as string,
+    );
+    const secondBody = JSON.parse(
+      (fetchMock.mock.calls[1] as unknown as [URL, RequestInit])[1].body as string,
+    );
+    expect(firstBody.url).toBe("https://certified.app/settings");
+    expect(secondBody.url).toBe("https://certified.app/workspace/projects");
   });
 });

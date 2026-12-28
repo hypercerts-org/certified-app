@@ -156,4 +156,120 @@ describe("POST /api/m/e", () => {
     mocks.countInWindow.mockResolvedValueOnce(121);
     expect((await POST(makeRequest(forged))).status).toBe(429);
   });
+
+  it("strips query params, fragments, and private actor routes from forwarded u so secrets and DIDs never leak", async () => {
+    const fetchMock = vi.fn(async () => new Response("ok", { status: 202 }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const cases: Array<[string, string]> = [
+      [
+        "https://certified.app/explore?token=secret&returnTo=/x#frag",
+        "https://certified.app/explore",
+      ],
+      [
+        "https://certified.app/did:plc:abc123/workspace/projects?token=secret#top",
+        "https://certified.app/workspace/projects",
+      ],
+      [
+        "https://certified.app/did:plc:abc123/settings/profile?tab=keys",
+        "https://certified.app/settings",
+      ],
+      ["https://certified.app/did:plc:abc123/edit?returnTo=/x", "https://certified.app/edit"],
+      ["https://certified.app/oauth/callback?code=secret&state=xyz", "https://certified.app/oauth"],
+      [
+        "https://certified.app/sign-in/error?reason=denied&returnTo=/did:plc:abc123/workspace",
+        "https://certified.app/sign-in",
+      ],
+    ];
+
+    for (const [inputUrl, expectedUrl] of cases) {
+      const res = await POST(
+        makeRequest(JSON.stringify({ n: "pageview", d: "certified.app", u: inputUrl })),
+      );
+      expect(res.status).toBe(202);
+      const [, init] = fetchMock.mock.calls.at(-1) as unknown as [URL, RequestInit];
+      const sent = JSON.parse(String(init.body)) as Record<string, unknown>;
+      expect(sent.u).toBe(expectedUrl);
+    }
+  });
+
+  it("rejects cross-origin, non-http(s), and malformed u values with 400", async () => {
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const invalidUrls = [
+      "https://evil.example/explore",
+      "https://certified.app.evil.example/explore",
+      "javascript:alert(1)",
+      "not-a-url",
+      "https://user:pass@certified.app/explore",
+    ];
+
+    for (const badUrl of invalidUrls) {
+      const res = await POST(
+        makeRequest(JSON.stringify({ n: "pageview", d: "certified.app", u: badUrl })),
+      );
+      expect(res.status).toBe(400);
+      expect(res.headers.get("cache-control")).toBe("private, no-store");
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("sanitizes same-origin and external r referrers and strips the referrer alias", async () => {
+    const fetchMock = vi.fn(async () => new Response("ok", { status: 202 }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const cases: Array<[Record<string, unknown>, string | undefined]> = [
+      [
+        {
+          n: "pageview",
+          u: "https://certified.app/explore",
+          r: "https://certified.app/did:plc:abc123/workspace/projects?token=secret#frag",
+          referrer: "https://certified.app/did:plc:abc123/settings?leak=1",
+        },
+        "https://certified.app/workspace/projects",
+      ],
+      [
+        {
+          n: "pageview",
+          u: "https://certified.app/explore",
+          r: "https://search.example/results?q=private+query#section",
+        },
+        "https://search.example/results",
+      ],
+      [
+        {
+          n: "pageview",
+          u: "https://certified.app/explore",
+          r: "https://user:pass@search.example/results?q=1",
+        },
+        undefined,
+      ],
+      [
+        {
+          n: "pageview",
+          u: "https://certified.app/explore",
+          r: "javascript:alert(1)",
+        },
+        undefined,
+      ],
+      [
+        {
+          n: "pageview",
+          u: "https://certified.app/explore",
+          r: 123,
+        },
+        undefined,
+      ],
+    ];
+
+    for (const [body, expectedR] of cases) {
+      const res = await POST(makeRequest(JSON.stringify(body)));
+      expect(res.status).toBe(202);
+      const [, init] = fetchMock.mock.calls.at(-1) as unknown as [URL, RequestInit];
+      const sent = JSON.parse(String(init.body)) as Record<string, unknown>;
+      expect(sent.referrer).toBeUndefined();
+      expect(sent.r).toBe(expectedR);
+    }
+  });
 });

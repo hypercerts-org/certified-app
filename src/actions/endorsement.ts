@@ -160,10 +160,13 @@ export async function endorse(input: { repo: string; subject: string }): Promise
     if (!access.ok) return failed(access.reason, MESSAGES.endorse, asOrg);
     if (actor === target) return failed("invalid", MESSAGES.endorse);
     const { session } = access;
-    const existing = await getIndexedEndorsement(actor, target).catch((err) => {
+    let existing: EndorsementRef | null;
+    try {
+      existing = await getIndexedEndorsement(actor, target);
+    } catch (err) {
       logError("[endorse] index check failed", err, { actor, target });
-      return null;
-    });
+      return failed("unavailable", MESSAGES.endorse, asOrg);
+    }
     if (existing) return { ok: true, endorsement: existing, indexed: true };
 
     return await issueEndorsement(
@@ -202,10 +205,14 @@ export async function unendorse(input: {
     if (!parseInput(knownUris, known) || known.some((uri) => !awardRkey(uri, actor))) {
       return failed("invalid", MESSAGES.unendorse);
     }
-    const shown = await getIndexedEndorsements(actor, target).catch((err) => {
+    let shown: EndorsementRef[] = [];
+    try {
+      shown = await getIndexedEndorsements(actor, target);
+    } catch (err) {
       logError("[unendorse] index check failed", err, { actor, target });
-      return [];
-    });
+      // Without a known award there is nothing to delete, and "done" would be untrue.
+      if (known.length === 0) return failed("unavailable", MESSAGES.unendorse, asOrg);
+    }
     const removed = [...new Set([...known, ...shown.map((award) => award.uri)])];
     const repo = await readRepositoryFor(session, actor);
     const context = await sdkContext(session);
@@ -268,10 +275,13 @@ export async function endorseFromWorkspace(
     if (target === repo) {
       return invalidInput(asOrg ? "A group can't endorse itself." : "You can't endorse yourself.");
     }
-    const existing = await getIndexedEndorsement(repo, target).catch((err) => {
+    let existing: EndorsementRef | null;
+    try {
+      existing = await getIndexedEndorsement(repo, target);
+    } catch (err) {
       logError("[endorse] workspace index check failed", err, { repo, target });
-      return null;
-    });
+      return failed("unavailable", MESSAGES.endorse, asOrg);
+    }
     if (existing) {
       return invalidInput("This account is already endorsed.");
     }

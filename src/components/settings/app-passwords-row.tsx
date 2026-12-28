@@ -198,6 +198,7 @@ export function AppPasswordsRow() {
         ) : (
           <div className="stack">
             <form
+              method="post"
               className="settings-form"
               noValidate
               onSubmit={(e) => {

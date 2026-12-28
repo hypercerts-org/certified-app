@@ -7,9 +7,17 @@ import {
   getOrganizationDetails,
   getProfileDetails,
   type ReadRepository,
+  readPublicRecord,
+  readRepositoryFor,
 } from "./repo-reads";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/server/external/identity", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/external/identity")>()),
+  getPdsUrl: async () => {
+    throw new Error("PDS down");
+  },
+}));
 
 const USER = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
 const ORG = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
@@ -88,6 +96,24 @@ describe("findEndorsementDefinition", () => {
     expect(await findEndorsementDefinition(repo)).toBeNull();
   });
 
+  it("ignores definitions whose URI names a different DID or collection", async () => {
+    const repo = repoFrom({}, [
+      {
+        records: [
+          defRecord("spoof-did", { createdAt: "2020-01-01T00:00:00.000Z" }, ORG),
+          {
+            ...defRecord("spoof-col", { createdAt: "2020-01-01T00:00:00.000Z" }),
+            uri: `at://${USER}/org.hypercerts.collection/spoof-col`,
+          },
+          defRecord("real", { createdAt: "2026-03-01T00:00:00.000Z" }),
+        ],
+      },
+    ]);
+    expect(await findEndorsementDefinition(repo)).toBe(
+      `at://${USER}/app.certified.badge.definition/real`,
+    );
+  });
+
   it("matches title 'Endorsement' and badgeType 'endorsement' across pages, picking the oldest", async () => {
     const repo = repoFrom({}, [
       {
@@ -112,6 +138,54 @@ describe("findEndorsementDefinition", () => {
     expect(await findEndorsementDefinition(repo)).toBe(
       `at://${USER}/app.certified.badge.definition/older`,
     );
+  });
+
+  it("filters foreign URIs from PDS listRecords and rejects mismatched URI from getRecord", async () => {
+    const validCid = "bafkreie4co62vc6zxwzeiwrlzpupc6f3iaprdvz3q3zcszb6rugrpvgxzu";
+    const session = {
+      did: USER,
+      fetchHandler: async (path: string) => {
+        if (path.includes("listRecords")) {
+          return Response.json({
+            records: [
+              {
+                uri: `at://${ORG}/app.certified.badge.definition/foreign`,
+                cid: validCid,
+                value: { $type: "app.certified.badge.definition" },
+              },
+              {
+                uri: `at://${USER}/app.certified.badge.definition/own1`,
+                cid: validCid,
+                value: { $type: "app.certified.badge.definition" },
+              },
+            ],
+          });
+        }
+        return Response.json({
+          uri: `at://${ORG}/app.certified.actor.profile/self`,
+          cid: validCid,
+          value: { $type: "app.certified.actor.profile", displayName: "Spoof" },
+        });
+      },
+    } as unknown as import("@atproto/oauth-client-node").OAuthSession;
+
+    const repo = await readRepositoryFor(session, USER);
+    const listed = await repo.listRecords("app.certified.badge.definition");
+    expect(listed.records.map((r) => r.uri)).toEqual([
+      `at://${USER}/app.certified.badge.definition/own1`,
+    ]);
+    await expect(repo.getRecord("app.certified.actor.profile", "self")).rejects.toThrow(
+      /different URI/,
+    );
+    expect(await readPublicRecord("not-an-at-uri")).toBeNull();
+    expect(await readPublicRecord(`at://not-a-did/app.certified.actor.profile/self`)).toBeNull();
+  });
+
+  // The graph keeps "no list" for hours, so an outage must not read as one.
+  it("tells a strict caller that the PDS failed, and others that there is no record", async () => {
+    const uri = `at://${ORG}/org.hypercerts.collection/list`;
+    await expect(readPublicRecord(uri, { strict: true })).rejects.toThrow("PDS down");
+    expect(await readPublicRecord(uri)).toBeNull();
   });
 });
 

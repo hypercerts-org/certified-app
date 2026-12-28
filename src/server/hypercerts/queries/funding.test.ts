@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BIOME_TRUST_DID, GAINFOREST_DID, MAEARTH_DID } from "../views";
 import { getFundingSummary, getReceipts, hasFunding } from "./funding";
 
-const mocks = vi.hoisted(() => ({ apiCall: vi.fn(), callView: vi.fn() }));
+const mocks = vi.hoisted(() => ({ apiCall: vi.fn(), callView: vi.fn(), cacheLife: vi.fn() }));
 vi.mock("server-only", () => ({}));
-vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
+vi.mock("next/cache", () => ({ cacheLife: mocks.cacheLife, cacheTag: vi.fn() }));
 vi.mock("@/server/external/views-service", () => ({ callView: mocks.callView }));
 vi.mock("./actors", () => ({ actorCards: async () => new Map() }));
 vi.mock("./record-titles", () => ({ getRecordTitles: async () => new Map() }));
@@ -135,19 +135,20 @@ describe("funding summaries", () => {
   });
 });
 
+const receipt = (did: string, key: string, from?: string) => ({
+  uri: `at://${did}/org.hypercerts.funding.receipt/${key}`,
+  did,
+  author: { did },
+  record: {
+    from: from && { did: from },
+    for: { uri: project },
+    amount: "25",
+    currency: "USD",
+    createdAt: "2026-11-01T00:00:00Z",
+  },
+});
+
 it("still pages the ledger by trusted authors and annotates each row independently", async () => {
-  const receipt = (did: string, key: string, from?: string) => ({
-    uri: `at://${did}/org.hypercerts.funding.receipt/${key}`,
-    did,
-    author: { did },
-    record: {
-      from: from && { did: from },
-      for: { uri: project },
-      amount: "25",
-      currency: "USD",
-      createdAt: "2026-11-01T00:00:00Z",
-    },
-  });
   mocks.apiCall
     .mockResolvedValueOnce({
       receipts: [
@@ -172,4 +173,21 @@ it("still pages the ledger by trusted authors and annotates each row independent
     ["recipient", null],
   ]);
   expect(mocks.callView).not.toHaveBeenCalled();
+});
+
+// Without the sender's side a gift shows as self-reported: true only until the
+// lookup works again, so it must not be kept as long as a complete answer.
+it("keeps receipts only briefly when their confirmations couldn't be read", async () => {
+  mocks.apiCall
+    .mockResolvedValueOnce({ receipts: [receipt(owner, "1", donor)] })
+    .mockRejectedValueOnce(new Error("upstream 503"));
+  expect((await getReceipts({ for: project })).items[0]?.provenance).toBe("recipient");
+  expect(mocks.cacheLife).toHaveBeenCalledExactlyOnceWith("brief");
+
+  mocks.cacheLife.mockClear();
+  mocks.apiCall
+    .mockResolvedValueOnce({ receipts: [receipt(owner, "1", donor)] })
+    .mockResolvedValueOnce({ receipts: [receipt(donor, "2", donor)] });
+  expect((await getReceipts({ for: project })).items[0]?.provenance).toBe("both");
+  expect(mocks.cacheLife).toHaveBeenCalledExactlyOnceWith("public");
 });

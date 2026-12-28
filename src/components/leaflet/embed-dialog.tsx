@@ -37,7 +37,7 @@ export default function EmbedDialog({
 
   return (
     <ResponsiveDialog open={open} onClose={onClose} title="Embed video" size="sm">
-      <form className="leaflet-dialog-form" onSubmit={handleSubmit} noValidate>
+      <form method="post" className="leaflet-dialog-form" onSubmit={handleSubmit} noValidate>
         <Field
           label="YouTube or Vimeo URL"
           description={

@@ -1,36 +1,62 @@
 import { XrpcResponseError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
+import { WriteOutcomeUnknownError } from "@hypercerts-org/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cgsErrorMessage } from "@/server/groups/cgs-messages";
+import { cgsErrorMessage, isUnknownCgsOutcome } from "@/server/groups/cgs-messages";
 import {
   acceptOwnershipTransfer,
   CgsAuthError,
   cancelOwnershipTransfer,
   destroyGroup,
   getOwnershipTransferStatus,
+  hasCgsAuthError,
   importGroup,
   proposeOwnershipTransfer,
   queryGroupAuditLog,
   registerGroup,
 } from "./cgs";
 
-vi.mock("@/server/telemetry/log", () => ({ logError: () => {} }));
+const logError = vi.hoisted(() => vi.fn());
+vi.mock("@/server/telemetry/log", () => ({ logError }));
 
 const user = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
 const org = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
 const memberOf = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb";
 
-/** A session whose PDS mints numbered service-auth tokens, recording each request. */
-function fakeSession({ refuse = false } = {}) {
+function makeJwt(payload: Record<string, unknown>, sig = "sig") {
+  const header = Buffer.from(JSON.stringify({ typ: "JWT", alg: "ES256K" })).toString("base64url");
+  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  return `${header}.${body}.${sig}`;
+}
+
+/** A session whose PDS mints valid service-auth JWTs, recording each request. */
+function fakeSession({
+  refuse = false,
+  tokenFor,
+}: {
+  refuse?: boolean;
+  tokenFor?: (url: URL, n: number) => string;
+} = {}) {
   const minted: URL[] = [];
   let n = 0;
   const session = {
     did: user,
     fetchHandler: async (path: string) => {
-      minted.push(new URL(path, "https://pds.example"));
-      return refuse
-        ? Response.json({ error: "AuthRequired" }, { status: 401 })
-        : Response.json({ token: `token-${++n}` });
+      const url = new URL(path, "https://pds.example");
+      minted.push(url);
+      if (refuse) return Response.json({ error: "AuthRequired" }, { status: 401 });
+      const idx = ++n;
+      const token =
+        tokenFor?.(url, idx) ??
+        makeJwt(
+          {
+            iss: user,
+            aud: url.searchParams.get("aud"),
+            lxm: url.searchParams.get("lxm"),
+          },
+          `sig-${idx}`,
+        );
+      return Response.json({ token });
     },
   } as unknown as OAuthSession;
   return { session, minted };
@@ -73,11 +99,52 @@ describe("CGS calls", () => {
     expect(new URL(minted[0]?.href ?? "").searchParams.get("lxm")).toBe(
       "app.certified.group.register",
     );
-    expect(requests[0]?.headers.get("authorization")).toBe("Bearer token-1");
+    const expectedToken = makeJwt(
+      {
+        iss: user,
+        aud: "did:web:groups.certified.app",
+        lxm: "app.certified.group.register",
+      },
+      "sig-1",
+    );
+    expect(requests[0]?.headers.get("authorization")).toBe(`Bearer ${expectedToken}`);
     const url = new URL(requests[0]?.url ?? "");
     expect(url.origin + url.pathname).toBe(
       "https://groups.certified.app/xrpc/app.certified.group.register",
     );
+  });
+
+  it("refuses a service-auth token from another issuer, wrong audience, wrong lxm, or malformed JWT without calling CGS", async () => {
+    const cases = [
+      makeJwt({
+        iss: memberOf,
+        aud: "did:web:groups.certified.app",
+        lxm: "app.certified.group.register",
+      }),
+      makeJwt({
+        iss: user,
+        aud: "did:web:other.example",
+        lxm: "app.certified.group.register",
+      }),
+      makeJwt({
+        iss: user,
+        aud: "did:web:groups.certified.app",
+        lxm: "app.certified.group.destroy",
+      }),
+      "not-a-jwt",
+    ];
+    for (const badToken of cases) {
+      requests.length = 0;
+      logError.mockClear();
+      const { session } = fakeSession({ tokenFor: () => badToken });
+      const err = await registerGroup(session, { handle: "forest.certified.one" }).catch(
+        (e: unknown) => e,
+      );
+      expect(err).toBeInstanceOf(CgsAuthError);
+      expect(requests).toHaveLength(0);
+      // The user is only told to try again, so the log is where this shows.
+      expect(logError).toHaveBeenCalledOnce();
+    }
   });
 
   it("reports a token the PDS refused as CgsAuthError, without calling CGS", async () => {
@@ -195,6 +262,16 @@ describe("CGS calls", () => {
       expect(cgsErrorMessage(mappedErr, "Could not update group.", { Conflict: "Taken." })).toBe(
         "Taken.",
       );
+    });
+
+    it("treats a 2-level wrapped CgsAuthError inside WriteOutcomeUnknownError as a definite failure, not an unknown outcome", () => {
+      const wrapped = new WriteOutcomeUnknownError("group op", [], {
+        cause: new Error("fetch failed", { cause: new CgsAuthError(new Error("bad iss")) }),
+      });
+
+      expect(hasCgsAuthError(wrapped)).toBe(true);
+      expect(isUnknownCgsOutcome(wrapped)).toBe(false);
+      expect(cgsErrorMessage(wrapped, "Could not update group.")).toBe("Could not update group.");
     });
   });
 });

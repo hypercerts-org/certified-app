@@ -1,3 +1,4 @@
+import { XrpcResponseError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import {
   ServiceAuthError,
@@ -5,12 +6,17 @@ import {
   WriteRejectedError,
 } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CgsAuthError } from "@/server/groups/cgs";
 
 vi.mock("server-only", () => ({}));
 
 const mocks = {
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   registerGroup: vi.fn(),
+  destroyGroup: vi.fn(),
+  acceptOwnershipTransfer: vi.fn(),
+  readActingAs: vi.fn<() => Promise<string | null>>(),
+  setActingAs: vi.fn(),
   forgetMemberships: vi.fn(),
   forgetGroupMembers: vi.fn(),
   getGroupMembersFresh: vi.fn(),
@@ -24,18 +30,33 @@ const mocks = {
   resolveAccountDid: vi.fn(),
   updateTag: vi.fn(),
   logError: vi.fn(),
+  countInWindow: vi.fn<(...args: unknown[]) => Promise<number>>(),
+  uncountInWindow: vi.fn<(...args: unknown[]) => Promise<void>>(),
 };
 
+class MockStoreUnavailableError extends Error {}
+
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
+vi.mock("@/server/valkey", () => ({
+  countInWindow: (...args: unknown[]) => mocks.countInWindow(...args),
+  uncountInWindow: (...args: unknown[]) => mocks.uncountInWindow(...args),
+  StoreUnavailableError: MockStoreUnavailableError,
+}));
 vi.mock("@/server/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
   SessionUnavailableError: class SessionUnavailableError extends Error {},
+}));
+vi.mock("@/server/auth/session", () => ({
+  readActingAs: () => mocks.readActingAs(),
+  setActingAs: (...args: unknown[]) => mocks.setActingAs(...args),
 }));
 vi.mock("@/server/groups/cgs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/groups/cgs")>();
   return {
     ...actual,
     registerGroup: (...args: unknown[]) => mocks.registerGroup(...args),
+    destroyGroup: (...args: unknown[]) => mocks.destroyGroup(...args),
+    acceptOwnershipTransfer: (...args: unknown[]) => mocks.acceptOwnershipTransfer(...args),
   };
 });
 vi.mock("@/server/groups/cgs-members", () => ({
@@ -86,7 +107,14 @@ vi.mock("@/server/hypercerts/write/resolve-target", () => ({
   resolveAccountDid: (...args: unknown[]) => mocks.resolveAccountDid(...args),
 }));
 
-const { createGroup, addMember, removeMember, changeMemberRole } = await import("./group");
+const {
+  createGroup,
+  addMember,
+  removeMember,
+  changeMemberRole,
+  acceptGroupOwnershipTransfer,
+  destroyGroupAccount,
+} = await import("./group");
 
 const USER = "did:plc:user11111111111111111111";
 const ORG = "did:plc:org111111111111111111111";
@@ -94,9 +122,19 @@ const MEMBER = "did:plc:mem111111111111111111111";
 const FAKE_SESSION = { did: USER, fetchHandler: vi.fn() } as unknown as OAuthSession;
 const SDK_CONTEXT = { ctx: true };
 
+/** A failed answer from CGS, as cgs.ts's own calls throw it. */
+const cgsError = (status: number, error: string): XrpcResponseError =>
+  Object.defineProperties(Object.create(XrpcResponseError.prototype), {
+    status: { value: status },
+    error: { value: error },
+    message: { value: `CGS answered ${status}` },
+  });
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
+  mocks.countInWindow.mockResolvedValue(1);
+  mocks.uncountInWindow.mockResolvedValue(undefined);
   mocks.forgetMemberships.mockResolvedValue(undefined);
   mocks.forgetGroupMembers.mockResolvedValue(undefined);
   mocks.registerGroup.mockResolvedValue({
@@ -123,6 +161,10 @@ beforeEach(() => {
   });
   mocks.resolveAccountDid.mockResolvedValue(MEMBER);
   mocks.getGroupMembersFresh.mockResolvedValue([]);
+  mocks.readActingAs.mockResolvedValue(null);
+  mocks.setActingAs.mockResolvedValue(undefined);
+  mocks.destroyGroup.mockResolvedValue({ groupDid: ORG });
+  mocks.acceptOwnershipTransfer.mockResolvedValue({ groupDid: ORG, previousOwner: MEMBER });
   mocks.sdkContext.mockResolvedValue(SDK_CONTEXT);
   mocks.addGroupMember.mockResolvedValue({ memberDid: MEMBER, role: "admin" });
   mocks.removeGroupMember.mockResolvedValue(undefined);
@@ -308,6 +350,69 @@ describe("createGroup", () => {
       }),
     ).toMatchObject({ ok: false });
     expect(mocks.registerGroup).not.toHaveBeenCalled();
+    expect(mocks.countInWindow).not.toHaveBeenCalled();
+  });
+
+  it("rate-limits group creation per account per hour before calling CGS", async () => {
+    mocks.countInWindow.mockResolvedValueOnce(6);
+
+    const res = await createGroup({ handle: "forest-co", email: "team@forest.example" });
+
+    expect(res).toEqual({
+      ok: false,
+      message: "You've created several organizations recently. Please try again later.",
+    });
+    expect(mocks.countInWindow).toHaveBeenCalledWith(`write:group-create:${USER}`, 3600);
+    expect(mocks.registerGroup).not.toHaveBeenCalled();
+  });
+
+  it("fails closed without calling CGS when Valkey is unavailable for the group creation rate limit", async () => {
+    mocks.countInWindow.mockRejectedValueOnce(new MockStoreUnavailableError("Valkey down"));
+
+    const res = await createGroup({ handle: "forest-co", email: "team@forest.example" });
+
+    expect(res).toEqual({
+      ok: false,
+      message: "Couldn't create the organization right now. Please try again.",
+    });
+    expect(mocks.countInWindow).toHaveBeenCalledWith(`write:group-create:${USER}`, 3600);
+    expect(mocks.registerGroup).not.toHaveBeenCalled();
+  });
+
+  // The form can't tell whether a username is taken before it's sent: tries that
+  // created nothing must not lock anyone out of creating their first organization.
+  it("counts only organizations that were, or may have been, created", async () => {
+    const attempt = { handle: "forest-co", email: "team@forest.example" };
+
+    const notAnImage = new File(["text"], "avatar.png", { type: "image/png" });
+    expect(await createGroup({ ...attempt, avatar: notAnImage })).toMatchObject({ ok: false });
+    expect(mocks.countInWindow).not.toHaveBeenCalled();
+
+    mocks.registerGroup.mockRejectedValueOnce(cgsError(409, "HandleNotAvailable"));
+    expect(await createGroup(attempt)).toEqual({
+      ok: false,
+      message: "That username is already taken. Try another.",
+    });
+    expect(mocks.uncountInWindow).toHaveBeenCalledExactlyOnceWith(
+      `write:group-create:${USER}`,
+      3600,
+    );
+
+    mocks.uncountInWindow.mockClear();
+    mocks.registerGroup.mockRejectedValueOnce(cgsError(503, "Unavailable"));
+    expect(await createGroup(attempt)).toMatchObject({ ok: false });
+    expect(await createGroup(attempt)).toMatchObject({ ok: true });
+    expect(mocks.uncountInWindow).not.toHaveBeenCalled();
+  });
+
+  it("clears the creator's memberships when the outcome is unknown, so reloading shows the organization", async () => {
+    mocks.registerGroup.mockRejectedValueOnce(cgsError(503, "Unavailable"));
+    expect(await createGroup({ handle: "forest-co", email: "team@forest.example" })).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("Reload"),
+    });
+    expect(mocks.forgetMemberships).toHaveBeenCalledExactlyOnceWith(USER);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${USER}`);
   });
 });
 
@@ -393,9 +498,12 @@ describe("group member management", () => {
       message: "We couldn't confirm whether the change succeeded. Reload to check.",
     });
     expect(mocks.forgetGroupMembers).toHaveBeenCalledWith(ORG);
+    expect(mocks.forgetMemberships).toHaveBeenCalledWith(MEMBER);
     expect(mocks.updateTag).toHaveBeenCalledWith(`group-members:${ORG}`);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${MEMBER}`);
 
     mocks.forgetGroupMembers.mockClear();
+    mocks.forgetMemberships.mockClear();
     mocks.updateTag.mockClear();
     mocks.setGroupMemberRole.mockRejectedValueOnce(
       new WriteRejectedError("CGS unavailable", [], { status: 503, code: "Unavailable" }),
@@ -405,7 +513,9 @@ describe("group member management", () => {
       message: "We couldn't confirm whether the change succeeded. Reload to check.",
     });
     expect(mocks.forgetGroupMembers).toHaveBeenCalledWith(ORG);
+    expect(mocks.forgetMemberships).toHaveBeenCalledWith(MEMBER);
     expect(mocks.updateTag).toHaveBeenCalledWith(`group-members:${ORG}`);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${MEMBER}`);
   });
 
   it("falls back without clearing caches on ServiceAuthError for remove and role change", async () => {
@@ -485,5 +595,59 @@ describe("group member management", () => {
     mocks.resolveAccountDid.mockResolvedValueOnce(ORG);
     expect(await addMember(ORG, { target: ORG, role: "member" })).toMatchObject({ ok: false });
     expect(mocks.addGroupMember).not.toHaveBeenCalled();
+  });
+
+  it("treats a 2-level wrapped CgsAuthError as a definite failure without clearing caches", async () => {
+    mocks.removeGroupMember.mockRejectedValueOnce(
+      new WriteOutcomeUnknownError("removeGroupMember", [], {
+        cause: new Error("fetch failed", { cause: new CgsAuthError(new Error("bad iss")) }),
+      }),
+    );
+    expect(await removeMember(ORG, MEMBER)).toEqual({
+      ok: false,
+      message: "Couldn't remove that member right now. Please try again.",
+    });
+    expect(mocks.forgetGroupMembers).not.toHaveBeenCalled();
+    expect(mocks.forgetMemberships).not.toHaveBeenCalled();
+  });
+
+  it("clears affected member caches when destroyGroupAccount or acceptGroupOwnershipTransfer has an unknown outcome", async () => {
+    const serverErr = cgsError(503, "Unavailable");
+
+    mocks.getGroupMembersFresh.mockResolvedValueOnce([
+      { did: USER, role: "owner" },
+      { did: MEMBER, role: "member" },
+    ]);
+    mocks.destroyGroup.mockRejectedValueOnce(serverErr);
+    expect(await destroyGroupAccount(ORG)).toEqual({
+      ok: false,
+      message: "We couldn't confirm whether the change succeeded. Reload to check.",
+    });
+    expect(mocks.forgetGroupMembers).toHaveBeenCalledWith(ORG);
+    expect(mocks.forgetMemberships).toHaveBeenCalledWith(USER);
+    expect(mocks.forgetMemberships).toHaveBeenCalledWith(MEMBER);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`group-members:${ORG}`);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${USER}`);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${MEMBER}`);
+
+    mocks.forgetGroupMembers.mockClear();
+    mocks.forgetMemberships.mockClear();
+    mocks.updateTag.mockClear();
+
+    mocks.getGroupMembersFresh.mockResolvedValueOnce([
+      { did: MEMBER, role: "owner" },
+      { did: USER, role: "admin" },
+    ]);
+    mocks.acceptOwnershipTransfer.mockRejectedValueOnce(serverErr);
+    expect(await acceptGroupOwnershipTransfer(ORG)).toEqual({
+      ok: false,
+      message: "We couldn't confirm whether the change succeeded. Reload to check.",
+    });
+    expect(mocks.forgetGroupMembers).toHaveBeenCalledWith(ORG);
+    expect(mocks.forgetMemberships).toHaveBeenCalledWith(USER);
+    expect(mocks.forgetMemberships).toHaveBeenCalledWith(MEMBER);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`group-members:${ORG}`);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${USER}`);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${MEMBER}`);
   });
 });

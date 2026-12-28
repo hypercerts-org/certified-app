@@ -175,7 +175,12 @@ function FeedbackDialog({
         </>
       }
     >
-      <form id="feedback-form" className="feedback-form" onSubmit={(e) => void handleSubmit(e)}>
+      <form
+        id="feedback-form"
+        method="post"
+        className="feedback-form"
+        onSubmit={(e) => void handleSubmit(e)}
+      >
         <SegmentedControl
           label="Message type"
           className="feedback-kind-switch"

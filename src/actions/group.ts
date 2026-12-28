@@ -41,6 +41,7 @@ import {
   getGroupMembersFresh,
 } from "@/server/groups/cgs-members";
 import { cgsErrorMessage, isUnknownCgsOutcome } from "@/server/groups/cgs-messages";
+import { allowGroupCreate, giveBackGroupCreate } from "@/server/groups/create-limit";
 import { type AuditEntryView, withActorNames } from "@/server/groups/organizations";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedFollow, getIndexedProfile } from "@/server/hypercerts/queries";
@@ -135,6 +136,7 @@ async function runGroupAction<T>(
   fallbackError: string,
   knownErrors: Record<string, string>,
   work: (session: OAuthSession, group: l.DidString) => Promise<T | GroupActionFailure>,
+  affectedMembers?: () => string[],
 ): Promise<T | GroupActionFailure> {
   const group = parseInput(did, groupDid);
   if (!group) return { ok: false, message: invalidMessage };
@@ -143,13 +145,11 @@ async function runGroupAction<T>(
     if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
     return await work(session, group);
   } catch (err) {
-    // On an unknown outcome (5xx / transport error), drop the cached member
-    // list so "Reload to check" actually reads live state from CGS.
+    // On an unknown outcome (5xx / transport error), drop both the group's
+    // member list and any affected member's membership cache so a removed or
+    // demoted user does not keep stale display/workspace access.
     if (isUnknownCgsOutcome(err)) {
-      await forgetGroupMembers(groupDid).catch((cacheErr) =>
-        logError("[groups] failed to clear member cache", cacheErr, { groupDid }),
-      );
-      updateTag(tags.groupMembers(groupDid));
+      await invalidateGroupCaches(group, affectedMembers?.() ?? []);
     }
     return { ok: false, message: cgsErrorMessage(err, fallbackError, knownErrors) };
   }
@@ -274,7 +274,36 @@ export async function createGroup(input: {
     );
     if (!bannerCheck.ok) return bannerCheck;
 
-    const registered = await registerGroup(session, { handle, email });
+    const rateLimit = await allowGroupCreate(session.did);
+    if (rateLimit === "limited") {
+      return {
+        ok: false,
+        message: "You've created several organizations recently. Please try again later.",
+      };
+    }
+    if (rateLimit === "unavailable") {
+      return {
+        ok: false,
+        message: "Couldn't create the organization right now. Please try again.",
+      };
+    }
+
+    let registered: Awaited<ReturnType<typeof registerGroup>>;
+    try {
+      registered = await registerGroup(session, { handle, email });
+    } catch (err) {
+      if (isUnknownCgsOutcome(err)) {
+        // It may exist: reloading, as the message asks, must show it.
+        await forgetMemberships(session.did).catch((cacheErr) =>
+          logError("[groups] failed to clear membership cache", cacheErr),
+        );
+        updateTag(tags.memberships(session.did));
+      } else {
+        // A refusal (a taken username, say) created nothing: it doesn't use up the allowance.
+        await giveBackGroupCreate(session.did);
+      }
+      throw err;
+    }
     const { groupDid } = registered;
     await forgetMemberships(session.did).catch((err) =>
       logError("[groups] failed to clear membership cache", err),
@@ -360,6 +389,7 @@ export async function addMember(
   if (!parseInput(l.object({ target: text, role: ROLE }), input)) {
     return { ok: false, message: "Check the member username and role." };
   }
+  let resolvedMember: string | null = null;
   return runGroupAction(
     groupDid,
     "Check the member username and role.",
@@ -379,11 +409,13 @@ export async function addMember(
       if (memberDid === group) {
         return { ok: false, message: "An organization can't be added as its own member." };
       }
+      resolvedMember = memberDid;
       await addGroupMember(await sdkContext(session), { repo: group, memberDid, role: input.role });
       await invalidateGroupCaches(group, [memberDid]);
       await trackServerEvent("Add member", { props: { role: input.role } });
       return { ok: true };
     },
+    () => (resolvedMember ? [resolvedMember] : []),
   );
 }
 
@@ -409,6 +441,7 @@ export async function removeMember(
       await trackServerEvent("Remove member");
       return { ok: true };
     },
+    () => [member],
   );
 }
 
@@ -434,6 +467,7 @@ export async function changeMemberRole(
       await trackServerEvent("Change member role", { props: { role: checked.role } });
       return { ok: true };
     },
+    () => [checked.memberDid],
   );
 }
 
@@ -490,20 +524,27 @@ export async function proposeGroupOwnershipTransfer(
 
 /** Accepts a pending ownership transfer, promoting the caller to owner and previous owner to admin. */
 export async function acceptGroupOwnershipTransfer(groupDid: string): Promise<MemberActionResult> {
+  let affectedMemberDids: string[] = [];
   return runGroupAction(
     groupDid,
     "Invalid group.",
     "Couldn't accept the ownership transfer right now.",
     { NoPendingTransfer: "There is no pending ownership transfer for you to accept." },
     async (session, group) => {
+      const members = await getGroupMembersFresh(session, group).catch(() => []);
+      affectedMemberDids = [
+        session.did,
+        ...members.filter((m) => m.role === "owner").map((m) => m.did),
+      ];
       const result = await acceptOwnershipTransfer(session, group);
       await invalidateGroupCaches(group, [
-        session.did,
+        ...affectedMemberDids,
         ...(result.previousOwner ? [result.previousOwner] : []),
       ]);
       await trackServerEvent("Transfer ownership", { props: { step: "accept" } });
       return { ok: true };
     },
+    () => affectedMemberDids,
   );
 }
 
@@ -528,6 +569,7 @@ export async function cancelGroupOwnershipTransfer(groupDid: string): Promise<Me
  * caches for every former member.
  */
 export async function destroyGroupAccount(groupDid: string): Promise<MemberActionResult> {
+  let affectedMemberDids: string[] = [];
   return runGroupAction(
     groupDid,
     "Invalid group.",
@@ -537,18 +579,15 @@ export async function destroyGroupAccount(groupDid: string): Promise<MemberActio
       Forbidden: "Only the group's owner can change its group status.",
     },
     async (session, group) => {
-      // Read current members best-effort before destroy so we can clear their caches too.
-      const formerMembers = await getGroupMembersFresh(session, group).catch(() => [
-        { did: session.did },
-      ]);
+      const formerMembers = await getGroupMembersFresh(session, group).catch(() => []);
+      affectedMemberDids = [session.did, ...formerMembers.map((m) => m.did)];
       await destroyGroup(session, group);
-      if ((await readActingAs()) === group) {
-        await setActingAs(null);
-      }
-      await invalidateGroupCaches(group, [session.did, ...formerMembers.map((m) => m.did)]);
+      if ((await readActingAs()) === group) await setActingAs(null);
+      await invalidateGroupCaches(group, affectedMemberDids);
       updateTag(tags.actor(group));
       await trackServerEvent("Delete organization");
       return { ok: true };
     },
+    () => affectedMemberDids,
   );
 }

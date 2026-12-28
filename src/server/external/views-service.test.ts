@@ -42,6 +42,7 @@ const {
   getTrustedEvaluatorDids,
   getTrustedEvaluators,
   HYPERCERTS_FEED_ID,
+  readTrustedEvaluatorDidsFromPds,
   TRUSTED_EVALUATORS_URI,
 } = await import("./views-service");
 
@@ -1796,7 +1797,7 @@ describe("getTrustedEvaluators", () => {
     });
 
     const dids = await getTrustedEvaluatorDids();
-    expect(mocks.readPublicRecord).toHaveBeenCalledWith(TRUSTED_EVALUATORS_URI);
+    expect(mocks.readPublicRecord).toHaveBeenCalledWith(TRUSTED_EVALUATORS_URI, undefined);
     expect(dids).toEqual([EVALUATOR, AUTHOR]);
     expect(cacheTag).toHaveBeenCalledWith(tags.list(TRUSTED_EVALUATORS_URI));
     expect(cacheLife).toHaveBeenCalledExactlyOnceWith("public");
@@ -1809,6 +1810,12 @@ describe("getTrustedEvaluators", () => {
     expect(await getTrustedEvaluators()).toEqual([]);
     expect(mocks.getActorCards).not.toHaveBeenCalled();
     expect(vi.mocked(cacheLife).mock.calls).toEqual([["seconds"], ["seconds"]]);
+  });
+
+  it("asks for a strict read when the caller must know that the PDS failed", async () => {
+    mocks.readPublicRecord.mockResolvedValueOnce(null);
+    await readTrustedEvaluatorDidsFromPds({ strict: true });
+    expect(mocks.readPublicRecord).toHaveBeenCalledWith(TRUSTED_EVALUATORS_URI, { strict: true });
   });
 
   it("ignores non-account-list records on PDS fallback", async () => {

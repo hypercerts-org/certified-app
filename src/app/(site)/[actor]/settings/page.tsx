@@ -55,7 +55,7 @@ async function GroupAccountSettings({ params }: { params: Promise<{ actor: strin
             />
             <EmailRow
               initialEmail={ownDetails?.email ?? null}
-              initialConfirmed={ownDetails?.emailConfirmed ?? true}
+              initialConfirmed={ownDetails?.emailConfirmed ?? false}
               description="Used to sign in and to recover this account."
             />
             <PasswordResetRow

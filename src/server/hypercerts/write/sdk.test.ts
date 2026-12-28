@@ -12,7 +12,7 @@ import {
 } from "@hypercerts-org/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionUnavailableError } from "@/server/auth/dal";
-import { CGS_URL } from "@/server/groups/cgs";
+import { CGS_DID, CGS_URL, CgsAuthError } from "@/server/groups/cgs";
 import { editFailureReason, isConflict, sdkContext, writeFailure } from "./sdk";
 
 vi.mock("server-only", () => ({}));
@@ -217,6 +217,9 @@ describe("sdkContext fetch routing", () => {
     sdkContextMocks.safeFetch.mockReset().mockResolvedValue(new Response(null));
   });
 
+  const makeJwt = (payload: Record<string, unknown>) =>
+    `${Buffer.from(JSON.stringify({ typ: "JWT" })).toString("base64url")}.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.sig`;
+
   it("routes the configured CGS origin through bounded direct fetch and every other host through safeFetch", async () => {
     const directFetch = vi.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(null),
@@ -228,14 +231,19 @@ describe("sdkContext fetch routing", () => {
 
     const controller = new AbortController();
     const cgsUrl = new URL("/xrpc/app.certified.group.member.list", CGS_URL);
+    const validToken = makeJwt({
+      iss: SESSION.did,
+      aud: `${CGS_DID}#certified_group_service`,
+      lxm: "app.certified.group.member.list",
+    });
     await runFetch(cgsUrl.href, {
-      headers: { authorization: "Bearer token-1" },
+      headers: { authorization: `Bearer ${validToken}` },
       signal: controller.signal,
     });
     expect(directFetch).toHaveBeenCalledTimes(1);
     const init = directFetch.mock.calls[0]?.[1];
     expect(init?.redirect).toBe("error");
-    expect(init?.headers).toEqual({ authorization: "Bearer token-1" });
+    expect(init?.headers).toEqual({ authorization: `Bearer ${validToken}` });
     expect(init?.signal).toBeInstanceOf(AbortSignal);
     controller.abort();
     expect(init?.signal?.aborted).toBe(true);
@@ -248,5 +256,35 @@ describe("sdkContext fetch routing", () => {
     await runFetch("https://other.example/xrpc/app.certified.group.member.list");
     expect(sdkContextMocks.safeFetch).toHaveBeenCalledTimes(2);
     expect(directFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks outbound CGS requests carrying another account's service-auth JWT before hitting the network", async () => {
+    const directFetch = vi.fn(async () => new Response(null));
+    vi.stubGlobal("fetch", directFetch);
+    await sdkContext(SESSION);
+    const runFetch = fetchImpl;
+    if (!runFetch) throw new Error("sdkContext did not pass a fetch function");
+
+    const cgsUrl = new URL("/xrpc/app.certified.group.member.list", CGS_URL);
+    const stolenToken = makeJwt({
+      iss: "did:plc:victim111111111111111111",
+      aud: `${CGS_DID}#certified_group_service`,
+      lxm: "app.certified.group.member.list",
+    });
+    await expect(
+      runFetch(cgsUrl.href, { headers: { authorization: `Bearer ${stolenToken}` } }),
+    ).rejects.toBeInstanceOf(CgsAuthError);
+    expect(directFetch).not.toHaveBeenCalled();
+    expect(
+      writeFailure(new Error("wrapped", { cause: new CgsAuthError(new Error("bad iss")) }), "op"),
+    ).toBe("forbidden");
+    expect(
+      writeFailure(
+        new WriteOutcomeUnknownError("op", [], {
+          cause: new Error("fetch failed", { cause: new CgsAuthError(new Error("bad iss")) }),
+        }),
+        "op",
+      ),
+    ).toBe("forbidden");
   });
 });

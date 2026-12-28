@@ -88,3 +88,9 @@ export async function countInWindow(name: string, seconds: number): Promise<numb
   const [count] = await store((r) => r.multi().incr(key).expire(key, seconds).exec());
   return Number(count);
 }
+
+/** Takes back one request `countInWindow` counted, when it turned out not to use the allowance. */
+export async function uncountInWindow(name: string, seconds: number): Promise<void> {
+  const key = storeKey(`ratelimit:${name}:${Math.floor(Date.now() / (seconds * 1_000))}`);
+  await store((r) => r.multi().decr(key).expire(key, seconds).exec());
+}

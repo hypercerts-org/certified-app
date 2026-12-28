@@ -426,9 +426,10 @@ export function useRecordForm<T extends object>({
     },
   });
 
-  /** The <form>'s props: its ref, and Publish without a page load. */
+  /** The <form>'s props: its ref, POST fallback before hydration, and Publish without a page load. */
   const formProps = {
     ref: formRef,
+    method: "post" as const,
     noValidate: true,
     onSubmit: (event: React.FormEvent<HTMLFormElement>) => {
       // Portal dialogs (e.g. LocationPicker) bubble synthetic submit events up the React tree.

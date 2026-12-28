@@ -8,7 +8,7 @@ import {
   isLexMap,
   type LexMap,
   type LexValue,
-  type l,
+  l,
   lexToJson,
   XrpcResponseError,
 } from "@atproto/lex";
@@ -17,6 +17,7 @@ import { app, org } from "@hypercerts-org/lexicon";
 import { blobCid, blobImageUrl, type ImageSize } from "@/lib/images/blob-image";
 import { asLinearDocument } from "@/lib/leaflet/guards";
 import type { LinearDocument } from "@/lib/leaflet/types";
+import { isAtUri, isDid, isRkey } from "@/lib/records/validate";
 import { safeUrl } from "@/lib/safe-url";
 import { getPdsUrl, safeFetch } from "@/server/external/identity";
 import { canEdit } from "@/server/groups/cgs-members";
@@ -44,6 +45,13 @@ export type ReadRepository = {
   ): Promise<{ records: { uri: string; cid: string; value: LexMap }[]; cursor?: string }>;
 };
 
+/** Whether `uri` is a valid AT-URI belonging to `repo`'s `collection` with a valid rkey. */
+function belongsToRepoCollection(uri: string, repo: string, collection: string): boolean {
+  const prefix = `at://${repo}/${collection}/`;
+  if (!uri.startsWith(prefix) || !isAtUri(uri)) return false;
+  return isRkey(uri.slice(prefix.length));
+}
+
 async function getRecordFrom(
   client: Client,
   repo: l.DidString,
@@ -52,6 +60,10 @@ async function getRecordFrom(
 ) {
   try {
     const { body } = await client.getRecord(collection, rkey, { repo });
+    const expectedUri = `at://${repo}/${collection}/${rkey}`;
+    if (body.uri && body.uri !== expectedUri) {
+      throw new Error("The PDS returned a record for a different URI");
+    }
     if (!body.cid) throw new Error("The PDS returned the record without its CID");
     return { cid: body.cid, value: body.value };
   } catch (err) {
@@ -83,7 +95,13 @@ async function getRecordsFrom(
   options?: { limit?: number; cursor?: string; signal?: AbortSignal },
 ) {
   const { body } = await client.listRecords(collection, { repo, ...options });
-  return { records: body.records, cursor: body.cursor };
+  const records = Array.isArray(body.records)
+    ? body.records.filter(
+        (record) =>
+          typeof record?.uri === "string" && belongsToRepoCollection(record.uri, repo, collection),
+      )
+    : [];
+  return { records, cursor: body.cursor };
 }
 
 /** Unauthenticated PDS client for reading `did`'s public records (SSRF-safe). */
@@ -358,6 +376,7 @@ export async function findEndorsementDefinition(repo: ReadRepository): Promise<s
   for (let page = 0; page < MAX_DEFINITION_PAGES; page++) {
     const batch = await repo.listRecords(badgeDefinition.$type, { limit: 100, cursor });
     for (const record of batch.records) {
+      if (!belongsToRepoCollection(record.uri, repo.did, badgeDefinition.$type)) continue;
       const checked = badgeDefinition.$safeValidate(record.value);
       if (!checked.success) continue;
       const def = checked.value;
@@ -380,11 +399,14 @@ export async function findEndorsementDefinition(repo: ReadRepository): Promise<s
 /** The public record at `at://<did>/<collection>/<rkey>`, with its value, from its PDS (SSRF-safe). */
 export async function readPublicRecord(
   uri: string,
+  options?: { strict?: boolean },
 ): Promise<(StoredRecordRef & { value: unknown }) | null> {
+  if (!isAtUri(uri)) return null;
   const parts = uri.slice("at://".length).split("/");
   if (parts.length !== 3) return null;
   const [did, collectionNsid, rkey] = parts;
   if (!did || !collectionNsid || !rkey) return null;
+  if (!isDid(did) || !l.isNsidString(collectionNsid) || !isRkey(rkey)) return null;
   try {
     const pds = await pdsClientFor(did);
     const record = await getRecordFrom(
@@ -395,6 +417,7 @@ export async function readPublicRecord(
     );
     return record ? { uri, cid: record.cid, value: record.value } : null;
   } catch (err) {
+    if (options?.strict) throw err;
     logError("[repo-reads] public record lookup failed", err, { uri });
     return null;
   }

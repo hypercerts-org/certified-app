@@ -190,4 +190,37 @@ describe("unfollow", () => {
     expect(forbidden).toMatchObject({ ok: false, reason: "forbidden" });
     if (!forbidden.ok) expect(forbidden.message).toContain("admins and owners");
   });
+
+  it("fails closed when the index check fails on follow or unfollow", async () => {
+    mocks.getIndexedFollow.mockRejectedValueOnce(new Error("API down"));
+    expect(await follow({ repo: USER, subject: TARGET })).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+    expect(mocks.followAccount).not.toHaveBeenCalled();
+
+    mocks.getIndexedFollow.mockRejectedValueOnce(new Error("API down"));
+    expect(await unfollow({ repo: USER, subject: TARGET, uris: [] })).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+    expect(mocks.unfollowAccount).not.toHaveBeenCalled();
+  });
+
+  // Deleting a record the browser named can't duplicate anything, so an outage mustn't stop it.
+  it("still deletes a known follow while the index is down", async () => {
+    const known = `at://${USER}/app.certified.graph.follow/k1`;
+    mocks.getIndexedFollow.mockRejectedValueOnce(new Error("API down"));
+    mocks.waitForIndex.mockResolvedValueOnce(false);
+    expect(await unfollow({ repo: USER, subject: TARGET, uris: [known] })).toEqual({
+      ok: true,
+      follow: null,
+      indexed: false,
+    });
+    expect(mocks.unfollowAccount).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      { follow: { uri: known } },
+      undefined,
+    );
+  });
 });

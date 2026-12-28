@@ -435,11 +435,11 @@ function itemUrisToDids(itemUris: readonly string[]): string[] {
 }
 
 /**
- * Direct PDS fallback for the curated trusted-evaluators list when the
- * Hypercerts indexer doesn't have the collection indexed.
+ * Direct PDS fallback for the curated trusted-evaluators list when the indexer
+ * doesn't have the collection. When the PDS fails: none, or `strict` throws.
  */
-export async function readTrustedEvaluatorDidsFromPds(): Promise<string[]> {
-  const stored = await readPublicRecord(TRUSTED_EVALUATORS_URI);
+export async function readTrustedEvaluatorDidsFromPds(options?: { strict: boolean }) {
+  const stored = await readPublicRecord(TRUSTED_EVALUATORS_URI, options);
   const record = asRecord(stored?.value);
   return record?.type === "list:accounts" ? itemUrisToDids(itemUrisOf(record)) : [];
 }

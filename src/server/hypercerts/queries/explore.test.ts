@@ -2,8 +2,8 @@ import { NextRequest } from "next/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/search/route";
 import { exploreFrom, explorePage, explorePreview } from "@/server/hypercerts/queries/explore-page";
-import { exploreAccounts, exploreProjects } from "./explore";
-import { actorView, collectionView } from "./test-views";
+import { exploreAccounts, exploreFeatured, exploreProjects } from "./explore";
+import { actorView, badgeAwardView, CID, collectionView } from "./test-views";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("@/server/external/identity", () => ({ getHandle: vi.fn() }));
@@ -198,4 +198,65 @@ it("reads on when test accounts leave a page short", async () => {
     "did:plc:c",
   ]);
   expect(result.cursor).toBe("c");
+});
+
+it("excludes projects authored by unlisted organizations from Explore", async () => {
+  vi.stubGlobal("fetch", async () =>
+    Response.json({
+      collections: [
+        collectionView(
+          "at://did:plc:hiddenorg111111111111111/org.hypercerts.collection/p1",
+          { title: "Hidden Project" },
+          { organization: { visibility: "unlisted" } },
+        ),
+        collectionView(
+          "at://did:plc:publicorg111111111111111/org.hypercerts.collection/p2",
+          { title: "Public Project" },
+          { organization: { visibility: "public" } },
+        ),
+      ],
+    }),
+  );
+
+  const result = await exploreProjects({ sort: "newest", limit: 6 });
+  expect(result.items.map((item) => item.title)).toEqual(["Public Project"]);
+});
+
+it("leaves unlisted organizations and their projects out of Featured, without shortening its pages", async () => {
+  const [hidden, first, second] = ["did:plc:hidden", "did:plc:first", "did:plc:second"];
+  const projectOf = (did: string) => `at://${did}/org.hypercerts.collection/project`;
+  const awardTo = (did: string) => {
+    const award = badgeAwardView(`at://did:plc:funder/app.certified.badge.award/${did.slice(8)}`, {
+      subject: did,
+      badgeUri: "at://did:plc:funder/app.certified.badge.definition/round",
+    });
+    const subject = { $type: "com.atproto.repo.strongRef", uri: projectOf(did), cid: CID };
+    return { ...award, record: { ...award.record, subject } };
+  };
+  vi.stubGlobal("fetch", async (url: URL) => {
+    if (url.pathname.endsWith(".listBadgeAwards"))
+      return Response.json({ badgeAwards: [hidden, first, second].map(awardTo) });
+    if (url.pathname.endsWith(".listCollections"))
+      return Response.json({
+        collections: url.searchParams
+          .getAll("uris")
+          .map((uri, i) =>
+            collectionView(
+              uri,
+              { createdAt: `2026-01-0${9 - i}T00:00:00Z` },
+              { organization: { visibility: uri === projectOf(hidden) ? "unlisted" : "public" } },
+            ),
+          ),
+      });
+    if (url.pathname.endsWith(".getActors"))
+      return Response.json({
+        actors: url.searchParams.getAll("actors").map((did) => actorView(did, { profile: {} })),
+      });
+    throw new Error(`Unexpected request: ${url}`);
+  });
+
+  const projects = await exploreFeatured("projects", 0, 2);
+  expect(projects.items.map((item) => item.author.did)).toEqual([first, second]);
+  const accounts = await exploreFeatured("accounts", 0, 2);
+  expect(accounts.items.map((item) => item.did)).toEqual([first, second]);
 });

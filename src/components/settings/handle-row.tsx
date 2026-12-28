@@ -168,6 +168,7 @@ export function HandleRow({
     >
       {mode === "subdomain" ? (
         <form
+          method="post"
           className="settings-form"
           noValidate
           onSubmit={(e) => {
@@ -230,6 +231,7 @@ export function HandleRow({
 
               {domainStep === "enter" && (
                 <form
+                  method="post"
                   className="stack"
                   noValidate
                   onSubmit={(e) => {

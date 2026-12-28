@@ -2,7 +2,11 @@ import type { OAuthSession } from "@atproto/oauth-client-node";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Valkey, as an in-memory map that can be made to fail.
-const valkey = vi.hoisted(() => ({ data: new Map<string, unknown>(), down: false }));
+const valkey = vi.hoisted(() => ({
+  data: new Map<string, unknown>(),
+  down: false,
+  failGet: null as null | ((fullKey: string) => boolean),
+}));
 const sdk = vi.hoisted(() => ({
   sdkContext: vi.fn(),
   listGroupMemberships: vi.fn(),
@@ -17,6 +21,7 @@ vi.mock("@/server/auth/stores", () => ({
     return {
       get: async (key: string) => {
         await reach();
+        if (valkey.failGet?.(prefix + key)) throw new Error("Valkey read failed");
         return valkey.data.get(prefix + key);
       },
       set: async (key: string, value: unknown) => {
@@ -64,6 +69,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   valkey.data.clear();
   valkey.down = false;
+  valkey.failGet = null;
   sdk.sdkContext.mockResolvedValue(SDK_CONTEXT);
 });
 
@@ -116,6 +122,32 @@ describe("SDK-backed memberships", () => {
     expect(await canEdit(SESSION, outsider)).toBe(false);
   });
 
+  it("throws instead of returning false when CGS membership paging is truncated without finding the group", async () => {
+    let page = 0;
+    sdk.listGroupMemberships.mockImplementation(async () => ({
+      items: [{ groupDid: `did:plc:other${++page}`.padEnd(32, "a"), role: "member", joinedAt }],
+      cursor: `cursor-${page}`,
+    }));
+
+    await expect(isMember(SESSION, org)).rejects.toThrow(/truncated/i);
+    page = 0;
+    await expect(canEdit(SESSION, org)).rejects.toThrow(/truncated/i);
+
+    // A group already found within the cap still resolves cleanly even when truncated.
+    page = 0;
+    sdk.listGroupMemberships.mockImplementation(async () => ({
+      items: [
+        page === 0
+          ? { groupDid: memberOf, role: "member", joinedAt }
+          : { groupDid: `did:plc:other${page}`.padEnd(32, "a"), role: "member", joinedAt },
+      ],
+      cursor: `cursor-${++page}`,
+    }));
+    expect(await isMember(SESSION, memberOf)).toBe(true);
+    page = 0;
+    expect(await canEdit(SESSION, memberOf)).toBe(false);
+  });
+
   describe("memberships for display", () => {
     it("asks CGS once, then shows the cached list without another SDK call", async () => {
       const first = await getMembershipsForDisplay(SESSION);
@@ -147,6 +179,47 @@ describe("SDK-backed memberships", () => {
         valkey.data.set(key, [{ groupDid: memberOf, role: "owner" }]);
       }
       expect(await canEdit(SESSION, memberOf)).toBe(false);
+    });
+
+    it("does not write back stale memberships if forgetMemberships runs while the CGS read is in flight", async () => {
+      let releaseRead!: () => void;
+      let markStarted!: () => void;
+      const started = new Promise<void>((resolve) => {
+        markStarted = resolve;
+      });
+      const pending = new Promise<void>((resolve) => {
+        releaseRead = resolve;
+      });
+      sdk.listGroupMemberships.mockImplementationOnce(async () => {
+        markStarted();
+        await pending;
+        return { items: [{ groupDid: org, role: "admin", joinedAt }] };
+      });
+
+      const inFlight = getMembershipsForDisplay(SESSION);
+      await started;
+      await forgetMemberships(user);
+      releaseRead();
+      await inFlight;
+
+      expect(await readCachedMemberships(user)).toBeUndefined();
+    });
+
+    it("does not write the membership cache when reading stampAfter fails in Valkey", async () => {
+      let stampReads = 0;
+      valkey.failGet = (fullKey) => {
+        if (!fullKey.startsWith("cgs:memberships-stamp:")) return false;
+        stampReads++;
+        return stampReads === 2;
+      };
+
+      const memberships = await getMembershipsForDisplay(SESSION);
+      expect(memberships).toEqual([
+        { groupDid: memberOf, role: "member" },
+        { groupDid: org, role: "admin" },
+      ]);
+      expect(stampReads).toBe(2);
+      expect(await readCachedMemberships(user)).toBeUndefined();
     });
   });
 });
@@ -205,5 +278,45 @@ describe("SDK-backed group members", () => {
     await expect(getGroupMembersForDisplay(outsiderSession, org)).rejects.toThrow("Not a member");
     expect(sdk.listGroupMembers).toHaveBeenCalledTimes(2);
     expect(sdk.sdkContext).toHaveBeenLastCalledWith(outsiderSession);
+  });
+
+  // A removed member must not come back because someone was loading the page.
+  it("does not put back a member list read before forgetGroupMembers ran", async () => {
+    let releaseRead!: () => void;
+    const released = new Promise<void>((resolve) => {
+      releaseRead = resolve;
+    });
+    const started = new Promise<void>((markStarted) => {
+      sdk.listGroupMembers.mockImplementationOnce(async () => {
+        markStarted();
+        await released;
+        return { items: [{ did: user, role: "owner", addedAt: "2026-11-01T00:00:00.000Z" }] };
+      });
+    });
+
+    const inFlight = getGroupMembersForDisplay(SESSION, org);
+    await started;
+    await forgetGroupMembers(org);
+    releaseRead();
+    await inFlight;
+
+    expect(await readCachedGroupMembers(org)).toBeUndefined();
+  });
+
+  it("does not write the group members cache when reading stampAfter fails in Valkey", async () => {
+    sdk.listGroupMembers.mockResolvedValueOnce({
+      items: [{ did: user, role: "owner", addedAt: "2026-11-01T00:00:00.000Z" }],
+    });
+    let stampReads = 0;
+    valkey.failGet = (fullKey) => {
+      if (!fullKey.startsWith("cgs:group-members-stamp:")) return false;
+      stampReads++;
+      return stampReads === 2;
+    };
+
+    const members = await getGroupMembersForDisplay(SESSION, org);
+    expect(members).toEqual([{ did: user, role: "owner", addedAt: "2026-11-01T00:00:00.000Z" }]);
+    expect(stampReads).toBe(2);
+    expect(await readCachedGroupMembers(org)).toBeUndefined();
   });
 });

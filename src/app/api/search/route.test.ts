@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   exploreAccounts: vi.fn(),
   exploreProjects: vi.fn(),
   getActor: vi.fn(),
+  getUnlisted: vi.fn(),
   logError: vi.fn(),
 }));
 
@@ -19,6 +20,7 @@ vi.mock("@/server/hypercerts/queries", () => ({
   EXPLORE_PAGE: 24,
   exploreProjects: mocks.exploreProjects,
   getActor: mocks.getActor,
+  getUnlisted: mocks.getUnlisted,
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
@@ -32,6 +34,7 @@ beforeEach(() => {
   mocks.exploreProjects.mockResolvedValue({ items: [] });
   mocks.exploreAccounts.mockResolvedValue({ items: [], cursor: null });
   mocks.getActor.mockResolvedValue(null);
+  mocks.getUnlisted.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -191,6 +194,38 @@ describe("GET /api/search", () => {
     const did = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
     const res = await GET(new NextRequest(`http://localhost:3000/api/search?q=${did}`));
     expect(await res.json()).toMatchObject({ accounts: [], go: { href: `/${did}` } });
+  });
+
+  // Unlisted means out of listings, not out of reach: a team must still be able
+  // to add or endorse an organization whose exact username it was given.
+  it("offers the pickers an unlisted organization only by its exact username, as an organization", async () => {
+    const did = "did:plc:unlisted1111111111111111";
+    const handle = "private.certified.one";
+    mocks.getUnlisted.mockResolvedValue([did]);
+    globalThis.fetch = vi.fn(async () =>
+      Response.json({ actors: [{ did, handle, displayName: "Private Org" }] }),
+    ) as unknown as typeof fetch;
+
+    const byName = await GET(
+      new NextRequest("http://localhost:3000/api/search?scope=actors&q=private"),
+    );
+    expect(await byName.json()).toEqual({ actors: [] });
+
+    mocks.getActor.mockResolvedValueOnce({
+      hasProfile: true,
+      did,
+      handle,
+      displayName: "Private Org",
+      avatarUrl: null,
+      isOrganization: true,
+      unlisted: true,
+    });
+    const byHandle = await GET(
+      new NextRequest(`http://localhost:3000/api/search?scope=actors&q=@${handle}`),
+    );
+    expect(await byHandle.json()).toEqual({
+      actors: [expect.objectContaining({ did, isOrganization: true, certified: true })],
+    });
   });
 
   it("finds a Certified account directly when given a handle", async () => {

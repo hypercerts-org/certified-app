@@ -72,12 +72,18 @@ function reactionTags(kind: ReactionKind, repo: string, subject: string) {
     : [tags.reposts(subject), tags.actorReposts(repo)];
 }
 
-/** The account's `kind` reaction on `subject` in the index, or null when the check fails. */
-function indexed(kind: ReactionKind, repo: string, subject: string) {
-  return getIndexedActorReaction(repo, subject, kind).catch((err) => {
+/** The account's `kind` reaction on `subject` in the index, failing closed on error. */
+async function checkIndexedReaction(
+  kind: ReactionKind,
+  repo: string,
+  subject: string,
+): Promise<{ ok: true; reaction: { uri: string; cid: string } | null } | { ok: false }> {
+  try {
+    return { ok: true, reaction: await getIndexedActorReaction(repo, subject, kind) };
+  } catch (err) {
     logError(`[${kind}] index check failed`, err, { repo, subject });
-    return null;
-  });
+    return { ok: false };
+  }
 }
 
 /**
@@ -101,8 +107,9 @@ export async function addReaction(input: {
     if (!access.ok) return failed(access.reason, MESSAGES[kind].add, asOrg);
     const { session } = access;
 
-    const existing = await indexed(kind, repo, subject);
-    if (existing) return { ok: true, uri: existing.uri, indexed: true };
+    const existing = await checkIndexedReaction(kind, repo, subject);
+    if (!existing.ok) return failed("unavailable", MESSAGES[kind].add, asOrg);
+    if (existing.reaction) return { ok: true, uri: existing.reaction.uri, indexed: true };
 
     const make = kind === "like" ? like : repost;
     const made = await make(
@@ -150,8 +157,13 @@ export async function removeReaction(input: {
     if (!access.ok) return failed(access.reason, MESSAGES[kind].remove, asOrg);
     const { session } = access;
 
-    const shown = await indexed(kind, repo, subject);
-    const toRemove = [...new Set([...known, ...(shown ? [shown.uri] : [])])];
+    const shown = await checkIndexedReaction(kind, repo, subject);
+    // Without a known reaction there is nothing to delete, and "done" would be untrue.
+    if (!shown.ok && known.length === 0) {
+      return failed("unavailable", MESSAGES[kind].remove, asOrg);
+    }
+    const found = shown.ok && shown.reaction ? [shown.reaction.uri] : [];
+    const toRemove = [...new Set([...known, ...found])];
     const context = await sdkContext(session);
     const target = writeTo(session, repo);
     for (const uri of toRemove) {

@@ -322,6 +322,7 @@ function CommentThread({
     <div className="comment-thread">
       {actor ? (
         <form
+          method="post"
           className="comment-composer"
           noValidate
           onSubmit={(event) => {

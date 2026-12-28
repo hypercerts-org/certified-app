@@ -76,6 +76,10 @@ function feedbackText(feedback: {
 /**
  * Best-effort lookup of the signed-in account's PDS email to pre-fill the
  * "Send us a message" dialog without making public pages dynamic.
+ *
+ * PDS-reported email is only an editable form suggestion here; treat it as
+ * unverified for automated email delivery unless `emailConfirmed === true` and
+ * the PDS is trusted (`CERTIFIED_PDS_URL`).
  */
 export async function GET(request: NextRequest) {
   await connection();
@@ -92,8 +96,12 @@ export async function GET(request: NextRequest) {
     if (session) {
       const res = await callOAuthPds(session, "com.atproto.server.getSession");
       if (res.ok) {
-        const info = (await res.json()) as { email?: unknown } | null;
-        if (typeof info?.email === "string" && isEmail(info.email.trim())) {
+        const info = (await res.json()) as { email?: unknown; emailConfirmed?: unknown } | null;
+        if (
+          info?.emailConfirmed === true &&
+          typeof info.email === "string" &&
+          isEmail(info.email.trim())
+        ) {
           email = info.email.trim();
         }
       }
