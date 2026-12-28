@@ -39,10 +39,11 @@ import {
   type ActionFailure,
   failed,
   invalidInput,
+  tooFast,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
-import { countInWindow, StoreUnavailableError } from "@/server/valkey";
+import { withinRateLimit } from "@/server/valkey";
 
 const MAX_SMALL_IMAGE = 5_000_000; // 5 MB (org.hypercerts.defs#smallImage)
 const MAX_LARGE_IMAGE = 10_000_000; // 10 MB (org.hypercerts.defs#largeImage)
@@ -63,17 +64,6 @@ const SAVE_INPUT = l.object({
   ),
 });
 const MEDIA_INPUT = l.object({ repo: did, slot: l.enum(["avatar", "banner", "logo"]) });
-
-async function allowProfileSave(callerDid: string): Promise<boolean> {
-  try {
-    return (await countInWindow(`write:profile:${callerDid}`, 60)) <= MAX_PROFILE_SAVES_PER_MINUTE;
-  } catch (err) {
-    if (!(err instanceof StoreUnavailableError)) {
-      logError("[profile] write rate limit check failed", err);
-    }
-    return true;
-  }
-}
 
 type ProfileActionReason = ActionFailure | "conflict";
 
@@ -117,12 +107,10 @@ async function requireEditableRepo(
         : "Only the account itself and a group's admins and owners can edit this profile.";
     return { ok: false, reason, message };
   }
-  if (!(await allowProfileSave(access.session.did))) {
-    return {
-      ok: false,
-      reason: "unavailable",
-      message: "You're saving too quickly. Wait a moment and try again.",
-    };
+  if (
+    !(await withinRateLimit(`write:profile:${access.session.did}`, MAX_PROFILE_SAVES_PER_MINUTE))
+  ) {
+    return tooFast();
   }
   return {
     ok: true,

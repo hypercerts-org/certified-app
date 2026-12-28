@@ -50,7 +50,7 @@ import {
   writeTo,
 } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
-import { recordMessages } from "@/server/hypercerts/write/write-messages";
+import { recordMessages, tooFast } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { withinRateLimit } from "@/server/valkey";
 
@@ -182,7 +182,7 @@ export async function publishProject(
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) return fail(access.reason);
     const { session } = access;
-    if (!(await underProjectLimit(session.did))) return fail("unavailable");
+    if (!(await underProjectLimit(session.did))) return tooFast();
 
     // The browser names the file's type; its bytes decide what is stored.
     const avatar = draft.avatar instanceof Blob ? await sniffImage(draft.avatar) : undefined;
@@ -267,9 +267,7 @@ export async function updateProject(
     const access = await authorizeWrite(repo, "editor");
     if (!access.ok) return { ok: false, message: EDIT_MESSAGES[access.reason] };
     const { session } = access;
-    if (!(await underProjectLimit(session.did))) {
-      return { ok: false, message: EDIT_MESSAGES.unavailable };
-    }
+    if (!(await underProjectLimit(session.did))) return tooFast();
 
     let avatarPatch: Blob | null | undefined;
     if (draft.avatar === null) {
@@ -383,9 +381,7 @@ export async function uploadProjectDocumentImage(
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) return { ok: false, message: MESSAGES[access.reason] };
     const { session } = access;
-    if (!(await underProjectLimit(session.did))) {
-      return { ok: false, message: MESSAGES.unavailable };
-    }
+    if (!(await underProjectLimit(session.did))) return tooFast();
 
     const sniffed = await sniffImage(file);
     if (!sniffed) return { ok: false, message: "Use a JPEG, PNG, or WebP image." };
@@ -411,9 +407,7 @@ export async function deleteProject(repo: string, rkey: string): Promise<DeleteP
     const access = await authorizeWrite(repo, "editor");
     if (!access.ok) return { ok: false, message: DELETE_MESSAGES[access.reason] };
     const { session } = access;
-    if (!(await underProjectLimit(session.did))) {
-      return { ok: false, message: DELETE_MESSAGES.unavailable };
-    }
+    if (!(await underProjectLimit(session.did))) return tooFast();
 
     const uri = `at://${repo}/${COLLECTION}/${rkey}`;
     await sdkDeleteProject(await sdkContext(session), { project: { uri } }, writeTo(session, repo));

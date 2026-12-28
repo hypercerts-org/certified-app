@@ -5,6 +5,7 @@ import {
   WriteResultMismatchError,
 } from "@hypercerts-org/sdk/badge";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { tooFast } from "@/server/hypercerts/write/write-messages";
 
 vi.mock("server-only", () => ({}));
 
@@ -324,18 +325,18 @@ describe("awardBadgeToSubjects", () => {
   it("rejects badge actions when rate-limited without calling the SDK", async () => {
     mocks.withinRateLimit.mockResolvedValue(false);
 
-    expect(await respondToBadge(USER, { awardUri: AWARD_URI, response: "accepted" })).toMatchObject(
-      { ok: false, reason: "unavailable" },
+    expect(await respondToBadge(USER, { awardUri: AWARD_URI, response: "accepted" })).toEqual(
+      tooFast(),
     );
 
     const form = new FormData();
     form.set("title", "Verified Steward");
     form.set("badgeType", "verification");
-    expect(await createBadge(USER, form)).toMatchObject({ ok: false, reason: "unavailable" });
+    expect(await createBadge(USER, form)).toEqual(tooFast());
 
     expect(
       await awardBadgeToSubjects(USER, { definitionUri: DEF_URI, subjects: [SUBJECT] }),
-    ).toMatchObject({ ok: false, reason: "unavailable" });
+    ).toEqual(tooFast());
 
     expect(mocks.withinRateLimit).toHaveBeenCalledWith(`write:badge:${USER}`, 30);
     expect(mocks.respondToBadgeAward).not.toHaveBeenCalled();

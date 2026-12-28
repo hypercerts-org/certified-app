@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { tooFast } from "@/server/hypercerts/write/write-messages";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn(),
@@ -161,14 +162,10 @@ describe("comment helpers & actions", () => {
   it("rejects posting and deleting comments when rate-limited without calling the SDK", async () => {
     mocks.withinRateLimit.mockResolvedValue(false);
 
-    expect(await postComment({ repo: USER, subject: SUBJECT, text: "Nice work" })).toMatchObject({
-      ok: false,
-      reason: "unavailable",
-    });
-    expect(await deleteComment({ commentUri: COMMENT_URI, subject: SUBJECT })).toMatchObject({
-      ok: false,
-      reason: "unavailable",
-    });
+    expect(await postComment({ repo: USER, subject: SUBJECT, text: "Nice work" })).toEqual(
+      tooFast(),
+    );
+    expect(await deleteComment({ commentUri: COMMENT_URI, subject: SUBJECT })).toEqual(tooFast());
     expect(mocks.withinRateLimit).toHaveBeenCalledWith(`write:comment:${USER}`, 30);
     expect(mocks.createAttachment).not.toHaveBeenCalled();
     expect(mocks.deleteAttachment).not.toHaveBeenCalled();

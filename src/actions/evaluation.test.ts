@@ -36,7 +36,7 @@ vi.mock("@/server/hypercerts/write/sdk", async () => {
 vi.mock("@/server/hypercerts/write/index-wait", () => ({ waitForIndex: mocks.waitForIndex }));
 vi.mock("@/server/telemetry/log", () => ({ logError: vi.fn() }));
 
-import { SIGN_IN_DOESNT_ALLOW } from "@/server/hypercerts/write/write-messages";
+import { SIGN_IN_DOESNT_ALLOW, tooFast } from "@/server/hypercerts/write/write-messages";
 import { deleteEvaluation } from "./evaluation";
 
 const USER = "did:plc:user11111111111111111111";
@@ -137,7 +137,7 @@ describe("deleteEvaluation", () => {
     mocks.withinRateLimit.mockResolvedValue(false);
 
     const res = await deleteEvaluation({ uri: EVAL_URI, subjectUris: [SUBJECT] });
-    expect(res).toMatchObject({ ok: false, reason: "unavailable" });
+    expect(res).toEqual(tooFast());
     expect(mocks.withinRateLimit).toHaveBeenCalledWith(`write:evaluation:${USER}`, 30);
     expect(mocks.deleteEvaluation).not.toHaveBeenCalled();
   });

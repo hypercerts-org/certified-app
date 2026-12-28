@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { tooFast } from "@/server/hypercerts/write/write-messages";
 
 const {
   getOAuthSession,
@@ -177,16 +178,10 @@ describe("addReaction & removeReaction", () => {
   it("rejects adding and removing reactions when rate-limited without calling the SDK", async () => {
     withinRateLimit.mockResolvedValue(false);
 
-    expect(await addReaction({ kind: "like", repo: USER, subject: SUBJECT })).toMatchObject({
-      ok: false,
-      reason: "unavailable",
-    });
+    expect(await addReaction({ kind: "like", repo: USER, subject: SUBJECT })).toEqual(tooFast());
     expect(
       await removeReaction({ kind: "repost", repo: USER, subject: SUBJECT, uris: [REPOST_URI] }),
-    ).toMatchObject({
-      ok: false,
-      reason: "unavailable",
-    });
+    ).toEqual(tooFast());
     expect(withinRateLimit).toHaveBeenCalledWith(`write:reaction:${USER}`, 120);
     expect(like).not.toHaveBeenCalled();
     expect(unrepost).not.toHaveBeenCalled();

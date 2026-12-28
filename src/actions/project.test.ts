@@ -5,6 +5,7 @@ import {
   WriteRejectedError,
 } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { tooFast } from "@/server/hypercerts/write/write-messages";
 import type { ProjectDraft } from "./project";
 
 vi.mock("server-only", () => ({}));
@@ -285,7 +286,7 @@ describe("updateProject & deleteProject", () => {
 
     mocks.withinRateLimit.mockResolvedValueOnce(false);
     const limited = await publishProject(USER, baseDraft());
-    expect(limited.ok).toBe(false);
+    expect(limited).toEqual(tooFast());
     expect(mocks.withinRateLimit).toHaveBeenLastCalledWith(`write:project:${USER}`, 30);
     expect(mocks.createProject).toHaveBeenCalledTimes(1);
 
@@ -297,11 +298,11 @@ describe("updateProject & deleteProject", () => {
         type: "image/png",
       },
     );
-    expect((await uploadProjectDocumentImage(USER, pngFile)).ok).toBe(false);
+    expect(await uploadProjectDocumentImage(USER, pngFile)).toEqual(tooFast());
     expect(mocks.withinRateLimit).toHaveBeenLastCalledWith(`write:project:${USER}`, 30);
 
     mocks.withinRateLimit.mockResolvedValueOnce(false);
-    expect((await deleteProject(ORG, "proj1")).ok).toBe(false);
+    expect(await deleteProject(ORG, "proj1")).toEqual(tooFast());
     expect(mocks.withinRateLimit).toHaveBeenLastCalledWith(`write:project:${USER}`, 30);
     expect(mocks.sdkDeleteProject).not.toHaveBeenCalled();
   });

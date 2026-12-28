@@ -18,6 +18,7 @@ import {
   type ActionFailed,
   failed,
   recordMessages,
+  tooFast,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { withinRateLimit } from "@/server/valkey";
@@ -61,7 +62,7 @@ export async function deleteEvaluation(input: {
     if (!access.ok) return failed(access.reason, DELETE_MESSAGES, asOrg);
     const { session } = access;
     if (!(await withinRateLimit(`write:evaluation:${session.did}`, EVALUATION_RATE_LIMIT))) {
-      return failed("unavailable", DELETE_MESSAGES, asOrg);
+      return tooFast();
     }
 
     await sdkDeleteEvaluation(

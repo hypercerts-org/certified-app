@@ -1,6 +1,7 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { WriteOutcomeUnknownError, WriteRejectedError } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { tooFast } from "@/server/hypercerts/write/write-messages";
 
 vi.mock("server-only", () => ({}));
 
@@ -376,22 +377,10 @@ describe("workspace endorsement actions", () => {
     mocks.withinRateLimit.mockResolvedValue(false);
     const awardUri = `at://${USER}/app.certified.badge.award/awd9`;
 
-    expect(await endorse({ repo: USER, subject: SUBJECT })).toMatchObject({
-      ok: false,
-      reason: "unavailable",
-    });
-    expect(await unendorse({ repo: USER, subject: SUBJECT, uris: [awardUri] })).toMatchObject({
-      ok: false,
-      reason: "unavailable",
-    });
-    expect(await endorseFromWorkspace(USER, { target: "@alice.bsky.social" })).toMatchObject({
-      ok: false,
-      reason: "unavailable",
-    });
-    expect(await revokeEndorsement(USER, { awardUri, subjectDid: SUBJECT })).toMatchObject({
-      ok: false,
-      reason: "unavailable",
-    });
+    expect(await endorse({ repo: USER, subject: SUBJECT })).toEqual(tooFast());
+    expect(await unendorse({ repo: USER, subject: SUBJECT, uris: [awardUri] })).toEqual(tooFast());
+    expect(await endorseFromWorkspace(USER, { target: "@alice.bsky.social" })).toEqual(tooFast());
+    expect(await revokeEndorsement(USER, { awardUri, subjectDid: SUBJECT })).toEqual(tooFast());
     expect(mocks.withinRateLimit).toHaveBeenCalledWith(`write:endorsement:${USER}`, 60);
     expect(mocks.awardBadge).not.toHaveBeenCalled();
     expect(mocks.deleteBadgeAward).not.toHaveBeenCalled();

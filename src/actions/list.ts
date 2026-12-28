@@ -57,6 +57,7 @@ import {
   type ActionFailure,
   failed,
   invalidInput,
+  tooFast,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
@@ -158,7 +159,7 @@ async function withListAccess<T>(
     const access = await authorizeWrite(repoDid, "member");
     if (!access.ok) return failed(access.reason, messagesFor(action));
     if (!(await withinRateLimit(`write:list:${access.session.did}`, MAX_LIST_ACTIONS_PER_MINUTE))) {
-      return failed("unavailable", messagesFor(action));
+      return tooFast();
     }
     return await work(access.session, repoDid);
   } catch (err) {
@@ -606,7 +607,7 @@ export async function removeAndDeleteEndorsements(
           MAX_BULK_DELETE_CALLS_PER_MINUTE,
         ))
       ) {
-        return failed("unavailable", messagesFor("remove and delete items"));
+        return tooFast();
       }
 
       const repository = await readRepositoryFor(session, repoDid);

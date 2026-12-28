@@ -1,6 +1,7 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { WriteOutcomeUnknownError, WriteRejectedError } from "@hypercerts-org/sdk/social";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { tooFast } from "@/server/hypercerts/write/write-messages";
 
 vi.mock("server-only", () => ({}));
 
@@ -215,14 +216,8 @@ describe("unfollow", () => {
   it("rejects follow and unfollow when rate-limited without calling the SDK", async () => {
     mocks.withinRateLimit.mockResolvedValue(false);
 
-    expect(await follow({ repo: USER, subject: TARGET })).toMatchObject({
-      ok: false,
-      reason: "unavailable",
-    });
-    expect(await unfollow({ repo: USER, subject: TARGET, uris: [] })).toMatchObject({
-      ok: false,
-      reason: "unavailable",
-    });
+    expect(await follow({ repo: USER, subject: TARGET })).toEqual(tooFast());
+    expect(await unfollow({ repo: USER, subject: TARGET, uris: [] })).toEqual(tooFast());
     expect(mocks.withinRateLimit).toHaveBeenCalledWith(`write:follow:${USER}`, 60);
     expect(mocks.followAccount).not.toHaveBeenCalled();
     expect(mocks.unfollowAccount).not.toHaveBeenCalled();

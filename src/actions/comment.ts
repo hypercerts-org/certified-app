@@ -30,6 +30,7 @@ import {
   type ActionFailure,
   failed,
   invalidInput,
+  tooFast,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
@@ -85,7 +86,7 @@ export async function postComment(input: {
     if (!access.ok) return failed(access.reason, MESSAGES.post, asOrg);
     const { session } = access;
     if (!(await withinRateLimit(`write:comment:${session.did}`, COMMENT_RATE_LIMIT))) {
-      return failed("unavailable", MESSAGES.post, asOrg);
+      return tooFast();
     }
 
     const createdAt = new Date().toISOString();
@@ -171,7 +172,7 @@ export async function deleteComment(input: {
     if (!access.ok) return failed(access.reason, MESSAGES.delete, asOrg);
     const { session } = access;
     if (!(await withinRateLimit(`write:comment:${session.did}`, COMMENT_RATE_LIMIT))) {
-      return failed("unavailable", MESSAGES.delete, asOrg);
+      return tooFast();
     }
 
     // Verify the target attachment is actually a comment before deleting at

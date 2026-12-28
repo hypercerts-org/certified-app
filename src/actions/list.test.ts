@@ -1,6 +1,7 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { WriteOutcomeUnknownError, WriteRejectedError } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { tooFast } from "@/server/hypercerts/write/write-messages";
 
 vi.mock("server-only", () => ({}));
 
@@ -575,10 +576,7 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
       uri: `at://${USER}/app.certified.badge.award/x${i}`,
     }));
     mocks.withinRateLimit.mockImplementationOnce(async () => true).mockResolvedValueOnce(false);
-    expect(await removeAndDeleteEndorsements(USER, "list1", batch51)).toMatchObject({
-      ok: false,
-      reason: "unavailable",
-    });
+    expect(await removeAndDeleteEndorsements(USER, "list1", batch51)).toEqual(tooFast());
     expect(mocks.withinRateLimit).toHaveBeenCalledWith(`write:list:${USER}`, 60);
     expect(mocks.withinRateLimit).toHaveBeenCalledWith(`write:list-bulk-delete:${USER}`, 5);
 

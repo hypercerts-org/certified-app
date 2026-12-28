@@ -37,6 +37,7 @@ import {
   type ActionFailure,
   failed,
   invalidInput,
+  tooFast,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { withinRateLimit } from "@/server/valkey";
@@ -204,7 +205,7 @@ async function authorizeUpdate(repo: string, role: "member" | "editor", messages
   const access = await authorizeWrite(repo, role);
   if (!access.ok) return failed(access.reason, messages);
   if (!(await withinRateLimit(`write:update:${access.session.did}`, UPDATE_RATE_LIMIT))) {
-    return failed("unavailable", messages);
+    return tooFast();
   }
   return access;
 }

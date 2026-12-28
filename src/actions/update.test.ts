@@ -1,5 +1,6 @@
 import { WriteRejectedError } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { tooFast } from "@/server/hypercerts/write/write-messages";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn(),
@@ -164,10 +165,7 @@ describe("update-actions", () => {
   it("rejects update writes when rate-limited without calling the SDK", async () => {
     mocks.withinRateLimit.mockResolvedValue(false);
 
-    expect(await publishUpdate(makePublishForm())).toMatchObject({
-      ok: false,
-      reason: "unavailable",
-    });
+    expect(await publishUpdate(makePublishForm())).toEqual(tooFast());
 
     const fd = new FormData();
     fd.set("repo", USER);
@@ -179,12 +177,11 @@ describe("update-actions", () => {
     fd.set("description", "New text");
     fd.set("keptImageCids", "[]");
     fd.set("links", "[]");
-    expect(await saveUpdate(fd)).toMatchObject({ ok: false, reason: "unavailable" });
+    expect(await saveUpdate(fd)).toEqual(tooFast());
 
-    expect(await deleteUpdate({ repo: USER, rkey: "3k2u", subjectUri: SUBJECT })).toMatchObject({
-      ok: false,
-      reason: "unavailable",
-    });
+    expect(await deleteUpdate({ repo: USER, rkey: "3k2u", subjectUri: SUBJECT })).toEqual(
+      tooFast(),
+    );
 
     expect(mocks.withinRateLimit).toHaveBeenCalledWith(`write:update:${USER}`, 30);
     expect(mocks.createAttachment).not.toHaveBeenCalled();

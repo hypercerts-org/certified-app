@@ -19,6 +19,7 @@ import {
   type ActionFailed,
   type ActionFailure,
   failed,
+  tooFast,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
@@ -109,7 +110,7 @@ export async function addReaction(input: {
     if (!access.ok) return failed(access.reason, MESSAGES[kind].add, asOrg);
     const { session } = access;
     if (!(await withinRateLimit(`write:reaction:${session.did}`, REACTION_RATE_LIMIT))) {
-      return failed("unavailable", MESSAGES[kind].add, asOrg);
+      return tooFast();
     }
 
     const existing = await checkIndexedReaction(kind, repo, subject);
@@ -162,7 +163,7 @@ export async function removeReaction(input: {
     if (!access.ok) return failed(access.reason, MESSAGES[kind].remove, asOrg);
     const { session } = access;
     if (!(await withinRateLimit(`write:reaction:${session.did}`, REACTION_RATE_LIMIT))) {
-      return failed("unavailable", MESSAGES[kind].remove, asOrg);
+      return tooFast();
     }
 
     const shown = await checkIndexedReaction(kind, repo, subject);

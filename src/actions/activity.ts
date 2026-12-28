@@ -55,7 +55,7 @@ import {
   writeTo,
 } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
-import { recordMessages } from "@/server/hypercerts/write/write-messages";
+import { recordMessages, tooFast } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
 import { withinRateLimit } from "@/server/valkey";
@@ -215,7 +215,7 @@ export async function updateActivity(
     if (!access.ok) return { ok: false, message: EDIT_MESSAGES[access.reason] };
     const { session } = access;
     if (!(await withinRateLimit(`write:activity:${session.did}`, MAX_ACTIVITY_SAVES_PER_MINUTE))) {
-      return { ok: false, message: "You're saving too quickly. Wait a moment and try again." };
+      return tooFast();
     }
     const repository = await readRepositoryFor(session, checked.repo);
 
@@ -375,7 +375,7 @@ export async function deleteActivity(repo: string, rkey: string): Promise<Delete
     if (!access.ok) return { ok: false, message: DELETE_MESSAGES[access.reason] };
     const { session } = access;
     if (!(await withinRateLimit(`write:activity:${session.did}`, MAX_ACTIVITY_SAVES_PER_MINUTE))) {
-      return { ok: false, message: DELETE_MESSAGES.unavailable };
+      return tooFast();
     }
 
     const uri = `at://${repo}/${activitySchema.$type}/${rkey}`;

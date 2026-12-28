@@ -1,6 +1,7 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { RecordResolutionError, WriteRejectedError } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { tooFast } from "@/server/hypercerts/write/write-messages";
 import type { ActivityDraft } from "./activity";
 
 vi.mock("server-only", () => ({}));
@@ -446,16 +447,13 @@ describe("updateActivity & deleteActivity", () => {
       description: false,
       workScope: false,
     });
-    expect(rateLimited).toMatchObject({
-      ok: false,
-      message: expect.stringMatching(/too quickly/i),
-    });
+    expect(rateLimited).toEqual(tooFast());
     expect(mocks.withinRateLimit).toHaveBeenLastCalledWith(`write:activity:${USER}`, 30);
     expect(mocks.sdkUpdateActivity).not.toHaveBeenCalled();
 
     mocks.withinRateLimit.mockResolvedValueOnce(false);
     const deleteLimited = await deleteActivity(ORG, "act1");
-    expect(deleteLimited.ok).toBe(false);
+    expect(deleteLimited).toEqual(tooFast());
     expect(mocks.withinRateLimit).toHaveBeenLastCalledWith(`write:activity:${USER}`, 30);
     expect(mocks.sdkDeleteActivity).not.toHaveBeenCalled();
   });

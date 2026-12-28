@@ -30,6 +30,7 @@ import {
   type ActionFailure,
   failed,
   invalidInput,
+  tooFast,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { withinRateLimit } from "@/server/valkey";
@@ -104,7 +105,7 @@ export async function respondToBadge(
     if (!access.ok) return failed(access.reason, MESSAGES.respond);
     const { session } = access;
     if (!(await withinRateLimit(`write:badge:${session.did}`, BADGE_RATE_LIMIT))) {
-      return failed("unavailable", MESSAGES.respond);
+      return tooFast();
     }
 
     await respondToBadgeAward(
@@ -195,7 +196,7 @@ export async function createBadge(repo: string, formData: FormData): Promise<Cre
     if (!access.ok) return failed(access.reason, MESSAGES.create);
     const { session } = access;
     if (!(await withinRateLimit(`write:badge:${session.did}`, BADGE_RATE_LIMIT))) {
-      return failed("unavailable", MESSAGES.create);
+      return tooFast();
     }
 
     let icon: Blob | undefined;
@@ -353,7 +354,7 @@ export async function awardBadgeToSubjects(
     if (!access.ok) return failed(access.reason, MESSAGES.award);
     const { session } = access;
     if (!(await withinRateLimit(`write:badge:${session.did}`, BADGE_RATE_LIMIT))) {
-      return failed("unavailable", MESSAGES.award);
+      return tooFast();
     }
 
     // Resolve recipients in bounded chunks so large batches don't open 200
