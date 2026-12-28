@@ -4,7 +4,6 @@ import "server-only";
 
 import type {
   NodeSavedSession,
-  NodeSavedSessionStore,
   NodeSavedState,
   NodeSavedStateStore,
 } from "@atproto/oauth-client-node";
@@ -19,21 +18,24 @@ const MAX_SESSION_BYTES = 32 * 1024;
  * before reaching Valkey.
  */
 export function jsonStore<T>(prefix: string, ttlSeconds: number, maxBytes?: number) {
+  /** The arguments of the Valkey `SET` that stores `value`, to run alone or in a transaction. */
+  const setArgs = (key: string, value: T) => {
+    const raw = JSON.stringify(value);
+    if (maxBytes !== undefined && Buffer.byteLength(raw, "utf8") > maxBytes) {
+      throw new Error(`Valkey value for "${prefix}" exceeds ${maxBytes} bytes`);
+    }
+    const expiration = { type: "EX", value: ttlSeconds } as const;
+    return [storeKey(prefix + key), raw, { expiration }] as const;
+  };
   return {
+    setArgs,
     async get(key: string): Promise<T | undefined> {
       const raw = await store((r) => r.get(storeKey(prefix + key)));
       return raw ? (JSON.parse(raw) as T) : undefined;
     },
     async set(key: string, value: T): Promise<void> {
-      const raw = JSON.stringify(value);
-      if (maxBytes !== undefined && Buffer.byteLength(raw, "utf8") > maxBytes) {
-        throw new Error(`Valkey value for "${prefix}" exceeds ${maxBytes} bytes`);
-      }
-      await store((r) =>
-        r.set(storeKey(prefix + key), raw, {
-          expiration: { type: "EX", value: ttlSeconds },
-        }),
-      );
+      const args = setArgs(key, value);
+      await store((r) => r.set(...args));
     },
     async del(key: string): Promise<void> {
       await store((r) => r.del(storeKey(prefix + key)));
@@ -54,7 +56,7 @@ export const stateStore: NodeSavedStateStore = jsonStore<NodeSavedState>(
  * previous set (finishSignInSession in ./session). Renewed on every token
  * refresh, so only idle sessions expire.
  */
-export const sessionStore: NodeSavedSessionStore = jsonStore<NodeSavedSession>(
+export const sessionStore = jsonStore<NodeSavedSession>(
   "oauth:session:",
   30 * 24 * 60 * 60,
   MAX_SESSION_BYTES,

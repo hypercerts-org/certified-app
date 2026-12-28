@@ -114,7 +114,7 @@ export function getOAuthClient(): Promise<NodeOAuthClient> {
 export async function exchangeCode(
   params: URLSearchParams,
   keep: (did: string, tokens: NodeSavedSession, state: string | null) => Promise<void>,
-): Promise<{ did: string; state: string | null }> {
+): Promise<void> {
   const issued = new Map<string, NodeSavedSession>();
   // Nothing else reads this store, so a lock in this process will do. The
   // Valkey lock would fail along with Valkey, just when revoking is needed.
@@ -141,5 +141,4 @@ export async function exchangeCode(
       .catch((cause) => logError("[auth] revoke failed", cause, { did: session.did }));
     throw OAuthCallbackError.from(err, params, state ?? undefined);
   }
-  return { did: session.did, state };
 }

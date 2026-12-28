@@ -5,7 +5,7 @@ import { revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { connection, type NextRequest } from "next/server";
 import { exchangeCode } from "@/server/auth/oauth-client";
-import { endAppSession, finishSignInSession } from "@/server/auth/session";
+import { finishSignInSession } from "@/server/auth/session";
 import { completeSignIn, returnPathFromState } from "@/server/auth/sign-in-state";
 import { signInErrorHref } from "@/server/auth/start-sign-in";
 import { tags } from "@/server/hypercerts/cache";
@@ -20,8 +20,8 @@ function backToSignIn(reason: "denied" | "failed", returnTo: string): never {
 
 // The authorization server redirects here after sign-in. Exchange the code,
 // verify this browser started the sign-in before touching tokens or sessions,
-// rotate any prior session id, commit the new OAuth tokens and app session
-// under the session-lifecycle lock, and send the user back where they started.
+// store the new tokens with a new app session, and send the user back where
+// they started.
 export async function GET(request: NextRequest) {
   // Without it the build prerenders this handler and runs the exchange.
   await connection();
@@ -33,10 +33,6 @@ export async function GET(request: NextRequest) {
         logError("[auth] callback not started in this browser", null, { did });
         throw new SignInBrowserMismatchError();
       }
-      // Never reuse a session id from before sign-in (session fixation). Other
-      // browsers on this account keep their sessions, unless finishSignInSession
-      // ends them because the previous OAuth tokens were no longer good.
-      await endAppSession({ revokeIfLast: false });
       await finishSignInSession(did, tokens);
     });
   } catch (err) {

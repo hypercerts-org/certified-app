@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => ({
     throw new Error(`REDIRECT:${to}`);
   }),
   exchangeCode: vi.fn(),
-  endAppSession: vi.fn(),
   finishSignInSession: vi.fn(),
   completeSignIn: vi.fn(),
   trackServerEvent: vi.fn(),
@@ -25,7 +24,6 @@ vi.mock("next/cache", () => ({ revalidateTag: mocks.revalidateTag }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("@/server/auth/oauth-client", () => ({ exchangeCode: mocks.exchangeCode }));
 vi.mock("@/server/auth/session", () => ({
-  endAppSession: mocks.endAppSession,
   finishSignInSession: mocks.finishSignInSession,
 }));
 vi.mock("@/server/auth/sign-in-state", async (importOriginal) => {
@@ -58,11 +56,9 @@ beforeEach(() => {
       } catch (err) {
         throw OAuthCallbackError.from(err, params, "app-state");
       }
-      return { did: ALICE, state: "app-state" };
     },
   );
   mocks.completeSignIn.mockResolvedValue("/workspace");
-  mocks.endAppSession.mockResolvedValue(null);
   mocks.finishSignInSession.mockResolvedValue(undefined);
   mocks.trackServerEvent.mockResolvedValue(undefined);
 });
@@ -78,7 +74,6 @@ describe("GET /oauth/callback", () => {
       "REDIRECT:/sign-in/error?reason=failed&returnTo=%2F",
     );
 
-    expect(mocks.endAppSession).not.toHaveBeenCalled();
     expect(mocks.finishSignInSession).not.toHaveBeenCalled();
     expect(mocks.revalidateTag).not.toHaveBeenCalled();
     expect(mocks.trackServerEvent).not.toHaveBeenCalled();
@@ -90,22 +85,15 @@ describe("GET /oauth/callback", () => {
     );
   });
 
-  // Verifying sign-in state before rotating the prior session and committing
-  // tokens + app session together prevents login CSRF, session fixation, and
-  // concurrent sign-out revocation races.
-  it("verifies browser state, rotates the session ID, commits tokens and app session together, revalidates, tracks sign-in, and redirects", async () => {
+  it("verifies browser state before it stores the sign-in, then revalidates, tracks sign-in, and redirects", async () => {
     const req = makeRequest();
 
     await expect(GET(req)).rejects.toThrow("REDIRECT:/workspace");
 
     expect(mocks.exchangeCode).toHaveBeenCalledWith(req.nextUrl.searchParams, expect.any(Function));
     expect(mocks.completeSignIn).toHaveBeenCalledWith("app-state");
-    expect(mocks.endAppSession).toHaveBeenCalledWith({ revokeIfLast: false });
     expect(mocks.finishSignInSession).toHaveBeenCalledWith(ALICE, NEW_TOKENS);
     expect(mocks.completeSignIn.mock.invocationCallOrder[0]).toBeLessThan(
-      mocks.endAppSession.mock.invocationCallOrder[0] ?? -1,
-    );
-    expect(mocks.endAppSession.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.finishSignInSession.mock.invocationCallOrder[0] ?? -1,
     );
     expect(mocks.revalidateTag).toHaveBeenCalledWith("session", { expire: 0 });

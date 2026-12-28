@@ -161,24 +161,30 @@ function isStoreFailure(err: unknown): boolean {
 
 /**
  * Makes the tokens of a new sign-in the account's OAuth session and opens this
- * browser's app session under the account's session-lifecycle lock. Holding
- * that lock across both storing the new OAuth tokens and registering the new
- * app session ID prevents a concurrent `endAppSession({ revokeIfLast: true })`
- * from observing zero sessions and revoking the newly stored tokens.
+ * browser's app session, in place of the one it had. Only in a Server Action or
+ * Route Handler (sets cookies).
  *
  * The app sessions of other browsers hold only the DID and would carry on with
  * the new tokens, so the previous tokens are checked first with a forced
- * refresh; unless they are still good, all existing app sessions end before
- * the new tokens are written. A Valkey or lock failure fails the sign-in and
- * signs nobody out. Only in a Server Action or Route Handler (sets cookies).
+ * refresh; unless they are still good, all the account's app sessions end
+ * before the new tokens are written.
+ *
+ * The tokens and the app session are written together, or not at all: on an
+ * error the caller revokes the new tokens, which nothing may then depend on. So
+ * a Valkey or lock failure fails the sign-in and signs nobody out, this browser
+ * included, and nothing after that write may throw.
  */
 export async function finishSignInSession(did: string, tokens: NodeSavedSession): Promise<void> {
   const token = randomBytes(32).toString("base64url");
   const id = hash(token);
   const session: AppSession = { did, createdAt: new Date().toISOString() };
+  const tokenArgs = sessionStore.setArgs(did, tokens);
+
   let previous: OAuthSession | undefined;
   let replaced: NodeSavedSession | undefined;
 
+  // Under the lock, so that a sign-out that found no other session can't revoke
+  // these tokens.
   await requestLock(sessionLifecycleLock(did), async () => {
     const client = await getOAuthClient();
     try {
@@ -193,13 +199,12 @@ export async function finishSignInSession(did: string, tokens: NodeSavedSession)
       await endAccountSessions(did);
     }
     // Written over the previous tokens, so that no request finds the account
-    // without any; the new app session is registered under the same lock so a
-    // concurrent sign-out cannot revoke these tokens before it is visible.
+    // without any.
     replaced = previous ? await sessionStore.get(did) : undefined;
-    await sessionStore.set(did, tokens);
     await store((r) =>
       r
         .multi()
+        .set(...tokenArgs)
         .set(sessionKey(id), JSON.stringify(session), {
           expiration: { type: "EX", value: TTL_SECONDS },
         })
@@ -208,8 +213,14 @@ export async function finishSignInSession(did: string, tokens: NodeSavedSession)
         .exec(),
     );
   });
-
+  // Best effort: the client ignores a failed revocation.
   if (previous && replaced) await previous.server.revoke(replaced.tokenSet.access_token);
+
+  // Never reuse a session id from before sign-in (session fixation).
+  await endAppSession({ revokeIfLast: false }).catch((err) =>
+    logError("[auth] previous app session cleanup failed", err, { did }),
+  );
+  // Set last: ending the previous session reads and clears these cookies.
   const jar = await cookies();
   jar.set(cookie().name, token, { ...cookie().options, maxAge: TTL_SECONDS });
   // A new account starts as itself.
