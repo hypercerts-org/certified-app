@@ -138,7 +138,11 @@ export async function requirePersonalPage(path = "/settings") {
   return { user: access.user, pdsDomain: PDS_DOMAIN() };
 }
 
-/** Reads the signed-in account's verified handle and PDS session email (best-effort). */
+/**
+ * Reads the signed-in account's verified handle and PDS session email (best-effort).
+ * PDS-reported email is display-only here; treat it as unverified for automated email
+ * delivery unless `emailConfirmed === true` and the PDS is trusted (`CERTIFIED_PDS_URL`).
+ */
 export const readPersonalAccountDetails = cache(async (session: OAuthSession, did: string) => {
   const [resolvedHandle, sessionInfo] = await Promise.all([
     getHandle(did),
@@ -157,7 +161,7 @@ export const readPersonalAccountDetails = cache(async (session: OAuthSession, di
     handle:
       (typeof sessionInfo?.handle === "string" && sessionInfo.handle) || resolvedHandle || null,
     email: typeof sessionInfo?.email === "string" ? sessionInfo.email : null,
-    emailConfirmed: sessionInfo?.emailConfirmed ?? true,
+    emailConfirmed: sessionInfo?.emailConfirmed === true,
   };
 });
 

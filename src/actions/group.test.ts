@@ -24,9 +24,16 @@ const mocks = {
   resolveAccountDid: vi.fn(),
   updateTag: vi.fn(),
   logError: vi.fn(),
+  countInWindow: vi.fn<(...args: unknown[]) => Promise<number>>(),
 };
 
+class MockStoreUnavailableError extends Error {}
+
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
+vi.mock("@/server/valkey", () => ({
+  countInWindow: (...args: unknown[]) => mocks.countInWindow(...args),
+  StoreUnavailableError: MockStoreUnavailableError,
+}));
 vi.mock("@/server/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
   SessionUnavailableError: class SessionUnavailableError extends Error {},
@@ -97,6 +104,7 @@ const SDK_CONTEXT = { ctx: true };
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
+  mocks.countInWindow.mockResolvedValue(1);
   mocks.forgetMemberships.mockResolvedValue(undefined);
   mocks.forgetGroupMembers.mockResolvedValue(undefined);
   mocks.registerGroup.mockResolvedValue({
@@ -307,6 +315,33 @@ describe("createGroup", () => {
         urls: Array.from({ length: 100 }, () => ({ url: "", label: "" })),
       }),
     ).toMatchObject({ ok: false });
+    expect(mocks.registerGroup).not.toHaveBeenCalled();
+    expect(mocks.countInWindow).not.toHaveBeenCalled();
+  });
+
+  it("rate-limits group creation per account per hour before calling CGS", async () => {
+    mocks.countInWindow.mockResolvedValueOnce(6);
+
+    const res = await createGroup({ handle: "forest-co", email: "team@forest.example" });
+
+    expect(res).toEqual({
+      ok: false,
+      message: "You've created several organizations recently. Please try again later.",
+    });
+    expect(mocks.countInWindow).toHaveBeenCalledWith(`write:group-create:${USER}`, 3600);
+    expect(mocks.registerGroup).not.toHaveBeenCalled();
+  });
+
+  it("fails closed without calling CGS when Valkey is unavailable for the group creation rate limit", async () => {
+    mocks.countInWindow.mockRejectedValueOnce(new MockStoreUnavailableError("Valkey down"));
+
+    const res = await createGroup({ handle: "forest-co", email: "team@forest.example" });
+
+    expect(res).toEqual({
+      ok: false,
+      message: "Couldn't create the organization right now. Please try again.",
+    });
+    expect(mocks.countInWindow).toHaveBeenCalledWith(`write:group-create:${USER}`, 3600);
     expect(mocks.registerGroup).not.toHaveBeenCalled();
   });
 });

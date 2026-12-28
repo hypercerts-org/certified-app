@@ -51,9 +51,26 @@ import { resolveAccountDid } from "@/server/hypercerts/write/resolve-target";
 import { sdkContext, writeFailure } from "@/server/hypercerts/write/sdk";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
+import { countInWindow, StoreUnavailableError } from "@/server/valkey";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ROLE = l.enum(["member", "admin"]);
+const MAX_GROUP_CREATES_PER_HOUR = 5;
+const GROUP_CREATE_WINDOW_SECONDS = 3_600;
+
+async function allowGroupCreate(callerDid: string): Promise<"ok" | "limited" | "unavailable"> {
+  try {
+    return (await countInWindow(`write:group-create:${callerDid}`, GROUP_CREATE_WINDOW_SECONDS)) <=
+      MAX_GROUP_CREATES_PER_HOUR
+      ? "ok"
+      : "limited";
+  } catch (err) {
+    if (!(err instanceof StoreUnavailableError)) {
+      logError("[groups] group creation rate limit check failed", err);
+    }
+    return "unavailable";
+  }
+}
 
 async function validateImageBlob(
   file: unknown,
@@ -258,6 +275,20 @@ export async function createGroup(input: {
     const session = await getOAuthSession();
     if (!session) {
       return { ok: false, message: "Your session has ended. Sign in again to continue." };
+    }
+
+    const rateLimit = await allowGroupCreate(session.did);
+    if (rateLimit === "limited") {
+      return {
+        ok: false,
+        message: "You've created several organizations recently. Please try again later.",
+      };
+    }
+    if (rateLimit === "unavailable") {
+      return {
+        ok: false,
+        message: "Couldn't create the organization right now. Please try again.",
+      };
     }
 
     const avatarCheck = await validateImageBlob(
