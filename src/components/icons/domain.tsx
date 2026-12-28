@@ -1,3 +1,6 @@
+// Icons for Hypercerts records, such as activities, badges, evaluations and
+// funding.
+
 import { createIcon } from "./create-icon";
 
 /** Recognition / Endorsement — Certified ribbon seal with NE aperture checkmark. */

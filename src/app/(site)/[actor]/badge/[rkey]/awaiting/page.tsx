@@ -1,3 +1,6 @@
+// /[actor]/badge/[rkey]/awaiting: a badge, and the accounts that haven't
+// answered its award yet.
+
 import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
 import { BadgePage, BadgePageSkeleton, badgeFrom } from "@/components/badges/badge-page";
@@ -33,7 +36,6 @@ export async function generateMetadata(
   });
 }
 
-/** A badge, and the accounts that haven't answered its award yet. */
 export default function Page(props: PageProps<"/[actor]/badge/[rkey]/awaiting">) {
   return (
     <div className="page">

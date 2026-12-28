@@ -1,3 +1,6 @@
+// /[actor]/project/[rkey]/funding: the funding recorded for the project: its
+// figures and receipts.
+
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Funding, FundingSkeleton } from "@/components/funding/funding";
@@ -14,7 +17,6 @@ async function ProjectFunding({
   );
 }
 
-/** The funding recorded for the project: its figures and receipts. */
 export default function Page(props: PageProps<"/[actor]/project/[rkey]/funding">) {
   return (
     <Suspense fallback={<FundingSkeleton />}>

@@ -1,5 +1,8 @@
 "use client";
 
+// Hook that switches the acting-as identity and drops what was cached for the
+// previous one.
+
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { switchActingAs } from "@/actions/acting-as";

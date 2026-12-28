@@ -1,5 +1,7 @@
 "use client";
 
+// The sign-out form, and the "sign in again" prompt for an expired session.
+
 import { Button, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";

@@ -1,3 +1,6 @@
+// The design of the share images (1200×630) for profiles, projects, activities,
+// badges and lists.
+
 import "server-only";
 
 import type { ReactElement } from "react";

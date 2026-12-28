@@ -1,5 +1,8 @@
 "use client";
 
+// The controls above a project list: account filter, created or funded, and the
+// view.
+
 import {
   Button,
   Popover,

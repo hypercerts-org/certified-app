@@ -1,3 +1,6 @@
+// The organizations the signed-in user belongs to, for deciding what pages
+// show.
+
 import { unstable_rethrow } from "next/navigation";
 import "server-only";
 

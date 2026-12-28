@@ -1,3 +1,5 @@
+// The footer shared by the app and the landing page.
+
 import Link from "next/link";
 import { ArrowUpRight } from "@/components/icons";
 import { Wordmark } from "@/components/layout/wordmark";

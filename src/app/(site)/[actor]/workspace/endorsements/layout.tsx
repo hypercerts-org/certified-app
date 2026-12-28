@@ -1,3 +1,6 @@
+// The frame of Workspace → Endorsements: the action, and the Received, Given
+// and Lists tabs.
+
 import { EndorsementsAction } from "@/components/workspace/workspace-endorsements";
 import {
   WorkspaceTabbedLayout,

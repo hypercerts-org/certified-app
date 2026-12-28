@@ -1,3 +1,6 @@
+// Every personal settings page's frame: the access check, the header and the
+// tabs.
+
 import type { Metadata } from "next";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { type ReactNode, Suspense } from "react";

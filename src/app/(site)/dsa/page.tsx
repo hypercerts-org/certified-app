@@ -1,3 +1,5 @@
+// /dsa: contact and compliance information under the EU's Digital Services Act.
+
 import Link from "next/link";
 import { PageHeader } from "@/components/ui/page-title";
 import { pageMetadata } from "@/server/seo/metadata";

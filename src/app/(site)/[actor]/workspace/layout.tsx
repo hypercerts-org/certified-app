@@ -1,3 +1,6 @@
+// Every workspace page's frame, which says why when you can't open the
+// workspace.
+
 import { Suspense } from "react";
 import { WorkspaceAccessNotice } from "@/components/workspace/workspace-access";
 

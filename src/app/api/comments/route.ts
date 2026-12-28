@@ -1,3 +1,5 @@
+// GET /api/comments: a record's comments, or comment counts for many records.
+
 import { connection, type NextRequest } from "next/server";
 import { cursorParam, isAtUri, subjectsParam } from "@/lib/records/validate";
 import { getActingAs } from "@/server/auth/acting-as";

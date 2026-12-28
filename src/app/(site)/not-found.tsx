@@ -1,7 +1,9 @@
+// The 404 page inside the site's navigation, for an unknown account, project or
+// page.
+
 import { Button } from "@hypercerts-org/ui-react";
 import { PageHeader } from "@/components/ui/page-title";
 
-/** An unknown account, project or page, inside the site's navigation. */
 export default function NotFound() {
   return (
     <div className="page">

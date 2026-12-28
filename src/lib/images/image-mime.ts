@@ -1,3 +1,6 @@
+// Tells what kind of image a file is from its first bytes, never from the type
+// the browser claims.
+
 /** Sniffs PNG, JPEG, or WebP magic bytes so uploads never trust client MIME headers alone. */
 function detectImageMime(bytes: Uint8Array): "image/png" | "image/jpeg" | "image/webp" | null {
   if (

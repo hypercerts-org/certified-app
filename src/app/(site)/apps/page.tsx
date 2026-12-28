@@ -1,3 +1,5 @@
+// /apps: the apps that work with the same account.
+
 import { Heading, Text } from "@hypercerts-org/ui-react";
 import Image from "next/image";
 import { ArrowUpRight } from "@/components/icons";

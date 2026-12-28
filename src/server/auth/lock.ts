@@ -1,3 +1,6 @@
+// The lock that keeps two server instances from refreshing the same OAuth
+// session at once.
+
 import "server-only";
 
 import { randomUUID } from "node:crypto";

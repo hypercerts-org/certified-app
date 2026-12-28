@@ -1,3 +1,5 @@
+// Loads the fonts and remote pictures that share images are drawn with.
+
 import "server-only";
 
 import { readFile } from "node:fs/promises";

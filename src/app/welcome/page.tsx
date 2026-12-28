@@ -1,3 +1,5 @@
+// /welcome: the landing page.
+
 import { Suspense } from "react";
 import ClosingCta from "@/components/landing/closing-cta";
 import ExploreProfiles, { ExploreProfilesSkeleton } from "@/components/landing/explore-profiles";

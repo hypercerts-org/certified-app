@@ -1,3 +1,5 @@
+// The "Get in touch" link to the Hypercerts Foundation's contact form.
+
 import type { ReactNode } from "react";
 
 /** Where organizations get in touch: the Hypercerts Foundation's contact form. */

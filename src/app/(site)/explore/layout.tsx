@@ -1,3 +1,5 @@
+// The frame of Explore: its title and tabs.
+
 import { Suspense } from "react";
 import { ExploreTabs, ExploreTabsSkeleton } from "@/components/explore/explore-toolbar";
 import { PageHeader } from "@/components/ui/page-title";

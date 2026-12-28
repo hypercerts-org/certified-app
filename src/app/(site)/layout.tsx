@@ -1,3 +1,6 @@
+// The site's frame around every page but the landing and sign-in pages: sidebar
+// or top bar, and footer.
+
 import { Container } from "@hypercerts-org/ui-react";
 import type { ReactNode } from "react";
 import { AppSidebar } from "@/components/layout/app-sidebar";

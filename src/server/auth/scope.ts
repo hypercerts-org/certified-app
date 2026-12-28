@@ -1,3 +1,6 @@
+// Runs a settings action against the right account, personal or group, with its
+// password session.
+
 import "server-only";
 
 import type { ActionFailure } from "@/actions/settings/types";

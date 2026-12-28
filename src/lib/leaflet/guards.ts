@@ -1,3 +1,5 @@
+// Checks whether a value from a record is a usable, non-empty Leaflet document.
+
 import {
   BLOCK_HEADER,
   BLOCK_IFRAME,

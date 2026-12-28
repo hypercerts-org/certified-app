@@ -1,5 +1,8 @@
 "use client";
 
+// Dialogs that confirm an action or hold a short form, and stay open while it
+// runs.
+
 import { Banner, Button, ResponsiveDialog } from "@hypercerts-org/ui-react";
 import { type ReactNode, useId } from "react";
 

@@ -1,3 +1,6 @@
+// A `.catch` handler for reads a page can do without: logs the error and
+// returns a fallback.
+
 import "server-only";
 
 import { unstable_rethrow } from "next/navigation";

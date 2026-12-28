@@ -61,6 +61,7 @@
     "src/server/hypercerts/test-accounts/index.ts": 500,
     "src/server/hypercerts/views.ts": 1800,
     "src/server/hypercerts/write/repo-reads.ts": 450,
+    "src/server/seo/metadata.ts": 450,
     "src/server/seo/og/card.tsx": 500
   },
   "lintSuppressions": {

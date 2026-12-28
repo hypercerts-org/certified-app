@@ -1,3 +1,5 @@
+// Landing page, section 01: the connected apps.
+
 import Image from "next/image";
 import { ArrowUpRight } from "@/components/icons";
 import LpArrow from "@/components/landing/lp-arrow";

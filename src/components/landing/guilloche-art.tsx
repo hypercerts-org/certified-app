@@ -1,5 +1,8 @@
 "use client";
 
+// The animated guilloche (a banknote-style line pattern) on the landing page
+// and error cards.
+
 import { useEffect, useRef } from "react";
 
 /**

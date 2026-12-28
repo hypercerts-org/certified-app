@@ -1,3 +1,5 @@
+// The OAuth client's stores, as JSON strings in Valkey.
+
 import "server-only";
 
 import type {
@@ -7,8 +9,6 @@ import type {
   NodeSavedStateStore,
 } from "@atproto/oauth-client-node";
 import { store, storeKey } from "@/server/valkey";
-
-// The OAuth client's stores, as JSON strings in Valkey.
 
 /** A JSON value under a key prefix, expiring `ttlSeconds` after each write. */
 export function jsonStore<T>(prefix: string, ttlSeconds: number) {

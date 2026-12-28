@@ -1,3 +1,6 @@
+// /[actor]/project/[rkey]: project About card and timeline, newest first: its
+// default tab.
+
 import { ExpandableText, Heading } from "@hypercerts-org/ui-react";
 import { Suspense } from "react";
 import { ProfileFeedSkeleton } from "@/components/feed/profile-feed";
@@ -37,7 +40,6 @@ async function Overview({ params }: Pick<PageProps<"/[actor]/project/[rkey]">, "
   );
 }
 
-/** Project About card and timeline, newest first: its default tab. */
 export default function ProjectOverviewPage(props: PageProps<"/[actor]/project/[rkey]">) {
   return (
     <Suspense fallback={<ProfileFeedSkeleton />}>

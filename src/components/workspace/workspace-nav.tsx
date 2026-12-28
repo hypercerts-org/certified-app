@@ -1,3 +1,5 @@
+// A workspace section's title.
+
 import type { ReactNode } from "react";
 import { PageTitle } from "@/components/ui/page-title";
 

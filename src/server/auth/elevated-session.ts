@@ -1,3 +1,6 @@
+// Short-lived password sessions for account changes that OAuth tokens can't
+// make.
+
 import "server-only";
 
 // Short-lived elevated password sessions in Valkey, plus safe PDS calls for

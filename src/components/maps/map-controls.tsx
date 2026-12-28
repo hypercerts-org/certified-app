@@ -1,5 +1,7 @@
 "use client";
 
+// The map's zoom and fullscreen buttons.
+
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { type RefObject, useEffect, useState } from "react";
 import { Maximize, Minimize, Minus, Plus } from "@/components/icons";

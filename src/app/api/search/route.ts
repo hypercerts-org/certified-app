@@ -1,3 +1,6 @@
+// GET /api/search: the site search's suggestions, and accounts for the account
+// pickers.
+
 import type { NextRequest } from "next/server";
 import { nameOf } from "@/lib/format";
 import { actorHref, projectHref } from "@/lib/navigation/routes";

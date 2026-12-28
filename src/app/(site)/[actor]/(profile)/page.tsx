@@ -1,3 +1,5 @@
+// /[actor]: the profile's Overview, with the About text and the account's feed.
+
 import { ExpandableText, Heading, Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";

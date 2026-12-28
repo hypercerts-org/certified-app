@@ -66,6 +66,27 @@ describe("structure", { timeout: 30_000 }, () => {
     expectNone("Loose files", problems);
   });
 
+  it("opens every file with a comment that says what it is for", () => {
+    const problems: string[] = [];
+    for (const source of sourceFiles()) {
+      const firstCode = source.program.body.find(
+        (node) => !("directive" in node && node.directive),
+      );
+      const [header] = source.comments;
+      const opens = header && header.start < (firstCode?.start ?? Number.POSITIVE_INFINITY);
+      if (
+        !opens ||
+        !source.code.startsWith("//", header.start) ||
+        /^ upstream:/.test(header.value)
+      ) {
+        problems.push(
+          `${source.file} doesn't open with a \`//\` comment. Say in a line or two what the file is for, above its imports.`,
+        );
+      }
+    }
+    expectNone("Files without an opening comment", problems);
+  });
+
   it("marks server code and Server Actions, and keeps them in their folders", () => {
     const problems: string[] = [];
     for (const source of sourceFiles()) {

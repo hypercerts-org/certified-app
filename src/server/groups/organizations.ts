@@ -1,3 +1,6 @@
+// Organizations, members and audit log entries as the app shows them, with
+// names, avatars and role labels.
+
 import "server-only";
 
 import type { GroupAuditEntry } from "@/server/groups/cgs";

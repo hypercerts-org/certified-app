@@ -1,3 +1,6 @@
+// The visitor's IP address, for rate limits. The only code that depends on the
+// hosting platform's helper.
+
 import "server-only";
 
 import { isIP } from "node:net";

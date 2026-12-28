@@ -1,5 +1,7 @@
 "use client";
 
+// The navigation links in the tablet top bar and the phone dock.
+
 import { Dialog, Popover, PopoverContent, PopoverTrigger, Text } from "@hypercerts-org/ui-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";

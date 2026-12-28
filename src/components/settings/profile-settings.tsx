@@ -1,5 +1,8 @@
 "use client";
 
+// The profile form: name, bio, website and pictures, plus the rows only
+// organizations have.
+
 import { Avatar, Button, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";

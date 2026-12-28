@@ -1,3 +1,5 @@
+// /[actor]/edit: an old address, sent on to the workspace's Profile page.
+
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";

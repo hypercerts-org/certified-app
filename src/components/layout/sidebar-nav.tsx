@@ -1,5 +1,10 @@
 "use client";
 
+// The sidebar's pieces: the search, then the app's pages in groups
+// (Workspace, Network, Ecosystem), with Help at the foot. What is the same
+// for everyone renders at once; app-sidebar.tsx streams in the few pieces
+// that depend on who is signed in.
+
 import { Eyebrow } from "@hypercerts-org/ui-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -13,11 +18,6 @@ import {
   workspaceSettingsItem,
 } from "@/components/workspace/workspace-sections";
 import { safeDecodePathname } from "@/lib/records/validate";
-
-// The sidebar's pieces: the search, then the app's pages in groups
-// (Workspace, Network, Ecosystem), with Help at the foot. What is the same
-// for everyone renders at once; app-sidebar.tsx streams in the few pieces
-// that depend on who is signed in.
 
 type Item = {
   label: string;

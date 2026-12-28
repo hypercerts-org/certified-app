@@ -1,3 +1,5 @@
+// /graph: the interactive graph of who vouches for whom.
+
 import "@/app/network.css";
 import { connection } from "next/server";
 import { Suspense } from "react";

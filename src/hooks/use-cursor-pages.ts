@@ -1,5 +1,8 @@
 "use client";
 
+// Hook behind every "Load more" list: the server's first page, then later pages
+// by cursor.
+
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { fetchJson, queryKeys } from "@/lib/query-keys";
 import type { Page } from "@/server/hypercerts/views";

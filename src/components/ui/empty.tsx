@@ -1,3 +1,5 @@
+// The one empty state: icon, title, a line of text and at most one action.
+
 import { EmptyState } from "@hypercerts-org/ui-react";
 import type { ComponentProps } from "react";
 import type { CertifiedIcon } from "@/components/icons";

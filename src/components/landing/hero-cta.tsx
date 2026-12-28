@@ -1,3 +1,5 @@
+// Landing page: the sign-up and Explore buttons.
+
 import { ArrowRight } from "@/components/icons";
 import { IntentLink } from "@/components/ui/intent-link";
 

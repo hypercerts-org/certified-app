@@ -1,3 +1,6 @@
+// Later pages of an account's followers / following (accounts or projects), or
+// a project's followers, for "Load more". Public data, briefly CDN-cacheable.
+
 import type { NextRequest } from "next/server";
 import { cursorParam, isAtUri, isDid } from "@/lib/records/validate";
 import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
@@ -7,8 +10,6 @@ import {
   listProjectsFollowed,
 } from "@/server/hypercerts/queries";
 
-// Later pages of an account's followers / following (accounts or projects), or
-// a project's followers, for "Load more". Public data, briefly CDN-cacheable.
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const kind = params.get("kind");

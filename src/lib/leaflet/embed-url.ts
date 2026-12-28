@@ -1,3 +1,6 @@
+// Turns YouTube and Vimeo links into privacy-friendly embed URLs, and checks
+// which embeds are allowed.
+
 /**
  * URL normalisation for `pub.leaflet.blocks.iframe`. Converts YouTube / Vimeo
  * watch and share URLs into privacy-enhanced embed URLs and checks host safety.

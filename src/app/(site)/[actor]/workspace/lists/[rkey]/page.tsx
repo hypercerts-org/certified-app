@@ -1,3 +1,6 @@
+// /[actor]/workspace/lists/[rkey]: one of the account's lists, to edit its
+// details and items.
+
 import { Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -82,7 +85,6 @@ async function Content({ params }: { params: Promise<{ actor: string; rkey: stri
   );
 }
 
-/** One of the workspace account's lists, to manage: its details and items. */
 export default function Page({ params }: PageProps<"/[actor]/workspace/lists/[rkey]">) {
   return (
     <Suspense fallback={<ListItemsSkeleton />}>

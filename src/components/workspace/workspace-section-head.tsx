@@ -1,3 +1,5 @@
+// The head of a workspace section: its title, main action and tabs.
+
 import { type ReactNode, Suspense } from "react";
 import { PhoneHeaderAction } from "@/components/layout/phone-header-action";
 import {

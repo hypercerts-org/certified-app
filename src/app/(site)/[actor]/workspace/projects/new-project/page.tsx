@@ -1,3 +1,6 @@
+// /[actor]/workspace/projects/new-project: the form that publishes a new
+// project.
+
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ProjectForm } from "@/components/records/project-form";

@@ -1,3 +1,5 @@
+// The landing page's top bar: wordmark, links and the account button.
+
 import { Avatar } from "@hypercerts-org/ui-react";
 import Link from "next/link";
 import { Suspense } from "react";

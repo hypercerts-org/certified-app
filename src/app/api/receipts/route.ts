@@ -1,10 +1,11 @@
+// Later pages of a ledger of receipts, for "Load more": to or from an
+// account, or for a record. Public data, so the CDN may cache each page.
+
 import type { NextRequest } from "next/server";
 import { cursorParam, isAtUri, isDid } from "@/lib/records/validate";
 import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
 import { listReceiptsPage, type ReceiptFilter } from "@/server/hypercerts/queries";
 
-// Later pages of a ledger of receipts, for "Load more": to or from an
-// account, or for a record. Public data, so the CDN may cache each page.
 function filterOf(params: URLSearchParams): ReceiptFilter | null {
   const to = params.get("to");
   if (to) return isDid(to) ? { to } : null;

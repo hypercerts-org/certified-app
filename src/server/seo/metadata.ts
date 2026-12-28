@@ -1,3 +1,6 @@
+// Page metadata and structured data (JSON-LD) for search engines and link
+// previews.
+
 import "server-only";
 
 import type { Metadata, ResolvingMetadata } from "next";

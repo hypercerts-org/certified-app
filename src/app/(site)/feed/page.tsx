@@ -1,3 +1,5 @@
+// /feed: what the accounts you follow and trust have been doing.
+
 import type { Metadata } from "next";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";

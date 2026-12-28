@@ -1,3 +1,6 @@
+// /[actor]/workspace/endorsements/lists: the endorsement lists the workspace's
+// account keeps.
+
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ListGroupsSkeleton } from "@/components/profile/profile-lists";
@@ -20,7 +23,6 @@ async function Lists({ params }: { params: Promise<{ actor: string }> }) {
   );
 }
 
-/** The endorsement lists the workspace's account keeps. */
 export default function ListsPage({ params }: PageProps<"/[actor]/workspace/endorsements/lists">) {
   return (
     <Suspense fallback={<ListGroupsSkeleton />}>

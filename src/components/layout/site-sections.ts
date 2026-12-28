@@ -1,10 +1,10 @@
-import { Apps, type CertifiedIcon, Explore, Feed, Graph } from "@/components/icons";
-import { SETTINGS_PATH, under, WORKSPACE_PATH, workspaceSection } from "@/lib/navigation/routes";
-import { isDid, isHandle } from "@/lib/records/validate";
-
 // The app's pages outside the workspace, shared by the top bar and phone dock
 // (site-destinations.tsx) and the sidebar (sidebar-nav.tsx), as
 // workspace-sections.ts is for the workspace's.
+
+import { Apps, type CertifiedIcon, Explore, Feed, Graph } from "@/components/icons";
+import { SETTINGS_PATH, under, WORKSPACE_PATH, workspaceSection } from "@/lib/navigation/routes";
+import { isDid, isHandle } from "@/lib/records/validate";
 
 export type SitePage = {
   readonly label: string;

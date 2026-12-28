@@ -1,5 +1,7 @@
 "use client";
 
+// Settings: the account's email address, with its confirmation codes.
+
 import { Banner, Button, Field, Input, Text } from "@hypercerts-org/ui-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";

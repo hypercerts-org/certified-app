@@ -1,3 +1,6 @@
+// /[actor]/activity/[rkey]/contributors: who did the work, with their roles and
+// shares.
+
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { PeopleListSkeleton } from "@/components/accounts/people-list";
@@ -19,7 +22,6 @@ async function ActivityContributors({
   return <Contributors contributors={contributors} />;
 }
 
-/** Who did the work, with their roles and shares. */
 export default function Page(props: PageProps<"/[actor]/activity/[rkey]/contributors">) {
   return (
     <Suspense fallback={<PeopleListSkeleton />}>
