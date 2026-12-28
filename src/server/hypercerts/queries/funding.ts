@@ -54,6 +54,7 @@ export type ReceiptRow = Receipt & {
 
 const MAX_CONFIRMATION_SENDERS = 50;
 const MAX_CONFIRMATION_PAGES = 20;
+const CONFIRMATION_BUDGET_MS = 12_000;
 
 /** Pages through counterparty confirmation receipts matching `params`. */
 export async function fetchCounterpartyConfirmations(
@@ -70,7 +71,7 @@ export async function fetchCounterpartyConfirmations(
         );
         return { items: page.receipts.map(toReceipt), cursor: page.cursor };
       },
-      { pages: MAX_CONFIRMATION_PAGES },
+      { pages: MAX_CONFIRMATION_PAGES, budgetMs: CONFIRMATION_BUDGET_MS },
     );
     return { receipts: items.filter(filter), capped: more, unavailable: false };
   } catch (err) {
@@ -125,6 +126,7 @@ async function fetchSenderConfirmations(
  * account today (Ma Earth confirmed about 15,000). The API gives no totals.
  */
 const FUNDING_PAGES = 200;
+const FUNDING_SUMMARY_BUDGET_MS = 25_000;
 
 function receiptParams(filter: ReceiptFilter) {
   if ("to" in filter) return { to: [filter.to], authors: trustedFundingAuthors(filter.to) };
@@ -263,7 +265,7 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
       );
       return { items: page.receipts.map(toReceipt), cursor: page.cursor };
     },
-    { pages: FUNDING_PAGES },
+    { pages: FUNDING_PAGES, budgetMs: FUNDING_SUMMARY_BUDGET_MS },
   );
   const countable = rawReceipts.filter(
     (receipt) => isTrustedForFilter(receipt, filter) && isCountableFundingReceipt(receipt),

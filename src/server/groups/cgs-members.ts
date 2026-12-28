@@ -27,6 +27,7 @@ export const manages = ({ role }: Membership) => role === "admin" || role === "o
 
 /** More than anyone plausibly belongs to; a guard against a looping cursor. */
 const MAX_PAGES = 10;
+const CGS_PAGES_BUDGET_MS = 15_000;
 
 async function readMembershipsFresh(
   session: OAuthSession,
@@ -40,7 +41,7 @@ async function readMembershipsFresh(
         cursor: result.cursor,
       };
     },
-    { pages: MAX_PAGES },
+    { pages: MAX_PAGES, budgetMs: CGS_PAGES_BUDGET_MS },
   );
 }
 
@@ -147,7 +148,7 @@ export async function getGroupMembersFresh(
       });
       return { items: [...result.items], cursor: result.cursor };
     },
-    { pages: MAX_PAGES },
+    { pages: MAX_PAGES, budgetMs: CGS_PAGES_BUDGET_MS },
   );
   return items;
 }

@@ -158,7 +158,13 @@ async function Funding({
           <FundingStats summary={summary} label={label} omit={omit} />
         </Suspense>
       )}
-      <Ledger filter={filter} initial={first} omit={omit} empty={empty} />
+      <Ledger
+        filter={filter}
+        initial={first}
+        confirmationCapped={first.confirmationCapped}
+        omit={omit}
+        empty={empty}
+      />
     </div>
   );
 }
