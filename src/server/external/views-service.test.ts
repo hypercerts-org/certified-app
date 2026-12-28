@@ -1,5 +1,6 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { commentsBatchQuery, feedBatchData, reactionsBatchQuery } from "@/lib/query-keys";
 import { groupNetworkFeed } from "@/lib/records/feed-grouping";
 import { tags } from "@/server/hypercerts/cache";
 
@@ -93,6 +94,89 @@ afterEach(() => {
 });
 
 describe("getNetworkFeed", () => {
+  const row = {
+    uri: UPDATE_URI,
+    viewerDid: VIEWER,
+    likeCount: 3,
+    repostCount: 1,
+    replyCount: 0,
+    viewerLike: `at://${VIEWER}/app.certified.feed.like/like1`,
+    viewerRepost: null,
+  };
+  const update = {
+    feed: [
+      itemView({
+        uri: UPDATE_URI,
+        kind: "update",
+        actor: accountRef(AUTHOR),
+        sortAt: "2026-07-01T10:00:00.000Z",
+      }),
+    ],
+    actors: [{ did: AUTHOR, displayName: "Author" }],
+    records: [{ uri: UPDATE_URI, title: "Update" }],
+  };
+
+  it("seeds both social queries for the acting account, including zero counts and undo URIs", async () => {
+    const fetch = vi.fn(async () => Response.json({ ...update, engagement: [row] }));
+    vi.stubGlobal("fetch", fetch);
+    const page = await getNetworkFeed({ viewerDid: VIEWER });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const data = feedBatchData(page.items, VIEWER, 123);
+    expect(reactionsBatchQuery([UPDATE_URI], data).initialData).toEqual({
+      actor: VIEWER,
+      reactions: {
+        [UPDATE_URI]: { like: { count: 3, uri: row.viewerLike }, repost: { count: 1, uri: null } },
+      },
+    });
+    expect(commentsBatchQuery([UPDATE_URI], data).initialData).toEqual({
+      actor: VIEWER,
+      counts: { [UPDATE_URI]: 0 },
+    });
+    const switched = feedBatchData(page.items, AUTHOR, 123);
+    expect(reactionsBatchQuery([UPDATE_URI], switched).initialData).toBeUndefined();
+    expect(reactionsBatchQuery([UPDATE_URI], switched).queryKey).not.toEqual(
+      reactionsBatchQuery([UPDATE_URI], data).queryKey,
+    );
+    expect(commentsBatchQuery([UPDATE_URI, CERT_URI], data).initialData).toBeUndefined();
+    expect(reactionsBatchQuery([UPDATE_URI, CERT_URI], data).initialData).toBeUndefined();
+  });
+
+  it.each([
+    { viewerDid: AUTHOR },
+    { likeCount: -1 },
+    { replyCount: 1.5 },
+    { viewerRepost: undefined },
+    { viewerLike: `at://${AUTHOR}/app.certified.feed.like/other` },
+    { viewerLike: UPDATE_URI },
+  ])("falls back to the batch readers for incomplete or unsafe data %o", async (bad) => {
+    vi.stubGlobal("fetch", async () =>
+      Response.json({ ...update, engagement: [{ ...row, ...bad }] }),
+    );
+    const page = await getNetworkFeed({ viewerDid: VIEWER });
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0]).not.toHaveProperty("engagement");
+  });
+
+  it("retries once without the opt-in when an older Views rejects it, preserving the cursor", async () => {
+    const requests: Record<string, unknown>[] = [];
+    vi.stubGlobal("fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push(JSON.parse(String(init?.body)));
+      return requests.length === 1
+        ? Response.json(
+            { error: "InvalidRequest", message: 'contains unsupported fields "includeEngagement"' },
+            { status: 400 },
+          )
+        : Response.json(update);
+    });
+    const page = await getNetworkFeed({ viewerDid: VIEWER, cursor: "next" });
+    expect(requests).toHaveLength(2);
+    expect(requests[0].params).toHaveProperty("includeEngagement", true);
+    expect(requests[1].params).not.toHaveProperty("includeEngagement");
+    expect(requests[1].cursor).toBe("next");
+    expect(page.items[0]).toMatchObject({ uri: UPDATE_URI });
+    expect(page.items[0]).not.toHaveProperty("engagement");
+  });
+
   it("posts the certified-network request, maps every supported view kind, hydrates actors, and resolves targets", async () => {
     const requests: { url: string; body: unknown }[] = [];
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -268,6 +352,7 @@ describe("getNetworkFeed", () => {
       viewerDid: VIEWER,
       params: {
         $type: "org.hypercerts.view.certifiedNetwork#networkParams",
+        includeEngagement: true,
         trustedEvaluators: [EVALUATOR],
         organizationQuality: { allowed: ["high-quality"], includeUnrated: false },
         kinds: [
@@ -994,6 +1079,7 @@ describe("getNetworkFeed", () => {
       viewerDid: VIEWER,
       params: {
         $type: "org.hypercerts.view.certifiedNetwork#networkParams",
+        includeEngagement: true,
         organizationQuality: { allowed: ["high-quality", "standard"], includeUnrated: true },
       },
       limit: 30,
@@ -1004,6 +1090,7 @@ describe("getNetworkFeed", () => {
       viewerDid: VIEWER,
       params: {
         $type: "org.hypercerts.view.certifiedNetwork#networkParams",
+        includeEngagement: true,
         trustedEvaluators: [EVALUATOR],
         organizationQuality: { allowed: ["high-quality", "standard"], includeUnrated: true },
       },

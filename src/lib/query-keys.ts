@@ -5,6 +5,7 @@
 
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
 import type { CommentItem } from "@/lib/records/comments";
+import type { FeedEngagement, NetworkFeedEntry } from "@/lib/records/feed-grouping";
 import type { ReactionKind, Reactions } from "@/lib/records/reactions";
 import type { Organization } from "@/server/groups/organizations";
 import type {
@@ -141,10 +142,29 @@ export function feedbackEmailQuery() {
   });
 }
 
+/** Only seed complete batches for the active viewer. Older pages keep their normal fetch. */
+export function feedBatchData(entries: NetworkFeedEntry[], actor: string, updatedAt: number) {
+  const rows = new Map<string, FeedEngagement>();
+  for (const { uri, engagement } of entries) {
+    if (engagement?.viewerDid === actor) rows.set(uri, engagement);
+  }
+  return { actor, rows, updatedAt };
+}
+
+export type FeedBatchData = ReturnType<typeof feedBatchData>;
+
 /** One batched `/api/reactions` fetch (likes and reposts) for up to 50 sorted subject AT-URIs. */
-export function reactionsBatchQuery(subjects: readonly string[]) {
+export function reactionsBatchQuery(subjects: readonly string[], feed?: FeedBatchData) {
+  const reactions: Record<string, Reactions> = {};
+  for (const subject of subjects) {
+    const row = feed?.rows.get(subject);
+    if (row) reactions[subject] = row.reactions;
+  }
   return queryOptions({
-    queryKey: queryKeys.reactionsBatch(subjects),
+    queryKey: queryKeys.reactionsBatch(feed ? [feed.actor, ...subjects] : subjects),
+    initialData:
+      feed && subjects.every((s) => reactions[s]) ? { actor: feed.actor, reactions } : undefined,
+    initialDataUpdatedAt: feed?.updatedAt,
     queryFn: async ({ signal }): Promise<ReactionsBatchResponse> => {
       const params = new URLSearchParams();
       for (const uri of subjects) params.append("subjects", uri);
@@ -225,9 +245,17 @@ export function chunkNewSubjects(
 }
 
 /** One batched `/api/comments?counts=1` fetch for up to 50 sorted subject AT-URIs. */
-export function commentsBatchQuery(subjects: readonly string[]) {
+export function commentsBatchQuery(subjects: readonly string[], feed?: FeedBatchData) {
+  const counts: Record<string, number> = {};
+  for (const subject of subjects) {
+    const row = feed?.rows.get(subject);
+    if (row) counts[subject] = row.comments;
+  }
   return queryOptions({
-    queryKey: queryKeys.commentsBatch(subjects),
+    queryKey: queryKeys.commentsBatch(feed ? [feed.actor, ...subjects] : subjects),
+    initialData:
+      feed && subjects.every((s) => s in counts) ? { actor: feed.actor, counts } : undefined,
+    initialDataUpdatedAt: feed?.updatedAt,
     queryFn: async ({ signal }): Promise<CommentsBatchResponse> => {
       const params = new URLSearchParams({ counts: "1" });
       for (const uri of subjects) params.append("subjects", uri);

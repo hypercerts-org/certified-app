@@ -20,6 +20,7 @@ import {
 import { itemUrisOf } from "@/lib/records/lists";
 import { isAtUri, isDid } from "@/lib/records/validate";
 import { safeUrl } from "@/lib/safe-url";
+import { readWirePage } from "@/server/external/views-response";
 import { tags } from "@/server/hypercerts/cache";
 import { getActorCards, getList, resolveRecordTitles } from "@/server/hypercerts/queries";
 import {
@@ -76,15 +77,13 @@ export class FeedServiceError extends Error {
   }
 }
 
-type WirePage = { feed: unknown[]; actors: unknown[]; records: unknown[]; cursor: string | null };
-
 /** Generic transport for any feed/view algorithm hosted on the Views service. */
 async function callFeed(
   feedId: string,
   viewerDid: string,
   params: Record<string, unknown>,
   options: { limit?: number; cursor?: string } = {},
-): Promise<WirePage> {
+): Promise<ReturnType<typeof readWirePage>> {
   const limit = Math.max(1, Math.min(options.limit ?? DEFAULT_FEED_LIMIT, MAX_FEED_LIMIT));
   const body: Record<string, unknown> = {
     feedId,
@@ -113,16 +112,21 @@ async function callFeed(
     if (typeof errBody?.message === "string" && errBody.message.trim()) {
       message = errBody.message.trim();
     }
+    // Older Views deployments reject unknown params. Retry only that specific read.
+    if (
+      res.status === 400 &&
+      code === "InvalidRequest" &&
+      params.includeEngagement === true &&
+      message.includes('unsupported fields "includeEngagement"')
+    ) {
+      const { includeEngagement: _, ...legacy } = params;
+      return callFeed(feedId, viewerDid, legacy, options);
+    }
     throw new FeedServiceError(message, res.status, code);
   }
 
   const data = (await res.json()) as Record<string, unknown>;
-  return {
-    feed: Array.isArray(data.feed) ? data.feed : [],
-    actors: Array.isArray(data.actors) ? data.actors : [],
-    records: Array.isArray(data.records) ? data.records : [],
-    cursor: typeof data.cursor === "string" && data.cursor ? data.cursor : null,
-  };
+  return readWirePage(data, viewerDid);
 }
 
 function trimmed(value: unknown): string | null {
@@ -366,6 +370,7 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
   const kinds = query.kinds ?? [];
   const params: Record<string, unknown> = {
     $type: CERTIFIED_NETWORK_PARAMS_TYPE,
+    includeEngagement: true,
     ...(evaluators.length > 0 ? { trustedEvaluators: evaluators } : {}),
     organizationQuality: {
       allowed: [...orgQuality.allowed],
@@ -377,6 +382,7 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
     feed,
     actors: rawActors,
     records: rawRecords,
+    engagement,
     cursor,
   } = await callFeed(HYPERCERTS_FEED_ID, query.viewerDid, params, {
     limit: query.limit ?? DEFAULT_FEED_LIMIT,
@@ -392,7 +398,10 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
     const row = asRecord(raw);
     if (row?.$type === ITEM_VIEW_TYPE) {
       const entry = mapItemView(row, records, actors, missingActorDids, targetLinks);
-      if (entry) items.push(entry);
+      if (entry) {
+        const counts = engagement.get(entry.uri);
+        items.push(counts ? { ...entry, engagement: counts } : entry);
+      }
     } else if (row?.$type === GROUP_VIEW_TYPE) {
       items.push(...mapGroupView(row, actors, missingActorDids, skippedGroups));
     }
