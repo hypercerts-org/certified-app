@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { getProjectsWith } from "./work";
+import { getProjectsWith } from "./projects";
+import { collectionView } from "./test-views";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("@/server/external/identity", () => ({ getHandle: async () => null }));
@@ -13,12 +14,8 @@ const author = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
 const other = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb";
 const activity = `at://${author}/org.hypercerts.claim.activity/a`;
 
-const project = (did: string, rkey: string) => ({
-  did,
-  uri: `at://${did}/org.hypercerts.collection/${rkey}`,
-  author: { did },
-  record: { title: `Project ${rkey}`, createdAt: "2026-12-01T00:00:00Z" },
-});
+const project = (did: string, rkey: string) =>
+  collectionView(`at://${did}/org.hypercerts.collection/${rkey}`);
 
 it("lists the activity author's own projects first, however many other accounts add", async () => {
   const own = project(author, "own");

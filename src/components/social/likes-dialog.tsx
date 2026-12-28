@@ -52,15 +52,15 @@ function ReactionActorsDialog({
 
   const actors = useMemo(() => {
     const seen = new Set<string>();
-    const out: ActorCard[] = [];
+    const actors: ActorCard[] = [];
     for (const page of query.data?.pages ?? []) {
       for (const actor of page.items) {
         if (seen.has(actor.did)) continue;
         seen.add(actor.did);
-        out.push(actor);
+        actors.push(actor);
       }
     }
-    return out;
+    return actors;
   }, [query.data]);
 
   const firstPage = query.data?.pages[0];

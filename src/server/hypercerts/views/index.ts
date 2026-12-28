@@ -1,18 +1,26 @@
 // Plain, serializable view models for the UI, and the mappers that make them
 // from the API's answers. One module per kind of record.
 //
-// The API returns hydrated records whose blob references and union types are
+// The API returns records whose blob references and union types are
 // awkward to pass across the server/client boundary. Pages and tiles only see
 // these shapes, so swapping the data source (@hypercerts-org/api today, the
 // Hypercerts SDK later) does not touch any component.
 //
-// The mappers take the typed API views. Where indexed data is known to diverge
-// from the lexicons (descriptions, blob references), they read defensively.
+// The mappers take the typed API views and trust them: the API leaves out
+// records that don't match their Lexicon. A field that allows several types
+// (a union) is told apart with the type's own `$isTypeOf`.
 
 import "server-only";
 
 export { collectionOf, didOf, rkeyOf } from "@/lib/records/at-uri";
 export { safeUrl } from "@/lib/safe-url";
+export {
+  type ActivityCard,
+  type Contributor,
+  formatPeriod,
+  toActivityCard,
+  toContributors,
+} from "./activities";
 export {
   type ActorCard,
   type ActorDetail,
@@ -28,6 +36,7 @@ export {
 export {
   type BadgeCard,
   type BadgeDetail,
+  badgeIconUrl,
   ENDORSEMENT_BADGE_TYPE,
   type EndorsementCard,
   type EndorsementRef,
@@ -64,9 +73,6 @@ export {
 } from "./explore";
 export type { FeedEvent, FeedLink, FeedRow, FeedTarget } from "./feed";
 export {
-  asRecord,
-  asString,
-  avatarUrl,
   awardSubject,
   formatDate,
   formatValue,
@@ -88,21 +94,16 @@ export {
 export type { ListCard, ListItem } from "./lists";
 export { locationBlobCid, type Place, plainLocation, toPlace } from "./places";
 export {
+  type ProjectCard,
+  type ProjectDetail,
+  projectTimeframe,
+  toProjectCard,
+  toProjectDetail,
+} from "./projects";
+export {
   type Receipt,
   type ReceiptParty,
   toReceipt,
   toReceiptDetail,
   toWalletTarget,
 } from "./receipts";
-export {
-  type ActivityCard,
-  type Contributor,
-  formatPeriod,
-  type ProjectCard,
-  type ProjectDetail,
-  projectTimeframe,
-  toActivityCard,
-  toContributors,
-  toProjectCard,
-  toProjectDetail,
-} from "./work";

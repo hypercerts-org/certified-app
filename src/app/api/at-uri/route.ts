@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
     }
   };
 
-  const resolveCollectionKind = async (did: string, rkey: string) => {
+  const checkCollectionKind = async (did: string, rkey: string) => {
     try {
       if (await getList(did, rkey)) collectionKind = "list";
     } catch (err) {
@@ -77,7 +77,7 @@ export async function GET(request: NextRequest) {
     if (parsed.kind === "collection") {
       await Promise.all([
         resolveCanonicalHandle(parsed.authority),
-        resolveCollectionKind(parsed.authority, parsed.rkey),
+        checkCollectionKind(parsed.authority, parsed.rkey),
       ]);
     } else {
       await resolveCanonicalHandle(parsed.authority);
@@ -93,7 +93,7 @@ export async function GET(request: NextRequest) {
       logError("[at-uri] handle lookup failed", err, { handle: parsed.authority });
       degraded = true;
     }
-    if (did) await resolveCollectionKind(did, parsed.rkey);
+    if (did) await checkCollectionKind(did, parsed.rkey);
     else degraded = true;
   }
 

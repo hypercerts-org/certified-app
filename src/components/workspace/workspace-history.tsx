@@ -1,8 +1,8 @@
 "use client";
 
-// Private workspace activity trail ("Your activity"): chronological log of
-// everything this account has published, updated, commented on, liked,
-// endorsed, evaluated, measured, or followed, with Load more pagination.
+// A workspace's history ("Recent activity"): everything this account has
+// published, updated, commented on, liked, endorsed, evaluated, measured, or
+// followed, newest first, with Load more pagination.
 
 import { Button, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { useCallback } from "react";
@@ -31,13 +31,13 @@ import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { useCursorPages } from "@/hooks/use-cursor-pages";
 import { workspaceHref } from "@/lib/navigation/routes";
 import type {
-  WorkspaceTrailItem,
-  WorkspaceTrailKind,
-  WorkspaceTrailScope,
+  WorkspaceHistoryItem,
+  WorkspaceHistoryKind,
+  WorkspaceScope,
 } from "@/server/hypercerts/queries";
 import type { Page } from "@/server/hypercerts/views";
 
-const KIND_ICON: Record<WorkspaceTrailKind, CertifiedIcon> = {
+const KIND_ICON: Record<WorkspaceHistoryKind, CertifiedIcon> = {
   activity: Activity,
   project: Projects,
   list: List,
@@ -52,7 +52,7 @@ const KIND_ICON: Record<WorkspaceTrailKind, CertifiedIcon> = {
   follow: UserPlus,
 };
 
-function TrailRow({ item }: { item: WorkspaceTrailItem }) {
+function HistoryRow({ item }: { item: WorkspaceHistoryItem }) {
   const Icon = KIND_ICON[item.kind];
   const contextPrep = item.kind === "badge" ? " to " : " on ";
   const actionText =
@@ -61,70 +61,70 @@ function TrailRow({ item }: { item: WorkspaceTrailItem }) {
       : item.action;
 
   return (
-    <li className="trail-row">
+    <li className="history-row">
       {item.imageUrl ? (
-        <span className="trail-icon trail-icon-image" aria-hidden>
+        <span className="history-icon history-icon-image" aria-hidden>
           {/* biome-ignore lint/performance/noImgElement: indexed images come from many hosts */}
           <img src={item.imageUrl} alt="" loading="lazy" />
         </span>
       ) : (
-        <span className="trail-icon" aria-hidden>
+        <span className="history-icon" aria-hidden>
           <Icon size={15} strokeWidth={1.75} />
         </span>
       )}
-      <div className="trail-body">
-        <p className="trail-line">
+      <div className="history-body">
+        <p className="history-line">
           {item.actor && (
             <>
-              <IntentLink href={item.actor.href} className="trail-actor" dir="auto">
+              <IntentLink href={item.actor.href} className="history-actor" dir="auto">
                 {item.actor.label}
               </IntentLink>{" "}
             </>
           )}
-          <span className="trail-action">{actionText}</span>
+          <span className="history-action">{actionText}</span>
           {item.target && (
             <>
               {" "}
-              <IntentLink href={item.target.href} className="trail-target" dir="auto">
+              <IntentLink href={item.target.href} className="history-target" dir="auto">
                 {item.target.label}
               </IntentLink>
             </>
           )}
           {item.context && (
             <>
-              <span className="trail-action">{contextPrep}</span>
-              <IntentLink href={item.context.href} className="trail-target" dir="auto">
+              <span className="history-action">{contextPrep}</span>
+              <IntentLink href={item.context.href} className="history-target" dir="auto">
                 {item.context.label}
               </IntentLink>
             </>
           )}
         </p>
         {item.snippet && (
-          <Text size="body-sm" tone="muted" className="trail-snippet clamp" dir="auto">
+          <Text size="body-sm" tone="muted" className="history-snippet clamp" dir="auto">
             {item.snippet}
           </Text>
         )}
       </div>
-      {item.date && <span className="trail-date">{item.date}</span>}
+      {item.dateLabel && <span className="history-date">{item.dateLabel}</span>}
     </li>
   );
 }
 
 /** Paginated chronological log of actions taken by `did`, with Load more. */
-export function WorkspaceTrail({
+export function WorkspaceHistory({
   did,
   initial,
   includeGroups = false,
   scope,
 }: {
   did: string;
-  initial: Page<WorkspaceTrailItem>;
+  initial: Page<WorkspaceHistoryItem>;
   includeGroups?: boolean;
-  scope?: WorkspaceTrailScope;
+  scope?: WorkspaceScope;
 }) {
   const nextPageUrl = useCallback(
     (cursor: string) =>
-      `/api/workspace-trail?${new URLSearchParams({
+      `/api/workspace-history?${new URLSearchParams({
         did,
         ...(scope && scope !== "all" ? { scope } : {}),
         ...(cursor ? { cursor } : {}),
@@ -134,7 +134,7 @@ export function WorkspaceTrail({
   const { items, hasMore, loading, error, loadMore } = useCursorPages(
     initial,
     nextPageUrl,
-    (item: WorkspaceTrailItem) => item.key,
+    (item: WorkspaceHistoryItem) => item.key,
   );
 
   if (items.length === 0) {
@@ -173,9 +173,9 @@ export function WorkspaceTrail({
 
   return (
     <div className="stack">
-      <ul className="trail-list divided">
+      <ul className="history-list divided">
         {items.map((item) => (
-          <TrailRow key={item.key} item={item} />
+          <HistoryRow key={item.key} item={item} />
         ))}
       </ul>
       <LoadMoreFooter error={error} hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
@@ -183,14 +183,14 @@ export function WorkspaceTrail({
   );
 }
 
-/** Co-located skeleton shaped like `WorkspaceTrail`'s compact log rows. */
-export function WorkspaceTrailSkeleton({ rows = 6 }: { rows?: number }) {
+/** Co-located skeleton shaped like `WorkspaceHistory`'s compact log rows. */
+export function WorkspaceHistorySkeleton({ rows = 6 }: { rows?: number }) {
   return (
-    <ul className="trail-list divided" aria-hidden>
+    <ul className="history-list divided" aria-hidden>
       {skeletonSlots(rows).map((slot) => (
-        <li key={slot} className="trail-row">
-          <Skeleton variant="circle" className="trail-icon-skeleton" />
-          <div className="trail-body">
+        <li key={slot} className="history-row">
+          <Skeleton variant="circle" className="history-icon-skeleton" />
+          <div className="history-body">
             <Skeleton variant="line" className="skeleton-card-title" />
             <Skeleton variant="line" className="skeleton-card-meta" />
           </div>

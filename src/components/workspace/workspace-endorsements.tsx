@@ -48,7 +48,7 @@ function EndorsementTableRow({
       </td>
       {status !== undefined && <td>{status}</td>}
       <td className="work-table-cell-period">
-        {row.date ?? <span className="work-table-empty">–</span>}
+        {row.dateLabel ?? <span className="work-table-empty">–</span>}
       </td>
       <td className="work-table-cell-action">{action}</td>
     </tr>

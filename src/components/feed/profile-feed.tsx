@@ -267,7 +267,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
             text={row.project.summary}
           />
         ),
-        media: <Media href={href} src={row.project.imageUrl} />,
+        media: <Media href={href} src={row.project.coverUrl} />,
         actions: (
           <>
             <PostCommentButton subject={row.project.uri} />
@@ -492,13 +492,13 @@ export function Post({
   who,
   line,
   headAction,
-  date,
+  dateLabel: date,
   body,
   media,
   actions,
   footer,
   provenance,
-}: Parts & { date: string | null; provenance?: PostProvenance }) {
+}: Parts & { dateLabel: string | null; provenance?: PostProvenance }) {
   const hasSpineNode = Boolean(provenance?.icon);
   return (
     <li
@@ -547,7 +547,7 @@ export function FeedPost({
   subject?: FeedSubject;
   provenance?: PostProvenance;
 }) {
-  return <Post {...parts(row, owner, subject)} date={row.date} provenance={provenance} />;
+  return <Post {...parts(row, owner, subject)} dateLabel={row.dateLabel} provenance={provenance} />;
 }
 
 function feedLikeSubject(row: FeedRow): string | null {

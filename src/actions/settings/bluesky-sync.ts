@@ -55,7 +55,7 @@ async function allowSocialGraphScan(callerDid: string, repoDid: string): Promise
   }
 }
 
-async function listFollowSubjects(
+async function readFollowSubjects(
   repo: ReadRepository,
   collection: l.NsidString,
   signal: AbortSignal,
@@ -117,8 +117,8 @@ export async function compareSocialGraph(
     const repo = await readRepositoryFor(session, repoAccount);
     const signal = AbortSignal.timeout(FOLLOW_SCAN_TIMEOUT_MS);
     const [certified, bluesky] = await Promise.all([
-      listFollowSubjects(repo, "app.certified.graph.follow", signal),
-      listFollowSubjects(repo, "app.bsky.graph.follow", signal),
+      readFollowSubjects(repo, "app.certified.graph.follow", signal),
+      readFollowSubjects(repo, "app.bsky.graph.follow", signal),
     ]);
 
     let inBothCount = 0;

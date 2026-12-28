@@ -18,9 +18,9 @@ import { getActingAs } from "@/server/auth/acting-as";
 import { SessionUnavailableError } from "@/server/auth/dal";
 import { getGroupMembers, getMemberships } from "@/server/groups/memberships";
 import {
-  hydrateGroupMembers,
   type ViewerOrgMembership,
   viewerOrgMembership,
+  withActorCards,
 } from "@/server/groups/organizations";
 import { logError } from "@/server/telemetry/log";
 
@@ -79,7 +79,7 @@ export async function OrgTeamCard({ organization }: { organization: SwitchIdenti
 
   const isActingAs = ctx.actingAs === did;
   const membersHref = `${workspaceHref(did)}/members`;
-  const members = raw === "expired" ? null : await hydrateGroupMembers(raw);
+  const members = raw === "expired" ? null : await withActorCards(raw);
   const shown = members ? members.slice(0, MAX_RAIL_MEMBERS) : null;
 
   return (

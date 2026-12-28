@@ -8,12 +8,8 @@ import { skeletonSlots } from "@/components/records/cards";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/ui/route-tabs";
 import { StatRow } from "@/components/ui/stat-row";
 import { formatCount } from "@/lib/format";
-import {
-  getFundingSummary,
-  listReceiptsPage,
-  type ReceiptFilter,
-} from "@/server/hypercerts/queries";
-import { profileActor } from "@/server/routing/profile-route";
+import { getFundingSummary, getReceipts, type ReceiptFilter } from "@/server/hypercerts/queries";
+import type { Profile } from "@/server/routing/profile-route";
 
 function Stat({ value, label }: { value: string; label: string }) {
   return (
@@ -125,7 +121,7 @@ function FundingStatsSkeleton() {
  * figures load on their own: adding up a large account takes a while, and
  * the ledger needn't wait for it.
  */
-export async function Funding({
+async function Funding({
   filter,
   label,
   omit,
@@ -140,7 +136,7 @@ export async function Funding({
   // don't wait on a sequential round trip; slow ones still stream via Suspense.
   const summary = getFundingSummary(filter);
   summary.catch(() => {});
-  const first = await listReceiptsPage(filter);
+  const first = await getReceipts(filter);
   return (
     <div className="funding">
       {first.items.length > 0 && (
@@ -171,6 +167,16 @@ export function FundingSkeleton() {
   );
 }
 
+/**
+ * The funding recorded for a project or activity. Every row is for it, to its
+ * organization: neither is repeated.
+ */
+export function RecordFunding({ uri }: { uri: string }) {
+  return (
+    <Funding filter={{ for: uri }} label="Received" omit={["to", "for"]} empty="No funding yet" />
+  );
+}
+
 type Which = "received" | "given";
 
 const FUNDING_TABS: Record<Which, { label: string; path: string }> = {
@@ -183,13 +189,13 @@ const FUNDING_TABS: Record<Which, { label: string; path: string }> = {
  * and what it gave.
  */
 export async function ProfileFunding({
-  params,
+  loading,
   which,
 }: {
-  params: Promise<{ actor: string }>;
+  loading: Promise<Profile>;
   which: Which;
 }) {
-  const { actor, base } = await profileActor(params);
+  const { actor, base } = await loading;
   const did = actor.did;
   return (
     <div className="profile-list-page funding-page">

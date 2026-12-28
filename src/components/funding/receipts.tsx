@@ -100,17 +100,17 @@ export function Ledger({
               const href = receiptHref(row.uri);
               return (
                 <tr key={row.uri}>
-                  <td className="ledger-when" title={row.stampFull ?? undefined}>
+                  <td className="ledger-when" title={row.dateTimeLabel ?? undefined}>
                     <IntentLink
                       href={href}
                       className="ledger-when-link"
                       aria-label={
-                        row.stamp
-                          ? `View receipt from ${row.stampFull ?? row.stamp}`
+                        row.shortDateLabel
+                          ? `View receipt from ${row.dateTimeLabel ?? row.shortDateLabel}`
                           : "View funding receipt"
                       }
                     >
-                      {row.stamp ?? "—"}
+                      {row.shortDateLabel ?? "—"}
                     </IntentLink>
                   </td>
                   {show("from") && (

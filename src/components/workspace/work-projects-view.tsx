@@ -17,7 +17,7 @@ import { IntentLink } from "@/components/ui/intent-link";
 import { type ProjectsViewMode, WorkLanesToolbar } from "@/components/workspace/work-lanes-toolbar";
 import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
 import { projectHref } from "@/lib/navigation/routes";
-import type { ProjectRole, WorkOwner, WorkspaceTrailScope } from "@/server/hypercerts/queries";
+import type { ProjectOwner, ProjectRole, WorkspaceScope } from "@/server/hypercerts/queries";
 import type { ProjectCard } from "@/server/hypercerts/views";
 
 const ProjectsMap = dynamic(
@@ -38,11 +38,11 @@ const ProjectsMap = dynamic(
 
 export type ProjectLane = {
   project: ProjectCard;
-  owner: WorkOwner | null;
+  owner: ProjectOwner | null;
   /** For each role, whether the personal account and/or a group has that role. */
   involvement: Record<ProjectRole, { personal: boolean; group: boolean }>;
   /** Earliest to latest date across the project's activities, or null if undated. */
-  period: string | null;
+  periodLabel: string | null;
   /** UTC timestamps for chronological sorting in List view. */
   periodStartMs: number | null;
   periodEndMs: number | null;
@@ -54,7 +54,7 @@ type SortDirection = "asc" | "desc";
 function hasRoleInScope(
   involvement: ProjectLane["involvement"],
   role: ProjectRole,
-  scope: WorkspaceTrailScope,
+  scope: WorkspaceScope,
 ): boolean {
   const entry = involvement[role];
   if (scope === "personal") return entry.personal;
@@ -62,11 +62,11 @@ function hasRoleInScope(
   return entry.personal || entry.group;
 }
 
-function ownerDisplayName(owner: WorkOwner, selfDid?: string): string {
+function ownerDisplayName(owner: ProjectOwner, selfDid?: string): string {
   return selfDid && owner.did === selfDid ? "You" : owner.name;
 }
 
-function ownerSortLabel(owner: WorkOwner | null, selfDid?: string): string {
+function ownerSortLabel(owner: ProjectOwner | null, selfDid?: string): string {
   return owner ? ownerDisplayName(owner, selfDid) : "";
 }
 
@@ -141,9 +141,9 @@ export function WorkProjectsView({
   scope = "all",
   onScopeChange,
 }: WorkProjectsViewProps & {
-  scope?: WorkspaceTrailScope;
+  scope?: WorkspaceScope;
   /** Shows the account filter: you, your organizations, or both. */
-  onScopeChange?: (scope: WorkspaceTrailScope) => void;
+  onScopeChange?: (scope: WorkspaceScope) => void;
 }) {
   const selfDid = mode === "workspace" ? did : undefined;
   const [role, setRole] = useState<ProjectRole>("created");
@@ -151,7 +151,7 @@ export function WorkProjectsView({
   const [sortColumn, setSortColumn] = useState<SortColumn>("period");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
 
-  const activeScope: WorkspaceTrailScope = hasGroups ? scope : "all";
+  const activeScope: WorkspaceScope = hasGroups ? scope : "all";
 
   const roleCounts = useMemo(() => {
     const counts: Record<ProjectRole, number> = { created: 0, funded: 0 };
@@ -260,15 +260,15 @@ export function WorkProjectsView({
         <ProjectsMap items={visibleLanes} selfDid={selfDid} />
       ) : view === "gallery" ? (
         <ul className="work-gallery-grid">
-          {visibleLanes.map(({ project, owner, period }) => {
-            const when = period ?? project.createdAt;
+          {visibleLanes.map(({ project, owner, periodLabel: period }) => {
+            const when = period ?? project.createdLabel;
             return (
               <li key={project.uri} className="work-gallery-card">
                 <IntentLink href={projectHref(project)} className="work-gallery-link">
                   <span className="work-gallery-cover">
-                    {project.imageUrl ? (
+                    {project.coverUrl ? (
                       // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
-                      <img src={project.imageUrl} alt="" loading="lazy" />
+                      <img src={project.coverUrl} alt="" loading="lazy" />
                     ) : (
                       <ProjectCoverFallback title={project.title} seed={project.uri} />
                     )}
@@ -363,9 +363,9 @@ export function WorkProjectsView({
                 </tr>
               </thead>
               <tbody>
-                {sortedLanes.map(({ project, owner, period }) => {
-                  const when = period ?? project.createdAt;
-                  const thumbUrl = project.avatarUrl ?? project.imageUrl;
+                {sortedLanes.map(({ project, owner, periodLabel: period }) => {
+                  const when = period ?? project.createdLabel;
+                  const thumbUrl = project.avatarUrl ?? project.coverUrl;
                   return (
                     <tr key={project.uri} className="work-table-row">
                       <td className="work-table-cell-project">

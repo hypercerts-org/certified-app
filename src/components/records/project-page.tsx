@@ -6,9 +6,8 @@
 
 import { Button, Eyebrow, Skeleton, Text } from "@hypercerts-org/ui-react";
 import Image from "next/image";
-import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { cache, Suspense } from "react";
+import { Suspense } from "react";
 import { AuthorLink } from "@/components/accounts/author-link";
 import { Plus } from "@/components/icons";
 import { LocationCard } from "@/components/maps/location-card";
@@ -28,18 +27,15 @@ import {
   getProjectFollowerCount,
   getProjectPlace,
 } from "@/server/hypercerts/queries";
-import { findProject, withAuthorHandle } from "@/server/routing/record-params";
-
-export type ProjectParams = Promise<{ actor: string; rkey: string }>;
+import type { ProjectDetail } from "@/server/hypercerts/views";
+import { withAuthorHandle } from "@/server/routing/record-params";
 
 /**
- * The project these params name and its pages' base address; else a 404. As
- * the API has it (getProjectRecord): its author's card comes without a
+ * The project and its pages' base address, still loading: the layout looks it
+ * up and decides what a missing one means. Its author's card comes without a
  * handle, which takes outside lookups (AuthorLink streams it in).
  */
-export const projectFrom = cache(
-  async (params: ProjectParams) => (await findProject(await params)) ?? notFound(),
-);
+type LoadingProject = Promise<{ project: ProjectDetail; uri: string; base: string }>;
 
 /** "158 followers", opening the project's followers dialog. */
 async function FollowerCount({ uri }: { uri: string }) {
@@ -107,8 +103,8 @@ async function ProjectLocation({
 }
 
 /** The column beside every tab: figures, where it is, and what identifies it. */
-export async function ProjectRail({ params }: { params: ProjectParams }) {
-  const { project, uri, base } = await projectFrom(params);
+export async function ProjectRail({ loading }: { loading: LoadingProject }) {
+  const { project, uri, base } = await loading;
   return (
     <>
       <TileSlot title="In numbers" skeleton={null}>
@@ -120,12 +116,12 @@ export async function ProjectRail({ params }: { params: ProjectParams }) {
             uri={uri}
             title={project.title}
             imageUrl={
-              project.avatarUrl ?? project.bannerUrl ?? project.imageUrl ?? project.author.avatarUrl
+              project.avatarUrl ?? project.bannerUrl ?? project.coverUrl ?? project.author.avatarUrl
             }
           />
         </TileSlot>
       )}
-      <RecordFacts title="Project" uri={uri} facts={[["Created", project.createdAt]]} />
+      <RecordFacts title="Project" uri={uri} facts={[["Created", project.createdLabel]]} />
     </>
   );
 }
@@ -138,8 +134,8 @@ const CDN_BANNER = "https://cdn.bsky.app/img/banner/plain/";
  * banner is 3000 px wide; next/image sends one the size of the screen, as
  * WebP. A banner given as a link, from any host, loads as it is.
  */
-export async function ProjectBanner({ params }: { params: ProjectParams }) {
-  const { project } = await projectFrom(params);
+export async function ProjectBanner({ loading }: { loading: LoadingProject }) {
+  const { project } = await loading;
   if (!project.bannerUrl) return null;
   return (
     <div className="profile-banner">
@@ -177,8 +173,8 @@ async function AddSummaryAction({ author, rkey }: { author: string; rkey: string
   );
 }
 
-export async function ProjectHeader({ params }: { params: ProjectParams }) {
-  const { project, uri } = await projectFrom(params);
+export async function ProjectHeader({ loading }: { loading: LoadingProject }) {
+  const { project, uri } = await loading;
   return (
     <div className="project-intro stack">
       <Eyebrow className="desktop-only">Project</Eyebrow>
@@ -209,8 +205,8 @@ export async function ProjectHeader({ params }: { params: ProjectParams }) {
   );
 }
 
-export async function ProjectHeaderActions({ params }: { params: ProjectParams }) {
-  const { project, uri, base } = await projectFrom(params);
+export async function ProjectHeaderActions({ loading }: { loading: LoadingProject }) {
+  const { project, uri, base } = await loading;
   return (
     <div className="record-head-actions project-actions">
       {/* Shown at once; who is viewing and whether they follow stream in. */}
