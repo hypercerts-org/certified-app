@@ -33,6 +33,7 @@ import {
   type CommentsBatchResponse,
   commentsBatchQuery,
   commentThreadQuery,
+  type FeedBatchData,
   queryKeys,
 } from "@/lib/query-keys";
 import { type CommentItem, commentDraftProblem, MAX_COMMENT_LENGTH } from "@/lib/records/comments";
@@ -58,10 +59,18 @@ const CommentScopeContext = createContext<CommentScopeValue | null>(null);
  * Batches comment counts and acting-as viewer DID for every `subjects` AT-URI
  * rendered inside a timeline or feed through TanStack Query.
  */
-export function CommentScope({ subjects, children }: { subjects: string[]; children: ReactNode }) {
+export function CommentScope({
+  subjects,
+  children,
+  feed,
+}: {
+  subjects: string[];
+  children: ReactNode;
+  feed?: FeedBatchData;
+}) {
   const queryClient = useQueryClient();
   const [openSubjects, setOpenSubjects] = useState<Set<string>>(() => new Set());
-  const resultOf = useSubjectBatches(subjects, commentsBatchQuery);
+  const resultOf = useSubjectBatches(subjects, (batch) => commentsBatchQuery(batch, feed));
 
   const stateOf = useCallback(
     (subject: string) => {

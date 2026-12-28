@@ -24,7 +24,12 @@ import { Heart, Repeat } from "@/components/icons";
 import { ReactorsDialog } from "@/components/social/likes-dialog";
 import { useSubjectBatches } from "@/hooks/use-subject-batches";
 import { formatCount } from "@/lib/format";
-import { queryKeys, type ReactionsBatchResponse, reactionsBatchQuery } from "@/lib/query-keys";
+import {
+  type FeedBatchData,
+  queryKeys,
+  type ReactionsBatchResponse,
+  reactionsBatchQuery,
+} from "@/lib/query-keys";
 import type { ReactionEntry, ReactionKind, Reactions } from "@/lib/records/reactions";
 import { signInHref } from "@/lib/records/validate";
 
@@ -60,6 +65,7 @@ const UI = {
 /** Writes `entry` into every cached batch that holds `subject`, so other buttons on it agree. */
 function syncBatches(
   queryClient: QueryClient,
+  actor: string,
   subject: string,
   kind: ReactionKind,
   entry: ReactionEntry,
@@ -68,7 +74,7 @@ function syncBatches(
     { queryKey: queryKeys.reactionsBatchAll },
     (previous) => {
       const current = previous?.reactions[subject];
-      if (!previous || !current) return previous;
+      if (!previous || !current || previous.actor !== actor) return previous;
       return {
         ...previous,
         reactions: { ...previous.reactions, [subject]: { ...current, [kind]: entry } },
@@ -174,7 +180,7 @@ export function ReactionButton({
 
       const settled: ReactionEntry = { count: next.count, uri: result.uri };
       setOverride({ baseCount, baseUri, entry: settled });
-      syncBatches(queryClient, subject, kind, settled);
+      syncBatches(queryClient, actor, subject, kind, settled);
       void queryClient.invalidateQueries({ queryKey: queryKeys.reactionsList(subject, kind) });
     });
   };
@@ -278,9 +284,17 @@ const ReactionScopeContext = createContext<ReactionScopeValue | null>(null);
  * so prior pages stay cached; switching "Act as" resets `queryKeys.reactionsAll`
  * so reactions always write as the account shown.
  */
-export function ReactionScope({ subjects, children }: { subjects: string[]; children: ReactNode }) {
+export function ReactionScope({
+  subjects,
+  children,
+  feed,
+}: {
+  subjects: string[];
+  children: ReactNode;
+  feed?: FeedBatchData;
+}) {
   const queryClient = useQueryClient();
-  const resultOf = useSubjectBatches(subjects, reactionsBatchQuery);
+  const resultOf = useSubjectBatches(subjects, (batch) => reactionsBatchQuery(batch, feed));
   const stateOf = useCallback(
     (subject: string) => {
       const res = resultOf(subject);
