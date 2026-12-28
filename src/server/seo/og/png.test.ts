@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   headers: vi.fn(async () => new Headers({ "x-real-ip": "203.0.113.10" })),
@@ -21,7 +21,12 @@ const { ogRateLimitedResponse } = await import("./png");
 describe("ogRateLimitedResponse", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("VERCEL", "1");
     mocks.headers.mockResolvedValue(new Headers({ "x-real-ip": "203.0.113.10" }));
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("allows traffic within the per-IP window and returns 429 once exceeded", async () => {

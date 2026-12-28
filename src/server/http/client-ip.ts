@@ -9,12 +9,15 @@ import { ipAddress } from "@vercel/functions";
 // upstream: hosting-coupling
 /**
  * The visitor's IP address, for per-IP rate limits; "unknown" when missing or invalid.
- * `x-forwarded-for` is only honored when `TRUST_X_FORWARDED_FOR=1` (for example behind a
- * trusted reverse proxy that overwrites it); off Vercel, clients can otherwise spoof it.
+ * Vercel's `ipAddress` / `x-real-ip` are only trusted when `VERCEL=1`; off Vercel,
+ * `x-forwarded-for` (first hop) is only honored when `TRUST_X_FORWARDED_FOR=1`.
  */
 export function clientIp(h: Headers): string {
-  const forwarded =
-    process.env.TRUST_X_FORWARDED_FOR === "1" ? h.get("x-forwarded-for")?.split(",")[0] : undefined;
-  const raw = (ipAddress(h) ?? h.get("x-real-ip") ?? forwarded)?.trim();
+  const raw =
+    process.env.VERCEL === "1"
+      ? (ipAddress(h) ?? h.get("x-real-ip"))?.trim()
+      : process.env.TRUST_X_FORWARDED_FOR === "1"
+        ? h.get("x-forwarded-for")?.split(",")[0]?.trim()
+        : undefined;
   return raw && isIP(raw) !== 0 ? raw : "unknown";
 }
