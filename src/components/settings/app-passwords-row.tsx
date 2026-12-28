@@ -242,7 +242,12 @@ export function AppPasswordsRow() {
           </div>
         )}
         {created && (
-          <Banner tone="warning">
+          <Banner
+            tone="warning"
+            action={
+              <SettingsAction onClick={() => setCreated(null)}>I've copied it</SettingsAction>
+            }
+          >
             <div className="stack">
               <Text size="body-sm" tone="ink">
                 Copy this password into <strong>{created.name}</strong> now, where it asks for your

@@ -138,6 +138,24 @@ describe("AppPasswordsRow", () => {
     expect(screen.queryByText(CREATED.password)).not.toBeInTheDocument();
   });
 
+  it("takes a new password off the screen once it is copied, also when the session has locked", async () => {
+    mocks.getPersonalAppPasswords
+      .mockResolvedValueOnce({ ok: true, passwords: EXISTING_PASSWORDS })
+      .mockResolvedValueOnce({ ok: true, passwords: EXISTING_PASSWORDS })
+      .mockResolvedValueOnce({ ok: false, locked: true, message: "Your session has locked." });
+    mocks.createPersonalAppPassword.mockResolvedValueOnce({ ok: true, created: CREATED });
+
+    const { user } = renderWithQuery(<AppPasswordsRow />);
+    await user.click(await screen.findByRole("button", { name: "Manage" }));
+    await user.type(await screen.findByLabelText("New app password"), "Backup laptop");
+    await user.click(screen.getByRole("button", { name: "Create password" }));
+    expect(await screen.findByText(CREATED.password)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Unlock" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "I've copied it" }));
+    expect(screen.queryByText(CREATED.password)).not.toBeInTheDocument();
+  });
+
   it("takes a password just created out of view once it is revoked, but not when another is", async () => {
     mocks.getPersonalAppPasswords.mockResolvedValue({
       ok: true,
