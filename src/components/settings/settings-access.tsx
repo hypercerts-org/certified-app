@@ -9,7 +9,7 @@ import { SignInAgain } from "@/components/accounts/sign-out-form";
 import { PageHeader } from "@/components/ui/page-title";
 import { nameOf } from "@/lib/format";
 import { actorHref, groupSettingsHref } from "@/lib/navigation/routes";
-import { isDid, safeDecode, signInHref } from "@/lib/records/validate";
+import { isDid, isHandle, safeDecode, signInHref } from "@/lib/records/validate";
 import { CERTIFIED_PDS_URL } from "@/server/auth/config";
 import { getUser, readOAuthSession, SessionUnavailableError, type User } from "@/server/auth/dal";
 import { callOAuthPds } from "@/server/auth/elevated-session";
@@ -165,10 +165,14 @@ export const readPersonalAccountDetails = cache(async (session: OAuthSession, di
 // Group Settings Access (`/[actor]/settings/*`)
 // ---------------------------------------------------------------------------
 
-export async function resolveGroupParam(rawParam: string): Promise<l.DidString> {
+export async function resolveGroupParam(rawParam: string, subpath = ""): Promise<l.DidString> {
   const decoded = safeDecode(rawParam);
   if (!decoded) notFound();
   if (isDid(decoded)) return decoded as l.DidString;
+  if (!isHandle(decoded)) notFound();
+  // Resolving a handle calls DNS, the handle's domain and the DID's directory,
+  // and a failed lookup isn't cached: only for a signed-in visitor.
+  if (!(await getUser())) redirect(signInHref(`/${decoded}/settings${subpath}`));
   const resolved = await getDid(decoded);
   if (!resolved || !isDid(resolved)) notFound();
   return resolved as l.DidString;
@@ -278,7 +282,7 @@ export async function requireGroupSettings(
 ): Promise<
   (Extract<GroupAccess, { status: "ok" }> & { ok: true }) | { ok: false; fallback: ReactNode }
 > {
-  const groupDid = await resolveGroupParam((await params).actor);
+  const groupDid = await resolveGroupParam((await params).actor, subpath);
   const path = `${groupSettingsHref(groupDid)}${subpath}`;
   const access = await groupSettingsAccess(groupDid);
   if (access.status === "signed-out") redirect(signInHref(path));
@@ -299,7 +303,7 @@ export async function requireGroupSettings(
  * OAuth session during SSR (Appearance, Bluesky sync).
  */
 export async function requireGroupPage(params: Promise<{ actor: string }>, subpath = "") {
-  const groupDid = await resolveGroupParam((await params).actor);
+  const groupDid = await resolveGroupParam((await params).actor, subpath);
   const path = `${groupSettingsHref(groupDid)}${subpath}`;
   const access = await groupSettingsLayoutAccess(groupDid);
   if (access.status === "signed-out") redirect(signInHref(path));
