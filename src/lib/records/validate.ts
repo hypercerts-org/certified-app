@@ -76,14 +76,18 @@ export function subjectsParam(params: URLSearchParams): string[] {
 
 /**
  * A path on this site to return to after sign-in, or "/". Rejects anything a
- * browser could resolve to another origin (`//host`, `/\host`, schemes).
+ * browser could resolve to another origin (`//host`, `/\host`, schemes, and
+ * dot segments that resolve to `//host`, such as `/.//host`).
  */
 export function returnPath(value: unknown): string {
   if (typeof value !== "string" || value.length > 512) return "/";
   if (!/^\/(?![/\\])[^\s\\]*$/.test(value)) return "/";
+  const url = new URL(value, "http://localhost");
+  // Resolving removes dot segments, so `/.//host` has the path `//host`. The
+  // client router navigates to that resolved path, which is another origin.
+  if (url.pathname.startsWith("//")) return "/";
   // Never back to the sign-in pages: the "Sign in" button on one of them
   // would otherwise nest it. Its own returnTo is where the visitor was going.
-  const url = new URL(value, "http://localhost");
   if (url.pathname === "/sign-in" || url.pathname.startsWith("/sign-in/")) {
     return returnPath(url.searchParams.get("returnTo"));
   }
