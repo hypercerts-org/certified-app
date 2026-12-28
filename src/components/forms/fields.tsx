@@ -100,6 +100,8 @@ export function TextField({
               name={field.name}
               value={value}
               rows={rows}
+              aria-label={input["aria-label"]}
+              required={input.required}
               autoFocus={input.autoFocus}
               maxLength={input.maxLength}
               placeholder={input.placeholder}
@@ -315,7 +317,7 @@ export function DateField({ label, description }: { label: string; description?:
             <Button
               variant="ghost"
               size="icon"
-              aria-label={`Clear the ${label.toLowerCase()} date`}
+              aria-label={`Clear ${label.toLowerCase()}`}
               onClick={() => set("")}
             >
               <X size={16} aria-hidden />

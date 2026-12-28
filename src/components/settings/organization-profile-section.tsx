@@ -34,7 +34,7 @@ import {
 import { ProfileMediaRow } from "./profile-media-row";
 import { SettingsAction, SettingsRow } from "./settings-frame";
 
-const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 
 function dateLabel(iso: string): string {
   const date = fromISODate(iso);
