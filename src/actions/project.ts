@@ -28,7 +28,7 @@ import type { LeafletBlobRef } from "@/lib/leaflet/types";
 import { projectHref, workspaceHref } from "@/lib/navigation/routes";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedProjectCid, projectIndexed } from "@/server/hypercerts/queries";
-import { rkeyOf } from "@/server/hypercerts/views";
+import { didOf, rkeyOf } from "@/server/hypercerts/views";
 import {
   cid,
   did,
@@ -36,7 +36,7 @@ import {
   isText,
   location,
   parseInput,
-  rkey as recordKey,
+  recordUri,
   text,
 } from "@/server/hypercerts/write/action-input";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
@@ -121,8 +121,7 @@ const DRAFT = l.object({
 });
 const PUBLISH_INPUT = l.object({ repo: did, draft: DRAFT });
 const UPDATE_INPUT = l.object({
-  repo: did,
-  rkey: recordKey,
+  uri: recordUri(COLLECTION),
   expectedCid: cid,
   draft: DRAFT,
   keptDescription: l.boolean(),
@@ -131,7 +130,7 @@ const UPLOAD_INPUT = l.object({
   repo: did,
   file: l.custom((value): value is Blob => value instanceof Blob, "file"),
 });
-const DELETE_INPUT = l.object({ repo: did, rkey: recordKey });
+const DELETE_INPUT = l.object({ uri: recordUri(COLLECTION) });
 
 /** What is wrong with the draft, by field, before anything is written. */
 function projectProblems(
@@ -232,27 +231,26 @@ export async function publishProject(
 }
 
 /**
- * Updates an existing project (`org.hypercerts.collection` with `type: "project"`)
- * of account `repo` with compare-and-swap on `expectedCid`, preserving untouched
+ * Updates the project at `uri` (`org.hypercerts.collection` with `type: "project"`)
+ * with compare-and-swap on `expectedCid`, preserving untouched
  * fields and the project's items (its activities among them). Never retried automatically.
  */
 export async function updateProject(
-  repo: string,
-  rkey: string,
+  uri: string,
   expectedCid: string,
   draft: ProjectDraft,
   keptDescription: boolean,
 ): Promise<PublishProjectResult> {
-  if (!parseInput(UPDATE_INPUT, { repo, rkey, expectedCid, draft, keptDescription })) {
+  if (!parseInput(UPDATE_INPUT, { uri, expectedCid, draft, keptDescription })) {
     return { ok: false, message: EDIT_MESSAGES.invalid };
   }
+  const repo = didOf(uri);
   const fields = projectProblems(repo, draft, { editing: true, keptDescription });
   if (Object.keys(fields).length > 0) {
     return { ok: false, message: EDIT_MESSAGES.invalid, fields };
   }
 
   const savedLocationUri = draft.location?.kind === "saved" ? draft.location.uri : null;
-  const uri = `at://${repo}/${COLLECTION}/${rkey}`;
   try {
     const access = await authorizeWrite(repo, "editor");
     if (!access.ok) return { ok: false, message: EDIT_MESSAGES[access.reason] };
@@ -328,7 +326,7 @@ export async function updateProject(
     await trackServerEvent("Edit project", {
       props: { scope: access.asOrg ? "organization" : "personal" },
     });
-    return { ok: true, href: projectHref({ authorDid: repo, rkey }), indexed };
+    return { ok: true, href: projectHref({ authorDid: repo, rkey: rkeyOf(uri) }), indexed };
   } catch (err) {
     if (isNotFound(err, uri)) {
       return { ok: false, message: "This project no longer exists." };
@@ -378,18 +376,18 @@ export async function uploadProjectDocumentImage(
   }
 }
 
-/** Deletes a project (`org.hypercerts.collection` with `type: "project"`) from account `repo`. */
-export async function deleteProject(repo: string, rkey: string): Promise<DeleteProjectResult> {
-  if (!parseInput(DELETE_INPUT, { repo, rkey })) {
+/** Deletes the project at `uri` (`org.hypercerts.collection` with `type: "project"`). */
+export async function deleteProject(uri: string): Promise<DeleteProjectResult> {
+  if (!parseInput(DELETE_INPUT, { uri })) {
     return { ok: false, message: DELETE_MESSAGES.invalid };
   }
+  const repo = didOf(uri);
 
   try {
     const access = await authorizeWrite(repo, "editor");
     if (!access.ok) return { ok: false, message: DELETE_MESSAGES[access.reason] };
     const { session } = access;
 
-    const uri = `at://${repo}/${COLLECTION}/${rkey}`;
     await sdkDeleteProject(await sdkContext(session), { project: { uri } }, writeTo(session, repo));
     const indexed = await waitAndExpire(
       async () => !(await projectIndexed(uri)),

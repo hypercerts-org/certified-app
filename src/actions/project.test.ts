@@ -101,7 +101,7 @@ describe("publishProject", () => {
         fields: undefined,
       });
     }
-    expect(await updateProject(USER, "p1", "", baseDraft(), false)).toEqual({
+    expect(await updateProject(PROJ_URI, "", baseDraft(), false)).toEqual({
       ok: false,
       message: "The changes couldn't be saved as entered.",
     });
@@ -109,10 +109,18 @@ describe("publishProject", () => {
       ok: false,
       message: "Invalid image upload.",
     });
-    expect(await deleteProject(USER, "..")).toEqual({
-      ok: false,
-      message: "This project couldn't be deleted.",
-    });
+    // Another collection's record, a handle for the account, and no record key.
+    for (const uri of [
+      `at://${ORG}/org.hypercerts.claim.activity/a1`,
+      "at://alice.example.com/org.hypercerts.collection/proj1",
+      `at://${ORG}/org.hypercerts.collection/..`,
+    ]) {
+      expect(await deleteProject(uri)).toEqual({
+        ok: false,
+        message: "This project couldn't be deleted.",
+      });
+      expect(await updateProject(uri, "bafy1", baseDraft(), false)).toMatchObject({ ok: false });
+    }
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
   });
 
@@ -188,8 +196,7 @@ describe("publishProject", () => {
 describe("updateProject & deleteProject", () => {
   it("updates a project via SDK with CAS and expires project tags", async () => {
     const res = await updateProject(
-      ORG,
-      "proj1",
+      PROJ_URI,
       "bafy1",
       baseDraft({
         shortDescription: "",
@@ -220,19 +227,19 @@ describe("updateProject & deleteProject", () => {
     mocks.sdkUpdateProject.mockRejectedValueOnce(
       new RecordResolutionError("not found", { target: PROJ_URI, reason: "not_found" }),
     );
-    const missing = await updateProject(ORG, "proj1", "bafy1", baseDraft(), false);
+    const missing = await updateProject(PROJ_URI, "bafy1", baseDraft(), false);
     expect(missing).toEqual({ ok: false, message: "This project no longer exists." });
 
     mocks.sdkUpdateProject.mockRejectedValueOnce(
       new WriteRejectedError("stale", [], { status: 400, code: "InvalidSwap" }),
     );
-    const conflict = await updateProject(ORG, "proj1", "bafy1", baseDraft(), false);
+    const conflict = await updateProject(PROJ_URI, "bafy1", baseDraft(), false);
     expect(conflict.ok).toBe(false);
     if (!conflict.ok) expect(conflict.message).toContain("changed somewhere else");
   });
 
   it("deletes a project via SDK and expires project, feed, and explore tags", async () => {
-    const res = await deleteProject(ORG, "proj1");
+    const res = await deleteProject(PROJ_URI);
     expect(res).toEqual({ ok: true, href: `/${ORG}/workspace/projects`, indexed: true });
     expect(mocks.sdkDeleteProject).toHaveBeenCalledWith(
       expect.anything(),

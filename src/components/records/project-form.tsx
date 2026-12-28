@@ -80,7 +80,6 @@ export function ProjectForm({
   cancelHref: string;
   project?: StoredProject;
 }) {
-  const rkey = project?.uri.split("/")[4] ?? "";
   const [convertingDescription, setConvertingDescription] = useState(false);
   const keptDescription = Boolean(project?.keptDescription) && !convertingDescription;
   const handleDocumentImageUpload = useCallback(
@@ -95,7 +94,7 @@ export function ProjectForm({
     defaultValues: project ? project.initial : EMPTY,
     publish: (values) =>
       project
-        ? updateProject(repo, rkey, project.cid, values, keptDescription)
+        ? updateProject(project.uri, project.cid, values, keptDescription)
         : publishProject(repo, values),
     labelOf: fieldLabels(LABELS),
     lost: project

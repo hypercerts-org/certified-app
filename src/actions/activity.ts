@@ -26,6 +26,7 @@ import { type ImageChoice, imageProblem, isKept } from "@/lib/forms/image-choice
 import { type LocationChoice, locationProblem, locationRef } from "@/lib/forms/location-choice";
 import { sniffImage } from "@/lib/images/image-mime";
 import { activityHref, workspaceHref } from "@/lib/navigation/routes";
+import { didOf, rkeyOf } from "@/lib/records/at-uri";
 import { isAtUri, isDid } from "@/lib/records/validate";
 import { getDid } from "@/server/external/identity";
 import { tags } from "@/server/hypercerts/cache";
@@ -36,11 +37,10 @@ import {
 } from "@/server/hypercerts/queries";
 import {
   cid,
-  did,
   image as imageInput,
   location,
   parseInput,
-  rkey as recordKey,
+  recordUri,
   text,
 } from "@/server/hypercerts/write/action-input";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
@@ -180,13 +180,12 @@ const DRAFT = l.object({
   location,
 });
 const UPDATE_INPUT = l.object({
-  repo: did,
-  rkey: recordKey,
+  uri: recordUri(activitySchema.$type),
   expectedCid: cid,
   draft: DRAFT,
   kept: l.object({ description: l.boolean(), workScope: l.boolean() }),
 });
-const DELETE_INPUT = l.object({ repo: did, rkey: recordKey });
+const DELETE_INPUT = l.object({ uri: recordUri(activitySchema.$type) });
 
 /** A contributor's identity as stored: an account's DID (resolved from a handle), or a name. */
 async function contributorIdentity(text: string): Promise<string | null> {
@@ -203,20 +202,21 @@ function nextDateValue(existing: unknown, day: string): string | null {
 }
 
 /**
- * Updates an existing activity (`org.hypercerts.claim.activity`) of account
- * `repo` with compare-and-swap on `expectedCid`, preserving fields the form
+ * Updates the activity at `uri` (`org.hypercerts.claim.activity`)
+ * with compare-and-swap on `expectedCid`, preserving fields the form
  * doesn't edit (rights, langs, linked contributors, extra locations). Never
  * retried automatically.
  */
 export async function updateActivity(
-  repo: string,
-  rkey: string,
+  uri: string,
   expectedCid: string,
   draft: ActivityDraft,
   kept: { description: boolean; workScope: boolean },
 ): Promise<SaveActivityResult> {
-  const checked = parseInput(UPDATE_INPUT, { repo, rkey, expectedCid, draft, kept });
-  if (!checked) return { ok: false, message: EDIT_MESSAGES.invalid };
+  if (!parseInput(UPDATE_INPUT, { uri, expectedCid, draft, kept })) {
+    return { ok: false, message: EDIT_MESSAGES.invalid };
+  }
+  const repo = didOf(uri);
   const fields = activityProblems(repo, draft, kept);
   if (Object.keys(fields).length > 0) {
     return { ok: false, message: EDIT_MESSAGES.invalid, fields };
@@ -230,7 +230,7 @@ export async function updateActivity(
     if (!(await allowActivitySave(session.did))) {
       return { ok: false, message: "You're saving too quickly. Wait a moment and try again." };
     }
-    const repository = await readRepositoryFor(session, checked.repo);
+    const repository = await readRepositoryFor(session, repo as l.DidString);
 
     const rows = await contributorRows(draft);
     if (!rows.ok) return { ok: false, message: EDIT_MESSAGES.invalid, fields: rows.fields };
@@ -250,7 +250,7 @@ export async function updateActivity(
       imagePatch = sniffed;
     }
 
-    const current = await repository.getRecord(activitySchema.$type, rkey);
+    const current = await repository.getRecord(activitySchema.$type, rkeyOf(uri));
     if (!current) {
       return { ok: false, message: "This activity no longer exists." };
     }
@@ -328,7 +328,6 @@ export async function updateActivity(
       locationsPatch = nextLocations.length > 0 ? nextLocations : null;
     }
 
-    const uri = `at://${repo}/${activitySchema.$type}/${rkey}`;
     const stored = await sdkUpdateActivity(
       await sdkContext(session),
       {
@@ -377,18 +376,18 @@ export async function updateActivity(
   }
 }
 
-/** Deletes an activity (`org.hypercerts.claim.activity`) from account `repo`. */
-export async function deleteActivity(repo: string, rkey: string): Promise<DeleteActivityResult> {
-  if (!parseInput(DELETE_INPUT, { repo, rkey })) {
+/** Deletes the activity at `uri` (`org.hypercerts.claim.activity`). */
+export async function deleteActivity(uri: string): Promise<DeleteActivityResult> {
+  if (!parseInput(DELETE_INPUT, { uri })) {
     return { ok: false, message: DELETE_MESSAGES.invalid };
   }
+  const repo = didOf(uri);
 
   try {
     const access = await authorizeWrite(repo, "editor");
     if (!access.ok) return { ok: false, message: DELETE_MESSAGES[access.reason] };
     const { session } = access;
 
-    const uri = `at://${repo}/${activitySchema.$type}/${rkey}`;
     const containingProjects = await getProjectsWith(uri).catch((err) => {
       logError("[activity] lookup containing projects failed before delete", err, { uri });
       return [];

@@ -67,6 +67,7 @@ const { deleteActivity, updateActivity } = await import("./activity");
 
 const USER = "did:plc:user11111111111111111111";
 const ORG = "did:plc:org111111111111111111111";
+const ACT_URI = `at://${ORG}/org.hypercerts.claim.activity/act1`;
 const ALICE = "did:plc:alic11111111111111111111";
 const FAKE_SESSION = { did: USER, fetchHandler: vi.fn() } as unknown as OAuthSession;
 
@@ -112,7 +113,7 @@ beforeEach(() => {
 
 describe("updateActivity checks", () => {
   const update = (draft: ActivityDraft) =>
-    updateActivity(ORG, "act1", "bafy1", draft, { description: false, workScope: false });
+    updateActivity(ACT_URI, "bafy1", draft, { description: false, workScope: false });
 
   // The browser names a file's type; only the bytes say what it is.
   it("stores an uploaded image as the type its bytes show, and refuses one that is no image", async () => {
@@ -139,18 +140,18 @@ describe("updateActivity checks", () => {
       baseDraft({ contributors: [{ identity: "x", role: "y" } as never] }),
       { ...baseDraft(), location: undefined } as never,
     ]) {
-      expect(await updateActivity(ORG, "act1", "bafy1", draft, kept)).toEqual({
+      expect(await updateActivity(ACT_URI, "bafy1", draft, kept)).toEqual({
         ok: false,
         message: edited,
       });
     }
-    expect(await updateActivity(ORG, "act1", "", baseDraft(), kept)).toMatchObject({
+    expect(await updateActivity(ACT_URI, "", baseDraft(), kept)).toMatchObject({
       message: edited,
     });
-    expect(await updateActivity(ORG, "act1", "bafy1", baseDraft(), {} as never)).toMatchObject({
+    expect(await updateActivity(ACT_URI, "bafy1", baseDraft(), {} as never)).toMatchObject({
       message: edited,
     });
-    expect(await deleteActivity("alice", "act1")).toEqual({
+    expect(await deleteActivity(`at://${ORG}/org.hypercerts.collection/act1`)).toEqual({
       ok: false,
       message: "This activity couldn't be deleted.",
     });
@@ -192,11 +193,10 @@ describe("updateActivity checks", () => {
 
 describe("updateActivity & deleteActivity", () => {
   const PROJ_URI = `at://${ORG}/org.hypercerts.collection/proj1`;
-  const ACT_URI = `at://${ORG}/org.hypercerts.claim.activity/act1`;
 
   it("enforces edit authorization and reports CAS conflicts and missing saved locations on updateActivity", async () => {
     mocks.canEdit.mockResolvedValueOnce(false);
-    const forbidden = await updateActivity(ORG, "act1", "bafy1", baseDraft(), {
+    const forbidden = await updateActivity(ACT_URI, "bafy1", baseDraft(), {
       description: false,
       workScope: false,
     });
@@ -207,7 +207,7 @@ describe("updateActivity & deleteActivity", () => {
     mocks.sdkUpdateActivity.mockRejectedValueOnce(
       new WriteRejectedError("stale", [], { status: 400, code: "InvalidSwap" }),
     );
-    const conflict = await updateActivity(ORG, "act1", "bafy1", baseDraft(), {
+    const conflict = await updateActivity(ACT_URI, "bafy1", baseDraft(), {
       description: false,
       workScope: false,
     });
@@ -219,8 +219,7 @@ describe("updateActivity & deleteActivity", () => {
       new RecordResolutionError("missing", { target: savedUri, reason: "not_found" }),
     );
     const missingLoc = await updateActivity(
-      ORG,
-      "act1",
+      ACT_URI,
       "bafy1",
       baseDraft({ location: { kind: "saved", uri: savedUri, name: "Site", point: null } }),
       { description: false, workScope: false },
@@ -232,8 +231,7 @@ describe("updateActivity & deleteActivity", () => {
   it("updates an activity via SDK, skips kept fields, preserves timestamp suffix, and expires containing project tags", async () => {
     mocks.getProjectsWith.mockResolvedValueOnce([{ uri: PROJ_URI }]);
     const res = await updateActivity(
-      ORG,
-      "act1",
+      ACT_URI,
       "bafy1",
       baseDraft({ image: { kept: "https://cdn.bsky.app/existing.jpg" } }),
       { description: true, workScope: true },
@@ -257,7 +255,7 @@ describe("updateActivity & deleteActivity", () => {
 
   it("deletes an activity via SDK and expires activity, feed, explore, and containing project tags", async () => {
     mocks.getProjectsWith.mockResolvedValueOnce([{ uri: PROJ_URI }]);
-    const res = await deleteActivity(ORG, "act1");
+    const res = await deleteActivity(ACT_URI);
     expect(res).toEqual({
       ok: true,
       href: `/${ORG}/workspace/projects/activities`,
@@ -300,8 +298,7 @@ describe("updateActivity & deleteActivity", () => {
       })),
     });
     const keptLoc = await updateActivity(
-      ORG,
-      "act1",
+      ACT_URI,
       "bafy1",
       baseDraft({ location: { kind: "saved", uri: ownLoc, name: "Kept", point: null } }),
       { description: false, workScope: false },
@@ -331,7 +328,7 @@ describe("updateActivity & deleteActivity", () => {
         },
       })),
     });
-    const titleOnly = await updateActivity(ORG, "act1", "bafy1", baseDraft(), {
+    const titleOnly = await updateActivity(ACT_URI, "bafy1", baseDraft(), {
       description: false,
       workScope: false,
     });
@@ -358,8 +355,7 @@ describe("updateActivity & deleteActivity", () => {
       })),
     });
     const tooMany = await updateActivity(
-      ORG,
-      "act1",
+      ACT_URI,
       "bafy1",
       baseDraft({ contributors: [{ identity: "Alice", role: "Lead", share: "1" }] }),
       { description: false, workScope: false },
@@ -395,8 +391,7 @@ describe("updateActivity & deleteActivity", () => {
       })),
     });
     const withinLimits = await updateActivity(
-      ORG,
-      "act1",
+      ACT_URI,
       "bafy1",
       baseDraft({
         contributors: [{ identity: "Alice", role: "Lead", share: "1" }],
@@ -428,8 +423,7 @@ describe("updateActivity & deleteActivity", () => {
       })),
     });
     const foreignLoc = await updateActivity(
-      ORG,
-      "act1",
+      ACT_URI,
       "bafy1",
       baseDraft({ location: { kind: "new", name: "Nairobi", point: { lat: -1.29, lng: 36.82 } } }),
       { description: false, workScope: false },
@@ -442,7 +436,7 @@ describe("updateActivity & deleteActivity", () => {
 
     // Per-user write rate limit rejects excessive saves before touching PDS/SDK.
     mocks.countInWindow.mockResolvedValueOnce(31);
-    const rateLimited = await updateActivity(ORG, "act1", "bafy1", baseDraft(), {
+    const rateLimited = await updateActivity(ACT_URI, "bafy1", baseDraft(), {
       description: false,
       workScope: false,
     });

@@ -7,6 +7,7 @@ import "server-only";
 
 import { l } from "@atproto/lex";
 import { isImageChoice } from "@/lib/forms/image-choice";
+import { collectionOf, didOf } from "@/lib/records/at-uri";
 import { isAtUri, isDid, isRkey } from "@/lib/records/validate";
 
 export const isText = (value: unknown): value is string => typeof value === "string";
@@ -19,6 +20,13 @@ export const atUri = l.custom(
   (value): value is string => isText(value) && isAtUri(value),
   "AT-URI",
 );
+/** The AT-URI of a `collection` record in an account's repository: what an edit or a delete is for. */
+export const recordUri = (collection: string) =>
+  l.custom(
+    (value): value is string =>
+      isText(value) && isAtUri(value) && isDid(didOf(value)) && collectionOf(value) === collection,
+    `AT-URI of a ${collection} record`,
+  );
 export const rkey = l.custom((value): value is string => isText(value) && isRkey(value), "rkey");
 /** The CID an edit form read, sent back to guard the write: any non-empty string. */
 export const cid = l.custom((value): value is string => isText(value) && value !== "", "CID");

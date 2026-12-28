@@ -76,11 +76,10 @@ export function ActivityForm({
   activity: StoredActivity;
 }) {
   const { kept } = activity;
-  const rkey = activity.uri.split("/")[4] ?? "";
   const { form, formProps, failure } = useRecordForm({
     defaultValues: activity.initial,
     publish: (values) =>
-      updateActivity(repo, rkey, activity.cid, values, {
+      updateActivity(activity.uri, activity.cid, values, {
         description: kept.description,
         workScope: kept.workScope,
       }),
