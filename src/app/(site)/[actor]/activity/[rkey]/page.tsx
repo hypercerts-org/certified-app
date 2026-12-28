@@ -4,7 +4,7 @@
 import { Text } from "@hypercerts-org/ui-react";
 import { Suspense } from "react";
 import { ProfileFeedSkeleton } from "@/components/feed/profile-feed";
-import { activityFrom } from "@/components/records/activity-page";
+import { getActivityOr404 } from "@/components/records/activity-page";
 import { RecordTimeline } from "@/components/records/record-timeline";
 import { RecordComments } from "@/components/social/comments";
 import { JsonLd } from "@/components/ui/json-ld";
@@ -16,7 +16,7 @@ import { withAuthorHandle } from "@/server/routing/record-params";
 import { activityJsonLd } from "@/server/seo/metadata";
 
 async function Overview({ params }: Pick<PageProps<"/[actor]/activity/[rkey]">, "params">) {
-  const { activity, uri, base } = await activityFrom(params);
+  const { activity, uri, base } = await getActivityOr404(params);
   const author = await withAuthorHandle(activity.author);
   const canonicalPath = `/${actorSegment(author.handle ?? author.did)}/activity/${rkeyOf(activity.uri)}`;
   const lead = leadOf(activity.shortDescription, activity.description);

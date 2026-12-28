@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ProfileRailSkeleton } from "@/components/profile/profile-rail";
 import {
+  getProjectOr404,
   ProjectActionsSkeleton,
   ProjectBanner,
   ProjectHeader,
@@ -12,7 +13,6 @@ import {
   ProjectRail,
   ProjectTabs,
   ProjectTabsSkeleton,
-  projectFrom,
 } from "@/components/records/project-page";
 import { nameOf } from "@/lib/format";
 import { actorSegment } from "@/lib/navigation/routes";
@@ -44,7 +44,7 @@ export async function generateStaticParams() {
 export async function generateMetadata({
   params,
 }: LayoutProps<"/[actor]/project/[rkey]">): Promise<Metadata> {
-  const { project } = await projectFrom(params);
+  const { project } = await getProjectOr404(params);
   const by = await withAuthorHandle(project.author);
   const author = nameOf(by);
   const slug = by.handle ?? by.did;

@@ -35,14 +35,14 @@ import { actorHref, actorSegment } from "@/lib/navigation/routes";
 import { isEvmAddress } from "@/lib/records/validate";
 import type { ReceiptDetail } from "@/server/hypercerts/queries";
 import { type ActorCard, type ReceiptParty, toWalletTarget } from "@/server/hypercerts/views";
-import { findReceipt } from "@/server/routing/record-params";
+import { getReceiptByRoute } from "@/server/routing/record-params";
 import { trimMetaDescription } from "@/server/seo/metadata";
 
 export type ReceiptParams = Promise<{ actor: string; rkey: string }>;
 
 /** The receipt at these params, or a 404. Shared by metadata and the page. */
-export async function receiptFrom(params: ReceiptParams) {
-  return (await findReceipt(await params)) ?? notFound();
+export async function getReceiptOr404(params: ReceiptParams) {
+  return (await getReceiptByRoute(await params)) ?? notFound();
 }
 
 /** Canonical path for a receipt, using the recorder's handle when known. */
@@ -144,7 +144,7 @@ function ReceiptPartyCell({
 
 /** The full funding receipt page: header across the top, transfer + notes on the left, rail on the right. */
 export async function ReceiptPage({ params }: { params: ReceiptParams }) {
-  const { receipt } = await receiptFrom(params);
+  const { receipt } = await getReceiptOr404(params);
   const canonicalPath = receiptCanonicalPath(receipt);
   const title = receiptPageTitle(receipt);
   const recorderIdentity = identityOf(receipt.recorder);

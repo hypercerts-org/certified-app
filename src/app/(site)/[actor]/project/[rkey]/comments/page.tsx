@@ -3,12 +3,12 @@
 
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { projectFrom } from "@/components/records/project-page";
+import { getProjectOr404 } from "@/components/records/project-page";
 import { RecordComments, RecordCommentsSkeleton } from "@/components/social/comments";
 
 async function Comments({ params }: Pick<PageProps<"/[actor]/project/[rkey]/comments">, "params">) {
   await connection(); // per visit: not in the cached page
-  const { uri } = await projectFrom(params);
+  const { uri } = await getProjectOr404(params);
   return <RecordComments subject={uri} />;
 }
 

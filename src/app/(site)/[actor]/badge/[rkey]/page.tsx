@@ -2,7 +2,7 @@
 
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { BadgePage, BadgePageSkeleton, badgeFrom } from "@/components/badges/badge-page";
+import { BadgePage, BadgePageSkeleton, getBadgeOr404 } from "@/components/badges/badge-page";
 import { JsonLd } from "@/components/ui/json-ld";
 import { nameOf } from "@/lib/format";
 import { actorSegment } from "@/lib/navigation/routes";
@@ -24,7 +24,7 @@ export async function generateStaticParams() {
 export async function generateMetadata({
   params,
 }: PageProps<"/[actor]/badge/[rkey]">): Promise<Metadata> {
-  const { badge } = await badgeFrom(params);
+  const { badge } = await getBadgeOr404(params);
   const by = await withAuthorHandle(badge.issuer);
   const issuer = nameOf(by);
   const slug = by.handle ?? by.did;
@@ -38,7 +38,7 @@ export async function generateMetadata({
 }
 
 async function BadgeStructuredData({ params }: Pick<PageProps<"/[actor]/badge/[rkey]">, "params">) {
-  const { badge } = await badgeFrom(params);
+  const { badge } = await getBadgeOr404(params);
   const issuer = await withAuthorHandle(badge.issuer);
   const path = `/${actorSegment(issuer.handle ?? issuer.did)}/badge/${badge.rkey}`;
   return <JsonLd data={badgeJsonLd({ ...badge, issuer }, path)} />;

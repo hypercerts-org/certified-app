@@ -4,7 +4,7 @@ import { cacheLife } from "next/cache";
 import { Funding } from "@/components/icons";
 import { nameOf } from "@/lib/format";
 import { missingData } from "@/server/hypercerts/queries/client";
-import { findReceipt } from "@/server/routing/record-params";
+import { getReceiptByRoute } from "@/server/routing/record-params";
 import { fetchOgImageDataUrl } from "@/server/seo/og/assets";
 import { renderEntityCard } from "@/server/seo/og/card";
 import { serveOgCard } from "@/server/seo/og/png";
@@ -16,7 +16,7 @@ export const contentType = OG_CONTENT_TYPE;
 
 async function receiptCardPng(actor: string, rkey: string): Promise<Uint8Array | null> {
   "use cache";
-  const found = await findReceipt({ actor, rkey });
+  const found = await getReceiptByRoute({ actor, rkey });
   if (!found) {
     missingData();
     return null;

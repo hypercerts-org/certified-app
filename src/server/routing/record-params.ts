@@ -28,7 +28,7 @@ async function owner({ actor, rkey }: RecordSegments) {
   return did ? { id, did } : null;
 }
 
-export async function findProject(segments: RecordSegments) {
+export async function getProjectByRoute(segments: RecordSegments) {
   const at = await owner(segments);
   if (!at) return null;
   const uri = `at://${at.did}/org.hypercerts.collection/${segments.rkey}`;
@@ -36,7 +36,7 @@ export async function findProject(segments: RecordSegments) {
   return project ? { project, uri, base: `/${at.id}/project/${segments.rkey}` } : null;
 }
 
-export async function findActivity(segments: RecordSegments) {
+export async function getActivityByRoute(segments: RecordSegments) {
   const at = await owner(segments);
   if (!at) return null;
   const uri = `at://${at.did}/org.hypercerts.claim.activity/${segments.rkey}`;
@@ -44,7 +44,7 @@ export async function findActivity(segments: RecordSegments) {
   return activity ? { activity, uri, base: `/${at.id}/activity/${segments.rkey}` } : null;
 }
 
-export async function findBadge(segments: RecordSegments) {
+export async function getBadgeByRoute(segments: RecordSegments) {
   const at = await owner(segments);
   if (!at) return null;
   const badge = await getBadge(`at://${at.did}/app.certified.badge.definition/${segments.rkey}`);
@@ -52,7 +52,7 @@ export async function findBadge(segments: RecordSegments) {
   return badge ? { badge, base: `/${at.id}/badge/${segments.rkey}` } : null;
 }
 
-export async function findReceipt(segments: RecordSegments) {
+export async function getReceiptByRoute(segments: RecordSegments) {
   const at = await owner(segments);
   if (!at) return null;
   const uri = `at://${at.did}/org.hypercerts.funding.receipt/${segments.rkey}`;
@@ -76,7 +76,7 @@ export async function withAuthorHandle<T extends ActorCard>(card: T): Promise<T>
   return actor?.handle ? { ...card, handle: actor.handle } : card;
 }
 
-export async function findList({ actor, rkey }: RecordSegments) {
+export async function getListByRoute({ actor, rkey }: RecordSegments) {
   const id = safeDecode(actor);
   if (!id || !isRkey(rkey)) return null;
   // Lists are read by the owner's DID; the account carries it (and the name).

@@ -5,14 +5,14 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { ActivityList } from "@/components/records/activity-list";
 import { ActivityPostsSkeleton } from "@/components/records/cards";
-import { projectFrom } from "@/components/records/project-page";
+import { getProjectOr404 } from "@/components/records/project-page";
 import { listProjectActivitiesPage } from "@/server/hypercerts/queries";
 
 async function Activities({
   params,
 }: Pick<PageProps<"/[actor]/project/[rkey]/activities">, "params">) {
   await connection(); // per visit: not in the cached page
-  const { project, uri } = await projectFrom(params);
+  const { project, uri } = await getProjectOr404(params);
   const page = await listProjectActivitiesPage({ project: uri });
   return <ActivityList initial={page} projectUri={uri} ownerDid={project.authorDid} />;
 }

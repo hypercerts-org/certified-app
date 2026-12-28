@@ -9,7 +9,7 @@ import {
   ActivityRail,
   ActivityTabs,
   ActivityTabsSkeleton,
-  activityFrom,
+  getActivityOr404,
 } from "@/components/records/activity-page";
 import { nameOf } from "@/lib/format";
 import { actorSegment } from "@/lib/navigation/routes";
@@ -42,7 +42,7 @@ export async function generateStaticParams() {
 export async function generateMetadata({
   params,
 }: LayoutProps<"/[actor]/activity/[rkey]">): Promise<Metadata> {
-  const { activity } = await activityFrom(params);
+  const { activity } = await getActivityOr404(params);
   const by = await withAuthorHandle(activity.author);
   const author = nameOf(by);
   const slug = by.handle ?? by.did;

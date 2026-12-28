@@ -28,7 +28,7 @@ import {
   getProjectFollowerCount,
   getProjectPlace,
 } from "@/server/hypercerts/queries";
-import { findProject, withAuthorHandle } from "@/server/routing/record-params";
+import { getProjectByRoute, withAuthorHandle } from "@/server/routing/record-params";
 
 export type ProjectParams = Promise<{ actor: string; rkey: string }>;
 
@@ -37,8 +37,8 @@ export type ProjectParams = Promise<{ actor: string; rkey: string }>;
  * the API has it (getProjectRecord): its author's card comes without a
  * handle, which takes outside lookups (AuthorLink streams it in).
  */
-export async function projectFrom(params: ProjectParams) {
-  return (await findProject(await params)) ?? notFound();
+export async function getProjectOr404(params: ProjectParams) {
+  return (await getProjectByRoute(await params)) ?? notFound();
 }
 
 /** "158 followers", opening the project's followers dialog. */
@@ -108,7 +108,7 @@ async function ProjectLocation({
 
 /** The column beside every tab: figures, where it is, and what identifies it. */
 export async function ProjectRail({ params }: { params: ProjectParams }) {
-  const { project, uri, base } = await projectFrom(params);
+  const { project, uri, base } = await getProjectOr404(params);
   return (
     <>
       <TileSlot title="In numbers" skeleton={null}>
@@ -139,7 +139,7 @@ const CDN_BANNER = "https://cdn.bsky.app/img/banner/plain/";
  * WebP. A banner given as a link, from any host, loads as it is.
  */
 export async function ProjectBanner({ params }: { params: ProjectParams }) {
-  const { project } = await projectFrom(params);
+  const { project } = await getProjectOr404(params);
   if (!project.bannerUrl) return null;
   return (
     <div className="profile-banner">
@@ -178,7 +178,7 @@ async function AddSummaryAction({ author, rkey }: { author: string; rkey: string
 }
 
 export async function ProjectHeader({ params }: { params: ProjectParams }) {
-  const { project, uri } = await projectFrom(params);
+  const { project, uri } = await getProjectOr404(params);
   return (
     <div className="project-intro stack">
       <Eyebrow className="desktop-only">Project</Eyebrow>
@@ -210,7 +210,7 @@ export async function ProjectHeader({ params }: { params: ProjectParams }) {
 }
 
 export async function ProjectHeaderActions({ params }: { params: ProjectParams }) {
-  const { project, uri, base } = await projectFrom(params);
+  const { project, uri, base } = await getProjectOr404(params);
   return (
     <div className="record-head-actions project-actions">
       {/* Shown at once; who is viewing and whether they follow stream in. */}

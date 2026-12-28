@@ -4,13 +4,13 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { BadgeListSkeleton, RecordBadgeList } from "@/components/badges/badges";
-import { projectFrom } from "@/components/records/project-page";
+import { getProjectOr404 } from "@/components/records/project-page";
 
 async function ProjectBadges({
   params,
 }: Pick<PageProps<"/[actor]/project/[rkey]/badges">, "params">) {
   await connection(); // per visit: not in the cached page
-  const { uri } = await projectFrom(params);
+  const { uri } = await getProjectOr404(params);
   return <RecordBadgeList uri={uri} />;
 }
 

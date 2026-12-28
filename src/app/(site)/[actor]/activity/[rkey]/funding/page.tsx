@@ -4,13 +4,13 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Funding, FundingSkeleton } from "@/components/funding/funding";
-import { activityFrom } from "@/components/records/activity-page";
+import { getActivityOr404 } from "@/components/records/activity-page";
 
 async function ActivityFunding({
   params,
 }: Pick<PageProps<"/[actor]/activity/[rkey]/funding">, "params">) {
   await connection(); // per visit: not in the cached page
-  const { uri } = await activityFrom(params);
+  const { uri } = await getActivityOr404(params);
   // Every row is for this activity, to its organization: neither is repeated.
   return (
     <Funding filter={{ for: uri }} label="Received" omit={["to", "for"]} empty="No funding yet" />

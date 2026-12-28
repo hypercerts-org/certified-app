@@ -11,13 +11,13 @@ import { nameOf } from "@/lib/format";
 import { actorSegment } from "@/lib/navigation/routes";
 import { getListItems } from "@/server/hypercerts/queries";
 import { indexableAccount, profileActor } from "@/server/routing/profile-route";
-import { findList } from "@/server/routing/record-params";
+import { getListByRoute } from "@/server/routing/record-params";
 import { pageMetadata, trimMetaDescription } from "@/server/seo/metadata";
 
 export async function generateMetadata({
   params,
 }: PageProps<"/[actor]/lists/[rkey]">): Promise<Metadata> {
-  const found = await findList(await params);
+  const found = await getListByRoute(await params);
   if (!found) return { title: "Not found", robots: { index: false } };
   const { owner: actor, list } = found;
   const owner = nameOf(actor);
@@ -36,7 +36,7 @@ export async function generateMetadata({
 
 async function Content({ params }: Pick<PageProps<"/[actor]/lists/[rkey]">, "params">) {
   const { base } = await profileActor(params);
-  const found = await findList(await params);
+  const found = await getListByRoute(await params);
   if (!found) notFound();
   const { list } = found;
   const first = await getListItems(list);

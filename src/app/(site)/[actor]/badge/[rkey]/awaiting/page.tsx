@@ -3,7 +3,7 @@
 
 import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
-import { BadgePage, BadgePageSkeleton, badgeFrom } from "@/components/badges/badge-page";
+import { BadgePage, BadgePageSkeleton, getBadgeOr404 } from "@/components/badges/badge-page";
 import { nameOf } from "@/lib/format";
 import { actorSegment } from "@/lib/navigation/routes";
 import { indexableRecord } from "@/server/routing/profile-route";
@@ -20,7 +20,7 @@ export async function generateMetadata(
   { params }: PageProps<"/[actor]/badge/[rkey]/awaiting">,
   parent: ResolvingMetadata,
 ): Promise<Metadata> {
-  const { badge } = await badgeFrom(params);
+  const { badge } = await getBadgeOr404(params);
   const by = await withAuthorHandle(badge.issuer);
   const issuer = nameOf(by);
   const slug = by.handle ?? by.did;

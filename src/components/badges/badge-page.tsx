@@ -19,14 +19,14 @@ import { formatCount } from "@/lib/format";
 import { actorHref } from "@/lib/navigation/routes";
 import { listBadgeHolders } from "@/server/hypercerts/queries";
 import type { BadgeDetail } from "@/server/hypercerts/views";
-import { findBadge, withAuthorHandle } from "@/server/routing/record-params";
+import { getBadgeByRoute, withAuthorHandle } from "@/server/routing/record-params";
 
 export type BadgeParams = Promise<{ actor: string; rkey: string }>;
 type Which = "accepted" | "awaiting";
 
 /** The badge at these params, or a 404. Shared with the pages' titles. */
-export async function badgeFrom(params: BadgeParams) {
-  return (await findBadge(await params)) ?? notFound();
+export async function getBadgeOr404(params: BadgeParams) {
+  return (await getBadgeByRoute(await params)) ?? notFound();
 }
 
 /**
@@ -35,7 +35,7 @@ export async function badgeFrom(params: BadgeParams) {
  * the definition (see the profile layout).
  */
 export async function BadgePage({ params, which }: { params: BadgeParams; which: Which }) {
-  const { badge, base } = await badgeFrom(params);
+  const { badge, base } = await getBadgeOr404(params);
   return (
     <>
       <BackLink fallbackHref={`${actorHref(badge.issuer)}/badges`} />

@@ -21,7 +21,7 @@ import { TileSlot } from "@/components/ui/tile-slot";
 import { actorHref } from "@/lib/navigation/routes";
 import { getProjectsWith } from "@/server/hypercerts/queries";
 import type { Contributor } from "@/server/hypercerts/views";
-import { findActivity, withAuthorHandle } from "@/server/routing/record-params";
+import { getActivityByRoute, withAuthorHandle } from "@/server/routing/record-params";
 
 export type ActivityParams = Promise<{ actor: string; rkey: string }>;
 
@@ -31,8 +31,8 @@ export type ActivityParams = Promise<{ actor: string; rkey: string }>;
  * handles, which take outside lookups (AuthorLink and the Contributors tab
  * add them).
  */
-export async function activityFrom(params: ActivityParams) {
-  return (await findActivity(await params)) ?? notFound();
+export async function getActivityOr404(params: ActivityParams) {
+  return (await getActivityByRoute(await params)) ?? notFound();
 }
 
 const TABS = [
@@ -77,7 +77,7 @@ async function PartOf({ uri }: { uri: string }) {
 
 /** The column beside every tab: figures, the projects it is part of, what identifies it. */
 export async function ActivityRail({ params }: { params: ActivityParams }) {
-  const { activity, uri, base } = await activityFrom(params);
+  const { activity, uri, base } = await getActivityOr404(params);
   return (
     <>
       <TileSlot title="In numbers" skeleton={null}>
@@ -98,7 +98,7 @@ export async function ActivityRail({ params }: { params: ActivityParams }) {
 
 /** Title, by whom, when and in what scope; its picture beside, as a blog post's hero. */
 export async function ActivityHeader({ params }: { params: ActivityParams }) {
-  const { activity, uri, base } = await activityFrom(params);
+  const { activity, uri, base } = await getActivityOr404(params);
   // When, then the work scope, as Explore's rows say them.
   const meta = [activity.period ?? activity.createdAt, activity.scope].filter(Boolean).join(" · ");
   return (

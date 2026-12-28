@@ -3,10 +3,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import {
+  getReceiptOr404,
   ReceiptPage,
   ReceiptPageSkeleton,
   receiptCanonicalPath,
-  receiptFrom,
   receiptPageDescription,
   receiptPageTitle,
 } from "@/components/funding/receipt-page";
@@ -26,7 +26,7 @@ export async function generateStaticParams() {
 export async function generateMetadata({
   params,
 }: PageProps<"/[actor]/receipt/[rkey]">): Promise<Metadata> {
-  const { receipt } = await receiptFrom(params);
+  const { receipt } = await getReceiptOr404(params);
   return pageMetadata({
     title: receiptPageTitle(receipt),
     description: receiptPageDescription(receipt),
@@ -39,7 +39,7 @@ export async function generateMetadata({
 async function ReceiptStructuredData({
   params,
 }: Pick<PageProps<"/[actor]/receipt/[rkey]">, "params">) {
-  const { receipt } = await receiptFrom(params);
+  const { receipt } = await getReceiptOr404(params);
   const path = receiptCanonicalPath(receipt);
   return (
     <JsonLd

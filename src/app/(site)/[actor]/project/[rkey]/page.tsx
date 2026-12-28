@@ -4,7 +4,7 @@
 import { ExpandableText, Heading } from "@hypercerts-org/ui-react";
 import { Suspense } from "react";
 import { ProfileFeedSkeleton } from "@/components/feed/profile-feed";
-import { projectFrom } from "@/components/records/project-page";
+import { getProjectOr404 } from "@/components/records/project-page";
 import { RecordTimeline } from "@/components/records/record-timeline";
 import { JsonLd } from "@/components/ui/json-ld";
 import { RichText } from "@/components/ui/rich-text";
@@ -28,7 +28,7 @@ function AboutCard({ description }: { description: RichTextValue | null }) {
 }
 
 async function Overview({ params }: Pick<PageProps<"/[actor]/project/[rkey]">, "params">) {
-  const { project, uri, base } = await projectFrom(params);
+  const { project, uri, base } = await getProjectOr404(params);
   const author = await withAuthorHandle(project.author);
   const canonicalPath = `/${actorSegment(author.handle ?? author.did)}/project/${project.rkey}`;
   return (
