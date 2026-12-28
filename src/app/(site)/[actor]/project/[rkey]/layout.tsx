@@ -1,10 +1,10 @@
 // Every project page's frame: the header, the tabs and the side column.
 
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ProfileRailSkeleton } from "@/components/profile/profile-rail";
 import {
-  getProjectOr404,
   ProjectActionsSkeleton,
   ProjectBanner,
   ProjectHeader,
@@ -17,7 +17,7 @@ import {
 import { nameOf } from "@/lib/format";
 import { actorSegment } from "@/lib/navigation/routes";
 import { indexableRecord } from "@/server/routing/profile-route";
-import { withAuthorHandle } from "@/server/routing/record-params";
+import { getProjectByRoute, withAuthorHandle } from "@/server/routing/record-params";
 import { pageMetadata, trimMetaDescription } from "@/server/seo/metadata";
 
 // A project: its header across the top, then (as on a profile) the tabs and
@@ -41,10 +41,17 @@ export async function generateStaticParams() {
   return [{ actor: "did:plc:6taywkxm2zmfsbqikjdaapey", rkey: "3msind56wn22t" }];
 }
 
+/** The project in the address, or the 404 page when there is none. */
+async function loadProject(params: LayoutProps<"/[actor]/project/[rkey]">["params"]) {
+  const found = await getProjectByRoute(await params);
+  if (!found) notFound();
+  return found;
+}
+
 export async function generateMetadata({
   params,
 }: LayoutProps<"/[actor]/project/[rkey]">): Promise<Metadata> {
-  const { project } = await getProjectOr404(params);
+  const { project } = await loadProject(params);
   const by = await withAuthorHandle(project.author);
   const author = nameOf(by);
   const slug = by.handle ?? by.did;
@@ -63,15 +70,17 @@ export default function ProjectLayout({
   children,
   params,
 }: LayoutProps<"/[actor]/project/[rkey]">) {
+  // Not awaited here: the tabs show at once, and each part waits for it in its own Suspense.
+  const loading = loadProject(params);
   return (
     <div className="page record-page project">
       <Suspense fallback={null}>
-        <ProjectBanner params={params} />
+        <ProjectBanner loading={loading} />
       </Suspense>
       <div className="page-columns project-columns">
         <div className="page-main">
           <Suspense fallback={<ProjectHeaderSkeleton />}>
-            <ProjectHeader params={params} />
+            <ProjectHeader loading={loading} />
           </Suspense>
           <div className="project-tabs-body">
             <Suspense fallback={<ProjectTabsSkeleton />}>
@@ -82,11 +91,11 @@ export default function ProjectLayout({
         </div>
         <div className="project-side">
           <Suspense fallback={<ProjectActionsSkeleton />}>
-            <ProjectHeaderActions params={params} />
+            <ProjectHeaderActions loading={loading} />
           </Suspense>
           <aside className="page-rail" aria-label="About this project">
             <Suspense fallback={<ProfileRailSkeleton />}>
-              <ProjectRail params={params} />
+              <ProjectRail loading={loading} />
             </Suspense>
           </aside>
         </div>

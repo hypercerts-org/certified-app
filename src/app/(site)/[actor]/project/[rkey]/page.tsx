@@ -2,15 +2,15 @@
 // default tab.
 
 import { ExpandableText, Heading } from "@hypercerts-org/ui-react";
+import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ProfileFeedSkeleton } from "@/components/feed/profile-feed";
-import { getProjectOr404 } from "@/components/records/project-page";
 import { RecordTimeline } from "@/components/records/record-timeline";
 import { JsonLd } from "@/components/ui/json-ld";
 import { RichText } from "@/components/ui/rich-text";
 import { actorSegment } from "@/lib/navigation/routes";
 import type { RichText as RichTextValue } from "@/lib/records/rich-text";
-import { withAuthorHandle } from "@/server/routing/record-params";
+import { getProjectByRoute, withAuthorHandle } from "@/server/routing/record-params";
 import { projectJsonLd } from "@/server/seo/metadata";
 
 function AboutCard({ description }: { description: RichTextValue | null }) {
@@ -28,7 +28,9 @@ function AboutCard({ description }: { description: RichTextValue | null }) {
 }
 
 async function Overview({ params }: Pick<PageProps<"/[actor]/project/[rkey]">, "params">) {
-  const { project, uri, base } = await getProjectOr404(params);
+  const found = await getProjectByRoute(await params);
+  if (!found) notFound();
+  const { project, uri, base } = found;
   const author = await withAuthorHandle(project.author);
   const canonicalPath = `/${actorSegment(author.handle ?? author.did)}/project/${project.rkey}`;
   return (

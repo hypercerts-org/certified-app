@@ -1,16 +1,19 @@
 // /[actor]/project/[rkey]/badges: the badges the project received, with every
 // detail, as a profile lists its own.
 
+import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { BadgeListSkeleton, RecordBadgeList } from "@/components/badges/badges";
-import { getProjectOr404 } from "@/components/records/project-page";
+import { getProjectByRoute } from "@/server/routing/record-params";
 
 async function ProjectBadges({
   params,
 }: Pick<PageProps<"/[actor]/project/[rkey]/badges">, "params">) {
   await connection(); // per visit: not in the cached page
-  const { uri } = await getProjectOr404(params);
+  const found = await getProjectByRoute(await params);
+  if (!found) notFound();
+  const { uri } = found;
   return <RecordBadgeList uri={uri} />;
 }
 
