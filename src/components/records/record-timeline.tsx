@@ -1,4 +1,5 @@
 // Stream the first timeline page with this visit's permissions and engagement.
+import { randomUUID } from "node:crypto";
 import { connection } from "next/server";
 import { getActingAs } from "@/server/auth/acting-as";
 import { getHandle } from "@/server/external/identity";
@@ -27,10 +28,12 @@ export async function RecordTimeline({
     owner.handle ?? getHandle(owner.did),
     mayPublishForAccount(owner.did),
   ]);
+  // Edits, deletions and role changes can leave both the viewer and first cursor unchanged.
+  const revision = `${(await viewer) ?? "anonymous"}:${randomUUID()}`;
   return (
     <TimelinePosts
       initial={initial}
-      viewer={await viewer}
+      revision={revision}
       owner={{ ...owner, handle }}
       uri={uri}
       href={href}

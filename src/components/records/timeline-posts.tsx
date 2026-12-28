@@ -309,7 +309,7 @@ function timelineLikeSubject(item: TimelineItem): string | null {
 export function TimelinePosts({
   initial,
   canPostUpdate,
-  viewer,
+  revision,
   uri,
   owner,
   href,
@@ -318,7 +318,7 @@ export function TimelinePosts({
 }: {
   initial: EventPage<TimelineItem>;
   canPostUpdate: boolean;
-  viewer: string | null;
+  revision: string;
   uri: string;
   owner: ActorCard;
   href: string;
@@ -330,7 +330,8 @@ export function TimelinePosts({
     initial,
     (cursor) => `/api/record-timeline?${new URLSearchParams({ uri, cursor })}`,
     (item) => item.key,
-    viewer ?? "anonymous",
+    revision,
+    "visit",
   );
 
   if (items.length === 0) {
