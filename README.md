@@ -75,7 +75,7 @@ Building a new Hypercerts or Certified app from this repository (with or without
 
 Certified-specific choices a copy for another Hypercerts app would change:
 
-- **Identity:** the OAuth `client_name` and logo (`src/server/auth/oauth-client.ts`), the cookie names (`certified_session`, `certified_sign_in`, `certified_acting_as`), and wording such as "View on Certified".
+- **Identity:** the OAuth `client_name` and logo (`src/server/auth/oauth-client.ts`), the site's address and name (`SITE_URL` and `SITE_NAME` in `src/server/seo/metadata.ts`), the cookie names (`certified_session`, `certified_sign_in`, `certified_acting_as`), and wording such as "View on Certified".
 - **Services:** email sign-in through Certified's PDS (`CERTIFIED_PDS_URL`) and organizations on the Certified Group Service (`CGS_URL`, and `CGS_DID` if the deployment sets its own service DID).
 - **Content:** Explore's Featured, the projects Ma Earth gave its "Ma Earth Round 3" badge, with their activities and organizations (`FEATURED_BADGE` in `src/server/hypercerts/queries/explore.ts`); the featured profiles on the landing page (`FEATURED` in `src/components/landing/explore-profiles.tsx`) and the prerendered sample account and project (`generateStaticParams` in the account and project pages).
 - **Hosting:** rate limits key on the visitor's IP (`src/server/http/client-ip.ts`): `x-real-ip` on Vercel and Railway. Behind any other proxy, such as with the `Dockerfile` elsewhere, set `TRUST_X_FORWARDED_FOR=1` once the proxy overwrites `x-forwarded-for`, or every visitor shares one limit. Preview detection uses `VERCEL_ENV` and `*.vercel.app`.
