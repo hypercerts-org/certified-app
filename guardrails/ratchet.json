@@ -23,9 +23,9 @@
   },
   "lines": {
     "src/actions/activity.ts": 500,
-    "src/actions/badge.ts": 500,
+    "src/actions/badge.ts": 450,
     "src/actions/group.ts": 600,
-    "src/actions/list.ts": 950,
+    "src/actions/list.ts": 900,
     "src/actions/profile.ts": 600,
     "src/actions/project.ts": 450,
     "src/actions/settings/account.ts": 450,

@@ -31,10 +31,15 @@ import {
   editTo,
   isNotFound,
   sdkContext,
-  type WriteFailure,
   writeTo,
 } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
+import {
+  type ActionFailed,
+  type ActionFailure,
+  failed,
+  invalidInput,
+} from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
 import { countInWindow, StoreUnavailableError } from "@/server/valkey";
@@ -70,13 +75,9 @@ async function allowProfileSave(callerDid: string): Promise<boolean> {
   }
 }
 
-type ProfileActionReason = WriteFailure | "signed-out" | "conflict";
+type ProfileActionReason = ActionFailure | "conflict";
 
-type ProfileActionFailure = {
-  ok: false;
-  message: string;
-  reason?: ProfileActionReason;
-};
+type ProfileActionFailure = ActionFailed<ProfileActionReason>;
 
 export type ProfileActionResult<T> = { ok: true; data: T } | ProfileActionFailure;
 
@@ -101,11 +102,6 @@ const INDEX_WAIT_MS = 5_000;
 
 /** Cache tags a profile or organization save changes: its pages, and Explore's accounts. */
 const profileTags = (repo: string) => [tags.actor(repo), tags.explore()];
-
-function mapError(err: unknown, label: string): ProfileActionFailure {
-  const reason = editFailureReason(err, `profile ${label}`);
-  return { ok: false, reason, message: FAILURE_MESSAGES[reason] };
-}
 
 /** The session, and the profile's repository to read back from, when the user may edit it. */
 async function requireEditableRepo(
@@ -169,24 +165,22 @@ export async function saveProfileField(input: {
   patch: ProfileTextPatch;
 }): Promise<ProfileActionResult<ProfileDetails>> {
   const checked = parseInput(SAVE_INPUT, input);
-  if (!checked) return { ok: false, reason: "invalid", message: "Invalid profile update." };
+  if (!checked) return invalidInput("Invalid profile update.");
   const { repo, expectedCid } = checked;
   const { patch } = input;
 
   let normalizedWebsite: string | undefined;
   if (patch.website !== undefined) {
     if (typeof patch.website !== "string") {
-      return { ok: false, reason: "invalid", message: "Invalid website." };
+      return invalidInput("Invalid website.");
     }
     const trimmed = patch.website.trim();
     if (trimmed) {
       const normalized = normalizeUrl(trimmed);
       if (!normalized) {
-        return {
-          ok: false,
-          reason: "invalid",
-          message: "Enter a valid website URL (for example, example.org or https://example.org).",
-        };
+        return invalidInput(
+          "Enter a valid website URL (for example, example.org or https://example.org).",
+        );
       }
       normalizedWebsite = normalized;
     } else {
@@ -195,10 +189,10 @@ export async function saveProfileField(input: {
   }
   if (patch.langs !== undefined) {
     if (!Array.isArray(patch.langs) || !patch.langs.every((l) => typeof l === "string")) {
-      return { ok: false, reason: "invalid", message: "Invalid languages." };
+      return invalidInput("Invalid languages.");
     }
     if (patch.langs.length > 3) {
-      return { ok: false, reason: "invalid", message: "Choose at most 3 languages." };
+      return invalidInput("Choose at most 3 languages.");
     }
   }
 
@@ -211,7 +205,7 @@ export async function saveProfileField(input: {
     for (const key of ["displayName", "description", "pronouns"] as const) {
       if (patch[key] !== undefined) {
         if (typeof patch[key] !== "string") {
-          return { ok: false, reason: "invalid", message: "Invalid profile update." };
+          return invalidInput("Invalid profile update.");
         }
         sdkPatch[key] = textOrNull(patch[key]);
       }
@@ -235,7 +229,7 @@ export async function saveProfileField(input: {
     const saved = await readBack(() => getProfileDetails(access.repository), "profile", repo);
     return saved ? { ok: true, data: { ...saved, cid: updated.cid } } : RELOAD_AFTER_SAVE;
   } catch (err) {
-    return mapError(err, "saveProfileField");
+    return failed(editFailureReason(err, "profile saveProfileField"), FAILURE_MESSAGES);
   }
 }
 
@@ -245,10 +239,7 @@ export async function saveProfileField(input: {
  */
 export async function saveProfileMedia(
   formData: FormData,
-): Promise<
-  | { ok: true; cid: string | null; url: string | null }
-  | { ok: false; message: string; reason?: ProfileActionReason }
-> {
+): Promise<{ ok: true; cid: string | null; url: string | null } | ProfileActionFailure> {
   const checked = parseInput(MEDIA_INPUT, {
     repo: formData.get("repo"),
     slot: formData.get("slot"),
@@ -257,7 +248,7 @@ export async function saveProfileMedia(
   const remove = formData.get("remove") === "true";
   const file = formData.get("file");
 
-  if (!checked) return { ok: false, reason: "invalid", message: "Invalid image request." };
+  if (!checked) return invalidInput("Invalid image request.");
   const { repo, slot } = checked;
   const expectedCid = typeof expectedCidRaw === "string" && expectedCidRaw ? expectedCidRaw : null;
 
@@ -269,23 +260,17 @@ export async function saveProfileMedia(
     let imageBlob: Blob | null = null;
     if (!remove) {
       if (!(file instanceof Blob) || file.size === 0) {
-        return { ok: false, reason: "invalid", message: "Choose a JPEG, PNG, or WebP image." };
+        return invalidInput("Choose a JPEG, PNG, or WebP image.");
       }
       const maxSize = slot === "banner" ? MAX_LARGE_IMAGE : MAX_SMALL_IMAGE;
       if (file.size > maxSize) {
-        return {
-          ok: false,
-          reason: "invalid",
-          message: `Image must be under ${maxSize === MAX_LARGE_IMAGE ? "10 MB" : "5 MB"}.`,
-        };
+        return invalidInput(
+          `Image must be under ${maxSize === MAX_LARGE_IMAGE ? "10 MB" : "5 MB"}.`,
+        );
       }
       imageBlob = await sniffImage(file);
       if (!imageBlob) {
-        return {
-          ok: false,
-          reason: "invalid",
-          message: "Unsupported image format. Use a JPEG, PNG, or WebP file.",
-        };
+        return invalidInput("Unsupported image format. Use a JPEG, PNG, or WebP file.");
       }
     }
 
@@ -337,7 +322,7 @@ export async function saveProfileMedia(
       url: slot === "avatar" ? saved.avatarUrl : saved.bannerUrl,
     };
   } catch (err) {
-    return mapError(err, `saveProfileMedia:${slot}`);
+    return failed(editFailureReason(err, `profile saveProfileMedia:${slot}`), FAILURE_MESSAGES);
   }
 }
 
@@ -362,64 +347,52 @@ export async function saveOrganizationField(input: {
   patch: OrganizationFieldPatch;
 }): Promise<ProfileActionResult<OrganizationDetails>> {
   const checked = parseInput(SAVE_INPUT, input);
-  if (!checked) return { ok: false, reason: "invalid", message: "Invalid organization update." };
+  if (!checked) return invalidInput("Invalid organization update.");
   const { repo, expectedCid } = checked;
   const { patch } = input;
 
   if (patch.publicEmail !== undefined) {
     if (typeof patch.publicEmail !== "string") {
-      return { ok: false, reason: "invalid", message: "Enter a valid public email address." };
+      return invalidInput("Enter a valid public email address.");
     }
     const trimmed = patch.publicEmail.trim();
     if (trimmed && !isEmail(trimmed)) {
-      return { ok: false, reason: "invalid", message: "Enter a valid public email address." };
+      return invalidInput("Enter a valid public email address.");
     }
   }
   if (patch.foundedDate !== undefined) {
     if (typeof patch.foundedDate !== "string") {
-      return { ok: false, reason: "invalid", message: "Use a valid date (YYYY-MM-DD)." };
+      return invalidInput("Use a valid date (YYYY-MM-DD).");
     }
     const trimmed = patch.foundedDate.trim();
     if (trimmed && !DATE_RE.test(trimmed)) {
-      return { ok: false, reason: "invalid", message: "Use a valid date (YYYY-MM-DD)." };
+      return invalidInput("Use a valid date (YYYY-MM-DD).");
     }
   }
   let normalizedUrls: OrganizationUrlItem[] | undefined;
   if (patch.urls !== undefined) {
     if (!Array.isArray(patch.urls)) {
-      return { ok: false, reason: "invalid", message: "Invalid links." };
+      return invalidInput("Invalid links.");
     }
     if (patch.urls.length > MAX_ORG_URL_INPUTS) {
-      return {
-        ok: false,
-        reason: "invalid",
-        message: `Add at most ${MAX_ORG_URLS} links.`,
-      };
+      return invalidInput(`Add at most ${MAX_ORG_URLS} links.`);
     }
     const nextUrls: OrganizationUrlItem[] = [];
     for (const item of patch.urls) {
       if (!item || typeof item !== "object" || typeof item.url !== "string") {
-        return { ok: false, reason: "invalid", message: "Invalid link." };
+        return invalidInput("Invalid link.");
       }
       if (item.label !== undefined && typeof item.label !== "string") {
-        return { ok: false, reason: "invalid", message: "Invalid link label." };
+        return invalidInput("Invalid link label.");
       }
       const trimmed = item.url.trim();
       if (!trimmed) continue;
       if (nextUrls.length >= MAX_ORG_URLS) {
-        return {
-          ok: false,
-          reason: "invalid",
-          message: `Add at most ${MAX_ORG_URLS} links.`,
-        };
+        return invalidInput(`Add at most ${MAX_ORG_URLS} links.`);
       }
       const normalized = normalizeUrl(trimmed);
       if (!normalized) {
-        return {
-          ok: false,
-          reason: "invalid",
-          message: `Link "${item.url}" must be a valid URL.`,
-        };
+        return invalidInput(`Link "${item.url}" must be a valid URL.`);
       }
       nextUrls.push({ url: normalized, label: (item.label ?? "").trim() });
     }
@@ -427,10 +400,10 @@ export async function saveOrganizationField(input: {
   }
   if (patch.legalName !== undefined) {
     if (typeof patch.legalName !== "string") {
-      return { ok: false, reason: "invalid", message: "Invalid legal name." };
+      return invalidInput("Invalid legal name.");
     }
     if (patch.legalName.length > 2560) {
-      return { ok: false, reason: "invalid", message: "Legal name is too long." };
+      return invalidInput("Legal name is too long.");
     }
   }
   if (patch.organizationType !== undefined) {
@@ -439,21 +412,21 @@ export async function saveOrganizationField(input: {
       patch.organizationType.length > 20 ||
       patch.organizationType.some((item) => typeof item !== "string" || item.length > 100)
     ) {
-      return { ok: false, reason: "invalid", message: "Invalid organization type." };
+      return invalidInput("Invalid organization type.");
     }
   }
   if (
     patch.longDescription !== undefined &&
     (typeof patch.longDescription !== "string" || patch.longDescription.length > 50_000)
   ) {
-    return { ok: false, reason: "invalid", message: "Description is too long." };
+    return invalidInput("Description is too long.");
   }
   if (
     patch.visibility !== undefined &&
     patch.visibility !== "public" &&
     patch.visibility !== "unlisted"
   ) {
-    return { ok: false, reason: "invalid", message: "Invalid visibility setting." };
+    return invalidInput("Invalid visibility setting.");
   }
   if (patch.langs !== undefined) {
     if (
@@ -463,23 +436,23 @@ export async function saveOrganizationField(input: {
         (lang) => typeof lang !== "string" || !/^[A-Za-z0-9-]{2,35}$/.test(lang.trim()),
       )
     ) {
-      return { ok: false, reason: "invalid", message: "Invalid language code." };
+      return invalidInput("Invalid language code.");
     }
   }
   if (patch.locationChoice !== undefined) {
     const err = locationProblem(patch.locationChoice, repo);
-    if (err) return { ok: false, reason: "invalid", message: err };
+    if (err) return invalidInput(err);
   }
   if (patch.addAdditionalLocationChoice !== undefined) {
     const err = locationProblem(patch.addAdditionalLocationChoice, repo);
-    if (err) return { ok: false, reason: "invalid", message: err };
+    if (err) return invalidInput(err);
   }
   if (
     patch.removeAdditionalLocationUri !== undefined &&
     (typeof patch.removeAdditionalLocationUri !== "string" ||
       !isAtUri(patch.removeAdditionalLocationUri))
   ) {
-    return { ok: false, reason: "invalid", message: "Invalid location to remove." };
+    return invalidInput("Invalid location to remove.");
   }
 
   const savedLocationUris: string[] = [];
@@ -540,12 +513,9 @@ export async function saveOrganizationField(input: {
         foreignCount > MAX_FOREIGN_ADDITIONAL_LOCATIONS ||
         (!isShrinkOnly && remainingExisting.length > MAX_ADDITIONAL_LOCATIONS)
       ) {
-        return {
-          ok: false,
-          reason: "invalid",
-          message:
-            "This organization has too many externally hosted additional locations to edit here. Contact support to clean them up.",
-        };
+        return invalidInput(
+          "This organization has too many externally hosted additional locations to edit here. Contact support to clean them up.",
+        );
       }
       let nextEntries: NonNullable<UpdateOrganizationInput["additionalLocations"]> =
         remainingExisting.map((uri) => ({ uri }));
@@ -562,11 +532,7 @@ export async function saveOrganizationField(input: {
         }
       }
       if (!isShrinkOnly && nextEntries.length > MAX_ADDITIONAL_LOCATIONS) {
-        return {
-          ok: false,
-          reason: "invalid",
-          message: `Add at most ${MAX_ADDITIONAL_LOCATIONS} additional locations.`,
-        };
+        return invalidInput(`Add at most ${MAX_ADDITIONAL_LOCATIONS} additional locations.`);
       }
       orgPatch.additionalLocations = nextEntries.length > 0 ? nextEntries : null;
     }
@@ -586,12 +552,8 @@ export async function saveOrganizationField(input: {
     return saved ? { ok: true, data: { ...saved, cid: updated.cid } } : RELOAD_AFTER_SAVE;
   } catch (err) {
     if (savedLocationUris.some((uri) => isNotFound(err, uri))) {
-      return {
-        ok: false,
-        reason: "invalid",
-        message: "That saved location could not be found. Pick another location.",
-      };
+      return invalidInput("That saved location could not be found. Pick another location.");
     }
-    return mapError(err, "saveOrganizationField");
+    return failed(editFailureReason(err, "profile saveOrganizationField"), FAILURE_MESSAGES);
   }
 }
