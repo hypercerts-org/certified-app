@@ -218,10 +218,10 @@ cite file and line for each finding.
   Settings mutations that need an elevated password session go through
   `personalScope` / `groupScope` (`src/server/auth/scope.ts`) and map errors
   via `readPdsError`.
-- B5. Every Server Action and POST handler authenticates first and validates
-  every argument (`isDid`, `isAtUri`, `isRkey`, lengths): its arguments come
-  from the browser. File uploads validate magic bytes (`detectImageMime`),
-  not just `file.type`, and enforce lexicon size limits.
+- B5. Every Server Action and POST handler checks permission and parses its
+  input once with a schema (`parseInput`): its arguments come from the
+  browser. It answers "invalid" as a whole; telling people what to fix is the
+  form's job, and checking the record is the SDK's (see AGENTS.md).
 - B6. Never rely on a layout alone to keep data out: the page or its data
   function checks too (`workspaceDid` returns null without access).
 

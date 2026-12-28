@@ -107,7 +107,7 @@ In `src/server/`:
 
 In `src/components/`, `ui/` has building blocks that belong to no area, `forms/` the form hook with its fields and buttons, `layout/` the site's chrome and `icons/` the icon set. The rest are areas: `accounts/`, `badges/`, `explore/`, `feed/`, `funding/`, `landing/`, `leaflet/` (the rich text editor), `lists/`, `maps/`, `network/` (the graph), `profile/`, `records/` (projects, activities, updates and evaluations), `settings/`, `social/` (comments, reactions, follows and endorsements) and `workspace/`.
 
-In `src/lib/`: `records/` (AT-URIs, validation, rich text, kinds of list), `forms/` (the rules a form and its Server Action share), `images/`, `navigation/` (links and Explore's state), `leaflet/` (converting rich text), `look/` (theme and visual styles), `network/` (the graph's model) and `generated/`.
+In `src/lib/`: `records/` (AT-URIs, validation, rich text, kinds of list), `forms/` (the rules the forms check), `images/`, `navigation/` (links and Explore's state), `leaflet/` (converting rich text), `look/` (theme and visual styles), `network/` (the graph's model) and `generated/`.
 
 ## How it is put together
 
