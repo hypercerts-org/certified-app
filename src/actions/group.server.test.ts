@@ -15,6 +15,9 @@ const mocks = vi.hoisted(() => ({
   registerGroup: vi.fn(),
   destroyGroup: vi.fn(),
   acceptOwnershipTransfer: vi.fn(),
+  proposeOwnershipTransfer: vi.fn(),
+  cancelOwnershipTransfer: vi.fn(),
+  queryGroupAuditLog: vi.fn(),
   readActingAs: vi.fn<() => Promise<string | null>>(),
   setActingAs: vi.fn(),
   forgetMemberships: vi.fn(),
@@ -52,6 +55,9 @@ vi.mock("@/server/groups/cgs", async (importOriginal) => ({
   registerGroup: (...args: unknown[]) => mocks.registerGroup(...args),
   destroyGroup: (...args: unknown[]) => mocks.destroyGroup(...args),
   acceptOwnershipTransfer: (...args: unknown[]) => mocks.acceptOwnershipTransfer(...args),
+  proposeOwnershipTransfer: (...args: unknown[]) => mocks.proposeOwnershipTransfer(...args),
+  cancelOwnershipTransfer: (...args: unknown[]) => mocks.cancelOwnershipTransfer(...args),
+  queryGroupAuditLog: (...args: unknown[]) => mocks.queryGroupAuditLog(...args),
 }));
 vi.mock("@/server/groups/cgs-members", () => ({
   forgetMemberships: (...args: unknown[]) => mocks.forgetMemberships(...args),
@@ -91,9 +97,13 @@ vi.mock("@/server/hypercerts/write/resolve-target", () => ({
 import {
   acceptGroupOwnershipTransfer,
   addMember,
+  cancelGroupOwnershipTransfer,
   changeMemberRole,
   createGroup,
   destroyGroupAccount,
+  getGroupAuditLog,
+  type NewOrganization,
+  proposeGroupOwnershipTransfer,
   removeMember,
 } from "./group";
 
@@ -101,7 +111,21 @@ const USER = "did:plc:user11111111111111111111";
 const ORG = "did:plc:org111111111111111111111";
 const MEMBER = "did:plc:mem111111111111111111111";
 const SESSION = { did: USER } as unknown as OAuthSession;
-const VALID_PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const SDK_CONTEXT = { ctx: true };
+
+const organization = (overrides: Partial<NewOrganization> = {}): NewOrganization => ({
+  handle: "forest-co",
+  email: "team@forest.example",
+  displayName: "",
+  description: "",
+  website: "",
+  urls: [],
+  foundedDate: "",
+  organizationType: [],
+  avatar: null,
+  banner: null,
+  ...overrides,
+});
 
 function cgsError(status: number, error: string): XrpcResponseError {
   return Object.defineProperties(Object.create(XrpcResponseError.prototype), {
@@ -146,20 +170,17 @@ beforeEach(() => {
   mocks.setActingAs.mockResolvedValue(undefined);
   mocks.destroyGroup.mockResolvedValue({ groupDid: ORG });
   mocks.acceptOwnershipTransfer.mockResolvedValue({ groupDid: ORG, previousOwner: MEMBER });
-  mocks.sdkContext.mockResolvedValue({});
+  mocks.sdkContext.mockResolvedValue(SDK_CONTEXT);
   mocks.addGroupMember.mockResolvedValue({ memberDid: MEMBER, role: "admin" });
   mocks.removeGroupMember.mockResolvedValue(undefined);
   mocks.setGroupMemberRole.mockResolvedValue({ memberDid: MEMBER, role: "member" });
 });
 
 describe("createGroup", () => {
-  it("strips the default PDS suffix, initializes org records, and auto-follows the group", async () => {
-    const res = await createGroup({
-      handle: "forest-co.certified.one",
-      displayName: "Forest Collective",
-      description: "Stewardship network",
-      email: "team@forest.example",
-    });
+  it("registers the username, initializes org records, and auto-follows the group", async () => {
+    const res = await createGroup(
+      organization({ displayName: "Forest Collective ", description: "Stewardship network" }),
+    );
 
     expect(res).toEqual({
       ok: true,
@@ -175,7 +196,7 @@ describe("createGroup", () => {
     });
     expect(mocks.forgetMemberships).toHaveBeenCalledWith(USER);
     expect(mocks.createOrganization).toHaveBeenCalledWith(
-      expect.anything(),
+      SDK_CONTEXT,
       {
         organization: {},
         profileIfMissing: {
@@ -186,7 +207,7 @@ describe("createGroup", () => {
       { repo: ORG },
     );
     expect(mocks.followAccount).toHaveBeenCalledTimes(1);
-    expect(mocks.followAccount).toHaveBeenCalledWith(expect.anything(), { subject: { did: ORG } });
+    expect(mocks.followAccount).toHaveBeenCalledWith(SDK_CONTEXT, { subject: { did: ORG } });
     expect(mocks.updateTag).toHaveBeenCalledWith(`follows:${USER}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`follows:${ORG}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`feed:${USER}`);
@@ -196,7 +217,7 @@ describe("createGroup", () => {
   it("still returns the one-time password without retrying when creator auto-follow fails", async () => {
     mocks.followAccount.mockRejectedValueOnce(new Error("missing follow scope"));
 
-    const res = await createGroup({ handle: "forest-co", email: "team@forest.example" });
+    const res = await createGroup(organization());
 
     expect(res).toEqual({
       ok: true,
@@ -214,7 +235,7 @@ describe("createGroup", () => {
   it("expires follow and feed tags when creator auto-follow fails with WriteOutcomeUnknownError", async () => {
     mocks.followAccount.mockRejectedValueOnce(new WriteOutcomeUnknownError("followAccount", []));
 
-    const res = await createGroup({ handle: "forest-co", email: "team@forest.example" });
+    const res = await createGroup(organization());
 
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.accountPassword).toBe("secret-one-time-password");
@@ -228,7 +249,7 @@ describe("createGroup", () => {
   it("expires follow and feed tags when creator auto-follow fails with WriteResultMismatchError", async () => {
     mocks.followAccount.mockRejectedValueOnce(new WriteResultMismatchError("cid mismatch", [], []));
 
-    const res = await createGroup({ handle: "forest-co", email: "team@forest.example" });
+    const res = await createGroup(organization());
 
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.accountPassword).toBe("secret-one-time-password");
@@ -241,7 +262,7 @@ describe("createGroup", () => {
   it("still returns the one-time password with a note when initial organization record fails", async () => {
     mocks.createOrganization.mockRejectedValueOnce(new Error("pds busy"));
 
-    const res = await createGroup({ handle: "forest-co", email: "team@forest.example" });
+    const res = await createGroup(organization());
 
     expect(res.ok).toBe(true);
     if (res.ok) {
@@ -250,104 +271,90 @@ describe("createGroup", () => {
     }
   });
 
-  it("forwards website, urls, foundedDate, deduplicated organizationType, and validated images", async () => {
-    const avatar = new Blob([VALID_PNG], { type: "image/png" });
-    const banner = new Blob([VALID_PNG], { type: "image/png" });
+  it("forwards website, urls, foundedDate, organizationType, and images, without empty labels", async () => {
+    const avatar = new Blob(["avatar"], { type: "image/png" });
+    const banner = new Blob(["banner"], { type: "image/png" });
 
-    const res = await createGroup({
-      handle: "forest-co",
-      displayName: "Forest Collective",
-      description: "Stewardship network",
-      email: "team@forest.example",
-      website: "https://forest.example",
-      urls: [{ url: "https://forest.example/donate", label: "Donate" }],
-      foundedDate: "2020-04-22",
-      organizationType: ["nonprofit", "community", "nonprofit"],
-      avatar,
-      banner,
-    });
+    const res = await createGroup(
+      organization({
+        website: "forest.example",
+        urls: [
+          { url: "https://forest.example/donate", label: "Donate" },
+          { url: "https://forest.example/blog", label: "" },
+        ],
+        foundedDate: "2020-04-22",
+        organizationType: ["nonprofit", "community"],
+        avatar,
+        banner,
+      }),
+    );
 
     expect(res.ok).toBe(true);
     expect(mocks.createOrganization).toHaveBeenCalledWith(
-      expect.anything(),
+      SDK_CONTEXT,
       {
         organization: {
           organizationType: ["nonprofit", "community"],
           foundedDate: "2020-04-22T00:00:00.000Z",
-          urls: [{ url: "https://forest.example/donate", label: "Donate" }],
+          urls: [
+            { url: "https://forest.example/donate", label: "Donate" },
+            { url: "https://forest.example/blog" },
+          ],
         },
-        profileIfMissing: {
-          displayName: "Forest Collective",
-          description: "Stewardship network",
-          website: "https://forest.example",
-          avatar: expect.any(Blob),
-          banner: expect.any(Blob),
-        },
+        profileIfMissing: { website: "https://forest.example", avatar, banner },
       },
       { repo: ORG },
     );
   });
 
-  it("rejects non-string handle or email inputs with field-specific messages", async () => {
-    expect(await createGroup({ handle: 1, email: "team@forest.example" } as never)).toEqual({
-      ok: false,
-      message: expect.stringMatching(/^Use \d+–\d+ lowercase letters/),
-    });
-    expect(await createGroup(null as never)).toMatchObject({
-      ok: false,
-      message: expect.stringMatching(/^Use /),
-    });
-    expect(await createGroup({ handle: "good-org", email: ["a@b.example"] } as never)).toEqual({
-      ok: false,
-      message: "Enter a valid recovery email address.",
-    });
-  });
-
-  it("rejects invalid fields and invalid image blobs before consuming rate limit or calling CGS", async () => {
-    const badInputs = [
-      { handle: "bad handle!", email: "team@forest.example" },
-      { handle: "ab", email: "team@forest.example" },
-      { handle: "bees-and-trees-uganda", email: "team@forest.example" },
-      { handle: "good-org", email: "" },
-      { handle: "good-org", email: "not-an-email" },
-      { handle: "good-org", email: "team@forest.example", website: "javascript:alert(1)" },
-      { handle: "good-org", email: "team@forest.example", displayName: "a".repeat(10_000) },
-      {
-        handle: "good-org",
-        email: "team@forest.example",
-        urls: Array.from({ length: 100 }, () => ({ url: "", label: "" })),
-      },
-      {
-        handle: "good-org",
-        email: "team@forest.example",
-        avatar: new File(["not-a-png"], "avatar.png", { type: "image/png" }),
-      },
+  // Registering can't be undone, so nothing wrong may get that far.
+  it("refuses what the form wouldn't send before reading the session or registering", async () => {
+    const wrongInputs: unknown[] = [
+      null,
+      organization({ handle: "bad handle!" }),
+      organization({ handle: "ab" }),
+      organization({ handle: "bees-and-trees-uganda" }),
+      { ...organization(), handle: 1 },
+      organization({ email: "" }),
+      organization({ email: "not-an-email" }),
+      { ...organization(), email: ["a@b.example"] },
+      organization({ website: "javascript:alert(1)" }),
+      organization({ urls: Array(11).fill({ url: "https://a.example", label: "" }) }),
+      organization({ foundedDate: "last spring" }),
+      { ...organization(), avatar: "avatar.png" },
     ];
 
-    for (const input of badInputs) {
-      expect(await createGroup(input)).toMatchObject({ ok: false });
+    for (const input of wrongInputs) {
+      expect(await createGroup(input as NewOrganization)).toEqual({
+        ok: false,
+        message: "Check the organization's details, then try again.",
+      });
     }
+    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
     expect(mocks.countInWindow).not.toHaveBeenCalled();
     expect(mocks.registerGroup).not.toHaveBeenCalled();
   });
 
-  it("enforces the hourly group creation rate limit before calling CGS", async () => {
+  it("allows five organizations an hour per user, and calls CGS for no more", async () => {
+    mocks.countInWindow.mockResolvedValueOnce(5);
+    expect(await createGroup(organization())).toMatchObject({ ok: true });
+    mocks.registerGroup.mockClear();
     mocks.countInWindow.mockResolvedValueOnce(6);
 
-    const res = await createGroup({ handle: "forest-co", email: "team@forest.example" });
+    const res = await createGroup(organization());
 
     expect(res).toEqual({
       ok: false,
       message: "You've created several organizations recently. Please try again later.",
     });
-    expect(mocks.countInWindow).toHaveBeenCalledTimes(1);
+    expect(mocks.countInWindow).toHaveBeenLastCalledWith(`write:group-create:${USER}`, 3600);
     expect(mocks.registerGroup).not.toHaveBeenCalled();
   });
 
   it("fails closed without calling CGS when the rate-limit store is unavailable", async () => {
     mocks.countInWindow.mockRejectedValueOnce(new mocks.StoreUnavailableError("Valkey down"));
 
-    const res = await createGroup({ handle: "forest-co", email: "team@forest.example" });
+    const res = await createGroup(organization());
 
     expect(res).toEqual({
       ok: false,
@@ -359,17 +366,20 @@ describe("createGroup", () => {
   it("rolls back the rate-limit count on a definite 409 refusal", async () => {
     mocks.registerGroup.mockRejectedValueOnce(cgsError(409, "HandleNotAvailable"));
 
-    const res = await createGroup({ handle: "forest-co", email: "team@forest.example" });
+    const res = await createGroup(organization());
 
     expect(res).toEqual({
       ok: false,
       message: "That username is already taken. Try another.",
     });
-    expect(mocks.uncountInWindow).toHaveBeenCalledTimes(1);
+    expect(mocks.uncountInWindow).toHaveBeenCalledExactlyOnceWith(
+      `write:group-create:${USER}`,
+      3600,
+    );
   });
 
   it("does not roll back the rate-limit count on a 503 unknown outcome or on success", async () => {
-    const attempt = { handle: "forest-co", email: "team@forest.example" };
+    const attempt = organization();
     mocks.registerGroup.mockRejectedValueOnce(cgsError(503, "Unavailable"));
 
     expect(await createGroup(attempt)).toMatchObject({ ok: false });
@@ -380,7 +390,7 @@ describe("createGroup", () => {
   it("clears the creator's memberships when registration has a 503 unknown outcome", async () => {
     mocks.registerGroup.mockRejectedValueOnce(cgsError(503, "Unavailable"));
 
-    const res = await createGroup({ handle: "forest-co", email: "team@forest.example" });
+    const res = await createGroup(organization());
 
     expect(res).toMatchObject({
       ok: false,
@@ -396,7 +406,7 @@ describe("group member management", () => {
     expect(await addMember(ORG, { target: "@alice.bsky.social", role: "admin" })).toEqual({
       ok: true,
     });
-    expect(mocks.addGroupMember).toHaveBeenCalledWith(expect.anything(), {
+    expect(mocks.addGroupMember).toHaveBeenCalledWith(SDK_CONTEXT, {
       repo: ORG,
       memberDid: MEMBER,
       role: "admin",
@@ -411,7 +421,7 @@ describe("group member management", () => {
     expect(await changeMemberRole(ORG, { memberDid: MEMBER, role: "member" })).toEqual({
       ok: true,
     });
-    expect(mocks.setGroupMemberRole).toHaveBeenCalledWith(expect.anything(), {
+    expect(mocks.setGroupMemberRole).toHaveBeenCalledWith(SDK_CONTEXT, {
       repo: ORG,
       memberDid: MEMBER,
       role: "member",
@@ -422,7 +432,7 @@ describe("group member management", () => {
 
   it("removes a member and clears caches", async () => {
     expect(await removeMember(ORG, MEMBER)).toEqual({ ok: true });
-    expect(mocks.removeGroupMember).toHaveBeenCalledWith(expect.anything(), {
+    expect(mocks.removeGroupMember).toHaveBeenCalledWith(SDK_CONTEXT, {
       repo: ORG,
       memberDid: MEMBER,
     });
@@ -580,6 +590,129 @@ describe("group member management", () => {
     expect(mocks.forgetMemberships).toHaveBeenCalledWith(MEMBER);
     expect(mocks.updateTag).toHaveBeenCalledWith(`group-members:${ORG}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${MEMBER}`);
+  });
+});
+
+describe("group input", () => {
+  it.each<[string, () => Promise<unknown>]>([
+    ["addMember, group", () => addMember("not-a-did", { target: "@alice", role: "member" })],
+    ["addMember, role", () => addMember(ORG, { target: "@alice", role: "owner" as "admin" })],
+    ["removeMember, member", () => removeMember(ORG, "not-a-did")],
+    ["removeMember, group", () => removeMember("not-a-did", MEMBER)],
+    [
+      "changeMemberRole, role",
+      () => changeMemberRole(ORG, { memberDid: MEMBER, role: "owner" as "admin" }),
+    ],
+    [
+      "changeMemberRole, member",
+      () => changeMemberRole(ORG, { memberDid: "alice.example", role: "admin" }),
+    ],
+    ["getGroupAuditLog", () => getGroupAuditLog("not-a-did")],
+    ["proposeGroupOwnershipTransfer", () => proposeGroupOwnershipTransfer(ORG, "not-a-did")],
+    ["acceptGroupOwnershipTransfer", () => acceptGroupOwnershipTransfer("not-a-did")],
+    ["cancelGroupOwnershipTransfer", () => cancelGroupOwnershipTransfer("not-a-did")],
+    ["destroyGroupAccount", () => destroyGroupAccount("not-a-did")],
+  ])("%s: refuses malformed input before reading the session", async (_name, act) => {
+    expect(await act()).toMatchObject({ ok: false });
+    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
+  });
+
+  it("changes nothing for signed-out callers", async () => {
+    mocks.getOAuthSession.mockResolvedValue(null);
+    const ended = { ok: false, message: expect.stringContaining("Your session has ended") };
+
+    expect(await createGroup(organization())).toEqual(ended);
+    expect(await removeMember(ORG, MEMBER)).toEqual(ended);
+    expect(await destroyGroupAccount(ORG)).toEqual(ended);
+    expect(mocks.registerGroup).not.toHaveBeenCalled();
+    expect(mocks.removeGroupMember).not.toHaveBeenCalled();
+    expect(mocks.destroyGroup).not.toHaveBeenCalled();
+  });
+});
+
+describe("destroyGroupAccount", () => {
+  it("stops acting as the group and clears every former member's caches", async () => {
+    mocks.getGroupMembersFresh.mockResolvedValueOnce([
+      { did: USER, role: "owner" },
+      { did: MEMBER, role: "member" },
+    ]);
+    mocks.readActingAs.mockResolvedValueOnce(ORG);
+
+    expect(await destroyGroupAccount(ORG)).toEqual({ ok: true });
+
+    expect(mocks.destroyGroup).toHaveBeenCalledExactlyOnceWith(SESSION, ORG);
+    expect(mocks.setActingAs).toHaveBeenCalledExactlyOnceWith(null);
+    expect(mocks.forgetGroupMembers).toHaveBeenCalledExactlyOnceWith(ORG);
+    expect(mocks.forgetMemberships.mock.calls.flat()).toEqual([USER, MEMBER]);
+    expect(mocks.updateTag.mock.calls.flat()).toEqual([
+      `memberships:${USER}`,
+      `memberships:${MEMBER}`,
+      `group-members:${ORG}`,
+      `actor:${ORG}`,
+    ]);
+  });
+
+  it("keeps acting as another organization", async () => {
+    mocks.readActingAs.mockResolvedValueOnce("did:plc:other1111111111111111111");
+
+    expect(await destroyGroupAccount(ORG)).toEqual({ ok: true });
+    expect(mocks.setActingAs).not.toHaveBeenCalled();
+  });
+});
+
+describe("ownership transfer", () => {
+  it("proposes the new owner to CGS and returns the pending transfer", async () => {
+    const proposal = {
+      groupDid: ORG,
+      proposedOwner: MEMBER,
+      proposedBy: USER,
+      createdAt: "2026-06-15T12:00:00.000Z",
+      expiresAt: "2026-06-22T12:00:00.000Z",
+    };
+    mocks.proposeOwnershipTransfer.mockResolvedValueOnce(proposal);
+
+    expect(await proposeGroupOwnershipTransfer(ORG, MEMBER)).toEqual({
+      ok: true,
+      transfer: { ...proposal, pending: true },
+    });
+    expect(mocks.proposeOwnershipTransfer).toHaveBeenCalledExactlyOnceWith(SESSION, ORG, MEMBER);
+  });
+
+  it("cancels the group's pending transfer", async () => {
+    expect(await cancelGroupOwnershipTransfer(ORG)).toEqual({ ok: true });
+    expect(mocks.cancelOwnershipTransfer).toHaveBeenCalledExactlyOnceWith(SESSION, ORG);
+  });
+
+  // Both change role; the member list may be unreadable, so CGS's own answer counts.
+  it("clears the caches of the new and the previous owner on accepting", async () => {
+    mocks.getGroupMembersFresh.mockRejectedValueOnce(new Error("CGS down"));
+
+    expect(await acceptGroupOwnershipTransfer(ORG)).toEqual({ ok: true });
+
+    expect(mocks.acceptOwnershipTransfer).toHaveBeenCalledExactlyOnceWith(SESSION, ORG);
+    expect(mocks.forgetGroupMembers).toHaveBeenCalledExactlyOnceWith(ORG);
+    expect(mocks.forgetMemberships.mock.calls.flat()).toEqual([USER, MEMBER]);
+    expect(mocks.updateTag.mock.calls.flat()).toEqual([
+      `memberships:${USER}`,
+      `memberships:${MEMBER}`,
+      `group-members:${ORG}`,
+    ]);
+  });
+});
+
+describe("getGroupAuditLog", () => {
+  it("asks CGS for the page at the cursor and returns the next one", async () => {
+    mocks.queryGroupAuditLog.mockResolvedValueOnce({ entries: [], cursor: "page-3" });
+
+    expect(await getGroupAuditLog(ORG, "page-2")).toEqual({
+      ok: true,
+      entries: [],
+      cursor: "page-3",
+    });
+    expect(mocks.queryGroupAuditLog).toHaveBeenCalledExactlyOnceWith(SESSION, ORG, {
+      limit: 50,
+      cursor: "page-2",
+    });
   });
 });
 

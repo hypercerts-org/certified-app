@@ -18,7 +18,10 @@ vi.mock("@/server/auth/dal", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/auth/dal")>();
   return { ...actual, getUser: mocks.getUser };
 });
-vi.mock("@/server/valkey", () => ({ countInWindow: mocks.countInWindow }));
+vi.mock("@/server/valkey", () => ({
+  countInWindow: mocks.countInWindow,
+  StoreUnavailableError: class StoreUnavailableError extends Error {},
+}));
 vi.mock("@/server/external/geocode", () => ({
   searchPlaces: mocks.searchPlaces,
   nameOfPoint: mocks.nameOfPoint,
@@ -46,6 +49,7 @@ describe("GET /api/places", () => {
     expect(res.status).toBe(401);
     expect(res.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
     expect(await res.json()).toEqual({ error: "SignedOut" });
+    expect(mocks.countInWindow).not.toHaveBeenCalled();
     expect(mocks.searchPlaces).not.toHaveBeenCalled();
   });
 
@@ -57,6 +61,7 @@ describe("GET /api/places", () => {
     expect(res.status).toBe(429);
     expect(res.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
     expect(await res.json()).toEqual({ error: "RateLimited" });
+    expect(mocks.countInWindow).toHaveBeenCalledWith(`places:${USER.did}`, 60, 1);
     expect(mocks.searchPlaces).not.toHaveBeenCalled();
   });
 
@@ -84,6 +89,7 @@ describe("GET /api/places", () => {
     "lat=%09&lng=10",
     "lat=10&lng=%20%20",
     "lat=&lng=10",
+    "",
     "lat=10",
     "lat=NaN&lng=10",
     "lat=Infinity&lng=10",
@@ -123,5 +129,6 @@ describe("GET /api/places", () => {
     expect(res.status).toBe(503);
     expect(res.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
     expect(await res.json()).toEqual({ error: "Unavailable" });
+    expect(mocks.logError).toHaveBeenCalledTimes(1);
   });
 });

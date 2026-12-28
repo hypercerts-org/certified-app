@@ -1,7 +1,9 @@
 import { renderWithQuery } from "@test/render";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { type PublishResult, useRecordForm } from "./record-form";
+import { useRecordForm } from "./record-form";
+
+type PublishResult = Awaited<ReturnType<Parameters<typeof useRecordForm>[0]["publish"]>>;
 
 const mocks = {
   push: vi.fn<(href: string) => void>(),
@@ -27,16 +29,15 @@ function TestRecordForm({
   cancelHref?: string;
   editing?: boolean;
 }) {
-  const { form, formProps, failure } = useRecordForm({
+  const form = useRecordForm({
     defaultValues: { title: "", summary: "" },
     publish,
-    labelOf: (name) => ({ title: "Title", summary: "Summary" })[name] ?? name,
     lost,
   });
 
   return (
-    <form {...formProps}>
-      <form.AppForm>
+    <form.AppForm>
+      <form.Form>
         <form.AppField
           name="title"
           validators={{
@@ -51,11 +52,11 @@ function TestRecordForm({
         <form.PublishBar
           label={editing ? "Save changes" : "Publish"}
           cancelHref={cancelHref}
-          failure={failure}
+          labels={{ title: "Title", summary: "Summary" }}
           editing={editing}
         />
-      </form.AppForm>
-    </form>
+      </form.Form>
+    </form.AppForm>
   );
 }
 
@@ -78,10 +79,13 @@ describe("useRecordForm", () => {
     await user.type(titleInput, "Watershed restoration");
 
     const submitButton = screen.getByRole("button", { name: "Publish" });
-    await user.click(submitButton);
-    // Simulate rapid double-submit via Enter key and direct form submit while pending.
-    await user.keyboard("{Enter}");
+    // Twice before the first has even been checked, then again while it is on its way.
+    fireEvent.click(submitButton);
     fireEvent.submit(titleInput.closest("form") as HTMLFormElement);
+    // Fields are checked asynchronously: a second publish would only start after that.
+    await act(async () => {});
+    fireEvent.submit(titleInput.closest("form") as HTMLFormElement);
+    await act(async () => {});
 
     expect(publish).toHaveBeenCalledTimes(1);
 

@@ -1,16 +1,13 @@
 import { renderWithQuery } from "@test/render";
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { CreateBadgeResult, NewBadge } from "@/actions/badge";
 import { BadgeForm } from "./badge-form";
-
-type CreateBadgeResult =
-  | { ok: true; uri: string; indexed: boolean }
-  | { ok: false; message: string; fields?: Record<string, string> };
 
 const mocks = {
   push: vi.fn<(href: string) => void>(),
   toast: vi.fn<(message: string) => void>(),
-  createBadge: vi.fn<(repo: string, data: FormData) => Promise<CreateBadgeResult>>(),
+  createBadge: vi.fn<(repo: string, badge: NewBadge) => Promise<CreateBadgeResult>>(),
 };
 
 vi.mock("next/navigation", () => ({
@@ -22,7 +19,7 @@ vi.mock("sonner", () => ({
 }));
 
 vi.mock("@/actions/badge", () => ({
-  createBadge: (repo: string, data: FormData) => mocks.createBadge(repo, data),
+  createBadge: (repo: string, badge: NewBadge) => mocks.createBadge(repo, badge),
 }));
 
 vi.mock("@/components/accounts/actor-picker", () => ({
@@ -43,7 +40,7 @@ vi.mock("@/components/accounts/actor-picker", () => ({
   }) => (
     <input
       id={id}
-      aria-label={label ?? "Add allowed account"}
+      aria-label={label}
       placeholder={placeholder}
       value={value}
       disabled={disabled}
@@ -59,55 +56,65 @@ beforeEach(() => {
   mocks.createBadge.mockResolvedValue({
     ok: true,
     uri: `at://${REPO}/app.certified.badge.definition/3lbadge1`,
+    href: `/${REPO}/badge/3lbadge1`,
     indexed: true,
   });
 });
 
 describe("BadgeForm", () => {
-  it("submits self, specific, and anyone issuer policies with expected FormData", async () => {
-    // 1. Default policy: self
+  it("sends who may award the badge: this account, the accounts listed, or anyone", async () => {
+    // 1. Default: only this account.
     const first = renderWithQuery(<BadgeForm repo={REPO} cancelHref="/work/badges" />);
     await first.user.type(screen.getByLabelText("Title (required)"), "Verified Steward");
     await first.user.click(screen.getByRole("button", { name: "Create badge" }));
 
     expect(mocks.createBadge).toHaveBeenCalledTimes(1);
-    const [selfRepo, selfData] = mocks.createBadge.mock.calls[0] as [string, FormData];
-    expect(selfRepo).toBe(REPO);
-    expect(selfData.get("title")).toBe("Verified Steward");
-    expect(selfData.get("issuerPolicy")).toBe("self");
-    expect(selfData.get("allowedIssuers")).toBeNull();
+    expect(mocks.createBadge).toHaveBeenLastCalledWith(REPO, {
+      title: "Verified Steward",
+      badgeType: "certification",
+      description: "",
+      icon: null,
+      allowedIssuers: [REPO],
+    });
+    expect(mocks.push).toHaveBeenCalledTimes(1);
     first.unmount();
 
-    // 2. Specific policy with self + added issuer
+    // 2. This account, one added, and one still in the input when Create is pressed.
     const second = renderWithQuery(<BadgeForm repo={REPO} cancelHref="/work/badges" />);
     await second.user.type(screen.getByLabelText("Title (required)"), "Peer Reviewer");
     await second.user.click(screen.getByRole("radio", { name: "Specific accounts" }));
-    await second.user.type(screen.getByLabelText("Add allowed account"), "alice.bsky.social");
+    const picker = screen.getByRole("textbox", { name: "Add allowed accounts" });
+    await second.user.type(picker, "alice.bsky.social");
     await second.user.click(screen.getByRole("button", { name: "Add" }));
+    expect(
+      within(screen.getByRole("list", { name: "Allowed accounts" })).getByText("alice.bsky.social"),
+    ).toBeInTheDocument();
+    await second.user.type(picker, "carol.bsky.social");
     await second.user.click(screen.getByRole("button", { name: "Create badge" }));
 
     expect(mocks.createBadge).toHaveBeenCalledTimes(2);
-    const [, specificData] = mocks.createBadge.mock.calls[1] as [string, FormData];
-    expect(specificData.get("issuerPolicy")).toBe("specific");
-    expect(JSON.parse(specificData.get("allowedIssuers") as string)).toEqual([
+    expect(mocks.createBadge).toHaveBeenLastCalledWith(
       REPO,
-      "alice.bsky.social",
-    ]);
+      expect.objectContaining({
+        allowedIssuers: [REPO, "alice.bsky.social", "carol.bsky.social"],
+      }),
+    );
     second.unmount();
 
-    // 3. Anyone policy
+    // 3. Anyone: no list at all, as an empty one would allow nobody.
     const third = renderWithQuery(<BadgeForm repo={REPO} cancelHref="/work/badges" />);
     await third.user.type(screen.getByLabelText("Title (required)"), "Open Supporter");
     await third.user.click(screen.getByRole("radio", { name: "Anyone" }));
     await third.user.click(screen.getByRole("button", { name: "Create badge" }));
 
     expect(mocks.createBadge).toHaveBeenCalledTimes(3);
-    const [, anyoneData] = mocks.createBadge.mock.calls[2] as [string, FormData];
-    expect(anyoneData.get("issuerPolicy")).toBe("anyone");
-    expect(anyoneData.get("allowedIssuers")).toBeNull();
+    expect(mocks.createBadge).toHaveBeenLastCalledWith(
+      REPO,
+      expect.objectContaining({ allowedIssuers: null }),
+    );
   });
 
-  it("clears the empty-issuers error immediately when typing into the issuer input", async () => {
+  it("refuses a badge nobody could award, then takes an account that is typed but not added", async () => {
     const { user } = renderWithQuery(<BadgeForm repo={REPO} cancelHref="/work/badges" />);
     await user.type(screen.getByLabelText("Title (required)"), "Community Auditor");
     await user.click(screen.getByRole("radio", { name: "Specific accounts" }));
@@ -119,59 +126,66 @@ describe("BadgeForm", () => {
     ).toBeInTheDocument();
     expect(mocks.createBadge).not.toHaveBeenCalled();
 
-    const picker = screen.getByLabelText("Add allowed account");
-    await user.type(picker, "bob.bsky.social");
+    await user.type(
+      screen.getByRole("textbox", { name: "Add allowed accounts" }),
+      "bob.bsky.social",
+    );
     expect(
       screen.queryByText("Add at least one account allowed to award this badge."),
     ).not.toBeInTheDocument();
-
-    // Clearing the input re-shows the error until an issuer is provided.
-    await user.clear(picker);
-    expect(
-      await screen.findByText("Add at least one account allowed to award this badge."),
-    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Create badge" }));
+    expect(mocks.createBadge).toHaveBeenCalledTimes(1);
+    expect(mocks.createBadge).toHaveBeenCalledWith(
+      REPO,
+      expect.objectContaining({ allowedIssuers: ["bob.bsky.social"] }),
+    );
   });
 
-  it("never exceeds 100 issuers or traps typed text when toggling includeSelf at capacity", async () => {
+  it("stops at 100 allowed accounts, this one included, however many are pasted", async () => {
     const { user } = renderWithQuery(<BadgeForm repo={REPO} cancelHref="/work/badges" />);
     await user.type(screen.getByLabelText("Title (required)"), "Large Committee");
     await user.click(screen.getByRole("radio", { name: "Specific accounts" }));
 
-    const includeSelfCheckbox = screen.getByRole("checkbox", { name: "Include this account" });
-    await user.click(includeSelfCheckbox);
-    expect(includeSelfCheckbox).not.toBeChecked();
+    const picker = screen.getByRole("textbox", { name: "Add allowed accounts" });
+    const pasted = Array.from({ length: 105 }, (_, index) => `member${index + 1}.example.org`);
+    fireEvent.change(picker, { target: { value: pasted.join(", ") } });
+    await user.click(screen.getByRole("button", { name: "Add" }));
 
-    const picker = screen.getByLabelText("Add allowed account");
-    const addButton = screen.getByRole("button", { name: "Add" });
-
-    // Add 99 distinct issuers (still 1 slot left when includeSelf is false).
-    for (let i = 1; i <= 99; i += 1) {
-      fireEvent.change(picker, { target: { value: `member${i}.example.org` } });
-      fireEvent.click(addButton);
-    }
-
-    // Type a 100th candidate without clicking Add, then toggle includeSelf ON (fills capacity to 100).
-    fireEvent.change(picker, { target: { value: "overflow101.example.org" } });
-    await user.click(includeSelfCheckbox);
-
-    // Input is cleared (no trapped non-empty disabled text) and disabled at capacity.
     expect(picker).toHaveValue("");
     expect(picker).toBeDisabled();
 
-    // Unchecking includeSelf frees one slot; adding a 100th external issuer disables includeSelf.
-    await user.click(includeSelfCheckbox);
+    // Room for another once one is removed.
+    await user.click(screen.getByRole("button", { name: "Remove member1.example.org" }));
     expect(picker).toBeEnabled();
-    fireEvent.change(picker, { target: { value: "member100.example.org" } });
-    fireEvent.click(addButton);
-    expect(picker).toBeDisabled();
-    expect(includeSelfCheckbox).toBeDisabled();
-
-    // Submitting sends exactly 100 issuers, never 101.
+    await user.type(picker, "late.example.org");
     await user.click(screen.getByRole("button", { name: "Create badge" }));
     expect(mocks.createBadge).toHaveBeenCalledTimes(1);
-    const [, data] = mocks.createBadge.mock.calls[0] as [string, FormData];
-    const allowed = JSON.parse(data.get("allowedIssuers") as string) as string[];
-    expect(allowed).toHaveLength(100);
-    expect(allowed).not.toContain("overflow101.example.org");
+    expect(mocks.createBadge.mock.calls[0][1].allowedIssuers).toEqual([
+      REPO,
+      ...pasted.slice(1, 99),
+      "late.example.org",
+    ]);
+  });
+
+  it("says so instead of sending one account too many when this one is included last", async () => {
+    const { user } = renderWithQuery(<BadgeForm repo={REPO} cancelHref="/work/badges" />);
+    await user.type(screen.getByLabelText("Title (required)"), "Full Committee");
+    await user.click(screen.getByRole("radio", { name: "Specific accounts" }));
+    const self = screen.getByRole("checkbox", { name: "Include this account" });
+    await user.click(self);
+    const members = Array.from({ length: 100 }, (_, index) => `member${index + 1}.example.org`);
+    fireEvent.change(screen.getByRole("textbox", { name: "Add allowed accounts" }), {
+      target: { value: members.join(", ") },
+    });
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(self);
+
+    await user.click(screen.getByRole("button", { name: "Create badge" }));
+    expect(await screen.findByText("Choose at most 100 accounts.")).toBeInTheDocument();
+    expect(mocks.createBadge).not.toHaveBeenCalled();
+
+    await user.click(self);
+    await user.click(screen.getByRole("button", { name: "Create badge" }));
+    expect(mocks.createBadge.mock.calls[0][1].allowedIssuers).toEqual(members);
   });
 });

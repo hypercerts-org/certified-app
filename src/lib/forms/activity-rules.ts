@@ -1,7 +1,6 @@
-// The activity form's checks, shared by the form and the action that
-// saves it, so both apply the same ones. The limits come from
-// @hypercerts-org/lexicon through the generated lexicon-limits.ts, so the
-// client form doesn't bundle @atproto/lex.
+// The activity form's checks. The limits come from @hypercerts-org/lexicon
+// through the generated lexicon-limits.ts, so the client form doesn't bundle
+// @atproto/lex.
 
 import { type StringFieldLimit, stringFieldValidator } from "@/lib/forms/form-rules";
 import { lexiconLimits } from "@/lib/generated/lexicon-limits";

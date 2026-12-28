@@ -1,3 +1,4 @@
+import { useFixedClock } from "@test/clock";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BIOME_TRUST_DID, GAINFOREST_DID, MAEARTH_DID } from "../views";
 
@@ -190,25 +191,77 @@ describe("getReceipts", () => {
     expect(mocks.callView).not.toHaveBeenCalled();
   });
 
-  it("downgrades cacheLife to brief and flags confirmationsUnavailable when sender confirmations cannot be read", async () => {
+  /** The gift of DONOR to OWNER, as `by` reports it. */
+  const report = (by: string) => {
+    const { record, ...view } = receipt(by, "1", DONOR);
+    return { ...view, record: { ...record, to: { did: OWNER } } };
+  };
+
+  it.each([
+    ["to", { to: OWNER }],
+    ["for", { for: PROJECT }],
+  ])(
+    "caches receipts %s an account as usual once every sender was asked",
+    async (_side, filter) => {
+      mocks.apiCall
+        .mockResolvedValueOnce({ receipts: [report(OWNER)] })
+        .mockResolvedValueOnce({ receipts: [report(DONOR)] });
+
+      expect(await getReceipts(filter)).toMatchObject({
+        items: [{ provenance: "both" }],
+        confirmationCapped: false,
+        confirmationsUnavailable: false,
+      });
+      expect(mocks.cacheLife).toHaveBeenCalledExactlyOnceWith("public");
+    },
+  );
+
+  // Without the sender's side a gift shows as self-reported: true only until the
+  // lookup works again, so it must not be kept as long as a complete answer.
+  it("keeps receipts only briefly when their confirmations couldn't be read", async () => {
     mocks.apiCall
-      .mockResolvedValueOnce({ receipts: [receipt(OWNER, "1", DONOR)] })
+      .mockResolvedValueOnce({ receipts: [report(OWNER)] })
       .mockRejectedValueOnce(new Error("upstream 503"));
 
-    const page = await getReceipts({ for: PROJECT });
-    expect(page.items[0]?.provenance).toBe("recipient");
-    expect(page.confirmationsUnavailable).toBe(true);
+    expect(await getReceipts({ to: OWNER })).toMatchObject({
+      items: [{ provenance: "recipient" }],
+      confirmationCapped: true,
+      confirmationsUnavailable: true,
+    });
     expect(mocks.cacheLife).toHaveBeenCalledExactlyOnceWith("brief");
   });
 
-  it("uses public cacheLife and omits confirmationsUnavailable when sender confirmations resolve cleanly", async () => {
+  it("keeps receipts only briefly when the confirmations ran out of time: the next try may get further", async () => {
+    const clock = useFixedClock();
     mocks.apiCall
-      .mockResolvedValueOnce({ receipts: [receipt(OWNER, "1", DONOR)] })
-      .mockResolvedValueOnce({ receipts: [receipt(DONOR, "2", DONOR)] });
+      .mockResolvedValueOnce({ receipts: [report(OWNER)] })
+      .mockImplementation(async () => {
+        await clock.advance(20_000);
+        return { receipts: [], cursor: `after-${mocks.apiCall.mock.calls.length}` };
+      });
 
-    const page = await getReceipts({ for: PROJECT });
-    expect(page.items[0]?.provenance).toBe("both");
-    expect(page.confirmationsUnavailable).toBeUndefined();
+    expect(await getReceipts({ to: OWNER })).toMatchObject({
+      confirmationCapped: true,
+      confirmationsUnavailable: true,
+    });
+    expect(mocks.cacheLife).toHaveBeenCalledExactlyOnceWith("brief");
+  });
+
+  it("says so, and caches as usual, when there are more confirmations than it reads", async () => {
+    mocks.apiCall
+      .mockResolvedValueOnce({ receipts: [report(OWNER)] })
+      .mockImplementation(async () => ({
+        receipts: [],
+        cursor: `after-${mocks.apiCall.mock.calls.length}`,
+      }));
+
+    expect(await getReceipts({ to: OWNER })).toMatchObject({
+      items: [{ provenance: "recipient" }],
+      confirmationCapped: true,
+      confirmationsUnavailable: false,
+    });
+    // One page of receipts and twenty of confirmations.
+    expect(mocks.apiCall).toHaveBeenCalledTimes(21);
     expect(mocks.cacheLife).toHaveBeenCalledExactlyOnceWith("public");
   });
 });

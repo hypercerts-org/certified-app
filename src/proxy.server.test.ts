@@ -1,3 +1,4 @@
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StoreUnavailableError } from "@/server/valkey";
@@ -119,9 +120,18 @@ describe("proxy", () => {
       expect(res.headers.get("x-middleware-next")).toBe("1");
     });
 
-    it("declares matcher covering `/` and AT-URI prefixes", () => {
-      expect(config.matcher).toContain("/");
-      expect(config.matcher.length).toBeGreaterThanOrEqual(2);
+    // Next runs the proxy only on these; everything else stays cached.
+    it.each([
+      ["/", true],
+      [`/at://${DID}/org.hypercerts.collection/3proj1`, true],
+      [`/at:/${DID}/org.hypercerts.collection/3proj1`, true],
+      [`/AT%3A%2F%2F${DID}/org.hypercerts.collection/3proj1`, true],
+      ["/atlas", false],
+      ["/explore", false],
+      [`/${DID}/project/3proj1`, false],
+    ])("runs on %s: %s", (path, matches) => {
+      const url = `https://certified.app${path}`;
+      expect(unstable_doesMiddlewareMatch({ config, url })).toBe(matches);
     });
   });
 });

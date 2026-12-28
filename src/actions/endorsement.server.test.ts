@@ -16,12 +16,17 @@ const mocks = vi.hoisted(() => ({
   readRepositoryFor: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
+  countInWindow: vi.fn<(...args: unknown[]) => Promise<number>>(),
 }));
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
 vi.mock("@/server/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
   SessionUnavailableError: class SessionUnavailableError extends Error {},
+}));
+vi.mock("@/server/valkey", () => ({
+  countInWindow: (...args: unknown[]) => mocks.countInWindow(...args),
+  StoreUnavailableError: class StoreUnavailableError extends Error {},
 }));
 vi.mock("@/server/groups/cgs-members", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/groups/cgs-members")>()),
@@ -54,11 +59,13 @@ vi.mock("@/server/hypercerts/write/repo-reads", async (importOriginal) => ({
   readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
 }));
 
+import { tooFast } from "@/server/hypercerts/write/write-messages";
 import { endorse, endorseFromWorkspace, revokeEndorsement, unendorse } from "./endorsement";
 
 const USER = "did:plc:user11111111111111111111";
 const ORG = "did:plc:org111111111111111111111";
 const SUBJECT = "did:plc:subj11111111111111111111";
+const AWARD_URI = `at://${USER}/app.certified.badge.award/awd9`;
 const FAKE_SESSION = { did: USER, fetchHandler: vi.fn() } as unknown as OAuthSession;
 
 beforeEach(() => {
@@ -81,6 +88,7 @@ beforeEach(() => {
     },
   });
   mocks.deleteBadgeAward.mockResolvedValue(undefined);
+  mocks.countInWindow.mockResolvedValue(1);
   mocks.waitForIndex.mockResolvedValue(true);
 });
 
@@ -101,15 +109,13 @@ describe("endorse", () => {
       },
       undefined,
     );
-    expect(mocks.updateTag.mock.calls.flat()).toEqual(
-      expect.arrayContaining([
-        `badges:${USER}`,
-        `endorsements:${USER}`,
-        `feed:${USER}`,
-        `endorsements:${SUBJECT}`,
-        `feed:${SUBJECT}`,
-      ]),
-    );
+    expect(mocks.updateTag.mock.calls.flat()).toEqual([
+      `badges:${USER}`,
+      `endorsements:${USER}`,
+      `feed:${USER}`,
+      `endorsements:${SUBJECT}`,
+      `feed:${SUBJECT}`,
+    ]);
   });
 
   it("reuses an existing Endorsement definition URI and routes organization writes via CGS", async () => {
@@ -119,6 +125,8 @@ describe("endorse", () => {
     const result = await endorse({ repo: ORG, subject: SUBJECT });
 
     expect(result.ok).toBe(true);
+    // The organization's own badge, not one of the user's.
+    expect(mocks.readRepositoryFor).toHaveBeenCalledWith(FAKE_SESSION, ORG);
     expect(mocks.awardBadge).toHaveBeenCalledWith(
       expect.anything(),
       { definition: { uri: orgDef }, subject: { did: SUBJECT } },
@@ -196,9 +204,13 @@ describe("unendorse", () => {
       { award: { uri: indexedUri } },
       undefined,
     );
-    expect(mocks.updateTag.mock.calls.flat()).toEqual(
-      expect.arrayContaining([`badges:${USER}`, `endorsements:${USER}`, `endorsements:${SUBJECT}`]),
-    );
+    expect(mocks.updateTag.mock.calls.flat()).toEqual([
+      `badges:${USER}`,
+      `endorsements:${USER}`,
+      `feed:${USER}`,
+      `endorsements:${SUBJECT}`,
+      `feed:${SUBJECT}`,
+    ]);
   });
 
   it("rejects URIs belonging to another repo or a non-award collection", async () => {
@@ -270,7 +282,11 @@ describe("endorseFromWorkspace & revokeEndorsement", () => {
     expect(ok.ok).toBe(true);
     expect(mocks.awardBadge).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ subject: { did: SUBJECT }, note: "Trusted collaborator" }),
+      {
+        definition: { title: "Endorsement", badgeType: "endorsement" },
+        subject: { did: SUBJECT },
+        note: "Trusted collaborator",
+      },
       undefined,
     );
 
@@ -288,6 +304,7 @@ describe("endorseFromWorkspace & revokeEndorsement", () => {
       ok: false,
       reason: "invalid",
     });
+    expect(mocks.awardBadge).toHaveBeenCalledTimes(1);
   });
 
   it("fails closed when the workspace duplicate check fails", async () => {
@@ -308,13 +325,89 @@ describe("endorseFromWorkspace & revokeEndorsement", () => {
     ).toMatchObject({ ok: false, reason: "invalid" });
     expect(mocks.deleteBadgeAward).not.toHaveBeenCalled();
 
-    const awardUri = `at://${USER}/app.certified.badge.award/awd9`;
-    const res = await revokeEndorsement(USER, { awardUri, subjectDid: SUBJECT });
+    const res = await revokeEndorsement(USER, { awardUri: AWARD_URI, subjectDid: SUBJECT });
     expect(res).toEqual({ ok: true, endorsement: null, indexed: true });
     expect(mocks.deleteBadgeAward).toHaveBeenCalledWith(
       expect.anything(),
-      { award: { uri: awardUri } },
+      { award: { uri: AWARD_URI } },
       undefined,
     );
+  });
+});
+
+describe("input", () => {
+  const cantEndorse = {
+    ok: false,
+    reason: "invalid",
+    message: "This account can't be endorsed.",
+  };
+  const cantRevoke = {
+    ok: false,
+    reason: "invalid",
+    message: "This endorsement couldn't be revoked.",
+  };
+
+  it.each([
+    ["endorse a non-DID", () => endorse({ repo: USER, subject: "not-a-did" }), cantEndorse],
+    [
+      "unendorse a non-DID",
+      () => unendorse({ repo: USER, subject: "not-a-did", uris: [] }),
+      cantRevoke,
+    ],
+    [
+      "endorse a target that isn't text",
+      () => endorseFromWorkspace(USER, { target: 1 as never }),
+      cantEndorse,
+    ],
+    [
+      "endorse with a note that isn't text",
+      () => endorseFromWorkspace(USER, { target: "a", note: 1 as never }),
+      cantEndorse,
+    ],
+    ["endorse nothing", () => endorseFromWorkspace(USER, null as never), cantEndorse],
+    [
+      "revoke from a non-DID",
+      () => revokeEndorsement(USER, { awardUri: AWARD_URI, subjectDid: "x" }),
+      cantRevoke,
+    ],
+    [
+      "revoke a non-URI",
+      () => revokeEndorsement(USER, { awardUri: "x", subjectDid: SUBJECT }),
+      cantRevoke,
+    ],
+  ])("refuses to %s before reading the session", async (_, act, refused) => {
+    expect(await act()).toEqual(refused);
+    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["more than five URIs", Array(6).fill(AWARD_URI)],
+    ["a URI that isn't text", [1 as never]],
+  ])("refuses to unendorse %s, deleting nothing", async (_, uris) => {
+    expect(await unendorse({ repo: USER, subject: SUBJECT, uris })).toEqual(cantRevoke);
+    expect(mocks.deleteBadgeAward).not.toHaveBeenCalled();
+  });
+});
+
+describe("rate limit", () => {
+  it.each([
+    ["endorse", () => endorse({ repo: USER, subject: SUBJECT })],
+    ["unendorse", () => unendorse({ repo: USER, subject: SUBJECT, uris: [AWARD_URI] })],
+    ["endorseFromWorkspace", () => endorseFromWorkspace(USER, { target: "@alice.bsky.social" })],
+    [
+      "revokeEndorsement",
+      () => revokeEndorsement(USER, { awardUri: AWARD_URI, subjectDid: SUBJECT }),
+    ],
+  ])("lets %s write 60 times a minute, then refuses without writing", async (_, act) => {
+    mocks.countInWindow.mockResolvedValue(60);
+    expect(await act()).toMatchObject({ ok: true });
+    expect(mocks.countInWindow).toHaveBeenCalledExactlyOnceWith(`write:endorsement:${USER}`, 60, 1);
+
+    mocks.awardBadge.mockClear();
+    mocks.deleteBadgeAward.mockClear();
+    mocks.countInWindow.mockResolvedValue(61);
+    expect(await act()).toEqual(tooFast());
+    expect(mocks.awardBadge).not.toHaveBeenCalled();
+    expect(mocks.deleteBadgeAward).not.toHaveBeenCalled();
   });
 });

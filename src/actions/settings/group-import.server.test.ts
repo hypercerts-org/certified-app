@@ -72,6 +72,27 @@ beforeEach(() => {
 });
 
 describe("promotePersonalAccountToGroup", () => {
+  it("refuses a missing password before reading the session", async () => {
+    for (const input of [{ password: "" }, { password: 7 as unknown as string }, null as never]) {
+      expect(await promotePersonalAccountToGroup(input)).toEqual({
+        ok: false,
+        message: "Enter your account password.",
+      });
+    }
+    expect(mocks.getOAuthSessionWithId).not.toHaveBeenCalled();
+  });
+
+  it("asks for the second factor without minting an app password", async () => {
+    mocks.establishElevatedSession.mockResolvedValueOnce({ status: "twoFactorRequired" });
+
+    expect(await promotePersonalAccountToGroup({ password: "my-password" })).toMatchObject({
+      ok: true,
+      status: "twoFactorRequired",
+    });
+    expect(mocks.callElevatedPds).not.toHaveBeenCalled();
+    expect(mocks.importGroup).not.toHaveBeenCalled();
+  });
+
   it("keeps the minted app password active on success and clears membership caches", async () => {
     mocks.callElevatedPds.mockResolvedValueOnce(mintedPasswordResponse());
     mocks.importGroup.mockResolvedValueOnce({ groupDid: ALICE, handle: "alice.certified.one" });
@@ -86,6 +107,10 @@ describe("promotePersonalAccountToGroup", () => {
     });
     expect(mocks.callElevatedPds).toHaveBeenCalledTimes(1);
     expect(mocks.callElevatedPds.mock.calls[0]?.[1]).toBe("com.atproto.server.createAppPassword");
+    expect(mocks.importGroup).toHaveBeenCalledExactlyOnceWith(SESSION, {
+      appPassword: "xxxx-xxxx-xxxx-xxxx",
+      ownerDid: ALICE,
+    });
     expect(mocks.endElevatedSession).toHaveBeenCalledTimes(1);
     expect(mocks.forgetMemberships).toHaveBeenCalledWith(ALICE);
     expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${ALICE}`);
@@ -109,7 +134,11 @@ describe("promotePersonalAccountToGroup", () => {
       message: "This account is already registered as a group.",
     });
     expect(mocks.callElevatedPds).toHaveBeenCalledTimes(2);
-    expect(mocks.callElevatedPds.mock.calls[1]?.[1]).toBe("com.atproto.server.revokeAppPassword");
+    expect(mocks.callElevatedPds).toHaveBeenLastCalledWith(
+      { kind: "personal", callerDid: ALICE, sessionId: "session-hash-1" },
+      "com.atproto.server.revokeAppPassword",
+      { method: "POST", body: { name: "Certified Group Service (abcd)" } },
+    );
     expect(mocks.endElevatedSession).toHaveBeenCalledTimes(1);
   });
 

@@ -61,6 +61,15 @@ describe("GET /api/me/organizations", () => {
     expect(mocks.logError).toHaveBeenCalledTimes(1);
 
     mocks.logError.mockClear();
+    mocks.getMemberships.mockResolvedValueOnce([]);
+    mocks.getOrganizations.mockRejectedValueOnce(new Error("index down"));
+    const indexRes = await GET();
+    expect(indexRes.status).toBe(503);
+    expect(indexRes.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
+    expect(mocks.logError).toHaveBeenCalledTimes(1);
+
+    // The session check has logged this one already.
+    mocks.logError.mockClear();
     mocks.getMemberships.mockRejectedValueOnce(new SessionUnavailableError());
     const valkeyRes = await GET();
     expect(valkeyRes.status).toBe(503);

@@ -10,7 +10,7 @@ const mockCreateList =
   vi.fn<
     (
       repo: string,
-      input: { kind: string; title: string; description?: string },
+      input: { kind: string; title: string; description: string },
     ) => Promise<CreateListResult>
   >();
 const mockAddListItems =
@@ -22,7 +22,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/actions/list", () => ({
-  createList: (repo: string, input: { kind: string; title: string; description?: string }) =>
+  createList: (repo: string, input: { kind: string; title: string; description: string }) =>
     mockCreateList(repo, input),
   addListItems: (repo: string, rkey: string, lines: string[]) =>
     mockAddListItems(repo, rkey, lines),
@@ -72,7 +72,7 @@ describe("NewListDialog", () => {
     expect(mockCreateList).toHaveBeenCalledWith(REPO, {
       kind: "Projects",
       title: "Watershed Stewards",
-      description: undefined,
+      description: "",
     });
     expect(mockPush).toHaveBeenCalledWith(`/${REPO}/workspace/lists/list001`);
     expect(mockRefresh).not.toHaveBeenCalled();

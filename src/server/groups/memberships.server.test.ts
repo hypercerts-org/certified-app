@@ -69,6 +69,17 @@ describe("getMemberships & getGroupMembers display-cache bridge", () => {
     expect(mocks.getGroupMembersForDisplay).not.toHaveBeenCalled();
   });
 
+  // A cached roster of a group they have left, or never belonged to.
+  it("asks CGS instead of showing a cached roster to a caller who isn't on it", async () => {
+    mocks.readCachedGroupMembers.mockResolvedValue([
+      { did: "did:plc:someoneelse11111111111111", role: "owner", addedAt: FIXED_NOW_ISO },
+    ]);
+    mocks.getGroupMembersForDisplay.mockRejectedValue(new Error("Not a member"));
+
+    await expect(getGroupMembers(ORG_ADMIN)).rejects.toThrow("Not a member");
+    expect(mocks.getGroupMembersForDisplay).toHaveBeenCalledWith(FAKE_SESSION, ORG_ADMIN);
+  });
+
   it("returns null without touching caches or OAuth when signed out", async () => {
     mocks.getUser.mockResolvedValue(null);
 

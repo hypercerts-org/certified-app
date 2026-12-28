@@ -11,8 +11,8 @@ import { promotePersonalAccountToGroup } from "@/actions/settings/group-import";
 import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { groupSettingsHref } from "@/lib/navigation/routes";
 import { queryKeys } from "@/lib/query-keys";
-import { SettingsAction, SettingsFormActions, SettingsRow } from "./settings-frame";
-import { UnlockFields, useUnlockSession } from "./unlock-session";
+import { SettingsAction, SettingsRow } from "./settings-frame";
+import { UnlockFields, useUnlockForm } from "./unlock-session";
 
 /**
  * Promote the signed-in personal account into a CGS group (`app.certified.group.import`),
@@ -22,25 +22,30 @@ export function TurnAccountIntoGroupRow({ did, handle }: { did: string; handle: 
   const router = useRouter();
   const queryClient = useQueryClient();
   const [converting, setConverting] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const [confirmed, setConfirmed] = useState(false);
-
+  // While the dialog asks to go ahead: how to answer it.
+  const [answer, setAnswer] = useState<((yes: boolean) => void) | null>(null);
   const accountLabel = handle ? `@${handle}` : did;
 
-  const unlock = useUnlockSession(async ({ password, authFactorToken }) => {
-    const res = await promotePersonalAccountToGroup({ password, authFactorToken }).catch(() => ({
-      ok: false as const,
-      message:
-        "We couldn't confirm whether your account was converted. Reload to check before trying again.",
-    }));
-    if (!res.ok) return { ok: false, message: res.message };
-    if (res.status === "ok") {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
-      toast(`@${res.handle || handle || did} is now an organization account`);
-      router.push(groupSettingsHref(res.groupDid));
-      return { ok: true, status: "ok" };
-    }
-    return { ok: true, status: res.status, message: res.message };
+  const { form, needsCode, reset } = useUnlockForm({
+    unlock: async (input) => {
+      // Asked once: not again for the code that follows the password.
+      const goAhead =
+        input.authFactorToken !== undefined ||
+        (await new Promise<boolean>((resolve) => setAnswer(() => resolve)));
+      setAnswer(null);
+      if (!goAhead) return { ok: false };
+      const result = await promotePersonalAccountToGroup(input).catch(() => ({
+        ok: false as const,
+        message:
+          "We couldn't confirm whether your account was converted. Reload to check before trying again.",
+      }));
+      if (result.ok && result.status === "ok") {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
+        toast(`@${result.handle || handle || did} is now an organization account`);
+        router.push(groupSettingsHref(result.groupDid));
+      }
+      return result;
+    },
   });
 
   return (
@@ -56,43 +61,27 @@ export function TurnAccountIntoGroupRow({ did, handle }: { did: string; handle: 
         }
         actions={
           converting ? null : (
-            <SettingsAction
-              onClick={() => {
-                setConverting(true);
-              }}
-            >
-              Convert
-            </SettingsAction>
+            <SettingsAction onClick={() => setConverting(true)}>Convert</SettingsAction>
           )
         }
       >
         {converting ? (
-          <form
-            method="post"
-            className="settings-form"
-            noValidate
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!unlock.canSubmit) return;
-              if (confirmed) void unlock.submit();
-              else setAsking(true);
-            }}
-          >
-            <UnlockFields
-              state={unlock}
-              intro="Enter your account password to confirm. It's used once to authorize organization account access and is never stored."
-            />
-            <SettingsFormActions
-              saveLabel="Turn into an organization account"
-              saving={unlock.submitting}
-              saveDisabled={!unlock.canSubmit}
-              onCancel={() => {
-                unlock.reset();
-                setConverting(false);
-                setConfirmed(false);
-              }}
-            />
-          </form>
+          <form.AppForm>
+            <form.Form className="settings-form">
+              <Text size="body-sm">
+                Enter your account password to confirm. It&apos;s used once to authorize
+                organization account access and is never stored.
+              </Text>
+              <UnlockFields form={form} needsCode={needsCode} />
+              <form.SaveActions
+                label="Turn into an organization account"
+                onCancel={() => {
+                  reset();
+                  setConverting(false);
+                }}
+              />
+            </form.Form>
+          </form.AppForm>
         ) : (
           <Text size="body-sm" tone="muted">
             Personal account
@@ -101,16 +90,12 @@ export function TurnAccountIntoGroupRow({ did, handle }: { did: string; handle: 
       </SettingsRow>
 
       <ConfirmDialog
-        open={asking}
-        onClose={() => setAsking(false)}
+        open={answer !== null}
+        onClose={() => answer?.(false)}
         title={`Turn ${accountLabel} into a shared organization?`}
         confirmLabel="Turn into an organization account"
         confirmVariant="primary"
-        onConfirm={() => {
-          setAsking(false);
-          setConfirmed(true);
-          void unlock.submit();
-        }}
+        onConfirm={() => answer?.(true)}
       >
         <Text>
           This account becomes a shared organization with you as its owner, and you can add

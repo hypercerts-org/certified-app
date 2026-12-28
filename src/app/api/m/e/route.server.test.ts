@@ -36,6 +36,8 @@ function makeRequest(body: string, headers: Record<string, string> = {}) {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.countInWindow.mockResolvedValue(1);
+  // clientIp trusts x-real-ip only where the host sets it.
+  vi.stubEnv("VERCEL", "1");
   vi.stubEnv("PLAUSIBLE_SCRIPT_URL", "https://analytics.hypercerts.org/js/pa-test.js");
 });
 

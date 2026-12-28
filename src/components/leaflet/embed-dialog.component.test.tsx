@@ -8,11 +8,10 @@ describe("EmbedDialog", () => {
     const user = userEvent.setup();
     const onConfirm = vi.fn();
 
-    render(<EmbedDialog open onClose={vi.fn()} onConfirm={onConfirm} />);
+    render(<EmbedDialog onClose={vi.fn()} onConfirm={onConfirm} />);
 
     const dialog = screen.getByRole("dialog", { name: "Embed video" });
     const embedButton = within(dialog).getByRole("button", { name: "Embed" });
-    expect(embedButton).toBeDisabled();
     expect(
       within(dialog).getByText("Paste a YouTube or Vimeo link to embed it in your description."),
     ).toBeInTheDocument();
@@ -21,7 +20,6 @@ describe("EmbedDialog", () => {
     await user.paste("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
 
     expect(within(dialog).getByText("Recognized as youtube.")).toBeInTheDocument();
-    expect(embedButton).toBeEnabled();
 
     await user.click(embedButton);
 
@@ -35,7 +33,7 @@ describe("EmbedDialog", () => {
     const user = userEvent.setup();
     const onConfirm = vi.fn();
 
-    render(<EmbedDialog open onClose={vi.fn()} onConfirm={onConfirm} />);
+    render(<EmbedDialog onClose={vi.fn()} onConfirm={onConfirm} />);
 
     const dialog = screen.getByRole("dialog", { name: "Embed video" });
     await user.click(within(dialog).getByLabelText("YouTube or Vimeo URL"));
@@ -54,7 +52,7 @@ describe("EmbedDialog", () => {
     const user = userEvent.setup();
     const onConfirm = vi.fn();
 
-    render(<EmbedDialog open onClose={vi.fn()} onConfirm={onConfirm} />);
+    render(<EmbedDialog onClose={vi.fn()} onConfirm={onConfirm} />);
 
     const dialog = screen.getByRole("dialog", { name: "Embed video" });
     await user.click(within(dialog).getByLabelText("YouTube or Vimeo URL"));
@@ -72,7 +70,7 @@ describe("EmbedDialog", () => {
     const onConfirm = vi.fn();
     const onClose = vi.fn();
 
-    render(<EmbedDialog open onClose={onClose} onConfirm={onConfirm} />);
+    render(<EmbedDialog onClose={onClose} onConfirm={onConfirm} />);
 
     const dialog = screen.getByRole("dialog", { name: "Embed video" });
     const input = within(dialog).getByLabelText("YouTube or Vimeo URL");
@@ -80,21 +78,20 @@ describe("EmbedDialog", () => {
 
     await user.click(input);
     await user.paste("https://evil.example.com/watch?v=dQw4w9WgXcQ");
+    await user.keyboard("{Enter}");
 
     expect(
       within(dialog).getByText("Doesn't look like a supported YouTube or Vimeo URL."),
     ).toBeInTheDocument();
-    expect(embedButton).toBeDisabled();
-
-    await user.keyboard("{Enter}");
     expect(onConfirm).not.toHaveBeenCalled();
 
     await user.clear(input);
     await user.paste("javascript:alert(1)");
+    await user.click(embedButton);
     expect(
       within(dialog).getByText("Doesn't look like a supported YouTube or Vimeo URL."),
     ).toBeInTheDocument();
-    expect(embedButton).toBeDisabled();
+    expect(onConfirm).not.toHaveBeenCalled();
 
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(onClose).toHaveBeenCalledTimes(1);

@@ -3,6 +3,7 @@
 import { connection, type NextRequest } from "next/server";
 import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 import { clientIp } from "@/server/http/client-ip";
+import { withinRateLimit } from "@/server/http/rate-limit";
 import { PayloadTooLargeError, readTextBody } from "@/server/http/request-body";
 import { isSameOrigin } from "@/server/http/same-origin";
 import {
@@ -12,20 +13,10 @@ import {
   sanitizeAnalyticsUrl,
 } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
-import { countInWindow, StoreUnavailableError } from "@/server/valkey";
 
 const MAX_BODY_BYTES = 16_384;
 const EVENT_TIMEOUT_MS = 5_000;
 const MAX_EVENTS_PER_MINUTE = 120;
-
-async function withinEventLimit(ip: string): Promise<boolean> {
-  try {
-    return (await countInWindow(`rl:analytics:${ip}`, 60)) <= MAX_EVENTS_PER_MINUTE;
-  } catch (err) {
-    if (err instanceof StoreUnavailableError) return true;
-    throw err;
-  }
-}
 
 /**
  * First-party proxy for Plausible event ingestion (`/api/event`). Enforces
@@ -45,7 +36,7 @@ export async function POST(request: NextRequest) {
   }
 
   const ip = clientIp(request.headers);
-  if (!(await withinEventLimit(ip))) {
+  if (!(await withinRateLimit(`rl:analytics:${ip}`, MAX_EVENTS_PER_MINUTE))) {
     return new Response(null, { status: 429, headers: PRIVATE_NO_STORE_HEADERS });
   }
 

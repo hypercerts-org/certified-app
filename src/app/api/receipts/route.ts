@@ -28,14 +28,13 @@ export async function GET(request: NextRequest) {
   const filter = filterOf(params);
   if (!filter) return jsonError("InvalidFilter", 400);
   try {
-    const { items, cursor, confirmationsUnavailable } = await getReceipts(
+    const { confirmationsUnavailable, ...page } = await getReceipts(
       filter,
       cursorParam(params.get("cursor")),
     );
-    return Response.json(
-      { items, cursor },
-      { headers: confirmationsUnavailable ? PRIVATE_NO_STORE_HEADERS : PUBLIC_CACHE_HEADERS },
-    );
+    return Response.json(page, {
+      headers: confirmationsUnavailable ? PRIVATE_NO_STORE_HEADERS : PUBLIC_CACHE_HEADERS,
+    });
   } catch (err) {
     return apiUnavailable("[api/receipts] GET /api/receipts failed", err);
   }

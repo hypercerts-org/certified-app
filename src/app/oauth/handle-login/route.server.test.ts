@@ -62,6 +62,8 @@ beforeEach(() => {
 });
 
 describe("GET /oauth/handle-login", () => {
+  // Anyone can link here with a handle of their own, whose server could approve
+  // the sign-in without asking (login CSRF).
   it("checks the browser hand-off before handle validation or rate limiting", async () => {
     mocks.acceptHandOff.mockResolvedValueOnce(false);
 
@@ -83,12 +85,15 @@ describe("GET /oauth/handle-login", () => {
     );
 
     expect(dest).toBe("/sign-in/error?reason=unavailable&returnTo=%2Fworkspace");
-    expect(mocks.logError).toHaveBeenCalledTimes(1);
+    expect(mocks.logError).toHaveBeenCalledExactlyOnceWith(
+      "[auth] hand-off check failed",
+      expect.any(StoreUnavailableError),
+    );
     expect(mocks.checkSignInRateLimit).not.toHaveBeenCalled();
     expect(mocks.signInUrl).not.toHaveBeenCalled();
   });
 
-  it.each(["", "not a handle", "https://evil.example", "@"])(
+  it.each(["", "not a handle", "singlelabel", "https://evil.example", "@"])(
     "rejects invalid handle %j before rate limiting or starting OAuth",
     async (handle) => {
       const dest = await runGet(
@@ -101,16 +106,19 @@ describe("GET /oauth/handle-login", () => {
     },
   );
 
-  it("enforces the sign-in rate limit before starting OAuth", async () => {
-    mocks.checkSignInRateLimit.mockResolvedValueOnce("busy");
+  it.each(["busy", "unavailable"])(
+    "doesn't start OAuth when the sign-in rate limit answers %s",
+    async (limit) => {
+      mocks.checkSignInRateLimit.mockResolvedValueOnce(limit);
 
-    const dest = await runGet(
-      "https://certified.app/oauth/handle-login?state=s1&iss=https://certified.one&handle=alice.bsky.social",
-    );
+      const dest = await runGet(
+        "https://certified.app/oauth/handle-login?state=s1&iss=https://certified.one&handle=alice.bsky.social",
+      );
 
-    expect(dest).toBe("/sign-in/error?reason=busy&returnTo=%2Fworkspace");
-    expect(mocks.signInUrl).not.toHaveBeenCalled();
-  });
+      expect(dest).toBe(`/sign-in/error?reason=${limit}&returnTo=%2Fworkspace`);
+      expect(mocks.signInUrl).not.toHaveBeenCalled();
+    },
+  );
 
   it("normalizes @Handle input and redirects to the authorization server URL", async () => {
     const dest = await runGet(

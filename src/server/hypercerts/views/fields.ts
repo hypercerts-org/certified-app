@@ -103,5 +103,7 @@ export const numberFormat = new Intl.NumberFormat("en", { maximumFractionDigits:
 /** A numeric string grouped for reading ("1250.5" → "1,250.5"); anything else as written. */
 export function formatValue(value: string): string {
   const text = value.trim();
-  return /^-?\d+(\.\d+)?$/.test(text) ? numberFormat.format(Number(text)) : text;
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return text;
+  const num = Number(text);
+  return Number.isFinite(num) ? numberFormat.format(num) : text;
 }

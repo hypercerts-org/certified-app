@@ -13,7 +13,7 @@ import { nameOf } from "@/lib/format";
 import { activityHref, workspaceHref } from "@/lib/navigation/routes";
 import { isRkey } from "@/lib/records/validate";
 import { getActor, getSavedPlaces } from "@/server/hypercerts/queries";
-import { activityForEditing } from "@/server/hypercerts/write/record-drafts";
+import { readActivityDraft } from "@/server/hypercerts/write/record-drafts";
 
 export const metadata: Metadata = { title: "Edit activity", robots: { index: false } };
 
@@ -33,20 +33,20 @@ async function EditActivity({ params }: { params: Promise<{ actor: string; rkey:
       what="activity"
     >
       {async (repository) => {
-        const [editing, actor, places] = await Promise.all([
-          activityForEditing(repository, rkey),
+        const [activity, actor, places] = await Promise.all([
+          readActivityDraft(repository, rkey),
           getActor(did),
           getSavedPlaces(did),
         ]);
-        if (!editing) notFound();
+        if (!activity) notFound();
         return (
           <ActivityForm
             repo={did}
             self={actor?.handle ?? did}
             selfName={actor?.isOrganization ? nameOf(actor) : null}
             places={places}
-            cancelHref={activityHref(editing.uri)}
-            editing={editing}
+            cancelHref={activityHref(activity.uri)}
+            activity={activity}
           />
         );
       }}

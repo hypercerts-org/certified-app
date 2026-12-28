@@ -381,6 +381,22 @@ describe("elevated PDS sessions", () => {
     });
   });
 
+  // Or Valkey would keep one for every browser that ever unlocked an account.
+  it("lets the sign-out index expire along with the sessions it lists", async () => {
+    const scope = { kind: "personal" as const, callerDid: ALICE, sessionId: SESS_A };
+    const index = `certified:elevated-index:${SESS_A}`;
+    pds.safeFetch.mockResolvedValueOnce(
+      Response.json({ did: ALICE, accessJwt: "acc-1", refreshJwt: "ref-1" }),
+    );
+
+    await establishElevatedSession(scope, "secret");
+    fakeValkey.advanceSeconds(599);
+    expect(fakeValkey.membersOf(index)).toHaveLength(1);
+
+    fakeValkey.advanceSeconds(1);
+    expect(fakeValkey.membersOf(index)).toEqual([]);
+  });
+
   it("revokes the remote PDS session and clears Valkey on endElevatedSession", async () => {
     const scope = { kind: "group" as const, callerDid: ALICE, groupDid: GROUP, sessionId: SESS_A };
     pds.safeFetch

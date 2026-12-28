@@ -25,6 +25,8 @@ const {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.afterCallbacks.length = 0;
+  // clientIp trusts x-real-ip only where the host sets it.
+  vi.stubEnv("VERCEL", "1");
   vi.stubEnv("PLAUSIBLE_SCRIPT_URL", "");
 });
 

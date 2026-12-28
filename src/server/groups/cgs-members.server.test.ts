@@ -51,7 +51,6 @@ import {
   getGroupMembersForDisplay,
   getGroupMembersFresh,
   getMembershipsForDisplay,
-  getMembershipsFresh,
   isMember,
   readCachedGroupMembers,
   readCachedMemberships,
@@ -92,7 +91,7 @@ describe("SDK-backed memberships", () => {
         items: [{ groupDid: ORG, role: "admin", joinedAt: FIXED_NOW_ISO }],
       });
 
-    expect(await getMembershipsFresh(SESSION)).toEqual([
+    expect(await getMembershipsForDisplay(SESSION)).toEqual([
       { groupDid: MEMBER_OF, role: "member" },
       { groupDid: ORG, role: "admin" },
     ]);
@@ -316,6 +315,18 @@ describe("SDK-backed group members", () => {
     const members = await getGroupMembersForDisplay(SESSION, ORG);
     expect(members).toEqual([OWNER_MEMBER]);
     expect(stampReads).toBe(2);
+    expect(await readCachedGroupMembers(ORG)).toBeUndefined();
+  });
+
+  // Kept for five minutes, a roster cut short would hide members from every admin.
+  it("doesn't keep a member list it couldn't read to the end", async () => {
+    let page = 0;
+    sdk.listGroupMembers.mockImplementation(async () => ({
+      items: [OWNER_MEMBER],
+      cursor: `page-${++page}`,
+    }));
+
+    expect(await getGroupMembersForDisplay(SESSION, ORG)).not.toHaveLength(0);
     expect(await readCachedGroupMembers(ORG)).toBeUndefined();
   });
 

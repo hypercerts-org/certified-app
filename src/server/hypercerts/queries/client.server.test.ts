@@ -1,3 +1,4 @@
+import { useFixedClock } from "@test/clock";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -6,9 +7,10 @@ const mocks = vi.hoisted(() => ({
   searchPlaces: vi.fn(),
   getHandle: vi.fn(),
   getPdsUrl: vi.fn(),
+  cacheLife: vi.fn(),
 }));
 
-vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
+vi.mock("next/cache", () => ({ cacheLife: mocks.cacheLife, cacheTag: vi.fn() }));
 vi.mock("@/server/external/blobs", () => ({ getBlobText: mocks.getBlobText }));
 vi.mock("@/server/external/geocode", () => ({
   getPlaceLabel: mocks.getPlaceLabel,
@@ -19,7 +21,8 @@ vi.mock("@/server/external/identity", () => ({
   getPdsUrl: mocks.getPdsUrl,
 }));
 
-import { fetchActivitiesByUris, placeOf, withHandles } from "./client";
+import { blobBases, fetchActivitiesByUris, placeOf, withHandles } from "./client";
+import { activityView } from "./test-views";
 
 const DID = "did:plc:place1111111111111111111";
 
@@ -108,4 +111,60 @@ describe("withHandles and fetchActivitiesByUris fan-out guards", () => {
     ).resolves.toEqual([]);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+});
+
+describe("blobBases", () => {
+  it("looks up 100 distinct accounts at most, 20 at a time", async () => {
+    let active = 0;
+    let maxActive = 0;
+    mocks.getPdsUrl.mockImplementation(async (did: string) => {
+      active++;
+      maxActive = Math.max(maxActive, active);
+      await Promise.resolve();
+      active--;
+      return `https://${did.slice(-4)}.pds.example`;
+    });
+
+    const dids = Array.from({ length: 150 }, (_, i) => `did:plc:pds${String(i).padStart(21, "0")}`);
+    // The duplicate must not use up one of the 100.
+    const result = await blobBases([dids[0], ...dids]);
+
+    expect(mocks.getPdsUrl).toHaveBeenCalledTimes(100);
+    expect(maxActive).toBeLessThanOrEqual(20);
+    expect(result.get(dids[0])).toBe("https://0000.pds.example/xrpc/com.atproto.sync.getBlob");
+    expect(result.get(dids[99])).toBe("https://0099.pds.example/xrpc/com.atproto.sync.getBlob");
+    expect(result.get(dids[149])).toBeNull();
+    // Trying again finds no more: the page is cached as usual.
+    expect(mocks.cacheLife).not.toHaveBeenCalled();
+  });
+
+  it("gives up on a stalled server in time, and caches that answer briefly", async () => {
+    const clock = useFixedClock();
+    const fastDid = "did:plc:fast11111111111111111111";
+    const slowDid = "did:plc:slow11111111111111111111";
+    mocks.getPdsUrl.mockImplementation((did: string) =>
+      did === fastDid ? Promise.resolve("https://fast.pds.example") : new Promise(() => {}),
+    );
+
+    const pending = blobBases([fastDid, slowDid]);
+    await clock.advance(2_500);
+    const result = await pending;
+
+    expect(result.get(fastDid)).toBe("https://fast.pds.example/xrpc/com.atproto.sync.getBlob");
+    expect(result.get(slowDid)).toBeNull();
+    // Or the files a slow server holds would be missing for as long as the page is cached.
+    expect(mocks.cacheLife).toHaveBeenCalledWith("brief");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+it("fails a call whose answer doesn't match its Lexicon", async () => {
+  const uri = `at://${DID}/org.hypercerts.claim.activity/1`;
+  const answer = (record: Record<string, unknown>) =>
+    vi.stubGlobal("fetch", async () => Response.json({ activities: [activityView(uri, record)] }));
+
+  answer({ title: "Planting" });
+  expect(await fetchActivitiesByUris([uri])).toHaveLength(1);
+  answer({ title: 5 });
+  await expect(fetchActivitiesByUris([uri])).rejects.toThrow("Invalid response payload");
 });

@@ -1,6 +1,6 @@
 // Layout pieces for settings pages: sections, groups, rows and their actions.
 
-import { Button, Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
 import Link from "next/link";
 import { type ButtonHTMLAttributes, type ReactNode, useId } from "react";
 import { skeletonSlots } from "@/components/records/cards";
@@ -130,43 +130,6 @@ export function SettingsAction({
     <button type="button" className={cls} {...rest}>
       {children}
     </button>
-  );
-}
-
-/** Standard Save / Cancel button row inside an inline settings form. */
-export function SettingsFormActions({
-  saveLabel = "Save",
-  saving = false,
-  saveDisabled = false,
-  onSave,
-  onCancel,
-  extra,
-}: {
-  saveLabel?: string;
-  saving?: boolean;
-  saveDisabled?: boolean;
-  /** Omit for `type="submit"` inside a `<form>`; pass a handler for non-form actions. */
-  onSave?: () => void;
-  onCancel: () => void;
-  extra?: ReactNode;
-}) {
-  return (
-    <div className="settings-form-actions">
-      <Button
-        type={onSave ? "button" : "submit"}
-        variant="primary"
-        size="sm"
-        loading={saving}
-        disabled={saveDisabled}
-        onClick={onSave}
-      >
-        {saveLabel}
-      </Button>
-      {extra}
-      <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={onCancel}>
-        Cancel
-      </Button>
-    </div>
   );
 }
 

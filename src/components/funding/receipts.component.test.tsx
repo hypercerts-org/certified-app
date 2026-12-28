@@ -69,7 +69,7 @@ describe("Ledger", () => {
     renderWithQuery(
       <Ledger
         filter={{ to: RECIPIENT }}
-        initial={{ items: [], cursor: null }}
+        initial={{ items: [], cursor: null, confirmationCapped: false }}
         omit={["to"]}
         empty="No funding received yet"
       />,
@@ -83,7 +83,7 @@ describe("Ledger", () => {
     renderWithQuery(
       <Ledger
         filter={{ to: RECIPIENT }}
-        initial={{ items: [sampleRow()], cursor: null }}
+        initial={{ items: [sampleRow()], cursor: null, confirmationCapped: false }}
         omit={["to"]}
         empty="No funding received yet"
       />,
@@ -139,6 +139,7 @@ describe("Ledger", () => {
             }),
           ],
           cursor: null,
+          confirmationCapped: false,
         }}
         omit={["from"]}
         empty="No funding given yet"
@@ -183,6 +184,7 @@ describe("Ledger", () => {
             }),
           ],
           cursor: null,
+          confirmationCapped: false,
         }}
         omit={["to", "for"]}
         empty="No funding received yet"
@@ -193,5 +195,26 @@ describe("Ledger", () => {
     expect(screen.getByText("Recorded by recipient")).toBeInTheDocument();
     expect(screen.getByText("0x1234…5678")).toHaveAttribute("title", wallet);
     expect(screen.getByText("confirmed by both sides")).toBeInTheDocument();
+  });
+
+  // Otherwise "recorded by recipient" reads as a finding, when nobody could check.
+  it("says so when senders' confirmations couldn't all be checked, and only then", () => {
+    const ledger = (confirmationCapped: boolean) => (
+      <Ledger
+        filter={{ to: RECIPIENT }}
+        initial={{ items: [sampleRow()], cursor: null, confirmationCapped }}
+        omit={["to"]}
+        empty="No funding received yet"
+      />
+    );
+    const capped = renderWithQuery(ledger(true));
+    expect(screen.getByText(/couldn't check every sender's confirmation/)).toBeInTheDocument();
+    capped.unmount();
+
+    renderWithQuery(ledger(false));
+    expect(screen.getByRole("table", { name: "Funding receipts" })).toBeInTheDocument();
+    expect(
+      screen.queryByText(/couldn't check every sender's confirmation/),
+    ).not.toBeInTheDocument();
   });
 });

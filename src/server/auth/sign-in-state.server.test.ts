@@ -29,7 +29,6 @@ import {
   completeSignIn,
   pendingReturnTo,
   returnPathFromState,
-  verifySignInState,
 } from "./sign-in-state";
 
 const CERTIFIED = "https://certified.one";
@@ -119,31 +118,5 @@ describe("sign-in browser binding", () => {
 
     expect(await acceptHandOff("par-state", CERTIFIED)).toBe(false);
     expect(stateStoreGet).not.toHaveBeenCalled();
-  });
-
-  it("verifies callback state against the browser cookie without consuming either", async () => {
-    await startAtCertified("cb-state");
-
-    expect(await verifySignInState("cb-state")).toBe(true);
-    // Neither stateStore nor the binding cookie was consumed so exchangeCode + completeSignIn still succeed.
-    expect(saved.has("cb-state")).toBe(true);
-    expect(jar.size).toBe(1);
-    expect(await verifySignInState("cb-state")).toBe(true);
-  });
-
-  it("rejects verifySignInState for wrong browser, unknown key, or missing cookie without reading Valkey", async () => {
-    await startAtCertified("attackers-state");
-    jar.clear();
-
-    expect(await verifySignInState("attackers-state")).toBe(false);
-    expect(stateStoreGet).not.toHaveBeenCalled();
-    expect(await verifySignInState(null)).toBe(false);
-
-    await startAtCertified("victims-state");
-    expect(await verifySignInState("attackers-state")).toBe(false);
-    expect(await verifySignInState("unknown-state")).toBe(false);
-    // Attacker's state was not deleted and victim's cookie remains intact.
-    expect(saved.has("attackers-state")).toBe(true);
-    expect(jar.size).toBe(1);
   });
 });

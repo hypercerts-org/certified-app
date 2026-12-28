@@ -20,12 +20,12 @@ vi.mock("@/server/telemetry/log", () => ({
 import {
   awardedBadgeUri,
   findEndorsementDefinition,
-  getAttachmentForEditing,
-  getOrganizationDetails,
-  getProfileDetails,
   type ReadRepository,
+  readOrganizationDetails,
+  readProfileDetails,
   readPublicRecord,
   readRepositoryFor,
+  readUpdateDraft,
 } from "./repo-reads";
 
 const USER = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
@@ -246,12 +246,12 @@ describe("readPublicRecord", () => {
 describe("profile, organization, and attachment edit readers", () => {
   it("projects profile and organization details with defaults when absent and parsed fields when present", async () => {
     const empty = repoFrom({});
-    expect(await getProfileDetails(empty)).toMatchObject({
+    expect(await readProfileDetails(empty)).toMatchObject({
       cid: null,
       displayName: "",
       avatarUrl: null,
     });
-    expect(await getOrganizationDetails(empty)).toMatchObject({
+    expect(await readOrganizationDetails(empty)).toMatchObject({
       exists: false,
       cid: null,
       visibility: "public",
@@ -263,8 +263,6 @@ describe("profile, organization, and attachment edit readers", () => {
         value: {
           $type: "app.certified.actor.profile",
           displayName: "Ada",
-          pronouns: "she/her",
-          langs: ["en"],
         },
       },
       "app.certified.actor.organization/self": {
@@ -278,13 +276,11 @@ describe("profile, organization, and attachment edit readers", () => {
         },
       },
     });
-    expect(await getProfileDetails(populated)).toMatchObject({
+    expect(await readProfileDetails(populated)).toMatchObject({
       cid: "bafyprof",
       displayName: "Ada",
-      pronouns: "she/her",
-      langs: ["en"],
     });
-    expect(await getOrganizationDetails(populated)).toMatchObject({
+    expect(await readOrganizationDetails(populated)).toMatchObject({
       exists: true,
       cid: "bafyorg",
       legalName: "Valley Trust",
@@ -324,7 +320,7 @@ describe("profile, organization, and attachment edit readers", () => {
       },
     });
 
-    const editable = await getAttachmentForEditing(repo, "upd1");
+    const editable = await readUpdateDraft(repo, "upd1");
     expect(editable).toMatchObject({
       cid: "bafyupd",
       title: "Field report",
@@ -337,7 +333,7 @@ describe("profile, organization, and attachment edit readers", () => {
     expect(editable?.images).toHaveLength(1);
     expect(editable?.images[0]?.cid).toBe(cid);
 
-    const external = await getAttachmentForEditing(repo, "upd2");
+    const external = await readUpdateDraft(repo, "upd2");
     expect(external).toMatchObject({
       cid: "bafyupd2",
       description: "",

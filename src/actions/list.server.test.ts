@@ -1,6 +1,7 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { WriteOutcomeUnknownError, WriteRejectedError } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { tooFast } from "@/server/hypercerts/write/write-messages";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
@@ -153,6 +154,77 @@ beforeEach(() => {
   }));
 });
 
+describe("list input and rate limit", () => {
+  const item = { kind: "Activities" as const, target: ACTIVITY_URI };
+  const tooManyAwards = Array.from({ length: 201 }, (_, i) => ({ uri: awardUri(i) }));
+
+  it.each<[string, () => Promise<unknown>]>([
+    [
+      "createList, kind",
+      () => createList(USER, { kind: "Recipes" as "Badges", title: "X", description: "" }),
+    ],
+    [
+      "createList, account",
+      () => createList("alice.example", { kind: "Badges", title: "X", description: "" }),
+    ],
+    ["editList, record key", () => editList(USER, "a/b", { title: "X", description: "" })],
+    ["addListItems, no lines", () => addListItems(USER, "list1", [])],
+    ["addListItems, over 100 lines", () => addListItems(USER, "list1", Array(101).fill("a"))],
+    ["removeListItems, not a URI", () => removeListItems(USER, "list1", ["not-a-uri"])],
+    [
+      "removeAndDeleteEndorsements, over 200 items",
+      () => removeAndDeleteEndorsements(USER, "list1", tooManyAwards),
+    ],
+    ["deleteList, record key", () => deleteList(USER, "..")],
+    [
+      "getListsForItem, not a DID",
+      () => getListsForItem(USER, { kind: "Accounts", target: "not-a-did" }),
+    ],
+    [
+      "setListMembership, include",
+      () => setListMembership(USER, "list1", item, "yes" as unknown as boolean),
+    ],
+    [
+      "createListWithItem, not a URI",
+      () => createListWithItem(USER, { kind: "Activities", target: OTHER }, "X"),
+    ],
+  ])("%s: refuses malformed input before reading the session", async (_name, act) => {
+    expect(await act()).toMatchObject({ ok: false, reason: "invalid" });
+    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
+  });
+
+  it("allows 60 list actions a minute per user, and writes nothing past that", async () => {
+    const details = { kind: "Activities" as const, title: "Round 3", description: "" };
+    mocks.countInWindow.mockResolvedValue(60);
+    expect(await createList(ORG, details)).toMatchObject({ ok: true });
+    expect(mocks.countInWindow).toHaveBeenLastCalledWith(`write:list:${USER}`, 60, 1);
+    mocks.createCollection.mockClear();
+
+    mocks.countInWindow.mockResolvedValue(61);
+    for (const act of [
+      () => createList(ORG, details),
+      () => editList(USER, "list1", details),
+      () => addListItems(USER, "list1", [ACTIVITY_URI]),
+      () => removeListItems(USER, "list1", [ACTIVITY_URI]),
+      () => setListMembership(USER, "list1", item, true),
+      () => createListWithItem(USER, item, "Round 4"),
+      () => deleteList(USER, "list1"),
+    ]) {
+      expect(await act()).toEqual(tooFast());
+      expect(mocks.countInWindow).toHaveBeenLastCalledWith(`write:list:${USER}`, 60, 1);
+    }
+    for (const write of [
+      mocks.createCollection,
+      mocks.updateCollection,
+      mocks.addCollectionItems,
+      mocks.removeCollectionItems,
+      mocks.deleteCollection,
+    ]) {
+      expect(write).not.toHaveBeenCalled();
+    }
+  });
+});
+
 describe("createList, editList, and deleteList", () => {
   it("maps list kinds to Certified collection types and routes org writes via CGS", async () => {
     const res = await createList(ORG, {
@@ -167,11 +239,13 @@ describe("createList, editList, and deleteList", () => {
       { title: "Round 3", type: "list:certs", description: "Finalists" },
       { repo: ORG },
     );
-    expect(mocks.updateTag.mock.calls.flat()).toEqual(
-      expect.arrayContaining([`projects:${ORG}`, `feed:${ORG}`]),
-    );
+    expect(mocks.updateTag.mock.calls.flat()).toEqual([
+      `list:${LIST_URI}`,
+      `projects:${ORG}`,
+      `feed:${ORG}`,
+    ]);
 
-    await createList(USER, { kind: "Endorsements", title: "References" });
+    await createList(USER, { kind: "Endorsements", title: " References ", description: "" });
     expect(mocks.createCollection).toHaveBeenLastCalledWith(
       expect.anything(),
       { title: "References", type: "list:endorsements", description: undefined },
@@ -179,14 +253,34 @@ describe("createList, editList, and deleteList", () => {
     );
   });
 
-  it("enforces the 80-grapheme title cap before writing", async () => {
-    const over = await createList(USER, { kind: "Activities", title: "a".repeat(81) });
-    expect(over).toMatchObject({ ok: false, message: "Name must be 80 characters or fewer." });
-    expect(mocks.createCollection).not.toHaveBeenCalled();
+  it("saves a list's title and description over the version it read, and expires its pages", async () => {
+    const res = await editList(USER, "list1", { title: " Renamed ", description: "Updated" });
 
-    const exact = await createList(USER, { kind: "Activities", title: "🌱".repeat(80) });
-    expect(exact.ok).toBe(true);
-    expect(mocks.createCollection).toHaveBeenCalledTimes(1);
+    expect(res).toEqual({ ok: true, indexed: true });
+    expect(mocks.updateCollection).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      {
+        collection: { uri: LIST_URI, cid: "bafylist" },
+        title: "Renamed",
+        description: "Updated",
+      },
+      undefined,
+    );
+    expect(mocks.updateTag.mock.calls.flat()).toEqual([
+      `list:${LIST_URI}`,
+      `projects:${USER}`,
+      `feed:${USER}`,
+    ]);
+  });
+
+  it("clears both stored descriptions when the description is emptied", async () => {
+    await editList(USER, "list1", { title: "Renamed", description: " " });
+
+    expect(mocks.updateCollection).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({ description: null, shortDescription: null }),
+      undefined,
+    );
   });
 
   it("maps InvalidSwap conflict on editList and deletes lists cleanly", async () => {
@@ -246,6 +340,35 @@ describe("addListItems & removeListItems", () => {
     expect(mocks.addCollectionItems).not.toHaveBeenCalled();
   });
 
+  it("leaves skipping an already listed item to the SDK when another one is new", async () => {
+    const second = `at://${OTHER}/org.hypercerts.claim.activity/a2`;
+    mocks.readRepositoryFor.mockResolvedValueOnce(
+      repoReturning({ type: "list:certs", items: [{ itemIdentifier: { uri: ACTIVITY_URI } }] }),
+    );
+    mocks.addCollectionItems.mockResolvedValueOnce({ cid: "bafyadded", added: 1, skipped: 1 });
+
+    const res = await addListItems(USER, "list1", [ACTIVITY_URI, second]);
+
+    expect(res).toMatchObject({ ok: true, added: 1, skipped: 1 });
+    expect(mocks.addCollectionItems).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        collection: { uri: LIST_URI, cid: "bafylist" },
+        items: [{ uri: ACTIVITY_URI }, { uri: second }],
+      },
+      undefined,
+    );
+  });
+
+  it("writes nothing when no line fits the list", async () => {
+    expect(await addListItems(USER, "list1", [PROJECT_URI])).toMatchObject({
+      ok: true,
+      added: 0,
+      wrongKind: [PROJECT_URI],
+    });
+    expect(mocks.addCollectionItems).not.toHaveBeenCalled();
+  });
+
   it("removes selected AT-URIs via removeCollectionItems", async () => {
     const res = await removeListItems(USER, "list1", [ACTIVITY_URI]);
     expect(res).toEqual({ ok: true, removed: 1, indexed: true });
@@ -288,6 +411,27 @@ describe("addListItems on Endorsements lists", () => {
       },
       undefined,
     );
+  });
+
+  // Each pasted account is an endorsement written, which one call must not hide.
+  it("counts every new endorsement against 200 a minute, and writes none past that", async () => {
+    mocks.readRepositoryFor.mockResolvedValue(repoReturning(endorsementsListValue(0)));
+    const endorsementsCounted = (total: number) =>
+      mocks.countInWindow.mockImplementation(async (name) =>
+        name === `write:list-endorsement:${USER}` ? total : 1,
+      );
+
+    endorsementsCounted(201);
+    expect(await addListItems(USER, "list1", [OTHER, SECOND])).toEqual(tooFast());
+    expect(mocks.countInWindow).toHaveBeenLastCalledWith(`write:list-endorsement:${USER}`, 60, 2);
+    expect(mocks.awardBadge).not.toHaveBeenCalled();
+    expect(mocks.addCollectionItems).not.toHaveBeenCalled();
+
+    endorsementsCounted(200);
+    expect(await addListItems(USER, "list1", [OTHER, SECOND])).toMatchObject({
+      ok: true,
+      added: 2,
+    });
   });
 
   it("checks the 1000-item capacity limit before writing any endorsements", async () => {
@@ -364,7 +508,7 @@ describe("visitor list actions", () => {
       },
     ]);
 
-    const res = await getListsForItem(USER, "Accounts", OTHER);
+    const res = await getListsForItem(USER, { kind: "Accounts", target: OTHER });
     expect(res).toEqual({
       ok: true,
       lists: [
@@ -383,30 +527,18 @@ describe("visitor list actions", () => {
   it("setListMembership rejects project collections (non-lists) and wrong-kind items", async () => {
     mocks.readRepositoryFor.mockResolvedValueOnce(repoReturning({ type: "project", items: [] }));
     expect(
-      await setListMembership(USER, "proj1", {
-        kind: "Activities",
-        target: ACTIVITY_URI,
-        include: true,
-      }),
+      await setListMembership(USER, "proj1", { kind: "Activities", target: ACTIVITY_URI }, true),
     ).toMatchObject({ ok: false, reason: "invalid" });
 
     expect(
-      await setListMembership(USER, "list1", {
-        kind: "Activities",
-        target: PROJECT_URI,
-        include: true,
-      }),
+      await setListMembership(USER, "list1", { kind: "Activities", target: PROJECT_URI }, true),
     ).toMatchObject({ ok: false, reason: "invalid" });
     expect(mocks.addCollectionItems).not.toHaveBeenCalled();
   });
 
   it("setListMembership adds and removes matching items in a typed list", async () => {
     expect(
-      await setListMembership(USER, "list1", {
-        kind: "Activities",
-        target: ACTIVITY_URI,
-        include: true,
-      }),
+      await setListMembership(USER, "list1", { kind: "Activities", target: ACTIVITY_URI }, true),
     ).toEqual({ ok: true, included: true, indexed: true });
     expect(mocks.addCollectionItems).toHaveBeenCalledWith(
       expect.anything(),
@@ -418,11 +550,7 @@ describe("visitor list actions", () => {
       repoReturning({ type: "list:certs", items: [{ itemIdentifier: { uri: ACTIVITY_URI } }] }),
     );
     expect(
-      await setListMembership(USER, "list1", {
-        kind: "Activities",
-        target: ACTIVITY_URI,
-        include: false,
-      }),
+      await setListMembership(USER, "list1", { kind: "Activities", target: ACTIVITY_URI }, false),
     ).toEqual({ ok: true, included: false, indexed: true });
     expect(mocks.removeCollectionItems).toHaveBeenCalledWith(
       expect.anything(),
@@ -431,30 +559,31 @@ describe("visitor list actions", () => {
     );
   });
 
-  it("createListWithItem rejects wrong-kind targets and maps WriteOutcomeUnknownError", async () => {
+  it("createListWithItem writes the list with its item, rejects wrong-kind targets, and maps WriteOutcomeUnknownError", async () => {
     expect(
-      await createListWithItem(USER, { kind: "Activities", title: "Round 4", target: PROJECT_URI }),
+      await createListWithItem(USER, { kind: "Activities", target: PROJECT_URI }, "Round 4"),
     ).toMatchObject({ ok: false, reason: "invalid" });
     expect(mocks.createCollection).not.toHaveBeenCalled();
 
-    const ok = await createListWithItem(USER, {
-      kind: "Activities",
-      title: "Round 4",
-      target: ACTIVITY_URI,
-    });
+    const ok = await createListWithItem(
+      USER,
+      { kind: "Activities", target: ACTIVITY_URI },
+      "Round 4",
+    );
     expect(ok).toEqual({
       ok: true,
       list: { uri: LIST_URI, rkey: "list1", title: "Round 4", itemCount: 1, included: true },
       indexed: true,
     });
+    expect(mocks.createCollection).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      { type: "list:certs", title: "Round 4", items: [{ uri: ACTIVITY_URI }] },
+      undefined,
+    );
 
     mocks.createCollection.mockRejectedValueOnce(new WriteOutcomeUnknownError("timeout", []));
     expect(
-      await createListWithItem(USER, {
-        kind: "Activities",
-        title: "Round 5",
-        target: ACTIVITY_URI,
-      }),
+      await createListWithItem(USER, { kind: "Activities", target: ACTIVITY_URI }, "Round 5"),
     ).toMatchObject({ ok: false, reason: "unknown" });
   });
 });
@@ -464,27 +593,27 @@ describe("removeAndDeleteEndorsements", () => {
   const LISTED_2 = `at://${USER}/app.certified.badge.award/a2`;
   const UNLISTED = `at://${USER}/app.certified.badge.award/unlisted`;
 
-  it("rejects batches over 200 items before touching auth or SDK", async () => {
-    const tooMany = Array.from({ length: 201 }, (_, i) => ({
-      uri: `at://${USER}/app.certified.badge.award/x${i}`,
-    }));
-    expect(await removeAndDeleteEndorsements(USER, "list1", tooMany)).toMatchObject({
-      ok: false,
-      reason: "invalid",
-    });
-    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
-  });
-
-  it("enforces the per-minute bulk-delete rate limit", async () => {
+  it("allows five bulk deletes a minute per user, and changes nothing past that", async () => {
     const batch51 = Array.from({ length: 51 }, (_, i) => ({
       uri: `at://${USER}/app.certified.badge.award/x${i}`,
     }));
-    mocks.countInWindow.mockResolvedValueOnce(6);
-    expect(await removeAndDeleteEndorsements(USER, "list1", batch51)).toMatchObject({
-      ok: false,
-      reason: "unavailable",
-    });
+    const bulkDeletesCounted = (total: number) =>
+      mocks.countInWindow.mockImplementation(async (name) =>
+        name === `write:list-bulk-delete:${USER}` ? total : 1,
+      );
+    mocks.readRepositoryFor.mockResolvedValue(repoReturning(endorsementsListValue(0)));
+
+    bulkDeletesCounted(6);
+    expect(await removeAndDeleteEndorsements(USER, "list1", batch51)).toEqual(tooFast());
+    expect(mocks.countInWindow.mock.calls).toEqual([
+      [`write:list:${USER}`, 60, 1],
+      [`write:list-bulk-delete:${USER}`, 60, 1],
+    ]);
     expect(mocks.removeCollectionItems).not.toHaveBeenCalled();
+    expect(mocks.deleteBadgeAward).not.toHaveBeenCalled();
+
+    bulkDeletesCounted(5);
+    expect(await removeAndDeleteEndorsements(USER, "list1", batch51)).toMatchObject({ ok: true });
   });
 
   it("refuses non-endorsement lists without deleting any awards", async () => {

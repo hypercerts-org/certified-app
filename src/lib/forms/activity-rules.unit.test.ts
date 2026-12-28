@@ -1,3 +1,8 @@
+import type { l } from "@atproto/lex";
+import * as badgeDefinition from "@hypercerts-org/lexicon/app/certified/badge/definition";
+import * as activity from "@hypercerts-org/lexicon/org/hypercerts/claim/activity";
+import * as collection from "@hypercerts-org/lexicon/org/hypercerts/collection";
+import * as defs from "@hypercerts-org/lexicon/org/hypercerts/defs";
 import { describe, expect, it, vi } from "vitest";
 import {
   activityFieldLimits,
@@ -8,19 +13,38 @@ import {
   looksLikeHandle,
 } from "./activity-rules";
 import { badgeFieldLimits, checkBadgeField, iconLimits } from "./badge-rules";
-import {
-  characters,
-  fieldLabels,
-  fieldProblems,
-  hasMoreGraphemes,
-  titleProblem,
-} from "./form-rules";
+import { characters, hasMoreGraphemes, titleProblem } from "./form-rules";
 import {
   bannerLimits,
   checkProjectField,
   projectFieldLimits,
   shortDescriptionProblem,
 } from "./project-rules";
+
+type LexField = {
+  type: string;
+  options?: Record<string, unknown>;
+  validator?: LexField;
+  unwrap?: () => LexField;
+};
+
+function unwrap(schema: LexField): LexField {
+  const inner = schema.type === "optional" ? schema.validator : schema.unwrap?.();
+  return inner ? unwrap(inner) : schema;
+}
+
+/** The Lexicon's own limits on field `key`, as the generated ones are written. */
+function lexiconLimit<T>(schema: l.Validator<T>, key: Extract<keyof T, string>) {
+  const field = (schema as { shape?: Record<string, LexField> }).shape?.[key];
+  if (!field) throw new Error(`Missing lexicon field ${key}`);
+  const { maxLength, maxGraphemes, accept, maxSize } = unwrap(field).options ?? {};
+  if (accept) return { accept, maxSize: maxSize ?? null };
+  return {
+    ...(field.type === "optional" && { optional: true }),
+    ...(maxLength !== undefined && { maxLength }),
+    ...(maxGraphemes !== undefined && { maxGraphemes }),
+  };
+}
 
 describe("activity, project, and badge form rules", () => {
   it("counts characters as a reader does", () => {
@@ -51,6 +75,30 @@ describe("activity, project, and badge form rules", () => {
     expect(datesInOrder("", "2026-01-01")).toBe(true);
   });
 
+  // A form that allows more than its record does fails only on publishing.
+  it("takes each field's limits from its own field in the Lexicon", () => {
+    expect(activityFieldLimits).toEqual({
+      title: lexiconLimit(activity.main.schema, "title"),
+      shortDescription: lexiconLimit(activity.main.schema, "shortDescription"),
+      description: lexiconLimit(defs.descriptionString.schema, "value"),
+      workScope: lexiconLimit(activity.workScopeString.schema, "scope"),
+      identity: lexiconLimit(activity.contributorIdentity.schema, "identity"),
+      role: lexiconLimit(activity.contributorRole.schema, "role"),
+      share: lexiconLimit(activity.contributor.schema, "contributionWeight"),
+    });
+    expect(projectFieldLimits).toEqual({
+      title: lexiconLimit(collection.main.schema, "title"),
+      shortDescription: lexiconLimit(collection.main.schema, "shortDescription"),
+    });
+    expect(badgeFieldLimits).toEqual({
+      title: lexiconLimit(badgeDefinition.main.schema, "title"),
+      badgeType: lexiconLimit(badgeDefinition.main.schema, "badgeType"),
+      description: lexiconLimit(badgeDefinition.main.schema, "description"),
+    });
+    expect(imageLimits).toEqual(lexiconLimit(defs.smallImage.schema, "image"));
+    expect(bannerLimits).toEqual(lexiconLimit(defs.largeImage.schema, "image"));
+  });
+
   it("enforces field byte, grapheme, optional, and minimum-title rules", () => {
     expect(
       checkField.shortDescription({
@@ -71,15 +119,13 @@ describe("activity, project, and badge form rules", () => {
     expect(titleProblem("  abc  ", checkProjectField.title)).toBe("Use at least 5 characters.");
     expect(titleProblem("Valid title", checkProjectField.title)).toBeUndefined();
 
-    expect(shortDescriptionProblem("   ", 0)).toBe("Add a short description for the project.");
-    expect(shortDescriptionProblem("   ", 2)).toBeUndefined();
+    expect(shortDescriptionProblem("   ", true)).toBe("Add a short description for the project.");
+    expect(shortDescriptionProblem("   ", false)).toBeUndefined();
 
     expect(checkBadgeField.title({ value: "a".repeat(badgeFieldLimits.title.maxLength + 1) })).toBe(
       "This is too long.",
     );
     expect(iconLimits.accept).not.toContain("image/svg+xml");
-    expect(imageLimits.maxSize).toBeGreaterThan(0);
-    expect(bannerLimits.maxSize).toBeGreaterThan(0);
   });
 
   it("short-circuits inputs above maxLength without calling Intl.Segmenter", () => {
@@ -90,18 +136,5 @@ describe("activity, project, and badge form rules", () => {
     expect(titleProblem(overTitle, checkProjectField.title)).toBe("This is too long.");
     expect(checkField.shortDescription({ value: overShortDesc })).toBe("This is too long.");
     expect(segmentSpy).not.toHaveBeenCalled();
-  });
-
-  it("collects the first problem per field and labels list fields cleanly", () => {
-    const problems = fieldProblems();
-    problems.add("title", undefined);
-    problems.add("title", "First error");
-    problems.add("title", "Second error");
-    expect(problems.fields).toEqual({ title: "First error" });
-
-    const label = fieldLabels({ title: "Title" }, { prefix: "links[", label: "Links" });
-    expect(label("title")).toBe("Title");
-    expect(label("links[0].url")).toBe("Links");
-    expect(label("other")).toBe("other");
   });
 });

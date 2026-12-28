@@ -79,13 +79,13 @@ export function storeKey(key: string): string {
 }
 
 /**
- * Counts one more request against `name` in the current fixed window of
+ * Counts `by` more requests against `name` in the current fixed window of
  * `seconds`, and returns the count so far in that window. Each caller sets
  * its own limit and decides what a Valkey failure means.
  */
-export async function countInWindow(name: string, seconds: number): Promise<number> {
+export async function countInWindow(name: string, seconds: number, by = 1): Promise<number> {
   const key = storeKey(`ratelimit:${name}:${Math.floor(Date.now() / (seconds * 1_000))}`);
-  const [count] = await store((r) => r.multi().incr(key).expire(key, seconds).exec());
+  const [count] = await store((r) => r.multi().incrBy(key, by).expire(key, seconds).exec());
   return Number(count);
 }
 

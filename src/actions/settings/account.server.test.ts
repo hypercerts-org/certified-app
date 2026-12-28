@@ -59,6 +59,15 @@ const ALICE = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
 const GROUP = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
 const SESSION = { did: ALICE } as unknown as OAuthSession;
 const SESSION_ID = "session-hash-1";
+const PERSONAL = { kind: "personal", callerDid: ALICE, sessionId: SESSION_ID };
+const GROUP_SCOPE = { ...PERSONAL, kind: "group", groupDid: GROUP };
+const UNKNOWN = {
+  ok: false,
+  message: "We couldn't confirm whether the change succeeded. Reload to check.",
+};
+
+const pdsAnswers = (response: Response) =>
+  mocks.callElevatedPds.mockResolvedValueOnce({ kind: "ok", response });
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -68,12 +77,43 @@ beforeEach(() => {
   mocks.readPdsError.mockResolvedValue("PDS error");
 });
 
-describe("personal account settings", () => {
-  it("rejects an invalid handle before calling the PDS", async () => {
-    expect(await updateOwnHandle("not a handle")).toMatchObject({ ok: false });
-    expect(mocks.callOAuthPds).not.toHaveBeenCalled();
+describe("account input", () => {
+  it.each<[string, () => Promise<unknown>]>([
+    ["updateOwnHandle", () => updateOwnHandle("not a handle")],
+    ["updateGroupAccountHandle, handle", () => updateGroupAccountHandle(GROUP, "not a handle")],
+    ["updateGroupAccountHandle, group", () => updateGroupAccountHandle("x", "team.example")],
+    ["unlockAccountSession, no password", () => unlockAccountSession({ password: "" })],
+    [
+      "unlockAccountSession, long code",
+      () => unlockAccountSession({ password: "secret", authFactorToken: "1".repeat(257) }),
+    ],
+    ["lockAccountSession, group", () => lockAccountSession("x")],
+    ["getGroupAccountStatus", () => getGroupAccountStatus("x")],
+    ["getGroupAccountEmail", () => getGroupAccountEmail("x")],
+    ["requestEmailUpdate, group", () => requestEmailUpdate("x")],
+    ["updateAccountEmail", () => updateAccountEmail({ email: "not-an-email" })],
+    ["requestEmailConfirmation, group", () => requestEmailConfirmation("x")],
+    [
+      "confirmAccountEmail, no code",
+      () => confirmAccountEmail({ email: "new@example.org", token: " " }),
+    ],
+    ["requestPasswordReset", () => requestPasswordReset("bad-email")],
+    [
+      "confirmPasswordReset, no code",
+      () => confirmPasswordReset({ token: "", password: "long-password" }),
+    ],
+    [
+      "confirmPasswordReset, short password",
+      () => confirmPasswordReset({ token: "code", password: "short" }),
+    ],
+  ])("%s: refuses malformed input before reading the session", async (_name, act) => {
+    expect(await act()).toMatchObject({ ok: false });
+    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
+    expect(mocks.getOAuthSessionWithId).not.toHaveBeenCalled();
   });
+});
 
+describe("personal account settings", () => {
   it("guides the user to sign back in when updateOwnHandle hits a missing OAuth scope", async () => {
     mocks.callOAuthPds.mockResolvedValueOnce(new Response(null, { status: 400 }));
     mocks.readPdsError.mockResolvedValueOnce("Missing required scope: transition:generic");
@@ -102,15 +142,24 @@ describe("personal account settings", () => {
     ]);
   });
 
-  it("validates personal password reset inputs before calling the PDS", async () => {
-    expect(await requestPasswordReset("bad-email")).toMatchObject({ ok: false });
-    expect(await confirmPasswordReset({ token: "", password: "long-password" })).toMatchObject({
-      ok: false,
-    });
-    expect(await confirmPasswordReset({ token: "code", password: "short" })).toMatchObject({
-      ok: false,
-    });
-    expect(mocks.callPublicPds).not.toHaveBeenCalled();
+  // The PDS may have changed the handle before it failed: saying "failed" would be wrong.
+  it("counts a 5xx answer to a username change as unknown", async () => {
+    mocks.callOAuthPds.mockResolvedValueOnce(new Response(null, { status: 502 }));
+
+    expect(await updateOwnHandle("alice.certified.one")).toEqual(UNKNOWN);
+    expect(mocks.readPdsError).not.toHaveBeenCalled();
+  });
+
+  it("counts a 5xx answer to a password reset as unknown, and a 4xx as the PDS's refusal", async () => {
+    const confirm = () => confirmPasswordReset({ token: "123456", password: "new-password-123" });
+
+    mocks.callPublicPds.mockResolvedValueOnce(new Response(null, { status: 502 }));
+    expect(await requestPasswordReset("alice@example.org")).toEqual(UNKNOWN);
+    mocks.callPublicPds.mockResolvedValueOnce(new Response(null, { status: 502 }));
+    expect(await confirm()).toEqual(UNKNOWN);
+
+    mocks.callPublicPds.mockResolvedValueOnce(new Response(null, { status: 400 }));
+    expect(await confirm()).toEqual({ ok: false, message: "PDS error" });
   });
 
   it("forwards personal password reset requests and trimmed confirmation tokens", async () => {
@@ -153,37 +202,64 @@ describe("personal account settings", () => {
 
     expect(await requestEmailUpdate()).toMatchObject({ ok: false, locked: true });
   });
+});
 
-  it("completes personal email update and confirmation actions once unlocked", async () => {
-    mocks.callElevatedPds.mockResolvedValueOnce({
-      kind: "ok",
-      response: Response.json({ tokenRequired: true }),
-    });
-    expect(await requestEmailUpdate()).toEqual({ ok: true, tokenRequired: true });
+// One table for both accounts: a wrong scope would change another account's email.
+describe.each([
+  { account: "personal", groupDid: undefined, scope: PERSONAL },
+  { account: "group", groupDid: GROUP, scope: GROUP_SCOPE },
+])("email actions of a $account account", ({ groupDid, scope }) => {
+  beforeEach(() => mocks.canEdit.mockResolvedValue(true));
 
-    expect(await updateAccountEmail({ email: "not-an-email" })).toMatchObject({ ok: false });
+  it("asks the PDS to start an email change, and whether it needs a code", async () => {
+    pdsAnswers(Response.json({ tokenRequired: true }));
+    expect(await requestEmailUpdate(groupDid)).toEqual({ ok: true, tokenRequired: true });
 
-    mocks.callElevatedPds.mockResolvedValueOnce({
-      kind: "ok",
-      response: new Response(null, { status: 200 }),
-    });
-    expect(await updateAccountEmail({ email: "new@example.org", token: "999" })).toEqual({
-      ok: true,
-    });
+    pdsAnswers(Response.json({ tokenRequired: false }));
+    expect(await requestEmailUpdate(groupDid)).toEqual({ ok: true, tokenRequired: false });
+    expect(mocks.callElevatedPds).toHaveBeenLastCalledWith(
+      scope,
+      "com.atproto.server.requestEmailUpdate",
+      { method: "POST" },
+    );
+  });
 
-    mocks.callElevatedPds.mockResolvedValueOnce({
-      kind: "ok",
-      response: new Response(null, { status: 200 }),
-    });
-    expect(await requestEmailConfirmation()).toEqual({ ok: true });
+  it.each<[string, () => Promise<unknown>, string, Record<string, string> | undefined]>([
+    [
+      "saves the new address with its code",
+      () => updateAccountEmail({ email: " new@example.org ", token: " 999 " }, groupDid),
+      "com.atproto.server.updateEmail",
+      { email: "new@example.org", token: "999" },
+    ],
+    [
+      "saves the new address without a code when none was needed",
+      () => updateAccountEmail({ email: "new@example.org" }, groupDid),
+      "com.atproto.server.updateEmail",
+      { email: "new@example.org" },
+    ],
+    [
+      "asks for a confirmation code",
+      () => requestEmailConfirmation(groupDid),
+      "com.atproto.server.requestEmailConfirmation",
+      undefined,
+    ],
+    [
+      "confirms the address with its code",
+      () => confirmAccountEmail({ email: "new@example.org", token: " abc " }, groupDid),
+      "com.atproto.server.confirmEmail",
+      { email: "new@example.org", token: "abc" },
+    ],
+  ])("%s", async (_name, act, nsid, body) => {
+    pdsAnswers(new Response(null, { status: 200 }));
+    expect(await act()).toEqual({ ok: true });
+    expect(mocks.callElevatedPds).toHaveBeenCalledExactlyOnceWith(
+      scope,
+      nsid,
+      body ? { method: "POST", body } : { method: "POST" },
+    );
 
-    mocks.callElevatedPds.mockResolvedValueOnce({
-      kind: "ok",
-      response: new Response(null, { status: 200 }),
-    });
-    expect(await confirmAccountEmail({ email: "new@example.org", token: "abc" })).toEqual({
-      ok: true,
-    });
+    pdsAnswers(new Response(null, { status: 503 }));
+    expect(await act()).toEqual(UNKNOWN);
   });
 });
 
@@ -240,30 +316,17 @@ describe("group account settings", () => {
       response: new Response(null, { status: 200 }),
     });
     expect(await updateGroupAccountHandle(GROUP, "team.certified.one")).toEqual({ ok: true });
+    expect(mocks.callElevatedPds).toHaveBeenLastCalledWith(
+      GROUP_SCOPE,
+      "com.atproto.identity.updateHandle",
+      { method: "POST", body: { handle: "team.certified.one" } },
+    );
     expect(mocks.updateTag.mock.calls.flat()).toEqual([
       `actor:${GROUP}`,
       `identity:${GROUP}`,
       "handle:team.certified.one",
       "explore",
     ]);
-  });
-
-  it("runs group email update and confirmation via the group's elevated session", async () => {
-    mocks.canEdit.mockResolvedValue(true);
-
-    mocks.callElevatedPds.mockResolvedValueOnce({
-      kind: "ok",
-      response: Response.json({ tokenRequired: false }),
-    });
-    expect(await requestEmailUpdate(GROUP)).toEqual({ ok: true, tokenRequired: false });
-
-    mocks.callElevatedPds.mockResolvedValueOnce({
-      kind: "ok",
-      response: new Response(null, { status: 200 }),
-    });
-    expect(await confirmAccountEmail({ email: "team@example.org", token: "111" }, GROUP)).toEqual({
-      ok: true,
-    });
   });
 
   it("detects when a group password reset applied to a different account", async () => {
@@ -278,5 +341,10 @@ describe("group account settings", () => {
 
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.message).toMatch(/different account/i);
+    expect(mocks.callPublicPds).toHaveBeenCalledExactlyOnceWith(
+      GROUP,
+      "com.atproto.server.resetPassword",
+      { token: "123456", password: "new-password-123" },
+    );
   });
 });

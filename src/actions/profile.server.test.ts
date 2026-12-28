@@ -1,13 +1,19 @@
+import type { DidString } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
-import { WriteOutcomeUnknownError, WriteRejectedError } from "@hypercerts-org/sdk";
+import {
+  RecordResolutionError,
+  WriteOutcomeUnknownError,
+  WriteRejectedError,
+} from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { tooFast } from "@/server/hypercerts/write/write-messages";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   canEdit: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
   readRepositoryFor: vi.fn(),
-  getProfileDetails: vi.fn(),
-  getOrganizationDetails: vi.fn(),
+  readProfileDetails: vi.fn(),
+  readOrganizationDetails: vi.fn(),
   updateProfile: vi.fn(),
   updateOrganization: vi.fn(),
   sdkContext: vi.fn(),
@@ -54,17 +60,18 @@ vi.mock("@hypercerts-org/sdk/organization", () => ({
 }));
 vi.mock("@/server/hypercerts/write/repo-reads", () => ({
   readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
-  getProfileDetails: (...args: unknown[]) => mocks.getProfileDetails(...args),
-  getOrganizationDetails: (...args: unknown[]) => mocks.getOrganizationDetails(...args),
+  readProfileDetails: (...args: unknown[]) => mocks.readProfileDetails(...args),
+  readOrganizationDetails: (...args: unknown[]) => mocks.readOrganizationDetails(...args),
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: vi.fn() }));
 
-import { saveOrganizationField, saveProfileField, saveProfileMedia } from "./profile";
+import { type OrganizationPatch, saveOrganizationFields, saveProfileFields } from "./profile";
 
 const USER = "did:plc:user11111111111111111111";
 const GROUP = "did:plc:group22222222222222222222";
 const FAKE_SESSION = { did: USER } as unknown as OAuthSession;
-const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+/** Stockholm as a record holds it, latitude first. */
+const STOCKHOLM_RECORD = { name: "Stockholm", location: { string: "59.33, 18.07" } };
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -77,10 +84,10 @@ beforeEach(() => {
   mocks.waitForIndex.mockResolvedValue(true);
 });
 
-describe("saveProfileField", () => {
-  it("rejects unsafe website URLs and more than 3 languages before calling auth", async () => {
+describe("saveProfileFields", () => {
+  it("refuses what the settings wouldn't send before calling auth", async () => {
     expect(
-      await saveProfileField({
+      await saveProfileFields({
         repo: USER,
         expectedCid: null,
         patch: { website: "javascript:alert(1)" },
@@ -88,24 +95,22 @@ describe("saveProfileField", () => {
     ).toMatchObject({ ok: false, reason: "invalid" });
 
     expect(
-      await saveProfileField({
+      await saveProfileFields({
         repo: USER,
         expectedCid: null,
-        patch: { langs: ["en", "es", "fr", "de"] },
+        patch: { avatar: "photo.png" as unknown as Blob },
       }),
     ).toMatchObject({ ok: false, reason: "invalid" });
 
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
   });
 
-  it("updates the profile, invalidates actor and explore tags, and returns the read-back details", async () => {
+  it("patches the profile via SDK updateProfile, waits for index, and expires actor and explore tags", async () => {
     const saved = {
       cid: "bafynew",
       displayName: "Ada",
       description: "",
-      pronouns: "she/her",
       website: "https://ada.example",
-      langs: ["en"],
       avatarUrl: null,
       bannerUrl: null,
     };
@@ -113,104 +118,82 @@ describe("saveProfileField", () => {
       uri: `at://${USER}/app.certified.actor.profile/self`,
       cid: "bafynew",
     });
-    mocks.getProfileDetails.mockResolvedValueOnce(saved);
+    mocks.readProfileDetails.mockResolvedValueOnce(saved);
 
-    const res = await saveProfileField({
+    const res = await saveProfileFields({
       repo: USER,
       expectedCid: "bafyprev",
-      patch: { pronouns: "she/her", website: "https://ada.example" },
+      patch: { displayName: " Ada ", description: "", website: "ada.example" },
     });
 
     expect(res).toEqual({ ok: true, data: saved });
     expect(mocks.updateProfile).toHaveBeenCalledWith(
       { ctx: true },
-      { profile: { cid: "bafyprev" }, pronouns: "she/her", website: "https://ada.example" },
+      {
+        profile: { cid: "bafyprev" },
+        displayName: "Ada",
+        description: null,
+        website: "https://ada.example",
+      },
       undefined,
     );
-    expect(mocks.updateTag.mock.calls.flat()).toEqual(
-      expect.arrayContaining([`actor:${USER}`, "explore"]),
-    );
+    expect(mocks.updateTag.mock.calls.flat()).toEqual([`actor:${USER}`, "explore"]);
   });
 
-  it("reports a saved change whose readback fails as unknown after expiring cache tags", async () => {
+  it("reports a saved change it can't read back as unknown, not failed", async () => {
     mocks.updateProfile.mockResolvedValueOnce({
       uri: `at://${USER}/app.certified.actor.profile/self`,
       cid: "bafynew",
     });
-    mocks.getProfileDetails.mockRejectedValueOnce(new Error("PDS down"));
-
-    const res = await saveProfileField({
+    mocks.readProfileDetails.mockRejectedValueOnce(new Error("PDS down"));
+    const res = await saveProfileFields({
       repo: USER,
       expectedCid: "bafyprev",
       patch: { displayName: "Ada" },
     });
-
-    expect(res).toMatchObject({ ok: false, reason: "unknown" });
-    expect(mocks.updateTag.mock.calls.flat()).toEqual(
-      expect.arrayContaining([`actor:${USER}`, "explore"]),
-    );
+    expect(res).toEqual({
+      ok: false,
+      reason: "unknown",
+      message:
+        "Your changes were saved, but we couldn't load the updated profile. Reload to see them.",
+    });
+    // The page still shows the save: its cached pages were expired first.
+    expect(mocks.updateTag.mock.calls.flat()).toEqual([`actor:${USER}`, "explore"]);
   });
 });
 
-describe("saveProfileMedia", () => {
-  it("rejects SVG bytes disguised with an image/png MIME type", async () => {
-    const fd = new FormData();
-    fd.set("repo", USER);
-    fd.set("slot", "avatar");
-    fd.set(
-      "file",
-      new File([new TextEncoder().encode("<svg></svg>")], "evil.png", { type: "image/png" }),
-    );
+describe("pictures", () => {
+  it("saves a new avatar in a group's profile, and only that", async () => {
+    const saved = { cid: "bafyavatar", avatarUrl: "https://cdn.example/avatar.jpg" };
+    mocks.updateProfile.mockResolvedValueOnce({ cid: "bafyavatar" });
+    mocks.readProfileDetails.mockResolvedValueOnce(saved);
+    const avatar = new File([new Uint8Array(4)], "photo.png", { type: "image/png" });
 
-    expect(await saveProfileMedia(fd)).toMatchObject({ ok: false, reason: "invalid" });
-    expect(mocks.updateProfile).not.toHaveBeenCalled();
-  });
-
-  it("uploads a verified PNG for a group repository via CGS", async () => {
-    mocks.readRepositoryFor.mockResolvedValueOnce({ did: GROUP });
-    mocks.updateProfile.mockResolvedValueOnce({
-      uri: `at://${GROUP}/app.certified.actor.profile/self`,
-      cid: "bafyavatar",
-    });
-    mocks.getProfileDetails.mockResolvedValueOnce({
-      cid: "bafyavatar",
-      avatarUrl: "https://cdn.example/avatar.jpg",
-      bannerUrl: null,
+    const res = await saveProfileFields({
+      repo: GROUP,
+      expectedCid: "bafyprev",
+      patch: { avatar },
     });
 
-    const fd = new FormData();
-    fd.set("repo", GROUP);
-    fd.set("slot", "avatar");
-    fd.set("expectedCid", "bafyprev");
-    fd.set("file", new File([PNG_BYTES], "photo.png", { type: "image/png" }));
-
-    const res = await saveProfileMedia(fd);
-    expect(res).toEqual({
-      ok: true,
-      cid: "bafyavatar",
-      url: "https://cdn.example/avatar.jpg",
-    });
+    expect(res).toEqual({ ok: true, data: saved });
     expect(mocks.updateProfile).toHaveBeenCalledWith(
       { ctx: true },
-      { avatar: expect.any(Blob), profile: { cid: "bafyprev" } },
+      { avatar, profile: { cid: "bafyprev" } },
       { repo: GROUP },
     );
   });
 
-  it("removes an organization logo via updateOrganization with logo: null", async () => {
-    mocks.updateOrganization.mockResolvedValueOnce({
-      uri: `at://${USER}/app.certified.actor.organization/self`,
-      cid: "bafynologo",
+  it("removes an organization's logo", async () => {
+    mocks.updateOrganization.mockResolvedValueOnce({ cid: "bafynologo" });
+    mocks.readOrganizationDetails.mockResolvedValueOnce({ cid: "bafynologo", logoUrl: null });
+
+    const res = await saveOrganizationFields({
+      repo: USER,
+      expectedCid: "bafyprev",
+      patch: { logo: null },
     });
 
-    const fd = new FormData();
-    fd.set("repo", USER);
-    fd.set("slot", "logo");
-    fd.set("expectedCid", "bafyprev");
-    fd.set("remove", "true");
-
-    const res = await saveProfileMedia(fd);
-    expect(res).toEqual({ ok: true, cid: "bafynologo", url: null });
+    expect(res).toEqual({ ok: true, data: { cid: "bafynologo", logoUrl: null } });
     expect(mocks.updateOrganization).toHaveBeenCalledWith(
       { ctx: true },
       { logo: null, organization: { cid: "bafyprev" } },
@@ -219,19 +202,16 @@ describe("saveProfileMedia", () => {
   });
 });
 
-describe("saveOrganizationField", () => {
-  it("validates email, date, URLs, visibility, langs, and length limits before auth", async () => {
-    for (const patch of [
-      { publicEmail: "not-an-email" },
-      { foundedDate: "2020/01/01" },
+describe("saveOrganizationFields", () => {
+  it("refuses what the settings wouldn't send before touching auth", async () => {
+    const patches = [
       { urls: [{ url: "javascript:void(0)", label: "Bad" }] },
       { visibility: "hidden" as "public" },
-      { legalName: "A".repeat(2561) },
-      { langs: ["en; DROP TABLE"] },
-      { organizationType: Array.from({ length: 21 }, (_, i) => `t${i}`) },
-      { longDescription: "x".repeat(50_001) },
-    ]) {
-      expect(await saveOrganizationField({ repo: USER, expectedCid: null, patch })).toMatchObject({
+      { legalName: 5 as unknown as string },
+      { removeLocationUri: "not-a-uri" },
+    ];
+    for (const patch of patches) {
+      expect(await saveOrganizationFields({ repo: USER, expectedCid: null, patch })).toMatchObject({
         ok: false,
         reason: "invalid",
       });
@@ -239,47 +219,118 @@ describe("saveOrganizationField", () => {
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
   });
 
-  it("expires featured and network-graph tags when organization visibility changes", async () => {
+  it("removes emptied fields, dates by the day, and leaves the label out of a link without one", async () => {
+    mocks.updateOrganization.mockResolvedValue({ cid: "bafyorg" });
+    mocks.readOrganizationDetails.mockResolvedValue({ exists: true, cid: "bafyorg" });
+    const save = async (patch: OrganizationPatch) => {
+      await saveOrganizationFields({ repo: USER, expectedCid: null, patch });
+      return mocks.updateOrganization.mock.lastCall?.[1];
+    };
+
+    expect(await save({ legalName: " ", organizationType: [], urls: [], foundedDate: "" })).toEqual(
+      { legalName: null, organizationType: null, urls: null, foundedDate: null },
+    );
+    expect(await save({ foundedDate: "2020-01-02" })).toEqual({
+      foundedDate: "2020-01-02T00:00:00.000Z",
+    });
+    const links = [
+      { url: "https://a.example", label: "" },
+      { url: "https://b.example", label: "B" },
+    ];
+    expect(await save({ urls: links })).toEqual({
+      urls: [{ url: "https://a.example" }, { url: "https://b.example", label: "B" }],
+    });
+    expect(await save({ location: null })).toEqual({ location: null });
+  });
+
+  it("saves a new location over the version it read, and expires the account's places", async () => {
+    mocks.updateOrganization.mockResolvedValueOnce({
+      uri: `at://${USER}/app.certified.actor.organization/self`,
+      cid: "bafyorg",
+      location: { uri: `at://${USER}/app.certified.location/loc1`, cid: "bafyloc", created: true },
+    });
+    mocks.readOrganizationDetails.mockResolvedValueOnce({
+      exists: true,
+      cid: "bafyorg",
+      locationUri: `at://${USER}/app.certified.location/loc1`,
+    });
+
+    const res = await saveOrganizationFields({
+      repo: USER,
+      expectedCid: "bafyprev",
+      patch: {
+        location: { kind: "new", name: "Stockholm", point: { lat: 59.33, lng: 18.07 } },
+      },
+    });
+
+    expect(res).toMatchObject({ ok: true, data: { cid: "bafyorg" } });
+    expect(mocks.updateOrganization).toHaveBeenCalledWith(
+      { ctx: true },
+      {
+        organization: { cid: "bafyprev" },
+        location: expect.objectContaining(STOCKHOLM_RECORD),
+      },
+      undefined,
+    );
+    expect(mocks.updateTag.mock.calls.flat()).toEqual([
+      `actor:${USER}`,
+      "explore",
+      `locations:${USER}`,
+    ]);
+  });
+
+  // Featured and the graph are kept for hours: "Unlisted" must not wait for them.
+  it("refreshes Featured and the graph when an organization changes its visibility", async () => {
     mocks.updateOrganization.mockResolvedValueOnce({
       uri: `at://${USER}/app.certified.actor.organization/self`,
       cid: "bafyorg",
     });
-    mocks.getOrganizationDetails.mockResolvedValueOnce({ exists: true, cid: "bafyorg" });
+    mocks.readOrganizationDetails.mockResolvedValueOnce({ exists: true, cid: "bafyorg" });
 
-    const res = await saveOrganizationField({
+    await saveOrganizationFields({
       repo: USER,
       expectedCid: null,
       patch: { visibility: "unlisted" },
     });
 
-    expect(res).toMatchObject({ ok: true, data: { cid: "bafyorg" } });
-    expect(mocks.updateTag.mock.calls.flat()).toEqual(
-      expect.arrayContaining([`actor:${USER}`, "explore", "featured", "network-graph"]),
-    );
+    expect(mocks.updateTag.mock.calls.flat()).toEqual([
+      `actor:${USER}`,
+      "explore",
+      "featured",
+      "network-graph",
+    ]);
   });
 
-  it("attaches swapCommit via editTo for group edits and maps conflict and unknown failures", async () => {
+  // A group's edit that adds a location is one CGS applyWrites, which checks no
+  // record's CID: only the repository's latest commit stops it from overwriting
+  // a change that lands between the SDK's read and the write.
+  it("makes a group's edit conditional on the group repository's latest commit", async () => {
     mocks.updateOrganization.mockResolvedValueOnce({
       uri: `at://${GROUP}/app.certified.actor.organization/self`,
       cid: "bafyorg",
     });
-    mocks.getOrganizationDetails.mockResolvedValueOnce({ exists: true, cid: "bafyorg" });
+    mocks.readOrganizationDetails.mockResolvedValueOnce({ exists: true, cid: "bafyorg" });
 
-    await saveOrganizationField({
+    await saveOrganizationFields({
       repo: GROUP,
       expectedCid: "bafyprev",
       patch: { legalName: "Updated" },
     });
-    expect(mocks.updateOrganization).toHaveBeenCalledWith({ ctx: true }, expect.anything(), {
-      repo: GROUP,
-      swapCommit: "bafycommit",
-    });
 
+    expect(mocks.latestCommit).toHaveBeenCalledExactlyOnceWith(GROUP);
+    expect(mocks.updateOrganization).toHaveBeenCalledWith(
+      { ctx: true },
+      { organization: { cid: "bafyprev" }, legalName: "Updated" },
+      { repo: GROUP, swapCommit: "bafycommit" },
+    );
+  });
+
+  it("surfaces InvalidSwap conflict and WriteOutcomeUnknownError accurately", async () => {
     mocks.updateOrganization.mockRejectedValueOnce(
       new WriteRejectedError("changed", [], { status: 400, code: "InvalidSwap" }),
     );
     expect(
-      await saveOrganizationField({
+      await saveOrganizationFields({
         repo: USER,
         expectedCid: "bafyold",
         patch: { legalName: "Updated" },
@@ -288,11 +339,11 @@ describe("saveOrganizationField", () => {
 
     mocks.updateOrganization.mockRejectedValueOnce(new WriteOutcomeUnknownError("timeout", []));
     expect(
-      await saveOrganizationField({
+      await saveOrganizationFields({
         repo: USER,
         expectedCid: null,
         patch: {
-          locationChoice: { kind: "new", name: "Stockholm", point: { lat: 59.33, lng: 18.07 } },
+          location: { kind: "new", name: "Stockholm", point: { lat: 59.33, lng: 18.07 } },
         },
       }),
     ).toMatchObject({ ok: false, reason: "unknown" });
@@ -303,23 +354,23 @@ describe("saveOrganizationField", () => {
       { length: 21 },
       (_, i) => `at://did:plc:foreign1111111111111111/app.certified.location/loc${i}`,
     );
-    mocks.getOrganizationDetails.mockResolvedValueOnce({
+    mocks.readOrganizationDetails.mockResolvedValueOnce({
       exists: true,
       cid: "bafyorg",
       additionalLocationUris: twentyOneForeign,
     });
 
     expect(
-      await saveOrganizationField({
+      await saveOrganizationFields({
         repo: USER,
         expectedCid: "bafyorg",
-        patch: { removeAdditionalLocationUri: `at://${USER}/app.certified.location/missing` },
+        patch: { removeLocationUri: `at://${USER}/app.certified.location/missing` },
       }),
     ).toMatchObject({ ok: false, reason: "invalid" });
     expect(mocks.updateOrganization).not.toHaveBeenCalled();
 
     const twoForeign = twentyOneForeign.slice(0, 2);
-    mocks.getOrganizationDetails
+    mocks.readOrganizationDetails
       .mockResolvedValueOnce({ exists: true, cid: "bafyorg", additionalLocationUris: twoForeign })
       .mockResolvedValueOnce({
         exists: true,
@@ -332,12 +383,17 @@ describe("saveOrganizationField", () => {
     });
 
     expect(
-      await saveOrganizationField({
+      await saveOrganizationFields({
         repo: USER,
         expectedCid: "bafyorg",
-        patch: { removeAdditionalLocationUri: twoForeign[0] },
+        patch: { removeLocationUri: twoForeign[0] },
       }),
     ).toMatchObject({ ok: true, data: { cid: "bafyclean" } });
+    expect(mocks.updateOrganization).toHaveBeenCalledExactlyOnceWith(
+      { ctx: true },
+      { organization: { cid: "bafyorg" }, additionalLocations: [{ uri: twoForeign[1] }] },
+      undefined,
+    );
   });
 
   it("allows shrinking an over-cap 52-item own-repo location list while blocking additions", async () => {
@@ -345,7 +401,7 @@ describe("saveOrganizationField", () => {
       { length: 52 },
       (_, i) => `at://${USER}/app.certified.location/loc${i}`,
     );
-    mocks.getOrganizationDetails
+    mocks.readOrganizationDetails
       .mockResolvedValueOnce({ exists: true, cid: "bafyorg", additionalLocationUris: fiftyTwoOwn })
       .mockResolvedValueOnce({
         exists: true,
@@ -357,23 +413,23 @@ describe("saveOrganizationField", () => {
       cid: "bafy51",
     });
 
-    const shrunk = await saveOrganizationField({
+    const shrunk = await saveOrganizationFields({
       repo: USER,
       expectedCid: "bafyorg",
-      patch: { removeAdditionalLocationUri: fiftyTwoOwn[0] },
+      patch: { removeLocationUri: fiftyTwoOwn[0] },
     });
     expect(shrunk).toMatchObject({ ok: true, data: { cid: "bafy51" } });
 
-    mocks.getOrganizationDetails.mockResolvedValueOnce({
+    mocks.readOrganizationDetails.mockResolvedValueOnce({
       exists: true,
       cid: "bafyorg",
       additionalLocationUris: fiftyTwoOwn,
     });
-    const added = await saveOrganizationField({
+    const added = await saveOrganizationFields({
       repo: USER,
       expectedCid: "bafyorg",
       patch: {
-        addAdditionalLocationChoice: {
+        addLocation: {
           kind: "new",
           name: "Stockholm",
           point: { lat: 59.33, lng: 18.07 },
@@ -384,14 +440,70 @@ describe("saveOrganizationField", () => {
     expect(mocks.updateOrganization).toHaveBeenCalledTimes(1);
   });
 
-  it("enforces the per-user save rate limit before calling the SDK", async () => {
-    mocks.countInWindow.mockResolvedValueOnce(31);
-    const res = await saveOrganizationField({
+  it("adds a new place after the stored ones, and expires the account's places", async () => {
+    const stored = `at://${USER}/app.certified.location/loc1`;
+    mocks.readOrganizationDetails.mockResolvedValue({
+      exists: true,
+      cid: "bafyorg",
+      additionalLocationUris: [stored],
+    });
+    mocks.updateOrganization.mockResolvedValueOnce({ cid: "bafyadded" });
+
+    await saveOrganizationFields({
       repo: USER,
       expectedCid: "bafyorg",
-      patch: { legalName: "Updated" },
+      patch: {
+        addLocation: { kind: "new", name: "Stockholm", point: { lat: 59.33, lng: 18.07 } },
+      },
     });
-    expect(res).toMatchObject({ ok: false, reason: "unavailable" });
+
+    expect(mocks.updateOrganization).toHaveBeenCalledExactlyOnceWith(
+      { ctx: true },
+      {
+        organization: { cid: "bafyorg" },
+        additionalLocations: [{ uri: stored }, expect.objectContaining(STOCKHOLM_RECORD)],
+      },
+      undefined,
+    );
+    expect(mocks.updateTag).toHaveBeenCalledWith(`locations:${USER}`);
+  });
+
+  it("asks for another place when the saved one picked is gone", async () => {
+    const gone = `at://${USER}/app.certified.location/gone`;
+    mocks.updateOrganization.mockRejectedValueOnce(
+      new RecordResolutionError("not found", { target: gone, reason: "not_found" }),
+    );
+
+    expect(
+      await saveOrganizationFields({
+        repo: USER,
+        expectedCid: null,
+        patch: { location: { kind: "saved", uri: gone, name: "Gone", point: null } },
+      }),
+    ).toEqual({
+      ok: false,
+      reason: "invalid",
+      message: "That saved location could not be found. Pick another location.",
+    });
+  });
+});
+
+describe("rate limit", () => {
+  it("allows 30 profile and organization saves a minute per user, and writes nothing past that", async () => {
+    const profile = { repo: GROUP as DidString, expectedCid: null, patch: { displayName: "Ada" } };
+    const details = { repo: GROUP as DidString, expectedCid: null, patch: { legalName: "Ada" } };
+    mocks.updateProfile.mockResolvedValueOnce({ cid: "bafynew" });
+    mocks.readProfileDetails.mockResolvedValueOnce({ cid: "bafynew" });
+
+    mocks.countInWindow.mockResolvedValue(30);
+    expect(await saveProfileFields(profile)).toMatchObject({ ok: true });
+    mocks.updateProfile.mockClear();
+
+    mocks.countInWindow.mockResolvedValue(31);
+    expect(await saveProfileFields(profile)).toEqual(tooFast());
+    expect(await saveOrganizationFields(details)).toEqual(tooFast());
+    expect(mocks.countInWindow.mock.calls).toEqual(Array(3).fill([`write:profile:${USER}`, 60, 1]));
+    expect(mocks.updateProfile).not.toHaveBeenCalled();
     expect(mocks.updateOrganization).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,5 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
-import { WriteOutcomeUnknownError } from "@hypercerts-org/sdk";
+import { WriteOutcomeUnknownError, WriteRejectedError } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   evaluationIndexed: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
+  countInWindow: vi.fn<(...args: unknown[]) => Promise<number>>(),
 }));
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
@@ -19,6 +20,10 @@ vi.mock("@hypercerts-org/sdk/context", () => ({
 vi.mock("@/server/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
   SessionUnavailableError: class SessionUnavailableError extends Error {},
+}));
+vi.mock("@/server/valkey", () => ({
+  countInWindow: (...args: unknown[]) => mocks.countInWindow(...args),
+  StoreUnavailableError: class StoreUnavailableError extends Error {},
 }));
 vi.mock("@/server/groups/cgs-members", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/groups/cgs-members")>()),
@@ -36,6 +41,7 @@ vi.mock("@/server/hypercerts/write/index-wait", () => ({
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: vi.fn() }));
 
+import { SIGN_IN_DOESNT_ALLOW, tooFast } from "@/server/hypercerts/write/write-messages";
 import { deleteEvaluation } from "./evaluation";
 
 const USER = "did:plc:user11111111111111111111";
@@ -53,61 +59,85 @@ beforeEach(() => {
   mocks.sdkContext.mockResolvedValue({});
   mocks.evaluationIndexed.mockResolvedValue(false);
   mocks.deleteEvaluation.mockResolvedValue(undefined);
+  mocks.countInWindow.mockResolvedValue(1);
   mocks.waitForIndex.mockImplementation(async (check: () => Promise<boolean>) => check());
 });
 
 describe("deleteEvaluation", () => {
-  it("rejects non-evaluation URIs before authenticating or calling the SDK", async () => {
-    expect(
-      await deleteEvaluation({ uri: `at://${USER}/org.hypercerts.claim.activity/3k2a` }),
-    ).toMatchObject({ ok: false, reason: "invalid" });
+  it.each([
+    ["not a URI", { uri: "not-a-uri" }],
+    ["another collection's URI", { uri: `at://${USER}/org.hypercerts.claim.activity/3k2a` }],
+    ["a malformed subject", { uri: EVAL_URI, subjectUris: ["not-a-uri"] }],
+    ["over 20 subjects", { uri: EVAL_URI, subjectUris: Array(21).fill(SUBJECT) }],
+  ])("refuses %s before reading the session", async (_, input) => {
+    expect(await deleteEvaluation(input)).toMatchObject({ ok: false, reason: "invalid" });
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
     expect(mocks.deleteEvaluation).not.toHaveBeenCalled();
   });
 
-  it("deletes a personal evaluation and invalidates deduplicated subject context tags", async () => {
+  it("deletes a personal evaluation and expires each subject's context once", async () => {
     const res = await deleteEvaluation({
       uri: EVAL_URI,
       subjectUris: [SUBJECT, SECOND_SUBJECT, SUBJECT],
     });
 
     expect(res).toEqual({ ok: true, indexed: true });
-    expect(mocks.deleteEvaluation).toHaveBeenCalledWith(
+    expect(mocks.deleteEvaluation).toHaveBeenCalledExactlyOnceWith(
       {},
       { evaluation: { uri: EVAL_URI } },
       undefined,
     );
     expect(mocks.evaluationIndexed).toHaveBeenCalledWith(EVAL_URI);
-    const invalidated = mocks.updateTag.mock.calls.flat();
-    expect(invalidated).toEqual(
-      expect.arrayContaining([
-        `evaluations:${USER}`,
-        `feed:${USER}`,
-        `context:${SUBJECT}`,
-        `context:${SECOND_SUBJECT}`,
-      ]),
-    );
-    expect(invalidated.filter((tag) => tag === `context:${SUBJECT}`)).toHaveLength(1);
+    expect(mocks.updateTag.mock.calls.flat()).toEqual([
+      `evaluations:${USER}`,
+      `feed:${USER}`,
+      `context:${SUBJECT}`,
+      `context:${SECOND_SUBJECT}`,
+    ]);
   });
 
   it("targets the organization repo via CGS when deleting an organization evaluation", async () => {
     const res = await deleteEvaluation({ uri: ORG_EVAL_URI });
     expect(res).toEqual({ ok: true, indexed: true });
-    expect(mocks.deleteEvaluation).toHaveBeenCalledWith(
+    expect(mocks.deleteEvaluation).toHaveBeenCalledExactlyOnceWith(
       {},
       { evaluation: { uri: ORG_EVAL_URI } },
       { repo: ORG },
     );
-    expect(mocks.updateTag.mock.calls.flat()).toEqual(
-      expect.arrayContaining([`evaluations:${ORG}`, `feed:${ORG}`]),
-    );
+    expect(mocks.updateTag.mock.calls.flat()).toEqual([`evaluations:${ORG}`, `feed:${ORG}`]);
   });
 
-  it("reports WriteOutcomeUnknownError as unknown without retrying or invalidating tags", async () => {
+  it("reports a lost connection as unknown, without retrying", async () => {
     mocks.deleteEvaluation.mockRejectedValueOnce(new WriteOutcomeUnknownError("timed out", []));
     const res = await deleteEvaluation({ uri: EVAL_URI, subjectUris: [SUBJECT] });
     expect(res).toMatchObject({ ok: false, reason: "unknown" });
     expect(mocks.deleteEvaluation).toHaveBeenCalledTimes(1);
-    expect(mocks.updateTag).not.toHaveBeenCalled();
+  });
+
+  it("blames the sign-in when a personal delete is refused, and the role when a group's is", async () => {
+    mocks.deleteEvaluation.mockRejectedValue(
+      new WriteRejectedError("no", [], { status: 403, code: "Forbidden" }),
+    );
+    expect(await deleteEvaluation({ uri: EVAL_URI })).toEqual({
+      ok: false,
+      reason: "forbidden",
+      message: SIGN_IN_DOESNT_ALLOW,
+    });
+    expect(await deleteEvaluation({ uri: ORG_EVAL_URI })).toMatchObject({
+      ok: false,
+      reason: "forbidden",
+      message: expect.stringContaining("admins and owners"),
+    });
+  });
+
+  it("allows 30 deletes a minute, then refuses without writing", async () => {
+    mocks.countInWindow.mockResolvedValue(30);
+    expect(await deleteEvaluation({ uri: EVAL_URI })).toMatchObject({ ok: true });
+    expect(mocks.countInWindow).toHaveBeenCalledExactlyOnceWith(`write:evaluation:${USER}`, 60, 1);
+
+    mocks.deleteEvaluation.mockClear();
+    mocks.countInWindow.mockResolvedValue(31);
+    expect(await deleteEvaluation({ uri: EVAL_URI })).toEqual(tooFast());
+    expect(mocks.deleteEvaluation).not.toHaveBeenCalled();
   });
 });

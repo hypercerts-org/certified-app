@@ -71,12 +71,14 @@ The workspace checks access before reading public actions. Its first activity pa
 
 ## Adapting this app
 
+Building a new Hypercerts or Certified app from this repository (with or without an AI agent)? Read [`docs/partner-template-guide.md`](docs/partner-template-guide.md) for the copy-versus-adapt map, the 12 ATProto and security invariants, and guardrails for partner workflows.
+
 Certified-specific choices a copy for another Hypercerts app would change:
 
-- **Identity:** the OAuth `client_name` and logo (`src/server/auth/oauth-client.ts`), the cookie names (`certified_session`, `certified_sign_in`, `certified_acting_as`), and wording such as "View on Certified".
+- **Identity:** the OAuth `client_name` and logo (`src/server/auth/oauth-client.ts`), the site's address and name (`SITE_URL` and `SITE_NAME` in `src/server/seo/metadata.ts`), the cookie names (`certified_session`, `certified_sign_in`, `certified_acting_as`), and wording such as "View on Certified".
 - **Services:** email sign-in through Certified's PDS (`CERTIFIED_PDS_URL`) and organizations on the Certified Group Service (`CGS_URL`, and `CGS_DID` if the deployment sets its own service DID).
 - **Content:** Explore's Featured, the projects Ma Earth gave its "Ma Earth Round 3" badge, with their activities and organizations (`FEATURED_BADGE` in `src/server/hypercerts/queries/explore.ts`); the featured profiles on the landing page (`FEATURED` in `src/components/landing/explore-profiles.tsx`) and the prerendered sample account and project (`generateStaticParams` in the account and project pages).
-- **Hosting:** the sign-in rate limit keys on the client IP from `@vercel/functions` (`x-real-ip`). Behind another proxy, check that header is set, or every visitor shares one limit. Preview detection uses `VERCEL_ENV` and `*.vercel.app`.
+- **Hosting:** rate limits key on the visitor's IP (`src/server/http/client-ip.ts`): `x-real-ip` on Vercel and Railway. Behind any other proxy, such as with the `Dockerfile` elsewhere, set `TRUST_X_FORWARDED_FOR=1` once the proxy overwrites `x-forwarded-for`, or every visitor shares one limit. Preview detection uses `VERCEL_ENV` and `*.vercel.app`.
 
 ## Folder structure
 
@@ -105,9 +107,9 @@ In `src/server/`:
 - `telemetry/`: logging and analytics.
 - `valkey.ts`: the Valkey client that sessions, rate limits and caches share.
 
-In `src/components/`, `ui/` has building blocks that belong to no area, `layout/` the site's chrome and `icons/` the icon set. The rest are areas: `accounts/`, `badges/`, `explore/`, `feed/`, `funding/`, `landing/`, `leaflet/` (the rich text editor), `lists/`, `maps/`, `network/` (the graph), `profile/`, `records/` (projects, activities, updates and evaluations), `settings/`, `social/` (comments, reactions, follows and endorsements) and `workspace/`.
+In `src/components/`, `ui/` has building blocks that belong to no area, `forms/` the form hook with its fields and buttons, `layout/` the site's chrome and `icons/` the icon set. The rest are areas: `accounts/`, `badges/`, `explore/`, `feed/`, `funding/`, `landing/`, `leaflet/` (the rich text editor), `lists/`, `maps/`, `network/` (the graph), `profile/`, `records/` (projects, activities, updates and evaluations), `settings/`, `social/` (comments, reactions, follows and endorsements) and `workspace/`.
 
-In `src/lib/`: `records/` (AT-URIs, validation, rich text, kinds of list), `forms/` (the rules a form and its Server Action share), `images/`, `navigation/` (links and Explore's state), `leaflet/` (converting rich text), `look/` (theme and visual styles), `network/` (the graph's model) and `generated/`.
+In `src/lib/`: `records/` (AT-URIs, validation, rich text, kinds of list), `forms/` (the rules the forms check), `images/`, `navigation/` (links and Explore's state), `leaflet/` (converting rich text), `look/` (theme and visual styles), `network/` (the graph's model) and `generated/`.
 
 ## How it is put together
 

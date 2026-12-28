@@ -1261,13 +1261,6 @@ button.menu-row:disabled:not([aria-current]) {
   color: var(--hc-text-muted);
 }
 
-.settings-url-editor-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
-  gap: var(--space-2);
-  align-items: end;
-}
-
 .settings-checkbox-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
@@ -1464,10 +1457,6 @@ button.menu-row:disabled:not([aria-current]) {
   .settings-row-actions {
     grid-column: 2;
     min-inline-size: 0;
-  }
-
-  .settings-url-editor-row {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -8209,7 +8198,7 @@ html[data-hc-look] .avatar-tint-4 {
   --avatar-tint-fg: var(--hc-text-ink);
 }
 
-/* The activity and project forms (src/components/records/record-form.tsx and the
+/* The activity and project forms (src/components/forms/ and the
    forms on it). Laid out like the record's page: the text on the left, the
    image and details on the right (from 52rem of workspace), one column below
    that, the details after the text. Then the action bar. */
@@ -8672,27 +8661,6 @@ html[data-hc-look] .avatar-tint-4 {
   color: var(--hc-text-muted);
   text-align: center;
   word-break: break-all;
-}
-
-.leaflet-dialog-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.leaflet-dialog-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding-block-start: var(--space-2);
-}
-
-.leaflet-dialog-actions-right {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-inline-start: auto;
 }
 
 /* Contributors: a row each (who, role, share, remove), a hairline between;
@@ -9607,21 +9575,11 @@ html[data-hc-look] .avatar-tint-4 {
   color: var(--hc-text-muted);
 }
 
-/* Send feedback dialog (src/components/layout/feedback-dialog.tsx). */
-.feedback-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-}
-
+/* Send us a message dialog (src/components/layout/feedback-form.tsx). */
 .feedback-kind-switch {
   align-self: flex-start;
   flex-wrap: wrap;
   max-inline-size: 100%;
-}
-
-.feedback-context {
-  padding-block-start: var(--space-1);
 }
 
 /* Image crop & resize dialog (src/components/ui/image-crop-dialog.tsx). */
@@ -9973,8 +9931,13 @@ html[data-hc-look] .avatar-tint-4 {
 
 .update-link-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
+}
+
+.update-link-row > :first-child {
+  flex: 1;
+  min-inline-size: 0;
 }
 
 /* Inline post comments drawer & standalone record comments card (comments.tsx). */

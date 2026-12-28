@@ -13,7 +13,7 @@ vi.mock("@/server/hypercerts/queries", () => ({
   getPlace: (...args: unknown[]) => mocks.getPlace(...args),
 }));
 
-import { activityForEditing, keptContributors, projectForEditing } from "./record-drafts";
+import { keptContributors, readActivityDraft, readProjectDraft } from "./record-drafts";
 import type { ReadRepository } from "./repo-reads";
 
 const DID = "did:plc:abc123";
@@ -34,13 +34,13 @@ beforeEach(() => {
   });
 });
 
-describe("activityForEditing", () => {
+describe("readActivityDraft", () => {
   it("returns null when the activity record does not exist", async () => {
-    expect(await activityForEditing(repoWith(null), "missing")).toBeNull();
+    expect(await readActivityDraft(repoWith(null), "missing")).toBeNull();
   });
 
   it("fills the edit form from the stored activity record", async () => {
-    const editing = await activityForEditing(
+    const editing = await readActivityDraft(
       repoWith({
         $type: "org.hypercerts.claim.activity",
         title: "Planting day",
@@ -86,7 +86,7 @@ describe("activityForEditing", () => {
   });
 
   it("flags unsupported formats and extra locations as kept so editing stays lossless", async () => {
-    const editing = await activityForEditing(
+    const editing = await readActivityDraft(
       repoWith({
         title: "T",
         shortDescription: "S",
@@ -134,7 +134,7 @@ describe("activityForEditing", () => {
       };
     });
 
-    const editing = await activityForEditing(
+    const editing = await readActivityDraft(
       repoWith({ title: "Big", shortDescription: "Many", contributors }),
       "3k",
     );
@@ -149,19 +149,17 @@ describe("activityForEditing", () => {
   });
 });
 
-describe("projectForEditing", () => {
+describe("readProjectDraft", () => {
   it("returns null when the project record does not exist", async () => {
-    expect(await projectForEditing(repoWith(null), "missing")).toBeNull();
+    expect(await readProjectDraft(repoWith(null), "missing")).toBeNull();
   });
 
   it("fills the edit form from the stored project record", async () => {
-    const activity = `at://${DID}/org.hypercerts.claim.activity/a1`;
-    const editing = await projectForEditing(
+    const editing = await readProjectDraft(
       repoWith({
         type: "project",
         title: "Forest",
         shortDescription: "Trees",
-        items: [{ itemIdentifier: { uri: activity, cid: "bafya" } }],
         createdAt: "2026-03-02T00:00:00Z",
       }),
       "3p",
@@ -171,14 +169,13 @@ describe("projectForEditing", () => {
       title: "Forest",
       shortDescription: "Trees",
       description: "",
-      activities: [activity],
       banner: null,
       location: null,
     });
   });
 
   it("loads an inline Leaflet linearDocument directly into the editor instead of marking it kept", async () => {
-    const editing = await projectForEditing(
+    const editing = await readProjectDraft(
       repoWith({
         type: "project",
         title: "Forest",
@@ -207,7 +204,7 @@ describe("projectForEditing", () => {
   });
 
   it("marks unknown external description objects as kept so editing does not overwrite them", async () => {
-    const editing = await projectForEditing(
+    const editing = await readProjectDraft(
       repoWith({
         type: "project",
         title: "Forest",

@@ -1,5 +1,5 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
-import { WriteOutcomeUnknownError } from "@hypercerts-org/sdk";
+import { WriteOutcomeUnknownError, WriteRejectedError } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   unrepost: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
+  countInWindow: vi.fn<(...args: unknown[]) => Promise<number>>(),
 }));
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
@@ -25,6 +26,10 @@ vi.mock("@hypercerts-org/sdk/social", () => ({
 vi.mock("@/server/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
   SessionUnavailableError: class SessionUnavailableError extends Error {},
+}));
+vi.mock("@/server/valkey", () => ({
+  countInWindow: (...args: unknown[]) => mocks.countInWindow(...args),
+  StoreUnavailableError: class StoreUnavailableError extends Error {},
 }));
 vi.mock("@/server/groups/cgs-members", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/groups/cgs-members")>()),
@@ -42,6 +47,7 @@ vi.mock("@/server/hypercerts/write/index-wait", () => ({
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: vi.fn() }));
 
+import { SIGN_IN_DOESNT_ALLOW, tooFast } from "@/server/hypercerts/write/write-messages";
 import { addReaction, removeReaction } from "./reaction";
 
 const USER = "did:plc:user11111111111111111111";
@@ -56,6 +62,7 @@ beforeEach(() => {
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.isMember.mockResolvedValue(true);
   mocks.sdkContext.mockResolvedValue({});
+  mocks.countInWindow.mockResolvedValue(1);
   mocks.waitForIndex.mockResolvedValue(true);
   mocks.getIndexedActorReaction.mockResolvedValue(null);
   mocks.like.mockResolvedValue({ uri: LIKE_URI, cid: "bafy1" });
@@ -81,9 +88,7 @@ describe("addReaction", () => {
     expect(res).toEqual({ ok: true, uri: LIKE_URI, indexed: true });
     expect(mocks.like).toHaveBeenCalledWith({}, { subject: { uri: SUBJECT } }, undefined);
     expect(mocks.repost).not.toHaveBeenCalled();
-    expect(mocks.updateTag.mock.calls.flat()).toEqual(
-      expect.arrayContaining([`likes:${SUBJECT}`, `actor-likes:${USER}`]),
-    );
+    expect(mocks.updateTag.mock.calls.flat()).toEqual([`likes:${SUBJECT}`, `actor-likes:${USER}`]);
   });
 
   it("dispatches repost to SDK repost via CGS for organizations and expires repost tags", async () => {
@@ -92,29 +97,38 @@ describe("addReaction", () => {
     expect(res).toEqual({ ok: true, uri: REPOST_URI, indexed: true });
     expect(mocks.repost).toHaveBeenCalledWith({}, { subject: { uri: SUBJECT } }, { repo: ORG });
     expect(mocks.like).not.toHaveBeenCalled();
-    expect(mocks.updateTag.mock.calls.flat()).toEqual(
-      expect.arrayContaining([`reposts:${SUBJECT}`, `actor-reposts:${ORG}`]),
-    );
+    expect(mocks.updateTag.mock.calls.flat()).toEqual([
+      `reposts:${SUBJECT}`,
+      `actor-reposts:${ORG}`,
+    ]);
   });
 
-  it("maps real WriteOutcomeUnknownError to unknown without retrying", async () => {
+  it("reports a lost connection as unknown, without retrying", async () => {
     mocks.repost.mockRejectedValueOnce(new WriteOutcomeUnknownError("repost", []));
-
     const res = await addReaction({ kind: "repost", repo: USER, subject: SUBJECT });
-
     expect(res).toMatchObject({ ok: false, reason: "unknown" });
     expect(mocks.repost).toHaveBeenCalledTimes(1);
-    expect(mocks.updateTag).not.toHaveBeenCalled();
   });
 
-  it("maps plain transient network Errors to unavailable via real writeFailure", async () => {
-    mocks.repost.mockRejectedValueOnce(new Error("network drop"));
-
+  it("reports a failure before anything was sent as unavailable", async () => {
+    mocks.sdkContext.mockRejectedValueOnce(new Error("no signing key"));
     const res = await addReaction({ kind: "repost", repo: USER, subject: SUBJECT });
-
     expect(res).toMatchObject({ ok: false, reason: "unavailable" });
-    expect(mocks.repost).toHaveBeenCalledTimes(1);
-    expect(mocks.updateTag).not.toHaveBeenCalled();
+    expect(mocks.repost).not.toHaveBeenCalled();
+  });
+
+  it("says which reaction a group refused", async () => {
+    mocks.isMember.mockResolvedValue(false);
+    expect(await addReaction({ kind: "repost", repo: ORG, subject: SUBJECT })).toMatchObject({
+      ok: false,
+      reason: "forbidden",
+      message: expect.stringContaining("refused the repost"),
+    });
+    expect(await addReaction({ kind: "like", repo: ORG, subject: SUBJECT })).toMatchObject({
+      ok: false,
+      reason: "forbidden",
+      message: expect.stringContaining("refused the like"),
+    });
   });
 
   it("fails closed when the pre-write index check fails", async () => {
@@ -144,9 +158,7 @@ describe("removeReaction", () => {
     expect(mocks.unlike).toHaveBeenCalledWith({}, { like: { uri: LIKE_URI } }, undefined);
     expect(mocks.unlike).toHaveBeenCalledWith({}, { like: { uri: indexedUri } }, undefined);
     expect(mocks.unrepost).not.toHaveBeenCalled();
-    expect(mocks.updateTag.mock.calls.flat()).toEqual(
-      expect.arrayContaining([`likes:${SUBJECT}`, `actor-likes:${USER}`]),
-    );
+    expect(mocks.updateTag.mock.calls.flat()).toEqual([`likes:${SUBJECT}`, `actor-likes:${USER}`]);
   });
 
   it("dispatches repost removal to unrepost and expires repost tags", async () => {
@@ -160,9 +172,10 @@ describe("removeReaction", () => {
     expect(res).toEqual({ ok: true, uri: null, indexed: true });
     expect(mocks.unrepost).toHaveBeenCalledWith({}, { repost: { uri: REPOST_URI } }, undefined);
     expect(mocks.unlike).not.toHaveBeenCalled();
-    expect(mocks.updateTag.mock.calls.flat()).toEqual(
-      expect.arrayContaining([`reposts:${SUBJECT}`, `actor-reposts:${USER}`]),
-    );
+    expect(mocks.updateTag.mock.calls.flat()).toEqual([
+      `reposts:${SUBJECT}`,
+      `actor-reposts:${USER}`,
+    ]);
   });
 
   it("fails closed during an index outage when no client URI is known", async () => {
@@ -188,5 +201,69 @@ describe("removeReaction", () => {
       { like: { uri: LIKE_URI } },
       undefined,
     );
+  });
+
+  it("blames the sign-in when undoing a personal reaction is refused, and the role for a group's", async () => {
+    mocks.unlike.mockRejectedValue(
+      new WriteRejectedError("no", [], { status: 403, code: "Forbidden" }),
+    );
+    const undo = (repo: string) =>
+      removeReaction({ kind: "like", repo, subject: SUBJECT, uris: [LIKE_URI] });
+    expect(await undo(USER)).toEqual({
+      ok: false,
+      reason: "forbidden",
+      message: SIGN_IN_DOESNT_ALLOW,
+    });
+    expect(await undo(ORG)).toMatchObject({
+      ok: false,
+      reason: "forbidden",
+      message: expect.stringContaining("admins and owners"),
+    });
+  });
+});
+
+describe("input", () => {
+  const input = { kind: "repost" as const, repo: USER, subject: SUBJECT, uris: [] as string[] };
+
+  it.each([
+    ["an unknown kind", { ...input, kind: "boost" as "like" }],
+    ["a repo that isn't a DID", { ...input, repo: "not-a-did" }],
+    ["a subject that isn't an AT-URI", { ...input, subject: "not-a-uri" }],
+  ])("refuses %s before reading the session", async (_, malformed) => {
+    expect(await addReaction(malformed)).toMatchObject({ ok: false, reason: "invalid" });
+    expect(await removeReaction(malformed)).toMatchObject({ ok: false, reason: "invalid" });
+    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["malformed URIs", ["not-a-uri"]],
+    ["more than five URIs", Array(6).fill(REPOST_URI)],
+  ])("refuses %s to undo before reading the session", async (_, uris) => {
+    expect(await removeReaction({ ...input, uris })).toMatchObject({
+      ok: false,
+      reason: "invalid",
+    });
+    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
+  });
+});
+
+describe("rate limit", () => {
+  it.each([
+    ["addReaction", () => addReaction({ kind: "like", repo: USER, subject: SUBJECT })],
+    [
+      "removeReaction",
+      () => removeReaction({ kind: "repost", repo: USER, subject: SUBJECT, uris: [REPOST_URI] }),
+    ],
+  ])("lets %s write 120 times a minute, then refuses without writing", async (_, act) => {
+    mocks.countInWindow.mockResolvedValue(120);
+    expect(await act()).toMatchObject({ ok: true });
+    expect(mocks.countInWindow).toHaveBeenCalledExactlyOnceWith(`write:reaction:${USER}`, 60, 1);
+
+    mocks.like.mockClear();
+    mocks.unrepost.mockClear();
+    mocks.countInWindow.mockResolvedValue(121);
+    expect(await act()).toEqual(tooFast());
+    expect(mocks.like).not.toHaveBeenCalled();
+    expect(mocks.unrepost).not.toHaveBeenCalled();
   });
 });

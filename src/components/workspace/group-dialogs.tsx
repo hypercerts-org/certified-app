@@ -3,14 +3,15 @@
 // Workspace group controls: managing an organization's members (add, remove,
 // change role). Group creation lives on its own page (`new-group-form.tsx`).
 
-import { Button, Field, SegmentedControl, Text } from "@hypercerts-org/ui-react";
+import { Button, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import * as groupActions from "@/actions/group";
-import { ActorPicker } from "@/components/accounts/actor-picker";
+import { useActionForm } from "@/components/forms/use-action-form";
 import { UserPlus } from "@/components/icons";
-import { ConfirmDialog, FormDialog } from "@/components/ui/action-dialogs";
+import { ConfirmDialog } from "@/components/ui/action-dialogs";
+import { required } from "@/lib/forms/form-rules";
 import { queryKeys } from "@/lib/query-keys";
 
 /** "Add member": invites an account into a group with member or admin role. */
@@ -23,84 +24,62 @@ export function AddMemberDialog({
 }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [target, setTarget] = useState("");
-  const [role, setRole] = useState<"member" | "admin">("member");
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  const reset = () => {
-    setTarget("");
-    setRole("member");
-    setError(null);
+  const defaultValues: { target: string; role: "member" | "admin" } = {
+    target: "",
+    role: "member",
   };
-
-  const submit = async () => {
-    if (submitting) return;
-    if (!target.trim()) {
-      setError("Enter a username, profile link, or Permanent ID.");
-      return;
-    }
-    setSubmitting(true);
-    setError(null);
-    try {
-      const result = await groupActions
-        .addMember(groupDid, { target: target.trim(), role })
-        .catch(() => ({
-          ok: false as const,
-          message: "We couldn't confirm whether the member was added. Reload to check.",
-        }));
-      if (!result.ok) {
-        setError(result.message);
-        return;
-      }
+  const form = useActionForm({
+    defaultValues,
+    action: ({ target, role }) => groupActions.addMember(groupDid, { target: target.trim(), role }),
+    onDone: () => {
       setOpen(false);
-      reset();
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
       toast("Member added");
-    } finally {
-      setSubmitting(false);
-    }
-  };
+    },
+    lost: "We couldn't confirm whether the member was added. Reload to check.",
+  });
 
   return (
     <>
-      <Button
-        variant={triggerVariant}
-        size="sm"
-        onClick={() => {
-          setError(null);
-          setOpen(true);
-        }}
-      >
+      <Button variant={triggerVariant} size="sm" onClick={() => setOpen(true)}>
         <UserPlus size={16} aria-hidden />
         Add member
       </Button>
-      <FormDialog
-        open={open}
-        onClose={() => setOpen(false)}
-        title="Add member"
-        description="Members can publish and endorse as this organization. Admins can also edit the profile and manage members."
-        submitLabel="Add member"
-        submitting={submitting}
-        error={error}
-        onSubmit={() => void submit()}
-      >
-        <Field
-          label="Account"
-          description="Search by name or username, or paste a profile link or Permanent ID."
+      <form.AppForm>
+        <form.FormDialog
+          open={open}
+          onClose={() => setOpen(false)}
+          title="Add member"
+          description="Members can publish and endorse as this organization. Admins can also edit the profile and manage members."
+          submitLabel="Add member"
         >
-          {(field) => <ActorPicker {...field} value={target} onChange={setTarget} required />}
-        </Field>
-        <SegmentedControl
-          label="Role"
-          options={[
-            { value: "member", label: "Member" },
-            { value: "admin", label: "Admin" },
-          ]}
-          value={role}
-          onChange={(next) => setRole(next as "member" | "admin")}
-        />
-      </FormDialog>
+          <form.AppField
+            name="target"
+            validators={{
+              onDynamic: required("Enter a username, profile link, or Permanent ID."),
+            }}
+          >
+            {(field) => (
+              <field.ActorField
+                label="Account"
+                description="Search by name or username, or paste a profile link or Permanent ID."
+                required
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="role">
+            {(field) => (
+              <field.ChoiceField
+                label="Role"
+                options={[
+                  { value: "member", label: "Member" },
+                  { value: "admin", label: "Admin" },
+                ]}
+              />
+            )}
+          </form.AppField>
+        </form.FormDialog>
+      </form.AppForm>
     </>
   );
 }

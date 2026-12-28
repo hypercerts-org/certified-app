@@ -1,11 +1,10 @@
 import { renderWithQuery } from "@test/render";
 import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ActivityDraft } from "@/actions/activity";
+import type { ActivityDraft, SaveActivityResult } from "@/actions/activity";
 import { imageLimits } from "@/lib/forms/activity-rules";
 import { IMAGE_CROP_PRESETS } from "@/lib/images/image-crop";
-import { type ActivityEditing, ActivityForm } from "./activity-form";
-import type { PublishResult } from "./record-form";
+import { ActivityForm, type StoredActivity } from "./activity-form";
 
 const mocks = {
   push: vi.fn<(href: string) => void>(),
@@ -13,12 +12,11 @@ const mocks = {
   updateActivity:
     vi.fn<
       (
-        repo: string,
-        rkey: string,
+        uri: string,
         cid: string,
         draft: ActivityDraft,
         kept: { description: boolean; workScope: boolean },
-      ) => Promise<PublishResult>
+      ) => Promise<SaveActivityResult>
     >(),
 };
 
@@ -32,12 +30,11 @@ vi.mock("sonner", () => ({
 
 vi.mock("@/actions/activity", () => ({
   updateActivity: (
-    repo: string,
-    rkey: string,
+    uri: string,
     cid: string,
     draft: ActivityDraft,
     kept: { description: boolean; workScope: boolean },
-  ) => mocks.updateActivity(repo, rkey, cid, draft, kept),
+  ) => mocks.updateActivity(uri, cid, draft, kept),
 }));
 
 vi.mock("@/components/accounts/actor-picker", () => ({
@@ -70,7 +67,7 @@ vi.mock("@/components/maps/location-picker", () => ({
 
 const REPO = "did:plc:activityowner11111111111";
 
-const EDITING: ActivityEditing = {
+const ACTIVITY: StoredActivity = {
   uri: `at://${REPO}/org.hypercerts.claim.activity/3lactivity1`,
   cid: "bafyreiactivitycid1",
   kept: { description: false, workScope: false, contributors: 0, locations: 0 },
@@ -92,20 +89,20 @@ beforeEach(() => {
 });
 
 describe("ActivityForm", () => {
-  it("renders server fields.contributors errors and clears them on retry", async () => {
+  it("shows the server's error on the contributor row at fault, and clears it on retry", async () => {
     mocks.updateActivity
       .mockResolvedValueOnce({
         ok: false,
         message: "Couldn't save the activity.",
         fields: {
-          contributors:
-            "This activity has too many linked contributor records to change contributors here.",
+          contributors: "This activity has too many linked contributor records.",
+          "contributors[0].identity": "No account has this handle.",
         },
       })
       .mockResolvedValueOnce({
         ok: true,
         href: `/${REPO}/activities/3lactivity1`,
-        done: "Changes saved",
+        indexed: true,
       });
 
     const { user } = renderWithQuery(
@@ -115,26 +112,21 @@ describe("ActivityForm", () => {
         selfName={null}
         places={[]}
         cancelHref="/work"
-        editing={EDITING}
+        activity={ACTIVITY}
       />,
     );
 
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
-    expect(
-      await screen.findByText(
-        "This activity has too many linked contributor records to change contributors here.",
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't save the activity.")).toBeInTheDocument();
+    expect(screen.getByText("No account has this handle.")).toBeInTheDocument();
+    expect(screen.getByText(/too many linked contributor records/)).toBeInTheDocument();
+    expect(mocks.push).not.toHaveBeenCalled();
 
-    // Retrying clears the stale contributors error and submits again.
+    // Saving again as it is must not stop at the server's last answer.
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
-    expect(
-      screen.queryByText(
-        "This activity has too many linked contributor records to change contributors here.",
-      ),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("No account has this handle.")).not.toBeInTheDocument();
     expect(mocks.updateActivity).toHaveBeenCalledTimes(2);
     expect(mocks.push).toHaveBeenCalledWith(`/${REPO}/activities/3lactivity1`);
   });

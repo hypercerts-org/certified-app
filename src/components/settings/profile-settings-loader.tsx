@@ -9,8 +9,8 @@ import { SettingsSection } from "@/components/settings/settings-frame";
 import { getActorPlace, getSavedPlaces } from "@/server/hypercerts/queries";
 import {
   editableRepository,
-  getOrganizationDetails,
-  getProfileDetails,
+  readOrganizationDetails,
+  readProfileDetails,
 } from "@/server/hypercerts/write/repo-reads";
 import { logError } from "@/server/telemetry/log";
 
@@ -41,8 +41,8 @@ export async function ProfileSettingsLoader({
     }
 
     const [profile, organization, savedLocations, place, handle] = await Promise.all([
-      getProfileDetails(repository),
-      getOrganizationDetails(repository),
+      readProfileDetails(repository),
+      readOrganizationDetails(repository),
       getSavedPlaces(repo).catch((err) => {
         unstable_rethrow(err);
         logError("[settings/profile] saved places lookup failed", err, { repo });

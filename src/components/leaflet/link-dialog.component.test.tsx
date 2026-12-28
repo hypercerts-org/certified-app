@@ -9,17 +9,15 @@ describe("LinkDialog", () => {
     const onConfirm = vi.fn();
     const onClose = vi.fn();
 
-    render(<LinkDialog open allowTextEdit onClose={onClose} onConfirm={onConfirm} />);
+    render(<LinkDialog allowTextEdit onClose={onClose} onConfirm={onConfirm} />);
 
     const dialog = screen.getByRole("dialog", { name: "Add link" });
     const submitButton = within(dialog).getByRole("button", { name: "Add link" });
-    expect(submitButton).toBeDisabled();
 
     await user.click(within(dialog).getByLabelText("URL (required)"));
     await user.paste("https://hypercerts.org/docs");
     await user.click(within(dialog).getByLabelText("Text"));
     await user.paste("Documentation");
-    expect(submitButton).toBeEnabled();
 
     await user.click(submitButton);
 
@@ -33,7 +31,7 @@ describe("LinkDialog", () => {
     const user = userEvent.setup();
     const onConfirm = vi.fn();
 
-    render(<LinkDialog open allowTextEdit={false} onClose={vi.fn()} onConfirm={onConfirm} />);
+    render(<LinkDialog allowTextEdit={false} onClose={vi.fn()} onConfirm={onConfirm} />);
 
     const dialog = screen.getByRole("dialog", { name: "Add link" });
     expect(within(dialog).queryByLabelText("Text")).not.toBeInTheDocument();
@@ -52,7 +50,7 @@ describe("LinkDialog", () => {
     const user = userEvent.setup();
     const onConfirm = vi.fn();
 
-    render(<LinkDialog open allowTextEdit={false} onClose={vi.fn()} onConfirm={onConfirm} />);
+    render(<LinkDialog allowTextEdit={false} onClose={vi.fn()} onConfirm={onConfirm} />);
 
     const dialog = screen.getByRole("dialog", { name: "Add link" });
     const urlInput = within(dialog).getByLabelText("URL (required)");
@@ -67,11 +65,14 @@ describe("LinkDialog", () => {
     ).toBeInTheDocument();
     expect(onConfirm).not.toHaveBeenCalled();
 
+    // The error goes as soon as the address is a good one, and comes back with the next bad one.
     await user.clear(urlInput);
+    await user.paste("https://example.com");
     expect(
       within(dialog).queryByText("Enter a valid website URL (for example, example.com)."),
     ).not.toBeInTheDocument();
 
+    await user.clear(urlInput);
     await user.paste("data:text/html,<script>alert(1)</script>");
     await user.click(submitButton);
 
@@ -88,7 +89,6 @@ describe("LinkDialog", () => {
 
     render(
       <LinkDialog
-        open
         initialUrl="https://example.com"
         initialText="Example"
         allowTextEdit={false}

@@ -8,9 +8,8 @@
 // (lib/forms/activity-rules, lib/forms/form-rules). The fields and the publish flow are
 // the ones the project form uses (record-form).
 
-import { Button, ErrorMessage, Field, Heading, Text } from "@hypercerts-org/ui-react";
+import { Button, ErrorMessage, Heading, Text } from "@hypercerts-org/ui-react";
 import { type ActivityDraft, type ContributorDraft, updateActivity } from "@/actions/activity";
-import { ActorPicker } from "@/components/accounts/actor-picker";
 import { Plus, Trash, UserPlus } from "@/components/icons";
 import { LocationField } from "@/components/maps/location-picker";
 import { KeptField, useRecordForm } from "@/components/records/record-form";
@@ -22,7 +21,7 @@ import {
   imageLimits,
   isShare,
 } from "@/lib/forms/activity-rules";
-import { fieldLabels, TITLE_MIN, titleProblem } from "@/lib/forms/form-rules";
+import { required, TITLE_MIN, textRule, titleProblem } from "@/lib/forms/form-rules";
 import { imageProblem } from "@/lib/forms/image-choice";
 import { locationProblem } from "@/lib/forms/location-choice";
 import type { SavedPlace } from "@/server/hypercerts/queries";
@@ -31,7 +30,7 @@ import type { Kept } from "@/server/hypercerts/write/record-drafts";
 const summaryLimit = activityFieldLimits.shortDescription.maxGraphemes;
 
 /** An existing activity to edit: its record, the version read, and its values. */
-export type ActivityEditing = {
+export type StoredActivity = {
   uri: string;
   cid: string;
   initial: ActivityDraft;
@@ -46,6 +45,7 @@ const LABELS: Record<string, string> = {
   title: "Title",
   shortDescription: "Short description",
   description: "Description",
+  contributors: "Contributors",
   image: "Image",
   endDate: "Time period",
   workScope: "Work areas",
@@ -65,7 +65,7 @@ export function ActivityForm({
   selfName,
   places,
   cancelHref,
-  editing,
+  activity,
 }: {
   repo: string;
   self: string;
@@ -73,25 +73,22 @@ export function ActivityForm({
   /** The account's published places, to pick again. */
   places: SavedPlace[];
   cancelHref: string;
-  editing: ActivityEditing;
+  activity: StoredActivity;
 }) {
-  const { kept } = editing;
-  const rkey = editing.uri.split("/")[4] ?? "";
-  const { form, formProps, failure } = useRecordForm({
-    defaultValues: editing.initial,
+  const { kept } = activity;
+  const form = useRecordForm({
+    defaultValues: activity.initial,
     publish: (values) =>
-      updateActivity(repo, rkey, editing.cid, values, {
+      updateActivity(activity.uri, activity.cid, values, {
         description: kept.description,
         workScope: kept.workScope,
       }),
-    labelOf: fieldLabels(LABELS, { prefix: "contributors", label: "Contributors" }),
     lost: "We couldn't confirm whether your changes were saved. Reload the activity before trying again.",
   });
 
   return (
-    <form {...formProps} className="record-form">
-      {/* The fields read the form's state (was Publish pressed?) from here. */}
-      <form.AppForm>
+    <form.AppForm>
+      <form.Form className="record-form">
         <div className="record-form-columns">
           <div className="record-form-main">
             <form.AppField
@@ -109,10 +106,7 @@ export function ActivityForm({
             <form.AppField
               name="shortDescription"
               validators={{
-                onDynamic: ({ value }) =>
-                  value.trim()
-                    ? checkField.shortDescription({ value: value.trim() })
-                    : "Add a short description.",
+                onDynamic: required("Add a short description.", checkField.shortDescription),
               }}
             >
               {(field) => (
@@ -133,7 +127,7 @@ export function ActivityForm({
               <form.AppField
                 name="description"
                 validators={{
-                  onDynamic: ({ value }) => checkField.description({ value: value.trim() }),
+                  onDynamic: textRule(checkField.description),
                 }}
               >
                 {(field) => (
@@ -147,130 +141,116 @@ export function ActivityForm({
             )}
 
             <form.AppField name="contributors" mode="array">
-              {(list) => {
-                const listError = list.state.meta.errors.find(Boolean) as string | undefined;
-                return (
-                  <section className="record-form-section" aria-labelledby="contributors-heading">
-                    <div className="section-heading">
-                      <Heading level={2} size="heading" id="contributors-heading">
-                        Contributors
-                      </Heading>
-                      <Text tone="muted">
-                        Who did the work: an account by its username (such as alice.bsky.social), or
-                        anyone by name. Role and share (optional relative weight, e.g. 1 or 0.5) are
-                        optional.
-                      </Text>
-                    </div>
-                    {listError && <ErrorMessage live>{listError}</ErrorMessage>}
-                    {list.state.value.length > 0 && (
-                      <ul className="contributor-rows divided">
-                        {list.state.value.map((_, i) => (
-                          // Rows have no identity of their own until filled in.
-                          // biome-ignore lint/suspicious/noArrayIndexKey: TanStack Form addresses array rows by index
-                          <li key={i} className="contributor-row">
-                            <form.AppField
-                              name={`contributors[${i}].identity`}
-                              validators={{
-                                onDynamic: ({ value }) =>
-                                  value.trim()
-                                    ? checkField.identity({ value: value.trim() })
-                                    : "Name the contributor, or remove the row.",
-                              }}
+              {(list) => (
+                <section className="record-form-section" aria-labelledby="contributors-heading">
+                  <div className="section-heading">
+                    <Heading level={2} size="heading" id="contributors-heading">
+                      Contributors
+                    </Heading>
+                    <Text tone="muted">
+                      Who did the work: an account by its username (such as alice.bsky.social), or
+                      anyone by name. Role and share (optional relative weight, e.g. 1 or 0.5) are
+                      optional.
+                    </Text>
+                  </div>
+                  {list.state.value.length > 0 && (
+                    <ul className="contributor-rows divided">
+                      {list.state.value.map((_, i) => (
+                        // Rows have no identity of their own until filled in.
+                        // biome-ignore lint/suspicious/noArrayIndexKey: TanStack Form addresses array rows by index
+                        <li key={i} className="contributor-row">
+                          <form.AppField
+                            name={`contributors[${i}].identity`}
+                            validators={{
+                              onDynamic: required(
+                                "Name the contributor, or remove the row.",
+                                checkField.identity,
+                              ),
+                            }}
+                          >
+                            {(field) => (
+                              <field.ActorField
+                                label="Contributor"
+                                placeholder="@username or full name"
+                              />
+                            )}
+                          </form.AppField>
+                          <form.AppField
+                            name={`contributors[${i}].role`}
+                            validators={{
+                              onDynamic: textRule(checkField.role),
+                            }}
+                          >
+                            {(field) => <field.TextField label="Role" />}
+                          </form.AppField>
+                          <form.AppField
+                            name={`contributors[${i}].share`}
+                            validators={{
+                              onDynamic: ({ value }) => {
+                                const share = value.trim();
+                                if (share && !isShare(share)) return "Use a number above 0.";
+                                return checkField.share({ value: share });
+                              },
+                            }}
+                          >
+                            {(field) => (
+                              <field.TextField
+                                label="Share"
+                                placeholder="e.g. 1"
+                                inputMode="decimal"
+                                className="contributor-share"
+                              />
+                            )}
+                          </form.AppField>
+                          {/* Placed by its own box: the toolkit wraps an icon button in a tooltip. */}
+                          <div className="contributor-remove">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Remove contributor ${i + 1}`}
+                              onClick={() => list.removeValue(i)}
                             >
-                              {(field) => {
-                                const err = field.state.meta.errors.find(Boolean) as
-                                  | string
-                                  | undefined;
-                                return (
-                                  <Field label="Contributor" error={err}>
-                                    {(wiring) => (
-                                      <ActorPicker
-                                        {...wiring}
-                                        label="Contributor"
-                                        value={field.state.value}
-                                        onChange={(next) => field.handleChange(next)}
-                                        onBlur={field.handleBlur}
-                                        placeholder="@username or full name"
-                                      />
-                                    )}
-                                  </Field>
-                                );
-                              }}
-                            </form.AppField>
-                            <form.AppField
-                              name={`contributors[${i}].role`}
-                              validators={{
-                                onDynamic: ({ value }) => checkField.role({ value: value.trim() }),
-                              }}
-                            >
-                              {(field) => <field.TextField label="Role" />}
-                            </form.AppField>
-                            <form.AppField
-                              name={`contributors[${i}].share`}
-                              validators={{
-                                onDynamic: ({ value }) => {
-                                  const share = value.trim();
-                                  if (share && !isShare(share)) return "Use a number above 0.";
-                                  return checkField.share({ value: share });
-                                },
-                              }}
-                            >
-                              {(field) => (
-                                <field.TextField
-                                  label="Share"
-                                  placeholder="e.g. 1"
-                                  inputMode="decimal"
-                                  className="contributor-share"
-                                />
-                              )}
-                            </form.AppField>
-                            {/* Placed by its own box: the toolkit wraps an icon button in a tooltip. */}
-                            <div className="contributor-remove">
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label={`Remove contributor ${i + 1}`}
-                                onClick={() => list.removeValue(i)}
-                              >
-                                <Trash size={16} aria-hidden />
-                              </Button>
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {kept.contributors > 0 && (
-                      <Text size="body-sm" tone="muted">
-                        {plural(
-                          kept.contributors,
-                          "One more contributor is linked as a record of its own, and stays as it is.",
-                          `${kept.contributors} more contributors are linked as records of their own, and stay as they are.`,
-                        )}
-                      </Text>
-                    )}
-                    <div className="record-form-row-actions">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => list.pushValue({ ...NO_CONTRIBUTOR })}
-                      >
-                        <Plus size={16} aria-hidden />
-                        Add contributor
-                      </Button>
-                      {!list.state.value.some((row) => row.identity.trim() === self) && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => list.pushValue({ ...NO_CONTRIBUTOR, identity: self })}
-                        >
-                          <UserPlus size={16} aria-hidden />
-                          {selfName ? `Add ${selfName}` : "Add yourself"}
-                        </Button>
+                              <Trash size={16} aria-hidden />
+                            </Button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {list.state.meta.errors[0] && (
+                    <ErrorMessage live>{list.state.meta.errors[0]}</ErrorMessage>
+                  )}
+                  {kept.contributors > 0 && (
+                    <Text size="body-sm" tone="muted">
+                      {plural(
+                        kept.contributors,
+                        "One more contributor is linked as a record of its own, and stays as it is.",
+                        `${kept.contributors} more contributors are linked as records of their own, and stay as they are.`,
                       )}
-                    </div>
-                  </section>
-                );
-              }}
+                    </Text>
+                  )}
+                  <div className="record-form-row-actions">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => list.pushValue({ ...NO_CONTRIBUTOR })}
+                    >
+                      <Plus size={16} aria-hidden />
+                      Add contributor
+                    </Button>
+                    {!list.state.value.some((row) => row.identity.trim() === self) && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => list.pushValue({ ...NO_CONTRIBUTOR, identity: self })}
+                      >
+                        <UserPlus size={16} aria-hidden />
+                        {selfName ? `Add ${selfName}` : "Add yourself"}
+                      </Button>
+                    )}
+                  </div>
+                </section>
+              )}
             </form.AppField>
           </div>
 
@@ -310,6 +290,7 @@ export function ActivityForm({
               <form.AppField
                 name="endDate"
                 validators={{
+                  onBlurListenTo: ["startDate"],
                   onChangeListenTo: ["startDate"],
                   onDynamic: ({ value, fieldApi }) =>
                     datesInOrder(fieldApi.form.getFieldValue("startDate"), value)
@@ -329,7 +310,7 @@ export function ActivityForm({
               <form.AppField
                 name="workScope"
                 validators={{
-                  onDynamic: ({ value }) => checkField.workScope({ value: value.trim() }),
+                  onDynamic: textRule(checkField.workScope),
                 }}
               >
                 {(field) => (
@@ -343,8 +324,8 @@ export function ActivityForm({
           </aside>
         </div>
 
-        <form.PublishBar label="Save changes" cancelHref={cancelHref} failure={failure} editing />
-      </form.AppForm>
-    </form>
+        <form.PublishBar labels={LABELS} label="Save changes" cancelHref={cancelHref} editing />
+      </form.Form>
+    </form.AppForm>
   );
 }

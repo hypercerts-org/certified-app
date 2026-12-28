@@ -1,262 +1,157 @@
 "use client";
 
-// Asks for the account's password before a sensitive settings change.
+// Asks for the account's password before a sensitive settings change, and for
+// the code by email when the account has one set up. The password goes to the
+// server once; no token of the account's server ever reaches the browser.
 
-import { Banner, Button, Field, Input, ResponsiveDialog, Text } from "@hypercerts-org/ui-react";
-import { type ReactNode, useCallback, useId, useState } from "react";
+import { useState } from "react";
 import type { UnlockActionResult } from "@/actions/settings/types";
+import { useActionForm } from "@/components/forms/use-action-form";
+import { required } from "@/lib/forms/form-rules";
 
-export type UnlockState = {
-  password: string;
-  setPassword: (value: string) => void;
-  code: string;
-  setCode: (value: string) => void;
-  needsCode: boolean;
-  invalid: boolean;
-  invalidCode: boolean;
-  error: string | null;
-  submitting: boolean;
-  canSubmit: boolean;
-  submit: () => Promise<boolean>;
-  reset: () => void;
-};
+const WRONG_PASSWORD =
+  "That password wasn't accepted. If you normally sign in with email codes and haven't set a password yet, set one under Account first.";
 
-/**
- * Shared state for opening an elevated password session (personal or group).
- * Handles password validation and optional email 2FA codes without ever
- * touching PDS tokens on the client.
- */
-export function useUnlockSession(
-  unlockFn: (input: { password: string; authFactorToken?: string }) => Promise<UnlockActionResult>,
-  onUnlocked?: () => void,
-): UnlockState {
-  const [password, setPassword] = useState("");
-  const [code, setCode] = useState("");
+/** The password form: `unlock` sends the password, `onUnlocked` runs when it was accepted. */
+export function useUnlockForm({
+  unlock,
+  onUnlocked,
+  wrongPassword = WRONG_PASSWORD,
+}: {
+  unlock: (input: { password: string; authFactorToken?: string }) => Promise<UnlockActionResult>;
+  onUnlocked?: () => void;
+  wrongPassword?: string;
+}) {
   const [needsCode, setNeedsCode] = useState(false);
-  const [invalid, setInvalid] = useState(false);
-  const [invalidCode, setInvalidCode] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  const reset = useCallback(() => {
-    setPassword("");
-    setCode("");
-    setNeedsCode(false);
-    setInvalid(false);
-    setInvalidCode(false);
-    setError(null);
-  }, []);
-
-  const canSubmit = !submitting && password.length > 0 && (!needsCode || code.trim().length > 0);
-
-  const submit = useCallback(async () => {
-    if (!canSubmit) return false;
-    setSubmitting(true);
-    setInvalid(false);
-    setInvalidCode(false);
-    setError(null);
-    try {
-      const res = await unlockFn({
+  const form = useActionForm({
+    defaultValues: { password: "", code: "" },
+    action: async ({ password, code }) => {
+      const result = await unlock({
         password,
         authFactorToken: needsCode ? code.trim() : undefined,
-      }).catch(() => ({
-        ok: false as const,
-        message: "Couldn't reach the server. Please try again.",
-      }));
-
-      if (!res.ok) {
-        setError(res.message);
-        return false;
-      }
-
-      switch (res.status) {
+      });
+      if (!result.ok) return result;
+      switch (result.status) {
         case "ok":
-          reset();
-          onUnlocked?.();
-          return true;
+          return { ok: true as const };
         case "twoFactorRequired":
           setNeedsCode(true);
-          return false;
+          return { ok: false as const };
         case "invalidCode":
           setNeedsCode(true);
-          setInvalidCode(true);
-          return false;
+          return {
+            ok: false as const,
+            fields: { code: "That code wasn't accepted. Check it and try again." },
+          };
         case "invalid":
-          setInvalid(true);
-          return false;
-        case "rateLimited":
-        case "unavailable":
-          setError(res.message ?? "Unlock is temporarily unavailable. Please try again.");
-          return false;
+          return { ok: false as const, message: wrongPassword };
+        default:
+          return {
+            ok: false as const,
+            message: result.message ?? "Unlock is temporarily unavailable. Please try again.",
+          };
       }
-    } finally {
-      setSubmitting(false);
-    }
-  }, [canSubmit, password, code, needsCode, unlockFn, onUnlocked, reset]);
-
-  return {
-    password,
-    setPassword,
-    code,
-    setCode,
-    needsCode,
-    invalid,
-    invalidCode,
-    error,
-    submitting,
-    canSubmit,
-    submit,
-    reset,
+    },
+    onDone: () => {
+      setNeedsCode(false);
+      onUnlocked?.();
+    },
+    lost: "Couldn't reach the server. Please try again.",
+  });
+  const reset = () => {
+    form.reset();
+    setNeedsCode(false);
   };
+  return { form, needsCode, reset };
 }
 
-/** Inline password + optional 2FA code fields, shared by dialogs and group import. */
+/** The password, then the code once it is asked for. */
 export function UnlockFields({
-  state,
-  intro,
+  form,
+  needsCode,
   passwordLabel = "Account password",
   passwordHint,
-  invalidMessage,
-  codeHelper = "We emailed a sign-in code to your account's email address.",
-}: {
-  state: UnlockState;
-  intro?: ReactNode;
+  codeHint = "We emailed a sign-in code to your account's email address.",
+}: Pick<ReturnType<typeof useUnlockForm>, "form" | "needsCode"> & {
   passwordLabel?: string;
-  passwordHint?: ReactNode;
-  invalidMessage?: ReactNode;
-  codeHelper?: string;
+  passwordHint?: string;
+  codeHint?: string;
 }) {
   return (
-    <div className="stack">
-      {intro && <Text size="body-sm">{intro}</Text>}
-      <Field label={passwordLabel} description={!state.needsCode ? passwordHint : undefined}>
+    <>
+      <form.AppField
+        name="password"
+        validators={{ onDynamic: ({ value }) => (value ? undefined : "Enter the password.") }}
+      >
         {(field) => (
-          <Input
-            {...field}
+          <field.TextField
+            label={passwordLabel}
+            description={needsCode ? undefined : passwordHint}
             type="password"
             autoComplete="current-password"
-            value={state.password}
-            onChange={(e) => state.setPassword(e.currentTarget.value)}
-            disabled={state.submitting}
             required
           />
         )}
-      </Field>
-      {state.needsCode && (
-        <Field
-          label="Email code"
-          description={codeHelper}
-          error={
-            state.invalidCode ? "That code wasn't accepted. Check it and try again." : undefined
-          }
+      </form.AppField>
+      {needsCode && (
+        <form.AppField
+          name="code"
+          validators={{
+            onDynamic: required("Enter the code from your email."),
+          }}
         >
           {(field) => (
-            <Input
-              {...field}
-              type="text"
+            <field.TextField
+              label="Email code"
+              description={codeHint}
               autoComplete="one-time-code"
               inputMode="numeric"
               placeholder="Code from your email"
-              value={state.code}
-              onChange={(e) => state.setCode(e.currentTarget.value)}
-              disabled={state.submitting}
               required
             />
           )}
-        </Field>
+        </form.AppField>
       )}
-      {state.invalid && (
-        <Banner tone="danger" role="alert">
-          {invalidMessage ??
-            "That password wasn't accepted. If you normally sign in with email codes and haven't set a password yet, set one under Account first."}
-        </Banner>
-      )}
-      {state.error && (
-        <Banner tone="danger" role="alert">
-          {state.error}
-        </Banner>
-      )}
-    </div>
+    </>
   );
 }
 
-/** ResponsiveDialog wrapping UnlockFields inside an accessible `<form onSubmit>`. */
+/** The password form in a dialog. */
 export function UnlockDialog({
   open,
   onClose,
-  state,
   title,
   description,
-  submitLabel = "Unlock",
-  passwordLabel,
-  passwordHint,
-  invalidMessage,
-  codeHelper,
+  unlock,
+  onUnlocked,
+  wrongPassword,
+  ...fields
 }: {
   open: boolean;
   onClose: () => void;
-  state: UnlockState;
   title: string;
   description: string;
-  submitLabel?: string;
   passwordLabel?: string;
-  passwordHint?: ReactNode;
-  invalidMessage?: ReactNode;
-  codeHelper?: string;
-}) {
-  const formId = useId();
+  passwordHint?: string;
+  codeHint?: string;
+} & Parameters<typeof useUnlockForm>[0]) {
+  const { form, needsCode, reset } = useUnlockForm({ unlock, onUnlocked, wrongPassword });
   return (
-    <ResponsiveDialog
-      open={open}
-      onClose={() => {
-        if (state.submitting) return;
-        state.reset();
-        onClose();
-      }}
-      title={title}
-      description={description}
-      size="sm"
-      footer={
-        <>
-          <Button
-            variant="secondary"
-            disabled={state.submitting}
-            onClick={() => {
-              state.reset();
-              onClose();
-            }}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            form={formId}
-            variant="primary"
-            disabled={!state.canSubmit}
-            loading={state.submitting}
-          >
-            {state.needsCode ? "Confirm code" : submitLabel}
-          </Button>
-        </>
-      }
-    >
-      <form
-        id={formId}
-        method="post"
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault();
-          void state.submit();
+    <form.AppForm>
+      <form.FormDialog
+        open={open}
+        onClose={() => {
+          // A password never waits in a closed dialog.
+          reset();
+          onClose();
         }}
+        title={title}
+        description={description}
+        size="sm"
+        submitLabel={needsCode ? "Confirm code" : "Unlock"}
       >
-        <UnlockFields
-          state={state}
-          passwordLabel={passwordLabel}
-          passwordHint={passwordHint}
-          invalidMessage={invalidMessage}
-          codeHelper={codeHelper}
-        />
-      </form>
-    </ResponsiveDialog>
+        <UnlockFields form={form} needsCode={needsCode} {...fields} />
+      </form.FormDialog>
+    </form.AppForm>
   );
 }

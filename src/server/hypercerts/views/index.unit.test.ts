@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   emailAddress,
+  formatValue,
   imageUrl,
   locationBlobCid,
   plainLocation,
@@ -310,5 +311,13 @@ describe("hostile values in valid records", () => {
     );
     expect(attachment.body).toEqual([{ kind: "paragraph", spans: [{ text: "x" }] }]);
     expect(attachment.files).toEqual([]);
+  });
+
+  it("keeps huge numeric strings verbatim instead of overflowing to ∞ in formatValue (#536)", () => {
+    const huge = "9".repeat(400);
+    expect(formatValue(huge)).toBe(huge);
+    expect(formatValue(`-${huge}`)).toBe(`-${huge}`);
+    expect(formatValue("1250.5")).toBe("1,250.5");
+    expect(formatValue("not-a-number")).toBe("not-a-number");
   });
 });

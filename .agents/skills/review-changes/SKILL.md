@@ -124,7 +124,7 @@ each folder is for is in the README, "Folder structure":
 | `server/http/api-response.ts`                                                              | Shared GET route cache headers (`PUBLIC_CACHE_HEADERS`, `PRIVATE_NO_STORE_HEADERS`) and `apiUnavailable`                                                                                                                                                                               |
 | `lib/navigation/routes.ts`                                                                 | Pure href builders (`actorHref`, `workspaceHref`, `groupSettingsHref`, `projectHref`, `activityHref`, `badgeHref`)                                                                                                                                                                     |
 | `server/hypercerts/search.ts`, `server/seo/metadata.ts`, `server/routing/profile-route.ts` | Live search ranking/types, OpenGraph/canonical metadata, profile tab metadata                                                                                                                                                                                                          |
-| `lib/records/validate.ts`, `lib/images/image-mime.ts`                                      | `isDid`, `isAtUri`, `isRkey`, `returnPath`, `signInHref`, magic-byte image validation (`detectImageMime`)                                                                                                                                                                              |
+| `lib/records/validate.ts`                                                                  | `isDid`, `isAtUri`, `isRkey`, `returnPath`, `signInHref`                                                                                                                                                                                                                               |
 
 Components to reuse rather than rewrite: `PageTitle`, `PageHeader`, `Empty`,
 `StatRow`, `ComingSoonButton`, `IntentLink`, `LinkPending`, `ProfileTabs` /
@@ -218,10 +218,10 @@ cite file and line for each finding.
   Settings mutations that need an elevated password session go through
   `personalScope` / `groupScope` (`src/server/auth/scope.ts`) and map errors
   via `readPdsError`.
-- B5. Every Server Action and POST handler authenticates first and validates
-  every argument (`isDid`, `isAtUri`, `isRkey`, lengths): its arguments come
-  from the browser. File uploads validate magic bytes (`detectImageMime`),
-  not just `file.type`, and enforce lexicon size limits.
+- B5. Every Server Action and POST handler checks permission and parses its
+  input once with a schema (`parseInput`): its arguments come from the
+  browser. It answers "invalid" as a whole; telling people what to fix is the
+  form's job, and checking the record is the SDK's (see AGENTS.md).
 - B6. Never rely on a layout alone to keep data out: the page or its data
   function checks too (`workspaceDid` returns null without access).
 

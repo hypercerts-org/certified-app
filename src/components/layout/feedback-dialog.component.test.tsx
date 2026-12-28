@@ -1,9 +1,14 @@
 import { renderWithQuery } from "@test/render";
 import { screen, within } from "@testing-library/react";
+import type { UserEvent } from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FeedbackButton } from "./feedback-dialog";
 
 const mockToastSuccess = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/projects/watershed",
+}));
 
 vi.mock("sonner", () => ({
   toast: Object.assign(vi.fn(), {
@@ -42,16 +47,21 @@ function stubFeedbackFetch(options: {
 
 beforeEach(() => {
   mockToastSuccess.mockReset();
-  window.history.replaceState(null, "", "/projects/watershed");
 });
+
+/** Opens the dialog, which loads on demand: its form is there once its fields are. */
+async function openDialog(user: UserEvent) {
+  await user.click(screen.getByRole("button", { name: "Send feedback" }));
+  await screen.findByLabelText("Message");
+  return screen.getByRole("dialog", { name: "Send us a message" });
+}
 
 describe("FeedbackButton and FeedbackDialog", () => {
   it("opens the dialog and rejects messages that are too short without calling POST /api/feedback", async () => {
     const { postCalls } = stubFeedbackFetch({ prefillEmail: null });
     const { user } = renderWithQuery(<FeedbackButton />);
 
-    await user.click(screen.getByRole("button", { name: "Send feedback" }));
-    const dialog = screen.getByRole("dialog", { name: "Send us a message" });
+    const dialog = await openDialog(user);
 
     // Whitespace-only or very short message fails the 5-character minimum.
     const messageInput = within(dialog).getByLabelText("Message");
@@ -72,8 +82,7 @@ describe("FeedbackButton and FeedbackDialog", () => {
     const { postCalls } = stubFeedbackFetch({ prefillEmail: "alice@example.org" });
     const { user } = renderWithQuery(<FeedbackButton />);
 
-    await user.click(screen.getByRole("button", { name: "Send feedback" }));
-    const dialog = screen.getByRole("dialog", { name: "Send us a message" });
+    const dialog = await openDialog(user);
 
     // Email prefills asynchronously from GET /api/feedback.
     const emailInput = await within(dialog).findByDisplayValue("alice@example.org");
@@ -99,8 +108,7 @@ describe("FeedbackButton and FeedbackDialog", () => {
     const { postCalls } = stubFeedbackFetch({ prefillEmail: null });
     const { user } = renderWithQuery(<FeedbackButton />);
 
-    await user.click(screen.getByRole("button", { name: "Send feedback" }));
-    const dialog = screen.getByRole("dialog", { name: "Send us a message" });
+    const dialog = await openDialog(user);
 
     await user.click(within(dialog).getByLabelText("Message"));
     await user.paste("Love the new timeline filters!");
@@ -129,8 +137,7 @@ describe("FeedbackButton and FeedbackDialog", () => {
     });
     const { user } = renderWithQuery(<FeedbackButton />);
 
-    await user.click(screen.getByRole("button", { name: "Send feedback" }));
-    const dialog = screen.getByRole("dialog", { name: "Send us a message" });
+    const dialog = await openDialog(user);
 
     await user.click(within(dialog).getByLabelText("Message"));
     await user.paste("Something broke when loading my profile.");
@@ -150,8 +157,7 @@ describe("FeedbackButton and FeedbackDialog", () => {
     });
     const { user } = renderWithQuery(<FeedbackButton />);
 
-    await user.click(screen.getByRole("button", { name: "Send feedback" }));
-    const dialog = screen.getByRole("dialog", { name: "Send us a message" });
+    const dialog = await openDialog(user);
 
     await user.click(within(dialog).getByLabelText("Message"));
     await user.paste("Reporting a crash during export.");

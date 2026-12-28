@@ -4,7 +4,7 @@ import { connection, type NextRequest } from "next/server";
 import { getUser } from "@/server/auth/dal";
 import { nameOfPoint, searchPlaces } from "@/server/external/geocode";
 import { apiUnavailable, jsonError, PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
-import { countInWindow } from "@/server/valkey";
+import { withinRateLimit } from "@/server/http/rate-limit";
 
 // Places for the location picker (components/maps/location-picker), through
 // Nominatim (server/external/geocode): `?q=` finds places by name; `?lat=&lng=` names a
@@ -12,21 +12,12 @@ import { countInWindow } from "@/server/valkey";
 // an open proxy to Nominatim, whose limit (a request a second) this server
 // shares.
 
-async function allowPlaceLookup(did: string): Promise<boolean> {
-  try {
-    return (await countInWindow(`places:${did}`, 60)) <= 30;
-  } catch {
-    // Valkey unavailable: fall through to Nominatim's own 1 req/s queue.
-    return true;
-  }
-}
-
 export async function GET(request: NextRequest) {
   await connection();
   try {
     const user = await getUser();
     if (!user) return jsonError("SignedOut", 401, PRIVATE_NO_STORE_HEADERS);
-    if (!(await allowPlaceLookup(user.did))) {
+    if (!(await withinRateLimit(`places:${user.did}`, 30))) {
       return jsonError("RateLimited", 429, PRIVATE_NO_STORE_HEADERS);
     }
     const params = request.nextUrl.searchParams;

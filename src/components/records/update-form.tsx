@@ -3,61 +3,35 @@
 // The form that posts an update on a project or activity, or edits one
 // (`org.hypercerts.context.attachment` with `contentType: "update"`), on the
 // shared record form (record-form): text and links on the left, photos on the
-// right, then Cancel and Post. Each field is checked with the limits the
-// server checks too (lib/forms/update-rules).
+// right, then Cancel and Post. The rules are in lib/forms/update-rules.
 
-import {
-  Button,
-  ErrorMessage,
-  Field,
-  FileDropzone,
-  formatFileSize,
-  Input,
-} from "@hypercerts-org/ui-react";
-import { useCallback, useState } from "react";
-import { uploadProjectDocumentImage } from "@/actions/project";
-import { publishUpdate, saveUpdate } from "@/actions/update";
+import { Button, ErrorMessage, FileDropzone, formatFileSize } from "@hypercerts-org/ui-react";
+import { useState } from "react";
+import { publishUpdate, saveUpdate, type UpdateDraft } from "@/actions/update";
 import { Crop, Plus, Trash, X } from "@/components/icons";
-import LeafletEditor from "@/components/leaflet/leaflet-editor-dynamic";
+import { DescriptionField } from "@/components/records/description-field";
 import { KeptField, useRecordForm } from "@/components/records/record-form";
 import { ImageCropDialog } from "@/components/ui/image-crop-dialog";
 import { useObjectUrl } from "@/hooks/use-object-url";
-import { fieldLabels } from "@/lib/forms/form-rules";
+import { descriptionProblem } from "@/lib/forms/description-draft";
+import { optionalUrl, required, textRule } from "@/lib/forms/form-rules";
 import {
   checkUpdateField,
-  MAX_UPDATE_IMAGE_BYTES,
+  MAX_NEW_PHOTO_BYTES,
   MAX_UPDATE_IMAGES,
   MAX_UPDATE_LINKS,
   updateFieldLimits,
 } from "@/lib/forms/update-rules";
 import { IMAGE_CROP_PRESETS, MAX_RAW_CROP_BYTES } from "@/lib/images/image-crop";
-import type { LeafletBlobRef, LinearDocument } from "@/lib/leaflet/types";
-import { normalizeUrl } from "@/lib/safe-url";
-import type { EditableUpdate, EditableUpdateImage } from "@/server/hypercerts/write/repo-reads";
+import type { StoredUpdate, StoredUpdateImage } from "@/server/hypercerts/write/repo-reads";
 
 const ACCEPTED_IMAGES = "image/jpeg,image/png,image/webp";
-
-/**
- * Non-recursive shape of the description, so TanStack Form's `DeepKeys`
- * doesn't recurse into the Leaflet document's nested blocks.
- */
-type DescriptionDraft = string | { $type?: "pub.leaflet.pages.linearDocument"; blocks: unknown[] };
-
-type UpdateDraft = {
-  title: string;
-  shortDescription: string;
-  description: DescriptionDraft;
-  links: string[];
-  /** Photos already on the update (editing) that stay. */
-  keptImages: EditableUpdateImage[];
-  /** Photos added here. */
-  newPhotos: File[];
-};
 
 const LABELS: Record<string, string> = {
   title: "Title",
   shortDescription: "Summary",
   description: "Description",
+  links: "Links",
   newPhotos: "Photos",
 };
 
@@ -68,7 +42,7 @@ type UpdateFormProps =
       repo: string;
       rkey: string;
       subjectUri: string;
-      initial: EditableUpdate;
+      initial: StoredUpdate;
       cancelHref: string;
     };
 
@@ -76,16 +50,7 @@ export function UpdateForm(props: UpdateFormProps) {
   const { mode, repo, subjectUri, cancelHref } = props;
   const initial = mode === "edit" ? props.initial : null;
   const descriptionKept = initial?.descriptionReadOnly ?? false;
-  const handleDocumentImageUpload = useCallback(
-    async (file: File): Promise<LeafletBlobRef> => {
-      const result = await uploadProjectDocumentImage(repo, file);
-      if (!result.ok) throw new Error(result.message);
-      return result.blob;
-    },
-    [repo],
-  );
-
-  const { form, formProps, failure } = useRecordForm<UpdateDraft>({
+  const form = useRecordForm<UpdateDraft>({
     defaultValues: {
       title: initial?.title ?? "",
       shortDescription: initial?.shortDescription ?? "",
@@ -95,29 +60,17 @@ export function UpdateForm(props: UpdateFormProps) {
       newPhotos: [],
     },
     publish: async (draft) => {
-      const data = new FormData();
-      data.set("repo", repo);
-      data.set("subjectUri", subjectUri);
-      data.set("title", draft.title.trim());
-      data.set("shortDescription", draft.shortDescription.trim());
-      if (!descriptionKept) {
-        if (typeof draft.description === "string") {
-          data.set("description", draft.description.trim());
-        } else {
-          data.set("description", "");
-          data.set("descriptionDoc", JSON.stringify(draft.description));
-        }
-      }
-      const links = draft.links.map((link) => normalizeUrl(link.trim())).filter(Boolean);
-      data.set("links", JSON.stringify(links));
-      for (const photo of draft.newPhotos) data.append("files", photo);
-
-      if (mode === "edit") {
-        data.set("rkey", props.rkey);
-        data.set("expectedCid", props.initial.cid);
-        data.set("keptImageCids", JSON.stringify(draft.keptImages.map((image) => image.cid)));
-      }
-      const result = mode === "edit" ? await saveUpdate(data) : await publishUpdate(data);
+      const result =
+        mode === "edit"
+          ? await saveUpdate({
+              repo,
+              rkey: props.rkey,
+              expectedCid: props.initial.cid,
+              subjectUri,
+              draft,
+              keptDescription: descriptionKept,
+            })
+          : await publishUpdate({ repo, subjectUri, draft });
       if (!result.ok) return result;
       return {
         ok: true,
@@ -126,7 +79,6 @@ export function UpdateForm(props: UpdateFormProps) {
         indexed: result.indexed,
       };
     },
-    labelOf: fieldLabels(LABELS, { prefix: "links", label: "Links" }),
     lost:
       mode === "edit"
         ? "We couldn't confirm whether the update was saved. Reload to check."
@@ -134,17 +86,14 @@ export function UpdateForm(props: UpdateFormProps) {
   });
 
   return (
-    <form {...formProps} className="record-form">
-      <form.AppForm>
+    <form.AppForm>
+      <form.Form className="record-form">
         <div className="record-form-columns">
           <div className="record-form-main">
             <form.AppField
               name="title"
               validators={{
-                onDynamic: ({ value }) =>
-                  value.trim()
-                    ? checkUpdateField.title({ value: value.trim() })
-                    : "Add a title for this update.",
+                onDynamic: required("Add a title for this update.", checkUpdateField.title),
               }}
             >
               {(field) => (
@@ -158,8 +107,7 @@ export function UpdateForm(props: UpdateFormProps) {
             <form.AppField
               name="shortDescription"
               validators={{
-                onDynamic: ({ value }) =>
-                  checkUpdateField.shortDescription({ value: value.trim() }),
+                onDynamic: textRule(checkUpdateField.shortDescription),
               }}
             >
               {(field) => (
@@ -178,26 +126,20 @@ export function UpdateForm(props: UpdateFormProps) {
                 save.
               </KeptField>
             ) : (
-              <form.AppField name="description">
+              <form.AppField
+                name="description"
+                validators={{ onDynamic: ({ value }) => descriptionProblem(value) }}
+              >
                 {(field) => (
-                  <Field
-                    label="Description"
+                  <DescriptionField
+                    repo={repo}
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                    error={field.state.meta.errors.find(Boolean) as string | undefined}
                     description="Add headings, lists, links, images, or videos to share your update."
-                  >
-                    {(wiring) => (
-                      <LeafletEditor
-                        id={wiring.id}
-                        ariaDescribedBy={wiring["aria-describedby"]}
-                        invalid={wiring.invalid}
-                        value={field.state.value as string | LinearDocument}
-                        onChange={(next: LinearDocument) => field.handleChange(next)}
-                        placeholder="Share progress, milestones, or field notes..."
-                        ariaLabel="Update description"
-                        did={repo}
-                        onImageUpload={handleDocumentImageUpload}
-                      />
-                    )}
-                  </Field>
+                    placeholder="Share progress, milestones, or field notes..."
+                    ariaLabel="Update description"
+                  />
                 )}
               </form.AppField>
             )}
@@ -226,27 +168,17 @@ export function UpdateForm(props: UpdateFormProps) {
                       key={index}
                       name={`links[${index}]`}
                       validators={{
-                        onDynamic: ({ value }) =>
-                          !value.trim() || normalizeUrl(value.trim())
-                            ? undefined
-                            : "Enter a valid URL, such as https://example.org/report.",
+                        onDynamic: optionalUrl(
+                          "Enter a valid URL, such as https://example.org/report.",
+                        ),
                       }}
                     >
                       {(field) => (
                         <div className="update-link-row">
-                          <Input
+                          <field.TextField
                             type="url"
-                            name={field.name}
-                            value={field.state.value}
                             aria-label={`Link ${index + 1}`}
-                            aria-invalid={field.state.meta.errors.length > 0 || undefined}
                             placeholder="https://example.org/report"
-                            onChange={(event) => field.handleChange(event.currentTarget.value)}
-                            onBlur={() => {
-                              const normalized = normalizeUrl(field.state.value.trim());
-                              if (normalized) field.handleChange(normalized);
-                              field.handleBlur();
-                            }}
                           />
                           <Button
                             type="button"
@@ -261,21 +193,6 @@ export function UpdateForm(props: UpdateFormProps) {
                       )}
                     </form.AppField>
                   ))}
-                  <form.Subscribe
-                    selector={(state) =>
-                      state.submissionAttempts > 0 &&
-                      Object.entries(state.fieldMeta).some(
-                        ([name, meta]) =>
-                          name.startsWith("links[") && (meta?.errors.length ?? 0) > 0,
-                      )
-                    }
-                  >
-                    {(invalid) =>
-                      invalid && (
-                        <ErrorMessage live>Check the links: each needs a valid URL.</ErrorMessage>
-                      )
-                    }
-                  </form.Subscribe>
                 </div>
               )}
             </form.AppField>
@@ -300,13 +217,13 @@ export function UpdateForm(props: UpdateFormProps) {
         </div>
 
         <form.PublishBar
+          labels={LABELS}
           label={mode === "create" ? "Post update" : "Save changes"}
           cancelHref={cancelHref}
-          failure={failure}
           editing={mode === "edit"}
         />
-      </form.AppForm>
-    </form>
+      </form.Form>
+    </form.AppForm>
   );
 }
 
@@ -321,14 +238,24 @@ function Photos({
   onKeptChange,
   onAddedChange,
 }: {
-  kept: EditableUpdateImage[];
+  kept: StoredUpdateImage[];
   added: File[];
-  onKeptChange: (next: EditableUpdateImage[]) => void;
+  onKeptChange: (next: StoredUpdateImage[]) => void;
   onAddedChange: (next: File[]) => void;
 }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [cropTarget, setCropTarget] = useState<{ file: File; replaces?: number } | null>(null);
   const total = kept.length + added.length;
+
+  const setPhotos = (photos: File[]) => {
+    if (photos.reduce((bytes, photo) => bytes + photo.size, 0) > MAX_NEW_PHOTO_BYTES) {
+      setProblem(
+        `New photos can be ${formatFileSize(MAX_NEW_PHOTO_BYTES)} together. Add large ones one at a time to resize them, or click Crop on the thumbnail.`,
+      );
+      return;
+    }
+    onAddedChange(photos);
+  };
 
   const addPhotos = (files: File[]) => {
     setProblem(null);
@@ -345,20 +272,14 @@ function Photos({
     if (files.length > available) {
       setProblem(`Only the first ${available} image(s) were added (max ${MAX_UPDATE_IMAGES}).`);
     }
-    if (chosen.some((file) => file.size > MAX_UPDATE_IMAGE_BYTES)) {
-      setProblem(
-        `One or more images exceed ${formatFileSize(MAX_UPDATE_IMAGE_BYTES)}. Upload large photos one at a time to resize them, or click Crop on the thumbnail.`,
-      );
-      return;
-    }
-    onAddedChange([...added, ...chosen]);
+    setPhotos([...added, ...chosen]);
   };
 
   const applyCrop = (cropped: File) => {
     const target = cropTarget;
     setCropTarget(null);
     if (!target) return;
-    onAddedChange(
+    setPhotos(
       target.replaces === undefined
         ? [...added, cropped]
         : added.map((file, i) => (i === target.replaces ? cropped : file)),

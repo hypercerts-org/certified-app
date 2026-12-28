@@ -6,8 +6,11 @@
 import "server-only";
 
 import { l } from "@atproto/lex";
+import { type DescriptionDraft, descriptionProblem } from "@/lib/forms/description-draft";
 import { isImageChoice } from "@/lib/forms/image-choice";
+import { collectionOf, didOf } from "@/lib/records/at-uri";
 import { isAtUri, isDid, isRkey } from "@/lib/records/validate";
+import { normalizeUrl } from "@/lib/safe-url";
 
 export const isText = (value: unknown): value is string => typeof value === "string";
 
@@ -19,18 +22,52 @@ export const atUri = l.custom(
   (value): value is string => isText(value) && isAtUri(value),
   "AT-URI",
 );
+/** The AT-URI of a `collection` record in an account's repository: what an edit or a delete is for. */
+export const recordUri = (collection: string) =>
+  l.custom(
+    (value): value is string =>
+      isText(value) && isAtUri(value) && isDid(didOf(value)) && collectionOf(value) === collection,
+    `AT-URI of a ${collection} record`,
+  );
 export const rkey = l.custom((value): value is string => isText(value) && isRkey(value), "rkey");
 /** The CID an edit form read, sent back to guard the write: any non-empty string. */
 export const cid = l.custom((value): value is string => isText(value) && value !== "", "CID");
+/** A description field's value (`@/lib/forms/description-draft`). */
+export const description = l.custom(
+  (value): value is DescriptionDraft => !descriptionProblem(value),
+  "description",
+);
 /** An image field's value (`@/lib/forms/image-choice`). */
 export const image = l.custom(isImageChoice, "image");
-/** A location field's value: none, or an object `locationProblem` checks in full. */
-export const location = l.custom(
-  (value): value is object | null => value === null || typeof value === "object",
-  "location",
+/** A day as YYYY-MM-DD, or empty. */
+export const day = l.regexp(/^(\d{4}-\d{2}-\d{2})?$/);
+/** A picture just chosen. */
+export const newImage = l.custom((value): value is Blob => value instanceof Blob, "image");
+/** A link as typed ("example.org" will do), or left empty. */
+export const webAddress = l.custom(
+  (value): value is string => isText(value) && (!value.trim() || normalizeUrl(value) !== null),
+  "web address",
+);
+const degrees = (max: number) =>
+  l.custom(
+    (value): value is number => typeof value === "number" && Math.abs(value) <= max,
+    `number of degrees up to ${max}`,
+  );
+const point = l.object({ lat: degrees(90), lng: degrees(180) });
+/** A location field's value (`@/lib/forms/location-choice`). */
+export const location = l.nullable(
+  l.discriminatedUnion("kind", [
+    l.object({
+      kind: l.literal("saved"),
+      uri: recordUri("app.certified.location"),
+      name: text,
+      point: l.nullable(point),
+    }),
+    l.object({ kind: l.literal("new"), name: text, point }),
+  ]),
 );
 /** The records an undo deletes as well as the indexed one: those the browser knows of, up to five. */
-export const knownUris = l.array(text, { maxLength: 5 });
+export const knownUris = l.array(atUri, { maxLength: 5 });
 
 /** `input` as `schema` describes it, or null when it doesn't fit. */
 export function parseInput<T>(schema: l.Schema<T>, input: unknown): T | null {

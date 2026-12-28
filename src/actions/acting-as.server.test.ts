@@ -33,11 +33,13 @@ beforeEach(() => {
 });
 
 describe("switchActingAs", () => {
-  it("rejects malformed or unsupported DIDs before checking session", async () => {
-    expect(await switchActingAs("not-a-did")).toEqual({ ok: false });
-    expect(
-      await switchActingAs("did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"),
-    ).toEqual({ ok: false });
+  it.each([
+    "",
+    "not-a-did",
+    "alice.certified.one",
+    "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK",
+  ])("rejects %j before checking the session", async (malformed) => {
+    expect(await switchActingAs(malformed)).toEqual({ ok: false });
     expect(mocks.getUser).not.toHaveBeenCalled();
     expect(mocks.setActingAs).not.toHaveBeenCalled();
   });
@@ -45,7 +47,8 @@ describe("switchActingAs", () => {
   it("refuses signed-out callers", async () => {
     mocks.getUser.mockResolvedValueOnce(null);
 
-    expect(await switchActingAs(USER_DID)).toEqual({ ok: false });
+    expect(await switchActingAs(ORG_DID)).toEqual({ ok: false });
+    expect(mocks.getMemberships).not.toHaveBeenCalled();
     expect(mocks.setActingAs).not.toHaveBeenCalled();
   });
 
@@ -64,6 +67,17 @@ describe("switchActingAs", () => {
 
     expect(result).toEqual({ ok: true, previous: USER_DID });
     expect(mocks.setActingAs).toHaveBeenCalledExactlyOnceWith(ORG_DID);
+  });
+
+  it("returns the organization the user acted as before, so Undo goes back to it", async () => {
+    mocks.getActingAs.mockResolvedValueOnce(ORG_DID);
+    mocks.getMemberships.mockResolvedValueOnce([
+      { groupDid: ORG_DID, role: "admin" },
+      { groupDid: OTHER_ORG_DID, role: "member" },
+    ]);
+
+    expect(await switchActingAs(OTHER_ORG_DID)).toEqual({ ok: true, previous: ORG_DID });
+    expect(mocks.setActingAs).toHaveBeenCalledExactlyOnceWith(OTHER_ORG_DID);
   });
 
   it("refuses switching to an organization the user does not belong to", async () => {
@@ -87,14 +101,19 @@ describe("switchActingAs", () => {
     mocks.getUser.mockRejectedValueOnce(new SessionUnavailableError());
 
     expect(await switchActingAs(ORG_DID)).toEqual({ ok: false });
+    expect(mocks.setActingAs).not.toHaveBeenCalled();
     expect(mocks.logError).not.toHaveBeenCalled();
   });
 
-  it("logs and returns ok: false on unexpected failures", async () => {
+  it("logs and returns ok: false when memberships can't be read or the cookie can't be set", async () => {
     mocks.getMemberships.mockRejectedValueOnce(new Error("cgs timeout"));
-
     expect(await switchActingAs(ORG_DID)).toEqual({ ok: false });
-    expect(mocks.logError).toHaveBeenCalledTimes(1);
     expect(mocks.setActingAs).not.toHaveBeenCalled();
+
+    mocks.setActingAs.mockRejectedValueOnce(new Error("cookie write failed"));
+    expect(await switchActingAs(ORG_DID)).toEqual({ ok: false });
+
+    expect(mocks.logError).toHaveBeenCalledTimes(2);
+    expect(mocks.logError).toHaveBeenCalledWith("[acting-as] switch failed", expect.any(Error));
   });
 });

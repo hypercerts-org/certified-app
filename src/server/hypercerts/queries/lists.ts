@@ -269,13 +269,11 @@ export async function getItemsByUris(uris: string[], listUri?: string): Promise<
     fetchCollectionsByUris(projectUris),
     fetchActivitiesByUris(activityUris),
     ...chunks([...new Set(awardUris.filter(isAtUri))]).map(async (batch) => {
-      const { badgeAwards } = await api
-        .call(
-          app.certified.badge.listBadgeAwards,
-          { uris: batch as AtUri[], limit: 100 },
-          requestOptions(),
-        )
-        .catch(softFail({ badgeAwards: [] }, "[lists] badge award batch lookup failed"));
+      const { badgeAwards } = await api.call(
+        app.certified.badge.listBadgeAwards,
+        { uris: batch as AtUri[], limit: 100 },
+        requestOptions(),
+      );
       for (const award of badgeAwards) awards.set(award.uri, award);
     }),
   ]);

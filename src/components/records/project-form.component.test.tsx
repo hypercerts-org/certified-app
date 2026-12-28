@@ -1,25 +1,23 @@
 import { renderWithQuery } from "@test/render";
 import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ProjectDraft } from "@/actions/project";
-import { ProjectForm } from "./project-form";
-import type { PublishResult } from "./record-form";
+import type { ProjectDraft, PublishProjectResult } from "@/actions/project";
+import { ProjectForm, type StoredProject } from "./project-form";
 
 const mocks = {
   push: vi.fn<(href: string) => void>(),
   toast: vi.fn<(message: string) => void>(),
-  publishProject: vi.fn<(repo: string, draft: ProjectDraft) => Promise<PublishResult>>(),
+  publishProject: vi.fn<(repo: string, draft: ProjectDraft) => Promise<PublishProjectResult>>(),
   updateProject:
     vi.fn<
       (
-        repo: string,
-        rkey: string,
+        uri: string,
         cid: string,
         draft: ProjectDraft,
         keptDescription: boolean,
-      ) => Promise<PublishResult>
+      ) => Promise<PublishProjectResult>
     >(),
-  uploadProjectDocumentImage: vi.fn(),
+  uploadDocumentImage: vi.fn(),
 };
 
 vi.mock("next/navigation", () => ({
@@ -32,9 +30,8 @@ vi.mock("sonner", () => ({
 
 vi.mock("@/actions/project", () => ({
   publishProject: (...args: [string, ProjectDraft]) => mocks.publishProject(...args),
-  updateProject: (...args: [string, string, string, ProjectDraft, boolean]) =>
-    mocks.updateProject(...args),
-  uploadProjectDocumentImage: (...args: unknown[]) => mocks.uploadProjectDocumentImage(...args),
+  updateProject: (...args: [string, string, ProjectDraft, boolean]) => mocks.updateProject(...args),
+  uploadDocumentImage: (...args: unknown[]) => mocks.uploadDocumentImage(...args),
 }));
 
 vi.mock("@/components/leaflet/leaflet-editor-dynamic", () => ({
@@ -59,12 +56,17 @@ vi.mock("@/components/leaflet/leaflet-editor-dynamic", () => ({
 }));
 
 vi.mock("@/components/maps/location-picker", () => ({
-  LocationField: ({ label }: { label: string }) => <div>{label}</div>,
+  LocationField: ({ label, error }: { label: string; error?: string }) => (
+    <div>
+      {label}
+      {error && <p>{error}</p>}
+    </div>
+  ),
 }));
 
 const REPO = "did:plc:projectowner111111111111";
 
-const EDITING = {
+const PROJECT: StoredProject = {
   uri: `at://${REPO}/org.hypercerts.collection/3lproject1`,
   cid: "bafyreiprojectcid1",
   keptDescription: false,
@@ -74,7 +76,6 @@ const EDITING = {
     description: "",
     avatar: null,
     banner: null,
-    activities: [`at://${REPO}/org.hypercerts.claim.activity/3lact1`],
     location: null,
   },
 };
@@ -84,42 +85,40 @@ beforeEach(() => {
 });
 
 describe("ProjectForm", () => {
-  it("renders server fields.activities errors and clears them so retries are not bricked", async () => {
+  it("shows the server's error on the location, and clears it so retries are not bricked", async () => {
     mocks.updateProject
       .mockResolvedValueOnce({
         ok: false,
         message: "Some fields need attention.",
         fields: {
-          activities: "One or more chosen activities could not be found. Reload and try again.",
+          location: "That saved location could not be found. Pick another location.",
         },
       })
       .mockResolvedValueOnce({
         ok: true,
         href: `/${REPO}/projects/3lproject1`,
-        done: "Changes saved",
+        indexed: true,
       });
 
     const { user } = renderWithQuery(
-      <ProjectForm repo={REPO} places={[]} cancelHref="/work" editing={EDITING} />,
+      <ProjectForm repo={REPO} places={[]} cancelHref="/work" project={PROJECT} />,
     );
 
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(
-      await screen.findByText(
-        "One or more chosen activities could not be found. Reload and try again.",
-      ),
+      await screen.findByText("That saved location could not be found. Pick another location."),
     ).toBeInTheDocument();
     expect(screen.getByText("Some fields need attention.")).toBeInTheDocument();
 
-    // Edit title and retry: the stale server activities error must clear instead of bricking submit.
+    // Edit title and retry: the stale server location error must clear instead of bricking submit.
     const title = screen.getByLabelText("Title (required)");
     await user.clear(title);
     await user.type(title, "Coastal Kelp Project v2");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(
-      screen.queryByText("One or more chosen activities could not be found. Reload and try again."),
+      screen.queryByText("That saved location could not be found. Pick another location."),
     ).not.toBeInTheDocument();
     expect(mocks.updateProject).toHaveBeenCalledTimes(2);
     expect(mocks.push).toHaveBeenCalledWith(`/${REPO}/projects/3lproject1`);
@@ -129,7 +128,7 @@ describe("ProjectForm", () => {
     mocks.publishProject.mockResolvedValueOnce({
       ok: true,
       href: `/${REPO}/projects/3lnew`,
-      done: "Project published",
+      indexed: true,
     });
 
     const { user } = renderWithQuery(<ProjectForm repo={REPO} places={[]} cancelHref="/work" />);
@@ -142,6 +141,13 @@ describe("ProjectForm", () => {
     await user.click(screen.getByRole("button", { name: "Publish project" }));
 
     expect(mocks.publishProject).toHaveBeenCalledTimes(1);
+    expect(mocks.publishProject).toHaveBeenCalledWith(
+      REPO,
+      expect.objectContaining({
+        title: "Urban Shade Canopy",
+        shortDescription: "Planting shade trees across transit corridors.",
+      }),
+    );
     expect(mocks.push).toHaveBeenCalledWith(`/${REPO}/projects/3lnew`);
   });
 });

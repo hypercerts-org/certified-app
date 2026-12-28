@@ -85,7 +85,7 @@ beforeEach(() => {
 });
 
 describe("BlueskySyncSection", () => {
-  it("cancels background writes on unmount so no further follows run", async () => {
+  it("stops importing when the page is left, and refreshes for the follows already written", async () => {
     let resolveFirst!: (value: SyncResult) => void;
     mocks.compareSocialGraph.mockResolvedValueOnce(COMPARISON_A);
     mocks.importBlueskyFollows.mockImplementationOnce(
@@ -105,14 +105,15 @@ describe("BlueskySyncSection", () => {
 
     unmount();
 
-    // Resolving the in-flight first follow after unmount must NOT start the 2nd follow or revalidate.
+    // The first follow lands after unmount: no second one, but its pages must refresh.
     await act(async () => {
       resolveFirst({ ok: true, imported: 1, failed: 0, errors: [] });
       await Promise.resolve();
     });
 
     expect(mocks.importBlueskyFollows).toHaveBeenCalledTimes(1);
-    expect(mocks.revalidateBlueskySync).not.toHaveBeenCalled();
+    const [, [written]] = mocks.importBlueskyFollows.mock.calls[0];
+    expect(mocks.revalidateBlueskySync).toHaveBeenCalledExactlyOnceWith(REPO_A, [written]);
     expect(mocks.toast).not.toHaveBeenCalled();
   });
 

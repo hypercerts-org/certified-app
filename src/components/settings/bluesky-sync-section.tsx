@@ -180,11 +180,11 @@ export function BlueskySyncSection({
           unknown: true as const,
           message: "We couldn't confirm whether this follow synced. Reload to check.",
         }));
-        if (repoSeq !== repoSeqRef.current) return;
+        const here = repoSeq === repoSeqRef.current;
         if (!res.ok) {
           if ("unknown" in res && res.unknown) unknown += batch.length;
           else failed += batch.length;
-          toast.error(res.message);
+          if (here) toast.error(res.message);
           break;
         }
         imported += res.imported;
@@ -194,11 +194,12 @@ export function BlueskySyncSection({
           importedDids.push(
             ...batch.filter((did) => !res.errors.some((e) => e.subjectDid === did)),
           );
-          setSyncedInRun((prev) => prev + res.imported);
+          if (here) setSyncedInRun((prev) => prev + res.imported);
         }
-        setProgress({ done: Math.min(i + batch.length, dids.length), total: dids.length });
+        if (here)
+          setProgress({ done: Math.min(i + batch.length, dids.length), total: dids.length });
       }
-      if (repoSeq !== repoSeqRef.current) return;
+      // Also after leaving the page: these follows are written.
       if (direction === "import" && importedDids.length > 0) {
         await revalidateBlueskySync(repoDid, importedDids).catch(() => {});
       }

@@ -15,7 +15,7 @@ import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { useCursorPages } from "@/hooks/use-cursor-pages";
 import { nameOf, plural } from "@/lib/format";
 import { didOf } from "@/lib/records/at-uri";
-import { itemKey } from "@/lib/records/lists";
+import { itemKey, MAX_DELETED_ENDORSEMENTS } from "@/lib/records/lists";
 import type { ListItem, Page } from "@/server/hypercerts/views";
 
 /** What a checkbox calls an item, for screen readers. */
@@ -178,7 +178,11 @@ export function ManageListItems({
                 size="sm"
                 loading={removing && confirmDelete}
                 disabled={deletableCount === 0 || removing}
-                onClick={() => setConfirmDelete(true)}
+                onClick={() => {
+                  if (selected.size > MAX_DELETED_ENDORSEMENTS)
+                    toast.error(`Select at most ${MAX_DELETED_ENDORSEMENTS} to delete at a time.`);
+                  else setConfirmDelete(true);
+                }}
               >
                 {deletableCount > 0 ? `Remove and delete (${deletableCount})` : "Remove and delete"}
               </Button>

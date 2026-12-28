@@ -12,7 +12,7 @@ import { workspaceDid } from "@/components/workspace/workspace-access";
 import { projectHref, workspaceHref } from "@/lib/navigation/routes";
 import { isRkey } from "@/lib/records/validate";
 import { getSavedPlaces } from "@/server/hypercerts/queries";
-import { projectForEditing } from "@/server/hypercerts/write/record-drafts";
+import { readProjectDraft } from "@/server/hypercerts/write/record-drafts";
 
 export const metadata: Metadata = { title: "Edit project", robots: { index: false } };
 
@@ -32,17 +32,17 @@ async function EditProject({ params }: { params: Promise<{ actor: string; rkey: 
       what="project"
     >
       {async (repository) => {
-        const [editing, places] = await Promise.all([
-          projectForEditing(repository, rkey),
+        const [project, places] = await Promise.all([
+          readProjectDraft(repository, rkey),
           getSavedPlaces(did),
         ]);
-        if (!editing) notFound();
+        if (!project) notFound();
         return (
           <ProjectForm
             repo={did}
             places={places}
             cancelHref={projectHref({ authorDid: did, rkey })}
-            editing={editing}
+            project={project}
           />
         );
       }}

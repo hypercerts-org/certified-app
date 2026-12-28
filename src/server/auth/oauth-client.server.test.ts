@@ -101,10 +101,9 @@ describe("oauth-client", () => {
   it("isolates exchanged tokens from Valkey and hands them to keep", async () => {
     const keep = vi.fn(async () => {});
 
-    const signIn = await exchangeCode(callbackParams(), keep);
+    await exchangeCode(callbackParams(), keep);
 
-    expect(signIn).toEqual({ did: mocks.DID, state: "the-app-state" });
-    expect(keep).toHaveBeenCalledWith(mocks.DID, mocks.ISSUED);
+    expect(keep).toHaveBeenCalledWith(mocks.DID, mocks.ISSUED, "the-app-state");
 
     const [signInClient] = mocks.clients;
     expect(signInClient?.options.sessionStore).not.toBe(mocks.valkeyTokens);

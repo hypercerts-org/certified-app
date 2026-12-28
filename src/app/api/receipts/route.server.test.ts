@@ -54,13 +54,15 @@ describe("GET /api/receipts", () => {
   });
 
   it("returns public cache headers when confirmations resolved cleanly", async () => {
-    mocks.getReceipts.mockResolvedValueOnce({ items: [{ uri: "r1" }], cursor: null });
+    // Capped is a full answer, which the list explains.
+    const page = { items: [{ uri: "r1" }], cursor: null, confirmationCapped: true };
+    mocks.getReceipts.mockResolvedValueOnce({ ...page, confirmationsUnavailable: false });
 
     const res = await GET(new NextRequest(`http://localhost:3000/api/receipts?to=${DID_A}`));
 
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe(PUBLIC_CACHE_HEADERS["Cache-Control"]);
-    expect(await res.json()).toEqual({ items: [{ uri: "r1" }], cursor: null });
+    expect(await res.json()).toEqual(page);
   });
 
   it("downgrades to private no-store when confirmation lookup was degraded", async () => {

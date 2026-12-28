@@ -59,6 +59,8 @@ describe("createPersonalAppPassword", () => {
   it("enforces trimmed name bounds between 1 and 100 characters before calling the PDS", async () => {
     expect(await createPersonalAppPassword("   ")).toMatchObject({ ok: false });
     expect(await createPersonalAppPassword("a".repeat(101))).toMatchObject({ ok: false });
+    expect(await createPersonalAppPassword(7 as unknown as string)).toMatchObject({ ok: false });
+    expect(mocks.getOAuthSessionWithId).not.toHaveBeenCalled();
     expect(mocks.callElevatedPds).not.toHaveBeenCalled();
   });
 
@@ -89,6 +91,7 @@ describe("createPersonalAppPassword", () => {
 describe("revokePersonalAppPassword", () => {
   it("rejects an empty name before calling the PDS", async () => {
     expect(await revokePersonalAppPassword("")).toMatchObject({ ok: false });
+    expect(mocks.getOAuthSessionWithId).not.toHaveBeenCalled();
     expect(mocks.callElevatedPds).not.toHaveBeenCalled();
   });
 

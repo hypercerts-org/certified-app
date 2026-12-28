@@ -103,6 +103,22 @@ describe("FollowControl (OptimisticToggleButton)", () => {
     expect(screen.getByRole("button", { name: "Following" })).toBeInTheDocument();
   });
 
+  it("shows what the page says once it has caught up, also when that returns to the earlier state", async () => {
+    mockFollow.mockResolvedValue({ ok: true, follow: FOLLOW_REF, indexed: true });
+    const control = (follow: FollowRef | null) => (
+      <FollowControl subject={SUBJECT} path="/alice.example" actor={ACTOR} follow={follow} />
+    );
+    const { user, rerender } = renderWithQuery(control(null));
+
+    await user.click(screen.getByRole("button", { name: "Follow" }));
+    expect(await screen.findByRole("button", { name: "Following" })).toBeInTheDocument();
+
+    // The page catches up, then the account is unfollowed elsewhere.
+    rerender(control(FOLLOW_REF));
+    rerender(control(null));
+    expect(screen.getByRole("button", { name: "Follow" })).toBeInTheDocument();
+  });
+
   it("rolls back optimistic state and shows an error toast on failure or rejection", async () => {
     const first = deferred<FollowResult>();
     mockFollow.mockReturnValueOnce(first.promise);

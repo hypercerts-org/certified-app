@@ -94,8 +94,25 @@ const METRICS: Record<string, Metric> = {
   useState: {
     cap: 6,
     advice:
-      "Many `useState`s usually mean a hand-built form or state machine. Use the form hook and the shared validators (src/lib/forms/form-rules.ts), or a Server Action.",
+      "Many `useState`s usually mean a hand-built form or state machine. Use `useActionForm` (src/components/forms/use-action-form.ts) and the shared rules (src/lib/forms/form-rules.ts).",
     count: (source) => countNodes(source, (node) => isCall(node, "useState")),
+  },
+  handBuiltForms: {
+    cap: 0,
+    advice:
+      "A `<form onSubmit>` of its own ends up with its own validation, error and progress state. Use `useActionForm` (src/components/forms/use-action-form.ts), which has the fields, the dialog and the buttons.",
+    count: (source) =>
+      source.file.startsWith("src/components/forms/")
+        ? 0
+        : countNodes(
+            source,
+            (node) =>
+              node.type === "JSXOpeningElement" &&
+              (node.name as Node & { name?: string }).name === "form" &&
+              (node.attributes as Array<Node & { name?: { name?: string } }>).some(
+                (attribute) => attribute.name?.name === "onSubmit",
+              ),
+          ),
   },
   literalLengths: {
     cap: 0,

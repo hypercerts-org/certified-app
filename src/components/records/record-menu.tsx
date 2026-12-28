@@ -72,12 +72,10 @@ export function RecordMenu({
 
   const handleDelete = async () => {
     if (deleting) return;
-    const [, , did, , rkey] = uri.split("/");
-    if (!did || !rkey) return;
     setDeleting(true);
     try {
       const action = what === "project" ? deleteProject : deleteActivity;
-      const res = await action(did, rkey).catch(() => ({
+      const res = await action(uri).catch(() => ({
         ok: false as const,
         message: `We couldn't confirm whether the ${what} was deleted. Reload to check.`,
       }));

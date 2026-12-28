@@ -8,7 +8,7 @@
 // only. The row opens inline, like Email and Password; managing them asks for
 // the account's password first (a short PDS session, closed again on Done).
 
-import { Banner, Button, CopyableId, Field, Input, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Banner, CopyableId, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { lockAccountSession, unlockAccountSession } from "@/actions/settings/account";
@@ -18,10 +18,12 @@ import {
   revokePersonalAppPassword,
 } from "@/actions/settings/app-password";
 import type { AppPasswordInfo, CreatedAppPassword } from "@/actions/settings/types";
+import { useActionForm } from "@/components/forms/use-action-form";
 import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { plural } from "@/lib/format";
+import { required } from "@/lib/forms/form-rules";
 import { SettingsAction, SettingsRow } from "./settings-frame";
-import { UnlockDialog, useUnlockSession } from "./unlock-session";
+import { UnlockDialog } from "./unlock-session";
 
 function formatDate(iso: string): string {
   const date = new Date(iso);
@@ -44,63 +46,45 @@ export function AppPasswordsRow() {
   const [items, setItems] = useState<AppPasswordInfo[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [name, setName] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedAppPassword | null>(null);
 
   const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
   const [revoking, setRevoking] = useState(false);
   const [closing, setClosing] = useState(false);
 
+  // A password just created stays in view: it can't be shown again.
   const goLocked = useCallback(() => {
     setUnlocked(false);
     setOpen(false);
     setItems(null);
-    setCreated(null);
     setLoadError(null);
   }, []);
 
-  const refresh = useCallback(
-    async (options?: { preserveCreated?: boolean }) => {
-      setLoadError(null);
-      try {
-        const res = await getPersonalAppPasswords();
-        if (!res.ok) {
-          if (res.locked) {
-            if (options?.preserveCreated) {
-              setUnlocked(false);
-              setItems(null);
-              setLoadError(res.message);
-              return;
-            }
-            goLocked();
-            return;
-          }
-          setUnlocked(true);
-          setLoadError(res.message);
+  const refresh = useCallback(async () => {
+    setLoadError(null);
+    try {
+      const res = await getPersonalAppPasswords();
+      if (!res.ok) {
+        if (res.locked) {
+          goLocked();
           return;
         }
-        setItems(res.passwords);
         setUnlocked(true);
-      } catch {
-        setLoadError("Couldn't reach the server. Please try again.");
-        setUnlocked((prev) => prev ?? false);
+        setLoadError(res.message);
+        return;
       }
-    },
-    [goLocked],
-  );
+      setItems(res.passwords);
+      setUnlocked(true);
+    } catch {
+      setLoadError("Couldn't reach the server. Please try again.");
+      setUnlocked((prev) => prev ?? false);
+    }
+  }, [goLocked]);
 
   // A session still open from before shows the count at once.
   useEffect(() => {
     void refresh();
   }, [refresh]);
-
-  const unlock = useUnlockSession(unlockAccountSession, () => {
-    setUnlockOpen(false);
-    setOpen(true);
-    void refresh();
-  });
 
   const manage = () => {
     if (unlocked) {
@@ -111,47 +95,36 @@ export function AppPasswordsRow() {
     }
   };
 
+  const form = useActionForm({
+    defaultValues: { name: "" },
+    action: async ({ name }) => {
+      const result = await createPersonalAppPassword(name.trim());
+      if (!result.ok && result.locked) goLocked();
+      return result;
+    },
+    onDone: (result: { ok: true; created: CreatedAppPassword }) => {
+      setCreated(result.created);
+      void refresh();
+    },
+    lost: "Couldn't confirm whether the app password was created. Reload to check.",
+  });
+
   // Done closes the row and the session it opened.
   const done = async () => {
     setClosing(true);
     try {
-      const res = await lockAccountSession();
-      if (!res.ok) {
-        toast.error(res.message);
+      const result = await lockAccountSession();
+      if (!result.ok) {
+        toast.error(result.message);
         return;
       }
       goLocked();
-      setName("");
-      setCreateError(null);
+      setCreated(null);
+      form.reset();
     } catch {
       toast.error("Couldn't lock the session right now. Please try again.");
     } finally {
       setClosing(false);
-    }
-  };
-
-  const create = async () => {
-    const trimmed = name.trim();
-    if (!trimmed || creating) return;
-    setCreating(true);
-    setCreateError(null);
-    try {
-      const res = await createPersonalAppPassword(trimmed);
-      if (!res.ok) {
-        if (res.locked) {
-          goLocked();
-          return;
-        }
-        setCreateError(res.message);
-        return;
-      }
-      setCreated(res.created);
-      setName("");
-      await refresh({ preserveCreated: true });
-    } catch {
-      setCreateError("Couldn't confirm whether the app password was created. Reload to check.");
-    } finally {
-      setCreating(false);
     }
   };
 
@@ -208,64 +181,31 @@ export function AppPasswordsRow() {
           )
         ) : (
           <div className="stack">
-            <form
-              method="post"
-              className="settings-form"
-              noValidate
-              onSubmit={(e) => {
-                e.preventDefault();
-                void create();
-              }}
-            >
-              <Field
-                label="New app password"
-                description="Name it after the app you'll use it in, so you know which one to revoke later."
-              >
-                {(field) => (
-                  <Input
-                    {...field}
-                    value={name}
-                    onChange={(e) => setName(e.currentTarget.value)}
-                    placeholder="Bluesky on my phone"
-                    maxLength={100}
-                    disabled={creating}
-                    required
-                  />
-                )}
-              </Field>
-              {createError && (
-                <Banner tone="danger" role="alert">
-                  {createError}
-                </Banner>
-              )}
-              <div className="settings-form-actions">
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="sm"
-                  loading={creating}
-                  disabled={!name.trim() || creating}
+            <form.AppForm>
+              <form.Form className="settings-form">
+                <form.AppField
+                  name="name"
+                  validators={{
+                    // Only once sent: the row is also opened just to see or revoke passwords.
+                    onSubmit: required("Name the app password."),
+                  }}
                 >
-                  Create password
-                </Button>
-              </div>
-            </form>
-
-            {created && (
-              <Banner tone="warning">
-                <div className="stack">
-                  <Text size="body-sm" tone="ink">
-                    Copy this password into <strong>{created.name}</strong> now, where it asks for
-                    your password. It won&apos;t be shown again.
-                  </Text>
-                  <CopyableId
-                    value={created.password}
-                    label={`App password for ${created.name}`}
-                    wrap
-                  />
+                  {(field) => (
+                    <field.TextField
+                      label="New app password"
+                      description="Name it after the app you'll use it in, so you know which one to revoke later."
+                      placeholder="Bluesky on my phone"
+                      maxLength={100}
+                      required
+                    />
+                  )}
+                </form.AppField>
+                <form.FormError />
+                <div className="settings-form-actions">
+                  <form.SubmitButton size="sm">Create password</form.SubmitButton>
                 </div>
-              </Banner>
-            )}
+              </form.Form>
+            </form.AppForm>
 
             {loadError ? (
               <div className="stack">
@@ -301,12 +241,32 @@ export function AppPasswordsRow() {
             )}
           </div>
         )}
+        {created && (
+          <Banner tone="warning">
+            <div className="stack">
+              <Text size="body-sm" tone="ink">
+                Copy this password into <strong>{created.name}</strong> now, where it asks for your
+                password. It won&apos;t be shown again.
+              </Text>
+              <CopyableId
+                value={created.password}
+                label={`App password for ${created.name}`}
+                wrap
+              />
+            </div>
+          </Banner>
+        )}
       </SettingsRow>
 
       <UnlockDialog
         open={unlockOpen}
         onClose={() => setUnlockOpen(false)}
-        state={unlock}
+        unlock={unlockAccountSession}
+        onUnlocked={() => {
+          setUnlockOpen(false);
+          setOpen(true);
+          void refresh();
+        }}
         title="Unlock app passwords"
         description="Unlock with your account password to view, create or revoke them. They lock again after about 10 minutes."
       />

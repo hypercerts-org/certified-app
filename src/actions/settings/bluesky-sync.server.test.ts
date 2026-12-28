@@ -67,6 +67,24 @@ beforeEach(() => {
   mocks.sdkContext.mockResolvedValue({});
 });
 
+describe("sync input", () => {
+  const notAList = "did:plc:x" as unknown as string[];
+
+  it.each<[string, () => Promise<unknown>]>([
+    ["compareSocialGraph", () => compareSocialGraph("alice.example")],
+    ["importBlueskyFollows, account", () => importBlueskyFollows("alice.example", [BOB])],
+    ["importBlueskyFollows, subjects", () => importBlueskyFollows(GROUP, notAList)],
+    ["revalidateBlueskySync, account", () => revalidateBlueskySync("alice.example", [BOB])],
+    ["revalidateBlueskySync, subjects", () => revalidateBlueskySync(GROUP, notAList)],
+    ["exportCertifiedFollowsToBluesky", () => exportCertifiedFollowsToBluesky(notAList)],
+  ])("%s: refuses malformed input before reading the session", async (_name, act) => {
+    // revalidateBlueskySync answers nothing either way.
+    expect([undefined, false]).toContain(((await act()) as { ok: boolean } | undefined)?.ok);
+    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
+    expect(mocks.updateTag).not.toHaveBeenCalled();
+  });
+});
+
 describe("compareSocialGraph", () => {
   it("refuses non-members before touching the PDS", async () => {
     mocks.isMember.mockResolvedValueOnce(false);
@@ -217,15 +235,26 @@ describe("compareSocialGraph", () => {
     }
   });
 
-  it("rate-limits per caller and target repository before touching the PDS", async () => {
+  it("allows 30 scans in 5 minutes per caller and repository, and reads nothing past that", async () => {
+    mocks.readRepositoryFor.mockResolvedValueOnce({
+      did: GROUP,
+      getRecord: async () => null,
+      listRecords: async () => ({ records: [] }),
+    });
+    mocks.countInWindow.mockResolvedValueOnce(30);
+    expect(await compareSocialGraph(GROUP)).toMatchObject({ ok: true });
+    mocks.readRepositoryFor.mockClear();
     mocks.countInWindow.mockResolvedValueOnce(31);
 
-    const res = await compareSocialGraph(ALICE);
+    const res = await compareSocialGraph(GROUP);
 
     expect(res).toEqual({
       ok: false,
       message: "Too many sync checks. Wait a few minutes and try again.",
     });
+    expect(mocks.countInWindow.mock.calls).toEqual(
+      Array(2).fill([`bsky-sync:${ALICE}:${GROUP}`, 300, 1]),
+    );
     expect(mocks.readRepositoryFor).not.toHaveBeenCalled();
   });
 });
@@ -236,6 +265,13 @@ describe("importBlueskyFollows and revalidateBlueskySync", () => {
 
     expect(await importBlueskyFollows(GROUP, [BOB])).toMatchObject({ ok: false });
     expect(mocks.followAccount).not.toHaveBeenCalled();
+  });
+
+  it("expires nothing for non-members", async () => {
+    mocks.isMember.mockResolvedValueOnce(false);
+
+    await revalidateBlueskySync(GROUP, [BOB]);
+    expect(mocks.updateTag).not.toHaveBeenCalled();
   });
 
   it("skips self and duplicates, expires subject tags, and maps unknown vs rejected outcomes via real writeFailure", async () => {

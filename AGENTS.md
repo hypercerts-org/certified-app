@@ -68,6 +68,8 @@ This is the clean-slate v2 rebuild of certified.app, on `main` since December 8,
 
 To review a change against this codebase's standards (architecture, data and caching, permissions, Next.js, the UI toolkit, security, simplicity), use the `review-changes` skill (`.agents/skills/review-changes/SKILL.md`; linked from `.claude/skills`).
 
+If you are adapting this repository as a template for another Hypercerts or Certified app, read `docs/partner-template-guide.md` first for the copy-versus-adapt map, non-negotiable ATProto and security invariants, and partner workflow guardrails.
+
 Styling follows `docs/design-system.md`: type, spacing and colors only from its tokens, and its patterns (page header, sections, rows, empty states). Toolkit gaps bridged in CSS are listed in `docs/toolkit-gaps.md`. Icons come from `@/components/icons` (`src/components/icons/`) following the Pure Aperture system in `docs/icons.md`; do not import `lucide-react` directly.
 
 Use pnpm, the version pinned in `package.json`. Before handing work back, `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test` and `pnpm build` must pass.
@@ -77,6 +79,14 @@ API and record types come from `@hypercerts-org/api` and `@hypercerts-org/lexico
 Ask who is signed in only through `src/server/auth/dal.ts` (`getUser()`; `getOAuthSession()` in Server Actions and Route Handlers; `readOAuthSession()` in Server Components), and keep calls that read the session inside a Suspense boundary so public pages stay cached. Sign-in needs Valkey; see the README's "Signing in locally".
 
 Write to Hypercerts repositories only through `src/server/hypercerts/write/sdk.ts` (personal PDS or an organization's through CGS via `{ repo }`), from Server Actions that authenticate first. Authoritative PDS reads for edit forms live in `src/server/hypercerts/write/repo-reads.ts`. Group membership operations use `@hypercerts-org/sdk/group` helpers in `src/server/groups/cgs-members.ts` and `src/actions/group.ts`; `src/server/groups/cgs.ts` keeps only direct CGS calls (register, import, destroy, audit log, ownership transfer). Writes must report an unknown outcome as unknown, never as a failure, and are never retried automatically.
+
+Each layer checks input once, for its own purpose:
+
+- **The form** tells people what to fix, field by field, before anything is sent.
+- **The Server Action** is a public endpoint. It parses its input once with a schema and answers "invalid" to anything the form wouldn't send. It checks permissions, rate limits and lists too long to work through, and names a field only when just the server can know what is wrong (a username that is taken, an account that doesn't exist).
+- **The SDK** checks the record against its Lexicon, and the PDS has the final say. Don't repeat their checks in an action.
+
+A form passes its values to the action as a plain object, pictures included, never as `FormData`.
 
 ## Where things live
 
@@ -89,12 +99,14 @@ Before writing a helper, use the one that exists. Most problems in `docs/ecosyst
 | Read a feed, with one cursor                        | Views via `src/server/external/views-service.ts`; see `src/server/hypercerts/queries/event-pages.ts` and `workspace-history.ts`                                                                                                                |
 | Write a record                                      | a Server Action in `src/actions/`, through `sdk.ts` (`sdkContext`, `writeTo`, `editTo`); see the `hypercerts-sdk` skill                                                                                                                        |
 | Check and parse an action's input                   | `parseInput` (`src/server/hypercerts/write/action-input.ts`) and `authorizeWrite` (`write-access.ts`)                                                                                                                                          |
+| Limit how often an action runs                      | `withinRateLimit` (`src/server/http/rate-limit.ts`)                                                                                                                                                                                            |
 | Answer that an action failed                        | `failed` and `invalidInput` (`src/server/hypercerts/write/write-messages.ts`)                                                                                                                                                                  |
 | Wait for the index after a write, then refresh      | `waitAndExpire` (`src/server/hypercerts/write/index-refresh.ts`), with tags from `cache.ts`                                                                                                                                                    |
 | Read a record from its PDS (edit forms)             | `src/server/hypercerts/write/repo-reads.ts`                                                                                                                                                                                                    |
 | Call the Certified Group Service; check memberships | Membership helpers (`isMember`, `canEdit`, lists) in `src/server/groups/cgs-members.ts`; direct CGS ops (register/import/destroy/audit/ownership transfer) in `src/server/groups/cgs.ts`; display caches in `src/server/groups/memberships.ts` |
 | Resolve a handle or DID                             | `src/server/external/identity.ts` (`getDid`, `getHandle`), or the API's `getActor`                                                                                                                                                             |
 | Check a DID, AT-URI, handle or record key           | `src/lib/records/validate.ts`                                                                                                                                                                                                                  |
+| Build a form                                        | `useActionForm` (`src/components/forms/use-action-form.ts`) with its fields, dialog and buttons; rules from `src/lib/forms/form-rules.ts`                                                                                                      |
 | Check form fields against the Lexicon               | `stringFieldValidator` (`src/lib/forms/form-rules.ts`) with limits from `src/lib/generated/lexicon-limits.ts`, never a typed-in number                                                                                                         |
 | Format counts, names and labels                     | `src/lib/format.ts`                                                                                                                                                                                                                            |
 | Work with list kinds                                | `src/lib/records/lists.ts`                                                                                                                                                                                                                     |

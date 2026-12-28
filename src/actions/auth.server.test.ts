@@ -57,17 +57,30 @@ describe("signOut", () => {
     expect(mocks.forgetMemberships).toHaveBeenCalledExactlyOnceWith(
       "did:plc:user11111111111111111111",
     );
-    expect(mocks.updateTag).toHaveBeenCalledTimes(1);
+    expect(mocks.updateTag).toHaveBeenCalledExactlyOnceWith("session");
   });
 
-  it("still redirects and flushes the session tag if cleanup fails", async () => {
-    mocks.endAppSession.mockRejectedValueOnce(new Error("Valkey down"));
+  it("skips the memberships when there was no session, but still flushes the tag and redirects", async () => {
+    mocks.endAppSession.mockResolvedValueOnce(null);
 
-    const dest = await runSignOut();
+    expect(await runSignOut()).toBe("/welcome");
+    expect(mocks.forgetMemberships).not.toHaveBeenCalled();
+    expect(mocks.updateTag).toHaveBeenCalledExactlyOnceWith("session");
+  });
 
-    expect(dest).toBe("/welcome");
-    expect(mocks.logError).toHaveBeenCalledTimes(1);
-    expect(mocks.updateTag).toHaveBeenCalledTimes(1);
+  // The cookie is cleared first: a Valkey outage must not leave a signed-in page.
+  it.each([
+    ["ending the session", mocks.endAppSession],
+    ["forgetting the memberships", mocks.forgetMemberships],
+  ])("still redirects and flushes the session tag if %s fails", async (_step, cleanup) => {
+    cleanup.mockRejectedValueOnce(new Error("Valkey down"));
+
+    expect(await runSignOut("/explore")).toBe("/explore");
+    expect(mocks.logError).toHaveBeenCalledExactlyOnceWith(
+      "[auth] sign-out cleanup failed",
+      expect.any(Error),
+    );
+    expect(mocks.updateTag).toHaveBeenCalledExactlyOnceWith("session");
   });
 
   it("redirects to safe internal paths when next is provided", async () => {

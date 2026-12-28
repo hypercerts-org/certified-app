@@ -71,7 +71,11 @@ describe("workspace history through Views", () => {
     vi.stubGlobal("fetch", async () => Response.json({ feed: [], cursor: "more" }));
 
     const { cursor } = await getCombinedWorkspaceHistory(VIEWER, [AUTHOR]);
-    expect(mocks.cacheLife).toHaveBeenCalledTimes(1);
+    expect(mocks.cacheLife).toHaveBeenCalledExactlyOnceWith({
+      stale: 0,
+      revalidate: 15,
+      expire: 60,
+    });
     for (const did of [VIEWER, AUTHOR]) {
       expect(mocks.cacheTag.mock.calls.flat()).toEqual(
         expect.arrayContaining([tags.feed(did), tags.actorLikes(did), tags.actorReposts(did)]),

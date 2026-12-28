@@ -20,7 +20,10 @@ vi.mock("@/server/auth/dal", () => ({
   getUser: mocks.getUser,
   SessionUnavailableError: class SessionUnavailableError extends Error {},
 }));
-vi.mock("@/server/valkey", () => ({ countInWindow: mocks.countInWindow }));
+vi.mock("@/server/valkey", () => ({
+  countInWindow: mocks.countInWindow,
+  StoreUnavailableError: class StoreUnavailableError extends Error {},
+}));
 vi.mock("@/server/groups/memberships", () => ({
   mayPublishForAccount: mocks.mayPublishForAccount,
   getMemberships: mocks.getMemberships,
@@ -93,7 +96,8 @@ describe("GET /api/workspace-history", () => {
     expect(mocks.mayPublishForAccount).not.toHaveBeenCalled();
     expect(mocks.getWorkspaceHistory).not.toHaveBeenCalled();
     expect(mocks.getCombinedWorkspaceHistory).not.toHaveBeenCalled();
-    expect(mocks.countInWindow).toHaveBeenCalledWith(`workspace-history:${userDid}`, 60);
+    // The budget belongs to who is asking, not to the workspace they ask about.
+    expect(mocks.countInWindow).toHaveBeenCalledWith(`workspace-history:${userDid}`, 60, 1);
 
     mocks.countInWindow.mockResolvedValueOnce(30);
     expect((await GET(new NextRequest(url))).status).toBe(200);
