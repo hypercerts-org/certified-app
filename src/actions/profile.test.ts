@@ -311,6 +311,28 @@ describe("saveOrganizationField", () => {
     ]);
   });
 
+  // Featured and the graph are kept for hours: "Unlisted" must not wait for them.
+  it("refreshes Featured and the graph when an organization changes its visibility", async () => {
+    mocks.updateOrganization.mockResolvedValueOnce({
+      uri: `at://${USER}/app.certified.actor.organization/self`,
+      cid: "bafyorg",
+    });
+    mocks.getOrganizationDetails.mockResolvedValueOnce({ exists: true, cid: "bafyorg" });
+
+    await saveOrganizationField({
+      repo: USER,
+      expectedCid: null,
+      patch: { visibility: "unlisted" },
+    });
+
+    expect(mocks.updateTag.mock.calls.flat()).toEqual([
+      `actor:${USER}`,
+      "explore",
+      "featured",
+      "network-graph",
+    ]);
+  });
+
   // A group's edit that adds a location is one CGS applyWrites, which checks no
   // record's CID: only the repository's latest commit stops it from overwriting
   // a change that lands between the SDK's read and the write.

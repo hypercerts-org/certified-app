@@ -256,15 +256,15 @@ const byCreated = <T extends { uri: string; createdAt?: string }>(views: T[]) =>
 
 /**
  * Cached featured project collections, mapped to plain JSON inside `"use cache"`
- * so no raw `@atproto/lex` CID class instances cross the cache boundary. An
- * unlisted organization's are left out, within the hour of its choosing so.
+ * so no raw `@atproto/lex` CID class instances cross the cache boundary.
+ * An unlisted organization's are left out.
  */
 async function featuredProjects(): Promise<
   { uri: string; createdAt: string; activityUris: string[] }[]
 > {
   "use cache";
   cacheLife("hours");
-  cacheTag(tags.badge(FEATURED_BADGE));
+  cacheTag(tags.badge(FEATURED_BADGE), tags.featured());
   const projectUris = await featuredProjectUris();
   const collections = await fetchCollectionsByUris(projectUris);
   const listed = collections.filter((project) => !isUnlisted(project.author));
@@ -285,7 +285,7 @@ async function featuredProjects(): Promise<
 async function featuredUris(kind: FeaturedKind): Promise<string[]> {
   "use cache";
   cacheLife("hours");
-  cacheTag(tags.badge(FEATURED_BADGE));
+  cacheTag(tags.badge(FEATURED_BADGE), tags.featured());
   const projects = await featuredProjects();
   const newestProjects = byCreated(projects);
   return kind === "projects" ? newestProjects : [...new Set(newestProjects.map(didOf))];
