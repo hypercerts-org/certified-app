@@ -20,7 +20,7 @@
   },
   "lines": {
     "src/actions/group.ts": 450,
-    "src/actions/list.ts": 900,
+    "src/actions/list.ts": 600,
     "src/actions/settings/account.ts": 450,
     "src/app/(site)/privacy/page.tsx": 650,
     "src/app/(site)/terms/page.tsx": 700,

@@ -44,7 +44,7 @@ export default function AddToListPanel({
   useEffect(() => {
     let active = true;
     void listActions
-      .getListsForItem(repo, kind, target)
+      .getListsForItem(repo, { kind, target })
       .then((res) => {
         if (!active) return;
         if (!res.ok) {
@@ -63,8 +63,7 @@ export default function AddToListPanel({
 
   const form = useActionForm({
     defaultValues: { title: "" },
-    action: ({ title }) =>
-      listActions.createListWithItem(repo, { kind, title: title.trim(), target }),
+    action: ({ title }) => listActions.createListWithItem(repo, { kind, target }, title),
     onDone: ({ list }: { ok: true; list: ListMembershipRow }) => {
       setLists((prev) => [list, ...(prev ?? [])]);
       toast(`Created ${list.title} and added ${targetLabel}`);
@@ -96,7 +95,7 @@ export default function AddToListPanel({
     );
     try {
       const res = await listActions
-        .setListMembership(repo, row.rkey, { kind, target, include: next })
+        .setListMembership(repo, row.rkey, { kind, target }, next)
         .catch(() => ({
           ok: false as const,
           message: "We couldn't confirm whether the list was updated. Reload to check.",

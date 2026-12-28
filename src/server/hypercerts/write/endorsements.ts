@@ -1,0 +1,72 @@
+// What endorsing from a profile, a workspace and a list share: the badge an
+// endorsement awards, the pages it changes, and endorsing several accounts.
+import "server-only";
+
+import type { l } from "@atproto/lex";
+import type { OAuthSession } from "@atproto/oauth-client-node";
+import { awardBadge } from "@hypercerts-org/sdk/badge";
+import { tags } from "@/server/hypercerts/cache";
+import { badgeAwardIndexed } from "@/server/hypercerts/queries";
+import { ENDORSEMENT_BADGE_TYPE, PLAIN_ENDORSEMENT } from "@/server/hypercerts/views";
+import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
+import {
+  findEndorsementDefinition,
+  type ReadRepository,
+} from "@/server/hypercerts/write/repo-reads";
+import { sdkContext, writeTo } from "@/server/hypercerts/write/sdk";
+import { logError } from "@/server/telemetry/log";
+
+/** The badge to award: the account's own at `uri`, or a new one when it has none yet. */
+export const endorsementBadge = (uri: string | null) =>
+  uri ? { uri } : { title: PLAIN_ENDORSEMENT, badgeType: ENDORSEMENT_BADGE_TYPE };
+
+/**
+ * Cache tags `actor`'s endorsements of `subjects` change: what shows them, all
+ * the accounts' pages and the badges' pages.
+ */
+export function endorsementTags(
+  actor: string,
+  subjects: string[],
+  badges: (string | null | undefined)[],
+): string[] {
+  return [
+    tags.badges(actor),
+    ...[...new Set(badges)].flatMap((uri) => (uri ? [tags.badge(uri)] : [])),
+    ...[actor, ...subjects].flatMap((did) => [tags.endorsements(did), tags.feed(did)]),
+  ];
+}
+
+// upstream: sdk-awards-as-items
+/**
+ * Endorses `subjects` one after another and returns the awards' URIs. When one
+ * fails, the rest are left out: fewer URIs than subjects. Throws when the first
+ * fails, since nothing was written.
+ */
+export async function endorseAll(
+  session: OAuthSession,
+  repository: ReadRepository,
+  subjects: l.DidString[],
+): Promise<string[]> {
+  const context = await sdkContext(session);
+  const uris: string[] = [];
+  let badge = await findEndorsementDefinition(repository);
+  try {
+    for (const did of subjects) {
+      const award = await awardBadge(
+        context,
+        { definition: endorsementBadge(badge), subject: { did } },
+        writeTo(session, repository.did),
+      );
+      badge = award.definition.uri;
+      uris.push(award.uri);
+    }
+  } catch (err) {
+    if (uris.length === 0) throw err;
+    logError("[write] endorsing several accounts stopped partway", err, { written: uris.length });
+  }
+  await waitAndExpire(
+    async () => (await Promise.all(uris.map(badgeAwardIndexed))).every(Boolean),
+    endorsementTags(repository.did, subjects.slice(0, uris.length), [badge]),
+  );
+  return uris;
+}

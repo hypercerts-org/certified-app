@@ -18,6 +18,15 @@ export const LIST_KINDS: readonly ListKind[] = [
   { label: "Badges", noun: "badge" },
 ];
 
+/** How many items a list can hold. */
+export const MAX_LIST_ITEMS = 1000;
+
+/** How many items can be added at a time: each is looked up on its own. */
+export const MAX_ADDED_LIST_ITEMS = 100;
+
+/** How many endorsements can be deleted at a time: each is a write of its own. */
+export const MAX_DELETED_ENDORSEMENTS = 200;
+
 /** The record collection each list type holds, and for projects the collection's own type. */
 const HOLDS: Record<string, { collections: string[]; type?: string }> = {
   "list:certs": { collections: ["org.hypercerts.claim.activity"] },
@@ -28,7 +37,7 @@ const HOLDS: Record<string, { collections: string[]; type?: string }> = {
 };
 
 /** Whether `type` is one of the typed list collection types (not a project). */
-export function isListType(type: unknown): boolean {
+export function isListType(type: unknown): type is string {
   return typeof type === "string" && Object.hasOwn(HOLDS, type);
 }
 

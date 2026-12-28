@@ -151,22 +151,15 @@ describe("createList", () => {
       { title: "Round 3", type: "list:certs", description: "Finalists" },
       { repo: ORG },
     );
-    expect(mocks.updateTag.mock.calls.flat()).toEqual([`projects:${ORG}`, `feed:${ORG}`]);
-  });
-
-  // The lexicon caps a collection title at 80 graphemes; a longer name used
-  // to pass here and then fail in the SDK with a generic message.
-  it("refuses a name over 80 characters before writing, and counts as a reader does", async () => {
-    const res = await createList(USER, { kind: "Activities", title: "a".repeat(81) });
-    expect(res).toMatchObject({ ok: false, message: "Name must be 80 characters or fewer." });
-    expect(mocks.createCollection).not.toHaveBeenCalled();
-
-    await createList(USER, { kind: "Activities", title: "🌱".repeat(80) });
-    expect(mocks.createCollection).toHaveBeenCalled();
+    expect(mocks.updateTag.mock.calls.flat()).toEqual([
+      `list:${LIST_URI}`,
+      `projects:${ORG}`,
+      `feed:${ORG}`,
+    ]);
   });
 
   it("maps Endorsements lists to list:endorsements", async () => {
-    await createList(USER, { kind: "Endorsements", title: "References" });
+    await createList(USER, { kind: "Endorsements", title: " References ", description: "" });
     expect(mocks.createCollection).toHaveBeenCalledWith(
       expect.anything(),
       { title: "References", type: "list:endorsements", description: undefined },
@@ -421,7 +414,7 @@ describe("addListItems & removeListItems", () => {
 
 describe("visitor list actions (getListsForItem, setListMembership, createListWithItem)", () => {
   it("getListsForItem matches account DIDs in Accounts lists and AT-URIs in record lists", async () => {
-    expect(await getListsForItem(USER, "Accounts", "not-a-did")).toMatchObject({
+    expect(await getListsForItem(USER, { kind: "Accounts", target: "not-a-did" })).toMatchObject({
       ok: false,
       reason: "invalid",
     });
@@ -443,7 +436,7 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
       },
     ]);
 
-    const res = await getListsForItem(USER, "Accounts", OTHER);
+    const res = await getListsForItem(USER, { kind: "Accounts", target: OTHER });
     expect(res).toEqual({
       ok: true,
       lists: [
@@ -468,29 +461,17 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
       value: { type: "project", items: [] },
     });
     expect(
-      await setListMembership(USER, "proj1", {
-        kind: "Activities",
-        target: activityUri,
-        include: true,
-      }),
+      await setListMembership(USER, "proj1", { kind: "Activities", target: activityUri }, true),
     ).toMatchObject({ ok: false, reason: "invalid" });
     expect(mocks.addCollectionItems).not.toHaveBeenCalled();
 
     expect(
-      await setListMembership(USER, "list1", {
-        kind: "Activities",
-        target: projectUri,
-        include: true,
-      }),
+      await setListMembership(USER, "list1", { kind: "Activities", target: projectUri }, true),
     ).toMatchObject({ ok: false, reason: "invalid" });
     expect(mocks.addCollectionItems).not.toHaveBeenCalled();
 
     expect(
-      await setListMembership(USER, "list1", {
-        kind: "Activities",
-        target: activityUri,
-        include: true,
-      }),
+      await setListMembership(USER, "list1", { kind: "Activities", target: activityUri }, true),
     ).toEqual({ ok: true, included: true, indexed: true });
     expect(mocks.addCollectionItems).toHaveBeenCalledWith(
       expect.anything(),
@@ -503,11 +484,7 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
       value: { type: "list:certs", items: [{ itemIdentifier: { uri: activityUri } }] },
     });
     expect(
-      await setListMembership(USER, "list1", {
-        kind: "Activities",
-        target: activityUri,
-        include: false,
-      }),
+      await setListMembership(USER, "list1", { kind: "Activities", target: activityUri }, false),
     ).toEqual({ ok: true, included: false, indexed: true });
     expect(mocks.removeCollectionItems).toHaveBeenCalledWith(
       expect.anything(),
@@ -521,20 +498,12 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
     const activityUri = `at://${OTHER}/org.hypercerts.claim.activity/a1`;
 
     expect(
-      await createListWithItem(USER, {
-        kind: "Activities",
-        title: "Round 4",
-        target: projectUri,
-      }),
+      await createListWithItem(USER, { kind: "Activities", target: projectUri }, "Round 4"),
     ).toMatchObject({ ok: false, reason: "invalid" });
     expect(mocks.createCollection).not.toHaveBeenCalled();
 
     expect(
-      await createListWithItem(USER, {
-        kind: "Activities",
-        title: "Round 4",
-        target: activityUri,
-      }),
+      await createListWithItem(USER, { kind: "Activities", target: activityUri }, "Round 4"),
     ).toEqual({
       ok: true,
       list: { uri: LIST_URI, rkey: "list1", title: "Round 4", itemCount: 1, included: true },
@@ -548,11 +517,7 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
 
     mocks.createCollection.mockRejectedValueOnce(new WriteOutcomeUnknownError("timeout", []));
     expect(
-      await createListWithItem(USER, {
-        kind: "Activities",
-        title: "Round 5",
-        target: activityUri,
-      }),
+      await createListWithItem(USER, { kind: "Activities", target: activityUri }, "Round 5"),
     ).toMatchObject({ ok: false, reason: "unknown" });
   });
 

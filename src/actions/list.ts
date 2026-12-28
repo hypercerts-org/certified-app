@@ -7,7 +7,7 @@
 import { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app, org } from "@hypercerts-org/lexicon";
-import { awardBadge, deleteBadgeAward } from "@hypercerts-org/sdk/badge";
+import { deleteBadgeAward } from "@hypercerts-org/sdk/badge";
 import {
   addCollectionItems,
   createCollection,
@@ -15,25 +15,23 @@ import {
   removeCollectionItems,
   updateCollection,
 } from "@hypercerts-org/sdk/collection";
-import { checkProjectField } from "@/lib/forms/project-rules";
 import { workspaceHref } from "@/lib/navigation/routes";
-import { fitsList, isListType, itemUrisOf, type ListKind } from "@/lib/records/lists";
-import { isAtUri, isDid, isRkey } from "@/lib/records/validate";
-import { getDid } from "@/server/external/identity";
+import {
+  isListType,
+  itemUrisOf,
+  type ListKind,
+  MAX_ADDED_LIST_ITEMS,
+  MAX_DELETED_ENDORSEMENTS,
+  MAX_LIST_ITEMS,
+} from "@/lib/records/lists";
 import { withinRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
 import {
   badgeAwardIndexed,
-  getIndexedEndorsementsOf,
   getIndexedList,
   getIndexedListsByType,
 } from "@/server/hypercerts/queries";
-import {
-  didOf,
-  ENDORSEMENT_BADGE_TYPE,
-  PLAIN_ENDORSEMENT,
-  rkeyOf,
-} from "@/server/hypercerts/views";
+import { collectionOf, didOf, rkeyOf } from "@/server/hypercerts/views";
 import {
   atUri,
   did,
@@ -41,16 +39,10 @@ import {
   rkey as recordKey,
   text,
 } from "@/server/hypercerts/write/action-input";
+import { endorseAll, endorsementTags } from "@/server/hypercerts/write/endorsements";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
-import {
-  awardedBadgeUri,
-  findEndorsementDefinition,
-  type ReadRepository,
-  readPublicRecord,
-  readRepositoryFor,
-  resolveAccountProfileRef,
-} from "@/server/hypercerts/write/repo-reads";
-import { parseTarget } from "@/server/hypercerts/write/resolve-target";
+import { resolveListLines } from "@/server/hypercerts/write/list-lines";
+import { awardedBadgeUri, readRepositoryFor } from "@/server/hypercerts/write/repo-reads";
 import { editFailureReason, sdkContext, writeTo } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import {
@@ -64,8 +56,7 @@ import { logError } from "@/server/telemetry/log";
 
 const COLLECTION = org.hypercerts.collection.$type;
 const AWARD_COLLECTION = app.certified.badge.award.$type;
-const MAX_DESCRIPTION_LENGTH = 10_000;
-const MAX_LIST_ITEMS = 1000;
+const MAX_BULK_DELETE_CALLS_PER_MINUTE = 5;
 
 const COLLECTION_TYPES: Record<ListKind["label"], string> = {
   Activities: "list:certs",
@@ -74,6 +65,41 @@ const COLLECTION_TYPES: Record<ListKind["label"], string> = {
   Endorsements: "list:endorsements",
   Badges: "list:badges",
 };
+
+// The dialogs tell people what to fix. These only refuse what the dialogs
+// wouldn't send; the SDK checks the records themselves.
+const kind = l.enum(["Activities", "Projects", "Accounts", "Endorsements", "Badges"]);
+const itemToList = l.discriminatedUnion("kind", [
+  l.object({ kind: l.literal("Accounts"), target: did }),
+  l.object({ kind: l.enum(["Activities", "Projects", "Endorsements", "Badges"]), target: atUri }),
+]);
+const CREATE = l.object({ repo: did, kind, title: text, description: text });
+const CREATE_WITH_ITEM = l.object({ repo: did, item: itemToList, title: text });
+const FIND_ITEM = l.object({ repo: did, item: itemToList });
+const SET_ITEM = l.object({ repo: did, rkey: recordKey, item: itemToList, include: l.boolean() });
+const LIST = l.object({ repo: did, rkey: recordKey });
+const EDIT = l.object({ repo: did, rkey: recordKey, title: text, description: text });
+const ADD_ITEMS = l.object({
+  repo: did,
+  rkey: recordKey,
+  lines: l.array(text, { minLength: 1, maxLength: MAX_ADDED_LIST_ITEMS }),
+});
+const REMOVE_ITEMS = l.object({
+  repo: did,
+  rkey: recordKey,
+  uris: l.array(atUri, { minLength: 1, maxLength: MAX_LIST_ITEMS }),
+});
+const DELETE_ENDORSEMENTS = l.object({
+  repo: did,
+  rkey: recordKey,
+  items: l.array(l.object({ uri: atUri, subjectDid: l.optional(did) }), {
+    minLength: 1,
+    maxLength: MAX_DELETED_ENDORSEMENTS,
+  }),
+});
+
+/** What to look for in lists, or put on one: an account by its DID, a record by its AT-URI. */
+type ItemToList = { kind: ListKind["label"]; target: string };
 
 type ListFailure = ActionFailure | "conflict";
 type ListActionFailed = ActionFailed<ListFailure>;
@@ -128,404 +154,212 @@ function messagesFor(action: string): Record<ListFailure, string> {
   };
 }
 
-function validateListMeta(
-  input: { title?: unknown; description?: unknown } | undefined,
-): { ok: true; title: string; description: string } | ListActionFailed {
-  const title = typeof input?.title === "string" ? input.title.trim() : "";
-  const description = typeof input?.description === "string" ? input.description.trim() : "";
-  if (!title) return invalidInput("Add a name for the list.");
-  // A list is an org.hypercerts.collection, as a project is: same title limit.
-  if (checkProjectField.title({ value: title })) {
-    return invalidInput("Name must be 80 characters or fewer.");
-  }
-  if (description.length > MAX_DESCRIPTION_LENGTH) {
-    return invalidInput("Description is too long.");
-  }
-  return { ok: true, title, description };
-}
-
-async function withListAccess<T>(
-  repo: string,
-  action: string,
-  logWhat: string,
-  work: (session: OAuthSession, repoDid: l.DidString) => Promise<T | ListActionFailed>,
-): Promise<T | ListActionFailed> {
-  const repoDid = parseInput(did, repo);
-  if (!repoDid) return failed("invalid", messagesFor(action));
-  try {
-    const access = await authorizeWrite(repoDid, "member");
-    if (!access.ok) return failed(access.reason, messagesFor(action));
-    return await work(access.session, repoDid);
-  } catch (err) {
-    return failed(editFailureReason(err, logWhat), messagesFor(action));
-  }
-}
-
-/** List `rkey` as `repository` has it now, or why it can't be changed. */
-async function listToEdit(repository: ReadRepository, rkey: string) {
-  const list = await repository.getRecord(COLLECTION, rkey);
-  if (!list) return invalidInput("This list no longer exists.");
-  if (!isListType(list.value.type)) return invalidInput("This collection is not a list.");
-  return { ok: true as const, list };
-}
-
 /**
- * Waits for the index to show list `uri` at `cid`, then expires it and the
- * account's lists (`expireActor`: and its feed).
+ * Runs `work` with `input` as `schema` describes it, for a user who may write
+ * to its repository; or answers why they couldn't `action`.
  */
-function waitAndExpireList(uri: string, cid: string, repo: string, expireActor = false) {
-  return waitAndExpire(
+async function runListAction<Input extends { repo: l.DidString }, Result>(
+  action: string,
+  schema: l.Schema<Input>,
+  input: unknown,
+  work: (session: OAuthSession, input: Input) => Promise<Result | ListActionFailed>,
+): Promise<Result | ListActionFailed> {
+  const messages = messagesFor(action);
+  const checked = parseInput(schema, input);
+  if (!checked) return failed("invalid", messages);
+  try {
+    const access = await authorizeWrite(checked.repo, "member");
+    if (!access.ok) return failed(access.reason, messages);
+    return await work(access.session, checked);
+  } catch (err) {
+    return failed(editFailureReason(err, action), messages);
+  }
+}
+
+const track = (
+  event: "Create list" | "Edit list" | "Delete list",
+  session: OAuthSession,
+  repo: string,
+  props: Record<string, string> = {},
+) =>
+  trackServerEvent(event, {
+    props: { ...props, scope: session.did === repo ? "personal" : "organization" },
+  });
+
+type StoredList = {
+  repo: l.DidString;
+  uri: string;
+  cid: string;
+  type: string;
+  itemUris: string[];
+};
+
+/** List `rkey` as its repository has it now, or why it can't be changed: gone, or not of `type`. */
+async function listToEdit(
+  session: OAuthSession,
+  { repo, rkey }: { repo: l.DidString; rkey: string },
+  type?: string,
+) {
+  const repository = await readRepositoryFor(session, repo);
+  const record = await repository.getRecord(COLLECTION, rkey);
+  if (!record) return invalidInput("This list no longer exists.");
+  const { cid, value } = record;
+  if (!isListType(value.type)) return invalidInput("This collection is not a list.");
+  if (type && value.type !== type) return invalidInput("This list doesn't hold this type of item.");
+  const list: StoredList = {
+    repo,
+    uri: listUri(repo, rkey),
+    cid,
+    type: value.type,
+    itemUris: itemUrisOf(value),
+  };
+  return { ok: true as const, list, repository };
+}
+
+/** Waits for the index to show list `uri` at `cid`, then expires it, the account's lists and its feed. */
+const waitAndExpireList = (uri: string, cid: string, repo: string) =>
+  waitAndExpire(
     async () => (await getIndexedList(uri))?.cid === cid,
-    [tags.list(uri), tags.projects(repo), ...(expireActor ? [tags.feed(repo)] : [])],
+    [tags.list(uri), tags.projects(repo), tags.feed(repo)],
   );
-}
 
-async function resolveTargetForList(
+async function writeNewList(
+  session: OAuthSession,
+  repo: l.DidString,
   kind: ListKind["label"],
-  collectionType: string,
-  target: string,
-): Promise<{ ok: true; ref: { uri: string; cid: string } } | ListActionFailed> {
-  const resolved =
-    kind === "Accounts"
-      ? await resolveAccountProfileRef(target as l.DidString)
-      : await readPublicRecord(target);
-  if (!resolved) {
-    return invalidInput("This item couldn't be resolved.");
-  }
-  const resolvedValue = "value" in resolved ? resolved.value : null;
-  if (!fitsList(collectionType, resolved.uri, resolvedValue)) {
-    return invalidInput("This item doesn't belong in this list.");
-  }
-  return { ok: true, ref: { uri: resolved.uri, cid: resolved.cid } };
+  details: { title: string; description?: string; items?: { uri: string }[] },
+) {
+  const { uri, cid } = await createCollection(
+    await sdkContext(session),
+    { type: COLLECTION_TYPES[kind], ...details },
+    writeTo(session, repo),
+  );
+  const indexed = await waitAndExpireList(uri, cid, repo);
+  await track("Create list", session, repo, { kind });
+  return { uri, rkey: rkeyOf(uri), indexed };
 }
 
-function targetMatchesItem(kind: ListKind["label"], target: string, itemUri: string): boolean {
-  if (kind === "Accounts") return didOf(itemUri) === target;
-  return itemUri === target;
+async function addToList(session: OAuthSession, { uri, cid, repo }: StoredList, uris: string[]) {
+  const { added, skipped, ...stored } = await addCollectionItems(
+    await sdkContext(session),
+    { collection: { uri, cid }, items: uris.map((uri) => ({ uri })) },
+    writeTo(session, repo),
+  );
+  const indexed = await waitAndExpireList(uri, stored.cid, repo);
+  await track("Edit list", session, repo, { action: "add_items" });
+  return { added, skipped, indexed };
+}
+
+async function removeFromList(
+  session: OAuthSession,
+  { uri, cid, repo }: StoredList,
+  uris: string[],
+) {
+  const { removed, ...stored } = await removeCollectionItems(
+    await sdkContext(session),
+    { collection: { uri, cid }, items: uris.map((uri) => ({ uri })) },
+    writeTo(session, repo),
+  );
+  if (removed === 0) return { removed, indexed: true };
+  const indexed = await waitAndExpireList(uri, stored.cid, repo);
+  await track("Edit list", session, repo, { action: "remove_items" });
+  return { removed, indexed };
 }
 
 /** Creates a new typed list (`org.hypercerts.collection`) using the Hypercerts SDK. */
 export async function createList(
   repo: string,
-  input: { kind: ListKind["label"]; title: string; description?: string },
+  details: { kind: ListKind["label"]; title: string; description: string },
 ): Promise<CreateListResult> {
-  const collectionType = COLLECTION_TYPES[input?.kind];
-  if (!collectionType) return failed("invalid", messagesFor("create the list"));
-  const meta = validateListMeta(input);
-  if (!meta.ok) return meta;
-
-  return withListAccess(repo, "create the list", "create list", async (session, repoDid) => {
-    const created = await createCollection(
-      await sdkContext(session),
-      {
-        title: meta.title,
-        type: collectionType,
-        description: meta.description || undefined,
-      },
-      writeTo(session, repoDid),
-    );
-    const indexed = await waitAndExpire(
-      async () => (await getIndexedList(created.uri)) !== null,
-      [tags.projects(repoDid), tags.feed(repoDid)],
-    );
-    await trackServerEvent("Create list", {
-      props: { kind: input.kind, scope: session.did === repoDid ? "personal" : "organization" },
-    });
-    return { ok: true, href: `${workspaceHref(repoDid)}/lists/${rkeyOf(created.uri)}`, indexed };
-  });
+  return runListAction(
+    "create the list",
+    CREATE,
+    { repo, ...details },
+    async (session, { repo, kind, title, description }) => {
+      const { rkey, indexed } = await writeNewList(session, repo, kind, {
+        title: title.trim(),
+        description: description.trim() || undefined,
+      });
+      return { ok: true, href: `${workspaceHref(repo)}/lists/${rkey}`, indexed };
+    },
+  );
 }
 
 /** Updates a list's title and description. */
 export async function editList(
   repo: string,
   rkey: string,
-  input: { title: string; description: string },
+  details: { title: string; description: string },
 ): Promise<EditListResult> {
-  if (!parseInput(recordKey, rkey)) return failed("invalid", messagesFor("update the list"));
-  const meta = validateListMeta(input);
-  if (!meta.ok) return meta;
+  return runListAction(
+    "update the list",
+    EDIT,
+    { repo, rkey, ...details },
+    async (session, input) => {
+      const editable = await listToEdit(session, input);
+      if (!editable.ok) return editable;
+      const { uri, cid, repo } = editable.list;
 
-  return withListAccess(repo, "update the list", "edit list", async (session, repoDid) => {
-    const repository = await readRepositoryFor(session, repoDid);
-    const editable = await listToEdit(repository, rkey);
-    if (!editable.ok) return editable;
-    const { list: current } = editable;
-
-    const uri = listUri(repoDid, rkey);
-    const saved = await updateCollection(
-      await sdkContext(session),
-      {
-        collection: { uri, cid: current.cid },
-        title: meta.title,
-        description: meta.description || null,
-        ...(meta.description ? {} : { shortDescription: null }),
-      },
-      writeTo(session, repoDid),
-    );
-    const indexed = await waitAndExpireList(uri, saved.cid, repoDid, true);
-    await trackServerEvent("Edit list", {
-      props: { scope: session.did === repoDid ? "personal" : "organization" },
-    });
-    return { ok: true, indexed };
-  });
-}
-
-/**
- * Resolves a pasted line (handle, DID, Certified URL, or AT-URI) to the
- * record it names, with its value (an account: its profile record).
- */
-async function resolveLine(line: string) {
-  const parsed = parseTarget(line);
-  if (!parsed) return null;
-  if (parsed.kind === "uri") return readPublicRecord(parsed.uri);
-  if (parsed.kind === "record-path") {
-    const did = isDid(parsed.actor) ? parsed.actor : await getDid(parsed.actor);
-    if (!did) return null;
-    return readPublicRecord(`at://${did}/${parsed.collection}/${parsed.rkey}`);
-  }
-  const did = parsed.kind === "did" ? parsed.did : await getDid(parsed.handle);
-  if (!did) return null;
-  const ref = await resolveAccountProfileRef(did as l.DidString);
-  return ref && { ...ref, value: null };
-}
-
-/**
- * For an Endorsements list (`list:endorsements`), pasting an account handle/DID
- * finds an existing endorsement from `repoDid` to that account, or names the
- * account as one to endorse. Reads only: nothing is written here, so every
- * check that can refuse the request runs before `createEndorsements`.
- */
-async function resolveEndorsementAccountLines(
-  repoDid: l.DidString,
-  entries: {
-    line: string;
-    target: { kind: "did"; did: string } | { kind: "handle"; handle: string };
-  }[],
-): Promise<{
-  uris: string[];
-  toEndorse: l.DidString[];
-  unresolved: string[];
-  wrongKind: string[];
-}> {
-  const unresolved: string[] = [];
-  const wrongKind: string[] = [];
-  const uris: string[] = [];
-  const toEndorse: l.DidString[] = [];
-
-  const resolvedDids = await Promise.all(
-    entries.map(async ({ line, target }) => ({
-      line,
-      did: target.kind === "did" ? target.did : await getDid(target.handle),
-    })),
-  );
-
-  const uniqueTargets: l.DidString[] = [];
-  const seen = new Set<string>();
-  for (const { line, did } of resolvedDids) {
-    if (!did) {
-      unresolved.push(line);
-      continue;
-    }
-    if (did === repoDid) {
-      wrongKind.push(line);
-      continue;
-    }
-    if (seen.has(did)) continue;
-    seen.add(did);
-    uniqueTargets.push(did as l.DidString);
-  }
-
-  const existing = await getIndexedEndorsementsOf(repoDid, uniqueTargets);
-  for (const did of uniqueTargets) {
-    const endorsement = existing.get(did);
-    if (endorsement) uris.push(endorsement.uri);
-    else toEndorse.push(did);
-  }
-
-  return { uris, toEndorse, unresolved, wrongKind };
-}
-
-// upstream: sdk-awards-as-items
-/**
- * Endorses each of `subjects` from `repoDid` (with `@hypercerts-org/sdk/badge`),
- * then waits for the index and expires the endorsement pages. If an award fails
- * after others were written, the outcome is partial: `partial` is set and the
- * error logged. If the first fails, nothing was written and the error is thrown.
- */
-async function createEndorsements(
-  session: OAuthSession,
-  repoDid: l.DidString,
-  repository: ReadRepository,
-  subjects: l.DidString[],
-): Promise<{ uris: string[]; partial: boolean }> {
-  const createdSubjects: l.DidString[] = [];
-  const createdUris: string[] = [];
-  let definitionUri = await findEndorsementDefinition(repository);
-  const context = await sdkContext(session);
-  const target = writeTo(session, repoDid);
-  let partialError: unknown = null;
-  try {
-    for (const subjectDid of subjects) {
-      const made = await awardBadge(
-        context,
+      const description = input.description.trim();
+      const saved = await updateCollection(
+        await sdkContext(session),
         {
-          definition: definitionUri
-            ? { uri: definitionUri }
-            : { title: PLAIN_ENDORSEMENT, badgeType: ENDORSEMENT_BADGE_TYPE },
-          subject: { did: subjectDid },
+          collection: { uri, cid },
+          title: input.title.trim(),
+          description: description || null,
+          ...(!description && { shortDescription: null }),
         },
-        target,
+        writeTo(session, repo),
       );
-      definitionUri ??= made.definition.uri;
-      createdUris.push(made.uri);
-      createdSubjects.push(subjectDid);
-    }
-  } catch (err) {
-    if (createdUris.length === 0) throw err;
-    partialError = err;
-  } finally {
-    if (createdUris.length > 0) {
-      await waitAndExpire(
-        async () => (await Promise.all(createdUris.map(badgeAwardIndexed))).every(Boolean),
-        [
-          tags.badges(repoDid),
-          ...(definitionUri ? [tags.badge(definitionUri)] : []),
-          tags.endorsements(repoDid),
-          tags.feed(repoDid),
-          ...createdSubjects.flatMap((subjectDid) => [
-            tags.endorsements(subjectDid),
-            tags.feed(subjectDid),
-          ]),
-        ],
-      );
-    }
-  }
-  if (partialError) {
-    logError("[write] addListItems auto-endorsement partial write", partialError, {
-      createdCount: createdUris.length,
-    });
-  }
-  return { uris: createdUris, partial: partialError !== null };
+      const indexed = await waitAndExpireList(uri, saved.cid, repo);
+      await track("Edit list", session, repo);
+      return { ok: true, indexed };
+    },
+  );
 }
 
-const MAX_ADD_LIST_ITEMS = 100;
-
-/** Adds one or many pasted items (handles, DIDs, Certified URLs, or AT-URIs) to a list. */
+/**
+ * Adds what each of `lines` names (a username, DID, Certified link or AT-URI)
+ * to a list. An account pasted into an endorsements list is endorsed first,
+ * unless it already is.
+ */
 export async function addListItems(
   repo: string,
   rkey: string,
-  rawLines: string[],
+  lines: string[],
 ): Promise<AddListItemsResult> {
-  if (
-    !parseInput(recordKey, rkey) ||
-    !parseInput(l.array(text, { minLength: 1, maxLength: MAX_ADD_LIST_ITEMS }), rawLines)
-  ) {
-    return failed("invalid", messagesFor("add items"));
-  }
-
-  return withListAccess(repo, "add items", "add list items", async (session, repoDid) => {
-    const cleaned = [...new Set(rawLines.map((line) => line.trim()).filter(Boolean))];
-    if (cleaned.length === 0) return invalidInput("Paste at least one item.");
-
-    const repository = await readRepositoryFor(session, repoDid);
-    const editable = await listToEdit(repository, rkey);
+  return runListAction("add items", ADD_ITEMS, { repo, rkey, lines }, async (session, input) => {
+    const editable = await listToEdit(session, input);
     if (!editable.ok) return editable;
-    const { list } = editable;
+    const { list, repository } = editable;
 
-    const isEndorsementList = list.value.type === "list:endorsements";
-    const accountEntries: {
-      line: string;
-      target: { kind: "did"; did: string } | { kind: "handle"; handle: string };
-    }[] = [];
-    const standardLines: string[] = [];
-    for (const line of cleaned) {
-      const parsed = isEndorsementList ? parseTarget(line) : null;
-      if (parsed && (parsed.kind === "handle" || parsed.kind === "did")) {
-        accountEntries.push({ line, target: parsed });
-      } else {
-        standardLines.push(line);
-      }
+    const { uris, toEndorse, ...problems } = await resolveListLines(list.repo, list.type, [
+      ...new Set(input.lines),
+    ]);
+    // Counted here only to refuse an overfull list before endorsing anyone.
+    const fresh = new Set([...uris.filter((uri) => !list.itemUris.includes(uri)), ...toEndorse]);
+    if (fresh.size === 0) {
+      return { ok: true, added: 0, skipped: uris.length, ...problems, indexed: true };
     }
-
-    const resolved = await Promise.all(
-      standardLines.map(async (line) => ({ line, record: await resolveLine(line) })),
-    );
-    const unresolved = resolved.filter((entry) => !entry.record).map((entry) => entry.line);
-    // Found, but not what this list holds (an activity pasted into a projects list).
-    const wrongKind: string[] = [];
-    const candidateUris = resolved.flatMap(({ line, record }) => {
-      if (!record) return [];
-      if (!fitsList(list.value.type, record.uri, record.value)) {
-        wrongKind.push(line);
-        return [];
-      }
-      return [record.uri];
-    });
-
-    // Accounts not yet endorsed get an endorsement, written only after every
-    // check that can refuse the request has passed.
-    let toEndorse: l.DidString[] = [];
-    if (accountEntries.length > 0) {
-      const accountResult = await resolveEndorsementAccountLines(repoDid, accountEntries);
-      candidateUris.push(...accountResult.uris);
-      unresolved.push(...accountResult.unresolved);
-      wrongKind.push(...accountResult.wrongKind);
-      toEndorse = accountResult.toEndorse;
-    }
-
-    // The SDK skips items already listed or repeated, and counts them; the
-    // new ones are counted here only to refuse an overfull list before endorsing.
-    const listed = new Set(itemUrisOf(list.value));
-    const fresh = new Set(candidateUris.filter((candidateUri) => !listed.has(candidateUri)));
-    if (fresh.size === 0 && toEndorse.length === 0) {
-      const skipped = candidateUris.length;
-      return { ok: true, added: 0, skipped, unresolved, wrongKind, indexed: true };
-    }
-    const existingCount = Array.isArray(list.value.items) ? list.value.items.length : 0;
-    // Each new endorsement becomes one new item.
-    if (existingCount + fresh.size + toEndorse.length > MAX_LIST_ITEMS) {
+    if (list.itemUris.length + fresh.size > MAX_LIST_ITEMS) {
       return invalidInput(`A list can hold at most ${MAX_LIST_ITEMS} items.`);
     }
 
-    let createdEndorsements = 0;
-    if (toEndorse.length > 0) {
-      const created = await createEndorsements(session, repoDid, repository, toEndorse);
-      // Some endorsements were written, then one failed: reload to see which.
-      if (created.partial) return failed("unknown", messagesFor("add items"));
-      candidateUris.push(...created.uris);
-      createdEndorsements = created.uris.length;
-    }
-
-    const uri = listUri(repoDid, rkey);
-    let stored: Awaited<ReturnType<typeof addCollectionItems>>;
+    const endorsed = toEndorse.length > 0 ? await endorseAll(session, repository, toEndorse) : [];
+    // Some endorsements were written, then one failed: reload to see which.
+    if (endorsed.length < toEndorse.length) return failed("unknown", messagesFor("add items"));
     try {
-      stored = await addCollectionItems(
-        await sdkContext(session),
-        {
-          collection: { uri, cid: list.cid },
-          items: candidateUris.map((itemUri) => ({ uri: itemUri })),
-        },
-        writeTo(session, repoDid),
-      );
+      const { added, skipped, indexed } = await addToList(session, list, [...uris, ...endorsed]);
+      return { ok: true, added, skipped, ...problems, indexed };
     } catch (err) {
-      if (createdEndorsements > 0) {
-        logError("[write] addListItems list update failed after auto-endorsement", err, {
-          createdEndorsements,
-        });
-        return failed("unknown", messagesFor("add items"));
-      }
-      throw err;
+      if (endorsed.length === 0) throw err;
+      logError("[write] adding new endorsements to a list failed", err, {
+        endorsed: endorsed.length,
+      });
+      return failed("unknown", messagesFor("add items"));
     }
-    const indexed = await waitAndExpireList(uri, stored.cid, repoDid);
-    await trackServerEvent("Edit list", {
-      props: { action: "add_items", scope: session.did === repoDid ? "personal" : "organization" },
-    });
-    const { added, skipped } = stored;
-    return { ok: true, added, skipped, unresolved, wrongKind, indexed };
   });
 }
-
-const MAX_REMOVE_LIST_ITEMS = 500;
 
 /** Removes selected item URIs from a list. */
 export async function removeListItems(
@@ -533,40 +367,17 @@ export async function removeListItems(
   rkey: string,
   uris: string[],
 ): Promise<RemoveListItemsResult> {
-  if (
-    !parseInput(recordKey, rkey) ||
-    !parseInput(l.array(atUri, { minLength: 1, maxLength: MAX_REMOVE_LIST_ITEMS }), uris)
-  ) {
-    return failed("invalid", messagesFor("remove items"));
-  }
-
-  return withListAccess(repo, "remove items", "remove list items", async (session, repoDid) => {
-    const repository = await readRepositoryFor(session, repoDid);
-    const editable = await listToEdit(repository, rkey);
-    if (!editable.ok) return editable;
-    const { list: current } = editable;
-
-    const uri = listUri(repoDid, rkey);
-    const result = await removeCollectionItems(
-      await sdkContext(session),
-      { collection: { uri, cid: current.cid }, items: uris.map((itemUri) => ({ uri: itemUri })) },
-      writeTo(session, repoDid),
-    );
-    const indexed = result.removed === 0 ? true : await waitAndExpireList(uri, result.cid, repoDid);
-    if (result.removed > 0) {
-      await trackServerEvent("Edit list", {
-        props: {
-          action: "remove_items",
-          scope: session.did === repoDid ? "personal" : "organization",
-        },
-      });
-    }
-    return { ok: true, removed: result.removed, indexed };
-  });
+  return runListAction(
+    "remove items",
+    REMOVE_ITEMS,
+    { repo, rkey, uris },
+    async (session, input) => {
+      const editable = await listToEdit(session, input);
+      if (!editable.ok) return editable;
+      return { ok: true, ...(await removeFromList(session, editable.list, input.uris)) };
+    },
+  );
 }
-
-const MAX_BULK_DELETE_ENDORSEMENTS = 200;
-const MAX_BULK_DELETE_CALLS_PER_MINUTE = 5;
 
 /**
  * Removes selected URIs from an endorsement list AND permanently deletes any
@@ -577,303 +388,168 @@ export async function removeAndDeleteEndorsements(
   rkey: string,
   items: Array<{ uri: string; subjectDid?: string }>,
 ): Promise<RemoveAndDeleteEndorsementsResult> {
-  if (
-    !parseInput(recordKey, rkey) ||
-    !parseInput(
-      l.array(l.object({ uri: atUri, subjectDid: l.optional(did) }), {
-        minLength: 1,
-        maxLength: MAX_BULK_DELETE_ENDORSEMENTS,
-      }),
-      items,
-    )
-  ) {
-    return failed("invalid", messagesFor("remove and delete items"));
-  }
-
-  return withListAccess(
-    repo,
-    "remove and delete items",
-    "remove and delete endorsements",
-    async (session, repoDid) => {
-      if (
-        !(await withinRateLimit(
-          `write:list-bulk-delete:${session.did}`,
-          MAX_BULK_DELETE_CALLS_PER_MINUTE,
-        ))
-      ) {
-        return failed("unavailable", messagesFor("remove and delete items"));
+  const action = "remove and delete items";
+  return runListAction(
+    action,
+    DELETE_ENDORSEMENTS,
+    { repo, rkey, items },
+    async (session, input) => {
+      const limit = `write:list-bulk-delete:${session.did}`;
+      if (!(await withinRateLimit(limit, MAX_BULK_DELETE_CALLS_PER_MINUTE))) {
+        return failed("unavailable", messagesFor(action));
       }
+      const editable = await listToEdit(session, input, "list:endorsements");
+      if (!editable.ok) return editable;
+      const { list, repository } = editable;
 
-      const repository = await readRepositoryFor(session, repoDid);
-      const current = await repository.getRecord(COLLECTION, rkey);
-      if (!current) {
-        return invalidInput("This list no longer exists.");
-      }
-      if (current.value.type !== "list:endorsements") {
-        return invalidInput("This collection is not an endorsement list.");
-      }
+      const uris = [...new Set(input.items.map((item) => item.uri))];
+      const { removed, indexed } = await removeFromList(session, list, uris);
 
-      const listedUris = new Set(itemUrisOf(current.value));
-      const uri = listUri(repoDid, rkey);
-      const uris = [...new Set(items.map((item) => item.uri))];
-      const context = await sdkContext(session);
-      const targetOpt = writeTo(session, repoDid);
-
-      const removeResult = await removeCollectionItems(
-        context,
-        { collection: { uri, cid: current.cid }, items: uris.map((itemUri) => ({ uri: itemUri })) },
-        targetOpt,
+      const ownAwards = uris.filter(
+        (uri) =>
+          list.itemUris.includes(uri) &&
+          didOf(uri) === list.repo &&
+          collectionOf(uri) === AWARD_COLLECTION,
       );
-
-      const ownAwards = uris.flatMap((itemUri) => {
-        if (!listedUris.has(itemUri)) return [];
-        const [, , did, col, awardRkey] = itemUri.split("/");
-        if (did === repoDid && col === AWARD_COLLECTION && awardRkey && isRkey(awardRkey)) {
-          return [{ uri: itemUri, rkey: awardRkey }];
-        }
-        return [];
-      });
-
-      const definitions: (string | null)[] = [];
-      let deleted = 0;
+      const badges: (string | null)[] = [];
       try {
-        for (const award of ownAwards) {
-          const definition = await awardedBadgeUri(repository, award.rkey);
-          await deleteBadgeAward(context, { award: { uri: award.uri } }, targetOpt);
-          definitions.push(definition);
-          deleted++;
+        const context = await sdkContext(session);
+        for (const uri of ownAwards) {
+          const badge = await awardedBadgeUri(repository, rkeyOf(uri));
+          await deleteBadgeAward(context, { award: { uri } }, writeTo(session, list.repo));
+          badges.push(badge);
         }
       } catch (err) {
-        // Items were already removed or earlier awards deleted: never report a
-        // partial multi-step write as a clean failure.
-        if (removeResult.removed > 0 || deleted > 0) {
-          logError("[write] remove and delete endorsements partially failed", err, {
-            removed: removeResult.removed,
-            deleted,
-          });
-          return failed("unknown", messagesFor("remove and delete items"));
-        }
-        throw err;
+        // The list was already changed: not a clean failure.
+        if (removed === 0 && badges.length === 0) throw err;
+        logError("[write] remove and delete endorsements partially failed", err, {
+          removed,
+          deleted: badges.length,
+        });
+        return failed("unknown", messagesFor(action));
       }
 
-      const indexed =
-        removeResult.removed === 0 ? true : await waitAndExpireList(uri, removeResult.cid, repoDid);
-
-      if (deleted > 0) {
-        const subjectDids = new Set(
-          items.map((item) => item.subjectDid).filter((d): d is string => Boolean(d)),
-        );
-        const lastAward = ownAwards[ownAwards.length - 1];
+      const lastAward = ownAwards.at(-1);
+      if (lastAward) {
+        const subjects = [...new Set(input.items.flatMap(({ subjectDid }) => subjectDid ?? []))];
         await waitAndExpire(
-          async () => !(await badgeAwardIndexed(lastAward.uri)),
+          async () => !(await badgeAwardIndexed(lastAward)),
           [
-            tags.endorsements(repoDid),
-            tags.badges(repoDid),
-            tags.feed(repoDid),
+            ...endorsementTags(list.repo, subjects, badges),
+            ...subjects.map((subject) => tags.badges(subject)),
             tags.explore(),
-            ...[...subjectDids].flatMap((subjectDid) => [
-              tags.endorsements(subjectDid),
-              tags.badges(subjectDid),
-              tags.feed(subjectDid),
-            ]),
-            ...[...new Set(definitions.filter((d): d is string => Boolean(d)))].map((def) =>
-              tags.badge(def),
-            ),
           ],
         );
       }
-
-      if (removeResult.removed > 0 || deleted > 0) {
-        await trackServerEvent("Edit list", {
-          props: {
-            action: "remove_items",
-            scope: session.did === repoDid ? "personal" : "organization",
-          },
-        });
-      }
-      return { ok: true, removed: removeResult.removed, deleted, indexed };
+      return { ok: true, removed, deleted: badges.length, indexed };
     },
   );
 }
 
 /** Deletes a list record from `repo`. The items themselves are untouched. */
 export async function deleteList(repo: string, rkey: string): Promise<DeleteListResult> {
-  if (!parseInput(recordKey, rkey)) return failed("invalid", messagesFor("delete the list"));
-
-  return withListAccess(repo, "delete the list", "delete list", async (session, repoDid) => {
-    const repository = await readRepositoryFor(session, repoDid);
+  return runListAction("delete the list", LIST, { repo, rkey }, async (session, { repo, rkey }) => {
+    const repository = await readRepositoryFor(session, repo);
     const current = await repository.getRecord(COLLECTION, rkey);
     if (current && !isListType(current.value.type)) {
       return invalidInput("This collection is not a list.");
     }
 
-    const uri = listUri(repoDid, rkey);
+    const uri = listUri(repo, rkey);
     if (current) {
       await deleteCollection(
         await sdkContext(session),
         { collection: { uri } },
-        writeTo(session, repoDid),
+        writeTo(session, repo),
       );
     }
     const indexed = await waitAndExpire(
       async () => (await getIndexedList(uri)) === null,
-      [tags.list(uri), tags.projects(repoDid), tags.feed(repoDid)],
+      [tags.list(uri), tags.projects(repo), tags.feed(repo)],
     );
-    if (current) {
-      await trackServerEvent("Delete list", {
-        props: { scope: session.did === repoDid ? "personal" : "organization" },
-      });
-    }
-    return { ok: true, href: `${workspaceHref(repoDid)}/lists`, indexed };
+    if (current) await track("Delete list", session, repo);
+    return { ok: true, href: `${workspaceHref(repo)}/lists`, indexed };
   });
 }
 
-/**
- * Reads `repo`'s lists of `kind` (`Accounts`, `Activities`, `Projects`) and
- * whether each already contains `target` (a DID for Accounts, else an AT-URI).
- */
-export async function getListsForItem(
-  repo: string,
-  kind: ListKind["label"],
-  target: string,
-): Promise<ListsForItemResult> {
-  const collectionType = COLLECTION_TYPES[kind];
-  const validTarget = kind === "Accounts" ? isDid(target) : isAtUri(target);
-  if (!collectionType || !validTarget) return failed("invalid", messagesFor("load lists"));
+/** Whether a list's `itemUri` is `item`: for an account, one of its profile records. */
+const isItem = ({ kind, target }: ItemToList, itemUri: string) =>
+  kind === "Accounts" ? didOf(itemUri) === target : itemUri === target;
 
-  return withListAccess(repo, "load lists", "load lists for item", async (_session, repoDid) => {
-    const lists = await getIndexedListsByType(repoDid, collectionType);
+const NOT_LISTABLE = "This item couldn't be found, or doesn't belong in this list.";
+
+/** Reads `repo`'s lists that can hold `item`, and whether each already does. */
+export async function getListsForItem(repo: string, item: ItemToList): Promise<ListsForItemResult> {
+  return runListAction("load lists", FIND_ITEM, { repo, item }, async (_, { repo, item }) => {
+    const lists = await getIndexedListsByType(repo, COLLECTION_TYPES[item.kind]);
     return {
       ok: true,
-      lists: lists.map((list) => ({
-        uri: list.uri,
-        rkey: list.rkey,
-        title: list.title,
-        itemCount: list.itemCount,
-        included: list.itemUris.some((itemUri) => targetMatchesItem(kind, target, itemUri)),
+      lists: lists.map(({ uri, rkey, title, itemCount, itemUris }) => ({
+        uri,
+        rkey,
+        title,
+        itemCount,
+        included: itemUris.some((itemUri) => isItem(item, itemUri)),
       })),
     };
   });
 }
 
-/** Adds or removes `target` (DID for accounts, AT-URI for records) in list `rkey` of `repo`. */
+/** Puts `item` on list `rkey` of `repo` (`include`), or takes it off. */
 export async function setListMembership(
   repo: string,
   rkey: string,
-  input: { kind: ListKind["label"]; target: string; include: boolean },
+  item: ItemToList,
+  include: boolean,
 ): Promise<ToggleListItemResult> {
-  const validTarget =
-    input?.kind === "Accounts" ? isDid(input.target) : isAtUri(input?.target ?? "");
-  if (
-    !parseInput(recordKey, rkey) ||
-    !COLLECTION_TYPES[input?.kind] ||
-    !validTarget ||
-    typeof input.include !== "boolean"
-  ) {
-    return failed("invalid", messagesFor("update the list"));
-  }
-
-  return withListAccess(repo, "update the list", "toggle list item", async (session, repoDid) => {
-    const repository = await readRepositoryFor(session, repoDid);
-    const uri = listUri(repoDid, rkey);
-    const expectedType = COLLECTION_TYPES[input.kind];
-    const existing = await repository.getRecord(COLLECTION, rkey);
-    if (!existing) return invalidInput("This list no longer exists.");
-    if (existing.value.type !== expectedType) {
-      return invalidInput("This list doesn't hold this type of item.");
-    }
-
-    const existingItemUris = itemUrisOf(existing.value);
-    if (input.include) {
-      const target = await resolveTargetForList(input.kind, expectedType, input.target);
-      if (!target.ok) return target;
-      if (existingItemUris.includes(target.ref.uri)) {
-        return { ok: true, included: true, indexed: true };
+  return runListAction(
+    "update the list",
+    SET_ITEM,
+    { repo, rkey, item, include },
+    async (session, { item, include, ...input }) => {
+      const editable = await listToEdit(session, input, COLLECTION_TYPES[item.kind]);
+      if (!editable.ok) return editable;
+      const { list } = editable;
+      if (!include) {
+        const listed = list.itemUris.filter((itemUri) => isItem(item, itemUri));
+        if (listed.length === 0) return { ok: true, included: false, indexed: true };
+        const { indexed } = await removeFromList(session, list, listed);
+        return { ok: true, included: false, indexed };
       }
-      const existingCount = Array.isArray(existing.value.items) ? existing.value.items.length : 0;
-      if (existingCount + 1 > MAX_LIST_ITEMS) {
+
+      const [uri] = (await resolveListLines(list.repo, list.type, [item.target])).uris;
+      if (!uri) return invalidInput(NOT_LISTABLE);
+      if (list.itemUris.includes(uri)) return { ok: true, included: true, indexed: true };
+      if (list.itemUris.length >= MAX_LIST_ITEMS) {
         return invalidInput(`A list can hold at most ${MAX_LIST_ITEMS} items.`);
       }
-      const stored = await addCollectionItems(
-        await sdkContext(session),
-        { collection: { uri, cid: existing.cid }, items: [{ uri: target.ref.uri }] },
-        writeTo(session, repoDid),
-      );
-      const indexed = await waitAndExpireList(uri, stored.cid, repoDid);
-      await trackServerEvent("Edit list", {
-        props: {
-          action: "add_items",
-          scope: session.did === repoDid ? "personal" : "organization",
-        },
-      });
+      const { indexed } = await addToList(session, list, [uri]);
       return { ok: true, included: true, indexed };
-    }
-
-    const matchingUris = existingItemUris.filter((itemUri) =>
-      targetMatchesItem(input.kind, input.target, itemUri),
-    );
-    if (matchingUris.length === 0) return { ok: true, included: false, indexed: true };
-
-    const result = await removeCollectionItems(
-      await sdkContext(session),
-      {
-        collection: { uri, cid: existing.cid },
-        items: matchingUris.map((itemUri) => ({ uri: itemUri })),
-      },
-      writeTo(session, repoDid),
-    );
-    const indexed = result.removed === 0 ? true : await waitAndExpireList(uri, result.cid, repoDid);
-    if (result.removed > 0) {
-      await trackServerEvent("Edit list", {
-        props: {
-          action: "remove_items",
-          scope: session.did === repoDid ? "personal" : "organization",
-        },
-      });
-    }
-    return { ok: true, included: false, indexed };
-  });
+    },
+  );
 }
 
-/** Creates a new list of `kind` in `repo` with `target` as its initial item in one write. */
+/** Creates a new list in `repo` with `item` on it, in one write. */
 export async function createListWithItem(
   repo: string,
-  input: { kind: ListKind["label"]; title: string; target: string },
+  item: ItemToList,
+  title: string,
 ): Promise<CreateListWithItemResult> {
-  const collectionType = COLLECTION_TYPES[input?.kind];
-  const validTarget =
-    input?.kind === "Accounts" ? isDid(input.target) : isAtUri(input?.target ?? "");
-  if (!collectionType || !validTarget) return failed("invalid", messagesFor("create the list"));
-  const meta = validateListMeta(input);
-  if (!meta.ok) return meta;
-
-  return withListAccess(
-    repo,
+  return runListAction(
     "create the list",
-    "create list with item",
-    async (session, repoDid) => {
-      const target = await resolveTargetForList(input.kind, collectionType, input.target);
-      if (!target.ok) return target;
+    CREATE_WITH_ITEM,
+    { repo, item, title },
+    async (session, { repo, item, ...input }) => {
+      const title = input.title.trim();
+      const type = COLLECTION_TYPES[item.kind];
+      const [itemUri] = (await resolveListLines(repo, type, [item.target])).uris;
+      if (!itemUri) return invalidInput(NOT_LISTABLE);
 
-      const created = await createCollection(
-        await sdkContext(session),
-        {
-          title: meta.title,
-          type: collectionType,
-          items: [{ uri: target.ref.uri }],
-        },
-        writeTo(session, repoDid),
-      );
-      const rkey = rkeyOf(created.uri);
-      const indexed = await waitAndExpireList(created.uri, created.cid, repoDid, true);
-      await trackServerEvent("Create list", {
-        props: { kind: input.kind, scope: session.did === repoDid ? "personal" : "organization" },
+      const { uri, rkey, indexed } = await writeNewList(session, repo, item.kind, {
+        title,
+        items: [{ uri: itemUri }],
       });
-      return {
-        ok: true,
-        list: { uri: created.uri, rkey, title: meta.title, itemCount: 1, included: true },
-        indexed,
-      };
+      return { ok: true, list: { uri, rkey, title, itemCount: 1, included: true }, indexed };
     },
   );
 }

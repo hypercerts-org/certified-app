@@ -17,9 +17,10 @@ import { ResponsiveSectionAction } from "@/components/layout/phone-header-action
 import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { ROW_ACTION, SECTION_ACTION } from "@/components/ui/button-roles";
 import { plural } from "@/lib/format";
+import { descriptionProblem } from "@/lib/forms/description-draft";
 import { required } from "@/lib/forms/form-rules";
 import { checkProjectField } from "@/lib/forms/project-rules";
-import { LIST_KINDS, type ListKind } from "@/lib/records/lists";
+import { LIST_KINDS, type ListKind, MAX_ADDED_LIST_ITEMS } from "@/lib/records/lists";
 
 /** A button that opens a dialog. */
 function Opener({
@@ -54,6 +55,10 @@ const NAME = {
   },
 } as const;
 const NAME_INPUT = { label: "Name", required: true };
+const DESCRIPTION = {
+  name: "description",
+  validators: { onDynamic: ({ value }: { value: string }) => descriptionProblem(value) },
+} as const;
 const DESCRIPTION_INPUT = {
   label: "Description",
   description: "Optional. Shown under the name on the profile.",
@@ -84,11 +89,7 @@ export function NewListDialog({
   const form = useActionForm({
     defaultValues,
     action: ({ kind, title, description }) =>
-      listActions.createList(repo, {
-        kind,
-        title: title.trim(),
-        description: description.trim() || undefined,
-      }),
+      listActions.createList(repo, { kind, title, description }),
     onDone: ({ href }: Created) => {
       setOpen(false);
       toast(endorsements ? "Endorsement list created" : "List created");
@@ -120,7 +121,7 @@ export function NewListDialog({
             </form.AppField>
           )}
           <form.AppField {...NAME}>{(field) => <field.TextField {...NAME_INPUT} />}</form.AppField>
-          <form.AppField name="description">
+          <form.AppField {...DESCRIPTION}>
             {(field) => <field.TextField {...DESCRIPTION_INPUT} />}
           </form.AppField>
         </form.FormDialog>
@@ -144,11 +145,7 @@ export function EditListDialog({
   const [open, setOpen] = useState(false);
   const form = useActionForm({
     defaultValues: { title, description },
-    action: (details) =>
-      listActions.editList(repo, rkey, {
-        title: details.title.trim(),
-        description: details.description.trim(),
-      }),
+    action: (details) => listActions.editList(repo, rkey, details),
     onDone: () => {
       setOpen(false);
       toast("List updated");
@@ -174,7 +171,7 @@ export function EditListDialog({
           submitLabel="Save"
         >
           <form.AppField {...NAME}>{(field) => <field.TextField {...NAME_INPUT} />}</form.AppField>
-          <form.AppField name="description">
+          <form.AppField {...DESCRIPTION}>
             {(field) => <field.TextField {...DESCRIPTION_INPUT} />}
           </form.AppField>
         </form.FormDialog>
@@ -256,8 +253,12 @@ export function AddItemsDialog({ repo, rkey, noun }: { repo: string; rkey: strin
           <form.AppField
             name="items"
             validators={{
-              onDynamic: ({ value }) =>
-                lines(value).length > 0 ? undefined : "Paste at least one item to add.",
+              onDynamic: ({ value }) => {
+                const { length } = lines(value);
+                if (length === 0) return "Paste at least one item to add.";
+                if (length > MAX_ADDED_LIST_ITEMS)
+                  return `Add at most ${MAX_ADDED_LIST_ITEMS} items at a time.`;
+              },
             }}
           >
             {(field) => (

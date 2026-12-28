@@ -4,7 +4,6 @@
   "src/actions/endorsement.ts": 1,
   "src/actions/follow.ts": 1,
   "src/actions/follow.ts ⇄ src/actions/reaction.ts": 1,
-  "src/actions/list.ts": 2,
   "src/app/(site)/[actor]/(profile)/funding/given/page.tsx ⇄ src/app/(site)/[actor]/(profile)/funding/page.tsx": 1,
   "src/app/(site)/[actor]/(profile)/lists/[rkey]/opengraph-image.tsx ⇄ src/app/(site)/[actor]/activity/[rkey]/opengraph-image.tsx": 1,
   "src/app/(site)/[actor]/(profile)/lists/[rkey]/opengraph-image.tsx ⇄ src/app/(site)/[actor]/badge/[rkey]/opengraph-image.tsx": 1,

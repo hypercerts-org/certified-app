@@ -14,10 +14,11 @@
       "src/server/hypercerts/queries/explore.ts": 1
     },
     "list-types": {
-      "src/actions/list.ts": 6,
+      "src/actions/list.ts": 5,
       "src/server/external/views-service.ts": 1,
       "src/server/hypercerts/queries/client.ts": 4,
-      "src/server/hypercerts/queries/lists.ts": 5
+      "src/server/hypercerts/queries/lists.ts": 5,
+      "src/server/hypercerts/write/list-lines.ts": 1
     },
     "number-format": {
       "src/components/landing/network-stats-view.tsx": 1,
