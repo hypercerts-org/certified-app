@@ -38,9 +38,23 @@ async function FundingStats({
   omit: LedgerOmit[];
 }) {
   const summary = await summaryPromise;
-  if (summary.gifts === 0 && summary.recipientOnlyGifts === 0) return null;
+  // Self-reported figures, kept out of the headline: what the sender recorded
+  // itself on given views, what only the recipient recorded on received ones.
+  const selfReported =
+    summary.senderRecordedGifts > 0
+      ? {
+          label: "Recorded by sender",
+          gifts: summary.senderRecordedGifts,
+          totals: summary.senderRecordedTotals,
+        }
+      : {
+          label: "Recorded by recipient only",
+          gifts: summary.recipientOnlyGifts,
+          totals: summary.recipientOnlyTotals,
+        };
+  if (summary.gifts === 0 && selfReported.gifts === 0) return null;
   const [main, ...others] = summary.totals;
-  const [selfMain, ...selfOthers] = summary.recipientOnlyTotals;
+  const [selfMain, ...selfOthers] = selfReported.totals;
   const plus = summary.capped ? "+" : "";
   const count = (n: number) => `${formatCount(n)}${plus}`;
   const headlineLabel =
@@ -86,17 +100,17 @@ async function FundingStats({
           )}
         </>
       )}
-      {summary.recipientOnlyGifts > 0 && (
+      {selfReported.gifts > 0 && (
         <>
           <Stat
-            value={selfMain ? `${selfMain.amount}${plus}` : count(summary.recipientOnlyGifts)}
-            label="Recorded by recipient only"
+            value={selfMain ? `${selfMain.amount}${plus}` : count(selfReported.gifts)}
+            label={selfReported.label}
           />
           {selfOthers.map((total) => (
             <Stat
               key={`self-${total.currency}`}
               value={`${total.amount}${plus}`}
-              label={`Recorded by recipient only in ${total.currency}`}
+              label={`${selfReported.label} in ${total.currency}`}
             />
           ))}
         </>
