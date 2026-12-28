@@ -83,7 +83,7 @@ export async function profileTabMetadata(
   isEmpty: ((did: string) => Promise<boolean>) | "never-index",
 ): Promise<Metadata> {
   const found = await getProfileByRoute(await params);
-  if (!found) return { title: "Not found", robots: { index: false } };
+  if (!found) notFound();
   const { actor } = found;
   const name = nameOf(actor);
   const slug = actor.handle ?? actor.did;

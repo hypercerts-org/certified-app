@@ -22,7 +22,7 @@ import { pageMetadata, profileJsonLd, trimMetaDescription } from "@/server/seo/m
 
 export async function generateMetadata({ params }: PageProps<"/[actor]">): Promise<Metadata> {
   const found = await getProfileByRoute(await params);
-  if (!found) return { title: "Not found", robots: { index: false } };
+  if (!found) notFound();
   const { actor } = found;
   const name = nameOf(actor);
   const slug = actor.handle ?? actor.did;

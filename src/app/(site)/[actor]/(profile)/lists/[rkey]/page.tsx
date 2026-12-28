@@ -18,7 +18,7 @@ export async function generateMetadata({
   params,
 }: PageProps<"/[actor]/lists/[rkey]">): Promise<Metadata> {
   const found = await getListByRoute(await params);
-  if (!found) return { title: "Not found", robots: { index: false } };
+  if (!found) notFound();
   const { owner: actor, list } = found;
   const owner = nameOf(actor);
   const slug = actor.handle ?? actor.did;
