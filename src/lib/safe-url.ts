@@ -1,3 +1,6 @@
+// Checks and normalizes URLs from users and records before they become links or
+// images.
+
 const EXPLICIT_NON_URL_SCHEME = /^[a-z][a-z0-9+-]*:/i;
 
 /**

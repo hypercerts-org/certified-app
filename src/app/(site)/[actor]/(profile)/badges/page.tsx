@@ -1,8 +1,11 @@
+// /[actor]/badges: the badges the account received (accepted and awaiting
+// response).
+
 import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
-import { ProfileBadges, ProfileBadgesSkeleton } from "@/components/badges";
-import { hasAwardsTo } from "@/lib/hypercerts/queries";
-import { profileTabMetadata } from "@/lib/profile-route";
+import { ProfileBadges, ProfileBadgesSkeleton } from "@/components/badges/badges";
+import { hasAwardsTo } from "@/server/hypercerts/queries";
+import { loadProfileTab, profileTabMetadata } from "@/server/routing/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/badges">,
@@ -19,11 +22,10 @@ export function generateMetadata(
   );
 }
 
-/** The badges the account received (accepted and awaiting response). */
 export default function BadgesPage(props: PageProps<"/[actor]/badges">) {
   return (
     <Suspense fallback={<ProfileBadgesSkeleton which="received" />}>
-      <ProfileBadges params={props.params} which="received" />
+      <ProfileBadges loading={loadProfileTab(props.params)} which="received" />
     </Suspense>
   );
 }

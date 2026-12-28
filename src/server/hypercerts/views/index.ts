@@ -1,0 +1,109 @@
+// Plain, serializable view models for the UI, and the mappers that make them
+// from the API's answers. One module per kind of record.
+//
+// The API returns records whose blob references and union types are
+// awkward to pass across the server/client boundary. Pages and tiles only see
+// these shapes, so swapping the data source (@hypercerts-org/api today, the
+// Hypercerts SDK later) does not touch any component.
+//
+// The mappers take the typed API views and trust them: the API leaves out
+// records that don't match their Lexicon. A field that allows several types
+// (a union) is told apart with the type's own `$isTypeOf`.
+
+import "server-only";
+
+export { collectionOf, didOf, rkeyOf } from "@/lib/records/at-uri";
+export { safeUrl } from "@/lib/safe-url";
+export {
+  type ActivityCard,
+  type Contributor,
+  formatPeriod,
+  toActivityCard,
+  toContributors,
+} from "./activities";
+export {
+  type ActorCard,
+  type ActorDetail,
+  emailAddress,
+  type FollowRef,
+  type PersonRow,
+  type ProfileVersion,
+  toActorCard,
+  toActorDetail,
+  toFollowRow,
+  toProfileVersion,
+} from "./actors";
+export {
+  type BadgeCard,
+  type BadgeDetail,
+  badgeIconUrl,
+  ENDORSEMENT_BADGE_TYPE,
+  type EndorsementCard,
+  type EndorsementRef,
+  isAllowedBadgeIssuer,
+  PLAIN_ENDORSEMENT,
+  sortBadges,
+  toBadgeCard,
+  toBadgeDetail,
+  toEndorsementCard,
+} from "./badges";
+export {
+  type Attachment,
+  type Evaluation,
+  type FileLink,
+  type Measurement,
+  toAttachment,
+  toEvaluation,
+  toMeasurement,
+} from "./context";
+export {
+  formatMoney,
+  isCountableFundingReceipt,
+  isOtherCurrencyReceipt,
+  isUnlistedTokenTicker,
+  isValidCurrencyCode,
+  totalsByCurrency,
+} from "./currencies";
+export {
+  type Age,
+  type ExploreAccount,
+  type ExploreProject,
+  toAge,
+  toExploreProject,
+} from "./explore";
+export type { FeedEvent, FeedLink, FeedRow, FeedTarget } from "./feed";
+export {
+  awardSubject,
+  formatDate,
+  formatValue,
+  imageUrl,
+  type Page,
+  plainText,
+} from "./fields";
+export {
+  BIOME_TRUST_DID,
+  classifyFundingReceipts,
+  type FundingProvenance,
+  GAINFOREST_DID,
+  isTrustedFundingPlatform,
+  isTrustedFundingReceipt,
+  MAEARTH_DID,
+  trustedFundingAuthors,
+  trustedFundingPlatformName,
+} from "./funding-sources";
+export type { ListCard, ListItem } from "./lists";
+export { locationBlobCid, type Place, plainLocation, toPlace } from "./places";
+export {
+  type ProjectCard,
+  type ProjectDetail,
+  projectTimeframe,
+  toProjectCard,
+  toProjectDetail,
+} from "./projects";
+export {
+  type Receipt,
+  type ReceiptParty,
+  toReceipt,
+  toReceiptDetail,
+  toWalletTarget,
+} from "./receipts";

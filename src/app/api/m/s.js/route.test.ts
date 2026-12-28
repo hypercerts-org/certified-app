@@ -10,7 +10,7 @@ vi.mock("next/server", async (importOriginal) => {
   return { ...actual, connection: mocks.connection };
 });
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/log", () => ({ logError: mocks.logError }));
+vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
 const { GET } = await import("./route");
 

@@ -1,6 +1,11 @@
-import { WorkspaceTabbedLayout, type WorkspaceTabSpec } from "@/components/workspace-section-head";
+// The frame of Workspace → Followers: the Followers and Following tabs.
+
+import {
+  WorkspaceTabbedLayout,
+  type WorkspaceTabSpec,
+} from "@/components/workspace/workspace-section-head";
 import { formatCount } from "@/lib/format";
-import { getFollowCounts } from "@/lib/hypercerts/queries";
+import { getFollowCounts } from "@/server/hypercerts/queries";
 
 // Workspace → Followers: who follows the account, and whom it follows
 // (accounts and projects), each its own page under the tab bar. Following

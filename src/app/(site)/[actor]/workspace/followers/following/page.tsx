@@ -1,12 +1,15 @@
+// /[actor]/workspace/followers/following: whom the workspace's account follows:
+// accounts, then projects, each with Following to unfollow.
+
 import { Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { FollowingLists } from "@/components/follow-lists";
-import { PeopleListSkeleton } from "@/components/people-list";
-import { workspaceDid } from "@/components/workspace-access";
-import { getActingAs } from "@/lib/acting-as";
-import { listFollows, listProjectsFollowed } from "@/lib/hypercerts/queries";
-import { workspaceHref } from "@/lib/routes";
+import { PeopleListSkeleton } from "@/components/accounts/people-list";
+import { FollowingLists } from "@/components/social/follow-lists";
+import { workspaceDid } from "@/components/workspace/workspace-access";
+import { workspaceHref } from "@/lib/navigation/routes";
+import { getActingAs } from "@/server/auth/acting-as";
+import { getFollowedProjects, getFollows } from "@/server/hypercerts/queries";
 
 export const metadata: Metadata = { title: "Following", robots: { index: false } };
 
@@ -14,8 +17,8 @@ async function Following({ params }: { params: Promise<{ actor: string }> }) {
   const did = await workspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
   const [accounts, projects, actingAs] = await Promise.all([
-    listFollows(did, "following"),
-    listProjectsFollowed(did),
+    getFollows(did, "following"),
+    getFollowedProjects(did),
     getActingAs(),
   ]);
   // Unfollowing acts as the account you act as: only in its own workspace.
@@ -39,7 +42,6 @@ async function Following({ params }: { params: Promise<{ actor: string }> }) {
   );
 }
 
-/** Whom the workspace's account follows: accounts, then projects, each with Following to unfollow. */
 export default function FollowingPage({
   params,
 }: PageProps<"/[actor]/workspace/followers/following">) {

@@ -1,5 +1,7 @@
-import { IntentLink } from "@/components/intent-link";
+// Landing page, section 04: how the network's counts are laid out.
+
 import LpArrow from "@/components/landing/lp-arrow";
+import { IntentLink } from "@/components/ui/intent-link";
 
 export type StatItem = {
   key: string;

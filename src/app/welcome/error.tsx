@@ -1,6 +1,8 @@
 "use client";
 
-import { ErrorView } from "@/components/error-view";
+// Shown when the landing page fails.
+
+import { ErrorView } from "@/components/ui/error-view";
 
 export default function WelcomeError({ error, retry }: { error: unknown; retry: () => void }) {
   return (

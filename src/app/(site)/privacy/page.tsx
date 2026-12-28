@@ -1,5 +1,7 @@
-import { PageHeader } from "@/components/page-title";
-import { pageMetadata } from "@/lib/seo";
+// /privacy: the privacy policy.
+
+import { PageHeader } from "@/components/ui/page-title";
+import { pageMetadata } from "@/server/seo/metadata";
 
 export const ensureStatic = "prefetch";
 

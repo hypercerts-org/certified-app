@@ -1,4 +1,7 @@
-import { spansOf } from "@/lib/rich-text";
+// Converts a stored Leaflet document to the rich text editor's format (TipTap
+// JSON).
+
+import { spansOf } from "@/lib/records/rich-text";
 import {
   BLOCK_HEADER,
   BLOCK_IFRAME,
@@ -132,7 +135,7 @@ function listItemsToNodes(
   depth: number,
 ): TipTapNode[] {
   if (!Array.isArray(items) || depth >= MAX_LIST_DEPTH) return [];
-  const out: TipTapNode[] = [];
+  const nodes: TipTapNode[] = [];
   for (const item of items) {
     if (!item || typeof item !== "object") continue;
     const paragraph: TipTapNode = {
@@ -173,9 +176,9 @@ function listItemsToNodes(
         });
       }
     }
-    out.push({ type: "listItem", content: itemContent });
+    nodes.push({ type: "listItem", content: itemContent });
   }
-  return out;
+  return nodes;
 }
 
 function textWithFacetsToInline(text: string, facets: Facet[] | undefined): TipTapNode[] {

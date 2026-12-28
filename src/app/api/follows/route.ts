@@ -1,10 +1,11 @@
-import type { NextRequest } from "next/server";
-import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
-import { getProjectFollowers, listFollows, listProjectsFollowed } from "@/lib/hypercerts/queries";
-import { cursorParam, isAtUri, isDid } from "@/lib/validate";
-
 // Later pages of an account's followers / following (accounts or projects), or
 // a project's followers, for "Load more". Public data, briefly CDN-cacheable.
+
+import type { NextRequest } from "next/server";
+import { cursorParam, isAtUri, isDid } from "@/lib/records/validate";
+import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { getFollowedProjects, getFollows, getProjectFollowers } from "@/server/hypercerts/queries";
+
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const kind = params.get("kind");
@@ -35,8 +36,8 @@ export async function GET(request: NextRequest) {
   try {
     const page =
       kind === "projects"
-        ? await listProjectsFollowed(actor, cursor)
-        : await listFollows(actor, kind, cursor);
+        ? await getFollowedProjects(actor, cursor)
+        : await getFollows(actor, kind, cursor);
     return Response.json(page, { headers: PUBLIC_CACHE_HEADERS });
   } catch (err) {
     return apiUnavailable("[api/follows] GET /api/follows failed", err, {

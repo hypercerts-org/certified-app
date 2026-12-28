@@ -1,5 +1,8 @@
 "use client";
 
+// The rich text editor for long descriptions, built on TipTap and saved as a
+// Leaflet document.
+
 import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
 import { type Editor, EditorContent, useEditor } from "@tiptap/react";
@@ -18,8 +21,8 @@ import {
   ListOrdered,
   Video as VideoIcon,
 } from "@/components/icons";
-import { ImageCropDialog } from "@/components/image-crop-dialog";
-import { MAX_RAW_CROP_BYTES } from "@/lib/image-crop";
+import { ImageCropDialog } from "@/components/ui/image-crop-dialog";
+import { MAX_RAW_CROP_BYTES } from "@/lib/images/image-crop";
 import { tiptapToLinearDocument } from "@/lib/leaflet/from-tiptap";
 import { asLinearDocument } from "@/lib/leaflet/guards";
 import { linearDocumentToTipTap } from "@/lib/leaflet/to-tiptap";

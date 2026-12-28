@@ -16,12 +16,12 @@ vi.mock("next/server", async (importOriginal) => {
   return { ...actual, connection: mocks.connection };
 });
 vi.mock("next/headers", () => ({ headers: mocks.headers }));
-vi.mock("@/lib/auth/valkey", () => ({ countInWindow: mocks.countInWindow }));
-vi.mock("@/lib/auth/oauth-client", () => ({
+vi.mock("@/server/valkey", () => ({ countInWindow: mocks.countInWindow }));
+vi.mock("@/server/auth/oauth-client", () => ({
   getOAuthClient: async () => ({ authorize: mocks.authorize }),
 }));
-vi.mock("@/lib/auth/sign-in-state", () => ({ beginSignIn: mocks.beginSignIn }));
-vi.mock("@/lib/log", () => ({ logError: mocks.logError }));
+vi.mock("@/server/auth/sign-in-state", () => ({ beginSignIn: mocks.beginSignIn }));
+vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
 const { POST } = await import("./route");
 

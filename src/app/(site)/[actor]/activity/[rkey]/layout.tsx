@@ -1,20 +1,22 @@
+// Every activity page's frame: the header, the tabs and the side column.
+
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { ProfileRailSkeleton } from "@/components/profile/profile-rail";
 import {
   ActivityHeader,
   ActivityHeaderSkeleton,
   ActivityRail,
   ActivityTabs,
   ActivityTabsSkeleton,
-  activityFrom,
-} from "@/components/activity-page";
-import { ProfileRailSkeleton } from "@/components/profile-rail";
+} from "@/components/records/activity-page";
 import { nameOf } from "@/lib/format";
-import { rkeyOf } from "@/lib/hypercerts/views";
-import { indexableRecord } from "@/lib/profile-route";
-import { withAuthorHandle } from "@/lib/record-params";
-import { actorSegment } from "@/lib/routes";
-import { pageMetadata, trimMetaDescription } from "@/lib/seo";
+import { actorSegment } from "@/lib/navigation/routes";
+import { rkeyOf } from "@/server/hypercerts/views";
+import { indexableRecord } from "@/server/routing/profile-route";
+import { getActivityByRoute, withAuthorHandle } from "@/server/routing/record-params";
+import { pageMetadata, trimMetaDescription } from "@/server/seo/metadata";
 
 // An activity: its header across the top, then (as on a project) the tabs
 // and the open tab on the left, and the side column on the right.
@@ -37,10 +39,17 @@ export async function generateStaticParams() {
   return [{ actor: "did:plc:6taywkxm2zmfsbqikjdaapey", rkey: "3msindbwqzs2t" }];
 }
 
+/** The activity in the address, or the 404 page when there is none. */
+async function loadActivity(params: LayoutProps<"/[actor]/activity/[rkey]">["params"]) {
+  const activityRoute = await getActivityByRoute(await params);
+  if (!activityRoute) notFound();
+  return activityRoute;
+}
+
 export async function generateMetadata({
   params,
 }: LayoutProps<"/[actor]/activity/[rkey]">): Promise<Metadata> {
-  const { activity } = await activityFrom(params);
+  const { activity } = await loadActivity(params);
   const by = await withAuthorHandle(activity.author);
   const author = nameOf(by);
   const slug = by.handle ?? by.did;
@@ -59,10 +68,12 @@ export default function ActivityLayout({
   children,
   params,
 }: LayoutProps<"/[actor]/activity/[rkey]">) {
+  // Not awaited here: the tabs show at once, and each part waits for it in its own Suspense.
+  const loading = loadActivity(params);
   return (
     <div className="page record-page">
       <Suspense fallback={<ActivityHeaderSkeleton />}>
-        <ActivityHeader params={params} />
+        <ActivityHeader loading={loading} />
       </Suspense>
       <div className="page-columns">
         <div className="page-main">
@@ -73,7 +84,7 @@ export default function ActivityLayout({
         </div>
         <aside className="page-rail" aria-label="About this activity">
           <Suspense fallback={<ProfileRailSkeleton />}>
-            <ActivityRail params={params} />
+            <ActivityRail loading={loading} />
           </Suspense>
         </aside>
       </div>

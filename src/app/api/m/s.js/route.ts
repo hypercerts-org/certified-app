@@ -1,7 +1,9 @@
+// GET /api/m/s.js: serves Plausible's script from this site.
+
 import { connection } from "next/server";
-import { plausibleConfig } from "@/lib/analytics";
-import { PRIVATE_NO_STORE_HEADERS } from "@/lib/api-response";
-import { logError } from "@/lib/log";
+import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
+import { plausibleConfig } from "@/server/telemetry/analytics";
+import { logError } from "@/server/telemetry/log";
 
 const SCRIPT_TIMEOUT_MS = 5_000;
 const SCRIPT_CACHE_HEADERS = {

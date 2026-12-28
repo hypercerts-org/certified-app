@@ -1,5 +1,10 @@
+// The 404 page for addresses outside the site's navigation.
+
 import { Button } from "@hypercerts-org/ui-react";
-import { PageHeader } from "@/components/page-title";
+import type { Metadata } from "next";
+import { PageHeader } from "@/components/ui/page-title";
+
+export const metadata: Metadata = { title: "Not found" };
 
 /** Fallback 404 for unmatched URLs outside `(site)` (e.g. `/welcome/missing`). */
 export default function RootNotFound() {

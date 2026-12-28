@@ -1,5 +1,8 @@
+// Every workspace page's frame, which says why when you can't open the
+// workspace.
+
 import { Suspense } from "react";
-import { WorkspaceAccessNotice } from "@/components/workspace-access";
+import { WorkspaceAccessNotice } from "@/components/workspace/workspace-access";
 
 // Keep the App Shell static so default links never trigger runtime server
 // renders; signed-in sidebar/nav links with `prefetch` still prefetch per user.

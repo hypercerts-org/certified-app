@@ -1,6 +1,8 @@
+// /imprint: who runs the site, as German law requires.
+
 import Link from "next/link";
-import { PageHeader } from "@/components/page-title";
-import { pageMetadata } from "@/lib/seo";
+import { PageHeader } from "@/components/ui/page-title";
+import { pageMetadata } from "@/server/seo/metadata";
 
 export const ensureStatic = "prefetch";
 

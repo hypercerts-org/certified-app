@@ -1,27 +1,30 @@
+// /[actor]/workspace/groups: the organizations you belong to, with their
+// members.
+
 import type { l } from "@atproto/lex";
 import { Button } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
-import { Empty } from "@/components/empty";
 import { Plus, Users } from "@/components/icons";
-import { PhoneHeaderAction } from "@/components/phone-header-action";
-import { isOwnWorkspace, workspaceDid } from "@/components/workspace-access";
+import { PhoneHeaderAction } from "@/components/layout/phone-header-action";
+import { SECTION_ACTION } from "@/components/ui/button-roles";
+import { Empty } from "@/components/ui/empty";
+import { isOwnWorkspace, workspaceDid } from "@/components/workspace/workspace-access";
 import {
   type WorkspaceGroupEntry,
   WorkspaceGroupsList,
   WorkspaceGroupsListSkeleton,
-} from "@/components/workspace-groups-list";
-import { WorkspaceTitle } from "@/components/workspace-nav";
-import { SessionUnavailableError } from "@/lib/auth/dal";
-import { SECTION_ACTION } from "@/lib/button-roles";
+} from "@/components/workspace/workspace-groups-list";
+import { WorkspaceTitle } from "@/components/workspace/workspace-nav";
 import { nameOf } from "@/lib/format";
-import { getActorCards } from "@/lib/hypercerts/queries";
-import { logError } from "@/lib/log";
+import { workspaceHref } from "@/lib/navigation/routes";
+import { SessionUnavailableError } from "@/server/auth/dal";
 // upstream: cgs-groups-with-members
-import { getGroupMembers, getMemberships } from "@/lib/memberships";
-import { hydrateGroupMembers, ROLE_ORDER, toOrganizations } from "@/lib/organizations";
-import { workspaceHref } from "@/lib/routes";
+import { getGroupMembers, getMemberships } from "@/server/groups/memberships";
+import { getOrganizations, ROLE_ORDER, withActorCards } from "@/server/groups/organizations";
+import { getActorCards } from "@/server/hypercerts/queries";
+import { logError } from "@/server/telemetry/log";
 
 export const metadata: Metadata = { title: "Organizations", robots: { index: false } };
 
@@ -86,7 +89,7 @@ async function WorkspaceGroups({ params }: { params: Promise<{ actor: string }> 
   }
 
   const [organizations, rawMembersList] = await Promise.all([
-    toOrganizations(memberships),
+    getOrganizations(memberships),
     Promise.all(
       memberships.map(async (m) => {
         const raw = await getGroupMembers(m.groupDid as l.DidString).catch((err) => {
@@ -112,7 +115,7 @@ async function WorkspaceGroups({ params }: { params: Promise<{ actor: string }> 
           (
             await getActorCards(allMemberDids).catch((err) => {
               unstable_rethrow(err);
-              logError("[workspace/groups] group members hydration failed", err, {
+              logError("[workspace/groups] group member cards failed", err, {
                 count: allMemberDids.length,
               });
               return [];
@@ -132,7 +135,7 @@ async function WorkspaceGroups({ params }: { params: Promise<{ actor: string }> 
   const entries: WorkspaceGroupEntry[] = await Promise.all(
     sorted.map(async (group) => {
       const rawMembers = rawMembersByGroup.get(group.did) ?? null;
-      const members = rawMembers ? await hydrateGroupMembers(rawMembers, memberCards) : null;
+      const members = rawMembers ? await withActorCards(rawMembers, memberCards) : null;
       return { group, members };
     }),
   );
@@ -152,7 +155,6 @@ async function WorkspaceGroups({ params }: { params: Promise<{ actor: string }> 
   );
 }
 
-/** Workspace → Organizations: all shared organizations the user belongs to, with inline members and switching. */
 export default function WorkspaceGroupsPage({ params }: PageProps<"/[actor]/workspace/groups">) {
   return (
     <>

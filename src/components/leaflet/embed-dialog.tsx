@@ -1,5 +1,7 @@
 "use client";
 
+// The rich text editor's dialog for embedding a video.
+
 import { Button, Field, Input, ResponsiveDialog } from "@hypercerts-org/ui-react";
 import { useState } from "react";
 import { normaliseEmbedUrl } from "@/lib/leaflet/embed-url";

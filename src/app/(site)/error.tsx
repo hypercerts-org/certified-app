@@ -1,6 +1,8 @@
 "use client";
 
-import { ErrorView } from "@/components/error-view";
+// Shown inside the site's navigation when a page fails.
+
+import { ErrorView } from "@/components/ui/error-view";
 
 export default function SiteError({ error, retry }: { error: unknown; retry: () => void }) {
   return (

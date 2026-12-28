@@ -26,7 +26,7 @@ export type GraphEdge = {
   subjectDid: string;
   kind: GraphBadgeKind;
   note: string | null;
-  date: string | null;
+  dateLabel: string | null;
   time: number;
 };
 
@@ -47,7 +47,7 @@ export type GraphFilterOptions = {
   activeTrustedDids?: ReadonlySet<string>;
 };
 
-export type NeighborhoodCounts = {
+type NeighborhoodCounts = {
   1: number;
   2: number;
   3: number;

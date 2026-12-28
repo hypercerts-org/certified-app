@@ -19,9 +19,9 @@ describe("profileFacts", () => {
   const base = {
     isOrganization: false,
     organizationTypes: [],
-    foundedDate: null,
+    foundedLabel: null,
     pronouns: null,
-    joined: null,
+    joinedLabel: null,
   };
 
   it("gives an organization's types and founding month", () => {
@@ -30,14 +30,14 @@ describe("profileFacts", () => {
         ...base,
         isOrganization: true,
         organizationTypes: ["nonprofit", "cooperative"],
-        foundedDate: "May 2019",
-        joined: "May 2026",
+        foundedLabel: "May 2019",
+        joinedLabel: "May 2026",
       }),
     ).toEqual(["Nonprofit, Cooperative", "Founded May 2019"]);
   });
 
   it("gives a person's pronouns and joining month", () => {
-    expect(profileFacts({ ...base, pronouns: "she/her", joined: "May 2026" })).toEqual([
+    expect(profileFacts({ ...base, pronouns: "she/her", joinedLabel: "May 2026" })).toEqual([
       "she/her",
       "Joined May 2026",
     ]);

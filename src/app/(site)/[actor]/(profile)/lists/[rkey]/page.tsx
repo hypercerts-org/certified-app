@@ -1,23 +1,25 @@
+// /[actor]/lists/[rkey]: one of the account's lists, and its items.
+
 import { Heading, Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { BackLink } from "@/components/back-link";
-import { ListItemList } from "@/components/list-item-list";
-import { ListItemsSkeleton } from "@/components/list-items";
+import { ListItemList } from "@/components/lists/list-item-list";
+import { ListItemsSkeleton } from "@/components/lists/list-items";
+import { BackLink } from "@/components/ui/back-link";
 import { nameOf } from "@/lib/format";
-import { getListItems } from "@/lib/hypercerts/queries";
-import { indexableAccount, profileActor } from "@/lib/profile-route";
-import { findList } from "@/lib/record-params";
-import { actorSegment } from "@/lib/routes";
-import { pageMetadata, trimMetaDescription } from "@/lib/seo";
+import { actorSegment } from "@/lib/navigation/routes";
+import { getListItems } from "@/server/hypercerts/queries";
+import { indexableAccount, loadProfileTab } from "@/server/routing/profile-route";
+import { getListByRoute } from "@/server/routing/record-params";
+import { pageMetadata, trimMetaDescription } from "@/server/seo/metadata";
 
 export async function generateMetadata({
   params,
 }: PageProps<"/[actor]/lists/[rkey]">): Promise<Metadata> {
-  const found = await findList(await params);
-  if (!found) return { title: "Not found", robots: { index: false } };
-  const { owner: actor, list } = found;
+  const listRoute = await getListByRoute(await params);
+  if (!listRoute) notFound();
+  const { owner: actor, list } = listRoute;
   const owner = nameOf(actor);
   const slug = actor.handle ?? actor.did;
   return pageMetadata({
@@ -33,10 +35,10 @@ export async function generateMetadata({
 }
 
 async function Content({ params }: Pick<PageProps<"/[actor]/lists/[rkey]">, "params">) {
-  const { base } = await profileActor(params);
-  const found = await findList(await params);
-  if (!found) notFound();
-  const { list } = found;
+  const { base } = await loadProfileTab(params);
+  const listRoute = await getListByRoute(await params);
+  if (!listRoute) notFound();
+  const { list } = listRoute;
   const first = await getListItems(list);
   return (
     <div className="profile-list-page">
@@ -55,7 +57,6 @@ async function Content({ params }: Pick<PageProps<"/[actor]/lists/[rkey]">, "par
   );
 }
 
-/** One of the account's lists, and its items. */
 export default function ListPage(props: PageProps<"/[actor]/lists/[rkey]">) {
   return (
     <Suspense fallback={<ListItemsSkeleton />}>

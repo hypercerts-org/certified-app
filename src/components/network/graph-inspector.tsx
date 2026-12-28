@@ -1,11 +1,13 @@
 "use client";
 
+// The graph's details panel for a selected account or connection.
+
 import { Avatar, Badge, Button, Eyebrow, Heading, Text } from "@hypercerts-org/ui-react";
-import { avatarOf } from "@/components/actor";
+import { avatarOf } from "@/components/accounts/actor";
 import { ArrowRight, ArrowUpRight, Evaluation, Focus, X } from "@/components/icons";
 import { badgeHrefFromUri, hopLabel, KIND_META } from "@/components/network/graph-meta";
+import { actorHref } from "@/lib/navigation/routes";
 import type { GraphEdge, GraphFocusDirection, GraphNode } from "@/lib/network/graph-model";
-import { actorHref } from "@/lib/routes";
 
 export interface SelectedNodeDetails {
   node: GraphNode;
@@ -63,8 +65,8 @@ function NeighborListGroup({
               ? mutualDids.has(peer.did)
                 ? " · Mutual"
                 : ""
-              : edge.date
-                ? ` · ${edge.date}`
+              : edge.dateLabel
+                ? ` · ${edge.dateLabel}`
                 : "";
           return (
             <li key={edge.uri}>
@@ -319,9 +321,9 @@ export function GraphSelectionInspector({
           &ldquo;{activeEdge.note}&rdquo;
         </Text>
       )}
-      {activeEdge.date && (
+      {activeEdge.dateLabel && (
         <Text size="body-sm" tone="muted">
-          Issued {activeEdge.date}
+          Issued {activeEdge.dateLabel}
         </Text>
       )}
       {href && (

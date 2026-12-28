@@ -1,14 +1,16 @@
 "use client";
 
+// Settings: turning a personal account into an organization.
+
 import { Banner, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ConfirmDialog } from "@/components/action-dialogs";
+import { promotePersonalAccountToGroup } from "@/actions/settings/group-import";
+import { ConfirmDialog } from "@/components/ui/action-dialogs";
+import { groupSettingsHref } from "@/lib/navigation/routes";
 import { queryKeys } from "@/lib/query-keys";
-import { groupSettingsHref } from "@/lib/routes";
-import { promotePersonalAccountToGroup } from "@/lib/settings/group-import-action";
 import { SettingsAction, SettingsFormActions, SettingsRow } from "./settings-frame";
 import { UnlockFields, useUnlockSession } from "./unlock-session";
 

@@ -1,8 +1,10 @@
+// /sitemap.xml: the public pages, for search engines.
+
 import type { MetadataRoute } from "next";
 import { unstable_rethrow } from "next/navigation";
-import { getSitemapRecords, noSitemapRecordsYet } from "@/lib/hypercerts/queries/sitemap";
-import { logError } from "@/lib/log";
-import { SITE_URL } from "@/lib/seo";
+import { getSitemapRecords, noSitemapRecordsYet } from "@/server/hypercerts/queries/sitemap";
+import { SITE_URL } from "@/server/seo/metadata";
+import { logError } from "@/server/telemetry/log";
 
 const STATIC_ENTRIES: MetadataRoute.Sitemap = [
   {

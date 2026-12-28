@@ -1,14 +1,17 @@
+// /[actor]/project/[rkey]: project About card and timeline, newest first: its
+// default tab.
+
 import { ExpandableText, Heading } from "@hypercerts-org/ui-react";
+import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { JsonLd } from "@/components/json-ld";
-import { ProfileFeedSkeleton } from "@/components/profile-feed";
-import { projectFrom } from "@/components/project-page";
-import { RecordTimeline } from "@/components/record-timeline";
-import { RichText } from "@/components/rich-text";
-import { withAuthorHandle } from "@/lib/record-params";
-import type { RichText as RichTextValue } from "@/lib/rich-text";
-import { actorSegment } from "@/lib/routes";
-import { projectJsonLd } from "@/lib/seo";
+import { ProfileFeedSkeleton } from "@/components/feed/profile-feed";
+import { RecordTimeline } from "@/components/records/record-timeline";
+import { JsonLd } from "@/components/ui/json-ld";
+import { RichText } from "@/components/ui/rich-text";
+import { actorSegment } from "@/lib/navigation/routes";
+import type { RichText as RichTextValue } from "@/lib/records/rich-text";
+import { getProjectByRoute, withAuthorHandle } from "@/server/routing/record-params";
+import { projectJsonLd } from "@/server/seo/metadata";
 
 function AboutCard({ description }: { description: RichTextValue | null }) {
   if (!description) return null;
@@ -25,7 +28,9 @@ function AboutCard({ description }: { description: RichTextValue | null }) {
 }
 
 async function Overview({ params }: Pick<PageProps<"/[actor]/project/[rkey]">, "params">) {
-  const { project, uri, base } = await projectFrom(params);
+  const projectRoute = await getProjectByRoute(await params);
+  if (!projectRoute) notFound();
+  const { project, uri, base } = projectRoute;
   const author = await withAuthorHandle(project.author);
   const canonicalPath = `/${actorSegment(author.handle ?? author.did)}/project/${project.rkey}`;
   return (
@@ -37,7 +42,6 @@ async function Overview({ params }: Pick<PageProps<"/[actor]/project/[rkey]">, "
   );
 }
 
-/** Project About card and timeline, newest first: its default tab. */
 export default function ProjectOverviewPage(props: PageProps<"/[actor]/project/[rkey]">) {
   return (
     <Suspense fallback={<ProfileFeedSkeleton />}>

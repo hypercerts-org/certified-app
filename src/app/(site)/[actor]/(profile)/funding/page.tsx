@@ -1,8 +1,10 @@
+// /[actor]/funding: the funding the account received: figures and receipts.
+
 import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
-import { ProfileFunding, ProfileFundingSkeleton } from "@/components/funding";
-import { hasFunding } from "@/lib/hypercerts/queries";
-import { profileTabMetadata } from "@/lib/profile-route";
+import { ProfileFunding, ProfileFundingSkeleton } from "@/components/funding/funding";
+import { hasFunding } from "@/server/hypercerts/queries";
+import { loadProfileTab, profileTabMetadata } from "@/server/routing/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/funding">,
@@ -17,11 +19,10 @@ export function generateMetadata(
   );
 }
 
-/** The funding the account received: figures and receipts. */
 export default function Page(props: PageProps<"/[actor]/funding">) {
   return (
     <Suspense fallback={<ProfileFundingSkeleton which="received" />}>
-      <ProfileFunding params={props.params} which="received" />
+      <ProfileFunding loading={loadProfileTab(props.params)} which="received" />
     </Suspense>
   );
 }

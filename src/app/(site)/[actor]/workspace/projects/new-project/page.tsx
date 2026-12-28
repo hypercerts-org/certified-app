@@ -1,11 +1,14 @@
+// /[actor]/workspace/projects/new-project: the form that publishes a new
+// project.
+
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { PageHeader } from "@/components/page-title";
-import { ProjectForm } from "@/components/project-form";
-import { RecordFormSkeleton } from "@/components/record-form";
-import { workspaceDid } from "@/components/workspace-access";
-import { listSavedPlaces } from "@/lib/hypercerts/queries";
-import { workspaceHref } from "@/lib/routes";
+import { ProjectForm } from "@/components/records/project-form";
+import { RecordFormSkeleton } from "@/components/records/record-form";
+import { PageHeader } from "@/components/ui/page-title";
+import { workspaceDid } from "@/components/workspace/workspace-access";
+import { workspaceHref } from "@/lib/navigation/routes";
+import { getSavedPlaces } from "@/server/hypercerts/queries";
 
 export const metadata: Metadata = { title: "New project", robots: { index: false } };
 
@@ -16,7 +19,7 @@ export const metadata: Metadata = { title: "New project", robots: { index: false
 async function NewProject({ params }: { params: Promise<{ actor: string }> }) {
   const did = await workspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
-  const places = await listSavedPlaces(did);
+  const places = await getSavedPlaces(did);
   return <ProjectForm repo={did} places={places} cancelHref={`${workspaceHref(did)}/projects`} />;
 }
 

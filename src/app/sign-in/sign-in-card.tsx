@@ -1,6 +1,8 @@
+// The card that the sign-in pages share.
+
 import type { ReactNode } from "react";
 import type { CertifiedIcon } from "@/components/icons";
-import { PageTitle } from "@/components/page-title";
+import { PageTitle } from "@/components/ui/page-title";
 
 /**
  * Centered checkpoint card shared by /sign-in, /sign-in/error, and their

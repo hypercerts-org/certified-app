@@ -1,11 +1,12 @@
-import { connection } from "next/server";
-import { apiUnavailable, jsonError, PRIVATE_NO_STORE_HEADERS } from "@/lib/api-response";
-import { getMemberships } from "@/lib/memberships";
-import { toOrganizations } from "@/lib/organizations";
-
 // The signed-in user's organizations, for the account menu's "Act as" list:
 // the memberships for display (memberships.ts: Valkey, no OAuth restore on a
 // hit), with names and avatars from the index.
+
+import { connection } from "next/server";
+import { getMemberships } from "@/server/groups/memberships";
+import { getOrganizations } from "@/server/groups/organizations";
+import { apiUnavailable, jsonError, PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
+
 export async function GET() {
   // Per user: never prerendered.
   await connection();
@@ -15,7 +16,7 @@ export async function GET() {
       return jsonError("SignedOut", 401, PRIVATE_NO_STORE_HEADERS);
     }
     return Response.json(
-      { organizations: await toOrganizations(memberships) },
+      { organizations: await getOrganizations(memberships) },
       { headers: PRIVATE_NO_STORE_HEADERS },
     );
   } catch (err) {

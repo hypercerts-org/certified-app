@@ -1,13 +1,14 @@
+// The share image of a badge.
+
 import { cacheLife } from "next/cache";
 import { Badge } from "@/components/icons";
-import { resizedImageUrl } from "@/lib/blob-image";
 import { nameOf } from "@/lib/format";
-import { missingData } from "@/lib/hypercerts/queries/client";
-import { fetchOgImageDataUrl } from "@/lib/og/assets";
-import { renderEntityCard } from "@/lib/og/card";
-import { noCardResponse, ogRateLimitedResponse, pngBytes, pngResponse } from "@/lib/og/png";
-import { OG_CONTENT_TYPE, OG_SIZE } from "@/lib/og/text";
-import { findBadge, withAuthorHandle } from "@/lib/record-params";
+import { resizedImageUrl } from "@/lib/images/blob-image";
+import { getBadgeByRoute, withAuthorHandle } from "@/server/routing/record-params";
+import { fetchOgImageDataUrl } from "@/server/seo/og/assets";
+import { renderEntityCard } from "@/server/seo/og/card";
+import { noCardResponse, ogRateLimitedResponse, pngBytes, pngResponse } from "@/server/seo/og/png";
+import { OG_CONTENT_TYPE, OG_SIZE } from "@/server/seo/og/text";
 
 export const alt = "Certified badge";
 export const size = OG_SIZE;
@@ -15,12 +16,12 @@ export const contentType = OG_CONTENT_TYPE;
 
 async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> {
   "use cache";
-  const found = await findBadge({ actor, rkey });
-  if (!found) {
-    missingData();
+  const badgeRoute = await getBadgeByRoute({ actor, rkey });
+  if (!badgeRoute) {
+    cacheLife("brief");
     return null;
   }
-  const { badge } = found;
+  const { badge } = badgeRoute;
 
   const [issuer, iconDataUrl, issuerAvatarDataUrl] = await Promise.all([
     // The record comes without its issuer's handle, which names an issuer who has no name.

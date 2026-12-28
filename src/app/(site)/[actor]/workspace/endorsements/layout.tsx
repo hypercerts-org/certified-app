@@ -1,7 +1,13 @@
-import { EndorsementsAction } from "@/components/workspace-endorsements";
-import { WorkspaceTabbedLayout, type WorkspaceTabSpec } from "@/components/workspace-section-head";
+// The frame of Workspace → Endorsements: the action, and the Received, Given
+// and Lists tabs.
+
+import { EndorsementsAction } from "@/components/workspace/workspace-endorsements";
+import {
+  WorkspaceTabbedLayout,
+  type WorkspaceTabSpec,
+} from "@/components/workspace/workspace-section-head";
 import { formatCount } from "@/lib/format";
-import { getEndorsements, listLists } from "@/lib/hypercerts/queries";
+import { getEndorsementSummary, getLists } from "@/server/hypercerts/queries";
 
 // Workspace → Endorsements: received, given and the endorsement lists, each
 // its own page under the tab bar. Every count and row is public data about
@@ -15,8 +21,8 @@ const TABS: readonly WorkspaceTabSpec[] = [
 
 async function loadCounts(did: string) {
   const [{ receivedCount, hiddenCount, given }, { lists }] = await Promise.all([
-    getEndorsements(did),
-    listLists(did),
+    getEndorsementSummary(did),
+    getLists(did),
   ]);
   const totalReceived = receivedCount + hiddenCount;
   const shown = formatCount(receivedCount);

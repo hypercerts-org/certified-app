@@ -1,7 +1,10 @@
+// /[actor]/endorsements: endorsements the account received (badge awards of
+// type "endorsement").
+
 import type { Metadata, ResolvingMetadata } from "next";
-import { ProfileEndorsementsView } from "@/components/profile-list-tabs";
-import { hasAwardsTo } from "@/lib/hypercerts/queries";
-import { profileTabMetadata } from "@/lib/profile-route";
+import { ProfileEndorsementsView } from "@/components/profile/profile-list-tabs";
+import { hasAwardsTo } from "@/server/hypercerts/queries";
+import { loadProfileTab, profileTabMetadata } from "@/server/routing/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/endorsements">,
@@ -16,7 +19,6 @@ export function generateMetadata(
   );
 }
 
-/** Endorsements the account received (badge awards of type "endorsement"). */
 export default function EndorsementsPage(props: PageProps<"/[actor]/endorsements">) {
-  return <ProfileEndorsementsView params={props.params} tab="received" />;
+  return <ProfileEndorsementsView loading={loadProfileTab(props.params)} tab="received" />;
 }

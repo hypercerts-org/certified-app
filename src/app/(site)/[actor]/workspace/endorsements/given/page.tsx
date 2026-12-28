@@ -1,8 +1,14 @@
+// /[actor]/workspace/endorsements/given: endorsements the workspace's account
+// gave.
+
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { workspaceDid } from "@/components/workspace-access";
-import { EndorsementRowsSkeleton, GivenEndorsements } from "@/components/workspace-endorsements";
-import { listEndorsementListsWithItems, listEndorsements } from "@/lib/hypercerts/queries";
+import { workspaceDid } from "@/components/workspace/workspace-access";
+import {
+  EndorsementRowsSkeleton,
+  GivenEndorsements,
+} from "@/components/workspace/workspace-endorsements";
+import { getEndorsementLists, getEndorsements } from "@/server/hypercerts/queries";
 
 export const metadata: Metadata = { title: "Endorsements given", robots: { index: false } };
 
@@ -10,8 +16,8 @@ async function Given({ params }: { params: Promise<{ actor: string }> }) {
   const did = await workspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
   const [page, lists] = await Promise.all([
-    listEndorsements(did, "given"),
-    listEndorsementListsWithItems(did),
+    getEndorsements(did, "given"),
+    getEndorsementLists(did),
   ]);
   const listsByAward = new Map<string, Array<{ rkey: string; title: string }>>();
   for (const list of lists) {
@@ -24,7 +30,6 @@ async function Given({ params }: { params: Promise<{ actor: string }> }) {
   return <GivenEndorsements repo={did} page={page} listsByAward={listsByAward} />;
 }
 
-/** Endorsements the workspace's account gave. */
 export default function GivenPage({ params }: PageProps<"/[actor]/workspace/endorsements/given">) {
   return (
     <Suspense fallback={<EndorsementRowsSkeleton />}>

@@ -1,13 +1,15 @@
+// GET /api/comments: a record's comments, or comment counts for many records.
+
 import { connection, type NextRequest } from "next/server";
-import { getActingAs } from "@/lib/acting-as";
+import { cursorParam, isAtUri, subjectsParam } from "@/lib/records/validate";
+import { getActingAs } from "@/server/auth/acting-as";
 import {
   apiUnavailable,
   jsonError,
   PRIVATE_NO_STORE_HEADERS,
   PUBLIC_CACHE_HEADERS,
-} from "@/lib/api-response";
-import { getCommentCounts, listComments } from "@/lib/hypercerts/queries";
-import { cursorParam, isAtUri, subjectsParam } from "@/lib/validate";
+} from "@/server/http/api-response";
+import { getCommentCounts, getComments } from "@/server/hypercerts/queries";
 
 /**
  * GET /api/comments?counts=1&subjects=at://...
@@ -47,7 +49,7 @@ export async function GET(request: NextRequest) {
   const cursor = cursorParam(searchParams.get("cursor"));
 
   try {
-    const page = await listComments(subject, cursor);
+    const page = await getComments(subject, cursor);
     return Response.json(page, { headers: PUBLIC_CACHE_HEADERS });
   } catch (err) {
     return apiUnavailable("[comments] GET /api/comments failed", err, {

@@ -6,10 +6,10 @@ const mocks = vi.hoisted(() => ({
   logError: vi.fn(),
 }));
 
-vi.mock("@/lib/hypercerts/queries", () => ({
+vi.mock("@/server/hypercerts/queries", () => ({
   getNetworkGraphKindData: mocks.getNetworkGraphKindData,
 }));
-vi.mock("@/lib/log", () => ({ logError: mocks.logError }));
+vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
 const { GET } = await import("./route");
 

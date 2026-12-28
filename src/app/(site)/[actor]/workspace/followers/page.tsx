@@ -1,9 +1,11 @@
+// /[actor]/workspace/followers: who follows the workspace's account.
+
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { FollowAccountsList } from "@/components/follow-lists";
-import { PeopleListSkeleton } from "@/components/people-list";
-import { workspaceDid } from "@/components/workspace-access";
-import { listFollows } from "@/lib/hypercerts/queries";
+import { PeopleListSkeleton } from "@/components/accounts/people-list";
+import { FollowAccountsList } from "@/components/social/follow-lists";
+import { workspaceDid } from "@/components/workspace/workspace-access";
+import { getFollows } from "@/server/hypercerts/queries";
 
 export const metadata: Metadata = { title: "Followers", robots: { index: false } };
 
@@ -12,7 +14,7 @@ async function Followers({ params }: { params: Promise<{ actor: string }> }) {
   if (!did) return null; // no access: the workspace layout says why
   return (
     <FollowAccountsList
-      initial={await listFollows(did, "followers")}
+      initial={await getFollows(did, "followers")}
       target={{ kind: "followers", actor: did }}
       empty="No followers yet"
       variant="table"
@@ -20,7 +22,6 @@ async function Followers({ params }: { params: Promise<{ actor: string }> }) {
   );
 }
 
-/** Who follows the workspace's account. */
 export default function FollowersPage({ params }: PageProps<"/[actor]/workspace/followers">) {
   return (
     <Suspense fallback={<PeopleListSkeleton />}>

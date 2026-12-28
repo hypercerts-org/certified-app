@@ -1,10 +1,12 @@
+// /graph: the interactive graph of who vouches for whom.
+
 import "@/app/network.css";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { GraphExplorer, GraphExplorerSkeleton } from "@/components/network/graph-explorer";
-import { PageHeader } from "@/components/page-title";
-import { getNetworkGraphData } from "@/lib/hypercerts/queries";
-import { pageMetadata } from "@/lib/seo";
+import { PageHeader } from "@/components/ui/page-title";
+import { getNetworkGraphData } from "@/server/hypercerts/queries";
+import { pageMetadata } from "@/server/seo/metadata";
 
 export const ensureStatic = "prefetch";
 

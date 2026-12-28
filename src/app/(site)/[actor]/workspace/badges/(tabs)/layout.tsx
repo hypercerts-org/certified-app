@@ -1,11 +1,17 @@
-import { NewBadge } from "@/components/workspace-badges";
-import { WorkspaceTabbedLayout, type WorkspaceTabSpec } from "@/components/workspace-section-head";
+// The frame of Workspace → Badges: Create badge, and the Received and Awarded
+// tabs.
+
+import { NewBadge } from "@/components/workspace/workspace-badges";
+import {
+  WorkspaceTabbedLayout,
+  type WorkspaceTabSpec,
+} from "@/components/workspace/workspace-section-head";
 import {
   getAcceptedBadgeCount,
   getRejectedBadgeCount,
   getUnclaimedBadgeCount,
   getWorkspaceAwardedBadgeCount,
-} from "@/lib/hypercerts/queries";
+} from "@/server/hypercerts/queries";
 
 // Workspace → Badges: those others awarded the account (Received), and the
 // badges it created or awarded to others (Awarded). Each tab is its own page

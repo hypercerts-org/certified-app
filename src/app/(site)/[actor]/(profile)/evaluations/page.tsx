@@ -1,8 +1,10 @@
+// /[actor]/evaluations: evaluations authored by this account.
+
 import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
-import { ProfileEvaluations, ProfileEvaluationsSkeleton } from "@/components/evaluations";
-import { getEvaluationCount } from "@/lib/hypercerts/queries";
-import { profileTabMetadata } from "@/lib/profile-route";
+import { ProfileEvaluations, ProfileEvaluationsSkeleton } from "@/components/records/evaluations";
+import { getEvaluationCount } from "@/server/hypercerts/queries";
+import { loadProfileTab, profileTabMetadata } from "@/server/routing/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/evaluations">,
@@ -17,11 +19,10 @@ export function generateMetadata(
   );
 }
 
-/** Evaluations authored by this account. */
 export default function EvaluationsPage(props: PageProps<"/[actor]/evaluations">) {
   return (
     <Suspense fallback={<ProfileEvaluationsSkeleton />}>
-      <ProfileEvaluations params={props.params} />
+      <ProfileEvaluations loading={loadProfileTab(props.params)} />
     </Suspense>
   );
 }

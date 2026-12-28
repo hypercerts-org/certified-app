@@ -1,6 +1,8 @@
+// GET /api/network-graph: the graph's optional participation badges.
+
 import type { NextRequest } from "next/server";
-import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
-import { getNetworkGraphKindData } from "@/lib/hypercerts/queries";
+import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { getNetworkGraphKindData } from "@/server/hypercerts/queries";
 
 /** Loads the optional `participation` badge kind for `/graph`. */
 export async function GET(request: NextRequest) {

@@ -1,5 +1,7 @@
+// Landing page: the sign-up and Explore buttons.
+
 import { ArrowRight } from "@/components/icons";
-import { IntentLink } from "@/components/intent-link";
+import { IntentLink } from "@/components/ui/intent-link";
 
 /**
  * Pill CTAs matching hypercerts.org v2's shape language (rounded-full means

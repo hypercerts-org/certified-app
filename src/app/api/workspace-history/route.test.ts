@@ -1,0 +1,173 @@
+import { NextRequest } from "next/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  connection: vi.fn(async () => {}),
+  getUser: vi.fn(),
+  mayPublishForAccount: vi.fn(),
+  getMemberships: vi.fn(),
+  getWorkspaceHistory: vi.fn(),
+  getCombinedWorkspaceHistory: vi.fn(),
+  logError: vi.fn(),
+}));
+
+vi.mock("next/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/server")>();
+  return { ...actual, connection: mocks.connection };
+});
+vi.mock("@/server/auth/dal", () => ({
+  getUser: mocks.getUser,
+  SessionUnavailableError: class SessionUnavailableError extends Error {},
+}));
+vi.mock("@/server/groups/memberships", () => ({
+  mayPublishForAccount: mocks.mayPublishForAccount,
+  getMemberships: mocks.getMemberships,
+}));
+vi.mock("@/server/hypercerts/queries", () => ({
+  getWorkspaceHistory: mocks.getWorkspaceHistory,
+  getCombinedWorkspaceHistory: mocks.getCombinedWorkspaceHistory,
+}));
+vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
+
+const { GET } = await import("./route");
+
+const userDid = "did:plc:user11111111111111111111";
+const orgDid = "did:plc:org111111111111111111111";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.getUser.mockResolvedValue({ did: userDid });
+  mocks.mayPublishForAccount.mockResolvedValue(true);
+  mocks.getMemberships.mockResolvedValue([{ groupDid: orgDid, role: "owner" }]);
+  mocks.getWorkspaceHistory.mockResolvedValue({ items: [], cursor: null });
+  mocks.getCombinedWorkspaceHistory.mockResolvedValue({ items: [], cursor: null });
+});
+
+describe("GET /api/workspace-history", () => {
+  it("rejects missing or invalid DIDs with 400 before touching auth or queries", async () => {
+    const res = await GET(
+      new NextRequest("http://localhost:3000/api/workspace-history?did=not-a-did"),
+    );
+    expect(res.status).toBe(400);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(mocks.getUser).not.toHaveBeenCalled();
+    expect(mocks.getWorkspaceHistory).not.toHaveBeenCalled();
+  });
+
+  it("returns 401 when signed out so nobody can read another account's workspace", async () => {
+    mocks.getUser.mockResolvedValueOnce(null);
+    const res = await GET(
+      new NextRequest(
+        `http://localhost:3000/api/workspace-history?did=${encodeURIComponent(userDid)}`,
+      ),
+    );
+    expect(res.status).toBe(401);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(mocks.mayPublishForAccount).not.toHaveBeenCalled();
+    expect(mocks.getWorkspaceHistory).not.toHaveBeenCalled();
+  });
+
+  it("returns 403 when the signed-in user does not have workspace access to the account", async () => {
+    mocks.mayPublishForAccount.mockResolvedValueOnce(false);
+    const res = await GET(
+      new NextRequest(
+        `http://localhost:3000/api/workspace-history?did=${encodeURIComponent(orgDid)}`,
+      ),
+    );
+    expect(res.status).toBe(403);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(mocks.getWorkspaceHistory).not.toHaveBeenCalled();
+  });
+
+  it("combines user and group histories on the personal workspace and drops oversized cursors", async () => {
+    mocks.getCombinedWorkspaceHistory.mockResolvedValueOnce({
+      items: [
+        {
+          key: "at://did:plc:user11111111111111111111/org.hypercerts.claim.activity/a1",
+          kind: "activity",
+          action: "Published activity",
+          target: { label: "Field work", href: "/did:plc:user11111111111111111111/activity/a1" },
+          context: null,
+          snippet: null,
+          dateLabel: "Dec 2, 2026",
+          time: 1_796_210_000_000,
+        },
+      ],
+      cursor: "next-cursor",
+    });
+
+    const res = await GET(
+      new NextRequest(
+        `http://localhost:3000/api/workspace-history?did=${encodeURIComponent(userDid)}&cursor=c1`,
+      ),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(mocks.getCombinedWorkspaceHistory).toHaveBeenCalledWith(userDid, [orgDid], "c1", "all");
+    expect(await res.json()).toMatchObject({ cursor: "next-cursor" });
+
+    const hugeCursor = "a".repeat(17_000);
+    await GET(
+      new NextRequest(
+        `http://localhost:3000/api/workspace-history?did=${encodeURIComponent(userDid)}&cursor=${hugeCursor}&scope=groups`,
+      ),
+    );
+    expect(mocks.getCombinedWorkspaceHistory).toHaveBeenLastCalledWith(
+      userDid,
+      [orgDid],
+      undefined,
+      "groups",
+    );
+  });
+
+  it("queries only the group's own history when viewing a group workspace", async () => {
+    const res = await GET(
+      new NextRequest(
+        `http://localhost:3000/api/workspace-history?did=${encodeURIComponent(orgDid)}&cursor=g1`,
+      ),
+    );
+    expect(res.status).toBe(200);
+    expect(mocks.getWorkspaceHistory).toHaveBeenCalledWith(orgDid, "g1");
+    expect(mocks.getCombinedWorkspaceHistory).not.toHaveBeenCalled();
+  });
+
+  it("returns 503 with private no-store when upstream fails", async () => {
+    mocks.getCombinedWorkspaceHistory.mockRejectedValueOnce(new Error("indexer unavailable"));
+    const res = await GET(
+      new NextRequest(
+        `http://localhost:3000/api/workspace-history?did=${encodeURIComponent(userDid)}`,
+      ),
+    );
+    expect(res.status).toBe(503);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(await res.json()).toEqual({ error: "WorkspaceHistoryUnavailable" });
+  });
+
+  it("surfaces membership outages and expiry instead of silently dropping groups", async () => {
+    mocks.getMemberships.mockRejectedValueOnce(new Error("cgs down"));
+    const errRes = await GET(
+      new NextRequest(
+        `http://localhost:3000/api/workspace-history?did=${encodeURIComponent(userDid)}&scope=groups`,
+      ),
+    );
+    expect(errRes.status).toBe(503);
+    expect(mocks.getCombinedWorkspaceHistory).not.toHaveBeenCalled();
+
+    mocks.getMemberships.mockResolvedValueOnce("expired");
+    const expiredRes = await GET(
+      new NextRequest(
+        `http://localhost:3000/api/workspace-history?did=${encodeURIComponent(userDid)}&scope=all`,
+      ),
+    );
+    expect(expiredRes.status).toBe(401);
+    expect(await expiredRes.json()).toEqual({ error: "SessionExpired" });
+
+    const personalRes = await GET(
+      new NextRequest(
+        `http://localhost:3000/api/workspace-history?did=${encodeURIComponent(userDid)}&scope=personal&cursor=p1`,
+      ),
+    );
+    expect(personalRes.status).toBe(200);
+    expect(mocks.getWorkspaceHistory).toHaveBeenCalledWith(userDid, "p1");
+  });
+});

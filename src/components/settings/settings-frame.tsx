@@ -1,7 +1,9 @@
+// Layout pieces for settings pages: sections, groups, rows and their actions.
+
 import { Button, Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
 import Link from "next/link";
 import { type ButtonHTMLAttributes, type ReactNode, useId } from "react";
-import { skeletonSlots } from "@/components/cards";
+import { skeletonSlots } from "@/components/records/cards";
 
 /** Full-width settings sub-page wrapper. */
 export function SettingsSection({

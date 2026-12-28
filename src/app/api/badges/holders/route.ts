@@ -1,10 +1,11 @@
-import type { NextRequest } from "next/server";
-import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
-import { getBadge, listBadgeHolders } from "@/lib/hypercerts/queries";
-import { cursorParam, isAtUri } from "@/lib/validate";
-
 // Later pages of a badge's holders, for "Load more" on its page. Public data,
 // so the CDN may cache each page briefly.
+
+import type { NextRequest } from "next/server";
+import { cursorParam, isAtUri } from "@/lib/records/validate";
+import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { getBadge, getBadgeHolders } from "@/server/hypercerts/queries";
+
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const uri = params.get("badge") ?? "";
@@ -19,7 +20,7 @@ export async function GET(request: NextRequest) {
     // The definition says who may issue it: the same filter as the page's.
     const badge = await getBadge(uri);
     if (!badge) return jsonError("BadgeNotFound", 404);
-    const page = await listBadgeHolders(
+    const page = await getBadgeHolders(
       uri,
       response,
       badge.allowedIssuers,

@@ -1,5 +1,7 @@
 "use client";
 
+// Settings: the account's email address, with its confirmation codes.
+
 import { Banner, Button, Field, Input, Text } from "@hypercerts-org/ui-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -9,8 +11,8 @@ import {
   requestEmailUpdate,
   unlockAccountSession,
   updateAccountEmail,
-} from "@/lib/settings/account-actions";
-import { isEmail } from "@/lib/validate";
+} from "@/actions/settings/account";
+import { isEmail } from "@/lib/records/validate";
 import { SettingsAction, SettingsFormActions, SettingsRow } from "./settings-frame";
 import { UnlockDialog, useUnlockSession } from "./unlock-session";
 

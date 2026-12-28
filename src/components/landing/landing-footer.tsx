@@ -1,6 +1,8 @@
+// The landing page's own footer.
+
 import { ArrowUpRight } from "@/components/icons";
-import { IntentLink } from "@/components/intent-link";
-import { Wordmark } from "@/components/wordmark";
+import { Wordmark } from "@/components/layout/wordmark";
+import { IntentLink } from "@/components/ui/intent-link";
 
 const COPYRIGHT_YEAR = 2026;
 

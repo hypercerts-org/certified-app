@@ -1,17 +1,20 @@
+// /[actor]/workspace/projects/new-update: the form that posts an update on a
+// project or an activity.
+
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { PageHeader } from "@/components/page-title";
-import { RecordFormSkeleton } from "@/components/record-form";
-import { UpdateForm } from "@/components/update-form";
-import { workspaceDid } from "@/components/workspace-access";
-import { getActivityRecord, getProjectRecord } from "@/lib/hypercerts/queries";
-import { subjectHref, workspaceHref } from "@/lib/routes";
-import { isAtUri } from "@/lib/validate";
+import { RecordFormSkeleton } from "@/components/records/record-form";
+import { UpdateForm } from "@/components/records/update-form";
+import { PageHeader } from "@/components/ui/page-title";
+import { workspaceDid } from "@/components/workspace/workspace-access";
+import { subjectHref, workspaceHref } from "@/lib/navigation/routes";
+import { isAtUri } from "@/lib/records/validate";
+import { getActivityRecord, getProjectRecord } from "@/server/hypercerts/queries";
 
 export const metadata: Metadata = { title: "Post an update", robots: { index: false } };
 
-async function resolveSubjectTitle(subjectUri: string): Promise<string | null> {
+async function getSubjectTitle(subjectUri: string): Promise<string | null> {
   const [, , , collection] = subjectUri.split("/");
   if (collection === "org.hypercerts.collection") {
     return (await getProjectRecord(subjectUri))?.title ?? null;
@@ -34,7 +37,7 @@ async function NewUpdate({
   const rawSubject = (await searchParams).subject;
   const subjectUri = typeof rawSubject === "string" ? rawSubject : "";
   if (!isAtUri(subjectUri)) notFound();
-  const title = await resolveSubjectTitle(subjectUri);
+  const title = await getSubjectTitle(subjectUri);
   const cancelHref = subjectHref(subjectUri) ?? `${workspaceHref(did)}/projects`;
 
   return (

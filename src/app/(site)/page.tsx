@@ -1,6 +1,9 @@
+// `/`: sends you to your workspace or the landing page when the proxy
+// (src/proxy.ts) couldn't.
+
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { getUser } from "@/lib/auth/dal";
+import { getUser } from "@/server/auth/dal";
 
 export const ensureStatic = "shell";
 

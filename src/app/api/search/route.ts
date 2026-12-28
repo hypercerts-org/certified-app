@@ -1,17 +1,29 @@
+// GET /api/search: the site search's suggestions, and accounts for the account
+// pickers.
+
 import type { NextRequest } from "next/server";
-import { PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
-import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
-// upstream: api-search
-import { type BlueskyProfile, getBlueskyProfile, searchBlueskyActors } from "@/lib/bluesky";
-import { clientIp } from "@/lib/client-ip";
-import { explorePreview } from "@/lib/explore";
 import { nameOf } from "@/lib/format";
-import { exploreAccounts, getActor } from "@/lib/hypercerts/queries";
-import { logError } from "@/lib/log";
-import { actorHref, projectHref } from "@/lib/routes";
-import { goRow, SEARCH_GROUP_ROWS, type SearchActorHit, type SearchResults } from "@/lib/search";
-import { softFail } from "@/lib/soft-fail";
-import { isDid, isHandle } from "@/lib/validate";
+import { actorHref, projectHref } from "@/lib/navigation/routes";
+import { isDid, isHandle } from "@/lib/records/validate";
+// upstream: api-search
+import {
+  type BlueskyProfile,
+  getBlueskyProfile,
+  searchBlueskyActors,
+} from "@/server/external/bluesky";
+import { PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { clientIp } from "@/server/http/client-ip";
+import { exploreAccounts, getActor } from "@/server/hypercerts/queries";
+import { explorePreview } from "@/server/hypercerts/queries/explore-page";
+import {
+  goRow,
+  SEARCH_GROUP_ROWS,
+  type SearchActorHit,
+  type SearchResults,
+} from "@/server/hypercerts/search";
+import { logError } from "@/server/telemetry/log";
+import { softFail } from "@/server/telemetry/soft-fail";
+import { countInWindow, StoreUnavailableError } from "@/server/valkey";
 
 // The sidebar previews Explore, with a shortcut for a pasted identifier or link.
 //
@@ -49,8 +61,8 @@ function blueskyHit({ did, handle, displayName, avatarUrl }: BlueskyProfile): Se
   };
 }
 
-/** Resolves a pasted DID (or handle) to a rich Certified or Bluesky account hit. */
-async function lookupDirectAccount(identifier: string): Promise<SearchActorHit | null> {
+/** The Certified or Bluesky account a pasted DID (or handle) names, as a search hit. */
+async function getDirectAccount(identifier: string): Promise<SearchActorHit | null> {
   const actor = await getActor(identifier).catch((err) => {
     logError("[search] direct actor lookup failed", err);
     return null;
@@ -84,7 +96,7 @@ async function searchActors(q: string, limit: number): Promise<SearchActorHit[]>
   const cleaned = q.replace(/^@/, "").trim();
   const isIdentifier = isDid(cleaned) || isHandle(cleaned);
   const [direct, certifiedPage, bsky] = await Promise.all([
-    isIdentifier ? lookupDirectAccount(cleaned) : Promise.resolve(null),
+    isIdentifier ? getDirectAccount(cleaned) : Promise.resolve(null),
     isIdentifier
       ? Promise.resolve({ items: [], cursor: null })
       : exploreAccounts({
@@ -163,7 +175,7 @@ export async function GET(request: NextRequest) {
       href: projectHref(p),
       title: p.title,
       meta: nameOf(p.author),
-      imageUrl: p.imageUrl,
+      imageUrl: p.coverUrl,
       round: false,
     })),
     accounts: accounts.items.map((a) => ({

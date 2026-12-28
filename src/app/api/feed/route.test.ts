@@ -24,17 +24,17 @@ vi.mock("next/server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("next/server")>();
   return { ...actual, connection: mocks.connection };
 });
-vi.mock("@/lib/auth/dal", () => ({
+vi.mock("@/server/auth/dal", () => ({
   getUser: mocks.getUser,
   SessionUnavailableError: class SessionUnavailableError extends Error {},
 }));
-vi.mock("@/lib/acting-as", () => ({ getActingAs: mocks.getActingAs }));
-vi.mock("@/lib/views-service", () => ({
+vi.mock("@/server/auth/acting-as", () => ({ getActingAs: mocks.getActingAs }));
+vi.mock("@/server/external/views-service", () => ({
   FeedServiceError: MockFeedServiceError,
   getTrustedEvaluatorDids: mocks.getTrustedEvaluatorDids,
   getNetworkFeed: mocks.getNetworkFeed,
 }));
-vi.mock("@/lib/log", () => ({ logError: mocks.logError }));
+vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
 const { GET } = await import("./route");
 
@@ -76,6 +76,23 @@ describe("GET /api/feed", () => {
     expect(mocks.getNetworkFeed).not.toHaveBeenCalled();
   });
 
+  it("accepts service feed kind names and rejects legacy feed kind names", async () => {
+    const ok = await GET(
+      new NextRequest("http://localhost:3000/api/feed?kinds=collection,project-with-cert"),
+    );
+    expect(ok.status).toBe(200);
+    expect(mocks.getNetworkFeed).toHaveBeenCalledWith(
+      expect.objectContaining({ kinds: ["collection", "project-with-cert"] }),
+    );
+
+    mocks.getNetworkFeed.mockClear();
+    const legacy = await GET(
+      new NextRequest("http://localhost:3000/api/feed?kinds=collection.create"),
+    );
+    expect(legacy.status).toBe(400);
+    expect(mocks.getNetworkFeed).not.toHaveBeenCalled();
+  });
+
   it("uses actingAs DID and subtracts excludeEvaluators from default trusted evaluators", async () => {
     const res = await GET(
       new NextRequest(
@@ -88,12 +105,7 @@ describe("GET /api/feed", () => {
       expect.objectContaining({
         viewerDid: orgDid,
         trustedEvaluators: [evalA],
-        kinds: [
-          "collection.create",
-          "project.created_with_cert",
-          "update.create",
-          "endorsement.award",
-        ],
+        kinds: ["collection", "project-with-cert", "update", "endorsement"],
         organizationQuality: expect.objectContaining({ includeUnrated: false }),
       }),
     );

@@ -1,11 +1,14 @@
+// GET /api/at-uri: redirects an `/at://…` address to the page that shows the
+// record.
+
 import { unstable_rethrow } from "next/navigation";
 import { connection, type NextRequest, NextResponse } from "next/server";
-import { PRIVATE_NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
-import { atUriDestination, parseAtUriPath } from "@/lib/at-uri-path";
-import { countInWindow, StoreUnavailableError } from "@/lib/auth/valkey";
-import { clientIp } from "@/lib/client-ip";
-import { didOfSegment, getActor, getList } from "@/lib/hypercerts/queries";
-import { logError } from "@/lib/log";
+import { atUriDestination, parseAtUriPath } from "@/lib/records/at-uri-path";
+import { PRIVATE_NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { clientIp } from "@/server/http/client-ip";
+import { didOfSegment, getActor, getList } from "@/server/hypercerts/queries";
+import { logError } from "@/server/telemetry/log";
+import { countInWindow, StoreUnavailableError } from "@/server/valkey";
 
 const MAX_AT_URI_LOOKUPS_PER_MINUTE = 60;
 
@@ -60,7 +63,7 @@ export async function GET(request: NextRequest) {
     }
   };
 
-  const resolveCollectionKind = async (did: string, rkey: string) => {
+  const checkCollectionKind = async (did: string, rkey: string) => {
     try {
       if (await getList(did, rkey)) collectionKind = "list";
     } catch (err) {
@@ -74,7 +77,7 @@ export async function GET(request: NextRequest) {
     if (parsed.kind === "collection") {
       await Promise.all([
         resolveCanonicalHandle(parsed.authority),
-        resolveCollectionKind(parsed.authority, parsed.rkey),
+        checkCollectionKind(parsed.authority, parsed.rkey),
       ]);
     } else {
       await resolveCanonicalHandle(parsed.authority);
@@ -90,7 +93,7 @@ export async function GET(request: NextRequest) {
       logError("[at-uri] handle lookup failed", err, { handle: parsed.authority });
       degraded = true;
     }
-    if (did) await resolveCollectionKind(did, parsed.rkey);
+    if (did) await checkCollectionKind(did, parsed.rkey);
     else degraded = true;
   }
 

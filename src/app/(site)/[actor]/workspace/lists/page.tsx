@@ -1,15 +1,20 @@
+// /[actor]/workspace/lists: the account's lists, to open and manage.
+
 import { Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Empty } from "@/components/empty";
 import { ListChecks } from "@/components/icons";
-import { NewListDialog } from "@/components/list-dialogs";
-import { ListGroupsSkeleton } from "@/components/profile-lists";
-import { workspaceDid } from "@/components/workspace-access";
-import { WorkspaceListsTable } from "@/components/workspace-endorsements";
-import { RecognitionTabs, WorkspaceSectionHead } from "@/components/workspace-section-head";
-import { listLists } from "@/lib/hypercerts/queries";
-import { workspaceHref } from "@/lib/routes";
+import { NewListDialog } from "@/components/lists/list-dialogs";
+import { ListGroupsSkeleton } from "@/components/profile/profile-lists";
+import { Empty } from "@/components/ui/empty";
+import { workspaceDid } from "@/components/workspace/workspace-access";
+import { WorkspaceListsTable } from "@/components/workspace/workspace-endorsements";
+import {
+  RecognitionTabs,
+  WorkspaceSectionHead,
+} from "@/components/workspace/workspace-section-head";
+import { workspaceHref } from "@/lib/navigation/routes";
+import { getLists } from "@/server/hypercerts/queries";
 
 // Workspace → Lists: the account's lists as its profile shows them, grouped by
 // what they hold, each leading to the page where it is managed. New list asks
@@ -20,7 +25,7 @@ export const metadata: Metadata = { title: "Lists", robots: { index: false } };
 async function Lists({ params }: { params: Promise<{ actor: string }> }) {
   const did = await workspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
-  const { lists, more } = await listLists(did);
+  const { lists, more } = await getLists(did);
   if (lists.length === 0) {
     return (
       <Empty
@@ -48,7 +53,6 @@ async function NewListAction({ params }: { params: Promise<{ actor: string }> })
   return <NewListDialog repo={did} />;
 }
 
-/** The workspace account's lists, to open and manage. */
 export default function ListsPage({ params }: PageProps<"/[actor]/workspace/lists">) {
   return (
     <>

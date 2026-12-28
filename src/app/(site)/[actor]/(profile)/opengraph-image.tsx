@@ -1,13 +1,14 @@
+// The share image of a profile.
+
 import { cacheLife } from "next/cache";
-import { resizedImageUrl } from "@/lib/blob-image";
 import { nameOf } from "@/lib/format";
-import { getActor } from "@/lib/hypercerts/queries";
-import { missingData } from "@/lib/hypercerts/queries/client";
-import { fetchOgImageDataUrl } from "@/lib/og/assets";
-import { renderEntityCard } from "@/lib/og/card";
-import { noCardResponse, ogRateLimitedResponse, pngBytes, pngResponse } from "@/lib/og/png";
-import { OG_CONTENT_TYPE, OG_SIZE } from "@/lib/og/text";
-import { safeDecode } from "@/lib/validate";
+import { resizedImageUrl } from "@/lib/images/blob-image";
+import { safeDecode } from "@/lib/records/validate";
+import { getActor } from "@/server/hypercerts/queries";
+import { fetchOgImageDataUrl } from "@/server/seo/og/assets";
+import { renderEntityCard } from "@/server/seo/og/card";
+import { noCardResponse, ogRateLimitedResponse, pngBytes, pngResponse } from "@/server/seo/og/png";
+import { OG_CONTENT_TYPE, OG_SIZE } from "@/server/seo/og/text";
 
 export const alt = "Certified profile";
 export const size = OG_SIZE;
@@ -18,7 +19,7 @@ async function cardPng(segment: string): Promise<Uint8Array | null> {
   const id = safeDecode(segment);
   const actor = id ? await getActor(id) : null;
   if (!actor) {
-    missingData();
+    cacheLife("brief");
     return null;
   }
 

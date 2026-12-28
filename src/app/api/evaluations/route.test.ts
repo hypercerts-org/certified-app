@@ -2,14 +2,14 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  listActorEvaluations: vi.fn(),
+  getActorEvaluations: vi.fn(),
   logError: vi.fn(),
 }));
 
-vi.mock("@/lib/hypercerts/queries", () => ({
-  listActorEvaluations: mocks.listActorEvaluations,
+vi.mock("@/server/hypercerts/queries", () => ({
+  getActorEvaluations: mocks.getActorEvaluations,
 }));
-vi.mock("@/lib/log", () => ({ logError: mocks.logError }));
+vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
 const { GET } = await import("./route");
 
@@ -31,11 +31,11 @@ describe("GET /api/evaluations", () => {
     expect(invalid.status).toBe(400);
     expect(await invalid.json()).toEqual({ error: "InvalidActor" });
 
-    expect(mocks.listActorEvaluations).not.toHaveBeenCalled();
+    expect(mocks.getActorEvaluations).not.toHaveBeenCalled();
   });
 
   it("returns cacheable evaluations JSON and forwards a valid cursor", async () => {
-    mocks.listActorEvaluations.mockResolvedValueOnce({
+    mocks.getActorEvaluations.mockResolvedValueOnce({
       items: [{ uri: `at://${validDid}/org.hypercerts.context.evaluation/e1` }],
       cursor: "next_2",
     });
@@ -45,15 +45,15 @@ describe("GET /api/evaluations", () => {
     );
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toContain("s-maxage=60");
-    expect(mocks.listActorEvaluations).toHaveBeenCalledWith(validDid, "page_1");
+    expect(mocks.getActorEvaluations).toHaveBeenCalledWith(validDid, "page_1");
     expect(await res.json()).toEqual({
       items: [{ uri: `at://${validDid}/org.hypercerts.context.evaluation/e1` }],
       cursor: "next_2",
     });
   });
 
-  it("drops overlong cursors before calling listActorEvaluations", async () => {
-    mocks.listActorEvaluations.mockResolvedValueOnce({ items: [], cursor: null });
+  it("drops overlong cursors before calling getActorEvaluations", async () => {
+    mocks.getActorEvaluations.mockResolvedValueOnce({ items: [], cursor: null });
     const hugeCursor = "a".repeat(8193);
     const res = await GET(
       new NextRequest(
@@ -61,11 +61,11 @@ describe("GET /api/evaluations", () => {
       ),
     );
     expect(res.status).toBe(200);
-    expect(mocks.listActorEvaluations).toHaveBeenCalledWith(validDid, undefined);
+    expect(mocks.getActorEvaluations).toHaveBeenCalledWith(validDid, undefined);
   });
 
   it("returns 503 with private no-store when upstream fails", async () => {
-    mocks.listActorEvaluations.mockRejectedValueOnce(new Error("indexer unavailable"));
+    mocks.getActorEvaluations.mockRejectedValueOnce(new Error("indexer unavailable"));
     const res = await GET(
       new NextRequest(`http://localhost:3000/api/evaluations?actor=${validDid}`),
     );

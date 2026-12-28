@@ -1,14 +1,17 @@
+// GET /api/reactions: who liked or reposted a record, or the counts for many
+// records.
+
 import { connection, type NextRequest } from "next/server";
-import { getActingAs } from "@/lib/acting-as";
+import { isReactionKind } from "@/lib/records/reactions";
+import { cursorParam, isAtUri, subjectsParam } from "@/lib/records/validate";
+import { getActingAs } from "@/server/auth/acting-as";
 import {
   apiUnavailable,
   jsonError,
   PRIVATE_NO_STORE_HEADERS,
   PUBLIC_CACHE_HEADERS,
-} from "@/lib/api-response";
-import { getReactions, listReactors } from "@/lib/hypercerts/queries";
-import { isReactionKind } from "@/lib/reactions";
-import { cursorParam, isAtUri, subjectsParam } from "@/lib/validate";
+} from "@/server/http/api-response";
+import { getReactions, getReactors } from "@/server/hypercerts/queries";
 
 /**
  * GET /api/reactions?subject=at://...&kind=like|repost&cursor=...
@@ -28,7 +31,7 @@ export async function GET(request: NextRequest) {
     if (!isReactionKind(kind)) return jsonError("InvalidKind", 400);
     const cursor = cursorParam(searchParams.get("cursor"));
     try {
-      const page = await listReactors(subject, kind, cursor);
+      const page = await getReactors(subject, kind, cursor);
       return Response.json(page, { headers: PUBLIC_CACHE_HEADERS });
     } catch (err) {
       return apiUnavailable("[reactions] GET /api/reactions?subject failed", err, {

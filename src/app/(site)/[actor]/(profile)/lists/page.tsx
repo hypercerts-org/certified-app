@@ -1,11 +1,13 @@
+// /[actor]/lists: the lists the account keeps, by what they hold.
+
 import { Text } from "@hypercerts-org/ui-react";
 import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
-import { Empty } from "@/components/empty";
 import { ListChecks } from "@/components/icons";
-import { ListGroups, ListGroupsSkeleton } from "@/components/profile-lists";
-import { getListCount, listLists } from "@/lib/hypercerts/queries";
-import { profileActor, profileTabMetadata } from "@/lib/profile-route";
+import { ListGroups, ListGroupsSkeleton } from "@/components/profile/profile-lists";
+import { Empty } from "@/components/ui/empty";
+import { getListCount, getLists } from "@/server/hypercerts/queries";
+import { loadProfileTab, profileTabMetadata } from "@/server/routing/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/lists">,
@@ -21,8 +23,8 @@ export function generateMetadata(
 }
 
 async function Content({ params }: Pick<PageProps<"/[actor]/lists">, "params">) {
-  const { actor, base } = await profileActor(params);
-  const { lists, more } = await listLists(actor.did);
+  const { actor, base } = await loadProfileTab(params);
+  const { lists, more } = await getLists(actor.did);
   if (lists.length === 0) return <Empty icon={ListChecks} title="No lists yet" />;
   return (
     <div className="profile-list-page">
@@ -36,7 +38,6 @@ async function Content({ params }: Pick<PageProps<"/[actor]/lists">, "params">) 
   );
 }
 
-/** The lists the account keeps, by what they hold. */
 export default function ListsPage(props: PageProps<"/[actor]/lists">) {
   return (
     <Suspense fallback={<ListGroupsSkeleton />}>

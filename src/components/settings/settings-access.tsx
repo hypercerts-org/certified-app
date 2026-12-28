@@ -1,23 +1,25 @@
+// Who may open which settings page, and what to show when they can't.
+
 import type { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { Button, Text } from "@hypercerts-org/ui-react";
 import { notFound, redirect, unstable_rethrow } from "next/navigation";
 import { cache, type ReactNode } from "react";
-import { PageHeader } from "@/components/page-title";
-import { SignInAgain } from "@/components/sign-out-form";
-import { CERTIFIED_PDS_URL } from "@/lib/auth/config";
-import { getUser, readOAuthSession, SessionUnavailableError, type User } from "@/lib/auth/dal";
-import { callOAuthPds } from "@/lib/auth/elevated-session";
-import { getOwnershipTransferStatus, type OwnershipTransferStatus } from "@/lib/cgs";
-import type { Membership } from "@/lib/hypercerts/cgs-members";
+import { SignInAgain } from "@/components/accounts/sign-out-form";
+import { PageHeader } from "@/components/ui/page-title";
 import { nameOf } from "@/lib/format";
-import { getActor } from "@/lib/hypercerts/queries";
-import { getDid, getHandle } from "@/lib/identity";
-import { logError } from "@/lib/log";
-import { getGroupMembers, getMemberships } from "@/lib/memberships";
-import { type GroupMemberRow, hydrateGroupMembers } from "@/lib/organizations";
-import { actorHref, groupSettingsHref } from "@/lib/routes";
-import { isDid, safeDecode, signInHref } from "@/lib/validate";
+import { actorHref, groupSettingsHref } from "@/lib/navigation/routes";
+import { isDid, safeDecode, signInHref } from "@/lib/records/validate";
+import { CERTIFIED_PDS_URL } from "@/server/auth/config";
+import { getUser, readOAuthSession, SessionUnavailableError, type User } from "@/server/auth/dal";
+import { callOAuthPds } from "@/server/auth/elevated-session";
+import { getDid, getHandle } from "@/server/external/identity";
+import { getOwnershipTransferStatus, type OwnershipTransferStatus } from "@/server/groups/cgs";
+import type { Membership } from "@/server/groups/cgs-members";
+import { getGroupMembers, getMemberships } from "@/server/groups/memberships";
+import { type GroupMemberRow, withActorCards } from "@/server/groups/organizations";
+import { getActor } from "@/server/hypercerts/queries";
+import { logError } from "@/server/telemetry/log";
 import { SettingsRowsSkeleton, SettingsSection } from "./settings-frame";
 
 export { type GroupMemberRow, SettingsRowsSkeleton };
@@ -194,7 +196,7 @@ export type GroupAccess =
     }
   | GroupAccessDenied;
 
-function resolveGroupMembership(
+function findGroupMembership(
   groupDid: l.DidString,
   user: User,
   membershipsResult:
@@ -248,7 +250,7 @@ export const groupSettingsLayoutAccess = cache(async (groupDid: l.DidString) => 
     "[group-settings] memberships failed",
     { groupDid },
   );
-  return resolveGroupMembership(groupDid, user, membershipsResult);
+  return findGroupMembership(groupDid, user, membershipsResult);
 });
 
 const groupSettingsAccess = cache(async (groupDid: l.DidString): Promise<GroupAccess> => {
@@ -264,7 +266,7 @@ const groupSettingsAccess = cache(async (groupDid: l.DidString): Promise<GroupAc
   if (!session) return { status: "signed-out", groupDid };
   if (session === "expired") return { status: "expired", groupDid };
 
-  const member = resolveGroupMembership(groupDid, user, membershipsResult);
+  const member = findGroupMembership(groupDid, user, membershipsResult);
   if (member.status !== "ok") return member;
   return { ...member, session, pdsDomain: PDS_DOMAIN() };
 });
@@ -328,7 +330,7 @@ export const loadGroupMembers = cache(async (groupDid: l.DidString): Promise<Gro
     logError("[group-settings] members failed", err, { groupDid });
     return null;
   });
-  return hydrateGroupMembers(Array.isArray(raw) ? raw : []);
+  return withActorCards(Array.isArray(raw) ? raw : []);
 });
 
 /** Pending ownership transfer status for `groupDid`, cached per request. */

@@ -1,12 +1,13 @@
+// The share image of a list.
+
 import { cacheLife } from "next/cache";
 import { List } from "@/components/icons";
 import { nameOf } from "@/lib/format";
-import { missingData } from "@/lib/hypercerts/queries/client";
-import { fetchOgImageDataUrl } from "@/lib/og/assets";
-import { renderEntityCard } from "@/lib/og/card";
-import { noCardResponse, ogRateLimitedResponse, pngBytes, pngResponse } from "@/lib/og/png";
-import { OG_CONTENT_TYPE, OG_SIZE } from "@/lib/og/text";
-import { findList } from "@/lib/record-params";
+import { getListByRoute } from "@/server/routing/record-params";
+import { fetchOgImageDataUrl } from "@/server/seo/og/assets";
+import { renderEntityCard } from "@/server/seo/og/card";
+import { noCardResponse, ogRateLimitedResponse, pngBytes, pngResponse } from "@/server/seo/og/png";
+import { OG_CONTENT_TYPE, OG_SIZE } from "@/server/seo/og/text";
 
 export const alt = "Certified list";
 export const size = OG_SIZE;
@@ -14,12 +15,12 @@ export const contentType = OG_CONTENT_TYPE;
 
 async function cardPng(segment: string, rkey: string): Promise<Uint8Array | null> {
   "use cache";
-  const found = await findList({ actor: segment, rkey });
-  if (!found) {
-    missingData();
+  const listRoute = await getListByRoute({ actor: segment, rkey });
+  if (!listRoute) {
+    cacheLife("brief");
     return null;
   }
-  const { owner: actor, list } = found;
+  const { owner: actor, list } = listRoute;
 
   const curatorAvatarDataUrl = await fetchOgImageDataUrl(actor.avatarUrl);
 

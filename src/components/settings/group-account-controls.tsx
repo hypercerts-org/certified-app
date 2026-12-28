@@ -1,17 +1,20 @@
 "use client";
 
+// Organization settings: its username, email and password reset, for admins and
+// owners.
+
 import { Banner, CopyableId, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   confirmPasswordReset,
+  getGroupAccountEmail,
   getGroupAccountStatus,
   lockAccountSession,
-  readGroupAccountEmail,
   requestPasswordReset,
   unlockAccountSession,
   updateGroupAccountHandle,
-} from "@/lib/settings/account-actions";
+} from "@/actions/settings/account";
 import { EmailRow } from "./email-row";
 import { HandleRow } from "./handle-row";
 import { PasswordResetRow } from "./password-reset-row";
@@ -51,7 +54,7 @@ export function GroupAccountManager({
     setEmailLoading(true);
     setEmailError(null);
     try {
-      const res = await readGroupAccountEmail(groupDid);
+      const res = await getGroupAccountEmail(groupDid);
       if (!res.ok) {
         if (res.locked) {
           relock();

@@ -9,7 +9,7 @@ import {
   parseLookId,
 } from "@/lib/look/look-data";
 import { applyLook, currentLook, syncLookFromStorage } from "@/lib/look/looks";
-import { SIDEBAR_STORAGE_KEY, THEME_INIT_SCRIPT, THEME_STORAGE_KEY } from "@/lib/theme";
+import { SIDEBAR_STORAGE_KEY, THEME_INIT_SCRIPT, THEME_STORAGE_KEY } from "@/lib/look/theme";
 
 function fakeDom(initialStorage: Record<string, string> = {}, prefersDark = false) {
   const attrs = new Map<string, string>();

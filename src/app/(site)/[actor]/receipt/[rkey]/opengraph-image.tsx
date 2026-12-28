@@ -1,12 +1,13 @@
+// The share image of a funding receipt.
+
 import { cacheLife } from "next/cache";
 import { Funding } from "@/components/icons";
 import { nameOf } from "@/lib/format";
-import { missingData } from "@/lib/hypercerts/queries/client";
-import { fetchOgImageDataUrl } from "@/lib/og/assets";
-import { renderEntityCard } from "@/lib/og/card";
-import { serveOgCard } from "@/lib/og/png";
-import { OG_CONTENT_TYPE, OG_SIZE } from "@/lib/og/text";
-import { findReceipt } from "@/lib/record-params";
+import { getReceiptByRoute } from "@/server/routing/record-params";
+import { fetchOgImageDataUrl } from "@/server/seo/og/assets";
+import { renderEntityCard } from "@/server/seo/og/card";
+import { serveOgCard } from "@/server/seo/og/png";
+import { OG_CONTENT_TYPE, OG_SIZE } from "@/server/seo/og/text";
 
 export const alt = "Certified funding receipt";
 export const size = OG_SIZE;
@@ -14,21 +15,23 @@ export const contentType = OG_CONTENT_TYPE;
 
 async function receiptCardPng(actor: string, rkey: string): Promise<Uint8Array | null> {
   "use cache";
-  const found = await findReceipt({ actor, rkey });
-  if (!found) {
-    missingData();
+  const receiptRoute = await getReceiptByRoute({ actor, rkey });
+  if (!receiptRoute) {
+    cacheLife("brief");
     return null;
   }
-  const { receipt } = found;
+  const { receipt } = receiptRoute;
   const recorderAvatarDataUrl = await fetchOgImageDataUrl(receipt.recorder.avatarUrl);
   const recipient = receipt.toActor
     ? nameOf(receipt.toActor)
     : receipt.to.kind === "text"
       ? receipt.to.value
       : null;
-  const subtitle = [recipient ? `To ${recipient}` : null, receipt.date].filter(Boolean).join(" · ");
+  const subtitle = [recipient ? `To ${recipient}` : null, receipt.dateLabel]
+    .filter(Boolean)
+    .join(" · ");
 
-  if (receipt.confirmationStatus === "unavailable") missingData();
+  if (receipt.confirmationStatus === "unavailable") cacheLife("brief");
   else cacheLife("public");
 
   return renderEntityCard({

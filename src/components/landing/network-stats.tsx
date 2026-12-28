@@ -1,5 +1,7 @@
+// Landing page, section 04: reads the network's live counts.
+
 import NetworkStatsView from "@/components/landing/network-stats-view";
-import { getNetworkCounts } from "@/lib/hypercerts/queries";
+import { getNetworkCounts } from "@/server/hypercerts/queries";
 
 /** Height-preserving placeholder while network counts stream in. */
 export function NetworkStatsSkeleton() {

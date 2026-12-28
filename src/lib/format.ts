@@ -45,18 +45,18 @@ export function humanize(token: string): string {
 export function profileFacts(actor: {
   isOrganization: boolean;
   organizationTypes: string[];
-  foundedDate: string | null;
+  foundedLabel: string | null;
   pronouns: string | null;
-  joined: string | null;
+  joinedLabel: string | null;
 }): string[] {
   const facts = actor.isOrganization
     ? [
         actor.organizationTypes
           .map((type) => type.charAt(0).toUpperCase() + type.slice(1))
           .join(", "),
-        actor.foundedDate && `Founded ${actor.foundedDate}`,
+        actor.foundedLabel && `Founded ${actor.foundedLabel}`,
       ]
-    : [actor.pronouns, actor.joined && `Joined ${actor.joined}`];
+    : [actor.pronouns, actor.joinedLabel && `Joined ${actor.joinedLabel}`];
   return facts.filter((item): item is string => Boolean(item));
 }
 

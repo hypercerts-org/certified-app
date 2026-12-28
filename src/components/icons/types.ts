@@ -1,14 +1,9 @@
+// Types that describe an icon: its shapes, category and drawing style.
+
 import type { ComponentType, SVGProps } from "react";
 
 /** Allowed SVG primitives inside a Certified Pure Aperture icon. */
-export type IconElementTag =
-  | "path"
-  | "circle"
-  | "ellipse"
-  | "rect"
-  | "line"
-  | "polyline"
-  | "polygon";
+type IconElementTag = "path" | "circle" | "ellipse" | "rect" | "line" | "polyline" | "polygon";
 
 /** Declarative SVG child node tuple: `[tag, attributes]`. */
 export type IconNode = readonly [
