@@ -33,6 +33,31 @@ beforeEach(() => {
 });
 
 describe("POST /oauth/sign-in", () => {
+  // A browser already signed in at Certified completes a sign-in without a
+  // click, so a form on another site could replace the visitor's session here
+  // and use up their sign-in rate limit.
+  it("refuses a POST from another site before the rate limit or a sign-in", async () => {
+    const otherSite = "https://203.0.113.20";
+    const forged: Record<string, string>[] = [
+      { "sec-fetch-site": "cross-site", origin: otherSite },
+      { origin: otherSite }, // a browser that sends no Sec-Fetch-Site
+      {}, // nothing says the request comes from the app's own pages
+    ];
+    for (const headers of forged) {
+      const req = new NextRequest("https://certified.app/oauth/sign-in", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", ...headers },
+        body: "returnTo=%2Fworkspace",
+      });
+
+      const res = await POST(req);
+      expect(res.status).toBe(403);
+    }
+    expect(mocks.countInWindow).not.toHaveBeenCalled();
+    expect(mocks.beginSignIn).not.toHaveBeenCalled();
+    expect(mocks.authorize).not.toHaveBeenCalled();
+  });
+
   it("enforces the per-IP rate limit before reading the request body", async () => {
     mocks.countInWindow.mockResolvedValueOnce(11);
     let pulled = false;
@@ -50,6 +75,7 @@ describe("POST /oauth/sign-in", () => {
       method: "POST",
       headers: {
         "content-type": "application/x-www-form-urlencoded",
+        "sec-fetch-site": "same-origin",
         referer: "https://certified.app/workspace",
       },
       body: stream,
@@ -77,7 +103,10 @@ describe("POST /oauth/sign-in", () => {
     });
     const req = new NextRequest("https://certified.app/oauth/sign-in", {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        "sec-fetch-site": "same-origin",
+      },
       body: stream,
       duplex: "half",
     });
@@ -91,7 +120,10 @@ describe("POST /oauth/sign-in", () => {
   it("counts the rate-limit window once and preserves returnTo and prompt=login", async () => {
     const req = new NextRequest("https://certified.app/oauth/sign-in", {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        "sec-fetch-site": "same-origin",
+      },
       body: "returnTo=%2Fexplore&prompt=login",
     });
 
