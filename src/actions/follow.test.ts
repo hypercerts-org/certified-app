@@ -190,4 +190,20 @@ describe("unfollow", () => {
     expect(forbidden).toMatchObject({ ok: false, reason: "forbidden" });
     if (!forbidden.ok) expect(forbidden.message).toContain("admins and owners");
   });
+
+  it("fails closed when the index check fails on follow or unfollow", async () => {
+    mocks.getIndexedFollow.mockRejectedValueOnce(new Error("API down"));
+    expect(await follow({ repo: USER, subject: TARGET })).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+    expect(mocks.followAccount).not.toHaveBeenCalled();
+
+    mocks.getIndexedFollow.mockRejectedValueOnce(new Error("API down"));
+    expect(await unfollow({ repo: USER, subject: TARGET, uris: [] })).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+    expect(mocks.unfollowAccount).not.toHaveBeenCalled();
+  });
 });

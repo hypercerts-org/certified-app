@@ -263,6 +263,29 @@ describe("unendorse", () => {
       reason: "unknown",
     });
   });
+
+  it("fails closed when the pre-write or pre-delete index check fails instead of duplicating or claiming success", async () => {
+    mocks.getIndexedEndorsement.mockRejectedValueOnce(new Error("API timeout"));
+    expect(await endorse({ repo: USER, subject: SUBJECT })).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+    expect(mocks.awardBadge).not.toHaveBeenCalled();
+
+    mocks.getIndexedEndorsement.mockRejectedValueOnce(new Error("API timeout"));
+    expect(await endorseFromWorkspace(USER, { target: "@alice.bsky.social" })).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+    expect(mocks.awardBadge).not.toHaveBeenCalled();
+
+    mocks.getIndexedEndorsements.mockRejectedValueOnce(new Error("API timeout"));
+    expect(await unendorse({ repo: USER, subject: SUBJECT, uris: [] })).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+    expect(mocks.deleteBadgeAward).not.toHaveBeenCalled();
+  });
 });
 
 describe("workspace endorsement actions", () => {

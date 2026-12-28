@@ -133,10 +133,13 @@ export async function follow(input: { repo: string; subject: string }): Promise<
     if (!access.ok) return failed(access.reason, problems, asOrg);
     const { session } = access;
     const repo = writeTo(session, actor);
-    const existing = await how.indexed(actor, target).catch((err) => {
+    let existing: FollowRef | null;
+    try {
+      existing = await how.indexed(actor, target);
+    } catch (err) {
       logError("[follow] index check failed", err, { actor, target });
-      return null;
-    });
+      return failed("unavailable", problems, asOrg);
+    }
     if (existing) return { ok: true, follow: existing, indexed: true };
     const made = await how.create(await sdkContext(session), target, repo);
     const indexed = await waitAndExpire(
@@ -177,10 +180,13 @@ export async function unfollow(input: {
     if (!parseInput(knownUris, known)) {
       return failed("invalid", problems);
     }
-    const shown = await how.indexed(actor, target).catch((err) => {
+    let shown: FollowRef | null;
+    try {
+      shown = await how.indexed(actor, target);
+    } catch (err) {
       logError("[unfollow] index check failed", err, { actor, target });
-      return null;
-    });
+      return failed("unavailable", problems, asOrg);
+    }
     const removed = [...new Set([...known, ...(shown ? [shown.uri] : [])])];
     const context = await sdkContext(session);
     // One at a time: each is its own write, and a failure stops the rest.
