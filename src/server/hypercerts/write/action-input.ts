@@ -10,7 +10,7 @@ import { isImageChoice } from "@/lib/forms/image-choice";
 import { collectionOf, didOf } from "@/lib/records/at-uri";
 import { isAtUri, isDid, isRkey } from "@/lib/records/validate";
 
-export const isText = (value: unknown): value is string => typeof value === "string";
+const isText = (value: unknown): value is string => typeof value === "string";
 
 /** A string as sent: unlike `l.string()`, nothing (a Date, a URL) is coerced into one. */
 export const text = l.custom(isText, "string");
@@ -32,10 +32,23 @@ export const rkey = l.custom((value): value is string => isText(value) && isRkey
 export const cid = l.custom((value): value is string => isText(value) && value !== "", "CID");
 /** An image field's value (`@/lib/forms/image-choice`). */
 export const image = l.custom(isImageChoice, "image");
-/** A location field's value: none, or an object `locationProblem` checks in full. */
-export const location = l.custom(
-  (value): value is object | null => value === null || typeof value === "object",
-  "location",
+const degrees = (max: number) =>
+  l.custom(
+    (value): value is number => typeof value === "number" && Math.abs(value) <= max,
+    `number of degrees up to ${max}`,
+  );
+const point = l.object({ lat: degrees(90), lng: degrees(180) });
+/** A location field's value (`@/lib/forms/location-choice`). */
+export const location = l.nullable(
+  l.discriminatedUnion("kind", [
+    l.object({
+      kind: l.literal("saved"),
+      uri: recordUri("app.certified.location"),
+      name: text,
+      point: l.nullable(point),
+    }),
+    l.object({ kind: l.literal("new"), name: text, point }),
+  ]),
 );
 /** The records an undo deletes as well as the indexed one: those the browser knows of, up to five. */
 export const knownUris = l.array(text, { maxLength: 5 });

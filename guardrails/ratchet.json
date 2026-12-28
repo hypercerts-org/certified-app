@@ -24,7 +24,6 @@
     "src/actions/group.ts": 600,
     "src/actions/list.ts": 900,
     "src/actions/profile.ts": 600,
-    "src/actions/project.ts": 450,
     "src/actions/settings/account.ts": 450,
     "src/actions/update.ts": 450,
     "src/app/(site)/privacy/page.tsx": 650,
@@ -100,7 +99,6 @@
     "src/actions/endorsement.ts": 1,
     "src/actions/group.ts": 10,
     "src/actions/profile.ts": 5,
-    "src/actions/project.ts": 1,
     "src/actions/settings/account.ts": 1,
     "src/actions/update.ts": 1,
     "src/app/api/feed/route.ts": 1,
@@ -168,7 +166,7 @@
     "src/server/hypercerts/queries/sitemap.ts": 2
   },
   "typeEscapes": {
-    "src/actions/project.ts": 5,
+    "src/actions/project.ts": 3,
     "src/actions/update.ts": 2,
     "src/components/leaflet/leaflet-editor.tsx": 3,
     "src/components/leaflet/nodes/leaflet-image-node.tsx": 1,

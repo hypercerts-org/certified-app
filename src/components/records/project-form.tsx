@@ -1,11 +1,10 @@
 "use client";
 
 // The project form, for a new project or (`project`) an existing one. A
-// project is an org.hypercerts.collection of type "project". Its fields are
-// validated with their schemas from the lexicon and the rules shared with the
-// server (lib/forms/project-rules, lib/forms/form-rules), on the fields and publish flow
-// in record-form. A new project starts with a default activity created by the
-// SDK.
+// project is an org.hypercerts.collection of type "project". The form is what
+// tells people what to fix (lib/forms/project-rules, lib/forms/form-rules);
+// the server only refuses what it wouldn't send. A new project starts with a
+// default activity created by the SDK.
 
 import { Button, Field } from "@hypercerts-org/ui-react";
 import { useCallback, useState } from "react";
@@ -25,6 +24,7 @@ import {
   avatarLimits,
   bannerLimits,
   checkProjectField,
+  descriptionProblem,
   projectFieldLimits,
   shortDescriptionProblem,
 } from "@/lib/forms/project-rules";
@@ -178,7 +178,10 @@ export function ProjectForm({
                 </div>
               </KeptField>
             ) : (
-              <form.AppField name="description">
+              <form.AppField
+                name="description"
+                validators={{ onDynamic: ({ value }) => descriptionProblem(value) }}
+              >
                 {(field) => {
                   const error = field.state.meta.errors.find(Boolean) as string | undefined;
                   return (
@@ -211,7 +214,7 @@ export function ProjectForm({
             <form.AppField
               name="avatar"
               validators={{
-                onDynamic: ({ value }) => imageProblem(value ?? null, avatarLimits),
+                onDynamic: ({ value }) => imageProblem(value, avatarLimits),
               }}
             >
               {(field) => (

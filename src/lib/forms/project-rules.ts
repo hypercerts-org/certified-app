@@ -5,6 +5,7 @@
 
 import { type StringFieldLimit, stringFieldValidator } from "@/lib/forms/form-rules";
 import { lexiconLimits } from "@/lib/generated/lexicon-limits";
+import { asLinearDocument } from "@/lib/leaflet/guards";
 
 const collection = lexiconLimits["org.hypercerts.collection"];
 const defs = (name: "smallImage" | "largeImage") =>
@@ -45,4 +46,19 @@ export function shortDescriptionProblem(text: string, required: boolean): string
   const trimmed = text.trim();
   if (!trimmed) return required ? "Add a short description for the project." : undefined;
   return checkProjectField.shortDescription({ value: trimmed });
+}
+
+const MAX_BLOCKS = 200;
+const MAX_DOCUMENT_BYTES = 250_000;
+
+/** What is wrong with the description: plain text, or a Leaflet document from the editor. */
+export function descriptionProblem(description: unknown): string | undefined {
+  if (typeof description === "string") {
+    return checkProjectField.description({ value: description.trim() });
+  }
+  const doc = asLinearDocument(description);
+  if (!doc || doc.blocks.length > MAX_BLOCKS) return "Description has too many blocks.";
+  return new Blob([JSON.stringify(doc)]).size > MAX_DOCUMENT_BYTES
+    ? "Description is too long."
+    : undefined;
 }

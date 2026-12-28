@@ -22,6 +22,7 @@ import {
   Video as VideoIcon,
 } from "@/components/icons";
 import { ImageCropDialog } from "@/components/ui/image-crop-dialog";
+import { lexiconLimits } from "@/lib/generated/lexicon-limits";
 import { MAX_RAW_CROP_BYTES } from "@/lib/images/image-crop";
 import { tiptapToLinearDocument } from "@/lib/leaflet/from-tiptap";
 import { asLinearDocument } from "@/lib/leaflet/guards";
@@ -232,8 +233,7 @@ export default function LeafletEditor({
     setCropFile(null);
     if (!editor || !onImageUpload) return;
 
-    const MAX_BYTES = 1024 * 1024;
-    if (file.size > MAX_BYTES) {
+    if (file.size > lexiconLimits["pub.leaflet.blocks.image"].image.maxSize) {
       setUploadError(
         "Embedded images must be 1 MB or smaller. Try cropping tighter or a smaller image.",
       );

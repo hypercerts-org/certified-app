@@ -13,16 +13,10 @@ import {
   deleteProject as sdkDeleteProject,
   updateProject as sdkUpdateProject,
 } from "@hypercerts-org/sdk/project";
-import { fieldProblems, titleProblem } from "@/lib/forms/form-rules";
-import { type ImageChoice, imageProblem, isKept } from "@/lib/forms/image-choice";
-import { type LocationChoice, locationProblem, locationRef } from "@/lib/forms/location-choice";
-import {
-  avatarLimits,
-  bannerLimits,
-  checkProjectField,
-  shortDescriptionProblem,
-} from "@/lib/forms/project-rules";
-import { sniffImage } from "@/lib/images/image-mime";
+import { type ImageChoice, isKept } from "@/lib/forms/image-choice";
+import { type LocationChoice, locationRef } from "@/lib/forms/location-choice";
+import { descriptionProblem } from "@/lib/forms/project-rules";
+import { lexiconLimits } from "@/lib/generated/lexicon-limits";
 import { asLinearDocument, isEmptyLinearDocument } from "@/lib/leaflet/guards";
 import type { LeafletBlobRef } from "@/lib/leaflet/types";
 import { projectHref, workspaceHref } from "@/lib/navigation/routes";
@@ -33,7 +27,6 @@ import {
   cid,
   did,
   image,
-  isText,
   location,
   parseInput,
   recordUri,
@@ -54,8 +47,7 @@ import { trackServerEvent } from "@/server/telemetry/analytics";
 import { countInWindow, StoreUnavailableError } from "@/server/valkey";
 
 const COLLECTION = org.hypercerts.collection.$type;
-const MAX_LEAFLET_DOC_BYTES = 250_000;
-const encoder = new TextEncoder();
+const EMBEDDED_IMAGE = lexiconLimits["pub.leaflet.blocks.image"].image;
 
 /**
  * Non-recursive wire shape for `ProjectDraft.description` so TanStack Form's
@@ -70,7 +62,7 @@ export type ProjectDraft = {
   shortDescription: string;
   description: ProjectDescriptionDraft;
   /** A new square project avatar, the current one kept (editing), or none. */
-  avatar?: ImageChoice;
+  avatar: ImageChoice;
   /** A new picture, the current one kept (editing), or none. */
   banner: ImageChoice;
   /** Where the work happens: one of the account's places, or a new one; or none. */
@@ -91,10 +83,9 @@ const {
   delete: DELETE_MESSAGES,
 } = recordMessages("project");
 
-const fail = (reason: keyof typeof MESSAGES, fields?: Record<string, string>) => ({
+const fail = (reason: keyof typeof MESSAGES) => ({
   ok: false as const,
   message: MESSAGES[reason],
-  fields,
 });
 
 const MAX_PROJECT_SAVES_PER_MINUTE = 30;
@@ -108,14 +99,16 @@ async function withinProjectSaveLimit(callerDid: string): Promise<boolean> {
   }
 }
 
+// The form tells people what to fix. This only refuses what the form wouldn't
+// send; the SDK checks the record itself.
 const DRAFT = l.object({
   title: text,
   shortDescription: text,
   description: l.custom(
-    (value): value is ProjectDescriptionDraft => isText(value) || asLinearDocument(value) !== null,
+    (value): value is ProjectDescriptionDraft => !descriptionProblem(value),
     "description",
   ),
-  avatar: l.optional(image),
+  avatar: image,
   banner: image,
   location,
 });
@@ -128,35 +121,38 @@ const UPDATE_INPUT = l.object({
 });
 const UPLOAD_INPUT = l.object({
   repo: did,
-  file: l.custom((value): value is Blob => value instanceof Blob, "file"),
+  file: l.custom(
+    (value): value is Blob => value instanceof Blob && value.size <= EMBEDDED_IMAGE.maxSize,
+    "image",
+  ),
 });
 const DELETE_INPUT = l.object({ uri: recordUri(COLLECTION) });
 
-/** What is wrong with the draft, by field, before anything is written. */
-function projectProblems(
-  repo: string,
-  draft: ProjectDraft,
-  options?: { editing?: boolean; keptDescription?: boolean },
-): Record<string, string> {
-  const { fields, add } = fieldProblems();
-  add("title", titleProblem(draft.title, checkProjectField.title));
-  add("shortDescription", shortDescriptionProblem(draft.shortDescription, !options?.editing));
-  if (!options?.keptDescription) {
-    if (typeof draft.description === "string") {
-      add("description", checkProjectField.description({ value: draft.description.trim() }));
-    } else {
-      const doc = asLinearDocument(draft.description);
-      if (!doc || doc.blocks.length > 200) {
-        add("description", "Description has too many blocks.");
-      } else if (encoder.encode(JSON.stringify(doc)).length > MAX_LEAFLET_DOC_BYTES) {
-        add("description", "Description is too long.");
-      }
-    }
-  }
-  add("location", locationProblem(draft.location, repo));
-  add("avatar", imageProblem(draft.avatar ?? null, avatarLimits));
-  add("banner", imageProblem(draft.banner, bannerLimits));
-  return fields;
+/**
+ * `draft` as the SDK takes it. `none` says that a field is empty: `undefined`
+ * leaves it out of a new project, `null` clears it in an edit. A kept picture
+ * is left out, so it stays as stored.
+ */
+function toProjectInput<None extends null | undefined>(draft: ProjectDraft, none: None) {
+  const orNone = <T>(value: T | null): T | None => value ?? none;
+  const picture = (choice: ImageChoice) => (isKept(choice) ? undefined : orNone(choice));
+  return {
+    title: draft.title.trim(),
+    shortDescription: orNone(draft.shortDescription.trim() || null),
+    description: orNone(toDescription(draft.description)),
+    avatar: picture(draft.avatar),
+    banner: picture(draft.banner),
+    location: orNone(draft.location && locationRef(draft.location)),
+  };
+}
+
+function toDescription(description: ProjectDescriptionDraft): string | LeafletDocument | null {
+  if (typeof description === "string") return description.trim() || null;
+  if (isEmptyLinearDocument(description)) return null;
+  // upstream: sdk-leaflet-json
+  return jsonToLex(
+    asLinearDocument(description) as unknown as Parameters<typeof jsonToLex>[0],
+  ) as unknown as LeafletDocument;
 }
 
 /**
@@ -169,8 +165,6 @@ export async function publishProject(
   draft: ProjectDraft,
 ): Promise<PublishProjectResult> {
   if (!parseInput(PUBLISH_INPUT, { repo, draft })) return fail("invalid");
-  const fields = projectProblems(repo, draft);
-  if (Object.keys(fields).length > 0) return fail("invalid", fields);
 
   try {
     const access = await authorizeWrite(repo, "member");
@@ -178,32 +172,9 @@ export async function publishProject(
     const { session } = access;
     if (!(await withinProjectSaveLimit(session.did))) return fail("unavailable");
 
-    // The browser names the file's type; its bytes decide what is stored.
-    const avatar = draft.avatar instanceof Blob ? await sniffImage(draft.avatar) : undefined;
-    if (avatar === null) return fail("invalid", { avatar: "Use a JPEG, PNG or WebP image." });
-    const banner = draft.banner instanceof Blob ? await sniffImage(draft.banner) : undefined;
-    if (banner === null) return fail("invalid", { banner: "Use a JPEG, PNG or WebP image." });
-
-    const text = (value: string) => value.trim() || undefined;
-    const descriptionInput: string | LeafletDocument | undefined =
-      typeof draft.description === "string"
-        ? text(draft.description)
-        : isEmptyLinearDocument(draft.description)
-          ? undefined
-          : // upstream: sdk-leaflet-json
-            (jsonToLex(
-              asLinearDocument(draft.description) as unknown as Parameters<typeof jsonToLex>[0],
-            ) as unknown as LeafletDocument);
     const created = await createProject(
       await sdkContext(session),
-      {
-        title: draft.title.trim(),
-        shortDescription: text(draft.shortDescription),
-        description: descriptionInput,
-        avatar,
-        banner,
-        location: draft.location ? locationRef(draft.location) : undefined,
-      },
+      toProjectInput<undefined>(draft, undefined),
       writeTo(session, repo),
     );
 
@@ -245,10 +216,6 @@ export async function updateProject(
     return { ok: false, message: EDIT_MESSAGES.invalid };
   }
   const repo = didOf(uri);
-  const fields = projectProblems(repo, draft, { editing: true, keptDescription });
-  if (Object.keys(fields).length > 0) {
-    return { ok: false, message: EDIT_MESSAGES.invalid, fields };
-  }
 
   const savedLocationUri = draft.location?.kind === "saved" ? draft.location.uri : null;
   try {
@@ -259,56 +226,12 @@ export async function updateProject(
       return { ok: false, message: EDIT_MESSAGES.unavailable };
     }
 
-    let avatarPatch: Blob | null | undefined;
-    if (draft.avatar === null) {
-      avatarPatch = null;
-    } else if (draft.avatar !== undefined && !isKept(draft.avatar)) {
-      const sniffed = await sniffImage(draft.avatar);
-      if (!sniffed) {
-        return {
-          ok: false,
-          message: EDIT_MESSAGES.invalid,
-          fields: { avatar: "Use a JPEG, PNG or WebP image." },
-        };
-      }
-      avatarPatch = sniffed;
-    }
-
-    let bannerPatch: Blob | null | undefined;
-    if (draft.banner === null) {
-      bannerPatch = null;
-    } else if (!isKept(draft.banner)) {
-      const sniffed = await sniffImage(draft.banner);
-      if (!sniffed) {
-        return {
-          ok: false,
-          message: EDIT_MESSAGES.invalid,
-          fields: { banner: "Use a JPEG, PNG or WebP image." },
-        };
-      }
-      bannerPatch = sniffed;
-    }
-
-    const descriptionPatch: string | LeafletDocument | null | undefined = keptDescription
-      ? undefined
-      : typeof draft.description === "string"
-        ? draft.description.trim() || null
-        : isEmptyLinearDocument(draft.description)
-          ? null
-          : (jsonToLex(
-              asLinearDocument(draft.description) as unknown as Parameters<typeof jsonToLex>[0],
-            ) as unknown as LeafletDocument);
-
     const stored = await sdkUpdateProject(
       await sdkContext(session),
       {
         project: { uri, cid: expectedCid },
-        title: draft.title.trim(),
-        shortDescription: draft.shortDescription.trim() || null,
-        ...(descriptionPatch !== undefined ? { description: descriptionPatch } : {}),
-        ...(avatarPatch !== undefined ? { avatar: avatarPatch } : {}),
-        ...(bannerPatch !== undefined ? { banner: bannerPatch } : {}),
-        location: draft.location ? locationRef(draft.location) : null,
+        ...toProjectInput(draft, null),
+        ...(keptDescription && { description: undefined }),
       },
       await editTo(session, repo),
     );
@@ -351,10 +274,6 @@ export async function uploadProjectDocumentImage(
   file: File,
 ): Promise<{ ok: true; blob: LeafletBlobRef } | { ok: false; message: string }> {
   if (!parseInput(UPLOAD_INPUT, { repo, file })) {
-    return { ok: false, message: "Invalid image upload." };
-  }
-  const MAX_BYTES = 1_048_576;
-  if (file.size === 0 || file.size > MAX_BYTES) {
     return { ok: false, message: "Embedded images must be 1 MB or smaller." };
   }
   try {
@@ -362,14 +281,7 @@ export async function uploadProjectDocumentImage(
     if (!access.ok) return { ok: false, message: MESSAGES[access.reason] };
     const { session } = access;
 
-    const sniffed = await sniffImage(file);
-    if (!sniffed) return { ok: false, message: "Use a JPEG, PNG, or WebP image." };
-
-    const bytes = new Uint8Array(await sniffed.arrayBuffer());
-    const uploaded = await uploadBlob(await sdkContext(session), bytes, {
-      mimeType: sniffed.type,
-      ...writeTo(session, repo),
-    });
+    const uploaded = await uploadBlob(await sdkContext(session), file, writeTo(session, repo));
     return { ok: true, blob: lexToJson(uploaded) as unknown as LeafletBlobRef };
   } catch (err) {
     return { ok: false, message: MESSAGES[writeFailure(err, "upload project image")] };

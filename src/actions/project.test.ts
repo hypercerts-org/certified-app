@@ -71,6 +71,7 @@ const baseDraft = (overrides: Partial<ProjectDraft> = {}): ProjectDraft => ({
   title: "Watershed restoration",
   shortDescription: "Restoring highland streams.",
   description: "",
+  avatar: null,
   banner: null,
   location: null,
   ...overrides,
@@ -93,22 +94,26 @@ describe("publishProject", () => {
     for (const draft of [
       baseDraft({ description: { blocks: "x" } as never }),
       baseDraft({ location: "x" as never }),
+      baseDraft({ location: { kind: "new", name: "Nowhere", point: { lat: 91, lng: 0 } } }),
       baseDraft({ avatar: "x" as never }),
+      baseDraft({ description: { blocks: Array(201).fill({ block: { $type: "x" } }) } }),
     ]) {
       expect(await publishProject(USER, draft)).toEqual({
         ok: false,
         message: "The project couldn't be published as entered.",
-        fields: undefined,
       });
     }
     expect(await updateProject(PROJ_URI, "", baseDraft(), false)).toEqual({
       ok: false,
       message: "The changes couldn't be saved as entered.",
     });
-    expect(await uploadProjectDocumentImage(USER, "x" as never)).toEqual({
-      ok: false,
-      message: "Invalid image upload.",
-    });
+    // A description that holds a bigger image couldn't be published.
+    for (const file of ["x", new Blob([new Uint8Array(1_000_001)])]) {
+      expect(await uploadProjectDocumentImage(USER, file as never)).toEqual({
+        ok: false,
+        message: "Embedded images must be 1 MB or smaller.",
+      });
+    }
     // Another collection's record, a handle for the account, and no record key.
     for (const uri of [
       `at://${ORG}/org.hypercerts.claim.activity/a1`,
@@ -124,28 +129,14 @@ describe("publishProject", () => {
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
   });
 
-  // The browser names a file's type; only the bytes say what it is.
-  it("stores an uploaded banner as the type its bytes show, and refuses one that is no image", async () => {
-    const notImage = new Blob(["<svg onload=alert(1)>"], { type: "image/png" });
-    const refused = await publishProject(USER, baseDraft({ banner: notImage }));
-    expect(refused).toMatchObject({
+  it("leaves the record's own rules to the SDK, and says when it refuses", async () => {
+    mocks.createProject.mockRejectedValueOnce(new TypeError("createProject: invalid input"));
+    expect(await publishProject(USER, baseDraft({ shortDescription: " " }))).toEqual({
       ok: false,
-      fields: { banner: "Use a JPEG, PNG or WebP image." },
+      message: "The project couldn't be published as entered.",
     });
-    expect(mocks.createProject).not.toHaveBeenCalled();
-
-    const jpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: "image/png" });
-    await publishProject(USER, baseDraft({ banner: jpeg }));
-    const stored = mocks.createProject.mock.calls[0][1].banner;
-    expect(stored).toBeInstanceOf(Blob);
-    expect(stored.type).toBe("image/jpeg");
-    expect("activities" in mocks.createProject.mock.calls[0][1]).toBe(false);
-  });
-
-  it("needs a short description for a new project, whose first activity is made from it", async () => {
-    const res = await publishProject(USER, baseDraft({ shortDescription: "" }));
-    expect(res).toMatchObject({ ok: false, fields: { shortDescription: expect.any(String) } });
-    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
+    // Left out, not cleared: a new project has nothing to clear, and the SDK refuses null.
+    expect(mocks.createProject.mock.calls[0][1]).toEqual({ title: "Watershed restoration" });
   });
 
   it("publishes via SDK for an organization and expires project, activity, actor, and explore tags", async () => {
@@ -216,8 +207,10 @@ describe("updateProject & deleteProject", () => {
       { repo: ORG, swapCommit: "bafycommit" },
     );
     const patchArg = mocks.sdkUpdateProject.mock.calls[0]?.[1] as Record<string, unknown>;
-    expect("description" in patchArg).toBe(false);
-    expect("banner" in patchArg).toBe(false);
+    // Kept as stored, while the avatar taken away is cleared.
+    expect(patchArg.description).toBeUndefined();
+    expect(patchArg.banner).toBeUndefined();
+    expect(patchArg.avatar).toBeNull();
     // Left out, so the project keeps the activities it has, other accounts' too.
     expect("activities" in patchArg).toBe(false);
     expect(mocks.updateTag).toHaveBeenCalledWith(`project:${PROJ_URI}`);
