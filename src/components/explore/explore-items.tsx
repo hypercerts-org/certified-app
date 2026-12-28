@@ -56,10 +56,10 @@ export function ExploreFeaturedRow({ projects }: { projects: ExploreProject[] })
           <li key={project.uri} className="explore-featured-card">
             <IntentLink href={projectHref(project)} className="explore-featured-link">
               <span className="explore-featured-media" aria-hidden>
-                {project.imageUrl ? (
+                {project.coverUrl ? (
                   // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
                   <img
-                    src={project.imageUrl}
+                    src={project.coverUrl}
                     alt=""
                     loading="lazy"
                     className="explore-featured-img"
@@ -115,9 +115,9 @@ function ProjectsGallery({ projects }: { projects: ExploreProject[] }) {
             <li key={project.uri} className="work-gallery-card">
               <IntentLink href={projectHref(project)} className="work-gallery-link">
                 <span className="work-gallery-cover">
-                  {project.imageUrl ? (
+                  {project.coverUrl ? (
                     // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
-                    <img src={project.imageUrl} alt="" loading="lazy" />
+                    <img src={project.coverUrl} alt="" loading="lazy" />
                   ) : (
                     <ProjectCoverFallback title={project.title} seed={project.uri} />
                   )}
@@ -170,7 +170,7 @@ function ProjectsTable({ projects }: { projects: ExploreProject[] }) {
           </thead>
           <tbody>
             {projects.map((project) => {
-              const thumbUrl = project.avatarUrl ?? project.imageUrl;
+              const thumbUrl = project.avatarUrl ?? project.coverUrl;
               return (
                 <tr key={project.uri} className="work-table-row">
                   <td className="work-table-cell-project">

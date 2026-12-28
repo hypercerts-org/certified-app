@@ -116,7 +116,7 @@ export async function ProjectRail({ loading }: { loading: LoadingProject }) {
             uri={uri}
             title={project.title}
             imageUrl={
-              project.avatarUrl ?? project.bannerUrl ?? project.imageUrl ?? project.author.avatarUrl
+              project.avatarUrl ?? project.bannerUrl ?? project.coverUrl ?? project.author.avatarUrl
             }
           />
         </TileSlot>

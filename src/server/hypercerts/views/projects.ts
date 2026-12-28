@@ -4,6 +4,7 @@ import "server-only";
 
 import type { org } from "@hypercerts-org/api";
 import { collectionOf, rkeyOf } from "@/lib/records/at-uri";
+import { itemUrisOf } from "@/lib/records/lists";
 import { type RichText, richTextOf } from "@/lib/records/rich-text";
 import type { ActivityCard } from "./activities";
 import { type ActorCard, toActorCard } from "./actors";
@@ -18,12 +19,10 @@ export type ProjectCard = {
   authorDid: string;
   title: string;
   summary: string | null;
-  /** Items that are activities (a project can also hold features and other collections). */
-  activityCount: number;
-  /** Those activities' addresses. */
+  /** The addresses of its activities (a project can also hold features and other collections). */
   activityUris: string[];
   /** Cover image: the project's banner when present, else its avatar. */
-  imageUrl: string | null;
+  coverUrl: string | null;
   /** The project's square avatar thumbnail, when present. */
   avatarUrl: string | null;
   /** Short place name when the API includes the location record ("Nairobi, Kenya"). */
@@ -94,25 +93,22 @@ export function projectTimeframe(
 const MAX_PROJECT_ITEMS = 1_000;
 
 export function toProjectCard(collection: CollectionView): ProjectCard {
-  const { record } = collection;
-  const activityUris = (record.items ?? [])
+  const { did, record } = collection;
+  const activityUris = itemUrisOf(record)
     .slice(0, MAX_PROJECT_ITEMS)
-    .map((item) => item.itemIdentifier.uri)
     .filter((uri) => collectionOf(uri) === "org.hypercerts.claim.activity");
-  const locationRecord = collection.location?.record?.record;
-  const place = locationRecord ? toPlace(locationRecord) : null;
-  const bannerCardUrl = imageUrl(collection.did, record.banner, "card");
-  const avatarCardUrl = imageUrl(collection.did, record.avatar, "card");
+  // The project refers to its location; the API adds that record when it has it.
+  const location = collection.location?.record;
+  const place = location ? toPlace(location.record) : null;
   return {
     uri: collection.uri,
     rkey: rkeyOf(collection.uri),
-    authorDid: collection.did,
+    authorDid: did,
     title: record.title || "Untitled project",
     summary: record.shortDescription || null,
-    activityCount: activityUris.length,
     activityUris,
-    imageUrl: bannerCardUrl ?? avatarCardUrl,
-    avatarUrl: avatarUrl(collection.did, record.avatar),
+    coverUrl: imageUrl(did, record.banner, "card") ?? imageUrl(did, record.avatar, "card"),
+    avatarUrl: avatarUrl(did, record.avatar),
     location: place?.short ?? null,
     point: place?.point ?? null,
     createdAt: formatDate(record.createdAt),

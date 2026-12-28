@@ -175,7 +175,7 @@ export async function GET(request: NextRequest) {
       href: projectHref(p),
       title: p.title,
       meta: nameOf(p.author),
-      imageUrl: p.imageUrl,
+      imageUrl: p.coverUrl,
       round: false,
     })),
     accounts: accounts.items.map((a) => ({

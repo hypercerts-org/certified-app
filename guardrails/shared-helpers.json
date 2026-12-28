@@ -1,7 +1,6 @@
 {
   "families": {
     "collection-items": {
-      "src/server/hypercerts/views/projects.ts": 1,
       "src/server/hypercerts/write/record-drafts.ts": 2
     },
     "graphemes": {

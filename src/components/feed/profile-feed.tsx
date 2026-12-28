@@ -267,7 +267,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
             text={row.project.summary}
           />
         ),
-        media: <Media href={href} src={row.project.imageUrl} />,
+        media: <Media href={href} src={row.project.coverUrl} />,
         actions: (
           <>
             <PostCommentButton subject={row.project.uri} />

@@ -25,7 +25,7 @@ export async function getRecordTitles(
     titles.set(view.uri, {
       title: project.title,
       href: `/${project.authorDid}/project/${project.rkey}`,
-      imageUrl: project.imageUrl,
+      imageUrl: project.coverUrl,
     });
   }
   for (const view of activities) {

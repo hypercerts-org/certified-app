@@ -70,7 +70,7 @@ function projectPinElement(item: MapProjectItem, selected: boolean): HTMLButtonE
   button.setAttribute("aria-pressed", String(selected));
   button.setAttribute("aria-label", item.project.title);
 
-  const pinImage = item.project.avatarUrl ?? item.project.imageUrl;
+  const pinImage = item.project.avatarUrl ?? item.project.coverUrl;
   if (pinImage) {
     const img = document.createElement("img");
     img.src = pinImage;
@@ -298,10 +298,10 @@ export function ProjectsMap({
                   tabIndex={-1}
                   aria-hidden
                 >
-                  {selected.project.avatarUrl || selected.project.imageUrl ? (
+                  {selected.project.avatarUrl || selected.project.coverUrl ? (
                     // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
                     <img
-                      src={selected.project.avatarUrl ?? selected.project.imageUrl ?? ""}
+                      src={selected.project.avatarUrl ?? selected.project.coverUrl ?? ""}
                       alt=""
                     />
                   ) : (

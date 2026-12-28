@@ -320,7 +320,7 @@ function recordGraph(
 
 /** Public project structured data (`CreativeWork` + `BreadcrumbList`). */
 export function projectJsonLd(project: ProjectDetail, canonicalPath: string) {
-  const image = project.bannerUrl ?? project.imageUrl ?? undefined;
+  const image = project.bannerUrl ?? project.coverUrl ?? undefined;
   return recordGraph(
     {
       "@type": "CreativeWork",
