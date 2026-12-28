@@ -5,7 +5,11 @@ import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 import { clientIp } from "@/server/http/client-ip";
 import { PayloadTooLargeError, readTextBody } from "@/server/http/request-body";
 import { isSameOrigin } from "@/server/http/same-origin";
-import { ANALYTICS_DOMAIN, plausibleConfig } from "@/server/telemetry/analytics";
+import {
+  ANALYTICS_DOMAIN,
+  plausibleConfig,
+  sanitizeAnalyticsUrl,
+} from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
 import { countInWindow, StoreUnavailableError } from "@/server/valkey";
 
@@ -71,11 +75,17 @@ export async function POST(request: NextRequest) {
     if (typeof raw.u !== "string" || raw.u.length === 0 || raw.u.length > 2048) {
       return new Response(null, { status: 400, headers: PRIVATE_NO_STORE_HEADERS });
     }
+    const sanitizedUrl = sanitizeAnalyticsUrl(raw.u);
+    if (!sanitizedUrl) {
+      return new Response(null, { status: 400, headers: PRIVATE_NO_STORE_HEADERS });
+    }
     // Strip long-form Plausible aliases (`domain`, `name`, `url`) which take
-    // precedence over short keys, and always pin `d` to this site so callers
-    // cannot inject events into other properties on the same Plausible server.
+    // precedence over short keys, pin `d` to this site so callers cannot inject
+    // events into other properties on the same Plausible server, and replace `u`
+    // with the sanitized URL so query params, fragments, and private routes
+    // never leave this origin.
     const { domain: _domain, name: _name, url: _url, ...rest } = raw;
-    payload = { ...rest, d: ANALYTICS_DOMAIN };
+    payload = { ...rest, d: ANALYTICS_DOMAIN, u: sanitizedUrl };
   } catch {
     return new Response(null, { status: 400, headers: PRIVATE_NO_STORE_HEADERS });
   }

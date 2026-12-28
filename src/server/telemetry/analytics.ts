@@ -74,6 +74,44 @@ const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
 const EVENT_TIMEOUT_MS = 5_000;
 export const ANALYTICS_DOMAIN = new URL(SITE_URL).hostname;
 
+const WORKSPACE_ROUTE = /^\/(?:[^/]+\/)?workspace(\/[^/]+)?(?:\/.*)?$/i;
+const SETTINGS_ROUTE = /^\/(?:[^/]+\/)?settings(?:\/.*)?$/i;
+const EDIT_ROUTE = /^\/(?:[^/]+\/)?edit(?:\/.*)?$/i;
+const OAUTH_ROUTE = /^\/oauth(?:\/.*)?$/i;
+const SIGN_IN_ROUTE = /^\/sign-in(?:\/.*)?$/i;
+
+function sanitizeAnalyticsPath(pathname: string): string {
+  const collapsed = pathname.replace(/\/{2,}/g, "/") || "/";
+  const workspaceMatch = collapsed.match(WORKSPACE_ROUTE);
+  if (workspaceMatch) {
+    return `/workspace${(workspaceMatch[1] ?? "").toLowerCase()}`;
+  }
+  if (SETTINGS_ROUTE.test(collapsed)) return "/settings";
+  if (EDIT_ROUTE.test(collapsed)) return "/edit";
+  if (OAUTH_ROUTE.test(collapsed)) return "/oauth";
+  if (SIGN_IN_ROUTE.test(collapsed)) return "/sign-in";
+  return collapsed;
+}
+
+/**
+ * Validates and normalizes an analytics page URL for this site: rejects
+ * malformed, non-http(s), credentialed, or cross-origin URLs, strips query
+ * strings and fragments, and redacts personal DIDs/handles and subpaths from
+ * private/authenticated routes so they never reach Plausible.
+ */
+export function sanitizeAnalyticsUrl(raw: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+  if (parsed.username || parsed.password) return null;
+  if (parsed.hostname.toLowerCase() !== ANALYTICS_DOMAIN.toLowerCase()) return null;
+  return `${SITE_URL}${sanitizeAnalyticsPath(parsed.pathname)}`;
+}
+
 /**
  * Parses `PLAUSIBLE_SCRIPT_URL` (the site-specific Plausible v3 script URL,
  * e.g. `https://analytics.hypercerts.org/js/pa-XXXX.js`) and derives the
@@ -103,15 +141,17 @@ export function plausibleConfig(
 function eventPageUrl(requestHeaders: Headers | null, fallbackPath: string): string {
   const referer = requestHeaders?.get("referer");
   if (referer) {
-    try {
-      const parsed = new URL(referer);
-      return `${SITE_URL}${parsed.pathname}`;
-    } catch {
-      // Ignore malformed Referer headers and fall back to explicit path.
-    }
+    const sanitized = sanitizeAnalyticsUrl(referer);
+    if (sanitized) return sanitized;
   }
   const normalized = fallbackPath.startsWith("/") ? fallbackPath : `/${fallbackPath}`;
-  return `${SITE_URL}${normalized}`;
+  try {
+    const sanitizedFallback = sanitizeAnalyticsUrl(new URL(normalized, SITE_URL).href);
+    if (sanitizedFallback) return sanitizedFallback;
+  } catch {
+    // Fall through to site root on malformed fallback paths.
+  }
+  return `${SITE_URL}/`;
 }
 
 /**
