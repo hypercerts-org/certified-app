@@ -8,7 +8,7 @@ This document lists that code as of 17 December 2026: `main` at `920c7730`, with
 
 | Area                                                         | Lines  | Belongs in                                     |
 | ------------------------------------------------------------ | ------ | ---------------------------------------------- |
-| Read layer: other `queries/*` and `views.ts`                 | ~5,800 | API, Feed/Views service, SDK read helpers      |
+| Read layer: other `queries/*` and `views/*`                  | ~5,800 | API, Feed/Views service, SDK read helpers      |
 | Network graph: canvas, layout, explorer and graph query      | ~3,650 | a graph library; an API or Feed graph endpoint |
 | Feeds and timelines (`profile-feed`, `workspace-trail`, ...) | ~2,700 | Feed/Views service                             |
 | Rich text: Leaflet editor, converters, `rich-text.ts`        | ~1,900 | a shared Leaflet package                       |
@@ -47,7 +47,7 @@ These need no upstream change.
 
 **After checking production**
 
-- **Response validation.** HappyView modules 0.9.0 leave records that fail their Lexicon out of every response. If that is on in production, turn `validateResponse` and `strictResponseProcessing` back on (`queries/client.ts`) and remove the defensive parsing (the `asString`/`asRecord` calls in `views.ts` and `views-service.ts`).
+- **Response validation.** HappyView modules 0.9.0 leave records that fail their Lexicon out of every response. If that is on in production, turn `validateResponse` and `strictResponseProcessing` back on (`queries/client.ts`) and remove the defensive parsing (the `asString`/`asRecord` calls in `views/*` and `views-service.ts`).
 - **`rpc:` scopes.** groups.certified.app runs group-service 0.8.1, which accepts `did#certified_group_service` as `aud`, so sign-in could move from `transition:generic` to `rpc:` scopes. That changes what users consent to. It also needs the fragment form of `aud`, which PDSes with the older `getServiceAuth` lexicon refuse; the remaining `cgs.ts` calls send the bare DID until then, while membership operations use the SDK group helpers (and SDK organization writes) which send `<CGS_DID>#certified_group_service` as `aud`.
 
 ## Upstream
@@ -59,11 +59,11 @@ These need no upstream change.
 - **Quality and test filtering** (`TECH-709`). A hand-kept list of 435 test DIDs (`test-accounts/index.ts`) is applied after paging, so Explore pages come back short and totals are off. Also behind the hand-picked `FEATURED_BADGE` and landing lists. Code: `upstream: api-quality-filtering`.
 - **Badge award filters.** `listBadgeAwards` can't enforce `allowedIssuers` or leave out plain endorsements, so `isAllowedBadgeIssuer` filters on the client at nine sites, and `getIndexedEndorsements` reads up to five pages to filter by title. Code: `upstream: api-badge-award-filters`.
 - **Collection items of every kind.** `listCollectionItems` resolves activities, projects and features, but not profiles or badge awards, so `resolveListItems` (about 120 lines) resolves them by hand. Code: `upstream: api-collection-item-kinds`.
-- **Funding sums** (`TECH-929`). `getFundingSummary` reads up to 200 pages of receipts and up to 50 senders × 20 pages of confirmations; the classification and currency code in `views.ts` is about 520 lines. Also: no `via` filter on `listReceipts` (`TECH-962`). Code: `upstream: api-funding-sums`.
+- **Funding sums** (`TECH-929`). `getFundingSummary` reads up to 200 pages of receipts and up to 50 senders × 20 pages of confirmations; the classification and currency code in `views/receipts.ts`, `views/funding-sources.ts` and `views/currencies.ts` is about 520 lines. Also: no `via` filter on `listReceipts` (`TECH-962`). Code: `upstream: api-funding-sums`.
 - **Portfolio and network queries.** The workspace's created-and-funded portfolio (`work.ts`, about 310 lines) and the network graph (`network-graph.ts`, reading up to 55,000 awards) have no endpoint. Code: `upstream: api-portfolio-network`.
 - **Not-found errors.** A missing record is an HTTP 500 whose message contains `RecordNotFound:`; the API documents this until HappyView v3 (`TECH-858` canceled), so `notFound` in `client.ts` matches the substring. Code: `upstream: api-not-found-errors`.
 - **Indexed-record lookups.** After a write, the app polls for up to 3 s (5 s for profiles) through 18 per-collection index checks with about 31 call sites (`index-wait.ts`, `queries/*`). A generic "is this URI at this CID indexed" read would replace the 18 (`TECH-938` canceled the revision signal). Code: `upstream: api-indexed-lookup`.
-- **Work scope and location payloads.** CEL work scopes come as text the app scans with a 65-line tokenizer (`views.ts`); small location payloads are fetched from the PDS (`locations.ts`, `blobs.ts`). Code: `upstream: api-workscope-location`.
+- **Work scope and location payloads.** CEL work scopes come as text the app scans with a 65-line tokenizer (`views/work.ts`); small location payloads are fetched from the PDS (`locations.ts`, `blobs.ts`). Code: `upstream: api-workscope-location`.
 - **Search.** `searchActors` matches names, not handles, and only Certified accounts, so actor pickers also search Bluesky's AppView (`api/search`, `bluesky.ts`). Spaces must be sent as `%20` (now documented; `TECH-982`). Code: `upstream: api-search`.
 - **Deleted records** (`TECH-943`). Not checked.
 

@@ -13,7 +13,7 @@ import {
   totalsByCurrency,
   toWalletTarget,
   trustedFundingPlatformName,
-} from "./views";
+} from "./index";
 
 const view = (record: Record<string, unknown>) =>
   ({

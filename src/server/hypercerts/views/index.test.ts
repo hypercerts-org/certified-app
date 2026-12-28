@@ -14,7 +14,7 @@ import {
   toBadgeDetail,
   toEvaluation,
   toProjectCard,
-} from "./views";
+} from "./index";
 
 // Records are written by anyone, so a URL in one is untrusted. These guard
 // what reaches an href or an <img src>.

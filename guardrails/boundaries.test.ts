@@ -20,9 +20,9 @@ type Boundary = {
 const BOUNDARIES: Boundary[] = [
   {
     module: /^@hypercerts-org\/api$/,
-    allowed: ["src/server/hypercerts/queries/**", "src/server/hypercerts/views.ts"],
+    allowed: ["src/server/hypercerts/queries/**", "src/server/hypercerts/views/**"],
     advice:
-      "Hypercerts API reads live in src/server/hypercerts/queries/, mapped to view models in views.ts. Add or extend a query there and call it from here.",
+      "Hypercerts API reads live in src/server/hypercerts/queries/, mapped to view models in src/server/hypercerts/views/. Add or extend a query there and call it from here.",
   },
   {
     module: /^@hypercerts-org\/sdk(\/|$)/,
