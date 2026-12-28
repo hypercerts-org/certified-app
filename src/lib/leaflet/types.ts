@@ -95,12 +95,7 @@ export interface IframeBlock {
 }
 
 export type LinearBlock =
-  | HeaderBlock
-  | TextBlock
-  | UnorderedListBlock
-  | OrderedListBlock
-  | ImageBlock
-  | IframeBlock;
+  HeaderBlock | TextBlock | UnorderedListBlock | OrderedListBlock | ImageBlock | IframeBlock;
 
 /** Wrapper for a single entry inside `linearDocument.blocks`. */
 export interface LinearBlockEntry {

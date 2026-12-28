@@ -208,8 +208,7 @@ export async function getIssuerBadgesForSubject(
 
 /** Who a badge went to: an account, or a record (a project, an activity). */
 type BadgeRecipient =
-  | { kind: "account"; actor: ActorCard }
-  | { kind: "record"; title: string; href: string };
+  { kind: "account"; actor: ActorCard } | { kind: "record"; title: string; href: string };
 
 /** A badge an account awarded, with who it went to and their response. */
 export type AwardedBadge = BadgeCard & { recipient: BadgeRecipient };

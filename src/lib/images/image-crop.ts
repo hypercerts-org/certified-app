@@ -3,14 +3,7 @@
 // display dimensions before uploading to the PDS.
 
 export type ImageCropPresetId =
-  | "banner"
-  | "avatar"
-  | "icon"
-  | "badge"
-  | "logo"
-  | "cover"
-  | "photo"
-  | "document";
+  "banner" | "avatar" | "icon" | "badge" | "logo" | "cover" | "photo" | "document";
 
 type AspectOption = {
   id: string;

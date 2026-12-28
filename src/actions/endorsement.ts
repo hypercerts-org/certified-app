@@ -53,8 +53,7 @@ type Action = "endorse" | "unendorse";
  * `indexed`: the index showed the change before the action gave up waiting.
  */
 export type EndorseResult =
-  | { ok: true; endorsement: EndorsementRef; indexed: boolean }
-  | ActionFailed;
+  { ok: true; endorsement: EndorsementRef; indexed: boolean } | ActionFailed;
 export type UnendorseResult = { ok: true; endorsement: null; indexed: boolean } | ActionFailed;
 
 const AWARD_COLLECTION = app.certified.badge.award.$type;

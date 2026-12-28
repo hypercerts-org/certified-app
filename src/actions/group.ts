@@ -91,11 +91,9 @@ export type CreateGroupResult =
 export type MemberActionResult = { ok: true } | GroupActionFailure;
 export type { AuditEntryView };
 export type AuditLogResult =
-  | { ok: true; entries: AuditEntryView[]; cursor?: string }
-  | GroupActionFailure;
+  { ok: true; entries: AuditEntryView[]; cursor?: string } | GroupActionFailure;
 export type OwnershipTransferResult =
-  | { ok: true; transfer: OwnershipTransferStatus }
-  | GroupActionFailure;
+  { ok: true; transfer: OwnershipTransferStatus } | GroupActionFailure;
 
 function defaultGroupDomain(): string {
   return new URL(CERTIFIED_PDS_URL).hostname;

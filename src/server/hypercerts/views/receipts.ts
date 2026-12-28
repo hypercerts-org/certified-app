@@ -20,9 +20,7 @@ type ReceiptView = org.hypercerts.funding.getReceipt.ReceiptView;
 
 /** A sender or recipient as a receipt names it. */
 export type ReceiptParty =
-  | { kind: "account"; did: string }
-  | { kind: "text"; value: string }
-  | { kind: "anonymous" };
+  { kind: "account"; did: string } | { kind: "text"; value: string } | { kind: "anonymous" };
 
 export type Receipt = {
   uri: string;

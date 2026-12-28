@@ -53,10 +53,7 @@ export function trimMetaDescription(text: string | null | undefined, fallback: s
 }
 
 export type OgImageInput =
-  | { url: string; width?: number; height?: number; alt?: string }
-  | string
-  | null
-  | undefined;
+  { url: string; width?: number; height?: number; alt?: string } | string | null | undefined;
 
 function normalizeImage(image: OgImageInput, fallbackAlt: string) {
   if (!image) return null;

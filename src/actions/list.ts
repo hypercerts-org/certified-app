@@ -93,11 +93,9 @@ export type AddListItemsResult =
     }
   | ListActionFailed;
 export type RemoveListItemsResult =
-  | { ok: true; removed: number; indexed: boolean }
-  | ListActionFailed;
+  { ok: true; removed: number; indexed: boolean } | ListActionFailed;
 type RemoveAndDeleteEndorsementsResult =
-  | { ok: true; removed: number; deleted: number; indexed: boolean }
-  | ListActionFailed;
+  { ok: true; removed: number; deleted: number; indexed: boolean } | ListActionFailed;
 export type DeleteListResult = { ok: true; href: string; indexed: boolean } | ListActionFailed;
 
 export type ListMembershipRow = {
@@ -110,11 +108,9 @@ export type ListMembershipRow = {
 
 export type ListsForItemResult = { ok: true; lists: ListMembershipRow[] } | ListActionFailed;
 export type ToggleListItemResult =
-  | { ok: true; included: boolean; indexed: boolean }
-  | ListActionFailed;
+  { ok: true; included: boolean; indexed: boolean } | ListActionFailed;
 export type CreateListWithItemResult =
-  | { ok: true; list: ListMembershipRow; indexed: boolean }
-  | ListActionFailed;
+  { ok: true; list: ListMembershipRow; indexed: boolean } | ListActionFailed;
 
 function listUri(repo: string, rkey: string) {
   return `at://${repo}/${COLLECTION}/${rkey}`;

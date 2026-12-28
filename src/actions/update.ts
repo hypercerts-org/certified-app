@@ -73,8 +73,7 @@ type UpdateFailed = ActionFailed<UpdateFailure>;
 
 export type PublishUpdateResult = { ok: true; uri: string; indexed: boolean } | UpdateFailed;
 export type SaveUpdateResult =
-  | { ok: true; uri: string; cid: string; indexed: boolean }
-  | UpdateFailed;
+  { ok: true; uri: string; cid: string; indexed: boolean } | UpdateFailed;
 export type DeleteUpdateResult = { ok: true; indexed: boolean } | UpdateFailed;
 
 const MESSAGES: Record<UpdateFailure, string> = {
