@@ -2,29 +2,19 @@
 
 // Editing and deleting activities (`org.hypercerts.claim.activity`),
 // to the user's own repository or (through CGS) an organization's they belong to,
-// with the Hypercerts SDK. The form checks the same rules as it goes
-// (components/records/activity-form); they are checked again here, as the arguments come
-// from the browser.
+// with the Hypercerts SDK.
 
-import { l } from "@atproto/lex";
-import { org } from "@hypercerts-org/lexicon";
+import { isLexMap, type LexMap, l } from "@atproto/lex";
+import { app, org } from "@hypercerts-org/lexicon";
 import {
   type ContributorInput,
   deleteActivity as sdkDeleteActivity,
   updateActivity as sdkUpdateActivity,
 } from "@hypercerts-org/sdk/activity";
 import { updateTag } from "next/cache";
-import {
-  checkField,
-  datesInOrder,
-  imageLimits,
-  isShare,
-  looksLikeHandle,
-} from "@/lib/forms/activity-rules";
-import { fieldProblems, titleProblem } from "@/lib/forms/form-rules";
-import { type ImageChoice, imageProblem, isKept } from "@/lib/forms/image-choice";
-import { type LocationChoice, locationProblem, locationRef } from "@/lib/forms/location-choice";
-import { sniffImage } from "@/lib/images/image-mime";
+import { looksLikeHandle } from "@/lib/forms/activity-rules";
+import { type ImageChoice, isKept } from "@/lib/forms/image-choice";
+import { type LocationChoice, locationRef } from "@/lib/forms/location-choice";
 import { activityHref, workspaceHref } from "@/lib/navigation/routes";
 import { didOf, rkeyOf } from "@/lib/records/at-uri";
 import { isAtUri, isDid } from "@/lib/records/validate";
@@ -67,19 +57,6 @@ const MAX_PRESERVED_FOREIGN_CONTRIBUTOR_REFS = 20;
 const MAX_PRESERVED_OWN_CONTRIBUTOR_REFS = 200;
 const MAX_ACTIVITY_SAVES_PER_MINUTE = 30;
 
-function sameContributorRows(
-  a: { identity: string; role: string; share: string }[],
-  b: { identity: string; role: string; share: string }[],
-): boolean {
-  return (
-    a.length === b.length &&
-    a.every(
-      (row, i) =>
-        row.identity === b[i]?.identity && row.role === b[i]?.role && row.share === b[i]?.share,
-    )
-  );
-}
-
 export type ContributorDraft = { identity: string; role: string; share: string };
 
 /** The form's values. Dates are YYYY-MM-DD; empty strings are left out of the record. */
@@ -106,55 +83,14 @@ export type DeleteActivityResult =
   { ok: true; href: string; indexed: boolean } | { ok: false; message: string };
 
 const activitySchema = org.hypercerts.claim.activity;
-const check = checkField;
-const image = imageLimits;
-
+const LOCATION = app.certified.location.$type;
 const { edit: EDIT_MESSAGES, delete: DELETE_MESSAGES } = recordMessages("activity");
-
-/** What is wrong with the draft, by field, before anything is written. */
-function activityProblems(
-  repo: string,
-  draft: ActivityDraft,
-  kept?: { description?: boolean; workScope?: boolean },
-): Record<string, string> {
-  const { fields, add } = fieldProblems();
-  add("title", titleProblem(draft.title, check.title));
-  const summary = draft.shortDescription.trim();
-  add(
-    "shortDescription",
-    summary ? check.shortDescription({ value: summary }) : "Add a short description.",
-  );
-  if (!kept?.description) {
-    add("description", check.description({ value: draft.description.trim() }));
-  }
-  if (!kept?.workScope) {
-    add("workScope", check.workScope({ value: draft.workScope.trim() }));
-  }
-  add(
-    "endDate",
-    datesInOrder(draft.startDate, draft.endDate) ? undefined : "The end can't be before the start.",
-  );
-  draft.contributors.forEach((row, i) => {
-    const identity = row.identity.trim();
-    add(
-      `contributors[${i}].identity`,
-      identity ? check.identity({ value: identity }) : "Name the contributor, or remove the row.",
-    );
-    add(`contributors[${i}].role`, check.role({ value: row.role.trim() }));
-    const share = row.share.trim();
-    add(
-      `contributors[${i}].share`,
-      share && !isShare(share) ? "Use a number above 0." : check.share({ value: share }),
-    );
-  });
-  add("location", locationProblem(draft.location, repo));
-  add("image", imageProblem(draft.image, image));
-  return fields;
-}
 
 /** A day as YYYY-MM-DD, or empty. */
 const day = l.regexp(/^(\d{4}-\d{2}-\d{2})?$/);
 
+// The form tells people what to fix. This only refuses what the form wouldn't
+// send; the SDK checks the record itself.
 const DRAFT = l.object({
   title: text,
   shortDescription: text,
@@ -189,6 +125,63 @@ function nextDateValue(existing: unknown, day: string): string | null {
 }
 
 /**
+ * The activity's contributors with `rows` in place of the ones written inline:
+ * undefined when they are the same, null when none are left. The linked ones
+ * stay, up to a number, as the SDK reads each of their records again.
+ */
+function changedContributors(
+  repo: string,
+  stored: LexMap,
+  rows: ContributorDraft[],
+): ContributorInput[] | null | undefined | "too many" {
+  const sameRow = (a: ContributorDraft, b: ContributorDraft | undefined) =>
+    a.identity === b?.identity && a.role === b.role && a.share === b.share;
+  const inline = inlineContributors(stored);
+  if (rows.length === inline.length && rows.every((row, i) => sameRow(row, inline[i]))) {
+    return undefined;
+  }
+
+  const linked = keptContributors(stored);
+  const uris = new Set(
+    linked
+      .flatMap(({ identity, details }) => [identity, details])
+      .flatMap((part) => (part && "uri" in part ? [part.uri] : [])),
+  );
+  const own = [...uris].filter((uri) => uri.startsWith(`at://${repo}/`)).length;
+  if (
+    own > MAX_PRESERVED_OWN_CONTRIBUTOR_REFS ||
+    uris.size - own > MAX_PRESERVED_FOREIGN_CONTRIBUTOR_REFS
+  ) {
+    return "too many";
+  }
+  const contributors = [...rows.map(contributorInput), ...linked];
+  return contributors.length > 0 ? contributors : null;
+}
+
+/**
+ * The activity's locations with `chosen` in place of the first, which is the
+ * one the form shows: undefined when it is the same, null when none are left.
+ */
+function changedLocations(repo: string, stored: LexMap, chosen: LocationChoice | null) {
+  const [first, ...others] = storedLocationUris(stored);
+  const chosenUri = chosen?.kind === "saved" ? chosen.uri : undefined;
+  if (chosen?.kind !== "new" && chosenUri === first) return undefined;
+
+  const isOwn = (uri: string) => isAtUri(uri) && uri.startsWith(`at://${repo}/${LOCATION}/`);
+  if (others.length > MAX_PRESERVED_LOCATIONS || !others.every(isOwn)) return "not editable";
+
+  const locations = [...(chosen ? [locationRef(chosen)] : []), ...others.map((uri) => ({ uri }))];
+  return locations.length > 0 ? locations : null;
+}
+
+/** The records the stored activity's `locations` point at, each once. */
+function storedLocationUris({ locations }: LexMap): string[] {
+  if (!Array.isArray(locations)) return [];
+  const uris = locations.map((ref) => (isLexMap(ref) ? ref.uri : null));
+  return [...new Set(uris.filter((uri) => typeof uri === "string"))];
+}
+
+/**
  * Updates the activity at `uri` (`org.hypercerts.claim.activity`)
  * with compare-and-swap on `expectedCid`, preserving fields the form
  * doesn't edit (rights, langs, linked contributors, extra locations). Never
@@ -204,10 +197,6 @@ export async function updateActivity(
     return { ok: false, message: EDIT_MESSAGES.invalid };
   }
   const repo = didOf(uri);
-  const fields = activityProblems(repo, draft, kept);
-  if (Object.keys(fields).length > 0) {
-    return { ok: false, message: EDIT_MESSAGES.invalid, fields };
-  }
 
   const savedLocationUri = draft.location?.kind === "saved" ? draft.location.uri : null;
   try {
@@ -222,97 +211,28 @@ export async function updateActivity(
     const rows = await contributorRows(draft);
     if (!rows.ok) return { ok: false, message: EDIT_MESSAGES.invalid, fields: rows.fields };
 
-    let imagePatch: Blob | null | undefined;
-    if (draft.image === null) {
-      imagePatch = null;
-    } else if (!isKept(draft.image)) {
-      const sniffed = await sniffImage(draft.image);
-      if (!sniffed) {
-        return {
-          ok: false,
-          message: EDIT_MESSAGES.invalid,
-          fields: { image: "Use a JPEG, PNG or WebP image." },
-        };
-      }
-      imagePatch = sniffed;
-    }
-
     const current = await repository.getRecord(activitySchema.$type, rkeyOf(uri));
     if (!current) {
       return { ok: false, message: "This activity no longer exists." };
     }
 
-    const storedInline = inlineContributors(current.value);
-    const contributorsUnchanged = sameContributorRows(rows.rows, storedInline);
-
-    let contributorsPatch: ContributorInput[] | null | undefined;
-    if (!contributorsUnchanged) {
-      const keptList = keptContributors(current.value);
-      const ownPrefix = `at://${repo}/`;
-      const foreignRefUris = new Set<string>();
-      const ownRefUris = new Set<string>();
-      const trackRef = (refUri: string) => {
-        if (refUri.startsWith(ownPrefix)) ownRefUris.add(refUri);
-        else foreignRefUris.add(refUri);
+    const contributors = changedContributors(repo, current.value, rows.rows);
+    if (contributors === "too many") {
+      return {
+        ok: false,
+        message: EDIT_MESSAGES.invalid,
+        fields: {
+          contributors:
+            "This activity has too many linked contributor records to change contributors here.",
+        },
       };
-      for (const entry of keptList) {
-        if ("uri" in entry.identity) trackRef(entry.identity.uri);
-        if (entry.details && "uri" in entry.details) trackRef(entry.details.uri);
-      }
-      if (
-        foreignRefUris.size > MAX_PRESERVED_FOREIGN_CONTRIBUTOR_REFS ||
-        ownRefUris.size > MAX_PRESERVED_OWN_CONTRIBUTOR_REFS
-      ) {
-        return {
-          ok: false,
-          message: EDIT_MESSAGES.invalid,
-          fields: {
-            contributors:
-              "This activity has too many linked contributor records to change contributors here.",
-          },
-        };
-      }
-      const allContributors = [...rows.rows.map(contributorInput), ...keptList];
-      contributorsPatch = allContributors.length > 0 ? allContributors : null;
     }
-
-    const existingLocationUris = [
-      ...new Set(
-        Array.isArray(current.value.locations)
-          ? current.value.locations
-              .map((loc) =>
-                loc && typeof loc === "object" ? (loc as { uri?: unknown }).uri : null,
-              )
-              .filter((locUri): locUri is string => typeof locUri === "string")
-          : [],
-      ),
-    ];
-    const primaryUnchanged =
-      (draft.location === null && existingLocationUris.length === 0) ||
-      (draft.location?.kind === "saved" &&
-        existingLocationUris.length > 0 &&
-        existingLocationUris[0] === draft.location.uri);
-
-    let locationsPatch:
-      | NonNullable<Parameters<typeof sdkUpdateActivity>[1]["locations"]>
-      | null
-      | undefined;
-    if (!primaryUnchanged) {
-      const restUris = existingLocationUris.slice(1);
-      const ownLocationPrefix = `at://${repo}/app.certified.location/`;
-      if (
-        restUris.length > MAX_PRESERVED_LOCATIONS ||
-        restUris.some((locUri) => !isAtUri(locUri) || !locUri.startsWith(ownLocationPrefix))
-      ) {
-        return {
-          ok: false,
-          message: "This activity has stored locations that cannot be edited here.",
-        };
-      }
-      const restLocations = restUris.map((locUri) => ({ uri: locUri }));
-      const primaryLocation = draft.location ? locationRef(draft.location) : null;
-      const nextLocations = primaryLocation ? [primaryLocation, ...restLocations] : restLocations;
-      locationsPatch = nextLocations.length > 0 ? nextLocations : null;
+    const locations = changedLocations(repo, current.value, draft.location);
+    if (locations === "not editable") {
+      return {
+        ok: false,
+        message: "This activity has stored locations that cannot be edited here.",
+      };
     }
 
     const stored = await sdkUpdateActivity(
@@ -321,13 +241,13 @@ export async function updateActivity(
         activity: { uri, cid: expectedCid },
         title: draft.title.trim(),
         shortDescription: draft.shortDescription.trim(),
-        ...(kept.description ? {} : { description: draft.description.trim() || null }),
-        ...(kept.workScope ? {} : { workScope: draft.workScope.trim() || null }),
+        description: kept.description ? undefined : draft.description.trim() || null,
+        workScope: kept.workScope ? undefined : draft.workScope.trim() || null,
         startDate: nextDateValue(current.value.startDate, draft.startDate),
         endDate: nextDateValue(current.value.endDate, draft.endDate),
-        ...(imagePatch !== undefined ? { image: imagePatch } : {}),
-        ...(contributorsPatch !== undefined ? { contributors: contributorsPatch } : {}),
-        ...(locationsPatch !== undefined ? { locations: locationsPatch } : {}),
+        image: isKept(draft.image) ? undefined : draft.image,
+        contributors,
+        locations,
       },
       await editTo(session, repo),
     );

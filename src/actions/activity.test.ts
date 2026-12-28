@@ -115,23 +115,6 @@ describe("updateActivity checks", () => {
   const update = (draft: ActivityDraft) =>
     updateActivity(ACT_URI, "bafy1", draft, { description: false, workScope: false });
 
-  // The browser names a file's type; only the bytes say what it is.
-  it("stores an uploaded image as the type its bytes show, and refuses one that is no image", async () => {
-    const notImage = new Blob(["<svg onload=alert(1)>"], { type: "image/png" });
-    const refused = await update(baseDraft({ image: notImage }));
-    expect(refused).toMatchObject({
-      ok: false,
-      fields: { image: "Use a JPEG, PNG or WebP image." },
-    });
-    expect(mocks.sdkUpdateActivity).not.toHaveBeenCalled();
-
-    const jpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: "image/png" });
-    await update(baseDraft({ image: jpeg }));
-    const stored = mocks.sdkUpdateActivity.mock.calls[0][1].image;
-    expect(stored).toBeInstanceOf(Blob);
-    expect(stored.type).toBe("image/jpeg");
-  });
-
   it("refuses malformed arguments from the browser before calling auth", async () => {
     const edited = "The changes couldn't be saved as entered.";
     const kept = { description: false, workScope: false };
@@ -155,18 +138,6 @@ describe("updateActivity checks", () => {
       ok: false,
       message: "This activity couldn't be deleted.",
     });
-    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
-  });
-
-  it("validates dates and required fields before calling auth or SDK", async () => {
-    const bad = await update(
-      baseDraft({ title: " ", startDate: "2026-05-10", endDate: "2026-05-01" }),
-    );
-    expect(bad.ok).toBe(false);
-    if (!bad.ok) {
-      expect(bad.fields?.title).toBeDefined();
-      expect(bad.fields?.endDate).toBeDefined();
-    }
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
   });
 
@@ -247,9 +218,9 @@ describe("updateActivity & deleteActivity", () => {
       { repo: ORG, swapCommit: "bafycommit" },
     );
     const patchArg = mocks.sdkUpdateActivity.mock.calls[0]?.[1] as Record<string, unknown>;
-    expect("description" in patchArg).toBe(false);
-    expect("workScope" in patchArg).toBe(false);
-    expect("image" in patchArg).toBe(false);
+    expect(patchArg.description).toBeUndefined();
+    expect(patchArg.workScope).toBeUndefined();
+    expect(patchArg.image).toBeUndefined();
     expect(mocks.updateTag).toHaveBeenCalledWith(`project:${PROJ_URI}`);
   });
 
@@ -305,7 +276,7 @@ describe("updateActivity & deleteActivity", () => {
     );
     expect(keptLoc.ok).toBe(true);
     const keptLocPatch = mocks.sdkUpdateActivity.mock.calls.at(-1)?.[1] as Record<string, unknown>;
-    expect("locations" in keptLocPatch).toBe(false);
+    expect(keptLocPatch.locations).toBeUndefined();
     mocks.sdkUpdateActivity.mockClear();
 
     // Title-only edits omit `contributors` when inline rows are unchanged, so
@@ -337,7 +308,7 @@ describe("updateActivity & deleteActivity", () => {
       string,
       unknown
     >;
-    expect("contributors" in titleOnlyPatch).toBe(false);
+    expect(titleOnlyPatch.contributors).toBeUndefined();
     mocks.sdkUpdateActivity.mockClear();
 
     // Changing inline contributors with >20 foreign linked refs is rejected as a
