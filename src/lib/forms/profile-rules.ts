@@ -13,13 +13,18 @@ export const profileLimits = {
   displayName: profile.displayName,
   description: profile.description,
   legalName: organization.legalName,
+  longDescription: lexiconLimits["org.hypercerts.defs#descriptionString"].value,
   linkLabel: lexiconLimits["app.certified.actor.organization#urlItem"].label,
 };
+
+/** How many types an organization may have. */
+export const MAX_ORGANIZATION_TYPES = organization.organizationType.maxItems;
 
 /** Each text field's check against its lexicon limits: undefined, or what is wrong. */
 export const checkProfileField = {
   displayName: stringFieldValidator(profileLimits.displayName),
   description: stringFieldValidator(profileLimits.description),
   legalName: stringFieldValidator(profileLimits.legalName),
+  longDescription: stringFieldValidator(profileLimits.longDescription),
   linkLabel: stringFieldValidator(profileLimits.linkLabel),
 };

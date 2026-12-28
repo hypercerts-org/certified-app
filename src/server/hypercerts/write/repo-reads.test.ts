@@ -3,9 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   awardedBadgeUri,
   findEndorsementDefinition,
-  getOrganizationDetails,
-  getProfileDetails,
   type ReadRepository,
+  readOrganizationDetails,
+  readProfileDetails,
   readUpdateDraft,
 } from "./repo-reads";
 
@@ -118,12 +118,12 @@ describe("findEndorsementDefinition", () => {
 describe("profile, organization, and attachment edit readers", () => {
   it("reads profile and organization details with defaults when records are absent or present", async () => {
     const empty = repoFrom({});
-    expect(await getProfileDetails(empty)).toMatchObject({
+    expect(await readProfileDetails(empty)).toMatchObject({
       cid: null,
       displayName: "",
       avatarUrl: null,
     });
-    expect(await getOrganizationDetails(empty)).toMatchObject({
+    expect(await readOrganizationDetails(empty)).toMatchObject({
       exists: false,
       cid: null,
       visibility: "public",
@@ -135,8 +135,6 @@ describe("profile, organization, and attachment edit readers", () => {
         value: {
           $type: "app.certified.actor.profile",
           displayName: "Ada",
-          pronouns: "she/her",
-          langs: ["en"],
         },
       },
       "app.certified.actor.organization/self": {
@@ -150,13 +148,11 @@ describe("profile, organization, and attachment edit readers", () => {
         },
       },
     });
-    expect(await getProfileDetails(populated)).toMatchObject({
+    expect(await readProfileDetails(populated)).toMatchObject({
       cid: "bafyprof",
       displayName: "Ada",
-      pronouns: "she/her",
-      langs: ["en"],
     });
-    expect(await getOrganizationDetails(populated)).toMatchObject({
+    expect(await readOrganizationDetails(populated)).toMatchObject({
       exists: true,
       cid: "bafyorg",
       legalName: "Valley Trust",

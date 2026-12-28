@@ -9,6 +9,7 @@ import { l } from "@atproto/lex";
 import { isImageChoice } from "@/lib/forms/image-choice";
 import { collectionOf, didOf } from "@/lib/records/at-uri";
 import { isAtUri, isDid, isRkey } from "@/lib/records/validate";
+import { normalizeUrl } from "@/lib/safe-url";
 
 const isText = (value: unknown): value is string => typeof value === "string";
 
@@ -32,6 +33,13 @@ export const rkey = l.custom((value): value is string => isText(value) && isRkey
 export const cid = l.custom((value): value is string => isText(value) && value !== "", "CID");
 /** An image field's value (`@/lib/forms/image-choice`). */
 export const image = l.custom(isImageChoice, "image");
+/** A picture just chosen. */
+export const newImage = l.custom((value): value is Blob => value instanceof Blob, "image");
+/** A link as typed ("example.org" will do), or left empty. */
+export const webAddress = l.custom(
+  (value): value is string => isText(value) && (!value.trim() || normalizeUrl(value) !== null),
+  "web address",
+);
 const degrees = (max: number) =>
   l.custom(
     (value): value is number => typeof value === "number" && Math.abs(value) <= max,

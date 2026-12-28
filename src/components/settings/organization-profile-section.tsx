@@ -14,7 +14,7 @@ import {
 } from "@hypercerts-org/ui-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import type { saveOrganizationField } from "@/actions/profile";
+import type { OrganizationPatch, saveOrganizationFields } from "@/actions/profile";
 import { ArrowRight, Location, Organization } from "@/components/icons";
 import { LocationMap } from "@/components/maps/location-map";
 import { LocationField, LocationPicker } from "@/components/maps/location-picker";
@@ -42,8 +42,8 @@ function dateLabel(iso: string): string {
 }
 
 export type SaveOrganization = (
-  patch: Parameters<typeof saveOrganizationField>[0]["patch"],
-) => ReturnType<typeof saveOrganizationField>;
+  patch: OrganizationPatch,
+) => ReturnType<typeof saveOrganizationFields>;
 
 type RowProps = { org: OrganizationDetails; save: SaveOrganization };
 
@@ -207,7 +207,7 @@ export function PrimaryLocationRow({
       label="Primary location"
       description="Where the organization is based."
       values={values}
-      save={({ location }) => save({ locationChoice: location })}
+      save={save}
       fields={(form) => (
         <form.AppField name="location">
           {(field) => (
@@ -232,29 +232,17 @@ export function PrimaryLocationRow({
 }
 
 /** The wide logo, beside the profile icon every account has. */
-export function LogoRow({
-  repo,
-  org,
-  onChange,
-}: {
-  repo: string;
-  org: OrganizationDetails;
-  onChange: (org: OrganizationDetails) => void;
-}) {
+export function LogoRow({ org, save }: RowProps) {
   return (
     <ProfileMediaRow
-      repo={repo}
-      slot="logo"
-      expectedCid={org.cid}
+      cropPreset="logo"
       label="Full logo"
       description="Optional horizontal logo or wordmark (with your name included), used in partner listings and apps where your logo stands alone. Transparent PNG or WebP, up to 1200 px wide."
       ariaLabel="Upload full organization logo"
       hasImage={Boolean(org.logoUrl)}
       updatedToast="Full logo updated."
       removedToast="Full logo removed."
-      onChange={({ cid, url }) =>
-        onChange({ ...org, exists: url !== null || org.exists, cid, logoUrl: url })
-      }
+      save={(logo) => save({ logo })}
     >
       {org.logoUrl ? (
         /* biome-ignore lint/performance/noImgElement: AT Protocol blob CDN image */
@@ -274,7 +262,7 @@ export function AdditionalLocationsRow({ org, save, places }: RowProps & { place
   const [error, setError] = useState<string | null>(null);
   const uris = org.additionalLocationUris;
 
-  const change = async (what: string, patch: Parameters<SaveOrganization>[0], done: string) => {
+  const change = async (what: string, patch: OrganizationPatch, done: string) => {
     setSaving(what);
     setError(null);
     const result = await save(patch).catch(() => ({
@@ -313,11 +301,7 @@ export function AdditionalLocationsRow({ org, save, places }: RowProps & { place
                   disabled={saving !== null}
                   aria-label={`Remove ${label}`}
                   onClick={() =>
-                    void change(
-                      uri,
-                      { removeAdditionalLocationUri: uri },
-                      "Additional location removed.",
-                    )
+                    void change(uri, { removeLocationUri: uri }, "Additional location removed.")
                   }
                 >
                   {saving === uri ? "Removing…" : "Remove"}
@@ -337,11 +321,7 @@ export function AdditionalLocationsRow({ org, save, places }: RowProps & { place
           onClose={() => setPicking(false)}
           onPick={(choice) => {
             setPicking(false);
-            void change(
-              "new",
-              { addAdditionalLocationChoice: choice },
-              "Additional location added.",
-            );
+            void change("new", { addLocation: choice }, "Additional location added.");
           }}
         />
       )}

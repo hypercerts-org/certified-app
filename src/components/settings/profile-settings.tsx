@@ -3,10 +3,11 @@
 // The profile form: name, bio, website and pictures, plus the rows only
 // organizations have.
 
+import type { l } from "@atproto/lex";
 import { Avatar, Button, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { saveOrganizationField, saveProfileField } from "@/actions/profile";
+import { type ProfilePatch, saveOrganizationFields, saveProfileFields } from "@/actions/profile";
 import { avatarOf } from "@/components/accounts/actor";
 import { ArrowRight } from "@/components/icons";
 import { optionalUrl } from "@/lib/forms/form-rules";
@@ -42,7 +43,7 @@ export function ProfileSettings({
   initialLocationName,
   initialLocationPoint,
 }: {
-  repo: string;
+  repo: l.DidString;
   handle: string | null;
   isGroup: boolean;
   initialProfile: ProfileDetails;
@@ -58,8 +59,8 @@ export function ProfileSettings({
   const [showOrgFields, setShowOrgFields] = useState(isGroup || initialOrganization.exists);
   const isOrgShape = isGroup || org.exists || showOrgFields;
 
-  const saveProfile = async (patch: Parameters<typeof saveProfileField>[0]["patch"]) => {
-    const result = await saveProfileField({ repo, expectedCid: profile.cid, patch });
+  const saveProfile = async (patch: ProfilePatch) => {
+    const result = await saveProfileFields({ repo, expectedCid: profile.cid, patch });
     if (!result.ok) return result;
     setProfile(result.data);
     void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
@@ -67,10 +68,10 @@ export function ProfileSettings({
   };
 
   const saveOrganization: SaveOrganization = async (patch) => {
-    const result = await saveOrganizationField({ repo, expectedCid: org.cid, patch });
+    const result = await saveOrganizationFields({ repo, expectedCid: org.cid, patch });
     if (!result.ok) return result;
     const { locationUri, additionalLocationUris } = result.data;
-    const choice = patch.locationChoice ?? patch.addAdditionalLocationChoice;
+    const choice = patch.location ?? patch.addLocation;
     if (choice?.kind === "new") {
       // The place it just published: the one the organization didn't have before.
       const before = [org.locationUri, ...org.additionalLocationUris];
@@ -123,10 +124,7 @@ export function ProfileSettings({
 
   const photoRow = (
     <ProfileMediaRow
-      repo={repo}
-      slot="avatar"
       cropPreset={isOrgShape ? "icon" : "avatar"}
-      expectedCid={profile.cid}
       label={isOrgShape ? "Profile icon" : "Photo"}
       description={
         isOrgShape
@@ -137,7 +135,7 @@ export function ProfileSettings({
       hasImage={Boolean(profile.avatarUrl)}
       updatedToast={isOrgShape ? "Profile icon updated." : "Photo updated."}
       removedToast={isOrgShape ? "Profile icon removed." : "Photo removed."}
-      onChange={({ cid, url }) => setProfile((prev) => ({ ...prev, cid, avatarUrl: url }))}
+      save={(avatar) => saveProfile({ avatar })}
     >
       {isOrgShape ? (
         <div className="settings-org-icon-preview">
@@ -192,16 +190,14 @@ export function ProfileSettings({
 
   const bannerRow = (
     <ProfileMediaRow
-      repo={repo}
-      slot="banner"
-      expectedCid={profile.cid}
+      cropPreset="banner"
       label="Banner"
       description="Wide cover image at the top of your profile. Recommended: 1500 × 500 px (3:1)."
       ariaLabel="Upload profile banner"
       hasImage={Boolean(profile.bannerUrl)}
       updatedToast="Banner updated."
       removedToast="Banner removed."
-      onChange={({ cid, url }) => setProfile((prev) => ({ ...prev, cid, bannerUrl: url }))}
+      save={(banner) => saveProfile({ banner })}
     >
       {profile.bannerUrl ? (
         /* biome-ignore lint/performance/noImgElement: AT Protocol blob CDN image */
@@ -282,6 +278,7 @@ export function ProfileSettings({
           rows={6}
           placeholder="Describe your organization's mission and work…"
           readOnly={org.longDescriptionReadOnly}
+          check={checkProfileField.longDescription}
           value={org.longDescription}
           save={(longDescription) => saveOrganization({ longDescription })}
         >
@@ -317,7 +314,7 @@ export function ProfileSettings({
 
       <SettingsGroup title="Images">
         {photoRow}
-        <LogoRow repo={repo} org={org} onChange={setOrg} />
+        <LogoRow org={org} save={saveOrganization} />
         {bannerRow}
       </SettingsGroup>
 

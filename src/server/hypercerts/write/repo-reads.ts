@@ -124,9 +124,7 @@ export type ProfileDetails = {
   cid: string | null;
   displayName: string;
   description: string;
-  pronouns: string;
   website: string;
-  langs: string[];
   avatarUrl: string | null;
   bannerUrl: string | null;
 };
@@ -149,7 +147,6 @@ export type OrganizationDetails = {
   /** True when the record stores a Leaflet document or external ref rather than inline text. */
   longDescriptionReadOnly: boolean;
   visibility: "public" | "unlisted";
-  langs: string[];
 };
 
 function toStrings(value: unknown): string[] {
@@ -201,23 +198,21 @@ export function storedImageUrl(
 }
 
 /** Reads `app.certified.actor.profile/self` from `repo`'s PDS. */
-export async function getProfileDetails(repo: ReadRepository): Promise<ProfileDetails> {
+export async function readProfileDetails(repo: ReadRepository): Promise<ProfileDetails> {
   const current = await repo.getRecord(profile.$type, "self");
   const record = current?.value;
   return {
     cid: current?.cid ?? null,
     displayName: typeof record?.displayName === "string" ? record.displayName : "",
     description: typeof record?.description === "string" ? record.description : "",
-    pronouns: typeof record?.pronouns === "string" ? record.pronouns : "",
     website: typeof record?.website === "string" ? record.website : "",
-    langs: toStrings(record?.langs),
     avatarUrl: storedImageUrl(repo.did, record?.avatar, "thumbnail"),
     bannerUrl: storedImageUrl(repo.did, record?.banner, "banner"),
   };
 }
 
 /** Reads `app.certified.actor.organization/self` from `repo`'s PDS. */
-export async function getOrganizationDetails(repo: ReadRepository): Promise<OrganizationDetails> {
+export async function readOrganizationDetails(repo: ReadRepository): Promise<OrganizationDetails> {
   const current = await repo.getRecord(organization.$type, "self");
   const record = current?.value;
   const longDesc = toLongDescription(record?.longDescription);
@@ -243,7 +238,6 @@ export async function getOrganizationDetails(repo: ReadRepository): Promise<Orga
     longDescription: longDesc.text,
     longDescriptionReadOnly: longDesc.readOnly,
     visibility: record?.visibility === "unlisted" ? "unlisted" : "public",
-    langs: toStrings(record?.langs),
   };
 }
 
