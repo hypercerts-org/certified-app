@@ -50,7 +50,7 @@ export function useUnlockSession(
   const canSubmit = !submitting && password.length > 0 && (!needsCode || code.trim().length > 0);
 
   const submit = useCallback(async () => {
-    if (!password || submitting) return false;
+    if (!canSubmit) return false;
     setSubmitting(true);
     setInvalid(false);
     setInvalidCode(false);
@@ -92,7 +92,7 @@ export function useUnlockSession(
     } finally {
       setSubmitting(false);
     }
-  }, [password, code, needsCode, submitting, unlockFn, onUnlocked, reset]);
+  }, [canSubmit, password, code, needsCode, unlockFn, onUnlocked, reset]);
 
   return {
     password,

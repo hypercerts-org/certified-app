@@ -2,7 +2,7 @@
 
 // Settings: turning a personal account into an organization.
 
-import { Banner, Text } from "@hypercerts-org/ui-react";
+import { Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -24,17 +24,16 @@ export function TurnAccountIntoGroupRow({ did, handle }: { did: string; handle: 
   const [converting, setConverting] = useState(false);
   const [asking, setAsking] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
-  const [promotedError, setPromotedError] = useState<string | null>(null);
 
   const accountLabel = handle ? `@${handle}` : did;
 
   const unlock = useUnlockSession(async ({ password, authFactorToken }) => {
-    setPromotedError(null);
-    const res = await promotePersonalAccountToGroup({ password, authFactorToken });
-    if (!res.ok) {
-      setPromotedError(res.message);
-      return { ok: false, message: res.message };
-    }
+    const res = await promotePersonalAccountToGroup({ password, authFactorToken }).catch(() => ({
+      ok: false as const,
+      message:
+        "We couldn't confirm whether your account was converted. Reload to check before trying again.",
+    }));
+    if (!res.ok) return { ok: false, message: res.message };
     if (res.status === "ok") {
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
       toast(`@${res.handle || handle || did} is now an organization account`);
@@ -59,7 +58,6 @@ export function TurnAccountIntoGroupRow({ did, handle }: { did: string; handle: 
           converting ? null : (
             <SettingsAction
               onClick={() => {
-                setPromotedError(null);
                 setConverting(true);
               }}
             >
@@ -84,11 +82,6 @@ export function TurnAccountIntoGroupRow({ did, handle }: { did: string; handle: 
               state={unlock}
               intro="Enter your account password to confirm. It's used once to authorize organization account access and is never stored."
             />
-            {promotedError && !unlock.error && (
-              <Banner tone="danger" role="alert">
-                {promotedError}
-              </Banner>
-            )}
             <SettingsFormActions
               saveLabel="Turn into an organization account"
               saving={unlock.submitting}
@@ -97,7 +90,6 @@ export function TurnAccountIntoGroupRow({ did, handle }: { did: string; handle: 
                 unlock.reset();
                 setConverting(false);
                 setConfirmed(false);
-                setPromotedError(null);
               }}
             />
           </form>

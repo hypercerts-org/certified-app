@@ -377,6 +377,8 @@ export function useRecordForm<T extends object>({
 }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
+  const submittingRef = useRef(false);
+  const serverFieldsRef = useRef<Set<string>>(new Set());
   const [failure, setFailure] = useState<string | null>(null);
   const focusFirstProblem = () =>
     requestAnimationFrame(() =>
@@ -406,10 +408,12 @@ export function useRecordForm<T extends object>({
         if (result.href) router.push(result.href);
         return;
       }
-      for (const [name, message] of Object.entries(result.fields ?? {})) {
+      const serverFields = Object.entries(result.fields ?? {});
+      serverFieldsRef.current = new Set(serverFields.map(([name]) => name));
+      for (const [name, message] of serverFields) {
         formApi.setFieldMeta(name as never, (meta) => ({
           ...meta,
-          errorMap: { ...meta.errorMap, onSubmit: message },
+          errorMap: { ...meta?.errorMap, onSubmit: message },
         }));
       }
       setFailure(result.message);
@@ -435,7 +439,19 @@ export function useRecordForm<T extends object>({
       // Portal dialogs (e.g. LocationPicker) bubble synthetic submit events up the React tree.
       if (event.target !== event.currentTarget) return;
       event.preventDefault();
-      void form.handleSubmit();
+      if (submittingRef.current || form.state.isSubmitting) return;
+      for (const name of serverFieldsRef.current) {
+        form.setFieldMeta(name as never, (meta) => {
+          if (!meta?.errorMap?.onSubmit) return meta;
+          const { onSubmit: _, ...rest } = meta.errorMap;
+          return { ...meta, errorMap: rest };
+        });
+      }
+      serverFieldsRef.current.clear();
+      submittingRef.current = true;
+      void Promise.resolve(form.handleSubmit()).finally(() => {
+        submittingRef.current = false;
+      });
     },
   };
   return { form, formProps, failure };

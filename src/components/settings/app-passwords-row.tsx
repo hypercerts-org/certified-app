@@ -61,26 +61,35 @@ export function AppPasswordsRow() {
     setLoadError(null);
   }, []);
 
-  const refresh = useCallback(async () => {
-    setLoadError(null);
-    try {
-      const res = await getPersonalAppPasswords();
-      if (!res.ok) {
-        if (res.locked) {
-          goLocked();
+  const refresh = useCallback(
+    async (options?: { preserveCreated?: boolean }) => {
+      setLoadError(null);
+      try {
+        const res = await getPersonalAppPasswords();
+        if (!res.ok) {
+          if (res.locked) {
+            if (options?.preserveCreated) {
+              setUnlocked(false);
+              setItems(null);
+              setLoadError(res.message);
+              return;
+            }
+            goLocked();
+            return;
+          }
+          setUnlocked(true);
+          setLoadError(res.message);
           return;
         }
+        setItems(res.passwords);
         setUnlocked(true);
-        setLoadError(res.message);
-        return;
+      } catch {
+        setLoadError("Couldn't reach the server. Please try again.");
+        setUnlocked((prev) => prev ?? false);
       }
-      setItems(res.passwords);
-      setUnlocked(true);
-    } catch {
-      setLoadError("Couldn't reach the server. Please try again.");
-      setUnlocked((prev) => prev ?? false);
-    }
-  }, [goLocked]);
+    },
+    [goLocked],
+  );
 
   // A session still open from before shows the count at once.
   useEffect(() => {
@@ -106,10 +115,12 @@ export function AppPasswordsRow() {
   const done = async () => {
     setClosing(true);
     try {
-      await lockAccountSession();
-      setOpen(false);
-      setUnlocked(false);
-      setCreated(null);
+      const res = await lockAccountSession();
+      if (!res.ok) {
+        toast.error(res.message);
+        return;
+      }
+      goLocked();
       setName("");
       setCreateError(null);
     } catch {
@@ -136,7 +147,7 @@ export function AppPasswordsRow() {
       }
       setCreated(res.created);
       setName("");
-      await refresh();
+      await refresh({ preserveCreated: true });
     } catch {
       setCreateError("Couldn't confirm whether the app password was created. Reload to check.");
     } finally {

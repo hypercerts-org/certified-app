@@ -7,7 +7,7 @@
 // in record-form. A new project starts with a default activity created by the
 // SDK.
 
-import { Button, Field } from "@hypercerts-org/ui-react";
+import { Button, ErrorMessage, Field } from "@hypercerts-org/ui-react";
 import { useCallback, useState } from "react";
 import {
   type ProjectDraft,
@@ -256,6 +256,13 @@ export function ProjectForm({
             </form.AppField>
           </aside>
         </div>
+
+        <form.Field name="activities">
+          {(field) => {
+            const activitiesError = field.state.meta.errors.find(Boolean) as string | undefined;
+            return activitiesError ? <ErrorMessage live>{activitiesError}</ErrorMessage> : null;
+          }}
+        </form.Field>
 
         <form.PublishBar
           label={editing ? "Save changes" : "Publish project"}

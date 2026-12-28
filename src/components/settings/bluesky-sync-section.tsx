@@ -32,6 +32,7 @@ import { SettingsAction, SettingsRow } from "./settings-frame";
 const CHUNK_SIZE = 1;
 
 type Direction = "import" | "export";
+type SyncResult = { imported: number; failed: number; unknown: number; total: number };
 
 /**
  * Compares an account's Certified follows against its Bluesky follows and
@@ -57,18 +58,13 @@ export function BlueskySyncSection({
   const [syncing, setSyncing] = useState(false);
   const [syncedInRun, setSyncedInRun] = useState(0);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
-  const [result, setResult] = useState<{
-    imported: number;
-    failed: number;
-    unknown: number;
-    total: number;
-  } | null>(null);
+  const [result, setResult] = useState<SyncResult | null>(null);
   const cancelRef = useRef(false);
   const refreshedRef = useRef(false);
-
   const loadSeqRef = useRef(0);
+  const repoSeqRef = useRef(0);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<boolean> => {
     const seq = ++loadSeqRef.current;
     setLoading(true);
     setError(null);
@@ -77,31 +73,41 @@ export function BlueskySyncSection({
         ok: false as const,
         message: "Couldn't compare follows right now. Try again.",
       }));
-      if (seq !== loadSeqRef.current) return;
+      if (seq !== loadSeqRef.current) return false;
       if (!res.ok) {
         setError(res.message);
-        return;
+        return false;
       }
       setData(res);
       setSyncedInRun(0);
+      return true;
     } finally {
       if (seq === loadSeqRef.current) setLoading(false);
     }
   }, [repoDid]);
 
   useEffect(() => {
+    cancelRef.current = false;
+    refreshedRef.current = false;
+    setData(null);
+    setDirection(null);
+    setSelected(new Set());
+    setQuery("");
+    setSyncing(false);
+    setSyncedInRun(0);
+    setProgress({ done: 0, total: 0 });
+    setResult(null);
     void load();
     return () => {
       loadSeqRef.current += 1;
+      repoSeqRef.current += 1;
+      cancelRef.current = true;
     };
   }, [load]);
 
-  const candidates: ActorCard[] = useMemo(() => {
-    if (!data || !direction) return [];
-    return direction === "import" ? data.onlyBluesky : data.onlyCertified;
-  }, [data, direction]);
-
-  const filtered = useMemo(() => {
+  const filtered: ActorCard[] = useMemo(() => {
+    const candidates =
+      !data || !direction ? [] : direction === "import" ? data.onlyBluesky : data.onlyCertified;
     const q = query.trim().toLowerCase();
     if (!q) return candidates;
     return candidates.filter((actor) => {
@@ -109,7 +115,7 @@ export function BlueskySyncSection({
       const handle = actor.handle?.toLowerCase() ?? "";
       return name.includes(q) || handle.includes(q) || actor.did.toLowerCase().includes(q);
     });
-  }, [candidates, query]);
+  }, [data, direction, query]);
 
   const openPanel = (dir: Direction) => {
     if (!data || syncing) return;
@@ -151,6 +157,7 @@ export function BlueskySyncSection({
 
   const runSync = async () => {
     if (!direction || selected.size === 0 || syncing) return;
+    const repoSeq = repoSeqRef.current;
     const dids = [...selected];
     setSyncing(true);
     setSyncedInRun(0);
@@ -163,7 +170,7 @@ export function BlueskySyncSection({
     const importedDids: string[] = [];
     try {
       for (let i = 0; i < dids.length; i += CHUNK_SIZE) {
-        if (cancelRef.current) break;
+        if (cancelRef.current || repoSeq !== repoSeqRef.current) break;
         const batch = dids.slice(i, i + CHUNK_SIZE);
         const res = await (direction === "import"
           ? importBlueskyFollows(repoDid, batch, { skipRevalidate: true })
@@ -173,6 +180,7 @@ export function BlueskySyncSection({
           unknown: true as const,
           message: "We couldn't confirm whether this follow synced. Reload to check.",
         }));
+        if (repoSeq !== repoSeqRef.current) return;
         if (!res.ok) {
           if ("unknown" in res && res.unknown) unknown += batch.length;
           else failed += batch.length;
@@ -190,9 +198,11 @@ export function BlueskySyncSection({
         }
         setProgress({ done: Math.min(i + batch.length, dids.length), total: dids.length });
       }
+      if (repoSeq !== repoSeqRef.current) return;
       if (direction === "import" && importedDids.length > 0) {
         await revalidateBlueskySync(repoDid, importedDids).catch(() => {});
       }
+      if (repoSeq !== repoSeqRef.current) return;
       setResult({ imported, failed, unknown, total: dids.length });
       if (imported > 0) {
         toast(
@@ -200,11 +210,12 @@ export function BlueskySyncSection({
             ? `Imported ${imported} ${plural(imported, "follow", "follows")} into Certified`
             : `Added ${imported} ${plural(imported, "follow", "follows")} on Bluesky`,
         );
-        refreshedRef.current = true;
-        void load();
+        void load().then((ok) => {
+          if (ok && repoSeq === repoSeqRef.current) refreshedRef.current = true;
+        });
       }
     } finally {
-      setSyncing(false);
+      if (repoSeq === repoSeqRef.current) setSyncing(false);
     }
   };
 
@@ -226,13 +237,15 @@ export function BlueskySyncSection({
     );
   }
 
+  const retryAction = <SettingsAction onClick={() => void load()}>Try again</SettingsAction>;
+
   if (error && !data) {
     return (
       <SettingsRow
         id="social-graph"
         label="Sync Bluesky follows"
         description={description}
-        actions={<SettingsAction onClick={() => void load()}>Try again</SettingsAction>}
+        actions={retryAction}
       >
         <Banner tone="danger">{error}</Banner>
       </SettingsRow>
@@ -255,7 +268,17 @@ export function BlueskySyncSection({
   const inSync = liveOnlyBluesky === 0 && (!allowExport || liveOnlyCertified === 0);
 
   return (
-    <SettingsRow id="social-graph" label="Sync Bluesky follows" description={description}>
+    <SettingsRow
+      id="social-graph"
+      label="Sync Bluesky follows"
+      description={description}
+      actions={error ? retryAction : null}
+    >
+      {error && (
+        <Banner tone="danger" role="alert">
+          {error}
+        </Banner>
+      )}
       <StatRow
         label="Follow counts"
         stats={[

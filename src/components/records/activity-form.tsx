@@ -8,7 +8,7 @@
 // (lib/forms/activity-rules, lib/forms/form-rules). The fields and the publish flow are
 // the ones the project form uses (record-form).
 
-import { Button, Field, Heading, Text } from "@hypercerts-org/ui-react";
+import { Button, ErrorMessage, Field, Heading, Text } from "@hypercerts-org/ui-react";
 import { type ActivityDraft, type ContributorDraft, updateActivity } from "@/actions/activity";
 import { ActorPicker } from "@/components/accounts/actor-picker";
 import { Plus, Trash, UserPlus } from "@/components/icons";
@@ -147,126 +147,130 @@ export function ActivityForm({
             )}
 
             <form.AppField name="contributors" mode="array">
-              {(list) => (
-                <section className="record-form-section" aria-labelledby="contributors-heading">
-                  <div className="section-heading">
-                    <Heading level={2} size="heading" id="contributors-heading">
-                      Contributors
-                    </Heading>
-                    <Text tone="muted">
-                      Who did the work: an account by its username (such as alice.bsky.social), or
-                      anyone by name. Role and share (optional relative weight, e.g. 1 or 0.5) are
-                      optional.
-                    </Text>
-                  </div>
-                  {list.state.value.length > 0 && (
-                    <ul className="contributor-rows divided">
-                      {list.state.value.map((_, i) => (
-                        // Rows have no identity of their own until filled in.
-                        // biome-ignore lint/suspicious/noArrayIndexKey: TanStack Form addresses array rows by index
-                        <li key={i} className="contributor-row">
-                          <form.AppField
-                            name={`contributors[${i}].identity`}
-                            validators={{
-                              onDynamic: ({ value }) =>
-                                value.trim()
-                                  ? checkField.identity({ value: value.trim() })
-                                  : "Name the contributor, or remove the row.",
-                            }}
-                          >
-                            {(field) => {
-                              const err = field.state.meta.errors.find(Boolean) as
-                                | string
-                                | undefined;
-                              return (
-                                <Field label="Contributor" error={err}>
-                                  {(wiring) => (
-                                    <ActorPicker
-                                      {...wiring}
-                                      label="Contributor"
-                                      value={field.state.value}
-                                      onChange={(next) => field.handleChange(next)}
-                                      onBlur={field.handleBlur}
-                                      placeholder="@username or full name"
-                                    />
-                                  )}
-                                </Field>
-                              );
-                            }}
-                          </form.AppField>
-                          <form.AppField
-                            name={`contributors[${i}].role`}
-                            validators={{
-                              onDynamic: ({ value }) => checkField.role({ value: value.trim() }),
-                            }}
-                          >
-                            {(field) => <field.TextField label="Role" />}
-                          </form.AppField>
-                          <form.AppField
-                            name={`contributors[${i}].share`}
-                            validators={{
-                              onDynamic: ({ value }) => {
-                                const share = value.trim();
-                                if (share && !isShare(share)) return "Use a number above 0.";
-                                return checkField.share({ value: share });
-                              },
-                            }}
-                          >
-                            {(field) => (
-                              <field.TextField
-                                label="Share"
-                                placeholder="e.g. 1"
-                                inputMode="decimal"
-                                className="contributor-share"
-                              />
-                            )}
-                          </form.AppField>
-                          {/* Placed by its own box: the toolkit wraps an icon button in a tooltip. */}
-                          <div className="contributor-remove">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label={`Remove contributor ${i + 1}`}
-                              onClick={() => list.removeValue(i)}
+              {(list) => {
+                const listError = list.state.meta.errors.find(Boolean) as string | undefined;
+                return (
+                  <section className="record-form-section" aria-labelledby="contributors-heading">
+                    <div className="section-heading">
+                      <Heading level={2} size="heading" id="contributors-heading">
+                        Contributors
+                      </Heading>
+                      <Text tone="muted">
+                        Who did the work: an account by its username (such as alice.bsky.social), or
+                        anyone by name. Role and share (optional relative weight, e.g. 1 or 0.5) are
+                        optional.
+                      </Text>
+                    </div>
+                    {listError && <ErrorMessage live>{listError}</ErrorMessage>}
+                    {list.state.value.length > 0 && (
+                      <ul className="contributor-rows divided">
+                        {list.state.value.map((_, i) => (
+                          // Rows have no identity of their own until filled in.
+                          // biome-ignore lint/suspicious/noArrayIndexKey: TanStack Form addresses array rows by index
+                          <li key={i} className="contributor-row">
+                            <form.AppField
+                              name={`contributors[${i}].identity`}
+                              validators={{
+                                onDynamic: ({ value }) =>
+                                  value.trim()
+                                    ? checkField.identity({ value: value.trim() })
+                                    : "Name the contributor, or remove the row.",
+                              }}
                             >
-                              <Trash size={16} aria-hidden />
-                            </Button>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {kept.contributors > 0 && (
-                    <Text size="body-sm" tone="muted">
-                      {plural(
-                        kept.contributors,
-                        "One more contributor is linked as a record of its own, and stays as it is.",
-                        `${kept.contributors} more contributors are linked as records of their own, and stay as they are.`,
-                      )}
-                    </Text>
-                  )}
-                  <div className="record-form-row-actions">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => list.pushValue({ ...NO_CONTRIBUTOR })}
-                    >
-                      <Plus size={16} aria-hidden />
-                      Add contributor
-                    </Button>
-                    {!list.state.value.some((row) => row.identity.trim() === self) && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => list.pushValue({ ...NO_CONTRIBUTOR, identity: self })}
-                      >
-                        <UserPlus size={16} aria-hidden />
-                        {selfName ? `Add ${selfName}` : "Add yourself"}
-                      </Button>
+                              {(field) => {
+                                const err = field.state.meta.errors.find(Boolean) as
+                                  | string
+                                  | undefined;
+                                return (
+                                  <Field label="Contributor" error={err}>
+                                    {(wiring) => (
+                                      <ActorPicker
+                                        {...wiring}
+                                        label="Contributor"
+                                        value={field.state.value}
+                                        onChange={(next) => field.handleChange(next)}
+                                        onBlur={field.handleBlur}
+                                        placeholder="@username or full name"
+                                      />
+                                    )}
+                                  </Field>
+                                );
+                              }}
+                            </form.AppField>
+                            <form.AppField
+                              name={`contributors[${i}].role`}
+                              validators={{
+                                onDynamic: ({ value }) => checkField.role({ value: value.trim() }),
+                              }}
+                            >
+                              {(field) => <field.TextField label="Role" />}
+                            </form.AppField>
+                            <form.AppField
+                              name={`contributors[${i}].share`}
+                              validators={{
+                                onDynamic: ({ value }) => {
+                                  const share = value.trim();
+                                  if (share && !isShare(share)) return "Use a number above 0.";
+                                  return checkField.share({ value: share });
+                                },
+                              }}
+                            >
+                              {(field) => (
+                                <field.TextField
+                                  label="Share"
+                                  placeholder="e.g. 1"
+                                  inputMode="decimal"
+                                  className="contributor-share"
+                                />
+                              )}
+                            </form.AppField>
+                            {/* Placed by its own box: the toolkit wraps an icon button in a tooltip. */}
+                            <div className="contributor-remove">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                aria-label={`Remove contributor ${i + 1}`}
+                                onClick={() => list.removeValue(i)}
+                              >
+                                <Trash size={16} aria-hidden />
+                              </Button>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
                     )}
-                  </div>
-                </section>
-              )}
+                    {kept.contributors > 0 && (
+                      <Text size="body-sm" tone="muted">
+                        {plural(
+                          kept.contributors,
+                          "One more contributor is linked as a record of its own, and stays as it is.",
+                          `${kept.contributors} more contributors are linked as records of their own, and stay as they are.`,
+                        )}
+                      </Text>
+                    )}
+                    <div className="record-form-row-actions">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => list.pushValue({ ...NO_CONTRIBUTOR })}
+                      >
+                        <Plus size={16} aria-hidden />
+                        Add contributor
+                      </Button>
+                      {!list.state.value.some((row) => row.identity.trim() === self) && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => list.pushValue({ ...NO_CONTRIBUTOR, identity: self })}
+                        >
+                          <UserPlus size={16} aria-hidden />
+                          {selfName ? `Add ${selfName}` : "Add yourself"}
+                        </Button>
+                      )}
+                    </div>
+                  </section>
+                );
+              }}
             </form.AppField>
           </div>
 

@@ -142,11 +142,12 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
       if (draft.description.trim()) data.set("description", draft.description.trim());
       data.set("issuerPolicy", draft.issuerPolicy);
       if (draft.issuerPolicy === "specific") {
-        const allowed = [
+        const base = [
           ...(draft.includeSelf ? [repo] : []),
           ...draft.issuers.map((item) => item.value),
-          ...(typed.current ? [typed.current] : []),
         ];
+        const allowed =
+          typed.current && base.length < MAX_ALLOWED_ISSUERS ? [...base, typed.current] : base;
         data.set("allowedIssuers", JSON.stringify(allowed));
       }
       if (draft.icon instanceof Blob) data.set("icon", draft.icon);
@@ -164,6 +165,8 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
   });
   // The issuer list's problem shows once Create was pressed, like the other fields'.
   const attempted = useStore(form.store, (state) => state.submissionAttempts > 0);
+  const includeSelf = useStore(form.store, (state) => state.values.includeSelf);
+  const issuersCount = useStore(form.store, (state) => state.values.issuers.length);
 
   return (
     <form {...formProps} className="record-form">
@@ -272,7 +275,15 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
                         <Checkbox
                           label="Include this account"
                           checked={field.state.value}
-                          onChange={(event) => field.handleChange(event.currentTarget.checked)}
+                          disabled={!field.state.value && issuersCount >= MAX_ALLOWED_ISSUERS}
+                          onChange={(event) => {
+                            const checked = event.currentTarget.checked;
+                            if (checked && issuersCount + 1 >= MAX_ALLOWED_ISSUERS) {
+                              typed.current = "";
+                              setIssuerInput("");
+                            }
+                            field.handleChange(checked);
+                          }}
                         />
                       )}
                     </form.Field>
@@ -282,22 +293,30 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
                       mode="array"
                       validators={{
                         onChangeListenTo: ["includeSelf", "issuerPolicy"],
-                        onDynamic: ({ value, fieldApi }) =>
-                          fieldApi.form.getFieldValue("issuerPolicy") === "specific" &&
-                          !fieldApi.form.getFieldValue("includeSelf") &&
-                          value.length === 0 &&
-                          !typed.current
+                        onDynamic: ({ value, fieldApi }) => {
+                          if (fieldApi.form.getFieldValue("issuerPolicy") !== "specific") {
+                            return undefined;
+                          }
+                          const selfIncluded = fieldApi.form.getFieldValue("includeSelf");
+                          if ((selfIncluded ? 1 : 0) + value.length > MAX_ALLOWED_ISSUERS) {
+                            return `You can allow up to ${MAX_ALLOWED_ISSUERS} accounts.`;
+                          }
+                          return !selfIncluded && value.length === 0 && !typed.current
                             ? "Add at least one account allowed to award this badge."
-                            : undefined,
+                            : undefined;
+                        },
                       }}
                     >
                       {(list) => {
-                        const includeSelf = form.getFieldValue("includeSelf");
                         const full =
                           (includeSelf ? 1 : 0) + list.state.value.length >= MAX_ALLOWED_ISSUERS;
                         const add = (issuer: AddedIssuer) => {
+                          typed.current = "";
                           setIssuerInput("");
                           if (issuer.key === repo || issuer.value === repo) {
+                            if (!includeSelf && list.state.value.length >= MAX_ALLOWED_ISSUERS) {
+                              return;
+                            }
                             form.setFieldValue("includeSelf", true);
                             return;
                           }
@@ -322,7 +341,11 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
                                       label="Add allowed account"
                                       placeholder="Search by name, @username, or did:plc:…"
                                       value={issuerInput}
-                                      onChange={setIssuerInput}
+                                      onChange={(next) => {
+                                        typed.current = next.trim();
+                                        setIssuerInput(next);
+                                        void list.validate("change");
+                                      }}
                                       onSelectActor={(actor) => add(issuerOf(actor))}
                                       disabled={full}
                                     />

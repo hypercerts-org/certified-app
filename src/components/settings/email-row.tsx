@@ -37,7 +37,9 @@ export function EmailRow({
   const [step, setStep] = useState<"idle" | "asking" | "form" | "confirm" | "success">("idle");
   const [tokenRequired, setTokenRequired] = useState(false);
   const [unlockOpen, setUnlockOpen] = useState(false);
-  const [pendingAction, setPendingAction] = useState<"change" | "confirm" | null>(null);
+  const [pendingAction, setPendingAction] = useState<
+    "change" | "confirm" | "submit-change" | "submit-confirm" | null
+  >(null);
 
   const [newEmail, setNewEmail] = useState("");
   const [confirmNewEmail, setConfirmNewEmail] = useState("");
@@ -46,7 +48,7 @@ export function EmailRow({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleLocked = (action: "change" | "confirm") => {
+  const handleLocked = (action: "change" | "confirm" | "submit-change" | "submit-confirm") => {
     if (onLocked) {
       onLocked();
       return;
@@ -108,6 +110,8 @@ export function EmailRow({
     setPendingAction(null);
     if (next === "change") void beginChange();
     else if (next === "confirm") void startConfirm();
+    else if (next === "submit-change") void submitNewEmail();
+    else if (next === "submit-confirm") void submitConfirmCode();
   });
 
   const submitNewEmail = async () => {
@@ -131,7 +135,7 @@ export function EmailRow({
       const res = await updateAccountEmail(payload, groupDid);
       if (!res.ok) {
         if (res.locked) {
-          handleLocked("change");
+          handleLocked("submit-change");
           return;
         }
         setError(res.message);
@@ -160,7 +164,7 @@ export function EmailRow({
       const res = await confirmAccountEmail(payload, groupDid);
       if (!res.ok) {
         if (res.locked) {
-          handleLocked("confirm");
+          handleLocked("submit-confirm");
           return;
         }
         setError(res.message);
