@@ -19,9 +19,13 @@ const mocks = {
   readRepositoryFor: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
+  withinRateLimit: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
 };
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
+vi.mock("@/server/valkey", () => ({
+  withinRateLimit: (...args: unknown[]) => mocks.withinRateLimit(...args),
+}));
 vi.mock("@/server/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
   SessionUnavailableError: class SessionUnavailableError extends Error {},
@@ -73,6 +77,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.mayPublish.mockResolvedValue(true);
+  mocks.withinRateLimit.mockResolvedValue(true);
   mocks.resolveAccountDid.mockResolvedValue(SUBJECT);
   mocks.getIndexedEndorsement.mockResolvedValue(null);
   mocks.getIndexedEndorsements.mockResolvedValue([]);
@@ -350,5 +355,30 @@ describe("workspace endorsement actions", () => {
       { award: { uri: awardUri } },
       undefined,
     );
+  });
+
+  it("rejects endorsement writes when rate-limited without calling the SDK", async () => {
+    mocks.withinRateLimit.mockResolvedValue(false);
+    const awardUri = `at://${USER}/app.certified.badge.award/awd9`;
+
+    expect(await endorse({ repo: USER, subject: SUBJECT })).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+    expect(await unendorse({ repo: USER, subject: SUBJECT, uris: [awardUri] })).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+    expect(await endorseFromWorkspace(USER, { target: "@alice.bsky.social" })).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+    expect(await revokeEndorsement(USER, { awardUri, subjectDid: SUBJECT })).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+    expect(mocks.withinRateLimit).toHaveBeenCalledWith(`write:endorsement:${USER}`, 60);
+    expect(mocks.awardBadge).not.toHaveBeenCalled();
+    expect(mocks.deleteBadgeAward).not.toHaveBeenCalled();
   });
 });

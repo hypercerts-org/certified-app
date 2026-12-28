@@ -20,9 +20,13 @@ const mocks = {
   resolveAwardSubject: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
+  withinRateLimit: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
 };
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
+vi.mock("@/server/valkey", () => ({
+  withinRateLimit: (...args: unknown[]) => mocks.withinRateLimit(...args),
+}));
 vi.mock("@/server/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
   SessionUnavailableError: class SessionUnavailableError extends Error {},
@@ -65,6 +69,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.mayPublish.mockResolvedValue(true);
+  mocks.withinRateLimit.mockResolvedValue(true);
   mocks.waitForIndex.mockResolvedValue(true);
   mocks.createBadgeDefinition.mockResolvedValue({ uri: DEF_URI, cid: "bafydef" });
   mocks.awardBadge.mockResolvedValue({
@@ -314,5 +319,27 @@ describe("awardBadgeToSubjects", () => {
     expect(res.ok === false && res.message).toMatch(/^Awarded 1 before an error/);
     // The award that was written shows on reload, so a retry won't duplicate it.
     expect(mocks.updateTag).toHaveBeenCalledWith(`badges:${SUBJECT}`);
+  });
+
+  it("rejects badge actions when rate-limited without calling the SDK", async () => {
+    mocks.withinRateLimit.mockResolvedValue(false);
+
+    expect(await respondToBadge(USER, { awardUri: AWARD_URI, response: "accepted" })).toMatchObject(
+      { ok: false, reason: "unavailable" },
+    );
+
+    const form = new FormData();
+    form.set("title", "Verified Steward");
+    form.set("badgeType", "verification");
+    expect(await createBadge(USER, form)).toMatchObject({ ok: false, reason: "unavailable" });
+
+    expect(
+      await awardBadgeToSubjects(USER, { definitionUri: DEF_URI, subjects: [SUBJECT] }),
+    ).toMatchObject({ ok: false, reason: "unavailable" });
+
+    expect(mocks.withinRateLimit).toHaveBeenCalledWith(`write:badge:${USER}`, 30);
+    expect(mocks.respondToBadgeAward).not.toHaveBeenCalled();
+    expect(mocks.createBadgeDefinition).not.toHaveBeenCalled();
+    expect(mocks.awardBadge).not.toHaveBeenCalled();
   });
 });

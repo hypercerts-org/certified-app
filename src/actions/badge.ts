@@ -32,6 +32,9 @@ import {
   invalidInput,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
+import { withinRateLimit } from "@/server/valkey";
+
+const BADGE_RATE_LIMIT = 30;
 
 export type RespondBadgeResult =
   { ok: true; response: "accepted" | "rejected"; indexed: boolean } | ActionFailed;
@@ -100,6 +103,9 @@ export async function respondToBadge(
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) return failed(access.reason, MESSAGES.respond);
     const { session } = access;
+    if (!(await withinRateLimit(`write:badge:${session.did}`, BADGE_RATE_LIMIT))) {
+      return failed("unavailable", MESSAGES.respond);
+    }
 
     await respondToBadgeAward(
       await sdkContext(session),
@@ -188,6 +194,9 @@ export async function createBadge(repo: string, formData: FormData): Promise<Cre
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) return failed(access.reason, MESSAGES.create);
     const { session } = access;
+    if (!(await withinRateLimit(`write:badge:${session.did}`, BADGE_RATE_LIMIT))) {
+      return failed("unavailable", MESSAGES.create);
+    }
 
     let icon: Blob | undefined;
     if (iconEntry instanceof File && iconEntry.size > 0) {
@@ -343,6 +352,9 @@ export async function awardBadgeToSubjects(
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) return failed(access.reason, MESSAGES.award);
     const { session } = access;
+    if (!(await withinRateLimit(`write:badge:${session.did}`, BADGE_RATE_LIMIT))) {
+      return failed("unavailable", MESSAGES.award);
+    }
 
     // Resolve recipients in bounded chunks so large batches don't open 200
     // concurrent outbound handle/record lookups at once.

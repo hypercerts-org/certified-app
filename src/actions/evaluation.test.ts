@@ -9,9 +9,11 @@ const mocks = vi.hoisted(() => ({
   evaluationIndexed: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
+  withinRateLimit: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ updateTag: mocks.updateTag }));
+vi.mock("@/server/valkey", () => ({ withinRateLimit: mocks.withinRateLimit }));
 vi.mock("@hypercerts-org/sdk/context", () => ({
   deleteEvaluation: mocks.deleteEvaluation,
 }));
@@ -49,6 +51,7 @@ describe("deleteEvaluation", () => {
     vi.clearAllMocks();
     mocks.getOAuthSession.mockResolvedValue({ did: USER });
     mocks.canEdit.mockResolvedValue(true);
+    mocks.withinRateLimit.mockResolvedValue(true);
     mocks.sdkContext.mockResolvedValue({});
     mocks.evaluationIndexed.mockResolvedValue(false);
     mocks.waitForIndex.mockImplementation(async (check: () => Promise<boolean>) => check());
@@ -128,5 +131,14 @@ describe("deleteEvaluation", () => {
     expect(res).toMatchObject({ ok: false, reason: "unknown" });
     expect(mocks.deleteEvaluation).toHaveBeenCalledTimes(1);
     expect(mocks.updateTag).not.toHaveBeenCalled();
+  });
+
+  it("rejects deleting an evaluation when rate-limited without calling the SDK", async () => {
+    mocks.withinRateLimit.mockResolvedValue(false);
+
+    const res = await deleteEvaluation({ uri: EVAL_URI, subjectUris: [SUBJECT] });
+    expect(res).toMatchObject({ ok: false, reason: "unavailable" });
+    expect(mocks.withinRateLimit).toHaveBeenCalledWith(`write:evaluation:${USER}`, 30);
+    expect(mocks.deleteEvaluation).not.toHaveBeenCalled();
   });
 });

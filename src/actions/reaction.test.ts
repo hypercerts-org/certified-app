@@ -11,6 +11,7 @@ const {
   unrepost,
   waitForIndex,
   updateTag,
+  withinRateLimit,
 } = vi.hoisted(() => ({
   getOAuthSession: vi.fn(),
   isMember: vi.fn(),
@@ -22,9 +23,11 @@ const {
   unrepost: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
+  withinRateLimit: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ updateTag }));
+vi.mock("@/server/valkey", () => ({ withinRateLimit }));
 vi.mock("@hypercerts-org/sdk/social", () => ({ like, unlike, repost, unrepost }));
 vi.mock("@/server/auth/dal", () => ({ getOAuthSession }));
 vi.mock("@/server/groups/cgs-members", async (importOriginal) => ({
@@ -53,6 +56,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   getOAuthSession.mockResolvedValue({ did: USER });
   isMember.mockResolvedValue(true);
+  withinRateLimit.mockResolvedValue(true);
   sdkContext.mockResolvedValue({});
   waitForIndex.mockResolvedValue(true);
   getIndexedActorReaction.mockResolvedValue(null);
@@ -168,5 +172,23 @@ describe("addReaction & removeReaction", () => {
       reason: "unavailable",
     });
     expect(unlike).not.toHaveBeenCalled();
+  });
+
+  it("rejects adding and removing reactions when rate-limited without calling the SDK", async () => {
+    withinRateLimit.mockResolvedValue(false);
+
+    expect(await addReaction({ kind: "like", repo: USER, subject: SUBJECT })).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+    expect(
+      await removeReaction({ kind: "repost", repo: USER, subject: SUBJECT, uris: [REPOST_URI] }),
+    ).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+    expect(withinRateLimit).toHaveBeenCalledWith(`write:reaction:${USER}`, 120);
+    expect(like).not.toHaveBeenCalled();
+    expect(unrepost).not.toHaveBeenCalled();
   });
 });

@@ -31,9 +31,11 @@ import {
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
+import { withinRateLimit } from "@/server/valkey";
 
 type Action = "follow" | "unfollow";
 type Kind = "account" | "project";
+const FOLLOW_RATE_LIMIT = 60;
 
 /**
  * `follow`: the follow record after the action (null after an unfollow).
@@ -132,6 +134,9 @@ export async function follow(input: { repo: string; subject: string }): Promise<
     asOrg = access.asOrg;
     if (!access.ok) return failed(access.reason, problems, asOrg);
     const { session } = access;
+    if (!(await withinRateLimit(`write:follow:${session.did}`, FOLLOW_RATE_LIMIT))) {
+      return failed("unavailable", problems, asOrg);
+    }
     const repo = writeTo(session, actor);
     let existing: FollowRef | null;
     try {
@@ -179,6 +184,9 @@ export async function unfollow(input: {
     const known = Array.isArray(input.uris) ? input.uris : [];
     if (!parseInput(knownUris, known)) {
       return failed("invalid", problems);
+    }
+    if (!(await withinRateLimit(`write:follow:${session.did}`, FOLLOW_RATE_LIMIT))) {
+      return failed("unavailable", problems, asOrg);
     }
     let shown: FollowRef | null;
     try {

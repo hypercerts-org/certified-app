@@ -15,9 +15,13 @@ const mocks = {
   getIndexedEntityFollow: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
+  withinRateLimit: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
 };
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
+vi.mock("@/server/valkey", () => ({
+  withinRateLimit: (...args: unknown[]) => mocks.withinRateLimit(...args),
+}));
 vi.mock("@/server/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
   SessionUnavailableError: class SessionUnavailableError extends Error {},
@@ -56,6 +60,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.mayPublish.mockResolvedValue(true);
+  mocks.withinRateLimit.mockResolvedValue(true);
   mocks.getIndexedFollow.mockResolvedValue(null);
   mocks.getIndexedEntityFollow.mockResolvedValue(null);
   mocks.waitForIndex.mockResolvedValue(true);
@@ -204,6 +209,22 @@ describe("unfollow", () => {
       ok: false,
       reason: "unavailable",
     });
+    expect(mocks.unfollowAccount).not.toHaveBeenCalled();
+  });
+
+  it("rejects follow and unfollow when rate-limited without calling the SDK", async () => {
+    mocks.withinRateLimit.mockResolvedValue(false);
+
+    expect(await follow({ repo: USER, subject: TARGET })).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+    expect(await unfollow({ repo: USER, subject: TARGET, uris: [] })).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+    expect(mocks.withinRateLimit).toHaveBeenCalledWith(`write:follow:${USER}`, 60);
+    expect(mocks.followAccount).not.toHaveBeenCalled();
     expect(mocks.unfollowAccount).not.toHaveBeenCalled();
   });
 });

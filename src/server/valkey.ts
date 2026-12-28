@@ -88,3 +88,19 @@ export async function countInWindow(name: string, seconds: number): Promise<numb
   const [count] = await store((r) => r.multi().incr(key).expire(key, seconds).exec());
   return Number(count);
 }
+
+/**
+ * Checks whether `name` is within `limit` requests in the current `seconds`
+ * window. Fails open on `StoreUnavailableError` so a Valkey outage does not
+ * block writes; unexpected errors are logged and also fail open.
+ */
+export async function withinRateLimit(name: string, limit: number, seconds = 60): Promise<boolean> {
+  try {
+    return (await countInWindow(name, seconds)) <= limit;
+  } catch (err) {
+    if (!(err instanceof StoreUnavailableError)) {
+      logError("[valkey] rate limit check failed", err, { name });
+    }
+    return true;
+  }
+}
