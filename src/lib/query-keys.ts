@@ -82,8 +82,8 @@ export const queryKeys = {
       includeUnrated,
       kindsParam,
     ] as const,
-  workspaceHistory: (did: string, scope: WorkspaceScope) =>
-    ["workspace-history", did, scope] as const,
+  workspaceHistory: (did: string, scope: WorkspaceScope, scopeKey: string) =>
+    ["workspace-history", did, scope, scopeKey] as const,
   networkGraphKind: (kind: "participation") => ["network-graph", kind] as const,
 };
 
@@ -101,9 +101,9 @@ export function networkGraphKindQuery(kind: "participation", enabled: boolean) {
 }
 
 /** One initial page of a workspace's history for a switched scope tab. */
-export function workspaceHistoryQuery(did: string, scope: WorkspaceScope) {
+export function workspaceHistoryQuery(did: string, scope: WorkspaceScope, scopeKey: string) {
   return queryOptions({
-    queryKey: queryKeys.workspaceHistory(did, scope),
+    queryKey: queryKeys.workspaceHistory(did, scope, scopeKey),
     queryFn: ({ signal }): Promise<Page<WorkspaceHistoryItem>> => {
       const params = new URLSearchParams({ did });
       if (scope !== "all") params.set("scope", scope);
@@ -153,6 +153,33 @@ export function toFeedBatchData(entries: NetworkFeedEntry[], actor: string, upda
 
 export type FeedBatchData = ReturnType<typeof toFeedBatchData>;
 
+export type EventPage<T> = Page<T> & {
+  seed?: { viewer: string; at: number; rows: [string, FeedEngagement][] };
+};
+
+export function toEventBatchData(seed: EventPage<unknown>["seed"]): FeedBatchData | undefined {
+  if (!seed) return undefined;
+  return {
+    actor: seed.viewer,
+    updatedAt: seed.at,
+    rows: new Map(seed.rows.filter(([, row]) => row.viewerDid === seed.viewer)),
+  };
+}
+
+// Another tab can switch accounts or sign out between pages. Check the cookie-derived
+// actor before TanStack caches the response under the viewer shown on this page.
+async function fetchBatch<T extends ReactionsBatchResponse | CommentsBatchResponse>(
+  url: string,
+  signal: AbortSignal,
+  viewer: string | undefined,
+): Promise<T> {
+  const batch = await fetchJson<T>(url, { signal });
+  if (viewer !== undefined && batch.actor !== viewer) {
+    throw new HttpError(409, "Your account changed. Reload the page to continue.");
+  }
+  return batch;
+}
+
 /** One batched `/api/reactions` fetch (likes and reposts) for up to 50 sorted subject AT-URIs. */
 export function reactionsBatchQuery(subjects: readonly string[], feed?: FeedBatchData) {
   const reactions: Record<string, Reactions> = {};
@@ -168,7 +195,7 @@ export function reactionsBatchQuery(subjects: readonly string[], feed?: FeedBatc
     queryFn: async ({ signal }): Promise<ReactionsBatchResponse> => {
       const params = new URLSearchParams();
       for (const uri of subjects) params.append("subjects", uri);
-      return fetchJson<ReactionsBatchResponse>(`/api/reactions?${params.toString()}`, { signal });
+      return fetchBatch<ReactionsBatchResponse>(`/api/reactions?${params}`, signal, feed?.actor);
     },
     staleTime: 60_000,
   });
@@ -259,7 +286,7 @@ export function commentsBatchQuery(subjects: readonly string[], feed?: FeedBatch
     queryFn: async ({ signal }): Promise<CommentsBatchResponse> => {
       const params = new URLSearchParams({ counts: "1" });
       for (const uri of subjects) params.append("subjects", uri);
-      return fetchJson<CommentsBatchResponse>(`/api/comments?${params.toString()}`, { signal });
+      return fetchBatch<CommentsBatchResponse>(`/api/comments?${params}`, signal, feed?.actor);
     },
     staleTime: 60_000,
   });

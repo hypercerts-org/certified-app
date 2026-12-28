@@ -49,6 +49,13 @@ export function settingsSection(pathname: string): string {
   return pathname.match(/^\/(?:[^/]+\/)?settings(\/[^/]+)/)?.[1] ?? "";
 }
 
+/**
+ * Pages only their own account sees, at a DID or a handle: group 1 or 2 is the
+ * area, group 3 the section in it. Analytics leaves out whose page it was.
+ */
+export const PRIVATE_PATH =
+  /^\/(?:(?:[^/]+\/)?(workspace|settings|edit)|(oauth|sign-in))(\/[^/]+)?(?:\/|$)/i;
+
 /** A project's page: /{author}/project/{rkey}. */
 export function projectHref(project: { authorDid: string; rkey: string }) {
   return `/${project.authorDid}/project/${project.rkey}`;

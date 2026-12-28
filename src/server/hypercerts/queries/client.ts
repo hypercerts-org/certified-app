@@ -109,7 +109,7 @@ const HANDLE_BUDGET_MS = 2_500;
 const MAX_BLOB_BASES = 100;
 const BLOB_BASE_CONCURRENCY = 20;
 const BLOB_BASE_BUDGET_MS = 2_500;
-export const MAX_BATCH_URIS = 500;
+const MAX_BATCH_URIS = 500;
 const BATCH_CONCURRENCY = 5;
 
 /** Runs async `work` over `items` with at most `concurrency` in-flight at once. */

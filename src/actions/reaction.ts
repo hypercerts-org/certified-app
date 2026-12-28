@@ -166,8 +166,12 @@ export async function removeReaction(input: {
     }
 
     const shown = await checkIndexedReaction(kind, repo, subject);
-    if (!shown.ok) return failed("unavailable", MESSAGES[kind].remove, asOrg);
-    const toRemove = [...new Set([...known, ...(shown.reaction ? [shown.reaction.uri] : [])])];
+    // Without a known reaction there is nothing to delete, and "done" would be untrue.
+    if (!shown.ok && known.length === 0) {
+      return failed("unavailable", MESSAGES[kind].remove, asOrg);
+    }
+    const found = shown.ok && shown.reaction ? [shown.reaction.uri] : [];
+    const toRemove = [...new Set([...known, ...found])];
     const context = await sdkContext(session);
     const target = writeTo(session, repo);
     for (const uri of toRemove) {

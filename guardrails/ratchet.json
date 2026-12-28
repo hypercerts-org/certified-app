@@ -14,7 +14,7 @@
     "src/server/hypercerts/write/sdk.ts": 1
   },
   "lines": {
-    "src/actions/activity.ts": 500,
+    "src/actions/activity.ts": 450,
     "src/actions/badge.ts": 450,
     "src/actions/group.ts": 600,
     "src/actions/list.ts": 900,
@@ -37,7 +37,6 @@
     "src/components/profile/profile-actions.tsx": 600,
     "src/components/profile/profile-header.tsx": 650,
     "src/components/records/record-form.tsx": 500,
-    "src/components/records/record-timeline.tsx": 500,
     "src/components/records/update-form.tsx": 500,
     "src/components/settings/bluesky-sync-section.tsx": 450,
     "src/components/settings/group-sections.tsx": 500,
@@ -46,19 +45,15 @@
     "src/components/ui/image-crop-dialog.tsx": 450,
     "src/components/workspace/new-group-form.tsx": 600,
     "src/components/workspace/work-projects-view.tsx": 450,
-    "src/components/workspace/workspace-overview.tsx": 600,
+    "src/components/workspace/workspace-overview.tsx": 550,
     "src/lib/network/graph-model.ts": 700,
     "src/lib/records/rich-text.ts": 450,
     "src/server/external/views-service.ts": 500,
-    "src/server/hypercerts/queries/badges.ts": 550,
+    "src/server/hypercerts/queries/badges.ts": 450,
     "src/server/hypercerts/queries/network-graph.ts": 450,
-    "src/server/hypercerts/queries/profile-feed.ts": 650,
     "src/server/hypercerts/queries/sitemap.ts": 450,
-    "src/server/hypercerts/queries/social.ts": 500,
-    "src/server/hypercerts/queries/workspace-history.ts": 1000,
     "src/server/hypercerts/test-accounts/index.ts": 500,
     "src/server/hypercerts/write/repo-reads.ts": 450,
-    "src/server/seo/metadata.ts": 450,
     "src/server/seo/og/card.tsx": 450
   },
   "lintSuppressions": {
@@ -124,7 +119,6 @@
     "src/lib/network/graph-model.ts": 1,
     "src/lib/records/at-uri-path.ts": 1,
     "src/lib/records/validate.ts": 4,
-    "src/server/hypercerts/queries/merged-feed.ts": 1,
     "src/server/hypercerts/views/actors.ts": 1,
     "src/server/hypercerts/views/receipts.ts": 2,
     "src/server/hypercerts/write/resolve-target.ts": 1
@@ -132,17 +126,16 @@
   "pageReads": {
     "src/actions/settings/bluesky-sync.ts": 1,
     "src/server/groups/cgs-members.ts": 2,
-    "src/server/hypercerts/queries/account-projects.ts": 3,
+    "src/server/hypercerts/queries/account-projects.ts": 1,
     "src/server/hypercerts/queries/badges.ts": 2,
     "src/server/hypercerts/queries/explore.ts": 1,
-    "src/server/hypercerts/queries/funding.ts": 2,
+    "src/server/hypercerts/queries/funding.ts": 1,
     "src/server/hypercerts/queries/network-graph.ts": 2,
     "src/server/hypercerts/queries/social.ts": 1
   },
   "pagingLoops": {
     "src/server/hypercerts/queries/explore.ts": 1,
     "src/server/hypercerts/queries/sitemap.ts": 3,
-    "src/server/hypercerts/queries/workspace-history.ts": 1,
     "src/server/hypercerts/write/repo-reads.ts": 1
   },
   "rawFetch": {

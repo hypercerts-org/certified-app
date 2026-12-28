@@ -439,6 +439,9 @@ describe("group import action", () => {
     // Only createAppPassword ran — revokeAppPassword was NOT called.
     expect(mocks.callElevatedPds).toHaveBeenCalledTimes(1);
     expect(mocks.endElevatedSession).toHaveBeenCalledTimes(1);
+    // The account may be a group now, so "Reload to check" must not show the old memberships.
+    expect(mocks.forgetMemberships).toHaveBeenCalledWith(alice);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${alice}`);
   });
 });
 

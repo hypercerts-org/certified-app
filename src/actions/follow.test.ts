@@ -227,4 +227,21 @@ describe("unfollow", () => {
     expect(mocks.followAccount).not.toHaveBeenCalled();
     expect(mocks.unfollowAccount).not.toHaveBeenCalled();
   });
+
+  // Deleting a record the browser named can't duplicate anything, so an outage mustn't stop it.
+  it("still deletes a known follow while the index is down", async () => {
+    const known = `at://${USER}/app.certified.graph.follow/k1`;
+    mocks.getIndexedFollow.mockRejectedValueOnce(new Error("API down"));
+    mocks.waitForIndex.mockResolvedValueOnce(false);
+    expect(await unfollow({ repo: USER, subject: TARGET, uris: [known] })).toEqual({
+      ok: true,
+      follow: null,
+      indexed: false,
+    });
+    expect(mocks.unfollowAccount).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      { follow: { uri: known } },
+      undefined,
+    );
+  });
 });

@@ -1,463 +1,147 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BIOME_TRUST_DID, GAINFOREST_DID, MAEARTH_DID } from "../views";
+import { getFundingSummary, getReceipts, hasFunding } from "./funding";
 
-const mocks = vi.hoisted(() => ({
-  apiCall: vi.fn(),
-  cacheLife: vi.fn(),
-  actorCards: vi.fn(async () => new Map()),
-  withHandles: vi.fn(async <T>(cards: T[]) => cards),
-  getRecordTitles: vi.fn(async () => new Map()),
-}));
-
+const mocks = vi.hoisted(() => ({ apiCall: vi.fn(), callView: vi.fn(), cacheLife: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ cacheLife: mocks.cacheLife, cacheTag: vi.fn() }));
-vi.mock("./actors", () => ({ actorCards: mocks.actorCards }));
-vi.mock("./record-titles", () => ({ getRecordTitles: mocks.getRecordTitles }));
+vi.mock("@/server/external/views-service", () => ({ callView: mocks.callView }));
+vi.mock("./actors", () => ({ actorCards: async () => new Map() }));
+vi.mock("./record-titles", () => ({ getRecordTitles: async () => new Map() }));
 vi.mock("./client", () => ({
   api: { call: mocks.apiCall },
   requestOptions: () => ({}),
-  withHandles: mocks.withHandles,
+  withHandles: async <T>(cards: T[]) => cards,
 }));
 
-const { getFundingSummary, getReceipts } = await import("./funding");
-
-const RECIPIENT = "did:plc:recipient111111111111111";
-const DONOR = "did:plc:donor111111111111111111111";
-const ATTACKER = "did:plc:attacker1111111111111111";
+const owner = "did:web:recipient.test";
+const donor = "did:web:sender.test";
+const project = `at://${owner}/org.hypercerts.collection/p1`;
+const activity = `at://${owner}/org.hypercerts.claim.activity/a1`;
+const trustedRecorders = [MAEARTH_DID, GAINFOREST_DID, BIOME_TRUST_DID];
+const empty = {
+  hasReceipts: false,
+  gifts: 0,
+  totals: [],
+  namedDonors: 0,
+  anonymousGifts: 0,
+  recipientOnlyGifts: 0,
+  recipientOnlyTotals: [],
+  senderRecordedGifts: 0,
+  senderRecordedTotals: [],
+  platforms: [],
+  bothSides: false,
+};
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
 });
 
-describe("funding queries provenance and count filtering (F3, F16, #329)", () => {
-  it("counts platform-recorded receipts in headline totals, names platforms, and excludes invalid/third-party receipts", async () => {
-    mocks.apiCall.mockResolvedValueOnce({
-      receipts: [
-        {
-          uri: `at://${MAEARTH_DID}/org.hypercerts.funding.receipt/1`,
-          did: MAEARTH_DID,
-          author: { did: MAEARTH_DID },
-          record: { amount: "100", currency: "USD", createdAt: "2026-11-01T00:00:00Z" },
-        },
-        {
-          uri: `at://${GAINFOREST_DID}/org.hypercerts.funding.receipt/2`,
-          did: GAINFOREST_DID,
-          author: { did: GAINFOREST_DID },
-          record: { amount: "50", currency: "USD", createdAt: "2026-11-02T00:00:00Z" },
-        },
-        {
-          uri: `at://${BIOME_TRUST_DID}/org.hypercerts.funding.receipt/2b`,
-          did: BIOME_TRUST_DID,
-          author: { did: BIOME_TRUST_DID },
-          record: {
-            from: { did: BIOME_TRUST_DID },
-            to: { did: RECIPIENT },
-            amount: "25",
-            currency: "USD",
-            createdAt: "2026-11-02T12:00:00Z",
-          },
-        },
-        // Malformed negative and bogus-currency receipts must not increment gift count.
-        {
-          uri: `at://${MAEARTH_DID}/org.hypercerts.funding.receipt/3`,
-          did: MAEARTH_DID,
-          author: { did: MAEARTH_DID },
-          record: { amount: "-500", currency: "USD", createdAt: "2026-11-03T00:00:00Z" },
-        },
-        {
-          uri: `at://${MAEARTH_DID}/org.hypercerts.funding.receipt/4`,
-          did: MAEARTH_DID,
-          author: { did: MAEARTH_DID },
-          record: { amount: "999", currency: "BOGUS CURRENCY!", createdAt: "2026-11-04T00:00:00Z" },
-        },
-        // Unlisted clean token ticker is surfaced via otherCurrencyGifts rather than silently dropped.
-        {
-          uri: `at://${MAEARTH_DID}/org.hypercerts.funding.receipt/4b`,
-          did: MAEARTH_DID,
-          author: { did: MAEARTH_DID },
-          record: { amount: "42", currency: "NEWTOKEN", createdAt: "2026-11-04T00:01:00Z" },
-        },
-        // Untrusted third-party recorder filtered client-side too.
-        {
-          uri: `at://${ATTACKER}/org.hypercerts.funding.receipt/5`,
-          did: ATTACKER,
-          author: { did: ATTACKER },
-          record: { amount: "1000000", currency: "USD", createdAt: "2026-11-05T00:00:00Z" },
-        },
+describe("funding summaries", () => {
+  it("keeps the ledger discoverable without a displayable total or a separate probe", async () => {
+    mocks.callView
+      .mockResolvedValueOnce({ ...empty, hasReceipts: true })
+      .mockResolvedValueOnce(empty);
+    expect(await hasFunding({ to: owner })).toBe(true);
+    expect(await hasFunding({ from: donor })).toBe(false);
+    expect(mocks.apiCall).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { to: owner },
+    { from: donor },
+    { by: MAEARTH_DID },
+    { for: project },
+    { for: activity },
+  ])("reads %o in one Views request and never promotes the party to a platform", async (filter) => {
+    mocks.callView.mockResolvedValueOnce(empty);
+    expect(await getFundingSummary(filter)).toMatchObject({
+      gifts: 0,
+      totals: [],
+      hasReceipts: false,
+    });
+    expect(mocks.callView).toHaveBeenCalledExactlyOnceWith("getFundingSummary", {
+      filter,
+      trustedRecorders,
+    });
+    expect(mocks.apiCall).not.toHaveBeenCalled();
+  });
+
+  it("keeps currencies and self-reports separate, preserves cents and counts unlisted gifts", async () => {
+    mocks.callView.mockResolvedValueOnce({
+      ...empty,
+      hasReceipts: true,
+      gifts: 6,
+      totals: [
+        { amount: "9007199254740993.01", currency: "USD", gifts: 1 },
+        { amount: "15", currency: "NEWTOKEN", gifts: 2 },
+        { amount: "1.000001", currency: "USDC", gifts: 1 },
       ],
-      cursor: undefined,
-    });
-
-    const summary = await getFundingSummary({ to: RECIPIENT });
-    const params = mocks.apiCall.mock.calls[0]?.[1] as { to?: string[]; authors?: string[] };
-    expect(params.to).toEqual([RECIPIENT]);
-    expect(params.authors).toEqual([RECIPIENT, MAEARTH_DID, GAINFOREST_DID, BIOME_TRUST_DID]);
-    expect(summary.gifts).toBe(4);
-    expect(summary.otherCurrencyGifts).toBe(1);
-    expect(summary.totals).toEqual([{ currency: "USD", amount: "$175.00" }]);
-    expect(summary.recordedBy).toEqual(["Ma Earth", "GainForest", "Biome Trust"]);
-    expect(summary.recipientOnlyGifts).toBe(0);
-    expect(summary.recipientOnlyTotals).toEqual([]);
-    // No recipient-recorded receipts -> no extra confirmation query.
-    expect(mocks.apiCall).toHaveBeenCalledTimes(1);
-  });
-
-  it("prevents a recipient naming a trusted platform as sender from double-counting platform receipts", async () => {
-    mocks.apiCall.mockResolvedValueOnce({
-      receipts: [
-        {
-          uri: `at://${MAEARTH_DID}/org.hypercerts.funding.receipt/1`,
-          did: MAEARTH_DID,
-          author: { did: MAEARTH_DID },
-          record: { amount: "100", currency: "USD", createdAt: "2026-11-01T00:00:00Z" },
-        },
-        {
-          uri: `at://${RECIPIENT}/org.hypercerts.funding.receipt/spoof`,
-          did: RECIPIENT,
-          author: { did: RECIPIENT },
-          record: {
-            from: { did: MAEARTH_DID },
-            to: { did: RECIPIENT },
-            amount: "100",
-            currency: "USD",
-            createdAt: "2026-11-01T00:00:00Z",
-          },
-        },
+      namedDonors: 2,
+      anonymousGifts: 3,
+      recipientOnlyGifts: 2,
+      recipientOnlyTotals: [
+        { amount: "50000", currency: "USD", gifts: 1 },
+        { amount: "1", currency: "NEWTOKEN", gifts: 1 },
       ],
-      cursor: undefined,
+      platforms: trustedRecorders,
+      bothSides: true,
     });
-
-    const summary = await getFundingSummary({ to: RECIPIENT });
-    expect(mocks.apiCall).toHaveBeenCalledTimes(1);
-    expect(summary.gifts).toBe(1);
-    expect(summary.totals).toEqual([{ currency: "USD", amount: "$100.00" }]);
-    expect(summary.recipientOnlyGifts).toBe(1);
-    expect(summary.recipientOnlyTotals).toEqual([{ currency: "USD", amount: "$100.00" }]);
-  });
-
-  it("pairs both-sides receipts on { for: projectUri } even when `to` is omitted and normalizes currency case", async () => {
-    const projectUri = `at://${RECIPIENT}/org.hypercerts.collection/p1`;
-    mocks.apiCall
-      .mockResolvedValueOnce({
-        receipts: [
-          {
-            uri: `at://${RECIPIENT}/org.hypercerts.funding.receipt/p-rec`,
-            did: RECIPIENT,
-            author: { did: RECIPIENT },
-            record: {
-              from: { did: DONOR },
-              for: { uri: projectUri },
-              amount: "75",
-              currency: "usd",
-              createdAt: "2026-11-09T00:00:00Z",
-            },
-          },
-        ],
-        cursor: undefined,
-      })
-      .mockResolvedValueOnce({
-        receipts: [
-          {
-            uri: `at://${DONOR}/org.hypercerts.funding.receipt/p-don`,
-            did: DONOR,
-            author: { did: DONOR },
-            record: {
-              from: { did: DONOR },
-              for: { uri: projectUri },
-              amount: "75",
-              currency: "USD",
-              createdAt: "2026-11-09T00:05:00Z",
-            },
-          },
-        ],
-        cursor: undefined,
-      });
-
-    const summary = await getFundingSummary({ for: projectUri });
-    expect(summary.gifts).toBe(1);
-    expect(summary.totals).toEqual([{ currency: "USD", amount: "$75.00" }]);
-    expect(summary.recordedBy).toEqual(["both sides"]);
-    expect(summary.recipientOnlyGifts).toBe(0);
-  });
-
-  it("keeps recipient-only receipts out of headline received totals and promotes both-sides confirmed receipts once", async () => {
-    mocks.apiCall
-      // Primary query: recipient recorded two gifts (one matched by donor, one unconfirmed).
-      .mockResolvedValueOnce({
-        receipts: [
-          {
-            uri: `at://${RECIPIENT}/org.hypercerts.funding.receipt/both-1`,
-            did: RECIPIENT,
-            author: { did: RECIPIENT },
-            record: {
-              from: { did: DONOR },
-              to: { did: RECIPIENT },
-              amount: "200",
-              currency: "USD",
-              createdAt: "2026-11-06T00:00:00Z",
-            },
-          },
-          {
-            uri: `at://${RECIPIENT}/org.hypercerts.funding.receipt/self-only`,
-            did: RECIPIENT,
-            author: { did: RECIPIENT },
-            record: {
-              from: { did: DONOR },
-              to: { did: RECIPIENT },
-              amount: "50000",
-              currency: "USD",
-              createdAt: "2026-11-07T00:00:00Z",
-            },
-          },
-        ],
-        cursor: undefined,
-      })
-      // Sender confirmation query: donor confirms the $200 transfer, plus an unmatched sender-only $999 claim.
-      .mockResolvedValueOnce({
-        receipts: [
-          {
-            uri: `at://${DONOR}/org.hypercerts.funding.receipt/donor-confirm`,
-            did: DONOR,
-            author: { did: DONOR },
-            record: {
-              from: { did: DONOR },
-              to: { did: RECIPIENT },
-              amount: "200",
-              currency: "USD",
-              createdAt: "2026-11-06T00:05:00Z",
-            },
-          },
-          {
-            uri: `at://${DONOR}/org.hypercerts.funding.receipt/sender-only`,
-            did: DONOR,
-            author: { did: DONOR },
-            record: {
-              from: { did: DONOR },
-              to: { did: RECIPIENT },
-              amount: "999",
-              currency: "USD",
-              createdAt: "2026-11-08T00:00:00Z",
-            },
-          },
-        ],
-        cursor: undefined,
-      });
-
-    const summary = await getFundingSummary({ to: RECIPIENT });
-    // Only the both-sides $200 gift counts in headline totals (once, not doubled).
-    expect(summary.gifts).toBe(1);
-    expect(summary.totals).toEqual([{ currency: "USD", amount: "$200.00" }]);
-    // The recipient-only $50,000 claim stays separated so it can never inflate headline totals.
-    expect(summary.recipientOnlyGifts).toBe(1);
-    expect(summary.recipientOnlyTotals).toEqual([{ currency: "USD", amount: "$50,000.00" }]);
-  });
-
-  it("keeps sender-recorded receipts out of headline given totals, so a platform's name never labels a self-reported sum", async () => {
-    // A partner platform recorded one small gift from the donor.
-    const platformGift = {
-      uri: `at://${MAEARTH_DID}/org.hypercerts.funding.receipt/g-1`,
-      did: MAEARTH_DID,
-      author: { did: MAEARTH_DID },
-      record: {
-        from: { did: DONOR },
-        to: { did: RECIPIENT },
-        amount: "1",
-        currency: "USD",
-        createdAt: "2026-11-11T00:00:00Z",
-      },
-    };
-    // The donor recorded a large gift itself: nobody else attests it.
-    const selfRecordedGift = {
-      uri: `at://${DONOR}/org.hypercerts.funding.receipt/g-self`,
-      did: DONOR,
-      author: { did: DONOR },
-      record: {
-        from: { did: DONOR },
-        to: { did: RECIPIENT },
-        amount: "10000000",
-        currency: "USD",
-        createdAt: "2026-11-12T00:00:00Z",
-      },
-    };
-
-    mocks.apiCall.mockResolvedValueOnce({
-      receipts: [platformGift, selfRecordedGift],
-      cursor: undefined,
-    });
-    const summary = await getFundingSummary({ from: DONOR });
-    // The headline the platform's name is put on sums only what the platform recorded.
-    expect(summary.gifts).toBe(1);
-    expect(summary.totals).toEqual([{ currency: "USD", amount: "$1.00" }]);
-    expect(summary.recordedBy).toEqual(["Ma Earth"]);
-    // The self-reported $10,000,000 is still shown, apart from the headline.
-    expect(summary.senderRecordedGifts).toBe(1);
-    expect(summary.senderRecordedTotals).toEqual([{ currency: "USD", amount: "$10,000,000.00" }]);
-    expect(summary.recipientOnlyGifts).toBe(0);
-
-    // Without any platform receipt there is no headline given total at all.
-    mocks.apiCall.mockResolvedValueOnce({ receipts: [selfRecordedGift], cursor: undefined });
-    const selfOnly = await getFundingSummary({ from: DONOR });
-    expect(selfOnly.gifts).toBe(0);
-    expect(selfOnly.totals).toEqual([]);
-    expect(selfOnly.recordedBy).toEqual([]);
-    expect(selfOnly.senderRecordedTotals).toEqual([{ currency: "USD", amount: "$10,000,000.00" }]);
-  });
-
-  it("scopes getReceipts by trusted authors and annotates provenance on each row", async () => {
-    const projectUri = `at://${RECIPIENT}/org.hypercerts.collection/p1`;
-    mocks.apiCall.mockResolvedValueOnce({
-      receipts: [
-        {
-          uri: `at://${MAEARTH_DID}/org.hypercerts.funding.receipt/1`,
-          did: MAEARTH_DID,
-          author: { did: MAEARTH_DID },
-          record: { amount: "25", currency: "USD", createdAt: "2026-11-01T00:00:00Z" },
-        },
-        {
-          uri: `at://${RECIPIENT}/org.hypercerts.funding.receipt/2`,
-          did: RECIPIENT,
-          author: { did: RECIPIENT },
-          record: { amount: "100", currency: "USD", createdAt: "2026-11-02T00:00:00Z" },
-        },
+    expect(await getFundingSummary({ to: owner })).toEqual({
+      totals: [
+        { currency: "USD", amount: "$9,007,199,254,740,993.01" },
+        { currency: "USDC", amount: "1.000001 USDC" },
       ],
-      cursor: undefined,
+      gifts: 6,
+      namedDonors: 2,
+      anonymousGifts: 3,
+      otherCurrencyGifts: 2,
+      recordedBy: ["Ma Earth", "GainForest", "Biome Trust", "both sides"],
+      recipientOnlyGifts: 2,
+      recipientOnlyTotals: [{ currency: "USD", amount: "$50,000.00" }],
+      senderRecordedTotals: [],
+      senderRecordedGifts: 0,
+      hasReceipts: true,
     });
-
-    const page = await getReceipts({ for: projectUri });
-    const params = mocks.apiCall.mock.calls[0]?.[1] as { forUris?: string[]; authors?: string[] };
-    expect(params.forUris).toEqual([projectUri]);
-    expect(params.authors).toEqual([RECIPIENT, MAEARTH_DID, GAINFOREST_DID, BIOME_TRUST_DID]);
-    expect(
-      page.items.map((row) => ({ provenance: row.provenance, platform: row.platformName })),
-    ).toEqual([
-      { provenance: "platform", platform: "Ma Earth" },
-      { provenance: "recipient", platform: null },
-    ]);
   });
 
-  it("pages sender confirmation lookups and sets capped when sender count exceeds MAX_CONFIRMATION_SENDERS (#343)", async () => {
-    const recipientReceipts = Array.from({ length: 51 }, (_, i) => {
-      const donor = `did:plc:donor${String(i).padStart(19, "0")}`;
-      return {
-        uri: `at://${RECIPIENT}/org.hypercerts.funding.receipt/r-${i}`,
-        did: RECIPIENT,
-        author: { did: RECIPIENT },
-        record: {
-          from: { did: donor },
-          to: { did: RECIPIENT },
-          amount: "10",
-          currency: "BNB",
-          createdAt: "2026-11-10T00:00:00Z",
-        },
-      };
+  it("never labels the sender's own report as platform funding", async () => {
+    mocks.callView.mockResolvedValueOnce({
+      ...empty,
+      hasReceipts: true,
+      senderRecordedGifts: 1,
+      senderRecordedTotals: [{ currency: "USD", amount: "10000000", gifts: 1 }],
     });
-    const donor0 = `did:plc:donor${String(0).padStart(19, "0")}`;
-    const donor1 = `did:plc:donor${String(1).padStart(19, "0")}`;
-    mocks.apiCall
-      .mockResolvedValueOnce({ receipts: recipientReceipts, cursor: undefined })
-      .mockResolvedValueOnce({
-        receipts: [
-          {
-            uri: `at://${donor0}/org.hypercerts.funding.receipt/c-0`,
-            did: donor0,
-            author: { did: donor0 },
-            record: {
-              from: { did: donor0 },
-              to: { did: RECIPIENT },
-              amount: "10",
-              currency: "BNB",
-              createdAt: "2026-11-10T00:01:00Z",
-            },
-          },
-        ],
-        cursor: "confirm-page-2",
-      })
-      .mockResolvedValueOnce({
-        receipts: [
-          {
-            uri: `at://${donor1}/org.hypercerts.funding.receipt/c-1`,
-            did: donor1,
-            author: { did: donor1 },
-            record: {
-              from: { did: donor1 },
-              to: { did: RECIPIENT },
-              amount: "10",
-              currency: "BNB",
-              createdAt: "2026-11-10T00:02:00Z",
-            },
-          },
-        ],
-        cursor: undefined,
-      });
-
-    const summary = await getFundingSummary({ to: RECIPIENT });
-    expect(summary.gifts).toBe(2);
-    expect(summary.totals).toEqual([{ currency: "BNB", amount: "20 BNB" }]);
-    expect(summary.recipientOnlyGifts).toBe(49);
-    expect(summary.capped).toBe(true);
+    expect(await getFundingSummary({ from: donor })).toMatchObject({
+      gifts: 0,
+      totals: [],
+      recordedBy: [],
+      senderRecordedGifts: 1,
+      senderRecordedTotals: [{ currency: "USD", amount: "$10,000,000.00" }],
+    });
   });
 
-  it("marks summary capped when sender confirmation lookup fails or hits page cap while preserving platform totals (#343)", async () => {
-    const primary = {
-      receipts: [
-        {
-          uri: `at://${MAEARTH_DID}/org.hypercerts.funding.receipt/p-1`,
-          did: MAEARTH_DID,
-          author: { did: MAEARTH_DID },
-          record: { amount: "50", currency: "USD", createdAt: "2026-11-10T00:00:00Z" },
-        },
-        {
-          uri: `at://${RECIPIENT}/org.hypercerts.funding.receipt/r-1`,
-          did: RECIPIENT,
-          author: { did: RECIPIENT },
-          record: {
-            from: { did: DONOR },
-            to: { did: RECIPIENT },
-            amount: "25",
-            currency: "USD",
-            createdAt: "2026-11-10T00:01:00Z",
-          },
-        },
-      ],
-      cursor: undefined,
-    };
-
-    // Case 1: confirmation lookup rejects -> capped: true, platform & recipient totals preserved,
-    // and cached only briefly (never for hours).
-    mocks.apiCall.mockResolvedValueOnce(primary).mockRejectedValueOnce(new Error("upstream 503"));
-    const failedSummary = await getFundingSummary({ to: RECIPIENT });
-    expect(failedSummary.capped).toBe(true);
-    expect(failedSummary.gifts).toBe(1);
-    expect(failedSummary.totals).toEqual([{ currency: "USD", amount: "$50.00" }]);
-    expect(failedSummary.recipientOnlyGifts).toBe(1);
-    expect(mocks.cacheLife).toHaveBeenLastCalledWith("brief");
-
-    // Case 2: confirmation lookup hits MAX_CONFIRMATION_PAGES (20) with cursor still set -> capped: true.
-    vi.clearAllMocks();
-    let confirmCalls = 0;
-    mocks.apiCall.mockImplementation(async () => {
-      if (confirmCalls === 0) {
-        confirmCalls++;
-        return primary;
-      }
-      confirmCalls++;
-      return { receipts: [], cursor: `page-${confirmCalls}` };
-    });
-    const pagedSummary = await getFundingSummary({ to: RECIPIENT });
-    expect(pagedSummary.capped).toBe(true);
-    expect(pagedSummary.gifts).toBe(1);
-    expect(pagedSummary.recipientOnlyGifts).toBe(1);
-    expect(mocks.cacheLife).toHaveBeenLastCalledWith("hours");
+  it("propagates unavailable or malformed answers without a zero or legacy fallback", async () => {
+    mocks.callView
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockResolvedValueOnce({ ...empty, anonymousGifts: -1 })
+      .mockResolvedValueOnce({ ...empty, totals: [{ currency: "USD", amount: "NaN", gifts: 1 }] })
+      .mockResolvedValueOnce({ ...empty, totals: [{ currency: "USD", amount: 25, gifts: 1 }] });
+    await expect(getFundingSummary({ to: owner })).rejects.toThrow("unavailable");
+    await expect(getFundingSummary({ to: owner })).rejects.toThrow();
+    await expect(getFundingSummary({ to: owner })).rejects.toThrow();
+    await expect(getFundingSummary({ to: owner })).rejects.toThrow();
+    expect(mocks.apiCall).not.toHaveBeenCalled();
   });
 
   it("surfaces confirmationCapped on getReceipts when sender confirmations fail or hit caps (#532)", async () => {
     const recipientReceipt = {
-      uri: `at://${RECIPIENT}/org.hypercerts.funding.receipt/r-1`,
-      did: RECIPIENT,
-      author: { did: RECIPIENT },
+      uri: `at://${owner}/org.hypercerts.funding.receipt/r-1`,
+      did: owner,
+      author: { did: owner },
       record: {
-        from: { did: DONOR },
-        to: { did: RECIPIENT },
+        from: { did: donor },
+        to: { did: owner },
         amount: "25",
         currency: "USD",
         createdAt: "2026-11-10T00:01:00Z",
@@ -468,7 +152,7 @@ describe("funding queries provenance and count filtering (F3, F16, #329)", () =>
     mocks.apiCall
       .mockResolvedValueOnce({ receipts: [recipientReceipt], cursor: undefined })
       .mockResolvedValueOnce({ receipts: [], cursor: undefined });
-    const completePage = await getReceipts({ to: RECIPIENT });
+    const completePage = await getReceipts({ to: owner });
     expect(completePage.confirmationCapped).toBe(false);
     expect(completePage.items).toHaveLength(1);
     expect(mocks.cacheLife).toHaveBeenLastCalledWith("public");
@@ -478,7 +162,7 @@ describe("funding queries provenance and count filtering (F3, F16, #329)", () =>
     mocks.apiCall
       .mockResolvedValueOnce({ receipts: [recipientReceipt], cursor: undefined })
       .mockRejectedValueOnce(new Error("upstream 503"));
-    const failedPage = await getReceipts({ to: RECIPIENT });
+    const failedPage = await getReceipts({ to: owner });
     expect(failedPage.confirmationCapped).toBe(true);
     expect(failedPage.items).toHaveLength(1);
     expect(mocks.cacheLife).toHaveBeenLastCalledWith("brief");
@@ -491,9 +175,66 @@ describe("funding queries provenance and count filtering (F3, F16, #329)", () =>
       if (calls === 1) return { receipts: [recipientReceipt], cursor: undefined };
       return { receipts: [], cursor: `confirm-page-${calls}` };
     });
-    const pagedPage = await getReceipts({ to: RECIPIENT });
+    const pagedPage = await getReceipts({ to: owner });
     expect(pagedPage.confirmationCapped).toBe(true);
     expect(pagedPage.items).toHaveLength(1);
     expect(mocks.cacheLife).toHaveBeenLastCalledWith("public");
   });
+});
+
+const receipt = (did: string, key: string, from?: string) => ({
+  uri: `at://${did}/org.hypercerts.funding.receipt/${key}`,
+  did,
+  author: { did },
+  record: {
+    from: from && { did: from },
+    for: { uri: project },
+    amount: "25",
+    currency: "USD",
+    createdAt: "2026-11-01T00:00:00Z",
+  },
+});
+
+it("still pages the ledger by trusted authors and annotates each row independently", async () => {
+  mocks.apiCall
+    .mockResolvedValueOnce({
+      receipts: [
+        receipt(MAEARTH_DID, "1"),
+        receipt(owner, "2", donor),
+        receipt(owner, "3", donor),
+        receipt("did:web:untrusted.test", "4"),
+      ],
+      cursor: "next",
+    })
+    .mockResolvedValueOnce({ receipts: [receipt(donor, "confirmation", donor)] });
+  const page = await getReceipts({ for: project });
+  expect(mocks.apiCall.mock.calls[0]?.[1]).toMatchObject({
+    forUris: [project],
+    authors: [owner, ...trustedRecorders],
+    limit: 50,
+  });
+  expect(page.cursor).toBe("next");
+  expect(page.items.map(({ provenance, platformName }) => [provenance, platformName])).toEqual([
+    ["platform", "Ma Earth"],
+    ["both", null],
+    ["recipient", null],
+  ]);
+  expect(mocks.callView).not.toHaveBeenCalled();
+});
+
+// Without the sender's side a gift shows as self-reported: true only until the
+// lookup works again, so it must not be kept as long as a complete answer.
+it("keeps receipts only briefly when their confirmations couldn't be read", async () => {
+  mocks.apiCall
+    .mockResolvedValueOnce({ receipts: [receipt(owner, "1", donor)] })
+    .mockRejectedValueOnce(new Error("upstream 503"));
+  expect((await getReceipts({ for: project })).items[0]?.provenance).toBe("recipient");
+  expect(mocks.cacheLife).toHaveBeenCalledExactlyOnceWith("brief");
+
+  mocks.cacheLife.mockClear();
+  mocks.apiCall
+    .mockResolvedValueOnce({ receipts: [receipt(owner, "1", donor)] })
+    .mockResolvedValueOnce({ receipts: [receipt(donor, "2", donor)] });
+  expect((await getReceipts({ for: project })).items[0]?.provenance).toBe("both");
+  expect(mocks.cacheLife).toHaveBeenCalledExactlyOnceWith("public");
 });

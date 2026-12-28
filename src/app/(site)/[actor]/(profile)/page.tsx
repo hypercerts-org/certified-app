@@ -9,6 +9,7 @@ import { ProfileFeed, ProfileFeedSkeleton } from "@/components/feed/profile-feed
 import { JsonLd } from "@/components/ui/json-ld";
 import { nameOf } from "@/lib/format";
 import { actorSegment } from "@/lib/navigation/routes";
+import { getActingAs } from "@/server/auth/acting-as";
 import { getProfileFeed } from "@/server/hypercerts/queries";
 import type { ActorCard } from "@/server/hypercerts/views";
 import { getProfileByRoute, indexableAccount } from "@/server/routing/profile-route";
@@ -43,7 +44,7 @@ export async function generateMetadata({ params }: PageProps<"/[actor]">): Promi
 /** The profile's activity feed, streamed in per visit. */
 async function Feed({ owner }: { owner: ActorCard }) {
   await connection(); // per visit: not in the cached page (profile layout)
-  const initial = await getProfileFeed(owner.did);
+  const initial = await getProfileFeed(owner.did, undefined, (await getActingAs()) ?? undefined);
   return <ProfileFeed owner={owner} initial={initial} />;
 }
 

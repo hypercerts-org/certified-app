@@ -544,7 +544,12 @@ export async function saveOrganizationField(input: {
     );
     await waitAndExpire(
       async () => (await getIndexedOrganizationCid(repo)) === updated.cid,
-      [...profileTags(repo), ...(createdNewLocation ? [tags.locations(repo)] : [])],
+      [
+        ...profileTags(repo),
+        ...(createdNewLocation ? [tags.locations(repo)] : []),
+        // Kept for hours otherwise, still showing an organization that is now unlisted.
+        ...(patch.visibility !== undefined ? [tags.featured(), tags.networkGraph()] : []),
+      ],
       INDEX_WAIT_MS,
     );
     await trackServerEvent("Edit profile", { props: { scope: "organization" } });

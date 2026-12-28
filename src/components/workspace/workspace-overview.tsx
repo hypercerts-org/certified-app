@@ -43,23 +43,16 @@ import {
   WorkspaceOverviewHistory,
   WorkspaceOverviewStats,
 } from "@/components/workspace/workspace-overview-main";
+import { plural } from "@/lib/format";
 import { actorHref, withScope, workspaceHref } from "@/lib/navigation/routes";
 import { SessionUnavailableError } from "@/server/auth/dal";
 import { getMemberships } from "@/server/groups/memberships";
 import type { GroupMemberRow, Organization } from "@/server/groups/organizations";
 import {
-  type Count,
-  chunks,
+  getAccountStats,
   getActor,
-  getBadgeCount,
   getCombinedWorkspaceHistory,
-  getFollowerCount,
-  getFollowingCounts,
-  getProjectCount,
-  getReceivedEndorsementCount,
   getWorkspaceHistory,
-  getYourBadgeCount,
-  mapBounded,
   type WorkspaceScope,
 } from "@/server/hypercerts/queries";
 import type { ActorDetail } from "@/server/hypercerts/views";
@@ -246,91 +239,40 @@ export function OverviewSkeleton() {
   );
 }
 
-/** "1 Activity", "3 Activities". */
-const byCount = (n: number, one: string, many: string) => (n === 1 ? one : many);
-
 // Consolidated Stats ---------------------------------------------------------
 
-type AccountRawStats = {
-  projects: Count;
-  badges: Count;
-  endorsementsReceived: number;
-  followers: number;
-  following: number;
-};
-
-const ZERO_COUNT: Count = { value: 0, capped: false };
-
-function addCounts(counts: readonly Count[]): Count {
-  let value = 0;
-  let capped = false;
-  for (const c of counts) {
-    value += c.value;
-    if (c.capped) capped = true;
+function totals(rows: Awaited<ReturnType<typeof getAccountStats>>) {
+  const sum = { projects: 0, badges: 0, endorsementsReceived: 0, followers: 0, following: 0 };
+  for (const row of rows) {
+    sum.projects += row.projects;
+    sum.badges += row.badgesAccepted + row.badgesCreated;
+    sum.endorsementsReceived += row.endorsementsReceived;
+    sum.followers += row.followers;
+    sum.following += row.following;
   }
-  return { value, capped };
+  return sum;
 }
 
-function sumRawStats(rows: readonly AccountRawStats[]): AccountRawStats {
-  return {
-    projects: addCounts(rows.map((r) => r.projects)),
-    badges: addCounts(rows.map((r) => r.badges)),
-    endorsementsReceived: rows.reduce((sum, r) => sum + r.endorsementsReceived, 0),
-    followers: rows.reduce((sum, r) => sum + r.followers, 0),
-    following: rows.reduce((sum, r) => sum + r.following, 0),
-  };
-}
-
-/** How many accounts' one-at-a-time figures (about five API calls each) are read at once. */
-const ACCOUNTS_AT_ONCE = 5;
-
-/** One account's figures, or up to 100 added up: the counts that take several accounts in one call. */
-async function loadStats(dids: string[]): Promise<AccountRawStats> {
-  const [projects, endorsementsReceived, followers, accounts] = await Promise.all([
-    getProjectCount(...dids),
-    getReceivedEndorsementCount(...dids),
-    getFollowerCount(...dids),
-    mapBounded(dids, ACCOUNTS_AT_ONCE, loadAccountStats),
-  ]);
-  return { ...sumRawStats(accounts), projects, endorsementsReceived, followers };
-}
-
-/** The figures that are counted one account at a time. */
-async function loadAccountStats(did: string): Promise<AccountRawStats> {
-  const [follows, badgesReceived, badgesCreated] = await Promise.all([
-    getFollowingCounts(did),
-    getBadgeCount(did, ["accepted"]),
-    getYourBadgeCount(did),
-  ]);
-  return {
-    projects: ZERO_COUNT,
-    badges: { ...badgesReceived, value: badgesReceived.value + badgesCreated },
-    endorsementsReceived: 0,
-    followers: 0,
-    following: follows.following,
-  };
-}
-
-function toOverviewFigures(did: string, raw: AccountRawStats): OverviewFigure[] {
+function toOverviewFigures(did: string, raw: ReturnType<typeof totals>): OverviewFigure[] {
   const base = workspaceHref(did);
   return [
     {
-      label: byCount(raw.projects.value, "Project", "Projects"),
+      label: plural(raw.projects, "Project", "Projects"),
       value: raw.projects,
       href: `${base}/projects`,
     },
     {
-      label: byCount(raw.endorsementsReceived, "Endorsement", "Endorsements"),
+      label: plural(raw.endorsementsReceived, "Endorsement", "Endorsements"),
       value: raw.endorsementsReceived,
       href: `${base}/endorsements`,
     },
     {
-      label: byCount(raw.badges.value, "Badge", "Badges"),
+      label: plural(raw.badges, "Badge", "Badges"),
       value: raw.badges,
       href: `${base}/badges`,
     },
     {
-      label: byCount(raw.followers, "Follower", "Followers"),
+      label: plural(raw.followers, "Follower", "Followers"),
       value: raw.followers,
       href: `${base}/followers`,
     },
@@ -343,7 +285,7 @@ function toOverviewFigures(did: string, raw: AccountRawStats): OverviewFigure[] 
 }
 
 async function StatsFigures({ did }: { did: string }) {
-  const raw = await loadStats([did]);
+  const raw = totals(await getAccountStats(did));
   return <DossierFigures figures={toOverviewFigures(did, raw)} />;
 }
 
@@ -385,36 +327,30 @@ async function PersonalOverviewStats({ did }: { did: string }) {
 }
 
 /** The figures for each scope: All, My organizations, and Personal. */
-async function loadFiguresByScope(
+export async function loadFiguresByScope(
   did: string,
   groupDids: string[],
 ): Promise<Record<WorkspaceScope, OverviewFigure[]>> {
-  const [personalStats, groupStats] = await Promise.all([
-    loadStats([did]),
-    // A hundred organizations, then the next: ACCOUNTS_AT_ONCE bounds them all together.
-    mapBounded(chunks(groupDids), 1, loadStats),
-  ]);
-
-  const combinedGroupsStats = sumRawStats(groupStats);
+  const [personal, ...groups] = await getAccountStats(did, ...groupDids);
+  const personalStats = totals([personal]);
+  const combinedGroupsStats = totals(groups);
   // "All" adds up projects only, whose page shows the same scope. The other
   // figures open your own pages, so they show your own account's numbers.
   const allStats = {
     ...personalStats,
-    projects: sumRawStats([personalStats, ...groupStats]).projects,
+    projects: personalStats.projects + combinedGroupsStats.projects,
   };
 
   // With several organizations, Projects opens your own Projects page in the
   // same scope ("My organizations"), which lists their projects. The other
   // figures have no such page and open the Groups list.
-  const groupsBase =
-    groupDids.length === 1 ? workspaceHref(groupDids[0]) : `${workspaceHref(did)}/groups`;
   const groupFigures =
-    groupDids.length === 1
-      ? toOverviewFigures(groupDids[0], combinedGroupsStats)
+    groups.length === 1
+      ? toOverviewFigures(groups[0].did, combinedGroupsStats)
       : toOverviewFigures(did, combinedGroupsStats).map((figure, idx) =>
           idx === 0
             ? { ...figure, href: withScope(figure.href, "groups") }
-            : { ...figure, href: groupsBase },
+            : { ...figure, href: `${workspaceHref(did)}/groups` },
         );
   const personalFigures = toOverviewFigures(did, personalStats).map((figure, idx) =>
     idx === 0 ? { ...figure, href: withScope(figure.href, "personal") } : figure,

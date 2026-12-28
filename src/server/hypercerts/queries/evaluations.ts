@@ -26,7 +26,6 @@ import {
   requestOptions,
   withHandlesIn,
 } from "./client";
-import type { Count } from "./counts";
 import { getRecordTitles } from "./record-titles";
 
 /** An evaluation authored by an account, with its primary subject resolved to a link when known. */
@@ -52,22 +51,8 @@ function actorDidOfSubject(uri: string): string | null {
   return null;
 }
 
-/** Count of evaluations published by `did` (1 call, for the profile tab and rail). */
-export async function getEvaluationCount(did: string): Promise<Count> {
-  "use cache";
-  cacheLife("public");
-  cacheTag(tags.evaluations(did));
-
-  const page = await api.call(
-    org.hypercerts.context.listEvaluations,
-    { authors: [did as Did], includeTotal: true, limit: 1 },
-    requestOptions(),
-  );
-  return { value: page.totalCount ?? page.evaluations.length, capped: false };
-}
-
 /** Evaluations with links to their files and their authors' verified handles. */
-export async function withFilesAndHandles(
+async function withFilesAndHandles(
   views: org.hypercerts.context.getEvaluation.EvaluationView[],
 ): Promise<Evaluation[]> {
   const blobDids = views

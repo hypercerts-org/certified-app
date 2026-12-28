@@ -17,7 +17,7 @@ import {
 import { unlockMessage } from "@/server/auth/scope";
 import { CgsAuthError, importGroup } from "@/server/groups/cgs";
 import { forgetMemberships } from "@/server/groups/cgs-members";
-import { cgsErrorMessage } from "@/server/groups/cgs-messages";
+import { cgsErrorMessage, isUnknownCgsOutcome } from "@/server/groups/cgs-messages";
 import { tags } from "@/server/hypercerts/cache";
 import { parseInput, text } from "@/server/hypercerts/write/action-input";
 import { sdkContext } from "@/server/hypercerts/write/sdk";
@@ -104,6 +104,13 @@ export async function promotePersonalAccountToGroup(input: {
           method: "POST",
           body: { name: mintedName },
         }).catch((revokeErr) => logError("[settings] import rollback revoke failed", revokeErr));
+      }
+      // It may be a group now: reloading, as the message asks, must show it.
+      if (isUnknownCgsOutcome(err)) {
+        await forgetMemberships(session.did).catch((cacheErr) =>
+          logError("[settings] failed to clear membership cache after import", cacheErr),
+        );
+        updateTag(tags.memberships(session.did));
       }
       return {
         ok: false,

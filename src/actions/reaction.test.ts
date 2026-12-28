@@ -191,4 +191,13 @@ describe("addReaction & removeReaction", () => {
     expect(like).not.toHaveBeenCalled();
     expect(unrepost).not.toHaveBeenCalled();
   });
+
+  // Deleting a record the browser named can't duplicate anything, so an outage mustn't stop it.
+  it("still removes a known reaction while the index is down", async () => {
+    getIndexedActorReaction.mockRejectedValueOnce(new Error("API down"));
+    expect(
+      await removeReaction({ kind: "like", repo: USER, subject: SUBJECT, uris: [LIKE_URI] }),
+    ).toMatchObject({ ok: true, uri: null });
+    expect(unlike).toHaveBeenCalledExactlyOnceWith({}, { like: { uri: LIKE_URI } }, undefined);
+  });
 });

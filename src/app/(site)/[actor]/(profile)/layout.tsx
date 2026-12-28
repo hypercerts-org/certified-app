@@ -8,7 +8,7 @@ import { ProfileHeader, ProfileHeaderSkeleton } from "@/components/profile/profi
 import { ProfileRail, ProfileRailSkeleton } from "@/components/profile/profile-rail";
 import { ProfileTabsSkeleton, RouteTabs } from "@/components/ui/route-tabs";
 import { actorSegment } from "@/lib/navigation/routes";
-import { getEvaluationCount } from "@/server/hypercerts/queries";
+import { getAccountStats } from "@/server/hypercerts/queries";
 import { getProfileByRoute, type Profile } from "@/server/routing/profile-route";
 import { softFail } from "@/server/telemetry/soft-fail";
 
@@ -84,8 +84,8 @@ const WITH_EVALUATIONS_TABS = [...TABS, EVALUATIONS_TAB] as const;
 async function Tabs({ loading }: { loading: Promise<Profile> }) {
   await connection(); // per visit: not in the cached page (profile layout)
   const { actor } = await loading;
-  const evaluations = await getEvaluationCount(actor.did).catch(
-    softFail({ value: 0, capped: false }, "[profile] evaluation count failed", {
+  const [account] = await getAccountStats(actor.did).catch(
+    softFail([], "[profile] evaluation count failed", {
       did: actor.did,
     }),
   );
@@ -93,7 +93,7 @@ async function Tabs({ loading }: { loading: Promise<Profile> }) {
     <RouteTabs
       label="Profile"
       baseSegments={1}
-      tabs={evaluations.value > 0 ? WITH_EVALUATIONS_TABS : BASE_TABS}
+      tabs={account?.evaluations ? WITH_EVALUATIONS_TABS : BASE_TABS}
     />
   );
 }

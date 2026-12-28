@@ -5,11 +5,12 @@ const mocks = vi.hoisted(() => ({
   fetchOrNull: vi.fn(),
   getBlueskyProfiles: vi.fn(async () => []),
   resolveHandleFresh: vi.fn(async () => null),
-  readTrustedEvaluatorDidsFromPds: vi.fn(async () => []),
+  readTrustedEvaluatorDidsFromPds: vi.fn(async (): Promise<string[]> => []),
+  cacheLife: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
+vi.mock("next/cache", () => ({ cacheLife: mocks.cacheLife, cacheTag: vi.fn() }));
 vi.mock("@/server/external/bluesky", () => ({ getBlueskyProfiles: mocks.getBlueskyProfiles }));
 vi.mock("@/server/external/identity", () => ({ resolveHandleFresh: mocks.resolveHandleFresh }));
 vi.mock("@/server/external/views-service", () => ({
@@ -158,5 +159,55 @@ describe("getNetworkGraphData award flooding resistance (F32 / #342)", () => {
     });
 
     await expect(getNetworkGraphData()).rejects.toThrow("API 503");
+  });
+
+  // getActors takes the DIDs in its URL: one issuer awarding many made-up long
+  // ones would otherwise fail the whole graph, for everyone.
+  it("leaves out awards to DIDs that are too long, as they are in a URL", async () => {
+    const tooLong = `did:web:${"a".repeat(250)}`;
+    const tooLongEncoded = `did:web:example.com${":".repeat(200)}a`;
+    const asked: string[] = [];
+    mocks.apiCall.mockImplementation(async (_method: unknown, params: Record<string, unknown>) => {
+      if (Array.isArray(params.actors)) {
+        asked.push(...params.actors);
+        return { actors: [] };
+      }
+      const kinds = (params.badgeTypes as string[] | undefined) ?? [];
+      if (kinds[0] !== "endorsement" || params.authors) return { badgeAwards: [] };
+      return {
+        badgeAwards: [
+          awardView(LEGIT, "e-1", TARGET),
+          awardView(SPAMMER, "e-2", tooLong),
+          awardView(SPAMMER, "e-3", tooLongEncoded),
+        ],
+      };
+    });
+
+    const data = await getNetworkGraphData();
+    expect(data.edges.map((edge) => edge.subjectDid)).toEqual([TARGET]);
+    expect(asked.sort()).toEqual([LEGIT, TARGET, TRUSTED].sort());
+  });
+
+  // The list isn't in the index, so it always comes from one account's PDS.
+  it("still shows the graph when the trusted evaluators' PDS is down, and asks again within minutes", async () => {
+    mocks.apiCall.mockImplementation(async (_method: unknown, params: Record<string, unknown>) => {
+      if (Array.isArray(params.actors)) return { actors: [] };
+      const kinds = (params.badgeTypes as string[] | undefined) ?? [];
+      if (kinds[0] !== "endorsement") return { badgeAwards: [], cursor: undefined };
+      return { badgeAwards: [awardView(LEGIT, "e-1", TARGET)], cursor: undefined };
+    });
+
+    mocks.fetchOrNull.mockResolvedValue(null);
+    mocks.readTrustedEvaluatorDidsFromPds.mockRejectedValueOnce(new Error("PDS down"));
+    const data = await getNetworkGraphData();
+    expect(data.edges).toHaveLength(1);
+    expect(data.trustedDids).toEqual([]);
+    expect(mocks.readTrustedEvaluatorDidsFromPds).toHaveBeenCalledWith({ strict: true });
+    expect(mocks.cacheLife).toHaveBeenCalledExactlyOnceWith("minutes");
+
+    mocks.cacheLife.mockClear();
+    mocks.readTrustedEvaluatorDidsFromPds.mockResolvedValueOnce([TRUSTED]);
+    expect((await getNetworkGraphData()).trustedDids).toEqual([TRUSTED]);
+    expect(mocks.cacheLife).toHaveBeenCalledExactlyOnceWith("hours");
   });
 });

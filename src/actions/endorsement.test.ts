@@ -291,6 +291,21 @@ describe("unendorse", () => {
     });
     expect(mocks.deleteBadgeAward).not.toHaveBeenCalled();
   });
+
+  // Deleting a record the browser named can't duplicate anything, so an outage mustn't stop it.
+  it("still revokes a known endorsement while the index is down", async () => {
+    const known = `at://${USER}/app.certified.badge.award/known1`;
+    mocks.getIndexedEndorsements.mockRejectedValueOnce(new Error("API timeout"));
+    expect(await unendorse({ repo: USER, subject: SUBJECT, uris: [known] })).toMatchObject({
+      ok: true,
+      endorsement: null,
+    });
+    expect(mocks.deleteBadgeAward).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      { award: { uri: known } },
+      undefined,
+    );
+  });
 });
 
 describe("workspace endorsement actions", () => {

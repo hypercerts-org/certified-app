@@ -104,3 +104,9 @@ export async function withinRateLimit(name: string, limit: number, seconds = 60)
     return true;
   }
 }
+
+/** Takes back one request `countInWindow` counted, when it turned out not to use the allowance. */
+export async function uncountInWindow(name: string, seconds: number): Promise<void> {
+  const key = storeKey(`ratelimit:${name}:${Math.floor(Date.now() / (seconds * 1_000))}`);
+  await store((r) => r.multi().decr(key).expire(key, seconds).exec());
+}

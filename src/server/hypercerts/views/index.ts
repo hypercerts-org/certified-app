@@ -26,6 +26,7 @@ export {
   type ActorDetail,
   emailAddress,
   type FollowRef,
+  isUnlisted,
   type PersonRow,
   type ProfileVersion,
   toActorCard,
@@ -36,9 +37,7 @@ export {
 export {
   type BadgeCard,
   type BadgeDetail,
-  badgeIconUrl,
   ENDORSEMENT_BADGE_TYPE,
-  type EndorsementCard,
   type EndorsementRef,
   isAllowedBadgeIssuer,
   PLAIN_ENDORSEMENT,
@@ -71,7 +70,7 @@ export {
   toAge,
   toExploreProject,
 } from "./explore";
-export type { FeedEvent, FeedLink, FeedRow, FeedTarget } from "./feed";
+export type { FeedLink, FeedRecipient, FeedRow, FeedTarget } from "./feed";
 export {
   awardSubject,
   formatDate,
@@ -88,6 +87,7 @@ export {
   isTrustedFundingPlatform,
   isTrustedFundingReceipt,
   MAEARTH_DID,
+  TRUSTED_FUNDING_PLATFORMS,
   trustedFundingAuthors,
   trustedFundingPlatformName,
 } from "./funding-sources";

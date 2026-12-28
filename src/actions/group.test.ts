@@ -31,6 +31,7 @@ const mocks = {
   updateTag: vi.fn(),
   logError: vi.fn(),
   countInWindow: vi.fn<(...args: unknown[]) => Promise<number>>(),
+  uncountInWindow: vi.fn<(...args: unknown[]) => Promise<void>>(),
 };
 
 class MockStoreUnavailableError extends Error {}
@@ -38,6 +39,7 @@ class MockStoreUnavailableError extends Error {}
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
 vi.mock("@/server/valkey", () => ({
   countInWindow: (...args: unknown[]) => mocks.countInWindow(...args),
+  uncountInWindow: (...args: unknown[]) => mocks.uncountInWindow(...args),
   StoreUnavailableError: MockStoreUnavailableError,
 }));
 vi.mock("@/server/auth/dal", () => ({
@@ -120,10 +122,19 @@ const MEMBER = "did:plc:mem111111111111111111111";
 const FAKE_SESSION = { did: USER, fetchHandler: vi.fn() } as unknown as OAuthSession;
 const SDK_CONTEXT = { ctx: true };
 
+/** A failed answer from CGS, as cgs.ts's own calls throw it. */
+const cgsError = (status: number, error: string): XrpcResponseError =>
+  Object.defineProperties(Object.create(XrpcResponseError.prototype), {
+    status: { value: status },
+    error: { value: error },
+    message: { value: `CGS answered ${status}` },
+  });
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.countInWindow.mockResolvedValue(1);
+  mocks.uncountInWindow.mockResolvedValue(undefined);
   mocks.forgetMemberships.mockResolvedValue(undefined);
   mocks.forgetGroupMembers.mockResolvedValue(undefined);
   mocks.registerGroup.mockResolvedValue({
@@ -385,6 +396,42 @@ describe("createGroup", () => {
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
     expect(mocks.registerGroup).not.toHaveBeenCalled();
   });
+
+  // The form can't tell whether a username is taken before it's sent: tries that
+  // created nothing must not lock anyone out of creating their first organization.
+  it("counts only organizations that were, or may have been, created", async () => {
+    const attempt = { handle: "forest-co", email: "team@forest.example" };
+
+    const notAnImage = new File(["text"], "avatar.png", { type: "image/png" });
+    expect(await createGroup({ ...attempt, avatar: notAnImage })).toMatchObject({ ok: false });
+    expect(mocks.countInWindow).not.toHaveBeenCalled();
+
+    mocks.registerGroup.mockRejectedValueOnce(cgsError(409, "HandleNotAvailable"));
+    expect(await createGroup(attempt)).toEqual({
+      ok: false,
+      message: "That username is already taken. Try another.",
+    });
+    expect(mocks.uncountInWindow).toHaveBeenCalledExactlyOnceWith(
+      `write:group-create:${USER}`,
+      3600,
+    );
+
+    mocks.uncountInWindow.mockClear();
+    mocks.registerGroup.mockRejectedValueOnce(cgsError(503, "Unavailable"));
+    expect(await createGroup(attempt)).toMatchObject({ ok: false });
+    expect(await createGroup(attempt)).toMatchObject({ ok: true });
+    expect(mocks.uncountInWindow).not.toHaveBeenCalled();
+  });
+
+  it("clears the creator's memberships when the outcome is unknown, so reloading shows the organization", async () => {
+    mocks.registerGroup.mockRejectedValueOnce(cgsError(503, "Unavailable"));
+    expect(await createGroup({ handle: "forest-co", email: "team@forest.example" })).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("Reload"),
+    });
+    expect(mocks.forgetMemberships).toHaveBeenCalledExactlyOnceWith(USER);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${USER}`);
+  });
 });
 
 describe("group member management", () => {
@@ -583,11 +630,7 @@ describe("group member management", () => {
   });
 
   it("clears affected member caches when destroyGroupAccount or acceptGroupOwnershipTransfer has an unknown outcome", async () => {
-    const serverErr = Object.defineProperties(Object.create(XrpcResponseError.prototype), {
-      status: { value: 503 },
-      error: { value: "Unavailable" },
-      message: { value: "CGS unavailable" },
-    });
+    const serverErr = cgsError(503, "Unavailable");
 
     mocks.getGroupMembersFresh.mockResolvedValueOnce([
       { did: USER, role: "owner" },

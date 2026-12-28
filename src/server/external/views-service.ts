@@ -1,13 +1,7 @@
-// Client for the Hypercerts Views service (`https://views.hypercerts.dev`).
-//
-// Isolated behind one module so the network feed and upcoming account / project /
-// activity timelines change only here.
-//
-// Wire contract: `POST /xrpc/org.hypercerts.view.getFeed` with
-// `{ feedId, viewerDid, params, limit?, cursor? }`. Anonymous viewer-scoped
-// reads pass `viewerDid` top-level; feed-owned `params` carry their own `$type`.
+// Shared transport for Views procedures and mapping for the network feed.
 import "server-only";
 
+import { isPlainObject } from "@atproto/lex";
 import { cacheLife, cacheTag } from "next/cache";
 import { activityHref, projectHref } from "@/lib/navigation/routes";
 import {
@@ -18,7 +12,7 @@ import {
   type OrgQualityTier,
 } from "@/lib/records/feed-grouping";
 import { itemUrisOf } from "@/lib/records/lists";
-import { isAtUri, isDid } from "@/lib/records/validate";
+import { isAtUri, isDid, isHandle } from "@/lib/records/validate";
 import { safeUrl } from "@/lib/safe-url";
 import { asRecord, asString, toWirePage } from "@/server/external/views-response";
 import { tags } from "@/server/hypercerts/cache";
@@ -75,23 +69,12 @@ export class FeedServiceError extends Error {
   }
 }
 
-/** Generic transport for any feed/view algorithm hosted on the Views service. */
-async function callFeed(
-  feedId: string,
-  viewerDid: string,
-  params: Record<string, unknown>,
-  options: { limit?: number; cursor?: string } = {},
-): Promise<ReturnType<typeof toWirePage>> {
-  const limit = Math.max(1, Math.min(options.limit ?? DEFAULT_FEED_LIMIT, MAX_FEED_LIMIT));
-  const body: Record<string, unknown> = {
-    feedId,
-    viewerDid,
-    params,
-    limit,
-    ...(options.cursor ? { cursor: options.cursor } : {}),
-  };
-
-  const url = new URL("/xrpc/org.hypercerts.view.getFeed", FEED_SERVICE_URL);
+/** Only the domain reader knows the response schema. */
+export async function callView(
+  method: "getFeed" | "getAccountStats" | "getFundingSummary" | "getPortfolio",
+  body: Record<string, unknown>,
+): Promise<unknown> {
+  const url = new URL(`/xrpc/org.hypercerts.view.${method}`, FEED_SERVICE_URL);
   // upstream: feed-typed-client
   const res = await fetch(url, {
     method: "POST",
@@ -103,28 +86,51 @@ async function callFeed(
   });
 
   if (!res.ok) {
-    let code: string | null = null;
-    let message = `Feed service returned HTTP ${res.status}`;
-    const errBody = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-    if (typeof errBody?.error === "string") code = errBody.error;
-    if (typeof errBody?.message === "string" && errBody.message.trim()) {
-      message = errBody.message.trim();
-    }
-    // Older Views deployments reject unknown params. Retry only that specific read.
+    const raw: unknown = await res.json().catch(() => null);
+    const error = isPlainObject(raw) ? raw : {};
+    const message = typeof error.message === "string" ? error.message.trim() : "";
+    const code = typeof error.error === "string" ? error.error : null;
+    throw new FeedServiceError(
+      message || `Feed service returned HTTP ${res.status}`,
+      res.status,
+      code,
+    );
+  }
+  return res.json();
+}
+
+export async function callFeed(
+  feedId: string,
+  viewerDid: string | undefined,
+  params: Record<string, unknown>,
+  options: { limit?: number; cursor?: string } = {},
+): Promise<ReturnType<typeof toWirePage>> {
+  const limit = Math.max(1, Math.min(options.limit ?? DEFAULT_FEED_LIMIT, MAX_FEED_LIMIT));
+  try {
+    const data = await callView("getFeed", {
+      feedId,
+      viewerDid,
+      params,
+      limit,
+      ...(options.cursor ? { cursor: options.cursor } : {}),
+    });
+    if (!isPlainObject(data)) throw new FeedServiceError("Invalid Views response", 502);
+    return toWirePage(data, viewerDid ?? "");
+  } catch (error) {
+    // Older network deployments reject unknown params. New feeds require current Views.
     if (
-      res.status === 400 &&
-      code === "InvalidRequest" &&
+      feedId === HYPERCERTS_FEED_ID &&
+      error instanceof FeedServiceError &&
+      error.status === 400 &&
+      error.code === "InvalidRequest" &&
       params.includeEngagement === true &&
-      message.includes('unsupported fields "includeEngagement"')
+      error.message.includes('unsupported fields "includeEngagement"')
     ) {
       const { includeEngagement: _, ...legacy } = params;
       return callFeed(feedId, viewerDid, legacy, options);
     }
-    throw new FeedServiceError(message, res.status, code);
+    throw error;
   }
-
-  const data = (await res.json()) as Record<string, unknown>;
-  return toWirePage(data, viewerDid);
 }
 
 function trimmed(value: unknown): string | null {
@@ -145,7 +151,8 @@ function toFeedActor(raw: Record<string, unknown>): ActorCard | null {
   const did = trimmed(raw.did);
   if (!did || !isDid(did)) return null;
   const rawHandle = trimmed(raw.handle);
-  const handle = rawHandle && rawHandle !== "handle.invalid" ? rawHandle : null;
+  const handle =
+    rawHandle && rawHandle !== "handle.invalid" && isHandle(rawHandle) ? rawHandle : null;
   // `avatarUrl` is the display URL. A string `avatar` is the older service's
   // shape; the current source-ref object is ignored.
   const avatarUrl = safeUrl(trimmed(raw.avatarUrl), true) ?? safeUrl(trimmed(raw.avatar), true);
@@ -153,7 +160,7 @@ function toFeedActor(raw: Record<string, unknown>): ActorCard | null {
   const org = raw.isOrganization === true;
   return { did, handle, displayName, description: null, avatarUrl, isOrganization: org };
 }
-function toActorsByDid(rawActors: unknown[]): Map<string, ActorCard> {
+export function toActorsByDid(rawActors: unknown[]): Map<string, ActorCard> {
   const actors = new Map<string, ActorCard>();
   for (const raw of rawActors) {
     const actor = toFeedActor(asRecord(raw) ?? {});
@@ -428,11 +435,11 @@ function itemUrisToDids(itemUris: readonly string[]): string[] {
 }
 
 /**
- * Direct PDS fallback for the curated trusted-evaluators list when the
- * Hypercerts indexer doesn't have the collection indexed.
+ * Direct PDS fallback for the curated trusted-evaluators list when the indexer
+ * doesn't have the collection. When the PDS fails: none, or `strict` throws.
  */
-export async function readTrustedEvaluatorDidsFromPds(): Promise<string[]> {
-  const stored = await readPublicRecord(TRUSTED_EVALUATORS_URI, { strict: true });
+export async function readTrustedEvaluatorDidsFromPds(options?: { strict: boolean }) {
+  const stored = await readPublicRecord(TRUSTED_EVALUATORS_URI, options);
   const record = asRecord(stored?.value);
   return record?.type === "list:accounts" ? itemUrisToDids(itemUrisOf(record)) : [];
 }

@@ -16,7 +16,8 @@ import {
   registerGroup,
 } from "./cgs";
 
-vi.mock("@/server/telemetry/log", () => ({ logError: () => {} }));
+const logError = vi.hoisted(() => vi.fn());
+vi.mock("@/server/telemetry/log", () => ({ logError }));
 
 const user = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
 const org = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
@@ -134,12 +135,15 @@ describe("CGS calls", () => {
     ];
     for (const badToken of cases) {
       requests.length = 0;
+      logError.mockClear();
       const { session } = fakeSession({ tokenFor: () => badToken });
       const err = await registerGroup(session, { handle: "forest.certified.one" }).catch(
         (e: unknown) => e,
       );
       expect(err).toBeInstanceOf(CgsAuthError);
       expect(requests).toHaveLength(0);
+      // The user is only told to try again, so the log is where this shows.
+      expect(logError).toHaveBeenCalledOnce();
     }
   });
 

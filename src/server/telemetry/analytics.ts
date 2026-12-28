@@ -5,6 +5,7 @@ import "server-only";
 
 import { headers as nextHeaders } from "next/headers";
 import { after } from "next/server";
+import { PRIVATE_PATH } from "@/lib/navigation/routes";
 import { clientIp } from "@/server/http/client-ip";
 import { SITE_URL } from "@/server/seo/metadata";
 import { logError } from "@/server/telemetry/log";
@@ -74,23 +75,13 @@ const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
 const EVENT_TIMEOUT_MS = 5_000;
 export const ANALYTICS_DOMAIN = new URL(SITE_URL).hostname;
 
-const WORKSPACE_ROUTE = /^\/(?:[^/]+\/)?workspace(\/[^/]+)?(?:\/.*)?$/i;
-const SETTINGS_ROUTE = /^\/(?:[^/]+\/)?settings(?:\/.*)?$/i;
-const EDIT_ROUTE = /^\/(?:[^/]+\/)?edit(?:\/.*)?$/i;
-const OAUTH_ROUTE = /^\/oauth(?:\/.*)?$/i;
-const SIGN_IN_ROUTE = /^\/sign-in(?:\/.*)?$/i;
-
+/** `pathname`, or only the area (and the workspace's section) when it is a private page. */
 function sanitizeAnalyticsPath(pathname: string): string {
   const collapsed = pathname.replace(/\/{2,}/g, "/") || "/";
-  const workspaceMatch = collapsed.match(WORKSPACE_ROUTE);
-  if (workspaceMatch) {
-    return `/workspace${(workspaceMatch[1] ?? "").toLowerCase()}`;
-  }
-  if (SETTINGS_ROUTE.test(collapsed)) return "/settings";
-  if (EDIT_ROUTE.test(collapsed)) return "/edit";
-  if (OAUTH_ROUTE.test(collapsed)) return "/oauth";
-  if (SIGN_IN_ROUTE.test(collapsed)) return "/sign-in";
-  return collapsed;
+  const [, accountArea, siteArea, section = ""] = collapsed.match(PRIVATE_PATH) ?? [];
+  const area = (accountArea ?? siteArea)?.toLowerCase();
+  if (!area) return collapsed;
+  return area === "workspace" ? `/workspace${section.toLowerCase()}` : `/${area}`;
 }
 
 function parseHttpUrl(raw: string): URL | null {

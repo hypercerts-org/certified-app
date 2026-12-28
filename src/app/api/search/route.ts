@@ -13,7 +13,7 @@ import {
 } from "@/server/external/bluesky";
 import { PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
 import { clientIp } from "@/server/http/client-ip";
-import { exploreAccounts, getActor } from "@/server/hypercerts/queries";
+import { exploreAccounts, getActor, getUnlisted } from "@/server/hypercerts/queries";
 import { explorePreview } from "@/server/hypercerts/queries/explore-page";
 import {
   goRow,
@@ -61,14 +61,16 @@ function blueskyHit({ did, handle, displayName, avatarUrl }: BlueskyProfile): Se
   };
 }
 
-/** The Certified or Bluesky account a pasted DID (or handle) names, as a search hit. */
+/**
+ * The Certified or Bluesky account a pasted DID (or handle) names, as a search
+ * hit: an unlisted organization too, as whoever names it already knows it.
+ */
 async function getDirectAccount(identifier: string): Promise<SearchActorHit | null> {
   const actor = await getActor(identifier).catch((err) => {
     logError("[search] direct actor lookup failed", err);
     return null;
   });
   if (actor && (actor.hasProfile || actor.isOrganization)) {
-    if (actor.unlisted) return null;
     return {
       did: actor.did,
       handle: actor.handle,
@@ -130,7 +132,12 @@ async function searchActors(q: string, limit: number): Promise<SearchActorHit[]>
     });
   }
 
-  for (const profile of bsky) add(blueskyHit(profile));
+  // Bluesky doesn't know which organizations asked Certified not to be listed.
+  const others = bsky.filter((profile) => !merged.has(profile.did));
+  const unlisted = await getUnlisted(others.map((profile) => profile.did)).catch(
+    softFail<string[]>([], "[search] unlisted check failed"),
+  );
+  for (const profile of others) if (!unlisted.includes(profile.did)) add(blueskyHit(profile));
 
   return [...merged.values()].slice(0, limit);
 }

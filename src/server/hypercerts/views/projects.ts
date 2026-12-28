@@ -92,9 +92,19 @@ export function projectTimeframe(
 
 const MAX_PROJECT_ITEMS = 1_000;
 
-export function toProjectCard(collection: CollectionView): ProjectCard {
+type ProjectProjection = {
+  uri: string;
+  did: string;
+  location?: never;
+  record: Partial<
+    Pick<CollectionView["record"], "avatar" | "banner" | "title" | "shortDescription">
+  > & { createdAt?: string; activityUris?: string[] };
+};
+export function toProjectCard(collection: CollectionView | ProjectProjection): ProjectCard {
   const { did, record } = collection;
-  const activityUris = itemUrisOf(record)
+  const activityUris = (
+    "author" in collection ? itemUrisOf(collection.record) : (collection.record.activityUris ?? [])
+  )
     .slice(0, MAX_PROJECT_ITEMS)
     .filter((uri) => collectionOf(uri) === "org.hypercerts.claim.activity");
   // The project refers to its location; the API adds that record when it has it.

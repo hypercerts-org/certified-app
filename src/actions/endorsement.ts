@@ -213,12 +213,13 @@ export async function unendorse(input: {
     if (!(await withinRateLimit(`write:endorsement:${session.did}`, ENDORSEMENT_RATE_LIMIT))) {
       return failed("unavailable", MESSAGES.unendorse, asOrg);
     }
-    let shown: EndorsementRef[];
+    let shown: EndorsementRef[] = [];
     try {
       shown = await getIndexedEndorsements(actor, target);
     } catch (err) {
       logError("[unendorse] index check failed", err, { actor, target });
-      return failed("unavailable", MESSAGES.unendorse, asOrg);
+      // Without a known award there is nothing to delete, and "done" would be untrue.
+      if (known.length === 0) return failed("unavailable", MESSAGES.unendorse, asOrg);
     }
     const removed = [...new Set([...known, ...shown.map((award) => award.uri)])];
     const repo = await readRepositoryFor(session, actor);

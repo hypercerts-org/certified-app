@@ -41,6 +41,7 @@ import {
   getGroupMembersFresh,
 } from "@/server/groups/cgs-members";
 import { cgsErrorMessage, isUnknownCgsOutcome } from "@/server/groups/cgs-messages";
+import { allowGroupCreate, giveBackGroupCreate } from "@/server/groups/create-limit";
 import { type AuditEntryView, withActorNames } from "@/server/groups/organizations";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedFollow, getIndexedProfile } from "@/server/hypercerts/queries";
@@ -55,26 +56,9 @@ import {
 } from "@/server/hypercerts/write/write-access";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
-import { countInWindow, StoreUnavailableError } from "@/server/valkey";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ROLE = l.enum(["member", "admin"]);
-const MAX_GROUP_CREATES_PER_HOUR = 5;
-const GROUP_CREATE_WINDOW_SECONDS = 3_600;
-
-async function allowGroupCreate(callerDid: string): Promise<"ok" | "limited" | "unavailable"> {
-  try {
-    return (await countInWindow(`write:group-create:${callerDid}`, GROUP_CREATE_WINDOW_SECONDS)) <=
-      MAX_GROUP_CREATES_PER_HOUR
-      ? "ok"
-      : "limited";
-  } catch (err) {
-    if (!(err instanceof StoreUnavailableError)) {
-      logError("[groups] group creation rate limit check failed", err);
-    }
-    return "unavailable";
-  }
-}
 
 async function validateImageBlob(
   file: unknown,
@@ -279,6 +263,19 @@ export async function createGroup(input: {
       return { ok: false, message: "Your session has ended. Sign in again to continue." };
     }
 
+    const avatarCheck = await validateImageBlob(
+      input?.avatar,
+      "Avatar",
+      avatarLimits.maxSize ?? 5_242_880,
+    );
+    if (!avatarCheck.ok) return avatarCheck;
+    const bannerCheck = await validateImageBlob(
+      input?.banner,
+      "Banner image",
+      bannerLimits.maxSize ?? 10_485_760,
+    );
+    if (!bannerCheck.ok) return bannerCheck;
+
     const rateLimit = await allowGroupCreate(session.did);
     if (rateLimit === "limited") {
       return {
@@ -293,20 +290,22 @@ export async function createGroup(input: {
       };
     }
 
-    const avatarCheck = await validateImageBlob(
-      input?.avatar,
-      "Avatar",
-      avatarLimits.maxSize ?? 5_242_880,
-    );
-    if (!avatarCheck.ok) return avatarCheck;
-    const bannerCheck = await validateImageBlob(
-      input?.banner,
-      "Banner image",
-      bannerLimits.maxSize ?? 10_485_760,
-    );
-    if (!bannerCheck.ok) return bannerCheck;
-
-    const registered = await registerGroup(session, { handle, email });
+    let registered: Awaited<ReturnType<typeof registerGroup>>;
+    try {
+      registered = await registerGroup(session, { handle, email });
+    } catch (err) {
+      if (isUnknownCgsOutcome(err)) {
+        // It may exist: reloading, as the message asks, must show it.
+        await forgetMemberships(session.did).catch((cacheErr) =>
+          logError("[groups] failed to clear membership cache", cacheErr),
+        );
+        updateTag(tags.memberships(session.did));
+      } else {
+        // A refusal (a taken username, say) created nothing: it doesn't use up the allowance.
+        await giveBackGroupCreate(session.did);
+      }
+      throw err;
+    }
     const { groupDid } = registered;
     await forgetMemberships(session.did).catch((err) =>
       logError("[groups] failed to clear membership cache", err),

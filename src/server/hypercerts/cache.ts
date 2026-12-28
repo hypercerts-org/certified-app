@@ -9,7 +9,7 @@ export const tags = {
   actor: (did: string) => `actor:${did}`,
   /** Remote DID document, verified handle, and PDS URL (`src/server/external/identity.ts`). */
   identity: (did: string) => `identity:${did}`,
-  /** Chronological profile activity feed (`queries/profile-feed.ts`). */
+  /** Chronological profile activity feed (`queries/event-pages.ts`). */
   feed: (did: string) => `feed:${did}`,
   handle: (handle: string) => `handle:${handle.toLowerCase()}`,
   activities: (author: string) => `activities:${author}`,
@@ -17,6 +17,8 @@ export const tags = {
   project: (uri: string) => `project:${uri}`,
   /** Explore's network-wide lists of projects and accounts. */
   explore: () => "explore",
+  /** Explore's Featured, kept for hours. */
+  featured: () => "featured",
   /** Cached network-wide endorsement & badge graph snapshots for `/graph`. */
   networkGraph: () => "network-graph",
   /** Per-user CGS memberships cached privately for display. */

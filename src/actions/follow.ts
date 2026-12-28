@@ -188,12 +188,13 @@ export async function unfollow(input: {
     if (!(await withinRateLimit(`write:follow:${session.did}`, FOLLOW_RATE_LIMIT))) {
       return failed("unavailable", problems, asOrg);
     }
-    let shown: FollowRef | null;
+    let shown: FollowRef | null = null;
     try {
       shown = await how.indexed(actor, target);
     } catch (err) {
       logError("[unfollow] index check failed", err, { actor, target });
-      return failed("unavailable", problems, asOrg);
+      // Without a known follow there is nothing to delete, and "done" would be untrue.
+      if (known.length === 0) return failed("unavailable", problems, asOrg);
     }
     const removed = [...new Set([...known, ...(shown ? [shown.uri] : [])])];
     const context = await sdkContext(session);

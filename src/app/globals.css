@@ -5145,26 +5145,6 @@ html:has(.picture-viewer[open]) {
   font-weight: var(--hc-weight-strong);
 }
 
-/* "Show N older": a quiet link-like toggle under a timeline's latest posts. */
-.updates-more > summary {
-  inline-size: fit-content;
-  padding-block: var(--space-3);
-  color: var(--hc-text-ink);
-  font-size: var(--hc-type-body-sm);
-  text-decoration: underline;
-  text-underline-offset: var(--link-underline-offset);
-  cursor: pointer;
-  list-style: none;
-}
-
-.updates-more > summary::-webkit-details-marker {
-  display: none;
-}
-
-.updates-more[open] > summary {
-  display: none;
-}
-
 .measurement {
   display: flex;
   flex-direction: column;

@@ -7,7 +7,7 @@ import {
   type WorkspaceTabSpec,
 } from "@/components/workspace/workspace-section-head";
 import { formatCount } from "@/lib/format";
-import { getEndorsementSummary, getLists } from "@/server/hypercerts/queries";
+import { getAccountStats, getLists } from "@/server/hypercerts/queries";
 
 // Workspace → Endorsements: received, given and the endorsement lists, each
 // its own page under the tab bar. Every count and row is public data about
@@ -20,16 +20,16 @@ const TABS: readonly WorkspaceTabSpec[] = [
 ];
 
 async function loadCounts(did: string) {
-  const [{ receivedCount, hiddenCount, given }, { lists }] = await Promise.all([
-    getEndorsementSummary(did),
-    getLists(did),
-  ]);
+  const [[account], { lists }] = await Promise.all([getAccountStats(did), getLists(did)]);
+  const {
+    endorsementsReceived: receivedCount,
+    endorsementsHidden: hiddenCount,
+    endorsementsGiven: given,
+  } = account;
   const totalReceived = receivedCount + hiddenCount;
   const shown = formatCount(receivedCount);
   const endorsementLists = lists.filter((list) => list.kind === "Endorsements").length;
   return [
-    // The API's totals, the numbers the profile and the Overview give,
-    // with the hidden ones beside them.
     totalReceived > 0
       ? hiddenCount > 0
         ? `${shown} · ${formatCount(hiddenCount)} hidden`

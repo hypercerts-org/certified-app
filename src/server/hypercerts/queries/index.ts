@@ -16,6 +16,7 @@ export {
   type ProjectOwner,
   type ProjectRole,
 } from "./account-projects";
+export { getAccountStats } from "./account-stats";
 export {
   type ActivityDetail,
   activityIndexed,
@@ -31,6 +32,7 @@ export {
   getActorPlace,
   getIndexedOrganizationCid,
   getIndexedProfile,
+  getUnlisted,
   hasPublishedRecords,
 } from "./actors";
 export {
@@ -38,41 +40,31 @@ export {
   type BadgeHolder,
   badgeAwardIndexed,
   badgeDefinitionIndexed,
-  getAcceptedBadgeCount,
   getAwardedBadges,
   getBadge,
-  getBadgeCount,
   getBadgeHolders,
   getBadges,
   getIndexedBadgeAwardResponse,
-  getIssuedBadgeCount,
   getIssuedBadges,
   getIssuerBadgesForSubject,
   getRecordBadgeCount,
   getRecordBadges,
-  getRejectedBadgeCount,
   getRejectedBadges,
-  getUnclaimedBadgeCount,
-  getWorkspaceAwardedBadgeCount,
-  getYourBadgeCount,
   getYourBadges,
   hasAwardsTo,
 } from "./badges";
-export { chunks, mapBounded } from "./client";
 export { getCommentCounts, getComments } from "./comments";
 export {
   type Count,
-  getListCount,
   getNetworkCounts,
   getProjectCount,
-  getRecordCounts,
 } from "./counts";
 export {
   evaluationIndexed,
   getActorEvaluations,
-  getEvaluationCount,
   type ProfileEvaluation,
 } from "./evaluations";
+export { getProfileFeed } from "./event-pages";
 export {
   type AccountType,
   EXPLORE_PAGE,
@@ -86,7 +78,6 @@ export {
   getFundingSummary,
   getReceipts,
   hasFunding,
-  hasRecordFunding,
   type ReceiptFilter,
   type ReceiptRow,
 } from "./funding";
@@ -105,7 +96,6 @@ export {
   getNetworkGraphKindData,
   type NetworkGraphKindSlice,
 } from "./network-graph";
-export { getProfileFeed } from "./profile-feed";
 export {
   getIndexedProjectCid,
   getProjectPlace,
@@ -118,15 +108,11 @@ export { getReceipt, type ReceiptDetail } from "./receipt";
 export { getRecordTitles } from "./record-titles";
 export {
   getEndorsement,
-  getEndorsementSummary,
   getEndorsements,
   getEndorsers,
   getEntityFollow,
   getFollow,
-  getFollowCounts,
   getFollowedProjects,
-  getFollowerCount,
-  getFollowingCounts,
   getFollows,
   getIndexedEndorsement,
   getIndexedEndorsements,
@@ -134,17 +120,16 @@ export {
   getIndexedFollow,
   getProjectFollowerCount,
   getProjectFollowers,
-  getReceivedEndorsementCount,
   type PeoplePage,
   type ProjectFollowRow,
 } from "./social";
 export {
   attachmentIndexed,
   getIndexedAttachmentCid,
-  getTimeline,
   type TimelineItem,
   type TimelineOn,
 } from "./timeline";
+export { timelineForVisit } from "./timeline-access";
 export {
   getCombinedWorkspaceHistory,
   getWorkspaceHistory,

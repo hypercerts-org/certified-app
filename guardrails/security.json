@@ -1,6 +1,7 @@
 {
   "cacheSwallowedErrors": {
     "src/server/external/also-on/index.ts": 1,
-    "src/server/hypercerts/queries/lists.ts": 1
+    "src/server/hypercerts/queries/lists.ts": 1,
+    "src/server/hypercerts/queries/network-graph.ts": 1
   }
 }

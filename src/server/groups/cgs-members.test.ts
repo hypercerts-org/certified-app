@@ -280,6 +280,29 @@ describe("SDK-backed group members", () => {
     expect(sdk.sdkContext).toHaveBeenLastCalledWith(outsiderSession);
   });
 
+  // A removed member must not come back because someone was loading the page.
+  it("does not put back a member list read before forgetGroupMembers ran", async () => {
+    let releaseRead!: () => void;
+    const released = new Promise<void>((resolve) => {
+      releaseRead = resolve;
+    });
+    const started = new Promise<void>((markStarted) => {
+      sdk.listGroupMembers.mockImplementationOnce(async () => {
+        markStarted();
+        await released;
+        return { items: [{ did: user, role: "owner", addedAt: "2026-11-01T00:00:00.000Z" }] };
+      });
+    });
+
+    const inFlight = getGroupMembersForDisplay(SESSION, org);
+    await started;
+    await forgetGroupMembers(org);
+    releaseRead();
+    await inFlight;
+
+    expect(await readCachedGroupMembers(org)).toBeUndefined();
+  });
+
   it("does not write the group members cache when reading stampAfter fails in Valkey", async () => {
     sdk.listGroupMembers.mockResolvedValueOnce({
       items: [{ did: user, role: "owner", addedAt: "2026-11-01T00:00:00.000Z" }],
