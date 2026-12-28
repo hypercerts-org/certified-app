@@ -1,6 +1,7 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { WriteOutcomeUnknownError, WriteRejectedError } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { tooFast } from "@/server/hypercerts/write/write-messages";
 
 vi.mock("server-only", () => ({}));
 
@@ -25,13 +26,12 @@ const mocks = {
   getDid: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
-  countInWindow: vi.fn<(...args: unknown[]) => Promise<number>>(async () => 1),
+  withinRateLimit: vi.fn<(...args: unknown[]) => Promise<boolean>>(async () => true),
 };
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
-vi.mock("@/server/valkey", () => ({
-  countInWindow: (...args: unknown[]) => mocks.countInWindow(...args),
-  StoreUnavailableError: class StoreUnavailableError extends Error {},
+vi.mock("@/server/http/rate-limit", () => ({
+  withinRateLimit: (...args: unknown[]) => mocks.withinRateLimit(...args),
 }));
 vi.mock("@/server/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
@@ -106,6 +106,7 @@ const FAKE_REPO = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.withinRateLimit.mockResolvedValue(true);
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.mayPublish.mockResolvedValue(true);
   mocks.readRepositoryFor.mockResolvedValue(FAKE_REPO);
@@ -329,6 +330,20 @@ describe("addListItems & removeListItems", () => {
       );
     });
 
+    // Each pasted account is an endorsement written, which one call must not hide.
+    it("counts each new endorsement against its own limit, before writing any", async () => {
+      FAKE_REPO.getRecord.mockResolvedValueOnce(endorsementsList(0));
+      mocks.withinRateLimit.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+      expect(await addListItems(USER, "list1", [OTHER, SECOND])).toEqual(tooFast());
+      expect(mocks.withinRateLimit).toHaveBeenLastCalledWith(
+        `write:list-endorsement:${USER}`,
+        200,
+        { count: 2 },
+      );
+      expect(mocks.awardBadge).not.toHaveBeenCalled();
+      expect(mocks.addCollectionItems).not.toHaveBeenCalled();
+    });
+
     it("looks up existing endorsements for every account in one call and lists them instead of endorsing again", async () => {
       FAKE_REPO.getRecord.mockResolvedValueOnce(endorsementsList(0));
       const existing = `at://${USER}/app.certified.badge.award/existing`;
@@ -539,11 +554,10 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
     const batch51 = Array.from({ length: 51 }, (_, i) => ({
       uri: `at://${USER}/app.certified.badge.award/x${i}`,
     }));
-    mocks.countInWindow.mockResolvedValueOnce(6);
-    expect(await removeAndDeleteEndorsements(USER, "list1", batch51)).toMatchObject({
-      ok: false,
-      reason: "unavailable",
-    });
+    mocks.withinRateLimit.mockImplementationOnce(async () => true).mockResolvedValueOnce(false);
+    expect(await removeAndDeleteEndorsements(USER, "list1", batch51)).toEqual(tooFast());
+    expect(mocks.withinRateLimit).toHaveBeenCalledWith(`write:list:${USER}`, 60);
+    expect(mocks.withinRateLimit).toHaveBeenCalledWith(`write:list-bulk-delete:${USER}`, 5);
 
     // Non-endorsement list rejected.
     mocks.readRepositoryFor.mockResolvedValueOnce({
@@ -615,5 +629,19 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
       { uri: listedAward2 },
     ]);
     expect(partial).toMatchObject({ ok: false, reason: "unknown" });
+  });
+
+  it("enforces the shared 60/min per-user rate limit before calling the SDK", async () => {
+    mocks.withinRateLimit.mockResolvedValueOnce(false);
+    expect(
+      await createList(USER, { kind: "Activities", title: "Too fast", description: "" }),
+    ).toEqual(tooFast());
+    expect(mocks.withinRateLimit).toHaveBeenLastCalledWith(`write:list:${USER}`, 60);
+    expect(mocks.createCollection).not.toHaveBeenCalled();
+
+    mocks.withinRateLimit.mockResolvedValueOnce(false);
+    expect(await deleteList(USER, "list1")).toEqual(tooFast());
+    expect(mocks.withinRateLimit).toHaveBeenLastCalledWith(`write:list:${USER}`, 60);
+    expect(mocks.deleteCollection).not.toHaveBeenCalled();
   });
 });

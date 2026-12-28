@@ -508,7 +508,7 @@ describe("bluesky sync actions", () => {
     mocks.countInWindow.mockResolvedValueOnce(31);
     const limited = await compareSocialGraph(alice);
     expect(limited).toMatchObject({ ok: false, message: expect.stringMatching(/too many/i) });
-    expect(mocks.countInWindow).toHaveBeenLastCalledWith(`bsky-sync:${alice}:${alice}`, 300);
+    expect(mocks.countInWindow).toHaveBeenLastCalledWith(`bsky-sync:${alice}:${alice}`, 300, 1);
     expect(mocks.readRepositoryFor).not.toHaveBeenCalled();
   });
 

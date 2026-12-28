@@ -1,6 +1,7 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { RecordResolutionError, WriteRejectedError } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { tooFast } from "@/server/hypercerts/write/write-messages";
 import type { ActivityDraft } from "./activity";
 
 vi.mock("server-only", () => ({}));
@@ -18,7 +19,7 @@ const mocks = {
   getDid: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
-  countInWindow: vi.fn<(...args: unknown[]) => Promise<number>>(async () => 1),
+  withinRateLimit: vi.fn<(...args: unknown[]) => Promise<boolean>>(async () => true),
 };
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
@@ -26,9 +27,8 @@ vi.mock("@/server/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
   SessionUnavailableError: class SessionUnavailableError extends Error {},
 }));
-vi.mock("@/server/valkey", () => ({
-  countInWindow: (...args: unknown[]) => mocks.countInWindow(...args),
-  StoreUnavailableError: class StoreUnavailableError extends Error {},
+vi.mock("@/server/http/rate-limit", () => ({
+  withinRateLimit: (...args: unknown[]) => mocks.withinRateLimit(...args),
 }));
 vi.mock("@/server/groups/cgs-members", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/groups/cgs-members")>()),
@@ -86,6 +86,7 @@ const baseDraft = (overrides: Partial<ActivityDraft> = {}): ActivityDraft => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.withinRateLimit.mockResolvedValue(true);
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.mayPublish.mockResolvedValue(true);
   mocks.canEdit.mockResolvedValue(true);
@@ -405,16 +406,20 @@ describe("updateActivity & deleteActivity", () => {
     });
     expect(mocks.sdkUpdateActivity).not.toHaveBeenCalled();
 
-    // Per-user write rate limit rejects excessive saves before touching PDS/SDK.
-    mocks.countInWindow.mockResolvedValueOnce(31);
+    // Per-user write rate limit rejects excessive saves and deletes before touching PDS/SDK.
+    mocks.withinRateLimit.mockResolvedValueOnce(false);
     const rateLimited = await updateActivity(ACT_URI, "bafy1", baseDraft(), {
       description: false,
       workScope: false,
     });
-    expect(rateLimited).toMatchObject({
-      ok: false,
-      message: expect.stringMatching(/too quickly/i),
-    });
+    expect(rateLimited).toEqual(tooFast());
+    expect(mocks.withinRateLimit).toHaveBeenLastCalledWith(`write:activity:${USER}`, 30);
     expect(mocks.sdkUpdateActivity).not.toHaveBeenCalled();
+
+    mocks.withinRateLimit.mockResolvedValueOnce(false);
+    const deleteLimited = await deleteActivity(ACT_URI);
+    expect(deleteLimited).toEqual(tooFast());
+    expect(mocks.withinRateLimit).toHaveBeenLastCalledWith(`write:activity:${USER}`, 30);
+    expect(mocks.sdkDeleteActivity).not.toHaveBeenCalled();
   });
 });

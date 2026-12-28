@@ -39,11 +39,13 @@ function makeRequest(body: string, headers: Record<string, string> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv("VERCEL", "1");
   mocks.countInWindow.mockResolvedValue(1);
   process.env.PLAUSIBLE_SCRIPT_URL = "https://analytics.hypercerts.org/js/pa-test.js";
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   if (originalScriptUrl === undefined) delete process.env.PLAUSIBLE_SCRIPT_URL;
   else process.env.PLAUSIBLE_SCRIPT_URL = originalScriptUrl;
   globalThis.fetch = originalFetch;

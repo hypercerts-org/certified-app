@@ -47,7 +47,7 @@ import {
   writeTo,
 } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
-import { recordMessages } from "@/server/hypercerts/write/write-messages";
+import { recordMessages, tooFast } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
 
@@ -202,7 +202,7 @@ export async function updateActivity(
     if (!access.ok) return { ok: false, message: EDIT_MESSAGES[access.reason] };
     const { session } = access;
     if (!(await withinRateLimit(`write:activity:${session.did}`, MAX_ACTIVITY_SAVES_PER_MINUTE))) {
-      return { ok: false, message: "You're saving too quickly. Wait a moment and try again." };
+      return tooFast();
     }
     const repository = await readRepositoryFor(session, repo as l.DidString);
 
@@ -292,6 +292,9 @@ export async function deleteActivity(uri: string): Promise<DeleteActivityResult>
     const access = await authorizeWrite(repo, "editor");
     if (!access.ok) return { ok: false, message: DELETE_MESSAGES[access.reason] };
     const { session } = access;
+    if (!(await withinRateLimit(`write:activity:${session.did}`, MAX_ACTIVITY_SAVES_PER_MINUTE))) {
+      return tooFast();
+    }
 
     const containingProjects = await getProjectsWith(uri).catch((err) => {
       logError("[activity] lookup containing projects failed before delete", err, { uri });

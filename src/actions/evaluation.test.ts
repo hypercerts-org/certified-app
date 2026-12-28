@@ -9,9 +9,11 @@ const mocks = vi.hoisted(() => ({
   evaluationIndexed: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
+  withinRateLimit: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ updateTag: mocks.updateTag }));
+vi.mock("@/server/http/rate-limit", () => ({ withinRateLimit: mocks.withinRateLimit }));
 vi.mock("@hypercerts-org/sdk/context", () => ({
   deleteEvaluation: mocks.deleteEvaluation,
 }));
@@ -34,7 +36,7 @@ vi.mock("@/server/hypercerts/write/sdk", async () => {
 vi.mock("@/server/hypercerts/write/index-wait", () => ({ waitForIndex: mocks.waitForIndex }));
 vi.mock("@/server/telemetry/log", () => ({ logError: vi.fn() }));
 
-import { SIGN_IN_DOESNT_ALLOW } from "@/server/hypercerts/write/write-messages";
+import { SIGN_IN_DOESNT_ALLOW, tooFast } from "@/server/hypercerts/write/write-messages";
 import { deleteEvaluation } from "./evaluation";
 
 const USER = "did:plc:user11111111111111111111";
@@ -49,6 +51,7 @@ describe("deleteEvaluation", () => {
     vi.clearAllMocks();
     mocks.getOAuthSession.mockResolvedValue({ did: USER });
     mocks.canEdit.mockResolvedValue(true);
+    mocks.withinRateLimit.mockResolvedValue(true);
     mocks.sdkContext.mockResolvedValue({});
     mocks.evaluationIndexed.mockResolvedValue(false);
     mocks.waitForIndex.mockImplementation(async (check: () => Promise<boolean>) => check());
@@ -128,5 +131,14 @@ describe("deleteEvaluation", () => {
     expect(res).toMatchObject({ ok: false, reason: "unknown" });
     expect(mocks.deleteEvaluation).toHaveBeenCalledTimes(1);
     expect(mocks.updateTag).not.toHaveBeenCalled();
+  });
+
+  it("rejects deleting an evaluation when rate-limited without calling the SDK", async () => {
+    mocks.withinRateLimit.mockResolvedValue(false);
+
+    const res = await deleteEvaluation({ uri: EVAL_URI, subjectUris: [SUBJECT] });
+    expect(res).toEqual(tooFast());
+    expect(mocks.withinRateLimit).toHaveBeenCalledWith(`write:evaluation:${USER}`, 30);
+    expect(mocks.deleteEvaluation).not.toHaveBeenCalled();
   });
 });

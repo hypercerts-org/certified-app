@@ -2,6 +2,8 @@
 // The copies that exist are listed in duplicates.json, per pair of files; a
 // new pair, or more copies between a listed pair, fails. A copy that doesn't
 // share a name with the original escapes shared-helpers.test.ts, not this.
+// Import statements don't count: two files that use the same helpers list the
+// same names, which is no copy.
 
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,6 +30,8 @@ function current(): Map<string, { count: number; example: string }> {
         "50",
         "--ignore",
         "**/*.test.ts,**/*.test.tsx,src/lib/generated/**",
+        "--ignore-pattern",
+        String.raw`import\s[^;"]*?from\s"[^"]+";`,
         "--reporters",
         "json",
         "--output",

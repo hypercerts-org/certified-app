@@ -1,6 +1,7 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { WriteOutcomeUnknownError, WriteRejectedError } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { tooFast } from "@/server/hypercerts/write/write-messages";
 import type { OrganizationPatch } from "./profile";
 
 vi.mock("server-only", () => ({}));
@@ -18,7 +19,7 @@ const mocks = {
   getIndexedOrganizationCid: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
-  countInWindow: vi.fn<(...args: unknown[]) => Promise<number>>(async () => 1),
+  withinRateLimit: vi.fn<(...args: unknown[]) => Promise<boolean>>(async () => true),
 };
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
@@ -26,9 +27,8 @@ vi.mock("@/server/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
   SessionUnavailableError: class SessionUnavailableError extends Error {},
 }));
-vi.mock("@/server/valkey", () => ({
-  countInWindow: (...args: unknown[]) => mocks.countInWindow(...args),
-  StoreUnavailableError: class StoreUnavailableError extends Error {},
+vi.mock("@/server/http/rate-limit", () => ({
+  withinRateLimit: (...args: unknown[]) => mocks.withinRateLimit(...args),
 }));
 vi.mock("@/server/groups/cgs-members", () => ({
   canEdit: (...args: unknown[]) => mocks.canEdit(...args),
@@ -453,13 +453,14 @@ describe("saveOrganizationFields", () => {
     expect(mocks.updateOrganization).not.toHaveBeenCalled();
 
     // Per-user write rate limit rejects excessive profile/organization saves.
-    mocks.countInWindow.mockResolvedValueOnce(31);
+    mocks.withinRateLimit.mockResolvedValueOnce(false);
     const rateLimited = await saveOrganizationFields({
       repo: USER,
       expectedCid: "bafyorg",
       patch: { legalName: "Updated" },
     });
-    expect(rateLimited).toMatchObject({ ok: false, reason: "unavailable" });
+    expect(rateLimited).toEqual(tooFast());
+    expect(mocks.withinRateLimit).toHaveBeenLastCalledWith(`write:profile:${USER}`, 30);
     expect(mocks.updateOrganization).not.toHaveBeenCalled();
   });
 });

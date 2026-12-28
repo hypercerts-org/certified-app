@@ -34,6 +34,14 @@ it("batches award URIs and preserves list order, duplicates and gaps despite API
   ]);
 });
 
+// The answer is cached for everyone: an outage must not be kept as "these items are gone".
+it("fails rather than calling endorsements missing when their lookup fails", async () => {
+  vi.stubGlobal("fetch", async () => Response.json({ error: "Down" }, { status: 503 }));
+  await expect(
+    getItemsByUris(["at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/app.certified.badge.award/a"]),
+  ).rejects.toThrow();
+});
+
 it("treats unauthorized badge awards as missing rather than misclassifying them as endorsements (#341)", async () => {
   const issuer = "did:plc:attacker1111111111111111";
   const allowed = "did:plc:trusted11111111111111111";

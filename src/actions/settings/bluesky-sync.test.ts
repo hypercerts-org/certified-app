@@ -121,7 +121,7 @@ describe("compareSocialGraph", () => {
 
     const result = await compareSocialGraph(CALLER);
 
-    expect(mocks.countInWindow).toHaveBeenCalledWith(`bsky-sync:${CALLER}:${CALLER}`, 300);
+    expect(mocks.countInWindow).toHaveBeenCalledWith(`bsky-sync:${CALLER}:${CALLER}`, 300, 1);
     expect(result).toEqual({
       ok: false,
       message: "Too many sync checks. Wait a few minutes and try again.",

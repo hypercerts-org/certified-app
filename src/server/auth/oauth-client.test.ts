@@ -106,10 +106,9 @@ describe("exchangeCode", () => {
     // stored tokens by now, before anyone could check what they were worth.
     const keep = vi.fn(async () => {});
 
-    const signIn = await exchangeCode(callbackParams(), keep);
+    await exchangeCode(callbackParams(), keep);
 
-    expect(signIn).toEqual({ did: mocks.DID, state: "the-app-state" });
-    expect(keep).toHaveBeenCalledWith(mocks.DID, mocks.ISSUED);
+    expect(keep).toHaveBeenCalledWith(mocks.DID, mocks.ISSUED, "the-app-state");
     const [signInClient] = mocks.clients;
     expect(signInClient.options.sessionStore).not.toBe(mocks.valkeyTokens);
     for (const command of Object.values(mocks.valkeyTokens)) expect(command).not.toHaveBeenCalled();

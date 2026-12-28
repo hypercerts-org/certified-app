@@ -15,6 +15,7 @@ import {
   commentTitle,
 } from "@/lib/records/comments";
 import { getHandle } from "@/server/external/identity";
+import { withinRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
 import { attachmentIndexed, getActorCards } from "@/server/hypercerts/queries";
 import { type ActorCard, didOf, formatDate, rkeyOf } from "@/server/hypercerts/views";
@@ -28,11 +29,13 @@ import {
   type ActionFailed,
   type ActionFailure,
   failed,
+  tooFast,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
 
 type Action = "post" | "delete";
+const COMMENT_RATE_LIMIT = 30;
 export type PostCommentResult = { ok: true; comment: CommentItem; indexed: boolean } | ActionFailed;
 export type DeleteCommentResult = { ok: true; indexed: boolean } | ActionFailed;
 
@@ -78,6 +81,9 @@ export async function postComment(input: {
     asOrg = access.asOrg;
     if (!access.ok) return failed(access.reason, MESSAGES.post, asOrg);
     const { session } = access;
+    if (!(await withinRateLimit(`write:comment:${session.did}`, COMMENT_RATE_LIMIT))) {
+      return tooFast();
+    }
 
     const createdAt = new Date().toISOString();
     const created = await createAttachment(
@@ -156,6 +162,9 @@ export async function deleteComment(input: {
     asOrg = access.asOrg;
     if (!access.ok) return failed(access.reason, MESSAGES.delete, asOrg);
     const { session } = access;
+    if (!(await withinRateLimit(`write:comment:${session.did}`, COMMENT_RATE_LIMIT))) {
+      return tooFast();
+    }
 
     // Verify the target attachment is actually a comment before deleting at
     // "member" level so non-editors cannot delete project updates via deleteComment.

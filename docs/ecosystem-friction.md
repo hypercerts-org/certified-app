@@ -22,10 +22,6 @@ This document lists that code as of 17 December 2026: `main` at `920c7730`, with
 
 These need no upstream change.
 
-**Bugs and gaps found while reviewing**
-
-- **Rate limits trust `x-forwarded-for` off Vercel** (`client-ip.ts`), which a client can set on Railway or Docker.
-
 **Use what the API and SDK already do**
 
 - The toolkit's `Table` (in 0.3.5, never imported) instead of seven hand-built `.work-table`s, and its `Combobox` instead of the hand-built search listbox in `graph-explorer.tsx`.

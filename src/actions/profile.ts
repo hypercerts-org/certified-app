@@ -45,6 +45,7 @@ import {
   type ActionFailure,
   failed,
   invalidInput,
+  tooFast,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
@@ -129,11 +130,7 @@ async function requireEditableRepo(
   if (
     !(await withinRateLimit(`write:profile:${access.session.did}`, MAX_PROFILE_SAVES_PER_MINUTE))
   ) {
-    return {
-      ok: false,
-      reason: "unavailable",
-      message: "You're saving too quickly. Wait a moment and try again.",
-    };
+    return tooFast();
   }
   return {
     ok: true,

@@ -37,6 +37,15 @@ export function invalidInput(message: string): ActionFailed<"invalid"> {
   return { ok: false, reason: "invalid", message };
 }
 
+/** The answer when the account has written more in the last minute than it may. */
+export function tooFast(): ActionFailed<"unavailable"> {
+  return {
+    ok: false,
+    reason: "unavailable",
+    message: "You're doing that too quickly. Wait a minute and try again.",
+  };
+}
+
 /**
  * The messages for publishing, editing and deleting a record the workspace
  * forms make (`noun`: "activity", "project"), by why the write failed.

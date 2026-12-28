@@ -22,7 +22,8 @@ export async function pngBytes(image: Promise<Uint8Array>): Promise<Uint8Array> 
 /** The answer when this visitor asks for too many cards, or null when they may have one. */
 export async function ogRateLimitedResponse(): Promise<Response | null> {
   const ip = clientIp(await headers());
-  if (await withinRateLimit(`og:${ip}`, OG_RATE_LIMIT, OG_RATE_WINDOW_SECONDS)) return null;
+  if (await withinRateLimit(`og:${ip}`, OG_RATE_LIMIT, { seconds: OG_RATE_WINDOW_SECONDS }))
+    return null;
   return new Response("Too many requests", {
     status: 429,
     headers: { "Cache-Control": "no-store", "Retry-After": String(OG_RATE_WINDOW_SECONDS) },

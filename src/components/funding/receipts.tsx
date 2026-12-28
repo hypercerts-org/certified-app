@@ -7,7 +7,7 @@
 // it. Columns every row would repeat are left out (`omit`). An onchain
 // payment links to its transaction. A page loads at a time ("Load more").
 
-import { IdentityLink } from "@hypercerts-org/ui-react";
+import { Banner, IdentityLink } from "@hypercerts-org/ui-react";
 import { useCallback } from "react";
 import { identityOf } from "@/components/accounts/actor";
 import { ChevronRight, ExternalLink, Funding } from "@/components/icons";
@@ -22,6 +22,8 @@ import type { ActorCard, Page, ReceiptParty } from "@/server/hypercerts/views";
 
 /** What a ledger leaves out: what every row would repeat (a project's page: to and for). */
 export type LedgerOmit = "from" | "to" | "for" | "by";
+
+type ReceiptPage = Page<ReceiptRow> & { confirmationCapped: boolean };
 
 const receiptKey = (row: ReceiptRow) => row.uri;
 
@@ -65,7 +67,7 @@ export function Ledger({
   empty,
 }: {
   filter: ReceiptFilter;
-  initial: Page<ReceiptRow>;
+  initial: ReceiptPage;
   omit: LedgerOmit[];
   empty: string;
 }) {
@@ -74,13 +76,24 @@ export function Ledger({
       `/api/receipts?${new URLSearchParams({ ...(filter as Record<string, string>), cursor })}`,
     [filter],
   );
-  const { items, hasMore, loading, error, loadMore } = useCursorPages(initial, pageUrl, receiptKey);
+  const { items, pages, hasMore, loading, error, loadMore } = useCursorPages(
+    initial,
+    pageUrl,
+    receiptKey,
+  );
+
   if (items.length === 0 && !hasMore) return <Empty icon={Funding} title={empty} />;
   const show = (column: LedgerOmit) => !omit.includes(column);
   // "For" goes under whoever received the gift, else under the giver.
   const forUnder = show("for") ? (show("to") ? "to" : "from") : null;
   return (
     <div className="stack">
+      {pages.some((page) => page.confirmationCapped) && (
+        <Banner tone="info">
+          We couldn't check every sender's confirmation right now. Some gifts confirmed by both
+          sides may show as recorded by the recipient only.
+        </Banner>
+      )}
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable overflow region */}
       <section className="ledger-scroll" tabIndex={0} aria-label="Funding receipts">
         <table className="ledger">

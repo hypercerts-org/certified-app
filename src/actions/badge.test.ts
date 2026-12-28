@@ -5,6 +5,7 @@ import {
   WriteResultMismatchError,
 } from "@hypercerts-org/sdk/badge";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { tooFast } from "@/server/hypercerts/write/write-messages";
 import type { NewAwards, NewBadge } from "./badge";
 
 vi.mock("server-only", () => ({}));
@@ -22,9 +23,13 @@ const mocks = {
   resolveAwardSubject: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
+  withinRateLimit: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
 };
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
+vi.mock("@/server/http/rate-limit", () => ({
+  withinRateLimit: (...args: unknown[]) => mocks.withinRateLimit(...args),
+}));
 vi.mock("@/server/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
   SessionUnavailableError: class SessionUnavailableError extends Error {},
@@ -68,6 +73,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.mayPublish.mockResolvedValue(true);
+  mocks.withinRateLimit.mockResolvedValue(true);
   mocks.waitForIndex.mockResolvedValue(true);
   mocks.createBadgeDefinition.mockResolvedValue({ uri: DEF_URI, cid: "bafydef" });
   mocks.awardBadge.mockResolvedValue({
@@ -215,6 +221,18 @@ describe("awardBadgeToSubjects", () => {
     expect(mocks.updateTag.mock.calls.flat()).toContain(`badge:${DEF_URI}`);
   });
 
+  // A batch writes a record per recipient, which one call must not hide.
+  it("counts each recipient against the award limit, before writing any", async () => {
+    const other = "did:plc:other1111111111111111111";
+    mocks.resolveAwardSubject.mockImplementation(async (did: string) => ({ did }));
+    mocks.withinRateLimit.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    expect(await award([SUBJECT, other])).toEqual(tooFast());
+    expect(mocks.withinRateLimit).toHaveBeenLastCalledWith(`write:badge-award:${USER}`, 400, {
+      count: 2,
+    });
+    expect(mocks.awardBadge).not.toHaveBeenCalled();
+  });
+
   it("writes once per recipient, even when two entries name the same one", async () => {
     const other = "did:plc:other1111111111111111111";
     mocks.resolveAwardSubject.mockImplementation(async (raw: string) =>
@@ -288,5 +306,29 @@ describe("awardBadgeToSubjects", () => {
     expect(res.ok === false && res.message).toMatch(/^Awarded 1 before an error/);
     // The award that was written shows on reload, so a retry won't duplicate it.
     expect(mocks.updateTag).toHaveBeenCalledWith(`badges:${SUBJECT}`);
+  });
+
+  it("rejects badge actions when rate-limited without calling the SDK", async () => {
+    mocks.withinRateLimit.mockResolvedValue(false);
+
+    expect(await respondToBadge(USER, { awardUri: AWARD_URI, response: "accepted" })).toEqual(
+      tooFast(),
+    );
+
+    const badge: NewBadge = {
+      title: "Verified Steward",
+      badgeType: "verification",
+      description: "",
+      icon: null,
+      allowedIssuers: null,
+    };
+    expect(await createBadge(USER, badge)).toEqual(tooFast());
+
+    expect(await award([SUBJECT])).toEqual(tooFast());
+
+    expect(mocks.withinRateLimit).toHaveBeenCalledWith(`write:badge:${USER}`, 30);
+    expect(mocks.respondToBadgeAward).not.toHaveBeenCalled();
+    expect(mocks.createBadgeDefinition).not.toHaveBeenCalled();
+    expect(mocks.awardBadge).not.toHaveBeenCalled();
   });
 });

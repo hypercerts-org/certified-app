@@ -94,11 +94,9 @@ export async function compareSocialGraph(
     }
     const { session } = access;
     if (
-      !(await withinRateLimit(
-        `bsky-sync:${session.did}:${repoDid}`,
-        FOLLOW_SCAN_LIMIT_PER_WINDOW,
-        FOLLOW_SCAN_WINDOW_SECONDS,
-      ))
+      !(await withinRateLimit(`bsky-sync:${session.did}:${repoDid}`, FOLLOW_SCAN_LIMIT_PER_WINDOW, {
+        seconds: FOLLOW_SCAN_WINDOW_SECONDS,
+      }))
     ) {
       return {
         ok: false,

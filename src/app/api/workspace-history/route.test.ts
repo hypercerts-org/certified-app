@@ -97,7 +97,7 @@ describe("GET /api/workspace-history", () => {
     expect(mocks.getWorkspaceHistory).not.toHaveBeenCalled();
     expect(mocks.getCombinedWorkspaceHistory).not.toHaveBeenCalled();
     // The budget belongs to who is asking, not to the workspace they ask about.
-    expect(mocks.countInWindow).toHaveBeenCalledWith(`workspace-history:${userDid}`, 60);
+    expect(mocks.countInWindow).toHaveBeenCalledWith(`workspace-history:${userDid}`, 60, 1);
 
     mocks.countInWindow.mockResolvedValueOnce(30);
     expect((await GET(new NextRequest(url))).status).toBe(200);

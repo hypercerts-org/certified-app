@@ -81,6 +81,10 @@ const FLATTEN = {
       count,
     ]),
   ],
+  "guardrails/security.json": (data) =>
+    Object.entries(data).flatMap(([metric, files]) =>
+      Object.entries(files ?? {}).map(([file, count]) => [`${metric} in ${file}`, count]),
+    ),
 };
 
 const raised = [];

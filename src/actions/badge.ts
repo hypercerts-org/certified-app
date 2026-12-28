@@ -12,6 +12,7 @@ import { plural } from "@/lib/format";
 import { MAX_ALLOWED_ISSUERS, MAX_RECIPIENTS } from "@/lib/forms/badge-rules";
 import { badgeHref } from "@/lib/navigation/routes";
 import { normalizeUrl } from "@/lib/safe-url";
+import { withinRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
 import {
   badgeAwardIndexed,
@@ -37,8 +38,11 @@ import {
   type ActionFailure,
   failed,
   invalidInput,
+  tooFast,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
+
+const BADGE_RATE_LIMIT = 30;
 
 export type RespondBadgeResult =
   { ok: true; response: "accepted" | "rejected"; indexed: boolean } | ActionFailed;
@@ -139,6 +143,9 @@ export async function respondToBadge(
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) return failed(access.reason, MESSAGES.respond);
     const { session } = access;
+    if (!(await withinRateLimit(`write:badge:${session.did}`, BADGE_RATE_LIMIT))) {
+      return tooFast();
+    }
 
     await respondToBadgeAward(
       await sdkContext(session),
@@ -172,6 +179,9 @@ export async function createBadge(repo: string, badge: NewBadge): Promise<Create
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) return failed(access.reason, MESSAGES.create);
     const { session } = access;
+    if (!(await withinRateLimit(`write:badge:${session.did}`, BADGE_RATE_LIMIT))) {
+      return tooFast();
+    }
 
     const allowedIssuers = new Set<string>();
     for (const entry of badge.allowedIssuers ?? []) {
@@ -212,6 +222,8 @@ export async function createBadge(repo: string, badge: NewBadge): Promise<Create
     return failed(writeFailure(err, "create badge definition"), MESSAGES.create);
   }
 }
+
+const MAX_AWARDS_PER_MINUTE = 2 * MAX_RECIPIENTS;
 
 type CreatedAward = { uri: string; subject: { did: string } | { uri: string } };
 
@@ -276,6 +288,9 @@ export async function awardBadgeToSubjects(
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) return failed(access.reason, MESSAGES.award);
     const { session } = access;
+    if (!(await withinRateLimit(`write:badge:${session.did}`, BADGE_RATE_LIMIT))) {
+      return tooFast();
+    }
 
     const recipients = await resolveRecipients(subjects);
     const unresolved = subjects.filter((_, i) => !recipients[i]);
@@ -292,6 +307,11 @@ export async function awardBadgeToSubjects(
         subject ? [["did" in subject ? subject.did : subject.uri, subject]] : [],
       ),
     );
+
+    const awardsKey = `write:badge-award:${session.did}`;
+    if (!(await withinRateLimit(awardsKey, MAX_AWARDS_PER_MINUTE, { count: targets.size }))) {
+      return tooFast();
+    }
 
     const ctx = await sdkContext(session);
     const targetRepo = writeTo(session, repo);

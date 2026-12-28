@@ -6,12 +6,17 @@ import { logError } from "@/server/telemetry/log";
 import { countInWindow, StoreUnavailableError } from "@/server/valkey";
 
 /**
- * Whether this request is among the first `max` for `name` in the current
- * window of `seconds`. Without an answer from Valkey, it is let through.
+ * Whether this request is within `max` for `name` in the current window of
+ * `seconds`. An action that writes many records counts each (`count`). Without
+ * an answer from Valkey, it is let through.
  */
-export async function withinRateLimit(name: string, max: number, seconds = 60): Promise<boolean> {
+export async function withinRateLimit(
+  name: string,
+  max: number,
+  { count = 1, seconds = 60 }: { count?: number; seconds?: number } = {},
+): Promise<boolean> {
   try {
-    return (await countInWindow(name, seconds)) <= max;
+    return (await countInWindow(name, seconds, count)) <= max;
   } catch (err) {
     if (!(err instanceof StoreUnavailableError)) logError("[rate-limit] check failed", err);
     return true;

@@ -50,6 +50,7 @@ import {
   type ActionFailure,
   failed,
   invalidInput,
+  tooFast,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
@@ -154,6 +155,8 @@ function messagesFor(action: string): Record<ListFailure, string> {
   };
 }
 
+const MAX_LIST_ACTIONS_PER_MINUTE = 60;
+
 /**
  * Runs `work` with `input` as `schema` describes it, for a user who may write
  * to its repository; or answers why they couldn't `action`.
@@ -170,6 +173,9 @@ async function runListAction<Input extends { repo: l.DidString }, Result>(
   try {
     const access = await authorizeWrite(checked.repo, "member");
     if (!access.ok) return failed(access.reason, messages);
+    if (!(await withinRateLimit(`write:list:${access.session.did}`, MAX_LIST_ACTIONS_PER_MINUTE))) {
+      return tooFast();
+    }
     return await work(access.session, checked);
   } catch (err) {
     return failed(editFailureReason(err, action), messages);
@@ -318,6 +324,8 @@ export async function editList(
   );
 }
 
+const MAX_LIST_ENDORSEMENTS_PER_MINUTE = 2 * MAX_ADDED_LIST_ITEMS;
+
 /**
  * Adds what each of `lines` names (a username, DID, Certified link or AT-URI)
  * to a list. An account pasted into an endorsements list is endorsed first,
@@ -345,6 +353,16 @@ export async function addListItems(
       return invalidInput(`A list can hold at most ${MAX_LIST_ITEMS} items.`);
     }
 
+    if (toEndorse.length > 0) {
+      const limit = `write:list-endorsement:${session.did}`;
+      if (
+        !(await withinRateLimit(limit, MAX_LIST_ENDORSEMENTS_PER_MINUTE, {
+          count: toEndorse.length,
+        }))
+      ) {
+        return tooFast();
+      }
+    }
     const endorsed = toEndorse.length > 0 ? await endorseAll(session, repository, toEndorse) : [];
     // Some endorsements were written, then one failed: reload to see which.
     if (endorsed.length < toEndorse.length) return failed("unknown", messagesFor("add items"));
@@ -396,7 +414,7 @@ export async function removeAndDeleteEndorsements(
     async (session, input) => {
       const limit = `write:list-bulk-delete:${session.did}`;
       if (!(await withinRateLimit(limit, MAX_BULK_DELETE_CALLS_PER_MINUTE))) {
-        return failed("unavailable", messagesFor(action));
+        return tooFast();
       }
       const editable = await listToEdit(session, input, "list:endorsements");
       if (!editable.ok) return editable;

@@ -9,6 +9,7 @@ import { org } from "@hypercerts-org/lexicon";
 import { createAttachment, deleteAttachment, updateAttachment } from "@hypercerts-org/sdk/context";
 import type { DescriptionDraft } from "@/lib/forms/description-draft";
 import { normalizeUrl } from "@/lib/safe-url";
+import { withinRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
 import { attachmentIndexed, getIndexedAttachmentCid } from "@/server/hypercerts/queries";
 import {
@@ -36,10 +37,12 @@ import {
   type ActionFailure,
   failed,
   invalidInput,
+  tooFast,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 
 const ATTACHMENT = org.hypercerts.context.attachment.$type;
+const UPDATE_RATE_LIMIT = 30;
 
 /** The form's values. */
 export type UpdateDraft = {
@@ -102,6 +105,16 @@ function updateTags(subjectUri: string, repo: string) {
   return [tags.context(subjectUri), tags.project(subjectUri), tags.feed(repo)];
 }
 
+/** Authorizes an update write and enforces the per-session update rate limit. */
+async function authorizeUpdate(repo: string, role: "member" | "editor", messages = MESSAGES) {
+  const access = await authorizeWrite(repo, role);
+  if (!access.ok) return failed(access.reason, messages);
+  if (!(await withinRateLimit(`write:update:${access.session.did}`, UPDATE_RATE_LIMIT))) {
+    return tooFast();
+  }
+  return access;
+}
+
 /** Publishes a new `contentType: "update"` attachment on a project or activity. */
 export async function publishUpdate(input: {
   repo: string;
@@ -113,10 +126,11 @@ export async function publishUpdate(input: {
   const { repo, subjectUri, draft } = checked;
 
   try {
-    const access = await authorizeWrite(repo, "member");
-    if (!access.ok) {
-      return failed(access.reason, { ...MESSAGES, forbidden: POST_FORBIDDEN });
-    }
+    const access = await authorizeUpdate(repo, "member", {
+      ...MESSAGES,
+      forbidden: POST_FORBIDDEN,
+    });
+    if (!access.ok) return access;
     const { session } = access;
 
     const content = [...draft.newPhotos, ...linkUrls(draft.links)];
@@ -171,8 +185,8 @@ export async function saveUpdate(input: {
   const { repo, rkey, expectedCid, subjectUri, draft, keptDescription } = checked;
 
   try {
-    const access = await authorizeWrite(repo, "editor");
-    if (!access.ok) return failed(access.reason, MESSAGES);
+    const access = await authorizeUpdate(repo, "editor");
+    if (!access.ok) return access;
     const { session } = access;
     const repository = await readRepositoryFor(session, repo);
 
@@ -224,8 +238,8 @@ export async function deleteUpdate(input: {
   const { repo, subjectUri } = checked;
 
   try {
-    const access = await authorizeWrite(repo, "editor");
-    if (!access.ok) return failed(access.reason, MESSAGES);
+    const access = await authorizeUpdate(repo, "editor");
+    if (!access.ok) return access;
     const { session } = access;
 
     const uri = `at://${repo}/${ATTACHMENT}/${checked.rkey}`;

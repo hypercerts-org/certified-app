@@ -16,8 +16,8 @@ import type { Page } from "@/server/hypercerts/views";
 // with a new cursor starts them afresh. Items are deduplicated by keyOf (a
 // record URI or DID) because pages read at different moments can overlap when
 // new records are indexed in between.
-export function useCursorPages<T>(
-  initial: Page<T>,
+export function useCursorPages<T, Extra = unknown>(
+  initial: Page<T> & Extra,
   pageUrl: (cursor: string) => string,
   keyOf: (item: T) => string,
   revision?: string,
@@ -41,7 +41,7 @@ export function useCursorPages<T>(
 
   const query = useInfiniteQuery({
     queryKey,
-    queryFn: ({ pageParam, signal }) => fetchJson<Page<T>>(pageUrl(pageParam), { signal }),
+    queryFn: ({ pageParam, signal }) => fetchJson<Page<T> & Extra>(pageUrl(pageParam), { signal }),
     initialPageParam: initial.cursor ?? "",
     getNextPageParam: (last) => last.cursor ?? undefined,
     // Nothing is fetched until Load more asks for it.
@@ -50,7 +50,8 @@ export function useCursorPages<T>(
   });
 
   const seen = new Set<string>();
-  const items = [initial, ...(query.data?.pages ?? [])]
+  const pages = [initial, ...(query.data?.pages ?? [])];
+  const items = pages
     .flatMap((page) => page.items)
     .filter((item) => {
       const key = keyOf(item);
@@ -61,6 +62,8 @@ export function useCursorPages<T>(
   const expired = query.error instanceof HttpError && query.error.status === 409;
   return {
     items,
+    /** The pages themselves, for what else they carry. */
+    pages,
     hasMore: !expired && (query.data ? query.hasNextPage : initial.cursor != null),
     loading: query.isFetching,
     error: expired
