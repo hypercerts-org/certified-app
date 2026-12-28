@@ -33,11 +33,11 @@ import { getActingAs } from "@/server/auth/acting-as";
 import { getAlsoOn } from "@/server/external/also-on";
 import { mayEditAccount } from "@/server/groups/memberships";
 import {
+  getAccountStats,
   getActorPlace,
   getEndorsement,
   getEndorsers,
   getFollow,
-  getFollowCounts,
 } from "@/server/hypercerts/queries";
 import type { ActorCard, ActorDetail } from "@/server/hypercerts/views";
 
@@ -587,7 +587,7 @@ async function Endorsed({ did, base }: { did: string; base: string }) {
 /** On one line under the endorsements, as staging has it. */
 async function FollowCounts({ did, base }: { did: string; base: string }) {
   await connection(); // per visit: not in the cached page (profile layout)
-  const { followers, following } = await getFollowCounts(did);
+  const [{ followers, following }] = await getAccountStats(did);
   if (followers === 0 && following === 0) return null;
   return (
     <p className="trust-counts">

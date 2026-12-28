@@ -269,6 +269,8 @@ export async function saveOrganizationFields(
       [
         ...profileTags(repo),
         ...(picked.some((choice) => choice?.kind === "new") ? [tags.locations(repo)] : []),
+        // Kept for hours otherwise, still showing an organization that is now unlisted.
+        ...(patch.visibility !== undefined ? [tags.featured(), tags.networkGraph()] : []),
       ],
       INDEX_WAIT_MS,
     );

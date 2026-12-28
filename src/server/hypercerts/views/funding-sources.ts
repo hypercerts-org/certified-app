@@ -5,6 +5,7 @@ import "server-only";
 
 import { l } from "@atproto/lex";
 import { logError } from "@/server/telemetry/log";
+import { isCountableFundingReceipt } from "./currencies";
 import type { Receipt } from "./receipts";
 
 /** Curated partner funding platform DIDs (Ma Earth is also used by "Also on"). */
@@ -49,7 +50,7 @@ function readTrustedFundingPlatforms(): readonly l.DidString[] {
   );
 }
 
-const TRUSTED_FUNDING_PLATFORMS = readTrustedFundingPlatforms();
+export const TRUSTED_FUNDING_PLATFORMS = readTrustedFundingPlatforms();
 
 const TRUSTED_FUNDING_PLATFORM_SET = new Set<string>(TRUSTED_FUNDING_PLATFORMS);
 
@@ -95,14 +96,28 @@ export function isTrustedFundingReceipt(
  */
 export type FundingProvenance = "platform" | "both" | "sender" | "recipient" | "other";
 
+// Compare the significant digits and decimal exponent, as SQL numeric does.
+// Only the exponent needs arithmetic. A malformed price is never an unpriced gift.
+function transferAmount(receipt: Receipt): string | null {
+  if (!isCountableFundingReceipt(receipt)) return null;
+  if (receipt.rawAmount === undefined) return receipt.value === null ? "" : null;
+  if (receipt.value === null) return null;
+  const match = /^\+?(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(receipt.rawAmount.trim());
+  if (!match) return null;
+  const [, whole, fraction = "", exponent = "0"] = match;
+  const digits = (whole + fraction).replace(/^0+/, "");
+  const coefficient = digits.replace(/0+$/, "");
+  return `${coefficient}e${Number(exponent) - fraction.length + digits.length - coefficient.length}`;
+}
+
 function transferKey(receipt: Receipt, recipientDid: string): string | null {
   const fromDid = receipt.from.kind === "account" ? receipt.from.did : null;
   const toDid = receipt.to.kind === "account" ? receipt.to.did : null;
   if (!fromDid || fromDid === recipientDid || fromDid === toDid) return null;
   if (!toDid && !receipt.forUri) return null;
   const toKey = toDid ?? (receipt.to.kind === "text" ? receipt.to.value.trim().toLowerCase() : "");
-  const amount =
-    receipt.value !== null && Number.isFinite(receipt.value) ? String(receipt.value) : "";
+  const amount = transferAmount(receipt);
+  if (amount === null) return null;
   const currency = receipt.currency?.trim().toUpperCase() ?? "";
   return `${fromDid}|${toKey}|${currency}|${amount}|${receipt.forUri ?? ""}`;
 }

@@ -16,12 +16,10 @@ import { formatCount } from "@/lib/format";
 import { actorHref, badgeHref } from "@/lib/navigation/routes";
 import { withoutTrailingSlashes } from "@/lib/safe-url";
 import {
-  getAcceptedBadgeCount,
+  getAccountStats,
   getBadges,
-  getIssuedBadgeCount,
   getIssuedBadges,
   getRecordBadges,
-  getUnclaimedBadgeCount,
 } from "@/server/hypercerts/queries";
 import type { BadgeCard, BadgeDetail } from "@/server/hypercerts/views";
 import type { Profile } from "@/server/routing/profile-route";
@@ -220,32 +218,20 @@ export async function ProfileBadges({
   const { actor, base } = await loading;
   let receivedBadges: BadgeCard[] = [];
   let issuedBadges: BadgeDetail[] = [];
-  let counts: Record<Which, number>;
-  let more = false;
+  const [[account], page] = await Promise.all([
+    getAccountStats(actor.did),
+    which === "issued" ? getIssuedBadges(actor.did) : getBadges(actor.did),
+  ]);
+  const counts = {
+    received: account.badgesAccepted + account.badgesUnanswered,
+    issued: account.badgesIssued,
+  };
+  const { more } = page;
 
-  if (which === "issued") {
-    const [acceptedCount, awaitingCount, issued] = await Promise.all([
-      getAcceptedBadgeCount(actor.did),
-      getUnclaimedBadgeCount(actor.did),
-      getIssuedBadges(actor.did),
-    ]);
-    issuedBadges = issued.badges;
-    more = issued.more;
-    counts = {
-      received: acceptedCount + awaitingCount,
-      issued: issued.total,
-    };
+  if ("badges" in page) {
+    issuedBadges = page.badges;
   } else {
-    const [received, issuedCount] = await Promise.all([
-      getBadges(actor.did),
-      getIssuedBadgeCount(actor.did),
-    ]);
-    receivedBadges = [...received.accepted, ...received.awaiting];
-    more = received.more;
-    counts = {
-      received: receivedBadges.length,
-      issued: issuedCount,
-    };
+    receivedBadges = [...page.accepted, ...page.awaiting];
   }
 
   const shown: Which[] = ["received", "issued"];

@@ -1,8 +1,10 @@
 // Funding receipt ledger and summary read queries.
 import "server-only";
 
+import { l } from "@atproto/lex";
 import { org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import { callView } from "@/server/external/views-service";
 import { readPages } from "@/server/hypercerts/read-pages";
 import { softFail } from "@/server/telemetry/soft-fail";
 import { tags } from "../cache";
@@ -11,25 +13,21 @@ import {
   classifyFundingReceipts,
   didOf,
   type FundingProvenance,
-  isCountableFundingReceipt,
-  isOtherCurrencyReceipt,
+  formatMoney,
   isTrustedFundingPlatform,
   isTrustedFundingReceipt,
+  isValidCurrencyCode,
   type Page,
   type Receipt,
+  TRUSTED_FUNDING_PLATFORMS,
   toActorCard,
   toReceipt,
-  totalsByCurrency,
   trustedFundingAuthors,
   trustedFundingPlatformName,
 } from "../views";
 import { actorCards } from "./actors";
 import { type AtUri, api, type Did, requestOptions, withHandles } from "./client";
 import { getRecordTitles } from "./record-titles";
-
-// with its accounts (sender, recipient, platform, recorder) and what it is
-// for resolved. Summaries page through the receipts (the API gives no
-// totals), up to FUNDING_PAGES pages.
 
 /**
  * Receipts to or from an account, for a record, or confirmed by an account:
@@ -85,7 +83,7 @@ async function fetchSenderConfirmations(
   filter: { to: string } | { for: string },
   recipientDid: string,
   recipientReceipts: readonly Receipt[],
-): Promise<{ receipts: Receipt[]; capped: boolean }> {
+): Promise<{ receipts: Receipt[]; capped: boolean; unavailable: boolean }> {
   const allSenderDids = [
     ...new Set(
       recipientReceipts.flatMap((receipt) =>
@@ -99,7 +97,7 @@ async function fetchSenderConfirmations(
       ),
     ),
   ];
-  if (allSenderDids.length === 0) return { receipts: [], capped: false };
+  if (allSenderDids.length === 0) return { receipts: [], capped: false, unavailable: false };
 
   const sendersCapped = allSenderDids.length > MAX_CONFIRMATION_SENDERS;
   const senderDids = allSenderDids.slice(0, MAX_CONFIRMATION_SENDERS);
@@ -113,14 +111,12 @@ async function fetchSenderConfirmations(
       !isTrustedFundingPlatform(receipt.recorderDid) &&
       receipt.recorderDid !== recipientDid,
   );
-  return { receipts: result.receipts, capped: sendersCapped || result.capped };
+  return {
+    receipts: result.receipts,
+    capped: sendersCapped || result.capped,
+    unavailable: result.unavailable,
+  };
 }
-
-/**
- * Pages of receipts a summary reads: 20,000 receipts, enough for every
- * account today (Ma Earth confirmed about 15,000). The API gives no totals.
- */
-const FUNDING_PAGES = 200;
 
 function receiptParams(filter: ReceiptFilter) {
   if ("to" in filter) return { to: [filter.to], authors: trustedFundingAuthors(filter.to) };
@@ -141,7 +137,6 @@ export async function getReceipts(
   cursor?: string,
 ): Promise<Page<ReceiptRow>> {
   "use cache";
-  cacheLife("public");
   cacheTag(tags.funding(Object.values(filter)[0]));
 
   const page = await api.call(
@@ -164,7 +159,10 @@ export async function getReceipts(
           recipientDid,
           receipts.map((entry) => entry.receipt),
         )
-      : { receipts: [], capped: false };
+      : { receipts: [], capped: false, unavailable: false };
+  // Never cache a degraded confirmation lookup for the full public window.
+  if (confirmationResult.unavailable) cacheLife("brief");
+  else cacheLife("public");
   const senderConfirmations = confirmationResult.receipts;
   const provenanceByUri = new Map<string, FundingProvenance>();
   if (recipientDid) {
@@ -234,124 +232,77 @@ export type FundingSummary = {
   senderRecordedGifts: number;
   /** Known partner platform names represented in verified totals (e.g. ["Ma Earth", "GainForest"]). */
   recordedBy: string[];
-  /** Whether receipt or sender-confirmation reads hit a page/sender ceiling or failed partially. */
-  capped: boolean;
+  /** Includes ledger entries without a displayable amount. */
+  hasReceipts: boolean;
 };
 
-// upstream: api-funding-sums
-/**
- * What the receipts add up to: totals, gifts, donors. Kept for hours, not the
- * minute public data is: a large account takes many calls to add up.
- */
+const count = l.integer({ minimum: 0 });
+const totals = l.array(
+  l.object({
+    currency: l.refine(l.string(), {
+      check: (s) => /^[A-Z][A-Z0-9.$_-]{1,11}$/.test(s),
+      message: "Invalid funding currency",
+    }),
+    amount: l.refine(l.string(), {
+      check: (s) => /^\d+(\.\d+)?$/.test(s) && /[1-9]/.test(s),
+      message: "Invalid funding amount",
+    }),
+    gifts: l.integer({ minimum: 1 }),
+  }),
+);
+const fundingSummary = l.object({
+  hasReceipts: l.boolean(),
+  totals,
+  gifts: count,
+  namedDonors: count,
+  anonymousGifts: count,
+  recipientOnlyTotals: totals,
+  recipientOnlyGifts: count,
+  senderRecordedTotals: totals,
+  senderRecordedGifts: count,
+  platforms: l.array(l.string({ format: "did" }), { maxLength: 64 }),
+  bothSides: l.boolean(),
+});
+
+function formatTotals(entries: l.InferOutput<typeof totals>) {
+  return entries
+    .filter(({ currency }) => isValidCurrencyCode(currency))
+    .map(({ currency, amount }) => ({ currency, amount: formatMoney(amount, currency) }));
+}
+
+/** Views matches counterparties and sums exact decimals. Certified owns currency and platform labels. */
 export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingSummary> {
   "use cache";
-  cacheLife("hours");
-  cacheTag(tags.funding(Object.values(filter)[0]));
-
-  const { items: rawReceipts, more: capped } = await readPages(
-    async (cursor) => {
-      const page = await api.call(
-        org.hypercerts.funding.listReceipts,
-        { ...receiptParams(filter), limit: 100, cursor },
-        requestOptions(),
-      );
-      return { items: page.receipts.map(toReceipt), cursor: page.cursor };
-    },
-    { pages: FUNDING_PAGES },
+  cacheLife("public");
+  const target = Object.values(filter)[0];
+  cacheTag(tags.funding(target));
+  const summary = fundingSummary.parse(
+    await callView("getFundingSummary", {
+      filter,
+      trustedRecorders: TRUSTED_FUNDING_PLATFORMS,
+    }),
   );
-  const countable = rawReceipts.filter(
-    (receipt) => isTrustedForFilter(receipt, filter) && isCountableFundingReceipt(receipt),
-  );
-
-  let verified: Receipt[];
-  let recipientOnly: Receipt[] = [];
-  let senderRecorded: Receipt[] = [];
-  let confirmationCapped = false;
-  if ("to" in filter || "for" in filter) {
-    const recipientDid = "to" in filter ? filter.to : didOf(filter.for);
-    const confirmation = await fetchSenderConfirmations(filter, recipientDid, countable);
-    confirmationCapped = confirmation.capped;
-    const senderConfirmations = confirmation.receipts.filter((receipt) =>
-      isCountableFundingReceipt(receipt),
-    );
-    const classified = classifyFundingReceipts(
-      [...countable, ...senderConfirmations],
-      recipientDid,
-    );
-    verified = classified
-      .filter((entry) => entry.provenance === "platform" || entry.provenance === "both")
-      .map((entry) => entry.receipt);
-    recipientOnly = classified
-      .filter((entry) => entry.provenance === "recipient")
-      .map((entry) => entry.receipt);
-  } else if ("from" in filter) {
-    // What the sender recorded itself is self-reported: only receipts a
-    // partner platform recorded count in the headline given total.
-    verified = countable.filter((receipt) => isTrustedFundingPlatform(receipt.recorderDid));
-    senderRecorded = countable.filter((receipt) => !isTrustedFundingPlatform(receipt.recorderDid));
-  } else {
-    verified = countable;
-  }
-
-  const donors = new Set(
-    verified.flatMap((r) =>
-      r.from.kind === "account" ? [r.from.did] : r.from.kind === "text" ? [r.from.value] : [],
-    ),
-  );
-  const recordedBy = [
-    ...new Set(
-      verified.flatMap((receipt) => {
-        const name = trustedFundingPlatformName(receipt.recorderDid);
-        return name ? [name] : [];
-      }),
-    ),
-  ];
-  const hasBothSides =
-    ("to" in filter || "for" in filter) &&
-    verified.some((receipt) => !isTrustedFundingPlatform(receipt.recorderDid));
-  if (hasBothSides) recordedBy.push("both sides");
+  const recordedBy = summary.platforms.flatMap((did) => trustedFundingPlatformName(did) ?? []);
+  if (summary.bothSides) recordedBy.push("both sides");
   return {
-    totals: totalsByCurrency(verified),
-    gifts: verified.length,
-    otherCurrencyGifts: verified.filter(isOtherCurrencyReceipt).length,
-    namedDonors: donors.size,
-    anonymousGifts: verified.filter((r) => r.from.kind === "anonymous").length,
-    recipientOnlyTotals: totalsByCurrency(recipientOnly),
-    recipientOnlyGifts: recipientOnly.length,
-    senderRecordedTotals: totalsByCurrency(senderRecorded),
-    senderRecordedGifts: senderRecorded.length,
+    totals: formatTotals(summary.totals),
+    gifts: summary.gifts,
+    otherCurrencyGifts: summary.totals.reduce(
+      (n, entry) => (isValidCurrencyCode(entry.currency) ? n : n + entry.gifts),
+      0,
+    ),
+    namedDonors: summary.namedDonors,
+    anonymousGifts: summary.anonymousGifts,
+    recipientOnlyTotals: formatTotals(summary.recipientOnlyTotals),
+    recipientOnlyGifts: summary.recipientOnlyGifts,
+    senderRecordedTotals: formatTotals(summary.senderRecordedTotals),
+    senderRecordedGifts: summary.senderRecordedGifts,
     recordedBy,
-    capped: capped || confirmationCapped,
+    hasReceipts: summary.hasReceipts,
   };
 }
 
-/** Whether record `uri` (a project or an activity) has any funding receipts. */
-export async function hasRecordFunding(uri: string): Promise<boolean> {
-  "use cache";
-  cacheLife("public");
-  cacheTag(tags.funding(uri));
-
-  const { receipts } = await api.call(
-    org.hypercerts.funding.listReceipts,
-    { ...receiptParams({ for: uri }), limit: 1 },
-    requestOptions(),
-  );
-  return receipts.length > 0;
-}
-
-/**
- * Whether an account received (`to`) or gave (`from`) any funding receipts
- * (1 call, for the profile rail and the Funding and Projects tabs).
- */
+/** Reuse the summary for funding tab metadata even for unpriced receipts. */
 export async function hasFunding(filter: { to: string } | { from: string }): Promise<boolean> {
-  "use cache";
-  cacheLife("public");
-  cacheTag(tags.funding("to" in filter ? filter.to : filter.from));
-
-  const { receipts } = await api.call(
-    org.hypercerts.funding.listReceipts,
-    { ...receiptParams(filter), limit: 1 },
-    requestOptions(),
-  );
-  return receipts.length > 0;
+  return (await getFundingSummary(filter)).hasReceipts;
 }

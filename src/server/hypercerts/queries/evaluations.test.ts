@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { evaluationIndexed, getActorEvaluations, getEvaluationCount } from "./evaluations";
+import { evaluationIndexed, getActorEvaluations } from "./evaluations";
 import { activityView, actorView, CID, collectionView, evaluationView } from "./test-views";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
@@ -31,21 +31,6 @@ const evaluation = (rkey: string, subject: string, record: Record<string, unknow
   );
 
 describe("evaluation queries", () => {
-  it("counts an account's evaluations in one totalCount read", async () => {
-    const requests: URL[] = [];
-    vi.stubGlobal("fetch", async (url: URL) => {
-      requests.push(url);
-      return Response.json({ evaluations: [], totalCount: 7 });
-    });
-
-    expect(await getEvaluationCount(AUTHOR_DID)).toEqual({ value: 7, capped: false });
-    expect(requests).toHaveLength(1);
-    expect(requests[0]?.pathname).toMatch(/\.listEvaluations$/);
-    expect(requests[0]?.searchParams.getAll("authors")).toEqual([AUTHOR_DID]);
-    expect(requests[0]?.searchParams.get("includeTotal")).toBe("true");
-    expect(requests[0]?.searchParams.get("limit")).toBe("1");
-  });
-
   it("hydrates organization, project, and activity subjects and numeric-string scores", async () => {
     vi.stubGlobal("fetch", async (url: URL) => {
       if (url.pathname.endsWith(".listEvaluations")) {

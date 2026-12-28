@@ -9,7 +9,6 @@ import {
   type ActorCard,
   awardSubject,
   ENDORSEMENT_BADGE_TYPE,
-  type EndorsementCard,
   type EndorsementRef,
   type FollowRef,
   isAllowedBadgeIssuer,
@@ -32,85 +31,6 @@ import {
   requestOptions,
   withHandlesIn,
 } from "./client";
-
-type EndorsementSummary = {
-  /** Received, leaving out those the account rejected. */
-  receivedCount: number;
-  /** Received and hidden by the account (rejected). */
-  hiddenCount: number;
-  given: number;
-  latestReceived: EndorsementCard[];
-};
-
-/**
- * How many of the latest received endorsements every caller asks for: one
- * value, so the profile, its tabs and the workspace share one cached answer.
- */
-const LATEST_ENDORSEMENTS = 3;
-
-/**
- * Badge awards whose definition has badgeType "endorsement": counted as award
- * records (two awards to one account count as two).
- */
-export async function getEndorsementSummary(did: string): Promise<EndorsementSummary> {
-  "use cache";
-  cacheLife("public");
-  cacheTag(tags.endorsements(did));
-
-  const badgeTypes = ["endorsement"];
-  const [received, hidden, given] = await Promise.all([
-    api.call(
-      app.certified.badge.listBadgeAwards,
-      {
-        subjects: [did],
-        badgeTypes,
-        responses: ["accepted", "unanswered"],
-        includeTotal: true,
-        limit: LATEST_ENDORSEMENTS,
-      },
-      requestOptions(),
-    ),
-    api.call(
-      app.certified.badge.listBadgeAwards,
-      { subjects: [did], badgeTypes, responses: ["rejected"], includeTotal: true, limit: 1 },
-      requestOptions(),
-    ),
-    api.call(
-      app.certified.badge.listBadgeAwards,
-      { authors: [did as Did], badgeTypes, includeTotal: true, limit: 1 },
-      requestOptions(),
-    ),
-  ]);
-  const permitted = received.badgeAwards.filter((award) =>
-    isAllowedBadgeIssuer(award.badge?.record, award.author.did),
-  );
-  return {
-    receivedCount: received.totalCount ?? permitted.length,
-    hiddenCount: hidden.totalCount ?? hidden.badgeAwards.length,
-    given: given.totalCount ?? given.badgeAwards.length,
-    latestReceived: await withHandlesIn(permitted.map(toEndorsementCard), "issuer"),
-  };
-}
-
-/** How many endorsements `dids` received together, up to 100 of them, not counting hidden ones (1 call). */
-export async function getReceivedEndorsementCount(...dids: string[]): Promise<number> {
-  "use cache";
-  cacheLife("public");
-  for (const did of dids) cacheTag(tags.endorsements(did));
-
-  const { badgeAwards, totalCount } = await api.call(
-    app.certified.badge.listBadgeAwards,
-    {
-      subjects: dids,
-      badgeTypes: ["endorsement"],
-      responses: ["accepted", "unanswered"],
-      includeTotal: true,
-      limit: 1,
-    },
-    requestOptions(),
-  );
-  return totalCount ?? badgeAwards.length;
-}
 
 // upstream: api-badge-award-filters
 /**
@@ -213,65 +133,6 @@ export async function getEntityFollow(actor: string, entity: string): Promise<Fo
   cacheLife("public");
   cacheTag(tags.follows(actor));
   return getIndexedEntityFollow(actor, entity);
-}
-
-/**
- * How many follow `did`, and how many it follows: accounts and projects
- * together (`following`), and each kind on its own.
- */
-type FollowCounts = {
-  followers: number;
-  following: number;
-  followingAccounts: number;
-  followingProjects: number;
-};
-
-export async function getFollowCounts(did: string): Promise<FollowCounts> {
-  const [followers, following] = await Promise.all([
-    getFollowerCount(did),
-    getFollowingCounts(did),
-  ]);
-  return { followers, ...following };
-}
-
-/** How many accounts and projects `did` follows (getFollowCounts without its followers). */
-export async function getFollowingCounts(did: string): Promise<Omit<FollowCounts, "followers">> {
-  "use cache";
-  cacheLife("public");
-  cacheTag(tags.follows(did));
-
-  const [following, projects] = await Promise.all([
-    api.call(
-      app.certified.graph.listActorFollowing,
-      { actor: did as Did, limit: 1 },
-      requestOptions(),
-    ),
-    api.call(
-      app.certified.graph.listEntityFollowing,
-      { actor: did as Did, collectionTypes: ["project"], includeTotal: true, limit: 1 },
-      requestOptions(),
-    ),
-  ]);
-  const followingProjects = projects.totalCount ?? 0;
-  return {
-    following: following.totalCount + followingProjects,
-    followingAccounts: following.totalCount,
-    followingProjects,
-  };
-}
-
-/** How many follow `dids` together, up to 100 of them (1 call). */
-export async function getFollowerCount(...dids: string[]): Promise<number> {
-  "use cache";
-  cacheLife("public");
-  for (const did of dids) cacheTag(tags.follows(did));
-
-  const { counts } = await api.call(
-    app.certified.graph.getFollowerCounts,
-    { subjects: dids as Did[] },
-    requestOptions(),
-  );
-  return counts.reduce((sum, { followerCount }) => sum + followerCount, 0);
 }
 
 /** A project an account follows, with the follow record that unfollowing deletes. */

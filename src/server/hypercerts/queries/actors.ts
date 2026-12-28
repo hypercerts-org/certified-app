@@ -10,6 +10,7 @@ import { tags } from "../cache";
 import {
   type ActorCard,
   type ActorDetail,
+  isUnlisted,
   type Place,
   type ProfileVersion,
   plainLocation,
@@ -198,4 +199,15 @@ export async function actorCards(
   if (!resolveHandles) return cards;
   const named = await withHandles([...cards.values()]);
   return new Map(named.map((card) => [card.did, card]));
+}
+
+/** Which of `dids` (up to 100) are organizations that asked not to be listed. */
+export async function getUnlisted(dids: string[]): Promise<string[]> {
+  "use cache";
+  cacheLife("public");
+  for (const did of dids) cacheTag(tags.actor(did));
+  const actors = dids.filter((did): did is Did => l.isDidString(did));
+  if (actors.length === 0) return [];
+  const page = await api.call(app.certified.actor.getActors, { actors }, requestOptions());
+  return page.actors.filter(isUnlisted).map((actor) => actor.did);
 }

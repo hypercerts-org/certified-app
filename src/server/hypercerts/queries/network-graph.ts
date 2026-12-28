@@ -3,10 +3,9 @@
 // while participation can be loaded on demand via getNetworkGraphKindData().
 import "server-only";
 
-import { l } from "@atproto/lex";
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
+import { lexiconLimits } from "@/lib/generated/lexicon-limits";
 import type {
   GraphBadgeKind,
   GraphEdge,
@@ -23,9 +22,13 @@ import {
 } from "@/server/external/views-service";
 import { readPages } from "@/server/hypercerts/read-pages";
 import { logError } from "@/server/telemetry/log";
+import { softFail } from "@/server/telemetry/soft-fail";
 import { tags } from "../cache";
 import { awardSubject, didOf, formatDate, isAllowedBadgeIssuer, toActorCard } from "../views";
 import { type AtUri, api, chunks, type Did, fetchOrNull, requestOptions } from "./client";
+
+/** As sent in a URL: anyone can award longer ones, and enough make `getActors` refuse. */
+const MAX_DID_LENGTH = lexiconLimits["app.certified.defs#did"].did.maxLength;
 
 /** Loaded on initial /graph visit: all endorsements, awards, and recognitions. */
 const INITIAL_GRAPH_KINDS: readonly GraphBadgeKind[] = ["endorsement", "award", "recognition"];
@@ -220,9 +223,7 @@ async function assembleKinds(
       try {
         if (award.responseStatus === "rejected" || seenEdgeUris.has(award.uri)) continue;
         const issuerDid = award.author?.did;
-        if (typeof issuerDid !== "string" || !isDid(issuerDid) || !l.isDidString(issuerDid)) {
-          continue;
-        }
+        if (typeof issuerDid !== "string" || !isDid(issuerDid)) continue;
         if (!isAllowedBadgeIssuer(award.badge?.record, issuerDid)) continue;
         const issuerCount = countByIssuer.get(issuerDid) ?? 0;
         if (issuerCount >= MAX_AWARDS_PER_ISSUER) continue;
@@ -236,7 +237,7 @@ async function assembleKinds(
         if (
           !subjectDid ||
           !isDid(subjectDid) ||
-          !l.isDidString(subjectDid) ||
+          encodeURIComponent(subjectDid).length > MAX_DID_LENGTH ||
           subjectDid === issuerDid
         ) {
           continue;
@@ -283,19 +284,22 @@ async function assembleKinds(
     }
   }
 
-  // Names and avatars in batches via `getActors` (100 DIDs per call).
+  // Names and avatars in batches via `getActors` (100 DIDs per call). Let
+  // batch failures throw out of `"use cache: remote"` so degraded names or
+  // missing unlisted-visibility flags are never cached for hours.
   const nodeByDid = new Map<string, GraphNode>();
   const actorPages = await Promise.all(
     chunks([...allDids], 100).map((batch) =>
-      api.call(app.certified.actor.getActors, { actors: batch }, requestOptions()).catch((err) => {
-        unstable_rethrow(err);
-        logError("[network-graph] getActors batch failed", err, { batchSize: batch.length });
-        return { actors: [] };
-      }),
+      api.call(app.certified.actor.getActors, { actors: batch }, requestOptions()),
     ),
   );
+  const unlistedDids = new Set<string>();
   for (const { actors } of actorPages) {
     for (const actor of actors) {
+      if (actor.organization?.record.visibility === "unlisted") {
+        unlistedDids.add(actor.did);
+        continue;
+      }
       const card = toActorCard(actor);
       nodeByDid.set(card.did, {
         did: card.did,
@@ -306,6 +310,13 @@ async function assembleKinds(
       });
     }
   }
+  const visibleEdges =
+    unlistedDids.size === 0
+      ? edges
+      : edges.filter(
+          (edge) => !unlistedDids.has(edge.issuerDid) && !unlistedDids.has(edge.subjectDid),
+        );
+  const visibleDids = [...allDids].filter((did) => !unlistedDids.has(did));
 
   const prioritySet = new Set<Did>(extraDids);
   const sortPriority = (a: Did, b: Did) => {
@@ -317,7 +328,7 @@ async function assembleKinds(
 
   // Enrich accounts without a Certified profile (e.g. Bluesky-native trusted evaluators)
   // via a single fast public Bluesky batch lookup.
-  const bskyCandidates = [...allDids]
+  const bskyCandidates = visibleDids
     .filter((did) => {
       const base = nodeByDid.get(did) ?? issuerSeed.get(did);
       const name = base?.displayName;
@@ -332,7 +343,7 @@ async function assembleKinds(
 
   const handleCandidates =
     resolveHandlesCap > 0
-      ? [...allDids]
+      ? visibleDids
           .filter(
             (did) =>
               !(
@@ -350,7 +361,7 @@ async function assembleKinds(
       ? await resolveHandlesBounded(handleCandidates)
       : new Map<string, string | null>();
 
-  const nodes: GraphNode[] = [...allDids].map((did) => {
+  const nodes: GraphNode[] = visibleDids.map((did) => {
     const base = nodeByDid.get(did) ?? issuerSeed.get(did);
     const bsky = bskyByDid.get(did);
     const handle = handleByDid.get(did) ?? base?.handle ?? bsky?.handle ?? null;
@@ -371,14 +382,13 @@ async function assembleKinds(
     };
   });
 
-  return { nodes, edges, truncatedKinds };
+  return { nodes, edges: visibleEdges, truncatedKinds };
 }
 
 // upstream: api-portfolio-network
 /** Initial /graph snapshot: all endorsements, awards, and recognitions + trusted evaluators. */
 export async function getNetworkGraphData(): Promise<NetworkGraphData> {
   "use cache: remote";
-  cacheLife("hours");
   cacheTag(tags.networkGraph(), tags.list(TRUSTED_EVALUATORS_URI));
 
   // Read the trusted-evaluators list via `fetchOrNull` (not `"use cache"` helpers
@@ -390,10 +400,13 @@ export async function getNetworkGraphData(): Promise<NetworkGraphData> {
   });
   const rawDids = body
     ? [...new Set(itemUrisOf(body.collection.record).map((uri) => uri.split("/")[2]))]
-    : await readTrustedEvaluatorDidsFromPds();
-  const trustedDids = rawDids.filter(
-    (did): did is Did => Boolean(did) && isDid(did) && l.isDidString(did),
-  );
+    : await readTrustedEvaluatorDidsFromPds({ strict: true }).catch(
+        softFail(null, "[network-graph] trusted evaluators' PDS read failed"),
+      );
+  // A PDS that is down mustn't take the graph with it: keep it briefly, without the list.
+  if (rawDids) cacheLife("hours");
+  else cacheLife("minutes");
+  const trustedDids = (rawDids ?? []).filter((did): did is Did => Boolean(did) && isDid(did));
 
   const { nodes, edges, truncatedKinds } = await assembleKinds(
     INITIAL_GRAPH_KINDS,

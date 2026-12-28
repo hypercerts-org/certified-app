@@ -2,7 +2,7 @@
 
 import type { Metadata, ResolvingMetadata } from "next";
 import { ProfileEndorsementsView } from "@/components/profile/profile-list-tabs";
-import { getEndorsementSummary } from "@/server/hypercerts/queries";
+import { getAccountStats } from "@/server/hypercerts/queries";
 import { loadProfileTab, profileTabMetadata } from "@/server/routing/profile-route";
 
 export function generateMetadata(
@@ -14,7 +14,7 @@ export function generateMetadata(
     parent,
     "Endorsements given",
     "/endorsements/given",
-    async (did) => (await getEndorsementSummary(did)).given === 0,
+    async (did) => (await getAccountStats(did))[0].endorsementsGiven === 0,
   );
 }
 

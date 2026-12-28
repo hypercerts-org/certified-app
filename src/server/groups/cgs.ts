@@ -12,6 +12,7 @@ import "server-only";
 import { Client, type l, XrpcError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app, com } from "@hypercerts-org/certified-group-service";
+import { logError } from "@/server/telemetry/log";
 
 export const CGS_URL = new URL(process.env.CGS_URL || "https://groups.certified.app");
 if (
@@ -51,6 +52,59 @@ export class CgsAuthError extends Error {
   }
 }
 
+/** Whether `err` or an error in its `.cause` chain (bounded) is a `CgsAuthError`. */
+export function hasCgsAuthError(err: unknown): boolean {
+  let cur: unknown = err;
+  for (let depth = 0; depth <= 8 && cur instanceof Error; depth++) {
+    if (cur instanceof CgsAuthError) return true;
+    cur = cur.cause;
+  }
+  return false;
+}
+
+/** Logged here, as callers only tell the user to try again: a hostile or incompatible PDS. */
+function refusedToken(reason: string): CgsAuthError {
+  const err = new Error(reason);
+  logError("[cgs] refused the PDS's service-auth token", err);
+  return new CgsAuthError(err);
+}
+
+/**
+ * Decodes a compact JWS payload returned by `com.atproto.server.getServiceAuth`
+ * and verifies that its `iss`, `aud`, and `lxm` match what was requested for
+ * this session. CGS verifies the signature against `iss`, so without this
+ * check a hostile PDS could hand back another user's fresh token.
+ */
+export function assertServiceAuthToken(
+  token: string,
+  expected: { iss: string; aud: string | readonly string[]; lxm: string },
+): void {
+  const parts = token.split(".");
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) {
+    throw refusedToken("Service-auth token is malformed");
+  }
+  let payload: unknown;
+  try {
+    payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+  } catch {
+    throw refusedToken("Service-auth token payload is not valid JSON");
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw refusedToken("Service-auth token payload is invalid");
+  }
+  const { iss, aud, lxm } = payload as Record<string, unknown>;
+  const allowedAud = typeof expected.aud === "string" ? [expected.aud] : expected.aud;
+  if (iss !== expected.iss) {
+    throw refusedToken("Service-auth token issuer does not match signed-in account");
+  }
+  if (typeof aud !== "string" || !allowedAud.includes(aud)) {
+    throw refusedToken("Service-auth token audience does not match CGS");
+  }
+  if (lxm !== expected.lxm) {
+    throw refusedToken("Service-auth token method does not match request");
+  }
+}
+
 /**
  * Headers authorizing one call to `method` on CGS as the session's user. Pass
  * the same lexicon namespace as to `cgs.call`, so the token's `lxm` matches.
@@ -64,8 +118,10 @@ async function cgsAuth(session: OAuthSession, lxm: l.NsidString) {
       aud: CGS_DID,
       lxm,
     });
+    assertServiceAuthToken(token, { iss: session.did, aud: CGS_DID, lxm });
     return { authorization: `Bearer ${token}` };
   } catch (err) {
+    if (err instanceof CgsAuthError) throw err;
     throw new CgsAuthError(err);
   }
 }

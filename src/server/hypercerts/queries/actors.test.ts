@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { actorCards, getActor } from "./actors";
+import { actorCards, getActor, getUnlisted } from "./actors";
 import { actorView } from "./test-views";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
@@ -98,4 +98,19 @@ it("drops malformed DIDs before calling getActors and soft-fails when a batch th
   expect(failed.size).toBe(0);
   expect(errorSpy).toHaveBeenCalled();
   errorSpy.mockRestore();
+});
+
+it("tells which accounts are organizations that asked not to be listed", async () => {
+  const [hidden, listed, person] = ["did:plc:hidden", "did:plc:listed", "did:plc:person"];
+  vi.stubGlobal("fetch", async (url: URL) => {
+    expect(url.searchParams.getAll("actors")).toEqual([hidden, listed, person]);
+    return Response.json({
+      actors: [
+        actorView(hidden, { organization: { visibility: "unlisted" } }),
+        actorView(listed, { organization: { visibility: "public" } }),
+        actorView(person, { profile: {} }),
+      ],
+    });
+  });
+  expect(await getUnlisted([hidden, listed, person])).toEqual([hidden]);
 });

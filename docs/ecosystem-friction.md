@@ -58,8 +58,7 @@ These need no upstream change.
 - **Quality and test filtering** (`TECH-709`). A hand-kept list of 435 test DIDs (`test-accounts/index.ts`) is applied after paging, so Explore pages come back short and totals are off. Also behind the hand-picked `FEATURED_BADGE` and landing lists. Code: `upstream: api-quality-filtering`.
 - **Badge award filters.** `listBadgeAwards` can't enforce `allowedIssuers` or leave out plain endorsements, so `isAllowedBadgeIssuer` filters on the client at nine sites, and `getIndexedEndorsements` reads up to five pages to filter by title. Code: `upstream: api-badge-award-filters`.
 - **Collection items of every kind.** `listCollectionItems` resolves activities, projects and features, but not profiles or badge awards, so `getItemsByUris` (about 120 lines) resolves them by hand. Code: `upstream: api-collection-item-kinds`.
-- **Funding sums** (`TECH-929`). `getFundingSummary` reads up to 200 pages of receipts and up to 50 senders × 20 pages of confirmations; the classification and currency code in `views/receipts.ts`, `views/funding-sources.ts` and `views/currencies.ts` is about 520 lines. Also: no `via` filter on `listReceipts` (`TECH-962`). Code: `upstream: api-funding-sums`.
-- **Portfolio and network queries.** The workspace's created-and-funded portfolio (`account-projects.ts`, about 350 lines) and the network graph (`network-graph.ts`, reading up to 55,000 awards) have no endpoint. Code: `upstream: api-portfolio-network`.
+- **Network graph.** `network-graph.ts` can read up to 55,000 awards to build the graph. Code: `upstream: api-portfolio-network`.
 - **Not-found errors.** A missing record is an HTTP 500 whose message contains `RecordNotFound:`; the API documents this until HappyView v3 (`TECH-858` canceled), so `notFound` in `client.ts` matches the substring. Code: `upstream: api-not-found-errors`.
 - **Indexed-record lookups.** After a write, the app polls for up to 3 s (5 s for profiles) through 18 per-collection index checks with about 31 call sites (`index-wait.ts`, `queries/*`). A generic "is this URI at this CID indexed" read would replace the 18 (`TECH-938` canceled the revision signal). Code: `upstream: api-indexed-lookup`.
 - **Work scope and location payloads.** CEL work scopes come as text the app scans with a 65-line tokenizer (`views/activities.ts`); small location payloads are fetched from the PDS (`locations.ts`, `blobs.ts`). Code: `upstream: api-workscope-location`.
@@ -113,6 +112,8 @@ These need no upstream change.
 ## Resolved
 
 - **Image checks.** The SDK checks an image's type and size before it uploads it, and the PDS records the type it finds in the bytes, so the app no longer inspects uploads itself.
+- **Workspace and profile figures.** Views counts projects, follows and recognition for the requested accounts in one call. Certified decides which accounts belong to a workspace and which figures combine across organizations.
+- **Funding sums** (`TECH-929`) **and portfolio.** Views aggregates receipts and resolves created and funded projects. Certified supplies trusted recorder DIDs, formats amounts and reads individual ledger entries through the API.
 - **Profile feeds and timelines** (`TECH-963`). Views selects, groups and pages profile events, workspace history and record timelines. Certified supplies workspace membership and funding policy, maps the display records and checks update permissions on each visit.
 - **Hydrated views** (`TECH-963`). The Views service now includes an `actors[]` entry for every account a feed page references, so the network feed builds its actor map from the response and no longer looks up missing accounts per DID.
 - **`role.set` response shape** (`TECH-936`). The app no longer works around CGS's missing `updatedAt`: all membership operations use `@hypercerts-org/sdk/group`, whose `setGroupMemberRole` accepts and checks both response shapes itself.
@@ -122,7 +123,7 @@ These need no upstream change.
   - Feed views take organizations, names and avatars from `getActors`; `asRecord`/`asString` have one copy.
   - `validate.ts` uses `@atproto/lex`. Account DIDs stay limited to `plc` and `web` on purpose; record AT-URIs accept any method. `/api/at-uri` takes the verified handle from `getActor`.
   - CGS enforces the admin rule for profile and organization records, so the README caveat is gone.
-  - Counts agree with their tabs and show "+" when they stop early. The workspace overview counts up to 100 accounts per call. Comment counts, reaction counts and history attachments go in batches of 100 (projects by item stay at 50: each batch reads one page).
+  - Capped counts show "+". Comment counts, reaction counts and history attachments go in batches of 100 (projects by item stay at 50: each batch reads one page).
   - Shared count batching, search shortcut and top-level navigation. Views now supplies the history cursor.
   - Every Server Action parses its input with `parseInput`.
 - **List name limit and organization edit race** ([#353](https://github.com/hypercerts-org/certified-app/pull/353)). List names allow 80 graphemes, as the Lexicon does; organization edits pass `swapCommit` through `editTo`.
@@ -130,7 +131,7 @@ These need no upstream change.
 - **One form base.** Every form that sends something uses `useActionForm` (`src/components/forms/`), instead of its own state for values, errors and progress. The organization settings lost their edit state machine with it.
 - **Form limits from the Lexicon** ([#355](https://github.com/hypercerts-org/certified-app/pull/355)). The forms take their limits from `src/lib/generated/lexicon-limits.ts`, generated from `@hypercerts-org/lexicon`, instead of copies in `*-rules.ts`. (`@atproto/lex` still doesn't expose typed field constraints, `bluesky-social/atproto#5738`; the generator reads the Lexicon JSON instead.)
 - **SDK on npm, with signing and atomic organization writes** (#335). The vendored tarball, `PartialWriteError` and the deferred signing are gone; records carry `createdVia` signatures.
-- **SDK updates and deletes, any-record collection items and a caller-supplied `fetch`.** `writes.ts` is deleted; every write goes through `sdk.ts`, whose `sdkFetch` routes the configured `CGS_URL.origin` through bounded `cgsFetch` and every other host through SSRF-safe `safeFetch`. `createListWithItem` is one `createCollection`.
+- **SDK updates and deletes, any-record collection items and a caller-supplied `fetch`.** `writes.ts` is deleted; every write goes through `sdk.ts`, whose `sdkFetchFor` checks each service-auth token, then routes the configured `CGS_URL.origin` through bounded `cgsFetch` and every other host through SSRF-safe `safeFetch`. `createListWithItem` is one `createCollection`.
 - **API 0.7.0** (#332). Counts are one `includeTotal` call per kind; search, totals and batch reads run in the API.
 - **Lexicon schemas for CGS** (group-service 0.2.0): `getServiceAuth` comes from the package.
 - **CGS `swapRecord` on single-record updates, `applyWrites`, idempotent delete and the admin rule** (group-service 0.7 and 0.8; the app depends on production running 0.8).

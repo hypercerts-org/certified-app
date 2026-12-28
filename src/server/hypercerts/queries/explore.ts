@@ -14,6 +14,7 @@ import {
   didOf,
   type ExploreAccount,
   type ExploreProject,
+  isUnlisted,
   type Page,
   toActorCard,
   toAge,
@@ -118,7 +119,10 @@ export async function exploreProjects(options: ExploreOptions): Promise<Page<Exp
         : await api.call(org.hypercerts.collection.listCollections, params, requestOptions());
       return { rows: page.collections, cursor: page.cursor ?? null };
     },
-    (collection) => (isTestAccount(collection.did) ? null : toExploreProject(collection, now)),
+    (collection) =>
+      isTestAccount(collection.did) || isUnlisted(collection.author)
+        ? null
+        : toExploreProject(collection, now),
   );
   return { items: await withHandlesIn(items, "author"), cursor };
 }
@@ -253,16 +257,18 @@ const byCreated = <T extends { uri: string; createdAt?: string }>(views: T[]) =>
 /**
  * Cached featured project collections, mapped to plain JSON inside `"use cache"`
  * so no raw `@atproto/lex` CID class instances cross the cache boundary.
+ * An unlisted organization's are left out.
  */
 async function featuredProjects(): Promise<
   { uri: string; createdAt: string; activityUris: string[] }[]
 > {
   "use cache";
   cacheLife("hours");
-  cacheTag(tags.badge(FEATURED_BADGE));
+  cacheTag(tags.badge(FEATURED_BADGE), tags.featured());
   const projectUris = await featuredProjectUris();
   const collections = await fetchCollectionsByUris(projectUris);
-  return collections.map((project) => ({
+  const listed = collections.filter((project) => !isUnlisted(project.author));
+  return listed.map((project) => ({
     uri: project.uri,
     createdAt: typeof project.record.createdAt === "string" ? project.record.createdAt : "",
     activityUris: itemUrisOf(project.record).filter(
@@ -279,7 +285,7 @@ async function featuredProjects(): Promise<
 async function featuredUris(kind: FeaturedKind): Promise<string[]> {
   "use cache";
   cacheLife("hours");
-  cacheTag(tags.badge(FEATURED_BADGE));
+  cacheTag(tags.badge(FEATURED_BADGE), tags.featured());
   const projects = await featuredProjects();
   const newestProjects = byCreated(projects);
   return kind === "projects" ? newestProjects : [...new Set(newestProjects.map(didOf))];

@@ -10,7 +10,6 @@ import {
   WorkProjectsView,
 } from "@/components/workspace/work-projects-view";
 import type { AccountProject } from "@/server/hypercerts/queries";
-import { projectTimeframe } from "@/server/hypercerts/views";
 
 /** Builds the project items for `WorkProjectsView` (Gallery, List, or Map). */
 export function WorkLanes({
@@ -28,8 +27,7 @@ export function WorkLanes({
   mode?: "workspace" | "profile";
   isGroup?: boolean;
 }) {
-  const lanes: ProjectLane[] = entries.map(({ project, owner, activities, involvement }) => {
-    const timeframe = projectTimeframe(activities);
+  const lanes: ProjectLane[] = entries.map(({ project, owner, timeframe, involvement }) => {
     const createdMs = project.createdAt ? Date.parse(project.createdAt) : Number.NaN;
     const fallbackMs = Number.isNaN(createdMs) ? null : createdMs;
     return {
@@ -46,7 +44,7 @@ export function WorkLanes({
     did,
     lanes,
     hasGroups,
-    truncatedNote: truncated ? "Showing the first 500 projects." : null,
+    truncatedNote: truncated ? `Showing the first ${entries.length} projects.` : null,
     mode,
     isGroup,
   };

@@ -17,6 +17,8 @@ export const tags = {
   project: (uri: string) => `project:${uri}`,
   /** Explore's network-wide lists of projects and accounts. */
   explore: () => "explore",
+  /** Explore's Featured, kept for hours. */
+  featured: () => "featured",
   /** Cached network-wide endorsement & badge graph snapshots for `/graph`. */
   networkGraph: () => "network-graph",
   /** Per-user CGS memberships cached privately for display. */
