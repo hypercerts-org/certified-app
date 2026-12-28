@@ -432,6 +432,12 @@ describe("funding queries provenance and count filtering (F3, F16, #329)", () =>
     expect(failedSummary.recipientOnlyGifts).toBe(1);
     expect(mocks.cacheLife).toHaveBeenLastCalledWith("brief");
 
+    // The list of receipts leans on the same lookup: also kept only briefly.
+    mocks.cacheLife.mockClear();
+    mocks.apiCall.mockResolvedValueOnce(primary).mockRejectedValueOnce(new Error("upstream 503"));
+    await getReceipts({ to: RECIPIENT });
+    expect(mocks.cacheLife).toHaveBeenCalledExactlyOnceWith("brief");
+
     // Case 2: confirmation lookup hits MAX_CONFIRMATION_PAGES (20) with cursor still set -> capped: true.
     vi.clearAllMocks();
     let confirmCalls = 0;
