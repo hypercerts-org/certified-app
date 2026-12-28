@@ -8674,27 +8674,6 @@ html[data-hc-look] .avatar-tint-4 {
   word-break: break-all;
 }
 
-.leaflet-dialog-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.leaflet-dialog-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding-block-start: var(--space-2);
-}
-
-.leaflet-dialog-actions-right {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-inline-start: auto;
-}
-
 /* Contributors: a row each (who, role, share, remove), a hairline between;
    stacked on a narrow column. */
 .contributor-rows {
@@ -9607,21 +9586,11 @@ html[data-hc-look] .avatar-tint-4 {
   color: var(--hc-text-muted);
 }
 
-/* Send feedback dialog (src/components/layout/feedback-dialog.tsx). */
-.feedback-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-}
-
+/* Send us a message dialog (src/components/layout/feedback-form.tsx). */
 .feedback-kind-switch {
   align-self: flex-start;
   flex-wrap: wrap;
   max-inline-size: 100%;
-}
-
-.feedback-context {
-  padding-block-start: var(--space-1);
 }
 
 /* Image crop & resize dialog (src/components/ui/image-crop-dialog.tsx). */

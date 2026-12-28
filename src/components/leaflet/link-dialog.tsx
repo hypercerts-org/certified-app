@@ -2,8 +2,8 @@
 
 // The rich text editor's dialog for adding or changing a link.
 
-import { Button, Field, Input, ResponsiveDialog } from "@hypercerts-org/ui-react";
-import { useState } from "react";
+import { Button } from "@hypercerts-org/ui-react";
+import { checking, useAppForm } from "@/components/forms/use-action-form";
 import { normalizeUrl } from "@/lib/safe-url";
 
 export interface LinkDialogResult {
@@ -13,105 +13,73 @@ export interface LinkDialogResult {
   text: string;
 }
 
-interface LinkDialogProps {
-  open: boolean;
-  initialUrl?: string;
-  initialText?: string;
-  allowTextEdit: boolean;
-  onClose: () => void;
-  onConfirm: (result: LinkDialogResult) => void;
-}
-
 export default function LinkDialog({
-  open,
   initialUrl = "",
   initialText = "",
   allowTextEdit,
   onClose,
   onConfirm,
-}: LinkDialogProps) {
-  const [url, setUrl] = useState(initialUrl);
-  const [text, setText] = useState(initialText);
-  const [error, setError] = useState<string | undefined>(undefined);
-
-  const isEdit = initialUrl.length > 0;
-  const title = isEdit ? "Edit link" : "Add link";
-
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    event.stopPropagation();
-    const trimmed = url.trim();
-    if (trimmed === "") {
-      setError(undefined);
-      onConfirm({ url: "", text: text.trim() });
-      return;
-    }
-    const normalized = normalizeUrl(trimmed);
-    if (normalized === null) {
-      setError("Enter a valid website URL (for example, example.com).");
-      return;
-    }
-    setError(undefined);
-    onConfirm({ url: normalized, text: text.trim() });
-  };
+}: {
+  initialUrl?: string;
+  initialText?: string;
+  allowTextEdit: boolean;
+  onClose: () => void;
+  onConfirm: (result: LinkDialogResult) => void;
+}) {
+  const form = useAppForm({
+    ...checking,
+    defaultValues: { url: initialUrl, text: initialText },
+    onSubmit: ({ value }) =>
+      onConfirm({ url: normalizeUrl(value.url.trim()) ?? "", text: value.text.trim() }),
+  });
+  const editing = initialUrl.length > 0;
 
   return (
-    <ResponsiveDialog open={open} onClose={onClose} title={title} size="sm">
-      <form className="leaflet-dialog-form" onSubmit={handleSubmit} noValidate>
-        <Field label="URL (required)" error={error}>
-          {(wiring) => (
-            <Input
-              {...wiring}
+    <form.AppForm>
+      <form.FormDialog
+        open
+        onClose={onClose}
+        title={editing ? "Edit link" : "Add link"}
+        size="sm"
+        submitLabel={editing ? "Update" : "Add link"}
+        extra={
+          editing && (
+            <Button variant="ghost" onClick={() => onConfirm({ url: "", text: "" })}>
+              Remove link
+            </Button>
+          )
+        }
+      >
+        <form.AppField
+          name="url"
+          validators={{
+            onDynamic: ({ value }) =>
+              normalizeUrl(value.trim())
+                ? undefined
+                : "Enter a valid website URL (for example, example.com).",
+          }}
+        >
+          {(field) => (
+            <field.TextField
+              label="URL (required)"
               type="url"
-              inputMode="url"
-              value={url}
               placeholder="https://example.com"
-              onChange={(event) => {
-                setUrl(event.target.value);
-                setError(undefined);
-              }}
-              onBlur={() => {
-                const normalized = normalizeUrl(url);
-                if (normalized) setUrl(normalized);
-              }}
-              autoCorrect="off"
-              autoCapitalize="off"
-              spellCheck={false}
               autoFocus
             />
           )}
-        </Field>
-
+        </form.AppField>
         {allowTextEdit && (
-          <Field label="Text" description="Leave blank to show the URL as the link text.">
-            {(wiring) => (
-              <Input
-                {...wiring}
-                type="text"
-                value={text}
+          <form.AppField name="text">
+            {(field) => (
+              <field.TextField
+                label="Text"
+                description="Leave blank to show the URL as the link text."
                 placeholder="Link label"
-                onChange={(event) => setText(event.target.value)}
               />
             )}
-          </Field>
+          </form.AppField>
         )}
-
-        <div className="leaflet-dialog-actions">
-          {isEdit && (
-            <Button type="button" variant="ghost" onClick={() => onConfirm({ url: "", text: "" })}>
-              Remove link
-            </Button>
-          )}
-          <div className="leaflet-dialog-actions-right">
-            <Button type="button" variant="ghost" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" disabled={url.trim() === ""}>
-              {isEdit ? "Update" : "Add link"}
-            </Button>
-          </div>
-        </div>
-      </form>
-    </ResponsiveDialog>
+      </form.FormDialog>
+    </form.AppForm>
   );
 }

@@ -328,7 +328,6 @@ export default function LeafletEditor({
         ? createPortal(
             <LinkDialog
               key={linkDialog.key}
-              open
               initialUrl={linkDialog.initialUrl}
               initialText={linkDialog.initialText}
               allowTextEdit={linkDialog.allowTextEdit}
@@ -345,7 +344,6 @@ export default function LeafletEditor({
         ? createPortal(
             <EmbedDialog
               key={embedDialog.key}
-              open
               onClose={() => setEmbedDialog((prev) => ({ ...prev, open: false }))}
               onConfirm={handleEmbedConfirm}
             />,

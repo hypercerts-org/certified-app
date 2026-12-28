@@ -20,20 +20,27 @@ import {
   SaveActions,
 } from "@/components/forms/form-parts";
 
-const { useAppForm } = createFormHook({
+/** TanStack's `useForm`, for a form that sends nothing itself, such as an editor's dialog. */
+export const { useAppForm } = createFormHook({
   fieldContext,
   formContext,
   fieldComponents: { ActorField, ChoiceField, DateField, ImageField, TextField },
   formComponents: { Form, FormDialog, FormError, PublishBar, SaveActions },
 });
 
+/** When every form checks its fields: on leaving one and, once submitted, as it changes. */
+export const checking = {
+  validationLogic: revalidateLogic({ mode: "blur" }),
+  // Submit checks every field, also when one is already known to be wrong.
+  canSubmitWhenInvalid: true,
+};
+
 /** What went wrong, and by which field where the server can say. */
 type Failure = { ok: false; message: string; fields?: Record<string, string> };
 
 /**
  * A form whose values go to `action`, a Server Action (or a call to one).
- * A field's `onDynamic` rule runs when it is left, and once the form has been
- * sent, as it changes. `onDone` gets the answer when it worked; `lost` is the
+ * Fields declare their rule as `onDynamic`. `onDone` gets the answer when it worked; `lost` is the
  * message when no answer came.
  */
 export function useActionForm<Values extends object, Done extends { ok: true }>({
@@ -49,9 +56,7 @@ export function useActionForm<Values extends object, Done extends { ok: true }>(
 }) {
   return useAppForm({
     defaultValues,
-    validationLogic: revalidateLogic({ mode: "blur" }),
-    // Submit checks every field, also when one is already known to be wrong.
-    canSubmitWhenInvalid: true,
+    ...checking,
     onSubmit: async ({ value, formApi }) => {
       const result = await action(value).catch((): Failure => ({ ok: false, message: lost }));
       if (!result.ok) {

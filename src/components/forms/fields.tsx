@@ -22,11 +22,11 @@ import {
   toISODate,
 } from "@hypercerts-org/ui-react";
 import { useSelector } from "@tanstack/react-form";
+import dynamic from "next/dynamic";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { ActorPicker } from "@/components/accounts/actor-picker";
 import { useFieldContext } from "@/components/forms/form-context";
 import { Crop, X } from "@/components/icons";
-import { ImageCropDialog } from "@/components/ui/image-crop-dialog";
 import { useObjectUrl } from "@/hooks/use-object-url";
 import { type ImageChoice, isKept } from "@/lib/forms/image-choice";
 import {
@@ -35,6 +35,11 @@ import {
   MAX_RAW_CROP_BYTES,
 } from "@/lib/images/image-crop";
 import { normalizeUrl } from "@/lib/safe-url";
+
+/** Loaded with the first picture to crop. */
+const ImageCropDialog = dynamic(() =>
+  import("@/components/ui/image-crop-dialog").then((module) => module.ImageCropDialog),
+);
 
 /** The field's first error, from its own rules or the server's answer. */
 function useFieldError(): string | undefined {
@@ -269,15 +274,17 @@ export function ImageField({
         />
       )}
       {message && <ErrorMessage live>{message}</ErrorMessage>}
-      <ImageCropDialog
-        file={cropFile}
-        preset={presetId}
-        onCancel={() => setCropFile(null)}
-        onConfirm={(cropped) => {
-          setCropFile(null);
-          choose(cropped);
-        }}
-      />
+      {cropFile && (
+        <ImageCropDialog
+          file={cropFile}
+          preset={presetId}
+          onCancel={() => setCropFile(null)}
+          onConfirm={(cropped) => {
+            setCropFile(null);
+            choose(cropped);
+          }}
+        />
+      )}
     </div>
   );
 }

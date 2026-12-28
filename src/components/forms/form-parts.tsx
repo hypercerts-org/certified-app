@@ -75,6 +75,7 @@ export function FormDialog({
   description,
   size,
   submitLabel,
+  extra,
   children,
 }: {
   open: boolean;
@@ -83,6 +84,8 @@ export function FormDialog({
   description?: string;
   size?: ComponentProps<typeof ResponsiveDialog>["size"];
   submitLabel: string;
+  /** A further button, before Cancel. */
+  extra?: ReactNode;
   children: ReactNode;
 }) {
   const id = useId();
@@ -104,6 +107,7 @@ export function FormDialog({
       size={size}
       footer={
         <>
+          {extra}
           <Button variant="secondary" disabled={submitting} onMouseDown={keepFocus} onClick={close}>
             Cancel
           </Button>
