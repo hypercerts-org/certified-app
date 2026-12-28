@@ -4,6 +4,7 @@
 import "server-only";
 
 import { cacheLife } from "next/cache";
+import { createSafeFetch } from "@/server/external/safe-fetch";
 import { getIssuerBadgesForSubject } from "@/server/hypercerts/queries";
 import { didOf, MAEARTH_DID, rkeyOf } from "@/server/hypercerts/views";
 import { softFail } from "@/server/telemetry/soft-fail";
@@ -77,15 +78,37 @@ const maearth = maearthPages as {
 
 const GAINFOREST = "https://www.gainforest.app";
 
+// GainForest's sitemap is another site's answer, so reading it has limits: no
+// private address and no redirect (the safe fetch), how many files and how
+// large each, and how large the list made from them, which is one cache entry
+// that every page view reads. Sized from the sitemap in December 2026: 12
+// files, the largest 4.75 MB, and a list of about 1,700 pages in 70 KB.
+const MAX_SITEMAPS = 24;
+const MAX_LIST_BYTES = 1024 * 1024;
+const fetchSitemap = createSafeFetch({ responseMaxSize: 8 * 1024 * 1024, timeout: 15_000 });
+
+type GainforestPages = { projects: string[]; accounts: string[] };
+
 /**
  * The pages GainForest lists in its sitemap: projects as "did/rkey", accounts
- * as DIDs (from organization accounts and observation authors).
+ * as DIDs (from organization accounts and observation authors). A failed read
+ * (logged) lists none, and is kept for minutes, so it isn't retried on every view.
  */
-async function gainforestPages(): Promise<{ projects: string[]; accounts: string[] }> {
+async function gainforestPages(): Promise<GainforestPages> {
   "use cache: remote";
-  cacheLife("days");
+  try {
+    const pages = await readGainforestPages();
+    cacheLife("days");
+    return pages;
+  } catch (err) {
+    cacheLife("minutes");
+    return softFail({ projects: [], accounts: [] }, "[also-on] GainForest unavailable")(err);
+  }
+}
+
+async function readGainforestPages(): Promise<GainforestPages> {
   const read = async (url: string) => {
-    const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+    const response = await fetchSitemap(url, { redirect: "error" });
     if (!response.ok) throw new Error(`${url} answered ${response.status}`);
     return response.text();
   };
@@ -94,7 +117,8 @@ async function gainforestPages(): Promise<{ projects: string[]; accounts: string
     ...index.matchAll(/<loc>([^<]+\/(?:projects|organizations|observations)-\d+\.xml)<\/loc>/g),
   ]
     .map((m) => m[1])
-    .filter((url) => url.startsWith(`${GAINFOREST}/`));
+    .filter((url) => url.startsWith(`${GAINFOREST}/`))
+    .slice(0, MAX_SITEMAPS);
   const projects = new Set<string>();
   const accounts = new Set<string>();
   for (const xml of await Promise.all(maps.map(read))) {
@@ -115,7 +139,11 @@ async function gainforestPages(): Promise<{ projects: string[]; accounts: string
       }
     }
   }
-  return { projects: [...projects], accounts: [...accounts] };
+  const pages = { projects: [...projects], accounts: [...accounts] };
+  if (Buffer.byteLength(JSON.stringify(pages)) > MAX_LIST_BYTES) {
+    throw new Error(`${GAINFOREST} lists more pages than fit in ${MAX_LIST_BYTES} bytes`);
+  }
+  return pages;
 }
 
 /** A source's link, or none when it has none or can't be read now (logged). */
