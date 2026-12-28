@@ -3,7 +3,12 @@
 
 import type { NextRequest } from "next/server";
 import { cursorParam, isAtUri, isDid } from "@/lib/records/validate";
-import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import {
+  apiUnavailable,
+  jsonError,
+  PRIVATE_NO_STORE_HEADERS,
+  PUBLIC_CACHE_HEADERS,
+} from "@/server/http/api-response";
 import { getReceipts, type ReceiptFilter } from "@/server/hypercerts/queries";
 
 function filterOf(params: URLSearchParams): ReceiptFilter | null {
@@ -23,9 +28,14 @@ export async function GET(request: NextRequest) {
   const filter = filterOf(params);
   if (!filter) return jsonError("InvalidFilter", 400);
   try {
-    return Response.json(await getReceipts(filter, cursorParam(params.get("cursor"))), {
-      headers: PUBLIC_CACHE_HEADERS,
-    });
+    const { items, cursor, confirmationsUnavailable } = await getReceipts(
+      filter,
+      cursorParam(params.get("cursor")),
+    );
+    return Response.json(
+      { items, cursor },
+      { headers: confirmationsUnavailable ? PRIVATE_NO_STORE_HEADERS : PUBLIC_CACHE_HEADERS },
+    );
   } catch (err) {
     return apiUnavailable("[api/receipts] GET /api/receipts failed", err);
   }

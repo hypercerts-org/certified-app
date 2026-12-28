@@ -67,6 +67,21 @@ async function readCookie(): Promise<AppState | null> {
 }
 
 /**
+ * Checks whether a callback's `state` key belongs to a sign-in started in this
+ * browser, without consuming either the state entry or the cookie. Lets the
+ * callback reject forged or wrong-browser requests before exchanging a code or
+ * touching tokens. Only in a Route Handler.
+ */
+export async function verifySignInState(stateKey: string | null): Promise<boolean> {
+  if (!stateKey) return false;
+  const started = await readCookie();
+  if (!started) return false;
+  const saved = await stateStore.get(stateKey);
+  if (!saved) return false;
+  return parse(saved.appState)?.nonce === started.nonce;
+}
+
+/**
  * Whether Certified's hand-off continues a sign-in this browser started:
  * `state` is the key of the authorization the hand-off came from (Certified
  * hands back the PAR request's `state`), and `iss` its server. Accepting it
@@ -77,8 +92,9 @@ async function readCookie(): Promise<AppState | null> {
 export async function acceptHandOff(state: string | null, iss: string | null): Promise<boolean> {
   if (!state || !iss) return false;
   const started = await readCookie();
+  if (!started) return false;
   const saved = await stateStore.get(state);
-  if (!started || !saved || saved.iss !== iss) return false;
+  if (!saved || saved.iss !== iss) return false;
   if (parse(saved.appState)?.nonce !== started.nonce) return false;
   await stateStore.del(state);
   return true;

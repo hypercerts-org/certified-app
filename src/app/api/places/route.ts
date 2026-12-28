@@ -38,8 +38,8 @@ export async function GET(request: NextRequest) {
         { headers: PRIVATE_NO_STORE_HEADERS },
       );
     }
-    const rawLat = params.get("lat");
-    const rawLng = params.get("lng");
+    const rawLat = params.get("lat")?.trim();
+    const rawLng = params.get("lng")?.trim();
     if (!rawLat || !rawLng) return jsonError("InvalidPoint", 400, PRIVATE_NO_STORE_HEADERS);
     const lat = Number(rawLat);
     const lng = Number(rawLng);

@@ -9,11 +9,12 @@ import { getList, getListItems } from "@/server/hypercerts/queries";
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const uri = params.get("list") ?? "";
-  const offset = Number(params.get("cursor") ?? "0");
+  const rawCursor = params.get("cursor");
+  const offset = rawCursor === null ? 0 : /^\d+$/.test(rawCursor) ? Number(rawCursor) : Number.NaN;
   if (!isAtUri(uri) || !uri.includes("/org.hypercerts.collection/")) {
     return jsonError("InvalidList", 400);
   }
-  if (!Number.isInteger(offset) || offset < 0) {
+  if (!Number.isSafeInteger(offset)) {
     return jsonError("InvalidCursor", 400);
   }
   try {

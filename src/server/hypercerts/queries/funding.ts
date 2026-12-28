@@ -135,7 +135,7 @@ function isTrustedForFilter(receipt: Receipt, filter: ReceiptFilter): boolean {
 export async function getReceipts(
   filter: ReceiptFilter,
   cursor?: string,
-): Promise<Page<ReceiptRow>> {
+): Promise<Page<ReceiptRow> & { confirmationsUnavailable?: boolean }> {
   "use cache";
   cacheTag(tags.funding(Object.values(filter)[0]));
 
@@ -209,6 +209,7 @@ export async function getReceipts(
       };
     }),
     cursor: page.cursor ?? null,
+    ...(confirmationResult.unavailable ? { confirmationsUnavailable: true } : {}),
   };
 }
 
