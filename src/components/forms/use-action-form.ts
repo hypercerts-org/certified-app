@@ -21,8 +21,11 @@ import {
   SubmitButton,
 } from "@/components/forms/form-parts";
 
-/** TanStack's `useForm`, for a form that sends nothing itself, such as an editor's dialog. */
-export const { useAppForm } = createFormHook({
+/**
+ * TanStack's own: `useAppForm` for a form that sends nothing itself, such as an
+ * editor's dialog, and `withFieldGroup` for fields several forms share.
+ */
+export const { useAppForm, withFieldGroup } = createFormHook({
   fieldContext,
   formContext,
   fieldComponents: { ActorField, ChoiceField, DateField, ImageField, TextField },

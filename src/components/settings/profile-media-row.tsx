@@ -1,16 +1,8 @@
 "use client";
 
-// Profile settings: the editable text rows, and the avatar, banner and logo
-// uploads.
+// Profile settings: the avatar, banner and logo uploads.
 
-import {
-  CharacterCount,
-  ErrorMessage,
-  Field,
-  Input,
-  Text,
-  Textarea,
-} from "@hypercerts-org/ui-react";
+import { ErrorMessage } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ChangeEvent, type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -18,166 +10,10 @@ import { saveProfileMedia } from "@/actions/profile";
 import { ImageCropDialog } from "@/components/ui/image-crop-dialog";
 import { type ImageCropPresetId, MAX_RAW_CROP_BYTES } from "@/lib/images/image-crop";
 import { queryKeys } from "@/lib/query-keys";
-import { SettingsAction, SettingsFormActions, SettingsRow } from "./settings-frame";
+import { SettingsAction, SettingsRow } from "./settings-frame";
 
 const MAX_SMALL_IMAGE = 5_000_000;
 const MAX_LARGE_IMAGE = 10_000_000;
-
-export function NotSet({ label = "Not set" }: { label?: string }) {
-  return (
-    <Text size="body-sm" tone="muted">
-      {label}
-    </Text>
-  );
-}
-
-/** Inline-editable settings row with Edit/Cancel toggle and Save/Cancel form footer. */
-export function EditableSettingsRow({
-  label,
-  description,
-  editing,
-  saving,
-  readOnly = false,
-  onEdit,
-  onCancel,
-  onSubmit,
-  editor,
-  children,
-}: {
-  label: string;
-  description: string;
-  editing: boolean;
-  saving: boolean;
-  readOnly?: boolean;
-  onEdit: () => void;
-  onCancel: () => void;
-  onSubmit: () => void;
-  editor: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <SettingsRow
-      label={label}
-      description={description}
-      actions={
-        readOnly ? undefined : editing ? (
-          <SettingsAction tone="muted" onClick={onCancel} disabled={saving}>
-            Cancel
-          </SettingsAction>
-        ) : (
-          <SettingsAction onClick={onEdit} disabled={saving}>
-            Edit
-          </SettingsAction>
-        )
-      }
-    >
-      {!readOnly && editing ? (
-        <form
-          className="settings-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (saving) return;
-            onSubmit();
-          }}
-        >
-          {editor}
-          <SettingsFormActions saving={saving} onCancel={onCancel} />
-        </form>
-      ) : (
-        children
-      )}
-    </SettingsRow>
-  );
-}
-
-/** Inline-editable single-line or multi-line text row for profile/organization settings. */
-export function TextSettingsRow({
-  label,
-  description,
-  fieldLabel = label,
-  fieldDescription,
-  type,
-  placeholder,
-  maxLength,
-  characterLimit,
-  rows,
-  editing,
-  saving,
-  readOnly,
-  draft,
-  error,
-  onDraftChange,
-  onEdit,
-  onCancel,
-  onSubmit,
-  children,
-}: {
-  label: string;
-  description: string;
-  fieldLabel?: string;
-  fieldDescription?: string;
-  type?: "text" | "email" | "url";
-  placeholder?: string;
-  maxLength?: number;
-  characterLimit?: number;
-  rows?: number;
-  editing: boolean;
-  saving: boolean;
-  readOnly?: boolean;
-  draft: string;
-  error: string | null;
-  onDraftChange: (value: string) => void;
-  onEdit: () => void;
-  onCancel: () => void;
-  onSubmit: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <EditableSettingsRow
-      label={label}
-      description={description}
-      editing={editing}
-      saving={saving}
-      readOnly={readOnly}
-      onEdit={onEdit}
-      onCancel={onCancel}
-      onSubmit={onSubmit}
-      editor={
-        <Field label={fieldLabel} description={fieldDescription} error={error ?? undefined}>
-          {(field) => (
-            <>
-              {rows ? (
-                <Textarea
-                  {...field}
-                  value={draft}
-                  onChange={(e) => onDraftChange(e.currentTarget.value)}
-                  rows={rows}
-                  placeholder={placeholder}
-                  autoFocus
-                />
-              ) : (
-                <Input
-                  {...field}
-                  type={type}
-                  value={draft}
-                  onChange={(e) => onDraftChange(e.currentTarget.value)}
-                  maxLength={maxLength}
-                  placeholder={placeholder}
-                  autoFocus
-                />
-              )}
-              {characterLimit !== undefined && (
-                <CharacterCount value={draft} max={characterLimit} />
-              )}
-            </>
-          )}
-        </Field>
-      }
-    >
-      {children}
-    </EditableSettingsRow>
-  );
-}
 
 /** Upload / delete row for profile `avatar`, `banner`, or organization `logo`. */
 export function ProfileMediaRow({

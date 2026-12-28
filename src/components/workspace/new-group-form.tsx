@@ -19,7 +19,13 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { type CreateGroupResult, createGroup } from "@/actions/group";
 import { useActionForm } from "@/components/forms/use-action-form";
-import { Plus, Trash } from "@/components/icons";
+import {
+  LinkFields,
+  NO_TYPES,
+  OrganizationTypeFields,
+  toLinks,
+  toTypes,
+} from "@/components/settings/organization-fields";
 import { useActAs } from "@/hooks/use-act-as";
 import { characters } from "@/lib/forms/form-rules";
 import { type ImageChoice, imageProblem } from "@/lib/forms/image-choice";
@@ -33,47 +39,31 @@ import {
   PDS_HANDLE_MIN,
 } from "@/lib/records/validate";
 import { normalizeUrl } from "@/lib/safe-url";
+import type { OrganizationUrlItem } from "@/server/hypercerts/write/repo-reads";
 
 const MAX_DISPLAY_NAME = 64;
 const MAX_ABOUT = 256;
-const MAX_EXTRA_LINKS = 10;
-const MAX_LINK_LABEL = 64;
-
-const COMMON_ORG_TYPES = [
-  { value: "nonprofit", label: "Nonprofit" },
-  { value: "ngo", label: "NGO" },
-  { value: "government", label: "Government" },
-  { value: "social-enterprise", label: "Social enterprise" },
-  { value: "cooperative", label: "Cooperative" },
-  { value: "foundation", label: "Foundation" },
-  { value: "research", label: "Research" },
-  { value: "community", label: "Community" },
-] as const;
 
 type Created = Extract<CreateGroupResult, { ok: true }>;
-
-type ExtraLink = { label: string; url: string };
 
 type OrganizationDraft = {
   handle: string;
   displayName: string;
   about: string;
-  organizationTypes: string[];
-  customTypes: string;
+  types: typeof NO_TYPES;
   email: string;
   banner: ImageChoice;
   avatar: ImageChoice;
   foundedDate: string;
   website: string;
-  links: ExtraLink[];
+  links: OrganizationUrlItem[];
 };
 
 const EMPTY: OrganizationDraft = {
   handle: "",
   displayName: "",
   about: "",
-  organizationTypes: [],
-  customTypes: "",
+  types: NO_TYPES,
   email: "",
   banner: null,
   avatar: null,
@@ -124,16 +114,8 @@ function OrganizationForm({
   const form = useActionForm({
     defaultValues: EMPTY,
     action: async (draft) => {
-      const custom = draft.customTypes
-        .split(",")
-        .map((item) => item.trim())
-        .filter(Boolean);
-      const organizationType = [...new Set([...draft.organizationTypes, ...custom])];
-      const urls = draft.links.flatMap(({ label, url }) => {
-        const href = normalizeUrl(url.trim());
-        if (!href) return [];
-        return [label.trim() ? { url: href, label: label.trim() } : { url: href }];
-      });
+      const urls = toLinks(draft.links);
+      const organizationType = toTypes(draft.types);
       return createGroup({
         handle: normalizeHandle(draft.handle),
         displayName: draft.displayName.trim() || undefined,
@@ -231,34 +213,7 @@ function OrganizationForm({
 
             <fieldset className="record-form-period">
               <legend className="record-form-legend">Organization type</legend>
-              <form.Field name="organizationTypes">
-                {(field) => (
-                  <div className="settings-checkbox-grid">
-                    {COMMON_ORG_TYPES.map((type) => (
-                      <Checkbox
-                        key={type.value}
-                        label={type.label}
-                        checked={field.state.value.includes(type.value)}
-                        onChange={(event) => {
-                          const others = field.state.value.filter((item) => item !== type.value);
-                          field.handleChange(
-                            event.currentTarget.checked ? [...others, type.value] : others,
-                          );
-                        }}
-                      />
-                    ))}
-                  </div>
-                )}
-              </form.Field>
-              <form.AppField name="customTypes">
-                {(field) => (
-                  <field.TextField
-                    label="Other types"
-                    description="Comma-separated custom types if none of the above fit."
-                    placeholder="e.g. dao, mutual-aid"
-                  />
-                )}
-              </form.AppField>
+              <OrganizationTypeFields form={form} fields="types" />
             </fieldset>
 
             <form.AppField
@@ -327,84 +282,7 @@ function OrganizationForm({
               )}
             </form.AppField>
 
-            <form.Field name="links" mode="array">
-              {(list) => (
-                <div className="org-extra-links">
-                  <div className="org-extra-links-head">
-                    <span className="record-form-legend">Additional links</span>
-                    {list.state.value.length < MAX_EXTRA_LINKS && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => list.pushValue({ label: "", url: "" })}
-                      >
-                        <Plus size={14} aria-hidden />
-                        Add link
-                      </Button>
-                    )}
-                  </div>
-                  {list.state.value.length === 0 ? (
-                    <Text size="body-sm" tone="muted">
-                      Social profiles, donation pages, or other reference links.
-                    </Text>
-                  ) : (
-                    <div className="org-extra-links-list">
-                      {list.state.value.map((_, index) => (
-                        // Rows have no identity of their own until filled in.
-                        // biome-ignore lint/suspicious/noArrayIndexKey: TanStack Form addresses array rows by index
-                        <div key={index} className="org-extra-link-row">
-                          <div className="org-extra-link-inputs">
-                            <form.AppField
-                              name={`links[${index}].label`}
-                              validators={{
-                                onDynamic: ({ value }) =>
-                                  tooLong(value, MAX_LINK_LABEL, "Link labels"),
-                              }}
-                            >
-                              {(field) => (
-                                <field.TextField
-                                  aria-label={`Additional link ${index + 1} label`}
-                                  placeholder="Label (e.g. Donation page)"
-                                  maxLength={MAX_LINK_LABEL}
-                                />
-                              )}
-                            </form.AppField>
-                            <form.AppField
-                              name={`links[${index}].url`}
-                              validators={{
-                                // An empty row is skipped, not wrong.
-                                onDynamic: ({ value, fieldApi }) =>
-                                  normalizeUrl(value.trim()) ||
-                                  !(value + fieldApi.form.state.values.links[index]?.label).trim()
-                                    ? undefined
-                                    : "Enter a valid URL, such as https://example.org.",
-                              }}
-                            >
-                              {(field) => (
-                                <field.TextField
-                                  type="url"
-                                  aria-label={`Additional link ${index + 1} URL`}
-                                  placeholder="https://example.org"
-                                  maxLength={2048}
-                                />
-                              )}
-                            </form.AppField>
-                          </div>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`Remove additional link ${index + 1}`}
-                            onClick={() => list.removeValue(index)}
-                          >
-                            <Trash size={15} aria-hidden />
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </form.Field>
+            <LinkFields form={form} fields={{ links: "links" }} max={10} />
           </aside>
         </div>
 

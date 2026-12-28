@@ -1261,13 +1261,6 @@ button.menu-row:disabled:not([aria-current]) {
   color: var(--hc-text-muted);
 }
 
-.settings-url-editor-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
-  gap: var(--space-2);
-  align-items: end;
-}
-
 .settings-checkbox-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
@@ -1464,10 +1457,6 @@ button.menu-row:disabled:not([aria-current]) {
   .settings-row-actions {
     grid-column: 2;
     min-inline-size: 0;
-  }
-
-  .settings-url-editor-row {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 
