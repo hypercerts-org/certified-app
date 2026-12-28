@@ -173,7 +173,7 @@ function CommentRow({
             avatar={false}
             className="post-name"
           />
-          {comment.date && <span className="post-date">{comment.date}</span>}
+          {comment.dateLabel && <span className="post-date">{comment.dateLabel}</span>}
           {canDelete && (
             <button
               type="button"

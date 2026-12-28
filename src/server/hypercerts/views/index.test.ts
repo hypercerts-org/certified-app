@@ -140,11 +140,11 @@ describe("projectTimeframe", () => {
   it("spans earliest to latest across explicit start/end dates and undated activities' createdAt", () => {
     expect(
       projectTimeframe([
-        { startDateIso: null, endDateIso: null, createdAtIso: "2026-12-02T17:00:00.000Z" },
+        { startDate: null, endDate: null, createdAt: "2026-12-02T17:00:00.000Z" },
         {
-          startDateIso: "2026-12-03T00:00:00.000Z",
-          endDateIso: "2026-12-20T00:00:00.000Z",
-          createdAtIso: "2026-12-02T17:05:00.000Z",
+          startDate: "2026-12-03T00:00:00.000Z",
+          endDate: "2026-12-20T00:00:00.000Z",
+          createdAt: "2026-12-02T17:05:00.000Z",
         },
       ]).label,
     ).toBe("2 Dec 2026 – 20 Dec 2026");
@@ -154,9 +154,9 @@ describe("projectTimeframe", () => {
     expect(
       projectTimeframe([
         {
-          startDateIso: "2026-12-05T09:00:00.000Z",
-          endDateIso: "2026-12-05T18:00:00.000Z",
-          createdAtIso: "2026-12-01T12:00:00.000Z",
+          startDate: "2026-12-05T09:00:00.000Z",
+          endDate: "2026-12-05T18:00:00.000Z",
+          createdAt: "2026-12-01T12:00:00.000Z",
         },
       ]).label,
     ).toBe("5 Dec 2026");
@@ -166,9 +166,9 @@ describe("projectTimeframe", () => {
     expect(
       projectTimeframe([
         {
-          startDateIso: "2026-12-10T00:00:00.000Z",
-          endDateIso: "2026-12-15T00:00:00.000Z",
-          createdAtIso: "2026-12-02T12:00:00.000Z",
+          startDate: "2026-12-10T00:00:00.000Z",
+          endDate: "2026-12-15T00:00:00.000Z",
+          createdAt: "2026-12-02T12:00:00.000Z",
         },
       ]).label,
     ).toBe("10 Dec 2026 – 15 Dec 2026");
@@ -177,7 +177,7 @@ describe("projectTimeframe", () => {
   it("returns null label for an empty or completely undated list", () => {
     expect(projectTimeframe([]).label).toBeNull();
     expect(
-      projectTimeframe([{ startDateIso: null, endDateIso: null, createdAtIso: null }]).label,
+      projectTimeframe([{ startDate: null, endDate: null, createdAt: null }]).label,
     ).toBeNull();
   });
 });

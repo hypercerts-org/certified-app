@@ -77,7 +77,7 @@ export type WorkspaceHistoryItem = {
   context: HistoryLink | null;
   /** Optional short preview line (comment text, endorsement note, measurement value). */
   snippet: string | null;
-  date: string | null;
+  dateLabel: string | null;
   time: number;
 };
 
@@ -686,7 +686,7 @@ async function fetchWorkspaceHistory(
   };
 
   const formatEvent = (event: RawEvent): WorkspaceHistoryItem => {
-    const date = event.time ? formatDate(new Date(event.time).toISOString()) : null;
+    const dateLabel = event.time ? formatDate(new Date(event.time).toISOString()) : null;
     switch (event.kind) {
       case "project":
         return {
@@ -697,7 +697,7 @@ async function fetchWorkspaceHistory(
           target: { label: event.title, href: projectHref({ authorDid: did, rkey: event.rkey }) },
           context: null,
           snippet: null,
-          date,
+          dateLabel,
           time: event.time,
         };
       case "list":
@@ -709,7 +709,7 @@ async function fetchWorkspaceHistory(
           target: { label: event.title, href: `${workspaceHref(did)}/lists/${event.rkey}` },
           context: null,
           snippet: null,
-          date,
+          dateLabel,
           time: event.time,
         };
       case "update": {
@@ -722,7 +722,7 @@ async function fetchWorkspaceHistory(
           target: subject.target,
           context: null,
           snippet: event.title,
-          date,
+          dateLabel,
           time: event.time,
         };
       }
@@ -736,7 +736,7 @@ async function fetchWorkspaceHistory(
           target: subject.target,
           context: subject.context,
           snippet: event.snippet,
-          date,
+          dateLabel,
           time: event.time,
         };
       }
@@ -751,7 +751,7 @@ async function fetchWorkspaceHistory(
           target: subject.target,
           context: null,
           snippet: event.title,
-          date,
+          dateLabel,
           time: event.time,
         };
       }
@@ -765,7 +765,7 @@ async function fetchWorkspaceHistory(
           target: subject.target,
           context: subject.context,
           snippet: null,
-          date,
+          dateLabel,
           time: event.time,
         };
       }
@@ -779,7 +779,7 @@ async function fetchWorkspaceHistory(
           target: subject.target,
           context: null,
           snippet: event.note,
-          date,
+          dateLabel,
           time: event.time,
         };
       }
@@ -793,7 +793,7 @@ async function fetchWorkspaceHistory(
           target: event.badgeHref ? { label: event.badgeTitle, href: event.badgeHref } : null,
           context: recipient.target,
           snippet: null,
-          date,
+          dateLabel,
           time: event.time,
         };
       }
@@ -807,7 +807,7 @@ async function fetchWorkspaceHistory(
           target: subject.target,
           context: null,
           snippet: event.snippet,
-          date,
+          dateLabel,
           time: event.time,
         };
       }
@@ -821,7 +821,7 @@ async function fetchWorkspaceHistory(
           target: subject.target,
           context: null,
           snippet: event.snippet,
-          date,
+          dateLabel,
           time: event.time,
         };
       }
@@ -836,7 +836,7 @@ async function fetchWorkspaceHistory(
             target: { label: nameOf(followed), href: actorHref(followed) },
             context: null,
             snippet: null,
-            date,
+            dateLabel,
             time: event.time,
           };
         }
@@ -849,7 +849,7 @@ async function fetchWorkspaceHistory(
           target: subject.target,
           context: null,
           snippet: null,
-          date,
+          dateLabel,
           time: event.time,
         };
       }

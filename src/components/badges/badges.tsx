@@ -109,11 +109,11 @@ export function BadgeList<T extends BadgeCard>({
                   From <Issuer badge={badge} />
                 </>
               )}
-              {badge.awarded && ` · ${badge.awarded}`}
-              {badge.validUntil &&
+              {badge.awardedLabel && ` · ${badge.awardedLabel}`}
+              {badge.validUntilLabel &&
                 (badge.expired
-                  ? ` · Expired ${badge.validUntil}`
-                  : ` · Valid until ${badge.validUntil}`)}
+                  ? ` · Expired ${badge.validUntilLabel}`
+                  : ` · Valid until ${badge.validUntilLabel}`)}
             </p>
             {(badge.note ?? badge.description) && (
               <p className="badge-note" dir="auto">

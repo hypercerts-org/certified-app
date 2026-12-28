@@ -29,7 +29,7 @@ export type EndorsementCard = {
   /** Its badge's title, what kind of endorsement it is: "Highly recommended". */
   badge: string | null;
   note: string | null;
-  createdAt: string | null;
+  createdLabel: string | null;
 };
 
 export function toEndorsementCard(award: BadgeAwardView): EndorsementCard {
@@ -38,7 +38,7 @@ export function toEndorsementCard(award: BadgeAwardView): EndorsementCard {
     issuer: toActorCard(award.author),
     badge: award.badge?.record.title.trim() || null,
     note: award.record.note || null,
-    createdAt: formatDate(award.record.createdAt),
+    createdLabel: formatDate(award.record.createdAt),
   };
 }
 
@@ -54,9 +54,9 @@ export type BadgeCard = {
   iconUrl: string | null;
   issuer: ActorCard;
   /** When it was awarded: "12 Jun 2026". */
-  awarded: string | null;
+  awardedLabel: string | null;
   /** When it stops applying, if it does: "Mar 2027". */
-  validUntil: string | null;
+  validUntilLabel: string | null;
   expired: boolean;
   note: string | null;
   /** A link the award gives, http(s) only. */
@@ -118,8 +118,8 @@ export function toBadgeCard(
     uri: award.uri,
     ...badge,
     issuer: toActorCard(award.author),
-    awarded: formatDate(award.record.createdAt),
-    validUntil: formatMonth(until),
+    awardedLabel: formatDate(award.record.createdAt),
+    validUntilLabel: formatMonth(until),
     expired: Number.isFinite(untilTime) && untilTime < now,
     note: award.record.note?.trim() || null,
     url: safeUrl(award.record.url),

@@ -121,7 +121,7 @@ export async function ProjectRail({ loading }: { loading: LoadingProject }) {
           />
         </TileSlot>
       )}
-      <RecordFacts title="Project" uri={uri} facts={[["Created", project.createdAt]]} />
+      <RecordFacts title="Project" uri={uri} facts={[["Created", project.createdLabel]]} />
     </>
   );
 }

@@ -353,7 +353,7 @@ export async function getItemsByUris(uris: string[], listUri?: string): Promise<
         uri,
         issuer,
         subject: subject ? (actors.get(subject) ?? null) : null,
-        date: formatDate(award.record.createdAt),
+        dateLabel: formatDate(award.record.createdAt),
       };
     }
     const actor = accountUris.includes(uri) ? actors.get(didOf(uri)) : undefined;

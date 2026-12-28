@@ -84,7 +84,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
     return (
       <Post
         who={item.actor}
-        date={item.date}
+        dateLabel={item.dateLabel}
         line={
           <>
             <Name actor={item.actor} /> endorsed{" "}
@@ -106,7 +106,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
       return (
         <Post
           who={entry.actor}
-          date={entry.date}
+          dateLabel={entry.dateLabel}
           line={
             <>
               <Name actor={entry.actor} /> started a project
@@ -133,7 +133,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
       return (
         <Post
           who={entry.actor}
-          date={entry.date}
+          dateLabel={entry.dateLabel}
           line={
             <>
               <Name actor={entry.actor} /> posted an update
@@ -193,7 +193,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
       return (
         <Post
           who={entry.actor}
-          date={entry.date}
+          dateLabel={entry.dateLabel}
           line={
             <>
               <Name actor={entry.actor} /> evaluated{" "}
@@ -222,7 +222,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
       return (
         <Post
           who={entry.actor}
-          date={entry.date}
+          dateLabel={entry.dateLabel}
           line={
             <>
               <Name actor={entry.actor} /> recorded a measurement
@@ -256,7 +256,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
       return (
         <Post
           who={entry.actor}
-          date={entry.date}
+          dateLabel={entry.dateLabel}
           line={
             <>
               <Name actor={entry.actor} /> endorsed <Name actor={entry.subject} />
@@ -269,7 +269,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
       return (
         <Post
           who={entry.actor}
-          date={entry.date}
+          dateLabel={entry.dateLabel}
           line={
             <>
               <Name actor={entry.actor} /> published a record

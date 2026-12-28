@@ -117,6 +117,8 @@ Start a function's name with the word that says what it does:
 
 A name says what a thing is or does, not how it got there: `location`, not `hydrated`; `fetchReactionCounts`, not `cachedReactionCounts`.
 
+A field named after a date holds the date itself, as the API gives it (`createdAt`, `startDate`). Text made for showing a date ends in `Label` (`createdLabel`: "12 Mar 2026").
+
 Use our word for a thing in our code, and the API's only in the call: a "project", though the API calls it a collection.
 
 ## Guardrails

@@ -53,7 +53,7 @@ describe("toReceipt", () => {
       to: { kind: "account", did: "did:plc:org" },
       viaDid: "did:plc:maearth",
       forUri: "at://did:plc:org/org.hypercerts.collection/p1",
-      date: "19 Nov 2026",
+      dateLabel: "19 Nov 2026",
     });
   });
 

@@ -27,7 +27,9 @@ async function receiptCardPng(actor: string, rkey: string): Promise<Uint8Array |
     : receipt.to.kind === "text"
       ? receipt.to.value
       : null;
-  const subtitle = [recipient ? `To ${recipient}` : null, receipt.date].filter(Boolean).join(" · ");
+  const subtitle = [recipient ? `To ${recipient}` : null, receipt.dateLabel]
+    .filter(Boolean)
+    .join(" · ");
 
   if (receipt.confirmationStatus === "unavailable") cacheLife("brief");
   else cacheLife("public");

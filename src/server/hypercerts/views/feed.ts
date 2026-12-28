@@ -50,7 +50,7 @@ export type FeedTarget =
   | { kind: "wallet"; address: string; label: string; href: string | null };
 
 /** A row of the feed: one event, or a day's events of one kind together. */
-export type FeedRow = { key: string; date: string | null } & (
+export type FeedRow = { key: string; dateLabel: string | null } & (
   | { kind: "activity"; activity: ActivityCard }
   | { kind: "project"; project: ProjectCard }
   | {

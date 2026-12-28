@@ -503,7 +503,7 @@ describe("getWorkspaceHistory", () => {
         target: { label: "Mangroves", href: `/${userDid}/project/prj1` },
         context: null,
         snippet: null,
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
       },
       {
         kind: "list",
@@ -511,7 +511,7 @@ describe("getWorkspaceHistory", () => {
         target: { label: "Untitled list", href: `/${userDid}/workspace/lists/lst1` },
         context: null,
         snippet: null,
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
       },
       {
         kind: "update",
@@ -519,7 +519,7 @@ describe("getWorkspaceHistory", () => {
         target: { label: "Coral Restoration", href: `/${peerDid}/project/proj1` },
         context: null,
         snippet: "Planting done",
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
       },
       {
         kind: "update",
@@ -527,7 +527,7 @@ describe("getWorkspaceHistory", () => {
         target: null,
         context: null,
         snippet: "Loose update",
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
       },
       {
         kind: "comment",
@@ -535,7 +535,7 @@ describe("getWorkspaceHistory", () => {
         target: null,
         context: null,
         snippet: "Lovely work",
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
       },
       {
         kind: "attachment",
@@ -543,7 +543,7 @@ describe("getWorkspaceHistory", () => {
         target: { label: "Coral Restoration", href: `/${peerDid}/project/proj1` },
         context: null,
         snippet: "Field report",
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
       },
       {
         kind: "attachment",
@@ -551,7 +551,7 @@ describe("getWorkspaceHistory", () => {
         target: null,
         context: null,
         snippet: "Untitled",
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
       },
       {
         kind: "like",
@@ -559,7 +559,7 @@ describe("getWorkspaceHistory", () => {
         target: { label: "Coral Restoration", href: `/${peerDid}/project/proj1` },
         context: null,
         snippet: null,
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
       },
       {
         kind: "like",
@@ -567,7 +567,7 @@ describe("getWorkspaceHistory", () => {
         target: null,
         context: null,
         snippet: null,
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
       },
       {
         kind: "endorsement",
@@ -575,7 +575,7 @@ describe("getWorkspaceHistory", () => {
         target: { label: "Coral Restoration", href: `/${peerDid}/project/proj1` },
         context: null,
         snippet: null,
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
       },
       {
         kind: "endorsement",
@@ -583,7 +583,7 @@ describe("getWorkspaceHistory", () => {
         target: null,
         context: null,
         snippet: "Solid",
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
       },
       {
         kind: "badge",
@@ -591,7 +591,7 @@ describe("getWorkspaceHistory", () => {
         target: { label: "Reef Guardian", href: `/${userDid}/badge/b1` },
         context: { label: "Peer Org", href: "/peer.org" },
         snippet: null,
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
       },
       {
         kind: "badge",
@@ -599,7 +599,7 @@ describe("getWorkspaceHistory", () => {
         target: null,
         context: null,
         snippet: null,
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
       },
       {
         kind: "evaluation",
@@ -607,7 +607,7 @@ describe("getWorkspaceHistory", () => {
         target: { label: "Reef survey", href: `/${peerDid}/activity/eval1` },
         context: null,
         snippet: "Sound method",
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
       },
       {
         kind: "evaluation",
@@ -615,7 +615,7 @@ describe("getWorkspaceHistory", () => {
         target: null,
         context: null,
         snippet: null,
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
       },
       {
         kind: "measurement",
@@ -623,7 +623,7 @@ describe("getWorkspaceHistory", () => {
         target: { label: "Coral Restoration", href: `/${peerDid}/project/proj1` },
         context: null,
         snippet: "Area restored: 25 ha",
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
       },
       {
         kind: "measurement",
@@ -631,7 +631,7 @@ describe("getWorkspaceHistory", () => {
         target: null,
         context: null,
         snippet: "Trees: 500",
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
       },
       {
         kind: "follow",
@@ -639,7 +639,7 @@ describe("getWorkspaceHistory", () => {
         target: { label: "Peer Org", href: "/peer.org" },
         context: null,
         snippet: null,
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
       },
       {
         kind: "follow",
@@ -647,7 +647,7 @@ describe("getWorkspaceHistory", () => {
         target: { label: "Kelp Forests", href: `/${peerDid}/project/fp1` },
         context: null,
         snippet: null,
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
       },
       {
         kind: "follow",
@@ -655,7 +655,7 @@ describe("getWorkspaceHistory", () => {
         target: null,
         context: null,
         snippet: null,
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
       },
     ]);
   });

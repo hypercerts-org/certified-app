@@ -32,7 +32,7 @@ export type ListItem =
       uri: string;
       issuer: ActorCard;
       subject: ActorCard | null;
-      date: string | null;
+      dateLabel: string | null;
     }
   | {
       kind: "badge";

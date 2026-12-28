@@ -50,7 +50,7 @@ function ReceiptStructuredData({ receipt }: { receipt: ReceiptDetail }) {
           title: receiptPageTitle(receipt),
           description: receiptPageDescription(receipt),
           recorder: receipt.recorder,
-          dateIso: receipt.occurredAtIso ?? receipt.createdAtIso,
+          date: receipt.occurredAt ?? receipt.createdAt,
         },
         path,
       )}

@@ -71,7 +71,7 @@ describe("toBadgeCard", () => {
 
   it("marks a badge past its validity as expired", () => {
     const card = toBadgeCard(award({}, { record: { validUntil: "2025-03-01T00:00:00Z" } }), NOW);
-    expect(card).toMatchObject({ expired: true, validUntil: "Mar 2025" });
+    expect(card).toMatchObject({ expired: true, validUntilLabel: "Mar 2025" });
   });
 });
 

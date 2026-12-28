@@ -113,11 +113,11 @@ async function getWork(did: string): Promise<Work> {
 }
 
 function newestFirst(
-  a: { createdAtIso: string | null; uri: string },
-  b: { createdAtIso: string | null; uri: string },
+  a: { createdAt: string | null; uri: string },
+  b: { createdAt: string | null; uri: string },
 ): number {
-  const ta = a.createdAtIso ? Date.parse(a.createdAtIso) : 0;
-  const tb = b.createdAtIso ? Date.parse(b.createdAtIso) : 0;
+  const ta = a.createdAt ? Date.parse(a.createdAt) : 0;
+  const tb = b.createdAt ? Date.parse(b.createdAt) : 0;
   if (ta !== tb) return tb - ta;
   return rkeyOf(b.uri).localeCompare(rkeyOf(a.uri));
 }

@@ -142,10 +142,10 @@ export function ProfileRail({ actor, base }: { actor: ActorDetail; base: string 
             </div>
           )}
           {/* A person's joining is on the header's meta line. */}
-          {actor.isOrganization && actor.joined && (
+          {actor.isOrganization && actor.joinedLabel && (
             <div className="fact">
               <dt>Joined</dt>
-              <dd>{actor.joined}</dd>
+              <dd>{actor.joinedLabel}</dd>
             </div>
           )}
           {actor.handle && (

@@ -105,7 +105,7 @@ function HistoryRow({ item }: { item: WorkspaceHistoryItem }) {
           </Text>
         )}
       </div>
-      {item.date && <span className="history-date">{item.date}</span>}
+      {item.dateLabel && <span className="history-date">{item.dateLabel}</span>}
     </li>
   );
 }

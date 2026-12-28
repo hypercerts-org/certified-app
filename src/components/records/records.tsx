@@ -18,12 +18,12 @@ const joined = (...parts: (string | null | undefined)[]) => parts.filter(Boolean
 
 /** An activity's meta line: when the work happened (else when it was published), its scope. */
 export function activityMeta(activity: ActivityCard): string {
-  return joined(activity.period ?? activity.createdAt, activity.scope);
+  return joined(activity.periodLabel ?? activity.createdLabel, activity.scope);
 }
 
 /** A project's meta line: its location and/or publish date. */
-export function projectMeta(project: Pick<ProjectCard, "location" | "createdAt">): string {
-  return joined(project.location, project.createdAt);
+export function projectMeta(project: Pick<ProjectCard, "location" | "createdLabel">): string {
+  return joined(project.location, project.createdLabel);
 }
 
 /** The record's picture, or its kind's icon. */

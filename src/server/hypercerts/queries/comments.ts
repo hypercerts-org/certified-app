@@ -86,7 +86,7 @@ export async function getComments(
         rkey: rkeyOf(view.uri),
         text,
         createdAt,
-        date: formatDate(createdAt),
+        dateLabel: formatDate(createdAt),
         author: toActorCard(view.author),
       },
     ];

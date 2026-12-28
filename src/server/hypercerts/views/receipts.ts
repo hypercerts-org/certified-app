@@ -41,11 +41,11 @@ export type Receipt = {
   value: number | null;
   currency: string | null;
   /** When the payment happened (else when it was recorded): "19 Nov 2026". */
-  date: string | null;
+  dateLabel: string | null;
   /** The same, short, for a ledger: "19 Nov" (the year only when it isn't this one). */
-  stamp: string | null;
+  shortDateLabel: string | null;
   /** The same with the time, for the short one's tooltip: "19 Nov 2026, 08:42 UTC". */
-  stampFull: string | null;
+  dateTimeLabel: string | null;
   time: number;
   /** Where it was paid: "Celo", "Ethereum", "Base", "Stripe"; null when not said. */
   network: string | null;
@@ -54,13 +54,13 @@ export type Receipt = {
   notes: string | null;
 };
 
-const stampDay = new Intl.DateTimeFormat("en-GB", {
+const ledgerDate = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",
   timeZone: "UTC",
 });
 
-const stampFull = new Intl.DateTimeFormat("en-GB", {
+const utcDateTime = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",
   year: "numeric",
@@ -70,18 +70,18 @@ const stampFull = new Intl.DateTimeFormat("en-GB", {
 });
 
 /** "19 Nov", or "19 Nov 2025" when it isn't this year: a ledger's When. */
-function formatStamp(value: string, now = Date.now()): string | null {
+function formatLedgerDate(value: string, now = Date.now()): string | null {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
   const thisYear = date.getUTCFullYear() === new Date(now).getUTCFullYear();
-  return thisYear ? stampDay.format(date) : (formatDate(value) ?? stampDay.format(date));
+  return thisYear ? ledgerDate.format(date) : (formatDate(value) ?? ledgerDate.format(date));
 }
 
-/** "19 Nov 2026, 08:42 UTC": the stamp in full, for its tooltip. */
-function formatStampFull(value: string | null): string | null {
+/** "19 Nov 2026, 08:42 UTC": with the time, for the short one's tooltip. */
+function formatUtcDateTime(value: string | null): string | null {
   if (!value) return null;
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : `${stampFull.format(date)} UTC`;
+  return Number.isNaN(date.getTime()) ? null : `${utcDateTime.format(date)} UTC`;
 }
 
 function party(value: ReceiptView["record"]["from" | "to" | "via"]): ReceiptParty {
@@ -146,9 +146,9 @@ export function toReceipt(view: ReceiptView): Receipt {
     amount: amount !== null ? formatMoney(amount, currency) : null,
     value: Number.isFinite(value) ? value : null,
     currency,
-    date: formatDate(when),
-    stamp: formatStamp(when),
-    stampFull: formatStampFull(when),
+    dateLabel: formatDate(when),
+    shortDateLabel: formatLedgerDate(when),
+    dateTimeLabel: formatUtcDateTime(when),
     time: new Date(when).getTime() || 0,
     network:
       explorer?.name ?? (network ? network.charAt(0).toUpperCase() + network.slice(1) : null),
@@ -191,7 +191,7 @@ export function toReceiptDetail(view: ReceiptView) {
   const rawNet = typeof r.netAmount === "string" ? r.netAmount.trim() : "";
   const netCurr = (typeof r.netCurrency === "string" ? r.netCurrency.trim() : "") || base.currency;
   const net = rawAmount && rawNet ? formatMoney(rawNet, netCurr) : null;
-  const createdAtIso = validIsoDate(r.createdAt);
+  const createdAt = validIsoDate(r.createdAt);
   return {
     ...base,
     cid: view.cid,
@@ -199,9 +199,9 @@ export function toReceiptDetail(view: ReceiptView) {
     paymentRail: formatPaymentRail(r.paymentRail),
     netAmount: net && net !== base.amount ? net : null,
     rawNetwork: typeof r.paymentNetwork === "string" ? r.paymentNetwork.trim() || null : null,
-    occurredAtIso: validIsoDate(r.occurredAt),
-    createdAtIso,
-    recordedStamp: formatStampFull(createdAtIso),
+    occurredAt: validIsoDate(r.occurredAt),
+    createdAt,
+    createdLabel: formatUtcDateTime(createdAt),
     viaText: extractViaText(r.via),
   };
 }

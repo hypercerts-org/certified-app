@@ -29,10 +29,10 @@ export type ProjectCard = {
   location: string | null;
   /** Coordinates when the project carries a located place, for map views. */
   point: Place["point"];
-  /** When the project was created, formatted for display ("12 Mar 2026"). */
+  /** When it was created, to show: "12 Mar 2026". */
+  createdLabel: string | null;
+  /** The same as an ISO date, for sorting and structured data (JSON-LD). */
   createdAt: string | null;
-  /** Raw ISO 8601 timestamp for chronological sorting and structured data (JSON-LD). */
-  createdAtIso: string | null;
 };
 
 export interface ProjectDetail extends ProjectCard {
@@ -58,7 +58,7 @@ export type ProjectTimeframe = {
  * chronological sorting.
  */
 export function projectTimeframe(
-  activities: readonly Pick<ActivityCard, "startDateIso" | "endDateIso" | "createdAtIso">[],
+  activities: readonly Pick<ActivityCard, "startDate" | "endDate" | "createdAt">[],
 ): ProjectTimeframe {
   let minMs = Number.POSITIVE_INFINITY;
   let maxMs = Number.NEGATIVE_INFINITY;
@@ -66,9 +66,9 @@ export function projectTimeframe(
   let maxIso: string | null = null;
   for (const activity of activities) {
     const dates =
-      activity.startDateIso || activity.endDateIso
-        ? [activity.startDateIso, activity.endDateIso]
-        : [activity.createdAtIso];
+      activity.startDate || activity.endDate
+        ? [activity.startDate, activity.endDate]
+        : [activity.createdAt];
     for (const iso of dates) {
       if (!iso) continue;
       const ms = Date.parse(iso);
@@ -111,8 +111,8 @@ export function toProjectCard(collection: CollectionView): ProjectCard {
     avatarUrl: avatarUrl(did, record.avatar),
     location: place?.short ?? null,
     point: place?.point ?? null,
-    createdAt: formatDate(record.createdAt),
-    createdAtIso: isoDate(record.createdAt),
+    createdLabel: formatDate(record.createdAt),
+    createdAt: isoDate(record.createdAt),
   };
 }
 

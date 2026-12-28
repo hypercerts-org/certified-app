@@ -305,7 +305,7 @@ describe("getNetworkFeed", () => {
       title: "Tree Planting",
       summary: "Planted 1000 native trees",
       meta: "1 Jun 2026 – 30 Jun 2026 · 2 locations",
-      date: "1 Jul 2026",
+      dateLabel: "1 Jul 2026",
       actor: {
         did: AUTHOR,
         handle: "author.certified.one",
@@ -324,7 +324,7 @@ describe("getNetworkFeed", () => {
       title: "Seed Bank",
       summary: "Local seed collection",
       meta: "1 activity",
-      date: "1 Jul 2026",
+      dateLabel: "1 Jul 2026",
     });
     expect(page.items[1].kind === "collection" && page.items[1].imageUrl).toBe(
       "https://cdn.example/collection.jpg",
@@ -344,7 +344,7 @@ describe("getNetworkFeed", () => {
       title: "Month 1 report",
       summary: "90% survival rate",
       target: { title: "Tree Planting", href: `/${AUTHOR}/activity/act1` },
-      date: "2 Jul 2026",
+      dateLabel: "2 Jul 2026",
     });
     expect(page.items[3].kind === "update" && page.items[3].imageUrl).toBe(
       "https://cdn.example/update.jpg",
@@ -354,14 +354,14 @@ describe("getNetworkFeed", () => {
       kind: "evaluation",
       summary: "Strong evidence of impact",
       target: { title: "Tree Planting", href: `/${AUTHOR}/activity/act1` },
-      date: "2 Jul 2026",
+      dateLabel: "2 Jul 2026",
     });
 
     expect(page.items[5]).toMatchObject({
       kind: "measurement",
       metric: "Carbon sequestered (tCO2e)",
       target: { title: "a project", href: `/${AUTHOR}/project/proj1` },
-      date: "2 Jul 2026",
+      dateLabel: "2 Jul 2026",
     });
 
     expect(page.items[6]).toMatchObject({
@@ -373,14 +373,14 @@ describe("getNetworkFeed", () => {
         displayName: "River Steward",
         isOrganization: false,
       },
-      date: "3 Jul 2026",
+      dateLabel: "3 Jul 2026",
     });
 
     expect(page.items[7]).toMatchObject({
       kind: "unknown",
       rawKind: "repost",
       actor: { did: AUTHOR },
-      date: "3 Jul 2026",
+      dateLabel: "3 Jul 2026",
     });
   });
 
@@ -426,7 +426,7 @@ describe("getNetworkFeed", () => {
       expect(entry).toMatchObject({
         actor: { did: AUTHOR, displayName: "Forest Org" },
         createdAt: "2026-07-03T10:45:00.000Z",
-        date: "3 Jul 2026",
+        dateLabel: "3 Jul 2026",
       });
     }
     expect(page.items[0].kind === "endorsement" && page.items[0].subject).toMatchObject({
@@ -539,7 +539,7 @@ describe("getNetworkFeed", () => {
     expect(page.items[0]).toMatchObject({
       kind: "endorsement",
       createdAt: "2026-07-03T10:45:00.000Z",
-      date: "3 Jul 2026",
+      dateLabel: "3 Jul 2026",
     });
   });
 

@@ -42,7 +42,7 @@ export type ProjectLane = {
   /** For each role, whether the personal account and/or a group has that role. */
   involvement: Record<ProjectRole, { personal: boolean; group: boolean }>;
   /** Earliest to latest date across the project's activities, or null if undated. */
-  period: string | null;
+  periodLabel: string | null;
   /** UTC timestamps for chronological sorting in List view. */
   periodStartMs: number | null;
   periodEndMs: number | null;
@@ -260,8 +260,8 @@ export function WorkProjectsView({
         <ProjectsMap items={visibleLanes} selfDid={selfDid} />
       ) : view === "gallery" ? (
         <ul className="work-gallery-grid">
-          {visibleLanes.map(({ project, owner, period }) => {
-            const when = period ?? project.createdAt;
+          {visibleLanes.map(({ project, owner, periodLabel: period }) => {
+            const when = period ?? project.createdLabel;
             return (
               <li key={project.uri} className="work-gallery-card">
                 <IntentLink href={projectHref(project)} className="work-gallery-link">
@@ -363,8 +363,8 @@ export function WorkProjectsView({
                 </tr>
               </thead>
               <tbody>
-                {sortedLanes.map(({ project, owner, period }) => {
-                  const when = period ?? project.createdAt;
+                {sortedLanes.map(({ project, owner, periodLabel: period }) => {
+                  const when = period ?? project.createdLabel;
                   const thumbUrl = project.avatarUrl ?? project.coverUrl;
                   return (
                     <tr key={project.uri} className="work-table-row">

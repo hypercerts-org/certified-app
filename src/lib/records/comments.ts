@@ -18,7 +18,7 @@ export type CommentItem = {
   rkey: string;
   text: string;
   createdAt: string;
-  date: string | null;
+  dateLabel: string | null;
   author: ActorCard;
 };
 

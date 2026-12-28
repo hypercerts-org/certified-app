@@ -35,7 +35,7 @@ async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> 
       kind: "ACTIVITY",
       accent: "pine",
       title: activity.title,
-      subtitle: activity.period,
+      subtitle: activity.periodLabel,
       // Whole, at the ratio the activity's page shows it.
       bannerDataUrl: imageDataUrl,
       bannerAspect: 21 / 9,

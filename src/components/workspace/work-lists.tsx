@@ -30,13 +30,13 @@ export function WorkLanes({
 }) {
   const lanes: ProjectLane[] = entries.map(({ project, owner, activities, involvement }) => {
     const timeframe = projectTimeframe(activities);
-    const createdMs = project.createdAtIso ? Date.parse(project.createdAtIso) : Number.NaN;
+    const createdMs = project.createdAt ? Date.parse(project.createdAt) : Number.NaN;
     const fallbackMs = Number.isNaN(createdMs) ? null : createdMs;
     return {
       project,
       owner,
       involvement,
-      period: timeframe.label,
+      periodLabel: timeframe.label,
       periodStartMs: timeframe.startMs ?? fallbackMs,
       periodEndMs: timeframe.endMs ?? fallbackMs,
     };

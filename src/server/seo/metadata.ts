@@ -257,7 +257,7 @@ export function profileJsonLd(actor: ActorDetail): Record<string, unknown> {
     ...(sameAs.length > 0 ? { sameAs: [...new Set(sameAs)] } : {}),
     ...(actor.isOrganization && actor.legalName ? { legalName: actor.legalName } : {}),
     ...(actor.isOrganization && actor.publicEmail ? { email: actor.publicEmail } : {}),
-    ...(actor.isOrganization && actor.foundedDateIso ? { foundingDate: actor.foundedDateIso } : {}),
+    ...(actor.isOrganization && actor.foundedDate ? { foundingDate: actor.foundedDate } : {}),
   };
 
   return {
@@ -328,7 +328,7 @@ export function projectJsonLd(project: ProjectDetail, canonicalPath: string) {
       identifier: project.uri,
       ...(project.summary ? { description: project.summary } : {}),
       ...(image ? { image } : {}),
-      ...(project.createdAtIso ? { datePublished: project.createdAtIso } : {}),
+      ...(project.createdAt ? { datePublished: project.createdAt } : {}),
     },
     project.author,
     project.title,
@@ -345,7 +345,7 @@ export function activityJsonLd(activity: ActivityCard, canonicalPath: string) {
       identifier: activity.uri,
       ...(activity.summary ? { description: activity.summary } : {}),
       ...(activity.imageUrl ? { image: activity.imageUrl } : {}),
-      ...(activity.createdAtIso ? { datePublished: activity.createdAtIso } : {}),
+      ...(activity.createdAt ? { datePublished: activity.createdAt } : {}),
       ...(activity.scope ? { keywords: activity.scope } : {}),
     },
     activity.author,
@@ -381,7 +381,7 @@ export function receiptJsonLd(
     title: string;
     description: string;
     recorder: Parameters<typeof accountEntity>[0];
-    dateIso: string | null;
+    date: string | null;
   },
   canonicalPath: string,
 ) {
@@ -391,7 +391,7 @@ export function receiptJsonLd(
       name: r.title,
       description: r.description,
       identifier: r.uri,
-      ...(r.dateIso ? { datePublished: r.dateIso } : {}),
+      ...(r.date ? { datePublished: r.date } : {}),
     },
     r.recorder,
     r.title,

@@ -37,7 +37,7 @@ export type Evaluation = {
   summary: string;
   /** "8", out of "10" (from "1"). */
   score: { value: string; min: string; max: string } | null;
-  date: string | null;
+  dateLabel: string | null;
   /** When it was made, for ordering a timeline (0 when unknown). */
   time: number;
   /** Its reports and data, where they are links. */
@@ -58,7 +58,7 @@ export type Measurement = {
   value: string;
   unit: string;
   /** When it was measured: a date, or a period. */
-  period: string | null;
+  periodLabel: string | null;
   /** "Manual count". */
   method: string | null;
   comment: string | null;
@@ -77,7 +77,7 @@ export type Attachment = {
   /** The record's own type ("update", "report", "audio"), as written. */
   kind: string;
   title: string;
-  date: string | null;
+  dateLabel: string | null;
   body: RichText | null;
   files: FileLink[];
 };
@@ -159,7 +159,7 @@ export function toEvaluation(view: EvaluationRecordView, blobBase: string | null
     author: toActorCard(view.author),
     summary: record.summary.trim(),
     score: score ? { value: score.value, min: score.min, max: score.max } : null,
-    date: formatDate(record.createdAt),
+    dateLabel: formatDate(record.createdAt),
     time: timeOf(record.createdAt),
     subjects: record.subject ? [record.subject.uri] : [],
     files: fileLinks(record.content, view.did, blobBase),
@@ -178,7 +178,7 @@ export function toMeasurement(view: MeasurementRecordView): Measurement {
     metric: humanize(record.metric),
     value: formatValue(record.value),
     unit: record.unit.trim(),
-    period:
+    periodLabel:
       from && to && from !== to ? `${from} – ${to}` : (from ?? to ?? formatDate(record.createdAt)),
     method: record.methodType ? humanize(record.methodType) : null,
     comment: record.comment?.trim() || null,
@@ -201,7 +201,7 @@ export function toAttachment(view: AttachmentRecordView, blobBase: string | null
     time: timeOf(record.capturedAt ?? record.createdAt),
     kind: record.contentType?.trim().toLowerCase() || "attachment",
     title: record.title.trim() || "Untitled",
-    date: formatDate(record.capturedAt ?? record.createdAt),
+    dateLabel: formatDate(record.capturedAt ?? record.createdAt),
     body: richTextOf(record.description, view.did) ?? (short ? richTextOf(short) : null),
     files: fileLinks(record.content, view.did, blobBase),
   };

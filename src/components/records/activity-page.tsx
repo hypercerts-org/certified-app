@@ -85,7 +85,7 @@ export async function ActivityRail({ loading }: { loading: LoadingActivity }) {
         title="Activity"
         uri={uri}
         // The header gives when the work happened, else when it was published.
-        facts={[["Published", activity.period ? activity.createdAt : null]]}
+        facts={[["Published", activity.periodLabel ? activity.createdLabel : null]]}
       />
     </>
   );
@@ -95,7 +95,9 @@ export async function ActivityRail({ loading }: { loading: LoadingActivity }) {
 export async function ActivityHeader({ loading }: { loading: LoadingActivity }) {
   const { activity, uri, base } = await loading;
   // When, then the work scope, as Explore's rows say them.
-  const meta = [activity.period ?? activity.createdAt, activity.scope].filter(Boolean).join(" · ");
+  const meta = [activity.periodLabel ?? activity.createdLabel, activity.scope]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <header className="activity-head">
       <div className="activity-head-top">

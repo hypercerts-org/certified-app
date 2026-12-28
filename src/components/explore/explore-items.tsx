@@ -22,7 +22,7 @@ export const exploreKey = (item: ExploreItem) => ("uri" in item ? item.uri : ite
 
 function AgeText({ age }: { age: Age | null }) {
   if (!age) return <span className="work-table-empty">–</span>;
-  return <time dateTime={age.iso}>{age.label}</time>;
+  return <time dateTime={age.date}>{age.label}</time>;
 }
 
 function TableHeaderCell({
@@ -49,7 +49,7 @@ export function ExploreFeaturedRow({ projects }: { projects: ExploreProject[] })
   return (
     <ul className="explore-featured-grid">
       {projects.map((project) => {
-        const meta = [project.location, project.createdAt ?? project.age?.label]
+        const meta = [project.location, project.createdLabel ?? project.age?.label]
           .filter(Boolean)
           .join(" · ");
         return (
@@ -109,7 +109,7 @@ function ProjectsGallery({ projects }: { projects: ExploreProject[] }) {
     <div className="work-lanes">
       <ul className="work-gallery-grid">
         {projects.map((project) => {
-          const when = project.age?.label ?? project.createdAt;
+          const when = project.age?.label ?? project.createdLabel;
           const subtitle = project.location ?? project.summary;
           return (
             <li key={project.uri} className="work-gallery-card">
@@ -203,7 +203,7 @@ function ProjectsTable({ projects }: { projects: ExploreProject[] }) {
                     {project.age ? (
                       <AgeText age={project.age} />
                     ) : (
-                      (project.createdAt ?? <span className="work-table-empty">–</span>)
+                      (project.createdLabel ?? <span className="work-table-empty">–</span>)
                     )}
                   </td>
                 </tr>

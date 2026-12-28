@@ -450,16 +450,16 @@ export function groupFeed(
     return row;
   };
   for (const event of events) {
-    const date = formatDate(new Date(event.time).toISOString());
+    const dateLabel = formatDate(new Date(event.time).toISOString());
     const day = dayOf(event.time);
     switch (event.kind) {
       case "activity":
       case "project":
       case "badge":
-        rows.push({ ...event, date } as FeedRow);
+        rows.push({ ...event, dateLabel } as FeedRow);
         break;
       case "endorsedBy":
-        rows.push({ ...event, date });
+        rows.push({ ...event, dateLabel });
         break;
       case "endorsed": {
         const id = `endorsed:${day}:${event.badge ?? ""}`;
@@ -469,7 +469,7 @@ export function groupFeed(
         } else {
           row = start(id, {
             key: event.key,
-            date,
+            dateLabel,
             kind: "endorsed",
             subjects: [],
             count: 0,
@@ -487,7 +487,7 @@ export function groupFeed(
         if (row?.kind !== "awarded") {
           row = start(id, {
             key: event.key,
-            date,
+            dateLabel,
             kind: "awarded",
             badge: event.badge,
             count: 0,
@@ -504,7 +504,7 @@ export function groupFeed(
         const id = `${kind}:${day}`;
         let row = groups.get(id);
         if (row?.kind !== "followers" && row?.kind !== "following") {
-          row = start(id, { key: event.key, date, kind, count: 0, actors: [] });
+          row = start(id, { key: event.key, dateLabel, kind, count: 0, actors: [] });
         }
         row.count += 1;
         nameIn(row.actors, event.actor);
@@ -516,7 +516,7 @@ export function groupFeed(
         if (row?.kind !== "projectsFollowed") {
           row = start(id, {
             key: event.key,
-            date,
+            dateLabel,
             kind: "projectsFollowed",
             count: 0,
             projects: [],
@@ -533,7 +533,7 @@ export function groupFeed(
         if (row?.kind !== "gifts") {
           row = start(id, {
             key: event.key,
-            date,
+            dateLabel,
             kind: "gifts",
             direction: event.direction,
             count: 0,

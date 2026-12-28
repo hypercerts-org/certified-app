@@ -81,7 +81,7 @@ describe("GET /api/comments", () => {
           rkey: "c1",
           text: "Great milestone!",
           createdAt: "2026-12-01T10:00:00Z",
-          date: "Dec 1, 2026",
+          dateLabel: "Dec 1, 2026",
           author: {
             did: actorDid,
             handle: "alice.bsky.social",

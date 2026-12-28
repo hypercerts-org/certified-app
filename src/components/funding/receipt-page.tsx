@@ -68,7 +68,7 @@ export function receiptPageDescription(receipt: ReceiptDetail): string {
   else if (receipt.from.kind === "anonymous") parts.push("from an anonymous supporter");
   if (receipt.toActor) parts.push(`to ${nameOf(receipt.toActor)}`);
   if (receipt.forTitle) parts.push(`for ${receipt.forTitle}`);
-  if (receipt.date) parts.push(`on ${receipt.date}`);
+  if (receipt.dateLabel) parts.push(`on ${receipt.dateLabel}`);
   return trimMetaDescription(
     receipt.notes,
     `${parts.join(" ")}, recorded by ${recorder} on Certified.`,
@@ -142,7 +142,7 @@ export function ReceiptPage({ receipt }: { receipt: ReceiptDetail }) {
   const fallbackActor = receipt.toActor ?? receipt.fromActor ?? receipt.recorder;
   const fallbackHref = `${actorHref(fallbackActor)}/funding`;
   const showVia = Boolean(receipt.viaActor || receipt.viaText);
-  const whenIso = receipt.occurredAtIso ?? receipt.createdAtIso ?? undefined;
+  const whenIso = receipt.occurredAt ?? receipt.createdAt ?? undefined;
 
   return (
     <>
@@ -155,13 +155,13 @@ export function ReceiptPage({ receipt }: { receipt: ReceiptDetail }) {
                 <Funding size={13} aria-hidden />
                 {receipt.type ?? "Funding receipt"}
               </span>
-              {receipt.date && (
+              {receipt.dateLabel && (
                 <time
                   dateTime={whenIso}
-                  title={receipt.stampFull ?? undefined}
+                  title={receipt.dateTimeLabel ?? undefined}
                   className="receipt-date"
                 >
-                  {receipt.date}
+                  {receipt.dateLabel}
                 </time>
               )}
             </div>

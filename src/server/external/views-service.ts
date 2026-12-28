@@ -256,7 +256,7 @@ function mapItemView(
   if (!rawKind) return null;
 
   const createdAt = trimmed(item.createdAt) ?? trimmed(item.sortAt);
-  const base = { uri, actor, date: formatDate(createdAt), createdAt };
+  const base = { uri, actor, dateLabel: formatDate(createdAt), createdAt };
   const kind = feedEventKindOf(rawKind);
   if (!kind) return { ...base, kind: "unknown", rawKind };
 
@@ -326,7 +326,7 @@ function mapGroupView(
   }
   const from = trimmed(group.from);
   const createdAt = trimmed(group.sortAt) ?? from;
-  const date = formatDate(createdAt);
+  const dateLabel = formatDate(createdAt);
   // groupView names no record URI and caps subjects at 10 while count is exact.
   const groupKey = `at://${actor.did}/org.hypercerts.view.endorsementGroup/${from ?? createdAt ?? ""}`;
   const entries: NetworkFeedEntry[] = [];
@@ -337,7 +337,7 @@ function mapGroupView(
     entries.push({
       uri,
       actor,
-      date,
+      dateLabel,
       createdAt,
       kind: "endorsement",
       subject,

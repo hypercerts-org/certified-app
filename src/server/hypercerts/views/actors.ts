@@ -53,9 +53,9 @@ export interface ActorDetail extends ActorCard {
   /** The profile's website, if it has one: http(s) only (safeUrl). */
   website: string | null;
   longDescription: string | null;
+  foundedLabel: string | null;
+  /** When it was founded, as an ISO date, for structured data (JSON-LD). */
   foundedDate: string | null;
-  /** Raw ISO 8601 founding date for structured data (JSON-LD). */
-  foundedDateIso: string | null;
   /** Whether the actor's indexed view carries a primary location record. */
   hasLocation: boolean;
   /** Whether the account has a Certified profile record. */
@@ -67,7 +67,7 @@ export interface ActorDetail extends ActorCard {
   bannerUrl: string | null;
   pronouns: string | null;
   /** When the profile was created, as "Jun 2026". */
-  joined: string | null;
+  joinedLabel: string | null;
 }
 
 /** An account in a list of people: who follows, who endorsed, and when. */
@@ -76,7 +76,7 @@ export type PersonRow = {
   uri: string;
   actor: ActorCard;
   note: string | null;
-  date: string | null;
+  dateLabel: string | null;
   /** For an endorsement: its badge's title, what kind it is ("Trusted Evaluator"). */
   badge?: string | null;
   /** A received endorsement its subject hid from its profile (a "rejected" response). */
@@ -138,11 +138,11 @@ export function toActorDetail(actor: AnyActorView): ActorDetail {
     avatarFullUrl: imageUrl(actor.did, profile?.avatar, "avatar"),
     bannerUrl: imageUrl(actor.did, profile?.banner, "banner"),
     pronouns: profile?.pronouns || null,
-    joined: formatMonth(profile?.createdAt),
+    joinedLabel: formatMonth(profile?.createdAt),
     longDescription: plainText(organization?.longDescription),
     // "Feb 2023", as the staging redesign shows it.
-    foundedDate: formatMonth(organization?.foundedDate),
-    foundedDateIso: isoDate(organization?.foundedDate),
+    foundedLabel: formatMonth(organization?.foundedDate),
+    foundedDate: isoDate(organization?.foundedDate),
     hasLocation: "location" in actor && Boolean(actor.location?.record),
     hasProfile: Boolean(profile),
     unlisted: organization?.visibility === "unlisted",
@@ -168,6 +168,6 @@ export function toFollowRow(view: FollowView): PersonRow {
     uri: view.follow.uri,
     actor: toActorCard(view),
     note: null,
-    date: formatDate(view.follow.record.createdAt),
+    dateLabel: formatDate(view.follow.record.createdAt),
   };
 }

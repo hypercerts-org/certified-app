@@ -130,7 +130,7 @@ export function FollowAccountsList({
                       )}
                     </td>
                     <td className="work-table-cell-period">
-                      {row.date ?? <span className="work-table-empty">–</span>}
+                      {row.dateLabel ?? <span className="work-table-empty">–</span>}
                     </td>
                     {showAction && actingAs && path && (
                       <td className="work-table-cell-action">

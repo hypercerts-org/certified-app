@@ -20,7 +20,7 @@ import type { ProjectCard } from "@/server/hypercerts/views";
 export type MapProjectItem = {
   project: ProjectCard;
   owner: ProjectOwner | null;
-  period: string | null;
+  periodLabel: string | null;
 };
 
 type Basemap = "map" | "satellite";
@@ -316,10 +316,13 @@ export function ProjectsMap({
                   </Heading>
                   {[
                     selected.project.location,
-                    selected.period ?? selected.project.createdAt,
+                    selected.periodLabel ?? selected.project.createdLabel,
                   ].filter(Boolean).length > 0 && (
                     <Text size="body-sm" tone="muted" dir="auto">
-                      {[selected.project.location, selected.period ?? selected.project.createdAt]
+                      {[
+                        selected.project.location,
+                        selected.periodLabel ?? selected.project.createdLabel,
+                      ]
                         .filter(Boolean)
                         .join(" · ")}
                     </Text>

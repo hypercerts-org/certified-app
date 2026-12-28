@@ -64,7 +64,7 @@ type NetworkFeedEntryBase = {
   uri: string;
   actor: ActorCard;
   /** Formatted display date ("Jun 30, 2026"), or null if absent. */
-  date: string | null;
+  dateLabel: string | null;
   /** Raw ISO timestamp for `<time dateTime>`. */
   createdAt: string | null;
 };
@@ -114,7 +114,7 @@ export type GroupedFeedItem =
       type: "endorsementGroup";
       key: string;
       actor: ActorCard;
-      date: string | null;
+      dateLabel: string | null;
       createdAt: string | null;
       subjects: ActorCard[];
       total: number;
@@ -176,7 +176,7 @@ export function groupNetworkFeed(entries: readonly NetworkFeedEntry[]): GroupedF
         type: "endorsementGroup",
         key: last.key,
         actor: last.entry.actor,
-        date: last.entry.date,
+        dateLabel: last.entry.dateLabel,
         createdAt: last.entry.createdAt,
         subjects,
         total,

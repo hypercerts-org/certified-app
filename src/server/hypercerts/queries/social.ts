@@ -430,7 +430,7 @@ async function endorsementPage(
       actor,
       badge: card.badge,
       note: card.note,
-      date: card.createdAt,
+      dateLabel: card.createdLabel,
       hidden: award.responseStatus === "rejected",
     });
   }

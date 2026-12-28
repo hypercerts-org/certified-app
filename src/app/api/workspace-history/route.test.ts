@@ -89,7 +89,7 @@ describe("GET /api/workspace-history", () => {
           target: { label: "Field work", href: "/did:plc:user11111111111111111111/activity/a1" },
           context: null,
           snippet: null,
-          date: "Dec 2, 2026",
+          dateLabel: "Dec 2, 2026",
           time: 1_796_210_000_000,
         },
       ],

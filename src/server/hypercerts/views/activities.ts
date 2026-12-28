@@ -14,16 +14,16 @@ export type ActivityCard = {
   title: string;
   summary: string | null;
   author: ActorCard;
+  createdLabel: string | null;
+  /** When it was published, as an ISO date, for structured data (JSON-LD). */
   createdAt: string | null;
-  /** Raw ISO 8601 timestamp for structured data (JSON-LD). */
-  createdAtIso: string | null;
   indexedAt: string | null;
   imageUrl: string | null;
   /** When the work happened: "1 Jun 2026 – 3 Jun 2026", "1 Jun 2026 (ongoing)", "Until …". */
-  period: string | null;
-  /** Raw ISO 8601 start/end timestamps for deriving a project's combined timeframe. */
-  startDateIso: string | null;
-  endDateIso: string | null;
+  periodLabel: string | null;
+  /** When the work started and ended, as ISO dates, for a project's combined timeframe. */
+  startDate: string | null;
+  endDate: string | null;
   /** The kinds of work, as words (workScopeWords). */
   scope: string | null;
 };
@@ -36,13 +36,13 @@ export function toActivityCard(activity: ActivityView): ActivityCard {
     title: record.title || "Untitled activity",
     summary: record.shortDescription || plainText(record.description),
     author: toActorCard(activity.author),
-    createdAt: formatDate(record.createdAt),
-    createdAtIso: isoDate(record.createdAt),
+    createdLabel: formatDate(record.createdAt),
+    createdAt: isoDate(record.createdAt),
     indexedAt: activity.indexedAt,
     imageUrl: imageUrl(activity.did, record.image, "card"),
-    period: formatPeriod(record.startDate, record.endDate),
-    startDateIso: isoDate(record.startDate),
-    endDateIso: isoDate(record.endDate),
+    periodLabel: formatPeriod(record.startDate, record.endDate),
+    startDate: isoDate(record.startDate),
+    endDate: isoDate(record.endDate),
     scope: workScopeWords(record.workScope),
   };
 }

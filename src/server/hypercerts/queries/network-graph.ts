@@ -274,7 +274,7 @@ async function assembleKinds(
           subjectDid,
           kind,
           note: trimBounded(award.record?.note, MAX_NOTE_CHARS),
-          date: formatDate(createdAt),
+          dateLabel: formatDate(createdAt),
           time: Number.isFinite(parsedTime) ? parsedTime : 0,
         });
       } catch (err) {

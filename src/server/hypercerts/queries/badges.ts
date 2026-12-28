@@ -450,7 +450,7 @@ export type BadgeHolder =
       kind: "record";
       uri: string;
       item: Extract<ListItem, { kind: "project" | "activity" }>;
-      date: string | null;
+      dateLabel: string | null;
     };
 
 /** One page of a badge's holders, newest award first. */
@@ -508,19 +508,19 @@ export async function getBadgeHolders(
   for (const award of awards) {
     const subject = awardSubject(award.record.subject);
     if (!subject) continue;
-    const { note, createdAt } = toEndorsementCard(award); // an award's note and date
+    const { note, createdLabel } = toEndorsementCard(award);
     const actor = cards.get(subject);
     if (actor) {
       holders.push({
         kind: "account",
         uri: award.uri,
-        row: { uri: award.uri, actor, note, date: createdAt },
+        row: { uri: award.uri, actor, note, dateLabel: createdLabel },
       });
       continue;
     }
     const item = recordsByUri.get(subject);
     if (item?.kind === "project" || item?.kind === "activity") {
-      holders.push({ kind: "record", uri: award.uri, item, date: createdAt });
+      holders.push({ kind: "record", uri: award.uri, item, dateLabel: createdLabel });
     }
   }
   return {
