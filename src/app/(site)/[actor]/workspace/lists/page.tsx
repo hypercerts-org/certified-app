@@ -14,7 +14,7 @@ import {
   WorkspaceSectionHead,
 } from "@/components/workspace/workspace-section-head";
 import { workspaceHref } from "@/lib/navigation/routes";
-import { listLists } from "@/server/hypercerts/queries";
+import { getLists } from "@/server/hypercerts/queries";
 
 // Workspace → Lists: the account's lists as its profile shows them, grouped by
 // what they hold, each leading to the page where it is managed. New list asks
@@ -25,7 +25,7 @@ export const metadata: Metadata = { title: "Lists", robots: { index: false } };
 async function Lists({ params }: { params: Promise<{ actor: string }> }) {
   const did = await workspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
-  const { lists, more } = await listLists(did);
+  const { lists, more } = await getLists(did);
   if (lists.length === 0) {
     return (
       <Empty

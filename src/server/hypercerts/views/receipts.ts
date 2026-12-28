@@ -9,12 +9,12 @@
 import "server-only";
 
 import { l } from "@atproto/lex";
-import type { org } from "@hypercerts-org/api";
+import { app, com, org } from "@hypercerts-org/api";
 import { didOf, rkeyOf } from "@/lib/records/at-uri";
 import { isEvmAddress } from "@/lib/records/validate";
 import { formatMoney } from "./currencies";
 import type { FeedTarget } from "./feed";
-import { asRecord, asString, formatDate } from "./fields";
+import { formatDate } from "./fields";
 
 type ReceiptView = org.hypercerts.funding.getReceipt.ReceiptView;
 
@@ -41,11 +41,11 @@ export type Receipt = {
   value: number | null;
   currency: string | null;
   /** When the payment happened (else when it was recorded): "19 Nov 2026". */
-  date: string | null;
+  dateLabel: string | null;
   /** The same, short, for a ledger: "19 Nov" (the year only when it isn't this one). */
-  stamp: string | null;
+  shortDateLabel: string | null;
   /** The same with the time, for the short one's tooltip: "19 Nov 2026, 08:42 UTC". */
-  stampFull: string | null;
+  dateTimeLabel: string | null;
   time: number;
   /** Where it was paid: "Celo", "Ethereum", "Base", "Stripe"; null when not said. */
   network: string | null;
@@ -54,13 +54,13 @@ export type Receipt = {
   notes: string | null;
 };
 
-const stampDay = new Intl.DateTimeFormat("en-GB", {
+const ledgerDate = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",
   timeZone: "UTC",
 });
 
-const stampFull = new Intl.DateTimeFormat("en-GB", {
+const utcDateTime = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",
   year: "numeric",
@@ -70,31 +70,29 @@ const stampFull = new Intl.DateTimeFormat("en-GB", {
 });
 
 /** "19 Nov", or "19 Nov 2025" when it isn't this year: a ledger's When. */
-function formatStamp(value: string | null, now = Date.now()): string | null {
-  if (!value) return null;
+function formatLedgerDate(value: string, now = Date.now()): string | null {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
   const thisYear = date.getUTCFullYear() === new Date(now).getUTCFullYear();
-  return thisYear ? stampDay.format(date) : (formatDate(value) ?? stampDay.format(date));
+  return thisYear ? ledgerDate.format(date) : (formatDate(value) ?? ledgerDate.format(date));
 }
 
-/** "19 Nov 2026, 08:42 UTC": the stamp in full, for its tooltip. */
-function formatStampFull(value: string | null): string | null {
+/** "19 Nov 2026, 08:42 UTC": with the time, for the short one's tooltip. */
+function formatUtcDateTime(value: string | null): string | null {
   if (!value) return null;
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : `${stampFull.format(date)} UTC`;
+  return Number.isNaN(date.getTime()) ? null : `${utcDateTime.format(date)} UTC`;
 }
 
-function party(value: unknown): ReceiptParty {
-  const record = asRecord(value);
-  const did = asString(record?.did);
-  if (did && l.isDidString(did)) return { kind: "account", did };
-  const uri = asString(record?.uri);
-  if (uri?.startsWith("at://")) {
-    const authority = didOf(uri);
-    if (l.isDidString(authority)) return { kind: "account", did: authority };
+function party(value: ReceiptView["record"]["from" | "to" | "via"]): ReceiptParty {
+  if (!value) return { kind: "anonymous" };
+  if (app.certified.defs.did.$isTypeOf(value)) return { kind: "account", did: value.did };
+  if (com.atproto.repo.strongRef.$isTypeOf(value)) {
+    // An AT-URI may name its account by handle instead: that is no DID to link to.
+    const did = didOf(value.uri);
+    return l.isDidString(did) ? { kind: "account", did } : { kind: "anonymous" };
   }
-  const text = asString(record?.value)?.trim();
+  const text = org.hypercerts.funding.receipt.text.$isTypeOf(value) ? value.value.trim() : "";
   return text ? { kind: "text", value: text } : { kind: "anonymous" };
 }
 
@@ -125,16 +123,15 @@ export function toWalletTarget(address: string, network: string | null): FeedTar
 
 export function toReceipt(view: ReceiptView): Receipt {
   const record = view.record;
-  const amount = asString(record.amount) ?? asString(record.netAmount);
-  const rawCurrency =
-    asString(record.amount) !== null ? asString(record.currency) : asString(record.netCurrency);
+  const amount = record.amount || record.netAmount || null;
+  const rawCurrency = record.amount ? record.currency : record.netCurrency;
   const currency = rawCurrency?.trim() || null;
   const value = amount !== null ? Number(amount) : Number.NaN;
-  const when = asString(record.occurredAt) ?? asString(record.createdAt);
-  const network = asString(record.paymentNetwork)?.trim() || null;
+  const when = record.occurredAt ?? record.createdAt;
+  const network = record.paymentNetwork?.trim() || null;
   const explorer = network ? EXPLORERS.get(network.toLowerCase()) : undefined;
-  const id = asString(record.transactionId)?.trim() || null;
-  const type = asString(record.type);
+  const id = record.transactionId?.trim() || null;
+  const { type } = record;
   return {
     uri: view.uri,
     recorderDid: view.did,
@@ -144,15 +141,15 @@ export function toReceipt(view: ReceiptView): Receipt {
       const via = party(record.via);
       return via.kind === "account" ? via.did : null;
     })(),
-    forUri: asString(asRecord(record.for)?.uri),
+    forUri: record.for?.uri ?? null,
     type: type ? type.charAt(0).toUpperCase() + type.slice(1) : null,
     amount: amount !== null ? formatMoney(amount, currency) : null,
     value: Number.isFinite(value) ? value : null,
     currency,
-    date: formatDate(when),
-    stamp: formatStamp(when),
-    stampFull: formatStampFull(when),
-    time: when ? new Date(when).getTime() || 0 : 0,
+    dateLabel: formatDate(when),
+    shortDateLabel: formatLedgerDate(when),
+    dateTimeLabel: formatUtcDateTime(when),
+    time: new Date(when).getTime() || 0,
     network:
       explorer?.name ?? (network ? network.charAt(0).toUpperCase() + network.slice(1) : null),
     transaction: id
@@ -162,7 +159,7 @@ export function toReceipt(view: ReceiptView): Receipt {
           href: explorer && /^0x[0-9a-fA-F]{64}$/.test(id) ? `${explorer.tx}${id}` : null,
         }
       : null,
-    notes: asString(record.notes)?.trim() || null,
+    notes: record.notes?.trim() || null,
   };
 }
 
@@ -194,7 +191,7 @@ export function toReceiptDetail(view: ReceiptView) {
   const rawNet = typeof r.netAmount === "string" ? r.netAmount.trim() : "";
   const netCurr = (typeof r.netCurrency === "string" ? r.netCurrency.trim() : "") || base.currency;
   const net = rawAmount && rawNet ? formatMoney(rawNet, netCurr) : null;
-  const createdAtIso = validIsoDate(r.createdAt);
+  const createdAt = validIsoDate(r.createdAt);
   return {
     ...base,
     cid: view.cid,
@@ -202,9 +199,9 @@ export function toReceiptDetail(view: ReceiptView) {
     paymentRail: formatPaymentRail(r.paymentRail),
     netAmount: net && net !== base.amount ? net : null,
     rawNetwork: typeof r.paymentNetwork === "string" ? r.paymentNetwork.trim() || null : null,
-    occurredAtIso: validIsoDate(r.occurredAt),
-    createdAtIso,
-    recordedStamp: formatStampFull(createdAtIso),
+    occurredAt: validIsoDate(r.occurredAt),
+    createdAt,
+    createdLabel: formatUtcDateTime(createdAt),
     viaText: extractViaText(r.via),
   };
 }

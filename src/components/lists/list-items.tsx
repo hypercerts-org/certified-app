@@ -64,7 +64,7 @@ function ListItemContent({ item, ownerDid }: { item: ListItem; ownerDid?: string
               <ActorName actor={item.subject} className="list-item-title" />
               <span className="list-item-meta">
                 <ActorHandle actor={item.subject} />
-                {item.date && ` · ${item.date}`}
+                {item.dateLabel && ` · ${item.dateLabel}`}
               </span>
             </span>
           </IntentLink>
@@ -87,7 +87,7 @@ function ListItemContent({ item, ownerDid }: { item: ListItem; ownerDid?: string
           ) : (
             <span>an account</span>
           )}
-          {item.date && <span className="list-item-meta">{item.date}</span>}
+          {item.dateLabel && <span className="list-item-meta">{item.dateLabel}</span>}
         </span>
       );
     case "badge":
@@ -127,7 +127,7 @@ function ListItemContent({ item, ownerDid }: { item: ListItem; ownerDid?: string
                   )}
                 </>
               )}
-              {item.badge.awarded && <span>· {item.badge.awarded}</span>}
+              {item.badge.awardedLabel && <span>· {item.badge.awardedLabel}</span>}
             </span>
           </span>
         </div>

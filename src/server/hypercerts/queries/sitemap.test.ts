@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { getSitemapRecords } from "./sitemap";
+import { activityView, actorView, collectionView, profileView } from "./test-views";
 
 const cacheLife = vi.fn();
 vi.mock("next/cache", () => ({ cacheLife: (profile: unknown) => cacheLife(profile) }));
@@ -17,11 +18,9 @@ afterEach(() => {
 });
 
 const tester = "did:plc:mybak52h5b2aobvn6vvgvzep"; // in server/hypercerts/test-accounts
-const view = (kind: string) => (did: string) => ({
-  did,
-  uri: `at://${did}/${kind}/rkey`,
+const profile = (did: string) => ({
+  ...profileView(did, { createdAt: "2026-12-01T10:00:00Z" }),
   indexedAt: "2026-12-15T00:00:00Z", // the index was rebuilt
-  record: { createdAt: "2026-12-01T10:00:00Z" },
 });
 
 /** The sitemap's last cacheLife: how soon it is made again. */
@@ -45,7 +44,7 @@ function stubNetwork(api: Record<string, unknown> = {}) {
       });
     const name = path.split(".").at(-1) ?? "";
     if (name === "listOrganizations" && url.searchParams.get("visibility") === "unlisted")
-      return Response.json({ actors: [{ did: "did:plc:hidden" }] });
+      return Response.json({ actors: [actorView("did:plc:hidden", { organization: {} })] });
     expect(url.searchParams.get("sortDirection")).toBe("asc");
     if (name === "listOrganizations" || name === "listProfiles")
       expect(url.searchParams.get("excludeUnlisted")).toBe("true");
@@ -54,24 +53,22 @@ function stubNetwork(api: Record<string, unknown> = {}) {
     if (name in api) return Response.json(api[name]);
     if (name === "listProfiles")
       return url.searchParams.get("cursor")
-        ? Response.json({ profiles: [view("p")("did:plc:unknown")] })
-        : Response.json({ profiles: ["did:plc:person", tester].map(view("p")), cursor: "2" });
+        ? Response.json({ profiles: [profile("did:plc:unknown")] })
+        : Response.json({ profiles: ["did:plc:person", tester].map(profile), cursor: "2" });
     if (name === "listOrganizations")
       return Response.json({
-        actors: [
-          { did: "did:plc:org", organization: { indexedAt: "2026-12-02T00:00:00Z", record: {} } },
-        ],
+        actors: [actorView("did:plc:org", { organization: { createdAt: "2999-01-01T00:00:00Z" } })],
       });
     if (name === "listCollections")
       return Response.json({
-        collections: ["did:plc:org", "did:plc:hidden", tester].map(
-          view("org.hypercerts.collection"),
+        collections: ["did:plc:org", "did:plc:hidden", tester].map((did) =>
+          collectionView(`at://${did}/org.hypercerts.collection/rkey`),
         ),
       });
     if (name === "listActivities")
       return Response.json({
-        activities: ["did:plc:author", "did:plc:person", tester].map(
-          view("org.hypercerts.claim.activity"),
+        activities: ["did:plc:author", "did:plc:person", tester].map((did) =>
+          activityView(`at://${did}/org.hypercerts.claim.activity/rkey`),
         ),
       });
     if (name === "listBadgeDefinitions") return Response.json({ badgeDefinitions: [] });
@@ -91,8 +88,8 @@ it("lists every indexable account and every record at the handle, test accounts 
     "/did:plc:author/activity/rkey",
     "/person.example/activity/rkey",
   ]);
-  // The record's own date, else when it was indexed.
-  expect(records[0].lastModified).toBe("2026-12-02");
+  // The record's own date, or when it was indexed if that is in the future.
+  expect(records[0].lastModified).toBe("2026-12-01");
   expect(records[1].lastModified).toBe("2026-12-01");
   expect(getSitemapHandle.mock.calls.map(([did]) => did)).toEqual(["did:plc:unknown"]);
   expect(revalidate()).toBe(3600);

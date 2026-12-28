@@ -94,10 +94,10 @@ type GainforestPages = { projects: string[]; accounts: string[] };
  * as DIDs (from organization accounts and observation authors). A failed read
  * (logged) lists none, and is kept for minutes, so it isn't retried on every view.
  */
-async function gainforestPages(): Promise<GainforestPages> {
+async function getGainforestPages(): Promise<GainforestPages> {
   "use cache: remote";
   try {
-    const pages = await readGainforestPages();
+    const pages = await fetchGainforestPages();
     cacheLife("days");
     return pages;
   } catch (err) {
@@ -106,13 +106,13 @@ async function gainforestPages(): Promise<GainforestPages> {
   }
 }
 
-async function readGainforestPages(): Promise<GainforestPages> {
-  const read = async (url: string) => {
+async function fetchGainforestPages(): Promise<GainforestPages> {
+  const fetchText = async (url: string) => {
     const response = await fetchSitemap(url, { redirect: "error" });
     if (!response.ok) throw new Error(`${url} answered ${response.status}`);
     return response.text();
   };
-  const index = await read(`${GAINFOREST}/sitemap.xml`);
+  const index = await fetchText(`${GAINFOREST}/sitemap.xml`);
   const maps = [
     ...index.matchAll(/<loc>([^<]+\/(?:projects|organizations|observations)-\d+\.xml)<\/loc>/g),
   ]
@@ -121,7 +121,7 @@ async function readGainforestPages(): Promise<GainforestPages> {
     .slice(0, MAX_SITEMAPS);
   const projects = new Set<string>();
   const accounts = new Set<string>();
-  for (const xml of await Promise.all(maps.map(read))) {
+  for (const xml of await Promise.all(maps.map(fetchText))) {
     for (const [, path] of xml.matchAll(
       /<loc>https:\/\/www\.gainforest\.app\/en\/([^<]+)<\/loc>/g,
     )) {
@@ -167,7 +167,7 @@ async function forProject(uri: string): Promise<(AlsoOnLink | null)[]> {
       return round3 ? link("maearth", organization) : null;
     }),
     source("GainForest", async () => {
-      const { projects } = await gainforestPages();
+      const { projects } = await getGainforestPages();
       return projects.includes(`${did}/${rkey}`)
         ? link("gainforest", `${GAINFOREST}/en/projects/${encodeURIComponent(did)}/${rkey}`)
         : null;
@@ -182,7 +182,7 @@ async function forAccount(did: string): Promise<(AlsoOnLink | null)[]> {
       return page ? link("maearth", page) : null;
     }),
     source("GainForest", async () => {
-      const { accounts } = await gainforestPages();
+      const { accounts } = await getGainforestPages();
       return accounts.includes(did)
         ? link("gainforest", `${GAINFOREST}/en/account/${encodeURIComponent(did)}`)
         : null;
@@ -211,5 +211,5 @@ export async function getAlsoOn(subject: string): Promise<AlsoOnLink[]> {
     : subject.includes("/org.hypercerts.collection/")
       ? await forProject(subject)
       : [];
-  return links.filter((found): found is AlsoOnLink => found !== null);
+  return links.filter((link): link is AlsoOnLink => link !== null);
 }

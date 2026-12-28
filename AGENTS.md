@@ -102,6 +102,25 @@ Before writing a helper, use the one that exists. Most problems in `docs/ecosyst
 | Accept a URL from a record; fetch an outside URL    | `safeUrl` (`src/lib/safe-url.ts`); `safeFetch` (`src/server/external/safe-fetch.ts`)                                                                                                                                                           |
 | Build UI                                            | `@hypercerts-org/ui-react` first; a gap goes in `docs/toolkit-gaps.md`                                                                                                                                                                         |
 
+Start a function's name with the word that says what it does:
+
+| Prefix     | Use it to                                                                                                                        |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `get…`     | Give the caller exactly the item or items it asks for. One that doesn't exist is `null`                                          |
+| `fetch…`   | Make the network call itself. It stays inside its folder; the rest of the app uses the `get…` built on it                        |
+| `read…`    | Read what is stored: a cookie, a file, the account's own repository                                                              |
+| `find…`    | Look through several for a match                                                                                                 |
+| `resolve…` | Turn a name or address into the ID it stands for, or back (a handle and a DID)                                                   |
+| `load…`    | Gather what a page or component shows. A route's `load…` calls `notFound()`, and gives its components the item, not the `params` |
+| `to…`      | Turn one object into another, without fetching anything                                                                          |
+| `with…`    | Return the same items with something added (`withHandles`)                                                                       |
+
+A name says what a thing is or does, not how it got there: `location`, not `hydrated`; `fetchReactionCounts`, not `cachedReactionCounts`.
+
+A field named after a date holds the date itself, as the API gives it (`createdAt`, `startDate`). Text made for showing a date ends in `Label` (`createdLabel`: "12 Mar 2026").
+
+Use our word for a thing in our code, and the API's only in the call: a "project", though the API calls it a collection.
+
 ## Guardrails
 
 `pnpm test` includes the guardrail tests in `guardrails/` (`pnpm guardrails` runs only them). They fail when a change adds a copy of an existing helper, imports a package outside its module, adds code nothing uses, copies a block of code, pages through the API in a loop of its own, or grows the counts in `guardrails/ratchet.json`. Each failure says what to use instead. Server Actions must authenticate, parse their input with `parseInput` and save edits with `editTo`. Code that works around something missing upstream is tagged `// upstream: <key>`, with the key listed in `docs/ecosystem-friction.md`. Every pull request gets a guardrails report comment listing the exceptions it adds. Fix the code; don't raise a baseline to get green. When a change is deliberate, run `pnpm guardrails:update` and explain it in the pull request. When a fix lowers a count, the tests ask you to run it too, so the improvement stays. `pnpm guardrails:all` lists every existing problem, for cleanup work. See `guardrails/README.md`.

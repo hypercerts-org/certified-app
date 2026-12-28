@@ -4,8 +4,7 @@ import { cacheLife } from "next/cache";
 import { Projects } from "@/components/icons";
 import { isCoordinates, isPlusCode, nameOf } from "@/lib/format";
 import { resizedImageUrl } from "@/lib/images/blob-image";
-import { missingData } from "@/server/hypercerts/queries/client";
-import { findProject, withAuthorHandle } from "@/server/routing/record-params";
+import { getProjectByRoute, withAuthorHandle } from "@/server/routing/record-params";
 import { fetchOgImageDataUrl } from "@/server/seo/og/assets";
 import { renderEntityCard } from "@/server/seo/og/card";
 import { noCardResponse, ogRateLimitedResponse, pngBytes, pngResponse } from "@/server/seo/og/png";
@@ -17,12 +16,12 @@ export const contentType = OG_CONTENT_TYPE;
 
 async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> {
   "use cache";
-  const found = await findProject({ actor, rkey });
-  if (!found) {
-    missingData();
+  const projectRoute = await getProjectByRoute({ actor, rkey });
+  if (!projectRoute) {
+    cacheLife("brief");
     return null;
   }
-  const { project } = found;
+  const { project } = projectRoute;
 
   const [author, bannerDataUrl, avatarDataUrl, authorAvatarDataUrl] = await Promise.all([
     // The record comes without its author's handle, which names an author who has no name.

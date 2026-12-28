@@ -1,14 +1,14 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { actorCards, getActor } from "./actors";
+import { actorView } from "./test-views";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 afterEach(() => vi.unstubAllGlobals());
 
 it("loads an organization by verified handle in one call even without a profile", async () => {
   const actor = {
-    did: "did:plc:org",
+    ...actorView("did:plc:org", { organization: { legalName: "Green Trust" } }),
     handle: "green.example",
-    organization: { record: { legalName: "Green Trust" } },
   };
   const requests: URL[] = [];
   vi.stubGlobal("fetch", async (url: URL) => {
@@ -34,16 +34,12 @@ it("rejects handles when getActor returns handle.invalid or a mismatched handle 
       .fn()
       .mockResolvedValueOnce(
         Response.json({
-          actor: { did: "did:plc:victim", handle: "handle.invalid", profile: { record: {} } },
+          actor: { ...actorView("did:plc:victim", { profile: {} }), handle: "handle.invalid" },
         }),
       )
       .mockResolvedValueOnce(
         Response.json({
-          actor: {
-            did: "did:plc:victim",
-            handle: "victim.bsky.social",
-            profile: { record: {} },
-          },
+          actor: { ...actorView("did:plc:victim", { profile: {} }), handle: "victim.bsky.social" },
         }),
       ),
   );
@@ -85,7 +81,7 @@ it("drops malformed DIDs before calling getActors and soft-fails when a batch th
   vi.stubGlobal("fetch", async (url: URL) => {
     requests.push(url);
     return Response.json({
-      actors: [{ did: validDid, profile: { record: { displayName: "Valid" } } }],
+      actors: [actorView(validDid, { profile: { displayName: "Valid" } })],
     });
   });
 

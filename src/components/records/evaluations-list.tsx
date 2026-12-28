@@ -128,7 +128,7 @@ export function EvaluationsList({
                       {evaluation.subject ? <PageLink link={evaluation.subject} /> : "a record"}
                     </>
                   }
-                  date={evaluation.date}
+                  dateLabel={evaluation.dateLabel}
                   headAction={
                     canDelete ? (
                       <Menu>

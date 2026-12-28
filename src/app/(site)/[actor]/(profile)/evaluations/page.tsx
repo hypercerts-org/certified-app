@@ -4,7 +4,7 @@ import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
 import { ProfileEvaluations, ProfileEvaluationsSkeleton } from "@/components/records/evaluations";
 import { getEvaluationCount } from "@/server/hypercerts/queries";
-import { profileTabMetadata } from "@/server/routing/profile-route";
+import { loadProfileTab, profileTabMetadata } from "@/server/routing/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/evaluations">,
@@ -22,7 +22,7 @@ export function generateMetadata(
 export default function EvaluationsPage(props: PageProps<"/[actor]/evaluations">) {
   return (
     <Suspense fallback={<ProfileEvaluationsSkeleton />}>
-      <ProfileEvaluations params={props.params} />
+      <ProfileEvaluations loading={loadProfileTab(props.params)} />
     </Suspense>
   );
 }

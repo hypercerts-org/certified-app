@@ -4,7 +4,7 @@
 import type { NextRequest } from "next/server";
 import { cursorParam, isAtUri } from "@/lib/records/validate";
 import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
-import { listProjectActivitiesPage } from "@/server/hypercerts/queries";
+import { getProjectActivities } from "@/server/hypercerts/queries";
 
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
   if (project === null || !isAtUri(project)) return jsonError("InvalidProject", 400);
 
   try {
-    return Response.json(await listProjectActivitiesPage({ project, cursor }), {
+    return Response.json(await getProjectActivities({ project, cursor }), {
       headers: PUBLIC_CACHE_HEADERS,
     });
   } catch (err) {

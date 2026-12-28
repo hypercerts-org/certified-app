@@ -135,7 +135,7 @@ export async function postComment(input: {
         rkey: rkeyOf(created.uri),
         text: trimmed,
         createdAt,
-        date: formatDate(createdAt),
+        dateLabel: formatDate(createdAt),
         author,
       },
     };

@@ -5,7 +5,6 @@
 // it.
 
 import { Eyebrow, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { AuthorLink } from "@/components/accounts/author-link";
@@ -17,25 +16,26 @@ import { PageTitle } from "@/components/ui/page-title";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/ui/route-tabs";
 import { formatCount } from "@/lib/format";
 import { actorHref } from "@/lib/navigation/routes";
-import { listBadgeHolders } from "@/server/hypercerts/queries";
+import { getBadgeHolders } from "@/server/hypercerts/queries";
 import type { BadgeDetail } from "@/server/hypercerts/views";
-import { findBadge, withAuthorHandle } from "@/server/routing/record-params";
+import { withAuthorHandle } from "@/server/routing/record-params";
 
-export type BadgeParams = Promise<{ actor: string; rkey: string }>;
 type Which = "accepted" | "awaiting";
-
-/** The badge at these params, or a 404. Shared with the pages' titles. */
-export async function badgeFrom(params: BadgeParams) {
-  return (await findBadge(await params)) ?? notFound();
-}
 
 /**
  * The badge, from its definition (cached with the page), then its holders:
  * lists that render on each visit, so a badge not yet cached waits only for
  * the definition (see the profile layout).
  */
-export async function BadgePage({ params, which }: { params: BadgeParams; which: Which }) {
-  const { badge, base } = await badgeFrom(params);
+export async function BadgePage({
+  badge,
+  base,
+  which,
+}: {
+  badge: BadgeDetail;
+  base: string;
+  which: Which;
+}) {
   return (
     <>
       <BackLink fallbackHref={`${actorHref(badge.issuer)}/badges`} />
@@ -72,7 +72,7 @@ export async function BadgePage({ params, which }: { params: BadgeParams; which:
 async function Holders({ badge, base, which }: { badge: BadgeDetail; base: string; which: Which }) {
   await connection(); // per visit: not in the cached page
   const activeResponse = which === "accepted" ? "accepted" : "unanswered";
-  const shown = await listBadgeHolders(
+  const shown = await getBadgeHolders(
     badge.uri,
     activeResponse,
     badge.allowedIssuers,

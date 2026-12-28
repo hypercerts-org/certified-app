@@ -4,7 +4,7 @@
 import type { Metadata, ResolvingMetadata } from "next";
 import { ProfileEndorsementsView } from "@/components/profile/profile-list-tabs";
 import { hasAwardsTo } from "@/server/hypercerts/queries";
-import { profileTabMetadata } from "@/server/routing/profile-route";
+import { loadProfileTab, profileTabMetadata } from "@/server/routing/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/endorsements">,
@@ -20,5 +20,5 @@ export function generateMetadata(
 }
 
 export default function EndorsementsPage(props: PageProps<"/[actor]/endorsements">) {
-  return <ProfileEndorsementsView params={props.params} tab="received" />;
+  return <ProfileEndorsementsView loading={loadProfileTab(props.params)} tab="received" />;
 }

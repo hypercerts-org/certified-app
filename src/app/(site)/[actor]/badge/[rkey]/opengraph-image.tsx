@@ -4,8 +4,7 @@ import { cacheLife } from "next/cache";
 import { Badge } from "@/components/icons";
 import { nameOf } from "@/lib/format";
 import { resizedImageUrl } from "@/lib/images/blob-image";
-import { missingData } from "@/server/hypercerts/queries/client";
-import { findBadge, withAuthorHandle } from "@/server/routing/record-params";
+import { getBadgeByRoute, withAuthorHandle } from "@/server/routing/record-params";
 import { fetchOgImageDataUrl } from "@/server/seo/og/assets";
 import { renderEntityCard } from "@/server/seo/og/card";
 import { noCardResponse, ogRateLimitedResponse, pngBytes, pngResponse } from "@/server/seo/og/png";
@@ -17,12 +16,12 @@ export const contentType = OG_CONTENT_TYPE;
 
 async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> {
   "use cache";
-  const found = await findBadge({ actor, rkey });
-  if (!found) {
-    missingData();
+  const badgeRoute = await getBadgeByRoute({ actor, rkey });
+  if (!badgeRoute) {
+    cacheLife("brief");
     return null;
   }
-  const { badge } = found;
+  const { badge } = badgeRoute;
 
   const [issuer, iconDataUrl, issuerAvatarDataUrl] = await Promise.all([
     // The record comes without its issuer's handle, which names an issuer who has no name.

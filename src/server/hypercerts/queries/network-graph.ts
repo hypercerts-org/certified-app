@@ -25,7 +25,7 @@ import { readPages } from "@/server/hypercerts/read-pages";
 import { logError } from "@/server/telemetry/log";
 import { tags } from "../cache";
 import { awardSubject, didOf, formatDate, isAllowedBadgeIssuer, toActorCard } from "../views";
-import { type AtUri, api, chunks, type Did, read, readOrNull } from "./client";
+import { type AtUri, api, chunks, type Did, fetchOrNull, requestOptions } from "./client";
 
 /** Loaded on initial /graph visit: all endorsements, awards, and recognitions. */
 const INITIAL_GRAPH_KINDS: readonly GraphBadgeKind[] = ["endorsement", "award", "recognition"];
@@ -96,16 +96,16 @@ async function resolveHandlesBounded(
   dids: string[],
   budgetMs = HANDLE_BUDGET_MS,
 ): Promise<Map<string, string | null>> {
-  const out = new Map<string, string | null>();
+  const handles = new Map<string, string | null>();
   const deadline = Date.now() + budgetMs;
   for (const batch of chunks(dids, HANDLE_BATCH_SIZE)) {
-    if (out.size > 0 && Date.now() >= deadline) break;
+    if (handles.size > 0 && Date.now() >= deadline) break;
     const pairs = await Promise.all(
       batch.map(async (did) => [did, await resolveOneHandle(did)] as const),
     );
-    for (const [did, handle] of pairs) out.set(did, handle);
+    for (const [did, handle] of pairs) handles.set(did, handle);
   }
-  return out;
+  return handles;
 }
 
 async function fetchPriorityAwards(kind: GraphBadgeKind, authors: readonly Did[]) {
@@ -114,7 +114,7 @@ async function fetchPriorityAwards(kind: GraphBadgeKind, authors: readonly Did[]
   const pages = await Promise.all(
     batches.map(async (batch) => {
       const retainedByIssuer = new Map<string, number>();
-      const out = await readPages(
+      const { items: awards } = await readPages(
         async (cursor) => {
           const page = await api.call(
             app.certified.badge.listBadgeAwards,
@@ -125,7 +125,7 @@ async function fetchPriorityAwards(kind: GraphBadgeKind, authors: readonly Did[]
               limit: 100,
               cursor,
             },
-            read(),
+            requestOptions(),
           );
           const kept = [];
           for (const award of page.badgeAwards) {
@@ -141,7 +141,7 @@ async function fetchPriorityAwards(kind: GraphBadgeKind, authors: readonly Did[]
         },
         { pages: MAX_PRIORITY_PAGES_PER_BATCH },
       );
-      return out.items;
+      return awards;
     }),
   );
   return pages.flat();
@@ -153,7 +153,7 @@ async function fetchKindAwards(kind: GraphBadgeKind, priorityAuthors: readonly D
     fetchPriorityAwards(kind, priorityAuthors),
     readPages(
       async (cursor) => {
-        const out = await api.call(
+        const page = await api.call(
           app.certified.badge.listBadgeAwards,
           {
             badgeTypes: [kind],
@@ -161,12 +161,12 @@ async function fetchKindAwards(kind: GraphBadgeKind, priorityAuthors: readonly D
             limit: 100,
             cursor,
           },
-          read(),
+          requestOptions(),
         );
         // Apply per-issuer cap while paging (F32) so one flooding issuer cannot
         // exhaust the retained item budget and displace older legitimate awards.
         const kept = [];
-        for (const award of out.badgeAwards) {
+        for (const award of page.badgeAwards) {
           if (award.responseStatus === "rejected") continue;
           const issuer = award.author?.did;
           if (typeof issuer !== "string") continue;
@@ -175,7 +175,7 @@ async function fetchKindAwards(kind: GraphBadgeKind, priorityAuthors: readonly D
           retainedByIssuer.set(issuer, seen + 1);
           kept.push(award);
         }
-        return { items: kept, cursor: out.cursor };
+        return { items: kept, cursor: page.cursor };
       },
       {
         pages: MAX_SCAN_PAGES_BY_KIND[kind],
@@ -274,7 +274,7 @@ async function assembleKinds(
           subjectDid,
           kind,
           note: trimBounded(award.record?.note, MAX_NOTE_CHARS),
-          date: formatDate(createdAt),
+          dateLabel: formatDate(createdAt),
           time: Number.isFinite(parsedTime) ? parsedTime : 0,
         });
       } catch (err) {
@@ -283,11 +283,11 @@ async function assembleKinds(
     }
   }
 
-  // Fast batch profile/avatar hydration via `getActors` (100 DIDs per call).
-  const hydratedByDid = new Map<string, GraphNode>();
+  // Names and avatars in batches via `getActors` (100 DIDs per call).
+  const nodeByDid = new Map<string, GraphNode>();
   const actorPages = await Promise.all(
     chunks([...allDids], 100).map((batch) =>
-      api.call(app.certified.actor.getActors, { actors: batch }, read()).catch((err) => {
+      api.call(app.certified.actor.getActors, { actors: batch }, requestOptions()).catch((err) => {
         unstable_rethrow(err);
         logError("[network-graph] getActors batch failed", err, { batchSize: batch.length });
         return { actors: [] };
@@ -297,7 +297,7 @@ async function assembleKinds(
   for (const { actors } of actorPages) {
     for (const actor of actors) {
       const card = toActorCard(actor);
-      hydratedByDid.set(card.did, {
+      nodeByDid.set(card.did, {
         did: card.did,
         handle: card.handle,
         displayName: trimBounded(card.displayName, MAX_DISPLAY_NAME_CHARS) ?? card.did,
@@ -319,7 +319,7 @@ async function assembleKinds(
   // via a single fast public Bluesky batch lookup.
   const bskyCandidates = [...allDids]
     .filter((did) => {
-      const base = hydratedByDid.get(did) ?? issuerSeed.get(did);
+      const base = nodeByDid.get(did) ?? issuerSeed.get(did);
       const name = base?.displayName;
       return typeof name !== "string" || !name || name.startsWith("did:");
     })
@@ -336,7 +336,7 @@ async function assembleKinds(
           .filter(
             (did) =>
               !(
-                hydratedByDid.get(did)?.handle ??
+                nodeByDid.get(did)?.handle ??
                 issuerSeed.get(did)?.handle ??
                 bskyByDid.get(did)?.handle
               ),
@@ -351,7 +351,7 @@ async function assembleKinds(
       : new Map<string, string | null>();
 
   const nodes: GraphNode[] = [...allDids].map((did) => {
-    const base = hydratedByDid.get(did) ?? issuerSeed.get(did);
+    const base = nodeByDid.get(did) ?? issuerSeed.get(did);
     const bsky = bskyByDid.get(did);
     const handle = handleByDid.get(did) ?? base?.handle ?? bsky?.handle ?? null;
     const certName =
@@ -381,11 +381,11 @@ export async function getNetworkGraphData(): Promise<NetworkGraphData> {
   cacheLife("hours");
   cacheTag(tags.networkGraph(), tags.list(TRUSTED_EVALUATORS_URI));
 
-  // Read the trusted-evaluators list via `readOrNull` (not `"use cache"` helpers
+  // Read the trusted-evaluators list via `fetchOrNull` (not `"use cache"` helpers
   // so we never nest 60s `public` cache inside `"use cache: remote"`, and not
   // `getIndexedList` so an API outage throws instead of caching `trustedDids: []`).
   // Fall back to the owner's PDS when the indexer doesn't have it indexed.
-  const body = await readOrNull(org.hypercerts.collection.getCollection, {
+  const body = await fetchOrNull(org.hypercerts.collection.getCollection, {
     params: { uri: TRUSTED_EVALUATORS_URI as AtUri },
   });
   const rawDids = body

@@ -8,9 +8,9 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   confirmPasswordReset,
+  getGroupAccountEmail,
   getGroupAccountStatus,
   lockAccountSession,
-  readGroupAccountEmail,
   requestPasswordReset,
   unlockAccountSession,
   updateGroupAccountHandle,
@@ -54,7 +54,7 @@ export function GroupAccountManager({
     setEmailLoading(true);
     setEmailError(null);
     try {
-      const res = await readGroupAccountEmail(groupDid);
+      const res = await getGroupAccountEmail(groupDid);
       if (!res.ok) {
         if (res.locked) {
           relock();

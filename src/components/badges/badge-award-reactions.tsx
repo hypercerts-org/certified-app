@@ -98,11 +98,11 @@ export function BadgeAwardReactions({ awards }: { awards: AwardedBadge[] }) {
                       </IntentLink>
                     )}
                     <span className="badge-reaction-meta">
-                      {award.awarded}
-                      {award.validUntil &&
+                      {award.awardedLabel}
+                      {award.validUntilLabel &&
                         (award.expired
-                          ? `${award.awarded ? " · " : ""}Expired ${award.validUntil}`
-                          : `${award.awarded ? " · " : ""}Valid until ${award.validUntil}`)}
+                          ? `${award.awardedLabel ? " · " : ""}Expired ${award.validUntilLabel}`
+                          : `${award.awardedLabel ? " · " : ""}Valid until ${award.validUntilLabel}`)}
                     </span>
                   </div>
                   {award.note && (
