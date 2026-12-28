@@ -14,7 +14,7 @@ import {
   SegmentedControl,
   Select,
 } from "@hypercerts-org/ui-react";
-import { useStore } from "@tanstack/react-form";
+import { useSelector } from "@tanstack/react-form";
 import { useRef, useState } from "react";
 import { createBadge } from "@/actions/badge";
 import { avatarOf } from "@/components/accounts/actor";
@@ -163,7 +163,7 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
     lost: "We couldn't confirm whether the badge was created. Reload to check.",
   });
   // The issuer list's problem shows once Create was pressed, like the other fields'.
-  const attempted = useStore(form.store, (state) => state.submissionAttempts > 0);
+  const attempted = useSelector(form.store, (state) => state.submissionAttempts > 0);
 
   return (
     <form {...formProps} className="record-form">

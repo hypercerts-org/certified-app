@@ -15,7 +15,7 @@ import {
   Input,
   Text,
 } from "@hypercerts-org/ui-react";
-import { useStore } from "@tanstack/react-form";
+import { useSelector } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -167,7 +167,7 @@ function OrganizationForm({
     labelOf: fieldLabels(LABELS, { prefix: "links", label: "Additional links" }),
     lost: "We couldn't confirm whether the organization was created. Reload to check.",
   });
-  const attempted = useStore(form.store, (state) => state.submissionAttempts > 0);
+  const attempted = useSelector(form.store, (state) => state.submissionAttempts > 0);
 
   return (
     <form {...formProps} className="record-form">

@@ -32,7 +32,7 @@ import {
   createFormHook,
   createFormHookContexts,
   revalidateLogic,
-  useStore,
+  useSelector,
 } from "@tanstack/react-form";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -53,8 +53,8 @@ const { fieldContext, useFieldContext, formContext, useFormContext } = createFor
 function useShownError(): string | undefined {
   const field = useFieldContext<unknown>();
   const form = useFormContext();
-  const attempted = useStore(form.store, (state) => state.submissionAttempts > 0);
-  const meta = useStore(field.store, (state) => state.meta);
+  const attempted = useSelector(form.store, (state) => state.submissionAttempts > 0);
+  const meta = useSelector(field.store, (state) => state.meta);
   return meta.isBlurred || attempted
     ? (meta.errors.find(Boolean) as string | undefined)
     : undefined;
@@ -291,8 +291,8 @@ function PublishBar({
 }) {
   const form = useFormContext();
   const router = useRouter();
-  const dirty = useStore(form.store, (state) => state.isDirty);
-  const submitting = useStore(form.store, (state) => state.isSubmitting);
+  const dirty = useSelector(form.store, (state) => state.isDirty);
+  const submitting = useSelector(form.store, (state) => state.isSubmitting);
   const [confirmLeave, setConfirmLeave] = useState(false);
   useEffect(() => {
     if (!dirty) return;
