@@ -14,7 +14,7 @@ import { logError } from "@/server/telemetry/log";
 import { StoreUnavailableError, store, storeKey } from "@/server/valkey";
 import { cookieOptions } from "./config";
 import { endAllElevatedSessions } from "./elevated-session";
-import { LockTimeoutError } from "./lock";
+import { LockTimeoutError, requestLock } from "./lock";
 import { getOAuthClient } from "./oauth-client";
 import { sessionStore } from "./stores";
 
@@ -44,6 +44,9 @@ export type AppSession = { did: string; createdAt: string };
 
 const sessionKey = (id: string) => storeKey(`session:${id}`);
 const accountKey = (did: string) => storeKey(`account-sessions:${did}`);
+// Separate from the OAuth client's per-DID refresh lock (`did`), so revoking
+// inside this lock never deadlocks with `getOAuthClient().revoke(did)`.
+const sessionLifecycleLock = (did: string) => `session-lifecycle:${did}`;
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 
 /** SHA-256 hash of this browser's session cookie, or null when absent. */
@@ -57,15 +60,17 @@ export async function createAppSession(did: string): Promise<void> {
   const token = randomBytes(32).toString("base64url");
   const id = hash(token);
   const session: AppSession = { did, createdAt: new Date().toISOString() };
-  await store((r) =>
-    r
-      .multi()
-      .set(sessionKey(id), JSON.stringify(session), {
-        expiration: { type: "EX", value: TTL_SECONDS },
-      })
-      .sAdd(accountKey(did), id)
-      .expire(accountKey(did), TTL_SECONDS)
-      .exec(),
+  await requestLock(sessionLifecycleLock(did), () =>
+    store((r) =>
+      r
+        .multi()
+        .set(sessionKey(id), JSON.stringify(session), {
+          expiration: { type: "EX", value: TTL_SECONDS },
+        })
+        .sAdd(accountKey(did), id)
+        .expire(accountKey(did), TTL_SECONDS)
+        .exec(),
+    ),
   );
   const jar = await cookies();
   jar.set(cookie().name, token, { ...cookie().options, maxAge: TTL_SECONDS });
@@ -131,21 +136,23 @@ export async function endAppSession({
   const account = accountKey(session.did);
   await store((r) => r.sRem(account, id));
   if (!revokeIfLast) return session;
-  // Sessions that expired on their own are still listed; drop them first.
-  const others = await store((r) => r.sMembers(account));
-  for (const other of others) {
-    if (!(await store((r) => r.exists(sessionKey(other))))) {
-      await store((r) => r.sRem(account, other));
+  await requestLock(sessionLifecycleLock(session.did), async () => {
+    // Sessions that expired on their own are still listed; drop them first.
+    const others = await store((r) => r.sMembers(account));
+    for (const other of others) {
+      if (!(await store((r) => r.exists(sessionKey(other))))) {
+        await store((r) => r.sRem(account, other));
+      }
     }
-  }
-  if ((await store((r) => r.sCard(account))) > 0) return session;
-  try {
-    await (await getOAuthClient()).revoke(session.did);
-  } catch (err) {
-    // The tokens are deleted locally either way; the server-side revocation
-    // is best effort.
-    logError("[auth] revoke failed", err, { did: session.did });
-  }
+    if ((await store((r) => r.sCard(account))) > 0) return;
+    try {
+      await (await getOAuthClient()).revoke(session.did);
+    } catch (err) {
+      // The tokens are deleted locally either way; the server-side revocation
+      // is best effort.
+      logError("[auth] revoke failed", err, { did: session.did });
+    }
+  });
   return session;
 }
 

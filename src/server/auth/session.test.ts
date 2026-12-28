@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   tokensSet: vi.fn(),
   StoreUnavailableError: class StoreUnavailableError extends Error {},
   LockTimeoutError: class LockTimeoutError extends Error {},
+  requestLock: vi.fn(async (_name: string, fn: () => Promise<unknown>) => fn()),
   forgetMemberships: vi.fn(),
   updateTag: vi.fn(),
   redirect: vi.fn((to: string) => {
@@ -44,7 +45,10 @@ vi.mock("./config", () => ({
 vi.mock("./elevated-session", () => ({
   endAllElevatedSessions: mocks.endAllElevatedSessions,
 }));
-vi.mock("./lock", () => ({ LockTimeoutError: mocks.LockTimeoutError }));
+vi.mock("./lock", () => ({
+  LockTimeoutError: mocks.LockTimeoutError,
+  requestLock: mocks.requestLock,
+}));
 vi.mock("./oauth-client", () => ({
   getOAuthClient: async () => ({ revoke: mocks.revoke, restore: mocks.restore }),
 }));
@@ -57,7 +61,9 @@ vi.mock("@/server/valkey", () => ({
   StoreUnavailableError: mocks.StoreUnavailableError,
 }));
 
-const { endAccountSessions, endAppSession, replaceOAuthSession } = await import("./session");
+const { createAppSession, endAccountSessions, endAppSession, replaceOAuthSession } = await import(
+  "./session"
+);
 const { signOut } = await import("@/actions/auth");
 
 const RAW_TOKEN = "raw-session-token-123";
@@ -67,6 +73,7 @@ const ALICE = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
 describe("endAppSession and signOut elevated-session cleanup (F33)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.requestLock.mockImplementation(async (_name: string, fn: () => Promise<unknown>) => fn());
     mocks.cookieGet.mockReturnValue({ value: RAW_TOKEN });
     mocks.endAllElevatedSessions.mockResolvedValue(undefined);
     mocks.forgetMemberships.mockResolvedValue(undefined);
@@ -136,6 +143,118 @@ describe("endAppSession and signOut elevated-session cleanup (F33)", () => {
     expect(ended).toEqual({ did: ALICE, createdAt: 1 });
     expect(mocks.endAllElevatedSessions).toHaveBeenCalledWith(SESSION_ID);
     expect(mocks.revoke).not.toHaveBeenCalled();
+    expect(mocks.requestLock).not.toHaveBeenCalled();
+  });
+
+  it("serializes the last-session check and OAuth revocation under the session-lifecycle lock", async () => {
+    let lockHeld = false;
+    mocks.requestLock.mockImplementation(async (name: string, fn: () => Promise<unknown>) => {
+      // Must not reuse the bare DID key used by the OAuth client's refresh lock.
+      expect(name).toBe(`session-lifecycle:${ALICE}`);
+      lockHeld = true;
+      try {
+        return await fn();
+      } finally {
+        lockHeld = false;
+      }
+    });
+
+    const fakeRedis = {
+      get: vi.fn(async () => JSON.stringify({ did: ALICE, createdAt: "2026-01-01T00:00:00.000Z" })),
+      del: vi.fn(async () => 1),
+      sRem: vi.fn(async () => 1),
+      sMembers: vi.fn(async () => {
+        expect(lockHeld).toBe(true);
+        return [];
+      }),
+      sCard: vi.fn(async () => {
+        expect(lockHeld).toBe(true);
+        return 0;
+      }),
+      exists: vi.fn(async () => 0),
+    };
+    mocks.store.mockImplementation(async (op: (r: typeof fakeRedis) => Promise<unknown>) =>
+      op(fakeRedis),
+    );
+    mocks.revoke.mockImplementation(async () => {
+      expect(lockHeld).toBe(true);
+    });
+
+    await endAppSession({ revokeIfLast: true });
+
+    expect(mocks.requestLock).toHaveBeenCalledTimes(1);
+    expect(mocks.revoke).toHaveBeenCalledWith(ALICE);
+    expect(lockHeld).toBe(false);
+  });
+
+  it("does not revoke OAuth tokens under the lock when another active browser session remains", async () => {
+    const activeOther = "other-active-session-id";
+    const expiredOther = "other-expired-session-id";
+    const accountSet = new Set([SESSION_ID, activeOther, expiredOther]);
+    const liveKeys = new Set([
+      `certified:session:${SESSION_ID}`,
+      `certified:session:${activeOther}`,
+    ]);
+
+    const fakeRedis = {
+      get: vi.fn(async () => JSON.stringify({ did: ALICE, createdAt: "2026-01-01T00:00:00.000Z" })),
+      del: vi.fn(async (key: string) => {
+        liveKeys.delete(key);
+        return 1;
+      }),
+      sRem: vi.fn(async (_account: string, member: string) => {
+        accountSet.delete(member);
+        return 1;
+      }),
+      sMembers: vi.fn(async () => [...accountSet]),
+      exists: vi.fn(async (key: string) => (liveKeys.has(key) ? 1 : 0)),
+      sCard: vi.fn(async () => accountSet.size),
+    };
+    mocks.store.mockImplementation(async (op: (r: typeof fakeRedis) => Promise<unknown>) =>
+      op(fakeRedis),
+    );
+
+    await endAppSession({ revokeIfLast: true });
+
+    expect(mocks.requestLock).toHaveBeenCalledWith(
+      `session-lifecycle:${ALICE}`,
+      expect.any(Function),
+    );
+    expect(accountSet).toEqual(new Set([activeOther]));
+    expect(mocks.revoke).not.toHaveBeenCalled();
+  });
+
+  it("registers new browser sessions under the same session-lifecycle lock as sign-out", async () => {
+    let lockHeld = false;
+    mocks.requestLock.mockImplementation(async (name: string, fn: () => Promise<unknown>) => {
+      expect(name).toBe(`session-lifecycle:${ALICE}`);
+      lockHeld = true;
+      try {
+        return await fn();
+      } finally {
+        lockHeld = false;
+      }
+    });
+
+    const tx = {
+      set: vi.fn(() => tx),
+      sAdd: vi.fn(() => tx),
+      expire: vi.fn(() => tx),
+      exec: vi.fn(async () => {
+        expect(lockHeld).toBe(true);
+        return [];
+      }),
+    };
+    mocks.store.mockImplementation(
+      async (op: (r: { multi: () => typeof tx }) => Promise<unknown>) => op({ multi: () => tx }),
+    );
+
+    await createAppSession(ALICE);
+
+    expect(mocks.requestLock).toHaveBeenCalledTimes(1);
+    expect(tx.sAdd).toHaveBeenCalledWith(`certified:account-sessions:${ALICE}`, expect.any(String));
+    expect(tx.exec).toHaveBeenCalledTimes(1);
+    expect(lockHeld).toBe(false);
   });
 });
 
