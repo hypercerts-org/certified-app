@@ -29,7 +29,7 @@ import {
   type Did,
   isCollectionView,
   PEOPLE_PAGE,
-  read,
+  requestOptions,
   withHandlesIn,
 } from "./client";
 
@@ -68,17 +68,17 @@ export async function getEndorsementSummary(did: string): Promise<EndorsementSum
         includeTotal: true,
         limit: LATEST_ENDORSEMENTS,
       },
-      read(),
+      requestOptions(),
     ),
     api.call(
       app.certified.badge.listBadgeAwards,
       { subjects: [did], badgeTypes, responses: ["rejected"], includeTotal: true, limit: 1 },
-      read(),
+      requestOptions(),
     ),
     api.call(
       app.certified.badge.listBadgeAwards,
       { authors: [did as Did], badgeTypes, includeTotal: true, limit: 1 },
-      read(),
+      requestOptions(),
     ),
   ]);
   const permitted = received.badgeAwards.filter((award) =>
@@ -107,7 +107,7 @@ export async function getReceivedEndorsementCount(...dids: string[]): Promise<nu
       includeTotal: true,
       limit: 1,
     },
-    read(),
+    requestOptions(),
   );
   return totalCount ?? badgeAwards.length;
 }
@@ -133,7 +133,7 @@ export async function getIndexedEndorsements(
           limit: 100,
           cursor,
         },
-        read(),
+        requestOptions(),
       );
       const items = page.badgeAwards.flatMap((award): EndorsementRef[] =>
         toEndorsementCard(award).badge === PLAIN_ENDORSEMENT
@@ -178,7 +178,7 @@ export async function getIndexedFollow(actor: string, subject: string): Promise<
   const { follow } = await api.call(
     app.certified.graph.getFollow,
     { actor: actor as Did, subject: subject as Did },
-    read(),
+    requestOptions(),
   );
   return follow ? { uri: follow.uri, cid: follow.cid } : null;
 }
@@ -202,7 +202,7 @@ export async function getIndexedEntityFollow(
   const { follow } = await api.call(
     app.certified.graph.getEntityFollow,
     { actor: actor as Did, entity: entity as AtUri },
-    read(),
+    requestOptions(),
   );
   return follow ? { uri: follow.uri, cid: follow.cid } : null;
 }
@@ -241,11 +241,15 @@ export async function getFollowingCounts(did: string): Promise<Omit<FollowCounts
   cacheTag(tags.follows(did));
 
   const [following, projects] = await Promise.all([
-    api.call(app.certified.graph.listActorFollowing, { actor: did as Did, limit: 1 }, read()),
+    api.call(
+      app.certified.graph.listActorFollowing,
+      { actor: did as Did, limit: 1 },
+      requestOptions(),
+    ),
     api.call(
       app.certified.graph.listEntityFollowing,
       { actor: did as Did, collectionTypes: ["project"], includeTotal: true, limit: 1 },
-      read(),
+      requestOptions(),
     ),
   ]);
   const followingProjects = projects.totalCount ?? 0;
@@ -265,7 +269,7 @@ export async function getFollowerCount(...dids: string[]): Promise<number> {
   const { counts } = await api.call(
     app.certified.graph.getFollowerCounts,
     { subjects: dids as Did[] },
-    read(),
+    requestOptions(),
   );
   return counts.reduce((sum, { followerCount }) => sum + followerCount, 0);
 }
@@ -304,7 +308,7 @@ export async function getFollowedProjects(
   const page = await api.call(
     app.certified.graph.listEntityFollowing,
     { actor: did as Did, collectionTypes: ["project"], limit: FOLLOWS_PAGE, cursor },
-    read(),
+    requestOptions(),
   );
   const rows = page.entities.flatMap((item) => toProjectFollowRow(item) ?? []);
   return {
@@ -322,7 +326,7 @@ export async function getProjectFollowerCount(uri: string): Promise<number> {
   const { totalCount } = await api.call(
     app.certified.graph.listEntityFollowers,
     { entity: uri as AtUri, limit: 1 },
-    read(),
+    requestOptions(),
   );
   return totalCount;
 }
@@ -346,7 +350,7 @@ export async function getProjectFollowers(
   } = await api.call(
     app.certified.graph.listEntityFollowers,
     { entity: uri as AtUri, limit: FOLLOWS_PAGE, cursor },
-    read(),
+    requestOptions(),
   );
   return {
     items: await withHandlesIn(followers.map(toFollowRow), "actor"),
@@ -400,7 +404,7 @@ async function endorsementPage(
           limit: PEOPLE_PAGE,
         }
       : { authors: [did as Did], badgeTypes: ["endorsement"], limit: PEOPLE_PAGE },
-    read(),
+    requestOptions(),
   );
   const permitted = badgeAwards.filter((award) =>
     isAllowedBadgeIssuer(award.badge?.record, award.author.did),
@@ -466,10 +470,10 @@ export async function getFollows(
   const { views, nextCursor } =
     direction === "followers"
       ? await api
-          .call(app.certified.graph.listActorFollowers, params, read())
+          .call(app.certified.graph.listActorFollowers, params, requestOptions())
           .then((page) => ({ views: page.followers, nextCursor: page.cursor }))
       : await api
-          .call(app.certified.graph.listActorFollowing, params, read())
+          .call(app.certified.graph.listActorFollowing, params, requestOptions())
           .then((page) => ({ views: page.following, nextCursor: page.cursor }));
   const rows = views.map((view) => ({
     ...toFollowRow(view),

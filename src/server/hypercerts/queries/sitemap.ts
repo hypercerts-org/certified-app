@@ -35,7 +35,7 @@ import { getSitemapHandle } from "@/server/external/identity";
 import { isTestAccount } from "@/server/hypercerts/test-accounts";
 import { logError } from "@/server/telemetry/log";
 import { rkeyOf } from "../views";
-import { api, chunks, read } from "./client";
+import { api, chunks, requestOptions } from "./client";
 
 /** A page for the sitemap, and the date its record was made (YYYY-MM-DD). */
 export type SitemapRecord = { path: string; lastModified?: string };
@@ -107,7 +107,7 @@ const LISTS: Record<Kind, (cursor?: string) => Promise<{ rows: Row[]; cursor?: s
         sortDirection: "asc",
         cursor,
       },
-      read(),
+      requestOptions(),
     );
     return {
       rows: page.profiles.map((view) =>
@@ -120,7 +120,7 @@ const LISTS: Record<Kind, (cursor?: string) => Promise<{ rows: Row[]; cursor?: s
     const page = await api.call(
       app.certified.actor.listOrganizations,
       { excludeUnlisted: true, limit: PAGE, sortDirection: "asc", cursor },
-      read(),
+      requestOptions(),
     );
     return {
       rows: page.actors.map((view) =>
@@ -133,7 +133,7 @@ const LISTS: Record<Kind, (cursor?: string) => Promise<{ rows: Row[]; cursor?: s
     const page = await api.call(
       org.hypercerts.collection.listCollections,
       { types: ["project"], limit: PAGE, sortDirection: "asc", cursor },
-      read(),
+      requestOptions(),
     );
     return {
       rows: page.collections.map((view) =>
@@ -146,7 +146,7 @@ const LISTS: Record<Kind, (cursor?: string) => Promise<{ rows: Row[]; cursor?: s
     const page = await api.call(
       org.hypercerts.claim.listActivities,
       { limit: PAGE, sortDirection: "asc", cursor },
-      read(),
+      requestOptions(),
     );
     return {
       rows: page.activities.map((view) =>
@@ -159,7 +159,7 @@ const LISTS: Record<Kind, (cursor?: string) => Promise<{ rows: Row[]; cursor?: s
     const page = await api.call(
       app.certified.badge.listBadgeDefinitions,
       { limit: PAGE, sortDirection: "asc", cursor },
-      read(),
+      requestOptions(),
     );
     return {
       rows: page.badgeDefinitions.map((view) =>
@@ -229,7 +229,7 @@ async function unlistedOrganizations(): Promise<Set<string>> {
     const page = await api.call(
       app.certified.actor.listOrganizations,
       { visibility: "unlisted", limit: PAGE, cursor },
-      read(),
+      requestOptions(),
     );
     for (const view of page.actors) dids.add(view.did);
     cursor = page.cursor && page.cursor !== cursor ? page.cursor : undefined;

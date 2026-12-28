@@ -34,7 +34,14 @@ import {
   trustedFundingAuthors,
 } from "../views";
 import { actorCards } from "./actors";
-import { api, type BadgeAwardView, type Did, isCollectionView, read, withHandles } from "./client";
+import {
+  api,
+  type BadgeAwardView,
+  type Did,
+  isCollectionView,
+  requestOptions,
+  withHandles,
+} from "./client";
 import {
   decodeMergedCursor,
   encodeMergedCursor,
@@ -98,7 +105,7 @@ async function feedSourcePage(
       const page = await api.call(
         org.hypercerts.claim.listActivities,
         { authors: author, limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
         events: page.activities.map((view) => ({
@@ -114,7 +121,7 @@ async function feedSourcePage(
       const page = await api.call(
         org.hypercerts.collection.listCollections,
         { authors: author, types: ["project"], limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
         events: page.collections.map((view) => ({
@@ -130,7 +137,7 @@ async function feedSourcePage(
       const page = await api.call(
         app.certified.badge.listBadgeAwards,
         { authors: author, limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
         events: page.badgeAwards
@@ -151,7 +158,7 @@ async function feedSourcePage(
       const page = await api.call(
         app.certified.badge.listBadgeAwards,
         { subjects: [did], responses: ["accepted", "unanswered"], limit, cursor },
-        read(),
+        requestOptions(),
       );
       const now = Date.now();
       return {
@@ -183,10 +190,10 @@ async function feedSourcePage(
       const page =
         source === "followers"
           ? await api
-              .call(app.certified.graph.listActorFollowers, params, read())
+              .call(app.certified.graph.listActorFollowers, params, requestOptions())
               .then(({ followers, cursor: next }) => ({ views: followers, cursor: next }))
           : await api
-              .call(app.certified.graph.listActorFollowing, params, read())
+              .call(app.certified.graph.listActorFollowing, params, requestOptions())
               .then(({ following, cursor: next }) => ({ views: following, cursor: next }));
       return {
         events: page.views.map((view) => ({
@@ -202,7 +209,7 @@ async function feedSourcePage(
       const page = await api.call(
         app.certified.graph.listEntityFollowing,
         { actor: did as Did, collectionTypes: ["project"], limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
         events: page.entities.flatMap((item): FeedEvent[] => {
@@ -237,7 +244,7 @@ async function feedSourcePage(
       const page = await api.call(
         org.hypercerts.funding.listReceipts,
         { ...filter, limit, cursor },
-        read(),
+        requestOptions(),
       );
       const direction =
         source === "giftsReceived" ? "received" : source === "giftsGiven" ? "given" : "recorded";

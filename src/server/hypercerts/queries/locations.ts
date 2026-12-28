@@ -6,7 +6,7 @@ import { app } from "@hypercerts-org/api";
 import { getBlobText } from "@/server/external/blobs";
 import { tags } from "../cache";
 import { didOf, locationBlobCid, type Place, toPlace } from "../views";
-import { type AtUri, api, type Did, fetchOrNull, placeOf, read } from "./client";
+import { type AtUri, api, type Did, fetchOrNull, placeOf, requestOptions } from "./client";
 
 // upstream: api-workscope-location
 /** A location record (app.certified.location) as a place, with a short name from its point. */
@@ -36,7 +36,7 @@ export async function getSavedPlaces(did: string): Promise<SavedPlace[]> {
   const { locations } = await api.call(
     app.certified.location.listLocations,
     { authors: [did as Did], limit: 100 },
-    read(),
+    requestOptions(),
   );
   const places = await Promise.all(
     locations.map(async (view): Promise<SavedPlace | null> => {

@@ -20,7 +20,7 @@ import {
   type AtUri,
   api,
   fetchOrNull,
-  read,
+  requestOptions,
   withHandles,
   withHandlesIn,
 } from "./client";
@@ -40,7 +40,7 @@ export async function getProjectActivities(options: {
       cursor: options.cursor,
       limit: 10,
     },
-    read(),
+    requestOptions(),
   );
   // Collection items can reference activities, nested collections or other
   // records; the spike shows activities only.

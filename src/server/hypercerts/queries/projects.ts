@@ -14,7 +14,7 @@ import {
   toProjectCard,
   toProjectDetail,
 } from "../views";
-import { type AtUri, api, fetchOrNull, placeOf, read } from "./client";
+import { type AtUri, api, fetchOrNull, placeOf, requestOptions } from "./client";
 
 /** Project `uri` from the API, where a project is one type of collection. */
 async function fetchProject(uri: string) {
@@ -85,7 +85,7 @@ export async function getProjectsWith(uri: string): Promise<ProjectCard[]> {
   const { collections } = await api.call(
     org.hypercerts.collection.listCollections,
     { itemUris: [uri as AtUri], types: ["project"], limit: 20 },
-    read(),
+    requestOptions(),
   );
   return collections.map(toProjectCard);
 }

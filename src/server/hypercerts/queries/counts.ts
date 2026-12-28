@@ -7,7 +7,7 @@ import { unstable_rethrow } from "next/navigation";
 import { logError } from "@/server/telemetry/log";
 import { tags } from "../cache";
 import { ENDORSEMENT_BADGE_TYPE } from "../views";
-import { api, type Did, LIST_TYPES, read } from "./client";
+import { api, type Did, LIST_TYPES, requestOptions } from "./client";
 
 /** A count of records; `capped` when there are more than were counted. */
 export type Count = { value: number; capped: boolean };
@@ -28,7 +28,7 @@ export async function getListCount(did: string): Promise<Count> {
   const page = await api.call(
     org.hypercerts.collection.listCollections,
     { authors: [did as Did], types: LIST_TYPES, includeTotal: true, limit: 1 },
-    read(),
+    requestOptions(),
   );
   return totalOf(page.totalCount, page.collections);
 }
@@ -42,7 +42,7 @@ export async function getProjectCount(...dids: string[]): Promise<Count> {
   const page = await api.call(
     org.hypercerts.collection.listCollections,
     { authors: dids as Did[], types: ["project"], includeTotal: true, limit: 1 },
-    read(),
+    requestOptions(),
   );
   return totalOf(page.totalCount, page.collections);
 }
@@ -58,7 +58,7 @@ export async function getRecordCounts(did: string): Promise<RecordCounts> {
       .call(
         org.hypercerts.claim.listActivities,
         { authors: [did as Did], includeTotal: true, limit: 1 },
-        read(),
+        requestOptions(),
       )
       .then((page) => totalOf(page.totalCount, page.activities)),
     getProjectCount(did),
@@ -101,19 +101,19 @@ function fetchNetworkCount(kind: NetworkKind) {
       return api.call(
         app.certified.actor.searchActors,
         { ...page, search: "", excludeUnlisted: true },
-        read(),
+        requestOptions(),
       );
     case "organizations":
       return api.call(
         app.certified.actor.listOrganizations,
         { ...page, excludeUnlisted: true },
-        read(),
+        requestOptions(),
       );
     case "projects":
       return api.call(
         org.hypercerts.collection.listCollections,
         { ...page, types: ["project"] },
-        read(),
+        requestOptions(),
       );
     case "badges":
     case "endorsements":
@@ -124,7 +124,7 @@ function fetchNetworkCount(kind: NetworkKind) {
           badgeTypes: kind === "endorsements" ? [ENDORSEMENT_BADGE_TYPE] : undefined,
           responses: ["accepted", "unanswered"],
         },
-        read(),
+        requestOptions(),
       );
   }
 }

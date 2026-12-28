@@ -24,7 +24,7 @@ import {
   trustedFundingPlatformName,
 } from "../views";
 import { actorCards } from "./actors";
-import { type AtUri, api, type Did, read, withHandles } from "./client";
+import { type AtUri, api, type Did, requestOptions, withHandles } from "./client";
 import { getRecordTitles } from "./record-titles";
 
 // with its accounts (sender, recipient, platform, recorder) and what it is
@@ -66,7 +66,7 @@ export async function fetchCounterpartyConfirmations(
         const page = await api.call(
           org.hypercerts.funding.listReceipts,
           { ...params, limit: 100, cursor },
-          read(),
+          requestOptions(),
         );
         return { items: page.receipts.map(toReceipt), cursor: page.cursor };
       },
@@ -147,7 +147,7 @@ export async function getReceipts(
   const page = await api.call(
     org.hypercerts.funding.listReceipts,
     { ...receiptParams(filter), limit: 50, cursor },
-    read(),
+    requestOptions(),
   );
   const receipts = page.receipts
     .map((view) => ({
@@ -247,7 +247,7 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
       const page = await api.call(
         org.hypercerts.funding.listReceipts,
         { ...receiptParams(filter), limit: 100, cursor },
-        read(),
+        requestOptions(),
       );
       return { items: page.receipts.map(toReceipt), cursor: page.cursor };
     },
@@ -320,7 +320,7 @@ export async function hasRecordFunding(uri: string): Promise<boolean> {
   const { receipts } = await api.call(
     org.hypercerts.funding.listReceipts,
     { ...receiptParams({ for: uri }), limit: 1 },
-    read(),
+    requestOptions(),
   );
   return receipts.length > 0;
 }
@@ -337,7 +337,7 @@ export async function hasFunding(filter: { to: string } | { from: string }): Pro
   const { receipts } = await api.call(
     org.hypercerts.funding.listReceipts,
     { ...receiptParams(filter), limit: 1 },
-    read(),
+    requestOptions(),
   );
   return receipts.length > 0;
 }

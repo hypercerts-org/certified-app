@@ -12,7 +12,7 @@ import {
   chunks,
   type Did,
   fetchOrNull,
-  read,
+  requestOptions,
   uniqueSubjects,
   withHandles,
 } from "./client";
@@ -36,7 +36,7 @@ async function fetchReactionCounts(unique: string[]): Promise<Record<string, Rea
       const res = await api.call(
         app.certified.feed.getReactionCounts,
         { subjects: batch as AtUri[] },
-        read(),
+        requestOptions(),
       );
       for (const item of res.counts) {
         counts[item.subject] = { like: item.likeCount, repost: item.repostCount };
@@ -61,7 +61,7 @@ async function fetchActorReactions(
       const res = await api.call(
         app.certified.feed.getActorReactions,
         { actor: actor as Did, subjects: batch as AtUri[] },
-        read(),
+        requestOptions(),
       );
       for (const row of res.results) {
         reactions[row.subject] = { like: row.like?.uri ?? null, repost: row.repost?.uri ?? null };
@@ -130,12 +130,12 @@ export async function getReactors(
   };
   const { actors, total, next } =
     kind === "like"
-      ? await api.call(app.certified.feed.getLikes, params, read()).then((res) => ({
+      ? await api.call(app.certified.feed.getLikes, params, requestOptions()).then((res) => ({
           actors: res.likes.map(toActorCard),
           total: res.likeCount,
           next: res.cursor,
         }))
-      : await api.call(app.certified.feed.getReposts, params, read()).then((res) => ({
+      : await api.call(app.certified.feed.getReposts, params, requestOptions()).then((res) => ({
           actors: res.reposts.map((view) =>
             toActorCard({ did: view.did, profile: view.profile, organization: view.organization }),
           ),

@@ -32,7 +32,7 @@ import {
   fetchActivitiesByUris,
   fetchOrNull,
   needsBlobBase,
-  read,
+  requestOptions,
   withHandlesIn,
 } from "./client";
 import { withFilesAndHandles } from "./evaluations";
@@ -62,7 +62,7 @@ async function getEvaluations(uri: string | string[]): Promise<Evaluation[]> {
   const { evaluations } = await api.call(
     org.hypercerts.context.listEvaluations,
     { subjects: subjectsFor(uri), sortDirection: "desc", limit: 50 },
-    read(),
+    requestOptions(),
   );
   return withFilesAndHandles(evaluations);
 }
@@ -75,7 +75,7 @@ async function getMeasurements(uri: string | string[]): Promise<Measurement[]> {
   const { measurements } = await api.call(
     org.hypercerts.context.listMeasurements,
     { subjects: subjectsFor(uri), sortDirection: "desc", limit: 50 },
-    read(),
+    requestOptions(),
   );
   return withHandlesIn(
     measurements.map(toMeasurement).filter((m) => m.metric && m.value),
@@ -96,7 +96,7 @@ async function getAttachments(
   const { attachments } = await api.call(
     org.hypercerts.context.listAttachments,
     { subjects: subjectsFor(uri), sortDirection: "desc", limit: 100 },
-    read(),
+    requestOptions(),
   );
   const blobDids = attachments
     .filter((view) => needsBlobBase(view.record.content))
@@ -171,7 +171,7 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
         .call(
           app.certified.badge.listBadgeAwards,
           { subjects, responses: ["accepted", "unanswered"], limit: 100 },
-          read(),
+          requestOptions(),
         )
         .then((page) => page.badgeAwards),
       api
@@ -182,7 +182,7 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
             authors: trustedFundingAuthors(ownerDid).filter(isTrustedFundingPlatform),
             limit: 100,
           },
-          read(),
+          requestOptions(),
         )
         .then((page) => page.receipts),
     ]);

@@ -41,7 +41,7 @@ import {
   fetchOrNull,
   LIST_TYPES,
   PEOPLE_PAGE,
-  read,
+  requestOptions,
 } from "./client";
 import { getRecordTitles } from "./record-titles";
 import { getIndexedEndorsement } from "./social";
@@ -67,7 +67,7 @@ export async function getLists(did: string): Promise<{ lists: ListCard[]; more: 
   const { collections, cursor } = await api.call(
     org.hypercerts.collection.listCollections,
     { authors: [did as Did], types: LIST_TYPES, limit: LIST_PAGE },
-    read(),
+    requestOptions(),
   );
   return {
     lists: collections.map((collection) => ({
@@ -109,7 +109,7 @@ export async function getEndorsementLists(did: string): Promise<EndorsementListM
   const { collections } = await api.call(
     org.hypercerts.collection.listCollections,
     { authors: [did as Did], types: ["list:endorsements"], limit: LIST_PAGE },
-    read(),
+    requestOptions(),
   );
   return collections.map((collection) => ({
     uri: collection.uri,
@@ -168,7 +168,7 @@ export async function getIndexedList(
 ): Promise<{ cid: string; itemUris: string[] } | null> {
   const result = await api.xrpcSafe(org.hypercerts.collection.getCollection, {
     params: { uri: uri as AtUri },
-    ...read(),
+    ...requestOptions(),
   });
   if (!result.success) return null;
   const { cid, record } = result.body.collection;
@@ -186,7 +186,7 @@ export async function getIndexedListsByType(
   const { collections } = await api.call(
     org.hypercerts.collection.listCollections,
     { authors: [did as Did], types: [type], limit: PEOPLE_PAGE },
-    read(),
+    requestOptions(),
   );
   return collections.map((collection) => {
     const itemUris = itemUrisOf(collection.record);
@@ -215,7 +215,7 @@ export async function getIndexedEndorsementsOf(
   const page = await api.call(
     app.certified.badge.listBadgeAwards,
     { authors: [actor as Did], subjects, badgeTypes: [ENDORSEMENT_BADGE_TYPE], limit: 100 },
-    read(),
+    requestOptions(),
   );
   for (const award of page.badgeAwards) {
     // The subjects filter also matches legacy awards whose subject is a bare DID.
@@ -272,7 +272,11 @@ export async function getItemsByUris(uris: string[], listUri?: string): Promise<
     fetchActivitiesByUris(activityUris),
     ...chunks([...new Set(awardUris.filter(isAtUri))]).map(async (batch) => {
       const { badgeAwards } = await api
-        .call(app.certified.badge.listBadgeAwards, { uris: batch as AtUri[], limit: 100 }, read())
+        .call(
+          app.certified.badge.listBadgeAwards,
+          { uris: batch as AtUri[], limit: 100 },
+          requestOptions(),
+        )
         .catch(softFail({ badgeAwards: [] }, "[lists] badge award batch lookup failed"));
       for (const award of badgeAwards) awards.set(award.uri, award);
     }),

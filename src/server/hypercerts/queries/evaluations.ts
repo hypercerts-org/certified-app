@@ -23,7 +23,7 @@ import {
   type Did,
   fetchOrNull,
   needsBlobBase,
-  read,
+  requestOptions,
   withHandlesIn,
 } from "./client";
 import type { Count } from "./counts";
@@ -61,7 +61,7 @@ export async function getEvaluationCount(did: string): Promise<Count> {
   const page = await api.call(
     org.hypercerts.context.listEvaluations,
     { authors: [did as Did], includeTotal: true, limit: 1 },
-    read(),
+    requestOptions(),
   );
   return { value: page.totalCount ?? page.evaluations.length, capped: false };
 }
@@ -111,7 +111,7 @@ export async function getActorEvaluations(
       limit: EVALUATIONS_PAGE,
       cursor,
     },
-    read(),
+    requestOptions(),
   );
 
   const evaluations = await withFilesAndHandles(page.evaluations);

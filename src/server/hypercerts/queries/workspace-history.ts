@@ -34,7 +34,15 @@ import {
   toActorCard,
 } from "../views";
 import { actorCards, getActorCards } from "./actors";
-import { type AtUri, api, chunks, type Did, LIST_TYPES, read, withHandles } from "./client";
+import {
+  type AtUri,
+  api,
+  chunks,
+  type Did,
+  LIST_TYPES,
+  requestOptions,
+  withHandles,
+} from "./client";
 import { getRecordTitles } from "./record-titles";
 
 export type WorkspaceHistoryKind =
@@ -184,7 +192,7 @@ async function historySourcePage(
       const page = await api.call(
         org.hypercerts.collection.listCollections,
         { authors, types: ["project", ...LIST_TYPES], limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
         items: page.collections.map((view) => {
@@ -208,7 +216,7 @@ async function historySourcePage(
       const page = await api.call(
         org.hypercerts.context.listAttachments,
         { authors, sortDirection: "desc", limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
         items: page.attachments.flatMap((view): RawEvent[] => {
@@ -278,7 +286,7 @@ async function historySourcePage(
       const page = await api.call(
         app.certified.feed.getActorLikes,
         { actor: did as Did, sortDirection: "desc", limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
         items: page.likes.flatMap((view): RawEvent[] => {
@@ -301,7 +309,7 @@ async function historySourcePage(
       const page = await api.call(
         app.certified.badge.listBadgeAwards,
         { authors, limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
         items: page.badgeAwards
@@ -345,7 +353,7 @@ async function historySourcePage(
       const page = await api.call(
         org.hypercerts.context.listEvaluations,
         { authors, sortDirection: "desc", limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
         items: page.evaluations.map((view) => {
@@ -366,7 +374,7 @@ async function historySourcePage(
       const page = await api.call(
         org.hypercerts.context.listMeasurements,
         { authors, sortDirection: "desc", limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
         items: page.measurements.map((view) => {
@@ -393,7 +401,7 @@ async function historySourcePage(
       const page = await api.call(
         app.certified.graph.listActorFollowing,
         { actor: did as Did, limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
         items: page.following.map((view) => ({
@@ -414,7 +422,7 @@ async function historySourcePage(
       const page = await api.call(
         app.certified.graph.listEntityFollowing,
         { actor: did as Did, collectionTypes: ["project"], limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
         items: page.entities.map((view) => ({
@@ -529,7 +537,7 @@ async function getAttachmentTitles(
         .call(
           org.hypercerts.context.listAttachments,
           { uris: batch as AtUri[], limit: 100 },
-          read(),
+          requestOptions(),
         )
         .catch(softFail({ attachments: [] }, "[workspace-history] attachment batch lookup failed")),
     ),

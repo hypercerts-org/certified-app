@@ -7,7 +7,7 @@ import { COMMENT_CONTENT_TYPE, type CommentItem } from "@/lib/records/comments";
 import { logError } from "@/server/telemetry/log";
 import { tags } from "../cache";
 import { formatDate, type Page, plainText, rkeyOf, toActorCard } from "../views";
-import { type AtUri, api, chunks, read, uniqueSubjects, withHandlesIn } from "./client";
+import { type AtUri, api, chunks, requestOptions, uniqueSubjects, withHandlesIn } from "./client";
 
 const COMMENTS_PAGE_SIZE = 20;
 
@@ -22,7 +22,7 @@ async function fetchCommentCounts(unique: string[]): Promise<Record<string, numb
       const res = await api.call(
         org.hypercerts.context.getCommentCounts,
         { subjects: batch as AtUri[] },
-        read(),
+        requestOptions(),
       );
       for (const item of res.counts) {
         counts[item.subject] = item.commentCount;
@@ -70,7 +70,7 @@ export async function getComments(
       limit,
       cursor,
     },
-    read(),
+    requestOptions(),
   );
 
   const rows: CommentItem[] = attachments.flatMap((view) => {

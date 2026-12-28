@@ -14,7 +14,7 @@ vi.mock("./actors", () => ({ actorCards: mocks.actorCards }));
 vi.mock("./record-titles", () => ({ getRecordTitles: mocks.getRecordTitles }));
 vi.mock("./client", () => ({
   api: { call: mocks.apiCall },
-  read: () => ({}),
+  requestOptions: () => ({}),
   withHandles: mocks.withHandles,
 }));
 

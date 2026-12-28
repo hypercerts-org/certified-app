@@ -24,7 +24,7 @@ vi.mock("./client", () => ({
     return out;
   },
   LIST_TYPES: ["list:accounts", "list:certs", "list:projects", "list:endorsements"],
-  read: () => ({}),
+  requestOptions: () => ({}),
   withHandles: mocks.withHandles,
 }));
 

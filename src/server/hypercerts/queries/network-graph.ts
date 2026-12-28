@@ -25,7 +25,7 @@ import { readPages } from "@/server/hypercerts/read-pages";
 import { logError } from "@/server/telemetry/log";
 import { tags } from "../cache";
 import { awardSubject, didOf, formatDate, isAllowedBadgeIssuer, toActorCard } from "../views";
-import { type AtUri, api, chunks, type Did, fetchOrNull, read } from "./client";
+import { type AtUri, api, chunks, type Did, fetchOrNull, requestOptions } from "./client";
 
 /** Loaded on initial /graph visit: all endorsements, awards, and recognitions. */
 const INITIAL_GRAPH_KINDS: readonly GraphBadgeKind[] = ["endorsement", "award", "recognition"];
@@ -125,7 +125,7 @@ async function fetchPriorityAwards(kind: GraphBadgeKind, authors: readonly Did[]
               limit: 100,
               cursor,
             },
-            read(),
+            requestOptions(),
           );
           const kept = [];
           for (const award of page.badgeAwards) {
@@ -161,7 +161,7 @@ async function fetchKindAwards(kind: GraphBadgeKind, priorityAuthors: readonly D
             limit: 100,
             cursor,
           },
-          read(),
+          requestOptions(),
         );
         // Apply per-issuer cap while paging (F32) so one flooding issuer cannot
         // exhaust the retained item budget and displace older legitimate awards.
@@ -287,7 +287,7 @@ async function assembleKinds(
   const nodeByDid = new Map<string, GraphNode>();
   const actorPages = await Promise.all(
     chunks([...allDids], 100).map((batch) =>
-      api.call(app.certified.actor.getActors, { actors: batch }, read()).catch((err) => {
+      api.call(app.certified.actor.getActors, { actors: batch }, requestOptions()).catch((err) => {
         unstable_rethrow(err);
         logError("[network-graph] getActors batch failed", err, { batchSize: batch.length });
         return { actors: [] };

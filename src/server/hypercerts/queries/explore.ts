@@ -25,7 +25,7 @@ import {
   api,
   type Did,
   fetchCollectionsByUris,
-  read,
+  requestOptions,
   withHandles,
   withHandlesIn,
 } from "./client";
@@ -113,9 +113,9 @@ export async function exploreProjects(options: ExploreOptions): Promise<Page<Exp
               search: options.query,
               sortBy: options.sort === "oldest" ? "createdAt" : "relevance",
             },
-            read(),
+            requestOptions(),
           )
-        : await api.call(org.hypercerts.collection.listCollections, params, read());
+        : await api.call(org.hypercerts.collection.listCollections, params, requestOptions());
       return { rows: page.collections, cursor: page.cursor ?? null };
     },
     (collection) => (isTestAccount(collection.did) ? null : toExploreProject(collection, now)),
@@ -196,7 +196,7 @@ export async function exploreAccounts(
           excludeUnlisted: true,
           hasOrganizationRecord,
         },
-        read(),
+        requestOptions(),
       );
       return { rows: page.actors, cursor: page.cursor ?? null };
     },
@@ -231,7 +231,7 @@ async function featuredProjectUris(): Promise<string[]> {
           limit: 100,
           cursor,
         },
-        read(),
+        requestOptions(),
       );
       return { items: page.badgeAwards, cursor: page.cursor };
     },

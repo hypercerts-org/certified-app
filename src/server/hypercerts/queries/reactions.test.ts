@@ -9,7 +9,7 @@ vi.mock("./actors", () => ({ actorCards: vi.fn() }));
 vi.mock("./client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./client")>()),
   api: { call: (...args: unknown[]) => apiCall(...args) },
-  read: () => ({}),
+  requestOptions: () => ({}),
 }));
 
 const { getReactions } = await import("./reactions");

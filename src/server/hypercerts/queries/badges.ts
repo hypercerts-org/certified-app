@@ -22,7 +22,7 @@ import {
   toEndorsementCard,
 } from "../views";
 import { actorCards } from "./actors";
-import { type AtUri, api, type Did, fetchOrNull, read, withHandlesIn } from "./client";
+import { type AtUri, api, type Did, fetchOrNull, requestOptions, withHandlesIn } from "./client";
 import type { Count } from "./counts";
 import { getItemsByUris } from "./lists";
 import { getRecordTitles } from "./record-titles";
@@ -56,7 +56,7 @@ async function fetchBadgeCards(did: string, response: BadgeResponse) {
       const page = await api.call(
         app.certified.badge.listBadgeAwards,
         { subjects: [did], responses: [response], limit: 100, cursor },
-        read(),
+        requestOptions(),
       );
       const items = page.badgeAwards.flatMap(
         (award) => toBadgeCard(award, now, withRejected ? { withRejected: true } : undefined) ?? [],
@@ -130,7 +130,7 @@ export async function hasAwardsTo(did: string, only?: "endorsements"): Promise<b
       ...(only ? { badgeTypes: [ENDORSEMENT_BADGE_TYPE] } : {}),
       limit: 1,
     },
-    read(),
+    requestOptions(),
   );
   return badgeAwards.length > 0;
 }
@@ -161,7 +161,7 @@ async function recordBadgeCards(uri: string) {
   const { badgeAwards, cursor } = await api.call(
     app.certified.badge.listBadgeAwards,
     { subjects: [uri], responses: ["accepted", "unanswered"], limit: 100 },
-    read(),
+    requestOptions(),
   );
   return { cards: badgeAwards.flatMap((award) => toBadgeCard(award) ?? []), more: !!cursor };
 }
@@ -201,7 +201,7 @@ export async function getIssuerBadgesForSubject(
       responses: ["accepted", "unanswered"],
       limit: 100,
     },
-    read(),
+    requestOptions(),
   );
   return badgeAwards.flatMap((award) => toBadgeCard(award) ?? []);
 }
@@ -229,7 +229,7 @@ async function awardedBadgeCards(did: string) {
           limit: 100,
           cursor,
         },
-        read(),
+        requestOptions(),
       );
       return { items: page.badgeAwards, cursor: page.cursor };
     },
@@ -316,7 +316,7 @@ async function issuedBadgeDefinitions(
   const { badgeDefinitions, cursor, totalCount } = await api.call(
     app.certified.badge.listBadgeDefinitions,
     { authors: [did as Did], limit: ISSUED_PAGE, includeAwardCount: true, includeTotal: true },
-    read(),
+    requestOptions(),
   );
   return {
     details: badgeDefinitions.flatMap((view) => toBadgeDetail(view) ?? []),
@@ -334,7 +334,7 @@ export async function getIssuedBadgeCount(did: string): Promise<number> {
   const { totalCount } = await api.call(
     app.certified.badge.listBadgeDefinitions,
     { authors: [did as Did], limit: 1, includeTotal: true },
-    read(),
+    requestOptions(),
   );
   return totalCount ?? 0;
 }
@@ -351,7 +351,7 @@ export async function getYourBadgeCount(did: string): Promise<number> {
       app.certified.badge.listBadgeDefinitions,
       // The API matches badgeType exactly; isPlainEndorsementDefinition ignores case.
       { authors: [did as Did], badgeTypes: [ENDORSEMENT_BADGE_TYPE, "Endorsement"], limit: 100 },
-      read(),
+      requestOptions(),
     ),
   ]);
   const details = badgeDefinitions.flatMap((view) => toBadgeDetail(view) ?? []);
@@ -408,7 +408,7 @@ export async function getBadge(uri: string): Promise<BadgeDetail | null> {
 export async function badgeDefinitionIndexed(uri: string): Promise<boolean> {
   const result = await api.xrpcSafe(app.certified.badge.getBadgeDefinition, {
     params: { uri: uri as AtUri },
-    ...read(),
+    ...requestOptions(),
   });
   return result.success;
 }
@@ -417,7 +417,7 @@ export async function badgeDefinitionIndexed(uri: string): Promise<boolean> {
 export async function badgeAwardIndexed(uri: string): Promise<boolean> {
   const result = await api.xrpcSafe(app.certified.badge.getBadgeAward, {
     params: { uri: uri as AtUri },
-    ...read(),
+    ...requestOptions(),
   });
   return result.success;
 }
@@ -431,7 +431,7 @@ export async function getIndexedBadgeAwardResponse(
 ): Promise<"accepted" | "rejected" | "unanswered" | null> {
   const result = await api.xrpcSafe(app.certified.badge.getBadgeAward, {
     params: { uri: uri as AtUri },
-    ...read(),
+    ...requestOptions(),
   });
   if (!result.success) return null;
   const status = result.body.badgeAward.responseStatus;
@@ -490,7 +490,7 @@ export async function getBadgeHolders(
       includeTotal: true,
       cursor,
     },
-    read(),
+    requestOptions(),
   );
   const { badgeAwards, totalCount } = page;
   const awards = badgeAwards.filter(

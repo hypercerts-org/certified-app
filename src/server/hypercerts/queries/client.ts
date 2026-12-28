@@ -48,7 +48,8 @@ export const api = new Client(
   },
 );
 
-export const read = () => ({ signal: AbortSignal.timeout(8_000) });
+/** The options every API call gets: it fails after eight seconds. A new timer each time, so call it per request. */
+export const requestOptions = () => ({ signal: AbortSignal.timeout(8_000) });
 
 export const LIST_TYPES = [
   "list:endorsements",
@@ -85,7 +86,7 @@ export async function fetchOrNull<const M extends Query>(
   method: Main<M>,
   options: XrpcOptions<M>,
 ): Promise<XrpcResponseBody<M> | null> {
-  const result = await api.xrpcSafe(method, { ...options, ...read() });
+  const result = await api.xrpcSafe(method, { ...options, ...requestOptions() });
   if (result.success) return result.body;
   if (notFound(result)) return null;
   throw result;
@@ -185,24 +186,35 @@ function isValidAtUri(uri: string): uri is AtUri {
   return isAtUri(uri) && l.isAtUriString(uri);
 }
 
-/** Fetches up to `MAX_BATCH_URIS` indexed collections by AT-URI in bounded 100-URI chunks. */
-export async function fetchCollectionsByUris(uris: string[]) {
+/** The records `uris` name (each once, `MAX_BATCH_URIS` at most), a hundred per `fetchBatch`. */
+async function fetchByUris<T>(
+  uris: string[],
+  fetchBatch: (batch: AtUri[]) => Promise<T[]>,
+): Promise<T[]> {
   const bounded = [...new Set(uris.filter(isValidAtUri))].slice(0, MAX_BATCH_URIS);
-  if (bounded.length === 0) return [];
-  const pages = await mapBounded(chunks(bounded), BATCH_CONCURRENCY, (batch) =>
-    api.call(org.hypercerts.collection.listCollections, { uris: batch, limit: 100 }, read()),
-  );
-  return pages.flatMap((page) => page.collections);
+  return (await mapBounded(chunks(bounded), BATCH_CONCURRENCY, fetchBatch)).flat();
 }
 
-/** Fetches up to `MAX_BATCH_URIS` indexed activities by AT-URI in bounded 100-URI chunks. */
-export async function fetchActivitiesByUris(uris: string[]) {
-  const bounded = [...new Set(uris.filter(isValidAtUri))].slice(0, MAX_BATCH_URIS);
-  if (bounded.length === 0) return [];
-  const pages = await mapBounded(chunks(bounded), BATCH_CONCURRENCY, (batch) =>
-    api.call(org.hypercerts.claim.listActivities, { uris: batch, limit: 100 }, read()),
-  );
-  return pages.flatMap((page) => page.activities);
+/** The indexed collections among `uris`: projects and lists. */
+export function fetchCollectionsByUris(uris: string[]) {
+  return fetchByUris(uris, async (batch) => {
+    const params = { uris: batch, limit: 100 };
+    const page = await api.call(
+      org.hypercerts.collection.listCollections,
+      params,
+      requestOptions(),
+    );
+    return page.collections;
+  });
+}
+
+/** The indexed activities among `uris`. */
+export function fetchActivitiesByUris(uris: string[]) {
+  return fetchByUris(uris, async (batch) => {
+    const params = { uris: batch, limit: 100 };
+    const page = await api.call(org.hypercerts.claim.listActivities, params, requestOptions());
+    return page.activities;
+  });
 }
 
 /** The same for the cards inside other views (an activity's author, an award's issuer). */

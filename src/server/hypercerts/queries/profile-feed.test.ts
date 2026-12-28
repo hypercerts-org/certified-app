@@ -10,7 +10,7 @@ vi.mock("./record-titles", () => ({ getRecordTitles: vi.fn() }));
 vi.mock("./client", () => ({
   api: { call: vi.fn() },
   isCollectionView: vi.fn(),
-  read: () => ({}),
+  requestOptions: () => ({}),
   withHandles: mocks.withHandles,
 }));
 

@@ -17,7 +17,7 @@ import {
   toActorDetail,
   toProfileVersion,
 } from "../views";
-import { api, chunks, type Did, fetchOrNull, placeOf, read, withHandles } from "./client";
+import { api, chunks, type Did, fetchOrNull, placeOf, requestOptions, withHandles } from "./client";
 
 /** Share one verified projection across profile, location and exact search reads. */
 export async function fetchActor(identifier: string) {
@@ -92,22 +92,22 @@ export async function hasPublishedRecords(did: string): Promise<boolean> {
   const one = { authors: [did as Did], limit: 1 };
   const hasRecords = await Promise.all([
     api
-      .call(org.hypercerts.collection.listCollections, one, read())
+      .call(org.hypercerts.collection.listCollections, one, requestOptions())
       .then((page) => page.collections.length > 0),
     api
-      .call(org.hypercerts.claim.listActivities, one, read())
+      .call(org.hypercerts.claim.listActivities, one, requestOptions())
       .then((page) => page.activities.length > 0),
     api
-      .call(app.certified.badge.listBadgeDefinitions, one, read())
+      .call(app.certified.badge.listBadgeDefinitions, one, requestOptions())
       .then((page) => page.badgeDefinitions.length > 0),
     api
-      .call(app.certified.badge.listBadgeAwards, one, read())
+      .call(app.certified.badge.listBadgeAwards, one, requestOptions())
       .then((page) => page.badgeAwards.length > 0),
     api
-      .call(org.hypercerts.funding.listReceipts, one, read())
+      .call(org.hypercerts.funding.listReceipts, one, requestOptions())
       .then((page) => page.receipts.length > 0),
     api
-      .call(org.hypercerts.context.listEvaluations, one, read())
+      .call(org.hypercerts.context.listEvaluations, one, requestOptions())
       .then((page) => page.evaluations.length > 0),
   ]);
   return hasRecords.includes(true);
@@ -184,7 +184,7 @@ export async function actorCards(
   const pages = await Promise.all(
     chunks(validDids).map((batch) =>
       api
-        .call(app.certified.actor.getActors, { actors: batch }, read())
+        .call(app.certified.actor.getActors, { actors: batch }, requestOptions())
         .catch(
           softFail({ actors: [] }, "[actors] getActors batch failed", { batchSize: batch.length }),
         ),

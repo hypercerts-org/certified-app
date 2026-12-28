@@ -33,7 +33,7 @@ import {
   fetchCollectionsByUris,
   MAX_BATCH_URIS,
   placeOf,
-  read,
+  requestOptions,
   withHandlesIn,
 } from "./client";
 
@@ -60,7 +60,7 @@ async function ownActivities(did: string): Promise<{ items: ActivityCard[]; more
       const page = await api.call(
         org.hypercerts.claim.listActivities,
         { authors: [did as Did], limit: 100, cursor },
-        read(),
+        requestOptions(),
       );
       return { items: page.activities.map(toActivityCard), cursor: page.cursor };
     },
@@ -87,7 +87,7 @@ async function getWork(did: string): Promise<Work> {
         const page = await api.call(
           org.hypercerts.collection.listCollections,
           { authors: [did as Did], types: ["project"], limit: 100, cursor },
-          read(),
+          requestOptions(),
         );
         const items = await withPlaces(page.collections);
         return { items, cursor: page.cursor };
@@ -189,7 +189,7 @@ async function fetchProjectsForItemUris(uris: string[]): Promise<ProjectCard[]> 
       api.call(
         org.hypercerts.collection.listCollections,
         { itemUris: batch as AtUri[], types: ["project"], limit: 100 },
-        read(),
+        requestOptions(),
       ),
     ),
   );
@@ -214,7 +214,7 @@ async function getFundedProjects(
       const page = await api.call(
         org.hypercerts.funding.listReceipts,
         { from: [did], authors: trusted, limit: 100, cursor },
-        read(),
+        requestOptions(),
       );
       return { items: page.receipts, cursor: page.cursor };
     },
