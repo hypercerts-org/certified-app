@@ -18,6 +18,7 @@ import {
   FormError,
   PublishBar,
   SaveActions,
+  SubmitButton,
 } from "@/components/forms/form-parts";
 
 /** TanStack's `useForm`, for a form that sends nothing itself, such as an editor's dialog. */
@@ -25,7 +26,7 @@ export const { useAppForm } = createFormHook({
   fieldContext,
   formContext,
   fieldComponents: { ActorField, ChoiceField, DateField, ImageField, TextField },
-  formComponents: { Form, FormDialog, FormError, PublishBar, SaveActions },
+  formComponents: { Form, FormDialog, FormError, PublishBar, SaveActions, SubmitButton },
 });
 
 /** When every form checks its fields: on leaving one and, once submitted, as it changes. */
@@ -36,7 +37,7 @@ export const checking = {
 };
 
 /** What went wrong, and by which field where the server can say. */
-type Failure = { ok: false; message: string; fields?: Record<string, string> };
+type Failure = { ok: false; message?: string; fields?: Record<string, string> };
 
 /**
  * A form whose values go to `action`, a Server Action (or a call to one).

@@ -1,25 +1,21 @@
 "use client";
 
-// Organization settings: its username, email and password reset, for admins and
-// owners.
+// Organization settings: its username and email, for admins and owners.
 
 import { Banner, CopyableId, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
-  confirmPasswordReset,
   getGroupAccountEmail,
   getGroupAccountStatus,
   lockAccountSession,
-  requestPasswordReset,
   unlockAccountSession,
   updateGroupAccountHandle,
 } from "@/actions/settings/account";
 import { EmailRow } from "./email-row";
 import { HandleRow } from "./handle-row";
-import { PasswordResetRow } from "./password-reset-row";
 import { SettingsAction, SettingsRow } from "./settings-frame";
-import { UnlockDialog, useUnlockSession } from "./unlock-session";
+import { UnlockDialog } from "./unlock-session";
 
 /**
  * Admin/owner handle + email rows for a non-self group.
@@ -91,15 +87,6 @@ export function GroupAccountManager({
     };
   }, [groupDid, loadEmail]);
 
-  const unlock = useUnlockSession(
-    useCallback((input) => unlockAccountSession(input, groupDid), [groupDid]),
-    useCallback(() => {
-      setUnlockOpen(false);
-      setUnlocked(true);
-      void loadEmail();
-    }, [loadEmail]),
-  );
-
   const handleLock = async () => {
     setLocking(true);
     try {
@@ -169,13 +156,18 @@ export function GroupAccountManager({
         <UnlockDialog
           open={unlockOpen}
           onClose={() => setUnlockOpen(false)}
-          state={unlock}
+          unlock={(input) => unlockAccountSession(input, groupDid)}
+          onUnlocked={() => {
+            setUnlockOpen(false);
+            setUnlocked(true);
+            void loadEmail();
+          }}
           title="Unlock organization account"
           description="Enter the organization account's own password to edit its username and sign-in email. It's used once for a short session and isn't stored."
           passwordLabel="Organization password"
           passwordHint="This is the recovery password shown when the organization was created, not your personal password."
-          invalidMessage="That password wasn't accepted for this organization. If you don't know it, reset it under Password below using the organization's email."
-          codeHelper="We emailed a sign-in code to the organization's email address."
+          wrongPassword="That password wasn't accepted for this organization. If you don't know it, reset it under Password below using the organization's email."
+          codeHint="We emailed a sign-in code to the organization's email address."
         />
       </>
     );
@@ -225,27 +217,5 @@ export function GroupAccountManager({
         />
       )}
     </>
-  );
-}
-
-/** Admin/owner password reset row for a non-self group. */
-export function GroupPasswordResetRow({ groupDid }: { groupDid: string }) {
-  return (
-    <PasswordResetRow
-      email={null}
-      description="Reset this organization's account password with a code sent to its sign-in email."
-      actionLabel="Reset"
-      emailLabel="Organization email"
-      emailDescription="Enter the organization's own email address, not your personal email."
-      emailPlaceholder="team@example.org"
-      invalidEmailMessage="Enter a valid email address for this organization."
-      sendCodeLabel="Send reset code"
-      missingCodeMessage="Enter the code sent to the organization's email."
-      submitLabel="Reset password"
-      doneMessage="The organization's password has been reset."
-      toastMessage="Organization password reset"
-      onRequest={(addr) => requestPasswordReset(addr, groupDid)}
-      onConfirm={(input) => confirmPasswordReset(input, groupDid)}
-    />
   );
 }

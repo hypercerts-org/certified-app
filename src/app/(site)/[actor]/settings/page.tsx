@@ -5,10 +5,7 @@ import { Suspense } from "react";
 import { SignOutForm } from "@/components/accounts/sign-out-form";
 import { BlueskySyncSection } from "@/components/settings/bluesky-sync-section";
 import { EmailRow } from "@/components/settings/email-row";
-import {
-  GroupAccountManager,
-  GroupPasswordResetRow,
-} from "@/components/settings/group-account-controls";
+import { GroupAccountManager } from "@/components/settings/group-account-controls";
 import {
   GroupOwnershipGroup,
   GroupStatusGroup,
@@ -66,7 +63,7 @@ async function GroupAccountSettings({ params }: { params: Promise<{ actor: strin
         ) : isAdmin ? (
           <>
             <GroupAccountManager groupDid={groupDid} currentHandle={handle} pdsDomain={pdsDomain} />
-            <GroupPasswordResetRow groupDid={groupDid} />
+            <PasswordResetRow groupDid={groupDid} />
           </>
         ) : (
           <SettingsRow

@@ -67,6 +67,13 @@ export function FormError() {
   ) : null;
 }
 
+/** Sends the form, and shows when it is on its way. */
+export function SubmitButton(props: ComponentProps<typeof Button>) {
+  const form = useFormContext();
+  const submitting = useSelector(form.store, (state) => state.isSubmitting);
+  return <Button type="submit" variant="primary" loading={submitting} {...props} />;
+}
+
 /** A form in a dialog, which stays open while it is sent. */
 export function FormDialog({
   open,
@@ -111,9 +118,7 @@ export function FormDialog({
           <Button variant="secondary" disabled={submitting} onMouseDown={keepFocus} onClick={close}>
             Cancel
           </Button>
-          <Button type="submit" form={id} variant="primary" loading={submitting}>
-            {submitLabel}
-          </Button>
+          <SubmitButton form={id}>{submitLabel}</SubmitButton>
         </>
       }
     >
@@ -142,9 +147,7 @@ export function SaveActions({
     <>
       <FormError />
       <div className="settings-form-actions">
-        <Button type="submit" variant="primary" size="sm" loading={submitting}>
-          {label}
-        </Button>
+        <SubmitButton size="sm">{label}</SubmitButton>
         {children}
         <Button
           variant="ghost"
@@ -216,9 +219,7 @@ export function PublishBar({
         >
           Cancel
         </Button>
-        <Button type="submit" variant="primary" loading={submitting}>
-          {label}
-        </Button>
+        <SubmitButton>{label}</SubmitButton>
       </div>
       <ConfirmDialog
         open={confirmLeave}

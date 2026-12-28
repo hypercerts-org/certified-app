@@ -2,7 +2,7 @@
 
 // Writing a comment on a project, activity or post.
 
-import { Button, CharacterCount } from "@hypercerts-org/ui-react";
+import { CharacterCount } from "@hypercerts-org/ui-react";
 import { postComment } from "@/actions/comment";
 import { useActionForm } from "@/components/forms/use-action-form";
 import { type CommentItem, commentDraftProblem, MAX_COMMENT_LENGTH } from "@/lib/records/comments";
@@ -40,16 +40,12 @@ export default function CommentComposer({
             <field.TextField aria-label="Add a comment" placeholder="Add a comment…" rows={2} />
           )}
         </form.AppField>
-        <form.Subscribe selector={({ values, isSubmitting }) => ({ ...values, isSubmitting })}>
-          {({ text, isSubmitting }) => (
-            <div className="comment-composer-bar">
-              <CharacterCount value={text} max={MAX_COMMENT_LENGTH} />
-              <Button type="submit" variant="primary" size="sm" loading={isSubmitting}>
-                Comment
-              </Button>
-            </div>
-          )}
-        </form.Subscribe>
+        <div className="comment-composer-bar">
+          <form.Subscribe selector={(state) => state.values.text}>
+            {(text) => <CharacterCount value={text} max={MAX_COMMENT_LENGTH} />}
+          </form.Subscribe>
+          <form.SubmitButton size="sm">Comment</form.SubmitButton>
+        </div>
         <form.FormError />
       </form.Form>
     </form.AppForm>

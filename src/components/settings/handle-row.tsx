@@ -2,25 +2,22 @@
 
 // Settings: changing the account's username, or using your own domain.
 
-import {
-  Banner,
-  Button,
-  CopyableId,
-  Field,
-  Input,
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-  Text,
-} from "@hypercerts-org/ui-react";
+import { Banner, Button, CopyableId, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { updateOwnHandle } from "@/actions/settings/account";
 import type { SimpleResult } from "@/actions/settings/types";
+import { checking, useActionForm, useAppForm } from "@/components/forms/use-action-form";
 import { queryKeys } from "@/lib/query-keys";
-import { isHandle, isPdsHandleLabel, PDS_HANDLE_MAX, PDS_HANDLE_MIN } from "@/lib/records/validate";
-import { SettingsAction, SettingsFormActions, SettingsRow } from "./settings-frame";
+import {
+  isHandle,
+  isPdsHandleLabel,
+  normalizeHandle,
+  PDS_HANDLE_MAX,
+  PDS_HANDLE_MIN,
+} from "@/lib/records/validate";
+import { SettingsAction, SettingsRow } from "./settings-frame";
 
 function isSubdomainOfPds(handle: string | null, pdsDomain: string): boolean {
   if (!handle) return false;
@@ -38,117 +35,35 @@ function suffixOf(handle: string | null, pdsDomain: string): string {
   return pdsDomain;
 }
 
+type SaveHandle = (handle: string) => Promise<SimpleResult>;
+type StepProps = { save: SaveHandle; onSaved: (handle: string) => void; onCancel: () => void };
+
+const LOST = "Couldn't confirm whether your username was updated. Reload to check.";
+
 /** Account handle row: inline subdomain edit and inline custom-domain DNS panel. */
 export function HandleRow({
   did,
   initialHandle,
   pdsDomain,
   description = "The @username people use to find and mention you.",
-  onSave,
+  onSave = updateOwnHandle,
 }: {
   did: string;
   initialHandle: string | null;
   pdsDomain: string;
   description?: string;
-  onSave?: (handle: string) => Promise<SimpleResult>;
+  onSave?: SaveHandle;
 }) {
   const queryClient = useQueryClient();
   const [handle, setHandle] = useState(initialHandle);
-  const [mode, setMode] = useState<"view" | "subdomain" | "domain">("view");
-  const [prefix, setPrefix] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [step, setStep] = useState<"view" | "subdomain" | "domain" | "dns" | "done">("view");
+  const [domain, setDomain] = useState("");
 
-  const [domainStep, setDomainStep] = useState<"enter" | "dns" | "done">("enter");
-  const [domainInput, setDomainInput] = useState("");
-  const [domainError, setDomainError] = useState<string | null>(null);
-  const [verifying, setVerifying] = useState(false);
-
-  const suffix = suffixOf(handle, pdsDomain);
-  const saveHandle = onSave ?? updateOwnHandle;
-
-  const openEdit = () => {
-    const currentPrefix =
-      handle && isSubdomainOfPds(handle, pdsDomain) ? handle.slice(0, handle.indexOf(".")) : "";
-    setPrefix(currentPrefix);
-    setError(null);
-    setMode("subdomain");
-  };
-
-  const openDomain = () => {
-    setDomainStep("enter");
-    setDomainInput("");
-    setDomainError(null);
-    setMode("domain");
-  };
-
-  const closeDomain = () => {
-    if (verifying) return;
-    setMode("view");
-    setDomainStep("enter");
-    setDomainInput("");
-    setDomainError(null);
-  };
-
-  const submitSubdomain = async () => {
-    const clean = prefix.trim().toLowerCase();
-    if (!isPdsHandleLabel(clean)) {
-      setError(
-        `Use ${PDS_HANDLE_MIN}–${PDS_HANDLE_MAX} lowercase letters, numbers, or hyphens (cannot start or end with a hyphen).`,
-      );
-      return;
-    }
-    const next = `${clean}.${suffix}`;
-    setSaving(true);
-    setError(null);
-    try {
-      const res = await saveHandle(next);
-      if (!res.ok) {
-        setError(res.message);
-        return;
-      }
-      setHandle(next);
-      setMode("view");
-      toast(`Username updated to @${next}`);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
-    } catch {
-      setError("Couldn't confirm whether your username was updated. Reload to check.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const normalizedDomain = domainInput.trim().toLowerCase().replace(/^@/, "");
-  const dnsHost = `_atproto.${normalizedDomain}`;
-  const dnsValue = `did=${did}`;
-
-  const advanceToDns = () => {
-    if (!isHandle(normalizedDomain)) {
-      setDomainError("Enter a valid domain name (for example, example.org).");
-      return;
-    }
-    setDomainError(null);
-    setDomainStep("dns");
-  };
-
-  const verifyCustomDomain = async () => {
-    setVerifying(true);
-    setDomainError(null);
-    try {
-      const res = await saveHandle(normalizedDomain);
-      if (!res.ok) {
-        setDomainError(res.message);
-        return;
-      }
-      setHandle(normalizedDomain);
-      setDomainStep("done");
-      toast(`Username updated to @${normalizedDomain}`);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
-    } catch {
-      setDomainError("Couldn't confirm whether your username was updated. Reload to check.");
-    } finally {
-      setVerifying(false);
-    }
+  const cancel = () => setStep("view");
+  const saved = (next: string) => {
+    setHandle(next);
+    toast(`Username updated to @${next}`);
+    void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
   };
 
   return (
@@ -156,51 +71,33 @@ export function HandleRow({
       label="Username"
       description={description}
       actions={
-        mode !== "view" ? null : (
+        step !== "view" ? null : (
           <>
-            <SettingsAction tone="muted" onClick={openDomain}>
+            <SettingsAction
+              tone="muted"
+              onClick={() => {
+                setDomain("");
+                setStep("domain");
+              }}
+            >
               Custom domain
             </SettingsAction>
-            <SettingsAction onClick={openEdit}>Edit</SettingsAction>
+            <SettingsAction onClick={() => setStep("subdomain")}>Edit</SettingsAction>
           </>
         )
       }
     >
-      {mode === "subdomain" ? (
-        <form
-          className="settings-form"
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submitSubdomain();
+      {step === "subdomain" ? (
+        <SubdomainForm
+          prefix={handle && isSubdomainOfPds(handle, pdsDomain) ? handle.split(".")[0] : ""}
+          suffix={suffixOf(handle, pdsDomain)}
+          save={onSave}
+          onSaved={(next) => {
+            saved(next);
+            setStep("view");
           }}
-        >
-          <Field label="New username" error={error ?? undefined}>
-            {(field) => (
-              <InputGroup>
-                <InputGroupInput
-                  {...field}
-                  value={prefix}
-                  onChange={(e) => setPrefix(e.currentTarget.value)}
-                  placeholder="your-name"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  maxLength={PDS_HANDLE_MAX}
-                  disabled={saving}
-                />
-                <InputGroupAddon>.{suffix}</InputGroupAddon>
-              </InputGroup>
-            )}
-          </Field>
-          <SettingsFormActions
-            saving={saving}
-            onCancel={() => {
-              setMode("view");
-              setError(null);
-            }}
-          />
-        </form>
+          onCancel={cancel}
+        />
       ) : (
         <>
           {handle ? (
@@ -211,124 +108,53 @@ export function HandleRow({
             </Text>
           )}
 
-          {mode === "domain" && (
+          {step !== "view" && (
             <div className="settings-inline-panel">
-              <div className="settings-inline-panel-head">
-                <div className="settings-inline-panel-copy">
-                  <Text as="p" size="body" tone="ink" className="settings-inline-panel-title">
-                    Use your own domain
-                  </Text>
-                  <Text as="p" size="body-sm" tone="muted">
-                    {domainStep === "enter"
-                      ? "Use a web domain you control (such as example.org or team.example.org) as your username."
-                      : domainStep === "dns"
-                        ? "Add this TXT record in your domain's DNS settings, then verify."
-                        : "Your custom domain is active."}
-                  </Text>
-                </div>
+              <div className="settings-inline-panel-copy">
+                <Text as="p" size="body" tone="ink" className="settings-inline-panel-title">
+                  Use your own domain
+                </Text>
+                <Text as="p" size="body-sm" tone="muted">
+                  {step === "domain"
+                    ? "Use a web domain you control (such as example.org or team.example.org) as your username."
+                    : step === "dns"
+                      ? "Add this TXT record in your domain's DNS settings, then verify."
+                      : "Your custom domain is active."}
+                </Text>
               </div>
 
-              {domainStep === "enter" && (
-                <form
-                  className="stack"
-                  noValidate
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    advanceToDns();
+              {step === "domain" && (
+                <DomainForm
+                  domain={domain}
+                  onNext={(next) => {
+                    setDomain(next);
+                    setStep("dns");
                   }}
-                >
-                  <Field label="Domain name" error={domainError ?? undefined}>
-                    {(field) => (
-                      <Input
-                        {...field}
-                        value={domainInput}
-                        onChange={(e) => setDomainInput(e.currentTarget.value)}
-                        placeholder="example.org"
-                        autoCapitalize="none"
-                        autoCorrect="off"
-                        spellCheck={false}
-                        required
-                      />
-                    )}
-                  </Field>
-                  <div className="settings-form-actions">
-                    <Button type="submit" variant="primary" size="sm">
-                      Next
-                    </Button>
-                    <Button type="button" variant="ghost" size="sm" onClick={closeDomain}>
-                      Cancel
-                    </Button>
-                  </div>
-                </form>
+                  onCancel={cancel}
+                />
               )}
 
-              {domainStep === "dns" && (
-                <div className="stack">
-                  <dl className="facts">
-                    <div className="fact">
-                      <dt>Type</dt>
-                      <dd>
-                        <Text as="span" size="body-sm" tone="ink">
-                          TXT
-                        </Text>
-                      </dd>
-                    </div>
-                    <div className="fact">
-                      <dt>Host</dt>
-                      <dd>
-                        <CopyableId value={dnsHost} label="DNS host" wrap />
-                      </dd>
-                    </div>
-                    <div className="fact">
-                      <dt>Value</dt>
-                      <dd>
-                        <CopyableId value={dnsValue} label="DNS value" wrap />
-                      </dd>
-                    </div>
-                  </dl>
-                  <Text size="body-sm" tone="muted">
-                    DNS changes can take a few minutes to propagate. If verification fails, wait a
-                    moment and try again.
-                  </Text>
-                  {domainError && (
-                    <Banner tone="danger" role="alert">
-                      {domainError}
-                    </Banner>
-                  )}
-                  <div className="settings-form-actions">
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      loading={verifying}
-                      onClick={() => void verifyCustomDomain()}
-                    >
-                      Verify DNS record
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={verifying}
-                      onClick={() => {
-                        setDomainError(null);
-                        setDomainStep("enter");
-                      }}
-                    >
-                      Back
-                    </Button>
-                    <Button variant="ghost" size="sm" disabled={verifying} onClick={closeDomain}>
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
+              {step === "dns" && (
+                <DnsForm
+                  did={did}
+                  domain={domain}
+                  save={onSave}
+                  onSaved={(next) => {
+                    saved(next);
+                    setStep("done");
+                  }}
+                  onBack={() => setStep("domain")}
+                  onCancel={cancel}
+                />
               )}
 
-              {domainStep === "done" && (
+              {step === "done" && (
                 <div className="stack">
                   <Banner tone="success">
-                    Your username is now <strong>@{normalizedDomain}</strong>.
+                    Your username is now <strong>@{domain}</strong>.
                   </Banner>
                   <div className="settings-form-actions">
-                    <Button variant="primary" size="sm" onClick={closeDomain}>
+                    <Button variant="primary" size="sm" onClick={cancel}>
                       Done
                     </Button>
                   </div>
@@ -339,5 +165,136 @@ export function HandleRow({
         </>
       )}
     </SettingsRow>
+  );
+}
+
+/** A username under our own domain: its first part. */
+function SubdomainForm({
+  prefix,
+  suffix,
+  save,
+  onSaved,
+  onCancel,
+}: StepProps & { prefix: string; suffix: string }) {
+  const toHandle = (typed: string) => `${typed.trim().toLowerCase()}.${suffix}`;
+  const form = useActionForm({
+    defaultValues: { prefix },
+    action: ({ prefix }) => save(toHandle(prefix)),
+    onDone: (_, { prefix }) => onSaved(toHandle(prefix)),
+    lost: LOST,
+  });
+  return (
+    <form.AppForm>
+      <form.Form className="settings-form">
+        <form.AppField
+          name="prefix"
+          validators={{
+            onDynamic: ({ value }) =>
+              isPdsHandleLabel(value.trim().toLowerCase())
+                ? undefined
+                : `Use ${PDS_HANDLE_MIN}–${PDS_HANDLE_MAX} lowercase letters, numbers, or hyphens (cannot start or end with a hyphen).`,
+          }}
+        >
+          {(field) => (
+            <field.TextField
+              label="New username"
+              placeholder="your-name"
+              maxLength={PDS_HANDLE_MAX}
+              suffix={`.${suffix}`}
+            />
+          )}
+        </form.AppField>
+        <form.SaveActions onCancel={onCancel} />
+      </form.Form>
+    </form.AppForm>
+  );
+}
+
+/** First step to a domain of one's own: which. */
+function DomainForm({
+  domain,
+  onNext,
+  onCancel,
+}: {
+  domain: string;
+  onNext: (domain: string) => void;
+  onCancel: () => void;
+}) {
+  const form = useAppForm({
+    ...checking,
+    defaultValues: { domain },
+    onSubmit: ({ value }) => onNext(normalizeHandle(value.domain)),
+  });
+  return (
+    <form.AppForm>
+      <form.Form className="stack">
+        <form.AppField
+          name="domain"
+          validators={{
+            onDynamic: ({ value }) =>
+              isHandle(normalizeHandle(value))
+                ? undefined
+                : "Enter a valid domain name (for example, example.org).",
+          }}
+        >
+          {(field) => <field.TextField label="Domain name" placeholder="example.org" required />}
+        </form.AppField>
+        <form.SaveActions label="Next" onCancel={onCancel} />
+      </form.Form>
+    </form.AppForm>
+  );
+}
+
+/** Second step: the DNS record that proves the domain is theirs, which the server looks up. */
+function DnsForm({
+  did,
+  domain,
+  save,
+  onSaved,
+  onBack,
+  onCancel,
+}: StepProps & { did: string; domain: string; onBack: () => void }) {
+  const form = useActionForm({
+    defaultValues: {},
+    action: () => save(domain),
+    onDone: () => onSaved(domain),
+    lost: LOST,
+  });
+  return (
+    <form.AppForm>
+      <form.Form className="stack">
+        <dl className="facts">
+          <div className="fact">
+            <dt>Type</dt>
+            <dd>
+              <Text as="span" size="body-sm" tone="ink">
+                TXT
+              </Text>
+            </dd>
+          </div>
+          <div className="fact">
+            <dt>Host</dt>
+            <dd>
+              <CopyableId value={`_atproto.${domain}`} label="DNS host" wrap />
+            </dd>
+          </div>
+          <div className="fact">
+            <dt>Value</dt>
+            <dd>
+              <CopyableId value={`did=${did}`} label="DNS value" wrap />
+            </dd>
+          </div>
+        </dl>
+        <Text size="body-sm" tone="muted">
+          DNS changes can take a few minutes to propagate. If verification fails, wait a moment and
+          try again.
+        </Text>
+        <form.SaveActions label="Verify DNS record" onCancel={onCancel}>
+          <Button variant="secondary" size="sm" onClick={onBack}>
+            Back
+          </Button>
+        </form.SaveActions>
+      </form.Form>
+    </form.AppForm>
   );
 }

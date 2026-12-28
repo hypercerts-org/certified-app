@@ -187,16 +187,14 @@ export default function AddToListPanel({
                 />
               )}
             </form.AppField>
-            <Button
-              type="submit"
+            <form.SubmitButton
               variant="secondary"
               size="sm"
-              loading={creating}
               aria-label={`Create ${noun} list and add`}
             >
               <Plus size={15} aria-hidden />
               Add
-            </Button>
+            </form.SubmitButton>
           </div>
         </form.Form>
       </form.AppForm>
