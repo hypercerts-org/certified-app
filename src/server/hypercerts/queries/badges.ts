@@ -90,28 +90,6 @@ export async function getBadges(did: string): Promise<Badges> {
 }
 
 /**
- * How many badges `did` has with these responses, as its Badges tab lists
- * them: `capped` past BADGE_PAGES.
- */
-export async function getBadgeCount(did: string, responses: BadgeResponse[]): Promise<Count> {
-  const lists = await Promise.all(responses.map((response) => fetchBadgeCards(did, response)));
-  return {
-    value: lists.reduce((sum, { cards }) => sum + cards.length, 0),
-    capped: lists.some(({ more }) => more),
-  };
-}
-
-/** Count of accepted badges on `did`, without handle resolution or unanswered pagination. */
-export async function getAcceptedBadgeCount(did: string): Promise<number> {
-  return (await fetchBadgeCards(did, "accepted")).cards.length;
-}
-
-/** Count of unclaimed (awaiting response) badges on `did`, without handle resolution. */
-export async function getUnclaimedBadgeCount(did: string): Promise<number> {
-  return (await fetchBadgeCards(did, "unanswered")).cards.length;
-}
-
-/**
  * Whether `did` holds any badge award or endorsement, accepted or awaiting its
  * response: one row asked, for telling an empty tab from one with something
  * in it (profile-route.ts). Endorsements only, with `endorsements`.
@@ -133,11 +111,6 @@ export async function hasAwardsTo(did: string, only?: "endorsements"): Promise<b
     requestOptions(),
   );
   return badgeAwards.length > 0;
-}
-
-/** Count of rejected badges on `did`, without handle resolution. */
-export async function getRejectedBadgeCount(did: string): Promise<number> {
-  return (await fetchBadgeCards(did, "rejected")).cards.length;
 }
 
 /**
@@ -286,92 +259,30 @@ export async function getAwardedBadges(
   return { badges: badges.sort((a, b) => b.time - a.time), more };
 }
 
-/**
- * Total number of non-endorsement badge awards `did` has awarded to others
- * (shown as the count on Workspace → Badges → Awarded).
- */
-export async function getWorkspaceAwardedBadgeCount(did: string): Promise<number> {
-  "use cache";
-  cacheLife("public");
-  cacheTag(tags.badges(did));
-
-  const { cards } = await awardedBadgeCards(did);
-  return cards.length;
-}
-
 /** How many issued badges a profile reads (one page of definitions). */
 const ISSUED_PAGE = 100;
 
 const isPlainEndorsementDefinition = (badge: BadgeDetail) =>
   badge.title === PLAIN_ENDORSEMENT && badge.type?.toLowerCase() === ENDORSEMENT_BADGE_TYPE;
 
-async function issuedBadgeDefinitions(
-  did: string,
-): Promise<{ details: BadgeDetail[]; more: boolean; total: number }> {
-  "use cache";
-  cacheLife("public");
-  cacheTag(tags.badges(did));
-
-  const { badgeDefinitions, cursor, totalCount } = await api.call(
-    app.certified.badge.listBadgeDefinitions,
-    { authors: [did as Did], limit: ISSUED_PAGE, includeAwardCount: true, includeTotal: true },
-    requestOptions(),
-  );
-  return {
-    details: badgeDefinitions.flatMap((view) => toBadgeDetail(view) ?? []),
-    total: totalCount ?? badgeDefinitions.length,
-    more: Boolean(cursor),
-  };
-}
-
-/** Count of badge definitions `did` issued, without holder-count queries or handle lookups. */
-export async function getIssuedBadgeCount(did: string): Promise<number> {
-  "use cache";
-  cacheLife("public");
-  cacheTag(tags.badges(did));
-
-  const { totalCount } = await api.call(
-    app.certified.badge.listBadgeDefinitions,
-    { authors: [did as Did], limit: 1, includeTotal: true },
-    requestOptions(),
-  );
-  return totalCount ?? 0;
-}
-
-/** Count of badge definitions `did` created for awarding: all it issued but its plain Endorsement. */
-export async function getYourBadgeCount(did: string): Promise<number> {
-  "use cache";
-  cacheLife("public");
-  cacheTag(tags.badges(did));
-
-  const [issued, { badgeDefinitions }] = await Promise.all([
-    getIssuedBadgeCount(did),
-    api.call(
-      app.certified.badge.listBadgeDefinitions,
-      // The API matches badgeType exactly; isPlainEndorsementDefinition ignores case.
-      { authors: [did as Did], badgeTypes: [ENDORSEMENT_BADGE_TYPE, "Endorsement"], limit: 100 },
-      requestOptions(),
-    ),
-  ]);
-  const details = badgeDefinitions.flatMap((view) => toBadgeDetail(view) ?? []);
-  // `issued` is 0 when the API leaves out its total; never show a negative count.
-  return Math.max(0, issued - details.filter(isPlainEndorsementDefinition).length);
-}
-
 /** The badges `did` defined, most awarded first. */
 export async function getIssuedBadges(
   did: string,
-): Promise<{ badges: BadgeDetail[]; more: boolean; total: number }> {
+): Promise<{ badges: BadgeDetail[]; more: boolean }> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.badges(did));
 
-  const { details, more, total } = await issuedBadgeDefinitions(did);
+  const { badgeDefinitions, cursor } = await api.call(
+    app.certified.badge.listBadgeDefinitions,
+    { authors: [did as Did], limit: ISSUED_PAGE, includeAwardCount: true },
+    requestOptions(),
+  );
+  const details = badgeDefinitions.flatMap((view) => toBadgeDetail(view) ?? []);
   const badges = await withHandlesIn(details, "issuer");
   return {
     badges: badges.sort((a, b) => b.awardCount - a.awardCount),
-    more,
-    total,
+    more: Boolean(cursor),
   };
 }
 

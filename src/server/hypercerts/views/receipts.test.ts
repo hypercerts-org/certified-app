@@ -15,11 +15,12 @@ import {
   trustedFundingPlatformName,
 } from "./index";
 
+const account = (did: string) => ({ $type: "app.certified.defs#did", did });
 const view = (record: Record<string, unknown>) =>
   ({
     uri: "at://did:plc:maearth/org.hypercerts.funding.receipt/1",
     did: "did:plc:maearth",
-    record: { createdAt: "2026-11-19T08:50:13Z", to: { did: "did:plc:org" }, ...record },
+    record: { createdAt: "2026-11-19T08:50:13Z", to: account("did:plc:org"), ...record },
   }) as unknown as Parameters<typeof toReceipt>[0];
 
 describe("formatMoney", () => {
@@ -41,7 +42,7 @@ describe("toReceipt", () => {
         currency: "USD",
         type: "donation",
         from: { $type: "app.certified.defs#did", did: "did:plc:donor" },
-        via: { did: "did:plc:maearth" },
+        via: account("did:plc:maearth"),
         for: { uri: "at://did:plc:org/org.hypercerts.collection/p1", cid: "x" },
         occurredAt: "2026-11-19T08:42:42Z",
       }),
@@ -106,6 +107,53 @@ describe("toReceipt", () => {
   });
 });
 
+describe("counterparty matching", () => {
+  const owner = "did:web:recipient.test";
+  const donor = "did:web:sender.test";
+  function pair(claim: Record<string, unknown>, confirmation: Record<string, unknown>) {
+    const receipt = (did: string, fields: Record<string, unknown>) => ({
+      ...toReceipt(view({ from: account(donor), to: account(owner), ...fields })),
+      recorderDid: did,
+      uri: `at://${did}/org.hypercerts.funding.receipt/gift`,
+    });
+    return classifyFundingReceipts(
+      [receipt(owner, claim), receipt(donor, confirmation)],
+      owner,
+    ).map((entry) => entry.provenance);
+  }
+
+  it("distinguishes one wei even when the displayed and JS amounts are identical", () => {
+    const claim = { amount: "1.000000000000000001", currency: "ETH" };
+    expect(pair(claim, { amount: "1", currency: "ETH" })).toEqual(["recipient", "sender"]);
+    expect(pair(claim, { netAmount: "1000000000000000001e-18", netCurrency: "eth" })).toEqual([
+      "both",
+    ]);
+    expect(
+      pair({ amount: "2", currency: "ETH" }, { amount: "+00200.00e-2", currency: "ETH" }),
+    ).toEqual(["both"]);
+    expect(
+      pair({ amount: ".001", currency: "USD" }, { amount: "0.00100", currency: "USD" }),
+    ).toEqual(["both"]);
+  });
+
+  it("keeps malformed amounts separate from unpriced gifts", () => {
+    expect(pair({}, {})).toEqual(["both"]);
+    expect(pair({}, { amount: "NaN" })).toEqual(["recipient", "sender"]);
+    expect(pair({ amount: "1", currency: "USD" }, { amount: "0x1", currency: "USD" })).toEqual([
+      "recipient",
+      "sender",
+    ]);
+  });
+
+  it("excludes project self-transfers even if the other party names the DID as text", () => {
+    const gift = { for: { uri: `at://${owner}/org.hypercerts.collection/project` } };
+    const self = { ...gift, to: account(donor) };
+    const alias = { ...gift, to: { $type: "org.hypercerts.funding.receipt#text", value: donor } };
+    expect(pair(self, alias)).toEqual(["recipient", "sender"]);
+    expect(pair(alias, self)).toEqual(["recipient", "sender"]);
+  });
+});
+
 describe("totalsByCurrency", () => {
   it("adds up each currency, largest first, ignoring negative or invalid amounts/currencies (F3)", () => {
     const receipts = [
@@ -154,8 +202,8 @@ describe("totalsByCurrency", () => {
         did,
         record: {
           createdAt: "2026-11-19T08:50:13Z",
-          from: { did: donor },
-          to: { did: recipient },
+          from: account(donor),
+          to: account(recipient),
           amount,
           currency: "USD",
         },
@@ -187,8 +235,8 @@ describe("totalsByCurrency", () => {
       did: recipient,
       record: {
         createdAt: "2026-11-19T08:50:13Z",
-        from: { did: recipient },
-        to: { did: recipient },
+        from: account(recipient),
+        to: account(recipient),
         amount: "999",
         currency: "usd",
       },

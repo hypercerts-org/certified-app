@@ -35,6 +35,8 @@ export type Receipt = {
   type: string | null;
   /** The amount as money: "$100.00", "1 USDC"; null when the receipt has none. */
   amount: string | null;
+  /** Gross (or fallback net) decimal before rounding, for counterparty matching. */
+  rawAmount?: string;
   /** Its value and currency, for totals. */
   value: number | null;
   currency: string | null;
@@ -142,6 +144,7 @@ export function toReceipt(view: ReceiptView): Receipt {
     forUri: record.for?.uri ?? null,
     type: type ? type.charAt(0).toUpperCase() + type.slice(1) : null,
     amount: amount !== null ? formatMoney(amount, currency) : null,
+    rawAmount: amount ?? undefined,
     value: Number.isFinite(value) ? value : null,
     currency,
     dateLabel: formatDate(when),

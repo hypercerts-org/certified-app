@@ -6,12 +6,7 @@ import {
   WorkspaceTabbedLayout,
   type WorkspaceTabSpec,
 } from "@/components/workspace/workspace-section-head";
-import {
-  getAcceptedBadgeCount,
-  getRejectedBadgeCount,
-  getUnclaimedBadgeCount,
-  getWorkspaceAwardedBadgeCount,
-} from "@/server/hypercerts/queries";
+import { getAccountStats } from "@/server/hypercerts/queries";
 
 // Workspace → Badges: those others awarded the account (Received), and the
 // badges it created or awarded to others (Awarded). Each tab is its own page
@@ -23,13 +18,9 @@ const TABS: readonly WorkspaceTabSpec[] = [
 ];
 
 async function loadCounts(did: string) {
-  const [accepted, unclaimed, rejected, awardedCount] = await Promise.all([
-    getAcceptedBadgeCount(did),
-    getUnclaimedBadgeCount(did),
-    getRejectedBadgeCount(did),
-    getWorkspaceAwardedBadgeCount(did),
-  ]);
-  return [accepted + unclaimed + rejected, awardedCount].map((n) =>
+  const [{ badgesAccepted, badgesUnanswered, badgesRejected, badgesAwarded }] =
+    await getAccountStats(did);
+  return [badgesAccepted + badgesUnanswered + badgesRejected, badgesAwarded].map((n) =>
     n > 0 ? String(n) : undefined,
   );
 }

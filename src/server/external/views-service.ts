@@ -1,12 +1,7 @@
-// Client for the Hypercerts Views service (`https://views.hypercerts.dev`).
-//
-// Shared transport for network, workspace, profile and record timeline reads.
-//
-// Wire contract: `POST /xrpc/org.hypercerts.view.getFeed` with
-// `{ feedId, viewerDid?, params, limit?, cursor? }`. Anonymous viewer-scoped
-// reads pass `viewerDid` top-level; feed-owned `params` carry their own `$type`.
+// Shared transport for Views procedures and mapping for the network feed.
 import "server-only";
 
+import { isPlainObject } from "@atproto/lex";
 import { cacheLife, cacheTag } from "next/cache";
 import { activityHref, projectHref } from "@/lib/navigation/routes";
 import {
@@ -74,23 +69,12 @@ export class FeedServiceError extends Error {
   }
 }
 
-/** Generic transport for any feed/view algorithm hosted on the Views service. */
-export async function callFeed(
-  feedId: string,
-  viewerDid: string | undefined,
-  params: Record<string, unknown>,
-  options: { limit?: number; cursor?: string } = {},
-): Promise<ReturnType<typeof toWirePage>> {
-  const limit = Math.max(1, Math.min(options.limit ?? DEFAULT_FEED_LIMIT, MAX_FEED_LIMIT));
-  const body: Record<string, unknown> = {
-    feedId,
-    viewerDid,
-    params,
-    limit,
-    ...(options.cursor ? { cursor: options.cursor } : {}),
-  };
-
-  const url = new URL("/xrpc/org.hypercerts.view.getFeed", FEED_SERVICE_URL);
+/** Only the domain reader knows the response schema. */
+export async function callView(
+  method: "getFeed" | "getAccountStats" | "getFundingSummary" | "getPortfolio",
+  body: Record<string, unknown>,
+): Promise<unknown> {
+  const url = new URL(`/xrpc/org.hypercerts.view.${method}`, FEED_SERVICE_URL);
   // upstream: feed-typed-client
   const res = await fetch(url, {
     method: "POST",
@@ -102,29 +86,51 @@ export async function callFeed(
   });
 
   if (!res.ok) {
-    let code: string | null = null;
-    let message = `Feed service returned HTTP ${res.status}`;
-    const errBody = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-    if (typeof errBody?.error === "string") code = errBody.error;
-    if (typeof errBody?.message === "string" && errBody.message.trim()) {
-      message = errBody.message.trim();
-    }
+    const raw: unknown = await res.json().catch(() => null);
+    const error = isPlainObject(raw) ? raw : {};
+    const message = typeof error.message === "string" ? error.message.trim() : "";
+    const code = typeof error.error === "string" ? error.error : null;
+    throw new FeedServiceError(
+      message || `Feed service returned HTTP ${res.status}`,
+      res.status,
+      code,
+    );
+  }
+  return res.json();
+}
+
+export async function callFeed(
+  feedId: string,
+  viewerDid: string | undefined,
+  params: Record<string, unknown>,
+  options: { limit?: number; cursor?: string } = {},
+): Promise<ReturnType<typeof toWirePage>> {
+  const limit = Math.max(1, Math.min(options.limit ?? DEFAULT_FEED_LIMIT, MAX_FEED_LIMIT));
+  try {
+    const data = await callView("getFeed", {
+      feedId,
+      viewerDid,
+      params,
+      limit,
+      ...(options.cursor ? { cursor: options.cursor } : {}),
+    });
+    if (!isPlainObject(data)) throw new FeedServiceError("Invalid Views response", 502);
+    return toWirePage(data, viewerDid ?? "");
+  } catch (error) {
     // Older network deployments reject unknown params. New feeds require current Views.
     if (
       feedId === HYPERCERTS_FEED_ID &&
-      res.status === 400 &&
-      code === "InvalidRequest" &&
+      error instanceof FeedServiceError &&
+      error.status === 400 &&
+      error.code === "InvalidRequest" &&
       params.includeEngagement === true &&
-      message.includes('unsupported fields "includeEngagement"')
+      error.message.includes('unsupported fields "includeEngagement"')
     ) {
       const { includeEngagement: _, ...legacy } = params;
       return callFeed(feedId, viewerDid, legacy, options);
     }
-    throw new FeedServiceError(message, res.status, code);
+    throw error;
   }
-
-  const data = (await res.json()) as Record<string, unknown>;
-  return toWirePage(data, viewerDid ?? "");
 }
 
 function trimmed(value: unknown): string | null {

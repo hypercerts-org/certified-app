@@ -1,19 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
-import {
-  getBadgeCount,
-  getIssuedBadgeCount,
-  getIssuedBadges,
-  getRecordBadgeCount,
-  getRecordBadges,
-  getYourBadgeCount,
-} from "./badges";
-import { getNetworkCounts, getProjectCount } from "./counts";
-import {
-  getEndorsementSummary,
-  getFollowCounts,
-  getFollowerCount,
-  getReceivedEndorsementCount,
-} from "./social";
+import { getBadges, getIssuedBadges, getRecordBadgeCount, getRecordBadges } from "./badges";
+import { getNetworkCounts } from "./counts";
+import { getEndorsers } from "./social";
 import { badgeAwardView, badgeDefinitionView } from "./test-views";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
@@ -22,7 +10,24 @@ afterEach(() => vi.unstubAllGlobals());
 
 const did = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
 
-it("orders issued badges by award count in a single read and counts definitions beyond the page", async () => {
+it("shows one profile face per endorser even when several awards count toward the total", async () => {
+  const issuer = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb";
+  const badgeAwards = ["first", "second"].map((key) =>
+    badgeAwardView(`at://${issuer}/app.certified.badge.award/${key}`, {
+      subject: did,
+      badgeUri: `at://${issuer}/app.certified.badge.definition/${key}`,
+      badge: { title: "Endorsement", badgeType: "endorsement" },
+    }),
+  );
+  vi.stubGlobal("fetch", async (url: URL) => {
+    expect(url.searchParams.getAll("responses")).toEqual(["accepted", "unanswered"]);
+    return Response.json({ badgeAwards });
+  });
+  const { endorsers } = await getEndorsers(did);
+  expect(endorsers.map((actor) => actor.did)).toEqual([issuer]);
+});
+
+it("orders issued badges by award count in a single read", async () => {
   const requests: URL[] = [];
   vi.stubGlobal("fetch", async (url: URL) => {
     requests.push(url);
@@ -33,38 +38,16 @@ it("orders issued badges by award count in a single read and counts definitions 
         }),
         awardCount,
       })),
-      totalCount: 123,
       cursor: "more",
     });
   });
   const issued = await getIssuedBadges(did);
   expect(issued.badges.map((badge) => badge.title)).toEqual(["Badge 15", "Badge 2"]);
-  expect(issued.total).toBe(123);
+  expect(issued.more).toBe(true);
   expect(requests).toHaveLength(1);
   expect(requests[0].searchParams.get("includeAwardCount")).toBe("true");
-  expect(await getIssuedBadgeCount(did)).toBe(123);
-  expect(requests[1].searchParams.get("limit")).toBe("1");
-  expect(requests[1].searchParams.has("includeAwardCount")).toBe(false);
-  for (const url of requests) {
-    expect(url.pathname).toMatch(/\.listBadgeDefinitions$/);
-    expect(url.searchParams.get("includeTotal")).toBe("true");
-  }
-});
-
-it("counts only followed projects, even beyond the old 500-project limit", async () => {
-  vi.stubGlobal("fetch", async (url: URL) => {
-    if (url.pathname.endsWith(".listEntityFollowing")) {
-      expect(url.searchParams.getAll("collectionTypes")).toEqual(["project"]);
-      expect(url.searchParams.get("includeTotal")).toBe("true");
-      expect(url.searchParams.get("limit")).toBe("1");
-      return Response.json({ entities: [], totalCount: 501, cursor: "more" });
-    }
-    if (url.pathname.endsWith(".getFollowerCounts")) {
-      return Response.json({ counts: [{ subject: did, followerCount: 3 }] });
-    }
-    return Response.json({ following: [], totalCount: 8 });
-  });
-  expect(await getFollowCounts(did)).toMatchObject({ followers: 3, following: 509 });
+  expect(requests[0].pathname).toMatch(/\.listBadgeDefinitions$/);
+  expect(requests[0].searchParams.has("includeTotal")).toBe(false);
 });
 
 it("counts listed accounts once and separates endorsements from the network's award total", async () => {
@@ -104,7 +87,7 @@ const award = (n: number, title = "Badge", badgeType = "certificate") =>
     badge: { title, badgeType },
   });
 
-it("counts badges past three pages as capped, leaving plain endorsements out", async () => {
+it("limits the badge list to three pages per response, leaving plain endorsements out", async () => {
   vi.stubGlobal("fetch", async (url: URL) => {
     if (url.searchParams.get("responses") === "unanswered") {
       return Response.json({ badgeAwards: [award(1), award(2, "Endorsement", "endorsement")] });
@@ -112,11 +95,10 @@ it("counts badges past three pages as capped, leaving plain endorsements out", a
     const page = Array.from({ length: 100 }, (_, i) => award(i));
     return Response.json({ badgeAwards: page, cursor: `${url.searchParams.get("cursor")}+` });
   });
-  expect(await getBadgeCount(did, ["unanswered"])).toEqual({ value: 1, capped: false });
-  expect(await getBadgeCount(did, ["accepted", "unanswered"])).toEqual({
-    value: 301,
-    capped: true,
-  });
+  const page = await getBadges(did);
+  expect(page.accepted).toHaveLength(300);
+  expect(page.awaiting).toHaveLength(1);
+  expect(page.more).toBe(true);
 });
 
 it("counts a record's badges as its Badges tab lists them, in one read, with a plus past it", async () => {
@@ -136,61 +118,4 @@ it("counts a record's badges as its Badges tab lists them, in one read, with a p
   expect(count).toEqual({ value: 100, capped: true });
   expect(await getRecordBadges(uri)).toHaveLength(count.value);
   expect(requests).toHaveLength(2);
-});
-
-it("counts every badge an account defined beyond the first page, but its plain Endorsement", async () => {
-  vi.stubGlobal("fetch", async (url: URL) => {
-    expect(url.pathname).toMatch(/\.listBadgeDefinitions$/);
-    const types = url.searchParams.getAll("badgeTypes");
-    if (types.length > 0) {
-      // The API matches badgeType exactly, so both spellings are asked for.
-      expect(types).toEqual(["endorsement", "Endorsement"]);
-      return Response.json({
-        badgeDefinitions: [
-          { title: "Endorsement", badgeType: "Endorsement" },
-          { title: "Trusted Evaluator", badgeType: "endorsement" },
-        ].map((record, i) =>
-          badgeDefinitionView(`at://${did}/app.certified.badge.definition/${i}`, record),
-        ),
-      });
-    }
-    expect(url.searchParams.get("limit")).toBe("1");
-    return Response.json({ badgeDefinitions: [], totalCount: 123 });
-  });
-  expect(await getYourBadgeCount(did)).toBe(122);
-});
-
-it("counts every endorsement given, as the Endorsements tab and the profile rail show it", async () => {
-  vi.stubGlobal("fetch", async (url: URL) => {
-    const given = url.searchParams.has("authors");
-    return Response.json({ badgeAwards: [], totalCount: given ? 250 : 0 });
-  });
-  expect((await getEndorsementSummary(did)).given).toBe(250);
-});
-
-it("counts several accounts' projects, endorsements and followers in one call each", async () => {
-  const other = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb";
-  const requests: URL[] = [];
-  vi.stubGlobal("fetch", async (url: URL) => {
-    requests.push(url);
-    if (url.pathname.endsWith(".getFollowerCounts")) {
-      return Response.json({
-        counts: [
-          { subject: did, followerCount: 4 },
-          { subject: other, followerCount: 6 },
-        ],
-      });
-    }
-    expect(url.searchParams.get("includeTotal")).toBe("true");
-    expect(url.searchParams.get("limit")).toBe("1");
-    return Response.json({ collections: [], badgeAwards: [], totalCount: 7 });
-  });
-  expect(await getProjectCount(did, other)).toEqual({ value: 7, capped: false });
-  expect(await getReceivedEndorsementCount(did, other)).toBe(7);
-  expect(await getFollowerCount(did, other)).toBe(10);
-  expect(requests).toHaveLength(3);
-  expect(requests[0].searchParams.getAll("authors")).toEqual([did, other]);
-  expect(requests[1].searchParams.getAll("subjects")).toEqual([did, other]);
-  expect(requests[1].searchParams.getAll("responses")).toEqual(["accepted", "unanswered"]);
-  expect(requests[2].searchParams.getAll("subjects")).toEqual([did, other]);
 });
