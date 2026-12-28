@@ -7,7 +7,12 @@ export function logError(prefix: string, err: unknown, extra?: Record<string, un
   const { name, message } = err instanceof Error ? err : { name: typeof err, message: String(err) };
   console.error(prefix, {
     name,
-    message: message.replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, "<jwt>"),
+    // A message can quote a remote server at length. The pattern takes the
+    // whole run after "eyJ" whether or not a JWT's other two parts follow, so
+    // a message that repeats "eyJ" is read once, not once for every "eyJ".
+    message: message.replace(/eyJ[\w-]+(\.[\w-]+\.[\w-]+)?/g, (run, rest?: string) =>
+      rest ? "<jwt>" : run,
+    ),
     ...extra,
   });
 }
