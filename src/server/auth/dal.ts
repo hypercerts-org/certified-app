@@ -10,7 +10,7 @@ import { cache } from "react";
 import { tags } from "@/server/hypercerts/cache";
 import { logError } from "@/server/telemetry/log";
 import { getOAuthClient } from "./oauth-client";
-import { currentSessionId, endAppSession, readAppSession } from "./session";
+import { currentSessionId, endAccountSessions, endAppSession, readAppSession } from "./session";
 
 export type User = { did: string };
 
@@ -50,7 +50,9 @@ async function restore(did: string): Promise<OAuthSession | "gone"> {
 
 /**
  * The signed-in user's OAuth session, for PDS calls from Server Actions and
- * Route Handlers. A gone OAuth session ends the app session too (null); an
+ * Route Handlers. A gone OAuth session ends the app session too (null), in
+ * every browser of the account: they all depended on the same tokens, and the
+ * tokens of a later sign-in must not bring an older session back. An
  * unreachable one throws SessionUnavailableError and the user stays signed in.
  */
 export async function getOAuthSession(): Promise<OAuthSession | null> {
@@ -58,6 +60,7 @@ export async function getOAuthSession(): Promise<OAuthSession | null> {
   if (!user) return null;
   const session = await restore(user.did);
   if (session !== "gone") return session;
+  await endAccountSessions(user.did);
   await endAppSession({ revokeIfLast: false });
   revalidateTag(tags.session(), { expire: 0 });
   return null;

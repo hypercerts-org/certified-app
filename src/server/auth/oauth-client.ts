@@ -1,4 +1,5 @@
-// The app's AT Protocol OAuth client, one per server process.
+// The app's AT Protocol OAuth client, one per server process, and the code
+// exchange that finishes a sign-in.
 
 import "server-only";
 
@@ -6,9 +7,15 @@ import {
   buildAtprotoLoopbackClientMetadata,
   JoseKey,
   NodeOAuthClient,
+  type NodeSavedSession,
+  type NodeSavedSessionStore,
+  OAuthCallbackError,
   type OAuthClientMetadataInput,
+  type RuntimeLock,
+  requestLocalLock,
 } from "@atproto/oauth-client-node";
 import { safeFetch } from "@/server/external/safe-fetch";
+import { logError } from "@/server/telemetry/log";
 import { CALLBACK_PATH, OAUTH_SCOPE, oauthMode } from "./config";
 import { requestLock } from "./lock";
 import { sessionStore, stateStore } from "./stores";
@@ -49,7 +56,12 @@ function webClientMetadata(publicUrl: string, confidential: boolean): OAuthClien
   };
 }
 
-async function createClient(): Promise<NodeOAuthClient> {
+async function createClient(
+  // Where the tokens are kept and what guards them: Valkey, unless the client
+  // only completes a sign-in (see exchangeCode).
+  tokenStore: NodeSavedSessionStore = sessionStore,
+  tokenLock: RuntimeLock = requestLock,
+): Promise<NodeOAuthClient> {
   const mode = oauthMode();
   // A confidential client authenticates to the authorization server with this
   // key, which gets longer-lived sessions. Loopback clients are always public.
@@ -66,8 +78,8 @@ async function createClient(): Promise<NodeOAuthClient> {
     clientMetadata,
     keyset,
     stateStore,
-    sessionStore,
-    requestLock,
+    sessionStore: tokenStore,
+    requestLock: tokenLock,
     fetch,
   });
 }
@@ -86,4 +98,48 @@ export function getOAuthClient(): Promise<NodeOAuthClient> {
     });
   }
   return client;
+}
+
+// upstream: atproto-oauth-adapter
+/**
+ * Completes the authorization that a callback's `params` carry and hands the
+ * new tokens to `keep` to store. The process-wide client's callback() can't be
+ * used: it revokes the account's previous tokens and stores the new ones in
+ * one go, while whether the previous ones were still good has to be checked in
+ * between (replaceOAuthSession in ./session), and the account is only known
+ * once the code is exchanged. So a client of its own exchanges the code and
+ * holds the new tokens in memory. As in callback(), tokens that can't be kept
+ * are revoked, and the error carries the app state.
+ */
+export async function exchangeCode(
+  params: URLSearchParams,
+  keep: (did: string, tokens: NodeSavedSession) => Promise<void>,
+): Promise<{ did: string; state: string | null }> {
+  const issued = new Map<string, NodeSavedSession>();
+  // Nothing else reads this store, so a lock in this process will do. The
+  // Valkey lock would fail along with Valkey, just when revoking is needed.
+  const signInClient = await createClient(
+    {
+      get: (did) => issued.get(did),
+      set: (did, tokens) => {
+        issued.set(did, tokens);
+      },
+      del: (did) => {
+        issued.delete(did);
+      },
+    },
+    requestLocalLock,
+  );
+  const { session, state } = await signInClient.callback(params);
+  try {
+    const tokens = issued.get(session.did);
+    if (!tokens) throw new Error("The code exchange left no tokens");
+    await keep(session.did, tokens);
+  } catch (err) {
+    await signInClient
+      .revoke(session.did)
+      .catch((cause) => logError("[auth] revoke failed", cause, { did: session.did }));
+    throw OAuthCallbackError.from(err, params, state ?? undefined);
+  }
+  return { did: session.did, state };
 }

@@ -4,12 +4,19 @@
 import "server-only";
 
 import { createHash, randomBytes } from "node:crypto";
+import {
+  isExpectedSessionError,
+  type NodeSavedSession,
+  type OAuthSession,
+} from "@atproto/oauth-client-node";
 import { cookies } from "next/headers";
 import { logError } from "@/server/telemetry/log";
-import { store, storeKey } from "@/server/valkey";
+import { StoreUnavailableError, store, storeKey } from "@/server/valkey";
 import { cookieOptions } from "./config";
 import { endAllElevatedSessions } from "./elevated-session";
+import { LockTimeoutError } from "./lock";
 import { getOAuthClient } from "./oauth-client";
+import { sessionStore } from "./stores";
 
 // The app session: which account this browser is signed in as, and whom it
 // acts as.
@@ -19,7 +26,8 @@ import { getOAuthClient } from "./oauth-client";
 // values, and no signing secret has to be configured or rotated. The account's
 // OAuth tokens live in the OAuth session store, shared by all its browsers;
 // each account keeps a set of its browsers' sessions so the tokens can be
-// revoked when the last one signs out.
+// revoked when the last one signs out, and so all of them end when the tokens
+// are gone.
 //
 // Whom the browser acts as (an organization's DID, or none for the account
 // itself) is a cookie of its own. Every page reads it, so it is request state
@@ -139,4 +147,58 @@ export async function endAppSession({
     logError("[auth] revoke failed", err, { did: session.did });
   }
   return session;
+}
+
+/**
+ * Ends every browser's session of the account, with the elevated sessions
+ * they opened. For when the account's OAuth tokens are gone: a session holds
+ * only the DID, so the tokens of a later sign-in would bring it back.
+ */
+export async function endAccountSessions(did: string): Promise<void> {
+  const account = accountKey(did);
+  const ids = await store((r) => r.sMembers(account));
+  if (ids.length === 0) return;
+  await store((r) => r.del(ids.map(sessionKey)));
+  // Only the sessions listed just now: one added since is a new sign-in.
+  await store((r) => r.sRem(account, ids));
+  await Promise.all(
+    ids.map((id) =>
+      endAllElevatedSessions(id).catch((err) => logError("[auth] elevated cleanup failed", err)),
+    ),
+  );
+}
+
+/** Valkey or the token lock failed, which says nothing about the tokens. */
+function isStoreFailure(err: unknown): boolean {
+  // How the client reports that it could not write or delete the tokens.
+  if (err instanceof AggregateError) return err.errors.some(isStoreFailure);
+  return err instanceof StoreUnavailableError || err instanceof LockTimeoutError;
+}
+
+/**
+ * Makes the tokens of a new sign-in the account's OAuth session. The app
+ * sessions of its other browsers hold only the DID and would carry on with the
+ * new tokens, so the tokens they had are checked first, with a forced refresh:
+ * nothing else shows that the authorization server revoked them. Unless they
+ * are still good, the account's app sessions end here, before the sign-in
+ * opens its own. A Valkey failure fails the sign-in and signs nobody out.
+ */
+export async function replaceOAuthSession(did: string, tokens: NodeSavedSession): Promise<void> {
+  const client = await getOAuthClient();
+  let previous: OAuthSession | undefined;
+  try {
+    previous = await client.restore(did, true);
+  } catch (err) {
+    if (isStoreFailure(err)) throw err;
+    // Revoked, expired or never there. Anything else is the server not saying,
+    // which must neither keep the account from signing in nor its old sessions
+    // alive.
+    if (!isExpectedSessionError(err)) logError("[auth] previous tokens unconfirmed", err, { did });
+    await endAccountSessions(did);
+  }
+  // Written over the previous tokens, so that no request finds the account
+  // without any; only then are the previous ones revoked at their server.
+  const replaced = previous && (await sessionStore.get(did));
+  await sessionStore.set(did, tokens);
+  if (previous && replaced) await previous.server.revoke(replaced.tokenSet.access_token);
 }

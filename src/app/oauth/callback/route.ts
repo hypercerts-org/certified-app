@@ -4,8 +4,8 @@ import { OAuthCallbackError } from "@atproto/oauth-client-node";
 import { revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { connection, type NextRequest } from "next/server";
-import { getOAuthClient } from "@/server/auth/oauth-client";
-import { createAppSession, endAppSession } from "@/server/auth/session";
+import { exchangeCode } from "@/server/auth/oauth-client";
+import { createAppSession, endAppSession, replaceOAuthSession } from "@/server/auth/session";
 import { completeSignIn, returnPathFromState } from "@/server/auth/sign-in-state";
 import { signInErrorHref } from "@/server/auth/start-sign-in";
 import { tags } from "@/server/hypercerts/cache";
@@ -17,19 +17,18 @@ function backToSignIn(reason: "denied" | "failed", returnTo: string): never {
 }
 
 // The authorization server redirects here after sign-in. Exchange the code,
-// check that this browser started the sign-in, start a new app session and
-// send the user back where they started.
+// replace the account's tokens (ending its app sessions if the previous tokens
+// were no longer good), check that this browser started the sign-in, start a
+// new app session and send the user back where they started.
 export async function GET(request: NextRequest) {
   // Without it the build prerenders this handler and runs the exchange.
   await connection();
   let did: string;
   let state: string | null;
   try {
-    const { session, state: appState } = await (await getOAuthClient()).callback(
-      request.nextUrl.searchParams,
-    );
-    did = session.did;
-    state = appState;
+    const signIn = await exchangeCode(request.nextUrl.searchParams, replaceOAuthSession);
+    did = signIn.did;
+    state = signIn.state;
   } catch (err) {
     const denied = err instanceof OAuthCallbackError && err.params.get("error") === "access_denied";
     if (!denied) logError("[auth] callback failed", err);
@@ -45,7 +44,8 @@ export async function GET(request: NextRequest) {
     backToSignIn("failed", "/");
   }
   // Never reuse a session id from before sign-in (session fixation). Other
-  // browsers on this account keep their sessions.
+  // browsers on this account keep their sessions, unless replaceOAuthSession
+  // ended them above.
   await endAppSession({ revokeIfLast: false });
   await createAppSession(did);
   revalidateTag(tags.session(), { expire: 0 });
