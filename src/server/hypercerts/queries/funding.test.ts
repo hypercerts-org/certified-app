@@ -449,4 +449,51 @@ describe("funding queries provenance and count filtering (F3, F16, #329)", () =>
     expect(pagedSummary.recipientOnlyGifts).toBe(1);
     expect(mocks.cacheLife).toHaveBeenLastCalledWith("hours");
   });
+
+  it("surfaces confirmationCapped on getReceipts when sender confirmations fail or hit caps (#532)", async () => {
+    const recipientReceipt = {
+      uri: `at://${RECIPIENT}/org.hypercerts.funding.receipt/r-1`,
+      did: RECIPIENT,
+      author: { did: RECIPIENT },
+      record: {
+        from: { did: DONOR },
+        to: { did: RECIPIENT },
+        amount: "25",
+        currency: "USD",
+        createdAt: "2026-11-10T00:01:00Z",
+      },
+    };
+
+    // Case 1: complete confirmation lookup -> confirmationCapped: false.
+    mocks.apiCall
+      .mockResolvedValueOnce({ receipts: [recipientReceipt], cursor: undefined })
+      .mockResolvedValueOnce({ receipts: [], cursor: undefined });
+    const completePage = await getReceipts({ to: RECIPIENT });
+    expect(completePage.confirmationCapped).toBe(false);
+    expect(completePage.items).toHaveLength(1);
+    expect(mocks.cacheLife).toHaveBeenLastCalledWith("public");
+
+    // Case 2: sender confirmation lookup fails -> confirmationCapped: true and brief cache.
+    vi.clearAllMocks();
+    mocks.apiCall
+      .mockResolvedValueOnce({ receipts: [recipientReceipt], cursor: undefined })
+      .mockRejectedValueOnce(new Error("upstream 503"));
+    const failedPage = await getReceipts({ to: RECIPIENT });
+    expect(failedPage.confirmationCapped).toBe(true);
+    expect(failedPage.items).toHaveLength(1);
+    expect(mocks.cacheLife).toHaveBeenLastCalledWith("brief");
+
+    // Case 3: confirmation lookup hits MAX_CONFIRMATION_PAGES (20) with cursor remaining -> confirmationCapped: true.
+    vi.clearAllMocks();
+    let calls = 0;
+    mocks.apiCall.mockImplementation(async () => {
+      calls++;
+      if (calls === 1) return { receipts: [recipientReceipt], cursor: undefined };
+      return { receipts: [], cursor: `confirm-page-${calls}` };
+    });
+    const pagedPage = await getReceipts({ to: RECIPIENT });
+    expect(pagedPage.confirmationCapped).toBe(true);
+    expect(pagedPage.items).toHaveLength(1);
+    expect(mocks.cacheLife).toHaveBeenLastCalledWith("public");
+  });
 });
