@@ -21,26 +21,52 @@ import {
 import { SessionUnavailableError } from "@/server/auth/dal";
 import { getOAuthClient } from "@/server/auth/oauth-client";
 import { safeFetch } from "@/server/external/identity";
-import { CGS_DID, CGS_URL, cgsFetch } from "@/server/groups/cgs";
+import {
+  assertServiceAuthToken,
+  CGS_DID,
+  CGS_URL,
+  CgsAuthError,
+  cgsFetch,
+} from "@/server/groups/cgs";
 import { getCreatedViaSigner } from "@/server/hypercerts/write/created-via";
 import { latestCommit } from "@/server/hypercerts/write/latest-commit";
 import { logError } from "@/server/telemetry/log";
 
+const CGS_ALLOWED_AUD = [CGS_DID, `${CGS_DID}#certified_group_service`] as const;
+
+function readBearerToken(input: RequestInfo | URL, init?: RequestInit): string | null {
+  const headers = new Headers(
+    init?.headers ?? (input instanceof Request ? input.headers : undefined),
+  );
+  const auth = headers.get("authorization");
+  if (!auth || !/^Bearer\s+/i.test(auth)) return null;
+  return auth.replace(/^Bearer\s+/i, "").trim();
+}
+
 /**
  * The configured CGS origin is operator configuration (including loopback for
  * local/dev CGS), so requests to it go through `cgsFetch`, the same bounded
- * fetch as `cgs.ts`'s client. Every other host keeps the SSRF-safe fetch.
+ * fetch as `cgs.ts`'s client, after checking that any Bearer service-auth JWT
+ * was issued for `sessionDid` and the target CGS method. Every other host
+ * keeps the SSRF-safe fetch.
  */
-function sdkFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  const raw = typeof input === "string" || input instanceof URL ? input : input.url;
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    return safeFetch(input, init);
-  }
-  if (url.origin !== CGS_URL.origin) return safeFetch(input, init);
-  return cgsFetch(input, init);
+function sdkFetchFor(sessionDid: string): typeof fetch {
+  return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const raw = typeof input === "string" || input instanceof URL ? input : input.url;
+    let url: URL;
+    try {
+      url = new URL(raw);
+    } catch {
+      return safeFetch(input, init);
+    }
+    if (url.origin !== CGS_URL.origin) return safeFetch(input, init);
+    const token = readBearerToken(input, init);
+    if (token !== null && url.pathname.startsWith("/xrpc/")) {
+      const lxm = url.pathname.slice("/xrpc/".length);
+      assertServiceAuthToken(token, { iss: sessionDid, aud: CGS_ALLOWED_AUD, lxm });
+    }
+    return cgsFetch(input, init);
+  };
 }
 
 export async function sdkContext(session: OAuthSession): Promise<SDKContext> {
@@ -49,7 +75,7 @@ export async function sdkContext(session: OAuthSession): Promise<SDKContext> {
     client: new Client(session),
     didResolver: oauthClient.identityResolver,
     cgs: { url: CGS_URL.href, did: CGS_DID as l.DidString },
-    fetch: sdkFetch,
+    fetch: sdkFetchFor(session.did),
     ...(createdVia.status === "ready" ? { signer: createdVia.signer } : {}),
   });
 }
@@ -111,6 +137,10 @@ export function editFailureReason(err: unknown, what: string): WriteFailure | "c
 // upstream: sdk-structured-errors
 /** Sorts a failed SDK write; logs what isn't the user's to fix. */
 export function writeFailure(err: unknown, what: string): WriteFailure {
+  if (err instanceof CgsAuthError || (err instanceof Error && err.cause instanceof CgsAuthError)) {
+    logError(`[write] ${what} rejected invalid service-auth token`, err);
+    return "forbidden";
+  }
   if (
     err instanceof WriteOutcomeUnknownError ||
     err instanceof WriteResultMismatchError ||

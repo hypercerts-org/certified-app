@@ -52,6 +52,42 @@ export class CgsAuthError extends Error {
 }
 
 /**
+ * Decodes a compact JWS payload returned by `com.atproto.server.getServiceAuth`
+ * and verifies that its `iss`, `aud`, and `lxm` match what was requested for
+ * this session. CGS verifies the signature against `iss`, so without this
+ * check a hostile PDS could hand back another user's fresh token.
+ */
+export function assertServiceAuthToken(
+  token: string,
+  expected: { iss: string; aud: string | readonly string[]; lxm: string },
+): void {
+  const parts = token.split(".");
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) {
+    throw new CgsAuthError(new Error("Service-auth token is malformed"));
+  }
+  let payload: unknown;
+  try {
+    payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+  } catch {
+    throw new CgsAuthError(new Error("Service-auth token payload is not valid JSON"));
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new CgsAuthError(new Error("Service-auth token payload is invalid"));
+  }
+  const { iss, aud, lxm } = payload as Record<string, unknown>;
+  const allowedAud = typeof expected.aud === "string" ? [expected.aud] : expected.aud;
+  if (iss !== expected.iss) {
+    throw new CgsAuthError(new Error("Service-auth token issuer does not match signed-in account"));
+  }
+  if (typeof aud !== "string" || !allowedAud.includes(aud)) {
+    throw new CgsAuthError(new Error("Service-auth token audience does not match CGS"));
+  }
+  if (lxm !== expected.lxm) {
+    throw new CgsAuthError(new Error("Service-auth token method does not match request"));
+  }
+}
+
+/**
  * Headers authorizing one call to `method` on CGS as the session's user. Pass
  * the same lexicon namespace as to `cgs.call`, so the token's `lxm` matches.
  */
@@ -64,8 +100,10 @@ async function cgsAuth(session: OAuthSession, lxm: l.NsidString) {
       aud: CGS_DID,
       lxm,
     });
+    assertServiceAuthToken(token, { iss: session.did, aud: CGS_DID, lxm });
     return { authorization: `Bearer ${token}` };
   } catch (err) {
+    if (err instanceof CgsAuthError) throw err;
     throw new CgsAuthError(err);
   }
 }
