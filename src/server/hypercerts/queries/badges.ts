@@ -44,7 +44,7 @@ import { type Count, resolveRecordTitles } from "./work";
 /** Pages of awards read per response, a hundred each. */
 const BADGE_PAGES = 3;
 
-export type Badges = {
+type Badges = {
   accepted: BadgeCard[];
   awaiting: BadgeCard[];
   /** Whether either list stopped at BADGE_PAGES with more to read. */
@@ -208,7 +208,7 @@ export async function getIssuerBadgesForSubject(
 }
 
 /** Who a badge went to: an account, or a record (a project, an activity). */
-export type BadgeRecipient =
+type BadgeRecipient =
   | { kind: "account"; actor: ActorCard }
   | { kind: "record"; title: string; href: string };
 

@@ -32,7 +32,7 @@ import {
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 
-export type BadgeActionFailure = {
+type BadgeActionFailure = {
   ok: false;
   reason: WriteFailure | "signed-out";
   message: string;

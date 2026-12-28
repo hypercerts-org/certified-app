@@ -3,13 +3,12 @@
 
 import "server-only";
 
-import type { ReactElement } from "react";
 import type { CertifiedIcon } from "@/components/icons";
 import { CERTIFIED_PATHS } from "@/components/layout/wordmark";
 import { renderOgPng } from "./render";
 import { fitTitle, initialOf, OG_SIZE, truncateText } from "./text";
 
-export type OgAccent = "mineral" | "pine" | "indigo" | "ochre";
+type OgAccent = "mineral" | "pine" | "indigo" | "ochre";
 
 const THEME = {
   tray: "#f1f0eb",
@@ -59,11 +58,6 @@ function CertifiedWordmark({ height }: { height: number }) {
       ))}
     </svg>
   );
-}
-
-/** Renders an OG card JSX element to PNG bytes with our self-hosted v2 fonts. */
-export function renderOgImage(element: ReactElement): Promise<Uint8Array> {
-  return renderOgPng(element);
 }
 
 export type EntityCardProps = {
@@ -351,7 +345,7 @@ export function renderEntityCard({
     </div>
   );
 
-  return renderOgImage(
+  return renderOgPng(
     <div
       style={{
         width: "100%",

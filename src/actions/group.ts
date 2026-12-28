@@ -75,7 +75,7 @@ async function validateImageBlob(
   return { ok: true, blob: sniffed };
 }
 
-export type GroupActionFailure = { ok: false; message: string };
+type GroupActionFailure = { ok: false; message: string };
 
 export type CreateGroupResult =
   | {

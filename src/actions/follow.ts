@@ -33,7 +33,7 @@ type FollowFailure = "signed-out" | "forbidden" | "invalid" | "unknown" | "unava
 type Action = "follow" | "unfollow";
 type Kind = "account" | "project";
 
-export type FollowFailed = { ok: false; reason: FollowFailure; message: string };
+type FollowFailed = { ok: false; reason: FollowFailure; message: string };
 /**
  * `follow`: the follow record after the action (null after an unfollow).
  * `indexed`: the index showed the change before the action gave up waiting.

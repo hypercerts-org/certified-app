@@ -59,7 +59,7 @@ export const FEED_KIND_GROUPS = [
 
 export type FeedKindGroupId = (typeof FEED_KIND_GROUPS)[number]["id"];
 
-export type NetworkFeedEntryBase = {
+type NetworkFeedEntryBase = {
   /** Source record AT-URI — stable key for pagination deduplication. */
   uri: string;
   actor: ActorCard;

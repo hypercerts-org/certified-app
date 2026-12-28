@@ -40,9 +40,9 @@ const ALLOWED_FONT_HOST = "fonts.gstatic.com";
 const FONT_USER_AGENT =
   "Mozilla/5.0 (Macintosh; U; Intel Mac OS X 10_6_8; de-at) AppleWebKit/533.21.1 (KHTML, like Gecko) Version/5.0.5 Safari/533.21.1";
 
-export const MAX_DYNAMIC_FONT_ENTRIES = 64;
-export const MAX_DYNAMIC_FONT_BYTES = 8 * 1024 * 1024;
-export const MAX_SINGLE_FONT_BYTES = 512 * 1024;
+const MAX_DYNAMIC_FONT_ENTRIES = 64;
+const MAX_DYNAMIC_FONT_BYTES = 8 * 1024 * 1024;
+const MAX_SINGLE_FONT_BYTES = 512 * 1024;
 const MAX_CSS_BYTES = 64 * 1024;
 const MAX_UNIQUE_SEGMENT_CHARS = 64;
 const MAX_FAMILIES_PER_LOAD = 4;

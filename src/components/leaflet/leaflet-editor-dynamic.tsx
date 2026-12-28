@@ -16,4 +16,3 @@ const LeafletEditor = dynamic<LeafletEditorProps>(() => import("./leaflet-editor
 });
 
 export default LeafletEditor;
-export type { LeafletEditorProps } from "./leaflet-editor";

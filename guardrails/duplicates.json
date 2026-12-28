@@ -37,6 +37,5 @@
   "src/server/auth/elevated-session.ts": 1,
   "src/server/hypercerts/queries/lists.ts ⇄ src/server/hypercerts/queries/work.ts": 1,
   "src/server/hypercerts/queries/network-graph.ts": 1,
-  "src/server/hypercerts/queries/work.ts": 1,
   "src/server/hypercerts/queries/workspace-trail.ts": 1
 }
