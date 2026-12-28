@@ -14,6 +14,7 @@ import { IntentLink } from "@/components/ui/intent-link";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/ui/route-tabs";
 import { formatCount } from "@/lib/format";
 import { actorHref, badgeHref } from "@/lib/navigation/routes";
+import { withoutTrailingSlashes } from "@/lib/safe-url";
 import {
   getAcceptedBadgeCount,
   getBadges,
@@ -127,7 +128,7 @@ export function BadgeList<T extends BadgeCard>({
                 rel="ugc nofollow noopener noreferrer"
                 className="badge-link"
               >
-                {badge.url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/+$/, "")}
+                {withoutTrailingSlashes(badge.url.replace(/^https?:\/\/(www\.)?/i, ""))}
                 <ExternalLink size={14} aria-hidden />
                 <span className="visually-hidden"> (opens in a new tab)</span>
               </a>

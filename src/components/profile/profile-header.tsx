@@ -28,7 +28,7 @@ import { PageTitle } from "@/components/ui/page-title";
 import { ViewablePicture } from "@/components/ui/picture-viewer";
 import { formatCount, nameOf, plural, profileFacts } from "@/lib/format";
 import { workspaceHref } from "@/lib/navigation/routes";
-import { domainOf } from "@/lib/safe-url";
+import { domainOf, withoutTrailingSlashes } from "@/lib/safe-url";
 import { getActingAs } from "@/server/auth/acting-as";
 import { getAlsoOn } from "@/server/external/also-on";
 import { mayEditAccount } from "@/server/groups/memberships";
@@ -157,10 +157,7 @@ type AccountLink =
     };
 
 const shortAddress = (url: string) =>
-  url
-    .replace(/^https?:\/\/(www\.)?/i, "")
-    .replace(/\/+$/, "")
-    .toLowerCase();
+  withoutTrailingSlashes(url.replace(/^https?:\/\/(www\.)?/i, "")).toLowerCase();
 
 /**
  * Every link once: the website and labelled links first, then public email,
