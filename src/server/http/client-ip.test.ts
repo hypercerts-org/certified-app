@@ -5,6 +5,9 @@ vi.mock("server-only", () => ({}));
 const ipAddress = vi.fn<(h: Headers) => string | undefined>();
 vi.mock("@vercel/functions", () => ({ ipAddress: (h: Headers) => ipAddress(h) }));
 
+const logError = vi.fn();
+vi.mock("@/server/telemetry/log", () => ({ logError: (...args: unknown[]) => logError(...args) }));
+
 const { clientIp } = await import("./client-ip");
 
 const ORIGINAL_VERCEL = process.env.VERCEL;
@@ -18,6 +21,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   if (ORIGINAL_VERCEL === undefined) delete process.env.VERCEL;
   else process.env.VERCEL = ORIGINAL_VERCEL;
   if (ORIGINAL_TRUST === undefined) delete process.env.TRUST_X_FORWARDED_FOR;
@@ -77,6 +81,27 @@ describe("clientIp", () => {
 
     const ipv6 = new Headers({ "x-forwarded-for": "2001:db8::1, 10.0.0.1" });
     expect(clientIp(ipv6)).toBe("2001:db8::1");
+  });
+
+  // Railway's edge sets x-real-ip; its docs don't promise anything of x-forwarded-for.
+  it("reads x-real-ip on Railway, unless told to trust x-forwarded-for", () => {
+    vi.stubEnv("RAILWAY_PUBLIC_DOMAIN", "certified.up.railway.app");
+    const headers = new Headers({
+      "x-real-ip": "198.51.100.99",
+      "x-forwarded-for": "203.0.113.42",
+    });
+    expect(clientIp(headers)).toBe("198.51.100.99");
+
+    vi.stubEnv("TRUST_X_FORWARDED_FOR", "1");
+    expect(clientIp(headers)).toBe("203.0.113.42");
+  });
+
+  // Otherwise the first sign is visitors locked out by each other's sign-ins.
+  it("says once in production that every visitor shares one limit", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    clientIp(new Headers());
+    clientIp(new Headers());
+    expect(logError).toHaveBeenCalledTimes(1);
   });
 
   it("returns unknown when IP headers are missing or malformed", () => {
