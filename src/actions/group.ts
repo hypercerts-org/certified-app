@@ -525,20 +525,27 @@ export async function proposeGroupOwnershipTransfer(
 
 /** Accepts a pending ownership transfer, promoting the caller to owner and previous owner to admin. */
 export async function acceptGroupOwnershipTransfer(groupDid: string): Promise<MemberActionResult> {
+  let affectedMemberDids: string[] = [];
   return runGroupAction(
     groupDid,
     "Invalid group.",
     "Couldn't accept the ownership transfer right now.",
     { NoPendingTransfer: "There is no pending ownership transfer for you to accept." },
     async (session, group) => {
+      const members = await getGroupMembersFresh(session, group).catch(() => []);
+      affectedMemberDids = [
+        session.did,
+        ...members.filter((m) => m.role === "owner").map((m) => m.did),
+      ];
       const result = await acceptOwnershipTransfer(session, group);
       await invalidateGroupCaches(group, [
-        session.did,
+        ...affectedMemberDids,
         ...(result.previousOwner ? [result.previousOwner] : []),
       ]);
       await trackServerEvent("Transfer ownership", { props: { step: "accept" } });
       return { ok: true };
     },
+    () => affectedMemberDids,
   );
 }
 
@@ -563,6 +570,7 @@ export async function cancelGroupOwnershipTransfer(groupDid: string): Promise<Me
  * caches for every former member.
  */
 export async function destroyGroupAccount(groupDid: string): Promise<MemberActionResult> {
+  let affectedMemberDids: string[] = [];
   return runGroupAction(
     groupDid,
     "Invalid group.",
@@ -572,18 +580,15 @@ export async function destroyGroupAccount(groupDid: string): Promise<MemberActio
       Forbidden: "Only the group's owner can change its group status.",
     },
     async (session, group) => {
-      // Read current members best-effort before destroy so we can clear their caches too.
-      const formerMembers = await getGroupMembersFresh(session, group).catch(() => [
-        { did: session.did },
-      ]);
+      const formerMembers = await getGroupMembersFresh(session, group).catch(() => []);
+      affectedMemberDids = [session.did, ...formerMembers.map((m) => m.did)];
       await destroyGroup(session, group);
-      if ((await readActingAs()) === group) {
-        await setActingAs(null);
-      }
-      await invalidateGroupCaches(group, [session.did, ...formerMembers.map((m) => m.did)]);
+      if ((await readActingAs()) === group) await setActingAs(null);
+      await invalidateGroupCaches(group, affectedMemberDids);
       updateTag(tags.actor(group));
       await trackServerEvent("Delete organization");
       return { ok: true };
     },
+    () => affectedMemberDids,
   );
 }

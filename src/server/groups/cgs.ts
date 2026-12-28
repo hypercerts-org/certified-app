@@ -51,6 +51,16 @@ export class CgsAuthError extends Error {
   }
 }
 
+/** Whether `err` or an error in its `.cause` chain (bounded) is a `CgsAuthError`. */
+export function hasCgsAuthError(err: unknown): boolean {
+  let cur: unknown = err;
+  for (let depth = 0; depth <= 8 && cur instanceof Error; depth++) {
+    if (cur instanceof CgsAuthError) return true;
+    cur = cur.cause;
+  }
+  return false;
+}
+
 /**
  * Decodes a compact JWS payload returned by `com.atproto.server.getServiceAuth`
  * and verifies that its `iss`, `aud`, and `lxm` match what was requested for

@@ -9,7 +9,7 @@ import {
   WriteRejectedError,
 } from "@hypercerts-org/sdk";
 import { SessionUnavailableError } from "@/server/auth/dal";
-import { CgsAuthError } from "@/server/groups/cgs";
+import { hasCgsAuthError } from "@/server/groups/cgs";
 import { logError } from "@/server/telemetry/log";
 
 const PERMISSION_MESSAGE = "You don't have permission to do that for this group.";
@@ -17,6 +17,7 @@ const UNKNOWN_MESSAGE = "We couldn't confirm whether the change succeeded. Reloa
 
 /** Whether a failed CGS call may have been applied (5xx, transport or unknown outcome). */
 export function isUnknownCgsOutcome(err: unknown): boolean {
+  if (hasCgsAuthError(err)) return false;
   if (err instanceof WriteOutcomeUnknownError) return true;
   if (err instanceof WriteRejectedError) {
     return err.status >= 500 || err.cause instanceof WriteOutcomeUnknownError;
@@ -32,6 +33,7 @@ export function cgsErrorMessage(
   specific?: Record<string, string>,
   unknownMessage = UNKNOWN_MESSAGE,
 ): string {
+  if (hasCgsAuthError(err)) return fallback;
   if (err instanceof WriteRejectedError) {
     if (err.code && specific && Object.hasOwn(specific, err.code)) {
       return specific[err.code];
@@ -69,11 +71,7 @@ export function cgsErrorMessage(
     logError(`[groups] ${fallback}`, err);
     return unknownMessage;
   }
-  if (
-    !(err instanceof SessionUnavailableError) &&
-    !(err instanceof CgsAuthError) &&
-    !(err instanceof ServiceAuthError)
-  ) {
+  if (!(err instanceof SessionUnavailableError) && !(err instanceof ServiceAuthError)) {
     logError(`[groups] ${fallback}`, err);
   }
   return fallback;

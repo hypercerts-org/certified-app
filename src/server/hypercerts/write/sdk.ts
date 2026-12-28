@@ -25,8 +25,8 @@ import {
   assertServiceAuthToken,
   CGS_DID,
   CGS_URL,
-  CgsAuthError,
   cgsFetch,
+  hasCgsAuthError,
 } from "@/server/groups/cgs";
 import { getCreatedViaSigner } from "@/server/hypercerts/write/created-via";
 import { latestCommit } from "@/server/hypercerts/write/latest-commit";
@@ -137,7 +137,7 @@ export function editFailureReason(err: unknown, what: string): WriteFailure | "c
 // upstream: sdk-structured-errors
 /** Sorts a failed SDK write; logs what isn't the user's to fix. */
 export function writeFailure(err: unknown, what: string): WriteFailure {
-  if (err instanceof CgsAuthError || (err instanceof Error && err.cause instanceof CgsAuthError)) {
+  if (hasCgsAuthError(err)) {
     logError(`[write] ${what} rejected invalid service-auth token`, err);
     return "forbidden";
   }

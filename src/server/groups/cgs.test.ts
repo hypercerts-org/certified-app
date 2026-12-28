@@ -1,13 +1,15 @@
 import { XrpcResponseError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
+import { WriteOutcomeUnknownError } from "@hypercerts-org/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cgsErrorMessage } from "@/server/groups/cgs-messages";
+import { cgsErrorMessage, isUnknownCgsOutcome } from "@/server/groups/cgs-messages";
 import {
   acceptOwnershipTransfer,
   CgsAuthError,
   cancelOwnershipTransfer,
   destroyGroup,
   getOwnershipTransferStatus,
+  hasCgsAuthError,
   importGroup,
   proposeOwnershipTransfer,
   queryGroupAuditLog,
@@ -256,6 +258,16 @@ describe("CGS calls", () => {
       expect(cgsErrorMessage(mappedErr, "Could not update group.", { Conflict: "Taken." })).toBe(
         "Taken.",
       );
+    });
+
+    it("treats a 2-level wrapped CgsAuthError inside WriteOutcomeUnknownError as a definite failure, not an unknown outcome", () => {
+      const wrapped = new WriteOutcomeUnknownError("group op", [], {
+        cause: new Error("fetch failed", { cause: new CgsAuthError(new Error("bad iss")) }),
+      });
+
+      expect(hasCgsAuthError(wrapped)).toBe(true);
+      expect(isUnknownCgsOutcome(wrapped)).toBe(false);
+      expect(cgsErrorMessage(wrapped, "Could not update group.")).toBe("Could not update group.");
     });
   });
 });

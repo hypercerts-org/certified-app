@@ -278,5 +278,13 @@ describe("sdkContext fetch routing", () => {
     expect(
       writeFailure(new Error("wrapped", { cause: new CgsAuthError(new Error("bad iss")) }), "op"),
     ).toBe("forbidden");
+    expect(
+      writeFailure(
+        new WriteOutcomeUnknownError("op", [], {
+          cause: new Error("fetch failed", { cause: new CgsAuthError(new Error("bad iss")) }),
+        }),
+        "op",
+      ),
+    ).toBe("forbidden");
   });
 });
