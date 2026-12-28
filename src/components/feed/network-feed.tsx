@@ -8,7 +8,6 @@ import {
   Button,
   Card,
   Checkbox,
-  ErrorMessage,
   Eyebrow,
   LoadMoreSentinel,
   ResponsiveDialog,
@@ -33,6 +32,7 @@ import { skeletonSlots } from "@/components/records/cards";
 import { CommentScope, PostCommentButton, PostCommentThread } from "@/components/social/comments";
 import { PostReactions, ReactionScope } from "@/components/social/reaction-button";
 import { Empty } from "@/components/ui/empty";
+import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { PageHeader } from "@/components/ui/page-title";
 import { nameOf } from "@/lib/format";
 import { groupSettingsHref } from "@/lib/navigation/routes";
@@ -598,6 +598,11 @@ function FeedList({
       ? [item.entry.uri]
       : [],
   );
+  const nextPage = {
+    onLoadMore: () => void query.fetchNextPage(),
+    loading: query.isFetchingNextPage,
+    hasMore: query.hasNextPage,
+  };
   return (
     // Start with Views data. Incomplete batches fall back to the social endpoints.
     <ReactionScope key={filterKey} subjects={reactionSubjects} feed={feed}>
@@ -608,15 +613,11 @@ function FeedList({
               <NetworkFeedPost key={item.key} item={item} />
             ))}
           </ul>
-          {query.isFetchNextPageError && (
-            <ErrorMessage live>Couldn&apos;t load more items. Try again.</ErrorMessage>
+          {query.isFetchNextPageError ? (
+            <LoadMoreFooter {...nextPage} error="Couldn't load more items. Try again." />
+          ) : (
+            <LoadMoreSentinel {...nextPage} label="Load more" />
           )}
-          <LoadMoreSentinel
-            onLoadMore={() => void query.fetchNextPage()}
-            loading={query.isFetchingNextPage}
-            hasMore={query.hasNextPage}
-            label="Load more"
-          />
         </div>
       </CommentScope>
     </ReactionScope>

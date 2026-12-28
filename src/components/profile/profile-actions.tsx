@@ -323,9 +323,7 @@ function OptimisticToggleButton<T extends { uri: string }>({
         toast.error(result.message);
         return;
       }
-      startTransition(() =>
-        setWritten(result.indexed ? null : { record: result.record, over: rendered }),
-      );
+      startTransition(() => setWritten({ record: result.record, over: rendered }));
     });
   };
 

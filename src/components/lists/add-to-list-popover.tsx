@@ -14,7 +14,7 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { ListMembershipRow } from "@/actions/list";
 import * as listActions from "@/actions/list";
@@ -60,29 +60,45 @@ function AddToListPanel({
     return () => onBusyChange(false);
   }, [busy, onBusyChange]);
 
+  const loadGenRef = useRef(0);
+  const loadLists = useCallback(
+    (reset: boolean) => {
+      const gen = ++loadGenRef.current;
+      if (reset) {
+        setLists(null);
+        setCreateError(null);
+        setNewTitle("");
+      }
+      setLoadError(null);
+      void listActions
+        .getListsForItem(repo, kind, target)
+        .then((res) => {
+          if (loadGenRef.current !== gen) return;
+          if (!res.ok) {
+            setLoadError(res.message);
+            return;
+          }
+          setLists((prev) => {
+            if (!prev || prev.length === 0) return res.lists;
+            const existing = new Set(prev.map((item) => item.rkey));
+            return [...prev, ...res.lists.filter((item) => !existing.has(item.rkey))];
+          });
+        })
+        .catch(() => {
+          if (loadGenRef.current === gen) {
+            setLoadError("Couldn't load your lists right now.");
+          }
+        });
+    },
+    [repo, kind, target],
+  );
+
   useEffect(() => {
-    let active = true;
-    setLists(null);
-    setLoadError(null);
-    setCreateError(null);
-    setNewTitle("");
-    void listActions
-      .getListsForItem(repo, kind, target)
-      .then((res) => {
-        if (!active) return;
-        if (!res.ok) {
-          setLoadError(res.message);
-          return;
-        }
-        setLists(res.lists);
-      })
-      .catch(() => {
-        if (active) setLoadError("Couldn't load your lists right now.");
-      });
+    loadLists(true);
     return () => {
-      active = false;
+      loadGenRef.current += 1;
     };
-  }, [repo, kind, target]);
+  }, [loadLists]);
 
   const targetKey = `${repo}|${kind}|${target}`;
   const targetKeyRef = useRef(targetKey);
@@ -145,7 +161,8 @@ function AddToListPanel({
         setCreateError(res.message);
         return;
       }
-      setLists((prev) => [res.list, ...(prev ?? [])]);
+      setLoadError(null);
+      setLists((prev) => [res.list, ...(prev ?? []).filter((item) => item.rkey !== res.list.rkey)]);
       setNewTitle("");
       toast(`Created ${res.list.title} and added ${targetLabel}`);
     } finally {
@@ -175,7 +192,15 @@ function AddToListPanel({
       </div>
 
       {loadError && (
-        <Banner tone="danger" role="alert">
+        <Banner
+          tone="danger"
+          role="alert"
+          action={
+            <Button variant="secondary" size="sm" onClick={() => loadLists(false)}>
+              Try again
+            </Button>
+          }
+        >
           {loadError}
         </Banner>
       )}

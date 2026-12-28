@@ -138,8 +138,15 @@ export function NewListDialog({
       }
       setOpen(false);
       reset();
-      toast(fixedKind === "Endorsements" ? "Endorsement list created" : "List created");
-      router.push(result.href);
+      const createdToast =
+        fixedKind === "Endorsements" ? "Endorsement list created" : "List created";
+      if (result.indexed) {
+        toast(createdToast);
+        router.push(result.href);
+      } else {
+        toast(createdToast, { description: "It may take a moment to appear." });
+        router.refresh();
+      }
     } finally {
       setSubmitting(false);
     }

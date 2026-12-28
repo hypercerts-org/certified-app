@@ -375,7 +375,7 @@ function CommentThread({
             <Skeleton key={slot} variant="line" />
           ))}
         </div>
-      ) : query.isError ? (
+      ) : query.isError && comments.length === 0 ? (
         <div className="comment-status">
           <Text size="body-sm" tone="muted">
             Couldn&apos;t load comments right now.
@@ -400,6 +400,9 @@ function CommentThread({
               />
             ))}
           </ul>
+          {query.isFetchNextPageError && (
+            <ErrorMessage live>Couldn&apos;t load earlier comments. Try again.</ErrorMessage>
+          )}
           {query.hasNextPage && (
             <div>
               <Button
