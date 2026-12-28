@@ -39,6 +39,8 @@ export const description = l.custom(
 );
 /** An image field's value (`@/lib/forms/image-choice`). */
 export const image = l.custom(isImageChoice, "image");
+/** A day as YYYY-MM-DD, or empty. */
+export const day = l.regexp(/^(\d{4}-\d{2}-\d{2})?$/);
 /** A picture just chosen. */
 export const newImage = l.custom((value): value is Blob => value instanceof Blob, "image");
 /** A link as typed ("example.org" will do), or left empty. */

@@ -1,5 +1,5 @@
 // Rules the forms share, beyond each record's own (activity-rules, badge-rules
-// and so on). The ones for text are used by the actions that save them too.
+// and so on).
 
 import { plural } from "@/lib/format";
 import { normalizeUrl } from "@/lib/safe-url";
@@ -102,16 +102,4 @@ export function titleProblem(
   return hasFewerGraphemes(trimmed, TITLE_MIN)
     ? `Use at least ${TITLE_MIN} characters.`
     : undefined;
-}
-
-/**
- * Messages for the fields at fault, by the form's field names. `add` keeps the
- * first message for a field and ignores an undefined one.
- */
-export function fieldProblems() {
-  const fields: Record<string, string> = {};
-  const add = (name: string, message: string | undefined) => {
-    if (message && !fields[name]) fields[name] = message;
-  };
-  return { fields, add };
 }

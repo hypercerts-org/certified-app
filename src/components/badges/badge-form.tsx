@@ -2,9 +2,8 @@
 
 // The form that creates a badge definition (`app.certified.badge.definition`)
 // in `repo`, on the shared record form (record-form): fields on the left, a
-// live preview and the icon on the right, then Cancel and Create. Each field is
-// checked with the lexicon's limits (lib/forms/badge-rules), the ones the server
-// checks too.
+// live preview and the icon on the right, then Cancel and Create. The rules are
+// in lib/forms/badge-rules.
 
 import { Checkbox, Field, SegmentedControl, Select } from "@hypercerts-org/ui-react";
 import { createBadge } from "@/actions/badge";
@@ -12,7 +11,12 @@ import { AccountsField, entries, type PickedAccount } from "@/components/badges/
 import { Badge } from "@/components/icons";
 import { useRecordForm } from "@/components/records/record-form";
 import { useObjectUrl } from "@/hooks/use-object-url";
-import { badgeFieldLimits, checkBadgeField, iconLimits } from "@/lib/forms/badge-rules";
+import {
+  badgeFieldLimits,
+  checkBadgeField,
+  iconLimits,
+  MAX_ALLOWED_ISSUERS,
+} from "@/lib/forms/badge-rules";
 import { required, textRule } from "@/lib/forms/form-rules";
 import type { ImageChoice } from "@/lib/forms/image-choice";
 import { imageProblem } from "@/lib/forms/image-choice";
@@ -27,8 +31,6 @@ const BADGE_TYPES = [
   { value: "endorsement", label: "Endorsement" },
   { value: "custom", label: "Other…" },
 ] as const;
-
-const MAX_ALLOWED_ISSUERS = 100;
 
 type IssuerPolicy = "self" | "specific" | "anyone";
 
@@ -79,21 +81,19 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
   const form = useRecordForm({
     defaultValues: EMPTY,
     publish: async (draft) => {
-      const data = new FormData();
-      data.set("title", draft.title.trim());
-      data.set("badgeType", badgeTypeOf(draft));
-      if (draft.description.trim()) data.set("description", draft.description.trim());
-      data.set("issuerPolicy", draft.issuerPolicy);
-      if (draft.issuerPolicy === "specific") {
-        const allowed = [
-          ...(draft.includeSelf ? [repo] : []),
-          ...draft.issuers.map((item) => item.value),
-          ...entries(draft.typedIssuer),
-        ];
-        data.set("allowedIssuers", JSON.stringify(allowed));
-      }
-      if (draft.icon instanceof Blob) data.set("icon", draft.icon);
-      const result = await createBadge(repo, data);
+      const issuers = [
+        ...(draft.includeSelf ? [repo] : []),
+        ...draft.issuers.map((item) => item.value),
+        ...entries(draft.typedIssuer),
+      ];
+      const allowedIssuers = { self: [repo], specific: issuers, anyone: null };
+      const result = await createBadge(repo, {
+        title: draft.title,
+        badgeType: badgeTypeOf(draft),
+        description: draft.description,
+        icon: draft.icon instanceof Blob ? draft.icon : null,
+        allowedIssuers: allowedIssuers[draft.issuerPolicy],
+      });
       if (!result.ok) return result;
       return {
         ok: true,

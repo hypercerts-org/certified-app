@@ -14,8 +14,8 @@ import { useActionForm } from "@/components/forms/use-action-form";
 import { Badge, Check, X } from "@/components/icons";
 import { ROW_ACTION } from "@/components/ui/button-roles";
 import { plural } from "@/lib/format";
-import { optionalUrl } from "@/lib/forms/form-rules";
-import { normalizeUrl } from "@/lib/safe-url";
+import { checkAwardNote, MAX_RECIPIENTS } from "@/lib/forms/badge-rules";
+import { optionalUrl, textRule } from "@/lib/forms/form-rules";
 
 /** Accept / Reject buttons and clear state indicator on a received badge row. */
 export function BadgeResponseButtons({
@@ -122,8 +122,6 @@ export function BadgeResponseButtons({
   );
 }
 
-const MAX_RECIPIENTS = 200;
-
 type AwardDraft = {
   mode: "search" | "paste";
   accounts: PickedAccount[];
@@ -173,9 +171,9 @@ export function AwardBadgeDialog({
       badgeActions.awardBadgeToSubjects(repo, {
         definitionUri,
         subjects: recipientsOf(draft),
-        note: draft.note.trim() || undefined,
-        url: normalizeUrl(draft.url.trim()) ?? undefined,
-        validUntil: draft.validUntil || undefined,
+        note: draft.note,
+        url: draft.url,
+        validUntil: draft.validUntil,
       }),
     onDone: ({ count }: Awarded) => {
       setOpen(false);
@@ -283,7 +281,7 @@ export function AwardBadgeDialog({
             </Banner>
           )}
 
-          <form.AppField name="note">
+          <form.AppField name="note" validators={{ onDynamic: textRule(checkAwardNote) }}>
             {(field) => (
               <field.TextField
                 label="Note"

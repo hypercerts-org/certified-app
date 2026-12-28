@@ -6,12 +6,11 @@
 // organization). Each waits briefly for the index, then expires affected tags.
 
 import { l } from "@atproto/lex";
+import { app } from "@hypercerts-org/lexicon";
 import { awardBadge, createBadgeDefinition, respondToBadgeAward } from "@hypercerts-org/sdk/badge";
 import { plural } from "@/lib/format";
-import { checkBadgeField as checkBadge, iconLimits } from "@/lib/forms/badge-rules";
-import { sniffImage } from "@/lib/images/image-mime";
+import { MAX_ALLOWED_ISSUERS, MAX_RECIPIENTS } from "@/lib/forms/badge-rules";
 import { badgeHref } from "@/lib/navigation/routes";
-import { isAtUri, isDid } from "@/lib/records/validate";
 import { normalizeUrl } from "@/lib/safe-url";
 import { tags } from "@/server/hypercerts/cache";
 import {
@@ -19,8 +18,16 @@ import {
   badgeDefinitionIndexed,
   getIndexedBadgeAwardResponse,
 } from "@/server/hypercerts/queries";
-import { collectionOf, didOf, rkeyOf } from "@/server/hypercerts/views";
-import { atUri, did, parseInput, text } from "@/server/hypercerts/write/action-input";
+import { didOf, rkeyOf } from "@/server/hypercerts/views";
+import {
+  day,
+  did,
+  newImage,
+  parseInput,
+  recordUri,
+  text,
+  webAddress,
+} from "@/server/hypercerts/write/action-input";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import { resolveAccountDid, resolveAwardSubject } from "@/server/hypercerts/write/resolve-target";
 import { sdkContext, writeFailure, writeTo } from "@/server/hypercerts/write/sdk";
@@ -37,19 +44,59 @@ export type RespondBadgeResult =
   { ok: true; response: "accepted" | "rejected"; indexed: boolean } | ActionFailed;
 
 export type CreateBadgeResult =
-  { ok: true; uri: string; href: string; indexed: boolean } | ActionFailed;
+  | { ok: true; uri: string; href: string; indexed: boolean }
+  | (ActionFailed & { fields?: Record<string, string> });
 
 type BatchAwardBadgeResult =
-  | { ok: true; count: number; uris: string[]; indexed: boolean }
-  | (ActionFailed & { unresolved?: string[] });
+  { ok: true; count: number; uris: string[]; indexed: boolean } | ActionFailed;
 
-const RESPOND_INPUT = l.object({ awardUri: atUri, response: l.enum(["accepted", "rejected"]) });
+/** A new badge as its form sends it. */
+export type NewBadge = {
+  title: string;
+  badgeType: string;
+  description: string;
+  icon: Blob | null;
+  /** Who may award it, as DIDs, usernames or profile links; or anyone (null). */
+  allowedIssuers: string[] | null;
+};
+
+/** What an award's form sends: the recipients as entered, and what each award says. */
+export type NewAwards = {
+  definitionUri: string;
+  subjects: string[];
+  note: string;
+  url: string;
+  /** The last day it is valid, as YYYY-MM-DD, or empty. */
+  validUntil: string;
+};
+
+// The forms tell people what to fix. These only refuse what the forms wouldn't
+// send, and lists too long to look up; the SDK checks the records themselves.
+const RESPOND_INPUT = l.object({
+  repo: did,
+  awardUri: recordUri(app.certified.badge.award.$type),
+  badgeUri: l.optional(recordUri(app.certified.badge.definition.$type)),
+  response: l.enum(["accepted", "rejected"]),
+});
+const CREATE_INPUT = l.object({
+  repo: did,
+  badge: l.object({
+    title: text,
+    badgeType: text,
+    description: text,
+    icon: l.nullable(newImage),
+    allowedIssuers: l.nullable(l.array(text, { minLength: 1, maxLength: MAX_ALLOWED_ISSUERS })),
+  }),
+});
 const AWARD_INPUT = l.object({
-  definitionUri: atUri,
-  subjects: l.array(l.unknown(), { minLength: 1 }),
-  note: l.optional(text),
-  url: l.optional(text),
-  validUntil: l.optional(text),
+  repo: did,
+  awards: l.object({
+    definitionUri: recordUri(app.certified.badge.definition.$type),
+    subjects: l.array(text, { minLength: 1, maxLength: MAX_RECIPIENTS }),
+    note: text,
+    url: webAddress,
+    validUntil: day,
+  }),
 });
 
 const MESSAGES: Record<"respond" | "create" | "award", Record<ActionFailure, string>> = {
@@ -85,16 +132,8 @@ export async function respondToBadge(
     response: "accepted" | "rejected";
   },
 ): Promise<RespondBadgeResult> {
-  const checked = parseInput(RESPOND_INPUT, input);
-  if (
-    typeof repo !== "string" ||
-    !isDid(repo) ||
-    !checked ||
-    collectionOf(checked.awardUri) !== "app.certified.badge.award"
-  ) {
-    return failed("invalid", MESSAGES.respond);
-  }
-  const { awardUri, response } = checked;
+  if (!parseInput(RESPOND_INPUT, { repo, ...input })) return failed("invalid", MESSAGES.respond);
+  const { awardUri, badgeUri, response } = input;
 
   try {
     const access = await authorizeWrite(repo, "member");
@@ -107,10 +146,10 @@ export async function respondToBadge(
       writeTo(session, repo),
     );
     const expired = [tags.badges(repo), tags.endorsements(repo), tags.feed(repo)];
-    if (input.badgeUri && isAtUri(input.badgeUri)) {
-      expired.push(tags.badge(input.badgeUri));
-      const owner = didOf(input.badgeUri);
-      if (owner && owner !== repo) expired.push(tags.badges(owner));
+    if (badgeUri) {
+      expired.push(tags.badge(badgeUri));
+      const owner = didOf(badgeUri);
+      if (owner !== repo) expired.push(tags.badges(owner));
     }
     const indexed = await waitAndExpire(
       async () => (await getIndexedBadgeAwardResponse(awardUri)) === response,
@@ -125,107 +164,33 @@ export async function respondToBadge(
   }
 }
 
-const MAX_ALLOWED_ISSUERS = 100;
-
 /** Creates a new `app.certified.badge.definition` in `repo`. */
-export async function createBadge(repo: string, formData: FormData): Promise<CreateBadgeResult> {
-  if (!parseInput(did, repo) || !(formData instanceof FormData)) {
-    return failed("invalid", MESSAGES.create);
-  }
-
-  const title = String(formData.get("title") ?? "").trim();
-  const badgeType = String(formData.get("badgeType") ?? "").trim();
-  const description = String(formData.get("description") ?? "").trim();
-  const issuerPolicy = String(formData.get("issuerPolicy") ?? "self");
-  const iconEntry = formData.get("icon");
-
-  if (!title) return invalidInput("Add a title for the badge.");
-  const titleError = checkBadge.title({ value: title });
-  if (titleError) return invalidInput(titleError);
-  if (!badgeType) return invalidInput("Choose a badge type.");
-  const typeError = checkBadge.badgeType({ value: badgeType });
-  if (typeError) return invalidInput(typeError);
-  const descError = checkBadge.description({ value: description });
-  if (descError) return invalidInput(descError);
-
-  if (!parseInput(l.enum(["self", "specific", "anyone"]), issuerPolicy)) {
-    return failed("invalid", MESSAGES.create);
-  }
-
-  let requestedIssuers: string[] = [];
-  if (issuerPolicy === "specific") {
-    const rawList = formData.get("allowedIssuers");
-    if (typeof rawList !== "string") {
-      return invalidInput("Add at least one account allowed to award this badge.");
-    }
-    try {
-      const parsed = parseInput(
-        l.array(text, { minLength: 1, maxLength: MAX_ALLOWED_ISSUERS }),
-        JSON.parse(rawList),
-      );
-      if (!parsed) {
-        return invalidInput("Choose between 1 and 100 accounts allowed to award this badge.");
-      }
-      requestedIssuers = [...new Set(parsed.map((item) => item.trim()).filter(Boolean))];
-      if (requestedIssuers.length === 0) {
-        return invalidInput("Add at least one account allowed to award this badge.");
-      }
-    } catch {
-      return failed("invalid", MESSAGES.create);
-    }
-  }
-
-  if (iconEntry instanceof File && iconEntry.size > 0) {
-    if (!iconLimits.accept.includes(iconEntry.type)) {
-      return invalidInput("Icon must be a PNG, JPEG, or WebP image.");
-    }
-    if (iconLimits.maxSize !== null && iconEntry.size > iconLimits.maxSize) {
-      return invalidInput("Icon must be 1 MB or smaller.");
-    }
-  }
+export async function createBadge(repo: string, badge: NewBadge): Promise<CreateBadgeResult> {
+  if (!parseInput(CREATE_INPUT, { repo, badge })) return failed("invalid", MESSAGES.create);
 
   try {
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) return failed(access.reason, MESSAGES.create);
     const { session } = access;
 
-    let icon: Blob | undefined;
-    if (iconEntry instanceof File && iconEntry.size > 0) {
-      const sniffed = await sniffImage(iconEntry);
-      if (!sniffed) {
-        return invalidInput("Icon must be a valid PNG, JPEG, or WebP image.");
+    const allowedIssuers = new Set<string>();
+    for (const entry of badge.allowedIssuers ?? []) {
+      const issuer = await resolveAccountDid(entry);
+      if (!issuer) {
+        const message = `Couldn't find account "${entry}". Enter a username, profile link, or Permanent ID.`;
+        return { ...invalidInput(message), fields: { issuers: message } };
       }
-      icon = sniffed;
-    }
-
-    let allowedIssuers: string[] | undefined;
-    if (issuerPolicy === "self") {
-      allowedIssuers = [repo];
-    } else if (issuerPolicy === "specific") {
-      const resolved: string[] = [];
-      for (const entry of requestedIssuers) {
-        const did = isDid(entry) ? entry : await resolveAccountDid(entry);
-        if (!did || !isDid(did)) {
-          return invalidInput(
-            `Couldn't find account "${entry}". Enter a username, profile link, or Permanent ID.`,
-          );
-        }
-        resolved.push(did);
-      }
-      allowedIssuers = [...new Set(resolved)];
-      if (allowedIssuers.length === 0 || allowedIssuers.length > 100) {
-        return invalidInput("Choose between 1 and 100 accounts allowed to award this badge.");
-      }
+      allowedIssuers.add(issuer);
     }
 
     const created = await createBadgeDefinition(
       await sdkContext(session),
       {
-        title,
-        badgeType,
-        description: description || undefined,
-        icon,
-        allowedIssuers,
+        title: badge.title.trim(),
+        badgeType: badge.badgeType.trim(),
+        description: badge.description.trim() || undefined,
+        icon: badge.icon ?? undefined,
+        allowedIssuers: badge.allowedIssuers ? [...allowedIssuers] : undefined,
       },
       writeTo(session, repo),
     );
@@ -248,13 +213,6 @@ export async function createBadge(repo: string, formData: FormData): Promise<Cre
   }
 }
 
-const MAX_BATCH_AWARDS = 200;
-
-/**
- * Awards an existing badge definition to one or many recipients (up to 200) with
- * the same note, reference link, and expiration date. Resolves all recipients
- * before writing so typos fail cleanly without partial batches.
- */
 type CreatedAward = { uri: string; subject: { did: string } | { uri: string } };
 
 /**
@@ -292,112 +250,67 @@ async function expireAwards(
   return waitAndExpire(() => badgeAwardIndexed(lastUri), expired);
 }
 
+/** The account or record each of `entries` names, or null; ten at a time. */
+async function resolveRecipients(entries: string[]) {
+  const recipients: Awaited<ReturnType<typeof resolveAwardSubject>>[] = [];
+  for (let i = 0; i < entries.length; i += 10) {
+    recipients.push(...(await Promise.all(entries.slice(i, i + 10).map(resolveAwardSubject))));
+  }
+  return recipients;
+}
+
 // upstream: sdk-batch-writes
+/**
+ * Awards a badge to one or many recipients, with the same note, link and last
+ * day. Looks up every recipient before writing, so a typo leaves nothing written.
+ */
 export async function awardBadgeToSubjects(
   repo: string,
-  input: {
-    definitionUri: string;
-    subjects: string[];
-    note?: string;
-    url?: string;
-    validUntil?: string;
-  },
+  awards: NewAwards,
 ): Promise<BatchAwardBadgeResult> {
-  const checked = parseInput(AWARD_INPUT, input);
-  if (
-    !parseInput(did, repo) ||
-    !checked ||
-    collectionOf(checked.definitionUri) !== "app.certified.badge.definition"
-  ) {
-    return failed("invalid", MESSAGES.award);
-  }
+  if (!parseInput(AWARD_INPUT, { repo, awards })) return failed("invalid", MESSAGES.award);
+  const { definitionUri, subjects, validUntil } = awards;
 
-  const rawSubjects = [
-    ...new Set(input.subjects.map((s) => String(s ?? "").trim()).filter(Boolean)),
-  ];
-  if (rawSubjects.length === 0) {
-    return invalidInput("Add at least one recipient.");
-  }
-  if (rawSubjects.length > MAX_BATCH_AWARDS) {
-    return invalidInput(`You can award up to ${MAX_BATCH_AWARDS} recipients at once.`);
-  }
-
-  const note = (input.note ?? "").trim();
-  if (note.length > 500) return invalidInput("Note must be 500 characters or fewer.");
-
-  const rawUrl = (input.url ?? "").trim();
-  if (rawUrl.length > 2048) return invalidInput("Link is too long.");
-  const checkedUrl = rawUrl ? normalizeUrl(rawUrl) : null;
-  if (rawUrl && !checkedUrl) {
-    return invalidInput("Enter a valid website URL (for example, example.org).");
-  }
-
-  const rawUntil = (input.validUntil ?? "").trim();
-  if (rawUntil && !/^\d{4}-\d{2}-\d{2}$/.test(rawUntil)) {
-    return invalidInput("Use a valid expiration date (YYYY-MM-DD).");
-  }
-  const validUntil = rawUntil ? `${rawUntil}T23:59:59Z` : undefined;
-
-  let createdAwards: CreatedAward[] = [];
+  const createdAwards: CreatedAward[] = [];
   try {
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) return failed(access.reason, MESSAGES.award);
     const { session } = access;
 
-    // Resolve recipients in bounded chunks so large batches don't open 200
-    // concurrent outbound handle/record lookups at once.
-    const resolvedEntries: Array<{
-      raw: string;
-      subject: Awaited<ReturnType<typeof resolveAwardSubject>>;
-    }> = [];
-    for (let i = 0; i < rawSubjects.length; i += 10) {
-      const batch = rawSubjects.slice(i, i + 10);
-      const settled = await Promise.all(
-        batch.map(async (raw) => ({ raw, subject: await resolveAwardSubject(raw) })),
-      );
-      resolvedEntries.push(...settled);
-    }
-    const unresolved = resolvedEntries.filter((e) => !e.subject).map((e) => e.raw);
+    const recipients = await resolveRecipients(subjects);
+    const unresolved = subjects.filter((_, i) => !recipients[i]);
     if (unresolved.length > 0) {
       const sample = unresolved.slice(0, 3).join(", ");
       const extra = unresolved.length > 3 ? ` and ${unresolved.length - 3} more` : "";
-      return {
-        ...invalidInput(
-          `Couldn't find ${plural(unresolved.length, "recipient", "recipients")}: ${sample}${extra}. Check the username, link, or Permanent ID.`,
-        ),
-        unresolved,
-      };
+      return invalidInput(
+        `Couldn't find ${plural(unresolved.length, "recipient", "recipients")}: ${sample}${extra}. Check the username, link, or Permanent ID.`,
+      );
     }
-
-    const seenKeys = new Set<string>();
-    const targets: Array<{ did: string } | { uri: string }> = [];
-    for (const { subject } of resolvedEntries) {
-      if (!subject) continue;
-      const key = "did" in subject ? subject.did : subject.uri;
-      if (seenKeys.has(key)) continue;
-      seenKeys.add(key);
-      targets.push(subject);
-    }
+    // Two entries can name the same one.
+    const targets = new Map(
+      recipients.flatMap((subject) =>
+        subject ? [["did" in subject ? subject.did : subject.uri, subject]] : [],
+      ),
+    );
 
     const ctx = await sdkContext(session);
     const targetRepo = writeTo(session, repo);
-    createdAwards = [];
-    for (const subject of targets) {
+    for (const subject of targets.values()) {
       const created = await awardBadge(
         ctx,
         {
-          definition: { uri: input.definitionUri },
+          definition: { uri: definitionUri },
           subject,
-          note: note || undefined,
-          url: checkedUrl ?? undefined,
-          validUntil,
+          note: awards.note.trim() || undefined,
+          url: normalizeUrl(awards.url) ?? undefined,
+          validUntil: validUntil ? `${validUntil}T23:59:59Z` : undefined,
         },
         targetRepo,
       );
       createdAwards.push({ uri: created.uri, subject });
     }
 
-    const indexed = await expireAwards(repo, input.definitionUri, createdAwards);
+    const indexed = await expireAwards(repo, definitionUri, createdAwards);
     await trackServerEvent("Award badge", {
       props: { count: createdAwards.length, scope: access.asOrg ? "organization" : "personal" },
     });
@@ -410,7 +323,7 @@ export async function awardBadgeToSubjects(
   } catch (err) {
     if (createdAwards.length > 0) {
       // Some were written: pages must show them, or a retry duplicates them.
-      await expireAwards(repo, input.definitionUri, createdAwards);
+      await expireAwards(repo, definitionUri, createdAwards);
       return failed("unknown", {
         ...MESSAGES.award,
         unknown: `Awarded ${createdAwards.length} before an error interrupted the batch. Reload to check which recipients received the badge before trying again.`,

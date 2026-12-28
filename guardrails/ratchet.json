@@ -19,7 +19,6 @@
     "src/server/hypercerts/write/sdk.ts": 1
   },
   "lines": {
-    "src/actions/badge.ts": 450,
     "src/actions/group.ts": 600,
     "src/actions/list.ts": 900,
     "src/actions/settings/account.ts": 450,
@@ -91,7 +90,6 @@
     "src/server/seo/og/card.tsx": 2
   },
   "literalLengths": {
-    "src/actions/badge.ts": 3,
     "src/actions/endorsement.ts": 1,
     "src/actions/group.ts": 10,
     "src/actions/settings/account.ts": 1,

@@ -5,6 +5,7 @@ import {
   WriteResultMismatchError,
 } from "@hypercerts-org/sdk/badge";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { NewAwards, NewBadge } from "./badge";
 
 vi.mock("server-only", () => ({}));
 
@@ -17,6 +18,7 @@ const mocks = {
   badgeDefinitionIndexed: vi.fn(),
   badgeAwardIndexed: vi.fn(),
   getIndexedBadgeAwardResponse: vi.fn(),
+  resolveAccountDid: vi.fn(),
   resolveAwardSubject: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
@@ -40,6 +42,7 @@ vi.mock("@/server/hypercerts/queries", () => ({
   getIndexedBadgeAwardResponse: (...args: unknown[]) => mocks.getIndexedBadgeAwardResponse(...args),
 }));
 vi.mock("@/server/hypercerts/write/resolve-target", () => ({
+  resolveAccountDid: (...args: unknown[]) => mocks.resolveAccountDid(...args),
   resolveAwardSubject: (...args: unknown[]) => mocks.resolveAwardSubject(...args),
 }));
 vi.mock("@hypercerts-org/sdk/badge", async (importOriginal) => {
@@ -128,78 +131,69 @@ describe("respondToBadge", () => {
 });
 
 describe("createBadge", () => {
-  it("restricts allowedIssuers to repo by default and omits it for anyone", async () => {
-    const form = new FormData();
-    form.set("title", "Verified Steward");
-    form.set("badgeType", "verification");
-    form.set("description", "Confirmed land steward.");
-    form.set("issuerPolicy", "self");
+  const badge = (overrides: Partial<NewBadge> = {}): NewBadge => ({
+    title: "Verified Steward ",
+    badgeType: "verification",
+    description: "",
+    icon: null,
+    allowedIssuers: null,
+    ...overrides,
+  });
 
-    const res = await createBadge(ORG, form);
-    expect(res).toMatchObject({ ok: true, uri: DEF_URI, indexed: true });
+  it("creates a badge anyone may award, or only the accounts it names", async () => {
+    const icon = new File([new Uint8Array(4)], "badge.png", { type: "image/png" });
+    expect(await createBadge(ORG, badge({ icon }))).toMatchObject({ ok: true, uri: DEF_URI });
     expect(mocks.createBadgeDefinition).toHaveBeenCalledWith(
       expect.anything(),
-      {
-        title: "Verified Steward",
-        badgeType: "verification",
-        description: "Confirmed land steward.",
-        icon: undefined,
-        allowedIssuers: [ORG],
-      },
+      { title: "Verified Steward", badgeType: "verification", icon },
       { repo: ORG },
     );
 
-    form.set("issuerPolicy", "anyone");
-    await createBadge(USER, form);
+    mocks.resolveAccountDid.mockImplementation(async (raw: string) =>
+      raw === "@alice.example" ? SUBJECT : raw,
+    );
+    await createBadge(USER, badge({ allowedIssuers: [USER, "@alice.example", SUBJECT] }));
     expect(mocks.createBadgeDefinition).toHaveBeenLastCalledWith(
       expect.anything(),
-      expect.objectContaining({ allowedIssuers: undefined }),
+      expect.objectContaining({ allowedIssuers: [USER, SUBJECT] }),
       undefined,
     );
   });
 
-  it("rejects SVG, spoofed MIME headers, and oversized icons before calling SDK", async () => {
-    const svg = new FormData();
-    svg.set("title", "Test");
-    svg.set("badgeType", "recognition");
-    svg.set("icon", new File(["<svg></svg>"], "bad.svg", { type: "image/svg+xml" }));
-    expect(await createBadge(USER, svg)).toMatchObject({ ok: false, reason: "invalid" });
-
-    const spoofed = new FormData();
-    spoofed.set("title", "Test");
-    spoofed.set("badgeType", "recognition");
-    spoofed.set("icon", new File(["not really a png"], "fake.png", { type: "image/png" }));
-    expect(await createBadge(USER, spoofed)).toMatchObject({ ok: false, reason: "invalid" });
-
-    const tooBig = new FormData();
-    tooBig.set("title", "Test");
-    tooBig.set("badgeType", "recognition");
-    tooBig.set("icon", new File([new Uint8Array(1_048_577)], "big.png", { type: "image/png" }));
-    expect(await createBadge(USER, tooBig)).toMatchObject({ ok: false, reason: "invalid" });
+  it("names the account it can't find, at its field", async () => {
+    mocks.resolveAccountDid.mockResolvedValue(null);
+    expect(await createBadge(USER, badge({ allowedIssuers: ["nobody"] }))).toMatchObject({
+      ok: false,
+      fields: { issuers: expect.stringContaining("nobody") },
+    });
     expect(mocks.createBadgeDefinition).not.toHaveBeenCalled();
   });
 
-  it("accepts a real PNG icon after magic-byte verification", async () => {
-    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
-    const form = new FormData();
-    form.set("title", "Verified");
-    form.set("badgeType", "verification");
-    form.set("icon", new File([pngBytes], "badge.png", { type: "image/png" }));
-    const res = await createBadge(USER, form);
-    expect(res).toMatchObject({ ok: true, uri: DEF_URI });
-    expect(mocks.createBadgeDefinition).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ icon: expect.any(Blob) }),
-      undefined,
-    );
+  it("refuses what the form wouldn't send before calling auth", async () => {
+    for (const wrong of [
+      { allowedIssuers: [] },
+      { allowedIssuers: Array.from({ length: 101 }, () => USER) },
+      { icon: "badge.png" as unknown as Blob },
+    ]) {
+      expect(await createBadge(USER, badge(wrong))).toMatchObject({ ok: false, reason: "invalid" });
+    }
+    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
   });
 });
 
 describe("awardBadgeToSubjects", () => {
-  it("awards a badge to a resolved account with note, url, and validUntil", async () => {
-    const res = await awardBadgeToSubjects(USER, {
+  const award = (subjects: string[], overrides: Partial<NewAwards> = {}) =>
+    awardBadgeToSubjects(USER, {
       definitionUri: DEF_URI,
-      subjects: ["@alice.bsky.social"],
+      subjects,
+      note: "",
+      url: "",
+      validUntil: "",
+      ...overrides,
+    });
+
+  it("awards a badge to a resolved account with note, url, and validUntil", async () => {
+    const res = await award(["@alice.bsky.social"], {
       note: "Great work",
       url: "https://example.org/report",
       validUntil: "2027-06-01",
@@ -227,10 +221,7 @@ describe("awardBadgeToSubjects", () => {
       raw === "bob" ? { did: other } : { did: SUBJECT },
     );
 
-    const res = await awardBadgeToSubjects(USER, {
-      definitionUri: DEF_URI,
-      subjects: ["alice", SUBJECT, "bob", " alice "],
-    });
+    const res = await award(["alice", SUBJECT, "bob", "alice"]);
 
     expect(res).toMatchObject({ ok: true, count: 2 });
     expect(mocks.awardBadge.mock.calls.map((call) => call[1].subject)).toEqual([
@@ -244,56 +235,42 @@ describe("awardBadgeToSubjects", () => {
       raw === "nobody" ? null : { did: SUBJECT },
     );
 
-    const res = await awardBadgeToSubjects(USER, {
-      definitionUri: DEF_URI,
-      subjects: ["alice", "nobody"],
-    });
+    const res = await award(["alice", "nobody"]);
 
-    expect(res).toMatchObject({ ok: false, reason: "invalid", unresolved: ["nobody"] });
+    expect(res).toMatchObject({
+      ok: false,
+      reason: "invalid",
+      message: expect.stringContaining("nobody"),
+    });
     expect(mocks.awardBadge).not.toHaveBeenCalled();
   });
 
   it("rejects an empty or oversized batch (>200) and accepts batches up to 200", async () => {
-    expect(
-      await awardBadgeToSubjects(USER, { definitionUri: DEF_URI, subjects: [" "] }),
-    ).toMatchObject({ ok: false, message: "Add at least one recipient." });
-    const many = Array.from({ length: 201 }, (_, i) => `user${i}`);
-    expect(
-      await awardBadgeToSubjects(USER, { definitionUri: DEF_URI, subjects: many }),
-    ).toMatchObject({
-      ok: false,
-      reason: "invalid",
-      message: "You can award up to 200 recipients at once.",
-    });
+    for (const count of [0, 201]) {
+      const subjects = Array.from({ length: count }, (_, i) => `user${i}`);
+      expect(await award(subjects)).toMatchObject({ ok: false, reason: "invalid" });
+    }
     expect(mocks.awardBadge).not.toHaveBeenCalled();
 
     const allowedBatch = Array.from({ length: 51 }, (_, i) => `user${i}`);
     mocks.resolveAwardSubject.mockImplementation(async (raw: string) => ({
       did: `did:plc:${raw.padEnd(24, "a")}`,
     }));
-    const ok = await awardBadgeToSubjects(USER, {
-      definitionUri: DEF_URI,
-      subjects: allowedBatch,
-    });
+    const ok = await award(allowedBatch);
     expect(ok).toMatchObject({ ok: true, count: 51 });
     expect(mocks.awardBadge).toHaveBeenCalledTimes(51);
   });
 
   it("rejects non-http(s) links and reports 403 as forbidden", async () => {
-    expect(
-      await awardBadgeToSubjects(USER, {
-        definitionUri: DEF_URI,
-        subjects: [SUBJECT],
-        url: "javascript:alert(1)",
-      }),
-    ).toMatchObject({ ok: false, reason: "invalid" });
+    expect(await award([SUBJECT], { url: "javascript:alert(1)" })).toMatchObject({
+      ok: false,
+      reason: "invalid",
+    });
 
     mocks.awardBadge.mockRejectedValueOnce(
       new WriteRejectedError("awardBadge", [], { status: 403, code: "Forbidden" }),
     );
-    expect(
-      await awardBadgeToSubjects(USER, { definitionUri: DEF_URI, subjects: [SUBJECT] }),
-    ).toMatchObject({ ok: false, reason: "forbidden" });
+    expect(await award([SUBJECT])).toMatchObject({ ok: false, reason: "forbidden" });
   });
 
   it("says how many were awarded when a later write fails", async () => {
@@ -305,10 +282,7 @@ describe("awardBadgeToSubjects", () => {
       .mockResolvedValueOnce({ uri: AWARD_URI, cid: "bafyawd" })
       .mockRejectedValueOnce(new Error("network"));
 
-    const res = await awardBadgeToSubjects(USER, {
-      definitionUri: DEF_URI,
-      subjects: ["alice", "bob"],
-    });
+    const res = await award(["alice", "bob"]);
 
     expect(res).toMatchObject({ ok: false, reason: "unknown" });
     expect(res.ok === false && res.message).toMatch(/^Awarded 1 before an error/);

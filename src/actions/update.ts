@@ -95,7 +95,7 @@ const MESSAGES: Record<UpdateFailure, string> = {
 const POST_FORBIDDEN = "You can't post updates for this account. Check that you're still a member.";
 
 /** The draft's links, complete, without the rows left empty. */
-const toLinks = (links: string[]) => links.flatMap((link) => normalizeUrl(link) ?? []);
+const linkUrls = (links: string[]) => links.flatMap((link) => normalizeUrl(link) ?? []);
 
 /** Cache tags an update on `subjectUri` by `repo` changes. */
 function updateTags(subjectUri: string, repo: string) {
@@ -119,7 +119,7 @@ export async function publishUpdate(input: {
     }
     const { session } = access;
 
-    const content = [...draft.newPhotos, ...toLinks(draft.links)];
+    const content = [...draft.newPhotos, ...linkUrls(draft.links)];
     const created = await createAttachment(
       await sdkContext(session),
       {
@@ -185,7 +185,7 @@ export async function saveUpdate(input: {
     const content = [
       ...keptFiles(repo, current.value.content, keptImages),
       ...draft.newPhotos,
-      ...toLinks(draft.links),
+      ...linkUrls(draft.links),
     ];
     const uri = `at://${repo}/${ATTACHMENT}/${rkey}`;
     const stored = await updateAttachment(

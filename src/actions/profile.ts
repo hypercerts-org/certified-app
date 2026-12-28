@@ -203,7 +203,7 @@ export async function saveProfileFields(
  * they can't be saved: the SDK reads each of them, other accounts' from those
  * accounts' servers. A list that is too long can still be made shorter.
  */
-async function changedLocations(
+async function changedAdditionalLocations(
   repository: ReadRepository,
   { addLocation, removeLocationUri }: OrganizationPatch,
 ): Promise<NonNullable<UpdateOrganizationInput["additionalLocations"]> | string> {
@@ -243,7 +243,9 @@ export async function saveOrganizationFields(
     const { session, repository } = access;
 
     const additionalLocations =
-      addLocation || removeLocationUri ? await changedLocations(repository, patch) : undefined;
+      addLocation || removeLocationUri
+        ? await changedAdditionalLocations(repository, patch)
+        : undefined;
     if (typeof additionalLocations === "string") return invalidInput(additionalLocations);
 
     const updated = await updateOrganization(

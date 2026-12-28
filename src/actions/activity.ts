@@ -28,6 +28,7 @@ import {
 } from "@/server/hypercerts/queries";
 import {
   cid,
+  day,
   image as imageInput,
   location,
   parseInput,
@@ -85,9 +86,6 @@ export type DeleteActivityResult =
 const activitySchema = org.hypercerts.claim.activity;
 const LOCATION = app.certified.location.$type;
 const { edit: EDIT_MESSAGES, delete: DELETE_MESSAGES } = recordMessages("activity");
-
-/** A day as YYYY-MM-DD, or empty. */
-const day = l.regexp(/^(\d{4}-\d{2}-\d{2})?$/);
 
 // The form tells people what to fix. This only refuses what the form wouldn't
 // send; the SDK checks the record itself.
