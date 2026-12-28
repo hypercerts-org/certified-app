@@ -1,15 +1,18 @@
 // /[actor]/activity/[rkey]/badges: the badges the activity received.
 
+import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { BadgeListSkeleton, RecordBadgeList } from "@/components/badges/badges";
-import { activityFrom } from "@/components/records/activity-page";
+import { getActivityByRoute } from "@/server/routing/record-params";
 
 async function ActivityBadges({
   params,
 }: Pick<PageProps<"/[actor]/activity/[rkey]/badges">, "params">) {
   await connection(); // per visit: not in the cached page
-  const { uri } = await activityFrom(params);
+  const activityRoute = await getActivityByRoute(await params);
+  if (!activityRoute) notFound();
+  const { uri } = activityRoute;
   return <RecordBadgeList uri={uri} />;
 }
 

@@ -20,9 +20,9 @@ export function PersonRowItem({ row, action }: { row: PersonRow; action?: ReactN
         href={actorHref(row.actor)}
         secondary={endorsementLine(row)}
       />
-      {(row.date || action) && (
+      {(row.dateLabel || action) && (
         <span className="people-row-end">
-          {row.date && <RowDate date={row.date} />}
+          {row.dateLabel && <RowDate dateLabel={row.dateLabel} />}
           {action}
         </span>
       )}
@@ -31,7 +31,7 @@ export function PersonRowItem({ row, action }: { row: PersonRow; action?: ReactN
 }
 
 /** A row's date, at its end. */
-export function RowDate({ date }: { date: string }) {
+export function RowDate({ dateLabel: date }: { dateLabel: string }) {
   return (
     <Text as="span" size="body-sm" tone="muted" className="people-date">
       {date}

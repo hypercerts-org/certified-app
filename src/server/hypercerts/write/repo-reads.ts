@@ -3,20 +3,24 @@
 // `@hypercerts-org/sdk` (see `src/server/hypercerts/write/sdk.ts`).
 import "server-only";
 
-import { Client, type LexMap, type l, lexToJson, XrpcResponseError } from "@atproto/lex";
+import {
+  Client,
+  isLexMap,
+  type LexMap,
+  type LexValue,
+  type l,
+  lexToJson,
+  XrpcResponseError,
+} from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app, org } from "@hypercerts-org/lexicon";
-import { blobCid } from "@/lib/images/blob-image";
+import { blobCid, blobImageUrl, type ImageSize } from "@/lib/images/blob-image";
 import { asLinearDocument } from "@/lib/leaflet/guards";
 import type { LinearDocument } from "@/lib/leaflet/types";
+import { safeUrl } from "@/lib/safe-url";
 import { getPdsUrl, safeFetch } from "@/server/external/identity";
 import { canEdit } from "@/server/groups/cgs-members";
-import {
-  avatarUrl,
-  ENDORSEMENT_BADGE_TYPE,
-  imageUrl,
-  PLAIN_ENDORSEMENT,
-} from "@/server/hypercerts/views";
+import { ENDORSEMENT_BADGE_TYPE, PLAIN_ENDORSEMENT } from "@/server/hypercerts/views";
 import { logError } from "@/server/telemetry/log";
 
 const profile = app.certified.actor.profile;
@@ -72,7 +76,7 @@ export async function awardedBadgeUri(repo: ReadRepository, rkey: string): Promi
   }
 }
 
-async function listRecordsFrom(
+async function getRecordsFrom(
   client: Client,
   repo: l.DidString,
   collection: l.NsidString,
@@ -96,7 +100,7 @@ export async function readRepositoryFor(
   return {
     did,
     getRecord: (collection, rkey) => getRecordFrom(client, did, collection, rkey),
-    listRecords: (collection, options) => listRecordsFrom(client, did, collection, options),
+    listRecords: (collection, options) => getRecordsFrom(client, did, collection, options),
   };
 }
 
@@ -148,26 +152,26 @@ export type OrganizationDetails = {
   langs: string[];
 };
 
-function readStrings(value: unknown): string[] {
+function toStrings(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
 }
 
-function readOrganizationUrls(value: unknown): OrganizationUrlItem[] {
+function toOrganizationUrls(value: unknown): OrganizationUrlItem[] {
   if (!Array.isArray(value)) return [];
-  const out: OrganizationUrlItem[] = [];
+  const urls: OrganizationUrlItem[] = [];
   for (const item of value) {
     if (!item || typeof item !== "object") continue;
     const url = (item as { url?: unknown }).url;
     const label = (item as { label?: unknown }).label;
     if (typeof url === "string" && url.trim()) {
-      out.push({ url: url.trim(), label: typeof label === "string" ? label.trim() : "" });
+      urls.push({ url: url.trim(), label: typeof label === "string" ? label.trim() : "" });
     }
   }
-  return out;
+  return urls;
 }
 
-function readLongDescription(value: unknown): { text: string; readOnly: boolean } {
+function toLongDescription(value: unknown): { text: string; readOnly: boolean } {
   if (!value) return { text: "", readOnly: false };
   if (typeof value === "string") return { text: value, readOnly: false };
   if (typeof value === "object") {
@@ -180,6 +184,22 @@ function readLongDescription(value: unknown): { text: string; readOnly: boolean 
   return { text: "", readOnly: false };
 }
 
+/**
+ * The picture in a field of a stored record. Nothing has validated what a
+ * repository holds, and a form that misses a picture would remove it on save,
+ * so any object with an image counts, whatever type it names.
+ */
+export function storedImageUrl(
+  did: string,
+  field: LexValue | undefined,
+  size: ImageSize,
+): string | null {
+  if (!isLexMap(field)) return null;
+  if (field.$type === "org.hypercerts.defs#uri") return safeUrl(field.uri, true);
+  const cid = blobCid(field.image);
+  return cid ? blobImageUrl(did, cid, size) : null;
+}
+
 /** Reads `app.certified.actor.profile/self` from `repo`'s PDS. */
 export async function getProfileDetails(repo: ReadRepository): Promise<ProfileDetails> {
   const current = await repo.getRecord(profile.$type, "self");
@@ -190,9 +210,9 @@ export async function getProfileDetails(repo: ReadRepository): Promise<ProfileDe
     description: typeof record?.description === "string" ? record.description : "",
     pronouns: typeof record?.pronouns === "string" ? record.pronouns : "",
     website: typeof record?.website === "string" ? record.website : "",
-    langs: readStrings(record?.langs),
-    avatarUrl: record?.avatar ? avatarUrl(repo.did, record.avatar) : null,
-    bannerUrl: record?.banner ? imageUrl(repo.did, record.banner, "banner") : null,
+    langs: toStrings(record?.langs),
+    avatarUrl: storedImageUrl(repo.did, record?.avatar, "thumbnail"),
+    bannerUrl: storedImageUrl(repo.did, record?.banner, "banner"),
   };
 }
 
@@ -200,7 +220,7 @@ export async function getProfileDetails(repo: ReadRepository): Promise<ProfileDe
 export async function getOrganizationDetails(repo: ReadRepository): Promise<OrganizationDetails> {
   const current = await repo.getRecord(organization.$type, "self");
   const record = current?.value;
-  const longDesc = readLongDescription(record?.longDescription);
+  const longDesc = toLongDescription(record?.longDescription);
   const rawFounded = typeof record?.foundedDate === "string" ? record.foundedDate : "";
   const foundedDate = /^\d{4}-\d{2}-\d{2}/.test(rawFounded) ? rawFounded.slice(0, 10) : "";
   const loc = record?.location as { uri?: unknown } | undefined;
@@ -213,17 +233,17 @@ export async function getOrganizationDetails(repo: ReadRepository): Promise<Orga
     exists: current !== null,
     cid: current?.cid ?? null,
     legalName: typeof record?.legalName === "string" ? record.legalName : "",
-    logoUrl: record?.logo ? imageUrl(repo.did, record.logo, "card") : null,
+    logoUrl: storedImageUrl(repo.did, record?.logo, "card"),
     publicEmail: typeof record?.publicEmail === "string" ? record.publicEmail : "",
-    organizationType: readStrings(record?.organizationType),
+    organizationType: toStrings(record?.organizationType),
     foundedDate,
-    urls: readOrganizationUrls(record?.urls),
+    urls: toOrganizationUrls(record?.urls),
     locationUri: typeof loc?.uri === "string" ? loc.uri : null,
     additionalLocationUris,
     longDescription: longDesc.text,
     longDescriptionReadOnly: longDesc.readOnly,
     visibility: record?.visibility === "unlisted" ? "unlisted" : "public",
-    langs: readStrings(record?.langs),
+    langs: toStrings(record?.langs),
   };
 }
 
@@ -265,7 +285,7 @@ export function classifyAttachmentContentEntry(
   if (obj.blob && typeof obj.blob === "object") {
     const mime = (obj.blob as { mimeType?: unknown }).mimeType;
     const cid = blobCid(obj.blob);
-    const thumbnailUrl = cid ? imageUrl(did, { image: obj.blob }, "card") : null;
+    const thumbnailUrl = cid ? blobImageUrl(did, cid, "card") : null;
     if (typeof mime === "string" && mime.startsWith("image/") && cid && thumbnailUrl) {
       return { kind: "image", cid, thumbnailUrl };
     }
@@ -282,7 +302,7 @@ export async function getAttachmentForEditing(
   const current = await repo.getRecord(attachment.$type, rkey);
   if (!current) return null;
   const val = current.value;
-  const plainDesc = readLongDescription(val.description);
+  const plainDesc = toLongDescription(val.description);
   const leafletDoc =
     plainDesc.readOnly && val.description && typeof val.description === "object"
       ? asLinearDocument(lexToJson(val.description))
@@ -336,8 +356,8 @@ export async function findEndorsementDefinition(repo: ReadRepository): Promise<s
   const matches: { uri: string; createdAt: string }[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < MAX_DEFINITION_PAGES; page++) {
-    const out = await repo.listRecords(badgeDefinition.$type, { limit: 100, cursor });
-    for (const record of out.records) {
+    const batch = await repo.listRecords(badgeDefinition.$type, { limit: 100, cursor });
+    for (const record of batch.records) {
       const checked = badgeDefinition.$safeValidate(record.value);
       if (!checked.success) continue;
       const def = checked.value;
@@ -349,16 +369,16 @@ export async function findEndorsementDefinition(repo: ReadRepository): Promise<s
       }
       matches.push({ uri: record.uri, createdAt: def.createdAt });
     }
-    if (!out.cursor || out.cursor === cursor) break;
-    cursor = out.cursor;
+    if (!batch.cursor || batch.cursor === cursor) break;
+    cursor = batch.cursor;
   }
   if (matches.length === 0) return null;
   matches.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   return matches[0].uri;
 }
 
-/** Resolves a public record at `at://<did>/<collection>/<rkey>` with its value via SSRF-safe PDS read. */
-export async function resolvePublicRecord(
+/** The public record at `at://<did>/<collection>/<rkey>`, with its value, from its PDS (SSRF-safe). */
+export async function readPublicRecord(
   uri: string,
 ): Promise<(StoredRecordRef & { value: unknown }) | null> {
   const parts = uri.slice("at://".length).split("/");
@@ -367,13 +387,13 @@ export async function resolvePublicRecord(
   if (!did || !collectionNsid || !rkey) return null;
   try {
     const pds = await pdsClientFor(did);
-    const found = await getRecordFrom(
+    const record = await getRecordFrom(
       pds,
       did as l.DidString,
       collectionNsid as l.NsidString,
       rkey,
     );
-    return found ? { uri, cid: found.cid, value: found.value } : null;
+    return record ? { uri, cid: record.cid, value: record.value } : null;
   } catch (err) {
     logError("[repo-reads] public record lookup failed", err, { uri });
     return null;
@@ -389,8 +409,8 @@ export async function resolveAccountProfileRef(did: l.DidString): Promise<Stored
   try {
     const pds = await pdsClientFor(did);
     for (const nsid of ["app.certified.actor.profile", "app.bsky.actor.profile"] as const) {
-      const found = await getRecordFrom(pds, did, nsid as l.NsidString, "self");
-      if (found) return { uri: `at://${did}/${nsid}/self`, cid: found.cid };
+      const profile = await getRecordFrom(pds, did, nsid as l.NsidString, "self");
+      if (profile) return { uri: `at://${did}/${nsid}/self`, cid: profile.cid };
     }
     return null;
   } catch (err) {

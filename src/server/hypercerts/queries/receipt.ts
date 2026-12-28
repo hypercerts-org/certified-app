@@ -17,9 +17,9 @@ import {
   trustedFundingPlatformName,
 } from "../views";
 import { actorCards } from "./actors";
-import { type AtUri, type Did, missingData, readOrNull, withHandles } from "./client";
-import { readCounterpartyConfirmations } from "./funding";
-import { resolveRecordTitles } from "./work";
+import { type AtUri, type Did, fetchOrNull, withHandles } from "./client";
+import { fetchCounterpartyConfirmations } from "./funding";
+import { getRecordTitles } from "./record-titles";
 
 type ConfirmationStatus = "complete" | "capped" | "unavailable";
 
@@ -37,7 +37,7 @@ export type ReceiptDetail = ReturnType<typeof toReceiptDetail> & {
   counterpartyUri: string | null;
 };
 
-async function resolveReceiptProvenance(receipt: Receipt): Promise<{
+async function getReceiptProvenance(receipt: Receipt): Promise<{
   provenance: FundingProvenance;
   counterpartyUri: string | null;
   confirmationStatus: ConfirmationStatus;
@@ -84,7 +84,7 @@ async function resolveReceiptProvenance(receipt: Receipt): Promise<{
     receipts: counterpartyReceipts,
     capped,
     unavailable,
-  } = await readCounterpartyConfirmations(
+  } = await fetchCounterpartyConfirmations(
     { ...target, from: [senderDid], authors: [counterpartyDid as Did] },
     (entry) => entry.recorderDid === counterpartyDid,
   );
@@ -128,7 +128,7 @@ async function resolveReceiptProvenance(receipt: Receipt): Promise<{
 }
 
 /**
- * One indexed funding receipt with hydrated parties, funded target, and
+ * One indexed funding receipt with its parties, funded target, and
  * provenance, or null when no receipt exists at `uri`.
  */
 export async function getReceipt(uri: string): Promise<ReceiptDetail | null> {
@@ -137,11 +137,11 @@ export async function getReceipt(uri: string): Promise<ReceiptDetail | null> {
   const recorderFromUri = didOf(uri);
   if (recorderFromUri) cacheTag(tags.funding(recorderFromUri));
 
-  const body = await readOrNull(org.hypercerts.funding.getReceipt, {
+  const body = await fetchOrNull(org.hypercerts.funding.getReceipt, {
     params: { uri: uri as AtUri },
   });
   if (!body) {
-    missingData();
+    cacheLife("brief");
     return null;
   }
 
@@ -157,13 +157,13 @@ export async function getReceipt(uri: string): Promise<ReceiptDetail | null> {
   if (details.viaDid && details.viaDid !== details.recorderDid) dids.add(details.viaDid);
 
   const [subjects, actors, [recorder], confirmation] = await Promise.all([
-    details.forUri ? resolveRecordTitles([details.forUri]) : Promise.resolve(new Map()),
+    details.forUri ? getRecordTitles([details.forUri]) : Promise.resolve(new Map()),
     dids.size > 0 ? actorCards([...dids]) : Promise.resolve(new Map<string, ActorCard>()),
     withHandles([toActorCard(view.author)]),
-    resolveReceiptProvenance(details),
+    getReceiptProvenance(details),
   ]);
 
-  if (confirmation.confirmationStatus === "unavailable") missingData();
+  if (confirmation.confirmationStatus === "unavailable") cacheLife("brief");
   else cacheLife("public");
 
   const subject = details.forUri ? subjects.get(details.forUri) : undefined;

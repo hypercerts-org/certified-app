@@ -30,7 +30,7 @@ const edge = (
   subjectDid,
   kind,
   note: null,
-  date: "6 Dec 2026",
+  dateLabel: "6 Dec 2026",
   time: 1_700_000_000_000,
 });
 

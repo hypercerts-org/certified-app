@@ -2,7 +2,10 @@
 // page.
 
 import { Button } from "@hypercerts-org/ui-react";
+import type { Metadata } from "next";
 import { PageHeader } from "@/components/ui/page-title";
+
+export const metadata: Metadata = { title: "Not found" };
 
 export default function NotFound() {
   return (

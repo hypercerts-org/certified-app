@@ -26,7 +26,7 @@ export type GraphEdge = {
   subjectDid: string;
   kind: GraphBadgeKind;
   note: string | null;
-  date: string | null;
+  dateLabel: string | null;
   time: number;
 };
 

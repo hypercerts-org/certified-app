@@ -14,7 +14,7 @@ import { WorkspaceTitle } from "@/components/workspace/workspace-nav";
 import { workspaceHref } from "@/lib/navigation/routes";
 import { SessionUnavailableError } from "@/server/auth/dal";
 import { getMemberships } from "@/server/groups/memberships";
-import { getWorkspaceProjects } from "@/server/hypercerts/queries";
+import { getAccountProjects } from "@/server/hypercerts/queries";
 import { logError } from "@/server/telemetry/log";
 
 export const metadata: Metadata = { title: "Projects", robots: { index: false } };
@@ -63,7 +63,7 @@ async function Content({ params }: { params: Promise<{ actor: string }> }) {
         "Group projects couldn't be loaded right now. Showing your personal projects only.";
     }
   }
-  const { entries, hasGroups, truncated } = await getWorkspaceProjects(did, groupDids);
+  const { entries, hasGroups, truncated } = await getAccountProjects(did, groupDids);
   return (
     <>
       {groupsWarning && <Banner tone="warning">{groupsWarning}</Banner>}

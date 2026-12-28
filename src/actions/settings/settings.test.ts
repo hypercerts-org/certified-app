@@ -4,9 +4,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   confirmAccountEmail,
   confirmPasswordReset,
+  getGroupAccountEmail,
   getGroupAccountStatus,
   lockAccountSession,
-  readGroupAccountEmail,
   requestEmailConfirmation,
   requestEmailUpdate,
   requestPasswordReset,
@@ -17,7 +17,7 @@ import {
 } from "./account";
 import {
   createPersonalAppPassword,
-  listPersonalAppPasswords,
+  getPersonalAppPasswords,
   revokePersonalAppPassword,
 } from "./app-password";
 import {
@@ -257,7 +257,7 @@ describe("account actions (group)", () => {
       kind: "ok",
       response: Response.json({ email: "team@example.org", emailConfirmed: false }),
     });
-    expect(await readGroupAccountEmail(group)).toEqual({
+    expect(await getGroupAccountEmail(group)).toEqual({
       ok: true,
       email: "team@example.org",
       emailConfirmed: false,
@@ -316,13 +316,13 @@ describe("account actions (group)", () => {
 describe("app password actions", () => {
   it("lists, creates, and revokes app passwords, enforcing name bounds and unlock state", async () => {
     mocks.callElevatedPds.mockResolvedValueOnce({ kind: "locked" });
-    expect(await listPersonalAppPasswords()).toMatchObject({ ok: false, locked: true });
+    expect(await getPersonalAppPasswords()).toMatchObject({ ok: false, locked: true });
 
     mocks.callElevatedPds.mockResolvedValueOnce({
       kind: "ok",
       response: Response.json({ passwords: [{ name: "Bluesky", createdAt: "2026-01-01" }] }),
     });
-    expect(await listPersonalAppPasswords()).toEqual({
+    expect(await getPersonalAppPasswords()).toEqual({
       ok: true,
       passwords: [{ name: "Bluesky", createdAt: "2026-01-01" }],
     });

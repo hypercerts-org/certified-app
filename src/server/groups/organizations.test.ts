@@ -12,7 +12,7 @@ vi.mock("@/server/hypercerts/queries", () => ({
   getActorCards: (dids: string[]) => mocks.getActorCards(dids),
 }));
 
-const { hydrateGroupMembers, viewerOrgMembership } = await import("./organizations");
+const { withActorCards, viewerOrgMembership } = await import("./organizations");
 
 const ORG = "did:plc:org111111111111111111111";
 const OTHER_ORG = "did:plc:org222222222222222222222";
@@ -47,7 +47,7 @@ describe("viewerOrgMembership", () => {
   });
 });
 
-describe("hydrateGroupMembers", () => {
+describe("withActorCards", () => {
   it("lists the owner first, then admins, then members, with hydrated actor cards and DID fallbacks", async () => {
     const raw: GroupMember[] = [
       { did: MEMBER, role: "member", addedAt: "2026-12-03T00:00:00Z" },
@@ -73,7 +73,7 @@ describe("hydrateGroupMembers", () => {
       },
     ]);
 
-    const rows = await hydrateGroupMembers(raw);
+    const rows = await withActorCards(raw);
     expect(rows.map((r) => [r.actor.did, r.roleLabel, r.actor.displayName])).toEqual([
       [OWNER, "Owner", "Holke"],
       [ADMIN, "Admin", "Maya"],
@@ -97,7 +97,7 @@ describe("hydrateGroupMembers", () => {
       ],
     ]);
 
-    const rows = await hydrateGroupMembers(raw, prefetched);
+    const rows = await withActorCards(raw, prefetched);
     expect(mocks.getActorCards).not.toHaveBeenCalled();
     expect(rows).toEqual([
       {

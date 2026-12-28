@@ -244,7 +244,7 @@ function listItems(
   budget: { remaining: number } = { remaining: MAX_LIST_ITEMS },
 ): ListItem[] {
   if (depth >= MAX_LIST_DEPTH || budget.remaining <= 0) return [];
-  const out: ListItem[] = [];
+  const items: ListItem[] = [];
   for (const entry of Array.isArray(children) ? children : []) {
     if (budget.remaining <= 0) break;
     budget.remaining -= 1;
@@ -258,14 +258,14 @@ function listItems(
       ? sameKind
       : listItems(asObject(item?.orderedListChildren)?.children, true, depth + 1, budget);
     if (spans.length > 0 || nestedBullet.length > 0 || nestedOrdered.length > 0) {
-      out.push({
+      items.push({
         spans,
         children: nestedBullet,
         ...(nestedOrdered.length > 0 ? { orderedChildren: nestedOrdered } : {}),
       });
     }
   }
-  return out;
+  return items;
 }
 
 function aspectRatioOf(value: unknown): { width: number; height: number } | undefined {

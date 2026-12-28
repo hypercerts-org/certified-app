@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/search/route";
 import { exploreFrom, explorePage, explorePreview } from "@/server/hypercerts/queries/explore-page";
 import { exploreAccounts, exploreProjects } from "./explore";
+import { actorView, collectionView } from "./test-views";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("@/server/external/identity", () => ({ getHandle: vi.fn() }));
@@ -14,24 +15,27 @@ it("shows the same top three in the sidebar, Explore All and each tab, with newe
   // The API ranks across the whole result set, independent of preview size.
   const names = ["Solar", "Solar New", "Solar Old", "Community Solar", "Support", "Local"];
   const limits: number[] = [];
-  const profiles = names.map((displayName, i) => ({
+  const matches = names.map((name, i) => ({
+    name,
     did: `did:plc:account${i}`,
-    record: { displayName, description: "Solar", createdAt: `2026-01-0${6 - i}T00:00:00Z` },
+    createdAt: `2026-01-0${6 - i}T00:00:00Z`,
   }));
-  const collections = profiles.map(({ did, record }) => ({
-    did,
-    uri: `at://${did}/org.hypercerts.collection/project`,
-    author: { did },
-    record: { title: record.displayName, shortDescription: "Solar", createdAt: record.createdAt },
-  }));
+  const actors = matches.map(({ name, did, createdAt }) =>
+    actorView(did, { profile: { displayName: name, description: "Solar", createdAt } }),
+  );
+  const collections = matches.map(({ name, did, createdAt }) =>
+    collectionView(`at://${did}/org.hypercerts.collection/project`, {
+      title: name,
+      shortDescription: "Solar",
+      createdAt,
+    }),
+  );
   vi.stubGlobal("fetch", async (url: URL) => {
     const limit = Number(url.searchParams.get("limit"));
     limits.push(limit);
     expect(url.searchParams.get("sortBy")).toBe("relevance");
     if (url.pathname.endsWith(".searchActors"))
-      return Response.json({
-        actors: profiles.slice(0, limit).map((profile) => ({ did: profile.did, profile })),
-      });
+      return Response.json({ actors: actors.slice(0, limit) });
     if (url.pathname.endsWith(".searchCollections"))
       return Response.json({ collections: collections.slice(0, limit), cursor: "more" });
     throw new Error(`Unexpected request: ${url}`);
@@ -53,16 +57,17 @@ it("shows the same top three in the sidebar, Explore All and each tab, with newe
 });
 
 it("includes organizations without profiles in the directory and keeps the API's legal-name ranking", async () => {
-  const org = { did: "did:plc:org", organization: { record: { legalName: "Solar" } } };
+  const organization = { legalName: "Solar" };
   vi.stubGlobal("fetch", async (url: URL) => {
     expect(url.pathname).toMatch(/\.searchActors$/);
     expect(url.searchParams.has("hasOrganizationRecord")).toBe(false);
     expect(url.searchParams.get("excludeUnlisted")).toBe("true");
-    if (url.searchParams.get("search") === "") return Response.json({ actors: [org] });
+    if (url.searchParams.get("search") === "")
+      return Response.json({ actors: [actorView("did:plc:org", { organization })] });
     return Response.json({
       actors: [
-        { ...org, profile: { record: { displayName: "Community Energy" } } },
-        { did: "did:plc:person", profile: { record: { displayName: "Solar House" } } },
+        actorView("did:plc:org", { organization, profile: { displayName: "Community Energy" } }),
+        actorView("did:plc:person", { profile: { displayName: "Solar House" } }),
       ],
     });
   });
@@ -137,19 +142,16 @@ it("leaves test accounts and their projects out", async () => {
   vi.stubGlobal("fetch", async (url: URL) => {
     if (url.pathname.endsWith(".listCollections"))
       return Response.json({
-        collections: dids.map((did) => ({
-          did,
-          uri: `at://${did}/org.hypercerts.collection/project`,
-          author: { did },
-          record: { title: did, createdAt: "2026-12-01T00:00:00Z" },
-        })),
+        collections: dids.map((did) =>
+          collectionView(`at://${did}/org.hypercerts.collection/project`),
+        ),
       });
     if (url.pathname.endsWith(".searchActors"))
       return Response.json({
-        actors: dids.map((did) => ({ did, profile: { record: { displayName: did } } })),
+        actors: dids.map((did) => actorView(did, { profile: { displayName: did } })),
       });
     if (url.pathname.endsWith(".getActor"))
-      return Response.json({ actor: { did: tester, profile: { record: {} } } });
+      return Response.json({ actor: actorView(tester, { profile: {} }) });
     throw new Error(`Unexpected request: ${url}`);
   });
 
@@ -180,12 +182,11 @@ it("reads on when test accounts leave a page short", async () => {
     const page = pages[key];
     if (!page) throw new Error(`Unexpected read: ${key}`);
     return Response.json({
-      collections: page.dids.map((did, i) => ({
-        did,
-        uri: `at://${did}/org.hypercerts.collection/${url.searchParams.get("cursor")}${i}`,
-        author: { did },
-        record: { title: did, createdAt: "2026-12-01T00:00:00Z" },
-      })),
+      collections: page.dids.map((did, i) =>
+        collectionView(
+          `at://${did}/org.hypercerts.collection/${url.searchParams.get("cursor")}${i}`,
+        ),
+      ),
       cursor: page.cursor,
     });
   });

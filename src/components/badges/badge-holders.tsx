@@ -22,14 +22,14 @@ const rowKey = (holder: BadgeHolder) => holder.uri;
 
 function HolderRow({ holder }: { holder: BadgeHolder }) {
   if (holder.kind === "account") return <PersonRowItem row={holder.row} />;
-  const { item, date } = holder;
+  const { item, dateLabel: date } = holder;
   const author = item.kind === "project" ? item.author : item.activity.author;
   const end = (
     <>
       {author && (
         <IdentityLink {...identityOf(author)} href={actorHref(author)} className="list-item-who" />
       )}
-      {date && <RowDate date={date} />}
+      {date && <RowDate dateLabel={date} />}
     </>
   );
   return (
