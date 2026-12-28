@@ -5,7 +5,15 @@
 // and Badges (when it has any), Funding. On the right what stays put: its
 // figures, the projects it is part of, and its identifiers.
 
-import { Card, Eyebrow, Heading, IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-react";
+import {
+  Card,
+  Eyebrow,
+  Heading,
+  IdentityLink,
+  IdentityRow,
+  Skeleton,
+  Text,
+} from "@hypercerts-org/ui-react";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { identityOf } from "@/components/accounts/actor";
@@ -19,7 +27,7 @@ import { ProfileTabsSkeleton, RouteTabs } from "@/components/ui/route-tabs";
 import { TileSlot } from "@/components/ui/tile-slot";
 import { actorHref } from "@/lib/navigation/routes";
 import { type ActivityDetail, getProjectsWith } from "@/server/hypercerts/queries";
-import type { Contributor } from "@/server/hypercerts/views";
+import { type Contributor, didOf } from "@/server/hypercerts/views";
 import { withAuthorHandle } from "@/server/routing/record-params";
 
 /**
@@ -49,24 +57,44 @@ export function ActivityTabsSkeleton() {
   return <ProfileTabsSkeleton labels={TABS.map((tab) => tab.label)} />;
 }
 
-/** The projects an activity belongs to, as rows. */
+/**
+ * The projects holding an activity, as rows. Only its author's own are what it
+ * is "Part of": any account can publish a project that names the activity, so
+ * another account's goes in a card of its own, by that account's name.
+ */
 async function PartOf({ uri }: { uri: string }) {
   await connection(); // per visit: not in the cached page
   const projects = await getProjectsWith(uri);
-  if (projects.length === 0) return null;
-  return (
-    <Card variant="panel" className="overview-box rail-card">
-      <Heading level={2} size="heading">
-        Part of
-      </Heading>
-      <ul className="context-rows">
-        {projects.map((project) => (
-          <li key={project.uri}>
-            <ProjectRow project={project} />
-          </li>
-        ))}
-      </ul>
-    </Card>
+  const author = didOf(uri);
+  const cards = [
+    { title: "Part of", rows: projects.filter((project) => project.authorDid === author) },
+    { title: "Listed by others", rows: projects.filter((project) => project.authorDid !== author) },
+  ];
+  return cards.map(
+    ({ title, rows }) =>
+      rows.length > 0 && (
+        <Card key={title} variant="panel" className="overview-box rail-card">
+          <Heading level={2} size="heading">
+            {title}
+          </Heading>
+          <ul className="context-rows">
+            {rows.map((project) => (
+              <li key={project.uri}>
+                <ProjectRow project={project} />
+                {project.authorDid !== author && (
+                  <Text as="span" size="body-sm" tone="muted" className="byline">
+                    By{" "}
+                    <IdentityLink
+                      {...identityOf(project.author)}
+                      href={actorHref(project.author)}
+                    />
+                  </Text>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ),
   );
 }
 

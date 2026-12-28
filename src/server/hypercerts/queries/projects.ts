@@ -5,16 +5,8 @@ import "server-only";
 import { org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { tags } from "../cache";
-import {
-  didOf,
-  type Place,
-  type ProjectCard,
-  type ProjectDetail,
-  plainLocation,
-  toProjectCard,
-  toProjectDetail,
-} from "../views";
-import { type AtUri, api, fetchOrNull, placeOf, requestOptions } from "./client";
+import { didOf, type Place, type ProjectDetail, plainLocation, toProjectDetail } from "../views";
+import { type AtUri, api, type Did, fetchOrNull, placeOf, requestOptions } from "./client";
 
 /** Project `uri` from the API, where a project is one type of collection. */
 async function fetchProject(uri: string) {
@@ -75,17 +67,26 @@ export async function getIndexedProjectCid(uri: string): Promise<string | null> 
   return body?.collection.cid ?? null;
 }
 
-/** The projects holding activity `uri`, any author's. */
-export async function getProjectsWith(uri: string): Promise<ProjectCard[]> {
+/**
+ * The projects holding activity `uri`, with their authors: its author's own
+ * first, read apart so that other accounts' can't crowd them out.
+ */
+export async function getProjectsWith(uri: string): Promise<ProjectDetail[]> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.context(uri));
   cacheTag(tags.activities(didOf(uri)));
 
-  const { collections } = await api.call(
-    org.hypercerts.collection.listCollections,
-    { itemUris: [uri as AtUri], types: ["project"], limit: 20 },
-    requestOptions(),
+  const author = didOf(uri) as Did;
+  const [own, all] = await Promise.all(
+    [[author], undefined].map((authors) =>
+      api.call(
+        org.hypercerts.collection.listCollections,
+        { authors, itemUris: [uri as AtUri], types: ["project"], limit: 20 },
+        requestOptions(),
+      ),
+    ),
   );
-  return collections.map(toProjectCard);
+  const others = all.collections.filter((collection) => collection.did !== author);
+  return [...own.collections, ...others].map(toProjectDetail);
 }
