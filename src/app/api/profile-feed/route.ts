@@ -3,7 +3,8 @@
 
 import type { NextRequest } from "next/server";
 import { isDid, isOpaqueCursor } from "@/lib/records/validate";
-import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { jsonError, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { feedPageError, isViewsCursor } from "@/server/http/feed-page";
 import { getProfileFeed } from "@/server/hypercerts/queries";
 
 export async function GET(request: NextRequest) {
@@ -11,16 +12,17 @@ export async function GET(request: NextRequest) {
   const did = params.get("did");
   const cursor = params.get("cursor");
   if (did === null || !isDid(did)) return jsonError("InvalidDid", 400);
-  // The cursor is the feed's own (where each kind stopped), base64url JSON.
-  if (cursor !== null && !isOpaqueCursor(cursor)) return jsonError("InvalidCursor", 400);
+  // An old browser tab may still send a merge cursor. Restart on the first Views page.
+  if (cursor !== null && (!isOpaqueCursor(cursor) || cursor === "views_"))
+    return jsonError("InvalidCursor", 400);
   try {
-    return Response.json(await getProfileFeed(did, cursor || undefined), {
-      headers: PUBLIC_CACHE_HEADERS,
-    });
+    return Response.json(
+      await getProfileFeed(did, cursor && isViewsCursor(cursor) ? cursor : undefined),
+      {
+        headers: PUBLIC_CACHE_HEADERS,
+      },
+    );
   } catch (err) {
-    return apiUnavailable("[profile-feed] GET /api/profile-feed failed", err, {
-      error: "ProfileFeedUnavailable",
-      context: { did },
-    });
+    return feedPageError(err, "ProfileFeedUnavailable", { did });
   }
 }

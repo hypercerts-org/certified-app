@@ -36,7 +36,6 @@ export {
 export {
   type BadgeCard,
   type BadgeDetail,
-  badgeIconUrl,
   ENDORSEMENT_BADGE_TYPE,
   type EndorsementCard,
   type EndorsementRef,
@@ -71,7 +70,7 @@ export {
   toAge,
   toExploreProject,
 } from "./explore";
-export type { FeedEvent, FeedLink, FeedRow, FeedTarget } from "./feed";
+export type { FeedLink, FeedRow, FeedTarget } from "./feed";
 export {
   awardSubject,
   formatDate,

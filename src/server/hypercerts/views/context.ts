@@ -10,13 +10,11 @@ import { humanize } from "@/lib/format";
 import { blobCid, blobImageUrl } from "@/lib/images/blob-image";
 import { type RichText, richTextOf } from "@/lib/records/rich-text";
 import { safeUrl } from "@/lib/safe-url";
-import { timeOf } from "@/server/hypercerts/queries/merged-feed";
 import { type ActorCard, toActorCard } from "./actors";
+import type { EventRecord } from "./events";
 import { formatDate, formatValue } from "./fields";
 
 type EvaluationRecordView = org.hypercerts.context.getEvaluation.EvaluationView;
-
-type MeasurementRecordView = org.hypercerts.context.getMeasurement.MeasurementView;
 
 type AttachmentRecordView = org.hypercerts.context.getAttachment.AttachmentView;
 
@@ -38,8 +36,6 @@ export type Evaluation = {
   /** "8", out of "10" (from "1"). */
   score: { value: string; min: string; max: string } | null;
   dateLabel: string | null;
-  /** When it was made, for ordering a timeline (0 when unknown). */
-  time: number;
   /** Its reports and data, where they are links. */
   files: FileLink[];
 };
@@ -50,8 +46,6 @@ export type Measurement = {
   /** The records it measures (a project, an activity). */
   subjects: string[];
   author: ActorCard;
-  /** When it was recorded, for ordering a timeline (0 when unknown). */
-  time: number;
   /** "Forest area restored". */
   metric: string;
   /** The value as written, numbers grouped: "1,250", "30000 records". */
@@ -72,8 +66,6 @@ export type Attachment = {
   /** The records it is about (a project, an activity). */
   subjects: string[];
   author: ActorCard;
-  /** When it was captured or made, for ordering a timeline (0 when unknown). */
-  time: number;
   /** The record's own type ("update", "report", "audio"), as written. */
   kind: string;
   title: string;
@@ -151,56 +143,73 @@ function fileLinks(
   });
 }
 
-export function toEvaluation(view: EvaluationRecordView, blobBase: string | null): Evaluation {
+type ProjectedContext = {
+  uri: string;
+  did: string;
+  actorCard: ActorCard;
+  record: Partial<EventRecord>;
+};
+
+export function toEvaluation(
+  view: EvaluationRecordView | ProjectedContext,
+  blobBase: string | null,
+): Evaluation {
   const { record } = view;
   const { score } = record;
   return {
     uri: view.uri,
-    author: toActorCard(view.author),
-    summary: record.summary.trim(),
+    author: "actorCard" in view ? view.actorCard : toActorCard(view.author),
+    summary: record.summary?.trim() ?? "",
     score: score ? { value: score.value, min: score.min, max: score.max } : null,
     dateLabel: formatDate(record.createdAt),
-    time: timeOf(record.createdAt),
-    subjects: record.subject ? [record.subject.uri] : [],
+    subjects:
+      "actorCard" in view
+        ? (view.record.subjects ?? [])
+        : view.record.subject
+          ? [view.record.subject.uri]
+          : [],
     files: fileLinks(record.content, view.did, blobBase),
   };
 }
 
-export function toMeasurement(view: MeasurementRecordView): Measurement {
+function contextFields(view: AttachmentRecordView | ProjectedContext) {
+  return {
+    uri: view.uri,
+    subjects: (view.record.subjects ?? []).map((subject) =>
+      typeof subject === "string" ? subject : subject.uri,
+    ),
+    author: "actorCard" in view ? view.actorCard : toActorCard(view.author),
+  };
+}
+
+export function toMeasurement(view: ProjectedContext): Measurement {
   const { record } = view;
   const from = formatDate(record.startDate);
   const to = formatDate(record.endDate);
   return {
-    uri: view.uri,
-    subjects: (record.subjects ?? []).map((subject) => subject.uri),
-    author: toActorCard(view.author),
-    time: timeOf(record.createdAt),
-    metric: humanize(record.metric),
-    value: formatValue(record.value),
-    unit: record.unit.trim(),
+    ...contextFields(view),
+    metric: humanize(record.metric ?? ""),
+    value: formatValue(record.value ?? ""),
+    unit: record.unit?.trim() ?? "",
     periodLabel:
       from && to && from !== to ? `${from} – ${to}` : (from ?? to ?? formatDate(record.createdAt)),
     method: record.methodType ? humanize(record.methodType) : null,
     comment: record.comment?.trim() || null,
     // The Lexicon's methodology and evidence, and a source some apps add of their own.
-    files: webLinks([
-      "sourceUrl" in record && typeof record.sourceUrl === "string" ? record.sourceUrl : undefined,
-      record.methodURI,
-      ...(record.evidenceURI ?? []),
-    ]),
+    files: webLinks([record.sourceUrl, record.methodURI, ...(record.evidenceURI ?? [])]),
   };
 }
 
-export function toAttachment(view: AttachmentRecordView, blobBase: string | null): Attachment {
+export function toAttachment(
+  view: AttachmentRecordView | ProjectedContext,
+  blobBase: string | null,
+): Attachment {
   const { record } = view;
   const short = record.shortDescription?.trim();
   return {
-    uri: view.uri,
-    subjects: (record.subjects ?? []).map((subject) => subject.uri),
-    author: toActorCard(view.author),
-    time: timeOf(record.capturedAt ?? record.createdAt),
+    ...contextFields(view),
     kind: record.contentType?.trim().toLowerCase() || "attachment",
-    title: record.title.trim() || "Untitled",
+    title: record.title?.trim() || "Untitled",
     dateLabel: formatDate(record.capturedAt ?? record.createdAt),
     body: richTextOf(record.description, view.did) ?? (short ? richTextOf(short) : null),
     files: fileLinks(record.content, view.did, blobBase),

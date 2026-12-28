@@ -28,14 +28,27 @@ export type ActivityCard = {
   scope: string | null;
 };
 
-export function toActivityCard(activity: ActivityView): ActivityCard {
+type ActivityProjection = {
+  uri: string;
+  did: string;
+  cid: string;
+  indexedAt: null;
+  actorCard: ActorCard;
+  record: Partial<
+    Pick<
+      ActivityView["record"],
+      "image" | "workScope" | "description" | "title" | "shortDescription"
+    >
+  > & { createdAt?: string; startDate?: string; endDate?: string };
+};
+export function toActivityCard(activity: ActivityView | ActivityProjection): ActivityCard {
   const { record } = activity;
   return {
     uri: activity.uri,
     cid: activity.cid,
     title: record.title || "Untitled activity",
     summary: record.shortDescription || plainText(record.description),
-    author: toActorCard(activity.author),
+    author: "actorCard" in activity ? activity.actorCard : toActorCard(activity.author),
     createdLabel: formatDate(record.createdAt),
     createdAt: isoDate(record.createdAt),
     indexedAt: activity.indexedAt,

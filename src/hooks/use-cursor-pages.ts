@@ -4,7 +4,7 @@
 // by cursor.
 
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { fetchJson, queryKeys } from "@/lib/query-keys";
+import { fetchJson, HttpError, queryKeys } from "@/lib/query-keys";
 import type { Page } from "@/server/hypercerts/views";
 
 // Cursor pagination on the client. The first page is the server's: it comes in
@@ -40,11 +40,16 @@ export function useCursorPages<T>(
       seen.add(key);
       return true;
     });
+  const expired = query.error instanceof HttpError && query.error.status === 409;
   return {
     items,
-    hasMore: query.data ? query.hasNextPage : initial.cursor != null,
+    hasMore: !expired && (query.data ? query.hasNextPage : initial.cursor != null),
     loading: query.isFetching,
-    error: query.isError ? query.error.message : null,
+    error: expired
+      ? "This list changed. Reload the page to start again."
+      : query.isError
+        ? query.error.message
+        : null,
     // The first call loads the page after the server's; later ones continue.
     loadMore: () => void (query.data ? query.fetchNextPage() : query.refetch()),
   };

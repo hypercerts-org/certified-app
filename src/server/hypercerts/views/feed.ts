@@ -9,39 +9,11 @@ import "server-only";
 import type { ActivityCard } from "./activities";
 import type { ActorCard } from "./actors";
 import type { BadgeCard } from "./badges";
+import type { Attachment } from "./context";
 import type { ProjectCard } from "./projects";
 
 /** A badge or project as a feed row names it: its title and its page. */
 export type FeedLink = { title: string; href: string };
-
-/** One event, as read from the API (cached per page): DIDs, not cards yet. */
-export type FeedEvent = { key: string; time: number } & (
-  | { kind: "activity"; activity: ActivityCard }
-  | { kind: "project"; project: ProjectCard }
-  | { kind: "endorsed"; subject: string | null; badge: string | null; note: string | null }
-  | { kind: "endorsedBy"; issuer: ActorCard; badge: string | null; note: string | null }
-  | { kind: "badge"; badge: BadgeCard }
-  | { kind: "awarded"; badge: FeedLink; recipient: string | null }
-  | { kind: "follower"; actor: ActorCard }
-  | { kind: "followed"; actor: ActorCard }
-  | { kind: "followedProject"; project: FeedLink }
-  | {
-      kind: "gift";
-      direction: "received" | "given" | "recorded";
-      value: number | null;
-      currency: string | null;
-      /** Who gave it, as a key for counting donors; null when anonymous. */
-      donor: string | null;
-      /**
-       * What the post names for it: for gifts received, the donor's DID; for
-       * gifts given or recorded, the record it was for (an AT-URI), else the
-       * receiving account's DID. Null when it names nothing.
-       */
-      counterpart: string | null;
-      /** A wallet the gift went to, when the receipt names only an address. */
-      wallet: FeedTarget | null;
-    }
-);
 
 /** What a gift post names: an account, or the project or activity it was for. */
 export type FeedTarget =
@@ -51,6 +23,7 @@ export type FeedTarget =
 
 /** A row of the feed: one event, or a day's events of one kind together. */
 export type FeedRow = { key: string; dateLabel: string | null } & (
+  | { kind: "update"; update: Attachment; on: FeedLink | null }
   | { kind: "activity"; activity: ActivityCard }
   | { kind: "project"; project: ProjectCard }
   | {

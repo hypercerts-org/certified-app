@@ -1,0 +1,318 @@
+// Views owns selection, ordering and grouping. Map each returned row to one post.
+import "server-only";
+import { cacheLife, cacheTag } from "next/cache";
+import type { EventPage } from "@/lib/query-keys";
+import { readEventRow } from "@/server/external/views-response";
+import { callFeed, toActorsByDid } from "@/server/external/views-service";
+import { tags } from "../cache";
+import {
+  type ActorCard,
+  collectionOf,
+  didOf,
+  type FeedRow,
+  type FeedTarget,
+  formatDate,
+  formatMoney,
+  imageUrl,
+  isCountableFundingReceipt,
+  isTrustedFundingPlatform,
+  isValidCurrencyCode,
+  toActivityCard,
+  toAttachment,
+  toBadgeCard,
+  toEvaluation,
+  toMeasurement,
+  toProjectCard,
+  toWalletTarget,
+  trustedFundingAuthors,
+} from "../views";
+import { type EventRecord, eventLink, toEventRecord } from "../views/events";
+import { blobBases, needsBlobBase } from "./client";
+import type { TimelineItem } from "./timeline";
+
+const prefix = "views_";
+const named = 3;
+
+async function events(
+  scope: "profile" | "timeline",
+  target: string,
+  cursor?: string,
+  viewer?: string,
+) {
+  const profile = scope === "profile";
+  const owner = profile ? target : didOf(target);
+  const page = await callFeed(
+    `certified-${scope}`,
+    viewer,
+    {
+      ...(profile
+        ? { $type: "org.hypercerts.view.certifiedProfile#profileParams", actorDid: target }
+        : { $type: "org.hypercerts.view.certifiedTimeline#timelineParams", subject: target }),
+      trustedRecorders: trustedFundingAuthors(owner).filter(isTrustedFundingPlatform),
+      ...(viewer && { includeEngagement: true }),
+    },
+    { limit: profile ? 40 : 10, cursor: cursor?.slice(prefix.length) },
+  );
+  const records = new Map<string, EventRecord>();
+  const files = new Set<string>();
+  for (const raw of page.records) {
+    const record = toEventRecord(raw);
+    if (!record) continue;
+    records.set(record.uri, record);
+    if (needsBlobBase(record.content)) files.add(didOf(record.uri));
+  }
+  const bases = files.size ? await blobBases([...files]) : null;
+  const cards = toActorsByDid(page.actors);
+  const actor = (did: string): ActorCard =>
+    cards.get(did) ?? {
+      did,
+      displayName: did,
+      handle: null,
+      description: null,
+      avatarUrl: null,
+      isOrganization: false,
+    };
+  const rows = page.feed.map((raw) => {
+    const row = readEventRow(raw, profile ? target : undefined);
+    const { kind, uri, subjects, actors, count, summary } = row;
+    const did = didOf(uri);
+    if (viewer && !summary && page.engagement.has(uri))
+      cacheTag(tags.likes(uri), tags.reposts(uri), tags.context(uri));
+    const record: Partial<EventRecord> = records.get(uri) ?? {};
+    const context = row.context?.uri;
+    const about = kind === "gift-received" ? context : subjects[0]?.uri;
+    const on = about && about !== target ? eventLink(about, records.get(about)) : null;
+    if (!profile && about && on)
+      cacheTag(tags.context(about), tags.badges(about), tags.funding(about));
+    const badge: (Partial<EventRecord> & { uri: string }) | undefined =
+      context && collectionOf(context) === "app.certified.badge.definition"
+        ? (records.get(context) ?? { uri: context })
+        : undefined;
+    const targets = (kind === "follower" ? actors : subjects)
+      .slice(0, named)
+      .flatMap((ref): FeedTarget[] => {
+        if (ref.did) return [{ kind: "account", actor: actor(ref.did) }];
+        if (!ref.uri) return [];
+        const item = records.get(ref.uri);
+        const link = eventLink(ref.uri, item);
+        if (!link) return [];
+        const image = item?.image ?? item?.banner ?? item?.avatar;
+        return [
+          {
+            kind: "record",
+            uri: ref.uri,
+            ...link,
+            imageUrl: imageUrl(didOf(ref.uri), image, "card"),
+          },
+        ];
+      });
+    return {
+      kind,
+      count,
+      summary,
+      actors,
+      targets,
+      on,
+      owner,
+      base: { key: uri, dateLabel: formatDate(row.sortAt) },
+      view: { uri, did, actorCard: actor(did), record },
+      blobBase: bases?.get(did) ?? null,
+      badge,
+    };
+  });
+  return {
+    rows,
+    cursor: page.cursor ? prefix + page.cursor : null,
+    ...(viewer && page.engagement.size
+      ? { seed: { viewer, at: Date.now(), rows: [...page.engagement] } }
+      : {}),
+  };
+}
+type Event = Awaited<ReturnType<typeof events>>["rows"][number];
+
+/** Counts and currency sums cover the whole UTC day, even when only three names are shown. */
+function gifts({
+  kind,
+  actors,
+  owner,
+  view: { record },
+  base,
+  count,
+  summary,
+  targets,
+}: Event): Extract<FeedRow, { kind: "gifts" }> {
+  const direction =
+    kind === "gift-received" ? "received" : kind === "gift-given" ? "given" : "recorded";
+  for (const { did } of actors) {
+    if (!did || (!isTrustedFundingPlatform(did) && (direction === "received" || did !== owner)))
+      throw new Error("Untrusted receipt");
+  }
+  const { amount, from } = record;
+  const currency = record.currency?.trim().toUpperCase();
+  if (!summary) {
+    const value = amount === undefined ? null : Number(amount);
+    if (!isCountableFundingReceipt({ value, currency: currency ?? null }))
+      throw new Error("Invalid payment");
+    if (direction !== "received" && !targets.length && record.to?.value)
+      targets.push(toWalletTarget(record.to.value, record.paymentNetwork ?? null));
+  }
+  const totals = summary
+    ? (summary.totals ?? [])
+    : amount && currency
+      ? [{ amount, currency }]
+      : [];
+  return {
+    ...base,
+    kind: "gifts",
+    direction,
+    count,
+    targets,
+    donors: summary?.donors ?? (from?.did || from?.uri || from?.value ? 1 : 0),
+    targetCount: summary?.targetCount ?? targets.length,
+    totals: totals.flatMap(({ amount, currency }) =>
+      isValidCurrencyCode(currency) && Number.isFinite(Number(amount)) && Number(amount) > 0
+        ? [{ currency, amount: formatMoney(amount, currency) }]
+        : [],
+    ),
+  };
+}
+
+function awardCard({ view, badge, kind }: Event) {
+  if (!badge) throw new Error("Missing badge definition");
+  const card = toBadgeCard({
+    ...view,
+    badge: {
+      uri: badge.uri,
+      did: didOf(badge.uri),
+      record: {
+        title: badge.title?.trim() || "Badge",
+        badgeType: badge.badgeType ?? "",
+        description: typeof badge.description === "string" ? badge.description : undefined,
+        icon: badge.icon,
+      },
+    },
+    responseStatus: kind === "badge" ? "accepted" : "unanswered",
+  });
+  if (!card) throw new Error("Invalid badge projection");
+  return card;
+}
+
+function published({ view }: Event) {
+  return toActivityCard({
+    ...view,
+    record: { ...view.record, description: view.record.activityDescription },
+    cid: view.record.cid ?? "",
+    indexedAt: null,
+  });
+}
+
+function profilePost(item: Event): FeedRow {
+  const { kind, base, count, view, on, blobBase, targets, badge } = item;
+  const actors = targets.flatMap((target) => (target.kind === "account" ? [target.actor] : []));
+  const label = badge?.title ?? null;
+  const note = view.record.note ?? null;
+  switch (kind) {
+    case "activity":
+      return { ...base, kind, activity: published(item) };
+    case "project":
+      return { ...base, kind, project: toProjectCard(view) };
+    case "update":
+      return { ...base, kind, on, update: toAttachment(view, blobBase) };
+    case "follower":
+    case "following":
+      return { ...base, kind: kind === "follower" ? "followers" : kind, actors, count };
+    case "project-follow":
+      return {
+        ...base,
+        kind: "projectsFollowed",
+        count,
+        projects: targets.filter((target) => target.kind === "record"),
+      };
+    case "endorsed":
+      return {
+        ...base,
+        kind,
+        count,
+        badge: label,
+        note: item.summary ? null : note,
+        subjects: actors,
+      };
+    case "endorsed-by":
+      return { ...base, kind: "endorsedBy", badge: label, note, issuer: view.actorCard };
+    case "awarded": {
+      const link = eventLink(badge?.uri, badge);
+      if (link) return { ...base, kind, count, badge: link, recipients: actors };
+      break;
+    }
+    case "badge":
+      return { ...base, kind, badge: awardCard(item) };
+    case "gift-given":
+    case "gift-recorded":
+    case "gift-received":
+      return gifts(item);
+  }
+  throw new Error("Invalid profile event");
+}
+
+export async function getProfileFeed(
+  did: string,
+  cursor?: string,
+  viewer?: string,
+): Promise<EventPage<FeedRow>> {
+  "use cache";
+  cacheLife("public");
+  cacheTag(tags.feed(did));
+  const { rows, ...page } = await events("profile", did, cursor, viewer);
+  return { ...page, items: rows.map(profilePost) };
+}
+
+function timelinePost(item: Event): TimelineItem {
+  const {
+    kind,
+    base: { key },
+    view,
+    on,
+    blobBase,
+  } = item;
+  switch (kind) {
+    case "project": {
+      const project = toProjectCard(view);
+      return { key, kind: "projectCreated", title: project.title, dateLabel: project.createdLabel };
+    }
+    case "activity":
+      return { key, kind, activity: published(item) };
+    case "update":
+      return { key, kind, on, update: toAttachment(view, blobBase) };
+    case "attachment":
+      return { key, kind, on, attachment: toAttachment(view, blobBase) };
+    case "evaluation":
+      return { key, kind, on, evaluation: toEvaluation(view, blobBase) };
+    case "measurement":
+      return { key, kind, on, measurement: toMeasurement(view) };
+    case "badge":
+    case "badge-unanswered":
+      return { key, kind: "badge", on, badge: awardCard(item) };
+    case "gift-received":
+      return { key, kind: "gifts", row: gifts(item), on };
+    default:
+      throw new Error("Invalid timeline event");
+  }
+}
+
+export async function getTimelinePage(
+  uri: string,
+  cursor?: string,
+  viewer?: string,
+): Promise<EventPage<TimelineItem>> {
+  "use cache";
+  cacheLife("public");
+  cacheTag(
+    tags.project(uri),
+    tags.activities(didOf(uri)),
+    tags.context(uri),
+    tags.badges(uri),
+    tags.funding(uri),
+  );
+  const { rows, ...page } = await events("timeline", uri, cursor, viewer);
+  return { ...page, items: rows.map(timelinePost) };
+}

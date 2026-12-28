@@ -82,8 +82,8 @@ export const queryKeys = {
       includeUnrated,
       kindsParam,
     ] as const,
-  workspaceHistory: (did: string, scope: WorkspaceScope) =>
-    ["workspace-history", did, scope] as const,
+  workspaceHistory: (did: string, scope: WorkspaceScope, scopeKey: string) =>
+    ["workspace-history", did, scope, scopeKey] as const,
   networkGraphKind: (kind: "participation") => ["network-graph", kind] as const,
 };
 
@@ -101,9 +101,9 @@ export function networkGraphKindQuery(kind: "participation", enabled: boolean) {
 }
 
 /** One initial page of a workspace's history for a switched scope tab. */
-export function workspaceHistoryQuery(did: string, scope: WorkspaceScope) {
+export function workspaceHistoryQuery(did: string, scope: WorkspaceScope, scopeKey: string) {
   return queryOptions({
-    queryKey: queryKeys.workspaceHistory(did, scope),
+    queryKey: queryKeys.workspaceHistory(did, scope, scopeKey),
     queryFn: ({ signal }): Promise<Page<WorkspaceHistoryItem>> => {
       const params = new URLSearchParams({ did });
       if (scope !== "all") params.set("scope", scope);
@@ -152,6 +152,19 @@ export function toFeedBatchData(entries: NetworkFeedEntry[], actor: string, upda
 }
 
 export type FeedBatchData = ReturnType<typeof toFeedBatchData>;
+
+export type EventPage<T> = Page<T> & {
+  seed?: { viewer: string; at: number; rows: [string, FeedEngagement][] };
+};
+
+export function toEventBatchData(seed: EventPage<unknown>["seed"]): FeedBatchData | undefined {
+  if (!seed) return undefined;
+  return {
+    actor: seed.viewer,
+    updatedAt: seed.at,
+    rows: new Map(seed.rows.filter(([, row]) => row.viewerDid === seed.viewer)),
+  };
+}
 
 /** One batched `/api/reactions` fetch (likes and reposts) for up to 50 sorted subject AT-URIs. */
 export function reactionsBatchQuery(subjects: readonly string[], feed?: FeedBatchData) {

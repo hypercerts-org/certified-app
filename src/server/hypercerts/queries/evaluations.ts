@@ -67,7 +67,7 @@ export async function getEvaluationCount(did: string): Promise<Count> {
 }
 
 /** Evaluations with links to their files and their authors' verified handles. */
-export async function withFilesAndHandles(
+async function withFilesAndHandles(
   views: org.hypercerts.context.getEvaluation.EvaluationView[],
 ): Promise<Evaluation[]> {
   const blobDids = views

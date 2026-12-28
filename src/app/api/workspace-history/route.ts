@@ -5,7 +5,8 @@ import { connection, type NextRequest } from "next/server";
 import { isDid } from "@/lib/records/validate";
 import { getUser } from "@/server/auth/dal";
 import { getMemberships, mayPublishForAccount } from "@/server/groups/memberships";
-import { apiUnavailable, jsonError, PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
+import { jsonError, PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
+import { feedPageError, isViewsCursor } from "@/server/http/feed-page";
 import {
   getCombinedWorkspaceHistory,
   getWorkspaceHistory,
@@ -13,12 +14,9 @@ import {
 } from "@/server/hypercerts/queries";
 import { countInWindow } from "@/server/valkey";
 
-const MAX_HISTORY_CURSOR = 16_384;
 const MAX_HISTORY_PAGES_PER_MINUTE = 30;
 
-// A page at a cursor is never cached (see `getWorkspaceHistory`), and a combined
-// history reads one for each account in it, so every signed-in account has a
-// budget of requests. "Load more" stays far below it.
+// Each page reads the current membership scope afresh.
 async function allowHistoryPage(did: string): Promise<boolean> {
   try {
     return (await countInWindow(`workspace-history:${did}`, 60)) <= MAX_HISTORY_PAGES_PER_MINUTE;
@@ -43,7 +41,7 @@ export async function GET(request: NextRequest) {
   if (!isDid(did)) return jsonError("InvalidDid", 400, PRIVATE_NO_STORE_HEADERS);
 
   const rawCursor = searchParams.get("cursor");
-  const cursor = rawCursor && rawCursor.length <= MAX_HISTORY_CURSOR ? rawCursor : undefined;
+  const cursor = rawCursor && isViewsCursor(rawCursor) ? rawCursor : undefined;
   const rawScope = searchParams.get("scope");
   const scope: WorkspaceScope = rawScope === "groups" || rawScope === "personal" ? rawScope : "all";
 
@@ -73,9 +71,6 @@ export async function GET(request: NextRequest) {
     }
     return Response.json(page, { headers: PRIVATE_NO_STORE_HEADERS });
   } catch (err) {
-    return apiUnavailable("[workspace-history] GET /api/workspace-history failed", err, {
-      error: "WorkspaceHistoryUnavailable",
-      context: { did },
-    });
+    return feedPageError(err, "WorkspaceHistoryUnavailable", { did });
   }
 }

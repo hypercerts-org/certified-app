@@ -36,12 +36,23 @@ describe("GET /api/profile-feed", () => {
   it("returns cacheable feed JSON on success", async () => {
     mocks.getProfileFeed.mockResolvedValueOnce({ items: [{ id: "1" }], cursor: "next_1" });
     const res = await GET(
-      new NextRequest(`http://localhost:3000/api/profile-feed?did=${validDid}&cursor=abc_1`),
+      new NextRequest(`http://localhost:3000/api/profile-feed?did=${validDid}&cursor=views_abc_1`),
     );
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toContain("s-maxage=60");
-    expect(mocks.getProfileFeed).toHaveBeenCalledWith(validDid, "abc_1");
+    expect(mocks.getProfileFeed).toHaveBeenCalledWith(validDid, "views_abc_1");
     expect(await res.json()).toEqual({ items: [{ id: "1" }], cursor: "next_1" });
+  });
+
+  it("restarts old merged cursors without passing them to Views", async () => {
+    mocks.getProfileFeed.mockResolvedValueOnce({ items: [], cursor: "views_next" });
+    const res = await GET(
+      new NextRequest(
+        `http://localhost:3000/api/profile-feed?did=${validDid}&cursor=eyJjIjoiZG9uZSJ9`,
+      ),
+    );
+    expect(mocks.getProfileFeed).toHaveBeenCalledWith(validDid, undefined);
+    expect(await res.json()).toMatchObject({ cursor: "views_next" });
   });
 
   it("returns 503 with private no-store when upstream fails", async () => {

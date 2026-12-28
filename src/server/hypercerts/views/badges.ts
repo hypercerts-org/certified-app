@@ -88,6 +88,21 @@ export function isAllowedBadgeIssuer(
 
 const MAX_ALLOWED_ISSUERS = 100;
 
+type ProjectedDefinition = {
+  uri: string;
+  did: string;
+  record: Pick<app.certified.badge.definition.Main, "title" | "description" | "badgeType" | "icon">;
+};
+// Views checks issuer and recipient eligibility before selecting the page.
+type ProjectedAward = {
+  uri: string;
+  actorCard: ActorCard;
+  badge: ProjectedDefinition;
+  record: { validUntil?: string; createdAt?: string; note?: string; url?: string };
+  responseStatus: "accepted" | "unanswered";
+  recipientResponse?: never;
+};
+
 /**
  * An award as a badge card, or null when it isn't shown as a badge:
  * - rejected by the recipient (unless `withRejected`: its workspace), or its
@@ -98,7 +113,7 @@ const MAX_ALLOWED_ISSUERS = 100;
  * - issued by someone the definition doesn't allow (allowedIssuers).
  */
 export function toBadgeCard(
-  award: BadgeAwardView,
+  award: BadgeAwardView | ProjectedAward,
   now = Date.now(),
   { withRejected = false } = {},
 ): BadgeCard | null {
@@ -109,7 +124,7 @@ export function toBadgeCard(
   if (definition.badgeType === ENDORSEMENT_BADGE_TYPE && badge.title === PLAIN_ENDORSEMENT) {
     return null;
   }
-  if (!isAllowedBadgeIssuer(definition, award.author.did)) return null;
+  if ("author" in award && !isAllowedBadgeIssuer(award.badge.record, award.author.did)) return null;
 
   const until = award.record.validUntil;
   const untilTime = until ? new Date(until).getTime() : Number.NaN;
@@ -117,7 +132,7 @@ export function toBadgeCard(
   return {
     uri: award.uri,
     ...badge,
-    issuer: toActorCard(award.author),
+    issuer: "actorCard" in award ? award.actorCard : toActorCard(award.author),
     awardedLabel: formatDate(award.record.createdAt),
     validUntilLabel: formatMonth(until),
     expired: Number.isFinite(untilTime) && untilTime < now,
@@ -125,7 +140,7 @@ export function toBadgeCard(
     url: safeUrl(award.record.url),
     status: award.responseStatus === "unanswered" ? "unanswered" : award.responseStatus,
     weight: Number.isFinite(weight) ? weight : 0,
-    time: new Date(award.record.createdAt).getTime() || 0,
+    time: new Date(award.record.createdAt ?? "").getTime() || 0,
   };
 }
 
@@ -142,7 +157,7 @@ function badgeTypeLabel(type: string): string | null {
 }
 
 /** A badge's icon: a blob in the repository of the account that defined it. */
-export function badgeIconUrl(
+function badgeIconUrl(
   ownerDid: string,
   icon: app.certified.badge.definition.Main["icon"],
 ): string | null {
@@ -152,7 +167,7 @@ export function badgeIconUrl(
 
 /** What a badge definition says of itself, and its page; null without a title. */
 function toBadgeDefinition(
-  view: BadgeDefinitionView | BadgeDefinitionRecordView,
+  view: BadgeDefinitionView | BadgeDefinitionRecordView | ProjectedDefinition,
 ): Pick<BadgeCard, "ownerDid" | "rkey" | "title" | "type" | "description" | "iconUrl"> | null {
   const definition = view.record;
   const title = definition.title.trim();
