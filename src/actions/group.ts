@@ -50,10 +50,6 @@ import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import { waitForIndex } from "@/server/hypercerts/write/index-wait";
 import { resolveAccountDid } from "@/server/hypercerts/write/resolve-target";
 import { sdkContext, writeFailure } from "@/server/hypercerts/write/sdk";
-import {
-  isPreviewLiveWriteBlocked,
-  PREVIEW_WRITE_BLOCKED,
-} from "@/server/hypercerts/write/write-access";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
 
@@ -104,7 +100,11 @@ function defaultGroupDomain(): string {
   return new URL(CERTIFIED_PDS_URL).hostname;
 }
 
-/** Normalizes `"my-group"` or `"my-group.certified.one"` into the bare subdomain label CGS expects. */
+/**
+ * Normalizes a group handle into the bare subdomain label CGS's
+ * `app.certified.group.register` expects (`^[a-zA-Z0-9-]+$`). Accepts either
+ * `"my-group"` or `"my-group.certified.one"`.
+ */
 function groupHandle(raw: string): string | null {
   const cleaned = raw.trim().replace(/^@/, "").toLowerCase();
   if (!cleaned) return null;
@@ -138,7 +138,6 @@ async function runGroupAction<T>(
   work: (session: OAuthSession, group: l.DidString) => Promise<T | GroupActionFailure>,
   affectedMembers?: () => string[],
 ): Promise<T | GroupActionFailure> {
-  if (isPreviewLiveWriteBlocked()) return { ok: false, message: PREVIEW_WRITE_BLOCKED };
   const group = parseInput(did, groupDid);
   if (!group) return { ok: false, message: invalidMessage };
   try {
@@ -172,7 +171,6 @@ export async function createGroup(input: {
   avatar?: Blob | null;
   banner?: Blob | null;
 }): Promise<CreateGroupResult> {
-  if (isPreviewLiveWriteBlocked()) return { ok: false, message: PREVIEW_WRITE_BLOCKED };
   const handle = groupHandle(parseInput(text, input?.handle) ?? "");
   if (!handle) {
     return {

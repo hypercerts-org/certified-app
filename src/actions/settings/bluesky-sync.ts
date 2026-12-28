@@ -15,11 +15,7 @@ import type { ActorCard } from "@/server/hypercerts/views";
 import { parseInput, did as validDid } from "@/server/hypercerts/write/action-input";
 import { type ReadRepository, readRepositoryFor } from "@/server/hypercerts/write/repo-reads";
 import { sdkContext, writeFailure, writeTo } from "@/server/hypercerts/write/sdk";
-import {
-  authorizeWrite,
-  isPreviewLiveWriteBlocked,
-  PREVIEW_WRITE_BLOCKED,
-} from "@/server/hypercerts/write/write-access";
+import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
 import { countInWindow, StoreUnavailableError } from "@/server/valkey";
@@ -279,7 +275,6 @@ export async function revalidateBlueskySync(
 export async function exportCertifiedFollowsToBluesky(
   subjectDids: string[],
 ): Promise<SocialGraphSyncBatchResult | ActionFailure> {
-  if (isPreviewLiveWriteBlocked()) return { ok: false, message: PREVIEW_WRITE_BLOCKED };
   if (!parseInput(SUBJECT_LIST, subjectDids)) {
     return { ok: false, message: "Invalid sync request." };
   }

@@ -21,10 +21,6 @@ import { resolveHandleFresh } from "@/server/external/identity";
 import { tags } from "@/server/hypercerts/cache";
 import { parseInput, text } from "@/server/hypercerts/write/action-input";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
-import {
-  isPreviewLiveWriteBlocked,
-  PREVIEW_WRITE_BLOCKED,
-} from "@/server/hypercerts/write/write-access";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
 import type { ActionFailure, EmailInfoResult, SimpleResult, UnlockActionResult } from "./types";
@@ -61,7 +57,6 @@ async function expireHandleTags(did: string, handle: string) {
 
 /** Updates the signed-in account's handle (subdomain or verified custom domain). */
 export async function updateOwnHandle(rawHandle: string): Promise<SimpleResult> {
-  if (isPreviewLiveWriteBlocked()) return { ok: false, message: PREVIEW_WRITE_BLOCKED };
   const handle = cleanHandle(rawHandle);
   if (!handle) return { ok: false, message: "Enter a valid username or domain name." };
   try {

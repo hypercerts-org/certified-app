@@ -13,10 +13,6 @@ import {
 } from "@/server/auth/elevated-session";
 import { canEdit } from "@/server/groups/cgs-members";
 import { did, parseInput } from "@/server/hypercerts/write/action-input";
-import {
-  isPreviewLiveWriteBlocked,
-  PREVIEW_WRITE_BLOCKED,
-} from "@/server/hypercerts/write/write-access";
 import { logError } from "@/server/telemetry/log";
 
 const LOCKED: ActionFailure = { ok: false, locked: true, message: "Unlock to continue." };
@@ -97,7 +93,6 @@ export async function runWithScope<T>(
   fallbackError: string,
   work: (scope: ElevatedScope) => Promise<T | ActionFailure>,
 ): Promise<T | ActionFailure> {
-  if (isPreviewLiveWriteBlocked()) return { ok: false, message: PREVIEW_WRITE_BLOCKED };
   try {
     const resolved =
       target.kind === "group" ? await groupAdminScope(target.groupDid) : await personalScope();
