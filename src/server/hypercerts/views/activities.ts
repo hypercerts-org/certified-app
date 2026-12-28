@@ -80,7 +80,7 @@ const smallShareFormat = new Intl.NumberFormat("en", {
 });
 
 /**
- * An activity's contributors, as the API hydrates them: an account (its
+ * An activity's contributors, as the API returns them: an account (its
  * profile), a contributor-information record (its name and picture), or the
  * name the record gives. Weights are relative, so a share is a weight's part
  * of their sum; with one contributor, or a weight missing, there is none.
@@ -117,7 +117,7 @@ const MAX_WORK_SCOPE_LENGTH = 2_000;
 // upstream: api-workscope-location
 /** Extracts quoted string literals linearly without regex backtracking (O(n)). */
 function extractQuotedTokens(input: string): string[] {
-  const out: string[] = [];
+  const tokens: string[] = [];
   let i = 0;
   while (i < input.length) {
     const ch = input[i];
@@ -134,14 +134,14 @@ function extractQuotedTokens(input: string): string[] {
         continue;
       }
       if (input[i] === quote) {
-        out.push(input.slice(start, i));
+        tokens.push(input.slice(start, i));
         i++;
         break;
       }
       i++;
     }
   }
-  return out;
+  return tokens;
 }
 
 /**

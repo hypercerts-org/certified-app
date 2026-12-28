@@ -103,7 +103,7 @@ export async function getActorEvaluations(
   cacheLife("public");
   cacheTag(tags.evaluations(did));
 
-  const out = await api.call(
+  const page = await api.call(
     org.hypercerts.context.listEvaluations,
     {
       authors: [did as Did],
@@ -114,7 +114,7 @@ export async function getActorEvaluations(
     read(),
   );
 
-  const evaluations = await withFilesAndHandles(out.evaluations);
+  const evaluations = await withFilesAndHandles(page.evaluations);
 
   const recordUris = new Set<string>();
   const actorDids = new Set<string>();
@@ -155,7 +155,7 @@ export async function getActorEvaluations(
     return { ...evaluation, subject };
   });
 
-  return { items, cursor: out.cursor ?? null };
+  return { items, cursor: page.cursor ?? null };
 }
 
 /** Uncached: whether evaluation `uri` is indexed by the Hypercerts API. */

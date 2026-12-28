@@ -88,15 +88,15 @@ export async function getReactions(
     fetchReactionCounts(unique),
     actor.then((did) => (did ? fetchActorReactions(did, unique) : null)),
   ]);
-  const out: Record<string, Reactions> = {};
+  const reactions: Record<string, Reactions> = {};
   for (const subject of unique) {
     const entry = (kind: ReactionKind) => ({
       count: counts[subject]?.[kind] ?? 0,
       uri: own?.[subject]?.[kind] ?? null,
     });
-    out[subject] = { like: entry("like"), repost: entry("repost") };
+    reactions[subject] = { like: entry("like"), repost: entry("repost") };
   }
-  return out;
+  return reactions;
 }
 
 /** Uncached: `actor`'s `kind` reaction on `subject` as the index has it now, or null. */

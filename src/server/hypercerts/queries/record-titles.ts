@@ -12,8 +12,8 @@ import { fetchActivitiesByUris, fetchCollectionsByUris } from "./client";
 export async function getRecordTitles(
   uris: string[],
 ): Promise<Map<string, { title: string; href: string; imageUrl: string | null }>> {
-  const out = new Map<string, { title: string; href: string; imageUrl: string | null }>();
-  if (uris.length === 0) return out;
+  const titles = new Map<string, { title: string; href: string; imageUrl: string | null }>();
+  if (uris.length === 0) return titles;
   const projectUris = uris.filter((uri) => collectionOf(uri) === "org.hypercerts.collection");
   const activityUris = uris.filter((uri) => collectionOf(uri) === "org.hypercerts.claim.activity");
   const [collections, activities] = await Promise.all([
@@ -22,7 +22,7 @@ export async function getRecordTitles(
   ]);
   for (const view of collections) {
     const project = toProjectCard(view);
-    out.set(view.uri, {
+    titles.set(view.uri, {
       title: project.title,
       href: `/${project.authorDid}/project/${project.rkey}`,
       imageUrl: project.imageUrl,
@@ -30,11 +30,11 @@ export async function getRecordTitles(
   }
   for (const view of activities) {
     const activity = toActivityCard(view);
-    out.set(view.uri, {
+    titles.set(view.uri, {
       title: activity.title,
       href: `/${didOf(activity.uri)}/activity/${rkeyOf(activity.uri)}`,
       imageUrl: activity.imageUrl,
     });
   }
-  return out;
+  return titles;
 }

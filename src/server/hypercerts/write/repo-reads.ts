@@ -155,16 +155,16 @@ function toStrings(value: unknown): string[] {
 
 function toOrganizationUrls(value: unknown): OrganizationUrlItem[] {
   if (!Array.isArray(value)) return [];
-  const out: OrganizationUrlItem[] = [];
+  const urls: OrganizationUrlItem[] = [];
   for (const item of value) {
     if (!item || typeof item !== "object") continue;
     const url = (item as { url?: unknown }).url;
     const label = (item as { label?: unknown }).label;
     if (typeof url === "string" && url.trim()) {
-      out.push({ url: url.trim(), label: typeof label === "string" ? label.trim() : "" });
+      urls.push({ url: url.trim(), label: typeof label === "string" ? label.trim() : "" });
     }
   }
-  return out;
+  return urls;
 }
 
 function toLongDescription(value: unknown): { text: string; readOnly: boolean } {
@@ -336,8 +336,8 @@ export async function findEndorsementDefinition(repo: ReadRepository): Promise<s
   const matches: { uri: string; createdAt: string }[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < MAX_DEFINITION_PAGES; page++) {
-    const out = await repo.listRecords(badgeDefinition.$type, { limit: 100, cursor });
-    for (const record of out.records) {
+    const batch = await repo.listRecords(badgeDefinition.$type, { limit: 100, cursor });
+    for (const record of batch.records) {
       const checked = badgeDefinition.$safeValidate(record.value);
       if (!checked.success) continue;
       const def = checked.value;
@@ -349,8 +349,8 @@ export async function findEndorsementDefinition(repo: ReadRepository): Promise<s
       }
       matches.push({ uri: record.uri, createdAt: def.createdAt });
     }
-    if (!out.cursor || out.cursor === cursor) break;
-    cursor = out.cursor;
+    if (!batch.cursor || batch.cursor === cursor) break;
+    cursor = batch.cursor;
   }
   if (matches.length === 0) return null;
   matches.sort((a, b) => a.createdAt.localeCompare(b.createdAt));

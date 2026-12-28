@@ -77,13 +77,13 @@ export async function readBoundedBytes(
     reader.releaseLock();
   }
   if (total === 0) return null;
-  const out = new Uint8Array(total);
+  const bytes = new Uint8Array(total);
   let offset = 0;
   for (const chunk of chunks) {
-    out.set(chunk, offset);
+    bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return out.buffer;
+  return bytes.buffer;
 }
 
 /**

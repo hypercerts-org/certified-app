@@ -95,45 +95,45 @@ async function feedSourcePage(
   const author = [did as Did];
   switch (source) {
     case "activities": {
-      const out = await api.call(
+      const page = await api.call(
         org.hypercerts.claim.listActivities,
         { authors: author, limit, cursor },
         read(),
       );
       return {
-        events: out.activities.map((view) => ({
+        events: page.activities.map((view) => ({
           kind: "activity",
           key: view.uri,
           time: timeOf(view.record.createdAt),
           activity: toActivityCard(view),
         })),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
     case "projects": {
-      const out = await api.call(
+      const page = await api.call(
         org.hypercerts.collection.listCollections,
         { authors: author, types: ["project"], limit, cursor },
         read(),
       );
       return {
-        events: out.collections.map((view) => ({
+        events: page.collections.map((view) => ({
           kind: "project",
           key: view.uri,
           time: timeOf(view.record.createdAt),
           project: toProjectCard(view),
         })),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
     case "awardsGiven": {
-      const out = await api.call(
+      const page = await api.call(
         app.certified.badge.listBadgeAwards,
         { authors: author, limit, cursor },
         read(),
       );
       return {
-        events: out.badgeAwards
+        events: page.badgeAwards
           .filter((award) => isAllowedBadgeIssuer(award.badge?.record, award.author.did))
           .map((award): FeedEvent => {
             const base = { key: award.uri, time: timeOf(award.record.createdAt) };
@@ -144,18 +144,18 @@ async function feedSourcePage(
             }
             return { ...base, kind: "awarded", badge: badgeLink(award), recipient: subject };
           }),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
     case "awardsReceived": {
-      const out = await api.call(
+      const page = await api.call(
         app.certified.badge.listBadgeAwards,
         { subjects: [did], responses: ["accepted", "unanswered"], limit, cursor },
         read(),
       );
       const now = Date.now();
       return {
-        events: out.badgeAwards.flatMap((award): FeedEvent[] => {
+        events: page.badgeAwards.flatMap((award): FeedEvent[] => {
           if (!isAllowedBadgeIssuer(award.badge?.record, award.author.did)) return [];
           const base = { key: award.uri, time: timeOf(award.record.createdAt) };
           if (isEndorsement(award)) {
@@ -174,38 +174,38 @@ async function feedSourcePage(
           const badge = award.responseStatus === "accepted" ? toBadgeCard(award, now) : null;
           return badge ? [{ ...base, kind: "badge", badge }] : [];
         }),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
     case "followers":
     case "following": {
       const params = { actor: did as Did, limit, cursor };
-      const out =
+      const page =
         source === "followers"
           ? await api
               .call(app.certified.graph.listActorFollowers, params, read())
-              .then((page) => ({ views: page.followers, cursor: page.cursor }))
+              .then(({ followers, cursor: next }) => ({ views: followers, cursor: next }))
           : await api
               .call(app.certified.graph.listActorFollowing, params, read())
-              .then((page) => ({ views: page.following, cursor: page.cursor }));
+              .then(({ following, cursor: next }) => ({ views: following, cursor: next }));
       return {
-        events: out.views.map((view) => ({
+        events: page.views.map((view) => ({
           kind: source === "followers" ? "follower" : "followed",
           key: view.follow.uri,
           time: timeOf(view.follow.record.createdAt),
           actor: toActorCard(view),
         })),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
     case "projectsFollowed": {
-      const out = await api.call(
+      const page = await api.call(
         app.certified.graph.listEntityFollowing,
         { actor: did as Did, collectionTypes: ["project"], limit, cursor },
         read(),
       );
       return {
-        events: out.entities.flatMap((item): FeedEvent[] => {
+        events: page.entities.flatMap((item): FeedEvent[] => {
           // Null when the followed project is gone (deleted, or not indexed): skip it.
           if (!isCollectionView(item.entity)) return [];
           const project = toProjectCard(item.entity);
@@ -221,7 +221,7 @@ async function feedSourcePage(
             },
           ];
         }),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
     case "giftsReceived":
@@ -234,7 +234,7 @@ async function feedSourcePage(
           : source === "giftsGiven"
             ? { from: [did], authors: trusted }
             : { authors: author };
-      const out = await api.call(
+      const page = await api.call(
         org.hypercerts.funding.listReceipts,
         { ...filter, limit, cursor },
         read(),
@@ -243,13 +243,13 @@ async function feedSourcePage(
         source === "giftsReceived" ? "received" : source === "giftsGiven" ? "given" : "recorded";
       const receipts =
         direction === "recorded"
-          ? out.receipts
+          ? page.receipts
           : direction === "received"
-            ? out.receipts.filter((view) => isTrustedFundingPlatform(toReceipt(view).recorderDid))
-            : out.receipts.filter((view) => isTrustedFundingReceipt(toReceipt(view), did));
+            ? page.receipts.filter((view) => isTrustedFundingPlatform(toReceipt(view).recorderDid))
+            : page.receipts.filter((view) => isTrustedFundingReceipt(toReceipt(view), did));
       return {
         events: receipts.map((view) => giftEvent(view, direction)),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
   }

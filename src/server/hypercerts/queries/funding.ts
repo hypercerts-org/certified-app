@@ -63,12 +63,12 @@ export async function fetchCounterpartyConfirmations(
   try {
     const { items, more } = await readPages(
       async (cursor) => {
-        const out = await api.call(
+        const page = await api.call(
           org.hypercerts.funding.listReceipts,
           { ...params, limit: 100, cursor },
           read(),
         );
-        return { items: out.receipts.map(toReceipt), cursor: out.cursor };
+        return { items: page.receipts.map(toReceipt), cursor: page.cursor };
       },
       { pages: MAX_CONFIRMATION_PAGES },
     );
@@ -144,12 +144,12 @@ export async function getReceipts(
   cacheLife("public");
   cacheTag(tags.funding(Object.values(filter)[0]));
 
-  const out = await api.call(
+  const page = await api.call(
     org.hypercerts.funding.listReceipts,
     { ...receiptParams(filter), limit: 50, cursor },
     read(),
   );
-  const receipts = out.receipts
+  const receipts = page.receipts
     .map((view) => ({
       receipt: toReceipt(view),
       recorder: toActorCard(view.author),
@@ -210,7 +210,7 @@ export async function getReceipts(
         forHref: subject?.href ?? null,
       };
     }),
-    cursor: out.cursor ?? null,
+    cursor: page.cursor ?? null,
   };
 }
 
@@ -244,12 +244,12 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
 
   const { items: rawReceipts, more: capped } = await readPages(
     async (cursor) => {
-      const out = await api.call(
+      const page = await api.call(
         org.hypercerts.funding.listReceipts,
         { ...receiptParams(filter), limit: 100, cursor },
         read(),
       );
-      return { items: out.receipts.map(toReceipt), cursor: out.cursor };
+      return { items: page.receipts.map(toReceipt), cursor: page.cursor };
     },
     { pages: FUNDING_PAGES },
   );

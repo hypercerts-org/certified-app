@@ -485,16 +485,16 @@ function FeedList({
 
   const entries = useMemo(() => {
     const seen = new Set<string>();
-    const out: NetworkFeedEntry[] = [];
+    const entries: NetworkFeedEntry[] = [];
     for (const page of query.data?.pages ?? []) {
       for (const entry of page.items) {
         if (!VISIBLE_FEED_KINDS.has(entry.kind)) continue;
         if (seen.has(entry.uri)) continue;
         seen.add(entry.uri);
-        out.push(entry);
+        entries.push(entry);
       }
     }
-    return out;
+    return entries;
   }, [query.data]);
 
   const grouped = useMemo(() => groupNetworkFeed(entries), [entries]);

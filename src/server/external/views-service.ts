@@ -348,7 +348,7 @@ export type NetworkFeedQuery = {
 
 /**
  * Loads one page of the Hypercerts viewer-scope network feed from the Views
- * service, using its hydrated actors and records.
+ * service, using the actors and records it includes.
  */
 export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<NetworkFeedEntry>> {
   const orgQuality = query.organizationQuality ?? DEFAULT_ORG_QUALITY;
@@ -442,7 +442,7 @@ async function fetchTrustedEvaluators(): Promise<ActorCard[]> {
 
 /**
  * DIDs of the default trusted endorsers (`list:accounts`), cached publicly
- * without hydrating actor cards or handles.
+ * without their actor cards or handles.
  */
 export async function getTrustedEvaluatorDids(): Promise<string[]> {
   try {

@@ -212,12 +212,12 @@ export async function getIndexedEndorsementsOf(
 ): Promise<Map<string, EndorsementRef>> {
   const endorsements = new Map<string, EndorsementRef>();
   if (subjects.length === 0) return endorsements;
-  const out = await api.call(
+  const page = await api.call(
     app.certified.badge.listBadgeAwards,
     { authors: [actor as Did], subjects, badgeTypes: [ENDORSEMENT_BADGE_TYPE], limit: 100 },
     read(),
   );
-  for (const award of out.badgeAwards) {
+  for (const award of page.badgeAwards) {
     // The subjects filter also matches legacy awards whose subject is a bare DID.
     const raw: unknown = award.record.subject;
     const subject = typeof raw === "string" ? raw : awardSubject(raw);
@@ -229,7 +229,7 @@ export async function getIndexedEndorsementsOf(
       endorsements.set(subject, { uri: award.uri, cid: award.cid });
     }
   }
-  if (out.cursor) {
+  if (page.cursor) {
     await Promise.all(
       subjects
         .filter((subject) => !endorsements.has(subject))

@@ -222,7 +222,7 @@ const FEATURED_PAGES = 5;
 async function featuredProjectUris(): Promise<string[]> {
   const { items: awards } = await readPages(
     async (cursor) => {
-      const out = await api.call(
+      const page = await api.call(
         app.certified.badge.listBadgeAwards,
         {
           badgeUris: [FEATURED_BADGE as AtUri],
@@ -233,7 +233,7 @@ async function featuredProjectUris(): Promise<string[]> {
         },
         read(),
       );
-      return { items: out.badgeAwards, cursor: out.cursor };
+      return { items: page.badgeAwards, cursor: page.cursor };
     },
     { pages: FEATURED_PAGES },
   );

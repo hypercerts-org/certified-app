@@ -98,7 +98,7 @@ const row = (did: string, uri: string, ...dates: unknown[]): Row => ({
 /** One page of each list, oldest first. */
 const LISTS: Record<Kind, (cursor?: string) => Promise<{ rows: Row[]; cursor?: string }>> = {
   profiles: async (cursor) => {
-    const out = await api.call(
+    const page = await api.call(
       app.certified.actor.listProfiles,
       {
         hasOrganizationRecord: false,
@@ -110,62 +110,62 @@ const LISTS: Record<Kind, (cursor?: string) => Promise<{ rows: Row[]; cursor?: s
       read(),
     );
     return {
-      rows: out.profiles.map((view) =>
+      rows: page.profiles.map((view) =>
         row(view.did, view.uri, view.record.createdAt, view.indexedAt),
       ),
-      cursor: out.cursor,
+      cursor: page.cursor,
     };
   },
   organizations: async (cursor) => {
-    const out = await api.call(
+    const page = await api.call(
       app.certified.actor.listOrganizations,
       { excludeUnlisted: true, limit: PAGE, sortDirection: "asc", cursor },
       read(),
     );
     return {
-      rows: out.actors.map((view) =>
+      rows: page.actors.map((view) =>
         row(view.did, view.did, view.organization?.record.createdAt, view.organization?.indexedAt),
       ),
-      cursor: out.cursor,
+      cursor: page.cursor,
     };
   },
   projects: async (cursor) => {
-    const out = await api.call(
+    const page = await api.call(
       org.hypercerts.collection.listCollections,
       { types: ["project"], limit: PAGE, sortDirection: "asc", cursor },
       read(),
     );
     return {
-      rows: out.collections.map((view) =>
+      rows: page.collections.map((view) =>
         row(view.did, view.uri, view.record.createdAt, view.indexedAt),
       ),
-      cursor: out.cursor,
+      cursor: page.cursor,
     };
   },
   activities: async (cursor) => {
-    const out = await api.call(
+    const page = await api.call(
       org.hypercerts.claim.listActivities,
       { limit: PAGE, sortDirection: "asc", cursor },
       read(),
     );
     return {
-      rows: out.activities.map((view) =>
+      rows: page.activities.map((view) =>
         row(view.did, view.uri, view.record.createdAt, view.indexedAt),
       ),
-      cursor: out.cursor,
+      cursor: page.cursor,
     };
   },
   badges: async (cursor) => {
-    const out = await api.call(
+    const page = await api.call(
       app.certified.badge.listBadgeDefinitions,
       { limit: PAGE, sortDirection: "asc", cursor },
       read(),
     );
     return {
-      rows: out.badgeDefinitions.map((view) =>
+      rows: page.badgeDefinitions.map((view) =>
         row(view.did, view.uri, view.record.createdAt, view.indexedAt),
       ),
-      cursor: out.cursor,
+      cursor: page.cursor,
     };
   },
 };
@@ -184,13 +184,13 @@ async function stretch(
   const until = Date.now() + STRETCH_MS;
   let next = cursor;
   for (let page = 0; page < STRETCH_PAGES && Date.now() < until; page++) {
-    const out = await LISTS[kind](next ?? undefined);
-    rows.push(...out.rows);
-    if (!out.cursor || out.cursor === next) {
+    const part = await LISTS[kind](next ?? undefined);
+    rows.push(...part.rows);
+    if (!part.cursor || part.cursor === next) {
       next = null;
       break;
     }
-    next = out.cursor;
+    next = part.cursor;
   }
   // The list's last stretch grows as records are added; one it goes on past
   // changes only when a record is deleted (or comes in dated in the past).
@@ -226,13 +226,13 @@ async function unlistedOrganizations(): Promise<Set<string>> {
   const dids = new Set<string>();
   let cursor: string | undefined;
   do {
-    const out = await api.call(
+    const page = await api.call(
       app.certified.actor.listOrganizations,
       { visibility: "unlisted", limit: PAGE, cursor },
       read(),
     );
-    for (const view of out.actors) dids.add(view.did);
-    cursor = out.cursor && out.cursor !== cursor ? out.cursor : undefined;
+    for (const view of page.actors) dids.add(view.did);
+    cursor = page.cursor && page.cursor !== cursor ? page.cursor : undefined;
   } while (cursor);
   return dids;
 }

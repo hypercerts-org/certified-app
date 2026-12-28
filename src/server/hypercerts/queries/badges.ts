@@ -53,15 +53,15 @@ async function fetchBadgeCards(did: string, response: BadgeResponse) {
   const now = Date.now();
   const { items: cards, more } = await readPages(
     async (cursor) => {
-      const out = await api.call(
+      const page = await api.call(
         app.certified.badge.listBadgeAwards,
         { subjects: [did], responses: [response], limit: 100, cursor },
         read(),
       );
-      const items = out.badgeAwards.flatMap(
+      const items = page.badgeAwards.flatMap(
         (award) => toBadgeCard(award, now, withRejected ? { withRejected: true } : undefined) ?? [],
       );
-      return { items, cursor: out.cursor };
+      return { items, cursor: page.cursor };
     },
     { pages: BADGE_PAGES },
   );
@@ -221,7 +221,7 @@ async function awardedBadgeCards(did: string) {
 
   const { items: awards, more } = await readPages(
     async (cursor) => {
-      const out = await api.call(
+      const page = await api.call(
         app.certified.badge.listBadgeAwards,
         {
           authors: [did as Did],
@@ -231,7 +231,7 @@ async function awardedBadgeCards(did: string) {
         },
         read(),
       );
-      return { items: out.badgeAwards, cursor: out.cursor };
+      return { items: page.badgeAwards, cursor: page.cursor };
     },
     { pages: BADGE_PAGES },
   );
@@ -480,7 +480,7 @@ export async function getBadgeHolders(
     return { items: [], cursor: null, total: 0 };
   }
 
-  const out = await api.call(
+  const page = await api.call(
     app.certified.badge.listBadgeAwards,
     {
       badgeUris: [uri as AtUri],
@@ -492,7 +492,7 @@ export async function getBadgeHolders(
     },
     read(),
   );
-  const { badgeAwards, totalCount } = out;
+  const { badgeAwards, totalCount } = page;
   const awards = badgeAwards.filter(
     (award) => permitted.length === 0 || permitted.includes(award.author.did),
   );
@@ -525,7 +525,7 @@ export async function getBadgeHolders(
   }
   return {
     items: holders,
-    cursor: out.cursor ?? null,
+    cursor: page.cursor ?? null,
     total: totalCount ?? holders.length,
   };
 }

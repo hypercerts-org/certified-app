@@ -135,7 +135,7 @@ function listItemsToNodes(
   depth: number,
 ): TipTapNode[] {
   if (!Array.isArray(items) || depth >= MAX_LIST_DEPTH) return [];
-  const out: TipTapNode[] = [];
+  const nodes: TipTapNode[] = [];
   for (const item of items) {
     if (!item || typeof item !== "object") continue;
     const paragraph: TipTapNode = {
@@ -176,9 +176,9 @@ function listItemsToNodes(
         });
       }
     }
-    out.push({ type: "listItem", content: itemContent });
+    nodes.push({ type: "listItem", content: itemContent });
   }
-  return out;
+  return nodes;
 }
 
 function textWithFacetsToInline(text: string, facets: Facet[] | undefined): TipTapNode[] {

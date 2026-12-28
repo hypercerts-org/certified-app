@@ -219,15 +219,15 @@ function CommentThread({
 
   const comments = useMemo(() => {
     const seen = new Set<string>();
-    const out: CommentItem[] = [];
+    const comments: CommentItem[] = [];
     for (const page of query.data?.pages ?? []) {
       for (const item of page.items) {
         if (seen.has(item.uri)) continue;
         seen.add(item.uri);
-        out.push(item);
+        comments.push(item);
       }
     }
-    return out;
+    return comments;
   }, [query.data]);
 
   const handlePost = async () => {

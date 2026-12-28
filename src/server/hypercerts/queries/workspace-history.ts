@@ -181,13 +181,13 @@ async function historySourcePage(
 
   switch (source) {
     case "c": {
-      const out = await api.call(
+      const page = await api.call(
         org.hypercerts.collection.listCollections,
         { authors, types: ["project", ...LIST_TYPES], limit, cursor },
         read(),
       );
       return {
-        items: out.collections.map((view) => {
+        items: page.collections.map((view) => {
           const rec = view.record as Record<string, unknown>;
           const list = isListType(rec.type);
           return {
@@ -200,18 +200,18 @@ async function historySourcePage(
             imageUrl: list ? null : imageUrl(did, rec.avatar ?? rec.banner, "card"),
           };
         }),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
 
     case "t": {
-      const out = await api.call(
+      const page = await api.call(
         org.hypercerts.context.listAttachments,
         { authors, sortDirection: "desc", limit, cursor },
         read(),
       );
       return {
-        items: out.attachments.flatMap((view): RawEvent[] => {
+        items: page.attachments.flatMap((view): RawEvent[] => {
           const rec = view.record as Record<string, unknown>;
           const contentType = String(rec.contentType ?? "")
             .trim()
@@ -270,18 +270,18 @@ async function historySourcePage(
             },
           ];
         }),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
 
     case "k": {
-      const out = await api.call(
+      const page = await api.call(
         app.certified.feed.getActorLikes,
         { actor: did as Did, sortDirection: "desc", limit, cursor },
         read(),
       );
       return {
-        items: out.likes.flatMap((view): RawEvent[] => {
+        items: page.likes.flatMap((view): RawEvent[] => {
           const subjectUri = view.record.subject?.uri;
           if (!subjectUri) return [];
           return [
@@ -293,18 +293,18 @@ async function historySourcePage(
             },
           ];
         }),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
 
     case "b": {
-      const out = await api.call(
+      const page = await api.call(
         app.certified.badge.listBadgeAwards,
         { authors, limit, cursor },
         read(),
       );
       return {
-        items: out.badgeAwards
+        items: page.badgeAwards
           .filter((award) => isAllowedBadgeIssuer(award.badge?.record, award.author?.did ?? did))
           .map((award): RawEvent => {
             const time = timeOf(award.record.createdAt);
@@ -337,18 +337,18 @@ async function historySourcePage(
               recipient: subject,
             };
           }),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
 
     case "e": {
-      const out = await api.call(
+      const page = await api.call(
         org.hypercerts.context.listEvaluations,
         { authors, sortDirection: "desc", limit, cursor },
         read(),
       );
       return {
-        items: out.evaluations.map((view) => {
+        items: page.evaluations.map((view) => {
           const rec = view.record as Record<string, unknown>;
           return {
             kind: "evaluation",
@@ -358,18 +358,18 @@ async function historySourcePage(
             snippet: trimSnippet(typeof rec.summary === "string" ? rec.summary : null),
           };
         }),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
 
     case "m": {
-      const out = await api.call(
+      const page = await api.call(
         org.hypercerts.context.listMeasurements,
         { authors, sortDirection: "desc", limit, cursor },
         read(),
       );
       return {
-        items: out.measurements.map((view) => {
+        items: page.measurements.map((view) => {
           const rec = view.record as Record<string, unknown>;
           const metric = humanize(String(rec.metric ?? ""));
           const val = formatValue(String(rec.value ?? ""));
@@ -385,18 +385,18 @@ async function historySourcePage(
             snippet: trimSnippet(joined),
           };
         }),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
 
     case "f": {
-      const out = await api.call(
+      const page = await api.call(
         app.certified.graph.listActorFollowing,
         { actor: did as Did, limit, cursor },
         read(),
       );
       return {
-        items: out.following.map((view) => ({
+        items: page.following.map((view) => ({
           kind: "follow",
           key: view.follow.uri,
           time: timeOf(view.follow.record.createdAt),
@@ -406,24 +406,24 @@ async function historySourcePage(
             organization: view.organization,
           }),
         })),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
 
     case "pf": {
-      const out = await api.call(
+      const page = await api.call(
         app.certified.graph.listEntityFollowing,
         { actor: did as Did, collectionTypes: ["project"], limit, cursor },
         read(),
       );
       return {
-        items: out.entities.map((view) => ({
+        items: page.entities.map((view) => ({
           kind: "follow",
           key: view.follow.uri,
           time: timeOf(view.follow.record.createdAt),
           subjectUri: view.uri,
         })),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
   }
@@ -518,11 +518,11 @@ async function takeNewest<S extends string, T extends { time: number }>(
 async function getAttachmentTitles(
   uris: string[],
 ): Promise<Map<string, { title: string; kind: string; parentUri: string | null }>> {
-  const out = new Map<string, { title: string; kind: string; parentUri: string | null }>();
+  const titles = new Map<string, { title: string; kind: string; parentUri: string | null }>();
   const unique = [...new Set(uris)].filter(
     (uri) => isAtUri(uri) && collectionOf(uri) === "org.hypercerts.context.attachment",
   );
-  if (unique.length === 0) return out;
+  if (unique.length === 0) return titles;
   const pages = await Promise.all(
     chunks(unique, 100).map((batch) =>
       api
@@ -542,14 +542,14 @@ async function getAttachmentTitles(
           .trim()
           .toLowerCase() || "attachment";
       const fallback = kind === COMMENT_CONTENT_TYPE ? "a comment" : "an update";
-      out.set(view.uri, {
+      titles.set(view.uri, {
         title: String(rec.title ?? "").trim() || fallback,
         kind,
         parentUri: firstSubjectUri(rec.subjects ?? rec.subject),
       });
     }
   }
-  return out;
+  return titles;
 }
 
 /**
@@ -880,17 +880,17 @@ function decodeCombinedHistoryCursor(
       return null;
     }
     const raw = envelope.s as Record<string, unknown>;
-    const out: CombinedHistoryState = {};
+    const state: CombinedHistoryState = {};
     for (const did of dids) {
       if (!Object.hasOwn(raw, did) || raw[did] === undefined) {
-        out[did] = { c: null, o: 0 };
+        state[did] = { c: null, o: 0 };
         continue;
       }
       const valid = parseSourcePosition(raw[did], MAX_HISTORY_CURSOR_CHARS);
       if (!valid) return null;
-      out[did] = valid;
+      state[did] = valid;
     }
-    return out;
+    return state;
   } catch {
     return null;
   }

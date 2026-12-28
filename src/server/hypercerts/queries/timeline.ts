@@ -173,7 +173,7 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
           { subjects, responses: ["accepted", "unanswered"], limit: 100 },
           read(),
         )
-        .then((out) => out.badgeAwards),
+        .then((page) => page.badgeAwards),
       api
         .call(
           org.hypercerts.funding.listReceipts,
@@ -184,7 +184,7 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
           },
           read(),
         )
-        .then((out) => out.receipts),
+        .then((page) => page.receipts),
     ]);
   cacheTag(tags.funding(uri));
 

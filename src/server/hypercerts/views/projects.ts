@@ -26,7 +26,7 @@ export type ProjectCard = {
   imageUrl: string | null;
   /** The project's square avatar thumbnail, when present. */
   avatarUrl: string | null;
-  /** Short place name when the project carries a hydrated location ("Nairobi, Kenya"). */
+  /** Short place name when the API includes the location record ("Nairobi, Kenya"). */
   location: string | null;
   /** Coordinates when the project carries a located place, for map views. */
   point: Place["point"];

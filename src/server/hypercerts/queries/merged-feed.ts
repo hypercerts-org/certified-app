@@ -43,15 +43,15 @@ export function decodeMergedCursor<S extends string>(
     const parsed: unknown = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
     const raw = parsed as Record<string, unknown>;
-    const out: MergedFeedState<S> = {};
+    const state: MergedFeedState<S> = {};
     for (const source of sources) {
       const entry = Object.hasOwn(raw, source) ? raw[source] : undefined;
       if (entry === undefined) continue;
       const position = parseSourcePosition(entry);
       if (!position) return null;
-      out[source] = position;
+      state[source] = position;
     }
-    return Object.keys(out).length > 0 ? out : null;
+    return Object.keys(state).length > 0 ? state : null;
   } catch {
     return null;
   }

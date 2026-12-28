@@ -124,7 +124,7 @@ export async function getIndexedEndorsements(
 ): Promise<EndorsementRef[]> {
   const { items: refs } = await readPages(
     async (cursor) => {
-      const out = await api.call(
+      const page = await api.call(
         app.certified.badge.listBadgeAwards,
         {
           authors: [actor as Did],
@@ -135,12 +135,12 @@ export async function getIndexedEndorsements(
         },
         read(),
       );
-      const items = out.badgeAwards.flatMap((award): EndorsementRef[] =>
+      const items = page.badgeAwards.flatMap((award): EndorsementRef[] =>
         toEndorsementCard(award).badge === PLAIN_ENDORSEMENT
           ? [{ uri: award.uri, cid: award.cid }]
           : [],
       );
-      return { items, cursor: out.cursor };
+      return { items, cursor: page.cursor };
     },
     { pages: 5 },
   );
@@ -301,15 +301,15 @@ export async function getFollowedProjects(
   cacheLife("public");
   cacheTag(tags.follows(did));
 
-  const out = await api.call(
+  const page = await api.call(
     app.certified.graph.listEntityFollowing,
     { actor: did as Did, collectionTypes: ["project"], limit: FOLLOWS_PAGE, cursor },
     read(),
   );
-  const rows = out.entities.flatMap((item) => toProjectFollowRow(item) ?? []);
+  const rows = page.entities.flatMap((item) => toProjectFollowRow(item) ?? []);
   return {
     items: await withHandlesIn(rows, "author"),
-    cursor: out.cursor ?? null,
+    cursor: page.cursor ?? null,
   };
 }
 
@@ -467,10 +467,10 @@ export async function getFollows(
     direction === "followers"
       ? await api
           .call(app.certified.graph.listActorFollowers, params, read())
-          .then((out) => ({ views: out.followers, nextCursor: out.cursor }))
+          .then((page) => ({ views: page.followers, nextCursor: page.cursor }))
       : await api
           .call(app.certified.graph.listActorFollowing, params, read())
-          .then((out) => ({ views: out.following, nextCursor: out.cursor }));
+          .then((page) => ({ views: page.following, nextCursor: page.cursor }));
   const rows = views.map((view) => ({
     ...toFollowRow(view),
     follow: { uri: view.follow.uri, cid: view.follow.cid },

@@ -1,7 +1,7 @@
 // Plain, serializable view models for the UI, and the mappers that make them
 // from the API's answers. One module per kind of record.
 //
-// The API returns hydrated records whose blob references and union types are
+// The API returns records whose blob references and union types are
 // awkward to pass across the server/client boundary. Pages and tiles only see
 // these shapes, so swapping the data source (@hypercerts-org/api today, the
 // Hypercerts SDK later) does not touch any component.

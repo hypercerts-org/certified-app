@@ -108,9 +108,9 @@ export function isCollectionView(
 
 /** Splits `items` into slices of at most `size` for batched XRPC calls. */
 export function chunks<T>(items: T[], size = 100): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
-  return out;
+  const batches: T[][] = [];
+  for (let i = 0; i < items.length; i += size) batches.push(items.slice(i, i + size));
+  return batches;
 }
 
 const MAX_WITH_HANDLES = 100;
@@ -125,16 +125,16 @@ async function mapBounded<T, R>(
   concurrency: number,
   work: (item: T) => Promise<R>,
 ): Promise<R[]> {
-  const out = new Array<R>(items.length);
+  const results = new Array<R>(items.length);
   let next = 0;
   const worker = async () => {
     while (next < items.length) {
       const idx = next++;
-      out[idx] = await work(items[idx]);
+      results[idx] = await work(items[idx]);
     }
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, () => worker()));
-  return out;
+  return results;
 }
 
 // upstream: api-handles
