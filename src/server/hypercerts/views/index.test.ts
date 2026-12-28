@@ -280,4 +280,37 @@ describe("hostile values in valid records", () => {
     expect(attachment.kind).toBe("constructor");
     expect(attachment.files.map((f) => f.label)).toEqual(["File", "File"]);
   });
+
+  // Anyone can publish an attachment about someone else's project or activity.
+  // The API client checks it against its Lexicon, but lets a value whose
+  // `$type` the Lexicon doesn't name through as written. One that holds an
+  // object where a number or text belongs (`{ "toString": 1 }` in its JSON)
+  // shows without that part: an error here fails the page of the record it is
+  // about, for every visitor.
+  it("maps an attachment holding objects for numbers or text in values of an unknown type", () => {
+    const junk = { toString: 1, valueOf: 1 };
+    const facets = [{ index: { byteStart: junk, byteEnd: 1 } }];
+    const attachment = toAttachment(
+      {
+        uri: `at://${did}/org.hypercerts.context.attachment/a1`,
+        did,
+        author,
+        record: {
+          title: "Report",
+          createdAt: "2026-06-01T00:00:00Z",
+          description: {
+            $type: "com.example.document",
+            blocks: [
+              { block: { $type: "pub.leaflet.blocks.text", plaintext: "x", facets } },
+              { block: { $type: "pub.leaflet.blocks.image", image: { ref: junk } } },
+            ],
+          },
+          content: [{ $type: "com.example.file", blob: { ref: junk } }],
+        },
+      } as unknown as Parameters<typeof toAttachment>[0],
+      null,
+    );
+    expect(attachment.body).toEqual([{ kind: "paragraph", spans: [{ text: "x" }] }]);
+    expect(attachment.files).toEqual([]);
+  });
 });

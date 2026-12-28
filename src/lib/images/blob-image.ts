@@ -23,8 +23,14 @@ export function blobCid(blob: unknown): string | null {
     ref && typeof ref === "object"
       ? ((ref as { $link?: unknown }).$link ?? (ref as { "/"?: unknown })["/"])
       : undefined;
-  const cid =
-    typeof ref === "string" ? ref : typeof link === "string" ? link : ref ? String(ref) : "";
+  let cid = "";
+  try {
+    cid = typeof ref === "string" ? ref : typeof link === "string" ? link : ref ? String(ref) : "";
+  } catch {
+    // Junk too: a `ref` such as `{ "toString": 1 }` throws when made text. A
+    // record can hold one where its Lexicon doesn't reach (a value of a `$type`
+    // it doesn't name), and an error here fails every page that shows it.
+  }
   return CID.test(cid) ? cid : null;
 }
 
