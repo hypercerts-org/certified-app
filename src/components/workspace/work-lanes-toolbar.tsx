@@ -12,7 +12,7 @@ import {
 } from "@hypercerts-org/ui-react";
 import { type ReactNode, useState } from "react";
 import { Check, ChevronDown, LayoutGrid, List, Map as MapIcon } from "@/components/icons";
-import type { ProjectRole, WorkspaceTrailScope } from "@/server/hypercerts/queries";
+import type { ProjectRole, WorkspaceScope } from "@/server/hypercerts/queries";
 
 export type ProjectsViewMode = "gallery" | "list" | "map";
 
@@ -23,7 +23,7 @@ type DropdownOption<T extends string> = {
   count?: number;
 };
 
-const OWNER_OPTIONS: readonly { value: WorkspaceTrailScope; label: string }[] = [
+const OWNER_OPTIONS: readonly { value: WorkspaceScope; label: string }[] = [
   { value: "all", label: "All" },
   { value: "groups", label: "My organizations" },
   { value: "personal", label: "Personal" },
@@ -133,7 +133,7 @@ export function WorkLanesToolbar({
   view,
   onViewChange,
 }: {
-  scope: { value: WorkspaceTrailScope; onChange: (scope: WorkspaceTrailScope) => void } | null;
+  scope: { value: WorkspaceScope; onChange: (scope: WorkspaceScope) => void } | null;
   involvement: ProjectRole;
   onInvolvementChange: (involvement: ProjectRole) => void;
   roleCounts: Record<ProjectRole, number> | null;
@@ -193,7 +193,7 @@ export function WorkLanesToolbar({
           <SegmentedControl
             label="Filter by account"
             value={scope.value}
-            onChange={(next) => scope.onChange(next as WorkspaceTrailScope)}
+            onChange={(next) => scope.onChange(next as WorkspaceScope)}
             options={[...OWNER_OPTIONS]}
           />
         )}

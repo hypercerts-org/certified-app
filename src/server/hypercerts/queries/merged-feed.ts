@@ -1,5 +1,5 @@
 // What the merged feeds share: an account's profile feed and its workspace
-// trail each read several sources a page at a time, newest first, and merge
+// history each read several sources a page at a time, newest first, and merge
 // them by time. Their cursor keeps where each source stopped.
 import "server-only";
 

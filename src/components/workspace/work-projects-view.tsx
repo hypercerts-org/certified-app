@@ -17,7 +17,7 @@ import { IntentLink } from "@/components/ui/intent-link";
 import { type ProjectsViewMode, WorkLanesToolbar } from "@/components/workspace/work-lanes-toolbar";
 import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
 import { projectHref } from "@/lib/navigation/routes";
-import type { ProjectOwner, ProjectRole, WorkspaceTrailScope } from "@/server/hypercerts/queries";
+import type { ProjectOwner, ProjectRole, WorkspaceScope } from "@/server/hypercerts/queries";
 import type { ProjectCard } from "@/server/hypercerts/views";
 
 const ProjectsMap = dynamic(
@@ -54,7 +54,7 @@ type SortDirection = "asc" | "desc";
 function hasRoleInScope(
   involvement: ProjectLane["involvement"],
   role: ProjectRole,
-  scope: WorkspaceTrailScope,
+  scope: WorkspaceScope,
 ): boolean {
   const entry = involvement[role];
   if (scope === "personal") return entry.personal;
@@ -141,9 +141,9 @@ export function WorkProjectsView({
   scope = "all",
   onScopeChange,
 }: WorkProjectsViewProps & {
-  scope?: WorkspaceTrailScope;
+  scope?: WorkspaceScope;
   /** Shows the account filter: you, your organizations, or both. */
-  onScopeChange?: (scope: WorkspaceTrailScope) => void;
+  onScopeChange?: (scope: WorkspaceScope) => void;
 }) {
   const selfDid = mode === "workspace" ? did : undefined;
   const [role, setRole] = useState<ProjectRole>("created");
@@ -151,7 +151,7 @@ export function WorkProjectsView({
   const [sortColumn, setSortColumn] = useState<SortColumn>("period");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
 
-  const activeScope: WorkspaceTrailScope = hasGroups ? scope : "all";
+  const activeScope: WorkspaceScope = hasGroups ? scope : "all";
 
   const roleCounts = useMemo(() => {
     const counts: Record<ProjectRole, number> = { created: 0, funded: 0 };

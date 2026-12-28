@@ -6,17 +6,17 @@ This document lists that code as of 17 December 2026: `main` at `920c7730`, with
 
 ## Where the code is
 
-| Area                                                         | Lines  | Belongs in                                     |
-| ------------------------------------------------------------ | ------ | ---------------------------------------------- |
-| Read layer: other `queries/*` and `views/*`                  | ~5,800 | API, Feed/Views service, SDK read helpers      |
-| Network graph: canvas, layout, explorer and graph query      | ~3,650 | a graph library; an API or Feed graph endpoint |
-| Feeds and timelines (`profile-feed`, `workspace-trail`, ...) | ~2,700 | Feed/Views service                             |
-| Rich text: Leaflet editor, converters, `rich-text.ts`        | ~1,900 | a shared Leaflet package                       |
-| Password sessions for account settings                       | ~1,000 | ATProto OAuth scopes; CGS account endpoints    |
-| List and endorsement writes (`actions/list.ts`)              | 932    | SDK batch writes (about 400 lines could go)    |
-| OG image rendering plumbing (`src/server/seo/og/`)           | ~710   | `next/og`, or simpler                          |
-| Test-account list                                            | 464    | API quality filtering                          |
-| OAuth session layer (Valkey store, lock, sessions)           | ~330   | a shared auth package                          |
+| Area                                                           | Lines  | Belongs in                                     |
+| -------------------------------------------------------------- | ------ | ---------------------------------------------- |
+| Read layer: other `queries/*` and `views/*`                    | ~5,800 | API, Feed/Views service, SDK read helpers      |
+| Network graph: canvas, layout, explorer and graph query        | ~3,650 | a graph library; an API or Feed graph endpoint |
+| Feeds and timelines (`profile-feed`, `workspace-history`, ...) | ~2,700 | Feed/Views service                             |
+| Rich text: Leaflet editor, converters, `rich-text.ts`          | ~1,900 | a shared Leaflet package                       |
+| Password sessions for account settings                         | ~1,000 | ATProto OAuth scopes; CGS account endpoints    |
+| List and endorsement writes (`actions/list.ts`)                | 932    | SDK batch writes (about 400 lines could go)    |
+| OG image rendering plumbing (`src/server/seo/og/`)             | ~710   | `next/og`, or simpler                          |
+| Test-account list                                              | 464    | API quality filtering                          |
+| OAuth session layer (Valkey store, lock, sessions)             | ~330   | a shared auth package                          |
 
 ## Can go now
 
@@ -83,7 +83,7 @@ These need no upstream change.
 ### Feed/Views service
 
 - **Typed client** (`TECH-880`). `views-service.ts` posts raw `fetch` with hard-coded `$type` strings and casts. Code: `upstream: feed-typed-client`.
-- **Profile feeds and timelines** (`TECH-963`). Three merged feeds are built in the app: the profile feed (10 sources, up to five pages each, `profile-feed.ts`, 624 lines), the workspace trail (8 sources, `workspace-trail.ts`, 1,031 lines) and the record timeline (6 reads, `timeline.ts`). The timeline silently drops results past 100. Code: `upstream: feed-timelines`.
+- **Profile feeds and timelines** (`TECH-963`). Three merged feeds are built in the app: the profile feed (10 sources, up to five pages each, `profile-feed.ts`, 624 lines), the workspace history (8 sources, `workspace-history.ts`, 1,031 lines) and the record timeline (6 reads, `timeline.ts`). The timeline silently drops results past 100. Code: `upstream: feed-timelines`.
 - **Grouping and filtering.** Endorsement bursts are grouped twice (`feed-grouping.ts` and `groupFeed` in `profile-feed.ts`), and `network-feed.tsx` filters by kind and loads up to six extra pages to fill eight rows. The curator list's DID and rkey are hard-coded, and its read is duplicated in `network-graph.ts`. Code: `upstream: feed-grouping`.
 - **Counts in views.** Reaction and comment counts are fetched per page in batches from the client. Code: `upstream: feed-counts`.
 
@@ -123,8 +123,8 @@ These need no upstream change.
   - Feed views take organizations, names and avatars from `getActors`; `asRecord`/`asString` have one copy.
   - `validate.ts` uses `@atproto/lex`. Account DIDs stay limited to `plc` and `web` on purpose; record AT-URIs accept any method. `/api/at-uri` takes the verified handle from `getActor`.
   - CGS enforces the admin rule for profile and organization records, so the README caveat is gone.
-  - Counts agree with their tabs and show "+" when they stop early. The workspace overview counts up to 100 accounts per call. Comment counts, reaction counts and trail attachments go in batches of 100 (projects by item stay at 50: each batch reads one page).
-  - One copy of the trail cursors (`merged-feed.ts`), the count batching, the search shortcut and the top-level navigation.
+  - Counts agree with their tabs and show "+" when they stop early. The workspace overview counts up to 100 accounts per call. Comment counts, reaction counts and history attachments go in batches of 100 (projects by item stay at 50: each batch reads one page).
+  - One copy of the history cursors (`merged-feed.ts`), the count batching, the search shortcut and the top-level navigation.
   - Every Server Action parses its input with `parseInput`.
 - **List name limit and organization edit race** ([#353](https://github.com/hypercerts-org/certified-app/pull/353)). List names allow 80 graphemes, as the Lexicon does; organization edits pass `swapCommit` through `editTo`.
 - **One copy of small helpers** ([#359](https://github.com/hypercerts-org/certified-app/pull/359), [#360](https://github.com/hypercerts-org/certified-app/pull/360)): `under`, `isSameOrigin`, `itemUrisOf` and the form validation helpers.

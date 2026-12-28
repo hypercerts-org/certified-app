@@ -9,8 +9,8 @@ import type { ReactionKind, Reactions } from "@/lib/records/reactions";
 import type { Organization } from "@/server/groups/organizations";
 import type {
   NetworkGraphKindSlice,
-  WorkspaceTrailItem,
-  WorkspaceTrailScope,
+  WorkspaceHistoryItem,
+  WorkspaceScope,
 } from "@/server/hypercerts/queries";
 import type { SearchActorHit, SearchResults } from "@/server/hypercerts/search";
 import type { ActorCard, Page, PersonRow } from "@/server/hypercerts/views";
@@ -81,8 +81,8 @@ export const queryKeys = {
       includeUnrated,
       kindsParam,
     ] as const,
-  workspaceTrail: (did: string, scope: WorkspaceTrailScope) =>
-    ["workspace-trail", did, scope] as const,
+  workspaceHistory: (did: string, scope: WorkspaceScope) =>
+    ["workspace-history", did, scope] as const,
   networkGraphKind: (kind: "participation") => ["network-graph", kind] as const,
 };
 
@@ -99,14 +99,14 @@ export function networkGraphKindQuery(kind: "participation", enabled: boolean) {
   });
 }
 
-/** One initial page of a workspace activity trail for a switched scope tab. */
-export function workspaceTrailQuery(did: string, scope: WorkspaceTrailScope) {
+/** One initial page of a workspace's history for a switched scope tab. */
+export function workspaceHistoryQuery(did: string, scope: WorkspaceScope) {
   return queryOptions({
-    queryKey: queryKeys.workspaceTrail(did, scope),
-    queryFn: ({ signal }): Promise<Page<WorkspaceTrailItem>> => {
+    queryKey: queryKeys.workspaceHistory(did, scope),
+    queryFn: ({ signal }): Promise<Page<WorkspaceHistoryItem>> => {
       const params = new URLSearchParams({ did });
       if (scope !== "all") params.set("scope", scope);
-      return fetchJson<Page<WorkspaceTrailItem>>(`/api/workspace-trail?${params.toString()}`, {
+      return fetchJson<Page<WorkspaceHistoryItem>>(`/api/workspace-history?${params.toString()}`, {
         signal,
       });
     },

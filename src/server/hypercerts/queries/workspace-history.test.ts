@@ -29,8 +29,12 @@ vi.mock("./client", () => ({
   withHandles: mocks.withHandles,
 }));
 
-const { decodeTrailCursor, encodeTrailCursor, getCombinedWorkspaceTrail, getWorkspaceTrail } =
-  await import("./workspace-trail");
+const {
+  decodeHistoryCursor,
+  encodeHistoryCursor,
+  getCombinedWorkspaceHistory,
+  getWorkspaceHistory,
+} = await import("./workspace-history");
 
 const userDid = "did:plc:user11111111111111111111";
 const peerDid = "did:plc:peer22222222222222222222";
@@ -46,38 +50,38 @@ beforeEach(() => {
   mocks.resolveRecordTitles.mockResolvedValue(new Map());
 });
 
-describe("workspace trail cursor encoding", () => {
+describe("workspace history cursor encoding", () => {
   it("round-trips valid multi-source cursors and rejects malformed or unsafe ones", () => {
-    const encoded = encodeTrailCursor({ c: { c: "p2", o: 3 }, k: "done" });
-    expect(decodeTrailCursor(encoded)).toEqual({ c: { c: "p2", o: 3 }, k: "done" });
+    const encoded = encodeHistoryCursor({ c: { c: "p2", o: 3 }, k: "done" });
+    expect(decodeHistoryCursor(encoded)).toEqual({ c: { c: "p2", o: 3 }, k: "done" });
 
-    expect(decodeTrailCursor(undefined)).toBeNull();
-    expect(decodeTrailCursor("not-valid-base64-json")).toBeNull();
-    expect(decodeTrailCursor(Buffer.from("[]").toString("base64url"))).toBeNull();
-    expect(decodeTrailCursor(Buffer.from("{}").toString("base64url"))).toBeNull();
+    expect(decodeHistoryCursor(undefined)).toBeNull();
+    expect(decodeHistoryCursor("not-valid-base64-json")).toBeNull();
+    expect(decodeHistoryCursor(Buffer.from("[]").toString("base64url"))).toBeNull();
+    expect(decodeHistoryCursor(Buffer.from("{}").toString("base64url"))).toBeNull();
     expect(
-      decodeTrailCursor(
+      decodeHistoryCursor(
         Buffer.from(JSON.stringify({ c: { c: null, o: -1 } })).toString("base64url"),
       ),
     ).toBeNull();
     expect(
-      decodeTrailCursor(Buffer.from(JSON.stringify({ c: "invalid" })).toString("base64url")),
+      decodeHistoryCursor(Buffer.from(JSON.stringify({ c: "invalid" })).toString("base64url")),
     ).toBeNull();
     expect(
-      decodeTrailCursor(
+      decodeHistoryCursor(
         Buffer.from(JSON.stringify({ c: { c: null, o: 1001 } })).toString("base64url"),
       ),
     ).toBeNull();
     expect(
-      decodeTrailCursor(
+      decodeHistoryCursor(
         Buffer.from(JSON.stringify({ c: { c: "x".repeat(600), o: 0 } })).toString("base64url"),
       ),
     ).toBeNull();
-    expect(decodeTrailCursor("a".repeat(5000))).toBeNull();
+    expect(decodeHistoryCursor("a".repeat(5000))).toBeNull();
   });
 });
 
-describe("getWorkspaceTrail", () => {
+describe("getWorkspaceHistory", () => {
   it("merges heterogeneous author actions newest-first and hydrates nested update targets", async () => {
     mocks.apiCall.mockImplementation(async (endpoint: unknown, params: Record<string, unknown>) => {
       if (endpoint === org.hypercerts.claim.listActivities) {
@@ -215,7 +219,7 @@ describe("getWorkspaceTrail", () => {
       new Map([[projectUri, { title: "Coral Restoration", href: `/${peerDid}/project/proj1` }]]),
     );
 
-    const page = await getWorkspaceTrail(userDid);
+    const page = await getWorkspaceHistory(userDid);
 
     expect(page.cursor).toBeNull();
     // Activity creation and updates posted to an activity are omitted; project updates stay.
@@ -468,7 +472,7 @@ describe("getWorkspaceTrail", () => {
       ]),
     );
 
-    const page = await getWorkspaceTrail(userDid);
+    const page = await getWorkspaceHistory(userDid);
 
     expect(page.cursor).toBeNull();
     expect(page.items.map(({ key, time, imageUrl: _imageUrl, ...item }) => item)).toEqual([
@@ -668,11 +672,11 @@ describe("getWorkspaceTrail", () => {
       throw new Error("Unexpected API call");
     });
 
-    const first = await getWorkspaceTrail(userDid);
+    const first = await getWorkspaceHistory(userDid);
     expect(first.items).toHaveLength(25);
     expect(first.cursor).not.toBeNull();
 
-    const second = await getWorkspaceTrail(userDid, first.cursor ?? undefined);
+    const second = await getWorkspaceHistory(userDid, first.cursor ?? undefined);
     expect(second.items).toHaveLength(5);
     expect(second.cursor).toBeNull();
 
@@ -683,7 +687,7 @@ describe("getWorkspaceTrail", () => {
   });
 });
 
-describe("getCombinedWorkspaceTrail", () => {
+describe("getCombinedWorkspaceHistory", () => {
   it("merges user and group activity newest-first and attributes every entry to who did it", async () => {
     const groupDid = "did:plc:group1111111111111111111";
     mocks.getActorCards.mockResolvedValue([
@@ -747,7 +751,7 @@ describe("getCombinedWorkspaceTrail", () => {
       throw new Error("Unexpected API call");
     });
 
-    const page = await getCombinedWorkspaceTrail(userDid, [groupDid]);
+    const page = await getCombinedWorkspaceHistory(userDid, [groupDid]);
     expect(page.items).toHaveLength(2);
     expect(page.items[0]).toMatchObject({
       kind: "project",
@@ -818,7 +822,7 @@ describe("getCombinedWorkspaceTrail", () => {
       throw new Error("Unexpected API call");
     });
 
-    const page = await getWorkspaceTrail(userDid);
+    const page = await getWorkspaceHistory(userDid);
     expect(page.items[0]?.imageUrl).toBe("https://cdn.example/proj-own.jpg");
     expect(page.items[1]?.imageUrl).toBe("https://cdn.example/proj.jpg");
   });

@@ -148,9 +148,9 @@ export {
   type TimelineOn,
 } from "./timeline";
 export {
-  getCombinedWorkspaceTrail,
-  getWorkspaceTrail,
-  type WorkspaceTrailItem,
-  type WorkspaceTrailKind,
-  type WorkspaceTrailScope,
-} from "./workspace-trail";
+  getCombinedWorkspaceHistory,
+  getWorkspaceHistory,
+  type WorkspaceHistoryItem,
+  type WorkspaceHistoryKind,
+  type WorkspaceScope,
+} from "./workspace-history";
