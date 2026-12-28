@@ -55,12 +55,12 @@ import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import {
   type ActionFailed,
   type ActionFailure,
-  failed,
   invalidInput,
+  failed as listFailed,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
-import { countInWindow, StoreUnavailableError } from "@/server/valkey";
+import { withinRateLimit } from "@/server/valkey";
 
 const COLLECTION = org.hypercerts.collection.$type;
 const AWARD_COLLECTION = app.certified.badge.award.$type;
@@ -144,6 +144,8 @@ function validateListMeta(
   return { ok: true, title, description };
 }
 
+const MAX_LIST_ACTIONS_PER_MINUTE = 60;
+
 async function withListAccess<T>(
   repo: string,
   action: string,
@@ -151,13 +153,16 @@ async function withListAccess<T>(
   work: (session: OAuthSession, repoDid: l.DidString) => Promise<T | ListActionFailed>,
 ): Promise<T | ListActionFailed> {
   const repoDid = parseInput(did, repo);
-  if (!repoDid) return failed("invalid", messagesFor(action));
+  if (!repoDid) return listFailed("invalid", messagesFor(action));
   try {
     const access = await authorizeWrite(repoDid, "member");
-    if (!access.ok) return failed(access.reason, messagesFor(action));
+    if (!access.ok) return listFailed(access.reason, messagesFor(action));
+    if (!(await withinRateLimit(`write:list:${access.session.did}`, MAX_LIST_ACTIONS_PER_MINUTE))) {
+      return listFailed("unavailable", messagesFor(action));
+    }
     return await work(access.session, repoDid);
   } catch (err) {
-    return failed(editFailureReason(err, logWhat), messagesFor(action));
+    return listFailed(editFailureReason(err, logWhat), messagesFor(action));
   }
 }
 
@@ -210,7 +215,7 @@ export async function createList(
   input: { kind: ListKind["label"]; title: string; description?: string },
 ): Promise<CreateListResult> {
   const collectionType = COLLECTION_TYPES[input?.kind];
-  if (!collectionType) return failed("invalid", messagesFor("create the list"));
+  if (!collectionType) return listFailed("invalid", messagesFor("create the list"));
   const meta = validateListMeta(input);
   if (!meta.ok) return meta;
 
@@ -241,7 +246,7 @@ export async function editList(
   rkey: string,
   input: { title: string; description: string },
 ): Promise<EditListResult> {
-  if (!parseInput(recordKey, rkey)) return failed("invalid", messagesFor("update the list"));
+  if (!parseInput(recordKey, rkey)) return listFailed("invalid", messagesFor("update the list"));
   const meta = validateListMeta(input);
   if (!meta.ok) return meta;
 
@@ -420,7 +425,7 @@ export async function addListItems(
     !parseInput(recordKey, rkey) ||
     !parseInput(l.array(text, { minLength: 1, maxLength: MAX_ADD_LIST_ITEMS }), rawLines)
   ) {
-    return failed("invalid", messagesFor("add items"));
+    return listFailed("invalid", messagesFor("add items"));
   }
 
   return withListAccess(repo, "add items", "add list items", async (session, repoDid) => {
@@ -491,7 +496,7 @@ export async function addListItems(
     if (toEndorse.length > 0) {
       const created = await createEndorsements(session, repoDid, repository, toEndorse);
       // Some endorsements were written, then one failed: reload to see which.
-      if (created.partial) return failed("unknown", messagesFor("add items"));
+      if (created.partial) return listFailed("unknown", messagesFor("add items"));
       candidateUris.push(...created.uris);
       createdEndorsements = created.uris.length;
     }
@@ -512,7 +517,7 @@ export async function addListItems(
         logError("[write] addListItems list update failed after auto-endorsement", err, {
           createdEndorsements,
         });
-        return failed("unknown", messagesFor("add items"));
+        return listFailed("unknown", messagesFor("add items"));
       }
       throw err;
     }
@@ -537,7 +542,7 @@ export async function removeListItems(
     !parseInput(recordKey, rkey) ||
     !parseInput(l.array(atUri, { minLength: 1, maxLength: MAX_REMOVE_LIST_ITEMS }), uris)
   ) {
-    return failed("invalid", messagesFor("remove items"));
+    return listFailed("invalid", messagesFor("remove items"));
   }
 
   return withListAccess(repo, "remove items", "remove list items", async (session, repoDid) => {
@@ -568,18 +573,6 @@ export async function removeListItems(
 const MAX_BULK_DELETE_ENDORSEMENTS = 200;
 const MAX_BULK_DELETE_CALLS_PER_MINUTE = 5;
 
-async function withinBulkDeleteLimit(callerDid: string): Promise<boolean> {
-  try {
-    return (
-      (await countInWindow(`write:list-bulk-delete:${callerDid}`, 60)) <=
-      MAX_BULK_DELETE_CALLS_PER_MINUTE
-    );
-  } catch (err) {
-    if (err instanceof StoreUnavailableError) return true;
-    throw err;
-  }
-}
-
 /**
  * Removes selected URIs from an endorsement list AND permanently deletes any
  * selected `app.certified.badge.award` records owned by `repo`.
@@ -599,7 +592,7 @@ export async function removeAndDeleteEndorsements(
       items,
     )
   ) {
-    return failed("invalid", messagesFor("remove and delete items"));
+    return listFailed("invalid", messagesFor("remove and delete items"));
   }
 
   return withListAccess(
@@ -607,8 +600,13 @@ export async function removeAndDeleteEndorsements(
     "remove and delete items",
     "remove and delete endorsements",
     async (session, repoDid) => {
-      if (!(await withinBulkDeleteLimit(session.did))) {
-        return failed("unavailable", messagesFor("remove and delete items"));
+      if (
+        !(await withinRateLimit(
+          `write:list-bulk-delete:${session.did}`,
+          MAX_BULK_DELETE_CALLS_PER_MINUTE,
+        ))
+      ) {
+        return listFailed("unavailable", messagesFor("remove and delete items"));
       }
 
       const repository = await readRepositoryFor(session, repoDid);
@@ -658,7 +656,7 @@ export async function removeAndDeleteEndorsements(
             removed: removeResult.removed,
             deleted,
           });
-          return failed("unknown", messagesFor("remove and delete items"));
+          return listFailed("unknown", messagesFor("remove and delete items"));
         }
         throw err;
       }
@@ -705,7 +703,7 @@ export async function removeAndDeleteEndorsements(
 
 /** Deletes a list record from `repo`. The items themselves are untouched. */
 export async function deleteList(repo: string, rkey: string): Promise<DeleteListResult> {
-  if (!parseInput(recordKey, rkey)) return failed("invalid", messagesFor("delete the list"));
+  if (!parseInput(recordKey, rkey)) return listFailed("invalid", messagesFor("delete the list"));
 
   return withListAccess(repo, "delete the list", "delete list", async (session, repoDid) => {
     const repository = await readRepositoryFor(session, repoDid);
@@ -746,7 +744,7 @@ export async function getListsForItem(
 ): Promise<ListsForItemResult> {
   const collectionType = COLLECTION_TYPES[kind];
   const validTarget = kind === "Accounts" ? isDid(target) : isAtUri(target);
-  if (!collectionType || !validTarget) return failed("invalid", messagesFor("load lists"));
+  if (!collectionType || !validTarget) return listFailed("invalid", messagesFor("load lists"));
 
   return withListAccess(repo, "load lists", "load lists for item", async (_session, repoDid) => {
     const lists = await getIndexedListsByType(repoDid, collectionType);
@@ -777,7 +775,7 @@ export async function setListMembership(
     !validTarget ||
     typeof input.include !== "boolean"
   ) {
-    return failed("invalid", messagesFor("update the list"));
+    return listFailed("invalid", messagesFor("update the list"));
   }
 
   return withListAccess(repo, "update the list", "toggle list item", async (session, repoDid) => {
@@ -850,7 +848,7 @@ export async function createListWithItem(
   const collectionType = COLLECTION_TYPES[input?.kind];
   const validTarget =
     input?.kind === "Accounts" ? isDid(input.target) : isAtUri(input?.target ?? "");
-  if (!collectionType || !validTarget) return failed("invalid", messagesFor("create the list"));
+  if (!collectionType || !validTarget) return listFailed("invalid", messagesFor("create the list"));
   const meta = validateListMeta(input);
   if (!meta.ok) return meta;
 

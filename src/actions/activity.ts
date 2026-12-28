@@ -58,7 +58,7 @@ import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import { recordMessages } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
-import { countInWindow, StoreUnavailableError } from "@/server/valkey";
+import { withinRateLimit } from "@/server/valkey";
 
 // upstream: sdk-list-field-edits
 /** Cap preserved external record references re-resolved by the SDK on edit. */
@@ -66,19 +66,6 @@ const MAX_PRESERVED_LOCATIONS = 50;
 const MAX_PRESERVED_FOREIGN_CONTRIBUTOR_REFS = 20;
 const MAX_PRESERVED_OWN_CONTRIBUTOR_REFS = 200;
 const MAX_ACTIVITY_SAVES_PER_MINUTE = 30;
-
-async function allowActivitySave(callerDid: string): Promise<boolean> {
-  try {
-    return (
-      (await countInWindow(`write:activity:${callerDid}`, 60)) <= MAX_ACTIVITY_SAVES_PER_MINUTE
-    );
-  } catch (err) {
-    if (!(err instanceof StoreUnavailableError)) {
-      logError("[activity] write rate limit check failed", err);
-    }
-    return true;
-  }
-}
 
 function sameContributorRows(
   a: { identity: string; role: string; share: string }[],
@@ -227,7 +214,7 @@ export async function updateActivity(
     const access = await authorizeWrite(repo, "editor");
     if (!access.ok) return { ok: false, message: EDIT_MESSAGES[access.reason] };
     const { session } = access;
-    if (!(await allowActivitySave(session.did))) {
+    if (!(await withinRateLimit(`write:activity:${session.did}`, MAX_ACTIVITY_SAVES_PER_MINUTE))) {
       return { ok: false, message: "You're saving too quickly. Wait a moment and try again." };
     }
     const repository = await readRepositoryFor(session, checked.repo);
@@ -387,6 +374,9 @@ export async function deleteActivity(repo: string, rkey: string): Promise<Delete
     const access = await authorizeWrite(repo, "editor");
     if (!access.ok) return { ok: false, message: DELETE_MESSAGES[access.reason] };
     const { session } = access;
+    if (!(await withinRateLimit(`write:activity:${session.did}`, MAX_ACTIVITY_SAVES_PER_MINUTE))) {
+      return { ok: false, message: DELETE_MESSAGES.unavailable };
+    }
 
     const uri = `at://${repo}/${activitySchema.$type}/${rkey}`;
     const containingProjects = await getProjectsWith(uri).catch((err) => {

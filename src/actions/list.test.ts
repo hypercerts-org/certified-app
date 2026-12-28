@@ -25,13 +25,12 @@ const mocks = {
   getDid: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
-  countInWindow: vi.fn<(...args: unknown[]) => Promise<number>>(async () => 1),
+  withinRateLimit: vi.fn<(...args: unknown[]) => Promise<boolean>>(async () => true),
 };
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
 vi.mock("@/server/valkey", () => ({
-  countInWindow: (...args: unknown[]) => mocks.countInWindow(...args),
-  StoreUnavailableError: class StoreUnavailableError extends Error {},
+  withinRateLimit: (...args: unknown[]) => mocks.withinRateLimit(...args),
 }));
 vi.mock("@/server/auth/dal", () => ({
   getOAuthSession: () => mocks.getOAuthSession(),
@@ -106,6 +105,7 @@ const FAKE_REPO = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.withinRateLimit.mockResolvedValue(true);
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.mayPublish.mockResolvedValue(true);
   mocks.readRepositoryFor.mockResolvedValue(FAKE_REPO);
@@ -574,11 +574,13 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
     const batch51 = Array.from({ length: 51 }, (_, i) => ({
       uri: `at://${USER}/app.certified.badge.award/x${i}`,
     }));
-    mocks.countInWindow.mockResolvedValueOnce(6);
+    mocks.withinRateLimit.mockImplementationOnce(async () => true).mockResolvedValueOnce(false);
     expect(await removeAndDeleteEndorsements(USER, "list1", batch51)).toMatchObject({
       ok: false,
       reason: "unavailable",
     });
+    expect(mocks.withinRateLimit).toHaveBeenCalledWith(`write:list:${USER}`, 60);
+    expect(mocks.withinRateLimit).toHaveBeenCalledWith(`write:list-bulk-delete:${USER}`, 5);
 
     // Non-endorsement list rejected.
     mocks.readRepositoryFor.mockResolvedValueOnce({
@@ -650,5 +652,23 @@ describe("visitor list actions (getListsForItem, setListMembership, createListWi
       { uri: listedAward2 },
     ]);
     expect(partial).toMatchObject({ ok: false, reason: "unknown" });
+  });
+
+  it("enforces the shared 60/min per-user rate limit in withListAccess before calling the SDK", async () => {
+    mocks.withinRateLimit.mockResolvedValueOnce(false);
+    expect(await createList(USER, { kind: "Activities", title: "Too fast" })).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+    expect(mocks.withinRateLimit).toHaveBeenLastCalledWith(`write:list:${USER}`, 60);
+    expect(mocks.createCollection).not.toHaveBeenCalled();
+
+    mocks.withinRateLimit.mockResolvedValueOnce(false);
+    expect(await deleteList(USER, "list1")).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+    expect(mocks.withinRateLimit).toHaveBeenLastCalledWith(`write:list:${USER}`, 60);
+    expect(mocks.deleteCollection).not.toHaveBeenCalled();
   });
 });
