@@ -48,7 +48,7 @@ import {
   type MergedFeedState,
   timeOf,
 } from "./merged-feed";
-import { resolveRecordTitles } from "./work";
+import { resolveRecordTitles } from "./record-titles";
 
 // Profile feed
 //

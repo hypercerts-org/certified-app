@@ -45,8 +45,8 @@ import {
   read,
   readOrNull,
 } from "./client";
+import { resolveRecordTitles } from "./record-titles";
 import { getIndexedEndorsement } from "./social";
-import { resolveRecordTitles } from "./work";
 
 const LIST_PAGE = 100;
 

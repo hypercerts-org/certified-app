@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ cacheLife: mocks.cacheLife, cacheTag: vi.fn() }));
 vi.mock("./actors", () => ({ actorCards: mocks.actorCards }));
-vi.mock("./work", () => ({ resolveRecordTitles: mocks.resolveRecordTitles }));
+vi.mock("./record-titles", () => ({ resolveRecordTitles: mocks.resolveRecordTitles }));
 vi.mock("./client", () => ({
   api: { call: mocks.apiCall },
   missingData: mocks.missingData,

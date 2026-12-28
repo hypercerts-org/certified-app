@@ -6,9 +6,10 @@
 
 import "server-only";
 
+import type { ActivityCard } from "./activities";
 import type { ActorCard } from "./actors";
 import type { BadgeCard } from "./badges";
-import type { ActivityCard, ProjectCard } from "./work";
+import type { ProjectCard } from "./projects";
 
 /** A badge or project as a feed row names it: its title and its page. */
 export type FeedLink = { title: string; href: string };

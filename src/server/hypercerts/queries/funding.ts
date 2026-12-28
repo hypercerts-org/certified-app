@@ -25,7 +25,7 @@ import {
 } from "../views";
 import { actorCards } from "./actors";
 import { type AtUri, api, type Did, publicData, read, withHandles } from "./client";
-import { resolveRecordTitles } from "./work";
+import { resolveRecordTitles } from "./record-titles";
 
 // with its accounts (sender, recipient, platform, recorder) and what it is
 // for resolved. Summaries page through the receipts (the API gives no

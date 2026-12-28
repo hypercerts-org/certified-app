@@ -38,7 +38,7 @@ import {
 } from "./client";
 import { hydrateEvaluations } from "./evaluations";
 import { giftEvent, groupFeed } from "./profile-feed";
-import { getProjectRecord } from "./work";
+import { getProjectRecord } from "./projects";
 
 // Evaluations, measurements and attachments (updates among them) name the
 // records they are about; each kind is one call filtered by the record, so a

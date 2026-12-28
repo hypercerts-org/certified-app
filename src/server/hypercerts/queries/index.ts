@@ -11,6 +11,20 @@
 import "server-only";
 
 export {
+  type AccountProject,
+  getAccountProjects,
+  type ProjectOwner,
+  type ProjectRole,
+} from "./account-projects";
+export {
+  type ActivityDetail,
+  activityIndexed,
+  getActivityContributors,
+  getActivityRecord,
+  getIndexedActivityCid,
+  listProjectActivitiesPage,
+} from "./activities";
+export {
   didOfSegment,
   getActor,
   getActorCards,
@@ -46,6 +60,13 @@ export {
 } from "./badges";
 export { chunks } from "./client";
 export { getCommentCounts, listComments } from "./comments";
+export {
+  type Count,
+  getListCount,
+  getNetworkCounts,
+  getProjectCount,
+  getRecordCounts,
+} from "./counts";
 export {
   evaluationIndexed,
   getEvaluationCount,
@@ -85,7 +106,15 @@ export {
   type NetworkGraphKindSlice,
 } from "./network-graph";
 export { getProfileFeed } from "./profile-feed";
+export {
+  getIndexedProjectCid,
+  getProjectPlace,
+  getProjectRecord,
+  getProjectsWith,
+  projectIndexed,
+} from "./projects";
 export { getReceipt, type ReceiptDetail } from "./receipt";
+export { resolveRecordTitles } from "./record-titles";
 export {
   getEndorsement,
   getEndorsements,
@@ -118,29 +147,6 @@ export {
   type TimelineItem,
   type TimelineOn,
 } from "./timeline";
-export {
-  type ActivityDetail,
-  activityIndexed,
-  type Count,
-  getActivityContributors,
-  getActivityRecord,
-  getIndexedActivityCid,
-  getIndexedProjectCid,
-  getListCount,
-  getNetworkCounts,
-  getProjectCount,
-  getProjectPlace,
-  getProjectRecord,
-  getProjectsWith,
-  getRecordCounts,
-  getWorkspaceProjects,
-  listProjectActivitiesPage,
-  type ProjectRole,
-  projectIndexed,
-  resolveRecordTitles,
-  type WorkOwner,
-  type WorkspaceProjectEntry,
-} from "./work";
 export {
   getCombinedWorkspaceTrail,
   getWorkspaceTrail,

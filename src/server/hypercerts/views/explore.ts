@@ -5,7 +5,7 @@ import "server-only";
 
 import { type ActorCard, toActorCard } from "./actors";
 import { asString, dateFormat } from "./fields";
-import { type CollectionView, type ProjectCard, toProjectCard } from "./work";
+import { type CollectionView, type ProjectCard, toProjectCard } from "./projects";
 
 /** When a record was created: for a `<time>` and for reading. */
 export type Age = { iso: string; label: string };

@@ -32,8 +32,9 @@ import {
   readOrNull,
   withHandlesIn,
 } from "./client";
+import type { Count } from "./counts";
 import { resolveListItems } from "./lists";
-import { type Count, resolveRecordTitles } from "./work";
+import { resolveRecordTitles } from "./record-titles";
 
 // Badges
 //

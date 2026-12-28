@@ -9,7 +9,7 @@ import {
   ScopedWorkProjectsView,
   WorkProjectsView,
 } from "@/components/workspace/work-projects-view";
-import type { WorkspaceProjectEntry } from "@/server/hypercerts/queries";
+import type { AccountProject } from "@/server/hypercerts/queries";
 import { projectTimeframe } from "@/server/hypercerts/views";
 
 /** Builds the project items for `WorkProjectsView` (Gallery, List, or Map). */
@@ -22,7 +22,7 @@ export function WorkLanes({
   isGroup = false,
 }: {
   did: string;
-  entries: readonly WorkspaceProjectEntry[];
+  entries: readonly AccountProject[];
   hasGroups: boolean;
   truncated: boolean;
   mode?: "workspace" | "profile";

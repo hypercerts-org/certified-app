@@ -26,7 +26,8 @@ import {
   readOrNull,
   withHandlesIn,
 } from "./client";
-import { type Count, resolveRecordTitles } from "./work";
+import type { Count } from "./counts";
+import { resolveRecordTitles } from "./record-titles";
 
 /** An evaluation authored by an account, with its primary subject resolved to a link when known. */
 export type ProfileEvaluation = Evaluation & {

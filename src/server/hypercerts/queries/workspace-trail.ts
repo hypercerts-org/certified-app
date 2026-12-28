@@ -44,7 +44,7 @@ import {
   read,
   withHandles,
 } from "./client";
-import { resolveRecordTitles } from "./work";
+import { resolveRecordTitles } from "./record-titles";
 
 export type WorkspaceTrailKind =
   | "activity"

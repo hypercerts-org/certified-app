@@ -6,9 +6,10 @@
 
 import "server-only";
 
+import type { ActivityCard } from "./activities";
 import type { ActorCard } from "./actors";
 import type { BadgeCard } from "./badges";
-import type { ActivityCard, ProjectCard } from "./work";
+import type { ProjectCard } from "./projects";
 
 /** A list an account keeps: a collection with a staging-app list type. */
 export type ListCard = {

@@ -15,7 +15,7 @@ vi.mock("./actors", () => ({
   actorCards: mocks.actorCards,
   getActorCards: mocks.getActorCards,
 }));
-vi.mock("./work", () => ({ resolveRecordTitles: mocks.resolveRecordTitles }));
+vi.mock("./record-titles", () => ({ resolveRecordTitles: mocks.resolveRecordTitles }));
 vi.mock("./client", () => ({
   api: { call: mocks.apiCall },
   chunks: <T>(items: T[], size: number) => {

@@ -14,6 +14,13 @@ import "server-only";
 export { collectionOf, didOf, rkeyOf } from "@/lib/records/at-uri";
 export { safeUrl } from "@/lib/safe-url";
 export {
+  type ActivityCard,
+  type Contributor,
+  formatPeriod,
+  toActivityCard,
+  toContributors,
+} from "./activities";
+export {
   type ActorCard,
   type ActorDetail,
   emailAddress,
@@ -88,21 +95,16 @@ export {
 export type { ListCard, ListItem } from "./lists";
 export { locationBlobCid, type Place, plainLocation, toPlace } from "./places";
 export {
+  type ProjectCard,
+  type ProjectDetail,
+  projectTimeframe,
+  toProjectCard,
+  toProjectDetail,
+} from "./projects";
+export {
   type Receipt,
   type ReceiptParty,
   toReceipt,
   toReceiptDetail,
   toWalletTarget,
 } from "./receipts";
-export {
-  type ActivityCard,
-  type Contributor,
-  formatPeriod,
-  type ProjectCard,
-  type ProjectDetail,
-  projectTimeframe,
-  toActivityCard,
-  toContributors,
-  toProjectCard,
-  toProjectDetail,
-} from "./work";

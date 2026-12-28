@@ -7,13 +7,13 @@ import {
   getRecordBadges,
   getYourBadgeCount,
 } from "./badges";
+import { getNetworkCounts, getProjectCount } from "./counts";
 import {
   getEndorsements,
   getFollowCounts,
   getFollowerCount,
   getReceivedEndorsementCount,
 } from "./social";
-import { getNetworkCounts, getProjectCount } from "./work";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("@/server/external/identity", () => ({ getHandle: async () => null }));

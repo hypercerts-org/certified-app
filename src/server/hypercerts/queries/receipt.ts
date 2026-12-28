@@ -19,7 +19,7 @@ import {
 import { actorCards } from "./actors";
 import { type AtUri, type Did, missingData, readOrNull, withHandles } from "./client";
 import { readCounterpartyConfirmations } from "./funding";
-import { resolveRecordTitles } from "./work";
+import { resolveRecordTitles } from "./record-titles";
 
 type ConfirmationStatus = "complete" | "capped" | "unavailable";
 

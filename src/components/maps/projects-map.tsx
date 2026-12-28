@@ -14,12 +14,12 @@ import { MapControls } from "@/components/maps/map-controls";
 import { BASEMAP_STYLE, loadMapLibre } from "@/components/maps/maplibre";
 import { IntentLink } from "@/components/ui/intent-link";
 import { projectHref } from "@/lib/navigation/routes";
-import type { WorkOwner } from "@/server/hypercerts/queries";
+import type { ProjectOwner } from "@/server/hypercerts/queries";
 import type { ProjectCard } from "@/server/hypercerts/views";
 
 export type MapProjectItem = {
   project: ProjectCard;
-  owner: WorkOwner | null;
+  owner: ProjectOwner | null;
   period: string | null;
 };
 

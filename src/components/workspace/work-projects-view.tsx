@@ -17,7 +17,7 @@ import { IntentLink } from "@/components/ui/intent-link";
 import { type ProjectsViewMode, WorkLanesToolbar } from "@/components/workspace/work-lanes-toolbar";
 import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
 import { projectHref } from "@/lib/navigation/routes";
-import type { ProjectRole, WorkOwner, WorkspaceTrailScope } from "@/server/hypercerts/queries";
+import type { ProjectOwner, ProjectRole, WorkspaceTrailScope } from "@/server/hypercerts/queries";
 import type { ProjectCard } from "@/server/hypercerts/views";
 
 const ProjectsMap = dynamic(
@@ -38,7 +38,7 @@ const ProjectsMap = dynamic(
 
 export type ProjectLane = {
   project: ProjectCard;
-  owner: WorkOwner | null;
+  owner: ProjectOwner | null;
   /** For each role, whether the personal account and/or a group has that role. */
   involvement: Record<ProjectRole, { personal: boolean; group: boolean }>;
   /** Earliest to latest date across the project's activities, or null if undated. */
@@ -62,11 +62,11 @@ function hasRoleInScope(
   return entry.personal || entry.group;
 }
 
-function ownerDisplayName(owner: WorkOwner, selfDid?: string): string {
+function ownerDisplayName(owner: ProjectOwner, selfDid?: string): string {
   return selfDid && owner.did === selfDid ? "You" : owner.name;
 }
 
-function ownerSortLabel(owner: WorkOwner | null, selfDid?: string): string {
+function ownerSortLabel(owner: ProjectOwner | null, selfDid?: string): string {
   return owner ? ownerDisplayName(owner, selfDid) : "";
 }
 

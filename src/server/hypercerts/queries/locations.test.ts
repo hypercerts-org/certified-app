@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { getProjectPlace } from "./work";
+import { getProjectPlace } from "./projects";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("@/server/external/geocode", () => ({ getPlaceLabel: async () => "Stockholm, Sweden" }));
