@@ -25,7 +25,6 @@ import {
   api,
   type Did,
   fetchCollectionsByUris,
-  publicData,
   read,
   withHandles,
   withHandlesIn,
@@ -97,7 +96,8 @@ async function fillPage<T, R>(
 
 export async function exploreProjects(options: ExploreOptions): Promise<Page<ExploreProject>> {
   "use cache";
-  publicData(tags.explore());
+  cacheLife("public");
+  cacheTag(tags.explore());
 
   const now = Date.now();
   const { items, cursor } = await fillPage(
@@ -135,7 +135,8 @@ export async function exploreAccounts(
   options: ExploreOptions & { type: AccountType },
 ): Promise<Page<ExploreAccount>> {
   "use cache";
-  publicData(tags.explore());
+  cacheLife("public");
+  cacheTag(tags.explore());
   const now = Date.now();
 
   const cleanedQuery = options.query?.trim().replace(/^@/, "");
@@ -292,7 +293,8 @@ export async function exploreFeatured<K extends FeaturedKind>(
   sort: ExploreSort = "newest",
 ): Promise<Page<ExploreItem<K>>> {
   "use cache";
-  publicData(tags.explore());
+  cacheLife("public");
+  cacheTag(tags.explore());
   const listed = await featuredUris(kind);
   const all = sort === "oldest" ? [...listed].reverse() : listed;
   const uris = all.slice(offset, offset + limit);

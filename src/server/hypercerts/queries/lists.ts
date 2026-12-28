@@ -39,9 +39,7 @@ import {
   fetchActivitiesByUris,
   fetchCollectionsByUris,
   LIST_TYPES,
-  missingData,
   PEOPLE_PAGE,
-  publicData,
   read,
   readOrNull,
 } from "./client";
@@ -63,7 +61,8 @@ const asListTitle = (value: unknown) =>
 
 export async function listLists(did: string): Promise<{ lists: ListCard[]; more: boolean }> {
   "use cache";
-  publicData(tags.projects(did));
+  cacheLife("public");
+  cacheTag(tags.projects(did));
 
   const { collections, cursor } = await api.call(
     org.hypercerts.collection.listCollections,
@@ -106,7 +105,8 @@ export async function listEndorsementListsWithItems(
   did: string,
 ): Promise<EndorsementListMembership[]> {
   "use cache";
-  publicData(tags.projects(did));
+  cacheLife("public");
+  cacheTag(tags.projects(did));
 
   const { collections } = await api.call(
     org.hypercerts.collection.listCollections,
@@ -142,7 +142,7 @@ export async function getList(did: string, rkey: string): Promise<ListDetail | n
     params: { uri: uri as AtUri },
   });
   if (!body) {
-    missingData();
+    cacheLife("brief");
     return null;
   }
   cacheLife("public");

@@ -17,16 +17,7 @@ import {
   toActorDetail,
   toProfileVersion,
 } from "../views";
-import {
-  api,
-  chunks,
-  type Did,
-  placeOf,
-  publicData,
-  read,
-  readOrNull,
-  withHandles,
-} from "./client";
+import { api, chunks, type Did, placeOf, read, readOrNull, withHandles } from "./client";
 
 /** Share one verified projection across profile, location and exact search reads. */
 export async function fetchActor(identifier: string) {
@@ -54,7 +45,8 @@ export async function fetchActor(identifier: string) {
     cacheLife({ stale: 0, revalidate: 10, expire: 30 });
     return null;
   }
-  publicData(tags.actor(actor.did));
+  cacheLife("public");
+  cacheTag(tags.actor(actor.did));
   cacheTag(tags.identity(actor.did));
   // Map inside `"use cache"`: raw @atproto/lex views contain CID instances
   // whose prototypes are stripped on cache serialization, breaking blobCid().
@@ -85,7 +77,8 @@ export async function getActor(actor: string): Promise<ActorDetail | null> {
  */
 export async function hasPublishedRecords(did: string): Promise<boolean> {
   "use cache";
-  publicData(tags.actor(did));
+  cacheLife("public");
+  cacheTag(tags.actor(did));
   for (const tag of [
     tags.projects,
     tags.activities,

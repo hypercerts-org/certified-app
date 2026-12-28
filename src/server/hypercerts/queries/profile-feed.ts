@@ -1,4 +1,5 @@
 // Merged chronological profile activity feed across all indexed record types.
+import { cacheLife, cacheTag } from "next/cache";
 import "server-only";
 
 import { l } from "@atproto/lex";
@@ -33,15 +34,7 @@ import {
   trustedFundingAuthors,
 } from "../views";
 import { actorCards } from "./actors";
-import {
-  api,
-  type BadgeAwardView,
-  type Did,
-  isCollectionView,
-  publicData,
-  read,
-  withHandles,
-} from "./client";
+import { api, type BadgeAwardView, type Did, isCollectionView, read, withHandles } from "./client";
 import {
   decodeMergedCursor,
   encodeMergedCursor,
@@ -95,7 +88,8 @@ async function feedSourcePage(
   cursor: string | undefined,
 ): Promise<{ events: FeedEvent[]; cursor: string | null }> {
   "use cache";
-  publicData(tags.feed(did));
+  cacheLife("public");
+  cacheTag(tags.feed(did));
 
   const limit = FEED_SOURCE_PAGE;
   const author = [did as Did];
@@ -323,7 +317,8 @@ export async function getProfileFeed(did: string, cursor?: string): Promise<Page
 
 async function cachedProfileFeed(did: string, canonicalCursor?: string): Promise<Page<FeedRow>> {
   "use cache";
-  publicData(tags.feed(did));
+  cacheLife("public");
+  cacheTag(tags.feed(did));
 
   const state: MergedFeedState<FeedSource> =
     decodeMergedCursor(canonicalCursor, FEED_SOURCES) ??

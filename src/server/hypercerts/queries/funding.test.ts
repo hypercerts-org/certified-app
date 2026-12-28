@@ -14,7 +14,6 @@ vi.mock("./actors", () => ({ actorCards: mocks.actorCards }));
 vi.mock("./record-titles", () => ({ resolveRecordTitles: mocks.resolveRecordTitles }));
 vi.mock("./client", () => ({
   api: { call: mocks.apiCall },
-  publicData: vi.fn(),
   read: () => ({}),
   withHandles: mocks.withHandles,
 }));

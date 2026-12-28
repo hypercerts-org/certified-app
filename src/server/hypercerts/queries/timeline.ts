@@ -31,7 +31,6 @@ import {
   blobBases,
   fetchActivitiesByUris,
   needsBlobBase,
-  publicData,
   read,
   readOrNull,
   withHandlesIn,
@@ -149,7 +148,8 @@ export type TimelineItem = { key: string; time: number } & (
 /** A project's or an activity's timeline, newest first. */
 export async function getTimeline(uri: string): Promise<TimelineItem[]> {
   "use cache";
-  publicData(tags.project(uri));
+  cacheLife("public");
+  cacheTag(tags.project(uri));
   cacheTag(tags.badges(uri));
   cacheTag(tags.activities(didOf(uri)));
 

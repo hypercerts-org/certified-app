@@ -3,7 +3,6 @@
 import { cacheLife } from "next/cache";
 import { Funding } from "@/components/icons";
 import { nameOf } from "@/lib/format";
-import { missingData } from "@/server/hypercerts/queries/client";
 import { getReceiptByRoute } from "@/server/routing/record-params";
 import { fetchOgImageDataUrl } from "@/server/seo/og/assets";
 import { renderEntityCard } from "@/server/seo/og/card";
@@ -18,7 +17,7 @@ async function receiptCardPng(actor: string, rkey: string): Promise<Uint8Array |
   "use cache";
   const found = await getReceiptByRoute({ actor, rkey });
   if (!found) {
-    missingData();
+    cacheLife("brief");
     return null;
   }
   const { receipt } = found;
@@ -30,7 +29,7 @@ async function receiptCardPng(actor: string, rkey: string): Promise<Uint8Array |
       : null;
   const subtitle = [recipient ? `To ${recipient}` : null, receipt.date].filter(Boolean).join(" · ");
 
-  if (receipt.confirmationStatus === "unavailable") missingData();
+  if (receipt.confirmationStatus === "unavailable") cacheLife("brief");
   else cacheLife("public");
 
   return renderEntityCard({

@@ -7,7 +7,7 @@ import { unstable_rethrow } from "next/navigation";
 import { logError } from "@/server/telemetry/log";
 import { tags } from "../cache";
 import { ENDORSEMENT_BADGE_TYPE } from "../views";
-import { api, type Did, LIST_TYPES, publicData, read } from "./client";
+import { api, type Did, LIST_TYPES, read } from "./client";
 
 /** A count of records; `capped` when there are more than were counted. */
 export type Count = { value: number; capped: boolean };
@@ -22,7 +22,8 @@ export type RecordCounts = { activities: Count; projects: Count; lists: Count };
 /** Count of curated lists published by `did` (1 call, for the profile rail). */
 export async function getListCount(did: string): Promise<Count> {
   "use cache";
-  publicData(tags.projects(did));
+  cacheLife("public");
+  cacheTag(tags.projects(did));
 
   const page = await api.call(
     org.hypercerts.collection.listCollections,
@@ -35,7 +36,8 @@ export async function getListCount(did: string): Promise<Count> {
 /** Count of projects published by `dids` together, up to 100 of them (1 call). */
 export async function getProjectCount(...dids: string[]): Promise<Count> {
   "use cache";
-  for (const did of dids) publicData(tags.projects(did));
+  cacheLife("public");
+  for (const did of dids) cacheTag(tags.projects(did));
 
   const page = await api.call(
     org.hypercerts.collection.listCollections,
@@ -47,7 +49,8 @@ export async function getProjectCount(...dids: string[]): Promise<Count> {
 
 export async function getRecordCounts(did: string): Promise<RecordCounts> {
   "use cache";
-  publicData(tags.activities(did));
+  cacheLife("public");
+  cacheTag(tags.activities(did));
   cacheTag(tags.projects(did));
 
   const [activities, projects, lists] = await Promise.all([

@@ -1,4 +1,5 @@
 // Author-scoped evaluation read queries for a profile's Evaluations tab and rail.
+import { cacheLife, cacheTag } from "next/cache";
 import "server-only";
 
 import { org } from "@hypercerts-org/api";
@@ -21,7 +22,6 @@ import {
   blobBases,
   type Did,
   needsBlobBase,
-  publicData,
   read,
   readOrNull,
   withHandlesIn,
@@ -55,7 +55,8 @@ function actorDidOfSubject(uri: string): string | null {
 /** Count of evaluations published by `did` (1 call, for the profile tab and rail). */
 export async function getEvaluationCount(did: string): Promise<Count> {
   "use cache";
-  publicData(tags.evaluations(did));
+  cacheLife("public");
+  cacheTag(tags.evaluations(did));
 
   const page = await api.call(
     org.hypercerts.context.listEvaluations,
@@ -99,7 +100,8 @@ export async function listActorEvaluations(
   cursor?: string,
 ): Promise<Page<ProfileEvaluation>> {
   "use cache";
-  publicData(tags.evaluations(did));
+  cacheLife("public");
+  cacheTag(tags.evaluations(did));
 
   const out = await api.call(
     org.hypercerts.context.listEvaluations,

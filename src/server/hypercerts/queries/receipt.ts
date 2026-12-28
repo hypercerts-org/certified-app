@@ -17,7 +17,7 @@ import {
   trustedFundingPlatformName,
 } from "../views";
 import { actorCards } from "./actors";
-import { type AtUri, type Did, missingData, readOrNull, withHandles } from "./client";
+import { type AtUri, type Did, readOrNull, withHandles } from "./client";
 import { readCounterpartyConfirmations } from "./funding";
 import { resolveRecordTitles } from "./record-titles";
 
@@ -141,7 +141,7 @@ export async function getReceipt(uri: string): Promise<ReceiptDetail | null> {
     params: { uri: uri as AtUri },
   });
   if (!body) {
-    missingData();
+    cacheLife("brief");
     return null;
   }
 
@@ -163,7 +163,7 @@ export async function getReceipt(uri: string): Promise<ReceiptDetail | null> {
     resolveReceiptProvenance(details),
   ]);
 
-  if (confirmation.confirmationStatus === "unavailable") missingData();
+  if (confirmation.confirmationStatus === "unavailable") cacheLife("brief");
   else cacheLife("public");
 
   const subject = details.forUri ? subjects.get(details.forUri) : undefined;

@@ -14,7 +14,7 @@ import {
   toProjectCard,
   toProjectDetail,
 } from "../views";
-import { type AtUri, api, missingData, placeOf, publicData, read, readOrNull } from "./client";
+import { type AtUri, api, placeOf, read, readOrNull } from "./client";
 
 async function fetchCollection(uri: string) {
   "use cache";
@@ -24,7 +24,7 @@ async function fetchCollection(uri: string) {
     params: { uri: uri as AtUri },
   });
   if (!body) {
-    missingData();
+    cacheLife("brief");
     return null;
   }
   cacheLife("public");
@@ -52,7 +52,7 @@ export async function getProjectPlace(uri: string): Promise<Place | null> {
   cacheTag(tags.project(uri));
   const collection = await fetchCollection(uri);
   if (!collection) {
-    missingData();
+    cacheLife("brief");
     return null;
   }
   cacheLife("public");
@@ -77,7 +77,8 @@ export async function getIndexedProjectCid(uri: string): Promise<string | null> 
 /** The projects holding activity `uri`, any author's. */
 export async function getProjectsWith(uri: string): Promise<ProjectCard[]> {
   "use cache";
-  publicData(tags.context(uri));
+  cacheLife("public");
+  cacheTag(tags.context(uri));
   cacheTag(tags.activities(didOf(uri)));
 
   const { collections } = await api.call(

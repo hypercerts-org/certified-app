@@ -2,6 +2,7 @@
 import "server-only";
 
 import { app } from "@hypercerts-org/api";
+import { cacheLife, cacheTag } from "next/cache";
 import { readPages } from "@/server/hypercerts/read-pages";
 import { tags } from "../cache";
 import {
@@ -28,7 +29,6 @@ import {
   type Did,
   isCollectionView,
   PEOPLE_PAGE,
-  publicData,
   read,
   withHandlesIn,
 } from "./client";
@@ -54,7 +54,8 @@ const LATEST_ENDORSEMENTS = 3;
  */
 export async function getEndorsements(did: string): Promise<Endorsements> {
   "use cache";
-  publicData(tags.endorsements(did));
+  cacheLife("public");
+  cacheTag(tags.endorsements(did));
 
   const badgeTypes = ["endorsement"];
   const [received, hidden, given] = await Promise.all([
@@ -94,7 +95,8 @@ export async function getEndorsements(did: string): Promise<Endorsements> {
 /** How many endorsements `dids` received together, up to 100 of them, not counting hidden ones (1 call). */
 export async function getReceivedEndorsementCount(...dids: string[]): Promise<number> {
   "use cache";
-  for (const did of dids) publicData(tags.endorsements(did));
+  cacheLife("public");
+  for (const did of dids) cacheTag(tags.endorsements(did));
 
   const { badgeAwards, totalCount } = await api.call(
     app.certified.badge.listBadgeAwards,
@@ -162,7 +164,8 @@ export async function getEndorsement(
   subject: string,
 ): Promise<EndorsementRef | null> {
   "use cache";
-  publicData(tags.endorsements(actor));
+  cacheLife("public");
+  cacheTag(tags.endorsements(actor));
   return getIndexedEndorsement(actor, subject);
 }
 
@@ -183,7 +186,8 @@ export async function getIndexedFollow(actor: string, subject: string): Promise<
 /** {@link getIndexedFollow}, cached with the actor's follows. */
 export async function getFollow(actor: string, subject: string): Promise<FollowRef | null> {
   "use cache";
-  publicData(tags.follows(actor));
+  cacheLife("public");
+  cacheTag(tags.follows(actor));
   return getIndexedFollow(actor, subject);
 }
 
@@ -206,7 +210,8 @@ export async function getIndexedEntityFollow(
 /** {@link getIndexedEntityFollow}, cached with the actor's follows. */
 export async function getEntityFollow(actor: string, entity: string): Promise<FollowRef | null> {
   "use cache";
-  publicData(tags.follows(actor));
+  cacheLife("public");
+  cacheTag(tags.follows(actor));
   return getIndexedEntityFollow(actor, entity);
 }
 
@@ -232,7 +237,8 @@ export async function getFollowCounts(did: string): Promise<FollowCounts> {
 /** How many accounts and projects `did` follows (getFollowCounts without its followers). */
 export async function getFollowingCounts(did: string): Promise<Omit<FollowCounts, "followers">> {
   "use cache";
-  publicData(tags.follows(did));
+  cacheLife("public");
+  cacheTag(tags.follows(did));
 
   const [following, projects] = await Promise.all([
     api.call(app.certified.graph.listActorFollowing, { actor: did as Did, limit: 1 }, read()),
@@ -253,7 +259,8 @@ export async function getFollowingCounts(did: string): Promise<Omit<FollowCounts
 /** How many follow `dids` together, up to 100 of them (1 call). */
 export async function getFollowerCount(...dids: string[]): Promise<number> {
   "use cache";
-  for (const did of dids) publicData(tags.follows(did));
+  cacheLife("public");
+  for (const did of dids) cacheTag(tags.follows(did));
 
   const { counts } = await api.call(
     app.certified.graph.getFollowerCounts,
@@ -291,7 +298,8 @@ export async function listProjectsFollowed(
   cursor?: string,
 ): Promise<Page<ProjectFollowRow>> {
   "use cache";
-  publicData(tags.follows(did));
+  cacheLife("public");
+  cacheTag(tags.follows(did));
 
   const out = await api.call(
     app.certified.graph.listEntityFollowing,
@@ -308,7 +316,8 @@ export async function listProjectsFollowed(
 /** How many accounts follow a project, without fetching or resolving follower cards. */
 export async function getProjectFollowerCount(uri: string): Promise<number> {
   "use cache";
-  publicData(tags.project(uri));
+  cacheLife("public");
+  cacheTag(tags.project(uri));
 
   const { totalCount } = await api.call(
     app.certified.graph.listEntityFollowers,
@@ -327,7 +336,8 @@ export async function getProjectFollowers(
   cursor?: string,
 ): Promise<Page<PersonRow> & { total: number }> {
   "use cache";
-  publicData(tags.project(uri));
+  cacheLife("public");
+  cacheTag(tags.project(uri));
 
   const {
     followers,
@@ -362,7 +372,8 @@ export async function listEndorsements(
   withHidden = false,
 ): Promise<PeoplePage> {
   "use cache";
-  publicData(tags.endorsements(did));
+  cacheLife("public");
+  cacheTag(tags.endorsements(did));
   const page = await endorsementPage(did, direction, withHidden);
   return direction === "given" ? page : { ...page, rows: await withHandlesIn(page.rows, "actor") };
 }
@@ -374,7 +385,8 @@ async function endorsementPage(
   withHidden: boolean,
 ): Promise<PeoplePage> {
   "use cache";
-  publicData(tags.endorsements(did));
+  cacheLife("public");
+  cacheTag(tags.endorsements(did));
 
   const { badgeAwards, cursor } = await api.call(
     app.certified.badge.listBadgeAwards,
@@ -429,7 +441,8 @@ export async function getEndorsers(
   did: string,
 ): Promise<{ endorsers: ActorCard[]; more: boolean }> {
   "use cache";
-  publicData(tags.endorsements(did));
+  cacheLife("public");
+  cacheTag(tags.endorsements(did));
 
   const { rows, more } = await endorsementPage(did, "received", false);
   const seen = new Set<string>();
@@ -446,7 +459,8 @@ export async function listFollows(
   cursor?: string,
 ): Promise<Page<PersonRow>> {
   "use cache";
-  publicData(tags.follows(did));
+  cacheLife("public");
+  cacheTag(tags.follows(did));
 
   const params = { actor: did as Did, limit: FOLLOWS_PAGE, cursor };
   const { views, nextCursor } =

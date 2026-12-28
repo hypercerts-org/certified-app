@@ -4,7 +4,7 @@
 import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
-import { cacheTag } from "next/cache";
+import { cacheLife, cacheTag } from "next/cache";
 import { humanize, nameOf } from "@/lib/format";
 import { actorHref, badgeHref, projectHref, workspaceHref } from "@/lib/navigation/routes";
 import { COMMENT_CONTENT_TYPE } from "@/lib/records/comments";
@@ -34,16 +34,7 @@ import {
   toActorCard,
 } from "../views";
 import { actorCards, getActorCards } from "./actors";
-import {
-  type AtUri,
-  api,
-  chunks,
-  type Did,
-  LIST_TYPES,
-  publicData,
-  read,
-  withHandles,
-} from "./client";
+import { type AtUri, api, chunks, type Did, LIST_TYPES, read, withHandles } from "./client";
 import { resolveRecordTitles } from "./record-titles";
 
 export type WorkspaceHistoryKind =
@@ -177,7 +168,8 @@ async function historySourcePage(
   cursor: string | undefined,
 ): Promise<{ items: RawEvent[]; cursor: string | null }> {
   "use cache";
-  publicData(tags.feed(did));
+  cacheLife("public");
+  cacheTag(tags.feed(did));
   cacheTag(tags.actorLikes(did));
   cacheTag(tags.activities(did));
   cacheTag(tags.projects(did));
@@ -580,7 +572,8 @@ async function getWorkspaceHistoryCached(
   cursor?: string,
 ): Promise<Page<WorkspaceHistoryItem>> {
   "use cache";
-  publicData(tags.feed(did));
+  cacheLife("public");
+  cacheTag(tags.feed(did));
   cacheTag(tags.actorLikes(did));
   cacheTag(tags.activities(did));
   cacheTag(tags.projects(did));

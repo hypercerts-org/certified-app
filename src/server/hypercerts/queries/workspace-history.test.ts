@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("next/cache", () => ({ cacheTag: vi.fn() }));
+vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("./actors", () => ({
   actorCards: mocks.actorCards,
   getActorCards: mocks.getActorCards,
@@ -24,7 +24,6 @@ vi.mock("./client", () => ({
     return out;
   },
   LIST_TYPES: ["list:accounts", "list:certs", "list:projects", "list:endorsements"],
-  publicData: vi.fn(),
   read: () => ({}),
   withHandles: mocks.withHandles,
 }));

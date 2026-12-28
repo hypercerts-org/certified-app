@@ -11,7 +11,6 @@ import {
   api,
   chunks,
   type Did,
-  publicData,
   read,
   readOrNull,
   uniqueSubjects,
@@ -120,7 +119,8 @@ export async function listReactors(
   cursor?: string,
 ): Promise<Page<ActorCard> & { total: number }> {
   "use cache";
-  publicData(kind === "like" ? tags.likes(subject) : tags.reposts(subject));
+  cacheLife("public");
+  cacheTag(kind === "like" ? tags.likes(subject) : tags.reposts(subject));
 
   const params = {
     subject: subject as AtUri,

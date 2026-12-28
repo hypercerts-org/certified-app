@@ -3,7 +3,6 @@
 import { cacheLife } from "next/cache";
 import { Activity } from "@/components/icons";
 import { nameOf } from "@/lib/format";
-import { missingData } from "@/server/hypercerts/queries/client";
 import { getActivityByRoute, withAuthorHandle } from "@/server/routing/record-params";
 import { fetchOgImageDataUrl } from "@/server/seo/og/assets";
 import { renderEntityCard } from "@/server/seo/og/card";
@@ -18,7 +17,7 @@ async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> 
   "use cache";
   const found = await getActivityByRoute({ actor, rkey });
   if (!found) {
-    missingData();
+    cacheLife("brief");
     return null;
   }
   const { activity } = found;

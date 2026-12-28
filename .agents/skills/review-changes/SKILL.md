@@ -154,8 +154,9 @@ cite file and line for each finding.
   `src/app/api/search/route.ts`). Repository writes live only in `sdk.ts`
   (called from Server Actions in `src/actions/*.ts`
   and `src/actions/settings/*.ts`). Direct CGS calls the SDK does not wrap (register/import/destroy, audit log, ownership transfer) live only in `cgs.ts`; membership operations use `@hypercerts-org/sdk/group` via `src/server/groups/cgs-members.ts` and `src/actions/group.ts`.
-- A2. A public read is `'use cache'` with `publicData(tag)` (or explicit
-  `cacheLife("public")` + `cacheTag`). Tags are keyed by DID or AT-URI; if an
+- A2. A public read is `'use cache'` with `cacheLife("public")` and `cacheTag`;
+  an answer that may change any moment, such as a record not in the index yet,
+  gets `cacheLife("brief")` instead. Tags are keyed by DID or AT-URI; if an
   entry accepts a handle, also tag `tags.actor(did)` once resolved so a save
   that expires `tags.actor(did)` clears handle-keyed entries too.
 - A3. Ask the smallest question: a batch endpoint for many accounts

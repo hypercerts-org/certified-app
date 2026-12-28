@@ -19,8 +19,6 @@ import {
   type ActivityView,
   type AtUri,
   api,
-  missingData,
-  publicData,
   read,
   readOrNull,
   withHandles,
@@ -32,7 +30,8 @@ export async function listProjectActivitiesPage(options: {
   cursor?: string;
 }): Promise<Page<ActivityCard>> {
   "use cache";
-  publicData(tags.project(options.project));
+  cacheLife("public");
+  cacheTag(tags.project(options.project));
 
   const { items, cursor } = await api.call(
     org.hypercerts.collection.listCollectionItems,
@@ -91,7 +90,7 @@ export async function getActivityRecord(uri: string): Promise<ActivityDetail | n
     params: { uri: uri as AtUri },
   });
   if (!body) {
-    missingData();
+    cacheLife("brief");
     return null;
   }
   cacheLife("public");
@@ -113,7 +112,7 @@ export async function getActivityContributors(uri: string): Promise<Contributor[
   cacheTag(tags.activities(didOf(uri)));
   const activity = await getActivityRecord(uri);
   if (!activity) {
-    missingData();
+    cacheLife("brief");
     return null;
   }
   cacheLife("public");

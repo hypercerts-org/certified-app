@@ -4,7 +4,6 @@ import { MAEARTH_DID } from "../views";
 const mocks = vi.hoisted(() => ({
   apiCall: vi.fn(),
   readOrNull: vi.fn(),
-  missingData: vi.fn(),
   cacheLife: vi.fn(),
   actorCards: vi.fn(async () => new Map()),
   withHandles: vi.fn(async <T>(cards: T[]) => cards),
@@ -17,8 +16,6 @@ vi.mock("./actors", () => ({ actorCards: mocks.actorCards }));
 vi.mock("./record-titles", () => ({ resolveRecordTitles: mocks.resolveRecordTitles }));
 vi.mock("./client", () => ({
   api: { call: mocks.apiCall },
-  missingData: mocks.missingData,
-  publicData: vi.fn(),
   read: () => ({}),
   readOrNull: mocks.readOrNull,
   withHandles: mocks.withHandles,
@@ -35,11 +32,11 @@ beforeEach(() => {
 });
 
 describe("getReceipt", () => {
-  it("returns null and marks missingData when the receipt is not found", async () => {
+  it("returns null, cached briefly, when the receipt is not found", async () => {
     mocks.readOrNull.mockResolvedValueOnce(null);
     const receipt = await getReceipt(`at://${MAEARTH_DID}/org.hypercerts.funding.receipt/missing`);
     expect(receipt).toBeNull();
-    expect(mocks.missingData).toHaveBeenCalledTimes(1);
+    expect(mocks.cacheLife).toHaveBeenCalledWith("brief");
   });
 
   it("hydrates a platform-recorded receipt with parties, funded target, payment rail, net amount, and via without extra confirmation queries", async () => {
@@ -255,7 +252,7 @@ describe("getReceipt", () => {
     expect(fallbackDetail?.provenance).toBe("recipient");
     expect(fallbackDetail?.confirmationStatus).toBe("unavailable");
     expect(fallbackDetail?.counterpartyUri).toBeNull();
-    expect(mocks.missingData).toHaveBeenCalledTimes(1);
+    expect(mocks.cacheLife).toHaveBeenCalledWith("brief");
     expect(mocks.cacheLife).not.toHaveBeenCalledWith("public");
 
     // Counterparty confirmation query hits pagination cap -> propagates confirmationStatus: "capped" and caches normally.
@@ -285,7 +282,7 @@ describe("getReceipt", () => {
     expect(cappedDetail?.confirmationStatus).toBe("capped");
     expect(cappedDetail?.counterpartyUri).toBeNull();
     expect(mocks.cacheLife).toHaveBeenCalledWith("public");
-    expect(mocks.missingData).not.toHaveBeenCalled();
+    expect(mocks.cacheLife).not.toHaveBeenCalledWith("brief");
   });
 
   it("treats blank netAmount strings as absent instead of formatting $0.00", async () => {

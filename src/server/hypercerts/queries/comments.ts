@@ -7,7 +7,7 @@ import { COMMENT_CONTENT_TYPE, type CommentItem } from "@/lib/records/comments";
 import { logError } from "@/server/telemetry/log";
 import { tags } from "../cache";
 import { formatDate, type Page, plainText, rkeyOf, toActorCard } from "../views";
-import { type AtUri, api, chunks, publicData, read, uniqueSubjects, withHandlesIn } from "./client";
+import { type AtUri, api, chunks, read, uniqueSubjects, withHandlesIn } from "./client";
 
 const COMMENTS_PAGE_SIZE = 20;
 
@@ -58,7 +58,8 @@ export async function listComments(
   limit = COMMENTS_PAGE_SIZE,
 ): Promise<Page<CommentItem>> {
   "use cache";
-  publicData(tags.context(subject));
+  cacheLife("public");
+  cacheTag(tags.context(subject));
 
   const { attachments, cursor: nextCursor } = await api.call(
     org.hypercerts.context.listAttachments,

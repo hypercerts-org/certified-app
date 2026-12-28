@@ -24,7 +24,7 @@ import {
   trustedFundingPlatformName,
 } from "../views";
 import { actorCards } from "./actors";
-import { type AtUri, api, type Did, publicData, read, withHandles } from "./client";
+import { type AtUri, api, type Did, read, withHandles } from "./client";
 import { resolveRecordTitles } from "./record-titles";
 
 // with its accounts (sender, recipient, platform, recorder) and what it is
@@ -141,7 +141,8 @@ export async function listReceiptsPage(
   cursor?: string,
 ): Promise<Page<ReceiptRow>> {
   "use cache";
-  publicData(tags.funding(Object.values(filter)[0]));
+  cacheLife("public");
+  cacheTag(tags.funding(Object.values(filter)[0]));
 
   const out = await api.call(
     org.hypercerts.funding.listReceipts,
@@ -313,7 +314,8 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
 /** Whether record `uri` (a project or an activity) has any funding receipts. */
 export async function hasRecordFunding(uri: string): Promise<boolean> {
   "use cache";
-  publicData(tags.funding(uri));
+  cacheLife("public");
+  cacheTag(tags.funding(uri));
 
   const { receipts } = await api.call(
     org.hypercerts.funding.listReceipts,
@@ -329,7 +331,8 @@ export async function hasRecordFunding(uri: string): Promise<boolean> {
  */
 export async function hasFunding(filter: { to: string } | { from: string }): Promise<boolean> {
   "use cache";
-  publicData(tags.funding("to" in filter ? filter.to : filter.from));
+  cacheLife("public");
+  cacheTag(tags.funding("to" in filter ? filter.to : filter.from));
 
   const { receipts } = await api.call(
     org.hypercerts.funding.listReceipts,

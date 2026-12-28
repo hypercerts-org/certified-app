@@ -4,7 +4,6 @@ import { cacheLife } from "next/cache";
 import { Badge } from "@/components/icons";
 import { nameOf } from "@/lib/format";
 import { resizedImageUrl } from "@/lib/images/blob-image";
-import { missingData } from "@/server/hypercerts/queries/client";
 import { getBadgeByRoute, withAuthorHandle } from "@/server/routing/record-params";
 import { fetchOgImageDataUrl } from "@/server/seo/og/assets";
 import { renderEntityCard } from "@/server/seo/og/card";
@@ -19,7 +18,7 @@ async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> 
   "use cache";
   const found = await getBadgeByRoute({ actor, rkey });
   if (!found) {
-    missingData();
+    cacheLife("brief");
     return null;
   }
   const { badge } = found;

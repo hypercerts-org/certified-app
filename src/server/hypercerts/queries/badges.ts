@@ -22,16 +22,7 @@ import {
   toEndorsementCard,
 } from "../views";
 import { actorCards } from "./actors";
-import {
-  type AtUri,
-  api,
-  type Did,
-  missingData,
-  publicData,
-  read,
-  readOrNull,
-  withHandlesIn,
-} from "./client";
+import { type AtUri, api, type Did, read, readOrNull, withHandlesIn } from "./client";
 import type { Count } from "./counts";
 import { resolveListItems } from "./lists";
 import { resolveRecordTitles } from "./record-titles";
@@ -56,7 +47,8 @@ type BadgeResponse = "accepted" | "unanswered" | "rejected";
 
 async function cachedBadgeCards(did: string, response: BadgeResponse) {
   "use cache";
-  publicData(tags.badges(did));
+  cacheLife("public");
+  cacheTag(tags.badges(did));
   const withRejected = response === "rejected";
   const now = Date.now();
   const { items: cards, more } = await readPages(
@@ -79,7 +71,8 @@ async function cachedBadgeCards(did: string, response: BadgeResponse) {
 /** The badges awarded to `did`, each list in force first, then newest; expired last. */
 export async function getBadges(did: string): Promise<Badges> {
   "use cache";
-  publicData(tags.badges(did));
+  cacheLife("public");
+  cacheTag(tags.badges(did));
 
   const [accepted, awaiting] = await Promise.all([
     cachedBadgeCards(did, "accepted"),
@@ -125,7 +118,8 @@ export async function getUnclaimedBadgeCount(did: string): Promise<number> {
  */
 export async function hasAwardsTo(did: string, only?: "endorsements"): Promise<boolean> {
   "use cache";
-  publicData(tags.badges(did));
+  cacheLife("public");
+  cacheTag(tags.badges(did));
   cacheTag(tags.endorsements(did));
 
   const { badgeAwards } = await api.call(
@@ -152,7 +146,8 @@ export async function getRejectedBadgeCount(did: string): Promise<number> {
  */
 export async function getRejectedBadges(did: string): Promise<BadgeCard[]> {
   "use cache";
-  publicData(tags.badges(did));
+  cacheLife("public");
+  cacheTag(tags.badges(did));
 
   const { cards } = await cachedBadgeCards(did, "rejected");
   return sortBadges(await withHandlesIn(cards, "issuer"));
@@ -160,7 +155,8 @@ export async function getRejectedBadges(did: string): Promise<BadgeCard[]> {
 
 async function recordBadgeCards(uri: string) {
   "use cache";
-  publicData(tags.badges(uri));
+  cacheLife("public");
+  cacheTag(tags.badges(uri));
 
   const { badgeAwards, cursor } = await api.call(
     app.certified.badge.listBadgeAwards,
@@ -173,7 +169,8 @@ async function recordBadgeCards(uri: string) {
 /** The badges awarded to record `uri` (a project, an activity), not rejected: in force first, then newest. */
 export async function getRecordBadges(uri: string): Promise<BadgeCard[]> {
   "use cache";
-  publicData(tags.badges(uri));
+  cacheLife("public");
+  cacheTag(tags.badges(uri));
 
   return sortBadges(await withHandlesIn((await recordBadgeCards(uri)).cards, "issuer"));
 }
@@ -193,7 +190,8 @@ export async function getIssuerBadgesForSubject(
   issuerDid: string,
 ): Promise<BadgeCard[]> {
   "use cache";
-  publicData(tags.badges(subject));
+  cacheLife("public");
+  cacheTag(tags.badges(subject));
 
   const { badgeAwards } = await api.call(
     app.certified.badge.listBadgeAwards,
@@ -218,7 +216,8 @@ export type AwardedBadge = BadgeCard & { recipient: BadgeRecipient };
 
 async function awardedBadgeCards(did: string) {
   "use cache";
-  publicData(tags.badges(did));
+  cacheLife("public");
+  cacheTag(tags.badges(did));
 
   const { items: awards, more } = await readPages(
     async (cursor) => {
@@ -255,7 +254,8 @@ export async function getAwardedBadges(
   did: string,
 ): Promise<{ badges: AwardedBadge[]; more: boolean }> {
   "use cache";
-  publicData(tags.badges(did));
+  cacheLife("public");
+  cacheTag(tags.badges(did));
 
   const { cards, more } = await awardedBadgeCards(did);
   // Deduplicate definition URIs and stay within Next.js's 128-tag cache ceiling.
@@ -293,7 +293,8 @@ export async function getAwardedBadges(
  */
 export async function getWorkspaceAwardedBadgeCount(did: string): Promise<number> {
   "use cache";
-  publicData(tags.badges(did));
+  cacheLife("public");
+  cacheTag(tags.badges(did));
 
   const { cards } = await awardedBadgeCards(did);
   return cards.length;
@@ -309,7 +310,8 @@ async function issuedBadgeDefinitions(
   did: string,
 ): Promise<{ details: BadgeDetail[]; more: boolean; total: number }> {
   "use cache";
-  publicData(tags.badges(did));
+  cacheLife("public");
+  cacheTag(tags.badges(did));
 
   const { badgeDefinitions, cursor, totalCount } = await api.call(
     app.certified.badge.listBadgeDefinitions,
@@ -326,7 +328,8 @@ async function issuedBadgeDefinitions(
 /** Count of badge definitions `did` issued, without holder-count queries or handle lookups. */
 export async function getIssuedBadgeCount(did: string): Promise<number> {
   "use cache";
-  publicData(tags.badges(did));
+  cacheLife("public");
+  cacheTag(tags.badges(did));
 
   const { totalCount } = await api.call(
     app.certified.badge.listBadgeDefinitions,
@@ -339,7 +342,8 @@ export async function getIssuedBadgeCount(did: string): Promise<number> {
 /** Count of badge definitions `did` created for awarding: all it issued but its plain Endorsement. */
 export async function getYourBadgeCount(did: string): Promise<number> {
   "use cache";
-  publicData(tags.badges(did));
+  cacheLife("public");
+  cacheTag(tags.badges(did));
 
   const [issued, { badgeDefinitions }] = await Promise.all([
     getIssuedBadgeCount(did),
@@ -360,7 +364,8 @@ export async function getIssuedBadges(
   did: string,
 ): Promise<{ badges: BadgeDetail[]; more: boolean; total: number }> {
   "use cache";
-  publicData(tags.badges(did));
+  cacheLife("public");
+  cacheTag(tags.badges(did));
 
   const { details, more, total } = await issuedBadgeDefinitions(did);
   const badges = await withHandlesIn(details, "issuer");
@@ -392,7 +397,7 @@ export async function getBadge(uri: string): Promise<BadgeDetail | null> {
     params: { uri: uri as AtUri, includeAwardCount: true },
   });
   if (!body) {
-    missingData();
+    cacheLife("brief");
     return null;
   }
   cacheLife("public");
@@ -467,7 +472,8 @@ export async function listBadgeHolders(
   issuersRestricted = false,
 ): Promise<BadgeHolders> {
   "use cache";
-  publicData(tags.badge(uri));
+  cacheLife("public");
+  cacheTag(tags.badge(uri));
 
   const permitted = [...new Set(allowedIssuers.filter(isDid))].slice(0, 100);
   if (issuersRestricted && permitted.length === 0) {

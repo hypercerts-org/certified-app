@@ -1,17 +1,19 @@
 // Location record reads (`app.certified.location`).
+import { cacheLife, cacheTag } from "next/cache";
 import "server-only";
 
 import { app } from "@hypercerts-org/api";
 import { getBlobText } from "@/server/external/blobs";
 import { tags } from "../cache";
 import { didOf, locationBlobCid, type Place, toPlace } from "../views";
-import { type AtUri, api, type Did, placeOf, publicData, read, readOrNull } from "./client";
+import { type AtUri, api, type Did, placeOf, read, readOrNull } from "./client";
 
 // upstream: api-workscope-location
 /** A location record (app.certified.location) as a place, with a short name from its point. */
 export async function getPlace(uri: string): Promise<Place | null> {
   "use cache";
-  publicData(tags.context(uri));
+  cacheLife("public");
+  cacheTag(tags.context(uri));
 
   const body = await readOrNull(app.certified.location.getLocation, {
     params: { uri: uri as AtUri },
@@ -28,7 +30,8 @@ export type SavedPlace = { uri: string; name: string; point: { lat: number; lng:
  */
 export async function listSavedPlaces(did: string): Promise<SavedPlace[]> {
   "use cache";
-  publicData(tags.locations(did));
+  cacheLife("public");
+  cacheTag(tags.locations(did));
 
   const { locations } = await api.call(
     app.certified.location.listLocations,

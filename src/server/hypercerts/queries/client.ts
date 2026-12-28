@@ -96,22 +96,6 @@ export function uniqueSubjects(subjects: string[]): string[] {
   return [...new Set(subjects)].filter(Boolean).sort();
 }
 
-// Public, indexed data: shared by every visitor, refreshed within about a minute.
-// Next.js uses the same profile for the prerendered page and its ISR upgrade.
-export function publicData(tag: string) {
-  cacheLife("public");
-  cacheTag(tag);
-}
-
-/**
- * A record the index doesn't have (yet): kept seconds, not a minute, so one
- * just published or edited shows as soon as the index has it. Call after the
- * read, with the tag already set, instead of `cacheLife("public")`.
- */
-export function missingData() {
-  cacheLife({ stale: 0, revalidate: 2, expire: 5 });
-}
-
 /**
  * Whether an entity follow's target is a project (a collection view): not
  * when the followed record is gone (deleted, or not indexed), nor another kind.

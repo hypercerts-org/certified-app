@@ -33,7 +33,6 @@ import {
   fetchCollectionsByUris,
   MAX_BATCH_URIS,
   placeOf,
-  publicData,
   read,
   withHandlesIn,
 } from "./client";
@@ -53,7 +52,8 @@ const MAX_WORK = 500;
 
 async function ownActivities(did: string): Promise<{ items: ActivityCard[]; more: boolean }> {
   "use cache";
-  publicData(tags.activities(did));
+  cacheLife("public");
+  cacheTag(tags.activities(did));
 
   return readPages(
     async (cursor) => {
@@ -76,7 +76,8 @@ async function ownActivities(did: string): Promise<{ items: ActivityCard[]; more
  */
 async function getWork(did: string): Promise<Work> {
   "use cache";
-  publicData(tags.activities(did));
+  cacheLife("public");
+  cacheTag(tags.activities(did));
   cacheTag(tags.projects(did));
 
   const [activities, projects] = await Promise.all([
@@ -203,7 +204,8 @@ async function getFundedProjects(
   did: string,
 ): Promise<{ projects: ProjectCard[]; truncated: boolean }> {
   "use cache";
-  publicData(tags.projects(did));
+  cacheLife("public");
+  cacheTag(tags.projects(did));
   cacheTag(tags.funding(did));
 
   const trusted = trustedFundingAuthors(did);
