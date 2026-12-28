@@ -61,6 +61,8 @@ Everything is optional except sign-in's `VALKEY_URL` (or `REDIS_URL`) and, on a 
 
 ## Adapting this app
 
+Building a new Hypercerts or Certified app from this repository (with or without an AI agent)? Read [`docs/partner-template-guide.md`](docs/partner-template-guide.md) for the copy-versus-adapt map, the 12 ATProto and security invariants, and guardrails for partner workflows.
+
 Certified-specific choices a copy for another Hypercerts app would change:
 
 - **Identity:** the OAuth `client_name` and logo (`src/server/auth/oauth-client.ts`), the cookie names (`certified_session`, `certified_sign_in`, `certified_acting_as`), and wording such as "View on Certified".
