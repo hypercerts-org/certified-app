@@ -8,7 +8,7 @@ import { Button, Eyebrow, Skeleton, Text } from "@hypercerts-org/ui-react";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { cache, Suspense } from "react";
+import { Suspense } from "react";
 import { AuthorLink } from "@/components/accounts/author-link";
 import { Plus } from "@/components/icons";
 import { LocationCard } from "@/components/maps/location-card";
@@ -37,9 +37,9 @@ export type ProjectParams = Promise<{ actor: string; rkey: string }>;
  * the API has it (getProjectRecord): its author's card comes without a
  * handle, which takes outside lookups (AuthorLink streams it in).
  */
-export const projectFrom = cache(
-  async (params: ProjectParams) => (await findProject(await params)) ?? notFound(),
-);
+export async function projectFrom(params: ProjectParams) {
+  return (await findProject(await params)) ?? notFound();
+}
 
 /** "158 followers", opening the project's followers dialog. */
 async function FollowerCount({ uri }: { uri: string }) {

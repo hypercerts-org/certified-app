@@ -15,7 +15,6 @@ import {
   Text,
 } from "@hypercerts-org/ui-react";
 import { notFound } from "next/navigation";
-import { cache } from "react";
 import { avatarOf, identityOf } from "@/components/accounts/actor";
 import { ReceiptRail } from "@/components/funding/receipt-rail";
 import {
@@ -42,9 +41,9 @@ import { trimMetaDescription } from "@/server/seo/metadata";
 export type ReceiptParams = Promise<{ actor: string; rkey: string }>;
 
 /** The receipt at these params, or a 404. Shared by metadata and the page. */
-export const receiptFrom = cache(
-  async (params: ReceiptParams) => (await findReceipt(await params)) ?? notFound(),
-);
+export async function receiptFrom(params: ReceiptParams) {
+  return (await findReceipt(await params)) ?? notFound();
+}
 
 /** Canonical path for a receipt, using the recorder's handle when known. */
 export function receiptCanonicalPath(receipt: ReceiptDetail): string {
