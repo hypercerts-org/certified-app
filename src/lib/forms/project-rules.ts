@@ -37,14 +37,12 @@ export const bannerLimits: { accept: string[]; maxSize: number | null } = {
 };
 
 /**
- * What is wrong with the short description. A project published with none of
- * the account's activities starts with one made from it (the SDK's rule, so
- * the project shows in other apps), and an activity needs a short description.
+ * What is wrong with the short description. A new project needs one
+ * (`required`): it starts with an activity made from it (the SDK's rule, so the
+ * project shows in other apps), and an activity needs a short description.
  */
-export function shortDescriptionProblem(text: string, activities: number): string | undefined {
+export function shortDescriptionProblem(text: string, required: boolean): string | undefined {
   const trimmed = text.trim();
-  if (!trimmed) {
-    return activities === 0 ? "Add a short description for the project." : undefined;
-  }
+  if (!trimmed) return required ? "Add a short description for the project." : undefined;
   return checkProjectField.shortDescription({ value: trimmed });
 }

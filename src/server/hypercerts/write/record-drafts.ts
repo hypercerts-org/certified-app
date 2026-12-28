@@ -226,12 +226,6 @@ function projectFields(value: LexMap) {
       ? asLinearDocument(lexToJson(value.description))
       : null;
   const description: string | LinearDocument | null = plainDescription ?? leafletDescription;
-  const items = Array.isArray(value.items) ? value.items : [];
-  const activities = items
-    .map((item) => (item as { itemIdentifier?: unknown }).itemIdentifier)
-    .filter(isRef)
-    .map((ref) => ref.uri)
-    .filter((uri) => uri.includes(`/${ACTIVITY}/`));
   const keptDescription = description === null;
   const keptDescriptionPreview = keptDescription
     ? (() => {
@@ -244,7 +238,6 @@ function projectFields(value: LexMap) {
       title: typeof value.title === "string" ? value.title : "",
       shortDescription: typeof value.shortDescription === "string" ? value.shortDescription : "",
       description: description ?? "",
-      activities,
     },
     location: isRef(value.location) ? value.location.uri : null,
     keptDescription,

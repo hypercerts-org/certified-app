@@ -40,7 +40,6 @@ const EMPTY: ProjectDraft = {
   description: "",
   avatar: null,
   banner: null,
-  activities: [],
   location: null,
 };
 
@@ -50,7 +49,6 @@ const LABELS: Record<string, string> = {
   description: "Description",
   avatar: "Project avatar",
   banner: "Banner image",
-  activities: "Activities",
   location: "Location",
 };
 
@@ -104,8 +102,8 @@ export function ProjectForm({
       ? "We couldn't confirm whether your changes were saved. Reload the project before trying again."
       : "We couldn't confirm whether the project was published. Check your workspace before trying again.",
   });
-  // An existing project gets no default activity: its short description stays optional.
-  const activityCount = (chosen: number) => (editing ? 1 : chosen);
+  // A new project starts with an activity made from it, which needs a short description.
+  const summaryRequired = !editing;
 
   return (
     <form {...formProps} className="record-form">
@@ -146,26 +144,16 @@ export function ProjectForm({
             <form.AppField
               name="shortDescription"
               validators={{
-                onDynamic: ({ value, fieldApi }) =>
-                  shortDescriptionProblem(
-                    value,
-                    activityCount(fieldApi.form.getFieldValue("activities").length),
-                  ),
+                onDynamic: ({ value }) => shortDescriptionProblem(value, summaryRequired),
               }}
             >
               {(field) => (
-                <form.Subscribe
-                  selector={(state) => activityCount(state.values.activities.length) > 0}
-                >
-                  {(optional) => (
-                    <field.TextField
-                      label={optional ? "Short description" : "Short description (required)"}
-                      description="What the project is about, in a sentence or two."
-                      rows={3}
-                      limit={summaryLimit}
-                    />
-                  )}
-                </form.Subscribe>
+                <field.TextField
+                  label={summaryRequired ? "Short description (required)" : "Short description"}
+                  description="What the project is about, in a sentence or two."
+                  rows={3}
+                  limit={summaryLimit}
+                />
               )}
             </form.AppField>
 

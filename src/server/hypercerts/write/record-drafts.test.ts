@@ -126,13 +126,11 @@ describe("activityForEditing", () => {
 
 describe("projectForEditing", () => {
   it("fills the form from the stored record", async () => {
-    const activity = `at://${DID}/org.hypercerts.claim.activity/a1`;
     const editing = await projectForEditing(
       repoWith({
         type: "project",
         title: "Forest",
         shortDescription: "Trees",
-        items: [{ itemIdentifier: { uri: activity, cid: "bafya" } }],
         createdAt: "2026-03-02T00:00:00Z",
       }),
       "3p",
@@ -141,7 +139,6 @@ describe("projectForEditing", () => {
       title: "Forest",
       shortDescription: "Trees",
       description: "",
-      activities: [activity],
       banner: null,
       location: null,
     });

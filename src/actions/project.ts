@@ -26,7 +26,6 @@ import { sniffImage } from "@/lib/images/image-mime";
 import { asLinearDocument, isEmptyLinearDocument } from "@/lib/leaflet/guards";
 import type { LeafletBlobRef } from "@/lib/leaflet/types";
 import { projectHref, workspaceHref } from "@/lib/navigation/routes";
-import { isAtUri } from "@/lib/records/validate";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedProjectCid, projectIndexed } from "@/server/hypercerts/queries";
 import { rkeyOf } from "@/server/hypercerts/views";
@@ -65,7 +64,7 @@ const encoder = new TextEncoder();
 type ProjectDescriptionDraft =
   string | { $type?: "pub.leaflet.pages.linearDocument"; blocks: unknown[] };
 
-/** The form's values. `activities`: URIs of the account's own activities to put in it. */
+/** The form's values. The project's activities aren't among them: a save keeps them as stored. */
 export type ProjectDraft = {
   title: string;
   shortDescription: string;
@@ -74,7 +73,6 @@ export type ProjectDraft = {
   avatar?: ImageChoice;
   /** A new picture, the current one kept (editing), or none. */
   banner: ImageChoice;
-  activities: string[];
   /** Where the work happens: one of the account's places, or a new one; or none. */
   location: LocationChoice | null;
 };
@@ -99,7 +97,6 @@ const fail = (reason: keyof typeof MESSAGES, fields?: Record<string, string>) =>
   fields,
 });
 
-const MAX_PROJECT_ACTIVITIES = 200;
 const MAX_PROJECT_SAVES_PER_MINUTE = 30;
 
 async function withinProjectSaveLimit(callerDid: string): Promise<boolean> {
@@ -118,7 +115,6 @@ const DRAFT = l.object({
     (value): value is ProjectDescriptionDraft => isText(value) || asLinearDocument(value) !== null,
     "description",
   ),
-  activities: l.array(text, { maxLength: MAX_PROJECT_ACTIVITIES }),
   avatar: l.optional(image),
   banner: image,
   location,
@@ -145,10 +141,7 @@ function projectProblems(
 ): Record<string, string> {
   const { fields, add } = fieldProblems();
   add("title", titleProblem(draft.title, checkProjectField.title));
-  add(
-    "shortDescription",
-    shortDescriptionProblem(draft.shortDescription, options?.editing ? 1 : draft.activities.length),
-  );
+  add("shortDescription", shortDescriptionProblem(draft.shortDescription, !options?.editing));
   if (!options?.keptDescription) {
     if (typeof draft.description === "string") {
       add("description", checkProjectField.description({ value: draft.description.trim() }));
@@ -161,11 +154,6 @@ function projectProblems(
       }
     }
   }
-  // Only the account's own activities are offered.
-  const own = `at://${repo}/org.hypercerts.claim.activity/`;
-  if (draft.activities.some((uri) => !isAtUri(uri) || !uri.startsWith(own))) {
-    add("activities", "Choose from this account's activities.");
-  }
   add("location", locationProblem(draft.location, repo));
   add("avatar", imageProblem(draft.avatar ?? null, avatarLimits));
   add("banner", imageProblem(draft.banner, bannerLimits));
@@ -174,8 +162,8 @@ function projectProblems(
 
 /**
  * Publishes `draft` as a new project of account `repo`, waits for the index
- * to show it, and expires the pages it changes. With no activities chosen,
- * the SDK makes one from the project. Never retried automatically.
+ * to show it, and expires the pages it changes. The SDK also makes the project's
+ * first activity from it. Never retried automatically.
  */
 export async function publishProject(
   repo: string,
@@ -207,7 +195,6 @@ export async function publishProject(
             (jsonToLex(
               asLinearDocument(draft.description) as unknown as Parameters<typeof jsonToLex>[0],
             ) as unknown as LeafletDocument);
-    const activities = [...new Set(draft.activities)];
     const created = await createProject(
       await sdkContext(session),
       {
@@ -216,15 +203,12 @@ export async function publishProject(
         description: descriptionInput,
         avatar,
         banner,
-        ...(activities.length > 0 && {
-          activities: activities.map((uri) => ({ activity: { uri } })),
-        }),
         location: draft.location ? locationRef(draft.location) : undefined,
       },
       writeTo(session, repo),
     );
 
-    // The account's projects and activities (a default activity may be new),
+    // The account's projects and activities (its first activity is new too),
     // its profile feed, and Explore's lists.
     const rkey = rkeyOf(created.uri);
     const indexed = await waitAndExpire(
@@ -250,7 +234,7 @@ export async function publishProject(
 /**
  * Updates an existing project (`org.hypercerts.collection` with `type: "project"`)
  * of account `repo` with compare-and-swap on `expectedCid`, preserving untouched
- * fields, non-activity items, and existing weights. Never retried automatically.
+ * fields and the project's items (its activities among them). Never retried automatically.
  */
 export async function updateProject(
   repo: string,
@@ -268,7 +252,6 @@ export async function updateProject(
   }
 
   const savedLocationUri = draft.location?.kind === "saved" ? draft.location.uri : null;
-  const uniqueActivityUris = [...new Set(draft.activities)];
   const uri = `at://${repo}/${COLLECTION}/${rkey}`;
   try {
     const access = await authorizeWrite(repo, "editor");
@@ -328,7 +311,6 @@ export async function updateProject(
         ...(avatarPatch !== undefined ? { avatar: avatarPatch } : {}),
         ...(bannerPatch !== undefined ? { banner: bannerPatch } : {}),
         location: draft.location ? locationRef(draft.location) : null,
-        activities: uniqueActivityUris.map((activityUri) => ({ activity: { uri: activityUri } })),
       },
       await editTo(session, repo),
     );
@@ -356,15 +338,6 @@ export async function updateProject(
         ok: false,
         message: EDIT_MESSAGES.invalid,
         fields: { location: "That saved location could not be found. Pick another location." },
-      };
-    }
-    if (uniqueActivityUris.some((activityUri) => isNotFound(err, activityUri))) {
-      return {
-        ok: false,
-        message: EDIT_MESSAGES.invalid,
-        fields: {
-          activities: "One or more chosen activities could not be found. Reload and try again.",
-        },
       };
     }
     return { ok: false, message: EDIT_MESSAGES[editFailureReason(err, "update project")] };

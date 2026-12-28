@@ -1,8 +1,6 @@
 {
   "families": {
-    "collection-items": {
-      "src/server/hypercerts/write/record-drafts.ts": 2
-    },
+    "collection-items": {},
     "graphemes": {
       "src/lib/records/comments.ts": 1
     },
