@@ -292,8 +292,16 @@ export async function createGroup(input: {
     try {
       registered = await registerGroup(session, { handle, email });
     } catch (err) {
-      // A refusal (a taken username, say) created nothing: it doesn't use up the allowance.
-      if (!isUnknownCgsOutcome(err)) await giveBackGroupCreate(session.did);
+      if (isUnknownCgsOutcome(err)) {
+        // It may exist: reloading, as the message asks, must show it.
+        await forgetMemberships(session.did).catch((cacheErr) =>
+          logError("[groups] failed to clear membership cache", cacheErr),
+        );
+        updateTag(tags.memberships(session.did));
+      } else {
+        // A refusal (a taken username, say) created nothing: it doesn't use up the allowance.
+        await giveBackGroupCreate(session.did);
+      }
       throw err;
     }
     const { groupDid } = registered;

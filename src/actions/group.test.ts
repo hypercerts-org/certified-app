@@ -404,6 +404,16 @@ describe("createGroup", () => {
     expect(await createGroup(attempt)).toMatchObject({ ok: true });
     expect(mocks.uncountInWindow).not.toHaveBeenCalled();
   });
+
+  it("clears the creator's memberships when the outcome is unknown, so reloading shows the organization", async () => {
+    mocks.registerGroup.mockRejectedValueOnce(cgsError(503, "Unavailable"));
+    expect(await createGroup({ handle: "forest-co", email: "team@forest.example" })).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("Reload"),
+    });
+    expect(mocks.forgetMemberships).toHaveBeenCalledExactlyOnceWith(USER);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${USER}`);
+  });
 });
 
 describe("group member management", () => {
