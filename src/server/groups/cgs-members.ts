@@ -4,6 +4,7 @@
 // every write.
 import "server-only";
 
+import { randomUUID } from "node:crypto";
 import type { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import {
@@ -59,8 +60,8 @@ const groupMembersCache = jsonStore<GroupMember[]>("cgs:group-members:", 5 * 60)
 // display read started before a removal/demotion never writes stale roles back.
 const membershipStamp = jsonStore<string>("cgs:memberships-stamp:", 60);
 const groupMembersStamp = jsonStore<string>("cgs:group-members-stamp:", 60);
-let stampCounter = 0;
-const nextStamp = () => `${Date.now()}:${++stampCounter}`;
+const STAMP_READ_FAILED = Symbol("stamp-read-failed");
+const nextStamp = () => randomUUID();
 
 /**
  * The memberships cached for `did`, without asking CGS (no OAuth session
@@ -79,10 +80,14 @@ export async function getMembershipsForDisplay(session: OAuthSession): Promise<M
     return undefined;
   });
   if (cached) return cached;
-  const stampBefore = await membershipStamp.get(session.did).catch(() => undefined);
+  const stampBefore = await membershipStamp.get(session.did).catch(() => STAMP_READ_FAILED);
   const memberships = await getMembershipsFresh(session);
-  const stampAfter = await membershipStamp.get(session.did).catch(() => undefined);
-  if (stampBefore === stampAfter) {
+  const stampAfter = await membershipStamp.get(session.did).catch(() => STAMP_READ_FAILED);
+  if (
+    stampBefore !== STAMP_READ_FAILED &&
+    stampAfter !== STAMP_READ_FAILED &&
+    stampBefore === stampAfter
+  ) {
     await membershipCache
       .set(session.did, memberships)
       .catch((err) => logError("[cgs] membership cache write failed", err));
@@ -164,10 +169,14 @@ export async function getGroupMembersForDisplay(
   // Only serve the shared cache when the caller is actually in that cached
   // roster; non-members (or newly added members) fall through to live CGS.
   if (cached?.some((m) => m.did === session.did)) return cached;
-  const stampBefore = await groupMembersStamp.get(groupDid).catch(() => undefined);
+  const stampBefore = await groupMembersStamp.get(groupDid).catch(() => STAMP_READ_FAILED);
   const members = await getGroupMembersFresh(session, groupDid);
-  const stampAfter = await groupMembersStamp.get(groupDid).catch(() => undefined);
-  if (stampBefore === stampAfter) {
+  const stampAfter = await groupMembersStamp.get(groupDid).catch(() => STAMP_READ_FAILED);
+  if (
+    stampBefore !== STAMP_READ_FAILED &&
+    stampAfter !== STAMP_READ_FAILED &&
+    stampBefore === stampAfter
+  ) {
     await groupMembersCache
       .set(groupDid, members)
       .catch((err) => logError("[cgs] group members cache write failed", err, { groupDid }));
