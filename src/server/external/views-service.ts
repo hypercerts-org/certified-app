@@ -217,15 +217,25 @@ function fallbackTitleForAtUri(uri: string): string {
   if (collection === "org.hypercerts.collection") return "a project";
   return "a record";
 }
-async function resolveTargetLinks(uris: string[]): Promise<Map<string, FeedLink>> {
+async function resolveTargetLinks(
+  uris: string[],
+  records: Map<string, Record<string, unknown>>,
+): Promise<Map<string, FeedLink>> {
   const links = new Map<string, FeedLink>();
-  if (uris.length === 0) return links;
+  const missing: string[] = [];
+  for (const uri of uris) {
+    const title = trimmed(records.get(uri)?.title);
+    const href = hrefForAtUri(uri);
+    if (title && href) links.set(uri, { title, href });
+    else missing.push(uri);
+  }
+  if (missing.length === 0) return links;
   try {
-    for (const [uri, entry] of await resolveRecordTitles(uris)) links.set(uri, entry);
+    for (const [uri, entry] of await resolveRecordTitles(missing)) links.set(uri, entry);
   } catch (err) {
     logError("[feed] target link resolution failed", err);
   }
-  for (const uri of uris) {
+  for (const uri of missing) {
     const href = links.has(uri) ? null : hrefForAtUri(uri);
     if (href) links.set(uri, { title: fallbackTitleForAtUri(uri), href });
   }
@@ -374,7 +384,7 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
   });
   const records = readRecordViews(rawRecords);
   const actors = readActorViews(rawActors);
-  const targetLinks = await resolveTargetLinks(collectTargetUris(feed, records));
+  const targetLinks = await resolveTargetLinks(collectTargetUris(feed, records), records);
   const missingActorDids = new Set<string>();
   const skippedGroups = { emptySubjects: 0 };
   const items: NetworkFeedEntry[] = [];
