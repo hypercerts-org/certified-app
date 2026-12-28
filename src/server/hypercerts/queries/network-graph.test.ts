@@ -39,7 +39,10 @@ function awardView(issuer: string, id: string, subjectDid: string) {
     author: { did: issuer, profile: { record: { displayName: issuer } } },
     responseStatus: "accepted",
     record: {
-      subject: { uri: `at://${subjectDid}/app.certified.actor.profile/self` },
+      subject: {
+        $type: "com.atproto.repo.strongRef",
+        uri: `at://${subjectDid}/app.certified.actor.profile/self`,
+      },
       createdAt: "2026-11-01T00:00:00Z",
     },
     badge: {

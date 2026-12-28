@@ -3,20 +3,24 @@
 // `@hypercerts-org/sdk` (see `src/server/hypercerts/write/sdk.ts`).
 import "server-only";
 
-import { Client, type LexMap, type l, lexToJson, XrpcResponseError } from "@atproto/lex";
+import {
+  Client,
+  isLexMap,
+  type LexMap,
+  type LexValue,
+  type l,
+  lexToJson,
+  XrpcResponseError,
+} from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app, org } from "@hypercerts-org/lexicon";
-import { blobCid } from "@/lib/images/blob-image";
+import { blobCid, blobImageUrl, type ImageSize } from "@/lib/images/blob-image";
 import { asLinearDocument } from "@/lib/leaflet/guards";
 import type { LinearDocument } from "@/lib/leaflet/types";
+import { safeUrl } from "@/lib/safe-url";
 import { getPdsUrl, safeFetch } from "@/server/external/identity";
 import { canEdit } from "@/server/groups/cgs-members";
-import {
-  avatarUrl,
-  ENDORSEMENT_BADGE_TYPE,
-  imageUrl,
-  PLAIN_ENDORSEMENT,
-} from "@/server/hypercerts/views";
+import { ENDORSEMENT_BADGE_TYPE, PLAIN_ENDORSEMENT } from "@/server/hypercerts/views";
 import { logError } from "@/server/telemetry/log";
 
 const profile = app.certified.actor.profile;
@@ -180,6 +184,22 @@ function toLongDescription(value: unknown): { text: string; readOnly: boolean } 
   return { text: "", readOnly: false };
 }
 
+/**
+ * The picture in a field of a stored record. Nothing has validated what a
+ * repository holds, and a form that misses a picture would remove it on save,
+ * so any object with an image counts, whatever type it names.
+ */
+export function storedImageUrl(
+  did: string,
+  field: LexValue | undefined,
+  size: ImageSize,
+): string | null {
+  if (!isLexMap(field)) return null;
+  if (field.$type === "org.hypercerts.defs#uri") return safeUrl(field.uri, true);
+  const cid = blobCid(field.image);
+  return cid ? blobImageUrl(did, cid, size) : null;
+}
+
 /** Reads `app.certified.actor.profile/self` from `repo`'s PDS. */
 export async function getProfileDetails(repo: ReadRepository): Promise<ProfileDetails> {
   const current = await repo.getRecord(profile.$type, "self");
@@ -191,8 +211,8 @@ export async function getProfileDetails(repo: ReadRepository): Promise<ProfileDe
     pronouns: typeof record?.pronouns === "string" ? record.pronouns : "",
     website: typeof record?.website === "string" ? record.website : "",
     langs: toStrings(record?.langs),
-    avatarUrl: record?.avatar ? avatarUrl(repo.did, record.avatar) : null,
-    bannerUrl: record?.banner ? imageUrl(repo.did, record.banner, "banner") : null,
+    avatarUrl: storedImageUrl(repo.did, record?.avatar, "thumbnail"),
+    bannerUrl: storedImageUrl(repo.did, record?.banner, "banner"),
   };
 }
 
@@ -213,7 +233,7 @@ export async function getOrganizationDetails(repo: ReadRepository): Promise<Orga
     exists: current !== null,
     cid: current?.cid ?? null,
     legalName: typeof record?.legalName === "string" ? record.legalName : "",
-    logoUrl: record?.logo ? imageUrl(repo.did, record.logo, "card") : null,
+    logoUrl: storedImageUrl(repo.did, record?.logo, "card"),
     publicEmail: typeof record?.publicEmail === "string" ? record.publicEmail : "",
     organizationType: toStrings(record?.organizationType),
     foundedDate,
@@ -265,7 +285,7 @@ export function classifyAttachmentContentEntry(
   if (obj.blob && typeof obj.blob === "object") {
     const mime = (obj.blob as { mimeType?: unknown }).mimeType;
     const cid = blobCid(obj.blob);
-    const thumbnailUrl = cid ? imageUrl(did, { image: obj.blob }, "card") : null;
+    const thumbnailUrl = cid ? blobImageUrl(did, cid, "card") : null;
     if (typeof mime === "string" && mime.startsWith("image/") && cid && thumbnailUrl) {
       return { kind: "image", cid, thumbnailUrl };
     }

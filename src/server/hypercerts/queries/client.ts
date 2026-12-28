@@ -11,7 +11,6 @@ import {
   type XrpcResponseBody,
 } from "@atproto/lex";
 import { type app, org } from "@hypercerts-org/api";
-import { cacheLife, cacheTag } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { isAtUri } from "@/lib/records/validate";
 import { getBlobText } from "@/server/external/blobs";
@@ -19,12 +18,10 @@ import { getPlaceLabel, searchPlaces } from "@/server/external/geocode";
 import { getHandle, getPdsUrl } from "@/server/external/identity";
 import { type ActorCard, locationBlobCid, type Place, toPlace } from "../views";
 
-// Response validation is off for reads. Indexed records come from many authors,
-// and some older ones do not match their lexicon (for example a description
-// missing its $type). With validation on, one such record fails the whole
-// response. Responses are still typed from the lexicons; the view mappers in
-// ../views stay defensive only where the data is known to diverge. Writes
-// should keep strict validation.
+// The API leaves out records that don't match their Lexicon, so the views read
+// its answers by their types. Checking the answers here as well stays off until
+// the API's own contributor views match their Lexicon (hypercerts-org/api#181):
+// with it on, one activity with a typed contributor fails its whole page.
 export type BadgeAwardView = app.certified.badge.getBadgeAward.BadgeAwardView;
 export type ActivityView = org.hypercerts.claim.getActivity.ActivityView;
 export type Did = l.DidString;

@@ -1,15 +1,6 @@
 {
   "defensiveParsing": {
-    "src/server/external/views-service.ts": 10,
-    "src/server/hypercerts/views/activities.ts": 12,
-    "src/server/hypercerts/views/actors.ts": 14,
-    "src/server/hypercerts/views/badges.ts": 13,
-    "src/server/hypercerts/views/context.ts": 23,
-    "src/server/hypercerts/views/explore.ts": 1,
-    "src/server/hypercerts/views/fields.ts": 13,
-    "src/server/hypercerts/views/places.ts": 8,
-    "src/server/hypercerts/views/projects.ts": 7,
-    "src/server/hypercerts/views/receipts.ts": 17
+    "src/server/external/views-service.ts": 10
   },
   "handBuiltWidgets": {
     "src/components/layout/site-search.tsx": 1,

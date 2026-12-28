@@ -24,8 +24,6 @@ import { tags } from "@/server/hypercerts/cache";
 import { getActorCards, getList, getRecordTitles } from "@/server/hypercerts/queries";
 import {
   type ActorCard,
-  asRecord,
-  asString,
   type FeedLink,
   formatDate,
   formatPeriod,
@@ -40,6 +38,17 @@ if (
   !["127.0.0.1", "[::1]", "localhost"].includes(FEED_SERVICE_URL.hostname)
 ) {
   throw new Error("HYPERCERTS_FEED_URL must use https (http only on a loopback address).");
+}
+
+// This service's answers aren't typed here yet, so they are read a field at a time.
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function asString(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null;
 }
 
 /** Feed ID for the Hypercerts viewer-scope network feed. */

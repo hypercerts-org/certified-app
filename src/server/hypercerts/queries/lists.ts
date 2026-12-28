@@ -218,9 +218,7 @@ export async function getIndexedEndorsementsOf(
     requestOptions(),
   );
   for (const award of page.badgeAwards) {
-    // The subjects filter also matches legacy awards whose subject is a bare DID.
-    const raw: unknown = award.record.subject;
-    const subject = typeof raw === "string" ? raw : awardSubject(raw);
+    const subject = awardSubject(award.record.subject);
     if (
       subject &&
       !endorsements.has(subject) &&

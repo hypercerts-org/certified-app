@@ -129,7 +129,10 @@ describe("getWorkspaceHistory", () => {
               record: {
                 title: "Comment",
                 contentType: "comment",
-                description: "Great milestone!",
+                description: {
+                  $type: "org.hypercerts.defs#descriptionString",
+                  value: "Great milestone!",
+                },
                 subjects: [{ uri: updateUri }],
                 createdAt: "2026-12-02T12:00:00Z",
               },
@@ -312,7 +315,10 @@ describe("getWorkspaceHistory", () => {
               record: {
                 title: "Comment",
                 contentType: "comment",
-                description: "  Lovely   work  ",
+                description: {
+                  $type: "org.hypercerts.defs#descriptionString",
+                  value: "  Lovely   work  ",
+                },
                 createdAt: at(5),
               },
             },
@@ -327,7 +333,7 @@ describe("getWorkspaceHistory", () => {
             },
             {
               uri: `at://${userDid}/org.hypercerts.context.attachment/r2`,
-              record: { contentType: "", createdAt: at(7) },
+              record: { title: "", contentType: "", createdAt: at(7) },
             },
           ],
         };
@@ -351,12 +357,19 @@ describe("getWorkspaceHistory", () => {
           badgeAwards: [
             {
               uri: `at://${userDid}/app.certified.badge.award/e1`,
-              record: { subject: { uri: projectUri }, createdAt: at(10) },
+              record: {
+                subject: { $type: "com.atproto.repo.strongRef", uri: projectUri },
+                createdAt: at(10),
+              },
               badge: { uri: badgeUri, record: { badgeType: "endorsement", title: "Endorsement" } },
             },
             {
               uri: `at://${userDid}/app.certified.badge.award/e2`,
-              record: { subject: { uri: goneUri }, note: "Solid", createdAt: at(11) },
+              record: {
+                subject: { $type: "com.atproto.repo.strongRef", uri: goneUri },
+                note: "Solid",
+                createdAt: at(11),
+              },
               badge: { uri: badgeUri, record: { badgeType: "endorsement", title: "Endorsement" } },
             },
             {

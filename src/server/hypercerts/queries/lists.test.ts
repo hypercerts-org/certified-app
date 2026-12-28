@@ -79,7 +79,7 @@ it("treats unauthorized badge awards as missing rather than misclassifying them 
 it("finds an actor's plain endorsements of many accounts in one request, asking one at a time only past its page", async () => {
   const actor = "did:plc:actor111111111111111111111";
   const [a, b, c] = ["a", "b", "c"].map((key) => `did:plc:${key.repeat(24)}`);
-  const award = (key: string, subject: unknown, title: string) => ({
+  const award = (key: string, subject: { did: string }, title: string) => ({
     uri: `at://${actor}/app.certified.badge.award/${key}`,
     cid: `bafy${key}`,
     author: { did: actor },
@@ -95,7 +95,7 @@ it("finds an actor's plain endorsements of many accounts in one request, asking 
           badgeAwards: [
             award("a1", { did: a }, "Endorsement"),
             award("b1", { did: b }, "Mentor"),
-            award("c1", c, "Endorsement"),
+            award("c1", { did: c }, "Endorsement"),
           ],
           cursor,
         });

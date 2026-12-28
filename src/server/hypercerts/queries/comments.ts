@@ -74,13 +74,11 @@ export async function getComments(
   );
 
   const rows: CommentItem[] = attachments.flatMap((view) => {
-    const rec = view.record as Record<string, unknown>;
+    const rec = view.record;
     const text =
-      plainText(rec.description)?.trim() ||
-      (typeof rec.shortDescription === "string" ? rec.shortDescription.trim() : "") ||
-      (typeof rec.title === "string" ? rec.title.trim() : "");
+      plainText(rec.description)?.trim() || rec.shortDescription?.trim() || rec.title.trim();
     if (!text) return [];
-    const createdAt = typeof rec.createdAt === "string" ? rec.createdAt : "";
+    const { createdAt } = rec;
     return [
       {
         uri: view.uri,

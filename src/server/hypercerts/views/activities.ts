@@ -2,9 +2,9 @@
 
 import "server-only";
 
-import type { org } from "@hypercerts-org/api";
+import { org } from "@hypercerts-org/api";
 import { type ActorCard, toActorCard } from "./actors";
-import { asRecord, asString, avatarUrl, formatDate, imageUrl, isoDate, plainText } from "./fields";
+import { avatarUrl, formatDate, imageUrl, isoDate, plainText } from "./fields";
 
 type ActivityView = org.hypercerts.claim.getActivity.ActivityView;
 
@@ -33,8 +33,8 @@ export function toActivityCard(activity: ActivityView): ActivityCard {
   return {
     uri: activity.uri,
     cid: activity.cid,
-    title: asString(record.title) || "Untitled activity",
-    summary: asString(record.shortDescription) || plainText(record.description),
+    title: record.title || "Untitled activity",
+    summary: record.shortDescription || plainText(record.description),
     author: toActorCard(activity.author),
     createdAt: formatDate(record.createdAt),
     createdAtIso: isoDate(record.createdAt),
@@ -48,7 +48,10 @@ export function toActivityCard(activity: ActivityView): ActivityCard {
 }
 
 /** The work's dates, as the staging redesign words them. */
-export function formatPeriod(start: unknown, end: unknown): string | null {
+export function formatPeriod(
+  start: string | null | undefined,
+  end: string | null | undefined,
+): string | null {
   const from = formatDate(start);
   const to = formatDate(end);
   if (from && to) return from === to ? from : `${from} – ${to}`;
@@ -93,7 +96,10 @@ export function toContributors(views: ContributorView[] | undefined): Contributo
     : 0;
   return list.map((view, i) => {
     const info = view.contributorInformation;
-    const inline = asString(asRecord(view.contributorIdentity)?.identity)?.trim() || null;
+    const { contributorIdentity: identity, contributionDetails: details } = view;
+    const inline = org.hypercerts.claim.activity.contributorIdentity.$isTypeOf(identity)
+      ? identity.identity.trim() || null
+      : null;
     const actor = view.actor ? toActorCard(view.actor) : null;
     const part = list.length > 1 && total > 0 ? weights[i] / total : null;
     return {
@@ -101,12 +107,15 @@ export function toContributors(views: ContributorView[] | undefined): Contributo
       actor,
       name:
         actor?.displayName ??
-        (asString(info?.record.displayName)?.trim() ||
-          asString(info?.record.identifier)?.trim() ||
+        (info?.record.displayName?.trim() ||
+          info?.record.identifier?.trim() ||
           inline ||
           "Unnamed contributor"),
       avatarUrl: actor?.avatarUrl ?? (info ? avatarUrl(info.did, info.record.image) : null),
-      role: asString(asRecord(view.contributionDetails)?.role)?.trim() || null,
+      role:
+        details && org.hypercerts.claim.activity.contributorRole.$isTypeOf(details)
+          ? details.role.trim() || null
+          : null,
       share: part === null ? null : (part < 0.01 ? smallShareFormat : shareFormat).format(part),
     };
   });
@@ -146,15 +155,18 @@ function extractQuotedTokens(input: string): string[] {
 
 /**
  * An activity's work scope as words: "Forest protection, Community
- * stewardship". The record holds a string or a CEL expression
+ * stewardship". The record holds a text or a CEL expression
  * (`scope.hasAny(['forest_protection'])`) whose tags, referenced by URI, the
  * API doesn't resolve: the tokens in the expression are the readable part.
  */
-function workScopeWords(value: unknown): string | null {
+function workScopeWords(workScope: ActivityView["record"]["workScope"]): string | null {
+  if (!workScope) return null;
   let tokens: string[] = [];
-  const text = asString(value);
-  const record = asRecord(value);
-  const rawExpression = text ?? asString(record?.expression) ?? asString(record?.scope);
+  const rawExpression = org.hypercerts.workscope.cel.$isTypeOf(workScope)
+    ? workScope.expression
+    : org.hypercerts.claim.activity.workScopeString.$isTypeOf(workScope)
+      ? workScope.scope
+      : null;
   if (!rawExpression) return null;
   const expression =
     rawExpression.length > MAX_WORK_SCOPE_LENGTH

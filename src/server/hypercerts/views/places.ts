@@ -2,8 +2,8 @@
 
 import "server-only";
 
+import { app, org } from "@hypercerts-org/api";
 import { blobCid } from "@/lib/images/blob-image";
-import { asRecord, asString } from "./fields";
 
 /** Where an account is: from its app.certified.location record. */
 export type Place = {
@@ -19,15 +19,31 @@ export type Place = {
   point: { lat: number; lng: number } | null;
 };
 
-type LocationRecord = { name?: unknown; locationType?: unknown; location?: unknown };
+/** What is read of a location record: as the API returns it, or as `plainLocation` keeps it. */
+type LocationRecord = {
+  name?: string;
+  locationType?: string;
+  location?: app.certified.location.Main["location"] | PlainLocationBlob;
+};
+
+type PlainLocationBlob = { $type: "org.hypercerts.defs#smallBlob"; blob: { ref: string } };
 
 /**
  * The CID of the blob a location record keeps its value in
  * ("org.hypercerts.defs#smallBlob"), or null when the value is inline.
  */
 export function locationBlobCid(record: LocationRecord): string | null {
-  const location = asRecord(record.location);
-  return location?.$type === "org.hypercerts.defs#smallBlob" ? blobCid(location.blob) : null;
+  const { location } = record;
+  return location && org.hypercerts.defs.smallBlob.$isTypeOf(location)
+    ? blobCid(location.blob)
+    : null;
+}
+
+/** The value a location record keeps inline ("app.certified.location#string"), or null. */
+function inlineValue({ location }: LocationRecord): string | null {
+  return location && app.certified.location.string.$isTypeOf(location)
+    ? location.string || null
+    : null;
 }
 
 /**
@@ -36,14 +52,14 @@ export function locationBlobCid(record: LocationRecord): string | null {
  */
 export function plainLocation(record: LocationRecord): LocationRecord {
   const cid = locationBlobCid(record);
-  const inline = asString(asRecord(record.location)?.string);
+  const inline = inlineValue(record);
   return {
-    name: asString(record.name) ?? undefined,
-    locationType: asString(record.locationType) ?? undefined,
+    name: record.name,
+    locationType: record.locationType,
     location: cid
       ? { $type: "org.hypercerts.defs#smallBlob", blob: { ref: cid } }
       : inline !== null
-        ? { string: inline }
+        ? { $type: "app.certified.location#string", string: inline }
         : undefined,
   };
 }
@@ -57,7 +73,7 @@ export function plainLocation(record: LocationRecord): LocationRecord {
  * Anything else, or out of range, has no point: the name still shows.
  */
 export function toPlace(record: LocationRecord, blobText: string | null = null): Place | null {
-  const name = asString(record.name)?.trim();
+  const name = record.name?.trim();
   if (!name) return null;
   const short = name
     .split(",")
@@ -65,11 +81,11 @@ export function toPlace(record: LocationRecord, blobText: string | null = null):
     .filter(Boolean)
     .slice(-2)
     .join(", ");
-  const value = asString(asRecord(record.location)?.string) ?? blobText?.trim() ?? null;
+  const value = inlineValue(record) ?? blobText?.trim() ?? null;
   return { name, short, point: value ? parsePoint(record.locationType, value) : null };
 }
 
-function parsePoint(type: unknown, value: string): Place["point"] {
+function parsePoint(type: string | undefined, value: string): Place["point"] {
   let lat: number;
   let lng: number;
   if (type === "coordinate-decimal") {

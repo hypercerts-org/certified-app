@@ -4,7 +4,7 @@
 import "server-only";
 
 import { type ActorCard, toActorCard } from "./actors";
-import { asString, dateFormat } from "./fields";
+import { dateFormat } from "./fields";
 import { type CollectionView, type ProjectCard, toProjectCard } from "./projects";
 
 /** When a record was created: for a `<time>` and for reading. */
@@ -17,10 +17,9 @@ export type ExploreAccount = ActorCard & { age: Age | null };
 const DAY = 86_400_000;
 
 /** "Just now", "5m ago", "3h ago", "6d ago", then "12 Nov 2026". */
-export function toAge(value: unknown, now: number): Age | null {
-  const text = asString(value);
-  if (!text) return null;
-  const time = new Date(text).getTime();
+export function toAge(created: string | undefined, now: number): Age | null {
+  if (!created) return null;
+  const time = new Date(created).getTime();
   if (Number.isNaN(time)) return null;
   const elapsed = Math.max(0, now - time);
   const minutes = Math.floor(elapsed / 60_000);

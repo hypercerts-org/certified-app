@@ -6,8 +6,9 @@
 // these shapes, so swapping the data source (@hypercerts-org/api today, the
 // Hypercerts SDK later) does not touch any component.
 //
-// The mappers take the typed API views. Where indexed data is known to diverge
-// from the lexicons (descriptions, blob references), they read defensively.
+// The mappers take the typed API views and trust them: the API leaves out
+// records that don't match their Lexicon. A field that allows several types
+// (a union) is told apart with the type's own `$isTypeOf`.
 
 import "server-only";
 
@@ -72,9 +73,6 @@ export {
 } from "./explore";
 export type { FeedEvent, FeedLink, FeedRow, FeedTarget } from "./feed";
 export {
-  asRecord,
-  asString,
-  avatarUrl,
   awardSubject,
   formatDate,
   formatValue,

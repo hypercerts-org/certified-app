@@ -6,13 +6,12 @@
 
 import "server-only";
 
-import { l } from "@atproto/lex";
 import type { app } from "@hypercerts-org/api";
 import { blobCid, blobImageUrl } from "@/lib/images/blob-image";
 import { rkeyOf } from "@/lib/records/at-uri";
 import { safeUrl } from "@/lib/safe-url";
 import { type ActorCard, toActorCard } from "./actors";
-import { asRecord, asString, formatDate, formatMonth } from "./fields";
+import { formatDate, formatMonth } from "./fields";
 
 /** An endorsement award record: what revoking deletes. */
 export type EndorsementRef = { uri: string; cid: string };
@@ -37,8 +36,8 @@ export function toEndorsementCard(award: BadgeAwardView): EndorsementCard {
   return {
     uri: award.uri,
     issuer: toActorCard(award.author),
-    badge: asString(award.badge?.record.title)?.trim() || null,
-    note: asString(award.record.note),
+    badge: award.badge?.record.title.trim() || null,
+    note: award.record.note || null,
     createdAt: formatDate(award.record.createdAt),
   };
 }
@@ -81,11 +80,10 @@ export const ENDORSEMENT_BADGE_TYPE = "endorsement";
  * an array restricts issuance strictly to its listed DIDs (`[]` denies all).
  */
 export function isAllowedBadgeIssuer(
-  definition: { allowedIssuers?: unknown } | null | undefined,
+  definition: Pick<app.certified.badge.definition.Main, "allowedIssuers"> | null | undefined,
   issuerDid: string,
 ): boolean {
-  if (!definition || !Array.isArray(definition.allowedIssuers)) return true;
-  return definition.allowedIssuers.some((issuer) => asString(asRecord(issuer)?.did) === issuerDid);
+  return definition?.allowedIssuers?.some((issuer) => issuer.did === issuerDid) ?? true;
 }
 
 const MAX_ALLOWED_ISSUERS = 100;
@@ -113,9 +111,9 @@ export function toBadgeCard(
   }
   if (!isAllowedBadgeIssuer(definition, award.author.did)) return null;
 
-  const until = asString(award.record.validUntil);
+  const until = award.record.validUntil;
   const untilTime = until ? new Date(until).getTime() : Number.NaN;
-  const weight = Number(asString(award.recipientResponse?.record.weight));
+  const weight = Number(award.recipientResponse?.record.weight);
   return {
     uri: award.uri,
     ...badge,
@@ -123,11 +121,11 @@ export function toBadgeCard(
     awarded: formatDate(award.record.createdAt),
     validUntil: formatMonth(until),
     expired: Number.isFinite(untilTime) && untilTime < now,
-    note: asString(award.record.note)?.trim() || null,
+    note: award.record.note?.trim() || null,
     url: safeUrl(award.record.url),
     status: award.responseStatus === "unanswered" ? "unanswered" : award.responseStatus,
     weight: Number.isFinite(weight) ? weight : 0,
-    time: new Date(asString(award.record.createdAt) ?? 0).getTime() || 0,
+    time: new Date(award.record.createdAt).getTime() || 0,
   };
 }
 
@@ -139,12 +137,15 @@ export function sortBadges<T extends BadgeCard>(cards: T[]): T[] {
 }
 
 /** A badge type as a label: "certification" reads "Certification". */
-function badgeTypeLabel(type: string | null): string | null {
+function badgeTypeLabel(type: string): string | null {
   return type ? type.charAt(0).toUpperCase() + type.slice(1) : null;
 }
 
 /** A badge's icon: a blob in the repository of the account that defined it. */
-export function badgeIconUrl(ownerDid: string, icon: unknown): string | null {
+export function badgeIconUrl(
+  ownerDid: string,
+  icon: app.certified.badge.definition.Main["icon"],
+): string | null {
   const cid = blobCid(icon);
   return cid ? blobImageUrl(ownerDid, cid, "thumbnail") : null;
 }
@@ -154,14 +155,14 @@ function toBadgeDefinition(
   view: BadgeDefinitionView | BadgeDefinitionRecordView,
 ): Pick<BadgeCard, "ownerDid" | "rkey" | "title" | "type" | "description" | "iconUrl"> | null {
   const definition = view.record;
-  const title = asString(definition.title)?.trim();
+  const title = definition.title.trim();
   if (!title) return null;
   return {
     ownerDid: view.did,
     rkey: rkeyOf(view.uri),
     title,
-    type: badgeTypeLabel(asString(definition.badgeType)),
-    description: asString(definition.description)?.trim() || null,
+    type: badgeTypeLabel(definition.badgeType),
+    description: definition.description?.trim() || null,
     iconUrl: badgeIconUrl(view.did, definition.icon),
   };
 }
@@ -188,24 +189,16 @@ export type BadgeDetail = {
 export function toBadgeDetail(view: BadgeDefinitionView): BadgeDetail | null {
   const badge = toBadgeDefinition(view);
   if (!badge) return null;
-  const rawAllowed = view.record.allowedIssuers;
-  const issuersRestricted = Array.isArray(rawAllowed);
-  const allowedIssuers = issuersRestricted
-    ? [
-        ...new Set(
-          rawAllowed.flatMap((issuer) => {
-            const candidate = asString(asRecord(issuer)?.did);
-            return candidate && l.isDidString(candidate) ? [candidate] : [];
-          }),
-        ),
-      ].slice(0, MAX_ALLOWED_ISSUERS)
-    : [];
+  const { allowedIssuers } = view.record;
   return {
     uri: view.uri,
     awardCount: view.awardCount ?? 0,
     ...badge,
     issuer: toActorCard(view.author),
-    allowedIssuers,
-    issuersRestricted,
+    allowedIssuers: [...new Set(allowedIssuers?.map((issuer) => issuer.did))].slice(
+      0,
+      MAX_ALLOWED_ISSUERS,
+    ),
+    issuersRestricted: allowedIssuers !== undefined,
   };
 }

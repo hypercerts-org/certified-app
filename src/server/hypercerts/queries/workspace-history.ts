@@ -197,7 +197,7 @@ async function historySourcePage(
       );
       return {
         items: page.collections.map((view) => {
-          const rec = view.record as Record<string, unknown>;
+          const rec = view.record;
           const list = isListType(rec.type);
           return {
             kind: list ? "list" : "project",
@@ -221,12 +221,12 @@ async function historySourcePage(
       );
       return {
         items: page.attachments.flatMap((view): RawEvent[] => {
-          const rec = view.record as Record<string, unknown>;
+          const rec = view.record;
           const contentType = String(rec.contentType ?? "")
             .trim()
             .toLowerCase();
           const title = String(rec.title ?? "").trim() || "Untitled";
-          const subjectUri = firstSubjectUri(rec.subjects ?? rec.subject);
+          const subjectUri = firstSubjectUri(rec.subjects);
           if (contentType === COMMENT_CONTENT_TYPE) {
             const text =
               plainText(rec.description) ??

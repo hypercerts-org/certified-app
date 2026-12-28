@@ -7,7 +7,7 @@ import { collectionOf, rkeyOf } from "@/lib/records/at-uri";
 import { type RichText, richTextOf } from "@/lib/records/rich-text";
 import type { ActivityCard } from "./activities";
 import { type ActorCard, toActorCard } from "./actors";
-import { asRecord, asString, avatarUrl, formatDate, imageUrl, isoDate } from "./fields";
+import { avatarUrl, formatDate, imageUrl, isoDate } from "./fields";
 import { type Place, toPlace } from "./places";
 
 export type CollectionView = org.hypercerts.collection.getCollection.CollectionView;
@@ -95,11 +95,10 @@ const MAX_PROJECT_ITEMS = 1_000;
 
 export function toProjectCard(collection: CollectionView): ProjectCard {
   const { record } = collection;
-  const rawItems = Array.isArray(record.items) ? record.items.slice(0, MAX_PROJECT_ITEMS) : [];
-  const activityUris = rawItems.flatMap((item) => {
-    const uri = asString(asRecord(asRecord(item)?.itemIdentifier)?.uri);
-    return uri && collectionOf(uri) === "org.hypercerts.claim.activity" ? [uri] : [];
-  });
+  const activityUris = (record.items ?? [])
+    .slice(0, MAX_PROJECT_ITEMS)
+    .map((item) => item.itemIdentifier.uri)
+    .filter((uri) => collectionOf(uri) === "org.hypercerts.claim.activity");
   const locationRecord = collection.location?.record?.record;
   const place = locationRecord ? toPlace(locationRecord) : null;
   const bannerCardUrl = imageUrl(collection.did, record.banner, "card");
@@ -108,8 +107,8 @@ export function toProjectCard(collection: CollectionView): ProjectCard {
     uri: collection.uri,
     rkey: rkeyOf(collection.uri),
     authorDid: collection.did,
-    title: asString(record.title) || "Untitled project",
-    summary: asString(record.shortDescription) || null,
+    title: record.title || "Untitled project",
+    summary: record.shortDescription || null,
     activityCount: activityUris.length,
     activityUris,
     imageUrl: bannerCardUrl ?? avatarCardUrl,
@@ -125,7 +124,7 @@ export function toProjectDetail(collection: CollectionView): ProjectDetail {
   return {
     ...toProjectCard(collection),
     description: richTextOf(collection.record.description, collection.did),
-    locationUri: asString(asRecord(collection.record.location)?.uri),
+    locationUri: collection.record.location?.uri ?? null,
     bannerUrl: imageUrl(collection.did, collection.record.banner, "banner"),
     author: toActorCard(collection.author),
   };

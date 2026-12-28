@@ -56,7 +56,7 @@ describe("placeOf", () => {
       {
         name: "Corvallis",
         locationType: "coordinate-decimal",
-        location: { string: "44.5646, -123.262" },
+        location: { $type: "app.certified.location#string", string: "44.5646, -123.262" },
       },
       DID,
       { reverseGeocode: false },
