@@ -21,7 +21,7 @@ vi.mock("@/server/external/identity", () => ({
   getPdsUrl: mocks.getPdsUrl,
 }));
 
-const { fetchActivitiesByUris, placeOf, withHandles } = await import("./client");
+const { blobBases, fetchActivitiesByUris, placeOf, withHandles } = await import("./client");
 
 const DID = "did:plc:place1111111111111111111";
 
@@ -105,6 +105,52 @@ describe("withHandles and fetchActivitiesByUris fan-out bounds (F20, F22)", () =
         "at://did:plc:abc123456789012345678901/notansid/1",
       ]),
     ).resolves.toEqual([]);
+  });
+
+  it("caps blobBases lookups at 100 unique DIDs and bounds concurrency at 20 (#537)", async () => {
+    let active = 0;
+    let maxActive = 0;
+    mocks.getPdsUrl.mockImplementation(async (did: string) => {
+      active++;
+      maxActive = Math.max(maxActive, active);
+      await Promise.resolve();
+      active--;
+      return `https://${did.slice(-4)}.pds.example`;
+    });
+
+    const dids = Array.from({ length: 150 }, (_, i) => `did:plc:pds${String(i).padStart(21, "0")}`);
+    // Include duplicates to verify deduplication happens before the 100-DID cap.
+    const result = await blobBases([dids[0], ...dids]);
+    expect(mocks.getPdsUrl).toHaveBeenCalledTimes(100);
+    expect(maxActive).toBeLessThanOrEqual(20);
+    expect(result.get(dids[0])).toBe("https://0000.pds.example/xrpc/com.atproto.sync.getBlob");
+    expect(result.get(dids[99])).toBe("https://0099.pds.example/xrpc/com.atproto.sync.getBlob");
+    expect(result.get(dids[149])).toBeNull();
+  });
+
+  it("falls back to null in blobBases when a slow PDS exceeds the time budget (#537)", async () => {
+    vi.useFakeTimers();
+    try {
+      const fastDid = "did:plc:fast11111111111111111111";
+      const slowDid = "did:plc:slow11111111111111111111";
+      mocks.getPdsUrl.mockImplementation((did: string) =>
+        did === fastDid
+          ? Promise.resolve("https://fast.pds.example")
+          : new Promise<string>(() => {
+              // Never settles: simulates a stalled PDS outside our budget.
+            }),
+      );
+
+      const pending = blobBases([fastDid, slowDid]);
+      await vi.advanceTimersByTimeAsync(2_500);
+      const result = await pending;
+
+      expect(result.get(fastDid)).toBe("https://fast.pds.example/xrpc/com.atproto.sync.getBlob");
+      expect(result.get(slowDid)).toBeNull();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

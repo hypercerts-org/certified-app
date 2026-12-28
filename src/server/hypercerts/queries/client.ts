@@ -106,6 +106,9 @@ export function chunks<T>(items: T[], size = 100): T[][] {
 const MAX_WITH_HANDLES = 100;
 const HANDLE_CONCURRENCY = 20;
 const HANDLE_BUDGET_MS = 2_500;
+const MAX_BLOB_BASES = 100;
+const BLOB_BASE_CONCURRENCY = 20;
+const BLOB_BASE_BUDGET_MS = 2_500;
 export const MAX_BATCH_URIS = 500;
 const BATCH_CONCURRENCY = 5;
 
@@ -127,6 +130,44 @@ export async function mapBounded<T, R>(
   return results;
 }
 
+/**
+ * Resolves `keys` via `lookup` with bounded concurrency and an overall
+ * wall-clock budget. Any key that cannot finish before the deadline resolves
+ * to `null` and leaves no dangling timers.
+ */
+async function resolveBounded<T>(
+  keys: readonly string[],
+  concurrency: number,
+  budgetMs: number,
+  lookup: (key: string) => Promise<T | null>,
+): Promise<Map<string, T | null>> {
+  const results = new Map<string, T | null>();
+  if (keys.length === 0) return results;
+  const deadline = Date.now() + budgetMs;
+  let next = 0;
+  const worker = async () => {
+    while (next < keys.length && Date.now() < deadline) {
+      const key = keys[next++];
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const value = await Promise.race([
+          lookup(key),
+          new Promise<null>((resolve) => {
+            timer = setTimeout(() => resolve(null), remaining);
+          }),
+        ]);
+        results.set(key, value);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, keys.length) }, () => worker()));
+  return results;
+}
+
 // upstream: api-handles
 /**
  * The cards with their verified handles (each cached for hours), so profile
@@ -141,31 +182,7 @@ export async function withHandles<T extends ActorCard>(cards: T[]): Promise<T[]>
     MAX_WITH_HANDLES,
   );
   if (dids.length === 0) return cards;
-  const handles = new Map<string, string | null>();
-  const deadline = Date.now() + HANDLE_BUDGET_MS;
-  let next = 0;
-  const worker = async () => {
-    while (next < dids.length && Date.now() < deadline) {
-      const did = dids[next++];
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) break;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      try {
-        const handle = await Promise.race([
-          getHandle(did),
-          new Promise<null>((resolve) => {
-            timer = setTimeout(() => resolve(null), remaining);
-          }),
-        ]);
-        handles.set(did, handle);
-      } finally {
-        clearTimeout(timer);
-      }
-    }
-  };
-  await Promise.all(
-    Array.from({ length: Math.min(HANDLE_CONCURRENCY, dids.length) }, () => worker()),
-  );
+  const handles = await resolveBounded(dids, HANDLE_CONCURRENCY, HANDLE_BUDGET_MS, getHandle);
   return cards.map((card) =>
     card.handle ? card : { ...card, handle: handles.get(card.did) ?? null },
   );
@@ -280,8 +297,19 @@ export function needsBlobBase(content: unknown): boolean {
 }
 
 // upstream: api-image-urls
-/** Each DID's blob address, looked up once per account. */
+/**
+ * Each DID's blob address, looked up once per account. Caps lookups,
+ * concurrency, and wall-clock time so slow or numerous PDSes cannot stall a
+ * page; unresolved DIDs fall back to null.
+ */
 export async function blobBases(dids: string[]): Promise<Map<string, string | null>> {
   const unique = [...new Set(dids)];
-  return new Map(await Promise.all(unique.map(async (did) => [did, await blobBase(did)] as const)));
+  const bounded = unique.slice(0, MAX_BLOB_BASES);
+  const resolved = await resolveBounded(
+    bounded,
+    BLOB_BASE_CONCURRENCY,
+    BLOB_BASE_BUDGET_MS,
+    blobBase,
+  );
+  return new Map(unique.map((did) => [did, resolved.get(did) ?? null]));
 }
