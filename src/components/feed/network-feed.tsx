@@ -36,7 +36,7 @@ import { Empty } from "@/components/ui/empty";
 import { PageHeader } from "@/components/ui/page-title";
 import { nameOf } from "@/lib/format";
 import { groupSettingsHref } from "@/lib/navigation/routes";
-import { fetchJson, queryKeys } from "@/lib/query-keys";
+import { fetchJson, queryKeys, toFeedBatchData } from "@/lib/query-keys";
 import {
   DEFAULT_FEED_KINDS,
   DEFAULT_ORG_QUALITY,
@@ -498,6 +498,10 @@ function FeedList({
   }, [query.data]);
 
   const grouped = useMemo(() => groupNetworkFeed(entries), [entries]);
+  const feed = useMemo(
+    () => toFeedBatchData(entries, viewerDid, query.dataUpdatedAt),
+    [entries, viewerDid, query.dataUpdatedAt],
+  );
 
   // Auto-load additional pages when endorsement bursts collapse a page into
   // too few visible cards, capped at MAX_AUTO_LOADS per filter combination.
@@ -595,10 +599,9 @@ function FeedList({
       : [],
   );
   return (
-    // Likes, reposts, and comments for every post that supports them, fetched
-    // in batches. Keyed by filter combination so changing filters drops prior batches.
-    <ReactionScope key={filterKey} subjects={reactionSubjects}>
-      <CommentScope subjects={commentSubjects}>
+    // Start with Views data. Incomplete batches fall back to the social endpoints.
+    <ReactionScope key={filterKey} subjects={reactionSubjects} feed={feed}>
+      <CommentScope subjects={commentSubjects} feed={feed}>
         <div className="stack">
           <ul className="post-feed">
             {grouped.map((item) => (

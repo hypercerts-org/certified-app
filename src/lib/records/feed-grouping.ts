@@ -3,6 +3,7 @@
 // (`src/server/external/views-service.ts`). Plain data only — safe in both Server and
 // Client Components.
 
+import type { Reactions } from "@/lib/records/reactions";
 import type { ActorCard, FeedLink } from "@/server/hypercerts/views";
 
 export const FEED_EVENT_KINDS = [
@@ -59,7 +60,10 @@ export const FEED_KIND_GROUPS = [
 
 export type FeedKindGroupId = (typeof FEED_KIND_GROUPS)[number]["id"];
 
+export type FeedEngagement = { viewerDid: string; reactions: Reactions; comments: number };
+
 type NetworkFeedEntryBase = {
+  engagement?: FeedEngagement;
   /** Source record AT-URI — stable key for pagination deduplication. */
   uri: string;
   actor: ActorCard;
