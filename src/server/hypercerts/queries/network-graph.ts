@@ -27,7 +27,7 @@ import { tags } from "../cache";
 import { awardSubject, didOf, formatDate, isAllowedBadgeIssuer, toActorCard } from "../views";
 import { type AtUri, api, chunks, type Did, fetchOrNull, requestOptions } from "./client";
 
-/** Anyone can award a longer one, and enough of them make `getActors` refuse its URL. */
+/** As sent in a URL: anyone can award longer ones, and enough make `getActors` refuse. */
 const MAX_DID_LENGTH = lexiconLimits["app.certified.defs#did"].did.maxLength;
 
 /** Loaded on initial /graph visit: all endorsements, awards, and recognitions. */
@@ -237,7 +237,7 @@ async function assembleKinds(
         if (
           !subjectDid ||
           !isDid(subjectDid) ||
-          subjectDid.length > MAX_DID_LENGTH ||
+          encodeURIComponent(subjectDid).length > MAX_DID_LENGTH ||
           subjectDid === issuerDid
         ) {
           continue;

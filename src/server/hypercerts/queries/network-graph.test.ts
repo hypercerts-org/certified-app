@@ -163,8 +163,9 @@ describe("getNetworkGraphData award flooding resistance (F32 / #342)", () => {
 
   // getActors takes the DIDs in its URL: one issuer awarding many made-up long
   // ones would otherwise fail the whole graph, for everyone.
-  it("leaves out awards to DIDs longer than the Lexicon allows", async () => {
+  it("leaves out awards to DIDs that are too long, as they are in a URL", async () => {
     const tooLong = `did:web:${"a".repeat(250)}`;
+    const tooLongEncoded = `did:web:example.com${":".repeat(200)}a`;
     const asked: string[] = [];
     mocks.apiCall.mockImplementation(async (_method: unknown, params: Record<string, unknown>) => {
       if (Array.isArray(params.actors)) {
@@ -173,13 +174,18 @@ describe("getNetworkGraphData award flooding resistance (F32 / #342)", () => {
       }
       const kinds = (params.badgeTypes as string[] | undefined) ?? [];
       if (kinds[0] !== "endorsement" || params.authors) return { badgeAwards: [] };
-      return { badgeAwards: [awardView(LEGIT, "e-1", TARGET), awardView(SPAMMER, "e-2", tooLong)] };
+      return {
+        badgeAwards: [
+          awardView(LEGIT, "e-1", TARGET),
+          awardView(SPAMMER, "e-2", tooLong),
+          awardView(SPAMMER, "e-3", tooLongEncoded),
+        ],
+      };
     });
 
     const data = await getNetworkGraphData();
     expect(data.edges.map((edge) => edge.subjectDid)).toEqual([TARGET]);
-    expect(asked).toContain(TARGET);
-    expect(asked).not.toContain(tooLong);
+    expect(asked.sort()).toEqual([LEGIT, TARGET, TRUSTED].sort());
   });
 
   // The list isn't in the index, so it always comes from one account's PDS.
