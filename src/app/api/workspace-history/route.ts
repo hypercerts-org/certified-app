@@ -11,8 +11,22 @@ import {
   getWorkspaceHistory,
   type WorkspaceScope,
 } from "@/server/hypercerts/queries";
+import { countInWindow } from "@/server/valkey";
 
 const MAX_HISTORY_CURSOR = 16_384;
+const MAX_HISTORY_PAGES_PER_MINUTE = 30;
+
+// A page at a cursor is never cached (see `getWorkspaceHistory`), and a combined
+// history reads one for each account in it, so every signed-in account has a
+// budget of requests. "Load more" stays far below it.
+async function allowHistoryPage(did: string): Promise<boolean> {
+  try {
+    return (await countInWindow(`workspace-history:${did}`, 60)) <= MAX_HISTORY_PAGES_PER_MINUTE;
+  } catch {
+    // Valkey unavailable: answer anyway, as the other rate-limited reads do.
+    return true;
+  }
+}
 
 /**
  * GET /api/workspace-history?did=<did>&cursor=...
@@ -36,6 +50,9 @@ export async function GET(request: NextRequest) {
   try {
     const user = await getUser();
     if (!user) return jsonError("Unauthorized", 401, PRIVATE_NO_STORE_HEADERS);
+    if (!(await allowHistoryPage(user.did))) {
+      return jsonError("RateLimited", 429, PRIVATE_NO_STORE_HEADERS);
+    }
     if (!(await mayPublishForAccount(did))) {
       return jsonError("Forbidden", 403, PRIVATE_NO_STORE_HEADERS);
     }

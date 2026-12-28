@@ -171,11 +171,8 @@ function trimSnippet(text: string | null | undefined, max = 140): string | null 
   return cleaned.length <= max ? cleaned : `${cleaned.slice(0, max - 1).trimEnd()}…`;
 }
 
-async function historySourcePage(
-  source: HistorySource,
-  did: string,
-  cursor: string | undefined,
-): Promise<{ items: RawEvent[]; cursor: string | null }> {
+/** A source's first page, the only one cached; a later one is at a cursor and read fresh. */
+async function fetchFirstSourcePage(source: HistorySource, did: string) {
   "use cache";
   cacheLife("public");
   cacheTag(tags.feed(did));
@@ -184,7 +181,14 @@ async function historySourcePage(
   cacheTag(tags.projects(did));
   cacheTag(tags.follows(did));
   cacheTag(tags.endorsements(did));
+  return fetchSourcePage(source, did, undefined);
+}
 
+async function fetchSourcePage(
+  source: HistorySource,
+  did: string,
+  cursor: string | undefined,
+): Promise<{ items: RawEvent[]; cursor: string | null }> {
   const limit = SOURCE_PAGE;
   const authors = [did as Did];
 
@@ -453,6 +457,7 @@ type SourcePage<T> = { items: T[]; cursor: string | null };
  * Takes up to `count` items, newest first, from `sources`, each read a page at
  * a time from where `state` says it stopped, and moves `state` past them. A
  * source that would need more than `maxPages` pages waits for the next request.
+ * At most `concurrency` sources are read at a time.
  */
 async function takeNewest<S extends string, T extends { time: number }>(
   sources: readonly S[],
@@ -460,6 +465,7 @@ async function takeNewest<S extends string, T extends { time: number }>(
   readPage: (source: S, cursor: string | undefined) => Promise<SourcePage<T>>,
   count: number,
   maxPages: number,
+  concurrency = sources.length,
 ): Promise<{ taken: { source: S; item: T }[]; more: boolean }> {
   const pages = new Map<S, SourcePage<T>>();
   const fetches = new Map<S, number>();
@@ -486,7 +492,7 @@ async function takeNewest<S extends string, T extends { time: number }>(
     }
   };
 
-  await Promise.all(sources.map(load));
+  for (const batch of chunks([...sources], concurrency)) await Promise.all(batch.map(load));
 
   const taken: { source: S; item: T }[] = [];
   while (taken.length < count) {
@@ -561,19 +567,19 @@ async function getAttachmentTitles(
 
 /**
  * Chronological history of everything `did` authored or acted on, newest first,
- * with a merged multi-source cursor for "Load more". Canonicalizes the cursor
- * before entering `"use cache"` so malformed or uncanonicalized cursors cannot
- * create unbounded cache entries.
+ * with a merged multi-source cursor for "Load more". Only the first page is
+ * cached: the caller chooses the cursor, so a page at one is read fresh and
+ * cursors cannot create unbounded cache entries.
  */
 export async function getWorkspaceHistory(
   did: string,
   cursor?: string,
 ): Promise<Page<WorkspaceHistoryItem>> {
-  const decoded = decodeHistoryCursor(cursor);
-  const canonicalCursor = decoded ? encodeHistoryCursor(decoded) : undefined;
-  return fetchWorkspaceHistory(did, canonicalCursor);
+  const state = decodeHistoryCursor(cursor);
+  return state ? loadHistoryPage(did, state) : fetchWorkspaceHistory(did);
 }
 
+/** Cached, so `cursor` is never the caller's: only one made here from cached pages. */
 async function fetchWorkspaceHistory(
   did: string,
   cursor?: string,
@@ -590,10 +596,17 @@ async function fetchWorkspaceHistory(
   const state: HistoryState =
     decodeHistoryCursor(cursor) ??
     Object.fromEntries(HISTORY_SOURCES.map((source) => [source, { c: null, o: 0 }]));
+  return loadHistoryPage(did, state);
+}
+
+async function loadHistoryPage(
+  did: string,
+  state: HistoryState,
+): Promise<Page<WorkspaceHistoryItem>> {
   const { taken: merged, more: hasMore } = await takeNewest(
     HISTORY_SOURCES,
     state,
-    (source, at) => historySourcePage(source, did, at),
+    (source, at) => (at ? fetchSourcePage(source, did, at) : fetchFirstSourcePage(source, did)),
     HISTORY_PAGE,
     MAX_SOURCE_PAGES_PER_REQUEST,
   );
@@ -904,6 +917,8 @@ function decodeCombinedHistoryCursor(
 }
 
 const MAX_COMBINED_PAGES_PER_DID = 2;
+/** Accounts whose histories a combined history reads at a time, however many groups there are. */
+const COMBINED_HISTORY_CONCURRENCY = 5;
 
 export type WorkspaceScope = "all" | "groups" | "personal";
 
@@ -941,21 +956,28 @@ export async function getCombinedWorkspaceHistory(
   }
 
   const allDids = scope === "groups" ? groups : [did, ...groups];
+  const callerState = decodeCombinedHistoryCursor(cursor, allDids);
   const state: CombinedHistoryState =
-    decodeCombinedHistoryCursor(cursor, allDids) ??
-    Object.fromEntries(allDids.map((d) => [d, { c: null, o: 0 }]));
+    callerState ?? Object.fromEntries(allDids.map((d) => [d, { c: null, o: 0 }]));
 
+  // What the caller's cursor chooses (an account's page, which accounts are on
+  // this one) is never a cache key. Without one, cursors come from cached pages.
   const { taken, more: hasMore } = await takeNewest(
     allDids,
     state,
-    (actorDid, at) => getWorkspaceHistory(actorDid, at),
+    (actorDid, at) =>
+      callerState ? getWorkspaceHistory(actorDid, at) : fetchWorkspaceHistory(actorDid, at),
     HISTORY_PAGE,
     MAX_COMBINED_PAGES_PER_DID,
+    COMBINED_HISTORY_CONCURRENCY,
   );
 
   const usedActors = [...new Set(taken.map((entry) => entry.source))];
+  const getCards = callerState
+    ? async (dids: string[]) => [...(await actorCards(dids)).values()]
+    : getActorCards;
   const cards = new Map<string, ActorCard>(
-    (usedActors.length > 0 ? await getActorCards(usedActors) : []).map((card) => [card.did, card]),
+    (usedActors.length > 0 ? await getCards(usedActors) : []).map((card) => [card.did, card]),
   );
 
   const items: WorkspaceHistoryItem[] = taken.map(({ source: actorDid, item }) => {

@@ -1,16 +1,19 @@
 import { app, org } from "@hypercerts-org/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { tags } from "../cache";
 
 const mocks = vi.hoisted(() => ({
   apiCall: vi.fn(),
   actorCards: vi.fn(),
   getActorCards: vi.fn(),
+  cacheLife: vi.fn(),
+  cacheTag: vi.fn(),
   withHandles: vi.fn(),
   getRecordTitles: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
+vi.mock("next/cache", () => ({ cacheLife: mocks.cacheLife, cacheTag: mocks.cacheTag }));
 vi.mock("./actors", () => ({
   actorCards: mocks.actorCards,
   getActorCards: mocks.getActorCards,
@@ -846,5 +849,154 @@ describe("getCombinedWorkspaceHistory", () => {
     const page = await getWorkspaceHistory(userDid);
     expect(page.items[0]?.imageUrl).toBe("https://cdn.example/proj-own.jpg");
     expect(page.items[1]?.imageUrl).toBe("https://cdn.example/proj.jpg");
+  });
+});
+
+// The cursor comes from the request, and a signed-in account can join any
+// number of groups, so neither may decide how many cache entries one request
+// writes or how many reads it starts at once. `"use cache"` does nothing under
+// vitest; every cached read here calls `cacheLife` once and tags its entry with
+// the account's feed, so the tests count those calls as the cache entries a
+// request touches.
+describe("what a caller's cursor and group count can cost", () => {
+  const groupA = "did:plc:groupaaaaaaaaaaaaaaaaaaaaaa";
+  const groupB = "did:plc:groupbbbbbbbbbbbbbbbbbbbbbb";
+  /** The feed tag of each cache entry a request touches. */
+  const cacheEntries = () => {
+    const feedTags = mocks.cacheTag.mock.calls
+      .map(([tag]) => tag)
+      .filter((tag) => [groupA, groupB, userDid].some((did) => tag === tags.feed(did)));
+    expect(mocks.cacheLife).toHaveBeenCalledTimes(feedTags.length);
+    return feedTags;
+  };
+  /** A history cursor a caller can write: the second page of an account's projects. */
+  const olderProjects = encodeHistoryCursor({ c: { c: "proj-p2", o: 0 } });
+  const combinedCursor = (state: Record<string, unknown>) =>
+    Buffer.from(JSON.stringify({ v: 2, s: state })).toString("base64url");
+  const card = (did: string, displayName: string) => ({
+    did,
+    handle: null,
+    displayName,
+    description: null,
+    avatarUrl: null,
+    isOrganization: true,
+  });
+
+  /** An API where each account has a newer project, then an older one on a second page. */
+  function projectsApi(onRead?: (account: string) => Promise<void>) {
+    const newestFirst = [groupA, groupB, userDid];
+    mocks.apiCall.mockImplementation(async (endpoint: unknown, params: Record<string, unknown>) => {
+      const account = (params.authors as string[] | undefined)?.[0] ?? String(params.actor);
+      if (onRead) await onRead(account);
+      if (endpoint === org.hypercerts.collection.listCollections) {
+        const second = params.cursor === "proj-p2";
+        const hour = 20 - newestFirst.indexOf(account) - (second ? 10 : 0);
+        return {
+          collections: [
+            {
+              uri: `at://${account}/org.hypercerts.collection/${second ? "old" : "new"}`,
+              record: {
+                title: second ? "Older work" : "Newer work",
+                type: "project",
+                createdAt: new Date(Date.UTC(2026, 11, 2, hour)).toISOString(),
+              },
+            },
+          ],
+          cursor: second ? undefined : "proj-p2",
+        };
+      }
+      if (endpoint === org.hypercerts.context.listAttachments) return { attachments: [] };
+      if (endpoint === app.certified.feed.getActorLikes) return { likes: [] };
+      if (endpoint === app.certified.badge.listBadgeAwards) return { badgeAwards: [] };
+      if (endpoint === org.hypercerts.context.listEvaluations) return { evaluations: [] };
+      if (endpoint === org.hypercerts.context.listMeasurements) return { measurements: [] };
+      if (endpoint === app.certified.graph.listActorFollowing) return { following: [] };
+      if (endpoint === app.certified.graph.listEntityFollowing) return { entities: [] };
+      throw new Error("Unexpected API call");
+    });
+  }
+
+  it("caches a history's first page and reads a page at a cursor fresh", async () => {
+    projectsApi();
+
+    const first = await getWorkspaceHistory(userDid);
+    expect(first.items.map((item) => item.target?.label)).toEqual(["Newer work", "Older work"]);
+    // The page itself, and the first page of each of its eight sources.
+    expect(cacheEntries()).toEqual(Array.from({ length: 9 }, () => tags.feed(userDid)));
+
+    // A page at a cursor: were it cached, every new cursor would add an entry.
+    mocks.cacheLife.mockClear();
+    mocks.cacheTag.mockClear();
+    const atCursor = await getWorkspaceHistory(userDid, olderProjects);
+    expect(atCursor.items.map((item) => item.target?.label)).toEqual(["Older work"]);
+    expect(cacheEntries()).toEqual([]);
+
+    // An offset into a source's first page reuses that page's one entry.
+    const atOffset = await getWorkspaceHistory(
+      userDid,
+      encodeHistoryCursor({ c: { c: null, o: 1 } }),
+    );
+    expect(atOffset.items.map((item) => item.target?.label)).toEqual(["Older work"]);
+    expect(cacheEntries()).toEqual([tags.feed(userDid)]);
+  });
+
+  it("keeps what a combined cursor chooses out of the cache", async () => {
+    projectsApi();
+    mocks.actorCards.mockResolvedValue(
+      new Map([
+        [groupB, card(groupB, "Group B")],
+        [userDid, card(userDid, "Alice")],
+      ]),
+    );
+
+    // The cursor skips group A, so it decides which accounts are on the page,
+    // and it sends group B to a page of its history that the caller picked.
+    const page = await getCombinedWorkspaceHistory(
+      userDid,
+      [groupA, groupB],
+      combinedCursor({ [groupA]: "done", [groupB]: { c: olderProjects, o: 0 } }),
+    );
+
+    expect(page.items.map((item) => [item.actor?.label, item.target?.label])).toEqual([
+      ["Alice", "Newer work"],
+      ["Group B", "Older work"],
+      ["Alice", "Older work"],
+    ]);
+    expect(mocks.getActorCards).not.toHaveBeenCalled();
+    expect(mocks.actorCards).toHaveBeenCalledWith([userDid, groupB]);
+    // Only the caller's own first pages are cached; nothing is for group B.
+    expect(new Set(cacheEntries())).toEqual(new Set([tags.feed(userDid)]));
+  });
+
+  it("still caches the accounts' cards when the request has no cursor", async () => {
+    projectsApi();
+    mocks.getActorCards.mockResolvedValue([card(groupA, "Group A")]);
+
+    const page = await getCombinedWorkspaceHistory(userDid, [groupA, groupB], undefined, "groups");
+
+    expect(mocks.getActorCards).toHaveBeenCalledWith([groupA, groupB]);
+    expect(page.items[0]).toMatchObject({ actor: { label: "Group A" } });
+  });
+
+  it("reads five accounts' histories at a time and leaves no group out", async () => {
+    const groups = Array.from({ length: 12 }, (_, i) => `did:plc:group${i}`);
+    const reading = new Map<string, number>();
+    let mostAtOnce = 0;
+    projectsApi(async (account) => {
+      reading.set(account, (reading.get(account) ?? 0) + 1);
+      mostAtOnce = Math.max(mostAtOnce, reading.size);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const left = (reading.get(account) ?? 1) - 1;
+      if (left > 0) reading.set(account, left);
+      else reading.delete(account);
+    });
+
+    const page = await getCombinedWorkspaceHistory(userDid, groups);
+
+    expect(mostAtOnce).toBe(5);
+    // Every account's newest entry is on the page: none was dropped to bound the load.
+    const newest = page.items.filter((item) => item.target?.label === "Newer work");
+    const actors = newest.map((item) => item.actor?.label);
+    expect(new Set(actors)).toEqual(new Set([userDid, ...groups]));
   });
 });
