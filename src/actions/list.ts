@@ -55,8 +55,8 @@ import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import {
   type ActionFailed,
   type ActionFailure,
+  failed,
   invalidInput,
-  failed as listFailed,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
@@ -153,16 +153,16 @@ async function withListAccess<T>(
   work: (session: OAuthSession, repoDid: l.DidString) => Promise<T | ListActionFailed>,
 ): Promise<T | ListActionFailed> {
   const repoDid = parseInput(did, repo);
-  if (!repoDid) return listFailed("invalid", messagesFor(action));
+  if (!repoDid) return failed("invalid", messagesFor(action));
   try {
     const access = await authorizeWrite(repoDid, "member");
-    if (!access.ok) return listFailed(access.reason, messagesFor(action));
+    if (!access.ok) return failed(access.reason, messagesFor(action));
     if (!(await withinRateLimit(`write:list:${access.session.did}`, MAX_LIST_ACTIONS_PER_MINUTE))) {
-      return listFailed("unavailable", messagesFor(action));
+      return failed("unavailable", messagesFor(action));
     }
     return await work(access.session, repoDid);
   } catch (err) {
-    return listFailed(editFailureReason(err, logWhat), messagesFor(action));
+    return failed(editFailureReason(err, logWhat), messagesFor(action));
   }
 }
 
@@ -215,7 +215,7 @@ export async function createList(
   input: { kind: ListKind["label"]; title: string; description?: string },
 ): Promise<CreateListResult> {
   const collectionType = COLLECTION_TYPES[input?.kind];
-  if (!collectionType) return listFailed("invalid", messagesFor("create the list"));
+  if (!collectionType) return failed("invalid", messagesFor("create the list"));
   const meta = validateListMeta(input);
   if (!meta.ok) return meta;
 
@@ -246,7 +246,7 @@ export async function editList(
   rkey: string,
   input: { title: string; description: string },
 ): Promise<EditListResult> {
-  if (!parseInput(recordKey, rkey)) return listFailed("invalid", messagesFor("update the list"));
+  if (!parseInput(recordKey, rkey)) return failed("invalid", messagesFor("update the list"));
   const meta = validateListMeta(input);
   if (!meta.ok) return meta;
 
@@ -425,7 +425,7 @@ export async function addListItems(
     !parseInput(recordKey, rkey) ||
     !parseInput(l.array(text, { minLength: 1, maxLength: MAX_ADD_LIST_ITEMS }), rawLines)
   ) {
-    return listFailed("invalid", messagesFor("add items"));
+    return failed("invalid", messagesFor("add items"));
   }
 
   return withListAccess(repo, "add items", "add list items", async (session, repoDid) => {
@@ -496,7 +496,7 @@ export async function addListItems(
     if (toEndorse.length > 0) {
       const created = await createEndorsements(session, repoDid, repository, toEndorse);
       // Some endorsements were written, then one failed: reload to see which.
-      if (created.partial) return listFailed("unknown", messagesFor("add items"));
+      if (created.partial) return failed("unknown", messagesFor("add items"));
       candidateUris.push(...created.uris);
       createdEndorsements = created.uris.length;
     }
@@ -517,7 +517,7 @@ export async function addListItems(
         logError("[write] addListItems list update failed after auto-endorsement", err, {
           createdEndorsements,
         });
-        return listFailed("unknown", messagesFor("add items"));
+        return failed("unknown", messagesFor("add items"));
       }
       throw err;
     }
@@ -542,7 +542,7 @@ export async function removeListItems(
     !parseInput(recordKey, rkey) ||
     !parseInput(l.array(atUri, { minLength: 1, maxLength: MAX_REMOVE_LIST_ITEMS }), uris)
   ) {
-    return listFailed("invalid", messagesFor("remove items"));
+    return failed("invalid", messagesFor("remove items"));
   }
 
   return withListAccess(repo, "remove items", "remove list items", async (session, repoDid) => {
@@ -592,7 +592,7 @@ export async function removeAndDeleteEndorsements(
       items,
     )
   ) {
-    return listFailed("invalid", messagesFor("remove and delete items"));
+    return failed("invalid", messagesFor("remove and delete items"));
   }
 
   return withListAccess(
@@ -606,7 +606,7 @@ export async function removeAndDeleteEndorsements(
           MAX_BULK_DELETE_CALLS_PER_MINUTE,
         ))
       ) {
-        return listFailed("unavailable", messagesFor("remove and delete items"));
+        return failed("unavailable", messagesFor("remove and delete items"));
       }
 
       const repository = await readRepositoryFor(session, repoDid);
@@ -656,7 +656,7 @@ export async function removeAndDeleteEndorsements(
             removed: removeResult.removed,
             deleted,
           });
-          return listFailed("unknown", messagesFor("remove and delete items"));
+          return failed("unknown", messagesFor("remove and delete items"));
         }
         throw err;
       }
@@ -703,7 +703,7 @@ export async function removeAndDeleteEndorsements(
 
 /** Deletes a list record from `repo`. The items themselves are untouched. */
 export async function deleteList(repo: string, rkey: string): Promise<DeleteListResult> {
-  if (!parseInput(recordKey, rkey)) return listFailed("invalid", messagesFor("delete the list"));
+  if (!parseInput(recordKey, rkey)) return failed("invalid", messagesFor("delete the list"));
 
   return withListAccess(repo, "delete the list", "delete list", async (session, repoDid) => {
     const repository = await readRepositoryFor(session, repoDid);
@@ -744,7 +744,7 @@ export async function getListsForItem(
 ): Promise<ListsForItemResult> {
   const collectionType = COLLECTION_TYPES[kind];
   const validTarget = kind === "Accounts" ? isDid(target) : isAtUri(target);
-  if (!collectionType || !validTarget) return listFailed("invalid", messagesFor("load lists"));
+  if (!collectionType || !validTarget) return failed("invalid", messagesFor("load lists"));
 
   return withListAccess(repo, "load lists", "load lists for item", async (_session, repoDid) => {
     const lists = await getIndexedListsByType(repoDid, collectionType);
@@ -775,7 +775,7 @@ export async function setListMembership(
     !validTarget ||
     typeof input.include !== "boolean"
   ) {
-    return listFailed("invalid", messagesFor("update the list"));
+    return failed("invalid", messagesFor("update the list"));
   }
 
   return withListAccess(repo, "update the list", "toggle list item", async (session, repoDid) => {
@@ -848,7 +848,7 @@ export async function createListWithItem(
   const collectionType = COLLECTION_TYPES[input?.kind];
   const validTarget =
     input?.kind === "Accounts" ? isDid(input.target) : isAtUri(input?.target ?? "");
-  if (!collectionType || !validTarget) return listFailed("invalid", messagesFor("create the list"));
+  if (!collectionType || !validTarget) return failed("invalid", messagesFor("create the list"));
   const meta = validateListMeta(input);
   if (!meta.ok) return meta;
 
