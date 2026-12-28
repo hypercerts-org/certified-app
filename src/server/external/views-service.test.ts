@@ -92,10 +92,6 @@ afterEach(() => {
 
 describe("getNetworkFeed", () => {
   it("posts the certified-network request, maps every supported view kind, hydrates actors, and resolves targets", async () => {
-    mocks.resolveRecordTitles.mockResolvedValueOnce(
-      new Map([[CERT_URI, { title: "Tree Planting", href: `/${AUTHOR}/activity/act1` }]]),
-    );
-
     const requests: { url: string; body: unknown }[] = [];
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       requests.push({
@@ -284,7 +280,7 @@ describe("getNetworkFeed", () => {
       },
       limit: 20,
     });
-    expect(mocks.resolveRecordTitles).toHaveBeenCalledWith([CERT_URI, PROJECT_URI]);
+    expect(mocks.resolveRecordTitles).not.toHaveBeenCalled();
     expect(mocks.getHandle).not.toHaveBeenCalled();
 
     expect(page.cursor).toBe("next-cursor-token");
@@ -360,7 +356,7 @@ describe("getNetworkFeed", () => {
     expect(page.items[5]).toMatchObject({
       kind: "measurement",
       metric: "Carbon sequestered (tCO2e)",
-      target: { title: "a project", href: `/${AUTHOR}/project/proj1` },
+      target: { title: "Mangrove Restore", href: `/${AUTHOR}/project/proj1` },
       date: "2 Jul 2026",
     });
 
@@ -543,6 +539,38 @@ describe("getNetworkFeed", () => {
     });
   });
 
+  it("batches only missing or blank target titles and keeps a link for unresolved records", async () => {
+    mocks.resolveRecordTitles.mockResolvedValueOnce(
+      new Map([[CERT_URI, { title: "Tree Planting", href: `/${AUTHOR}/activity/act1` }]]),
+    );
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        feed: [PROJECT_URI, CERT_URI, COLLECTION_URI, CERT_URI].map((target, i) =>
+          itemView({
+            uri: `${UPDATE_URI}${i}`,
+            kind: "update",
+            actor: accountRef(AUTHOR),
+            context: recordRef(target),
+          }),
+        ),
+        actors: [{ did: AUTHOR }],
+        records: [
+          { uri: PROJECT_URI, title: "Mangrove Restore" },
+          { uri: CERT_URI, title: "   " },
+        ],
+      }),
+    );
+
+    const page = await getNetworkFeed({ viewerDid: VIEWER });
+    expect(mocks.resolveRecordTitles).toHaveBeenCalledExactlyOnceWith([CERT_URI, COLLECTION_URI]);
+    expect(page.items).toMatchObject([
+      { target: { title: "Mangrove Restore", href: `/${AUTHOR}/project/proj1` } },
+      { target: { title: "Tree Planting", href: `/${AUTHOR}/activity/act1` } },
+      { target: { title: "a project", href: `/${AUTHOR}/project/col1` } },
+      { target: { title: "Tree Planting", href: `/${AUTHOR}/activity/act1` } },
+    ]);
+  });
+
   it("maps recordViewBasic fallback views, direct-URL media, and context-referenced update targets", async () => {
     vi.stubGlobal("fetch", async () =>
       Response.json({
@@ -601,7 +629,7 @@ describe("getNetworkFeed", () => {
     );
 
     const page = await getNetworkFeed({ viewerDid: VIEWER });
-    expect(mocks.resolveRecordTitles).toHaveBeenCalledWith([CERT_URI]);
+    expect(mocks.resolveRecordTitles).not.toHaveBeenCalled();
     expect(page.items).toHaveLength(3);
     expect(page.items[0]).toMatchObject({
       kind: "cert",
@@ -629,7 +657,7 @@ describe("getNetworkFeed", () => {
       title: "Bare Update",
       summary: "Basic update",
       imageUrl: "https://cdn.example/bare-update.jpg",
-      target: { title: "an activity", href: `/${AUTHOR}/activity/act1` },
+      target: { title: "Bare Activity", href: `/${AUTHOR}/activity/act1` },
     });
   });
 
