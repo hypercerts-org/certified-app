@@ -11,6 +11,20 @@
 import "server-only";
 
 export {
+  type AccountProject,
+  getAccountProjects,
+  type ProjectOwner,
+  type ProjectRole,
+} from "./account-projects";
+export {
+  type ActivityDetail,
+  activityIndexed,
+  getActivityContributors,
+  getActivityRecord,
+  getIndexedActivityCid,
+  getProjectActivities,
+} from "./activities";
+export {
   didOfSegment,
   getActor,
   getActorCards,
@@ -28,6 +42,7 @@ export {
   getAwardedBadges,
   getBadge,
   getBadgeCount,
+  getBadgeHolders,
   getBadges,
   getIndexedBadgeAwardResponse,
   getIssuedBadgeCount,
@@ -42,14 +57,20 @@ export {
   getYourBadgeCount,
   getYourBadges,
   hasAwardsTo,
-  listBadgeHolders,
 } from "./badges";
 export { chunks, mapBounded } from "./client";
-export { getCommentCounts, listComments } from "./comments";
+export { getCommentCounts, getComments } from "./comments";
+export {
+  type Count,
+  getListCount,
+  getNetworkCounts,
+  getProjectCount,
+  getRecordCounts,
+} from "./counts";
 export {
   evaluationIndexed,
+  getActorEvaluations,
   getEvaluationCount,
-  listActorEvaluations,
   type ProfileEvaluation,
 } from "./evaluations";
 export {
@@ -63,51 +84,57 @@ export {
 } from "./explore";
 export {
   getFundingSummary,
+  getReceipts,
   hasFunding,
   hasRecordFunding,
-  listReceiptsPage,
   type ReceiptFilter,
   type ReceiptRow,
 } from "./funding";
 export {
+  getEndorsementLists,
   getIndexedEndorsementsOf,
   getIndexedList,
   getIndexedListsByType,
   getList,
   getListItems,
-  listEndorsementListsWithItems,
-  listLists,
+  getLists,
 } from "./lists";
-export { getPlace, listSavedPlaces, type SavedPlace } from "./locations";
+export { getPlace, getSavedPlaces, type SavedPlace } from "./locations";
 export {
   getNetworkGraphData,
   getNetworkGraphKindData,
   type NetworkGraphKindSlice,
 } from "./network-graph";
 export { getProfileFeed } from "./profile-feed";
+export {
+  getIndexedProjectCid,
+  getProjectPlace,
+  getProjectRecord,
+  getProjectsWith,
+  projectIndexed,
+} from "./projects";
+export { getIndexedActorReaction, getReactions, getReactors } from "./reactions";
 export { getReceipt, type ReceiptDetail } from "./receipt";
+export { getRecordTitles } from "./record-titles";
 export {
   getEndorsement,
+  getEndorsementSummary,
   getEndorsements,
   getEndorsers,
   getEntityFollow,
   getFollow,
   getFollowCounts,
+  getFollowedProjects,
   getFollowerCount,
   getFollowingCounts,
-  getIndexedActorReaction,
+  getFollows,
   getIndexedEndorsement,
   getIndexedEndorsements,
   getIndexedEntityFollow,
   getIndexedFollow,
   getProjectFollowerCount,
   getProjectFollowers,
-  getReactions,
   getReceivedEndorsementCount,
-  listEndorsements,
-  listFollows,
-  listProjectsFollowed,
-  listReactors,
   type PeoplePage,
   type ProjectFollowRow,
 } from "./social";
@@ -119,31 +146,9 @@ export {
   type TimelineOn,
 } from "./timeline";
 export {
-  activityIndexed,
-  type Count,
-  getActivityContributors,
-  getActivityRecord,
-  getIndexedActivityCid,
-  getIndexedProjectCid,
-  getListCount,
-  getNetworkCounts,
-  getProjectCount,
-  getProjectPlace,
-  getProjectRecord,
-  getProjectsWith,
-  getRecordCounts,
-  getWorkspaceProjects,
-  listProjectActivitiesPage,
-  type ProjectRole,
-  projectIndexed,
-  resolveRecordTitles,
-  type WorkOwner,
-  type WorkspaceProjectEntry,
-} from "./work";
-export {
-  getCombinedWorkspaceTrail,
-  getWorkspaceTrail,
-  type WorkspaceTrailItem,
-  type WorkspaceTrailKind,
-  type WorkspaceTrailScope,
-} from "./workspace-trail";
+  getCombinedWorkspaceHistory,
+  getWorkspaceHistory,
+  type WorkspaceHistoryItem,
+  type WorkspaceHistoryKind,
+  type WorkspaceScope,
+} from "./workspace-history";

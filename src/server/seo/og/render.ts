@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import type { ReactElement } from "react";
 import satori, { type Font } from "satori";
-import { cancelBody, loadOgFonts, readBoundedBytes } from "./assets";
+import { cancelBody, readBoundedBytes, readOgFonts } from "./assets";
 import { OG_SIZE } from "./text";
 
 // Maps Satori's language/script codes to Google Fonts families, matching
@@ -215,7 +215,7 @@ export function createOgFontLoader(options: OgFontLoaderOptions = {}): OgFontLoa
     };
   }
 
-  async function loadFamilyUncached(
+  async function fetchFamily(
     family: string,
     normalized: string,
     key: string,
@@ -233,7 +233,7 @@ export function createOgFontLoader(options: OgFontLoaderOptions = {}): OgFontLoa
     return null;
   }
 
-  function loadFamily(family: string, normalized: string): Promise<Font | null> {
+  function getFamily(family: string, normalized: string): Promise<Font | null> {
     const key = `${family}:${normalized}`;
     const cached = cache.get(key);
     if (cached) {
@@ -244,7 +244,7 @@ export function createOgFontLoader(options: OgFontLoaderOptions = {}): OgFontLoa
     const pending = inFlight.get(key);
     if (pending !== undefined) return pending;
 
-    const promise = loadFamilyUncached(family, normalized, key).finally(() => {
+    const promise = fetchFamily(family, normalized, key).finally(() => {
       inFlight.delete(key);
     });
     inFlight.set(key, promise);
@@ -260,7 +260,7 @@ export function createOgFontLoader(options: OgFontLoaderOptions = {}): OgFontLoa
       const families = familiesForLanguageCode(languageCode);
       if (families.length === 0) return [];
 
-      const loaded = await Promise.all(families.map((family) => loadFamily(family, normalized)));
+      const loaded = await Promise.all(families.map((family) => getFamily(family, normalized)));
       return loaded.filter((font): font is Font => font !== null);
     },
     stats: () => ({ entries: cache.size, bytes: totalBytes }),
@@ -285,7 +285,7 @@ export async function renderOgSvg(
   element: ReactElement,
   options: RenderOgOptions = {},
 ): Promise<string> {
-  const baseFonts = await loadOgFonts();
+  const baseFonts = await readOgFonts();
   // Scope Satori's internal 8-slot FontLoader cache per render so dynamically
   // added subsets are never pinned permanently across renders (bypassing our
   // LRU bounds). Satori's WeakMaps still reuse parsed base/cached font buffers.

@@ -4,7 +4,7 @@
 
 import { connection } from "next/server";
 import { getMemberships } from "@/server/groups/memberships";
-import { toOrganizations } from "@/server/groups/organizations";
+import { getOrganizations } from "@/server/groups/organizations";
 import { apiUnavailable, jsonError, PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 
 export async function GET() {
@@ -16,7 +16,7 @@ export async function GET() {
       return jsonError("SignedOut", 401, PRIVATE_NO_STORE_HEADERS);
     }
     return Response.json(
-      { organizations: await toOrganizations(memberships) },
+      { organizations: await getOrganizations(memberships) },
       { headers: PRIVATE_NO_STORE_HEADERS },
     );
   } catch (err) {

@@ -30,15 +30,14 @@ import {
   api,
   blobBases,
   fetchActivitiesByUris,
+  fetchOrNull,
   needsBlobBase,
-  publicData,
-  read,
-  readOrNull,
+  requestOptions,
   withHandlesIn,
 } from "./client";
-import { hydrateEvaluations } from "./evaluations";
+import { withFilesAndHandles } from "./evaluations";
 import { giftEvent, groupFeed } from "./profile-feed";
-import { getProjectRecord } from "./work";
+import { getProjectRecord } from "./projects";
 
 // Evaluations, measurements and attachments (updates among them) name the
 // records they are about; each kind is one call filtered by the record, so a
@@ -63,9 +62,9 @@ async function getEvaluations(uri: string | string[]): Promise<Evaluation[]> {
   const { evaluations } = await api.call(
     org.hypercerts.context.listEvaluations,
     { subjects: subjectsFor(uri), sortDirection: "desc", limit: 50 },
-    read(),
+    requestOptions(),
   );
-  return hydrateEvaluations(evaluations);
+  return withFilesAndHandles(evaluations);
 }
 
 /** The measurements of record `uri` (or of several records), newest first. */
@@ -76,7 +75,7 @@ async function getMeasurements(uri: string | string[]): Promise<Measurement[]> {
   const { measurements } = await api.call(
     org.hypercerts.context.listMeasurements,
     { subjects: subjectsFor(uri), sortDirection: "desc", limit: 50 },
-    read(),
+    requestOptions(),
   );
   return withHandlesIn(
     measurements.map(toMeasurement).filter((m) => m.metric && m.value),
@@ -97,7 +96,7 @@ async function getAttachments(
   const { attachments } = await api.call(
     org.hypercerts.context.listAttachments,
     { subjects: subjectsFor(uri), sortDirection: "desc", limit: 100 },
-    read(),
+    requestOptions(),
   );
   const blobDids = attachments
     .filter((view) => needsBlobBase(view.record.content))
@@ -135,7 +134,7 @@ async function getAttachments(
 export type TimelineOn = FeedLink | null;
 
 export type TimelineItem = { key: string; time: number } & (
-  | { kind: "projectCreated"; title: string; date: string | null }
+  | { kind: "projectCreated"; title: string; dateLabel: string | null }
   | { kind: "activity"; activity: ActivityCard }
   | { kind: "update"; update: Attachment; on: TimelineOn }
   | { kind: "attachment"; attachment: Attachment; on: TimelineOn }
@@ -149,7 +148,8 @@ export type TimelineItem = { key: string; time: number } & (
 /** A project's or an activity's timeline, newest first. */
 export async function getTimeline(uri: string): Promise<TimelineItem[]> {
   "use cache";
-  publicData(tags.project(uri));
+  cacheLife("public");
+  cacheTag(tags.project(uri));
   cacheTag(tags.badges(uri));
   cacheTag(tags.activities(didOf(uri)));
 
@@ -171,9 +171,9 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
         .call(
           app.certified.badge.listBadgeAwards,
           { subjects, responses: ["accepted", "unanswered"], limit: 100 },
-          read(),
+          requestOptions(),
         )
-        .then((out) => out.badgeAwards),
+        .then((page) => page.badgeAwards),
       api
         .call(
           org.hypercerts.funding.listReceipts,
@@ -182,9 +182,9 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
             authors: trustedFundingAuthors(ownerDid).filter(isTrustedFundingPlatform),
             limit: 100,
           },
-          read(),
+          requestOptions(),
         )
-        .then((out) => out.receipts),
+        .then((page) => page.receipts),
     ]);
   cacheTag(tags.funding(uri));
 
@@ -230,7 +230,7 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
     ]),
   );
 
-  const projectCreatedTime = project?.createdAtIso ? new Date(project.createdAtIso).getTime() : 0;
+  const projectCreatedTime = project?.createdAt ? new Date(project.createdAt).getTime() : 0;
 
   const items: TimelineItem[] = [
     ...(project
@@ -240,7 +240,7 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
             key: `${project.uri}#created`,
             time: Number.isFinite(projectCreatedTime) ? projectCreatedTime : 0,
             title: project.title,
-            date: project.createdAt,
+            dateLabel: project.createdLabel,
           },
         ]
       : []),
@@ -297,7 +297,7 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
 
 /** Uncached: whether attachment `uri` is indexed by the Hypercerts API. */
 export async function attachmentIndexed(uri: string): Promise<boolean> {
-  const body = await readOrNull(org.hypercerts.context.getAttachment, {
+  const body = await fetchOrNull(org.hypercerts.context.getAttachment, {
     params: { uri: uri as AtUri },
   });
   return body !== null;
@@ -305,7 +305,7 @@ export async function attachmentIndexed(uri: string): Promise<boolean> {
 
 /** Uncached: the indexed CID of attachment `uri`, or null when not yet indexed. */
 export async function getIndexedAttachmentCid(uri: string): Promise<string | null> {
-  const body = await readOrNull(org.hypercerts.context.getAttachment, {
+  const body = await fetchOrNull(org.hypercerts.context.getAttachment, {
     params: { uri: uri as AtUri },
   });
   return body?.attachment.cid ?? null;

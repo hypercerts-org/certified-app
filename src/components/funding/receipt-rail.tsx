@@ -67,14 +67,14 @@ export function ReceiptRail({ receipt }: { receipt: ReceiptDetail }) {
   const recorderIdentity = identityOf(receipt.recorder);
   const recorderName = receipt.platformName ?? recorderIdentity.name;
   const provenance = provenanceSummary(receipt);
-  const whenIso = receipt.occurredAtIso ?? receipt.createdAtIso ?? undefined;
+  const whenIso = receipt.occurredAt ?? receipt.createdAt ?? undefined;
   const hasPaymentDetails = Boolean(
     receipt.paymentRail || receipt.network || receipt.transaction || receipt.netAmount,
   );
   const showRecordedSeparately = Boolean(
-    receipt.recordedStamp && receipt.recordedStamp !== receipt.stampFull,
+    receipt.createdLabel && receipt.createdLabel !== receipt.dateTimeLabel,
   );
-  const displayDate = receipt.stampFull ?? receipt.date;
+  const displayDate = receipt.dateTimeLabel ?? receipt.dateLabel;
 
   return (
     <aside className="page-rail" aria-label="About this funding receipt">
@@ -185,11 +185,11 @@ export function ReceiptRail({ receipt }: { receipt: ReceiptDetail }) {
               </dd>
             </div>
           )}
-          {showRecordedSeparately && receipt.recordedStamp && (
+          {showRecordedSeparately && receipt.createdLabel && (
             <div className="fact">
               <dt>Recorded</dt>
               <dd className="receipt-tabular">
-                <time dateTime={receipt.createdAtIso ?? undefined}>{receipt.recordedStamp}</time>
+                <time dateTime={receipt.createdAt ?? undefined}>{receipt.createdLabel}</time>
               </dd>
             </div>
           )}

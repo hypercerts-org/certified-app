@@ -1,5 +1,5 @@
-// GET /api/workspace-trail: later pages of a workspace's private activity
-// trail.
+// GET /api/workspace-history: later pages of a workspace's history
+// ("Recent activity").
 
 import { connection, type NextRequest } from "next/server";
 import { isDid } from "@/lib/records/validate";
@@ -7,19 +7,20 @@ import { getUser } from "@/server/auth/dal";
 import { getMemberships, mayPublishForAccount } from "@/server/groups/memberships";
 import { apiUnavailable, jsonError, PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 import {
-  getCombinedWorkspaceTrail,
-  getWorkspaceTrail,
-  type WorkspaceTrailScope,
+  getCombinedWorkspaceHistory,
+  getWorkspaceHistory,
+  type WorkspaceScope,
 } from "@/server/hypercerts/queries";
 
-const MAX_TRAIL_CURSOR = 16_384;
+const MAX_HISTORY_CURSOR = 16_384;
 
 /**
- * GET /api/workspace-trail?did=<did>&cursor=...
+ * GET /api/workspace-history?did=<did>&cursor=...
  *
- * Returns one page of an account's workspace activity trail for "Load more".
+ * Returns one page of a workspace's history for "Load more".
  * On a user's personal workspace (`did === user.did`), includes activity from
- * the groups they belong to. Private to the signed-in account (or group members).
+ * the groups they belong to. The records are public, but only the
+ * account itself (or the group's members) can ask for them here.
  */
 export async function GET(request: NextRequest) {
   await connection();
@@ -28,10 +29,9 @@ export async function GET(request: NextRequest) {
   if (!isDid(did)) return jsonError("InvalidDid", 400, PRIVATE_NO_STORE_HEADERS);
 
   const rawCursor = searchParams.get("cursor");
-  const cursor = rawCursor && rawCursor.length <= MAX_TRAIL_CURSOR ? rawCursor : undefined;
+  const cursor = rawCursor && rawCursor.length <= MAX_HISTORY_CURSOR ? rawCursor : undefined;
   const rawScope = searchParams.get("scope");
-  const scope: WorkspaceTrailScope =
-    rawScope === "groups" || rawScope === "personal" ? rawScope : "all";
+  const scope: WorkspaceScope = rawScope === "groups" || rawScope === "personal" ? rawScope : "all";
 
   try {
     const user = await getUser();
@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
       return jsonError("Forbidden", 403, PRIVATE_NO_STORE_HEADERS);
     }
 
-    let page: Awaited<ReturnType<typeof getWorkspaceTrail>>;
+    let page: Awaited<ReturnType<typeof getWorkspaceHistory>>;
     if (did === user.did && scope !== "personal") {
       const memberships = await getMemberships();
       if (memberships === "expired") {
@@ -50,14 +50,14 @@ export async function GET(request: NextRequest) {
         );
       }
       const groupDids = Array.isArray(memberships) ? memberships.map((m) => m.groupDid) : [];
-      page = await getCombinedWorkspaceTrail(did, groupDids, cursor, scope);
+      page = await getCombinedWorkspaceHistory(did, groupDids, cursor, scope);
     } else {
-      page = await getWorkspaceTrail(did, cursor);
+      page = await getWorkspaceHistory(did, cursor);
     }
     return Response.json(page, { headers: PRIVATE_NO_STORE_HEADERS });
   } catch (err) {
-    return apiUnavailable("[workspace-trail] GET /api/workspace-trail failed", err, {
-      error: "WorkspaceTrailUnavailable",
+    return apiUnavailable("[workspace-history] GET /api/workspace-history failed", err, {
+      error: "WorkspaceHistoryUnavailable",
       context: { did },
     });
   }

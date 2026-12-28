@@ -130,7 +130,7 @@ export function FollowAccountsList({
                       )}
                     </td>
                     <td className="work-table-cell-period">
-                      {row.date ?? <span className="work-table-empty">–</span>}
+                      {row.dateLabel ?? <span className="work-table-empty">–</span>}
                     </td>
                     {showAction && actingAs && path && (
                       <td className="work-table-cell-action">
@@ -223,9 +223,9 @@ function FollowedProjects({
                         className="work-table-project-link"
                       >
                         <span className="work-table-thumb" aria-hidden>
-                          {row.project.imageUrl ? (
+                          {row.project.coverUrl ? (
                             // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
-                            <img src={row.project.imageUrl} alt="" loading="lazy" />
+                            <img src={row.project.coverUrl} alt="" loading="lazy" />
                           ) : (
                             <Folder size={16} strokeWidth={1.5} />
                           )}

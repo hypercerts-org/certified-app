@@ -28,7 +28,7 @@ export const manages = ({ role }: Membership) => role === "admin" || role === "o
 const MAX_PAGES = 10;
 
 /** Every organization the session's user belongs to on CGS, with their role. */
-export async function listMemberships(session: OAuthSession): Promise<Membership[]> {
+export async function getMembershipsFresh(session: OAuthSession): Promise<Membership[]> {
   const context = await sdkContext(session);
   const { items } = await readPages(
     async (cursor) => {
@@ -61,14 +61,14 @@ export async function readCachedMemberships(did: string): Promise<Membership[] |
 }
 
 /** The user's memberships for display: up to five minutes old. */
-export async function listMembershipsForDisplay(session: OAuthSession): Promise<Membership[]> {
+export async function getMembershipsForDisplay(session: OAuthSession): Promise<Membership[]> {
   // The cache is an optimization: if Valkey fails, ask CGS.
   const cached = await membershipCache.get(session.did).catch((err) => {
     logError("[cgs] membership cache read failed", err);
     return undefined;
   });
   if (cached) return cached;
-  const memberships = await listMemberships(session);
+  const memberships = await getMembershipsFresh(session);
   await membershipCache
     .set(session.did, memberships)
     .catch((err) => logError("[cgs] membership cache write failed", err));
@@ -86,7 +86,7 @@ export async function forgetMemberships(did: string): Promise<void> {
  */
 export async function isMember(session: OAuthSession, did: string): Promise<boolean> {
   if (did === session.did) return true;
-  return (await listMemberships(session)).some((m) => m.groupDid === did);
+  return (await getMembershipsFresh(session)).some((m) => m.groupDid === did);
 }
 
 /**
@@ -95,11 +95,11 @@ export async function isMember(session: OAuthSession, did: string): Promise<bool
  */
 export async function canEdit(session: OAuthSession, did: string): Promise<boolean> {
   if (did === session.did) return true;
-  return (await listMemberships(session)).some((m) => m.groupDid === did && manages(m));
+  return (await getMembershipsFresh(session)).some((m) => m.groupDid === did && manages(m));
 }
 
-/** Lists every member of group `groupDid` (requires membership). */
-export async function listGroupMembers(
+/** Every member of group `groupDid`, asked of CGS past every cache (requires membership). */
+export async function getGroupMembersFresh(
   session: OAuthSession,
   groupDid: l.DidString,
 ): Promise<GroupMember[]> {
@@ -124,7 +124,7 @@ export async function readCachedGroupMembers(groupDid: string): Promise<GroupMem
 }
 
 /** A group's member list for display: cached in Valkey for five minutes. */
-export async function listGroupMembersForDisplay(
+export async function getGroupMembersForDisplay(
   session: OAuthSession,
   groupDid: l.DidString,
 ): Promise<GroupMember[]> {
@@ -135,7 +135,7 @@ export async function listGroupMembersForDisplay(
   // Only serve the shared cache when the caller is actually in that cached
   // roster; non-members (or newly added members) fall through to live CGS.
   if (cached?.some((m) => m.did === session.did)) return cached;
-  const members = await listGroupMembers(session, groupDid);
+  const members = await getGroupMembersFresh(session, groupDid);
   await groupMembersCache
     .set(groupDid, members)
     .catch((err) => logError("[cgs] group members cache write failed", err, { groupDid }));

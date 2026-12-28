@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   connection: vi.fn(async () => {}),
   getActingAs: vi.fn(),
   getReactions: vi.fn(),
-  listReactors: vi.fn(),
+  getReactors: vi.fn(),
   logError: vi.fn(),
 }));
 
@@ -19,7 +19,7 @@ vi.mock("@/server/auth/dal", () => ({
 }));
 vi.mock("@/server/hypercerts/queries", () => ({
   getReactions: mocks.getReactions,
-  listReactors: mocks.listReactors,
+  getReactors: mocks.getReactors,
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
@@ -37,7 +37,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.getActingAs.mockResolvedValue(actorDid);
   mocks.getReactions.mockResolvedValue({});
-  mocks.listReactors.mockResolvedValue({ items: [], total: 0, cursor: null });
+  mocks.getReactors.mockResolvedValue({ items: [], total: 0, cursor: null });
 });
 
 const get = (query: string) => GET(new NextRequest(`http://localhost:3000/api/reactions?${query}`));
@@ -86,13 +86,13 @@ describe("GET /api/reactions", () => {
   it("lists who reacted to one subject, publicly cached, and rejects a bad subject or kind", async () => {
     expect((await get("subject=not-a-uri&kind=like")).status).toBe(400);
     expect((await get(`subject=${encodeURIComponent(uriA)}&kind=boost`)).status).toBe(400);
-    expect(mocks.listReactors).not.toHaveBeenCalled();
+    expect(mocks.getReactors).not.toHaveBeenCalled();
 
-    mocks.listReactors.mockResolvedValueOnce({ items: [], total: 1, cursor: "next-cursor" });
+    mocks.getReactors.mockResolvedValueOnce({ items: [], total: 1, cursor: "next-cursor" });
     const res = await get(`subject=${encodeURIComponent(uriA)}&kind=repost&cursor=c0`);
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toContain("public");
-    expect(mocks.listReactors).toHaveBeenCalledWith(uriA, "repost", "c0");
+    expect(mocks.getReactors).toHaveBeenCalledWith(uriA, "repost", "c0");
     expect(await res.json()).toMatchObject({ total: 1, cursor: "next-cursor" });
   });
 });

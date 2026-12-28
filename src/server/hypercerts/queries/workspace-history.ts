@@ -1,10 +1,10 @@
-// Private workspace activity trail: everything `did` has authored or acted on
+// A workspace's history ("Recent activity"): everything `did` has authored or acted on
 // across activities, projects, lists, updates, comments, attachments, likes,
 // endorsements, badge awards, evaluations, measurements, and follows.
 import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
-import { cacheTag } from "next/cache";
+import { cacheLife, cacheTag } from "next/cache";
 import { humanize, nameOf } from "@/lib/format";
 import { actorHref, badgeHref, projectHref, workspaceHref } from "@/lib/navigation/routes";
 import { COMMENT_CONTENT_TYPE } from "@/lib/records/comments";
@@ -22,6 +22,7 @@ import { tags } from "../cache";
 import {
   type ActorCard,
   awardSubject,
+  badgeIconUrl,
   collectionOf,
   didOf,
   formatDate,
@@ -40,13 +41,12 @@ import {
   chunks,
   type Did,
   LIST_TYPES,
-  publicData,
-  read,
+  requestOptions,
   withHandles,
 } from "./client";
-import { resolveRecordTitles } from "./work";
+import { getRecordTitles } from "./record-titles";
 
-export type WorkspaceTrailKind =
+export type WorkspaceHistoryKind =
   | "activity"
   | "project"
   | "list"
@@ -60,34 +60,34 @@ export type WorkspaceTrailKind =
   | "measurement"
   | "follow";
 
-type TrailLink = { label: string; href: string };
+type HistoryLink = { label: string; href: string };
 
-export type WorkspaceTrailItem = {
+export type WorkspaceHistoryItem = {
   key: string;
-  kind: WorkspaceTrailKind;
+  kind: WorkspaceHistoryKind;
   /** Optional thumbnail of the activity, project, badge, or account this action relates to. */
   imageUrl?: string | null;
-  /** Optional group attribution on a combined personal + groups trail. */
-  actor?: TrailLink | null;
+  /** Optional group attribution on a combined personal + groups history. */
+  actor?: HistoryLink | null;
   /** Short verb describing the action ("Liked", "Commented on", "Published activity", ...). */
   action: string;
   /** Primary linked record, account, list, or badge. */
-  target: TrailLink | null;
+  target: HistoryLink | null;
   /** Optional parent record context (e.g. the project/activity an update or comment is on). */
-  context: TrailLink | null;
+  context: HistoryLink | null;
   /** Optional short preview line (comment text, endorsement note, measurement value). */
   snippet: string | null;
-  date: string | null;
+  dateLabel: string | null;
   time: number;
 };
 
 // Activity creation ("org.hypercerts.claim.activity") is intentionally omitted
 // from Recent activity on the workspace overview.
-const TRAIL_SOURCES = ["c", "t", "k", "b", "e", "m", "f", "pf"] as const;
-type TrailSource = (typeof TRAIL_SOURCES)[number];
+const HISTORY_SOURCES = ["c", "t", "k", "b", "e", "m", "f", "pf"] as const;
+type HistorySource = (typeof HISTORY_SOURCES)[number];
 
 const SOURCE_PAGE = 20;
-const TRAIL_PAGE = 25;
+const HISTORY_PAGE = 25;
 const MAX_SOURCE_PAGES_PER_REQUEST = 4;
 
 type RawEvent =
@@ -171,13 +171,14 @@ function trimSnippet(text: string | null | undefined, max = 140): string | null 
   return cleaned.length <= max ? cleaned : `${cleaned.slice(0, max - 1).trimEnd()}…`;
 }
 
-async function trailSourcePage(
-  source: TrailSource,
+async function historySourcePage(
+  source: HistorySource,
   did: string,
   cursor: string | undefined,
 ): Promise<{ items: RawEvent[]; cursor: string | null }> {
   "use cache";
-  publicData(tags.feed(did));
+  cacheLife("public");
+  cacheTag(tags.feed(did));
   cacheTag(tags.actorLikes(did));
   cacheTag(tags.activities(did));
   cacheTag(tags.projects(did));
@@ -189,14 +190,14 @@ async function trailSourcePage(
 
   switch (source) {
     case "c": {
-      const out = await api.call(
+      const page = await api.call(
         org.hypercerts.collection.listCollections,
         { authors, types: ["project", ...LIST_TYPES], limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
-        items: out.collections.map((view) => {
-          const rec = view.record as Record<string, unknown>;
+        items: page.collections.map((view) => {
+          const rec = view.record;
           const list = isListType(rec.type);
           return {
             kind: list ? "list" : "project",
@@ -208,24 +209,24 @@ async function trailSourcePage(
             imageUrl: list ? null : imageUrl(did, rec.avatar ?? rec.banner, "card"),
           };
         }),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
 
     case "t": {
-      const out = await api.call(
+      const page = await api.call(
         org.hypercerts.context.listAttachments,
         { authors, sortDirection: "desc", limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
-        items: out.attachments.flatMap((view): RawEvent[] => {
-          const rec = view.record as Record<string, unknown>;
+        items: page.attachments.flatMap((view): RawEvent[] => {
+          const rec = view.record;
           const contentType = String(rec.contentType ?? "")
             .trim()
             .toLowerCase();
           const title = String(rec.title ?? "").trim() || "Untitled";
-          const subjectUri = firstSubjectUri(rec.subjects ?? rec.subject);
+          const subjectUri = firstSubjectUri(rec.subjects);
           if (contentType === COMMENT_CONTENT_TYPE) {
             const text =
               plainText(rec.description) ??
@@ -278,18 +279,18 @@ async function trailSourcePage(
             },
           ];
         }),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
 
     case "k": {
-      const out = await api.call(
+      const page = await api.call(
         app.certified.feed.getActorLikes,
         { actor: did as Did, sortDirection: "desc", limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
-        items: out.likes.flatMap((view): RawEvent[] => {
+        items: page.likes.flatMap((view): RawEvent[] => {
           const subjectUri = view.record.subject?.uri;
           if (!subjectUri) return [];
           return [
@@ -301,18 +302,18 @@ async function trailSourcePage(
             },
           ];
         }),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
 
     case "b": {
-      const out = await api.call(
+      const page = await api.call(
         app.certified.badge.listBadgeAwards,
         { authors, limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
-        items: out.badgeAwards
+        items: page.badgeAwards
           .filter((award) => isAllowedBadgeIssuer(award.badge?.record, award.author?.did ?? did))
           .map((award): RawEvent => {
             const time = timeOf(award.record.createdAt);
@@ -339,24 +340,22 @@ async function trailSourcePage(
                     rkey: rkeyOf(badgeUri),
                   })
                 : "",
-              imageUrl: badgeUri
-                ? imageUrl(didOf(badgeUri), award.badge?.record.icon, "avatar")
-                : null,
+              imageUrl: badgeUri ? badgeIconUrl(didOf(badgeUri), award.badge?.record.icon) : null,
               recipient: subject,
             };
           }),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
 
     case "e": {
-      const out = await api.call(
+      const page = await api.call(
         org.hypercerts.context.listEvaluations,
         { authors, sortDirection: "desc", limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
-        items: out.evaluations.map((view) => {
+        items: page.evaluations.map((view) => {
           const rec = view.record as Record<string, unknown>;
           return {
             kind: "evaluation",
@@ -366,18 +365,18 @@ async function trailSourcePage(
             snippet: trimSnippet(typeof rec.summary === "string" ? rec.summary : null),
           };
         }),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
 
     case "m": {
-      const out = await api.call(
+      const page = await api.call(
         org.hypercerts.context.listMeasurements,
         { authors, sortDirection: "desc", limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
-        items: out.measurements.map((view) => {
+        items: page.measurements.map((view) => {
           const rec = view.record as Record<string, unknown>;
           const metric = humanize(String(rec.metric ?? ""));
           const val = formatValue(String(rec.value ?? ""));
@@ -393,18 +392,18 @@ async function trailSourcePage(
             snippet: trimSnippet(joined),
           };
         }),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
 
     case "f": {
-      const out = await api.call(
+      const page = await api.call(
         app.certified.graph.listActorFollowing,
         { actor: did as Did, limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
-        items: out.following.map((view) => ({
+        items: page.following.map((view) => ({
           kind: "follow",
           key: view.follow.uri,
           time: timeOf(view.follow.record.createdAt),
@@ -414,39 +413,39 @@ async function trailSourcePage(
             organization: view.organization,
           }),
         })),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
 
     case "pf": {
-      const out = await api.call(
+      const page = await api.call(
         app.certified.graph.listEntityFollowing,
         { actor: did as Did, collectionTypes: ["project"], limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
-        items: out.entities.map((view) => ({
+        items: page.entities.map((view) => ({
           kind: "follow",
           key: view.follow.uri,
           time: timeOf(view.follow.record.createdAt),
           subjectUri: view.uri,
         })),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
   }
 }
 
-type TrailState = MergedFeedState<TrailSource>;
+type HistoryState = MergedFeedState<HistorySource>;
 
-const MAX_TRAIL_CURSOR_CHARS = 4096;
-const MAX_COMBINED_TRAIL_CURSOR_CHARS = 16_384;
+const MAX_HISTORY_CURSOR_CHARS = 4096;
+const MAX_COMBINED_HISTORY_CURSOR_CHARS = 16_384;
 
 // upstream: feed-timelines
-export const encodeTrailCursor = (state: TrailState): string => encodeMergedCursor(state);
+export const encodeHistoryCursor = (state: HistoryState): string => encodeMergedCursor(state);
 
-export const decodeTrailCursor = (cursor: string | undefined): TrailState | null =>
-  decodeMergedCursor(cursor, TRAIL_SOURCES);
+export const decodeHistoryCursor = (cursor: string | undefined): HistoryState | null =>
+  decodeMergedCursor(cursor, HISTORY_SOURCES);
 
 type SourcePage<T> = { items: T[]; cursor: string | null };
 
@@ -523,23 +522,23 @@ async function takeNewest<S extends string, T extends { time: number }>(
 }
 
 /** Fetches referenced attachment/update titles and their parent subject URIs in batches. */
-async function resolveAttachments(
+async function getAttachmentTitles(
   uris: string[],
 ): Promise<Map<string, { title: string; kind: string; parentUri: string | null }>> {
-  const out = new Map<string, { title: string; kind: string; parentUri: string | null }>();
+  const titles = new Map<string, { title: string; kind: string; parentUri: string | null }>();
   const unique = [...new Set(uris)].filter(
     (uri) => isAtUri(uri) && collectionOf(uri) === "org.hypercerts.context.attachment",
   );
-  if (unique.length === 0) return out;
+  if (unique.length === 0) return titles;
   const pages = await Promise.all(
     chunks(unique, 100).map((batch) =>
       api
         .call(
           org.hypercerts.context.listAttachments,
           { uris: batch as AtUri[], limit: 100 },
-          read(),
+          requestOptions(),
         )
-        .catch(softFail({ attachments: [] }, "[workspace-trail] attachment batch lookup failed")),
+        .catch(softFail({ attachments: [] }, "[workspace-history] attachment batch lookup failed")),
     ),
   );
   for (const page of pages) {
@@ -550,51 +549,52 @@ async function resolveAttachments(
           .trim()
           .toLowerCase() || "attachment";
       const fallback = kind === COMMENT_CONTENT_TYPE ? "a comment" : "an update";
-      out.set(view.uri, {
+      titles.set(view.uri, {
         title: String(rec.title ?? "").trim() || fallback,
         kind,
         parentUri: firstSubjectUri(rec.subjects ?? rec.subject),
       });
     }
   }
-  return out;
+  return titles;
 }
 
 /**
- * Chronological trail of everything `did` authored or acted on, newest first,
+ * Chronological history of everything `did` authored or acted on, newest first,
  * with a merged multi-source cursor for "Load more". Canonicalizes the cursor
  * before entering `"use cache"` so malformed or uncanonicalized cursors cannot
  * create unbounded cache entries.
  */
-export async function getWorkspaceTrail(
+export async function getWorkspaceHistory(
   did: string,
   cursor?: string,
-): Promise<Page<WorkspaceTrailItem>> {
-  const decoded = decodeTrailCursor(cursor);
-  const canonicalCursor = decoded ? encodeTrailCursor(decoded) : undefined;
-  return getWorkspaceTrailCached(did, canonicalCursor);
+): Promise<Page<WorkspaceHistoryItem>> {
+  const decoded = decodeHistoryCursor(cursor);
+  const canonicalCursor = decoded ? encodeHistoryCursor(decoded) : undefined;
+  return fetchWorkspaceHistory(did, canonicalCursor);
 }
 
-async function getWorkspaceTrailCached(
+async function fetchWorkspaceHistory(
   did: string,
   cursor?: string,
-): Promise<Page<WorkspaceTrailItem>> {
+): Promise<Page<WorkspaceHistoryItem>> {
   "use cache";
-  publicData(tags.feed(did));
+  cacheLife("public");
+  cacheTag(tags.feed(did));
   cacheTag(tags.actorLikes(did));
   cacheTag(tags.activities(did));
   cacheTag(tags.projects(did));
   cacheTag(tags.follows(did));
   cacheTag(tags.endorsements(did));
 
-  const state: TrailState =
-    decodeTrailCursor(cursor) ??
-    Object.fromEntries(TRAIL_SOURCES.map((source) => [source, { c: null, o: 0 }]));
+  const state: HistoryState =
+    decodeHistoryCursor(cursor) ??
+    Object.fromEntries(HISTORY_SOURCES.map((source) => [source, { c: null, o: 0 }]));
   const { taken: merged, more: hasMore } = await takeNewest(
-    TRAIL_SOURCES,
+    HISTORY_SOURCES,
     state,
-    (source, at) => trailSourcePage(source, did, at),
-    TRAIL_PAGE,
+    (source, at) => historySourcePage(source, did, at),
+    HISTORY_PAGE,
     MAX_SOURCE_PAGES_PER_REQUEST,
   );
   const taken = merged.map((entry) => entry.item);
@@ -636,22 +636,22 @@ async function getWorkspaceTrailCached(
   }
 
   // Resolve attachments first so their parent activity/project URIs join the main batch.
-  const [attachments, cardsMap, hydratedInline] = await Promise.all([
-    resolveAttachments([...recordUris]),
+  const [attachments, cardsMap, inlineWithHandles] = await Promise.all([
+    getAttachmentTitles([...recordUris]),
     actorCards([...actorDids]),
     withHandles(inlineActors),
   ]);
   for (const att of attachments.values()) {
     if (att.parentUri?.startsWith("at://")) recordUris.add(att.parentUri);
   }
-  const records = await resolveRecordTitles([...recordUris]);
-  const inlineByDid = new Map(hydratedInline.map((actor) => [actor.did, actor]));
+  const records = await getRecordTitles([...recordUris]);
+  const inlineByDid = new Map(inlineWithHandles.map((actor) => [actor.did, actor]));
 
   const linkForSubject = (
     uri: string | null | undefined,
   ): {
-    target: TrailLink | null;
-    context: TrailLink | null;
+    target: HistoryLink | null;
+    context: HistoryLink | null;
     imageUrl: string | null;
   } => {
     if (!uri) return { target: null, context: null, imageUrl: null };
@@ -685,8 +685,8 @@ async function getWorkspaceTrailCached(
     return { target: null, context: null, imageUrl: null };
   };
 
-  const formatEvent = (event: RawEvent): WorkspaceTrailItem => {
-    const date = event.time ? formatDate(new Date(event.time).toISOString()) : null;
+  const formatEvent = (event: RawEvent): WorkspaceHistoryItem => {
+    const dateLabel = event.time ? formatDate(new Date(event.time).toISOString()) : null;
     switch (event.kind) {
       case "project":
         return {
@@ -697,7 +697,7 @@ async function getWorkspaceTrailCached(
           target: { label: event.title, href: projectHref({ authorDid: did, rkey: event.rkey }) },
           context: null,
           snippet: null,
-          date,
+          dateLabel,
           time: event.time,
         };
       case "list":
@@ -709,7 +709,7 @@ async function getWorkspaceTrailCached(
           target: { label: event.title, href: `${workspaceHref(did)}/lists/${event.rkey}` },
           context: null,
           snippet: null,
-          date,
+          dateLabel,
           time: event.time,
         };
       case "update": {
@@ -722,7 +722,7 @@ async function getWorkspaceTrailCached(
           target: subject.target,
           context: null,
           snippet: event.title,
-          date,
+          dateLabel,
           time: event.time,
         };
       }
@@ -736,7 +736,7 @@ async function getWorkspaceTrailCached(
           target: subject.target,
           context: subject.context,
           snippet: event.snippet,
-          date,
+          dateLabel,
           time: event.time,
         };
       }
@@ -751,7 +751,7 @@ async function getWorkspaceTrailCached(
           target: subject.target,
           context: null,
           snippet: event.title,
-          date,
+          dateLabel,
           time: event.time,
         };
       }
@@ -765,7 +765,7 @@ async function getWorkspaceTrailCached(
           target: subject.target,
           context: subject.context,
           snippet: null,
-          date,
+          dateLabel,
           time: event.time,
         };
       }
@@ -779,7 +779,7 @@ async function getWorkspaceTrailCached(
           target: subject.target,
           context: null,
           snippet: event.note,
-          date,
+          dateLabel,
           time: event.time,
         };
       }
@@ -793,7 +793,7 @@ async function getWorkspaceTrailCached(
           target: event.badgeHref ? { label: event.badgeTitle, href: event.badgeHref } : null,
           context: recipient.target,
           snippet: null,
-          date,
+          dateLabel,
           time: event.time,
         };
       }
@@ -807,7 +807,7 @@ async function getWorkspaceTrailCached(
           target: subject.target,
           context: null,
           snippet: event.snippet,
-          date,
+          dateLabel,
           time: event.time,
         };
       }
@@ -821,22 +821,22 @@ async function getWorkspaceTrailCached(
           target: subject.target,
           context: null,
           snippet: event.snippet,
-          date,
+          dateLabel,
           time: event.time,
         };
       }
       case "follow": {
         if (event.actor) {
-          const hydrated = inlineByDid.get(event.actor.did) ?? event.actor;
+          const followed = inlineByDid.get(event.actor.did) ?? event.actor;
           return {
             key: event.key,
             kind: "follow",
-            imageUrl: hydrated.avatarUrl,
+            imageUrl: followed.avatarUrl,
             action: "Followed",
-            target: { label: nameOf(hydrated), href: actorHref(hydrated) },
+            target: { label: nameOf(followed), href: actorHref(followed) },
             context: null,
             snippet: null,
-            date,
+            dateLabel,
             time: event.time,
           };
         }
@@ -849,31 +849,31 @@ async function getWorkspaceTrailCached(
           target: subject.target,
           context: null,
           snippet: null,
-          date,
+          dateLabel,
           time: event.time,
         };
       }
     }
   };
-  const items: WorkspaceTrailItem[] = taken.map(formatEvent);
+  const items: WorkspaceHistoryItem[] = taken.map(formatEvent);
 
   return {
     items,
-    cursor: hasMore ? encodeTrailCursor(state) : null,
+    cursor: hasMore ? encodeHistoryCursor(state) : null,
   };
 }
 
-type CombinedTrailState = Record<string, { c: string | null; o: number } | "done">;
+type CombinedHistoryState = Record<string, { c: string | null; o: number } | "done">;
 
-function encodeCombinedTrailCursor(state: CombinedTrailState): string {
+function encodeCombinedHistoryCursor(state: CombinedHistoryState): string {
   return Buffer.from(JSON.stringify({ v: 2, s: state })).toString("base64url");
 }
 
-function decodeCombinedTrailCursor(
+function decodeCombinedHistoryCursor(
   cursor: string | undefined,
   dids: readonly string[],
-): CombinedTrailState | null {
-  if (!cursor || cursor.length > MAX_COMBINED_TRAIL_CURSOR_CHARS) return null;
+): CombinedHistoryState | null {
+  if (!cursor || cursor.length > MAX_COMBINED_HISTORY_CURSOR_CHARS) return null;
   try {
     const parsed: unknown = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
@@ -887,17 +887,17 @@ function decodeCombinedTrailCursor(
       return null;
     }
     const raw = envelope.s as Record<string, unknown>;
-    const out: CombinedTrailState = {};
+    const state: CombinedHistoryState = {};
     for (const did of dids) {
       if (!Object.hasOwn(raw, did) || raw[did] === undefined) {
-        out[did] = { c: null, o: 0 };
+        state[did] = { c: null, o: 0 };
         continue;
       }
-      const valid = parseSourcePosition(raw[did], MAX_TRAIL_CURSOR_CHARS);
+      const valid = parseSourcePosition(raw[did], MAX_HISTORY_CURSOR_CHARS);
       if (!valid) return null;
-      out[did] = valid;
+      state[did] = valid;
     }
-    return out;
+    return state;
   } catch {
     return null;
   }
@@ -905,22 +905,22 @@ function decodeCombinedTrailCursor(
 
 const MAX_COMBINED_PAGES_PER_DID = 2;
 
-export type WorkspaceTrailScope = "all" | "groups" | "personal";
+export type WorkspaceScope = "all" | "groups" | "personal";
 
 /**
- * Chronological trail across `did` and any `groupDids`, newest first, with a
+ * Chronological history across `did` and any `groupDids`, newest first, with a
  * merged multi-account cursor for "Load more". Every entry in a multi-account
  * view carries `actor` (the individual's or group's name and profile link) so
  * it is always clear who performed each action.
  */
-export async function getCombinedWorkspaceTrail(
+export async function getCombinedWorkspaceHistory(
   did: string,
   groupDids: readonly string[],
   cursor?: string,
-  scope: WorkspaceTrailScope = "all",
-): Promise<Page<WorkspaceTrailItem>> {
+  scope: WorkspaceScope = "all",
+): Promise<Page<WorkspaceHistoryItem>> {
   if (scope === "personal") {
-    return getWorkspaceTrail(did, cursor);
+    return getWorkspaceHistory(did, cursor);
   }
 
   const groups = [...new Set(groupDids.filter((g) => g && g !== did))].sort();
@@ -928,10 +928,10 @@ export async function getCombinedWorkspaceTrail(
     return { items: [], cursor: null };
   }
   if (scope === "all" && groups.length === 0) {
-    const page = await getWorkspaceTrail(did, cursor);
+    const page = await getWorkspaceHistory(did, cursor);
     if (page.items.length === 0) return page;
     const [card] = await getActorCards([did]);
-    const actor: TrailLink = card
+    const actor: HistoryLink = card
       ? { label: nameOf(card), href: actorHref(card) }
       : { label: did, href: actorHref(did) };
     return {
@@ -941,15 +941,15 @@ export async function getCombinedWorkspaceTrail(
   }
 
   const allDids = scope === "groups" ? groups : [did, ...groups];
-  const state: CombinedTrailState =
-    decodeCombinedTrailCursor(cursor, allDids) ??
+  const state: CombinedHistoryState =
+    decodeCombinedHistoryCursor(cursor, allDids) ??
     Object.fromEntries(allDids.map((d) => [d, { c: null, o: 0 }]));
 
   const { taken, more: hasMore } = await takeNewest(
     allDids,
     state,
-    (actorDid, at) => getWorkspaceTrail(actorDid, at),
-    TRAIL_PAGE,
+    (actorDid, at) => getWorkspaceHistory(actorDid, at),
+    HISTORY_PAGE,
     MAX_COMBINED_PAGES_PER_DID,
   );
 
@@ -958,7 +958,7 @@ export async function getCombinedWorkspaceTrail(
     (usedActors.length > 0 ? await getActorCards(usedActors) : []).map((card) => [card.did, card]),
   );
 
-  const items: WorkspaceTrailItem[] = taken.map(({ source: actorDid, item }) => {
+  const items: WorkspaceHistoryItem[] = taken.map(({ source: actorDid, item }) => {
     const card = cards.get(actorDid);
     return {
       ...item,
@@ -970,6 +970,6 @@ export async function getCombinedWorkspaceTrail(
 
   return {
     items,
-    cursor: hasMore ? encodeCombinedTrailCursor(state) : null,
+    cursor: hasMore ? encodeCombinedHistoryCursor(state) : null,
   };
 }

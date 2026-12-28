@@ -48,7 +48,7 @@ export const INVALID_KEY_MESSAGE = "[created-via] invalid signing key";
  * `*.vercel.app` hosts never sign, so preview deploys and local dev cannot sign
  * live records under unresolvable DIDs.
  */
-export async function loadCreatedViaSigner(env: CreatedViaEnv): Promise<CreatedViaSigner> {
+export async function createSignerFromEnv(env: CreatedViaEnv): Promise<CreatedViaSigner> {
   const key = env.CREATED_VIA_SIGNING_KEY?.trim();
   const configuredDid = env.CREATED_VIA_DID?.trim();
   const publicUrl = env.PUBLIC_URL?.trim();
@@ -98,7 +98,7 @@ let signerPromise: Promise<CreatedViaSigner> | undefined;
 /** Process-wide signer, loaded once per instance from `process.env`. */
 export function getCreatedViaSigner(): Promise<CreatedViaSigner> {
   if (!signerPromise) {
-    signerPromise = loadCreatedViaSigner({
+    signerPromise = createSignerFromEnv({
       CREATED_VIA_SIGNING_KEY: process.env.CREATED_VIA_SIGNING_KEY,
       CREATED_VIA_DID: process.env.CREATED_VIA_DID,
       PUBLIC_URL: process.env.PUBLIC_URL,

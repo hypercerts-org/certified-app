@@ -14,7 +14,7 @@ import {
 } from "@/components/workspace/workspace-overview";
 import { getUser, SessionUnavailableError } from "@/server/auth/dal";
 import { getGroupMembers, getMemberships } from "@/server/groups/memberships";
-import { hydrateGroupMembers, toOrganizations } from "@/server/groups/organizations";
+import { getOrganizations, withActorCards } from "@/server/groups/organizations";
 import { logError } from "@/server/telemetry/log";
 
 export const metadata: Metadata = { title: "Workspace", robots: { index: false } };
@@ -37,7 +37,7 @@ async function YourOrganizations({ did }: { did: string }) {
     return <OrganizationsSection did={did} organizations="expired" />;
   }
   return (
-    <OrganizationsSection did={did} organizations={await toOrganizations(memberships ?? [])} />
+    <OrganizationsSection did={did} organizations={await getOrganizations(memberships ?? [])} />
   );
 }
 
@@ -51,7 +51,7 @@ async function GroupMembers({ did }: { did: string }) {
     if (raw === "expired") {
       return <GroupMembersSection groupDid={did} members="expired" />;
     }
-    const members = await hydrateGroupMembers(raw);
+    const members = await withActorCards(raw);
     return <GroupMembersSection groupDid={did} members={members} />;
   } catch (err) {
     unstable_rethrow(err);

@@ -24,14 +24,18 @@ describe("toPlace", () => {
     const place = toPlace({
       name,
       locationType: "geojson-point",
-      location: { string: '{"type":"Point","coordinates":[-75.5466,39.7459]}' },
+      location: {
+        $type: "app.certified.location#string",
+        string: '{"type":"Point","coordinates":[-75.5466,39.7459]}',
+      },
     });
     expect(place?.point).toEqual({ lat: 39.7459, lng: -75.5466 });
   });
 
   it("keeps the name without a point for formats it doesn't read, or bad values", () => {
     const point = (locationType: string, string: string) =>
-      toPlace({ name, locationType, location: { string } })?.point;
+      toPlace({ name, locationType, location: { $type: "app.certified.location#string", string } })
+        ?.point;
     expect(point("h3", "8a2a1072b59ffff")).toBeNull();
     expect(point("coordinate-decimal", "91,10")).toBeNull();
     expect(point("coordinate-decimal", "10,200")).toBeNull();
@@ -40,7 +44,11 @@ describe("toPlace", () => {
     expect(point("geojson-point", "{not json")).toBeNull();
     expect(point("geojson-point", '{"type":"Polygon","coordinates":[]}')).toBeNull();
     expect(
-      toPlace({ name, locationType: "coordinate-decimal", location: { uri: "x" } })?.point,
+      toPlace({
+        name,
+        locationType: "coordinate-decimal",
+        location: { $type: "org.hypercerts.defs#uri", uri: "https://x.example" },
+      })?.point,
     ).toBeNull();
   });
 
@@ -57,7 +65,7 @@ describe("toPlace", () => {
           size: 37,
         },
       },
-    };
+    } as unknown as Parameters<typeof toPlace>[0];
     expect(locationBlobCid(record)).toBe(
       "bafkreiflm5pe2akiwr7fkj3dmpkl2tchcdgefn6dnda4g6c3ssdwwbj6gi",
     );
@@ -70,7 +78,9 @@ describe("toPlace", () => {
   });
 
   it("has no blob for an inline value", () => {
-    expect(locationBlobCid({ location: { string: "1,2" } })).toBeNull();
+    expect(
+      locationBlobCid({ location: { $type: "app.certified.location#string", string: "1,2" } }),
+    ).toBeNull();
   });
 
   it("is nothing without a name", () => {

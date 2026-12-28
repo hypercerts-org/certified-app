@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { evaluationIndexed, getEvaluationCount, listActorEvaluations } from "./evaluations";
+import { evaluationIndexed, getActorEvaluations, getEvaluationCount } from "./evaluations";
+import { activityView, actorView, CID, collectionView, evaluationView } from "./test-views";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("@/server/external/identity", () => ({
@@ -20,6 +21,14 @@ const PROJECT_URI = `at://${ORG_DID}/org.hypercerts.collection/proj1`;
 const ACTIVITY_URI = `at://${ORG_DID}/org.hypercerts.claim.activity/act1`;
 const ORG_SUBJECT_URI = `at://${ORG_DID}/app.certified.actor.organization/self`;
 const OTHER_URI = `at://${ORG_DID}/org.hypercerts.context.measurement/m1`;
+
+/** An evaluation by Alice of the record at `subject`. */
+const evaluation = (rkey: string, subject: string, record: Record<string, unknown> = {}) =>
+  evaluationView(
+    `at://${AUTHOR_DID}/org.hypercerts.context.evaluation/${rkey}`,
+    { subject: { $type: "com.atproto.repo.strongRef", uri: subject, cid: CID }, ...record },
+    { profile: { displayName: "Alice" } },
+  );
 
 describe("evaluation queries", () => {
   it("counts an account's evaluations in one totalCount read", async () => {
@@ -43,58 +52,16 @@ describe("evaluation queries", () => {
         expect(url.searchParams.get("cursor")).toBe("page-1");
         return Response.json({
           evaluations: [
-            {
-              uri: `at://${AUTHOR_DID}/org.hypercerts.context.evaluation/e1`,
-              cid: "bafy1",
-              did: AUTHOR_DID,
-              author: { did: AUTHOR_DID, profile: { record: { displayName: "Alice" } } },
-              record: {
-                subject: { uri: ORG_SUBJECT_URI, cid: "bafysub1" },
-                summary: "Strong stewardship",
-                score: { min: "1", max: "5", value: "4" },
-                content: [
-                  { $type: "org.hypercerts.defs#uri", uri: "https://example.org/report.pdf" },
-                ],
-                createdAt: "2026-12-01T00:00:00Z",
-              },
-              evaluators: [],
-            },
-            {
-              uri: `at://${AUTHOR_DID}/org.hypercerts.context.evaluation/e2`,
-              cid: "bafy2",
-              did: AUTHOR_DID,
-              author: { did: AUTHOR_DID, profile: { record: { displayName: "Alice" } } },
-              record: {
-                subject: { uri: PROJECT_URI, cid: "bafysub2" },
-                summary: "Verified milestones",
-                createdAt: "2026-11-20T00:00:00Z",
-              },
-              evaluators: [],
-            },
-            {
-              uri: `at://${AUTHOR_DID}/org.hypercerts.context.evaluation/e3`,
-              cid: "bafy3",
-              did: AUTHOR_DID,
-              author: { did: AUTHOR_DID, profile: { record: { displayName: "Alice" } } },
-              record: {
-                subject: { uri: ACTIVITY_URI, cid: "bafysub3" },
-                summary: "Field visit confirmed",
-                createdAt: "2026-11-10T00:00:00Z",
-              },
-              evaluators: [],
-            },
-            {
-              uri: `at://${AUTHOR_DID}/org.hypercerts.context.evaluation/e4`,
-              cid: "bafy4",
-              did: AUTHOR_DID,
-              author: { did: AUTHOR_DID, profile: { record: { displayName: "Alice" } } },
-              record: {
-                subject: { uri: OTHER_URI, cid: "bafysub4" },
-                summary: "Methodology check",
-                createdAt: "2026-11-01T00:00:00Z",
-              },
-              evaluators: [],
-            },
+            evaluation("e1", ORG_SUBJECT_URI, {
+              summary: "Strong stewardship",
+              score: { min: "1", max: "5", value: "4" },
+              content: [
+                { $type: "org.hypercerts.defs#uri", uri: "https://example.org/report.pdf" },
+              ],
+            }),
+            evaluation("e2", PROJECT_URI),
+            evaluation("e3", ACTIVITY_URI),
+            evaluation("e4", OTHER_URI),
           ],
           cursor: "page-2",
         });
@@ -102,44 +69,25 @@ describe("evaluation queries", () => {
       if (url.pathname.endsWith(".getActors")) {
         expect(url.searchParams.getAll("actors")).toEqual([ORG_DID]);
         return Response.json({
-          actors: [
-            {
-              did: ORG_DID,
-              organization: { record: { legalName: "Green Org" } },
-            },
-          ],
+          actors: [actorView(ORG_DID, { organization: { legalName: "Green Org" } })],
         });
       }
       if (url.pathname.endsWith(".listCollections")) {
         return Response.json({
           collections: [
-            {
-              uri: PROJECT_URI,
-              cid: "bafyp",
-              did: ORG_DID,
-              author: { did: ORG_DID },
-              record: { title: "Watershed Project", type: "project" },
-            },
+            collectionView(PROJECT_URI, { title: "Watershed Project", type: "project" }),
           ],
         });
       }
       if (url.pathname.endsWith(".listActivities")) {
         return Response.json({
-          activities: [
-            {
-              uri: ACTIVITY_URI,
-              cid: "bafya",
-              did: ORG_DID,
-              author: { did: ORG_DID },
-              record: { title: "Planting Sprint" },
-            },
-          ],
+          activities: [activityView(ACTIVITY_URI, { title: "Planting Sprint" })],
         });
       }
       throw new Error(`Unexpected request: ${url.pathname}`);
     });
 
-    const page = await listActorEvaluations(AUTHOR_DID, "page-1");
+    const page = await getActorEvaluations(AUTHOR_DID, "page-1");
     expect(page.cursor).toBe("page-2");
     expect(page.items).toHaveLength(4);
     expect(page.items[0]).toMatchObject({
@@ -166,7 +114,7 @@ describe("evaluation queries", () => {
       "fetch",
       vi
         .fn()
-        .mockResolvedValueOnce(Response.json({ evaluation: { uri: evalUri } }))
+        .mockResolvedValueOnce(Response.json({ evaluation: evaluationView(evalUri) }))
         .mockResolvedValueOnce(
           Response.json({ error: "RecordNotFound", message: "missing" }, { status: 400 }),
         ),

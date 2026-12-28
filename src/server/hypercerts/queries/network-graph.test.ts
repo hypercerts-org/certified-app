@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   apiCall: vi.fn(),
-  readOrNull: vi.fn(),
+  fetchOrNull: vi.fn(),
   getBlueskyProfiles: vi.fn(async () => []),
   resolveHandleFresh: vi.fn(async () => null),
   readTrustedEvaluatorDidsFromPds: vi.fn(async () => []),
@@ -21,8 +21,8 @@ vi.mock("./client", async (importOriginal) => {
   return {
     ...actual,
     api: { call: mocks.apiCall },
-    read: () => ({}),
-    readOrNull: mocks.readOrNull,
+    requestOptions: () => ({}),
+    fetchOrNull: mocks.fetchOrNull,
   };
 });
 
@@ -39,7 +39,10 @@ function awardView(issuer: string, id: string, subjectDid: string) {
     author: { did: issuer, profile: { record: { displayName: issuer } } },
     responseStatus: "accepted",
     record: {
-      subject: { uri: `at://${subjectDid}/app.certified.actor.profile/self` },
+      subject: {
+        $type: "com.atproto.repo.strongRef",
+        uri: `at://${subjectDid}/app.certified.actor.profile/self`,
+      },
       createdAt: "2026-11-01T00:00:00Z",
     },
     badge: {
@@ -52,7 +55,7 @@ function awardView(issuer: string, id: string, subjectDid: string) {
 describe("getNetworkGraphData award flooding resistance (F32 / #342)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.readOrNull.mockResolvedValue({
+    mocks.fetchOrNull.mockResolvedValue({
       collection: {
         record: {
           items: [{ itemIdentifier: { uri: `at://${TRUSTED}/app.certified.actor.profile/self` } }],

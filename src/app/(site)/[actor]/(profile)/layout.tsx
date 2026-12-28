@@ -8,8 +8,8 @@ import { ProfileHeader, ProfileHeaderSkeleton } from "@/components/profile/profi
 import { ProfileRail, ProfileRailSkeleton } from "@/components/profile/profile-rail";
 import { ProfileTabsSkeleton, RouteTabs } from "@/components/ui/route-tabs";
 import { actorSegment } from "@/lib/navigation/routes";
-import { safeDecode } from "@/lib/records/validate";
-import { getActor, getEvaluationCount } from "@/server/hypercerts/queries";
+import { getEvaluationCount } from "@/server/hypercerts/queries";
+import { getProfileByRoute, type Profile } from "@/server/routing/profile-route";
 import { softFail } from "@/server/telemetry/soft-fail";
 
 // A public profile: the header, then its pages as tabs beside its facts. Each tab is its own
@@ -34,15 +34,18 @@ export async function generateStaticParams() {
   return [{ actor: "together4trees-ken.certified.one" }];
 }
 
-async function Header({ params }: { params: Promise<{ actor: string }> }) {
-  const id = safeDecode((await params).actor);
-  if (!id) notFound();
-  const actor = await getActor(id);
-  if (!actor) notFound();
-  const base = `/${id}`;
+/** The account in the address, or the 404 page when there is none. */
+async function loadProfile(params: LayoutProps<"/[actor]">["params"]) {
+  const profile = await getProfileByRoute(await params);
+  if (!profile) notFound();
+  return profile;
+}
+
+async function Header({ loading }: { loading: Promise<Profile> }) {
+  const { actor, base } = await loading;
   return (
     <>
-      {id === actor.did && actor.handle && (
+      {base === `/${actor.did}` && actor.handle && (
         <ProfileAddress from={base} to={`/${actorSegment(actor.handle)}`} />
       )}
       <ProfileHeader actor={actor} base={base} />
@@ -51,12 +54,9 @@ async function Header({ params }: { params: Promise<{ actor: string }> }) {
 }
 
 /** The right column, the same on every tab. */
-async function Rail({ params }: { params: Promise<{ actor: string }> }) {
-  const id = safeDecode((await params).actor);
-  if (!id) return null;
-  const actor = await getActor(id);
-  if (!actor) return null;
-  return <ProfileRail actor={actor} base={`/${id}`} />;
+async function Rail({ loading }: { loading: Promise<Profile> }) {
+  const { actor, base } = await loading;
+  return <ProfileRail actor={actor} base={base} />;
 }
 
 const TABS = [
@@ -81,18 +81,14 @@ const WITH_EVALUATIONS_TABS = [...TABS, EVALUATIONS_TAB] as const;
  * account has authored evaluations, without blocking the static App Shell or
  * cold ISR prerender.
  */
-async function Tabs({ params }: { params: Promise<{ actor: string }> }) {
-  const id = safeDecode((await params).actor);
-  if (!id) return <RouteTabs label="Profile" baseSegments={1} tabs={BASE_TABS} />;
+async function Tabs({ loading }: { loading: Promise<Profile> }) {
   await connection(); // per visit: not in the cached page (profile layout)
-  const actor = await getActor(id);
-  const evaluations = actor
-    ? await getEvaluationCount(actor.did).catch(
-        softFail({ value: 0, capped: false }, "[profile] evaluation count failed", {
-          did: actor.did,
-        }),
-      )
-    : { value: 0, capped: false };
+  const { actor } = await loading;
+  const evaluations = await getEvaluationCount(actor.did).catch(
+    softFail({ value: 0, capped: false }, "[profile] evaluation count failed", {
+      did: actor.did,
+    }),
+  );
   return (
     <RouteTabs
       label="Profile"
@@ -106,23 +102,25 @@ async function Tabs({ params }: { params: Promise<{ actor: string }> }) {
 // on the left the tabs and the tab's page, on the right the account's
 // figures and facts, level with the tabs (globals.css, .page-columns).
 export default function ProfileLayout({ children, params }: LayoutProps<"/[actor]">) {
+  // Not awaited here: the tabs show at once, and each part waits for it in its own Suspense.
+  const loading = loadProfile(params);
   return (
     <div className="page profile">
       <Suspense fallback={<ProfileHeaderSkeleton />}>
-        <Header params={params} />
+        <Header loading={loading} />
       </Suspense>
       <div className="page-columns">
         <div className="page-main">
           <Suspense fallback={<ProfileTabsSkeleton labels={TABS.map((tab) => tab.label)} />}>
             <Suspense fallback={<RouteTabs label="Profile" baseSegments={1} tabs={BASE_TABS} />}>
-              <Tabs params={params} />
+              <Tabs loading={loading} />
             </Suspense>
           </Suspense>
           {children}
         </div>
         <aside className="page-rail" aria-label="About this account">
           <Suspense fallback={<ProfileRailSkeleton />}>
-            <Rail params={params} />
+            <Rail loading={loading} />
           </Suspense>
         </aside>
       </div>

@@ -16,11 +16,14 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, Suspense, use, useId } from "react";
 import { IntentLink } from "@/components/ui/intent-link";
-import { WorkspaceTrail, WorkspaceTrailSkeleton } from "@/components/workspace/workspace-trail";
+import {
+  WorkspaceHistory,
+  WorkspaceHistorySkeleton,
+} from "@/components/workspace/workspace-history";
 import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
 import { formatCount } from "@/lib/format";
-import { workspaceTrailQuery } from "@/lib/query-keys";
-import type { Count, WorkspaceTrailItem, WorkspaceTrailScope } from "@/server/hypercerts/queries";
+import { workspaceHistoryQuery } from "@/lib/query-keys";
+import type { Count, WorkspaceHistoryItem, WorkspaceScope } from "@/server/hypercerts/queries";
 import type { Page } from "@/server/hypercerts/views";
 
 export type OverviewFigure = {
@@ -29,19 +32,19 @@ export type OverviewFigure = {
   href: string;
 };
 
-const SCOPE_OPTIONS: readonly { value: WorkspaceTrailScope; label: string }[] = [
+const SCOPE_OPTIONS: readonly { value: WorkspaceScope; label: string }[] = [
   { value: "all", label: "All" },
   { value: "groups", label: "My organizations" },
   { value: "personal", label: "Personal" },
 ];
 
-const SCOPE_STAMPS: Record<WorkspaceTrailScope, string> = {
+const SCOPE_STAMPS: Record<WorkspaceScope, string> = {
   all: "You and your organizations",
   groups: "Your organizations",
   personal: "Personal account",
 };
 
-const TRAIL_DESCRIPTIONS: Record<WorkspaceTrailScope, string> = {
+const HISTORY_DESCRIPTIONS: Record<WorkspaceScope, string> = {
   all: "Actions by you and your organizations across the network.",
   groups: "Actions by your organizations across the network.",
   personal: "Actions by you across the network.",
@@ -120,8 +123,8 @@ function ScopedFigures({
   figuresByScope,
   scope,
 }: {
-  figuresByScope: Promise<Record<WorkspaceTrailScope, OverviewFigure[]>>;
-  scope: WorkspaceTrailScope;
+  figuresByScope: Promise<Record<WorkspaceScope, OverviewFigure[]>>;
+  scope: WorkspaceScope;
 }) {
   return <DossierFigures figures={use(figuresByScope)[scope]} />;
 }
@@ -132,11 +135,11 @@ export function WorkspaceOverviewStats({
 }: {
   hasGroups: boolean;
   /** Streams in after the band is drawn: only the numbers wait for it. */
-  figuresByScope: Promise<Record<WorkspaceTrailScope, OverviewFigure[]>>;
+  figuresByScope: Promise<Record<WorkspaceScope, OverviewFigure[]>>;
 }) {
   const [scope, setScope] = useWorkspaceScope();
   const statsHeadingId = useId();
-  const activeScope: WorkspaceTrailScope = hasGroups ? scope : "personal";
+  const activeScope: WorkspaceScope = hasGroups ? scope : "personal";
 
   return (
     <div className="overview-top-group">
@@ -145,7 +148,7 @@ export function WorkspaceOverviewStats({
           <SegmentedControl
             label="Filter overview by account"
             value={scope}
-            onChange={(next) => setScope(next as WorkspaceTrailScope)}
+            onChange={(next) => setScope(next as WorkspaceScope)}
             options={[...SCOPE_OPTIONS]}
           />
         </div>
@@ -167,54 +170,54 @@ export function WorkspaceOverviewStats({
   );
 }
 
-export function WorkspaceOverviewTrail({
+export function WorkspaceOverviewHistory({
   did,
   hasGroups,
   initialScope,
-  initialTrail,
+  initialHistory,
 }: {
   did: string;
   hasGroups: boolean;
-  initialScope: WorkspaceTrailScope;
-  initialTrail: Page<WorkspaceTrailItem>;
+  initialScope: WorkspaceScope;
+  initialHistory: Page<WorkspaceHistoryItem>;
 }) {
   const [scope] = useWorkspaceScope();
-  const trailHeadingId = useId();
+  const historyHeadingId = useId();
 
-  const activeScope: WorkspaceTrailScope = hasGroups ? scope : "personal";
+  const activeScope: WorkspaceScope = hasGroups ? scope : "personal";
   const needsFetch = activeScope !== initialScope;
-  const scopedTrail = useQuery({
-    ...workspaceTrailQuery(did, activeScope),
+  const scopedHistory = useQuery({
+    ...workspaceHistoryQuery(did, activeScope),
     enabled: needsFetch,
   });
-  const activeTrail = needsFetch ? scopedTrail.data : initialTrail;
+  const activeHistory = needsFetch ? scopedHistory.data : initialHistory;
 
   return (
-    <section className="overview-section" aria-labelledby={trailHeadingId}>
+    <section className="overview-section" aria-labelledby={historyHeadingId}>
       <div className="overview-section-head">
         <div>
-          <Heading id={trailHeadingId} level={2} size="heading">
+          <Heading id={historyHeadingId} level={2} size="heading">
             Recent activity
           </Heading>
           <Text size="body-sm" tone="muted">
-            {TRAIL_DESCRIPTIONS[activeScope]}
+            {HISTORY_DESCRIPTIONS[activeScope]}
           </Text>
         </div>
       </div>
-      {needsFetch && scopedTrail.isPending ? (
-        <WorkspaceTrailSkeleton />
-      ) : needsFetch && scopedTrail.isError ? (
+      {needsFetch && scopedHistory.isPending ? (
+        <WorkspaceHistorySkeleton />
+      ) : needsFetch && scopedHistory.isError ? (
         <Banner tone="danger">
           Couldn&apos;t load this activity view right now.{" "}
-          <Button variant="ghost" size="sm" onClick={() => void scopedTrail.refetch()}>
+          <Button variant="ghost" size="sm" onClick={() => void scopedHistory.refetch()}>
             Try again
           </Button>
         </Banner>
-      ) : activeTrail ? (
-        <WorkspaceTrail
+      ) : activeHistory ? (
+        <WorkspaceHistory
           key={activeScope}
           did={did}
-          initial={activeTrail}
+          initial={activeHistory}
           includeGroups={activeScope !== "personal"}
           scope={activeScope}
         />

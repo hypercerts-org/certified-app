@@ -74,7 +74,7 @@ export function viewerOrgMembership(
 }
 
 /** The organizations of these memberships, as the app shows them. */
-export async function toOrganizations(memberships: Membership[]): Promise<Organization[]> {
+export async function getOrganizations(memberships: Membership[]): Promise<Organization[]> {
   // Names, avatars and handles for all of them at once (getActorCards).
   const cards = new Map(
     (await getActorCards(memberships.map((m) => m.groupDid))).map((card) => [card.did, card]),
@@ -94,8 +94,8 @@ export async function toOrganizations(memberships: Membership[]): Promise<Organi
   });
 }
 
-/** Hydrates raw CGS group members with actor cards (accepts a pre-fetched map for batching). */
-export async function hydrateGroupMembers(
+/** Group members with their actor cards; pass `prefetchedCards` when they are already at hand. */
+export async function withActorCards(
   raw: GroupMember[],
   prefetchedCards?: ReadonlyMap<string, ActorCard>,
 ): Promise<GroupMemberRow[]> {
@@ -117,8 +117,8 @@ export async function hydrateGroupMembers(
     .sort((a, b) => (ROLE_ORDER[a.role] ?? 9) - (ROLE_ORDER[b.role] ?? 9));
 }
 
-/** Hydrates raw CGS audit log entries with actor handles and display names. */
-export async function hydrateAuditEntries(entries: GroupAuditEntry[]): Promise<AuditEntryView[]> {
+/** Audit log entries with the handles and display names of who acted. */
+export async function withActorNames(entries: GroupAuditEntry[]): Promise<AuditEntryView[]> {
   const uniqueActors = [...new Set(entries.map((entry) => entry.actorDid))];
   const cards = new Map((await getActorCards(uniqueActors)).map((c) => [c.did, c]));
   return entries.map((entry) => {

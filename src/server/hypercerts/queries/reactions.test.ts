@@ -9,10 +9,10 @@ vi.mock("./actors", () => ({ actorCards: vi.fn() }));
 vi.mock("./client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./client")>()),
   api: { call: (...args: unknown[]) => apiCall(...args) },
-  read: () => ({}),
+  requestOptions: () => ({}),
 }));
 
-const { getReactions } = await import("./social");
+const { getReactions } = await import("./reactions");
 
 const ACTOR = "did:plc:user11111111111111111111";
 const A = "at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/org.hypercerts.claim.activity/a1";

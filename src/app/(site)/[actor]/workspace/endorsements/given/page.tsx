@@ -8,7 +8,7 @@ import {
   EndorsementRowsSkeleton,
   GivenEndorsements,
 } from "@/components/workspace/workspace-endorsements";
-import { listEndorsementListsWithItems, listEndorsements } from "@/server/hypercerts/queries";
+import { getEndorsementLists, getEndorsements } from "@/server/hypercerts/queries";
 
 export const metadata: Metadata = { title: "Endorsements given", robots: { index: false } };
 
@@ -16,8 +16,8 @@ async function Given({ params }: { params: Promise<{ actor: string }> }) {
   const did = await workspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
   const [page, lists] = await Promise.all([
-    listEndorsements(did, "given"),
-    listEndorsementListsWithItems(did),
+    getEndorsements(did, "given"),
+    getEndorsementLists(did),
   ]);
   const listsByAward = new Map<string, Array<{ rkey: string; title: string }>>();
   for (const list of lists) {
