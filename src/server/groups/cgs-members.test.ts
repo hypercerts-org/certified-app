@@ -43,11 +43,11 @@ import {
   canEdit,
   forgetGroupMembers,
   forgetMemberships,
+  getGroupMembersForDisplay,
+  getGroupMembersFresh,
+  getMembershipsForDisplay,
+  getMembershipsFresh,
   isMember,
-  listGroupMembers,
-  listGroupMembersForDisplay,
-  listMemberships,
-  listMembershipsForDisplay,
   readCachedGroupMembers,
   readCachedMemberships,
 } from "./cgs-members";
@@ -87,7 +87,7 @@ describe("SDK-backed memberships", () => {
         items: [{ groupDid: org, role: "admin", joinedAt }],
       });
 
-    expect(await listMemberships(SESSION)).toEqual([
+    expect(await getMembershipsFresh(SESSION)).toEqual([
       { groupDid: memberOf, role: "member" },
       { groupDid: org, role: "admin" },
     ]);
@@ -118,30 +118,30 @@ describe("SDK-backed memberships", () => {
 
   describe("memberships for display", () => {
     it("asks CGS once, then shows the cached list without another SDK call", async () => {
-      const first = await listMembershipsForDisplay(SESSION);
-      expect(await listMembershipsForDisplay(SESSION)).toEqual(first);
+      const first = await getMembershipsForDisplay(SESSION);
+      expect(await getMembershipsForDisplay(SESSION)).toEqual(first);
       expect(sdk.listGroupMemberships).toHaveBeenCalledTimes(1);
       expect(await readCachedMemberships(user)).toEqual(first);
     });
 
     it("asks CGS again once the user's cache is forgotten (sign-out)", async () => {
-      await listMembershipsForDisplay(SESSION);
+      await getMembershipsForDisplay(SESSION);
       await forgetMemberships(user);
       expect(await readCachedMemberships(user)).toBeUndefined();
-      await listMembershipsForDisplay(SESSION);
+      await getMembershipsForDisplay(SESSION);
       expect(sdk.listGroupMemberships).toHaveBeenCalledTimes(2);
     });
 
     it("falls back to CGS when Valkey is unreachable, rather than failing", async () => {
       valkey.down = true;
-      expect(await listMembershipsForDisplay(SESSION)).toEqual([
+      expect(await getMembershipsForDisplay(SESSION)).toEqual([
         { groupDid: memberOf, role: "member" },
         { groupDid: org, role: "admin" },
       ]);
     });
 
     it("never decides permissions: canEdit asks CGS even when the cache says owner", async () => {
-      await listMembershipsForDisplay(SESSION);
+      await getMembershipsForDisplay(SESSION);
       // A stale cache claiming more than CGS now grants.
       for (const [key] of valkey.data) {
         valkey.data.set(key, [{ groupDid: memberOf, role: "owner" }]);
@@ -164,7 +164,7 @@ describe("SDK-backed group members", () => {
       .mockResolvedValueOnce({ items: [first], cursor: "next" })
       .mockResolvedValueOnce({ items: [second] });
 
-    expect(await listGroupMembers(SESSION, org)).toEqual([first, second]);
+    expect(await getGroupMembersFresh(SESSION, org)).toEqual([first, second]);
     expect(sdk.sdkContext).toHaveBeenCalledWith(SESSION);
     expect(sdk.listGroupMembers).toHaveBeenNthCalledWith(1, SDK_CONTEXT, {
       repo: org,
@@ -183,14 +183,14 @@ describe("SDK-backed group members", () => {
       items: [{ did: user, role: "owner", addedAt: "2026-11-01T00:00:00.000Z" }],
     });
 
-    const first = await listGroupMembersForDisplay(SESSION, org);
-    expect(await listGroupMembersForDisplay(SESSION, org)).toEqual(first);
+    const first = await getGroupMembersForDisplay(SESSION, org);
+    expect(await getGroupMembersForDisplay(SESSION, org)).toEqual(first);
     expect(await readCachedGroupMembers(org)).toEqual(first);
     expect(sdk.listGroupMembers).toHaveBeenCalledTimes(1);
 
     await forgetGroupMembers(org);
     expect(await readCachedGroupMembers(org)).toBeUndefined();
-    await listGroupMembersForDisplay(SESSION, org);
+    await getGroupMembersForDisplay(SESSION, org);
     expect(sdk.listGroupMembers).toHaveBeenCalledTimes(2);
   });
 
@@ -198,11 +198,11 @@ describe("SDK-backed group members", () => {
     sdk.listGroupMembers.mockResolvedValueOnce({
       items: [{ did: user, role: "owner", addedAt: "2026-11-01T00:00:00.000Z" }],
     });
-    await listGroupMembersForDisplay(SESSION, org);
+    await getGroupMembersForDisplay(SESSION, org);
 
     const outsiderSession = { did: outsider } as unknown as OAuthSession;
     sdk.listGroupMembers.mockRejectedValueOnce(new Error("Not a member"));
-    await expect(listGroupMembersForDisplay(outsiderSession, org)).rejects.toThrow("Not a member");
+    await expect(getGroupMembersForDisplay(outsiderSession, org)).rejects.toThrow("Not a member");
     expect(sdk.listGroupMembers).toHaveBeenCalledTimes(2);
     expect(sdk.sdkContext).toHaveBeenLastCalledWith(outsiderSession);
   });

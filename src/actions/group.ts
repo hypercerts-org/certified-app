@@ -38,10 +38,10 @@ import {
 import {
   forgetGroupMembers,
   forgetMemberships,
-  listGroupMembers,
+  getGroupMembersFresh,
 } from "@/server/groups/cgs-members";
 import { cgsErrorMessage, isUnknownCgsOutcome } from "@/server/groups/cgs-messages";
-import { type AuditEntryView, hydrateAuditEntries } from "@/server/groups/organizations";
+import { type AuditEntryView, withActorNames } from "@/server/groups/organizations";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedFollow, getIndexedProfile } from "@/server/hypercerts/queries";
 import { did, parseInput, text } from "@/server/hypercerts/write/action-input";
@@ -91,11 +91,9 @@ export type CreateGroupResult =
 export type MemberActionResult = { ok: true } | GroupActionFailure;
 export type { AuditEntryView };
 export type AuditLogResult =
-  | { ok: true; entries: AuditEntryView[]; cursor?: string }
-  | GroupActionFailure;
+  { ok: true; entries: AuditEntryView[]; cursor?: string } | GroupActionFailure;
 export type OwnershipTransferResult =
-  | { ok: true; transfer: OwnershipTransferStatus }
-  | GroupActionFailure;
+  { ok: true; transfer: OwnershipTransferStatus } | GroupActionFailure;
 
 function defaultGroupDomain(): string {
   return new URL(CERTIFIED_PDS_URL).hostname;
@@ -451,7 +449,7 @@ export async function getGroupAuditLog(groupDid: string, cursor?: string): Promi
         limit: 50,
         cursor,
       });
-      return { ok: true, cursor: nextCursor, entries: await hydrateAuditEntries(entries) };
+      return { ok: true, cursor: nextCursor, entries: await withActorNames(entries) };
     },
   );
 }
@@ -540,7 +538,7 @@ export async function destroyGroupAccount(groupDid: string): Promise<MemberActio
     },
     async (session, group) => {
       // Read current members best-effort before destroy so we can clear their caches too.
-      const formerMembers = await listGroupMembers(session, group).catch(() => [
+      const formerMembers = await getGroupMembersFresh(session, group).catch(() => [
         { did: session.did },
       ]);
       await destroyGroup(session, group);

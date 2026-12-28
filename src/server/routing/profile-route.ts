@@ -15,20 +15,27 @@ import type { ActorDetail } from "@/server/hypercerts/views";
 import { pageMetadata, parentOgImage } from "@/server/seo/metadata";
 import { softFail } from "@/server/telemetry/soft-fail";
 
+/** An account and its pages' base address (its handle or DID, as written in the URL). */
+export type Profile = { actor: ActorDetail; base: string };
+
+/** The account a profile's address names, or null. */
+export async function getProfileByRoute(segments: { actor: string }): Promise<Profile | null> {
+  const id = safeDecode(segments.actor);
+  const actor = id ? await getActor(id) : null;
+  return actor ? { actor, base: `/${id}` } : null;
+}
+
 /**
- * The account a profile tab shows, or a 404. A tab's content (lists, the
- * timeline) renders on each visit, not in the profile's cached page,
- * so that page stays quick to prerender (see the profile layout).
+ * The account for a profile tab's page, or the 404 page when there is none. A
+ * tab's content (lists, the timeline) renders on each visit, not in the
+ * profile's cached page, so that page stays quick to prerender (see the
+ * profile layout).
  */
-export async function profileActor(
-  params: Promise<{ actor: string }>,
-): Promise<{ actor: ActorDetail; base: string }> {
-  const id = safeDecode((await params).actor);
-  if (!id) notFound();
+export async function loadProfileTab(params: Promise<{ actor: string }>): Promise<Profile> {
   await connection();
-  const actor = await getActor(id);
-  if (!actor) notFound();
-  return { actor, base: `/${id}` };
+  const profile = await getProfileByRoute(await params);
+  if (!profile) notFound();
+  return profile;
 }
 
 /**
@@ -75,9 +82,9 @@ export async function profileTabMetadata(
   subpath: string,
   isEmpty: ((did: string) => Promise<boolean>) | "never-index",
 ): Promise<Metadata> {
-  const id = safeDecode((await params).actor);
-  const actor = id ? await getActor(id) : null;
-  if (!actor) return { title: "Not found", robots: { index: false } };
+  const profile = await getProfileByRoute(await params);
+  if (!profile) notFound();
+  const { actor } = profile;
   const name = nameOf(actor);
   const slug = actor.handle ?? actor.did;
   const [indexable, empty] =

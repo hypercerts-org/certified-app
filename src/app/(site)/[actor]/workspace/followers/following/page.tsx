@@ -9,7 +9,7 @@ import { FollowingLists } from "@/components/social/follow-lists";
 import { workspaceDid } from "@/components/workspace/workspace-access";
 import { workspaceHref } from "@/lib/navigation/routes";
 import { getActingAs } from "@/server/auth/acting-as";
-import { listFollows, listProjectsFollowed } from "@/server/hypercerts/queries";
+import { getFollowedProjects, getFollows } from "@/server/hypercerts/queries";
 
 export const metadata: Metadata = { title: "Following", robots: { index: false } };
 
@@ -17,8 +17,8 @@ async function Following({ params }: { params: Promise<{ actor: string }> }) {
   const did = await workspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
   const [accounts, projects, actingAs] = await Promise.all([
-    listFollows(did, "following"),
-    listProjectsFollowed(did),
+    getFollows(did, "following"),
+    getFollowedProjects(did),
     getActingAs(),
   ]);
   // Unfollowing acts as the account you act as: only in its own workspace.

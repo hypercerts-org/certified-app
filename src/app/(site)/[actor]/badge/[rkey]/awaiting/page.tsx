@@ -2,12 +2,13 @@
 // answered its award yet.
 
 import type { Metadata, ResolvingMetadata } from "next";
+import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { BadgePage, BadgePageSkeleton, badgeFrom } from "@/components/badges/badge-page";
+import { BadgePage, BadgePageSkeleton } from "@/components/badges/badge-page";
 import { nameOf } from "@/lib/format";
 import { actorSegment } from "@/lib/navigation/routes";
 import { indexableRecord } from "@/server/routing/profile-route";
-import { withAuthorHandle } from "@/server/routing/record-params";
+import { getBadgeByRoute, withAuthorHandle } from "@/server/routing/record-params";
 import { pageMetadata, parentOgImage, trimMetaDescription } from "@/server/seo/metadata";
 
 export const ensureStatic = "prefetch";
@@ -20,7 +21,9 @@ export async function generateMetadata(
   { params }: PageProps<"/[actor]/badge/[rkey]/awaiting">,
   parent: ResolvingMetadata,
 ): Promise<Metadata> {
-  const { badge } = await badgeFrom(params);
+  const badgeRoute = await getBadgeByRoute(await params);
+  if (!badgeRoute) notFound();
+  const { badge } = badgeRoute;
   const by = await withAuthorHandle(badge.issuer);
   const issuer = nameOf(by);
   const slug = by.handle ?? by.did;
@@ -36,11 +39,18 @@ export async function generateMetadata(
   });
 }
 
+async function Content({ params }: Pick<PageProps<"/[actor]/badge/[rkey]/awaiting">, "params">) {
+  const badgeRoute = await getBadgeByRoute(await params);
+  if (!badgeRoute) notFound();
+  const { badge, base } = badgeRoute;
+  return <BadgePage badge={badge} base={base} which="awaiting" />;
+}
+
 export default function Page(props: PageProps<"/[actor]/badge/[rkey]/awaiting">) {
   return (
     <div className="page">
       <Suspense fallback={<BadgePageSkeleton which="awaiting" />}>
-        <BadgePage params={props.params} which="awaiting" />
+        <Content params={props.params} />
       </Suspense>
     </div>
   );

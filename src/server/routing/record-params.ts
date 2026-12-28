@@ -20,7 +20,7 @@ import { softFail } from "@/server/telemetry/soft-fail";
 export type RecordSegments = { actor: string; rkey: string };
 
 /** The URL's account (handle or DID, as written) and its DID, for a valid record key. */
-async function owner({ actor, rkey }: RecordSegments) {
+async function resolveOwner({ actor, rkey }: RecordSegments) {
   const id = safeDecode(actor);
   if (!id || !isRkey(rkey)) return null;
   // The record's URI needs the DID, which a DID in the URL already is.
@@ -28,36 +28,36 @@ async function owner({ actor, rkey }: RecordSegments) {
   return did ? { id, did } : null;
 }
 
-export async function findProject(segments: RecordSegments) {
-  const at = await owner(segments);
-  if (!at) return null;
-  const uri = `at://${at.did}/org.hypercerts.collection/${segments.rkey}`;
+export async function getProjectByRoute(segments: RecordSegments) {
+  const owner = await resolveOwner(segments);
+  if (!owner) return null;
+  const uri = `at://${owner.did}/org.hypercerts.collection/${segments.rkey}`;
   const project = await getProjectRecord(uri);
-  return project ? { project, uri, base: `/${at.id}/project/${segments.rkey}` } : null;
+  return project ? { project, uri, base: `/${owner.id}/project/${segments.rkey}` } : null;
 }
 
-export async function findActivity(segments: RecordSegments) {
-  const at = await owner(segments);
-  if (!at) return null;
-  const uri = `at://${at.did}/org.hypercerts.claim.activity/${segments.rkey}`;
+export async function getActivityByRoute(segments: RecordSegments) {
+  const owner = await resolveOwner(segments);
+  if (!owner) return null;
+  const uri = `at://${owner.did}/org.hypercerts.claim.activity/${segments.rkey}`;
   const activity = await getActivityRecord(uri);
-  return activity ? { activity, uri, base: `/${at.id}/activity/${segments.rkey}` } : null;
+  return activity ? { activity, uri, base: `/${owner.id}/activity/${segments.rkey}` } : null;
 }
 
-export async function findBadge(segments: RecordSegments) {
-  const at = await owner(segments);
-  if (!at) return null;
-  const badge = await getBadge(`at://${at.did}/app.certified.badge.definition/${segments.rkey}`);
+export async function getBadgeByRoute(segments: RecordSegments) {
+  const owner = await resolveOwner(segments);
+  if (!owner) return null;
+  const badge = await getBadge(`at://${owner.did}/app.certified.badge.definition/${segments.rkey}`);
   // The tabs link within the address the page was opened at (handle or DID).
-  return badge ? { badge, base: `/${at.id}/badge/${segments.rkey}` } : null;
+  return badge ? { badge, base: `/${owner.id}/badge/${segments.rkey}` } : null;
 }
 
-export async function findReceipt(segments: RecordSegments) {
-  const at = await owner(segments);
-  if (!at) return null;
-  const uri = `at://${at.did}/org.hypercerts.funding.receipt/${segments.rkey}`;
+export async function getReceiptByRoute(segments: RecordSegments) {
+  const owner = await resolveOwner(segments);
+  if (!owner) return null;
+  const uri = `at://${owner.did}/org.hypercerts.funding.receipt/${segments.rkey}`;
   const receipt = await getReceipt(uri);
-  return receipt ? { receipt, uri, base: `/${at.id}/receipt/${segments.rkey}` } : null;
+  return receipt ? { receipt, uri, base: `/${owner.id}/receipt/${segments.rkey}` } : null;
 }
 
 /**
@@ -76,7 +76,7 @@ export async function withAuthorHandle<T extends ActorCard>(card: T): Promise<T>
   return actor?.handle ? { ...card, handle: actor.handle } : card;
 }
 
-export async function findList({ actor, rkey }: RecordSegments) {
+export async function getListByRoute({ actor, rkey }: RecordSegments) {
   const id = safeDecode(actor);
   if (!id || !isRkey(rkey)) return null;
   // Lists are read by the owner's DID; the account carries it (and the name).

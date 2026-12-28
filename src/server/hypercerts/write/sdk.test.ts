@@ -198,7 +198,10 @@ describe("writeFailure", () => {
 });
 
 describe("sdkContext fetch routing", () => {
-  const SESSION = { did: "did:plc:ewvi7nxzyoun6zhxrhs64oiz" } as unknown as OAuthSession;
+  const SESSION = {
+    did: "did:plc:ewvi7nxzyoun6zhxrhs64oiz",
+    fetchHandler: vi.fn(),
+  } as unknown as OAuthSession;
   let fetchImpl: typeof fetch | undefined;
 
   beforeEach(() => {

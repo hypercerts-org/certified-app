@@ -20,18 +20,17 @@ import {
 import { itemUrisOf } from "@/lib/records/lists";
 import { isAtUri, isDid } from "@/lib/records/validate";
 import { safeUrl } from "@/lib/safe-url";
+import { asRecord, asString, toWirePage } from "@/server/external/views-response";
 import { tags } from "@/server/hypercerts/cache";
-import { getActorCards, getList, resolveRecordTitles } from "@/server/hypercerts/queries";
+import { getActorCards, getList, getRecordTitles } from "@/server/hypercerts/queries";
 import {
   type ActorCard,
-  asRecord,
-  asString,
   type FeedLink,
   formatDate,
   formatPeriod,
   type Page,
 } from "@/server/hypercerts/views";
-import { resolvePublicRecord } from "@/server/hypercerts/write/repo-reads";
+import { readPublicRecord } from "@/server/hypercerts/write/repo-reads";
 import { logError } from "@/server/telemetry/log";
 
 const FEED_SERVICE_URL = new URL(process.env.HYPERCERTS_FEED_URL || "https://views.hypercerts.dev");
@@ -76,15 +75,13 @@ export class FeedServiceError extends Error {
   }
 }
 
-type WirePage = { feed: unknown[]; actors: unknown[]; records: unknown[]; cursor: string | null };
-
 /** Generic transport for any feed/view algorithm hosted on the Views service. */
 async function callFeed(
   feedId: string,
   viewerDid: string,
   params: Record<string, unknown>,
   options: { limit?: number; cursor?: string } = {},
-): Promise<WirePage> {
+): Promise<ReturnType<typeof toWirePage>> {
   const limit = Math.max(1, Math.min(options.limit ?? DEFAULT_FEED_LIMIT, MAX_FEED_LIMIT));
   const body: Record<string, unknown> = {
     feedId,
@@ -113,16 +110,21 @@ async function callFeed(
     if (typeof errBody?.message === "string" && errBody.message.trim()) {
       message = errBody.message.trim();
     }
+    // Older Views deployments reject unknown params. Retry only that specific read.
+    if (
+      res.status === 400 &&
+      code === "InvalidRequest" &&
+      params.includeEngagement === true &&
+      message.includes('unsupported fields "includeEngagement"')
+    ) {
+      const { includeEngagement: _, ...legacy } = params;
+      return callFeed(feedId, viewerDid, legacy, options);
+    }
     throw new FeedServiceError(message, res.status, code);
   }
 
   const data = (await res.json()) as Record<string, unknown>;
-  return {
-    feed: Array.isArray(data.feed) ? data.feed : [],
-    actors: Array.isArray(data.actors) ? data.actors : [],
-    records: Array.isArray(data.records) ? data.records : [],
-    cursor: typeof data.cursor === "string" && data.cursor ? data.cursor : null,
-  };
+  return toWirePage(data, viewerDid);
 }
 
 function trimmed(value: unknown): string | null {
@@ -139,7 +141,7 @@ function recordRefUri(ref: unknown): string | null {
 function asNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
-function toHydratedActor(raw: Record<string, unknown>): ActorCard | null {
+function toFeedActor(raw: Record<string, unknown>): ActorCard | null {
   const did = trimmed(raw.did);
   if (!did || !isDid(did)) return null;
   const rawHandle = trimmed(raw.handle);
@@ -151,15 +153,15 @@ function toHydratedActor(raw: Record<string, unknown>): ActorCard | null {
   const org = raw.isOrganization === true;
   return { did, handle, displayName, description: null, avatarUrl, isOrganization: org };
 }
-function readActorViews(rawActors: unknown[]): Map<string, ActorCard> {
+function toActorsByDid(rawActors: unknown[]): Map<string, ActorCard> {
   const actors = new Map<string, ActorCard>();
   for (const raw of rawActors) {
-    const actor = toHydratedActor(asRecord(raw) ?? {});
+    const actor = toFeedActor(asRecord(raw) ?? {});
     if (actor && !actors.has(actor.did)) actors.set(actor.did, actor);
   }
   return actors;
 }
-function readRecordViews(rawRecords: unknown[]): Map<string, Record<string, unknown>> {
+function toRecordsByUri(rawRecords: unknown[]): Map<string, Record<string, unknown>> {
   const records = new Map<string, Record<string, unknown>>();
   for (const raw of rawRecords) {
     const rec = asRecord(raw);
@@ -217,15 +219,25 @@ function fallbackTitleForAtUri(uri: string): string {
   if (collection === "org.hypercerts.collection") return "a project";
   return "a record";
 }
-async function resolveTargetLinks(uris: string[]): Promise<Map<string, FeedLink>> {
+async function getTargetLinks(
+  uris: string[],
+  records: Map<string, Record<string, unknown>>,
+): Promise<Map<string, FeedLink>> {
   const links = new Map<string, FeedLink>();
-  if (uris.length === 0) return links;
+  const missing: string[] = [];
+  for (const uri of uris) {
+    const title = trimmed(records.get(uri)?.title);
+    const href = hrefForAtUri(uri);
+    if (title && href) links.set(uri, { title, href });
+    else missing.push(uri);
+  }
+  if (missing.length === 0) return links;
   try {
-    for (const [uri, entry] of await resolveRecordTitles(uris)) links.set(uri, entry);
+    for (const [uri, entry] of await getRecordTitles(missing)) links.set(uri, entry);
   } catch (err) {
     logError("[feed] target link resolution failed", err);
   }
-  for (const uri of uris) {
+  for (const uri of missing) {
     const href = links.has(uri) ? null : hrefForAtUri(uri);
     if (href) links.set(uri, { title: fallbackTitleForAtUri(uri), href });
   }
@@ -247,7 +259,7 @@ function mapItemView(
   if (!rawKind) return null;
 
   const createdAt = trimmed(item.createdAt) ?? trimmed(item.sortAt);
-  const base = { uri, actor, date: formatDate(createdAt), createdAt };
+  const base = { uri, actor, dateLabel: formatDate(createdAt), createdAt };
   const kind = feedEventKindOf(rawKind);
   if (!kind) return { ...base, kind: "unknown", rawKind };
 
@@ -317,7 +329,7 @@ function mapGroupView(
   }
   const from = trimmed(group.from);
   const createdAt = trimmed(group.sortAt) ?? from;
-  const date = formatDate(createdAt);
+  const dateLabel = formatDate(createdAt);
   // groupView names no record URI and caps subjects at 10 while count is exact.
   const groupKey = `at://${actor.did}/org.hypercerts.view.endorsementGroup/${from ?? createdAt ?? ""}`;
   const entries: NetworkFeedEntry[] = [];
@@ -328,7 +340,7 @@ function mapGroupView(
     entries.push({
       uri,
       actor,
-      date,
+      dateLabel,
       createdAt,
       kind: "endorsement",
       subject,
@@ -348,7 +360,7 @@ export type NetworkFeedQuery = {
 
 /**
  * Loads one page of the Hypercerts viewer-scope network feed from the Views
- * service, using its hydrated actors and records.
+ * service, using the actors and records it includes.
  */
 export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<NetworkFeedEntry>> {
   const orgQuality = query.organizationQuality ?? DEFAULT_ORG_QUALITY;
@@ -356,6 +368,7 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
   const kinds = query.kinds ?? [];
   const params: Record<string, unknown> = {
     $type: CERTIFIED_NETWORK_PARAMS_TYPE,
+    includeEngagement: true,
     ...(evaluators.length > 0 ? { trustedEvaluators: evaluators } : {}),
     organizationQuality: {
       allowed: [...orgQuality.allowed],
@@ -367,14 +380,15 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
     feed,
     actors: rawActors,
     records: rawRecords,
+    engagement,
     cursor,
   } = await callFeed(HYPERCERTS_FEED_ID, query.viewerDid, params, {
     limit: query.limit ?? DEFAULT_FEED_LIMIT,
     cursor: query.cursor,
   });
-  const records = readRecordViews(rawRecords);
-  const actors = readActorViews(rawActors);
-  const targetLinks = await resolveTargetLinks(collectTargetUris(feed, records));
+  const records = toRecordsByUri(rawRecords);
+  const actors = toActorsByDid(rawActors);
+  const targetLinks = await getTargetLinks(collectTargetUris(feed, records), records);
   const missingActorDids = new Set<string>();
   const skippedGroups = { emptySubjects: 0 };
   const items: NetworkFeedEntry[] = [];
@@ -382,7 +396,10 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
     const row = asRecord(raw);
     if (row?.$type === ITEM_VIEW_TYPE) {
       const entry = mapItemView(row, records, actors, missingActorDids, targetLinks);
-      if (entry) items.push(entry);
+      if (entry) {
+        const counts = engagement.get(entry.uri);
+        items.push(counts ? { ...entry, engagement: counts } : entry);
+      }
     } else if (row?.$type === GROUP_VIEW_TYPE) {
       items.push(...mapGroupView(row, actors, missingActorDids, skippedGroups));
     }
@@ -415,38 +432,44 @@ function itemUrisToDids(itemUris: readonly string[]): string[] {
  * Hypercerts indexer doesn't have the collection indexed.
  */
 export async function readTrustedEvaluatorDidsFromPds(): Promise<string[]> {
-  const stored = await resolvePublicRecord(TRUSTED_EVALUATORS_URI);
+  const stored = await readPublicRecord(TRUSTED_EVALUATORS_URI);
   const record = asRecord(stored?.value);
   return record?.type === "list:accounts" ? itemUrisToDids(itemUrisOf(record)) : [];
 }
 
-async function cachedTrustedEvaluatorDids(): Promise<string[]> {
-  "use cache";
-  cacheLife("public");
+// Share the public list across instances: an index miss adds a PDS round trip
+// before Views can start. Viewer-specific exclusions are applied by the caller.
+async function fetchTrustedEvaluatorDids(): Promise<string[]> {
+  "use cache: remote";
   cacheTag(tags.list(TRUSTED_EVALUATORS_URI));
   const list = await getList(TRUSTED_EVALUATORS_DID, TRUSTED_EVALUATORS_RKEY);
-  // Each listed account once, in the list's order; fall back to the owner's
-  // PDS when the indexer doesn't have the curated list indexed.
-  return list ? itemUrisToDids(list.itemUris) : await readTrustedEvaluatorDidsFromPds();
+  const dids = list ? itemUrisToDids(list.itemUris) : await readTrustedEvaluatorDidsFromPds();
+  // An empty list can mean the owner's PDS was down for a moment: ask again soon.
+  if (dids.length === 0) cacheLife("seconds");
+  else cacheLife("public");
+  return dids;
 }
 
-async function cachedTrustedEvaluators(): Promise<ActorCard[]> {
+async function fetchTrustedEvaluators(): Promise<ActorCard[]> {
   "use cache";
-  cacheLife("public");
   cacheTag(tags.list(TRUSTED_EVALUATORS_URI));
-  const dids = await cachedTrustedEvaluatorDids();
-  if (dids.length === 0) return [];
+  const dids = await fetchTrustedEvaluatorDids();
+  if (dids.length === 0) {
+    cacheLife("seconds");
+    return [];
+  }
+  cacheLife("public");
   for (const did of dids) cacheTag(tags.actor(did));
   return await getActorCards(dids);
 }
 
 /**
  * DIDs of the default trusted endorsers (`list:accounts`), cached publicly
- * without hydrating actor cards or handles.
+ * without their actor cards or handles.
  */
 export async function getTrustedEvaluatorDids(): Promise<string[]> {
   try {
-    return await cachedTrustedEvaluatorDids();
+    return await fetchTrustedEvaluatorDids();
   } catch (err) {
     logError("[feed] trusted evaluator DIDs load failed", err);
     return [];
@@ -460,7 +483,7 @@ export async function getTrustedEvaluatorDids(): Promise<string[]> {
  */
 export async function getTrustedEvaluators(): Promise<ActorCard[]> {
   try {
-    return await cachedTrustedEvaluators();
+    return await fetchTrustedEvaluators();
   } catch (err) {
     logError("[feed] trusted evaluators load failed", err);
     return [];

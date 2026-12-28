@@ -12,8 +12,7 @@ export type UnlockActionResult =
   | { ok: false; message: string };
 
 export type EmailInfoResult =
-  | { ok: true; email: string | null; emailConfirmed: boolean }
-  | ActionFailure;
+  { ok: true; email: string | null; emailConfirmed: boolean } | ActionFailure;
 
 export type AppPasswordInfo = {
   name: string;

@@ -151,7 +151,7 @@ function TimelinePost({
               <Name actor={owner} /> created this project
             </>
           }
-          date={item.date}
+          dateLabel={item.dateLabel}
         />
       );
     case "gifts":
@@ -169,7 +169,7 @@ function TimelinePost({
           row={{
             kind: "activity",
             key: item.key,
-            date: item.activity.createdAt,
+            dateLabel: item.activity.createdLabel,
             activity: item.activity,
           }}
           owner={item.activity.author}
@@ -201,7 +201,7 @@ function TimelinePost({
               />
             ) : undefined
           }
-          date={item.update.date}
+          dateLabel={item.update.dateLabel}
           body={<UpdateBody update={item.update} />}
           actions={
             <>
@@ -229,7 +229,7 @@ function TimelinePost({
               <On on={item.on} />
             </>
           }
-          date={item.attachment.date}
+          dateLabel={item.attachment.dateLabel}
           body={<AttachmentBody attachment={item.attachment} />}
           actions={
             <>
@@ -254,7 +254,7 @@ function TimelinePost({
               {item.on ? <PageLink link={item.on} /> : `the ${noun}`}
             </>
           }
-          date={item.evaluation.date}
+          dateLabel={item.evaluation.dateLabel}
           body={<EvaluationBody evaluation={item.evaluation} />}
           actions={
             <>
@@ -280,7 +280,7 @@ function TimelinePost({
               <On on={item.on} />
             </>
           }
-          date={item.measurement.period}
+          dateLabel={item.measurement.periodLabel}
           body={<MeasurementBody measurement={item.measurement} />}
           actions={
             <>
@@ -308,7 +308,7 @@ function TimelinePost({
               </IntentLink>
             </>
           }
-          date={item.badge.awarded}
+          dateLabel={item.badge.awardedLabel}
         />
       );
   }

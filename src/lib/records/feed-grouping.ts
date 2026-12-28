@@ -3,6 +3,7 @@
 // (`src/server/external/views-service.ts`). Plain data only — safe in both Server and
 // Client Components.
 
+import type { Reactions } from "@/lib/records/reactions";
 import type { ActorCard, FeedLink } from "@/server/hypercerts/views";
 
 export const FEED_EVENT_KINDS = [
@@ -59,12 +60,15 @@ export const FEED_KIND_GROUPS = [
 
 export type FeedKindGroupId = (typeof FEED_KIND_GROUPS)[number]["id"];
 
+export type FeedEngagement = { viewerDid: string; reactions: Reactions; comments: number };
+
 type NetworkFeedEntryBase = {
+  engagement?: FeedEngagement;
   /** Source record AT-URI — stable key for pagination deduplication. */
   uri: string;
   actor: ActorCard;
   /** Formatted display date ("Jun 30, 2026"), or null if absent. */
-  date: string | null;
+  dateLabel: string | null;
   /** Raw ISO timestamp for `<time dateTime>`. */
   createdAt: string | null;
 };
@@ -114,7 +118,7 @@ export type GroupedFeedItem =
       type: "endorsementGroup";
       key: string;
       actor: ActorCard;
-      date: string | null;
+      dateLabel: string | null;
       createdAt: string | null;
       subjects: ActorCard[];
       total: number;
@@ -127,7 +131,7 @@ export type GroupedFeedItem =
  * and deduplicating repeated subject DIDs within a run.
  */
 export function groupNetworkFeed(entries: readonly NetworkFeedEntry[]): GroupedFeedItem[] {
-  const out: GroupedFeedItem[] = [];
+  const grouped: GroupedFeedItem[] = [];
   let groupKeys = new Set<string>();
 
   // One groupKey contributes its exact count once; plain entries count once per
@@ -146,12 +150,12 @@ export function groupNetworkFeed(entries: readonly NetworkFeedEntry[]): GroupedF
 
   for (const entry of entries) {
     if (entry.kind !== "endorsement") {
-      out.push({ type: "entry", key: entry.uri, entry });
+      grouped.push({ type: "entry", key: entry.uri, entry });
       groupKeys = new Set();
       continue;
     }
 
-    const last = out[out.length - 1];
+    const last = grouped[grouped.length - 1];
     if (last?.type === "endorsementGroup" && last.actor.did === entry.actor.did) {
       last.total += contribution(entry, last.subjects);
       if (!last.subjects.some((s) => s.did === entry.subject.did)) {
@@ -172,11 +176,11 @@ export function groupNetworkFeed(entries: readonly NetworkFeedEntry[]): GroupedF
       if (!subjects.some((s) => s.did === entry.subject.did)) {
         subjects.push(entry.subject);
       }
-      out[out.length - 1] = {
+      grouped[grouped.length - 1] = {
         type: "endorsementGroup",
         key: last.key,
         actor: last.entry.actor,
-        date: last.entry.date,
+        dateLabel: last.entry.dateLabel,
         createdAt: last.entry.createdAt,
         subjects,
         total,
@@ -184,8 +188,8 @@ export function groupNetworkFeed(entries: readonly NetworkFeedEntry[]): GroupedF
       continue;
     }
 
-    out.push({ type: "entry", key: entry.uri, entry });
+    grouped.push({ type: "entry", key: entry.uri, entry });
     groupKeys = new Set();
   }
-  return out;
+  return grouped;
 }

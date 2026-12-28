@@ -1,5 +1,8 @@
+import { cacheLife, cacheTag } from "next/cache";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { commentsBatchQuery, reactionsBatchQuery, toFeedBatchData } from "@/lib/query-keys";
 import { groupNetworkFeed } from "@/lib/records/feed-grouping";
+import { tags } from "@/server/hypercerts/cache";
 
 vi.mock("server-only", () => ({}));
 
@@ -7,8 +10,8 @@ const mocks = {
   getHandle: vi.fn<(did: string) => Promise<string | null>>(),
   getList: vi.fn(),
   getActorCards: vi.fn(),
-  resolveRecordTitles: vi.fn(),
-  resolvePublicRecord: vi.fn(),
+  getRecordTitles: vi.fn(),
+  readPublicRecord: vi.fn(),
   logError: vi.fn(),
 };
 
@@ -17,10 +20,10 @@ vi.mock("@/server/external/identity", () => ({ getHandle: (did: string) => mocks
 vi.mock("@/server/hypercerts/queries", () => ({
   getList: (...args: unknown[]) => mocks.getList(...args),
   getActorCards: (...args: unknown[]) => mocks.getActorCards(...args),
-  resolveRecordTitles: (...args: unknown[]) => mocks.resolveRecordTitles(...args),
+  getRecordTitles: (...args: unknown[]) => mocks.getRecordTitles(...args),
 }));
 vi.mock("@/server/hypercerts/write/repo-reads", () => ({
-  resolvePublicRecord: (...args: unknown[]) => mocks.resolvePublicRecord(...args),
+  readPublicRecord: (...args: unknown[]) => mocks.readPublicRecord(...args),
 }));
 vi.mock("@/server/telemetry/log", () => ({
   logError: (...args: unknown[]) => mocks.logError(...args),
@@ -83,7 +86,7 @@ beforeEach(() => {
   mocks.getHandle.mockImplementation(async (did) =>
     did === AUTHOR ? "author.certified.one" : null,
   );
-  mocks.resolveRecordTitles.mockResolvedValue(new Map());
+  mocks.getRecordTitles.mockResolvedValue(new Map());
 });
 
 afterEach(() => {
@@ -91,11 +94,90 @@ afterEach(() => {
 });
 
 describe("getNetworkFeed", () => {
-  it("posts the certified-network request, maps every supported view kind, hydrates actors, and resolves targets", async () => {
-    mocks.resolveRecordTitles.mockResolvedValueOnce(
-      new Map([[CERT_URI, { title: "Tree Planting", href: `/${AUTHOR}/activity/act1` }]]),
-    );
+  const row = {
+    uri: UPDATE_URI,
+    viewerDid: VIEWER,
+    likeCount: 3,
+    repostCount: 1,
+    replyCount: 0,
+    viewerLike: `at://${VIEWER}/app.certified.feed.like/like1`,
+    viewerRepost: null,
+  };
+  const update = {
+    feed: [
+      itemView({
+        uri: UPDATE_URI,
+        kind: "update",
+        actor: accountRef(AUTHOR),
+        sortAt: "2026-07-01T10:00:00.000Z",
+      }),
+    ],
+    actors: [{ did: AUTHOR, displayName: "Author" }],
+    records: [{ uri: UPDATE_URI, title: "Update" }],
+  };
 
+  it("seeds both social queries for the acting account, including zero counts and undo URIs", async () => {
+    const fetch = vi.fn(async () => Response.json({ ...update, engagement: [row] }));
+    vi.stubGlobal("fetch", fetch);
+    const page = await getNetworkFeed({ viewerDid: VIEWER });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const data = toFeedBatchData(page.items, VIEWER, 123);
+    expect(reactionsBatchQuery([UPDATE_URI], data).initialData).toEqual({
+      actor: VIEWER,
+      reactions: {
+        [UPDATE_URI]: { like: { count: 3, uri: row.viewerLike }, repost: { count: 1, uri: null } },
+      },
+    });
+    expect(commentsBatchQuery([UPDATE_URI], data).initialData).toEqual({
+      actor: VIEWER,
+      counts: { [UPDATE_URI]: 0 },
+    });
+    const switched = toFeedBatchData(page.items, AUTHOR, 123);
+    expect(reactionsBatchQuery([UPDATE_URI], switched).initialData).toBeUndefined();
+    expect(reactionsBatchQuery([UPDATE_URI], switched).queryKey).not.toEqual(
+      reactionsBatchQuery([UPDATE_URI], data).queryKey,
+    );
+    expect(commentsBatchQuery([UPDATE_URI, CERT_URI], data).initialData).toBeUndefined();
+    expect(reactionsBatchQuery([UPDATE_URI, CERT_URI], data).initialData).toBeUndefined();
+  });
+
+  it.each([
+    { viewerDid: AUTHOR },
+    { likeCount: -1 },
+    { replyCount: 1.5 },
+    { viewerRepost: undefined },
+    { viewerLike: `at://${AUTHOR}/app.certified.feed.like/other` },
+    { viewerLike: UPDATE_URI },
+  ])("falls back to the batch readers for incomplete or unsafe data %o", async (bad) => {
+    vi.stubGlobal("fetch", async () =>
+      Response.json({ ...update, engagement: [{ ...row, ...bad }] }),
+    );
+    const page = await getNetworkFeed({ viewerDid: VIEWER });
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0]).not.toHaveProperty("engagement");
+  });
+
+  it("retries once without the opt-in when an older Views rejects it, preserving the cursor", async () => {
+    const requests: Record<string, unknown>[] = [];
+    vi.stubGlobal("fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push(JSON.parse(String(init?.body)));
+      return requests.length === 1
+        ? Response.json(
+            { error: "InvalidRequest", message: 'contains unsupported fields "includeEngagement"' },
+            { status: 400 },
+          )
+        : Response.json(update);
+    });
+    const page = await getNetworkFeed({ viewerDid: VIEWER, cursor: "next" });
+    expect(requests).toHaveLength(2);
+    expect(requests[0].params).toHaveProperty("includeEngagement", true);
+    expect(requests[1].params).not.toHaveProperty("includeEngagement");
+    expect(requests[1].cursor).toBe("next");
+    expect(page.items[0]).toMatchObject({ uri: UPDATE_URI });
+    expect(page.items[0]).not.toHaveProperty("engagement");
+  });
+
+  it("posts the certified-network request, maps every supported view kind, hydrates actors, and resolves targets", async () => {
     const requests: { url: string; body: unknown }[] = [];
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       requests.push({
@@ -270,6 +352,7 @@ describe("getNetworkFeed", () => {
       viewerDid: VIEWER,
       params: {
         $type: "org.hypercerts.view.certifiedNetwork#networkParams",
+        includeEngagement: true,
         trustedEvaluators: [EVALUATOR],
         organizationQuality: { allowed: ["high-quality"], includeUnrated: false },
         kinds: [
@@ -284,7 +367,7 @@ describe("getNetworkFeed", () => {
       },
       limit: 20,
     });
-    expect(mocks.resolveRecordTitles).toHaveBeenCalledWith([CERT_URI, PROJECT_URI]);
+    expect(mocks.getRecordTitles).not.toHaveBeenCalled();
     expect(mocks.getHandle).not.toHaveBeenCalled();
 
     expect(page.cursor).toBe("next-cursor-token");
@@ -305,7 +388,7 @@ describe("getNetworkFeed", () => {
       title: "Tree Planting",
       summary: "Planted 1000 native trees",
       meta: "1 Jun 2026 – 30 Jun 2026 · 2 locations",
-      date: "1 Jul 2026",
+      dateLabel: "1 Jul 2026",
       actor: {
         did: AUTHOR,
         handle: "author.certified.one",
@@ -324,7 +407,7 @@ describe("getNetworkFeed", () => {
       title: "Seed Bank",
       summary: "Local seed collection",
       meta: "1 activity",
-      date: "1 Jul 2026",
+      dateLabel: "1 Jul 2026",
     });
     expect(page.items[1].kind === "collection" && page.items[1].imageUrl).toBe(
       "https://cdn.example/collection.jpg",
@@ -344,7 +427,7 @@ describe("getNetworkFeed", () => {
       title: "Month 1 report",
       summary: "90% survival rate",
       target: { title: "Tree Planting", href: `/${AUTHOR}/activity/act1` },
-      date: "2 Jul 2026",
+      dateLabel: "2 Jul 2026",
     });
     expect(page.items[3].kind === "update" && page.items[3].imageUrl).toBe(
       "https://cdn.example/update.jpg",
@@ -354,14 +437,14 @@ describe("getNetworkFeed", () => {
       kind: "evaluation",
       summary: "Strong evidence of impact",
       target: { title: "Tree Planting", href: `/${AUTHOR}/activity/act1` },
-      date: "2 Jul 2026",
+      dateLabel: "2 Jul 2026",
     });
 
     expect(page.items[5]).toMatchObject({
       kind: "measurement",
       metric: "Carbon sequestered (tCO2e)",
-      target: { title: "a project", href: `/${AUTHOR}/project/proj1` },
-      date: "2 Jul 2026",
+      target: { title: "Mangrove Restore", href: `/${AUTHOR}/project/proj1` },
+      dateLabel: "2 Jul 2026",
     });
 
     expect(page.items[6]).toMatchObject({
@@ -373,14 +456,14 @@ describe("getNetworkFeed", () => {
         displayName: "River Steward",
         isOrganization: false,
       },
-      date: "3 Jul 2026",
+      dateLabel: "3 Jul 2026",
     });
 
     expect(page.items[7]).toMatchObject({
       kind: "unknown",
       rawKind: "repost",
       actor: { did: AUTHOR },
-      date: "3 Jul 2026",
+      dateLabel: "3 Jul 2026",
     });
   });
 
@@ -426,7 +509,7 @@ describe("getNetworkFeed", () => {
       expect(entry).toMatchObject({
         actor: { did: AUTHOR, displayName: "Forest Org" },
         createdAt: "2026-07-03T10:45:00.000Z",
-        date: "3 Jul 2026",
+        dateLabel: "3 Jul 2026",
       });
     }
     expect(page.items[0].kind === "endorsement" && page.items[0].subject).toMatchObject({
@@ -539,8 +622,40 @@ describe("getNetworkFeed", () => {
     expect(page.items[0]).toMatchObject({
       kind: "endorsement",
       createdAt: "2026-07-03T10:45:00.000Z",
-      date: "3 Jul 2026",
+      dateLabel: "3 Jul 2026",
     });
+  });
+
+  it("batches only missing or blank target titles and keeps a link for unresolved records", async () => {
+    mocks.getRecordTitles.mockResolvedValueOnce(
+      new Map([[CERT_URI, { title: "Tree Planting", href: `/${AUTHOR}/activity/act1` }]]),
+    );
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        feed: [PROJECT_URI, CERT_URI, COLLECTION_URI, CERT_URI].map((target, i) =>
+          itemView({
+            uri: `${UPDATE_URI}${i}`,
+            kind: "update",
+            actor: accountRef(AUTHOR),
+            context: recordRef(target),
+          }),
+        ),
+        actors: [{ did: AUTHOR }],
+        records: [
+          { uri: PROJECT_URI, title: "Mangrove Restore" },
+          { uri: CERT_URI, title: "   " },
+        ],
+      }),
+    );
+
+    const page = await getNetworkFeed({ viewerDid: VIEWER });
+    expect(mocks.getRecordTitles).toHaveBeenCalledExactlyOnceWith([CERT_URI, COLLECTION_URI]);
+    expect(page.items).toMatchObject([
+      { target: { title: "Mangrove Restore", href: `/${AUTHOR}/project/proj1` } },
+      { target: { title: "Tree Planting", href: `/${AUTHOR}/activity/act1` } },
+      { target: { title: "a project", href: `/${AUTHOR}/project/col1` } },
+      { target: { title: "Tree Planting", href: `/${AUTHOR}/activity/act1` } },
+    ]);
   });
 
   it("maps recordViewBasic fallback views, direct-URL media, and context-referenced update targets", async () => {
@@ -601,7 +716,7 @@ describe("getNetworkFeed", () => {
     );
 
     const page = await getNetworkFeed({ viewerDid: VIEWER });
-    expect(mocks.resolveRecordTitles).toHaveBeenCalledWith([CERT_URI]);
+    expect(mocks.getRecordTitles).not.toHaveBeenCalled();
     expect(page.items).toHaveLength(3);
     expect(page.items[0]).toMatchObject({
       kind: "cert",
@@ -629,7 +744,7 @@ describe("getNetworkFeed", () => {
       title: "Bare Update",
       summary: "Basic update",
       imageUrl: "https://cdn.example/bare-update.jpg",
-      target: { title: "an activity", href: `/${AUTHOR}/activity/act1` },
+      target: { title: "Bare Activity", href: `/${AUTHOR}/activity/act1` },
     });
   });
 
@@ -964,6 +1079,7 @@ describe("getNetworkFeed", () => {
       viewerDid: VIEWER,
       params: {
         $type: "org.hypercerts.view.certifiedNetwork#networkParams",
+        includeEngagement: true,
         organizationQuality: { allowed: ["high-quality", "standard"], includeUnrated: true },
       },
       limit: 30,
@@ -974,6 +1090,7 @@ describe("getNetworkFeed", () => {
       viewerDid: VIEWER,
       params: {
         $type: "org.hypercerts.view.certifiedNetwork#networkParams",
+        includeEngagement: true,
         trustedEvaluators: [EVALUATOR],
         organizationQuality: { allowed: ["high-quality", "standard"], includeUnrated: true },
       },
@@ -1040,13 +1157,13 @@ describe("getTrustedEvaluators", () => {
 
     const evaluators = await getTrustedEvaluators();
     expect(mocks.getActorCards).toHaveBeenCalledWith([EVALUATOR, AUTHOR]);
-    expect(mocks.resolvePublicRecord).not.toHaveBeenCalled();
+    expect(mocks.readPublicRecord).not.toHaveBeenCalled();
     expect(evaluators).toHaveLength(2);
   });
 
   it("falls back to the owner's PDS when the curated list is missing from the indexer", async () => {
     mocks.getList.mockResolvedValueOnce(null);
-    mocks.resolvePublicRecord.mockResolvedValueOnce({
+    mocks.readPublicRecord.mockResolvedValueOnce({
       uri: TRUSTED_EVALUATORS_URI,
       cid: "bafypds",
       value: {
@@ -1063,13 +1180,24 @@ describe("getTrustedEvaluators", () => {
     });
 
     const dids = await getTrustedEvaluatorDids();
-    expect(mocks.resolvePublicRecord).toHaveBeenCalledWith(TRUSTED_EVALUATORS_URI);
+    expect(mocks.readPublicRecord).toHaveBeenCalledWith(TRUSTED_EVALUATORS_URI);
     expect(dids).toEqual([EVALUATOR, AUTHOR]);
+    expect(cacheTag).toHaveBeenCalledWith(tags.list(TRUSTED_EVALUATORS_URI));
+    expect(cacheLife).toHaveBeenCalledExactlyOnceWith("public");
+  });
+
+  it("retries an empty PDS result promptly for both feed scope and filter cards", async () => {
+    mocks.getList.mockResolvedValueOnce(null);
+    mocks.readPublicRecord.mockResolvedValueOnce(null);
+
+    expect(await getTrustedEvaluators()).toEqual([]);
+    expect(mocks.getActorCards).not.toHaveBeenCalled();
+    expect(vi.mocked(cacheLife).mock.calls).toEqual([["seconds"], ["seconds"]]);
   });
 
   it("ignores non-account-list records on PDS fallback", async () => {
     mocks.getList.mockResolvedValueOnce(null);
-    mocks.resolvePublicRecord.mockResolvedValueOnce({
+    mocks.readPublicRecord.mockResolvedValueOnce({
       uri: TRUSTED_EVALUATORS_URI,
       cid: "bafyother",
       value: {

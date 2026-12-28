@@ -264,13 +264,13 @@ describe("structured data builders", () => {
       publicEmail: "hi@trees.example",
       website: "https://trees.example",
       longDescription: null,
-      foundedDate: "Jan 2024",
-      foundedDateIso: "2024-01-15",
+      foundedLabel: "Jan 2024",
+      foundedDate: "2024-01-15",
       hasLocation: false,
       hasProfile: true,
       unlisted: false,
       pronouns: null,
-      joined: null,
+      joinedLabel: null,
     });
     expect(org["@type"]).toBe("ProfilePage");
     expect(org.isPartOf).toMatchObject({ "@id": `${SITE_URL}/#website` });
@@ -301,7 +301,7 @@ describe("structured data builders", () => {
           displayName: "Ma Earth",
           isOrganization: true,
         },
-        dateIso: "2026-11-19T08:50:13Z",
+        date: "2026-11-19T08:50:13Z",
       },
       "/maearth.com/receipt/3rec1",
     );

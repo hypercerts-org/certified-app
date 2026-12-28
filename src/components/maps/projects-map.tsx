@@ -14,13 +14,13 @@ import { MapControls } from "@/components/maps/map-controls";
 import { BASEMAP_STYLE, loadMapLibre } from "@/components/maps/maplibre";
 import { IntentLink } from "@/components/ui/intent-link";
 import { projectHref } from "@/lib/navigation/routes";
-import type { WorkOwner } from "@/server/hypercerts/queries";
+import type { ProjectOwner } from "@/server/hypercerts/queries";
 import type { ProjectCard } from "@/server/hypercerts/views";
 
 export type MapProjectItem = {
   project: ProjectCard;
-  owner: WorkOwner | null;
-  period: string | null;
+  owner: ProjectOwner | null;
+  periodLabel: string | null;
 };
 
 type Basemap = "map" | "satellite";
@@ -70,7 +70,7 @@ function projectPinElement(item: MapProjectItem, selected: boolean): HTMLButtonE
   button.setAttribute("aria-pressed", String(selected));
   button.setAttribute("aria-label", item.project.title);
 
-  const pinImage = item.project.avatarUrl ?? item.project.imageUrl;
+  const pinImage = item.project.avatarUrl ?? item.project.coverUrl;
   if (pinImage) {
     const img = document.createElement("img");
     img.src = pinImage;
@@ -298,10 +298,10 @@ export function ProjectsMap({
                   tabIndex={-1}
                   aria-hidden
                 >
-                  {selected.project.avatarUrl || selected.project.imageUrl ? (
+                  {selected.project.avatarUrl || selected.project.coverUrl ? (
                     // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
                     <img
-                      src={selected.project.avatarUrl ?? selected.project.imageUrl ?? ""}
+                      src={selected.project.avatarUrl ?? selected.project.coverUrl ?? ""}
                       alt=""
                     />
                   ) : (
@@ -316,10 +316,13 @@ export function ProjectsMap({
                   </Heading>
                   {[
                     selected.project.location,
-                    selected.period ?? selected.project.createdAt,
+                    selected.periodLabel ?? selected.project.createdLabel,
                   ].filter(Boolean).length > 0 && (
                     <Text size="body-sm" tone="muted" dir="auto">
-                      {[selected.project.location, selected.period ?? selected.project.createdAt]
+                      {[
+                        selected.project.location,
+                        selected.periodLabel ?? selected.project.createdLabel,
+                      ]
                         .filter(Boolean)
                         .join(" · ")}
                     </Text>

@@ -63,8 +63,7 @@ const encoder = new TextEncoder();
  * `DeepKeys<ProjectDraft>` doesn't recurse infinitely into nested list items.
  */
 type ProjectDescriptionDraft =
-  | string
-  | { $type?: "pub.leaflet.pages.linearDocument"; blocks: unknown[] };
+  string | { $type?: "pub.leaflet.pages.linearDocument"; blocks: unknown[] };
 
 /** The form's values. `activities`: URIs of the account's own activities to put in it. */
 export type ProjectDraft = {
@@ -86,8 +85,7 @@ export type PublishProjectResult =
   | { ok: false; message: string; fields?: Record<string, string> };
 
 export type DeleteProjectResult =
-  | { ok: true; href: string; indexed: boolean }
-  | { ok: false; message: string };
+  { ok: true; href: string; indexed: boolean } | { ok: false; message: string };
 
 const {
   publish: MESSAGES,

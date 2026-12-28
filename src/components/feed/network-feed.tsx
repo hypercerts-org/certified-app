@@ -36,7 +36,7 @@ import { Empty } from "@/components/ui/empty";
 import { PageHeader } from "@/components/ui/page-title";
 import { nameOf } from "@/lib/format";
 import { groupSettingsHref } from "@/lib/navigation/routes";
-import { fetchJson, queryKeys } from "@/lib/query-keys";
+import { fetchJson, queryKeys, toFeedBatchData } from "@/lib/query-keys";
 import {
   DEFAULT_FEED_KINDS,
   DEFAULT_ORG_QUALITY,
@@ -67,7 +67,7 @@ function toggleInSet<T>(prev: ReadonlySet<T>, value: T): Set<T> {
   return next;
 }
 
-function resolveKinds(selectedGroups: ReadonlySet<FeedKindGroupId>): FeedEventKind[] {
+function toEventKinds(selectedGroups: ReadonlySet<FeedKindGroupId>): FeedEventKind[] {
   if (selectedGroups.size === 0) return [];
   const kinds = new Set<FeedEventKind>();
   for (const group of FEED_KIND_GROUPS) {
@@ -84,7 +84,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
     return (
       <Post
         who={item.actor}
-        date={item.date}
+        dateLabel={item.dateLabel}
         line={
           <>
             <Name actor={item.actor} /> endorsed{" "}
@@ -106,7 +106,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
       return (
         <Post
           who={entry.actor}
-          date={entry.date}
+          dateLabel={entry.dateLabel}
           line={
             <>
               <Name actor={entry.actor} /> started a project
@@ -133,7 +133,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
       return (
         <Post
           who={entry.actor}
-          date={entry.date}
+          dateLabel={entry.dateLabel}
           line={
             <>
               <Name actor={entry.actor} /> posted an update
@@ -193,7 +193,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
       return (
         <Post
           who={entry.actor}
-          date={entry.date}
+          dateLabel={entry.dateLabel}
           line={
             <>
               <Name actor={entry.actor} /> evaluated{" "}
@@ -222,7 +222,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
       return (
         <Post
           who={entry.actor}
-          date={entry.date}
+          dateLabel={entry.dateLabel}
           line={
             <>
               <Name actor={entry.actor} /> recorded a measurement
@@ -256,7 +256,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
       return (
         <Post
           who={entry.actor}
-          date={entry.date}
+          dateLabel={entry.dateLabel}
           line={
             <>
               <Name actor={entry.actor} /> endorsed <Name actor={entry.subject} />
@@ -269,7 +269,7 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
       return (
         <Post
           who={entry.actor}
-          date={entry.date}
+          dateLabel={entry.dateLabel}
           line={
             <>
               <Name actor={entry.actor} /> published a record
@@ -485,19 +485,23 @@ function FeedList({
 
   const entries = useMemo(() => {
     const seen = new Set<string>();
-    const out: NetworkFeedEntry[] = [];
+    const entries: NetworkFeedEntry[] = [];
     for (const page of query.data?.pages ?? []) {
       for (const entry of page.items) {
         if (!VISIBLE_FEED_KINDS.has(entry.kind)) continue;
         if (seen.has(entry.uri)) continue;
         seen.add(entry.uri);
-        out.push(entry);
+        entries.push(entry);
       }
     }
-    return out;
+    return entries;
   }, [query.data]);
 
   const grouped = useMemo(() => groupNetworkFeed(entries), [entries]);
+  const feed = useMemo(
+    () => toFeedBatchData(entries, viewerDid, query.dataUpdatedAt),
+    [entries, viewerDid, query.dataUpdatedAt],
+  );
 
   // Auto-load additional pages when endorsement bursts collapse a page into
   // too few visible cards, capped at MAX_AUTO_LOADS per filter combination.
@@ -595,10 +599,9 @@ function FeedList({
       : [],
   );
   return (
-    // Likes, reposts, and comments for every post that supports them, fetched
-    // in batches. Keyed by filter combination so changing filters drops prior batches.
-    <ReactionScope key={filterKey} subjects={reactionSubjects}>
-      <CommentScope subjects={commentSubjects}>
+    // Start with Views data. Incomplete batches fall back to the social endpoints.
+    <ReactionScope key={filterKey} subjects={reactionSubjects} feed={feed}>
+      <CommentScope subjects={commentSubjects} feed={feed}>
         <div className="stack">
           <ul className="post-feed">
             {grouped.map((item) => (
@@ -656,7 +659,7 @@ export function NetworkFeed({
 
   const filters: FeedFilters = {
     excludedParam: [...excluded].sort().join(","),
-    kindsParam: resolveKinds(kindGroups).sort().join(","),
+    kindsParam: toEventKinds(kindGroups).sort().join(","),
     isDefault: isDefaultFilters,
     onReset: resetFilters,
   };

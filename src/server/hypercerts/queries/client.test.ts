@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { activityView } from "./test-views";
 
 const mocks = vi.hoisted(() => ({
   getBlobText: vi.fn(),
@@ -56,7 +57,7 @@ describe("placeOf", () => {
       {
         name: "Corvallis",
         locationType: "coordinate-decimal",
-        location: { string: "44.5646, -123.262" },
+        location: { $type: "app.certified.location#string", string: "44.5646, -123.262" },
       },
       DID,
       { reverseGeocode: false },
@@ -105,4 +106,15 @@ describe("withHandles and fetchActivitiesByUris fan-out bounds (F20, F22)", () =
       ]),
     ).resolves.toEqual([]);
   });
+});
+
+it("fails a call whose answer doesn't match its Lexicon", async () => {
+  const uri = `at://${DID}/org.hypercerts.claim.activity/1`;
+  const answer = (record: Record<string, unknown>) =>
+    vi.stubGlobal("fetch", async () => Response.json({ activities: [activityView(uri, record)] }));
+  answer({ title: "Planting" });
+  expect(await fetchActivitiesByUris([uri])).toHaveLength(1);
+  answer({ title: 5 });
+  await expect(fetchActivitiesByUris([uri])).rejects.toThrow("Invalid response payload");
+  vi.unstubAllGlobals();
 });

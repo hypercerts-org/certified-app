@@ -17,16 +17,7 @@ import {
   toActorDetail,
   toProfileVersion,
 } from "../views";
-import {
-  api,
-  chunks,
-  type Did,
-  placeOf,
-  publicData,
-  read,
-  readOrNull,
-  withHandles,
-} from "./client";
+import { api, chunks, type Did, fetchOrNull, placeOf, requestOptions, withHandles } from "./client";
 
 /** Share one verified projection across profile, location and exact search reads. */
 export async function fetchActor(identifier: string) {
@@ -39,7 +30,7 @@ export async function fetchActor(identifier: string) {
   const id = isDid ? identifier : identifier.toLowerCase();
   if (!isDid) cacheTag(tags.handle(id));
   // DID reads still return an empty projection for accounts outside the index.
-  const body = await readOrNull(app.certified.actor.getActor, {
+  const body = await fetchOrNull(app.certified.actor.getActor, {
     params: { actor: id as l.AtIdentifierString },
   });
   if (!body) {
@@ -54,7 +45,8 @@ export async function fetchActor(identifier: string) {
     cacheLife({ stale: 0, revalidate: 10, expire: 30 });
     return null;
   }
-  publicData(tags.actor(actor.did));
+  cacheLife("public");
+  cacheTag(tags.actor(actor.did));
   cacheTag(tags.identity(actor.did));
   // Map inside `"use cache"`: raw @atproto/lex views contain CID instances
   // whose prototypes are stripped on cache serialization, breaking blobCid().
@@ -85,7 +77,8 @@ export async function getActor(actor: string): Promise<ActorDetail | null> {
  */
 export async function hasPublishedRecords(did: string): Promise<boolean> {
   "use cache";
-  publicData(tags.actor(did));
+  cacheLife("public");
+  cacheTag(tags.actor(did));
   for (const tag of [
     tags.projects,
     tags.activities,
@@ -97,27 +90,27 @@ export async function hasPublishedRecords(did: string): Promise<boolean> {
     cacheTag(tag(did));
   }
   const one = { authors: [did as Did], limit: 1 };
-  const found = await Promise.all([
+  const hasRecords = await Promise.all([
     api
-      .call(org.hypercerts.collection.listCollections, one, read())
+      .call(org.hypercerts.collection.listCollections, one, requestOptions())
       .then((page) => page.collections.length > 0),
     api
-      .call(org.hypercerts.claim.listActivities, one, read())
+      .call(org.hypercerts.claim.listActivities, one, requestOptions())
       .then((page) => page.activities.length > 0),
     api
-      .call(app.certified.badge.listBadgeDefinitions, one, read())
+      .call(app.certified.badge.listBadgeDefinitions, one, requestOptions())
       .then((page) => page.badgeDefinitions.length > 0),
     api
-      .call(app.certified.badge.listBadgeAwards, one, read())
+      .call(app.certified.badge.listBadgeAwards, one, requestOptions())
       .then((page) => page.badgeAwards.length > 0),
     api
-      .call(org.hypercerts.funding.listReceipts, one, read())
+      .call(org.hypercerts.funding.listReceipts, one, requestOptions())
       .then((page) => page.receipts.length > 0),
     api
-      .call(org.hypercerts.context.listEvaluations, one, read())
+      .call(org.hypercerts.context.listEvaluations, one, requestOptions())
       .then((page) => page.evaluations.length > 0),
   ]);
-  return found.includes(true);
+  return hasRecords.includes(true);
 }
 
 /**
@@ -138,7 +131,7 @@ export async function getActorPlace(identifier: string): Promise<Place | null> {
  * before expiring tags; a cached answer could confirm nothing.
  */
 export async function getIndexedProfile(did: string): Promise<ProfileVersion | null> {
-  const body = await readOrNull(app.certified.actor.getProfile, {
+  const body = await fetchOrNull(app.certified.actor.getProfile, {
     params: { actor: did as Did },
   });
   return body ? toProfileVersion(body.profile) : null;
@@ -150,7 +143,7 @@ export async function getIndexedProfile(did: string): Promise<ProfileVersion | n
  * `waitForIndex`, as profile saves poll `getIndexedProfile`.
  */
 export async function getIndexedOrganizationCid(did: string): Promise<string | null> {
-  const body = await readOrNull(app.certified.actor.getOrganization, {
+  const body = await fetchOrNull(app.certified.actor.getOrganization, {
     params: { actor: did as Did },
   });
   return body?.actor.organization?.cid ?? null;
@@ -191,7 +184,7 @@ export async function actorCards(
   const pages = await Promise.all(
     chunks(validDids).map((batch) =>
       api
-        .call(app.certified.actor.getActors, { actors: batch }, read())
+        .call(app.certified.actor.getActors, { actors: batch }, requestOptions())
         .catch(
           softFail({ actors: [] }, "[actors] getActors batch failed", { batchSize: batch.length }),
         ),

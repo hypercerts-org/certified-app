@@ -1,19 +1,21 @@
 // Location record reads (`app.certified.location`).
+import { cacheLife, cacheTag } from "next/cache";
 import "server-only";
 
 import { app } from "@hypercerts-org/api";
 import { getBlobText } from "@/server/external/blobs";
 import { tags } from "../cache";
 import { didOf, locationBlobCid, type Place, toPlace } from "../views";
-import { type AtUri, api, type Did, placeOf, publicData, read, readOrNull } from "./client";
+import { type AtUri, api, type Did, fetchOrNull, placeOf, requestOptions } from "./client";
 
 // upstream: api-workscope-location
 /** A location record (app.certified.location) as a place, with a short name from its point. */
 export async function getPlace(uri: string): Promise<Place | null> {
   "use cache";
-  publicData(tags.context(uri));
+  cacheLife("public");
+  cacheTag(tags.context(uri));
 
-  const body = await readOrNull(app.certified.location.getLocation, {
+  const body = await fetchOrNull(app.certified.location.getLocation, {
     params: { uri: uri as AtUri },
   });
   return body ? placeOf(body.location.record, didOf(uri)) : null;
@@ -26,14 +28,15 @@ export type SavedPlace = { uri: string; name: string; point: { lat: number; lng:
  * The places account `did` published (app.certified.location), by name, each
  * name and point once: many accounts wrote the same place more than once.
  */
-export async function listSavedPlaces(did: string): Promise<SavedPlace[]> {
+export async function getSavedPlaces(did: string): Promise<SavedPlace[]> {
   "use cache";
-  publicData(tags.locations(did));
+  cacheLife("public");
+  cacheTag(tags.locations(did));
 
   const { locations } = await api.call(
     app.certified.location.listLocations,
     { authors: [did as Did], limit: 100 },
-    read(),
+    requestOptions(),
   );
   const places = await Promise.all(
     locations.map(async (view): Promise<SavedPlace | null> => {
