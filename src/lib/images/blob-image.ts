@@ -23,8 +23,14 @@ export function blobCid(blob: unknown): string | null {
     ref && typeof ref === "object"
       ? ((ref as { $link?: unknown }).$link ?? (ref as { "/"?: unknown })["/"])
       : undefined;
-  const cid =
-    typeof ref === "string" ? ref : typeof link === "string" ? link : ref ? String(ref) : "";
+  let cid = "";
+  try {
+    cid = typeof ref === "string" ? ref : typeof link === "string" ? link : ref ? String(ref) : "";
+  } catch {
+    // Junk too: records are read as written, and a `ref` such as
+    // `{ "toString": 1 }` throws when made text. Left to throw, it failed
+    // every page that showed the record.
+  }
   return CID.test(cid) ? cid : null;
 }
 

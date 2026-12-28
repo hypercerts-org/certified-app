@@ -13,6 +13,7 @@ import {
   toBadgeCard,
   toBadgeDetail,
   toEvaluation,
+  toMeasurement,
   toProjectCard,
 } from "./index";
 
@@ -329,5 +330,56 @@ describe("defensive record mapping and ReDoS resistance", () => {
     );
     expect(attachment.kind).toBe("constructor");
     expect(attachment.files.map((f) => f.label)).toEqual(["File", "File"]);
+  });
+
+  // Anyone can publish an attachment, an evaluation or a measurement about
+  // someone else's project or activity, and it is read as written. One that
+  // holds an object where text or a number belongs (`{ "toString": 1 }` in
+  // its JSON) shows without that part: an error here fails the page of the
+  // record it is about, for every visitor.
+  it("maps a context record holding objects for text or numbers, without throwing", () => {
+    const junk = { toString: 1, valueOf: 1 };
+    const file = { blob: { ref: { toString: 1 } } };
+    const text = { $type: "pub.leaflet.blocks.text", plaintext: "x" };
+
+    const attachment = toAttachment(
+      {
+        uri: `at://${did}/org.hypercerts.context.attachment/a1`,
+        did,
+        author: { ...author, profile: { record: { avatar: { image: { ref: junk } } } } },
+        record: {
+          description: {
+            blocks: [
+              { block: { ...text, facets: [{ index: { byteStart: junk, byteEnd: 1 } }] } },
+              { block: { $type: "pub.leaflet.blocks.image", image: { ref: junk } } },
+            ],
+          },
+          content: [file],
+        },
+      } as unknown as Parameters<typeof toAttachment>[0],
+      null,
+    );
+    expect(attachment.author.avatarUrl).toBeNull();
+    expect(attachment.body).toEqual([{ kind: "paragraph", spans: [{ text: "x" }] }]);
+    expect(attachment.files).toEqual([]);
+
+    const evaluation = toEvaluation(
+      {
+        uri: `at://${did}/org.hypercerts.context.evaluation/e1`,
+        did,
+        author,
+        record: { content: [file] },
+      } as unknown as Parameters<typeof toEvaluation>[0],
+      null,
+    );
+    expect(evaluation.files).toEqual([]);
+
+    const measurement = toMeasurement({
+      uri: `at://${did}/org.hypercerts.context.measurement/m1`,
+      did,
+      author,
+      record: { sourceUrl: file, methodURI: file, evidenceURI: [file] },
+    } as unknown as Parameters<typeof toMeasurement>[0]);
+    expect(measurement.files).toEqual([]);
   });
 });
