@@ -87,6 +87,24 @@ describe("activityForEditing", () => {
     expect(editing?.initial.contributors).toEqual([]);
   });
 
+  // The app loads no picture from a host a record's author chose, so the form
+  // has none to show. A save must not take that as "no picture" and remove it.
+  it("keeps a picture stored as a URL at another host, with nothing to show", async () => {
+    const image = (uri: string) =>
+      activityForEditing(
+        repoWith({
+          title: "T",
+          shortDescription: "S",
+          image: { $type: "org.hypercerts.defs#uri", uri },
+        }),
+        "3k",
+      );
+    expect((await image("https://192.0.2.1/photo.png"))?.initial.image).toEqual({ kept: "" });
+
+    const onCdn = `https://cdn.bsky.app/img/feed_thumbnail/plain/${DID}/cid@jpeg`;
+    expect((await image(onCdn))?.initial.image).toEqual({ kept: onCdn });
+  });
+
   it("deduplicates and caps contributor DID handle lookups with bounded concurrency", async () => {
     let active = 0;
     let maxActive = 0;
@@ -190,6 +208,21 @@ describe("projectForEditing", () => {
       "3p",
     );
     expect(editing?.keptDescription).toBe(true);
+  });
+
+  it("keeps an avatar and a banner stored as URLs at another host", async () => {
+    const editing = await projectForEditing(
+      repoWith({
+        type: "project",
+        title: "Forest",
+        avatar: { $type: "org.hypercerts.defs#uri", uri: "https://192.0.2.1/logo.png" },
+        banner: { $type: "org.hypercerts.defs#uri", uri: "https://192.0.2.1/banner.png" },
+        createdAt: "2026-03-02T00:00:00Z",
+      }),
+      "3p",
+    );
+    expect(editing?.initial.avatar).toEqual({ kept: "" });
+    expect(editing?.initial.banner).toEqual({ kept: "" });
   });
 });
 

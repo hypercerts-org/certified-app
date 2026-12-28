@@ -17,11 +17,14 @@ import type { ContributorInput } from "@hypercerts-org/sdk/activity";
 import { unstable_rethrow } from "next/navigation";
 import type { ActivityDraft } from "@/actions/activity";
 import type { ProjectDraft } from "@/actions/project";
+import type { KeptImage } from "@/lib/forms/image-choice";
 import type { LocationChoice } from "@/lib/forms/location-choice";
+import type { ImageSize } from "@/lib/images/blob-image";
 import { asLinearDocument } from "@/lib/leaflet/guards";
 import type { LinearDocument } from "@/lib/leaflet/types";
 import { editableTextOf, richTextOf } from "@/lib/records/rich-text";
 import { isDid } from "@/lib/records/validate";
+import { safeUrl } from "@/lib/safe-url";
 import { getHandle } from "@/server/external/identity";
 import { getPlace } from "@/server/hypercerts/queries";
 import { imageUrl } from "@/server/hypercerts/views";
@@ -302,6 +305,19 @@ async function resolveContributorHandles(dids: string[]): Promise<Map<string, st
 }
 
 /**
+ * A stored image as its form starts: kept, with the picture to show. One given
+ * as an https URL that `imageUrl` doesn't show (any host but the image CDN)
+ * is kept with nothing to show, so that a save still leaves it as stored.
+ */
+function storedImage(did: string, image: unknown, size: ImageSize): KeptImage | null {
+  const picture = imageUrl(did, image, size);
+  if (picture) return { kept: picture };
+  const unseen =
+    typeOf(image) === defs.uri.$type && safeUrl((image as { uri?: unknown }).uri, true);
+  return unseen ? { kept: "" } : null;
+}
+
+/**
  * Activity `rkey` of `repo` as the activity form edits it: the version read,
  * its values (contributors' DIDs shown as handles where they have one), and
  * what the form keeps as stored. Null when there is no such activity.
@@ -318,11 +334,10 @@ export async function activityForEditing(repo: ReadRepository, rkey: string) {
     const handle = handleByDid.get(row.identity);
     return handle ? { ...row, identity: handle } : row;
   });
-  const picture = imageUrl(repo.did, stored.value.image, "card");
   const initial: ActivityDraft = {
     ...fields,
     contributors,
-    image: picture ? { kept: picture } : null,
+    image: storedImage(repo.did, stored.value.image, "card"),
     location: await chosenPlace(location),
   };
   return { uri: stored.uri, cid: stored.cid, initial, kept };
@@ -336,12 +351,10 @@ export async function projectForEditing(repo: ReadRepository, rkey: string) {
   const stored = await readProject(repo, rkey);
   if (!stored) return null;
   const { fields, location, keptDescription, keptDescriptionPreview } = projectFields(stored.value);
-  const avatar = imageUrl(repo.did, stored.value.avatar, "avatar");
-  const picture = imageUrl(repo.did, stored.value.banner, "banner");
   const initial: ProjectDraft = {
     ...fields,
-    avatar: avatar ? { kept: avatar } : null,
-    banner: picture ? { kept: picture } : null,
+    avatar: storedImage(repo.did, stored.value.avatar, "avatar"),
+    banner: storedImage(repo.did, stored.value.banner, "banner"),
     location: await chosenPlace(location),
   };
   return { uri: stored.uri, cid: stored.cid, initial, keptDescription, keptDescriptionPreview };

@@ -51,6 +51,16 @@ export function blobImageUrl(did: string, cid: string, size: ImageSize): string 
 }
 
 /**
+ * `url` when the image CDN serves it; null for any other. For an image a
+ * record gives as a URL: a browser showing it loads it from that URL's host,
+ * which the record's author chose, and which would then see the address of
+ * everyone who opens a page the record is on.
+ */
+export function cdnImageUrl(url: string | null): string | null {
+  return url?.startsWith(CDN) ? url : null;
+}
+
+/**
  * The image behind a `blobImageUrl` at another size; any other URL as it is.
  * The banner and thumbnail sizes crop (to 3:1, or a square): a share image
  * asks for the "card" size to show a picture whole.

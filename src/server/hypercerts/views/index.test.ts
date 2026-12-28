@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  avatarUrl,
   emailAddress,
   imageUrl,
   locationBlobCid,
@@ -45,6 +46,19 @@ describe("imageUrl", () => {
   it("never loads an image given as a URL over plain http", () => {
     const image = { $type: "org.hypercerts.defs#uri", uri: "http://tracker.example/x.gif" };
     expect(imageUrl(did, image, "card")).toBeNull();
+  });
+
+  // The record shows on other accounts' pages too (a follower's avatar, an
+  // endorsement): its author's host would see who opens each of them.
+  it("never loads an image given as a URL from a host its author chose", () => {
+    const image = { $type: "org.hypercerts.defs#uri", uri: "https://192.0.2.1/x.png" };
+    expect(imageUrl(did, image, "card")).toBeNull();
+    expect(avatarUrl(did, image)).toBeNull();
+  });
+
+  it("shows an image given as a URL when the image CDN serves it", () => {
+    const uri = `https://cdn.bsky.app/img/feed_thumbnail/plain/${did}/${cid}@jpeg`;
+    expect(imageUrl(did, { $type: "org.hypercerts.defs#uri", uri }, "card")).toBe(uri);
   });
 
   it("reads CIDs from $link, DAG-JSON '/', and parsed CID instances", () => {
@@ -291,6 +305,25 @@ describe("defensive record mapping and ReDoS resistance", () => {
     );
     expect(evaluation.author.did).toBe(did);
     expect(evaluation.author.displayName).toBe("Real Author");
+  });
+
+  // Shown as a picture, it would load from its host in every visitor's
+  // browser; as a link, only someone who follows it goes there.
+  it("leaves a picture on the web as a link, with no thumbnail to load from its host", () => {
+    const attachment = toAttachment(
+      {
+        uri: `at://${did}/org.hypercerts.context.attachment/a2`,
+        did,
+        author,
+        record: {
+          title: "Site photo",
+          createdAt: "2026-06-01T00:00:00Z",
+          content: [{ $type: "org.hypercerts.defs#uri", uri: "https://192.0.2.1/site.png" }],
+        },
+      } as unknown as Parameters<typeof toAttachment>[0],
+      null,
+    );
+    expect(attachment.files).toEqual([{ href: "https://192.0.2.1/site.png", label: "site.png" }]);
   });
 
   it("ignores Object.prototype keys in attachment mimeType and contentType (F13)", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blobCid, blobImageUrl, resizedImageUrl } from "./blob-image";
+import { blobCid, blobImageUrl, cdnImageUrl, resizedImageUrl } from "./blob-image";
 
 const CID = "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku";
 
@@ -24,6 +24,30 @@ describe("blobImageUrl", () => {
       `https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:abc/${CID}@jpeg`,
     );
     expect(blobImageUrl("did:plc:abc", CID, "full")).toContain("/img/feed_fullsize/");
+  });
+});
+
+// A record's author chooses the URL of an image given as one. A browser showing
+// it loads it from that host, which then sees the address of everyone who
+// opens the page: only the CDN, which serves every other image, may be asked.
+describe("cdnImageUrl", () => {
+  it("keeps a URL the image CDN serves", () => {
+    const url = blobImageUrl("did:plc:abc", CID, "card");
+    expect(cdnImageUrl(url)).toBe(url);
+  });
+
+  it("refuses every other host, and a URL that only looks like the CDN's", () => {
+    for (const url of [
+      "https://192.0.2.1/a.png",
+      "https://192.0.2.1/https://cdn.bsky.app/img/a.png",
+      "https://cdn.bsky.app@192.0.2.1/img/a.png",
+      "https://cdn.bsky.app.example/img/a.png",
+      "https://cdn.bsky.app:8443/img/a.png",
+      `http://cdn.bsky.app/img/avatar/plain/did:plc:abc/${CID}@jpeg`,
+    ]) {
+      expect(cdnImageUrl(url)).toBeNull();
+    }
+    expect(cdnImageUrl(null)).toBeNull();
   });
 });
 

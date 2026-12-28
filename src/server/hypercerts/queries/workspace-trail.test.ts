@@ -789,7 +789,7 @@ describe("getCombinedWorkspaceTrail", () => {
                 createdAt: "2026-12-02T12:00:00.000Z",
                 avatar: {
                   $type: "org.hypercerts.defs#uri",
-                  uri: "https://cdn.example/proj-own.jpg",
+                  uri: "https://cdn.bsky.app/img/avatar/plain/did:plc:own/cid@jpeg",
                 },
               },
             },
@@ -819,7 +819,9 @@ describe("getCombinedWorkspaceTrail", () => {
     });
 
     const page = await getWorkspaceTrail(userDid);
-    expect(page.items[0]?.imageUrl).toBe("https://cdn.example/proj-own.jpg");
+    expect(page.items[0]?.imageUrl).toBe(
+      "https://cdn.bsky.app/img/avatar/plain/did:plc:own/cid@jpeg",
+    );
     expect(page.items[1]?.imageUrl).toBe("https://cdn.example/proj.jpg");
   });
 });

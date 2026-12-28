@@ -2,7 +2,7 @@
 // file, the record's current picture kept as it is, or none. Editing starts
 // from the current picture; a new record starts from none.
 
-/** The current picture, kept: its URL, to show it. */
+/** The current picture, kept: its URL, to show it ("" for one the app doesn't show). */
 export type KeptImage = { kept: string };
 
 /** A File in the browser, which may reach the server as a plain Blob. */

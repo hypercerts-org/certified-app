@@ -3,7 +3,7 @@
 
 import "server-only";
 
-import { blobCid, blobImageUrl, type ImageSize } from "@/lib/images/blob-image";
+import { blobCid, blobImageUrl, cdnImageUrl, type ImageSize } from "@/lib/images/blob-image";
 import { safeUrl } from "@/lib/safe-url";
 
 export type Page<T> = {
@@ -79,9 +79,9 @@ export function plainText(value: unknown): string | null {
 export function imageUrl(did: string, image: unknown, size: ImageSize): string | null {
   const record = asRecord(image);
   if (!record) return null;
-  // An image given as a URL loads from wherever the author says, so only
-  // over https. (Blobs go through the CDN below.)
-  if (record.$type === "org.hypercerts.defs#uri") return safeUrl(record.uri, true);
+  // An image given as a URL would load from a host its author chose, which
+  // would see who views the page: only one the image CDN serves is shown.
+  if (record.$type === "org.hypercerts.defs#uri") return cdnImageUrl(safeUrl(record.uri, true));
   const cid = blobCid(record.image);
   return cid ? blobImageUrl(did, cid, size) : null;
 }

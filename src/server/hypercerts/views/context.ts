@@ -119,9 +119,9 @@ function fileLinks(items: unknown, did: string, blobBase: string | null): FileLi
         // Malformed percent-encoding: keep the raw segment for extension matching.
       }
       const label = /\.[a-z0-9]{2,5}$/i.test(file) ? file : hostname.replace(/^www\./, "");
-      // A picture on the web loads only over https (no mixed content).
-      const picture = /\.(jpe?g|png|webp|gif)$/i.test(file) ? safeUrl(uri, true) : null;
-      return [picture ? { href: uri, label, thumbnail: picture } : { href: uri, label }];
+      // A picture on the web is a link like any other: shown in place, it would
+      // load from a host its author chose, which then sees who views the page.
+      return [{ href: uri, label }];
     }
     const blob = asRecord(item?.blob);
     const cid = blobCid(blob);
